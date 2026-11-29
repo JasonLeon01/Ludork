@@ -1,3 +1,4 @@
+local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local StairDirection = require("Enums.StairDirection")
 local ConditionalActor = require("Source.MapActors.ConditionalActor")
@@ -7,12 +8,41 @@ local RegionDict = require("Source.Configs.RegionDict")
 local MapConstants = require("Source.Configs.MapConstants")
 local MapPath = require("Global.Utils.MapPath")
 local MapBuilder = require("Source.SceneComponents.MapBuilder")
+local LocaleCore = require("Source.Locale.Core")
 
 local AudioManager = GlobalCore.AudioManager
 local Transition = GlobalCore.Transition
 
 local MAP_TRANSITION_NAME = ""
 local MAP_TRANSITION_TIME = 0.5
+
+---@type table<Engine.Actor, Engine.BillboardItem[]>
+local billboardSourceItems = setmetatable({}, { __mode = "k" })
+
+---@param gameMap GameMap
+local function refreshBillboardLocales(gameMap)
+    for _, actor in ipairs(gameMap:getAllActors()) do
+        local component = actor.billboardComp
+        if component ~= nil then
+            local source = billboardSourceItems[actor]
+            if source == nil then
+                source = component.items
+                billboardSourceItems[actor] = source
+            end
+            local items = {}
+            for index, item in ipairs(source) do
+                items[index] = Engine.BillboardItem.new({
+                    kind = item.kind,
+                    text = item.kind == "text" and LocaleCore.ApplyStringLocaleFormat(item.text) or item.text,
+                    fontSize = item.fontSize,
+                    color = item.color,
+                    image = item.image
+                })
+            end
+            component.items = items
+        end
+    end
+end
 
 ---@class (partial) Source.Scenes.SceneMap.MapSession
 local MapSession = {}
@@ -82,7 +112,14 @@ function MapSession:replaceMap(mapPath, initialPosition)
     local player = self._scene:getPlayer()
     gameMap:setPlayer(player)
     gameMap:spawnActor(player, "default")
+    refreshBillboardLocales(gameMap)
     return mapFile, mapData
+end
+
+function MapSession:refreshLocale()
+    if self._gameMap ~= nil then
+        refreshBillboardLocales(self._gameMap)
+    end
 end
 
 function MapSession:updateRegion()
