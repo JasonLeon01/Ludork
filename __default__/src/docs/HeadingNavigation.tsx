@@ -30,9 +30,11 @@ function saveOpenPreference(key: string, open: boolean): void {
 }
 
 function getWindowScrollOffset(): number {
-  if (isEmbedded()) return 36
-  const headerHeight = document.querySelector<HTMLElement>('.ludork-header')?.getBoundingClientRect().height
-  return (headerHeight ? Math.ceil(headerHeight) : 64) + 32
+  const topBar = document.querySelector<HTMLElement>('.ludork-header, .ludork-embedded-controls')
+  if (topBar) {
+    return Math.ceil(topBar.getBoundingClientRect().height) + 32
+  }
+  return isEmbedded() ? 36 : 96
 }
 
 type HeadingNavigationProps = {
@@ -106,8 +108,10 @@ export default function HeadingNavigation({
     })
     const observer = new ResizeObserver(scheduleUpdate)
     observer.observe(content)
-    const header = scrollMode === 'window' ? document.querySelector<HTMLElement>('.ludork-header') : null
-    if (header) observer.observe(header)
+    const topBar = scrollMode === 'window'
+      ? document.querySelector<HTMLElement>('.ludork-header, .ludork-embedded-controls')
+      : null
+    if (topBar) observer.observe(topBar)
     if (scrollMode === 'window') {
       window.addEventListener('scroll', scheduleUpdate, { passive: true })
       window.addEventListener('resize', scheduleUpdate, { passive: true })

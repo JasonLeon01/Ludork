@@ -1,7 +1,8 @@
 import { cpSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { normalizeTextInputs, root, run } from './build_docs_utils.mjs'
-import { isReleaseVersion, sortDocsVersions } from './docs_versions.mjs'
+import { syncDocsImages } from './convert_docs_images.mjs'
+import { getDocsContentDir, isReleaseVersion, sortDocsVersions } from './docs_versions.mjs'
 
 function validateSnapshotSource(path) {
   const stat = lstatSync(path)
@@ -22,17 +23,20 @@ try {
   const versionsPath = resolve(root, 'versions.json')
   const originalVersions = readFileSync(versionsPath)
   const versions = sortDocsVersions(JSON.parse(originalVersions.toString('utf8').replace(/^\uFEFF/, '')))
-  const target = resolve(root, version)
+  const targetDir = getDocsContentDir(version)
+  const target = resolve(root, targetDir)
   if (versions.includes(version) || lstatSync(target, { throwIfNoEntry: false })) {
     throw new Error(`Documentation release ${version} already exists; published snapshots cannot be overwritten.`)
   }
-  const trunk = resolve(root, 'trunk')
-  if (!lstatSync(trunk).isDirectory()) throw new Error('Expected a trunk content directory.')
+  const trunkDir = getDocsContentDir('trunk')
+  const trunk = resolve(root, trunkDir)
+  if (!lstatSync(trunk).isDirectory()) throw new Error(`Expected a ${trunkDir} content directory.`)
+  await syncDocsImages({ version: 'trunk' })
   validateSnapshotSource(trunk)
-  const normalized = normalizeTextInputs('trunk')
+  const normalized = normalizeTextInputs(trunkDir)
   if (normalized) console.log(`Normalized ${normalized} trunk file(s) to LF without a UTF-8 BOM.`)
 
-  mkdirSync(target)
+  mkdirSync(target, { recursive: true })
   try {
     cpSync(trunk, target, { recursive: true, force: false, errorOnExist: true })
     writeFileSync(versionsPath, `${JSON.stringify(sortDocsVersions([...versions, version]))}\n`)

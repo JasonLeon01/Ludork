@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
+import { getDocsContentDir } from '../../docs_versions.mjs'
 import type { DocManifestEntry, DocManifestNode, DocsManifest } from '../src/docs/docsManifest.ts'
 
 type DocsSearchDocument = {
@@ -33,7 +34,7 @@ export function readDocsSearchIndexes(
           key: entry.key,
           title: basename(entry.path).replace(/\.md$/i, ''),
           path,
-          content: readFileSync(resolve(siteDirectory, version, path), 'utf8').replace(/\r\n?/g, '\n'),
+          content: readFileSync(resolve(siteDirectory, getDocsContentDir(version), path), 'utf8').replace(/\r\n?/g, '\n'),
         }
       }),
     })),

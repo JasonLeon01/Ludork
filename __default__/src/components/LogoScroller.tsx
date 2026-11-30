@@ -75,6 +75,7 @@ export default function LogoScroller({ items }: LogoScrollerProps) {
     let previousTime = 0
     let position = viewport.scrollLeft
     let lastScrollLeft = position
+    let inViewport = true
 
     const advance = (time: number) => {
       const interaction = interactionRef.current
@@ -95,16 +96,34 @@ export default function LogoScroller({ items }: LogoScrollerProps) {
 
     const updatePlayback = () => {
       cancelAnimationFrame(frame)
+      frame = 0
       previousTime = 0
       position = viewport.scrollLeft
       lastScrollLeft = position
-      if (!reducedMotion.matches) frame = requestAnimationFrame(advance)
+      if (!reducedMotion.matches && inViewport && !document.hidden) {
+        frame = requestAnimationFrame(advance)
+      }
     }
+
+    let visibilityObserver: IntersectionObserver | undefined
+    if ('IntersectionObserver' in window) {
+      visibilityObserver = new IntersectionObserver((entries) => {
+        const latest = entries.at(-1)
+        if (!latest) return
+        inViewport = latest.isIntersecting
+        updatePlayback()
+      }, { threshold: 0 })
+      visibilityObserver.observe(viewport)
+    }
+
     updatePlayback()
     reducedMotion.addEventListener('change', updatePlayback)
+    document.addEventListener('visibilitychange', updatePlayback)
     return () => {
       cancelAnimationFrame(frame)
+      visibilityObserver?.disconnect()
       reducedMotion.removeEventListener('change', updatePlayback)
+      document.removeEventListener('visibilitychange', updatePlayback)
     }
   }, [layout])
 

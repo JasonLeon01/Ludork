@@ -1,5 +1,14 @@
+export const DOCS_CONTENT_ROOT = 'documents'
+
 export function isReleaseVersion(value) {
   return typeof value === 'string' && value.trim() === value && /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)
+}
+
+export function getDocsContentDir(version) {
+  if (version !== 'trunk' && !isReleaseVersion(version)) {
+    throw new Error(`Invalid documentation version: ${version}`)
+  }
+  return `${DOCS_CONTENT_ROOT}/${version}`
 }
 
 export function getDocsRoute(version) {

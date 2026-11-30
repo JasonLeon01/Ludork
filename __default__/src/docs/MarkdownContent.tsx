@@ -1,4 +1,7 @@
-import { isValidElement, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  createContext, isValidElement, useContext, useEffect, useRef, useState,
+  type ImgHTMLAttributes, type MouseEvent, type ReactNode,
+} from 'react'
 import { Box, Button, CircularProgress } from '@mui/material'
 import ReactMarkdown from 'react-markdown'
 import rehypeSlug from 'rehype-slug'
@@ -37,7 +40,35 @@ type MarkdownLoadResult = {
 
 type CalloutKind = 'note' | 'tip' | 'important' | 'warning'
 
+const InsideLinkContext = createContext(false)
 const markdownCache = new Map<string, string>()
+
+type MarkdownImageProps = ImgHTMLAttributes<HTMLImageElement> & {
+  currentPath: string | null
+  zoomLabel: string
+  onZoom: (image: { src: string; alt: string }) => void
+}
+
+function MarkdownImage({ src, alt, currentPath, zoomLabel, onZoom, ...rest }: MarkdownImageProps) {
+  const insideLink = useContext(InsideLinkContext)
+  const reference = currentPath && src ? resolveDocsReference(currentPath, src) : null
+  const resolvedSrc = reference ? getDocsUrl(reference.path, reference.search, reference.hash) : src
+  const imageAlt = alt ?? ''
+  const image = <img src={resolvedSrc} alt={imageAlt} loading="lazy" decoding="async" {...rest} />
+  if (!resolvedSrc || insideLink) {
+    return image
+  }
+  return (
+    <button
+      type="button"
+      className="ludork-image-zoom-trigger"
+      aria-label={imageAlt ? `${zoomLabel}: ${imageAlt}` : zoomLabel}
+      onClick={() => onZoom({ src: resolvedSrc, alt: imageAlt })}
+    >
+      {image}
+    </button>
+  )
+}
 
 function shouldHandleNavigation(event: MouseEvent<HTMLAnchorElement>): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
@@ -301,6 +332,11 @@ export default function MarkdownContent({
             )
           },
           a({ href, children, ...rest }) {
+            const linkChildren = (
+              <InsideLinkContext.Provider value={true}>
+                {children}
+              </InsideLinkContext.Provider>
+            )
             const reference = path && href ? resolveDocsReference(path, href) : null
             if (reference?.path.toLowerCase().endsWith('.md')) {
               return (
@@ -309,32 +345,30 @@ export default function MarkdownContent({
                   onClick={(event) => navigateToDocument(event, reference.path, reference.hash)}
                   {...rest}
                 >
-                  {children}
+                  {linkChildren}
                 </a>
               )
             }
             if (reference) {
               return (
                 <a href={getDocsUrl(reference.path, reference.search, reference.hash)} {...rest}>
-                  {children}
+                  {linkChildren}
                 </a>
               )
             }
-            return <a href={preserveEmbeddedMode(href)} {...rest}>{children}</a>
+            return <a href={preserveEmbeddedMode(href)} {...rest}>{linkChildren}</a>
           },
-          img({ src, alt, ...rest }) {
-            const reference = path && src ? resolveDocsReference(path, src) : null
-            const resolvedSrc = reference ? getDocsUrl(reference.path, reference.search, reference.hash) : src
+          img({ src, alt, title, width, height }) {
             return (
-              <img
-                src={resolvedSrc}
-                alt={alt ?? ''}
-                className="ludork-zoomable-image"
-                onClick={(event) => {
-                  if (!resolvedSrc || event.currentTarget.closest('a')) return
-                  setLightboxImage({ src: resolvedSrc, alt: alt ?? '' })
-                }}
-                {...rest}
+              <MarkdownImage
+                src={src}
+                alt={alt}
+                title={title}
+                width={width}
+                height={height}
+                currentPath={path}
+                zoomLabel={messages.zoomImage}
+                onZoom={setLightboxImage}
               />
             )
           },

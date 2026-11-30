@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 
 export const root = fileURLToPath(new URL('.', import.meta.url))
-export const editableInputs = ['__default__', 'trunk', 'versions.json',
+export const editableInputs = ['__default__', 'documents/trunk/docs', 'documents/trunk/images-raw', 'versions.json',
   'build_docs.mjs', 'build_docs.sh', 'build_docs.bat', 'build_docs_utils.mjs',
+  'convert_docs_images.mjs',
   'build_docs_release.mjs', 'build_docs_release.sh', 'build_docs_release.bat',
   'docs_versions.mjs', 'docs_versions.d.mts', '.githooks', '.gitattributes', '.gitignore']
 

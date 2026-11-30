@@ -715,9 +715,13 @@ html[lang="zh-CN"] .ludork-hero h1 {
   max-height: calc(var(--ludork-main-height, 100dvh) - var(--notice-scroll-offset) - 24px);
 }
 
+.ludork-embedded-controls + .ludork-notices {
+  --notice-scroll-offset: 72px;
+}
+
 .ludork-embedded-controls + .ludork-notices .ludork-document-layout--window .ludork-heading-aside {
-  top: 24px;
-  max-height: calc(var(--ludork-main-height, 100dvh) - 48px);
+  top: 72px;
+  max-height: calc(var(--ludork-main-height, 100dvh) - 96px);
 }
 
 .ludork-notices .ludork-markdown :is(h1, h2, h3, h4, h5, h6) {
@@ -819,6 +823,27 @@ html[lang="zh-CN"] .ludork-hero h1 {
 
 .ludork-about .ludork-markdown p:last-child {
   margin-bottom: 0;
+}
+
+.ludork-about-links {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--ludork-line);
+}
+
+.ludork-about-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ludork-blue);
+  font-size: .9375rem;
+  font-weight: 500;
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+
+.ludork-about-links a:hover {
+  text-decoration: underline;
 }
 
 .ludork-docs-shell {
@@ -1077,9 +1102,16 @@ html[lang="zh-CN"] .ludork-hero h1 {
 }
 
 .ludork-embedded-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1200;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 8px 16px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--ludork-line);
+  background: var(--ludork-header);
+  backdrop-filter: saturate(160%) blur(20px);
+  -webkit-backdrop-filter: saturate(160%) blur(20px);
 }

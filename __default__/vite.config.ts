@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { relative, resolve, sep } from 'node:path'
+import { existsSync, readFileSync, statSync, type Stats } from 'node:fs'
+import { extname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import sirv from 'sirv'
 import { defineConfig, type Plugin } from 'vite'
-import { getDocsRoute, sortDocsVersions } from '../docs_versions.mjs'
+import { DOCS_CONTENT_ROOT, getDocsContentDir, getDocsRoute, sortDocsVersions } from '../docs_versions.mjs'
 import { readDocsManifest } from './build/readDocsManifest.ts'
 import { readDocsSearchIndexes } from './build/readDocsSearchIndexes.ts'
 
@@ -13,6 +13,16 @@ const RESOLVED_VIRTUAL_VERSIONS_ID = `\0${VIRTUAL_VERSIONS_ID}`
 const PROJECT_DIRECTORY = fileURLToPath(new URL('.', import.meta.url))
 const SITE_DIRECTORY = resolve(PROJECT_DIRECTORY, '..')
 const DOCS_TEMPLATE_PATH = resolve(PROJECT_DIRECTORY, 'docs/index.html')
+
+const DEV_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif'] as const
+const IMAGE_MIME_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.gif': 'image/gif',
+}
 
 function readSortedVersions(): string[] {
   return sortDocsVersions(JSON.parse(readFileSync(resolve(SITE_DIRECTORY, 'versions.json'), 'utf8')))
@@ -41,8 +51,61 @@ function resolveRouteVersion(segment: string, versions: readonly string[]): stri
   return versions.includes(version) ? version : null
 }
 
+function resolveDevDocsImage(versionDir: string, encodedRelPath: string): { path: string; stat: Stats; mime: string } | null {
+  let relPath: string
+  try {
+    relPath = decodeURIComponent(encodedRelPath)
+  } catch {
+    return null
+  }
+  if (!relPath || relPath.startsWith('/') || relPath.includes('\0')) return null
+  const normalizedParts = relPath.replace(/\\/g, '/').split('/')
+  if (normalizedParts.some((part) => !part || part === '.' || part === '..')) return null
+
+  const outDir = resolve(versionDir, 'images')
+  const rawDir = resolve(versionDir, 'images-raw')
+  const ext = extname(relPath).toLowerCase()
+  const stem = ext ? relPath.slice(0, -ext.length) : relPath
+
+  const candidates: Array<{ path: string; dir: string; source: 'out' | 'raw' }> = [
+    { path: resolve(outDir, relPath), dir: outDir, source: 'out' },
+  ]
+  if (ext && ext !== '.webp') {
+    candidates.push({ path: resolve(outDir, `${stem}.webp`), dir: outDir, source: 'out' })
+  }
+  candidates.push({ path: resolve(rawDir, relPath), dir: rawDir, source: 'raw' })
+  for (const candidateExt of DEV_IMAGE_EXTENSIONS) {
+    candidates.push({ path: resolve(rawDir, `${stem}${candidateExt}`), dir: rawDir, source: 'raw' })
+  }
+
+  const seen = new Set<string>()
+  let winner: { path: string; stat: Stats; source: 'out' | 'raw'; mime: string } | null = null
+
+  for (const candidate of candidates) {
+    if (seen.has(candidate.path)) continue
+    seen.add(candidate.path)
+    if (!candidate.path.startsWith(`${candidate.dir}${sep}`)) continue
+    if (!existsSync(candidate.path)) continue
+    const stat = statSync(candidate.path)
+    if (!stat.isFile()) continue
+    const mime = IMAGE_MIME_TYPES[extname(candidate.path).toLowerCase()]
+    if (!mime) continue
+
+    if (
+      !winner
+      || stat.mtimeMs > winner.stat.mtimeMs
+      || (stat.mtimeMs === winner.stat.mtimeMs && candidate.source === 'out' && winner.source === 'raw')
+    ) {
+      winner = { path: candidate.path, stat, source: candidate.source, mime }
+    }
+  }
+
+  return winner ? { path: winner.path, stat: winner.stat, mime: winner.mime } : null
+}
+
 function ludorkDocsPlugin(): Plugin {
-  const contentRoute = (base: string, version: string) => `${base === './' ? '/' : base}${version}`
+  const contentRoute = (base: string, version: string) =>
+    `${base === './' ? '/' : base}${getDocsContentDir(version)}`
   return {
     name: 'ludork-local-docs',
     resolveId(id) {
@@ -93,11 +156,54 @@ function ludorkDocsPlugin(): Plugin {
     configureServer(server) {
       const versions = readSortedVersions()
       server.watcher.add(resolve(SITE_DIRECTORY, 'versions.json'))
+
+      // Resolve dev images by timestamp across images/ (WebP) and images-raw/ (PNG/JPG/etc.)
+      server.middlewares.use((req, res, next) => {
+        if (!req.url || (req.method !== 'GET' && req.method !== 'HEAD')) return next()
+        const requestUrl = new URL(req.url, 'http://localhost')
+        const routePath = stripBasePrefix(requestUrl.pathname, server.config.base)
+        const imageMatch = routePath.match(new RegExp(`^${DOCS_CONTENT_ROOT}/(trunk|\\d+\\.\\d+)/images/(.+)$`))
+        if (!imageMatch) return next()
+
+        const activeVersions = readSortedVersions()
+        const version = imageMatch[1]
+        if (!activeVersions.includes(version)) return next()
+
+        const resolved = resolveDevDocsImage(resolve(SITE_DIRECTORY, getDocsContentDir(version)), imageMatch[2])
+        if (!resolved) return next()
+
+        const etag = `W/"${resolved.stat.size}-${Math.trunc(resolved.stat.mtimeMs)}"`
+        res.setHeader('Content-Type', resolved.mime)
+        res.setHeader('Cache-Control', 'no-cache')
+        res.setHeader('ETag', etag)
+        if (req.headers['if-none-match'] === etag) {
+          res.statusCode = 304
+          res.end()
+          return
+        }
+        if (req.method === 'HEAD') {
+          res.end()
+          return
+        }
+        res.end(readFileSync(resolved.path))
+      })
+
       for (const version of versions) {
-        const source = resolve(SITE_DIRECTORY, version)
+        const source = resolve(SITE_DIRECTORY, getDocsContentDir(version))
         server.watcher.add(source)
         server.middlewares.use(contentRoute(server.config.base, version), sirv(source, { dev: true, etag: true }))
       }
+
+      const reloadIfDocsContent = (file: string) => {
+        const rel = relative(SITE_DIRECTORY, file)
+        if (readSortedVersions().some((version) => rel.startsWith(`${getDocsContentDir(version).replace(/\//g, sep)}${sep}`))) {
+          server.ws.send({ type: 'full-reload' })
+        }
+      }
+      server.watcher.once('ready', () => {
+        server.watcher.on('add', reloadIfDocsContent)
+        server.watcher.on('unlink', reloadIfDocsContent)
+      })
 
       server.middlewares.use(async (req, res, next) => {
         if (!req.url) return next()
@@ -157,7 +263,7 @@ function ludorkDocsPlugin(): Plugin {
       for (const version of readSortedVersions()) {
         server.middlewares.use(
           contentRoute(server.config.base, version),
-          sirv(resolve(SITE_DIRECTORY, version), { dev: true, etag: true }),
+          sirv(resolve(SITE_DIRECTORY, getDocsContentDir(version)), { dev: true, etag: true }),
         )
       }
     },
@@ -170,7 +276,7 @@ function ludorkDocsPlugin(): Plugin {
         context.server.ws.send({ type: 'full-reload' })
         return []
       }
-      if (!versions.some((version) => path.startsWith(`${version}${sep}`))) return
+      if (!versions.some((version) => path.startsWith(`${getDocsContentDir(version).replace(/\//g, sep)}${sep}`))) return
       context.server.ws.send({ type: 'full-reload' })
       return []
     },

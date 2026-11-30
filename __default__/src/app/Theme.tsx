@@ -22,6 +22,34 @@ export default function Theme({ children }: { children: ReactNode }) {
   }, [preference])
 
   useEffect(() => {
+    const color = isDark ? '#161617' : '#ffffff'
+    const metas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
+    if (metas.length === 0) {
+      const meta = document.createElement('meta')
+      meta.name = 'theme-color'
+      meta.content = color
+      document.head.appendChild(meta)
+      return
+    }
+    for (const meta of metas) {
+      if (preference === 'system') {
+        if (meta.dataset.scheme === 'dark') {
+          meta.media = '(prefers-color-scheme: dark)'
+          meta.content = '#161617'
+        } else if (meta.dataset.scheme === 'light') {
+          meta.media = '(prefers-color-scheme: light)'
+          meta.content = '#ffffff'
+        } else {
+          meta.content = color
+        }
+      } else {
+        meta.removeAttribute('media')
+        meta.content = color
+      }
+    }
+  }, [isDark, preference])
+
+  useEffect(() => {
     const syncPreference = (event: StorageEvent) => {
       if (event.key !== null && event.key !== THEME_STORAGE_KEY) return
       setPreferenceState(readThemePreference())

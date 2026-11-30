@@ -1,3 +1,4 @@
+import { getDocsContentDir } from '../../../docs_versions.mjs'
 import { getDocsVersion } from './docsVersions'
 import { getSiteRoot } from '../data/site'
 
@@ -32,7 +33,7 @@ function hasUrlScheme(value: string): boolean {
 
 export function getDocsUrl(path: string, search = '', hash = ''): string {
   const normalized = validateDocsPath(path)
-  const url = new URL(`${getDocsVersion()}/${encodeDocsPath(normalized)}`, getSiteRoot())
+  const url = new URL(`${getDocsContentDir(getDocsVersion())}/${encodeDocsPath(normalized)}`, getSiteRoot())
   url.search = search
   url.hash = hash
   return url.href

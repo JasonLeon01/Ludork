@@ -324,6 +324,12 @@
   color: var(--ludork-callout-tip);
 }
 
+@media (hover: none) {
+  .ludork-heading-anchor {
+    opacity: 0.45;
+  }
+}
+
 .ludork-markdown code {
   padding: 0.2em 0.4em;
   border-radius: 6px;
@@ -411,7 +417,7 @@
 }
 
 .ludork-markdown blockquote {
-  padding: 4px 22px;
+  padding: 12px 20px;
   border-left: 3px solid var(--ludork-blue);
   border-radius: 0 14px 14px 0;
   margin: 1.5em 0;
@@ -419,9 +425,25 @@
   color: var(--ludork-ink);
 }
 
+.ludork-markdown blockquote > :first-child {
+  margin-top: 0;
+}
+
+.ludork-markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.ludork-markdown blockquote[data-callout="note"] > p:first-child > strong:first-child {
+  color: var(--ludork-blue);
+}
+
 .ludork-markdown blockquote[data-callout="tip"] {
   border-left-color: var(--ludork-callout-tip);
   background: var(--ludork-callout-tip-bg);
+}
+
+.ludork-markdown blockquote[data-callout="tip"] > p:first-child > strong:first-child {
+  color: var(--ludork-callout-tip);
 }
 
 .ludork-markdown blockquote[data-callout="important"] {
@@ -429,9 +451,17 @@
   background: var(--ludork-callout-important-bg);
 }
 
+.ludork-markdown blockquote[data-callout="important"] > p:first-child > strong:first-child {
+  color: var(--ludork-callout-important);
+}
+
 .ludork-markdown blockquote[data-callout="warning"] {
   border-left-color: var(--ludork-callout-warning);
   background: var(--ludork-callout-warning-bg);
+}
+
+.ludork-markdown blockquote[data-callout="warning"] > p:first-child > strong:first-child {
+  color: var(--ludork-callout-warning);
 }
 
 .ludork-table-scroll {
@@ -484,8 +514,25 @@
   box-shadow: var(--ludork-shadow);
 }
 
-.ludork-zoomable-image {
+.ludork-image-zoom-trigger {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 1.75em auto;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
   cursor: zoom-in;
+}
+
+.ludork-image-zoom-trigger img {
+  margin: 0;
+}
+
+.ludork-image-zoom-trigger:focus-visible {
+  outline: 3px solid var(--ludork-focus);
+  outline-offset: 4px;
 }
 
 .ludork-breadcrumbs {

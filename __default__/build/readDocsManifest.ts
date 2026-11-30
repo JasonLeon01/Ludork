@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { getDocsContentDir } from '../../docs_versions.mjs'
 import { LUDORK_LANGUAGE_KEYS } from '../src/i18n/languages.ts'
 import type { DocManifestEntry, DocManifestNode, DocsManifest } from '../src/docs/docsManifest.ts'
 
@@ -79,7 +80,7 @@ export function readDocsManifest(siteDirectory: string, versions: readonly strin
   return Object.fromEntries(versions.map((version) => {
     let reference: string | undefined
     const languages = LUDORK_LANGUAGE_KEYS.map((language) => {
-      const manifest = readLanguageManifest(resolve(siteDirectory, version, 'docs', language))
+      const manifest = readLanguageManifest(resolve(siteDirectory, getDocsContentDir(version), 'docs', language))
       const shape = structure(manifest)
       if (reference !== undefined && reference !== shape) {
         throw new Error(`Documentation keys or hierarchy differ between languages in ${version}: ${language}`)
