@@ -73,9 +73,9 @@ Icons are `32 × 32` with an `8`-pixel gap; mobile and Web expand each button's 
 
 ### Map introduction
 
-`Map_01` places an invisible `BP_MapIntroduction` Actor that runs introductory guides in order after the map transition, then records and destroys itself.
+On `Map_01`, moving into the `EmitterShowcase` Actor starts the introductory guides. The Actor stays on the map, and later collisions skip guides already recorded in the current game.
 
-- **Configuration**: `Source.Configs.Tutorial` maps tutorial keys to `{ rect: sf.IntRect, text: string }` using fixed logical screen coordinates (update rectangles if UI layout changes). `BP_MapIntroduction` passes its ordered keys through `ForEach` to `ShowTutorial`; the scene component renders whatever keys are requested without hard-coding map names or tags (see [Tutorials](<../Node Functions/Scene.md#tutorials>)).
+- **Configuration**: `Source.Configs.Tutorial` maps tutorial keys to `{ rect: sf.IntRect, text: string }` using fixed logical screen coordinates (update rectangles if UI layout changes). The `onCollision` graph in `BP_EmitterShowcase` passes the keys to `ShowTutorial` in order using `ForEach`. The scene component displays the requested guides independently of the map name and Actor tag (see [Tutorials](<../Node Functions/Scene.md#tutorials>)).
 - **Presentation**: The spotlight contracts to `rect` over `0.25` seconds while blocking input, dimming the rest of the screen (including HUD and margins) with a `40%`-opaque grey curtain, flashes the border once, and then enables [confirmation](<../Global and Core Modules/Core Modules/Engine/Input and Services.md#inputcapture>). Explanations render in size-12 outlined localised text (refreshing on language change), wrapping to screen width first, anchoring left-aligned at the bottom-middle of `rect`, shifting left to stay inside the right edge, and flipping above top-middle if space below is insufficient.
 
 ### Player name window
