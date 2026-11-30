@@ -6,7 +6,7 @@ This page documents the `SceneBase` lifecycle and timer API together with the st
 
 Base class for gameplay scenes, managing per-frame callbacks, UI managers, animations and timers.
 
-- **Threading model:** On HarmonyOS, the game thread runs `onTick`, advances due `onFixedTick` steps and renders the frame. WebGL runs the same callbacks and rendering on the browser main thread. Other native hosts run scene logic on a dedicated logic worker while the game thread renders.
+- **Threading model:** On Android and HarmonyOS, the game thread runs `onTick`, advances due `onFixedTick` steps and renders the frame synchronously. WebGL runs the same callbacks and rendering on the browser main thread. Other native hosts run scene logic on a dedicated logic worker while the game thread renders.
 - **Window close:** Closing the window during runtime or input processing (including from an input or UI callback) ends the current frame before further UI updates, emitter simulation or rendering, stops scene logic and runs `onQuit` through the normal scene exit lifecycle.
 - **Focus loss and suspend:** On Android, iOS, HarmonyOS and WebGL, losing focus (or hiding a Web page) pauses scene and UI updates, rendering, runtime callbacks and scene timers while system event processing continues. Returning to the foreground in the same process preserves the scene and Lua state, resets frame and fixed-update clocks, and resumes without catching up on background time. Closing follows the normal exit lifecycle.
 
@@ -77,7 +77,7 @@ Anti-aliasing defaults to `8`; an invalid value falls back to the SFML default. 
 
 ### Frame rate semantics
 
-`getFrameRate()` returns the configured target (default `60`). `0` means Unlimited and disables active frame-rate limiting, though Vertical Sync remains independent and can still cap presentation. `setFrameRate` applies and saves; `saveFrameRate` only saves. Fixed updates use a `1/60`-second step when Unlimited, or `1/framerate` for a positive target.
+`getFrameRate()` returns the configured target (default `60`). `0` means Unlimited and disables active frame-rate limiting, though Vertical Sync remains independent and can still cap presentation. On mobile displays with Vertical Sync enabled and a target of `60` or higher, presentation relies on VSync alone to avoid double-sync stutter. `setFrameRate` applies and saves; `saveFrameRate` only saves. Fixed updates use a `1/60`-second step when Unlimited, or `1/framerate` for a positive target.
 
 ### iOS graphics context
 

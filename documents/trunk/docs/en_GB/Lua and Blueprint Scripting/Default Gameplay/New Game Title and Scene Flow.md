@@ -2,7 +2,7 @@
 
 This page describes how Default Gameplay moves from startup (`SceneInit`) through the title screen into ordinary maps and composite worlds.
 
-The default entry creates `Source.Scenes.SceneInit` and hands control to the native System loop. `SceneInit` prepares shared data and caches with a loading bar, then transitions to the title screen. The title command window fits its visible options: **Start Game**, **Continue** and **Config** on [WebGL](<../../Editor User Guide/Run Debug and Package.md#webgl>), plus **Exit Game** on native platforms. Its Save/Load and Config windows construct on first use and are reused until the title scene is destroyed.
+The default entry creates `Source.Scenes.SceneInit` and hands control to the native System loop. `SceneInit` prepares shared data and caches with a loading bar, then transitions to the title screen. The title command window fits its visible options: **Start Game**, **Continue** and **Config** on mobile devices and [WebGL](<../../Editor User Guide/Run Debug and Package.md#webgl>), plus **Exit Game** on native desktop platforms. Its Save/Load and Config windows construct on first use and are reused until the title scene is destroyed.
 
 Scene transitions use `GlobalCore.SceneManager`, screen freezes and transition masks use `GlobalCore.Transition`, and flash, shake and tone effects use `GlobalCore.ScreenEffects`.
 
