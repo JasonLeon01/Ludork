@@ -49,7 +49,7 @@ Asset JSON is read as `RuntimeData` and each property is decoded through its des
 2. Add a `BIND_UI_CONTROL` entry to `LUDORK_UI_CONTROL_DEFINITIONS` with a stable canonical control ID, child policy and Slot type.
 3. Declare properties using existing supported property types and resource handling. Introducing a new property type also requires updating the native decoder, editor and Toolchain.
 4. Register the tag in `UiControlAdapterRegistry`, providing the factory, setter, arranger and child callbacks required by the descriptor. The registry copies adapter-property IDs directly from the descriptor.
-5. Build the C++ project using the platform `tools/build_cpp` script to refresh PreviewHost, update the control registry and validate UI assets. Controls using existing property types do not require rebuilding the editor or Toolchain.
+5. Build the C++ project with `ludork-build native-build <project> Debug` to refresh PreviewHost, update the control registry and validate UI assets. Controls using existing property types do not require rebuilding the editor or Toolchain.
 
 ### Built-in reference adapters
 

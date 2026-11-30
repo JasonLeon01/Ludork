@@ -231,33 +231,33 @@ For API types, container ownership and Lua-reference operations, see [Runtime Va
 
 ## Build the project
 
-Run the platform build script from the repository or project root:
+From the checkout root, build the sample project with the macOS or Windows commands below. Replace `Game` with the path to your own project when needed.
 
 ```bash
-./tools/build_cpp.sh Game Debug
-./tools/build_cpp.sh Game Release
+./.tools/Toolchain/ludork-build native-build Game Debug
+./.tools/Toolchain/ludork-build native-build Game Release
 ```
 
 ```bat
-tools\build_cpp.bat Game Debug
-tools\build_cpp.bat Game Release
+.tools\Toolchain\ludork-build.exe native-build Game Debug
+.tools\Toolchain\ludork-build.exe native-build Game Release
 ```
 
 ### Toolchain bundle and entry points
 
 Repository initialisation prepares the shared toolchain bundle at `.tools/Toolchain`; installed editors and extracted BuildTools packages place it at `BuildTools/Toolchain`. The bundle contains six command-family executables (`ludork-build`, `ludork-codegen`, `ludork-assets`, `ludork-pack`, `ludork-editor` and `ludork-check`, with `.exe` on Windows) sharing one runtime directory — keep the complete directory together when copying or distributing it. Published tools need no system Python; rebuilding Toolchain from source requires Python 3.12.
 
-- **Build command:** Source-checkout and installed `build_cpp` scripts call `ludork-build native-build <project> <Debug|Release> --tools-directory <tools>`, which owns configuration, compilation and the successful-build record. `build_preview_host` runs the same command with `--target PreviewHost` and validates the published preview. Shared editor-launcher and host Lua-compiler tasks are documented in [Shared build tasks](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#shared-build-tasks).
-- **Direct CMake and dependencies:** Platform scripts locate Toolchain automatically. Direct CMake integration passes `-DLUDORK_TOOLCHAIN_DIRECTORY=/path/to/Toolchain`, and IDE generation accepts `--toolchain-directory`. Prepare individual native dependencies with `ludork-build dependencies <project-root> --repository-root <repository-root> --only <name>` (omit `--only` for all dependencies); see [toolchain maintenance commands](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#toolchain-maintenance-commands).
-- **Editor workflow:** **Construct** runs the Debug build for a C++ Source project. After a direct CMake build, run an incremental `build_cpp` to refresh the build record used by **Play**. Changes to third-party sources or external CMake settings also require **Construct** or `build_cpp`; see [Run, Debug and Package](<../Editor User Guide/Run Debug and Package.md>).
-- **CI runners:** Download `Ludork-BuildTools-<version>-<platform>.tar.gz` from the matching Release, extract it and run the build or packaging entry point under `BuildTools/`. Install the project's required compiler and SDK on the runner.
+- **Build command:** `ludork-build native-build <project> <Debug|Release>` configures and builds the project, then records a successful build. It locates the checkout's `tools` or the installation's `BuildTools` from its executable. Pass `--tools-directory <tools>` to override this location. Add `--target PreviewHost` to build just the preview host and validate the published result. Shared editor-launcher and host Lua-compiler tasks are documented in [Shared build tasks](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#shared-build-tasks).
+- **Direct CMake and dependencies:** Direct CMake integration passes `-DLUDORK_TOOLCHAIN_DIRECTORY=/path/to/Toolchain`, and IDE generation accepts `--toolchain-directory`. Prepare individual native dependencies with `ludork-build dependencies <project-root> --repository-root <repository-root> --only <name>` (omit `--only` for all dependencies); see [toolchain maintenance commands](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#toolchain-maintenance-commands).
+- **Editor workflow:** **Construct** runs the Debug build for a C++ Source project. After a direct CMake build, run an incremental `ludork-build native-build` to refresh the build record used by **Play**. Changes to third-party sources or external CMake settings also require **Construct** or `ludork-build native-build`; see [Run, Debug and Package](<../Editor User Guide/Run Debug and Package.md>).
+- **CI runners:** Download `Ludork-BuildTools-<version>-<platform>.tar.gz` from the matching Release, extract it and run `ludork-build` or `ludork-pack` from `BuildTools/Toolchain/`. For a desktop game distribution, run the `pack_project` script in `BuildTools/`. Install the project's required compiler and SDK on the runner.
 
 ### Windows compilers
 
 Windows x64 game builds support MSVC, MinGW-w64 GCC and LLVM Clang (`clang-cl.exe`), including PreviewHost, FFmpeg-enabled builds, Source-to-Standalone conversion and game packaging. GNU Make and Git Bash are required wherever a dependency build uses them (including FFmpeg); installed editor tools supply Toolchain and GNU Make under `BuildTools/`. Tool preparation and editor packaging keep their standard toolchain.
 
 - **LLVM Clang requirements:** Requires `clang-cl.exe`, `lld-link.exe` and `llvm-lib.exe` from the same LLVM installation, Visual Studio 2022 C++ build tools, a Windows SDK and Ninja on `PATH`. It targets the MSVC ABI and runtime libraries using Ninja, and does not require Visual Studio's ClangCL integration component.
-- **Explicit compiler selection:** `build_cpp`, `build_preview_host`, `pack_standalone` and `pack_project` read the project's [compiler setting](<../Editor User Guide/Project Settings and Asset Layout.md#mainproj>) and configure the selected MSVC, MinGW or LLVM toolchain explicitly rather than inheriting another compiler from `PATH`. A missing configured compiler fails the build without silently substituting another installation.
+- **Explicit compiler selection:** `ludork-build native-build`, `ludork-pack standalone-pack` and `pack_project` read the project's [compiler setting](<../Editor User Guide/Project Settings and Asset Layout.md#mainproj>) and configure the selected MSVC, MinGW or LLVM toolchain explicitly rather than inheriting another compiler from `PATH`. A missing configured compiler fails the build without silently substituting another installation.
 - **Switching compilers:** All three compilers write CMake output to `build` and runtime output to `bin/<configuration>`. Use [Change project compiler](<../Editor User Guide/Run Debug and Package.md#windows-project-compiler>) in the editor to confirm removal of previous native outputs before switching. Command-line builds fail without deleting files if existing CMake or build records belong to another compiler; do not preconfigure a different generator or compiler in the same cache.
 - **MinGW runtime files:** MinGW builds publish `WebView2Loader.dll` and the required GCC runtime DLLs beside the game and PreviewHost in `bin/<configuration>`. Editable Standalone projects and game packages carry these files in `Binaries`, so target machines need no MinGW installation (web pages still require the installed Evergreen WebView2 Runtime). When distributing a MinGW-built game, include the runtime notices and compiler runtime source-distribution materials described in `Licenses/NativeDependencies/MinGW-RUNTIME-NOTICE.md`.
 
@@ -272,7 +272,7 @@ Windows x64 game builds support MSVC, MinGW-w64 GCC and LLVM Clang (`clang-cl.ex
 - **Precompiled headers (PCH):** Enabled by default for `LudorkStandard`, `LudorkStandardClassRuntime`, `LudorkRuntime`, `Engine`, `GlobalCore`, `GlobalFunctions`, `PreviewHostRuntime` and `PreviewHostExecutable`. Each target builds a PCH specific to its compiler, configuration, architecture and compile definitions — never reuse PCH files across targets or build variants.
 - **PCH contents and exclusions:** Lua-enabled builds precompile `LuaSF.hpp` and `LuaGlue/LuaGlue.hpp`; `LUDORK_WITH_LUA=OFF` builds precompile standard-library headers. Objective-C/Objective-C++ sources and files with per-file MSVC or `clang-cl` Debug optimisation overrides skip PCH. Every source still needs its direct includes, and every public header must compile independently.
 - **Generated binding targets:** Generated Core bindings compile in the internal `EngineBindings`, `GlobalCoreBindings` and `GlobalFunctionsBindings` OBJECT targets whose PCH starts with the module's generated conversion traits. Their object files link into the existing host libraries with no extra runtime libraries or Lua modules. On macOS, single-arm64 AppleClang Release builds compile each binding target's PCH and generated sources with `-Os`.
-- **Disabling PCH:** Run `cmake -S Game -B Game/build -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON` (substituting your project's source and build paths), then run `build_cpp` to update the build record for **Play**. Generated binding units then receive their conversion traits via forced inclusion. Set `-DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF` to re-enable PCH.
+- **Disabling PCH:** Run `cmake -S Game -B Game/build -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON` (substituting your project's source and build paths), then run `ludork-build native-build` to update the build record for **Play**. Generated binding units then receive their conversion traits via forced inclusion. Set `-DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF` to re-enable PCH.
 
 ### Third-party source dependencies
 
@@ -291,7 +291,8 @@ Windows x64 game builds support MSVC, MinGW-w64 GCC and LLVM Clang (`clang-cl.ex
 - **iOS:** Uses a single-window `UIScene` host whose scene manifest selects the scene delegate. The host associates its window with a `UIWindowScene` and starts the runtime once active. A temporary scene disconnection pauses the live runtime and retains its window for reconnection within the same session. Both the application and optional FFmpeg target iOS 16.3.
 - **HarmonyOS toolchain:** Cross-built on Apple Silicon macOS via DevEco Studio's OpenHarmony native SDK; each package recreates its Stage and native build directories. Both the HAP target and compatible SDK are `6.0.2(22)` (`OHOS_COMPATIBLE_SDK_VERSION=22`), compiling Ludork, Lua, LuaSF, LuaGlue and SFML for `aarch64-linux-ohos22.0.0` with API availability diagnostics enabled (a newer compile SDK does not raise the deployment target).
 - **HarmonyOS runtime and FFmpeg:** The app selects OpenGL ES 3 before creating GPU resources, declares `phone`, `tablet` and `2in1` in its Stage manifest, and requests `ohos.permission.LOCK_WINDOW_CURSOR`. Phones and tablets open in landscape; 2-in-1 devices support fullscreen and floating windows. FFmpeg-enabled builds use the same versioned target, OpenHarmony sysroot, MUSL selection and availability checks.
-- **Android:** Cross-built on Apple Silicon macOS using host CMake 3.28+ with `Unix Makefiles`, the highest complete stable NDK toolchain (r27+) under the local SDK's `ndk` directory, `ANDROID_PLATFORM=android-24`, `ANDROID_ABI=arm64-v8a` and `ANDROID_STL=c++_static`. Projects never bundle an SDK or NDK, and Android Studio's SDK CMake and Ninja are not used. Lua, LuaSF, LuaGlue, Runtime, Core, `cjson`, SFML and optional FFmpeg link statically into the single shared output `libludork.so`, consumed by Gradle as a prebuilt `jniLibs` entry.
+- **Android:** Host CMake cross-compiles with the selected NDK's Clang, using Ninja on Windows x64 and `Unix Makefiles` on Apple Silicon macOS. The native target uses `ANDROID_PLATFORM=android-24`, `ANDROID_ABI=arm64-v8a` and `ANDROID_STL=c++_static`. Lua, LuaSF, LuaGlue, Runtime, Core, `cjson`, SFML and optional FFmpeg link statically into `libludork.so`, which Gradle packages as a prebuilt `jniLibs` entry. Projects use the locally installed SDK and NDK. See [Android packaging](<../Editor User Guide/Run Debug and Package.md#android>) for version selection.
+- **Android FFmpeg on Windows:** Git Bash and GNU Make run the FFmpeg build. For build tools that execute on Windows, a project configured for MinGW uses its matching `gcc.exe`. Other projects use the NDK's Clang with the Visual Studio C++ and Windows SDK environment. The Android libraries use the NDK's arm64 toolchain in both cases.
 
 ## Load the runtime modules
 

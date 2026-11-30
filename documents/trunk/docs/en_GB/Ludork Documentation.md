@@ -43,7 +43,7 @@ Downloads and project information are available on the [Ludork website](https://
 | Android | Android 7.0 / API 24, arm64-v8a | C++ Source project required. |
 | Web | WebGL 2 | C++ Source project required. |
 
-Mobile packages are produced on Apple Silicon macOS. A Standalone project uses the prebuilt runtime for the editor's host platform. See [Run, Debug and Package](<Editor User Guide/Run Debug and Package.md>) for platform tools and signing options.
+Build Android packages on Windows x64 or Apple Silicon macOS. iOS and HarmonyOS packaging requires Apple Silicon macOS. A Standalone project uses the prebuilt runtime for the editor's host platform. See [Run, Debug and Package](<Editor User Guide/Run Debug and Package.md>) for platform tools and signing options.
 
 ## Documentation conventions
 

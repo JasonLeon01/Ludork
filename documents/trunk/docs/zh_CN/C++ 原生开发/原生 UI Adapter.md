@@ -49,7 +49,7 @@ BIND_UI_CONTROL(TAG, CONTROL_ID, ADAPTER, DISPLAY_NAME, CATEGORY,
 2. 在 `LUDORK_UI_CONTROL_DEFINITIONS` 中新增一条 `BIND_UI_CONTROL` 条目，指定稳定的规范控件 ID、子节点策略与 Slot 类型。
 3. 使用现有受支持的属性类型与资源处理方式声明属性。如需引入新属性类型，须同步更新原生解码器、编辑器与 Toolchain。
 4. 在 `UiControlAdapterRegistry` 中注册该标签，提供描述符所需的工厂、Setter、排布器与子节点回调。注册表会自动从描述符复制 Adapter 属性 ID。
-5. 运行对应平台的 `tools/build_cpp` 脚本构建 C++ 项目，以刷新 PreviewHost、更新控件注册表并校验 UI 资产。仅使用现有属性类型的控件无需重新构建编辑器或 Toolchain。
+5. 运行 `ludork-build native-build <项目> Debug` 构建 C++ 项目，以刷新 PreviewHost、更新控件注册表并校验 UI 资产。仅使用现有属性类型的控件无需重新构建编辑器或 Toolchain。
 
 ### 内置参考 Adapter
 

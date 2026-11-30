@@ -12,7 +12,7 @@ The main toolbar orders its workflow actions as **Construct → Export → Play*
 | **Export** | Saves the project, runs Export plug-in hooks and generates UI Views, Lua declarations and locale files. | Before the first Play, and whenever UI assets, localisation workbooks, generated outputs or tool identity change. |
 | **Play** / **Stop** | Launches the game after validation. Becomes **Stop** while preparing or running to cancel preparation or terminate the game. | After the first successful Export (and Debug build for C++ Source). |
 
-A bare CMake build does not enable **Play**; build Debug through **Construct** or `tools/build_cpp`. A failed or cancelled Export does not count as a successful export, and any export failure blocks **Play** and **Pack** until the first validation, hook or generation error is resolved.
+A bare CMake build does not enable **Play**; build Debug through **Construct** or `ludork-build native-build`. A failed or cancelled Export does not count as a successful export, and any export failure blocks **Play** and **Pack** until the first validation, hook or generation error is resolved.
 
 - **Outside Export:** Variables and General Data take effect on Save; their generated Lua files live under version control outside Export. Ordinary Save, Construct, direct run and template creation do not generate UI files.
 - **Standalone CLI generator:** `ui-assets generate` outputs UI files only; it does not run Export hooks or write a complete editor export record.
@@ -108,7 +108,7 @@ Choose **File → Pack Project** and select a target from the list on the left.
 
 | Host OS | Available targets |
 |---|---|
-| **Windows** | Windows, WebGL (browser; C++ Source), Standalone project (C++ Source) |
+| **Windows** | Windows, Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source) |
 | **macOS** | macOS, iOS (C++ Source), HarmonyOS (C++ Source with DevEco Studio), Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source) |
 
 **WebGL (browser)** appears immediately above [Standalone project conversion](#convert-source-to-a-standalone-project). The shared release, server, encryption and archive options below apply to game-package targets.
@@ -167,7 +167,7 @@ WebGL packaging requires a C++ Source project, Emscripten SDK **7.0.0**, CMake a
   - Starts automatically after load (`SceneInit` → title screen). If autoplay audio is blocked, the game runs silently until the first normal click or tap unlocks audio.
   - Browsers govern fullscreen, background throttling and storage; losing the graphics context requires reloading the page.
   - Geometry shaders, custom image cursors (uses system cursors), native embedded WebView windows, editor Console connections and Live Debug are unavailable; runtime output goes to the browser console.
-- **Command line:** Run `tools/pack_web.bat <project> [dist]` (Windows), `sh tools/pack_web.sh <project> [dist]` (macOS), or `ludork-pack web-pack`. Pass `--check` to validate prerequisites without building; CLI callers must run editor Export beforehand. See [browser user data](<Project Settings and Asset Layout.md#game-configuration>) and [server deployment](<../Simple Server/Deployment and Editor Settings.md#configure-a-packaged-client>).
+- **Command line:** Run `ludork-pack web-pack <project> [dist]` on Windows or macOS. Pass `--check` to validate prerequisites without building; CLI callers must run editor Export beforehand. See [browser user data](<Project Settings and Asset Layout.md#game-configuration>) and [server deployment](<../Simple Server/Deployment and Editor Settings.md#configure-a-packaged-client>).
 
 ### Convert Source to a Standalone project
 
@@ -179,7 +179,7 @@ With a C++ Source project open on Windows or macOS, select **Standalone project*
   - Release-version, dev, encryption, Lua compilation and `.ldpak` controls are hidden. Existing exports allow direct launch, but `EditorCache/ProjectExport.json` is neither copied nor fabricated, so the first editor Play can require Export.
 - **Ludork Server:** **Enable Ludork Server** defaults to off. When enabled, the Release URL and key compile into the runtime and cannot be changed inside the resulting Standalone project ([server configuration](<../Simple Server/Deployment and Editor Settings.md#configure-a-packaged-client>)).
 - **macOS signing:** Uses the same signing identity, certificate, password, environment and local credential storage as game packaging (ad-hoc when unconfigured). Signs runtime libraries, preview components and root `Main`, applies entitlements only to `Main`, and verifies the signed preview. The output stays an editable directory (not wrapped in an `.app` or directory-signed); notarisation is unavailable and saved notarisation settings are ignored.
-- **Command line:** Run `tools/pack_standalone.sh` (macOS) or `tools/pack_standalone.bat` (Windows) with `<source-project> [standalone-directory]` (full output path) and optional `--check`; see [tool options](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md).
+- **Command line:** Run `ludork-pack standalone-pack <source-project> [standalone-directory]` on Windows or macOS. Supply the full output path to choose a destination and add `--check` to check prerequisites. For other settings, see [tool options](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md).
   - CLI checks existing UI exports (requiring editor Export if missing or outdated; no headless Export). Staging and validation finish before replacing the destination, preserving prior output on failure or cancellation; outputs cannot replace the source or its inputs, and linked paths are rejected.
 
 ### Release version and internal packages
@@ -247,9 +247,11 @@ HarmonyOS packaging requires a C++ Source project, Apple Silicon macOS and DevEc
 
 ### Android
 
-Android packaging requires a C++ Source project on macOS with Android Studio installed in `/Applications` or `~/Applications`. Install SDK Platform `36`, Build Tools `36.0.0`, a complete stable NDK `r27` or newer (the highest qualifying local NDK is chosen) and host CMake `3.28` or newer separately.
+For a **C++ Source** project, **Pack Project** shows **Android** when it detects Android Studio. On Windows x64 it checks the current-user and machine-wide Android Studio registry entries, then `%ProgramFiles%\Android\Android Studio`, for `bin\studio64.exe`. On Apple Silicon macOS it looks in `/Applications` and `~/Applications`. Packaging uses Studio's bundled Java runtime (JBR 17 or newer).
 
-The APK targets API `36`, runs on Android `7.0` / API `24` or newer in either landscape orientation, and is built without installing or launching.
+Install a stable SDK Platform from API `33` through `37.0` (including `36.1`), Build Tools `36.0.0` or newer, and NDK `r26` or newer. The packer selects the lowest complete, compatible installation of each component and lists its choices in the build log. Cross-compilation also requires host CMake `3.28` or newer and Ninja on Windows or Make on macOS. Windows projects with FFmpeg enabled additionally need Git Bash and GNU Make. See [Mobile and Web builds](<../Native C++ Development/Build and Module Layout.md#mobile-and-web-builds>) for native compiler details.
+
+The selected SDK Platform supplies the Android APIs available at compile time. The APK targets API `36` and runs on Android `7.0` / API `24` or newer in either landscape orientation. Packaging writes the APK and can run without a connected device.
 
 - **Sign APK (clear by default):** Leave clear to publish `dist/<game-name>-<full-version>-android-arm64-v8a-unsigned.apk`. Select it to choose a JKS or PKCS12 keystore (`.keystore`, `.p12`, `.pfx`, `.pkcs12`, auto-detected), enter its alias and passwords (key password defaults to the keystore password), and optionally save the path and alias in `~/Ludork/android-signing.json` (auto-restored on keystore selection). A signed run publishes only `dist/<game-name>-<full-version>-android-arm64-v8a-signed.apk`.
 

@@ -12,10 +12,10 @@ Store source images under `Assets/Animations` (or another asset subdirectory); n
 
 ### Exporting MP4 locally
 
-Save the animation before exporting. From the repository root, run `tools\animation_to_mp4.bat` (Windows) or `sh tools/animation_to_mp4.sh` (macOS) to export all `Game/Data/Animations` JSON files to `Game/EditorCache/AnimationMp4`. This requires a rebuilt Toolchain with Pillow and a standalone FFmpeg binary supporting `libx264` and AAC; see [tool setup and options](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#animation-mp4-export).
+Save the animation before exporting. From the repository root, run `.tools\Toolchain\ludork-assets.exe animation-mp4` (Windows) or `./.tools/Toolchain/ludork-assets animation-mp4` (macOS) to export all `Game/Data/Animations` JSON files to `Game/EditorCache/AnimationMp4`. This requires a rebuilt Toolchain with Pillow and a standalone FFmpeg binary supporting `libx264` and AAC; see [tool setup and options](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#animation-mp4-export).
 
 ```bat
-tools\animation_to_mp4.bat Game --input Game/Data/Animations/attack.json --output Game/EditorCache/attack.mp4
+.tools\Toolchain\ludork-assets.exe animation-mp4 Game --input Game/Data/Animations/attack.json --output Game/EditorCache/attack.mp4
 ```
 
 | Option | Effect |

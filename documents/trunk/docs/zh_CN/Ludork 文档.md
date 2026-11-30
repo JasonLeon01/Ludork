@@ -43,7 +43,7 @@ Ludork 集可视化编辑器、蓝图、Lua 脚本与可扩展的 C++20 运行�
 | Android | Android 7.0 / API 24，arm64-v8a | 需要 C++ Source 项目。 |
 | Web | WebGL 2 | 需要 C++ Source 项目。 |
 
-移动端发行包需在 Apple Silicon macOS 上构建。Standalone 项目使用编辑器所在平台的预构建运行时。有关平台工具链与签名选项，请参阅[运行、调试与打包](<编辑器用户指南/运行、调试与打包.md>)。
+Android 发行包可在 Windows x64 或 Apple Silicon macOS 上构建。iOS 和 HarmonyOS 打包需要 Apple Silicon macOS。Standalone 项目使用编辑器所在平台的预构建运行时。有关平台工具链与签名选项，请参阅[运行、调试与打包](<编辑器用户指南/运行、调试与打包.md>)。
 
 ## 文档约定
 

@@ -2,11 +2,11 @@
 
 ## Which platforms can I develop on and publish to?
 
-The editor runs on Windows x64 and Apple Silicon macOS. Games can target those platforms as well as iOS, HarmonyOS, Android and Web. Mobile and Web packaging require a **C++ Source** project; mobile packages are produced on Apple Silicon macOS, and **Standalone** uses the prebuilt runtime for the editor's host platform. See [Supported platforms](<../Ludork Documentation.md#supported-platforms>) for minimum versions and [Packaging](<../Editor User Guide/Run Debug and Package.md#packaging>) for required tools.
+The editor runs on Windows x64 and Apple Silicon macOS. Both can package desktop games for their host platform, Android games and Web games. Apple Silicon macOS can also package iOS and HarmonyOS games. Mobile and Web packaging require a **C++ Source** project. **Standalone** uses the prebuilt runtime for the editor's host platform. See [Supported platforms](<../Ludork Documentation.md#supported-platforms>) for minimum versions and [Packaging](<../Editor User Guide/Run Debug and Package.md#packaging>) for required tools.
 
 ## Why is Play unavailable, and when do I use Construct or Export?
 
-Complete a successful **Export** before the first **Play**. **C++ Source** projects also require a successful Debug build through **Construct** or `tools/build_cpp`. **Construct** compiles native code, **Export** generates UI and locale runtime files and `SceneInit` prepares materials; Lua, UI JSON, game data and localisation edits do not require a native build. Check the first reported error if preparation fails. See [Construct, Export and Play](<../Editor User Guide/Run Debug and Package.md#construct-export-and-play>).
+Complete a successful **Export** before the first **Play**. **C++ Source** projects also require a successful Debug build through **Construct** or `ludork-build native-build`. **Construct** compiles native code, **Export** generates UI and locale runtime files and `SceneInit` prepares materials; Lua, UI JSON, game data and localisation edits do not require a native build. Check the first reported error if preparation fails. See [Construct, Export and Play](<../Editor User Guide/Run Debug and Package.md#construct-export-and-play>).
 
 ## Does Live Debug save changes back to my project?
 
