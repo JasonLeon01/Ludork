@@ -43,11 +43,8 @@ struct Cache {
     sf::FloatRect pixelBounds;
     sf::Vector2f contentMinimum;
     sf::Vector2f contentMaximum;
-    std::unique_ptr<sf::RenderTexture> fill;
-    std::unique_ptr<sf::RenderTexture> outline;
-    std::unique_ptr<sf::Texture> curve;
+    std::unique_ptr<sf::RenderTexture> baked;
     std::unique_ptr<sf::Sprite> sprite;
-    std::shared_ptr<sf::Shader> shader;
 };
 
 bool enabled(const TextGlowConfig& glow, const TextGradientConfig& gradient);

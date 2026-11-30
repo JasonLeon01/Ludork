@@ -421,6 +421,18 @@ GraphCompilerImpl::Expression GraphCompilerImpl::evaluate(
                 "Texture sampling is not available in VertexOffset: " +
                 node.id);
         }
+        if (type == schema::node_type::SampleSprite &&
+            node.inputs.find(schema::port_name::UV) == node.inputs.end()) {
+            if (port == schema::port_name::Color) {
+                return {"original.rgb", 3, false};
+            }
+            if (port == schema::port_name::Alpha) {
+                return {"original.a", 1, false};
+            }
+            if (port == schema::port_name::RGBA) {
+                return {"original", 4, false};
+            }
+        }
         Expression uv =
             expect(input(node, schema::port_name::UV, {"materialUV()", 2}), 2,
                    node.id + ".UV");

@@ -229,6 +229,7 @@ struct MaterialSurface {
     vec2 VertexOffset;
 };
 vec3 hueShift(vec3 color, float degrees) {
+    if (abs(degrees) < 0.0001) return color;
     vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);
     vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));
     vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));
@@ -292,6 +293,11 @@ vec2 materialFrameExtent() {
 vec2 materialUV() {
     return (v_texCoord * u_textureSize - materialFrameOrigin()) / materialFrameExtent();
 }
+vec4 sampleOriginalSprite() {
+    vec4 sampled = texture(u_texture, v_texCoord);
+    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;
+    return sampled;
+}
 vec4 sampleSprite(vec2 uv) {
     vec2 size = materialFrameSize();
     vec2 halfPixel = vec2(0.5) / size;
@@ -306,6 +312,8 @@ uniform sampler2D u_ambientLight;
 uniform sampler2D u_directLight;
 uniform sampler2D u_reflectionSource;
 uniform sampler2D u_surfaceMask;
+uniform vec3 u_uniformAmbient;
+uniform float u_useAmbientTexture;
 uniform vec2 u_targetSize;
 uniform vec4 u_worldView;
 uniform vec2 u_viewSinCos;
@@ -342,7 +350,7 @@ std::string fragmentSource(const MaterialCompiledStage& stage,
         varyings(false) + commonDeclarations() + declarations(stage.uniforms) +
         fragmentHelpers() + R"GLSL(
 void main() {
-    vec4 original = sampleSprite(materialUV());
+    vec4 original = sampleOriginalSprite();
     MaterialSurface surface;
     surface.BaseColor = original.rgb;
     surface.Alpha = original.a;
@@ -370,17 +378,31 @@ void main() {
             "    fragmentColor = vec4(clamp((surface.BaseColor + "
             "surface.Emission) * tint.rgb, 0.0, 1.0), alpha);\n";
     } else {
+        const bool mayReflect =
+            !stage
+                 .surface[surfaceFieldIndex(
+                     MaterialSurfaceField::ReflectionStrength)]
+                 .zero;
         source += R"GLSL(
     vec3 light = vec3(1.0);
     if (u_lighting > 0.5) {
         vec2 uv = gl_FragCoord.xy / u_targetSize;
-        light = clamp(texture(u_ambientLight, uv).rgb + texture(u_directLight, uv).rgb, 0.0, 1.0);
+        vec3 ambient = u_useAmbientTexture > 0.5 ? texture(u_ambientLight, uv).rgb : u_uniformAmbient;
+        light = clamp(ambient + texture(u_directLight, uv).rgb, 0.0, 1.0);
     }
     vec3 color = surface.BaseColor * mix(vec3(1.0), light, weight);
-    vec4 reflected = materialReflection(reflection * weight);
-    color = mix(color, reflected.rgb, reflected.a);
-    fragmentColor = vec4(clamp((color + surface.Emission) * tint.rgb, 0.0, 1.0), alpha);
 )GLSL";
+        if (mayReflect) {
+            source += R"GLSL(
+    if (u_reflection > 0.5 && reflection > 0.0 && weight > 0.0) {
+        vec4 reflected = materialReflection(reflection * weight);
+        color = mix(color, reflected.rgb, reflected.a);
+    }
+)GLSL";
+        }
+        source +=
+            "    fragmentColor = vec4(clamp((color + surface.Emission) * "
+            "tint.rgb, 0.0, 1.0), alpha);\n";
     }
     return source + "}\n";
 }

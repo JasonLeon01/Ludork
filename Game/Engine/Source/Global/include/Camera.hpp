@@ -293,6 +293,10 @@ public:
 
     void withRenderTarget(const std::shared_ptr<sf::RenderTexture>& target,
                           const std::function<void()>& callback);
+    bool withLazyRenderTarget(
+        const std::function<std::shared_ptr<sf::RenderTexture>()>&
+            acquireTarget,
+        const std::function<void()>& callback);
 
     BIND_METHOD(metadata = false)
     sf::Image getImage() const;
@@ -327,10 +331,14 @@ private:
     sf::Vector2u renderPixelSize() const;
     void rebuildRenderTexture(bool preserveView) const;
     void syncDisplayScale() const;
+    void ensureLazyRenderTarget() const;
     void refreshView();
 
     std::optional<sf::FloatRect> viewport_;
     mutable std::shared_ptr<sf::RenderTexture> renderTexture_;
+    mutable std::function<std::shared_ptr<sf::RenderTexture>()>
+        lazyTargetAcquirer_;
+    mutable bool lazyTargetAcquired_ = false;
     mutable std::optional<sf::Sprite> renderSprite_;
     mutable std::vector<std::shared_ptr<sf::RenderTexture>> canvases_;
     sf::RenderStates renderStates_;

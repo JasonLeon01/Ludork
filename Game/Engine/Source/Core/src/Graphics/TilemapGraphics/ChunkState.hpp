@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SFML/Graphics/VertexArray.hpp>
+#include <SFML/Graphics/VertexBuffer.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <SFML/Graphics/Texture.hpp>
 
@@ -18,13 +19,20 @@ struct TileChunk {
             material;
         std::shared_ptr<sf::Texture> texture;
         sf::FloatRect bounds;
+        bool mayBlockLight = false;
     };
     int x = 0;
     int y = 0;
     int width = 0;
     int height = 0;
     std::unique_ptr<sf::VertexArray> vertexArray;
+    std::vector<int> tileVertexOffsets;
+    mutable std::unique_ptr<sf::VertexBuffer> vertexBuffer;
+    mutable bool vertexBufferDirty = true;
     std::vector<std::unique_ptr<sf::VertexArray>> autoTileVertexArrays;
+    mutable std::vector<std::unique_ptr<sf::VertexBuffer>>
+        autoTileVertexBuffers;
+    mutable std::vector<bool> autoTileBufferDirty;
     std::vector<std::vector<std::pair<int, int>>> autoTileCells;
     std::vector<std::vector<int>> autoTileMasks;
     std::vector<MaterialRun> materialRuns;

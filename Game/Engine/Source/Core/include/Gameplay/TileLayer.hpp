@@ -83,6 +83,7 @@ public:
         ludork::engine::materials::MaterialCompiler::Pass pass,
         ludork::engine::materials::MaterialProgramCache::Context context) const;
     bool hasReflectiveMaterial(const sf::FloatRect& bounds) const;
+    bool hasLightBlockingContent() const;
     sf::Vector2f maximumMaterialOffset() const;
     bool hasAnimatedOcclusion() const;
 
@@ -120,5 +121,8 @@ private:
     std::vector<std::shared_ptr<sf::Texture>> autoTileTextures_;
     std::vector<int> autoTileFrameCounts_;
     float materialTime_ = 0.0f;
+    mutable std::string cachedLayerMaterialPath_;
+    mutable std::shared_ptr<const ludork::engine::materials::MaterialResource>
+        cachedLayerMaterial_;
     mutable ludork::engine::materials::MaterialProgramCache materialPrograms_;
 };

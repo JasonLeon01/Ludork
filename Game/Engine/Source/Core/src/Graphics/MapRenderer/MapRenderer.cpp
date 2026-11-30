@@ -23,6 +23,12 @@ const sf::RenderTexture& MapRenderer::render(const Scene& scene,
     return impl_->render(scene, view, options, hooks, overlay);
 }
 
+void MapRenderer::renderTo(sf::RenderTexture& output, const Scene& scene,
+                           const View& view, const Options& options,
+                           const DrawHooks& hooks, const sf::Texture* overlay) {
+    impl_->renderTo(output, scene, view, options, hooks, overlay);
+}
+
 void MapRenderer::drawContent(const Scene& scene, sf::RenderTarget& target,
                               const sf::RenderStates& states,
                               const Options& options, const DrawHooks& hooks) {

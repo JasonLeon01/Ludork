@@ -415,7 +415,7 @@ std::vector<ShaderTranslator::Output> ShaderTranslator::translate(
     for (const Source& source : program.stages) {
         spirv.emplace_back();
         glslang::SpvOptions options;
-        options.disableOptimizer = true;
+        options.disableOptimizer = false;
         glslang::GlslangToSpv(
             *linked.getIntermediate(shaderStage(source.stage)), spirv.back(),
             &options);

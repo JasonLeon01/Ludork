@@ -5,7 +5,29 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <vector>
+
+std::vector<sf::Vertex> MapRenderer::Impl::buildLightDisc(sf::Vector2f center,
+                                                          float radius) {
+    constexpr int Segments = 16;
+    constexpr float TwoPi = 2.0f * std::numbers::pi_v<float>;
+    const float outerRadius = radius / std::cos(std::numbers::pi_v<float> /
+                                                static_cast<float>(Segments)) +
+                              1.0f;
+    std::vector<sf::Vertex> vertices;
+    vertices.reserve(static_cast<std::size_t>(Segments) + 2u);
+    vertices.push_back({center, sf::Color::White, {}});
+    for (int i = 0; i <= Segments; ++i) {
+        const float angle = TwoPi * static_cast<float>(i % Segments) /
+                            static_cast<float>(Segments);
+        vertices.push_back({{center.x + std::cos(angle) * outerRadius,
+                             center.y + std::sin(angle) * outerRadius},
+                            sf::Color::White,
+                            {}});
+    }
+    return vertices;
+}
 
 void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
                                        const Options& options) {
@@ -55,29 +77,14 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
         sf::FloatRect bounds;
     };
     std::vector<Occluder> occluders;
-    occluders.reserve(scene.sprites.size());
-    for (const Sprite& sprite : scene.sprites) {
-        if (!sprite.texture || !sprite.affectsLighting ||
-            !layerVisible(scene, sprite)) {
+    occluders.reserve(preparedSprites_.size());
+    for (const PreparedSprite& prepared : preparedSprites_) {
+        const Sprite& sprite = *prepared.sprite;
+        if (!prepared.resource || !sprite.affectsLighting ||
+            !prepared.analysis.mayBlockLight) {
             continue;
         }
-        const auto resource =
-            sprite.materialResource
-                ? sprite.materialResource
-                : ludork::engine::materials::MaterialResource::load(
-                      sprite.material);
-        if (!ludork::engine::materials::MaterialCompiler::analyse(
-                 *resource, sprite.materialParameters)
-                 .mayBlockLight) {
-            continue;
-        }
-        const sf::Vector2f displacement = resource->maximumVertexOffset();
-        occluders.push_back(
-            {&sprite, sprite.transform.transformRect(
-                          {-displacement,
-                           sf::Vector2f(std::abs(sprite.textureRect.size.x),
-                                        std::abs(sprite.textureRect.size.y)) +
-                               displacement * 2.0f})});
+        occluders.push_back({&sprite, prepared.worldBounds});
     }
     renderTransmission(scene, view, lights, options);
     const std::shared_ptr<sf::Shader> pass =
@@ -123,8 +130,8 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
             light.position - sf::Vector2f(light.radius, light.radius),
             {diameter, diameter});
         View lightView{lightRect, sf::degrees(0.0f), cacheSize};
-        sf::RectangleShape quad({diameter, diameter});
-        quad.setPosition(lightRect.position);
+        const std::vector<sf::Vertex> disc =
+            buildLightDisc(light.position, light.radius);
         pass->setUniform("lightPos", light.position);
         pass->setUniform("lightColor", colour(light.colour, false));
         pass->setUniform("lightRadius", light.radius);
@@ -142,7 +149,8 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
             pass->setUniform("useCachedStaticLight", 0.0f);
             pass->setUniform("traceStatic", 1.0f);
             pass->setUniform("traceDynamic", 0.0f);
-            buffer.draw(quad, states);
+            buffer.draw(disc.data(), disc.size(),
+                        sf::PrimitiveType::TriangleFan, states);
             buffer.display();
             ++statistics_.staticLightRedraws;
             cache.light = light;
@@ -226,7 +234,8 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
         pass->setUniform("dynamicOccupancyOrigin",
                          sf::Vector2f(occupancyOrigin));
         pass->setUniform("dynamicOccupancySize", sf::Vector2f(occupancySize));
-        direct.draw(quad, states);
+        direct.draw(disc.data(), disc.size(), sf::PrimitiveType::TriangleFan,
+                    states);
         clearLightSamplers();
         dynamicTextures = {};
         trimDynamicLightingCache();

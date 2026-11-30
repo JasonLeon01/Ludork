@@ -20,13 +20,88 @@ bool TransitionImpl::isComplete(float elapsed, float duration) {
     return elapsed >= duration;
 }
 
-void TransitionImpl::cacheTransitionBackground() {
-    if (transition_ == nullptr || !transitionOutputSprite_.has_value()) {
+void TransitionImpl::setFallbackBackgroundProvider(
+    std::function<std::optional<sf::Sprite>()> provider) {
+    fallbackBackgroundProvider_ = std::move(provider);
+}
+
+void TransitionImpl::ensureBackgroundTarget() {
+    if (targetSize_.x == 0 || targetSize_.y == 0) {
+        return;
+    }
+    if (transition_ == nullptr || transition_->getSize() != targetSize_) {
+        transition_ = std::make_unique<sf::RenderTexture>(targetSize_);
+        transition_->clear(sf::Color::Transparent);
+        transition_->display();
+    }
+}
+
+void TransitionImpl::ensureTransitionTargets() {
+    if (targetSize_.x == 0 || targetSize_.y == 0) {
+        return;
+    }
+    ensureBackgroundTarget();
+    if (transitionTempTexture_ == nullptr ||
+        transitionTempTexture_->getSize() != targetSize_) {
+        transitionTempTexture_ =
+            std::make_unique<sf::RenderTexture>(targetSize_);
+        transitionTempTexture_->clear(sf::Color::Transparent);
+        transitionSprite_.emplace(transitionTempTexture_->getTexture());
+    }
+    if (transitionOutputTexture_ == nullptr ||
+        transitionOutputTexture_->getSize() != targetSize_) {
+        transitionOutputTexture_ =
+            std::make_unique<sf::RenderTexture>(targetSize_);
+        transitionOutputTexture_->clear(sf::Color::Transparent);
+        transitionOutputTexture_->display();
+        transitionOutputSprite_.emplace(transitionOutputTexture_->getTexture());
+        lastOutputValid_ = false;
+    }
+    if (transitionMaskTexture_ == nullptr ||
+        transitionMaskTexture_->getSize() != targetSize_) {
+        transitionMaskTexture_ =
+            std::make_unique<sf::RenderTexture>(targetSize_);
+        transitionMaskTexture_->clear(sf::Color::Transparent);
+        transitionMaskTexture_->display();
+    }
+}
+
+void TransitionImpl::captureBackground(const sf::Sprite& source) {
+    ensureBackgroundTarget();
+    if (transition_ == nullptr) {
         return;
     }
     transition_->clear(sf::Color::Transparent);
-    transition_->draw(*transitionOutputSprite_, sf::BlendNone);
+    transition_->draw(source, sf::BlendNone);
     transition_->display();
+}
+
+void TransitionImpl::capturePendingBackground(const sf::Sprite& source) {
+    if (transitionFreezePending_) {
+        captureBackground(source);
+        transitionFreezePending_ = false;
+        transitionFrozen_ = true;
+        freezeCompleted_ = true;
+    } else if (isTransitionPending() && !transitionFrozen_) {
+        captureBackground(source);
+        transitionFrozen_ = true;
+    }
+}
+
+void TransitionImpl::cacheTransitionBackground() {
+    if (lastOutputValid_ && transitionOutputSprite_.has_value()) {
+        captureBackground(*transitionOutputSprite_);
+        return;
+    }
+    if (fallbackBackgroundProvider_) {
+        if (const std::optional<sf::Sprite> fallback =
+                fallbackBackgroundProvider_();
+            fallback.has_value()) {
+            captureBackground(*fallback);
+            return;
+        }
+    }
+    ensureBackgroundTarget();
 }
 
 std::shared_ptr<AsyncOperation> TransitionImpl::setTransition(
@@ -51,6 +126,7 @@ void TransitionImpl::startTransition(
     const std::lock_guard<std::mutex> lock(presentMutex_);
     ++transitionRevision_;
     transitionResource_ = transitionResource;
+    ensureTransitionTargets();
     if (transitionFreezePending_) {
         cacheTransitionBackground();
         transitionFreezePending_ = false;
@@ -174,19 +250,14 @@ void TransitionImpl::applyPendingTransition() {
 }
 
 void TransitionImpl::initializeTargets(const sf::Vector2u& size) {
-    transition_ = std::make_unique<sf::RenderTexture>(size);
-    transition_->clear(sf::Color::Transparent);
-    transition_->display();
-    transitionTempTexture_ = std::make_unique<sf::RenderTexture>(size);
-    transitionTempTexture_->clear(sf::Color::Transparent);
-    transitionOutputTexture_ = std::make_unique<sf::RenderTexture>(size);
-    transitionOutputTexture_->clear(sf::Color::Transparent);
-    transitionOutputTexture_->display();
-    transitionMaskTexture_ = std::make_unique<sf::RenderTexture>(size);
-    transitionMaskTexture_->clear(sf::Color::Transparent);
-    transitionMaskTexture_->display();
-    transitionSprite_.emplace(transitionTempTexture_->getTexture());
-    transitionOutputSprite_.emplace(transitionOutputTexture_->getTexture());
+    targetSize_ = size;
+    lastOutputValid_ = false;
+    transitionSprite_.reset();
+    transitionOutputSprite_.reset();
+    transition_.reset();
+    transitionTempTexture_.reset();
+    transitionOutputTexture_.reset();
+    transitionMaskTexture_.reset();
 }
 
 void TransitionImpl::beginFrame() {
@@ -202,40 +273,52 @@ void TransitionImpl::advance(float deltaTime) {
 
 void TransitionImpl::compose(const sf::Sprite& source,
                              sf::RenderTarget& target) {
-    if (transitionOutputTexture_ == nullptr ||
-        !transitionOutputSprite_.has_value()) {
-        target.draw(source, premultipliedRenderStates());
-    } else if (inTransition_ && transitionShader_ != nullptr &&
-               transition_ != nullptr && transitionTempTexture_ != nullptr &&
-               transitionSprite_.has_value()) {
-        transitionTempTexture_->clear(sf::Color::Transparent);
-        transitionTempTexture_->draw(source, sf::BlendNone);
-        transitionTempTexture_->display();
-        transitionShader_->setUniform("screenTex",
-                                      transitionTempTexture_->getTexture());
-        transitionShader_->setUniform("backTex", transition_->getTexture());
-        transitionShader_->setUniform(
-            "transitionResource",
-            transitionResource_ != nullptr && transitionMaskTexture_ != nullptr
-                ? transitionMaskTexture_->getTexture()
-                : transition_->getTexture());
-        transitionShader_->setUniform("useMask",
-                                      transitionResource_ != nullptr &&
-                                          transitionMaskTexture_ != nullptr);
-        transitionShader_->setUniform("progress", transitionTimeCount_);
-        transitionShader_->setUniform("totalTime", transitionTime_);
-        sf::RenderStates states(sf::BlendNone);
-        states.shader = transitionShader_.get();
-        transitionOutputTexture_->clear(sf::Color::Transparent);
-        transitionOutputTexture_->draw(*transitionSprite_, states);
-        transitionOutputTexture_->display();
-        target.draw(*transitionOutputSprite_, premultipliedRenderStates());
-    } else {
-        transitionOutputTexture_->clear(sf::Color::Transparent);
-        transitionOutputTexture_->draw(source, sf::BlendNone);
-        transitionOutputTexture_->display();
-        target.draw(*transitionOutputSprite_, premultipliedRenderStates());
+    if (inTransition_ && transitionShader_ != nullptr) {
+        ensureTransitionTargets();
+        if (transition_ != nullptr && transitionTempTexture_ != nullptr &&
+            transitionOutputTexture_ != nullptr &&
+            transitionSprite_.has_value() &&
+            transitionOutputSprite_.has_value()) {
+            transitionTempTexture_->clear(sf::Color::Transparent);
+            transitionTempTexture_->draw(source, sf::BlendNone);
+            transitionTempTexture_->display();
+            transitionShader_->setUniform("screenTex",
+                                          transitionTempTexture_->getTexture());
+            transitionShader_->setUniform("backTex", transition_->getTexture());
+            transitionShader_->setUniform(
+                "transitionResource", transitionResource_ != nullptr &&
+                                              transitionMaskTexture_ != nullptr
+                                          ? transitionMaskTexture_->getTexture()
+                                          : transition_->getTexture());
+            transitionShader_->setUniform(
+                "useMask", transitionResource_ != nullptr &&
+                               transitionMaskTexture_ != nullptr);
+            transitionShader_->setUniform("progress", transitionTimeCount_);
+            transitionShader_->setUniform("totalTime", transitionTime_);
+            sf::RenderStates states(sf::BlendNone);
+            states.shader = transitionShader_.get();
+            transitionOutputTexture_->clear(sf::Color::Transparent);
+            transitionOutputTexture_->draw(*transitionSprite_, states);
+            transitionOutputTexture_->display();
+            lastOutputValid_ = true;
+            if (transitionFreezePending_) {
+                captureBackground(*transitionOutputSprite_);
+                transitionFreezePending_ = false;
+                transitionFrozen_ = true;
+                freezeCompleted_ = true;
+            }
+            target.draw(*transitionOutputSprite_, premultipliedRenderStates());
+            return;
+        }
     }
+    lastOutputValid_ = false;
+    if (transitionFreezePending_) {
+        captureBackground(source);
+        transitionFreezePending_ = false;
+        transitionFrozen_ = true;
+        freezeCompleted_ = true;
+    }
+    target.draw(source, premultipliedRenderStates());
 }
 
 void TransitionImpl::finishComposition() {
@@ -277,31 +360,37 @@ void TransitionImpl::rebuildTargets(const sf::Vector2u& size) {
         transitionImage = transition_->getTexture().copyToImage();
     }
     initializeTargets(size);
-    if (transitionImage.has_value() && transition_ != nullptr) {
-        const sf::Texture texture(*transitionImage);
-        sf::Sprite sprite(texture);
-        const sf::Vector2u sourceSize = texture.getSize();
-        if (sourceSize.x > 0 && sourceSize.y > 0) {
-            sprite.setScale(
-                {static_cast<float>(size.x) / static_cast<float>(sourceSize.x),
-                 static_cast<float>(size.y) /
-                     static_cast<float>(sourceSize.y)});
-            transition_->clear(sf::Color::Transparent);
-            transition_->draw(sprite, sf::BlendNone);
-            transition_->display();
+    if (transitionImage.has_value()) {
+        ensureBackgroundTarget();
+        if (transition_ != nullptr) {
+            const sf::Texture texture(*transitionImage);
+            sf::Sprite sprite(texture);
+            const sf::Vector2u sourceSize = texture.getSize();
+            if (sourceSize.x > 0 && sourceSize.y > 0) {
+                sprite.setScale({static_cast<float>(size.x) /
+                                     static_cast<float>(sourceSize.x),
+                                 static_cast<float>(size.y) /
+                                     static_cast<float>(sourceSize.y)});
+                transition_->clear(sf::Color::Transparent);
+                transition_->draw(sprite, sf::BlendNone);
+                transition_->display();
+            }
         }
     }
-    if (transitionResource_ != nullptr && transitionMaskTexture_ != nullptr) {
-        const sf::Vector2u sourceSize = transitionResource_->getSize();
-        if (sourceSize.x > 0 && sourceSize.y > 0) {
-            sf::Sprite maskSprite(*transitionResource_);
-            maskSprite.setScale(
-                {static_cast<float>(size.x) / static_cast<float>(sourceSize.x),
-                 static_cast<float>(size.y) /
-                     static_cast<float>(sourceSize.y)});
-            transitionMaskTexture_->clear(sf::Color::Transparent);
-            transitionMaskTexture_->draw(maskSprite, sf::BlendNone);
-            transitionMaskTexture_->display();
+    if (transitionResource_ != nullptr && inTransition_) {
+        ensureTransitionTargets();
+        if (transitionMaskTexture_ != nullptr) {
+            const sf::Vector2u sourceSize = transitionResource_->getSize();
+            if (sourceSize.x > 0 && sourceSize.y > 0) {
+                sf::Sprite maskSprite(*transitionResource_);
+                maskSprite.setScale({static_cast<float>(size.x) /
+                                         static_cast<float>(sourceSize.x),
+                                     static_cast<float>(size.y) /
+                                         static_cast<float>(sourceSize.y)});
+                transitionMaskTexture_->clear(sf::Color::Transparent);
+                transitionMaskTexture_->draw(maskSprite, sf::BlendNone);
+                transitionMaskTexture_->display();
+            }
         }
     }
 }
@@ -328,6 +417,7 @@ void TransitionImpl::reset() {
     transitionRevision_ = 0;
     composedTransitionRevision_ = 0;
     transitionCompletionPending_ = false;
+    lastOutputValid_ = false;
     transitionShader_.reset();
 }
 
@@ -360,6 +450,8 @@ void TransitionImpl::shutdown() noexcept {
     transitionCompletionPending_ = false;
     transitionFrozen_ = false;
     transitionFreezePending_ = false;
+    lastOutputValid_ = false;
+    targetSize_ = {};
 }
 
 }  // namespace ludork::global::system_impl

@@ -93,6 +93,7 @@ public:
         std::function<void(const std::string&, sf::RenderTarget&,
                            const sf::RenderStates&)>
             afterLayer;
+        std::function<bool(std::uint64_t)> hasSpriteHooks;
     };
 
     struct Statistics {
@@ -117,6 +118,10 @@ public:
                                     const Options& options,
                                     const DrawHooks& hooks = {},
                                     const sf::Texture* overlay = nullptr);
+    void renderTo(sf::RenderTexture& output, const Scene& scene,
+                  const View& view, const Options& options,
+                  const DrawHooks& hooks = {},
+                  const sf::Texture* overlay = nullptr);
     void drawContent(const Scene& scene, sf::RenderTarget& target,
                      const sf::RenderStates& states, const Options& options,
                      const DrawHooks& hooks = {});

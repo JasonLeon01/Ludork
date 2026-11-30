@@ -307,9 +307,10 @@ end
 function GameMap:drawMapContent(target, states, applyPlayerCover)
     self:_prepareActorPixelShatterEffects()
     assert(self._renderer ~= nil, "GameMap renderer is unavailable")
+    local layerEffects = next(self._actorPixelShatterEffects) ~= nil and self._drawLayerEffects or nil
     self._renderer:drawContent(
         target, states or sf.RenderStates.new(), bool(applyPlayerCover), self._shaderTime, self._materialRevision,
-        self._drawLayerEffects
+        layerEffects
     )
 end
 
@@ -336,15 +337,14 @@ function GameMap:show()
         self:releaseBillboards()
     end
     Graphics.setWindowMapView(self._mapViewRect)
-    if renderCameraFrame and self._camera ~= nil then
-        self._camera:clear()
-    end
     if renderCameraFrame then
         if self._camera ~= nil then
             self:_prepareActorPixelShatterEffects()
-            assert
-                (self._renderer)
-                :renderFrame(self._ambientLight, self._shaderTime, true, self._materialRevision, self._drawLayerEffects, self._drawOverlay)
+            local layerEffects = next(self._actorPixelShatterEffects) ~= nil and self._drawLayerEffects or nil
+            local overlayCallback = #self._components > 0 and self._drawOverlay or nil
+            assert(self._renderer):renderFrame(
+                self._ambientLight, self._shaderTime, true, self._materialRevision, layerEffects, overlayCallback
+            )
         else
             self:_resetTransparentTiles()
         end

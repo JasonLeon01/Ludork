@@ -51,6 +51,7 @@ private:
     void removeEffectShader(const std::shared_ptr<sf::Shader>& shader) override;
     bool viewsEqual(const sf::View& left, const sf::View& right);
     bool canvasDefaultViewActive_ = true;
+    bool hasComposedFrame_ = false;
     std::unique_ptr<sf::RenderTexture> canvas_;
     std::optional<sf::Sprite> canvasSprite_;
 

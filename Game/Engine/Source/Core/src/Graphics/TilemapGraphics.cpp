@@ -46,6 +46,10 @@ TileLayerGraphics::TileLayerGraphics(
       autoTileAnimationAccum_(0.0f) {
     defaultMaterial_ =
         ludork::engine::materials::MaterialResource::defaultMaterial();
+    defaultMayBlockLight_ =
+        ludork::engine::materials::MaterialCompiler::analyse(*defaultMaterial_)
+            .mayBlockLight;
+    hasAnyLightBlockingMaterial_ = defaultMayBlockLight_;
     for (const auto& [index, path] : materials_) {
         if (index < 0 || index >= getTilesetTileCount() || path.empty()) {
             throw std::invalid_argument(
@@ -54,6 +58,11 @@ TileLayerGraphics::TileLayerGraphics(
         const auto resource =
             ludork::engine::materials::MaterialResource::load(path);
         materialResources_.emplace(index, resource);
+        const bool blocks =
+            ludork::engine::materials::MaterialCompiler::analyse(*resource)
+                .mayBlockLight;
+        tileMayBlockLight_.emplace(index, blocks);
+        hasAnyLightBlockingMaterial_ = hasAnyLightBlockingMaterial_ || blocks;
         maximumMaterialOffset_.x = std::max(maximumMaterialOffset_.x,
                                             resource->maximumVertexOffset().x);
         maximumMaterialOffset_.y = std::max(maximumMaterialOffset_.y,
@@ -63,6 +72,11 @@ TileLayerGraphics::TileLayerGraphics(
         const auto resource = ludork::engine::materials::MaterialResource::load(
             autoTilePool_[index].material);
         autoTileMaterials_.push_back(resource);
+        const bool blocks =
+            ludork::engine::materials::MaterialCompiler::analyse(*resource)
+                .mayBlockLight;
+        autoTileMayBlockLight_.push_back(blocks);
+        hasAnyLightBlockingMaterial_ = hasAnyLightBlockingMaterial_ || blocks;
         maximumMaterialOffset_.x = std::max(maximumMaterialOffset_.x,
                                             resource->maximumVertexOffset().x);
         maximumMaterialOffset_.y = std::max(maximumMaterialOffset_.y,
@@ -117,15 +131,27 @@ void TileLayerGraphics::setTileColor(int x, int y, sf::Color color) {
     if (chunk.vertexArray == nullptr) {
         return;
     }
-    const int start =
-        ludork::engine::tilemap_graphics_impl::tileVertexOffset(chunk, x, y);
+    const int localIndex = (y - chunk.y) * chunk.width + (x - chunk.x);
+    if (localIndex < 0 ||
+        localIndex >= static_cast<int>(chunk.tileVertexOffsets.size())) {
+        return;
+    }
+    const int start = chunk.tileVertexOffsets[localIndex];
+    if (start < 0 || static_cast<std::size_t>(start + 6) >
+                         chunk.vertexArray->getVertexCount()) {
+        return;
+    }
     if ((*chunk.vertexArray)[start].color == color) {
         return;
     }
     ++drawRevision_;
+    if (mayBlockLight({x, y})) {
+        ++occlusionRevision_;
+    }
     for (int i = 0; i < 6; ++i) {
         (*chunk.vertexArray)[start + i].color = color;
     }
+    chunk.vertexBufferDirty = true;
 }
 
 void TileLayerGraphics::resetTileColor(int x, int y) {
@@ -284,11 +310,58 @@ int TileLayerGraphics::getTilesetTileCount() const {
 }
 
 bool TileLayerGraphics::mayBlockLight(const sf::Vector2i& position) const {
-    const auto path = getMaterial(position);
-    return path.has_value() &&
-           ludork::engine::materials::MaterialCompiler::analyse(
-               *ludork::engine::materials::MaterialResource::load(*path))
-               .mayBlockLight;
+    if (!inBounds(position)) {
+        return false;
+    }
+    if (const auto autoIndex = getAutoTileIndex(position);
+        autoIndex.has_value()) {
+        return *autoIndex >= 0 &&
+               static_cast<std::size_t>(*autoIndex) <
+                   autoTileMayBlockLight_.size() &&
+               autoTileMayBlockLight_[static_cast<std::size_t>(*autoIndex)];
+    }
+    const auto tileNumber = get(position);
+    if (!tileNumber.has_value()) {
+        return false;
+    }
+    const int index = *tileNumber;
+    if (index < 0 || index >= getTilesetTileCount()) {
+        return false;
+    }
+    const auto found = tileMayBlockLight_.find(index);
+    return found == tileMayBlockLight_.end() ? defaultMayBlockLight_
+                                             : found->second;
+}
+
+bool TileLayerGraphics::hasLightBlockingContent(
+    const ludork::engine::materials::MaterialResource* layer) const {
+    const bool hasLayerMaterial = layer != nullptr && !layer->path().empty();
+    if (!hasLayerMaterial && !hasAnyLightBlockingMaterial_) {
+        return false;
+    }
+    const auto hasBlocking = [layer, hasLayerMaterial](const auto& runs) {
+        return std::any_of(
+            runs.begin(), runs.end(),
+            [layer, hasLayerMaterial](const auto& run) {
+                if (!hasLayerMaterial) {
+                    return run.mayBlockLight;
+                }
+                return ludork::engine::materials::MaterialCompiler::analyse(
+                           *run.material, layer)
+                    .mayBlockLight;
+            });
+    };
+    for (const auto& chunk : chunks_) {
+        if (hasBlocking(chunk.materialRuns)) {
+            return true;
+        }
+        for (const auto& runs : chunk.autoTileMaterialRuns) {
+            if (hasBlocking(runs)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 sf::Vector2f TileLayerGraphics::maximumMaterialOffset() const {
@@ -375,6 +448,10 @@ void TileLayerGraphics::updateAutoTileAnimation(float deltaTime,
         int next = (previous + steps) % frameCount;
         if (next != previous) {
             ++drawRevision_;
+            if (i < autoTileMayBlockLight_.size() &&
+                autoTileMayBlockLight_[i]) {
+                ++occlusionRevision_;
+            }
             autoTileCurrentFrames_[i] = next;
             refreshAutoTileTexCoords(static_cast<int>(i));
         }
@@ -401,6 +478,10 @@ void TileLayerGraphics::setAnimationTime(float seconds, float frameInterval) {
             static_cast<int>(std::fmod(std::fmod(steps, count) + count, count));
         if (autoTileCurrentFrames_[index] != frame) {
             ++drawRevision_;
+            if (index < autoTileMayBlockLight_.size() &&
+                autoTileMayBlockLight_[index]) {
+                ++occlusionRevision_;
+            }
             autoTileCurrentFrames_[index] = frame;
             refreshAutoTileTexCoords(static_cast<int>(index));
         }
@@ -414,6 +495,7 @@ void TileLayerGraphics::updateGraphicsBlock(int x, int y,
         return;
     }
     ++drawRevision_;
+    ++occlusionRevision_;
     for (std::size_t row = 0; row < tileBlock.size(); ++row) {
         std::copy(tileBlock[row].begin(), tileBlock[row].end(),
                   tiles_[y + row].begin() + x);
@@ -469,6 +551,10 @@ void TileLayerGraphics::copyAutoTileAnimation(const TileLayerGraphics& source) {
         if (autoTileCurrentFrames_[pool] !=
             source.autoTileCurrentFrames_[pool]) {
             ++drawRevision_;
+            if (pool < autoTileMayBlockLight_.size() &&
+                autoTileMayBlockLight_[pool]) {
+                ++occlusionRevision_;
+            }
             autoTileCurrentFrames_[pool] = source.autoTileCurrentFrames_[pool];
             refreshAutoTileTexCoords(static_cast<int>(pool));
         }
@@ -514,17 +600,63 @@ void TileLayerGraphics::drawMaterial(
     context.cellSize = static_cast<float>(tileSize_);
     context.worldTransform = states.transform;
     context.targetSize = target.getSize();
+    const bool transmissionPass =
+        pass == ludork::engine::materials::MaterialCompiler::Pass::Transmission;
+    const bool hasLayerMaterial = layer != nullptr && !layer->path().empty();
+    const bool useVertexBuffers = sf::VertexBuffer::isAvailable();
+    const auto ensureBuffer =
+        [useVertexBuffers](std::unique_ptr<sf::VertexBuffer>& buffer,
+                           bool& dirty, const sf::VertexArray& vertices,
+                           sf::VertexBuffer::Usage usage) -> sf::VertexBuffer* {
+        if (!useVertexBuffers || vertices.getVertexCount() == 0) {
+            return nullptr;
+        }
+        const std::size_t count = vertices.getVertexCount();
+        if (!buffer || buffer->getVertexCount() != count) {
+            buffer = std::make_unique<sf::VertexBuffer>(
+                sf::PrimitiveType::Triangles, usage);
+            if (!buffer->create(count)) {
+                buffer.reset();
+                return nullptr;
+            }
+            dirty = true;
+        }
+        if (dirty) {
+            if (!buffer->update(&vertices[0], count, 0)) {
+                buffer.reset();
+                return nullptr;
+            }
+            dirty = false;
+        }
+        return buffer.get();
+    };
     const auto drawRuns = [&](const sf::VertexArray& vertices,
+                              sf::VertexBuffer* buffer,
                               const std::vector<TileChunk::MaterialRun>& runs) {
         for (const auto& run : runs) {
+            if (transmissionPass) {
+                const bool blocks =
+                    hasLayerMaterial
+                        ? ludork::engine::materials::MaterialCompiler::analyse(
+                              *run.material, layer)
+                              .mayBlockLight
+                        : run.mayBlockLight;
+                if (!blocks) {
+                    continue;
+                }
+            }
             context.textureSize = run.texture->getSize();
             const auto program =
                 programs.bind(*run.material, {}, layer, {}, pass, context);
             sf::RenderStates drawStates = states;
             drawStates.shader = program.get();
             drawStates.texture = run.texture.get();
-            target.draw(&vertices[run.first], run.count,
-                        sf::PrimitiveType::Triangles, drawStates);
+            if (buffer != nullptr) {
+                target.draw(*buffer, run.first, run.count, drawStates);
+            } else {
+                target.draw(&vertices[run.first], run.count,
+                            sf::PrimitiveType::Triangles, drawStates);
+            }
         }
     };
     int submitted = 0;
@@ -533,8 +665,11 @@ void TileLayerGraphics::drawMaterial(
             const auto& chunk =
                 chunks_[ludork::engine::tilemap_graphics_impl::chunkIndex(
                     x, y, chunkColumns_)];
-            if (chunk.vertexArray) {
-                drawRuns(*chunk.vertexArray, chunk.materialRuns);
+            if (chunk.vertexArray && !chunk.materialRuns.empty()) {
+                sf::VertexBuffer* buffer = ensureBuffer(
+                    chunk.vertexBuffer, chunk.vertexBufferDirty,
+                    *chunk.vertexArray, sf::VertexBuffer::Usage::Static);
+                drawRuns(*chunk.vertexArray, buffer, chunk.materialRuns);
             }
             if (!chunk.materialRuns.empty() ||
                 std::any_of(chunk.autoTileMaterialRuns.begin(),
@@ -553,8 +688,25 @@ void TileLayerGraphics::drawMaterial(
                     chunks_[ludork::engine::tilemap_graphics_impl::chunkIndex(
                         x, y, chunkColumns_)];
                 if (pool < chunk.autoTileVertexArrays.size() &&
-                    chunk.autoTileVertexArrays[pool]) {
-                    drawRuns(*chunk.autoTileVertexArrays[pool],
+                    chunk.autoTileVertexArrays[pool] &&
+                    !chunk.autoTileMaterialRuns[pool].empty()) {
+                    if (chunk.autoTileVertexBuffers.size() <
+                        chunk.autoTileVertexArrays.size()) {
+                        chunk.autoTileVertexBuffers.resize(
+                            chunk.autoTileVertexArrays.size());
+                    }
+                    if (chunk.autoTileBufferDirty.size() <
+                        chunk.autoTileVertexArrays.size()) {
+                        chunk.autoTileBufferDirty.resize(
+                            chunk.autoTileVertexArrays.size(), true);
+                    }
+                    bool dirty = chunk.autoTileBufferDirty[pool];
+                    sf::VertexBuffer* buffer =
+                        ensureBuffer(chunk.autoTileVertexBuffers[pool], dirty,
+                                     *chunk.autoTileVertexArrays[pool],
+                                     sf::VertexBuffer::Usage::Dynamic);
+                    chunk.autoTileBufferDirty[pool] = dirty;
+                    drawRuns(*chunk.autoTileVertexArrays[pool], buffer,
                              chunk.autoTileMaterialRuns[pool]);
                 }
             }
@@ -603,6 +755,7 @@ bool TileLayerGraphics::buildChunk(int chunkX, int chunkY) {
     builtChunks_[index] = true;
     ++builtChunkCount_;
     ++drawRevision_;
+    ++occlusionRevision_;
     while (nextBuildChunk_ < builtChunks_.size() &&
            builtChunks_[nextBuildChunk_]) {
         ++nextBuildChunk_;
@@ -635,6 +788,10 @@ bool TileLayerGraphics::isBuildComplete() const {
 
 std::size_t TileLayerGraphics::getDrawRevision() const {
     return drawRevision_;
+}
+
+std::size_t TileLayerGraphics::getOcclusionRevision() const {
+    return occlusionRevision_;
 }
 
 void TileLayerGraphics::writePendingBlock(int x, int y,
@@ -672,6 +829,11 @@ void TileLayerGraphics::writePendingBlock(int x, int y,
 
 void TileLayerGraphics::buildStaticChunk(TileChunk& chunk) {
     chunk.materialRuns.clear();
+    chunk.vertexArray.reset();
+    chunk.vertexBuffer.reset();
+    chunk.vertexBufferDirty = true;
+    chunk.tileVertexOffsets.assign(
+        static_cast<std::size_t>(std::max(0, chunk.width * chunk.height)), -1);
     if (texture_ == nullptr || tileSize_ <= 0) {
         return;
     }
@@ -679,6 +841,20 @@ void TileLayerGraphics::buildStaticChunk(TileChunk& chunk) {
     if (columns <= 0) {
         return;
     }
+    const int tileCountLimit = getTilesetTileCount();
+    struct CellEntry {
+        int x = 0;
+        int y = 0;
+        int tileNumber = 0;
+    };
+    struct MaterialGroup {
+        std::shared_ptr<const ludork::engine::materials::MaterialResource>
+            material;
+        bool mayBlockLight = false;
+        std::vector<CellEntry> cells;
+    };
+    std::vector<MaterialGroup> groups;
+    std::size_t totalCells = 0;
     for (int y = chunk.y; y < chunk.y + chunk.height; ++y) {
         for (int x = chunk.x; x < chunk.x + chunk.width; ++x) {
             const std::optional<int>& tileNumberValue = tiles_[y][x];
@@ -686,55 +862,74 @@ void TileLayerGraphics::buildStaticChunk(TileChunk& chunk) {
                 continue;
             }
             const int tileNumber = *tileNumberValue;
-            if (tileNumber < 0 || tileNumber >= getTilesetTileCount()) {
+            if (tileNumber < 0 || tileNumber >= tileCountLimit) {
                 continue;
             }
-            if (chunk.vertexArray == nullptr) {
-                chunk.vertexArray = std::make_unique<sf::VertexArray>(
-                    sf::PrimitiveType::Triangles,
-                    static_cast<std::size_t>(chunk.width * chunk.height * 6));
+            const auto resource = materialResources_.find(tileNumber);
+            const auto& selected = resource == materialResources_.end()
+                                       ? defaultMaterial_
+                                       : resource->second;
+            const auto blockIt = tileMayBlockLight_.find(tileNumber);
+            const bool blocks = blockIt == tileMayBlockLight_.end()
+                                    ? defaultMayBlockLight_
+                                    : blockIt->second;
+            auto group = std::find_if(groups.begin(), groups.end(),
+                                      [&selected](const MaterialGroup& item) {
+                                          return item.material == selected;
+                                      });
+            if (group == groups.end()) {
+                groups.push_back({selected, blocks, {}});
+                group = std::prev(groups.end());
             }
-            const int textureX = tileNumber % columns;
-            const int textureY = tileNumber / columns;
-            const int start =
-                ludork::engine::tilemap_graphics_impl::tileVertexOffset(chunk,
-                                                                        x, y);
+            group->cells.push_back({x, y, tileNumber});
+            ++totalCells;
+        }
+    }
+    if (totalCells == 0) {
+        return;
+    }
+    chunk.vertexArray = std::make_unique<sf::VertexArray>(
+        sf::PrimitiveType::Triangles, totalCells * 6);
+    chunk.materialRuns.reserve(groups.size());
+    std::size_t cursor = 0;
+    for (const MaterialGroup& group : groups) {
+        const std::size_t runStart = cursor;
+        sf::FloatRect runBounds;
+        bool hasBounds = false;
+        for (const CellEntry& cell : group.cells) {
+            const int textureX = cell.tileNumber % columns;
+            const int textureY = cell.tileNumber / columns;
             const auto positions =
                 ludork::engine::tilemap_graphics_impl::rectangleVertices(
-                    x * tileSize_, y * tileSize_, (x + 1) * tileSize_,
-                    (y + 1) * tileSize_);
+                    cell.x * tileSize_, cell.y * tileSize_,
+                    (cell.x + 1) * tileSize_, (cell.y + 1) * tileSize_);
             const auto textureCoordinates =
                 ludork::engine::tilemap_graphics_impl::rectangleVertices(
                     textureX * tileSize_, textureY * tileSize_,
                     (textureX + 1) * tileSize_, (textureY + 1) * tileSize_);
-            const auto resource = materialResources_.find(tileNumber);
-            const auto selected = resource == materialResources_.end()
-                                      ? defaultMaterial_
-                                      : resource->second;
-            const sf::FloatRect cellBounds{{static_cast<float>(x * tileSize_),
-                                            static_cast<float>(y * tileSize_)},
-                                           sf::Vector2f(tileSize_, tileSize_)};
-            if (!chunk.materialRuns.empty() &&
-                chunk.materialRuns.back().material == selected &&
-                chunk.materialRuns.back().first +
-                        chunk.materialRuns.back().count ==
-                    static_cast<std::size_t>(start)) {
-                chunk.materialRuns.back().count += 6;
-                chunk.materialRuns.back().bounds = combinedBounds(
-                    chunk.materialRuns.back().bounds, cellBounds);
-            } else {
-                chunk.materialRuns.push_back({static_cast<std::size_t>(start),
-                                              6, selected, texture_,
-                                              cellBounds});
-            }
+            const sf::FloatRect cellBounds{
+                {static_cast<float>(cell.x * tileSize_),
+                 static_cast<float>(cell.y * tileSize_)},
+                sf::Vector2f(tileSize_, tileSize_)};
+            runBounds =
+                hasBounds ? combinedBounds(runBounds, cellBounds) : cellBounds;
+            hasBounds = true;
+            const int localIndex =
+                (cell.y - chunk.y) * chunk.width + (cell.x - chunk.x);
+            chunk.tileVertexOffsets[static_cast<std::size_t>(localIndex)] =
+                static_cast<int>(cursor);
             for (int vertex = 0; vertex < 6; ++vertex) {
-                (*chunk.vertexArray)[start + vertex].position =
+                (*chunk.vertexArray)[cursor + vertex].position =
                     positions[vertex];
-                (*chunk.vertexArray)[start + vertex].texCoords =
+                (*chunk.vertexArray)[cursor + vertex].texCoords =
                     textureCoordinates[vertex];
-                (*chunk.vertexArray)[start + vertex].color = sf::Color::White;
+                (*chunk.vertexArray)[cursor + vertex].color = sf::Color::White;
             }
+            cursor += 6;
         }
+        chunk.materialRuns.push_back({runStart, cursor - runStart,
+                                      group.material, texture_, runBounds,
+                                      group.mayBlockLight});
     }
 }
 
@@ -742,6 +937,9 @@ void TileLayerGraphics::buildAutoTileChunk(TileChunk& chunk) {
     const std::size_t poolSize = autoTileTextures_.size();
     chunk.autoTileVertexArrays.clear();
     chunk.autoTileVertexArrays.resize(poolSize);
+    chunk.autoTileVertexBuffers.clear();
+    chunk.autoTileVertexBuffers.resize(poolSize);
+    chunk.autoTileBufferDirty.assign(poolSize, true);
     chunk.autoTileMaterialRuns.assign(poolSize, {});
     chunk.autoTileCells.assign(poolSize, {});
     chunk.autoTileMasks.assign(poolSize, {});
@@ -836,6 +1034,9 @@ void TileLayerGraphics::refreshAutoTileTexCoords(TileChunk& chunk,
     }
     auto& runs = chunk.autoTileMaterialRuns[poolIndex];
     runs.clear();
+    const bool blocksLight =
+        static_cast<std::size_t>(poolIndex) < autoTileMayBlockLight_.size() &&
+        autoTileMayBlockLight_[static_cast<std::size_t>(poolIndex)];
     const std::vector<int>& masks = chunk.autoTileMasks[poolIndex];
     for (std::size_t cell = 0; cell < masks.size(); ++cell) {
         const auto& atlasFrame =
@@ -850,7 +1051,7 @@ void TileLayerGraphics::refreshAutoTileTexCoords(TileChunk& chunk,
             runs.back().bounds = combinedBounds(runs.back().bounds, cellBounds);
         } else {
             runs.push_back({cell * 24, 24, autoTileMaterials_[poolIndex],
-                            atlasFrame.texture, cellBounds});
+                            atlasFrame.texture, cellBounds, blocksLight});
         }
         for (int quadrant = 0; quadrant < 4; ++quadrant) {
             const int sourceX =
@@ -870,5 +1071,9 @@ void TileLayerGraphics::refreshAutoTileTexCoords(TileChunk& chunk,
                 (*vertices)[base + vertex].texCoords = coordinates[vertex];
             }
         }
+    }
+    if (static_cast<std::size_t>(poolIndex) <
+        chunk.autoTileBufferDirty.size()) {
+        chunk.autoTileBufferDirty[static_cast<std::size_t>(poolIndex)] = true;
     }
 }

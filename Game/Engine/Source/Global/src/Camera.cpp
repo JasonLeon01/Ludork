@@ -148,6 +148,7 @@ std::shared_ptr<GameMapBase> Camera::getMap() const {
 }
 
 void Camera::render(const sf::Drawable& object) {
+    ensureLazyRenderTarget();
     syncDisplayScale();
     renderTexture_->draw(object, renderStates_);
 }
@@ -188,16 +189,19 @@ sf::Vector2i Camera::mapCoordsToPixel(const sf::Vector2f& point) const {
 }
 
 const sf::Texture& Camera::getTexture() const {
+    ensureLazyRenderTarget();
     syncDisplayScale();
     return renderTexture_->getTexture();
 }
 
 std::shared_ptr<sf::RenderTexture> Camera::getRenderTexture() const {
+    ensureLazyRenderTarget();
     syncDisplayScale();
     return renderTexture_;
 }
 
 sf::Image Camera::getImage() const {
+    ensureLazyRenderTarget();
     syncDisplayScale();
     return renderTexture_->getTexture().copyToImage();
 }
@@ -247,11 +251,13 @@ void Camera::fixViewPosition() {
 }
 
 void Camera::clear() {
+    ensureLazyRenderTarget();
     syncDisplayScale();
     renderTexture_->clear(sf::Color::Transparent);
 }
 
 void Camera::display() {
+    ensureLazyRenderTarget();
     syncDisplayScale();
     renderTexture_->display();
 }
@@ -360,6 +366,16 @@ void Camera::refreshView() {
     }
 }
 
+void Camera::ensureLazyRenderTarget() const {
+    if (lazyTargetAcquirer_ && !lazyTargetAcquired_) {
+        std::shared_ptr<sf::RenderTexture> acquired = lazyTargetAcquirer_();
+        if (acquired != nullptr) {
+            renderTexture_ = std::move(acquired);
+            lazyTargetAcquired_ = true;
+        }
+    }
+}
+
 void Camera::withRenderTarget(const std::shared_ptr<sf::RenderTexture>& target,
                               const std::function<void()>& callback) {
     struct RestoreTarget {
@@ -371,4 +387,28 @@ void Camera::withRenderTarget(const std::shared_ptr<sf::RenderTexture>& target,
     } restore{renderTexture_, renderTexture_};
     renderTexture_ = target;
     callback();
+}
+
+bool Camera::withLazyRenderTarget(
+    const std::function<std::shared_ptr<sf::RenderTexture>()>& acquireTarget,
+    const std::function<void()>& callback) {
+    struct RestoreTarget {
+        std::shared_ptr<sf::RenderTexture>& slot;
+        std::shared_ptr<sf::RenderTexture> previous;
+        std::function<std::shared_ptr<sf::RenderTexture>()>& acquirerSlot;
+        std::function<std::shared_ptr<sf::RenderTexture>()> previousAcquirer;
+        bool& acquiredSlot;
+        bool previousAcquired;
+        ~RestoreTarget() {
+            slot = std::move(previous);
+            acquirerSlot = std::move(previousAcquirer);
+            acquiredSlot = previousAcquired;
+        }
+    } restore{renderTexture_,      renderTexture_,
+              lazyTargetAcquirer_, std::move(lazyTargetAcquirer_),
+              lazyTargetAcquired_, lazyTargetAcquired_};
+    lazyTargetAcquirer_ = acquireTarget;
+    lazyTargetAcquired_ = false;
+    callback();
+    return lazyTargetAcquired_;
 }

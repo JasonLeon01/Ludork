@@ -4,6 +4,7 @@
 
 #include <SFML/Graphics.hpp>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -28,6 +29,9 @@ public:
     bool isInTransition();
     void applyPendingTransition();
     void initializeTargets(const sf::Vector2u& size);
+    void setFallbackBackgroundProvider(
+        std::function<std::optional<sf::Sprite>()> provider);
+    void capturePendingBackground(const sf::Sprite& source);
     void beginFrame();
     void advance(float deltaTime);
     void compose(const sf::Sprite& source, sf::RenderTarget& target);
@@ -39,6 +43,9 @@ public:
     void shutdown() noexcept;
 
 private:
+    void ensureBackgroundTarget();
+    void ensureTransitionTargets();
+    void captureBackground(const sf::Sprite& source);
     void startTransition(const std::shared_ptr<sf::Texture>& resource,
                          float duration);
     std::shared_ptr<AsyncOperation> transitionOperation_;
@@ -51,6 +58,9 @@ private:
         std::optional<std::string> name;
         float time = 1.0f;
     };
+    sf::Vector2u targetSize_{};
+    std::function<std::optional<sf::Sprite>()> fallbackBackgroundProvider_;
+    bool lastOutputValid_ = false;
     std::unique_ptr<sf::RenderTexture> transition_;
     std::unique_ptr<sf::RenderTexture> transitionTempTexture_;
     std::unique_ptr<sf::RenderTexture> transitionOutputTexture_;

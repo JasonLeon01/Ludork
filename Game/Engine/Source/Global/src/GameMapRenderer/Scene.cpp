@@ -37,6 +37,7 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
         scene.regions.push_back({"", {}, tilemap});
     }
     actorOwners.clear();
+    spriteHookIds.clear();
     if (previewSpritesInstalled) {
         refreshPreviewVisibility();
         for (std::size_t index = 0; index < previewSprites.size(); ++index) {
@@ -88,8 +89,13 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
                 alpha = coverAlpha;
             }
             MapRenderer::Sprite sprite = actorSprite(actor, name, alpha);
-            if (effectHiddenActors.contains(actor.get())) {
+            const bool hiddenByEffect =
+                effectHiddenActors.contains(actor.get());
+            if (hiddenByEffect) {
                 sprite.presentationOpacity = 0.0f;
+            } else if (actor->getEmitterComponent() != nullptr ||
+                       actor->getBillboardComponent() != nullptr) {
+                spriteHookIds.insert(sprite.id);
             }
             actorOwners.emplace(sprite.id, actor);
             if (actor->lightComp && actor->lightComp->lightRadius > 0.0f) {
@@ -122,23 +128,28 @@ MapRenderer::DrawHooks GameMapRendererImpl::drawHooks(
     const std::function<void(const std::string&, sf::RenderTarget&,
                              const sf::RenderStates&)>& effects) {
     MapRenderer::DrawHooks hooks;
-    hooks.beforeSprite = [this](std::uint64_t id, sf::RenderTarget& output,
-                                const sf::RenderStates& drawStates) {
-        const auto found = actorOwners.find(id);
-        if (found != actorOwners.end() &&
-            !effectHiddenActors.contains(found->second.get())) {
-            found->second->drawEmitter(output, drawStates, true);
-        }
-    };
-    hooks.afterSprite = [this](std::uint64_t id, sf::RenderTarget& output,
-                               const sf::RenderStates& drawStates) {
-        const auto found = actorOwners.find(id);
-        if (found != actorOwners.end() &&
-            !effectHiddenActors.contains(found->second.get())) {
-            found->second->drawEmitter(output, drawStates, false);
-            found->second->drawBillboard(output, drawStates);
-        }
-    };
+    if (!spriteHookIds.empty()) {
+        hooks.hasSpriteHooks = [this](std::uint64_t id) {
+            return spriteHookIds.contains(id);
+        };
+        hooks.beforeSprite = [this](std::uint64_t id, sf::RenderTarget& output,
+                                    const sf::RenderStates& drawStates) {
+            const auto found = actorOwners.find(id);
+            if (found != actorOwners.end() &&
+                !effectHiddenActors.contains(found->second.get())) {
+                found->second->drawEmitter(output, drawStates, true);
+            }
+        };
+        hooks.afterSprite = [this](std::uint64_t id, sf::RenderTarget& output,
+                                   const sf::RenderStates& drawStates) {
+            const auto found = actorOwners.find(id);
+            if (found != actorOwners.end() &&
+                !effectHiddenActors.contains(found->second.get())) {
+                found->second->drawEmitter(output, drawStates, false);
+                found->second->drawBillboard(output, drawStates);
+            }
+        };
+    }
     hooks.afterLayer = effects;
     return hooks;
 }
@@ -181,25 +192,27 @@ void GameMapRendererImpl::renderFrame(
     options.lightingScale = Graphics::getLightingRenderScale();
     const MapRenderer::View view = renderView();
     const auto canvas = camera->getRenderTexture();
+    const sf::View saved = canvas->getView();
     const sf::Texture* overlayTexture = nullptr;
     if (overlays) {
-        if (!overlay || overlay->getSize() != view.pixelSize) {
-            overlay = std::make_shared<sf::RenderTexture>(view.pixelSize);
+        const bool drewOverlay = camera->withLazyRenderTarget(
+            [this, &view, &saved]() -> std::shared_ptr<sf::RenderTexture> {
+                if (!overlay || overlay->getSize() != view.pixelSize) {
+                    overlay =
+                        std::make_shared<sf::RenderTexture>(view.pixelSize);
+                }
+                overlay->setView(saved);
+                overlay->clear(sf::Color::Transparent);
+                return overlay;
+            },
+            overlays);
+        if (drewOverlay && overlay) {
+            overlay->display();
+            overlayTexture = &overlay->getTexture();
         }
-        overlay->setView(canvas->getView());
-        overlay->clear(sf::Color::Transparent);
-        camera->withRenderTarget(overlay, overlays);
-        overlay->display();
-        overlayTexture = &overlay->getTexture();
     }
-    const sf::RenderTexture& result = renderer.render(
-        scene, view, options, drawHooks(effects), overlayTexture);
-    const sf::View saved = canvas->getView();
-    canvas->setView(canvas->getDefaultView());
-    canvas->clear(sf::Color::Transparent);
-    canvas->draw(sf::Sprite(result.getTexture()),
-                 sf::RenderStates(sf::BlendNone));
-    canvas->display();
+    renderer.renderTo(*canvas, scene, view, options, drawHooks(effects),
+                      overlayTexture);
     canvas->setView(saved);
 }
 

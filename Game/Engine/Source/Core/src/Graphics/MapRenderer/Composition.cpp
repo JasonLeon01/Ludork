@@ -6,7 +6,79 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
+
+namespace {
+
+constexpr unsigned int FogNoiseSize = 128;
+
+std::uint32_t fogHash(std::uint32_t x, std::uint32_t y, std::uint32_t seed) {
+    std::uint32_t h = x * 374761393u + y * 668265263u + seed * 1442695041u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+
+float fogTileNoise(float x, float y, int period, std::uint32_t seed) {
+    const int x0 = static_cast<int>(std::floor(x));
+    const int y0 = static_cast<int>(std::floor(y));
+    const float fx = x - static_cast<float>(x0);
+    const float fy = y - static_cast<float>(y0);
+    const float sx = fx * fx * (3.0f - 2.0f * fx);
+    const float sy = fy * fy * (3.0f - 2.0f * fy);
+    const auto sample = [&](int ix, int iy) {
+        const std::uint32_t wx =
+            static_cast<std::uint32_t>(((ix % period) + period) % period);
+        const std::uint32_t wy =
+            static_cast<std::uint32_t>(((iy % period) + period) % period);
+        return static_cast<float>(fogHash(wx, wy, seed) & 0xFFFFu) / 65535.0f;
+    };
+    const float n00 = sample(x0, y0);
+    const float n10 = sample(x0 + 1, y0);
+    const float n01 = sample(x0, y0 + 1);
+    const float n11 = sample(x0 + 1, y0 + 1);
+    const float nx0 = n00 + (n10 - n00) * sx;
+    const float nx1 = n01 + (n11 - n01) * sx;
+    return nx0 + (nx1 - nx0) * sy;
+}
+
+}  // namespace
+
+void MapRenderer::Impl::prepareSprites(const Scene& scene) {
+    std::unordered_map<std::string, int> regionPriorities;
+    regionPriorities.reserve(scene.regions.size());
+    for (const Region& region : scene.regions) {
+        if (region.tilemap) {
+            regionPriorities.emplace(region.id, region.priority);
+        }
+    }
+    preparedSprites_.clear();
+    preparedSprites_.reserve(scene.sprites.size());
+    for (const Sprite& sprite : scene.sprites) {
+        PreparedSprite entry;
+        entry.sprite = &sprite;
+        const auto found = regionPriorities.find(sprite.regionId);
+        entry.priority = found == regionPriorities.end() ? 0 : found->second;
+        entry.layerVisible = layerVisible(scene, sprite);
+        if (sprite.texture && entry.layerVisible) {
+            entry.resource =
+                sprite.materialResource
+                    ? sprite.materialResource
+                    : ludork::engine::materials::MaterialResource::load(
+                          sprite.material);
+            entry.analysis =
+                ludork::engine::materials::MaterialCompiler::analyse(
+                    *entry.resource, sprite.materialParameters);
+            const sf::Vector2f offset = entry.resource->maximumVertexOffset();
+            entry.worldBounds = sprite.transform.transformRect(
+                {-offset, sf::Vector2f(std::abs(sprite.textureRect.size.x),
+                                       std::abs(sprite.textureRect.size.y)) +
+                              offset * 2.0f});
+        }
+        preparedSprites_.push_back(std::move(entry));
+    }
+    preparedSpritesValid_ = true;
+}
 
 bool MapRenderer::Impl::hasReflection(const Scene& scene,
                                       const View& view) const {
@@ -14,29 +86,15 @@ bool MapRenderer::Impl::hasReflection(const Scene& scene,
     rotation.rotate(view.rotation,
                     view.worldRect.position + view.worldRect.size * 0.5f);
     const sf::FloatRect visible = rotation.transformRect(view.worldRect);
-    for (const auto& sprite : scene.sprites) {
-        if (!sprite.texture || sprite.presentationOpacity <= 0.0f ||
-            !layerVisible(scene, sprite)) {
+    for (const PreparedSprite& prepared : preparedSprites_) {
+        const Sprite& sprite = *prepared.sprite;
+        if (!prepared.resource || sprite.presentationOpacity <= 0.0f) {
             continue;
         }
-        const auto resource =
-            sprite.materialResource
-                ? sprite.materialResource
-                : ludork::engine::materials::MaterialResource::load(
-                      sprite.material);
-        const sf::Vector2f offset = resource->maximumVertexOffset();
-        if (!sprite.transform
-                 .transformRect(
-                     {-offset,
-                      sf::Vector2f(std::abs(sprite.textureRect.size.x),
-                                   std::abs(sprite.textureRect.size.y)) +
-                          offset * 2.0f})
-                 .findIntersection(visible)) {
+        if (!prepared.analysis.mayReflect) {
             continue;
         }
-        if (ludork::engine::materials::MaterialCompiler::analyse(
-                *resource, sprite.materialParameters)
-                .mayReflect) {
+        if (prepared.worldBounds.findIntersection(visible)) {
             return true;
         }
     }
@@ -86,6 +144,23 @@ const sf::RenderTexture& MapRenderer::Impl::render(const Scene& scene,
                                                    const DrawHooks& hooks,
                                                    const sf::Texture* overlay) {
     validate(scene, view, options);
+    sf::RenderTexture& output = target(output_, view.pixelSize);
+    renderTo(output, scene, view, options, hooks, overlay);
+    return output;
+}
+
+void MapRenderer::Impl::renderTo(sf::RenderTexture& output, const Scene& scene,
+                                 const View& view, const Options& options,
+                                 const DrawHooks& hooks,
+                                 const sf::Texture* overlay) {
+    validate(scene, view, options);
+    struct PreparedScope {
+        bool& valid;
+        ~PreparedScope() {
+            valid = false;
+        }
+    } preparedScope{preparedSpritesValid_};
+    prepareSprites(scene);
     statistics_ = {};
     const std::uint64_t materialDraws = materialPrograms_.bindCount();
     materialContext_ = {};
@@ -135,15 +210,16 @@ const sf::RenderTexture& MapRenderer::Impl::render(const Scene& scene,
         }
         source.display();
     }
-    sf::RenderTexture& output = target(output_, view.pixelSize);
     output.setView(output.getDefaultView());
     output.clear(sf::Color::Transparent);
     if (options.showPanorama && scene.panorama) {
-        drawPanorama(scene, view, options);
+        drawPanorama(output, scene, view, options);
     }
     output.setView(nativeView(view));
     materialContext_.lighting = options.lighting == LightingMode::Lit;
-    materialContext_.ambientLight = &ambient_->getTexture();
+    materialContext_.ambientLight = &ambientTexture();
+    materialContext_.useAmbientTexture = !uniformAmbientActive_;
+    materialContext_.uniformAmbient = uniformAmbientRgb_;
     materialContext_.directLight = &directLight_->getTexture();
     materialContext_.surfaceMask =
         reflection ? &surface_->getTexture() : nullptr;
@@ -157,14 +233,14 @@ const sf::RenderTexture& MapRenderer::Impl::render(const Scene& scene,
     }
     output.setView(output.getDefaultView());
     if (options.showFog) {
-        drawFog(scene.fog,
+        drawFog(output, scene.fog,
                 {{0.0f, 0.0f},
                  sf::Vector2f(scene.cellSize) *
                      static_cast<float>(EngineState::CellSize)},
                 scene, view, options);
         for (const Region& region : scene.regions) {
             if (region.fog && region.tilemap) {
-                drawFog(*region.fog,
+                drawFog(output, *region.fog,
                         {sf::Vector2f(region.cellOrigin) *
                              static_cast<float>(EngineState::CellSize),
                          sf::Vector2f(region.tilemap->getSize()) *
@@ -178,7 +254,8 @@ const sf::RenderTexture& MapRenderer::Impl::render(const Scene& scene,
         materialPrograms_.bindCount() - materialDraws;
     for (const auto* texture :
          {content_.get(), output_.get(), surface_.get(), ambient_.get(),
-          transmission_.get(), directLight_.get(), layerEffect_.get()}) {
+          transmission_.get(), directLight_.get(), layerEffect_.get(),
+          fogHalfTarget_.get()}) {
         if (texture) {
             ++statistics_.residentRenderTextures;
         }
@@ -197,11 +274,11 @@ const sf::RenderTexture& MapRenderer::Impl::render(const Scene& scene,
     }
     statistics_.dynamicLightingCacheBytes = dynamicLightingCacheBytes_;
     materialContext_ = {};
-    return output;
 }
 
-void MapRenderer::Impl::drawPanorama(const Scene& scene, const View& view,
-                                     const Options& options) {
+void MapRenderer::Impl::drawPanorama(sf::RenderTarget& destination,
+                                     const Scene& scene, const View& view,
+                                     const Options&) {
     const sf::Vector2f textureSize(scene.panorama->getSize());
     if (textureSize.x <= 0.0f || textureSize.y <= 0.0f) {
         return;
@@ -232,14 +309,39 @@ void MapRenderer::Impl::drawPanorama(const Scene& scene, const View& view,
     const std::shared_ptr<sf::Shader> effect =
         shader("/Game/Assets/Shaders/Global/MapPanorama.frag");
     effect->setUniform("texture", sf::Shader::CurrentTexture);
-    effect->setUniform("ambientLight", ambient_->getTexture());
+    effect->setUniform("ambientLight", ambientTexture());
     effect->setUniform("pixelSize", sf::Vector2f(view.pixelSize));
     states.shader = effect.get();
-    output_->draw(panorama, states);
+    destination.draw(panorama, states);
 }
 
-void MapRenderer::Impl::drawFog(const MapFogSettings& settings,
-                                const sf::FloatRect& bounds, const Scene& scene,
+const sf::Texture& MapRenderer::Impl::fogNoiseTexture() {
+    if (!fogNoiseTexture_) {
+        sf::Image image({FogNoiseSize, FogNoiseSize}, sf::Color::Black);
+        for (unsigned int y = 0; y < FogNoiseSize; ++y) {
+            for (unsigned int x = 0; x < FogNoiseSize; ++x) {
+                const float u =
+                    static_cast<float>(x) / static_cast<float>(FogNoiseSize);
+                const float v =
+                    static_cast<float>(y) / static_cast<float>(FogNoiseSize);
+                const float r = fogTileNoise(u * 16.0f, v * 16.0f, 16, 17u);
+                const float g = fogTileNoise(u * 16.0f, v * 16.0f, 16, 73u);
+                image.setPixel({x, y},
+                               sf::Color(static_cast<std::uint8_t>(r * 255.0f),
+                                         static_cast<std::uint8_t>(g * 255.0f),
+                                         255u, 255u));
+            }
+        }
+        fogNoiseTexture_ = std::make_unique<sf::Texture>(image);
+        fogNoiseTexture_->setRepeated(true);
+        fogNoiseTexture_->setSmooth(true);
+    }
+    return *fogNoiseTexture_;
+}
+
+void MapRenderer::Impl::drawFog(sf::RenderTarget& destination,
+                                const MapFogSettings& settings,
+                                const sf::FloatRect& bounds, const Scene&,
                                 const View& view, const Options& options) {
     if (!settings.enabled || settings.density <= 0.0f) {
         return;
@@ -254,6 +356,13 @@ void MapRenderer::Impl::drawFog(const MapFogSettings& settings,
             "Map fog requires finite density and turbulence in [0, 1], "
             "positive scale and finite velocity");
     }
+    const bool halfResolution =
+        view.pixelSize.x >= 512 && view.pixelSize.y >= 512;
+    const sf::Vector2u fogPixelSize =
+        halfResolution
+            ? sf::Vector2u{std::max(1u, (view.pixelSize.x + 1u) / 2u),
+                           std::max(1u, (view.pixelSize.y + 1u) / 2u)}
+            : view.pixelSize;
     const std::shared_ptr<sf::Shader> fog =
         shader("/Game/Assets/Shaders/Global/MapFog.frag");
     fog->setUniform("screenSize", view.worldRect.size);
@@ -261,7 +370,7 @@ void MapRenderer::Impl::drawFog(const MapFogSettings& settings,
     const float angle = view.rotation.asRadians();
     fog->setUniform("viewSinCos",
                     sf::Vector2f(std::sin(angle), std::cos(angle)));
-    fog->setUniform("pixelSize", sf::Vector2f(view.pixelSize));
+    fog->setUniform("pixelSize", sf::Vector2f(fogPixelSize));
     fog->setUniform("regionOrigin", bounds.position);
     fog->setUniform("regionSize", bounds.size);
     fog->setUniform("fogColour", sf::Glsl::Vec4(settings.colour));
@@ -272,40 +381,87 @@ void MapRenderer::Impl::drawFog(const MapFogSettings& settings,
     fog->setUniform("seed", static_cast<float>(settings.seed));
     fog->setUniform("time", options.time);
     fog->setUniform("lit", options.lighting == LightingMode::Lit ? 1.0f : 0.0f);
-    fog->setUniform("ambientLight", ambient_->getTexture());
+    fog->setUniform("ambientLight", ambientTexture());
     fog->setUniform("directLight", directLight_->getTexture());
-    sf::RectangleShape rectangle(sf::Vector2f(view.pixelSize));
+    fog->setUniform("fogNoise", fogNoiseTexture());
+    sf::RectangleShape rectangle{sf::Vector2f(fogPixelSize)};
     sf::RenderStates states = canvasRenderStates();
     states.shader = fog.get();
-    output_->draw(rectangle, states);
+    if (!halfResolution) {
+        destination.draw(rectangle, states);
+        return;
+    }
+    sf::RenderTexture& fogTarget = target(fogHalfTarget_, fogPixelSize);
+    fogTarget.setSmooth(true);
+    fogTarget.setView(fogTarget.getDefaultView());
+    fogTarget.clear(sf::Color::Transparent);
+    fogTarget.draw(rectangle, states);
+    fogTarget.display();
+    sf::Sprite upscaled(fogTarget.getTexture());
+    upscaled.setScale(sf::Vector2f(view.pixelSize)
+                          .componentWiseDiv(sf::Vector2f(fogPixelSize)));
+    destination.draw(upscaled, premultipliedRenderStates());
+}
+
+const sf::Texture& MapRenderer::Impl::ambientTexture() const {
+    if (uniformAmbientActive_ && uniformAmbientTexture_) {
+        return *uniformAmbientTexture_;
+    }
+    return ambient_->getTexture();
 }
 
 void MapRenderer::Impl::renderAmbient(const Scene& scene, const View& view,
                                       const Options& options) {
-    sf::RenderTexture& ambient = target(ambient_, view.pixelSize);
-    ambient.setView(nativeView(view));
     const auto tint = [](const sf::Color& value) {
         const sf::Vector3f channels = colour(value, true);
         return sf::Color(static_cast<std::uint8_t>(channels.x * 255.0f),
                          static_cast<std::uint8_t>(channels.y * 255.0f),
                          static_cast<std::uint8_t>(channels.z * 255.0f), 255);
     };
-    ambient.clear(options.lighting == LightingMode::Lit
-                      ? tint(scene.ambientLight)
-                      : sf::Color::White);
+    bool hasRegionAmbient = false;
     if (options.lighting == LightingMode::Lit) {
-        for (const Region* region : orderedRegions(scene)) {
-            if (!region->ambientLight) {
-                continue;
+        for (const Region& region : scene.regions) {
+            if (region.tilemap && region.ambientLight) {
+                hasRegionAmbient = true;
+                break;
             }
-            sf::RectangleShape rectangle(
-                sf::Vector2f(region->tilemap->getSize()) *
-                static_cast<float>(EngineState::CellSize));
-            rectangle.setPosition(sf::Vector2f(region->cellOrigin) *
-                                  static_cast<float>(EngineState::CellSize));
-            rectangle.setFillColor(tint(*region->ambientLight));
-            ambient.draw(rectangle, sf::RenderStates(sf::BlendNone));
         }
+    }
+    if (!hasRegionAmbient) {
+        const sf::Vector3f rgb = options.lighting == LightingMode::Lit
+                                     ? colour(scene.ambientLight, true)
+                                     : sf::Vector3f{1.0f, 1.0f, 1.0f};
+        const sf::Color texColor = options.lighting == LightingMode::Lit
+                                       ? tint(scene.ambientLight)
+                                       : sf::Color::White;
+        if (!uniformAmbientTexture_) {
+            uniformAmbientTexture_ =
+                std::make_unique<sf::Texture>(sf::Image({1, 1}, texColor));
+            uniformAmbientColor_ = texColor;
+        } else if (uniformAmbientColor_ != texColor) {
+            const std::uint8_t pixel[4] = {texColor.r, texColor.g, texColor.b,
+                                           texColor.a};
+            uniformAmbientTexture_->update(pixel);
+            uniformAmbientColor_ = texColor;
+        }
+        uniformAmbientRgb_ = rgb;
+        uniformAmbientActive_ = true;
+        return;
+    }
+    uniformAmbientActive_ = false;
+    sf::RenderTexture& ambient = target(ambient_, view.pixelSize);
+    ambient.setView(nativeView(view));
+    ambient.clear(tint(scene.ambientLight));
+    for (const Region* region : orderedRegions(scene)) {
+        if (!region->ambientLight) {
+            continue;
+        }
+        sf::RectangleShape rectangle(sf::Vector2f(region->tilemap->getSize()) *
+                                     static_cast<float>(EngineState::CellSize));
+        rectangle.setPosition(sf::Vector2f(region->cellOrigin) *
+                              static_cast<float>(EngineState::CellSize));
+        rectangle.setFillColor(tint(*region->ambientLight));
+        ambient.draw(rectangle, sf::RenderStates(sf::BlendNone));
     }
     ambient.display();
 }

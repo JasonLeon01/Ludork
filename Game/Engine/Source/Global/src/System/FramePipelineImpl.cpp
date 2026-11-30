@@ -20,7 +20,15 @@ TransitionImpl& transitionImpl() {
 }
 
 FramePipelineImpl::FramePipelineImpl()
-    : screenEffectsImpl_(*this), transitionImpl_(presentMutex_) {}
+    : screenEffectsImpl_(*this), transitionImpl_(presentMutex_) {
+    transitionImpl_.setFallbackBackgroundProvider(
+        [this]() -> std::optional<sf::Sprite> {
+            if (hasComposedFrame_ && canvasSprite_.has_value()) {
+                return canvasSprite_;
+            }
+            return std::nullopt;
+        });
+}
 
 ScreenEffectsImpl& FramePipelineImpl::screenEffects() {
     return screenEffectsImpl_;
@@ -69,6 +77,7 @@ void FramePipelineImpl::initCanvas(const sf::Vector2u& size,
         transitionImpl_.initializeTargets(size);
     }
     screenEffectsImpl_.invalidateTargets();
+    hasComposedFrame_ = false;
     applyGraphicsShadersLength();
 }
 
@@ -115,13 +124,12 @@ void FramePipelineImpl::composeFrame(float deltaTime,
     }
     canvasSprite_->setTexture(finalCanvas->getTexture(), true);
     screenEffectsImpl_.applyShake(*canvasSprite_, finalCanvas->getSize());
-#if defined(SFML_SYSTEM_EMSCRIPTEN)
-    // Keep the last composed frame visible while the browser is in control.
-    target->clear(sf::Color::Black);
-#endif
+    target->clear(displayImpl().isEmbeddedDisplay() ? sf::Color::Transparent
+                                                    : sf::Color::Black);
     transitionImpl_.compose(*canvasSprite_, *target);
     screenEffectsImpl_.restoreShake(*canvasSprite_);
     transitionImpl_.finishComposition();
+    hasComposedFrame_ = true;
 }
 
 void FramePipelineImpl::present(DisplayImpl& display) {
@@ -184,6 +192,7 @@ void FramePipelineImpl::removeGraphicsShaderAt(int index) {
 }
 
 void FramePipelineImpl::applyGraphicsShadersLength() {
+    hasComposedFrame_ = false;
     while (graphicsCanvases_.size() > graphicsShaders_.size()) {
         graphicsCanvases_.pop_back();
     }
@@ -277,7 +286,11 @@ sf::RenderTexture* FramePipelineImpl::getCanvas() {
 
 void FramePipelineImpl::clearCanvas() {
     if (canvas_ != nullptr) {
+        if (hasComposedFrame_ && canvasSprite_.has_value()) {
+            transitionImpl_.capturePendingBackground(*canvasSprite_);
+        }
         canvas_->clear(sf::Color::Transparent);
+        hasComposedFrame_ = false;
     }
 }
 
@@ -297,6 +310,7 @@ void FramePipelineImpl::reset() {
     transitionImpl_.reset();
     screenEffectsImpl_.reset();
     canvasDefaultViewActive_ = true;
+    hasComposedFrame_ = false;
 }
 
 void FramePipelineImpl::shutdown() noexcept {
@@ -307,6 +321,7 @@ void FramePipelineImpl::shutdown() noexcept {
     canvasSprite_.reset();
     canvas_.reset();
     canvasDefaultViewActive_ = true;
+    hasComposedFrame_ = false;
 }
 
 }  // namespace ludork::global::system_impl

@@ -104,11 +104,8 @@ sf::FloatRect combinedTextBounds(const std::vector<Source>& sources,
 }
 
 void clear(Cache& cache) {
-    cache.fill.reset();
-    cache.outline.reset();
-    cache.curve.reset();
+    cache.baked.reset();
     cache.sprite.reset();
-    cache.shader.reset();
     cache.pixelBounds = {};
     cache.contentMinimum = {};
     cache.contentMaximum = {};
@@ -183,10 +180,10 @@ void rebuild(Cache& cache, const std::vector<Source>& sources,
             static_cast<float>(textureSize.y),
     };
 
-    cache.fill = std::make_unique<sf::RenderTexture>(textureSize);
-    cache.outline = std::make_unique<sf::RenderTexture>(textureSize);
-    cache.fill->clear(sf::Color::Transparent);
-    cache.outline->clear(sf::Color::Transparent);
+    sf::RenderTexture fill(textureSize);
+    sf::RenderTexture outline(textureSize);
+    fill.clear(sf::Color::Transparent);
+    outline.clear(sf::Color::Transparent);
     sf::RenderStates cacheStates;
     cacheStates.transform.translate({-left, -top});
 
@@ -199,52 +196,58 @@ void rebuild(Cache& cache, const std::vector<Source>& sources,
         sf::Text fillText = *source.text;
         fillText.setFillColor(source.fillColor);
         fillText.setOutlineThickness(0.0f);
-        cache.fill->draw(fillText, sourceStates);
+        fill.draw(fillText, sourceStates);
 
         if (source.text->getOutlineThickness() != 0.0f &&
             source.outlineColor.a != 0) {
             sf::Text outlineText = *source.text;
             outlineText.setFillColor(sf::Color::Transparent);
             outlineText.setOutlineColor(source.outlineColor);
-            cache.outline->draw(outlineText, sourceStates);
+            outline.draw(outlineText, sourceStates);
         }
     }
 
-    cache.fill->display();
-    cache.outline->display();
-    cache.curve = buildCurveTexture(gradient.curve);
-    cache.sprite = std::make_unique<sf::Sprite>(cache.fill->getTexture());
+    fill.display();
+    outline.display();
+    const std::unique_ptr<sf::Texture> curve =
+        buildCurveTexture(gradient.curve);
+    if (!cache.baked || cache.baked->getSize() != textureSize) {
+        cache.baked = std::make_unique<sf::RenderTexture>(textureSize);
+    }
+    cache.baked->clear(sf::Color::Transparent);
+    sf::Sprite bakeSprite(fill.getTexture());
+    bakeSprite.setColor(sf::Color::White);
+    loadedShader->setUniform("texture", fill.getTexture());
+    loadedShader->setUniform("outlineTexture", outline.getTexture());
+    loadedShader->setUniform("curveTexture", *curve);
+    loadedShader->setUniform("textureSize", cache.pixelBounds.size);
+    loadedShader->setUniform("contentMinimum", cache.contentMinimum);
+    loadedShader->setUniform("contentMaximum", cache.contentMaximum);
+    loadedShader->setUniform("gradientEnabled", gradient.enabled);
+    loadedShader->setUniform(
+        "gradientDirection",
+        gradient.direction == TextGradientConfig::HORIZONTAL ? 1 : 0);
+    loadedShader->setUniform("glowEnabled", glowEnabled(glow));
+    loadedShader->setUniform("glowColor", sf::Glsl::Vec4(glow.color));
+    loadedShader->setUniform("glowRadius", glowRadiusPixels(glow));
+    loadedShader->setUniform("glowIntensity",
+                             std::clamp(glow.intensity, 0.0f, 1.0f));
+    sf::RenderStates bakeStates(sf::BlendNone);
+    bakeStates.shader = loadedShader.get();
+    cache.baked->draw(bakeSprite, bakeStates);
+    cache.baked->display();
+    cache.sprite = std::make_unique<sf::Sprite>(cache.baked->getTexture());
     cache.sprite->setPosition(cache.pixelBounds.position);
-    cache.shader = loadedShader;
     cache.dirty = false;
 }
 
 bool draw(Cache& cache, sf::RenderTarget& target, sf::RenderStates states,
-          const sf::Color& colour, const TextGlowConfig& glow,
-          const TextGradientConfig& gradient) {
-    if (cache.sprite == nullptr || cache.shader == nullptr ||
-        cache.fill == nullptr || cache.outline == nullptr ||
-        cache.curve == nullptr) {
+          const sf::Color& colour, const TextGlowConfig&,
+          const TextGradientConfig&) {
+    if (cache.sprite == nullptr || cache.baked == nullptr) {
         return false;
     }
-
     cache.sprite->setColor(colour);
-    cache.shader->setUniform("texture", cache.fill->getTexture());
-    cache.shader->setUniform("outlineTexture", cache.outline->getTexture());
-    cache.shader->setUniform("curveTexture", *cache.curve);
-    cache.shader->setUniform("textureSize", cache.pixelBounds.size);
-    cache.shader->setUniform("contentMinimum", cache.contentMinimum);
-    cache.shader->setUniform("contentMaximum", cache.contentMaximum);
-    cache.shader->setUniform("gradientEnabled", gradient.enabled);
-    cache.shader->setUniform(
-        "gradientDirection",
-        gradient.direction == TextGradientConfig::HORIZONTAL ? 1 : 0);
-    cache.shader->setUniform("glowEnabled", glowEnabled(glow));
-    cache.shader->setUniform("glowColor", sf::Glsl::Vec4(glow.color));
-    cache.shader->setUniform("glowRadius", glowRadiusPixels(glow));
-    cache.shader->setUniform("glowIntensity",
-                             std::clamp(glow.intensity, 0.0f, 1.0f));
-    states.shader = cache.shader.get();
     target.draw(*cache.sprite, states);
     return true;
 }

@@ -184,7 +184,14 @@ bool TileLayer::isDirectionPassable(const sf::Vector2i& position,
 
 std::shared_ptr<const ludork::engine::materials::MaterialResource>
 TileLayer::getLayerMaterial() const {
-    return ludork::engine::materials::MaterialResource::load(material);
+    if (cachedLayerMaterial_ != nullptr &&
+        cachedLayerMaterialPath_ == material) {
+        return cachedLayerMaterial_;
+    }
+    cachedLayerMaterial_ =
+        ludork::engine::materials::MaterialResource::load(material);
+    cachedLayerMaterialPath_ = material;
+    return cachedLayerMaterial_;
 }
 
 void TileLayer::drawMaterialPass(
@@ -202,6 +209,11 @@ bool TileLayer::hasReflectiveMaterial(const sf::FloatRect& bounds) const {
     const auto layer = getLayerMaterial();
     return TileLayerGraphics::hasReflectiveMaterial(
         layer.get(), getInverseTransform().transformRect(bounds));
+}
+
+bool TileLayer::hasLightBlockingContent() const {
+    const auto layer = getLayerMaterial();
+    return TileLayerGraphics::hasLightBlockingContent(layer.get());
 }
 
 sf::Vector2f TileLayer::maximumMaterialOffset() const {

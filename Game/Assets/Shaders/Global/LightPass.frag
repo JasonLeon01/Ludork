@@ -489,6 +489,9 @@ void main() {
             cachedStaticLight,
             vec2(cachedUV.x, 1.0 - cachedUV.y)
         , 0.0).rgb;
+        if (dot(cachedDirect, cachedDirect) <= 0.000001) {
+            discard;
+        }
         float dynamicTransmissionValue = 1.0;
         if (traceDynamic > 0.5) {
             dynamicTransmissionValue = TraceTransmission(

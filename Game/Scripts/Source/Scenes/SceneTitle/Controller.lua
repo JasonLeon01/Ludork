@@ -31,7 +31,7 @@ function SceneTitleController:bind()
             end
         }
     }
-    if PLATFORM ~= "web" then
+    if not LUDORK_MOBILE and PLATFORM ~= "web" then
         self._commandModels[#self._commandModels + 1] = {
             localeKey = "TITLE_EXIT",
             callback = function ()

@@ -144,6 +144,8 @@ public:
         ludork::engine::materials::MaterialCompiler::Pass pass,
         ludork::engine::materials::MaterialProgramCache::Context context) const;
     bool mayBlockLight(const sf::Vector2i& position) const;
+    bool hasLightBlockingContent(
+        const ludork::engine::materials::MaterialResource* layer) const;
     bool hasReflectiveMaterial(
         const ludork::engine::materials::MaterialResource* layer,
         const sf::FloatRect& bounds) const;
@@ -214,6 +216,7 @@ public:
     bool isBuildComplete() const;
 
     std::size_t getDrawRevision() const;
+    std::size_t getOcclusionRevision() const;
 
 protected:
     void copyDisplayAutoTileMasks(
@@ -320,12 +323,16 @@ private:
     std::vector<bool> builtChunks_;
     bool buildComplete_ = false;
     std::size_t drawRevision_ = 0;
+    std::size_t occlusionRevision_ = 0;
     std::vector<std::vector<std::optional<int>>> tiles_;
     std::vector<bool> passable_;
     std::unordered_map<int, std::string> materials_;
     std::unordered_map<
         int, std::shared_ptr<const ludork::engine::materials::MaterialResource>>
         materialResources_;
+    std::unordered_map<int, bool> tileMayBlockLight_;
+    bool defaultMayBlockLight_ = false;
+    bool hasAnyLightBlockingMaterial_ = false;
     std::shared_ptr<const ludork::engine::materials::MaterialResource>
         defaultMaterial_;
     sf::Vector2f maximumMaterialOffset_;
@@ -337,6 +344,7 @@ private:
     std::vector<
         std::shared_ptr<const ludork::engine::materials::MaterialResource>>
         autoTileMaterials_;
+    std::vector<bool> autoTileMayBlockLight_;
     std::vector<
         std::shared_ptr<ludork::engine::tilemap_graphics_impl::AutoTileAtlas>>
         autoTileAtlases_;

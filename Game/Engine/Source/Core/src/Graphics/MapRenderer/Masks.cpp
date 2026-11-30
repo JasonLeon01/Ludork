@@ -48,11 +48,10 @@ void MapRenderer::Impl::renderMasks(const Scene& scene, const View& view) {
     surface.clear(sf::Color::Transparent);
     const std::vector<const Region*> regions = orderedRegions(scene);
     std::set<int> priorities{0};
-    std::unordered_map<std::string, int> regionPriorities;
     for (const Region* region : regions) {
         priorities.insert(region->priority);
-        regionPriorities.emplace(region->id, region->priority);
     }
+    const sf::RenderStates surfaceStates = canvasRenderStates();
     for (const std::string& name : scene.layerOrder) {
         for (const int priority : priorities) {
             for (const Region* region : regions) {
@@ -62,7 +61,7 @@ void MapRenderer::Impl::renderMasks(const Scene& scene, const View& view) {
                     !layer->getVisible()) {
                     continue;
                 }
-                sf::RenderStates states = canvasRenderStates();
+                sf::RenderStates states = surfaceStates;
                 states.transform.translate(
                     sf::Vector2f(region->cellOrigin) *
                     static_cast<float>(EngineState::CellSize));
@@ -72,15 +71,50 @@ void MapRenderer::Impl::renderMasks(const Scene& scene, const View& view) {
                     ludork::engine::materials::MaterialCompiler::Pass::Surface,
                     materialContext_);
             }
-            for (const Sprite& sprite : scene.sprites) {
-                const auto found = regionPriorities.find(sprite.regionId);
-                const int spritePriority =
-                    found == regionPriorities.end() ? 0 : found->second;
-                if (spritePriority == priority && sprite.layer == name &&
-                    layerVisible(scene, sprite)) {
-                    drawSpriteMask(sprite, surface, false);
+            const ludork::engine::materials::MaterialResource* batchMaterial =
+                nullptr;
+            const sf::Texture* batchTexture = nullptr;
+            spriteBatchVertices_.clear();
+            const auto flush = [&]() {
+                if (batchMaterial != nullptr && batchTexture != nullptr &&
+                    !spriteBatchVertices_.empty()) {
+                    flushSpriteBatch(surface, surfaceStates, *batchMaterial,
+                                     *batchTexture,
+                                     ludork::engine::materials::
+                                         MaterialCompiler::Pass::Surface,
+                                     materialContext_.time, true);
                 }
+                batchMaterial = nullptr;
+                batchTexture = nullptr;
+            };
+            for (const PreparedSprite& prepared : preparedSprites_) {
+                const Sprite& sprite = *prepared.sprite;
+                if (prepared.priority != priority || sprite.layer != name ||
+                    !prepared.layerVisible || !sprite.texture ||
+                    !sprite.visible || !sprite.affectsLighting) {
+                    continue;
+                }
+                const bool batchable = sprite.materialParameters.empty() &&
+                                       prepared.resource != nullptr &&
+                                       materialPrograms_.canBatchSprites(
+                                           *prepared.resource,
+                                           ludork::engine::materials::
+                                               MaterialCompiler::Pass::Surface);
+                if (batchable) {
+                    if (batchMaterial != prepared.resource.get() ||
+                        batchTexture != sprite.texture.get()) {
+                        flush();
+                        batchMaterial = prepared.resource.get();
+                        batchTexture = sprite.texture.get();
+                    }
+                    appendSpriteQuad(spriteBatchVertices_, sprite,
+                                     sprite.colour);
+                    continue;
+                }
+                flush();
+                drawSpriteMask(sprite, surface, false);
             }
+            flush();
         }
     }
     surface.display();
@@ -146,7 +180,7 @@ void MapRenderer::Impl::renderTransmission(const Scene& scene, const View& view,
                 layer->setAnimationTime(options.time);
                 mix(std::hash<std::string>{}(layer->material));
                 mix(layer->getContentRevision());
-                mix(layer->getDrawRevision());
+                mix(layer->getOcclusionRevision());
                 mix(layer->getVisible());
                 if (layer->hasAnimatedOcclusion()) {
                     mix(std::hash<float>{}(options.time));
@@ -180,7 +214,8 @@ void MapRenderer::Impl::renderTransmission(const Scene& scene, const View& view,
         for (const std::string& name : scene.layerOrder) {
             const std::shared_ptr<TileLayer> layer =
                 region.tilemap->getLayer(name);
-            if (!layer || !layer->getVisible()) {
+            if (!layer || !layer->getVisible() ||
+                !layer->hasLightBlockingContent()) {
                 continue;
             }
             layer->setAnimationTime(options.time);
@@ -208,9 +243,13 @@ void MapRenderer::Impl::renderTransmission(const Scene& scene, const View& view,
             const int endY = std::min(static_cast<int>(layer->getGridSize().y),
                                       origin.y + static_cast<int>(cells.y) -
                                           region.cellOrigin.y + paddingY);
+            const bool hasLayerMaterial = !layer->material.empty();
             for (int y = startY; y < endY; ++y) {
                 for (int x = startX; x < endX; ++x) {
-                    if (layer->hasContent({x, y})) {
+                    const bool blocks = hasLayerMaterial
+                                            ? layer->hasContent({x, y})
+                                            : layer->mayBlockLight({x, y});
+                    if (blocks) {
                         const int centreX = x + region.cellOrigin.x - origin.x;
                         const int centreY = y + region.cellOrigin.y - origin.y;
                         fillOccupancy({{centreX - paddingX, centreY - paddingY},

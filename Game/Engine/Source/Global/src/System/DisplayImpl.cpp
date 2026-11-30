@@ -33,6 +33,18 @@
 #include <utility>
 
 namespace ludork::global::system_impl {
+namespace {
+
+unsigned int effectiveWindowFramerateLimit(bool mobileDisplay) {
+    const int configuredRate = std::max(0, Display::getFrameRate());
+    if (mobileDisplay && Display::getVerticalSync() &&
+        (configuredRate == 0 || configuredRate >= 60)) {
+        return 0;
+    }
+    return static_cast<unsigned int>(configuredRate);
+}
+
+}  // namespace
 
 float DisplayImpl::windowFitScale(const sf::Vector2u& surfaceSize,
                                   const sf::Vector2u& gameSize) {
@@ -302,7 +314,7 @@ void DisplayImpl::applyWindowPresentationSettings() {
         return;
     }
     window_->setFramerateLimit(
-        static_cast<unsigned int>(std::max(0, Display::getFrameRate())));
+        effectiveWindowFramerateLimit(isMobileDisplay()));
     window_->setVerticalSyncEnabled(Display::getVerticalSync());
     window_->clear(isEmbeddedDisplay() ? sf::Color::Transparent
                                        : sf::Color::Black);
@@ -633,7 +645,7 @@ void DisplayImpl::applyFrameRate() {
     const std::shared_ptr<sf::RenderWindow> window = getWindow();
     if (window != nullptr) {
         window->setFramerateLimit(
-            static_cast<unsigned int>(std::max(0, Display::getFrameRate())));
+            effectiveWindowFramerateLimit(isMobileDisplay()));
     }
 }
 
@@ -641,6 +653,8 @@ void DisplayImpl::applyVerticalSync() {
     const std::shared_ptr<sf::RenderWindow> window = getWindow();
     if (window != nullptr) {
         window->setVerticalSyncEnabled(Display::getVerticalSync());
+        window->setFramerateLimit(
+            effectiveWindowFramerateLimit(isMobileDisplay()));
     }
 }
 

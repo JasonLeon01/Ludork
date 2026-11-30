@@ -160,7 +160,7 @@ void SceneBase::systemMain() {
             TimeManager::update();
             startLogicThread();
         }
-#ifdef SFML_SYSTEM_HARMONY
+#if defined(SFML_SYSTEM_HARMONY) || defined(SFML_SYSTEM_ANDROID)
         std::uint64_t logicVideoSequence = getVideoPlaybackCompletionSequence();
 #endif
         while (!lifecycleImpl_->isStopping() && System::isActive() &&
@@ -278,7 +278,7 @@ void SceneBase::systemMain() {
                 TimeManager::update();
                 deltaTime =
                     resumed ? 0.0f : TimeManager::getDeltaTime().asSeconds();
-#ifdef SFML_SYSTEM_HARMONY
+#if defined(SFML_SYSTEM_HARMONY) || defined(SFML_SYSTEM_ANDROID)
                 const auto beforeLogic = getVideoPlaybackCompletionSequence();
                 if (logicVideoSequence != beforeLogic) {
                     deltaTime = 0.0f;
@@ -349,6 +349,7 @@ void SceneBase::systemMain() {
                         durationMilliseconds(phaseEnd - phaseStart);
                     phaseStart = phaseEnd;
                 }
+                Graphics::clearCanvas();
                 _renderHandle(deltaTime);
                 lock.unlock();
                 Graphics::present();
@@ -358,15 +359,6 @@ void SceneBase::systemMain() {
                         durationMilliseconds(phaseEnd - phaseStart);
                 }
                 lock = lockLogicDataForMain();
-                if (profile) {
-                    phaseStart = std::chrono::steady_clock::now();
-                }
-                Graphics::clearCanvas();
-                if (profile) {
-                    const auto phaseEnd = std::chrono::steady_clock::now();
-                    measurement.renderMilliseconds +=
-                        durationMilliseconds(phaseEnd - phaseStart);
-                }
                 if (profile) {
                     phaseStart = std::chrono::steady_clock::now();
                 }
@@ -735,7 +727,8 @@ void SceneBase::LogicStepPerformance::record(
 }
 
 void SceneBase::startLogicThread() {
-#if defined(__EMSCRIPTEN__) || defined(SFML_SYSTEM_HARMONY)
+#if defined(__EMSCRIPTEN__) || defined(SFML_SYSTEM_HARMONY) || \
+    defined(SFML_SYSTEM_ANDROID)
     lifecycleImpl_->resetStop();
     fixedAccumulator_ = 0.0f;
 #else
