@@ -7,17 +7,21 @@ INSTALL_DIR=$3
 GNU_MAKE=$4
 TOOLCHAIN_ROOT=$5
 API=$6
+HOST_CC=${7:-}
+MAKE_SHELL=
 
 TARGET=aarch64-linux-android
+if [ -n "$HOST_CC" ]; then
+    SOURCE_DIR=$(cygpath -u "$SOURCE_DIR")
+    BUILD_DIR=$(cygpath -u "$BUILD_DIR")
+    INSTALL_DIR=$(cygpath -u "$INSTALL_DIR")
+    GNU_MAKE=$(cygpath -u "$GNU_MAKE")
+    TOOLCHAIN_ROOT=$(cygpath -u "$TOOLCHAIN_ROOT")
+    HOST_CC=$(cygpath -u "$HOST_CC")
+fi
+
 TOOLCHAIN_BIN="$TOOLCHAIN_ROOT/bin"
 SYSROOT="$TOOLCHAIN_ROOT/sysroot"
-CC="$TOOLCHAIN_BIN/clang --target=$TARGET$API"
-CXX="$TOOLCHAIN_BIN/clang++ --target=$TARGET$API"
-AR="$TOOLCHAIN_BIN/llvm-ar"
-RANLIB="$TOOLCHAIN_BIN/llvm-ranlib"
-NM="$TOOLCHAIN_BIN/llvm-nm"
-STRIP="$TOOLCHAIN_BIN/llvm-strip"
-
 for tool in clang clang++ llvm-ar llvm-ranlib llvm-nm llvm-strip; do
     if [ ! -x "$TOOLCHAIN_BIN/$tool" ]; then
         echo "Android NDK tool was not found: $TOOLCHAIN_BIN/$tool" >&2
@@ -29,27 +33,52 @@ if [ ! -d "$SYSROOT" ]; then
     exit 1
 fi
 
-rm -rf "$BUILD_DIR" "$INSTALL_DIR"
+if [ -z "$HOST_CC" ]; then
+    rm -rf "$BUILD_DIR" "$INSTALL_DIR"
+fi
 mkdir -p "$BUILD_DIR" "$INSTALL_DIR"
 cd "$BUILD_DIR"
 
-HOST_SDK_PATH=$(xcrun --sdk macosx --show-sdk-path)
-HOST_CC=$(xcrun --sdk macosx --find clang)
-HOST_FLAGS="--sysroot=$HOST_SDK_PATH"
+if [ -n "$HOST_CC" ]; then
+    mkdir -p src
+    if [ -L src ]; then
+        echo "The FFmpeg work source must not be a symbolic link." >&2
+        exit 1
+    fi
+    cp -R "$SOURCE_DIR/." src/
+    CONFIGURE=src/configure
+    PREFIX=$(realpath --relative-to=. "$INSTALL_DIR")
+    export PATH="$TOOLCHAIN_BIN:$(dirname "$HOST_CC"):/usr/bin:$PATH"
+    HOST_CC=$(basename "$HOST_CC")
+    if [ "$HOST_CC" = clang.exe ]; then
+        HOST_CC="$HOST_CC --target=x86_64-pc-windows-msvc"
+    fi
+    HOST_FLAGS=
+    MAKE_SHELL=$(cygpath -m "$(command -v bash)")
+    JOBS=${NUMBER_OF_PROCESSORS:-1}
+    set --
+else
+    CONFIGURE="$SOURCE_DIR/configure"
+    PREFIX="$INSTALL_DIR"
+    export PATH="$TOOLCHAIN_BIN:$PATH"
+    HOST_CC=$(xcrun --sdk macosx --find clang)
+    HOST_FLAGS="--sysroot=$(xcrun --sdk macosx --show-sdk-path)"
+    JOBS=$(sysctl -n hw.ncpu)
+    set -- "--sysroot=$SYSROOT"
+fi
 
-"$SOURCE_DIR/configure" \
-    --prefix="$INSTALL_DIR" \
+sh "$CONFIGURE" "$@" \
+    --prefix="$PREFIX" \
     --enable-cross-compile \
     --target-os=android \
     --arch=aarch64 \
     --cpu=armv8-a \
-    --cc="$CC" \
-    --cxx="$CXX" \
-    --ar="$AR" \
-    --ranlib="$RANLIB" \
-    --nm="$NM" \
-    --strip="$STRIP" \
-    --sysroot="$SYSROOT" \
+    --cc="clang --target=$TARGET$API" \
+    --cxx="clang++ --target=$TARGET$API" \
+    --ar=llvm-ar \
+    --ranlib=llvm-ranlib \
+    --nm=llvm-nm \
+    --strip=llvm-strip \
     --enable-static \
     --disable-shared \
     --disable-gpl \
@@ -82,7 +111,12 @@ HOST_FLAGS="--sysroot=$HOST_SDK_PATH"
     --host-cflags="$HOST_FLAGS" \
     --host-ld="$HOST_CC" \
     --host-ldflags="$HOST_FLAGS"
-"$GNU_MAKE" -j "$(sysctl -n hw.ncpu)" install
+if [ -n "${MAKE_SHELL:-}" ]; then
+    set -- -f src/Makefile "SHELL=$MAKE_SHELL" "REVISION=$(cat src/RELEASE)" CCDEP= CXXDEP= ASDEP= HOSTCCDEP=
+else
+    set --
+fi
+"$GNU_MAKE" -j "${LUDORK_FFMPEG_BUILD_JOBS:-$JOBS}" "$@" install
 
 for library in avutil avcodec avformat swscale swresample; do
     if [ ! -f "$INSTALL_DIR/lib/lib$library.a" ]; then

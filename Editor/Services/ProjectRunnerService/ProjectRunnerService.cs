@@ -232,12 +232,14 @@ public sealed partial class ProjectRunnerService : IDisposable
         try
         {
             setState(ProjectRunState.Building);
-            string buildScriptName = OperatingSystem.IsWindows() ? "build_cpp.bat" : "build_cpp.sh";
-            string? buildScript = EditorRuntimePaths.FindBuildTool(buildScriptName);
-            if (buildScript is null)
-                return ProjectRunResult.Failed(ProjectRunFailure.BuildToolMissing, "tools/" + buildScriptName);
-            writeOutput($"> {buildScript} \"{projectPath}\" Debug");
-            int exitCode = await runProcessAsync(createBuildStartInfo(buildScript), cancellation.Token);
+            string? buildTool = EditorRuntimePaths.FindToolchainTool(ToolchainTool.Build);
+            if (buildTool is null)
+                return ProjectRunResult.Failed(ProjectRunFailure.BuildToolMissing, "ludork-build");
+            ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(
+                buildTool, ["native-build", projectPath, "Debug"], projectPath);
+            LudorkServerConfiguration.ApplyTestEnvironment(startInfo, projectPath);
+            writeOutput($"> {buildTool} native-build \"{projectPath}\" Debug");
+            int exitCode = await runProcessAsync(startInfo, cancellation.Token);
             if (cancellation.IsCancellationRequested)
                 return ProjectRunResult.CancelledResult();
             if (exitCode != 0)
@@ -464,36 +466,6 @@ public sealed partial class ProjectRunnerService : IDisposable
                 return cmakePath;
         }
         return null;
-    }
-
-    private ProcessStartInfo createBuildStartInfo(string buildScript)
-    {
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = OperatingSystem.IsWindows()
-                ? Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe"
-                : "/bin/bash",
-            WorkingDirectory = projectPath,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = utf8,
-            StandardErrorEncoding = utf8,
-            CreateNoWindow = true,
-        };
-        startInfo.Environment["PYTHONUTF8"] = "1";
-        startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
-        if (OperatingSystem.IsWindows())
-        {
-            startInfo.ArgumentList.Add("/d");
-            startInfo.ArgumentList.Add("/c");
-            startInfo.ArgumentList.Add("call");
-        }
-        startInfo.ArgumentList.Add(Path.GetFullPath(buildScript));
-        startInfo.ArgumentList.Add(projectPath);
-        startInfo.ArgumentList.Add("Debug");
-        LudorkServerConfiguration.ApplyTestEnvironment(startInfo, projectPath);
-        return startInfo;
     }
 
     private ProcessStartInfo createGameStartInfo(

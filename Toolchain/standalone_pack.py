@@ -16,6 +16,7 @@ from .tool_process import cancellation_signals, run as run_tool
 from .file_replace import remove_file, remove_tree, replace_path, wait_until_writable
 from .pack_error import PackError
 from .packaging_constants import EXIT_PROJECT, EXIT_TOOLCHAIN, RUNTIME_SETTINGS_FILES
+from .tool_paths import resolve_tools_directory
 from .preview import load_preview, verify_preview_host
 from .ui_asset_generation import generate_assets
 from .ui_property_values import UiAssetError
@@ -25,7 +26,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ludork-pack standalone-pack")
     parser.add_argument("project", type=pathlib.Path)
     parser.add_argument("destination", type=pathlib.Path, nargs="?")
-    parser.add_argument("--tools-directory", type=pathlib.Path, required=True)
+    parser.add_argument("--tools-directory", type=pathlib.Path)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--signing-identity")
     parser.add_argument("--certificate", type=pathlib.Path)
@@ -202,7 +203,7 @@ def pack(parsed: argparse.Namespace) -> None:
     destination = pathlib.Path(os.path.abspath(parsed.destination.expanduser())) if parsed.destination else project / "dist" / (project.name + "-standalone")
     validate_paths(project, destination)
     validate_source(project)
-    builder = parsed.tools_directory.resolve() / ("build_standalone.bat" if os.name == "nt" else "build_standalone.sh")
+    builder = resolve_tools_directory(parsed.tools_directory) / ("build_standalone.bat" if os.name == "nt" else "build_standalone.sh")
     if not builder.is_file():
         raise PackError(f"Standalone build tool was not found: {builder}", EXIT_TOOLCHAIN)
     signing = None

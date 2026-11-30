@@ -13,8 +13,7 @@ ENVIRONMENT_INPUTS = (
     "versions.conf",
     "tools/toolchain_entrypoints/*",
     "tools/setup_python.*",
-    "tools/build_toolchain_bundle.*",
-    "tools/init_cpp_dependencies.*",
+    "tools/build_toolchain_bundle.py",
     "tools/init_gnu_make.*",
     "tools/lua_compiler/*",
     "tools/common.sh",
@@ -25,10 +24,7 @@ NATIVE_INPUTS = (
     "Game/CMakeLists.txt",
     "Game/Main.*",
     "Game/Assets/System/icon.ico",
-    "tools/build_cpp.*",
     "tools/build_standalone.*",
-    "tools/build_preview_host.*",
-    "tools/create_templates*",
 )
 MANAGED_INPUTS = (
     "*.cs",
@@ -50,7 +46,6 @@ MANAGED_INPUTS = (
     "packages.windows.lock.json",
     "*/packages.windows.lock.json",
     "versions.conf",
-    "tools/pack_editor.*",
     "Game/Engine/Source/Core/include/EngineState.hpp",
     "Toolchain/engine_constants.py",
     "Toolchain/packaging_constants.py",
@@ -60,7 +55,7 @@ MANAGED_INPUTS = (
 
 COMMON_INPUTS = (
     ".github/workflows/*", ".github/scripts/*", "Toolchain/*",
-    "requirements.txt", "tools/setup_python.*", "tools/build_toolchain_bundle.*",
+    "requirements.txt", "tools/setup_python.*", "tools/build_toolchain_bundle.py",
     "tools/toolchain_entrypoints/*", "tools/common.sh",
 )
 SCRIPT_INPUTS = (
@@ -68,8 +63,7 @@ SCRIPT_INPUTS = (
     "Game/Data/UI/*", "Game/Data/Locale/*", "Plugins/OfficialLocaleTools/*",
 )
 INSTALLER_INPUTS = (
-    "tools/installer/*", "tools/pack_editor_msi.bat", "tools/pack_editor_exe.bat",
-    "tools/pack_editor.bat", "tools/validate_editor_windows_layout.bat",
+    "tools/installer/*",
     "versions.conf", "LICENSE.md", "Editor/Assets/icon.ico", "Editor/Assets/project-icon.ico",
 )
 

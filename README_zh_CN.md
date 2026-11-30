@@ -15,7 +15,7 @@ Ludork 是一款 2D RPG 编辑器，集成可视化地图与数据编辑、蓝�
 | HarmonyOS 游戏 | HarmonyOS 6.0.2 / API 22，arm64-v8a |
 | Android 游戏 | Android 7.0 / API 24，arm64-v8a |
 
-移动端打包需要 C++ Source 项目、Apple Silicon macOS 及目标平台工具，不提供 Linux 或 Intel Mac 编辑器包。详见[平台准备与打包](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=zh_CN&doc=02%2F11)。
+移动端打包需要 C++ Source 项目及目标平台工具。Windows x64 和 Apple Silicon macOS 均可打包 Android 游戏，iOS 与 HarmonyOS 游戏需在 Apple Silicon macOS 上打包。当前未提供 Linux 或 Intel Mac 编辑器包。详见[平台准备与打包](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=zh_CN&doc=02%2F11)。
 
 ## 快速开始
 
@@ -45,17 +45,17 @@ Windows：
 
 ```bat
 tools\init.bat
-tools\run_editor.bat
+dotnet run --project Ludork.csproj
 ```
 
 macOS：
 
 ```sh
 ./tools/init.sh
-./tools/run_editor.sh
+dotnet run --project Ludork.csproj
 ```
 
-初始化会准备依赖和编辑器预览宿主。Game 项目需单独运行 `tools\build_cpp.bat Game Debug` 或 `./tools/build_cpp.sh Game Debug` 构建。
+初始化会准备依赖和编辑器预览宿主。Game 项目需单独运行 `.tools\Toolchain\ludork-build.exe native-build Game Debug` 或 `./.tools/Toolchain/ludork-build native-build Game Debug` 构建。
 
 构建命令、CI 打包和文档维护见[工具说明](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md)。
 

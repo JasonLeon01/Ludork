@@ -47,7 +47,6 @@ def _source_hash(project: pathlib.Path, versions: dict[str, str]) -> str:
     paths.extend(sorted((project / "tools/toolchain_entrypoints").glob("*.py")))
     paths.extend(project / relative for relative in (
         "requirements.txt", "tools/build_toolchain_bundle.py",
-        "tools/build_toolchain_bundle.sh", "tools/build_toolchain_bundle.bat",
     ))
     digest = hashlib.sha256(json.dumps(versions, sort_keys=True).encode("utf-8"))
     for path in paths:

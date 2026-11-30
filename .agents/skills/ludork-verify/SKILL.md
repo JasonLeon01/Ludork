@@ -9,13 +9,13 @@ description: Select and run Ludork verification for a repository change, or main
 
 Identify the task's changes, including new files, separately from unrelated pre-existing changes. Use the smallest set of checks that covers the requested outcome and affected contract, including the mandatory formatters and Lua diagnostics in AGENTS.md. Combine rows for cross-layer changes; these are selection criteria, not an instruction to run every row.
 
-Commands below run from the repository root on macOS. Use matching `.bat` entry points and the corresponding `.tools\Toolchain\ludork-<role>.exe` on Windows. [tools/README.md](../../../tools/README.md) owns build and packaging usage. Reuse an initialized environment; run `init` only when setup is missing, and rebuild Toolchain after changing its sources before consuming its executables.
+Commands below run from the repository root on macOS. On Windows use `.tools\Toolchain\ludork-<role>.exe`, `.venv\Scripts\python.exe` for Python build scripts, and the Windows entry for shell workflows such as `init`. [tools/README.md](../../../tools/README.md) owns build and packaging usage. Reuse an initialized environment; run `init` only when setup is missing, and rebuild Toolchain after changing its sources before consuming its executables.
 
 | Change | Relevant verification |
 |---|---|
 | Markdown or agent instructions only | Re-read changed content; check local links, paths, conflicting rules and locale parity. Validate skill frontmatter when changing skills. No editor/native build is needed. |
 | Editor C# | `dotnet build Ludork.csproj -c Debug`; inspect affected UI behaviour for visible/input changes. |
-| First-party C++ | Format changed headers/sources, then `sh tools/build_cpp.sh Game Debug` or the existing configured build's affected target. |
+| First-party C++ | Format changed headers/sources, then `./.tools/Toolchain/ludork-build native-build Game Debug` or the existing configured build's affected target. |
 | C++/Lua host and implementation boundaries | `.tools/Toolchain/ludork-check impl-boundary-check Game` |
 | Core bindings or bindgen | Rebuild Toolchain if changed, then the native build to regenerate/compile bindings; inspect affected stubs/metadata and exercise the changed Lua boundary. |
 | Lua, handwritten metadata or stubs | EmmyLua formatting and full-workspace diagnostics for `Game`, then a focused runtime/editor check when behaviour changed. |
@@ -24,7 +24,7 @@ Commands below run from the repository root on macOS. Use matching `.bat` entry 
 | Shell/build/CI wiring | Syntax-check changed `.sh` with `sh -n`; validate workflow YAML with `actionlint` when available; exercise the affected local entry point or report platform limitations. |
 | Packaging/templates | Run the affected platform/variant entry point from `tools/README.md` and inspect its package. Check that templates exclude UI/Locale Export outputs and records, exclude enum stubs, retain General Data class and native binding declarations, and game packages exclude the entire stub tree when Lua packaging changes. |
 
-Useful targeted entry points are `sh tools/build_toolchain_bundle.sh`, `sh tools/build_preview_host.sh Game Debug`, `sh tools/run_editor.sh` and `sh tools/run_cpp.sh Game Debug`. The C++ build already validates UI assets; avoid repeating the same successful check without an intervening relevant change. Shared `.tools`, `Game/build`, `bin`, `obj` and packaging outputs must not be mutated concurrently by multiple builds or agents.
+Rebuild Toolchain with `.venv/bin/python tools/build_toolchain_bundle.py`. Build the preview alone with `./.tools/Toolchain/ludork-build native-build Game Debug --target PreviewHost`. Start the editor with `dotnet run --project Ludork.csproj`, or run the built game with `(cd Game && ./bin/Debug/Main)`. The C++ build already validates UI assets; avoid repeating the same successful check without an intervening relevant change. Shared `.tools`, `Game/build`, `bin`, `obj` and packaging outputs must not be mutated concurrently by multiple builds or agents.
 
 ## EmmyLua
 

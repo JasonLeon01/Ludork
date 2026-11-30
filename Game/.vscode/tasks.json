@@ -4,12 +4,9 @@
         {
             "label": "Ludork: Build Debug (Windows)",
             "type": "process",
-            "command": "${env:ComSpec}",
+            "command": "${workspaceFolder}\\..\\.tools\\Toolchain\\ludork-build.exe",
             "args": [
-                "/d",
-                "/c",
-                "call",
-                "${workspaceFolder}\\..\\tools\\build_cpp.bat",
+                "native-build",
                 "${workspaceFolder}",
                 "Debug"
             ],

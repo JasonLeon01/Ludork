@@ -7,14 +7,14 @@ description: Edit or review Ludork Lua runtime, Standard globals, LuaLS declarat
 
 ## Load the affected contract
 
-Paths in commands and inline code are repository-relative. Resolve documentation sources and perform final documentation updates through the [AGENTS documentation workflow](../../../AGENTS.md#documentation-workflow). For Lua/runtime changes, read [Ludork Lua Advanced](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Getting%20Started/Ludork%20Lua%20Advanced.md) and [Lua Runtime and Modules](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Lua%20and%20Blueprint%20Scripting/Lua%20Runtime%20and%20Modules.md). These define native classes, containers, truth values, module boundaries and file ownership. Standard lives under `Game/Engine/Standard`; it is not an ordinary Lua library.
+Project source paths and commands are relative to the repository root. Documentation paths below are relative to `documents/trunk/docs/en_GB/` in the local `gh-pages` worktree. Follow the [AGENTS documentation workflow](../../../AGENTS.md#documentation-workflow) to locate the worktree and update its pages. For Lua/runtime changes, read `Getting Started/Ludork Lua Advanced.md` and `Lua and Blueprint Scripting/Lua Runtime and Modules.md`. These define native classes, containers, truth values, module boundaries and file ownership. Standard lives under `Game/Engine/Standard`; it is not an ordinary Lua library.
 
 Read additional pages only for the affected behaviour:
 
-- Script Mixins: [Runtime Contract](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Lua%20and%20Blueprint%20Scripting/Script%20Mixins/Runtime%20Contract.md) and [Metadata](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Lua%20and%20Blueprint%20Scripting/Script%20Mixins/Metadata.md).
-- Game project actors, combat, equipment or movement: [Actors, Enemies, Items and Equipment](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Lua%20and%20Blueprint%20Scripting/Default%20Gameplay/Actors%20Enemies%20Items%20and%20Equipment.md) and the affected type's API page.
-- Attributes, abilities or Effects: [Gameplay API](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Lua%20and%20Blueprint%20Scripting/Global%20and%20Core%20Modules/Global%20APIs/Gameplay.md). The ability system is native `GlobalCore`; do not recreate `Global.Gameplay` modules.
-- General Data or saves: [General Data and Text Config](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Editor%20User%20Guide/General%20Data%20and%20Text%20Config.md) and [Runtime Data, Configuration and Saves](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Lua%20and%20Blueprint%20Scripting/Default%20Gameplay/Runtime%20Data%20Configuration%20and%20Saves.md).
+- Script Mixins: `Lua and Blueprint Scripting/Script Mixins/Runtime Contract.md` and `Lua and Blueprint Scripting/Script Mixins/Metadata.md`.
+- Game project actors, combat, equipment or movement: `Lua and Blueprint Scripting/Default Gameplay/Actors Enemies Items and Equipment.md` and the affected type's API page.
+- Attributes, abilities or Effects: `Lua and Blueprint Scripting/Global and Core Modules/Global APIs/Gameplay.md`. The ability system is native `GlobalCore`; do not recreate `Global.Gameplay` modules.
+- General Data or saves: `Editor User Guide/General Data and Text Config.md` and `Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md`.
 - Graph execution or `_meta.lua`: [ludork-bindings](../ludork-bindings/SKILL.md). UI controllers/assets: [ludork-ui](../ludork-ui/SKILL.md).
 
 ## Implement against Native APIs

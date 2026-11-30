@@ -101,30 +101,33 @@ elseif(ANDROID)
         LUDORK_ANDROID_TOOLCHAIN_ROOT
         "${LUDORK_ANDROID_TOOLCHAIN_BIN}"
         DIRECTORY)
-    if(NOT EXISTS "${LUDORK_ANDROID_TOOLCHAIN_ROOT}/bin/clang"
+    if(NOT EXISTS "${CMAKE_C_COMPILER}"
        OR NOT EXISTS "${LUDORK_ANDROID_TOOLCHAIN_ROOT}/sysroot")
         message(FATAL_ERROR
             "The Android NDK LLVM toolchain was not found: "
             "${LUDORK_ANDROID_TOOLCHAIN_ROOT}")
     endif()
-    if(NOT DEFINED CMAKE_MAKE_PROGRAM
-       OR CMAKE_MAKE_PROGRAM STREQUAL ""
-       OR NOT EXISTS "${CMAKE_MAKE_PROGRAM}")
-        message(FATAL_ERROR
-            "CMAKE_MAKE_PROGRAM must name the validated GNU Make executable "
-            "for the Android FFmpeg build.")
+    if(CMAKE_HOST_WIN32)
+        foreach(tool IN ITEMS LUDORK_ANDROID_SHELL LUDORK_GNU_MAKE_EXECUTABLE LUDORK_FFMPEG_HOST_CC)
+            if(NOT EXISTS "${${tool}}")
+                message(FATAL_ERROR "${tool} must name an installed host tool for the Android FFmpeg build.")
+            endif()
+        endforeach()
+    else()
+        set(LUDORK_ANDROID_SHELL sh)
+        set(LUDORK_GNU_MAKE_EXECUTABLE "${CMAKE_MAKE_PROGRAM}")
     endif()
-    set(LUDORK_GNU_MAKE_EXECUTABLE "${CMAKE_MAKE_PROGRAM}")
     ludork_use_static_ffmpeg_runtime()
     set(FFMPEG_CONFIGURE_COMMAND
-        sh
+        "${LUDORK_ANDROID_SHELL}"
         "${CMAKE_CURRENT_SOURCE_DIR}/build_android.sh"
         "${LUDORK_FFMPEG_SOURCE_DIR}"
         "${LUDORK_FFMPEG_BUILD_DIR}"
         "${LUDORK_FFMPEG_INSTALL_DIR}"
         "${LUDORK_GNU_MAKE_EXECUTABLE}"
         "${LUDORK_ANDROID_TOOLCHAIN_ROOT}"
-        "${ANDROID_PLATFORM_LEVEL}")
+        "${ANDROID_PLATFORM_LEVEL}"
+        "${LUDORK_FFMPEG_HOST_CC}")
 elseif(WIN32)
     set(FFMPEG_LIBRARY_TYPE SHARED)
     if(NOT LUDORK_GNU_MAKE_EXECUTABLE)

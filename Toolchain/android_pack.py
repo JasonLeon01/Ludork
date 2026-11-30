@@ -18,6 +18,7 @@ import zipfile
 from dataclasses import dataclass, replace
 from typing import BinaryIO, TextIO
 
+from .android_sdk import AndroidSdk, android_sdk_at, host_binary, lowest_package, package_properties
 from . import tool_process
 from . import server_config
 from .fetchcontent_cache import cached_dependency_sources
@@ -46,10 +47,8 @@ from Toolchain.ldpak import (
 )
 
 
-ANDROID_COMPILE_SDK = 36
 ANDROID_TARGET_SDK = 36
 ANDROID_MIN_SDK = 24
-ANDROID_BUILD_TOOLS = "36.0.0"
 ANDROID_ABI = "arm64-v8a"
 ANDROID_STL = "c++_static"
 ANDROID_ACTIVITY_NAME = "com.ludork.android.LudorkActivity"
@@ -58,7 +57,8 @@ ANDROID_APP_CATEGORY_VALUE = 0
 ANDROID_SCREEN_ORIENTATION = "sensorLandscape"
 ANDROID_SCREEN_ORIENTATION_VALUE = 6
 ANDROID_XML_NAMESPACE = "http://schemas.android.com/apk/res/android"
-MINIMUM_NDK_MAJOR = 27
+MINIMUM_NDK_MAJOR = 26
+NATIVE_GENERATOR = "Ninja" if os.name == "nt" else "Unix Makefiles"
 MINIMUM_CMAKE_VERSION = (3, 28, 0)
 MINIMUM_JAVA_MAJOR = 17
 ANDROID_GRADLE_PLUGIN_VERSION = "9.3.0"
@@ -81,15 +81,6 @@ class AndroidStudio:
     java_home: pathlib.Path
 
 
-@dataclass(frozen=True)
-class AndroidSdk:
-    root: pathlib.Path
-    aapt: pathlib.Path
-    aapt2: pathlib.Path
-    zipalign: pathlib.Path
-    apksigner: pathlib.Path
-
-
 @dataclass(frozen=True, repr=False)
 class AndroidSigningOptions:
     keystore_path: pathlib.Path
@@ -103,7 +94,6 @@ class AndroidNdk:
     root: pathlib.Path
     revision: str
     version: tuple[int, ...]
-    preview: bool
     toolchain: pathlib.Path
     clang: pathlib.Path
     clangxx: pathlib.Path
@@ -152,6 +142,7 @@ class PackContext:
     encrypt_data: bool
     encrypt_saves: bool
     use_ldpak: bool
+    ffmpeg_tools: tuple[pathlib.Path, pathlib.Path, pathlib.Path, dict[str, str]] | None = None
     ui_registry: pathlib.Path | None = None
 
     @property
@@ -167,6 +158,7 @@ class PackContext:
         environment.pop(SIGNING_KEY_PASSWORD_ENVIRONMENT, None)
         environment["JAVA_HOME"] = str(self.studio.java_home)
         environment["ANDROID_SDK_ROOT"] = str(self.sdk.root)
+        environment["ANDROID_HOME"] = str(self.sdk.root)
         environment["PATH"] = (
             str(self.studio.java_home / "bin")
             + os.pathsep
@@ -253,17 +245,34 @@ def _required_executable(path: pathlib.Path, description: str) -> pathlib.Path:
     return path
 
 
+def android_studio_candidates() -> list[pathlib.Path]:
+    if os.name != "nt":
+        return list(ANDROID_STUDIO_CANDIDATES)
+    import winreg
+
+    candidates = []
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, r"SOFTWARE\Android Studio") as key:
+                value, _ = winreg.QueryValueEx(key, "Path")
+            if isinstance(value, str) and value.strip():
+                candidates.append(pathlib.Path(os.path.expandvars(value)))
+        except OSError:
+            continue
+    candidates.append(pathlib.Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Android/Android Studio")
+    return candidates
+
+
 def resolve_android_studio() -> AndroidStudio:
-    app = next((candidate for candidate in ANDROID_STUDIO_CANDIDATES if candidate.is_dir()), None)
+    candidates = android_studio_candidates()
+    launcher = pathlib.Path("bin/studio64.exe" if os.name == "nt" else "Contents/MacOS/studio")
+    app = next((path for path in candidates if (path / launcher).is_file()), None)
     if app is None:
-        locations = "\n".join(str(candidate) for candidate in ANDROID_STUDIO_CANDIDATES)
-        raise PackError(
-            "Android Studio was not found in either supported location:\n" + locations,
-            EXIT_TOOLCHAIN,
-        )
-    executable = app / "Contents" / "MacOS" / "studio"
-    java_home = app / "Contents" / "jbr" / "Contents" / "Home"
-    java = java_home / "bin" / "java"
+        locations = "\n".join(str(path / launcher) for path in candidates)
+        raise PackError("Android Studio was not found:\n" + locations, EXIT_TOOLCHAIN)
+    executable = app / launcher
+    java_home = app / ("jbr" if os.name == "nt" else "Contents/jbr/Contents/Home")
+    java = java_home / "bin" / host_binary("java")
     missing = [
         str(path)
         for path in (executable, java)
@@ -318,40 +327,19 @@ def resolve_android_sdk_root() -> pathlib.Path:
         configured = os.environ.get(name, "").strip()
         if configured:
             candidates.append(pathlib.Path(configured).expanduser())
-    candidates.append(pathlib.Path.home() / "Library" / "Android" / "sdk")
+    if os.name == "nt":
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            candidates.append(pathlib.Path(local) / "Android/Sdk")
+    else:
+        candidates.append(pathlib.Path.home() / "Library/Android/sdk")
     root = next((candidate for candidate in candidates if candidate.is_dir()), None)
     if root is None:
         raise PackError(
-            "Android SDK was not found. Install SDK Platform 36 and Build Tools 36.0.0 with Android Studio.",
+            "Android SDK was not found. Set ANDROID_SDK_ROOT or install the SDK with Android Studio.",
             EXIT_TOOLCHAIN,
         )
     return root.resolve()
-
-
-def android_sdk_at(root: pathlib.Path) -> AndroidSdk:
-    platform_jar = root / "platforms" / f"android-{ANDROID_COMPILE_SDK}" / "android.jar"
-    build_tools = root / "build-tools" / ANDROID_BUILD_TOOLS
-    aapt = build_tools / "aapt"
-    aapt2 = build_tools / "aapt2"
-    zipalign = build_tools / "zipalign"
-    apksigner = build_tools / "apksigner"
-    missing: list[pathlib.Path] = []
-    if not platform_jar.is_file():
-        missing.append(platform_jar)
-    for path in (aapt, aapt2, zipalign, apksigner):
-        if not path.is_file() or not os.access(path, os.X_OK):
-            missing.append(path)
-    if missing:
-        raise PackError(
-            "Android SDK Platform 36 and Build Tools 36.0.0 are incomplete:\n"
-            + "\n".join(str(path) for path in missing),
-            EXIT_TOOLCHAIN,
-        )
-    return AndroidSdk(root, aapt, aapt2, zipalign, apksigner)
-
-
-def resolve_android_sdk() -> AndroidSdk:
-    return android_sdk_at(resolve_android_sdk_root())
 
 
 def parse_cmake_version(output: str) -> tuple[int, int, int]:
@@ -366,16 +354,12 @@ def resolve_cmake() -> CMakeTool:
     if configured:
         candidates = (pathlib.Path(configured).expanduser(),)
     else:
-        candidates = tuple(
-            pathlib.Path(candidate)
-            for candidate in (
-                shutil.which("cmake") or "",
-                "/opt/homebrew/bin/cmake",
-                "/usr/local/bin/cmake",
-                "/Applications/CMake.app/Contents/bin/cmake",
-            )
-            if candidate
-        )
+        found = shutil.which("cmake")
+        candidates = [pathlib.Path(found)] if found else []
+        if os.name != "nt":
+            candidates.extend(map(pathlib.Path, (
+                "/opt/homebrew/bin/cmake", "/usr/local/bin/cmake", "/Applications/CMake.app/Contents/bin/cmake",
+            )))
     checked: set[pathlib.Path] = set()
     for candidate in candidates:
         candidate = candidate.resolve()
@@ -418,44 +402,35 @@ def resolve_cmake() -> CMakeTool:
         if capabilities.returncode != 0 or not isinstance(generators, list):
             continue
         if not any(
-            isinstance(generator, dict) and generator.get("name") == "Unix Makefiles"
+            isinstance(generator, dict) and generator.get("name") == NATIVE_GENERATOR
             for generator in generators
         ):
             continue
         return CMakeTool(candidate, version)
     minimum = ".".join(str(value) for value in MINIMUM_CMAKE_VERSION)
     raise PackError(
-        f"System CMake {minimum} or newer with the Unix Makefiles generator was not found. "
+        f"System CMake {minimum} or newer with the {NATIVE_GENERATOR} generator was not found. "
         "Set LUDORK_CMAKE to the CMake executable.",
         EXIT_TOOLCHAIN,
     )
 
 
 def resolve_make() -> pathlib.Path:
+    if os.name == "nt":
+        ninja = shutil.which("ninja")
+        if ninja is None:
+            raise PackError("Android packaging on Windows requires Ninja on PATH.", EXIT_TOOLCHAIN)
+        return pathlib.Path(ninja).resolve()
     return _required_executable(pathlib.Path("/usr/bin/make"), "Apple /usr/bin/make").resolve()
 
 
-def parse_ndk_revision(text: str) -> tuple[str, tuple[int, ...], bool]:
-    revision = ""
-    for line in text.splitlines():
-        key, separator, value = line.partition("=")
-        if separator and key.strip() == "Pkg.Revision":
-            revision = value.strip()
-            break
-    match = NDK_REVISION_PATTERN.fullmatch(revision)
-    if match is None:
-        raise ValueError("Pkg.Revision is missing or invalid")
-    version = tuple(int(value) for value in match.group("numbers").split("."))
-    preview = bool(match.group("suffix").strip())
-    return revision, version, preview
-
-
 def inspect_ndk(path: pathlib.Path) -> AndroidNdk:
-    root = path.expanduser().resolve()
-    properties = root / "source.properties"
-    if not properties.is_file():
-        raise ValueError("source.properties is missing")
-    revision, version, preview = parse_ndk_revision(properties.read_text(encoding="utf-8"))
+    root = path.resolve()
+    revision = package_properties(root).get("Pkg.Revision", "")
+    match = NDK_REVISION_PATTERN.fullmatch(revision)
+    if match is None or match.group("suffix").strip():
+        raise ValueError(f"not a stable NDK revision: {revision}")
+    version = tuple(map(int, match.group("numbers").split(".")))
     if version[0] < MINIMUM_NDK_MAJOR:
         raise ValueError(f"NDK r{MINIMUM_NDK_MAJOR} or newer is required")
     toolchain = root / "build" / "cmake" / "android.toolchain.cmake"
@@ -474,23 +449,26 @@ def inspect_ndk(path: pathlib.Path) -> AndroidNdk:
         raise ValueError(f"Android API {ANDROID_MIN_SDK} is not supported")
     prebuilt_roots = sorted(
         candidate
-        for candidate in (root / "toolchains" / "llvm" / "prebuilt").glob("darwin-*")
+        for candidate in (root / "toolchains" / "llvm" / "prebuilt").glob("windows-x86_64" if os.name == "nt" else "darwin-*")
         if candidate.is_dir()
     )
     for prebuilt in prebuilt_roots:
         binary_dir = prebuilt / "bin"
-        clang = binary_dir / "clang"
-        clangxx = binary_dir / "clang++"
-        nm = binary_dir / "llvm-nm"
-        strip = binary_dir / "llvm-strip"
-        readelf = binary_dir / "llvm-readelf"
-        tools = (clang, clangxx, nm, strip, readelf)
-        if all(path.is_file() and os.access(path, os.X_OK) for path in tools):
+        clang = binary_dir / host_binary("clang")
+        clangxx = binary_dir / host_binary("clang++")
+        nm = binary_dir / host_binary("llvm-nm")
+        strip = binary_dir / host_binary("llvm-strip")
+        readelf = binary_dir / host_binary("llvm-readelf")
+        tools = (clang, clangxx, nm, strip, readelf,
+                 *(binary_dir / host_binary(name) for name in ("llvm-ar", "llvm-ranlib", "ld.lld")))
+        libraries = prebuilt / "sysroot/usr/lib/aarch64-linux-android"
+        if (all(path.is_file() and os.access(path, os.X_OK) for path in tools)
+                and (libraries / str(ANDROID_MIN_SDK) / "libc.so").is_file()
+                and (libraries / "libc++_static.a").is_file()):
             return AndroidNdk(
                 root,
                 revision,
                 version,
-                preview,
                 toolchain.resolve(),
                 clang,
                 clangxx,
@@ -498,40 +476,15 @@ def inspect_ndk(path: pathlib.Path) -> AndroidNdk:
                 strip,
                 readelf,
             )
-    raise ValueError(
-        "the Darwin LLVM toolchain is incomplete (clang, clang++, llvm-nm, "
-        "llvm-readelf, and llvm-strip are required)"
-    )
+    raise ValueError("the host LLVM toolchain or arm64-v8a API 24 sysroot is incomplete")
 
 
-def resolve_android_ndk(sdk: AndroidSdk) -> AndroidNdk:
-    ndk_root = sdk.root / "ndk"
-    candidates: list[AndroidNdk] = []
-    rejected: list[str] = []
-    if ndk_root.is_dir():
-        for path in sorted(ndk_root.iterdir()):
-            if not path.is_dir() or path.name.startswith("."):
-                continue
-            try:
-                candidate = inspect_ndk(path)
-            except (OSError, ValueError) as exception:
-                rejected.append(f"{path.name}: {exception}")
-                continue
-            if candidate.preview:
-                rejected.append(f"{path.name}: preview revision {candidate.revision}")
-                continue
-            candidates.append(candidate)
-    if not candidates:
-        diagnostic = "\n".join(rejected) if rejected else "No NDK installations were found."
-        raise PackError(
-            f"No complete stable Android NDK r{MINIMUM_NDK_MAJOR} or newer was found under {ndk_root}. "
-            "Install a stable NDK with Android Studio.\n" + diagnostic,
-            EXIT_TOOLCHAIN,
-        )
-    return max(candidates, key=lambda candidate: candidate.version)
+def resolve_android_ndk(root: pathlib.Path) -> AndroidNdk:
+    return lowest_package(root / "ndk", f"A complete stable Android NDK r{MINIMUM_NDK_MAJOR}+",
+                          inspect_ndk, lambda ndk: ndk.version)
 
 
-def resolve_project(path: pathlib.Path) -> pathlib.Path:
+def resolve_project(path: pathlib.Path) -> tuple[pathlib.Path, bool]:
     project_dir = path.expanduser().resolve()
     project_file = project_dir / "Main.proj"
     if not project_file.is_file():
@@ -557,7 +510,8 @@ def resolve_project(path: pathlib.Path) -> pathlib.Path:
     system_assets = project_dir / "Assets" / "System"
     if not any((system_assets / name).is_file() for name in ("icon.png", "icon.icns")):
         raise PackError(f"Project icon was not found in {system_assets}.", EXIT_PROJECT)
-    if project_data.get("ffmpeg") is True:
+    requires_ffmpeg = project_data.get("ffmpeg") is True
+    if requires_ffmpeg:
         for required in (
             project_dir / "Engine" / "ThirdParty" / "ffmpeg" / "configure",
             project_dir / "Engine" / "cmake" / "FFmpeg" / "build_android.sh",
@@ -567,7 +521,7 @@ def resolve_project(path: pathlib.Path) -> pathlib.Path:
                     f"The project enables FFmpeg but its Android build source is missing: {required}",
                     EXIT_PROJECT,
                 )
-    return project_dir
+    return project_dir, requires_ffmpeg
 
 
 def application_id(game_name: str) -> str:
@@ -583,12 +537,13 @@ def application_id(game_name: str) -> str:
 
 
 def create_context(arguments: argparse.Namespace) -> PackContext:
-    if sys.platform != "darwin" or platform.machine() != "arm64":
+    if not ((sys.platform == "darwin" and platform.machine() == "arm64")
+            or (os.name == "nt" and platform.machine().lower() in ("amd64", "x86_64"))):
         raise PackError(
-            "Android packaging currently requires Apple Silicon macOS.",
+            "Android packaging requires x64 Windows or Apple Silicon macOS.",
             EXIT_TOOLCHAIN,
         )
-    project_dir = resolve_project(arguments.project_folder)
+    project_dir, requires_ffmpeg = resolve_project(arguments.project_folder)
     metadata = read_package_metadata(project_dir, arguments.version, arguments.dev)
     if arguments.use_ldpak:
         validate_ldpak_source(project_dir)
@@ -623,15 +578,8 @@ def create_context(arguments: argparse.Namespace) -> PackContext:
             sdk = android_sdk_at(sdk_root)
         except PackError as exception:
             errors.append(str(exception))
-        sdk_paths = AndroidSdk(
-            sdk_root,
-            sdk_root / "build-tools" / ANDROID_BUILD_TOOLS / "aapt",
-            sdk_root / "build-tools" / ANDROID_BUILD_TOOLS / "aapt2",
-            sdk_root / "build-tools" / ANDROID_BUILD_TOOLS / "zipalign",
-            sdk_root / "build-tools" / ANDROID_BUILD_TOOLS / "apksigner",
-        )
         try:
-            ndk = resolve_android_ndk(sdk_paths)
+            ndk = resolve_android_ndk(sdk_root)
         except PackError as exception:
             errors.append(str(exception))
     try:
@@ -644,8 +592,15 @@ def create_context(arguments: argparse.Namespace) -> PackContext:
         errors.append(str(exception))
     try:
         toolchain_directory = resolve_toolchain_directory()
-    except PackError as exception:
+    except RuntimeError as exception:
         errors.append(str(exception))
+    ffmpeg_tools = None
+    if toolchain_directory is not None and ndk is not None and os.name == "nt" and requires_ffmpeg:
+        from .ffmpeg_host_tools import windows_ffmpeg_tools
+        try:
+            ffmpeg_tools = windows_ffmpeg_tools(toolchain_directory.parent, project_dir, ndk.clang)
+        except (PackError, ValueError) as exception:
+            errors.append(str(exception))
     if errors:
         raise PackError(
             "Android toolchain preflight failed:\n\n" + "\n\n".join(errors),
@@ -673,6 +628,7 @@ def create_context(arguments: argparse.Namespace) -> PackContext:
         ndk=ndk,
         cmake=cmake,
         make=make,
+        ffmpeg_tools=ffmpeg_tools,
         metadata=metadata,
         game_name=metadata.display_name,
         artifact_name=metadata.package_name,
@@ -741,20 +697,20 @@ def _kotlin_string(value: str) -> str:
 
 
 def _properties_path(path: pathlib.Path) -> str:
-    return str(path).replace("\\", "\\\\").replace(":", "\\:")
+    return json.dumps(path.as_posix(), ensure_ascii=True)[1:-1].replace(":", "\\:")
 
 
 def replace_template_tokens(
-    stage_dir: pathlib.Path,
-    game_name: str,
-    app_id: str,
-    metadata: PackageMetadata,
+    context: PackContext,
 ) -> None:
     replacements = {
-        "__LUDORK_APPLICATION_ID_LITERAL__": _kotlin_string(app_id),
-        "__LUDORK_GAME_NAME_XML__": html.escape(game_name, quote=True),
-        "__LUDORK_VERSION_NAME_LITERAL__": _kotlin_string(metadata.version),
-        "__LUDORK_VERSION_CODE__": str(metadata.version_code),
+        "__LUDORK_COMPILE_SDK__": context.sdk.platform.gradle_release,
+        "__LUDORK_BUILD_TOOLS__": context.sdk.build_tools.path.name,
+        "__LUDORK_NDK_VERSION__": context.ndk.revision,
+        "__LUDORK_APPLICATION_ID_LITERAL__": _kotlin_string(context.application_id),
+        "__LUDORK_GAME_NAME_XML__": html.escape(context.game_name, quote=True),
+        "__LUDORK_VERSION_NAME_LITERAL__": _kotlin_string(context.metadata.version),
+        "__LUDORK_VERSION_CODE__": str(context.metadata.version_code),
     }
     text_names = {
         "build.gradle.kts",
@@ -763,7 +719,7 @@ def replace_template_tokens(
         "gradle-wrapper.properties",
         "AndroidManifest.xml",
     }
-    for path in sorted(stage_dir.rglob("*")):
+    for path in sorted(context.stage_dir.rglob("*")):
         if not path.is_file() or (path.name not in text_names and path.suffix != ".java"):
             continue
         text = path.read_text(encoding="utf-8")
@@ -795,6 +751,11 @@ def create_app_icon(context: PackContext) -> None:
         shutil.copy2(png, destination)
         return
     icns = system_assets / "icon.icns"
+    if os.name == "nt" and icns.is_file():
+        from PIL import IcnsImagePlugin, Image
+        with IcnsImagePlugin.IcnsImageFile(icns) as icon:
+            icon.convert("RGBA").resize((512, 512), Image.Resampling.LANCZOS).save(destination)
+        return
     sips = shutil.which("sips")
     if icns.is_file() and sips is not None:
         result = tool_process.run(
@@ -826,7 +787,8 @@ def prepare_gradle_stage(
     if context.stage_dir.exists():
         shutil.rmtree(context.stage_dir)
     shutil.copytree(context.template_dir, context.stage_dir)
-    os.chmod(context.stage_dir / "gradlew", 0o755)
+    if os.name != "nt":
+        os.chmod(context.stage_dir / "gradlew", 0o755)
     assets_dir = context.stage_dir / "app" / "src" / "main" / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
     for source in sorted(context.runtime_dir.iterdir(), key=lambda path: path.name):
@@ -848,9 +810,7 @@ def prepare_gradle_stage(
         newline="\n",
     )
     create_app_icon(context)
-    replace_template_tokens(
-        context.stage_dir, context.game_name, context.application_id, context.metadata
-    )
+    replace_template_tokens(context)
 
 
 def native_configure_command(
@@ -864,10 +824,10 @@ def native_configure_command(
         "-B",
         str(context.native_dir),
         "-G",
-        "Unix Makefiles",
-        f"-DCMAKE_MAKE_PROGRAM={context.make}",
-        f"-DCMAKE_TOOLCHAIN_FILE={context.ndk.toolchain}",
-        f"-DANDROID_NDK={context.ndk.root}",
+        NATIVE_GENERATOR,
+        f"-DCMAKE_MAKE_PROGRAM={context.make.as_posix()}",
+        f"-DCMAKE_TOOLCHAIN_FILE={context.ndk.toolchain.as_posix()}",
+        f"-DANDROID_NDK={context.ndk.root.as_posix()}",
         "-DCMAKE_SYSTEM_NAME=Android",
         f"-DANDROID_ABI={ANDROID_ABI}",
         f"-DANDROID_PLATFORM=android-{ANDROID_MIN_SDK}",
@@ -881,15 +841,20 @@ def native_configure_command(
         "-DSFML_USE_SYSTEM_DEPS=OFF",
         "-DLUASF_BUILD_SHARED_SFML=OFF",
         "-DLUASF_GENERATE_LUA_STUB=OFF",
-        f"-DLUDORK_RUNTIME_OUTPUT_DIRECTORY={context.native_output_dir}",
+        f"-DLUDORK_RUNTIME_OUTPUT_DIRECTORY={context.native_output_dir.as_posix()}",
         f"-DLUDORK_ANDROID_RUNTIME_HASH={runtime_hash}",
-        f"-DLUDORK_TOOLCHAIN_DIRECTORY={context.toolchain_directory}",
+        f"-DLUDORK_TOOLCHAIN_DIRECTORY={context.toolchain_directory.as_posix()}",
         "-DLUDORK_BUILD_PREVIEW_HOST=OFF",
-        f"-DLUDORK_UI_REGISTRY_PATH={context.registry}",
+        f"-DLUDORK_UI_REGISTRY_PATH={context.registry.as_posix()}",
         f"-DLUDORK_SAVE_AS_LDC={'ON' if context.encrypt_saves else 'OFF'}",
     ]
+    if context.ffmpeg_tools:
+        bash, make, host_cc, _ = context.ffmpeg_tools
+        command.extend([f"-DLUDORK_ANDROID_SHELL={bash.as_posix()}",
+                        f"-DLUDORK_GNU_MAKE_EXECUTABLE={make.as_posix()}",
+                        f"-DLUDORK_FFMPEG_HOST_CC={host_cc.as_posix()}"])
     command.extend(
-        f"-DFETCHCONTENT_SOURCE_DIR_{name}={source}"
+        f"-DFETCHCONTENT_SOURCE_DIR_{name}={source.as_posix()}"
         for name, source in cached_dependency_sources(
             context.project_dir, preferred_roots=(context.project_dir / "build/android/_deps",),
         ).items()
@@ -915,7 +880,8 @@ def build_native_library(context: PackContext, runtime_hash: str) -> pathlib.Pat
         if directory.exists():
             shutil.rmtree(directory)
         directory.mkdir(parents=True)
-    _run_streaming(native_configure_command(context, runtime_hash), context.project_dir)
+    native_env = context.ffmpeg_tools[3] if context.ffmpeg_tools else None
+    _run_streaming(native_configure_command(context, runtime_hash), context.project_dir, native_env)
     _run_streaming(
         [
             str(context.cmake.executable),
@@ -927,6 +893,7 @@ def build_native_library(context: PackContext, runtime_hash: str) -> pathlib.Pat
             str(max(1, os.cpu_count() or 1)),
         ],
         context.project_dir,
+        native_env,
     )
     expected = context.native_output_dir / "Release" / "libludork.so"
     candidates = [expected] if expected.is_file() else []
@@ -967,9 +934,12 @@ def build_native_library(context: PackContext, runtime_hash: str) -> pathlib.Pat
 
 
 def build_unsigned_apk(context: PackContext) -> pathlib.Path:
+    wrapper = ([str(context.studio.java_home / "bin/java.exe"), "-classpath",
+                str(context.stage_dir / "gradle/wrapper/gradle-wrapper.jar"), "org.gradle.wrapper.GradleWrapperMain"]
+               if os.name == "nt" else [str(context.stage_dir / "gradlew")])
     _run_streaming(
         [
-            str(context.stage_dir / "gradlew"),
+            *wrapper,
             "--no-daemon",
             "--console=plain",
             ":app:lintRelease",
@@ -1150,7 +1120,7 @@ def _run_capture(
             command,
             check=False,
             capture_output=True,
-            text=True,
+            encoding="utf-8", errors="replace",
             timeout=timeout,
             env=environment,
         )
@@ -1200,7 +1170,7 @@ def validate_signing_credentials(
     context: PackContext,
     signing: AndroidSigningOptions,
 ) -> None:
-    keytool = context.studio.java_home / "bin" / "keytool"
+    keytool = context.studio.java_home / "bin" / host_binary("keytool")
     if not keytool.is_file() or not os.access(keytool, os.X_OK):
         raise PackError(
             "Android Studio JBR keytool is unavailable for APK signing.",
@@ -1244,7 +1214,7 @@ def validate_apk_metadata(
     *,
     signed: bool = False,
 ) -> None:
-    badging = _run_capture([str(context.sdk.aapt), "dump", "badging", str(apk)])
+    badging = _run_capture([str(context.sdk.build_tools.aapt), "dump", "badging", str(apk)])
     if badging.returncode != 0:
         raise PackError("aapt could not read the APK metadata.\n" + badging.stderr.strip())
     checks = (
@@ -1265,7 +1235,7 @@ def validate_apk_metadata(
             raise PackError(f"The APK {description} is invalid; expected {expected!r}.")
     xmltree = _run_capture(
         [
-            str(context.sdk.aapt),
+            str(context.sdk.build_tools.aapt),
             "dump",
             "xmltree",
             str(apk),
@@ -1283,13 +1253,14 @@ def validate_apk_metadata(
     if not manifest_has_sensor_landscape_activity(xmltree.stdout):
         raise PackError("The APK launch activity does not request sensor-selected landscape.")
     alignment = _run_capture(
-        [str(context.sdk.zipalign), "-c", "-P", "16", "-v", "4", str(apk)]
+        [str(context.sdk.build_tools.zipalign), "-c", "-P", "16", "-v", "4", str(apk)]
     )
     if alignment.returncode != 0:
         raise PackError("The APK does not pass 16 KiB zip alignment validation.")
     signature = _run_capture(
         [
-            str(context.sdk.apksigner),
+            str(context.studio.java_home / "bin" / host_binary("java")),
+            "-jar", str(context.sdk.build_tools.apksigner),
             "verify",
             "--verbose",
             "--min-sdk-version",
@@ -1590,7 +1561,8 @@ def sign_apk(
     password_input = signing.keystore_password + "\n" + signing.key_password + "\n"
     result = _run_signing_tool(
         [
-            str(context.sdk.apksigner),
+            str(context.studio.java_home / "bin" / host_binary("java")),
+            "-jar", str(context.sdk.build_tools.apksigner),
             "sign",
             "--ks",
             str(signing.keystore_path),
@@ -1763,12 +1735,13 @@ def validate_template_source(context: PackContext) -> None:
     expected_fragments = (
         (root_build, f'version "{ANDROID_GRADLE_PLUGIN_VERSION}"'),
         (wrapper, f"gradle-{GRADLE_VERSION}-bin.zip"),
-        (app_build, f"compileSdk = {ANDROID_COMPILE_SDK}"),
+        (app_build, "__LUDORK_COMPILE_SDK__"),
         (app_build, f"minSdk = {ANDROID_MIN_SDK}"),
         (app_build, f"targetSdk = {ANDROID_TARGET_SDK}"),
         (app_build, "versionCode = __LUDORK_VERSION_CODE__"),
         (app_build, "versionName = __LUDORK_VERSION_NAME_LITERAL__"),
-        (app_build, f'buildToolsVersion = "{ANDROID_BUILD_TOOLS}"'),
+        (app_build, 'buildToolsVersion = "__LUDORK_BUILD_TOOLS__"'),
+        (app_build, 'ndkVersion = "__LUDORK_NDK_VERSION__"'),
         (app_build, 'noCompress += "ldpak"'),
     )
     if any(fragment not in text for text, fragment in expected_fragments):
@@ -1811,10 +1784,12 @@ def main(arguments: list[str] | None = None) -> int:
         print(f"Android Studio: {context.studio.app}")
         print(f"Android Studio JBR: {context.studio.java_home}")
         print(f"Android SDK: {context.sdk.root}")
+        print(f"Compile SDK: {context.sdk.platform.path}")
+        print(f"Build Tools: {context.sdk.build_tools.path}")
         print(f"Android NDK: {context.ndk.root} ({context.ndk.revision})")
         cmake_version = ".".join(str(value) for value in context.cmake.version)
         print(f"System CMake: {context.cmake.executable} ({cmake_version})")
-        print(f"Unix Makefiles make: {context.make}")
+        print(f"{NATIVE_GENERATOR}: {context.make}")
         print(f"Application ID: {context.application_id}")
         if signing is not None:
             validate_signing_credentials(context, signing)

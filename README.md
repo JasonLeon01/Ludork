@@ -15,7 +15,7 @@ This editor supports **v1.0 Game Runtime**.
 | HarmonyOS games | HarmonyOS 6.0.2 / API 22, arm64-v8a |
 | Android games | Android 7.0 / API 24, arm64-v8a |
 
-Mobile packaging requires a C++ Source project and Apple Silicon macOS with the target platform's tools. Linux and Intel Mac editor packages are not provided. See [platform setup and packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11).
+Mobile packaging requires a C++ Source project and the target platform's tools. Build Android games on Windows x64 or Apple Silicon macOS, and iOS and HarmonyOS games on Apple Silicon macOS. Linux and Intel Mac editor packages are not provided. See [platform setup and packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11).
 
 ## Get started
 
@@ -45,17 +45,17 @@ Windows:
 
 ```bat
 tools\init.bat
-tools\run_editor.bat
+dotnet run --project Ludork.csproj
 ```
 
 macOS:
 
 ```sh
 ./tools/init.sh
-./tools/run_editor.sh
+dotnet run --project Ludork.csproj
 ```
 
-Initialisation prepares dependencies and the editor preview host. Build the Game project separately with `tools\build_cpp.bat Game Debug` or `./tools/build_cpp.sh Game Debug`.
+Initialisation prepares dependencies and the editor preview host. Build the Game project separately with `.tools\Toolchain\ludork-build.exe native-build Game Debug` or `./.tools/Toolchain/ludork-build native-build Game Debug`.
 
 See the [tool reference](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md) for build commands, CI packages and documentation maintenance.
 

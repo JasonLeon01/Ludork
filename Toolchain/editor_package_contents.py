@@ -68,19 +68,10 @@ EDITOR_LICENSE_PATHS = (
 )
 
 BUILD_TOOL_SOURCES = {
-    "windows": {
-        "build_cpp.bat": "tools/editor_runtime/build_cpp.bat",
-        **{name: "tools/" + name for name in (
-            "build_standalone.bat", "build_preview_host.bat", "pack_project.bat", "pack_standalone.bat", "pack_web.bat",
-        )},
-    },
+    "windows": {name: "tools/" + name for name in ("build_standalone.bat", "pack_project.bat")},
     "macos": {
-        **{name: "tools/" + name for name in (
-            "common.sh", "build_standalone.sh", "pack_standalone.sh", "build_preview_host.sh", "pack_project.sh", "pack_web.sh",
-        )},
-        **{name: "tools/editor_runtime/" + name for name in (
-            "build_cpp.sh", "pack_ios.sh", "pack_harmony.sh", "pack_android.sh", "unregister_editor.sh",
-        )},
+        **{name: "tools/" + name for name in ("common.sh", "build_standalone.sh", "pack_project.sh")},
+        "unregister_editor.sh": "tools/editor_runtime/unregister_editor.sh",
     },
 }
 
@@ -92,11 +83,6 @@ WINDOWS_RUNTIME_FILES = (
 USER_STATE = ("Ludork.ini", "Ludork.plist", "*-signing.json", ".localserver", "Log", "WebView2")
 PUBLIC_DOCUMENTATION = ("docs", "About_*.md", "THIRD_PARTY_NOTICES*.md")
 SERVER_CONTENT = ("Server", "LudorkServer*.tar.gz")
-BUILD_ONLY_TOOLS = (
-    "pack_editor.sh", "pack_editor.bat", "pack_editor_msi.bat", "pack_editor_exe.bat",
-    "validate_editor_windows_layout.bat", "editor_launcher", "installer",
-    "create_templates.sh", "create_templates.bat", "run_editor.sh", "run_editor.bat",
-)
 
 
 def require_file(path: pathlib.Path, *, executable: bool = False) -> None:
@@ -185,6 +171,11 @@ def clean_package(package: pathlib.Path, platform: str, *, templates: bool) -> N
 def validate_layout(package: pathlib.Path, platform: str, channel: str) -> None:
     binaries, content = roots(package, platform)
     require_directory(package)
+    tools = content / "BuildTools"
+    for extension in ("*.sh", "*.bat"):
+        for script in tools.glob(extension):
+            if script.name not in BUILD_TOOL_SOURCES[platform]:
+                raise PackError(f"Unexpected editor build script: {script}")
     if platform == "windows":
         for name in WINDOWS_RUNTIME_FILES:
             require_file(package / name)
@@ -194,7 +185,7 @@ def validate_layout(package: pathlib.Path, platform: str, channel: str) -> None:
             reject_paths(package, ("BuildTools/OfficialPlugins",))
         reject_paths(package, (*SERVER_CONTENT, *PUBLIC_DOCUMENTATION, *USER_STATE,
                                "*.dll", "*.so", "*.dylib", "*.deps.json", "*.runtimeconfig*.json", "tools",
-                               *("BuildTools/" + name for name in ("installer", "pack_editor_msi.bat", "pack_editor_exe.bat"))))
+                               "BuildTools/installer"))
         for path in package.glob("*.exe"):
             if path.name.casefold() != "ludork.exe":
                 raise PackError(f"Unexpected executable at the editor package root: {path}")
@@ -246,7 +237,7 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
     reject_paths(content, (*SERVER_CONTENT, *PUBLIC_DOCUMENTATION, *USER_STATE,
                            "Page", "Locale/locale.json", "Game", ".ludork-development", "requirements.txt",
                            "versions.conf", ".venv", ".tools",
-                           *("BuildTools/" + name for name in BUILD_ONLY_TOOLS)))
+                           "BuildTools/editor_launcher", "BuildTools/installer"))
     if platform == "macos":
         reject_paths(binaries, (*SERVER_CONTENT, *PUBLIC_DOCUMENTATION, *USER_STATE,
                                 "Game", ".ludork-development", "requirements.txt", "versions.conf", ".venv", ".tools",

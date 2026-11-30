@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 
+from .ffmpeg_host_tools import windows_bash_and_make
 from .pack_error import PackError
 from .package_process import run
 from .packaging_constants import EXIT_TOOLCHAIN
@@ -92,16 +93,7 @@ def resolve_web_toolchain(configured: pathlib.Path | None = None) -> WebToolchai
 def ffmpeg_tools(toolchain: WebToolchain, tools: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path, str]:
     paths = toolchain.environment.get("PATH", "")
     if os.name == "nt":
-        bash_candidates = [pathlib.Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git/bin/bash.exe"]
-        found_bash = shutil.which("bash.exe", path=paths)
-        if found_bash:
-            bash_candidates.append(pathlib.Path(found_bash))
-        bash = next((path for path in bash_candidates if path.is_file()), None)
-        make_candidates = [tools / "gnu-make/gnumake.exe", tools.parent / ".tools/gnu-make/gnumake.exe"]
-        found_make = shutil.which("gnumake.exe", path=paths) or shutil.which("make.exe", path=paths)
-        if found_make:
-            make_candidates.append(pathlib.Path(found_make))
-        make = next((path for path in make_candidates if path.is_file()), None)
+        bash, make = windows_bash_and_make(tools, paths)
         host_cc = _executable(toolchain.root / "upstream/bin", "clang").as_posix()
     else:
         found_bash = shutil.which("bash", path=paths)

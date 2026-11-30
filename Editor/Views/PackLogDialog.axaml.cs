@@ -51,7 +51,7 @@ public partial class PackLogDialog : Window
                 ProjectPackFailure.ExportFailed => LocaleService.Get("PACK_EXPORT_FAILED") + Environment.NewLine + result.Detail,
                 ProjectPackFailure.PluginPreparationFailed => LocaleService.Get("PACK_PLUGIN_PREPARATION_FAILED") + Environment.NewLine + result.Detail,
                 ProjectPackFailure.PlatformUnsupported => LocaleService.Get("PACK_PLATFORM_NOT_IMPLEMENTED") + Environment.NewLine + result.Detail,
-                ProjectPackFailure.ScriptMissing => LocaleService.Get("PACK_SCRIPT_MISSING") + Environment.NewLine + result.Detail,
+                ProjectPackFailure.ToolMissing => LocaleService.Get("PACK_TOOL_MISSING") + Environment.NewLine + result.Detail,
                 ProjectPackFailure.LaunchFailed => LocaleService.Get("PACK_LAUNCH_FAILED") + Environment.NewLine + result.Detail,
                 ProjectPackFailure.ToolchainUnavailable => LocaleService.Get("PACK_IOS_TOOLCHAIN_UNAVAILABLE"),
                 ProjectPackFailure.DeviceUnavailable => LocaleService.Get("PACK_IOS_DEVICE_UNAVAILABLE"),

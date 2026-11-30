@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from .preview import load_preview
+from .tool_paths import repository_for_tools, resolve_tools_directory
 from .tool_process import cancellation_signals
 from .ui_property_values import UiAssetError
 from .windows_toolchain import EXIT_TOOLCHAIN
@@ -27,9 +28,10 @@ def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ludork-build native-build")
     parser.add_argument("project", type=pathlib.Path)
-    parser.add_argument("configuration", choices=("Debug", "Release"))
+    parser.add_argument("configuration", choices=("Debug", "Release"),
+                        type=str.capitalize if sys.platform == "win32" else str)
     parser.add_argument("--target", choices=("Main", "PreviewHost", "LudorkLauncher"), default="Main")
-    parser.add_argument("--tools-directory", type=pathlib.Path, required=True)
+    parser.add_argument("--tools-directory", type=pathlib.Path)
     parser.add_argument("--repository-root", type=pathlib.Path,
                         help="Enable repository dependency reuse for a source checkout's Main build.")
     parser.add_argument("--luac-cache-file", type=pathlib.Path,
@@ -37,9 +39,15 @@ def main(arguments: list[str] | None = None) -> int:
     args = parser.parse_args(arguments)
     try:
         project = pathlib.Path(os.path.abspath(args.project))
-        tools = pathlib.Path(os.path.abspath(args.tools_directory))
+        tools = resolve_tools_directory(args.tools_directory)
         repository = pathlib.Path(os.path.abspath(args.repository_root)) if args.repository_root else None
         luac = pathlib.Path(os.path.abspath(args.luac_cache_file)) if args.luac_cache_file else None
+        source_repository = repository_for_tools(tools) if args.target == "Main" else None
+        if source_repository is not None:
+            if repository is None:
+                repository = source_repository
+            if luac is None:
+                luac = source_repository / ".tools/Lua" / ("luac.exe" if os.name == "nt" else "luac")
         with cancellation_signals():
             build(project, args.configuration, args.target, tools, repository, luac)
             if args.target == "PreviewHost":

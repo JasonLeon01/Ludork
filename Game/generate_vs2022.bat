@@ -34,7 +34,7 @@ if exist "%BUILD_DIR%\CMakeCache.txt" (
     )
 )
 
-"%CMAKE_EXE%" -S "%PROJECT_DIR%" -B "%BUILD_DIR%" -G "Visual Studio 17 2022" -A x64 "-DLUDORK_TOOLCHAIN_DIRECTORY:PATH=%TOOLCHAIN_DIRECTORY%" "-DLUDORK_GNU_MAKE_EXECUTABLE:FILEPATH=%GNU_MAKE%" "-DLUDORK_BUILD_CPP_SCRIPT:FILEPATH=%BUILD_CPP%"
+"%CMAKE_EXE%" -S "%PROJECT_DIR%" -B "%BUILD_DIR%" -G "Visual Studio 17 2022" -A x64 "-DLUDORK_TOOLCHAIN_DIRECTORY:PATH=%TOOLCHAIN_DIRECTORY%" "-DLUDORK_GNU_MAKE_EXECUTABLE:FILEPATH=%GNU_MAKE%" -DLUDORK_VS_PLAY_TARGET=ON
 if errorlevel 1 exit /b %errorlevel%
 
 if not exist "%BUILD_DIR%\Main.sln" (
@@ -56,20 +56,18 @@ exit /b 0
 :resolve_tools
 set "TOOLCHAIN_DIRECTORY="
 set "GNU_MAKE="
-set "BUILD_CPP="
 if defined LUDORK_TOOLS_DIR (
     call :use_tools_dir "%LUDORK_TOOLS_DIR%"
     if not defined TOOLCHAIN_DIRECTORY (
-        echo LUDORK_TOOLS_DIR does not contain Toolchain, build_cpp.bat, and gnu-make\gnumake.exe: %LUDORK_TOOLS_DIR%
+        echo LUDORK_TOOLS_DIR does not contain Toolchain and gnu-make\gnumake.exe: %LUDORK_TOOLS_DIR%
         exit /b 1
     )
     exit /b 0
 )
 for %%I in ("%PROJECT_DIR%\..") do set "DEVELOPMENT_ROOT=%%~fI"
-if exist "!DEVELOPMENT_ROOT!\.tools\Toolchain\ludork-build.exe" if exist "!DEVELOPMENT_ROOT!\.tools\gnu-make\gnumake.exe" if exist "!DEVELOPMENT_ROOT!\tools\build_cpp.bat" (
+if exist "!DEVELOPMENT_ROOT!\.tools\Toolchain\ludork-build.exe" if exist "!DEVELOPMENT_ROOT!\.tools\gnu-make\gnumake.exe" (
     set "TOOLCHAIN_DIRECTORY=!DEVELOPMENT_ROOT!\.tools\Toolchain"
     set "GNU_MAKE=!DEVELOPMENT_ROOT!\.tools\gnu-make\gnumake.exe"
-    set "BUILD_CPP=!DEVELOPMENT_ROOT!\tools\build_cpp.bat"
 )
 if not defined TOOLCHAIN_DIRECTORY call :use_tools_dir "%LOCALAPPDATA%\Ludork\BuildTools"
 if not defined TOOLCHAIN_DIRECTORY (
@@ -82,7 +80,7 @@ if not defined TOOLCHAIN_DIRECTORY (
     )
 )
 if not defined TOOLCHAIN_DIRECTORY (
-    echo Ludork Toolchain, C++ build tool, and GNU Make were not found.
+    echo Ludork Toolchain and GNU Make were not found.
     echo Set LUDORK_TOOLS_DIR to the installed Ludork tools directory.
     exit /b 1
 )
@@ -90,10 +88,9 @@ exit /b 0
 
 :use_tools_dir
 for %%I in ("%~1") do set "CANDIDATE_TOOLS_DIR=%%~fI"
-if exist "!CANDIDATE_TOOLS_DIR!\Toolchain\ludork-build.exe" if exist "!CANDIDATE_TOOLS_DIR!\gnu-make\gnumake.exe" if exist "!CANDIDATE_TOOLS_DIR!\build_cpp.bat" (
+if exist "!CANDIDATE_TOOLS_DIR!\Toolchain\ludork-build.exe" if exist "!CANDIDATE_TOOLS_DIR!\gnu-make\gnumake.exe" (
     set "TOOLCHAIN_DIRECTORY=!CANDIDATE_TOOLS_DIR!\Toolchain"
     set "GNU_MAKE=!CANDIDATE_TOOLS_DIR!\gnu-make\gnumake.exe"
-    set "BUILD_CPP=!CANDIDATE_TOOLS_DIR!\build_cpp.bat"
 )
 exit /b 0
 

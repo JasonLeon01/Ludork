@@ -181,15 +181,11 @@ function(ludork_configure_visual_studio_play target)
         VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
         VS_DEBUGGER_ENVIRONMENT
             "LUDORK_EDITOR=1\nLUDORK_WINDOW_MODE=individual")
-    if(NOT DEFINED LUDORK_BUILD_CPP_SCRIPT
-        OR LUDORK_BUILD_CPP_SCRIPT STREQUAL "")
+    if(NOT LUDORK_VS_PLAY_TARGET)
         set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT ${target})
         return()
     endif()
-    if(NOT EXISTS "${LUDORK_BUILD_CPP_SCRIPT}")
-        message(FATAL_ERROR
-            "Ludork C++ build tool was not found: ${LUDORK_BUILD_CPP_SCRIPT}")
-    endif()
+    ludork_get_tool(build_tool build)
 
     set(ludork_play_source
         "${LUDORK_INTERMEDIATE_DIRECTORY}/LudorkPlay.cpp")
@@ -200,11 +196,7 @@ function(ludork_configure_visual_studio_play target)
         COMMAND "${CMAKE_COMMAND}" -E env
             "PYTHONUTF8=1"
             "PYTHONIOENCODING=utf-8"
-            "$ENV{COMSPEC}"
-            /d
-            /c
-            call
-            "${LUDORK_BUILD_CPP_SCRIPT}"
+            "${build_tool}" native-build
             "${CMAKE_CURRENT_SOURCE_DIR}"
             Debug
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

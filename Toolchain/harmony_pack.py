@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import pathlib
+import platform
 import re
 import shutil
 import subprocess
@@ -279,8 +280,8 @@ def validate_bundle_name(bundle_name: str) -> None:
 
 
 def create_context(arguments: argparse.Namespace) -> PackContext:
-    if sys.platform != "darwin":
-        raise PackError("HarmonyOS packaging is only supported on macOS.", EXIT_TOOLCHAIN)
+    if sys.platform != "darwin" or platform.machine() != "arm64":
+        raise PackError("HarmonyOS packaging requires Apple Silicon macOS.", EXIT_TOOLCHAIN)
     project_dir = resolve_project(arguments.project_folder)
     metadata = read_package_metadata(project_dir, arguments.version, arguments.dev)
     if arguments.use_ldpak:

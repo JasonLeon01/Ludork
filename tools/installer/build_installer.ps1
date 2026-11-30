@@ -15,7 +15,7 @@ for ($index = 0; $index -lt $args.Count; $index++) {
         if ($index -ge $args.Count) { throw '--build-info requires a file path.' }
         $buildInfo = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $args[$index]))
     } elseif ($args[$index].StartsWith('--') -or $null -ne $outputPath) {
-        throw 'Usage: pack_editor_<msi|exe>.bat [--build-info <file>] [output.<msi|exe>]'
+        throw 'Usage: build_installer.ps1 -Format <msi|exe> [--build-info <file>] [output.<msi|exe>]'
     } else {
         $outputPath = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $args[$index]))
     }
@@ -146,10 +146,10 @@ Require-File $buildInfo
 Require-File (Join-Path $dist 'Ludork.exe')
 Require-File (Join-Path $dist 'BuildTools\Toolchain\ludork-editor.exe')
 Require-File (Join-Path $dist 'BuildTools\OfficialPlugins\plugins.json')
-Invoke-Checked (Join-Path $root 'tools\validate_editor_windows_layout.bat') @($dist, '--release')
+Invoke-Checked $editorTool @('package-validate', $dist, '--platform', 'windows', '--channel', 'release', '--phase', 'layout')
 $dev = & $packTool metadata build-info $buildInfo --field dev
 if ($LASTEXITCODE -ne 0 -or $dev -ne 'false') {
-    throw 'Windows installers require a release dist. Run tools\pack_editor.bat --release first.'
+    throw 'Windows installers require a release dist. Run .tools\Toolchain\ludork-editor.exe package --repository-root . --release first.'
 }
 $productVersion = & $packTool metadata build-info $buildInfo --field version
 if ($LASTEXITCODE -ne 0 -or $productVersion -notmatch '^\d+\.\d+\.\d+$') {
@@ -166,10 +166,8 @@ foreach ($file in Get-ChildItem -LiteralPath $dist -Recurse -File -Force) {
         throw "Forbidden editor package file: $($file.FullName)"
     }
 }
-foreach ($forbidden in @('BuildTools\installer', 'BuildTools\pack_editor_msi.bat', 'BuildTools\pack_editor_exe.bat')) {
-    if (Test-Path -LiteralPath (Join-Path $dist $forbidden)) {
-        throw "Installer build inputs must not be present in dist: $forbidden"
-    }
+if (Test-Path -LiteralPath (Join-Path $dist 'BuildTools\installer')) {
+    throw 'Installer build inputs must not be present in dist\BuildTools\installer.'
 }
 if ($null -eq $outputPath) {
     $outputPath = Join-Path $root "obj\installer\output\Ludork-$productVersion-windows-x64.$Format"

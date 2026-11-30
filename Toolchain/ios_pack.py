@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import pathlib
+import platform
 import plistlib
 import re
 import shutil
@@ -175,10 +176,7 @@ class PackContext:
 
 
 def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="pack_ios",
-        usage="pack_ios [--check] [--version VERSION] [--dev | --release] [--compile-lua] [--encrypt-shaders] [--encrypt-data] [--encrypt-saves] [--use-ldpak] [--export-to-iphone] [--team-id TEAMID] [--certificate PATH.p12] [--provisioning-profile PATH.mobileprovision] [--signing-identity NAME] <project-folder> [dist-folder]",
-    )
+    parser = argparse.ArgumentParser(prog="ludork-pack ios-pack")
     add_package_arguments(parser)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--compile-lua", action="store_true")
@@ -309,8 +307,8 @@ def create_context(
     signing: ManualSigningSession | None,
     source: OptionSource,
 ) -> PackContext:
-    if sys.platform != "darwin":
-        raise PackError("iOS packaging is only supported on macOS.", EXIT_TOOLCHAIN)
+    if sys.platform != "darwin" or platform.machine() != "arm64":
+        raise PackError("iOS packaging requires Apple Silicon macOS.", EXIT_TOOLCHAIN)
     project_dir = resolve_project(arguments.project_folder)
     metadata = read_package_metadata(project_dir, arguments.version, arguments.dev)
     if arguments.use_ldpak:

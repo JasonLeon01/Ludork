@@ -9,7 +9,7 @@ function(ludork_add_ixwebsocket)
         "${LUDORK_PROJECT_SOURCE_DIR}/Engine/ThirdParty/IXWebSocket")
     if(NOT EXISTS "${ixwebsocket_source_directory}/CMakeLists.txt")
         message(FATAL_ERROR
-            "IXWebSocket source was not found: ${ixwebsocket_source_directory}. Run tools/init_cpp_dependencies for this project.")
+            "IXWebSocket source was not found: ${ixwebsocket_source_directory}. Prepare this project with ludork-build dependencies.")
     endif()
 
     set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)

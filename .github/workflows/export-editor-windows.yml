@@ -131,7 +131,7 @@ jobs:
           TEMPLATE_OPTION: ${{ inputs.templates && !inputs.release && '--templates' || '--without-templates' }}
           TEMPLATE_DIRECTORY: ${{ inputs.templates && !inputs.release && 'obj/editor-inputs/Templates' || '' }}
         shell: cmd
-        run: tools\pack_editor.bat %TEMPLATE_OPTION% %TEMPLATE_DIRECTORY% --launcher "%CD%\obj\editor-launcher\bin\Release\Ludork.exe" %EDITOR_CHANNEL%
+        run: .tools\Toolchain\ludork-editor.exe package --repository-root . %TEMPLATE_OPTION% %TEMPLATE_DIRECTORY% --launcher "%CD%\obj\editor-launcher\bin\Release\Ludork.exe" %EDITOR_CHANNEL%
 
       - name: Archive BuildTools
         shell: cmd
@@ -153,13 +153,13 @@ jobs:
 
       - name: Build editor MSI
         if: inputs.release && inputs.templates && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        shell: cmd
-        run: tools\pack_editor_msi.bat --build-info obj\editor-package-metadata\BuildInfo.json
+        shell: pwsh
+        run: ./tools/installer/build_installer.ps1 -Format msi --build-info obj/editor-package-metadata/BuildInfo.json
 
       - name: Build editor EXE
         if: inputs.release && inputs.templates && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        shell: cmd
-        run: tools\pack_editor_exe.bat --build-info obj\editor-package-metadata\BuildInfo.json
+        shell: pwsh
+        run: ./tools/installer/build_installer.ps1 -Format exe --build-info obj/editor-package-metadata/BuildInfo.json
 
       - name: Archive project templates
         if: inputs.templates

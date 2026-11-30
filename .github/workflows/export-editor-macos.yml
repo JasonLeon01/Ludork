@@ -202,7 +202,7 @@ jobs:
           fi
           set -- "$@" --with-build-tools
           if [ "$SIGNING_ENABLED" != "true" ]; then
-            sh tools/pack_editor.sh "$EDITOR_CHANNEL" "$@"
+            .tools/Toolchain/ludork-editor package --repository-root . "$EDITOR_CHANNEL" "$@"
             exit 0
           fi
           notary_apple_id=${LUDORK_MACOS_NOTARY_APPLE_ID:-}
@@ -214,7 +214,7 @@ jobs:
             printf '%s\n%s\n' "$MACOS_SIGNING_CERTIFICATE_PASSWORD" "$MACOS_NOTARY_PASSWORD"
           else
             printf '%s\n' "$MACOS_SIGNING_CERTIFICATE_PASSWORD"
-          fi | sh tools/pack_editor.sh "$EDITOR_CHANNEL" "$@"
+          fi | .tools/Toolchain/ludork-editor package --repository-root . "$EDITOR_CHANNEL" "$@"
 
       - name: Name BuildTools archive
         run: mv dist/Ludork-BuildTools-macos-arm64.tar.gz Ludork-BuildTools-macos-arm64-${{ github.sha }}.tar.gz

@@ -12,13 +12,13 @@ if errorlevel 1 exit /b %errorlevel%
 "%CD%\.venv\Scripts\python.exe" "%CD%\tools\build_toolchain.py" editor-sdk
 if errorlevel 1 exit /b %errorlevel%
 
-call "%CD%\tools\build_toolchain_bundle.bat"
+"%CD%\.venv\Scripts\python.exe" "%CD%\tools\build_toolchain_bundle.py"
 if errorlevel 1 exit /b %errorlevel%
 
 "%CD%\.tools\Toolchain\ludork-build.exe" sample-entry "%CD%\Game"
 if errorlevel 1 exit /b %errorlevel%
 
-call "%CD%\tools\init_cpp_dependencies.bat" "%CPP_DIR%"
+"%CD%\.tools\Toolchain\ludork-build.exe" dependencies "%CPP_DIR%" --repository-root "%CD%"
 if errorlevel 1 exit /b %errorlevel%
 
 echo Toolchain and C++ dependencies are ready: %CPP_DIR%

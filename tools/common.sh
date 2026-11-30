@@ -2,11 +2,7 @@
 set -eu
 
 TOOLS_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-if [ -f "$TOOLS_DIR/../common.sh" ]; then
-    PROJECT_ROOT=$(CDPATH= cd -- "$TOOLS_DIR/../.." && pwd)
-else
-    PROJECT_ROOT=$(CDPATH= cd -- "$TOOLS_DIR/.." && pwd)
-fi
+PROJECT_ROOT=$(CDPATH= cd -- "$TOOLS_DIR/.." && pwd)
 
 find_cmake() {
     configured_cmake=${LUDORK_CMAKE:-}
@@ -90,20 +86,6 @@ resolve_toolchain_directory() {
     done
     echo "Toolchain was not found. Run tools/init.sh first." >&2
     exit 1
-}
-
-resolve_toolchain_tool() {
-    case "$1" in
-        build|codegen|assets|pack|editor|check) ;;
-        *) echo "Unknown toolchain role: $1" >&2; return 1 ;;
-    esac
-    toolchain_directory=$(resolve_toolchain_directory)
-    tool="$toolchain_directory/ludork-$1"
-    if [ ! -x "$tool" ]; then
-        echo "Toolchain executable was not found: $tool" >&2
-        return 1
-    fi
-    printf '%s\n' "$tool"
 }
 
 require_macos_arm64() {

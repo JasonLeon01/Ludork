@@ -129,7 +129,7 @@ def search_path() -> str:
     return os.pathsep.join(paths)
 
 
-def _msvc_environment(msvc: WindowsToolchain) -> dict[str, str]:
+def msvc_environment(msvc: WindowsToolchain) -> dict[str, str]:
     command = msvc.path / "Common7/Tools/VsDevCmd.bat"
     environment = {key.upper(): value for key, value in os.environ.items()}
     environment["VSCMD_SKIP_SENDTELEMETRY"] = "1"
@@ -174,7 +174,7 @@ def _clang_toolchain(compiler: pathlib.Path, source: str) -> WindowsToolchain:
     if not ninja:
         raise ValueError("LLVM Clang requires Ninja on PATH.")
     with ThreadPoolExecutor(max_workers=1) as executor:
-        environment_task = executor.submit(_msvc_environment, msvc)
+        environment_task = executor.submit(msvc_environment, msvc)
         version = _clang_version(compiler)
         ninja_version = run_probe([ninja, "--version"])
         linker_version = run_probe([str(compiler.with_name("lld-link.exe")), "--version"])

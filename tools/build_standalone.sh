@@ -58,7 +58,7 @@ done
 if [ "$USE_CURRENT_BUILD" -eq 1 ]; then
     "$TOOLCHAIN_DIRECTORY/ludork-assets" ui-assets validate "$CPP_DIR"
 else
-    sh "$TOOLS_DIR/build_cpp.sh" "$CPP_DIR" "$CONFIG"
+    "$TOOLCHAIN_DIRECTORY/ludork-build" native-build "$CPP_DIR" "$CONFIG" --tools-directory "$TOOLS_DIR"
 fi
 
 for resource in $RESOURCE_GROUPS; do

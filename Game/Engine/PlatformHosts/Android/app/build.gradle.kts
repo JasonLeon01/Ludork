@@ -4,8 +4,9 @@ plugins {
 
 android {
     namespace = "com.ludork.android"
-    compileSdk = 36
-    buildToolsVersion = "36.0.0"
+    compileSdk { version = __LUDORK_COMPILE_SDK__ }
+    buildToolsVersion = "__LUDORK_BUILD_TOOLS__"
+    ndkVersion = "__LUDORK_NDK_VERSION__"
 
     defaultConfig {
         applicationId = __LUDORK_APPLICATION_ID_LITERAL__

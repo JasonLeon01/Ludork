@@ -9,4 +9,4 @@ Runtime depends on Standard, SFML and private zlib; it must not include or link 
 
 Runtime has no separate Lua module. Its `BIND_*` declarations are generated into `Engine` and accessed through `require("Engine")`.
 
-Build from the repository root with `tools/build_cpp.bat Game Debug` or `./tools/build_cpp.sh Game Debug`. See [Build and Module Layout](https://jasonleon01.github.io/Ludork/docs/v1.0/?lang=en_GB&doc=04%2F01) for dependency, session and platform-host contracts, and [Runtime Value Boundaries](https://jasonleon01.github.io/Ludork/docs/v1.0/?lang=en_GB&doc=04%2F08) for value ownership and conversion.
+Build from the repository root with `.tools\Toolchain\ludork-build.exe native-build Game Debug` or `./.tools/Toolchain/ludork-build native-build Game Debug`. See [Build and Module Layout](https://jasonleon01.github.io/Ludork/docs/v1.0/?lang=en_GB&doc=04%2F01) for dependency, session and platform-host contracts, and [Runtime Value Boundaries](https://jasonleon01.github.io/Ludork/docs/v1.0/?lang=en_GB&doc=04%2F08) for value ownership and conversion.

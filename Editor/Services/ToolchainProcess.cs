@@ -12,6 +12,12 @@ internal static class ToolchainProcess
     {
         string tool = EditorRuntimePaths.FindToolchainTool(role)
             ?? throw new FileNotFoundException("Toolchain was not found in the editor installation.");
+        return CreateStartInfo(tool, arguments, workingDirectory);
+    }
+
+    public static ProcessStartInfo CreateStartInfo(
+        string tool, IEnumerable<string> arguments, string? workingDirectory = null)
+    {
         ProcessStartInfo startInfo = new()
         {
             FileName = tool,

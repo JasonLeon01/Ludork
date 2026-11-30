@@ -21,7 +21,7 @@ public enum ProjectPackFailure
     ExportFailed,
     Cancelled,
     PlatformUnsupported,
-    ScriptMissing,
+    ToolMissing,
     LaunchFailed,
     ToolchainUnavailable,
     DeviceUnavailable,
@@ -148,29 +148,27 @@ public sealed class ProjectPackService
 
     public event EventHandler<string>? OutputReceived;
 
-    public static string? GetScriptName(ProjectPackPlatform platform, ProjectPackKind kind = ProjectPackKind.Game)
+    internal static bool IsPackToolAvailable(ProjectPackOptions options) =>
+        getPackCommand(options)?.FindTool() is not null;
+
+    private static PackCommand? getPackCommand(ProjectPackOptions options)
     {
-        if (kind == ProjectPackKind.Standalone)
+        bool windows = OperatingSystem.IsWindows();
+        bool macOS = OperatingSystem.IsMacOS();
+        bool desktop = windows && options.Platform == ProjectPackPlatform.Win32
+            || macOS && options.Platform == ProjectPackPlatform.MacOS;
+        if (options.Kind == ProjectPackKind.Standalone)
+            return desktop ? new("standalone-pack") : null;
+        if (desktop)
+            return new(windows ? "pack_project.bat" : "pack_project.sh", IsScript: true);
+        return options.Platform switch
         {
-            if (platform == ProjectPackPlatform.Win32 && OperatingSystem.IsWindows())
-                return "pack_standalone.bat";
-            if (platform == ProjectPackPlatform.MacOS && OperatingSystem.IsMacOS())
-                return "pack_standalone.sh";
-            return null;
-        }
-        if (platform == ProjectPackPlatform.Win32 && OperatingSystem.IsWindows())
-            return "pack_project.bat";
-        if (platform == ProjectPackPlatform.MacOS && OperatingSystem.IsMacOS())
-            return "pack_project.sh";
-        if (platform == ProjectPackPlatform.IOS && OperatingSystem.IsMacOS())
-            return "pack_ios.sh";
-        if (platform == ProjectPackPlatform.HarmonyOS && OperatingSystem.IsMacOS())
-            return "pack_harmony.sh";
-        if (platform == ProjectPackPlatform.Android && OperatingSystem.IsMacOS())
-            return "pack_android.sh";
-        if (platform == ProjectPackPlatform.WebGL && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
-            return OperatingSystem.IsWindows() ? "pack_web.bat" : "pack_web.sh";
-        return null;
+            ProjectPackPlatform.IOS when macOS => new("ios-pack"),
+            ProjectPackPlatform.HarmonyOS when macOS => new("harmony-pack"),
+            ProjectPackPlatform.Android when windows || macOS => new("android-pack"),
+            ProjectPackPlatform.WebGL when windows || macOS => new("web-pack"),
+            _ => null,
+        };
     }
 
     public async Task<ProjectPackResult> PackAsync(
@@ -216,13 +214,14 @@ public sealed class ProjectPackService
                 return metadataFailure;
         }
 
-        string? scriptName = GetScriptName(options.Platform, options.Kind);
-        if (scriptName is null)
+        PackCommand? command = getPackCommand(options);
+        if (command is null)
             return ProjectPackResult.Failed(ProjectPackFailure.PlatformUnsupported, options.Platform.ToString());
 
-        string? scriptPath = EditorRuntimePaths.FindBuildTool(scriptName);
-        if (scriptPath is null)
-            return ProjectPackResult.Failed(ProjectPackFailure.ScriptMissing, "tools/" + scriptName);
+        string? tool = command.FindTool();
+        if (tool is null)
+            return ProjectPackResult.Failed(ProjectPackFailure.ToolMissing,
+                command.IsScript ? command.Name : "ludork-pack");
 
         bool exportToIPhone = options.Platform == ProjectPackPlatform.IOS
             && options.ExportToIPhone;
@@ -238,8 +237,8 @@ public sealed class ProjectPackService
             projectPath,
             options.UseLuac,
             options.UseLdPak);
-        Task<ScriptExecutionResult> executeAsync(bool checkOnly) => executeScriptAsync(
-            scriptPath,
+        Task<PackExecutionResult> executeAsync(bool checkOnly) => executeCommandAsync(
+            command, tool,
             checkOnly,
             exportToIPhone,
             exportToHarmonyDevice,
@@ -249,7 +248,7 @@ public sealed class ProjectPackService
             cancellationToken);
         if (requiresPreflight && !standalone)
         {
-            ScriptExecutionResult preflight = await executeAsync(true);
+            PackExecutionResult preflight = await executeAsync(true);
             ProjectPackResult? preflightFailure = executionFailure(preflight, options.Platform);
             if (preflightFailure is not null)
                 return preflightFailure;
@@ -286,7 +285,7 @@ public sealed class ProjectPackService
 
         if (requiresPreflight)
         {
-            ScriptExecutionResult buildPreflight = await executeAsync(true);
+            PackExecutionResult buildPreflight = await executeAsync(true);
             ProjectPackResult? buildPreflightFailure = executionFailure(
                 buildPreflight,
                 options.Platform);
@@ -294,7 +293,7 @@ public sealed class ProjectPackService
                 return buildPreflightFailure;
         }
 
-        ScriptExecutionResult execution = await executeAsync(false);
+        PackExecutionResult execution = await executeAsync(false);
         return executionFailure(execution, options.Platform)
             ?? ProjectPackResult.Completed();
     }
@@ -319,7 +318,7 @@ public sealed class ProjectPackService
         {
             if (isStandalone)
                 return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid, projectFilePath);
-            if (GetScriptName(options.Platform, options.Kind) is null)
+            if (getPackCommand(options) is null)
                 return ProjectPackResult.Failed(ProjectPackFailure.PlatformUnsupported, options.Platform.ToString());
             if (options.UseLuac || options.EncryptShaders || options.EncryptData
                 || options.EncryptSaves || options.UseLdPak || options.Dev
@@ -567,8 +566,9 @@ public sealed class ProjectPackService
         }
     }
 
-    private async Task<ScriptExecutionResult> executeScriptAsync(
-        string scriptPath,
+    private async Task<PackExecutionResult> executeCommandAsync(
+        PackCommand command,
+        string tool,
         bool checkOnly,
         bool exportToIPhone,
         bool exportToHarmonyDevice,
@@ -578,7 +578,7 @@ public sealed class ProjectPackService
         CancellationToken cancellationToken)
     {
         ProcessStartInfo startInfo = createStartInfo(
-            scriptPath,
+            command, tool,
             checkOnly,
             exportToIPhone,
             exportToHarmonyDevice,
@@ -595,9 +595,8 @@ public sealed class ProjectPackService
             + (exportToIPhone ? " --export-to-iphone" : string.Empty)
             + (exportToHarmonyDevice ? " --export-to-device" : string.Empty)
             + (signing.Android is not null || signing.Harmony is not null ? " --sign" : string.Empty);
-        writeOutput(checkOnly
-            ? $"> {scriptPath} --check{optionText} \"{projectPath}\""
-            : $"> {scriptPath}{optionText} \"{projectPath}\"");
+        string invocation = command.IsScript ? tool : tool + " " + command.Name;
+        writeOutput($"> {invocation}{(checkOnly ? " --check" : string.Empty)}{optionText} \"{projectPath}\"");
 
         try
         {
@@ -611,25 +610,25 @@ public sealed class ProjectPackService
                 line => writeOutput(redactSensitiveValues(line, signing, options.Server)),
                 line => writeOutput(redactSensitiveValues(line, signing, options.Server)),
                 cancellationToken).ConfigureAwait(false);
-            return ScriptExecutionResult.Exited(result.ExitCode);
+            return PackExecutionResult.Exited(result.ExitCode);
         }
         catch (OperationCanceledException)
         {
-            return ScriptExecutionResult.CancelledResult();
+            return PackExecutionResult.CancelledResult();
         }
         catch (Win32Exception exception)
         {
-            return ScriptExecutionResult.LaunchFailed(
+            return PackExecutionResult.LaunchFailed(
                 redactSensitiveValues(exception.Message, signing, options.Server));
         }
         catch (InvalidOperationException exception)
         {
-            return ScriptExecutionResult.LaunchFailed(
+            return PackExecutionResult.LaunchFailed(
                 redactSensitiveValues(exception.Message, signing, options.Server));
         }
         catch (IOException exception)
         {
-            return ScriptExecutionResult.LaunchFailed(
+            return PackExecutionResult.LaunchFailed(
                 redactSensitiveValues(exception.Message, signing, options.Server));
         }
     }
@@ -664,7 +663,7 @@ public sealed class ProjectPackService
     }
 
     private static ProjectPackResult? executionFailure(
-        ScriptExecutionResult execution,
+        PackExecutionResult execution,
         ProjectPackPlatform platform)
     {
         if (execution.Cancelled)
@@ -763,7 +762,8 @@ public sealed class ProjectPackService
     }
 
     private ProcessStartInfo createStartInfo(
-        string scriptPath,
+        PackCommand command,
+        string tool,
         bool checkOnly,
         bool exportToIPhone,
         bool exportToHarmonyDevice,
@@ -771,23 +771,9 @@ public sealed class ProjectPackService
         ProjectPackaging packaging,
         ProjectPackOptions options)
     {
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = OperatingSystem.IsWindows()
-                ? Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe"
-                : "/bin/bash",
-            WorkingDirectory = projectPath,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = utf8,
-            StandardErrorEncoding = utf8,
-            StandardInputEncoding = utf8,
-            CreateNoWindow = true,
-        };
-        startInfo.Environment["PYTHONUTF8"] = "1";
-        startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
+        ProcessStartInfo startInfo = command.CreateStartInfo(tool, projectPath);
+        startInfo.RedirectStandardInput = true;
+        startInfo.StandardInputEncoding = utf8;
         startInfo.Environment[ProjectToolConstants.ProcessorCountEnvironment] =
             EditorValidationBatch.FileWorkers.ToString(CultureInfo.InvariantCulture);
         LudorkServerConfiguration.ApplyPackEnvironment(startInfo, options.Server);
@@ -803,14 +789,6 @@ public sealed class ProjectPackService
             startInfo.Environment[ProjectToolConstants.ExcludedFilesEnvironment] =
                 string.Join('\n', packaging.ExcludedFiles);
         }
-        if (OperatingSystem.IsWindows())
-        {
-            startInfo.ArgumentList.Add("/d");
-            startInfo.ArgumentList.Add("/s");
-            startInfo.ArgumentList.Add("/c");
-            startInfo.ArgumentList.Add("call");
-        }
-        startInfo.ArgumentList.Add(Path.GetFullPath(scriptPath));
         if (options.Kind == ProjectPackKind.Game)
         {
             startInfo.ArgumentList.Add("--version");
@@ -838,8 +816,7 @@ public sealed class ProjectPackService
             startInfo.ArgumentList.Add("--sign");
             startInfo.ArgumentList.Add("--keystore");
             startInfo.ArgumentList.Add(Path.GetFullPath(androidSigning.KeystorePath));
-            startInfo.ArgumentList.Add("--key-alias");
-            startInfo.ArgumentList.Add(androidSigning.KeyAlias);
+            startInfo.ArgumentList.Add("--key-alias=" + androidSigning.KeyAlias);
         }
         if (signing.Harmony is { } harmonySigning)
         {
@@ -931,6 +908,23 @@ public sealed class ProjectPackService
     private void writeOutput(string text)
     {
         OutputReceived?.Invoke(this, text + Environment.NewLine);
+    }
+
+    private sealed record PackCommand(string Name, bool IsScript = false)
+    {
+        public string? FindTool() => IsScript
+            ? EditorRuntimePaths.FindBuildTool(Name)
+            : EditorRuntimePaths.FindToolchainTool(ToolchainTool.Pack);
+
+        public ProcessStartInfo CreateStartInfo(string tool, string workingDirectory)
+        {
+            if (!IsScript)
+                return ToolchainProcess.CreateStartInfo(tool, [Name], workingDirectory);
+            return OperatingSystem.IsWindows()
+                ? ToolchainProcess.CreateStartInfo(Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe",
+                    ["/d", "/s", "/c", "call", tool], workingDirectory)
+                : ToolchainProcess.CreateStartInfo("/bin/bash", [tool], workingDirectory);
+        }
     }
 
     private sealed record PackSigning(
@@ -1074,18 +1068,18 @@ public sealed class ProjectPackService
         }
     }
 
-    private sealed record ScriptExecutionResult(
+    private sealed record PackExecutionResult(
         int ExitCode,
         bool Cancelled,
         string LaunchError)
     {
-        public static ScriptExecutionResult Exited(int exitCode) =>
+        public static PackExecutionResult Exited(int exitCode) =>
             new(exitCode, false, string.Empty);
 
-        public static ScriptExecutionResult CancelledResult() =>
+        public static PackExecutionResult CancelledResult() =>
             new(-1, true, string.Empty);
 
-        public static ScriptExecutionResult LaunchFailed(string error) =>
+        public static PackExecutionResult LaunchFailed(string error) =>
             new(-1, false, error);
     }
 }

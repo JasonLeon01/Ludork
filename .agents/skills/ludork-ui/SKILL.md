@@ -5,7 +5,7 @@ description: Create or change Ludork Avalonia form inputs, declarative UI assets
 
 # Ludork UI
 
-Choose the relevant section; an editor form change does not need the declarative runtime documentation. Resolve documentation sources and perform final documentation updates through the [AGENTS documentation workflow](../../../AGENTS.md#documentation-workflow).
+Choose the relevant section; an editor form change does not need the declarative runtime documentation. Documentation paths below are relative to `documents/trunk/docs/en_GB/` in the local `gh-pages` worktree. Follow the [AGENTS documentation workflow](../../../AGENTS.md#documentation-workflow) to locate the worktree and update its pages.
 
 ## Editor form inputs
 
@@ -21,7 +21,7 @@ Call these on `EditorInputs`; do not recreate their colours, borders, padding or
 
 ## Declarative assets and controllers
 
-Read [Declarative UI Authoring Workflow](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Lua%20and%20Blueprint%20Scripting/Declarative%20UI/Authoring%20Workflow.md) and the affected [Asset Schema](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Lua%20and%20Blueprint%20Scripting/Declarative%20UI/Asset%20Schema%20and%20Control%20Registry.md) or [Runtime Contract](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Lua%20and%20Blueprint%20Scripting/Declarative%20UI/Runtime%20Contract.md) section before editing. For native adapters, read [Native UI Adapters](https://github.com/JasonLeon01/Ludork/blob/gh-pages/trunk/docs/en_GB/Native%20C%2B%2B%20Development/Native%20UI%20Adapters.md).
+Read `Lua and Blueprint Scripting/Declarative UI/Authoring Workflow.md` and the affected section in `Lua and Blueprint Scripting/Declarative UI/Asset Schema and Control Registry.md` or `Lua and Blueprint Scripting/Declarative UI/Runtime Contract.md` before editing. For native adapters, read `Native C++ Development/Native UI Adapters.md`.
 
 - Complete UIs live directly under `Data/UI`; internal parts belong in `Parts/<LargeUiName>` and shared parts in `Parts/Shared`. `Scripts/Internal/UI` and `Scripts/stub/Internal/UI` are fully generated asset mirrors; `Scripts/stub/Internal/UIWindows` contains generated public window declarations. Never hand-edit these outputs. Editor Export owns their generation alongside Export plug-in hooks; ordinary Save, Construct, direct run/pack and template creation do not generate them. The three generated directories are ignored and excluded from templates. `ui-assets generate` explicitly generates UI files only and does not publish the complete editor Export record. Handwritten foundations and genuine shared UI helpers belong in `Internal.UIBase`; window business Controllers are private classes in their owning window module; independent row and Scene Controllers retain their own modules. Do not organise by control shape.
 - The sole asset identity is its extensionless path relative to `Data/UI`, with `/` separators. Nested references use `Project:<relative path>`. Do not add `assetId`, a UI Catalog or old-path aliases.

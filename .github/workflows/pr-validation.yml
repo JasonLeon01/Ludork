@@ -86,7 +86,7 @@ jobs:
         run: |
           call tools\setup_python.bat
           if errorlevel 1 exit /b 1
-          call tools\build_toolchain_bundle.bat
+          .venv\Scripts\python.exe tools\build_toolchain_bundle.py
           if errorlevel 1 exit /b 1
       - name: Prepare macOS build tools
         if: runner.os == 'macOS'
@@ -96,7 +96,7 @@ jobs:
           PIP_TIMEOUT: "60"
         run: |
           sh tools/setup_python.sh
-          sh tools/build_toolchain_bundle.sh
+          .venv/bin/python tools/build_toolchain_bundle.py
       - name: Compile Windows editor with locked dependencies
         if: runner.os == 'Windows'
         run: dotnet build Ludork.csproj --configuration Release -r win-x64 -p:RestoreLockedMode=true

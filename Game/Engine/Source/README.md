@@ -32,4 +32,4 @@ Declare public bindings with `BIND_*` annotations. CMake runs `ludork-codegen co
 - Keep handwritten Core access to VM/binding services behind Runtime. RTTI is disabled; use `ludork::Cast<T>` for checked native casts.
 - CMake's `ImplBoundaryValidate` target reuses successful checks until their inputs change; direct `ludork-check impl-boundary-check Game` invocations, including native CI, always run the full check. See [Host and implementation sources](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F01#host-and-implementation-sources).
 
-Build from the repository root with `tools/build_cpp.bat Game Debug` or `./tools/build_cpp.sh Game Debug`. See [Build and Module Layout](https://jasonleon01.github.io/Ludork/docs/v1.0/?lang=en_GB&doc=04%2F01) for supported platforms, source layout and build settings.
+Build from the repository root with `.tools\Toolchain\ludork-build.exe native-build Game Debug` or `./.tools/Toolchain/ludork-build native-build Game Debug`. See [Build and Module Layout](https://jasonleon01.github.io/Ludork/docs/v1.0/?lang=en_GB&doc=04%2F01) for supported platforms, source layout and build settings.

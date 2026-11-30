@@ -2211,13 +2211,13 @@
     "zh_CN": "打包已取消",
     "en_GB": "Packaging cancelled"
   },
-  "PACK_SCRIPT_MISSING": {
-    "zh_CN": "未找到当前平台的游戏打包脚本",
-    "en_GB": "The game packaging script for this platform was not found"
+  "PACK_TOOL_MISSING": {
+    "zh_CN": "未找到当前平台的游戏打包工具",
+    "en_GB": "The game packaging tool for this platform was not found"
   },
   "PACK_LAUNCH_FAILED": {
-    "zh_CN": "无法启动游戏打包脚本",
-    "en_GB": "The game packaging script could not be started"
+    "zh_CN": "无法启动游戏打包工具",
+    "en_GB": "The game packaging tool could not be started"
   },
   "PACK_IOS_TOOLCHAIN_UNAVAILABLE": {
     "zh_CN": "iOS 打包工具链不可用，请安装完整 Xcode 并完成首次启动设置",
@@ -2252,8 +2252,8 @@
     "en_GB": "HarmonyOS packaging requires a C++ Source project"
   },
   "PACK_ANDROID_TOOLCHAIN_UNAVAILABLE": {
-    "zh_CN": "Android 打包工具链不可用。请安装 Android Studio、SDK Platform 36、Build Tools 36.0.0、完整 NDK r27+ 及本机 CMake 3.28+；详情见打包日志",
-    "en_GB": "The Android packaging toolchain is unavailable. Install Android Studio, SDK Platform 36, Build Tools 36.0.0, a complete NDK r27+, and system CMake 3.28+; see the package log for details"
+    "zh_CN": "Android 打包工具链不可用。请查看打包日志中缺少的工具和所需版本。",
+    "en_GB": "The Android packaging toolchain is unavailable. See the package log for missing tools and required versions."
   },
   "PACK_ANDROID_SIGNING_UNAVAILABLE": {
     "zh_CN": "Android APK 签名失败。请检查密钥库、密钥别名和密码，并查看上方日志了解详情",

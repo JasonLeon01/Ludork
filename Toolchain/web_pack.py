@@ -17,7 +17,7 @@ from .packaging_constants import EXIT_PROJECT, EXIT_TOOLCHAIN, RUNTIME_LEGAL_FIL
 from .packaging_metadata import add_package_arguments, read_package_metadata
 from .preview import prepare_registry
 from .template_contents import copy_runtime_legal_files
-from .tool_paths import resolve_toolchain_directory
+from .tool_paths import repository_for_tools, resolve_toolchain_directory, resolve_tools_directory
 from .tool_process import cancellation_signals
 from .ui_asset_generation import generate_assets
 from .ui_property_values import UiAssetError
@@ -88,7 +88,7 @@ def _validate_project(project: pathlib.Path) -> bool:
 def _copy_legal(project: pathlib.Path, destination: pathlib.Path, ffmpeg: bool,
                 repository: pathlib.Path | None = None) -> None:
     licenses = project / "Licenses"
-    if repository is not None:
+    if repository is not None and project == repository / "Game":
         copy_runtime_legal_files(repository, project, destination, platform=sys.platform, include_ffmpeg=ffmpeg)
     elif licenses.is_dir():
         shutil.copytree(licenses, destination / "Licenses")
@@ -113,9 +113,8 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
     _validate_output(project, destination)
     sdk = resolve_web_toolchain(args.emsdk)
     toolchain = resolve_toolchain_directory()
-    tools = args.tools_directory.resolve() if args.tools_directory else toolchain.parent
-    repository = (tools.parent if (tools.parent / "Ludork.csproj").is_file()
-                  and project == tools.parent / "Game" else None)
+    tools = resolve_tools_directory(args.tools_directory, toolchain=toolchain)
+    repository = repository_for_tools(tools)
     native_tools = ffmpeg_tools(sdk, tools) if ffmpeg else None
     server_config.load("Release", target="web")
     if args.compile_lua or os.environ.get("LUDORK_PACK_COMPILE_LUA_DIRECTORIES", ""):

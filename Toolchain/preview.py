@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from . import tool_process
 from .file_replace import replace_path, wait_until_writable
 from .packaging_constants import EDITOR_CACHE_DIRECTORY
+from .tool_paths import resolve_tool
 from .ui_control_registry import (
     UiControlRegistry,
     UiRegistryError,
@@ -442,29 +443,13 @@ def prepare_registry(project: pathlib.Path, toolchain_directory: pathlib.Path,
                      *, environment: dict[str, str] | None = None) -> pathlib.Path:
     project = project.expanduser().resolve()
     toolchain_directory = toolchain_directory.expanduser().resolve()
-    name = (
-        "build_preview_host.bat" if os.name == "nt" else "build_preview_host.sh"
-    )
-    candidates = (
-        toolchain_directory.parent / name,
-        toolchain_directory.parent.parent / "tools" / name,
-    )
-    script = next((path for path in candidates if path.is_file()), None)
-    if script is None:
-        raise UiRegistryError(
-            f"Project preview build tool was not found beside {toolchain_directory}"
-        )
     environment = (os.environ if environment is None else environment).copy()
     environment["LUDORK_TOOLCHAIN_DIRECTORY"] = str(toolchain_directory)
-    if os.name == "nt":
-        environment["LUDORK_UI_PREVIEW_BUILD_SCRIPT"] = str(script)
-        environment["LUDORK_UI_PREVIEW_PROJECT"] = str(project)
-        command = (
-            subprocess.list2cmdline([environment.get("COMSPEC", "cmd.exe")])
-            + ' /d /s /c ""%LUDORK_UI_PREVIEW_BUILD_SCRIPT%" "%LUDORK_UI_PREVIEW_PROJECT%" Release"'
-        )
-    else:
-        command = ["sh", str(script), str(project), "Release"]
+    try:
+        builder = resolve_tool(toolchain_directory, "build")
+    except RuntimeError as error:
+        raise UiRegistryError(str(error)) from error
+    command = [builder, "native-build", project, "Release", "--target", "PreviewHost"]
     result = tool_process.run(command, cwd=project, env=environment, check=False)
     if result.returncode:
         raise UiRegistryError(

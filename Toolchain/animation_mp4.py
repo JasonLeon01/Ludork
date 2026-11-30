@@ -16,6 +16,7 @@ from PIL import Image
 
 from .resource_constants import ASSET_PATH_PREFIX
 from .packaging_constants import EDITOR_CACHE_DIRECTORY
+from .tool_paths import repository_for_tools, resolve_tools_directory
 
 
 @dataclass(frozen=True)
@@ -265,7 +266,7 @@ def export_animation(source: pathlib.Path, output: pathlib.Path, project: pathli
 
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ludork-assets animation-mp4", description="Export Ludork source animation JSON to H.264/AAC MP4.")
-    parser.add_argument("project", nargs="?", type=pathlib.Path, default=pathlib.Path("Game"))
+    parser.add_argument("project", nargs="?", type=pathlib.Path)
     parser.add_argument("--input", type=pathlib.Path, help="JSON file or directory; default: <project>/Data/Animations")
     parser.add_argument("--output", type=pathlib.Path, help=f"MP4 file for a single input, or output directory; default: <project>/{EDITOR_CACHE_DIRECTORY}/AnimationMp4")
     parser.add_argument("--ffmpeg", help="FFmpeg executable with libx264/AAC; default: PATH, then .tools/ffmpeg/ffmpeg[.exe]")
@@ -275,7 +276,8 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--overwrite", action="store_true", help="Replace existing MP4 files after successful encoding")
     parsed = parser.parse_args(arguments)
     try:
-        project = parsed.project.resolve()
+        root = repository_for_tools(resolve_tools_directory()) or pathlib.Path.cwd()
+        project = (parsed.project or root / "Game").resolve()
         if not (project / "Assets").is_dir():
             raise ValueError(f"Project Assets directory not found: {project}")
         size = None
@@ -287,7 +289,7 @@ def main(arguments: list[str] | None = None) -> int:
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", parsed.background):
             raise ValueError("--background must be #RRGGBB")
         background = tuple(int(parsed.background[index:index + 2], 16) for index in (1, 3, 5))
-        local_ffmpeg = pathlib.Path(".tools/ffmpeg") / ("ffmpeg.exe" if sys.platform == "win32" else "ffmpeg")
+        local_ffmpeg = root / ".tools/ffmpeg" / ("ffmpeg.exe" if sys.platform == "win32" else "ffmpeg")
         ffmpeg = shutil.which(parsed.ffmpeg) if parsed.ffmpeg else shutil.which("ffmpeg") or shutil.which(str(local_ffmpeg.resolve()))
         if not ffmpeg:
             raise ValueError("FFmpeg was not found. Install an FFmpeg build with libx264/AAC and add it to PATH, or pass --ffmpeg <executable>.")

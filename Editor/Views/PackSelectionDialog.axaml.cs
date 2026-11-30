@@ -4,6 +4,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Ludork.Services;
 using Ludork.Views.Utils;
+using Microsoft.Win32;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -141,12 +142,12 @@ public partial class PackSelectionDialog : Window
                 addPlatform(ProjectPackPlatform.IOS, "PACK_PLATFORM_IOS");
                 if (hasDevEcoStudio())
                     addPlatform(ProjectPackPlatform.HarmonyOS, "PACK_PLATFORM_HARMONYOS");
-                if (hasAndroidStudio())
-                    addPlatform(ProjectPackPlatform.Android, "PACK_PLATFORM_ANDROID");
             }
         }
         if (!isStandalone && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
         {
+            if (hasAndroidStudio())
+                addPlatform(ProjectPackPlatform.Android, "PACK_PLATFORM_ANDROID");
             addPlatform(ProjectPackPlatform.WebGL, "PACK_PLATFORM_WEBGL");
             addPlatform(OperatingSystem.IsWindows() ? ProjectPackPlatform.Win32 : ProjectPackPlatform.MacOS,
                 "PACK_KIND_STANDALONE", ProjectPackKind.Standalone);
@@ -237,6 +238,26 @@ public partial class PackSelectionDialog : Window
 
     private static bool hasAndroidStudio()
     {
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (string hive in new[] { "HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE" })
+            {
+                try
+                {
+                    if (Registry.GetValue(hive + @"\SOFTWARE\Android Studio", "Path", null) is not string path)
+                        continue;
+                    path = Environment.ExpandEnvironmentVariables(path);
+                    if (Path.IsPathFullyQualified(path) && File.Exists(Path.Combine(path, "bin", "studio64.exe")))
+                        return true;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                {
+                    continue;
+                }
+            }
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            return File.Exists(Path.Combine(programFiles, "Android", "Android Studio", "bin", "studio64.exe"));
+        }
         string userApplicationsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "Applications",

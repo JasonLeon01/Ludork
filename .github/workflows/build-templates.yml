@@ -54,13 +54,13 @@ jobs:
       - name: Build Toolchain
         shell: cmd
         timeout-minutes: 30
-        run: tools\build_toolchain_bundle.bat
+        run: .venv\Scripts\python.exe tools\build_toolchain_bundle.py
 
       - name: Prepare editor tools without templates
         if: ${{ !inputs.templates }}
         shell: cmd
         run: |
-          call tools\init_cpp_dependencies.bat Game --only lua
+          .tools\Toolchain\ludork-build.exe dependencies Game --repository-root . --only lua
           if errorlevel 1 exit /b 1
           call tools\init_gnu_make.bat
           if errorlevel 1 exit /b 1
@@ -71,7 +71,7 @@ jobs:
         if: inputs.templates
         shell: cmd
         timeout-minutes: 20
-        run: tools\init_cpp_dependencies.bat Game
+        run: .tools\Toolchain\ludork-build.exe dependencies Game --repository-root .
 
       - name: Validate native build inputs
         if: inputs.templates
@@ -142,12 +142,12 @@ jobs:
       - name: Build templates without FFmpeg
         if: matrix.component == 'templates-plain'
         shell: cmd
-        run: tools\create_templates_plain.bat Release obj\export-editor-inputs\Templates
+        run: .tools\Toolchain\ludork-pack.exe create-templates --repository-root . --variant plain Release obj\export-editor-inputs\Templates
 
       - name: Build templates with FFmpeg
         if: matrix.component == 'templates-ffmpeg'
         shell: cmd
-        run: tools\create_templates_ffmpeg.bat Release obj\export-editor-inputs\Templates
+        run: .tools\Toolchain\ludork-pack.exe create-templates --repository-root . --variant ffmpeg Release obj\export-editor-inputs\Templates
 
       - name: Archive templates without FFmpeg
         if: matrix.component == 'templates-plain'
@@ -213,18 +213,18 @@ jobs:
 
       - name: Build Toolchain
         timeout-minutes: 30
-        run: sh tools/build_toolchain_bundle.sh
+        run: .venv/bin/python tools/build_toolchain_bundle.py
 
       - name: Prepare editor tools without templates
         if: ${{ !inputs.templates }}
         run: |
-          sh tools/init_cpp_dependencies.sh Game --only lua
+          .tools/Toolchain/ludork-build dependencies Game --repository-root . --only lua
           .tools/Toolchain/ludork-build lua-compiler --repository-root "$PWD"
 
       - name: Initialize C++ dependencies
         if: inputs.templates
         timeout-minutes: 25
-        run: sh tools/init_cpp_dependencies.sh Game
+        run: .tools/Toolchain/ludork-build dependencies Game --repository-root .
 
       - name: Validate native build inputs
         if: inputs.templates
@@ -281,13 +281,13 @@ jobs:
         if: matrix.component == 'templates-plain'
         run: |
           mkdir -p obj/export-editor-inputs
-          sh tools/create_templates_plain.sh Release obj/export-editor-inputs/Templates
+          .tools/Toolchain/ludork-pack create-templates --repository-root . --variant plain Release obj/export-editor-inputs/Templates
 
       - name: Build templates with FFmpeg
         if: matrix.component == 'templates-ffmpeg'
         run: |
           mkdir -p obj/export-editor-inputs
-          sh tools/create_templates_ffmpeg.sh Release obj/export-editor-inputs/Templates
+          .tools/Toolchain/ludork-pack create-templates --repository-root . --variant ffmpeg Release obj/export-editor-inputs/Templates
 
       - name: Archive templates without FFmpeg
         if: matrix.component == 'templates-plain'
