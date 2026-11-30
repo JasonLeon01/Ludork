@@ -19,6 +19,7 @@ export type DocsSearchMatch = {
   document: DocsSearchDocument
   sectionLabel: string
   heading: string | null
+  headingId: string | null
   snippet: string
   score: number
 }
@@ -28,8 +29,22 @@ export type HighlightSegment = {
   match: boolean
 }
 
+type PreparedHeading = {
+  text: string
+  textLower: string
+  id: string
+}
+
+type PreparedDocument = {
+  document: DocsSearchDocument
+  titleLower: string
+  contentLower: string
+  headings: PreparedHeading[]
+}
+
 const loadedIndexes = new Map<string, DocsSearchIndex>()
 const pendingIndexes = new Map<string, Promise<DocsSearchIndex>>()
+const preparedIndexes = new WeakMap<DocsSearchIndex, PreparedDocument[]>()
 
 function cacheKey(version: string, language: LanguageKey): string {
   return `${version}:${language}`
@@ -55,6 +70,7 @@ export function loadDocsSearchIndex(version: string, language: LanguageKey): Pro
       }
       const data = await response.json() as DocsSearchIndex
       loadedIndexes.set(key, data)
+      getPreparedDocuments(data)
       return data
     })
     .finally(() => {
@@ -65,18 +81,96 @@ export function loadDocsSearchIndex(version: string, language: LanguageKey): Pro
   return request
 }
 
+function stripInlineMarkdown(text: string): string {
+  return text
+    .split(/(`+[^`]+`+)/g)
+    .map((part, index) => {
+      if (index % 2 === 1) {
+        return part.replace(/^`+|`+$/g, '')
+      }
+      return part
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/\\([\\`*_{}[\]()#+\-.!~|])/g, '$1')
+        .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+        .replace(/(^|[^\p{L}\p{N}])([*_])([^*\n]+?)\2(?=$|[^\p{L}\p{N}])/gu, '$1$3')
+        .replace(/<\/?[a-z][^>]*>/gi, '')
+    })
+    .join('')
+}
+
+function cleanHeadingText(rawHeading: string): string {
+  return stripInlineMarkdown(rawHeading.replace(/\s+#+\s*$/, ''))
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 function stripMarkdownLine(line: string): string {
-  return line
+  const withoutBlock = line
     .replace(/^\s*#{1,6}\s+/, '')
     .replace(/^\s*>\s*/, '')
-    .replace(/^\s*[-*+]\s+/, '')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/`{1,3}([^`]+)`{1,3}/g, '$1')
-    .replace(/[*_~]+/g, '')
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/, '')
+  return stripInlineMarkdown(withoutBlock)
     .replace(/\|/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+function createHeadingSlugger(): (value: string) => string {
+  const occurrences = new Map<string, number>()
+  return (value: string): string => {
+    const original = value
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
+      .replace(/ /g, '-')
+    let result = original
+    while (occurrences.has(result)) {
+      const next = (occurrences.get(original) ?? 0) + 1
+      occurrences.set(original, next)
+      result = `${original}-${next}`
+    }
+    occurrences.set(result, 0)
+    return result
+  }
+}
+
+function extractDocumentHeadings(content: string): PreparedHeading[] {
+  const headings: PreparedHeading[] = []
+  const slug = createHeadingSlugger()
+  let inCodeFence = false
+
+  for (const rawLine of content.split('\n')) {
+    const trimmed = rawLine.trim()
+    if (/^(`{3,}|~{3,})/.test(trimmed)) {
+      inCodeFence = !inCodeFence
+      continue
+    }
+    if (inCodeFence) continue
+    const match = trimmed.match(/^(#{1,6})\s+(.+)$/)
+    if (!match) continue
+    const level = match[1].length
+    const text = cleanHeadingText(match[2])
+    if (!text) continue
+    const id = slug(text)
+    if (level >= 2) {
+      headings.push({ text, textLower: text.toLocaleLowerCase(), id })
+    }
+  }
+  return headings
+}
+
+function getPreparedDocuments(index: DocsSearchIndex): PreparedDocument[] {
+  const existing = preparedIndexes.get(index)
+  if (existing) return existing
+
+  const prepared = index.documents.map((document) => ({
+    document,
+    titleLower: document.title.toLocaleLowerCase(),
+    contentLower: document.content.toLocaleLowerCase(),
+    headings: extractDocumentHeadings(document.content),
+  }))
+  preparedIndexes.set(index, prepared)
+  return prepared
 }
 
 function extractSectionLabel(path: string, language: LanguageKey): string {
@@ -87,13 +181,19 @@ function extractSectionLabel(path: string, language: LanguageKey): string {
   return parts.slice(0, -1).join(' / ')
 }
 
-function buildSnippetAndHeading(content: string, terms: readonly string[]): { heading: string | null; snippet: string } {
+function buildSnippetAndHeading(
+  content: string,
+  terms: readonly string[],
+): { heading: string | null; headingId: string | null; snippet: string } {
   const lines = content.split('\n')
+  const slug = createHeadingSlugger()
   let inCodeFence = false
-  let currentHeading: string | null = null
-  let bestHeading: string | null = null
-  let bestLine = ''
-  let bestLineScore = -1
+  let currentHeading: { text: string; id: string; hits: number } | null = null
+  let bestHeadingMatch: { text: string; id: string; hits: number; firstBodyLine: string } | null = null
+  let bestBodyHeading: { text: string; id: string } | null = null
+  let bestBodyLine = ''
+  let bestBodyHits = 0
+  let bestBodyScore = -1
   let fallbackLine = ''
 
   for (const rawLine of lines) {
@@ -103,15 +203,34 @@ function buildSnippetAndHeading(content: string, terms: readonly string[]): { he
       continue
     }
     if (!inCodeFence) {
-      const headingMatch = trimmed.match(/^#{2,4}\s+(.+)$/)
+      const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/)
       if (headingMatch) {
-        currentHeading = stripMarkdownLine(headingMatch[1])
+        const level = headingMatch[1].length
+        const text = cleanHeadingText(headingMatch[2])
+        if (text) {
+          const id = slug(text)
+          if (level >= 2) {
+            const lower = text.toLocaleLowerCase()
+            let hits = 0
+            for (const term of terms) {
+              if (lower.includes(term)) hits++
+            }
+            currentHeading = { text, id, hits }
+            if (hits > 0 && (!bestHeadingMatch || hits > bestHeadingMatch.hits)) {
+              bestHeadingMatch = { text, id, hits, firstBodyLine: '' }
+            }
+          }
+        }
+        continue
       }
     }
     const clean = inCodeFence ? trimmed.replace(/\s+/g, ' ') : stripMarkdownLine(rawLine)
     if (!clean) continue
-    if (!fallbackLine && !trimmed.startsWith('#')) {
+    if (!fallbackLine) {
       fallbackLine = clean
+    }
+    if (bestHeadingMatch && !bestHeadingMatch.firstBodyLine && currentHeading?.id === bestHeadingMatch.id) {
+      bestHeadingMatch.firstBodyLine = clean
     }
 
     const lower = clean.toLocaleLowerCase()
@@ -120,21 +239,29 @@ function buildSnippetAndHeading(content: string, terms: readonly string[]): { he
       if (lower.includes(term)) hits++
     }
     if (hits > 0) {
-      const score = hits * 10 + (inCodeFence ? 0 : 2)
-      if (score > bestLineScore) {
-        bestLineScore = score
-        bestLine = clean
-        bestHeading = currentHeading
+      const headingBonus = currentHeading && currentHeading.hits > 0 ? 3 : 0
+      const score = hits * 10 + (inCodeFence ? 0 : 2) + headingBonus
+      if (score > bestBodyScore) {
+        bestBodyScore = score
+        bestBodyHits = hits
+        bestBodyLine = clean
+        bestBodyHeading = currentHeading ? { text: currentHeading.text, id: currentHeading.id } : null
       }
     }
   }
 
-  const source = bestLine || fallbackLine
-  if (!source) return { heading: bestHeading, snippet: '' }
+  const preferHeadingMatch = Boolean(bestHeadingMatch && bestHeadingMatch.hits > bestBodyHits)
+  const chosenHeading = preferHeadingMatch ? bestHeadingMatch : bestBodyHeading ?? bestHeadingMatch
+  const source = preferHeadingMatch
+    ? (bestHeadingMatch?.firstBodyLine || bestBodyLine || fallbackLine)
+    : (bestBodyLine || bestHeadingMatch?.firstBodyLine || fallbackLine)
+  const heading = chosenHeading?.text ?? null
+  const headingId = chosenHeading?.id ?? null
+  if (!source) return { heading, headingId, snippet: '' }
 
   const maxLength = 160
   if (source.length <= maxLength) {
-    return { heading: bestHeading, snippet: source }
+    return { heading, headingId, snippet: source }
   }
 
   const lower = source.toLocaleLowerCase()
@@ -150,7 +277,8 @@ function buildSnippetAndHeading(content: string, terms: readonly string[]): { he
   const prefix = start > 0 ? '…' : ''
   const suffix = end < source.length ? '…' : ''
   return {
-    heading: bestHeading,
+    heading,
+    headingId,
     snippet: `${prefix}${source.slice(start, end).trim()}${suffix}`,
   }
 }
@@ -173,19 +301,17 @@ export function searchDocsIndex(
   if (!terms.length) return []
 
   const fullQuery = terms.join(' ')
-  const results: DocsSearchMatch[] = []
+  const prepared = getPreparedDocuments(index)
+  const candidates: Array<{ prepared: PreparedDocument; score: number }> = []
 
-  for (const document of index.documents) {
-    const titleLower = document.title.toLocaleLowerCase()
-    const contentLower = document.content.toLocaleLowerCase()
-
+  for (const entry of prepared) {
     let matchesAll = true
     let titleMatches = 0
     let bodyMatches = 0
 
     for (const term of terms) {
-      const inTitle = titleLower.includes(term)
-      const inBody = contentLower.includes(term)
+      const inTitle = entry.titleLower.includes(term)
+      const inBody = entry.contentLower.includes(term)
       if (!inTitle && !inBody) {
         matchesAll = false
         break
@@ -196,28 +322,30 @@ export function searchDocsIndex(
     if (!matchesAll) continue
 
     let score = titleMatches * 40 + bodyMatches * 10
-    if (titleLower === fullQuery) score += 200
-    else if (titleLower.startsWith(fullQuery)) score += 120
-    else if (titleLower.includes(fullQuery)) score += 80
-    else if (contentLower.includes(fullQuery)) score += 30
+    if (entry.titleLower === fullQuery) score += 200
+    else if (entry.titleLower.startsWith(fullQuery)) score += 120
+    else if (entry.titleLower.includes(fullQuery)) score += 80
+    else if (entry.contentLower.includes(fullQuery)) score += 30
 
-    const { heading, snippet } = buildSnippetAndHeading(document.content, terms)
-    if (heading) {
-      const headingLower = heading.toLocaleLowerCase()
-      if (terms.some((term) => headingLower.includes(term))) score += 25
+    if (entry.headings.some((heading) => terms.some((term) => heading.textLower.includes(term)))) {
+      score += 25
     }
 
-    results.push({
-      document,
-      sectionLabel: extractSectionLabel(document.path, language),
-      heading,
-      snippet,
-      score,
-    })
+    candidates.push({ prepared: entry, score })
   }
 
-  results.sort((left, right) => right.score - left.score)
-  return results.slice(0, limit)
+  candidates.sort((left, right) => right.score - left.score)
+  return candidates.slice(0, limit).map(({ prepared: entry, score }) => {
+    const { heading, headingId, snippet } = buildSnippetAndHeading(entry.document.content, terms)
+    return {
+      document: entry.document,
+      sectionLabel: extractSectionLabel(entry.document.path, language),
+      heading,
+      headingId,
+      snippet,
+      score,
+    }
+  })
 }
 
 export function splitHighlightSegments(text: string, rawQuery: string): HighlightSegment[] {

@@ -57,6 +57,7 @@ export type SiteMessages = {
     searchNavigateHint: string
     searchOpenHint: string
     searchCloseHint: string
+    searchClear: string
     copyCode: string
     copied: string
     copyHeadingLink: string
@@ -124,6 +125,7 @@ export const LUDORK_SITE_MESSAGES = {
       searchNavigateHint: 'Navigate',
       searchOpenHint: 'Open',
       searchCloseHint: 'Close',
+      searchClear: 'Clear',
       copyCode: 'Copy code',
       copied: 'Copied',
       copyHeadingLink: 'Copy link to section',
@@ -189,6 +191,7 @@ export const LUDORK_SITE_MESSAGES = {
       searchNavigateHint: '选择',
       searchOpenHint: '打开',
       searchCloseHint: '关闭',
+      searchClear: '清空',
       copyCode: '复制代码',
       copied: '已复制',
       copyHeadingLink: '复制本节链接',

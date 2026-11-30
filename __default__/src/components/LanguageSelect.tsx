@@ -14,8 +14,7 @@ export default function LanguageSelect({ language, onChange }: {
         startAdornment={<InputAdornment position="start"><GlobeIcon size={18} /></InputAdornment>}
         sx={{
           borderRadius: '980px',
-          '& .MuiSelect-select': { py: 0.85, fontWeight: 500 },
-          '&& .MuiSelect-select.MuiInputBase-input': { paddingRight: '2.25rem' },
+          '& .MuiSelect-select': { fontWeight: 500 },
         }}>
         {LUDORK_LANGUAGE_KEYS.map((key) => <MenuItem key={key} value={key}>{LUDORK_LANGUAGES[key].label}</MenuItem>)}
       </Select>

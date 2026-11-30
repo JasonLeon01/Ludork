@@ -49,17 +49,19 @@ export function DocBreadcrumbs({ language, trail, onSelect }: DocBreadcrumbsProp
 type DocPaginationProps = {
   language: LanguageKey
   adjacent: AdjacentDocs
+  currentSectionTitle?: string
   onSelect: (doc: SelectedDoc) => void
 }
 
-export function DocPagination({ language, adjacent, onSelect }: DocPaginationProps) {
+export function DocPagination({ language, adjacent, currentSectionTitle, onSelect }: DocPaginationProps) {
   if (!adjacent.previous && !adjacent.next) return null
   const messages = LUDORK_SITE_MESSAGES[language].docs
 
   const renderCard = (direction: 'previous' | 'next') => {
     const target = adjacent[direction]
-    if (!target) return <span />
+    if (!target) return null
     const href = getLudorkDocHref(language, target.selected.type === 'home' ? null : target.selected.docKey)
+    const showSection = Boolean(target.sectionTitle && target.sectionTitle !== currentSectionTitle)
     return (
       <a
         className={`ludork-pagination-card ludork-pagination-card--${direction}`}
@@ -75,6 +77,7 @@ export function DocPagination({ language, adjacent, onSelect }: DocPaginationPro
           <span>{direction === 'previous' ? messages.previousPage : messages.nextPage}</span>
           {direction === 'next' && <ChevronRightIcon size={15} />}
         </span>
+        {showSection && <span className="ludork-pagination-section">{target.sectionTitle}</span>}
         <span className="ludork-pagination-title">{target.title}</span>
       </a>
     )

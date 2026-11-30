@@ -20,6 +20,7 @@ type MarkdownContentProps = {
   path?: string | null
   markdown?: string
   hash?: string
+  navigationKey?: number
   header?: ReactNode
   footer?: ReactNode
   showHeadingNavigation?: boolean
@@ -96,6 +97,7 @@ export default function MarkdownContent({
   path = null,
   markdown: staticMarkdown,
   hash = '',
+  navigationKey = 0,
   language,
   header,
   footer,
@@ -185,7 +187,7 @@ export default function MarkdownContent({
       })
     })
     return () => cancelAnimationFrame(frame)
-  }, [hash, markdown, path, scrollMode])
+  }, [hash, markdown, path, scrollMode, navigationKey])
 
   if (staticMarkdown === undefined && !path) {
     return (

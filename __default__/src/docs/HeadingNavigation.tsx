@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
 import { useMediaQuery } from '@mui/material'
-import { ChevronLeftIcon } from '../components/Icons'
+import { ChevronRightIcon, TocIcon } from '../components/Icons'
 import type { LanguageKey } from '../i18n/languages'
 import { LUDORK_SITE_MESSAGES } from '../i18n/messages'
 import { MEDIA_QUERIES } from '../styles/breakpoints'
@@ -29,6 +29,12 @@ function saveOpenPreference(key: string, open: boolean): void {
   }
 }
 
+function getWindowScrollOffset(): number {
+  if (isEmbedded()) return 36
+  const headerHeight = document.querySelector<HTMLElement>('.ludork-header')?.getBoundingClientRect().height
+  return (headerHeight ? Math.ceil(headerHeight) : 64) + 32
+}
+
 type HeadingNavigationProps = {
   contentRef: RefObject<HTMLDivElement | null>
   language: LanguageKey
@@ -50,6 +56,7 @@ export default function HeadingNavigation({
   const [activeId, setActiveId] = useState('')
   const [viewportHeight, setViewportHeight] = useState(0)
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
   const listId = useId()
   const expanded = !isMobilePortrait || mobileOpen
   const messages = LUDORK_SITE_MESSAGES[language].docs
@@ -69,7 +76,7 @@ export default function HeadingNavigation({
     const updateActive = () => {
       frame = 0
       const top = scrollMode === 'window'
-        ? (isEmbedded() ? 36 : 104)
+        ? getWindowScrollOffset()
         : main!.getBoundingClientRect().top + 36
       let active = elements[0]?.id ?? ''
       for (const heading of elements) {
@@ -99,6 +106,8 @@ export default function HeadingNavigation({
     })
     const observer = new ResizeObserver(scheduleUpdate)
     observer.observe(content)
+    const header = scrollMode === 'window' ? document.querySelector<HTMLElement>('.ludork-header') : null
+    if (header) observer.observe(header)
     if (scrollMode === 'window') {
       window.addEventListener('scroll', scheduleUpdate, { passive: true })
       window.addEventListener('resize', scheduleUpdate, { passive: true })
@@ -117,6 +126,21 @@ export default function HeadingNavigation({
       }
     }
   }, [contentRef, scrollMode])
+
+  useEffect(() => {
+    if (!activeId || !expanded) return
+    const list = listRef.current
+    if (!list) return
+    const activeLink = list.querySelector<HTMLElement>('[aria-current="location"]')
+    if (!activeLink) return
+    const listRect = list.getBoundingClientRect()
+    const itemRect = activeLink.getBoundingClientRect()
+    if (itemRect.top < listRect.top) {
+      list.scrollTop -= listRect.top - itemRect.top + 8
+    } else if (itemRect.bottom > listRect.bottom) {
+      list.scrollTop += itemRect.bottom - listRect.bottom + 8
+    }
+  }, [activeId, expanded])
 
   if (!headings.length) return null
 
@@ -146,7 +170,7 @@ export default function HeadingNavigation({
           }
         }}
       >
-        {isMobilePortrait ? (
+        {isMobilePortrait && (
           <button
             ref={buttonRef}
             className="ludork-heading-toggle"
@@ -154,33 +178,35 @@ export default function HeadingNavigation({
             aria-expanded={expanded}
             aria-controls={listId}
             aria-label={expanded ? messages.collapseHeadings : messages.expandHeadings}
+            title={expanded ? messages.collapseHeadings : messages.onThisPage}
             onClick={() => setPreferredExpanded(!expanded)}
           >
-            <span style={{ display: 'inline-flex', transform: expanded ? 'rotate(180deg)' : undefined }}>
-              <ChevronLeftIcon size={18} />
-            </span>
+            {expanded ? <ChevronRightIcon size={18} /> : <TocIcon size={18} />}
           </button>
-        ) : <p className="ludork-heading-title">{messages.onThisPage}</p>}
-        <ul id={listId} className="ludork-heading-list" inert={!expanded} aria-hidden={!expanded}>
-          {headings.map((heading) => {
-            const hash = `#${encodeURIComponent(heading.id)}`
-            return (
-              <li key={heading.id}>
-                <a
-                  href={getHref(hash)}
-                  style={{ paddingInlineStart: `${12 + (heading.level - 2) * 12}px` }}
-                  aria-current={heading.id === activeId ? 'location' : undefined}
-                  onClick={(event) => {
-                    onNavigate(event, hash)
-                    if (event.defaultPrevented && isMobilePortrait) close(false)
-                  }}
-                >
-                  {heading.title}
-                </a>
-              </li>
-            )
-          })}
-        </ul>
+        )}
+        <div className="ludork-heading-panel" inert={!expanded} aria-hidden={!expanded}>
+          <p className="ludork-heading-title">{messages.onThisPage}</p>
+          <ul ref={listRef} id={listId} className="ludork-heading-list">
+            {headings.map((heading) => {
+              const hash = `#${encodeURIComponent(heading.id)}`
+              return (
+                <li key={heading.id}>
+                  <a
+                    href={getHref(hash)}
+                    style={{ paddingInlineStart: `${12 + (heading.level - 2) * 12}px` }}
+                    aria-current={heading.id === activeId ? 'location' : undefined}
+                    onClick={(event) => {
+                      onNavigate(event, hash)
+                      if (event.defaultPrevented && isMobilePortrait) close(false)
+                    }}
+                  >
+                    {heading.title}
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       </nav>
     </aside>
   )

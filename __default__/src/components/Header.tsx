@@ -1,7 +1,7 @@
 import { getSiteAssetUrl, getSitePageHref, LUDORK_LINKS, type SitePage } from '../data/site'
 import type { LanguageKey } from '../i18n/languages'
 import { LUDORK_SITE_MESSAGES } from '../i18n/messages'
-import { ChevronLeftIcon, GitHubIcon, MenuIcon } from './Icons'
+import { ChevronLeftIcon, GitHubIcon, MenuIcon, SearchIcon } from './Icons'
 import LanguageSelect from './LanguageSelect'
 import ThemeToggle from './ThemeToggle'
 
@@ -11,6 +11,7 @@ type HeaderProps = {
   onLanguageChange?: (language: LanguageKey) => void
   onToggleNavigation?: () => void
   navigationExpanded?: boolean
+  onOpenSearch?: () => void
 }
 
 export default function Header({
@@ -19,6 +20,7 @@ export default function Header({
   onLanguageChange,
   onToggleNavigation,
   navigationExpanded = false,
+  onOpenSearch,
 }: HeaderProps) {
   const messages = LUDORK_SITE_MESSAGES[language]
   return (
@@ -47,31 +49,34 @@ export default function Header({
           </a>
         </div>
         <nav className="ludork-navigation" aria-label={messages.navigation.label}>
-          <div className="ludork-navigation-primary">
-            {(['home', 'docs'] as const).map((item) => (
-              <a
-                key={item}
-                href={getSitePageHref(item, language)}
-                aria-current={item === page ? 'page' : undefined}
-              >
-                {messages.navigation[item]}
-              </a>
-            ))}
-          </div>
-          <div className="ludork-navigation-settings">
+          {(['home', 'docs', 'about'] as const).map((item) => (
             <a
-              href={getSitePageHref('about', language)}
-              aria-current={page === 'about' ? 'page' : undefined}
+              key={item}
+              href={getSitePageHref(item, language)}
+              aria-current={item === page ? 'page' : undefined}
             >
-              {messages.navigation.about}
+              {messages.navigation[item]}
             </a>
-            <ThemeToggle language={language} />
-            {onLanguageChange && <LanguageSelect language={language} onChange={onLanguageChange} />}
-          </div>
+          ))}
           <a href={LUDORK_LINKS.repository} aria-label={messages.navigation.repository}>
             <GitHubIcon size={18} />GitHub
           </a>
         </nav>
+        <div className="ludork-header-utilities">
+          {onOpenSearch && (
+            <button
+              type="button"
+              className="ludork-theme-toggle ludork-header-search"
+              onClick={onOpenSearch}
+              aria-label={messages.docs.searchButton}
+              title={messages.docs.searchButton}
+            >
+              <SearchIcon size={18} />
+            </button>
+          )}
+          <ThemeToggle language={language} />
+          {onLanguageChange && <LanguageSelect language={language} onChange={onLanguageChange} />}
+        </div>
       </div>
     </header>
   )

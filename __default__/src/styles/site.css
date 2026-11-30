@@ -24,7 +24,7 @@
 .ludork-header-inner {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 20px;
   min-height: 64px;
   padding: 0 32px;
 }
@@ -56,7 +56,14 @@
 }
 
 @media (min-width: 1200px) {
-  .ludork-navigation-toggle {
+  .ludork-navigation-toggle,
+  .ludork-theme-toggle.ludork-header-search {
+    display: none;
+  }
+}
+
+@media (max-width: 1199.95px) {
+  .ludork-brand-description {
     display: none;
   }
 }
@@ -107,12 +114,11 @@
   margin-left: auto;
 }
 
-.ludork-navigation-primary,
-.ludork-navigation-settings {
+.ludork-header-utilities {
   display: flex;
   align-items: center;
   flex: none;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ludork-navigation a {
@@ -176,8 +182,10 @@
   transition: border-color 180ms ease;
 }
 
-.ludork-language .MuiSelect-select {
+.ludork-language .MuiSelect-select.MuiInputBase-input.MuiOutlinedInput-input {
   font-size: .8125rem;
+  padding-block: 6.8px;
+  padding-right: 2.25rem;
 }
 
 .ludork-skip-link {
@@ -858,7 +866,7 @@ html[lang="zh-CN"] .ludork-hero h1 {
 
 @media (max-width: 900px) {
   .ludork-notices {
-    --notice-scroll-offset: 128px;
+    --notice-scroll-offset: 116px;
   }
 
   .ludork-container {
@@ -867,31 +875,46 @@ html[lang="zh-CN"] .ludork-hero h1 {
 
   .ludork-header-inner {
     flex-wrap: wrap;
-    gap: 6px 16px;
+    gap: 6px 12px;
     min-height: 0;
     padding: 10px 20px 8px;
   }
 
   .ludork-header-brand {
-    flex-basis: 100%;
+    order: 1;
+    flex: 1 1 auto;
+  }
+
+  .ludork-header-utilities {
+    order: 2;
+    margin-left: auto;
+    gap: 6px;
   }
 
   .ludork-navigation {
-    flex-wrap: wrap;
+    order: 3;
+    flex-basis: 100%;
+    flex-wrap: nowrap;
     width: 100%;
     margin: 0;
-    gap: 6px;
-    justify-content: space-between;
+    gap: 4px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
-  .ludork-navigation-settings {
-    margin-left: auto;
+  .ludork-navigation::-webkit-scrollbar {
+    display: none;
   }
 
   .ludork-navigation a {
     min-height: 36px;
-    padding: 8px 12px;
+    padding: 6px 12px;
     font-size: .8125rem;
+  }
+
+  .ludork-language {
+    min-width: 132px;
   }
 
   .ludork-hero {
@@ -929,7 +952,7 @@ html[lang="zh-CN"] .ludork-hero h1 {
 
 @media (max-width: 600px) {
   .ludork-notices {
-    --notice-scroll-offset: 160px;
+    --notice-scroll-offset: 108px;
   }
 
   .ludork-hero {
@@ -945,14 +968,47 @@ html[lang="zh-CN"] .ludork-hero h1 {
     margin-top: 24px;
   }
 
+  .ludork-header-inner {
+    padding: 8px 16px 6px;
+    gap: 6px 8px;
+  }
+
+  .ludork-header-brand {
+    gap: 8px;
+  }
+
+  .ludork-navigation-toggle,
+  .ludork-theme-toggle {
+    width: 34px;
+    height: 34px;
+  }
+
+  .ludork-brand {
+    gap: 7px;
+    font-size: 1.0625rem;
+  }
+
+  .ludork-brand img {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+  }
+
   .ludork-navigation a {
-    padding-inline: 6px;
-    font-size: .75rem;
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: .8125rem;
     white-space: nowrap;
   }
 
-  .ludork-header-inner {
-    padding-inline: 16px;
+  .ludork-language {
+    min-width: 0;
+  }
+
+  .ludork-language .MuiSelect-select.MuiInputBase-input.MuiOutlinedInput-input {
+    font-size: .75rem;
+    padding-block: 6px;
+    padding-right: 1.9rem;
   }
 
   .ludork-logo-track {
@@ -970,6 +1026,22 @@ html[lang="zh-CN"] .ludork-hero h1 {
 
   .ludork-about .ludork-markdown p:first-child {
     font-size: 1.1875rem;
+  }
+}
+
+@media (max-width: 440px) {
+  .ludork-language .MuiInputAdornment-root {
+    display: none;
+  }
+
+  .ludork-language .MuiSelect-select.MuiInputBase-input.MuiOutlinedInput-input {
+    padding-left: 10px;
+    padding-right: 1.75rem;
+  }
+
+  .ludork-navigation a {
+    padding-inline: 8px;
+    font-size: .75rem;
   }
 }
 

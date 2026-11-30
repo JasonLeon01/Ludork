@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Button, CircularProgress } from '@mui/material'
 import { CloseIcon, SearchIcon } from '../components/Icons'
 import type { LanguageKey } from '../i18n/languages'
@@ -8,6 +9,7 @@ import {
   getLoadedDocsSearchIndex, loadDocsSearchIndex, searchDocsIndex, splitHighlightSegments,
   type DocsSearchIndex, type DocsSearchMatch,
 } from './searchIndex'
+import useDialogFocusTrap from './useDialogFocusTrap'
 
 type DocsSearchDialogProps = {
   open: boolean
@@ -15,7 +17,7 @@ type DocsSearchDialogProps = {
   language: LanguageKey
   homeKey: string
   onClose: () => void
-  onSelect: (doc: SelectedDoc) => void
+  onSelect: (doc: SelectedDoc, hash?: string) => void
 }
 
 type LoadState = {
@@ -42,10 +44,13 @@ export default function DocsSearchDialog({
   onClose,
   onSelect,
 }: DocsSearchDialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
+  const scrollIntoViewRef = useRef(false)
   const listboxId = useId()
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const [rawActiveIndex, setRawActiveIndex] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [loadState, setLoadState] = useState<LoadState | null>(null)
@@ -53,6 +58,8 @@ export default function DocsSearchDialog({
 
   const key = `${version}:${language}`
   const cachedIndex = getLoadedDocsSearchIndex(version, language)
+
+  useDialogFocusTrap(open, dialogRef, inputRef, true)
 
   useEffect(() => {
     if (!open || cachedIndex) return
@@ -76,29 +83,20 @@ export default function DocsSearchDialog({
     }
   }, [open, version, language, key, cachedIndex, attempt])
 
-  useEffect(() => {
-    if (!open) return
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const frame = requestAnimationFrame(() => inputRef.current?.focus())
-    return () => {
-      cancelAnimationFrame(frame)
-      previousFocus?.focus({ preventScroll: true })
-    }
-  }, [open])
-
   const activeState = loadState?.cacheKey === key ? loadState : null
   const index = cachedIndex ?? activeState?.index ?? null
   const error = cachedIndex ? null : (activeState?.error ?? null)
   const loading = open && !index && !error
 
   const results = useMemo(
-    () => (index ? searchDocsIndex(index, language, query) : []),
-    [index, language, query],
+    () => (index ? searchDocsIndex(index, language, deferredQuery) : []),
+    [index, language, deferredQuery],
   )
   const activeIndex = results.length ? Math.min(rawActiveIndex, results.length - 1) : 0
 
   useEffect(() => {
-    if (!open || !results.length) return
+    if (!open || !results.length || !scrollIntoViewRef.current) return
+    scrollIntoViewRef.current = false
     const activeItem = listRef.current?.querySelector<HTMLElement>(`[data-result-index="${activeIndex}"]`)
     activeItem?.scrollIntoView({ block: 'nearest' })
   }, [open, activeIndex, results.length])
@@ -109,11 +107,12 @@ export default function DocsSearchDialog({
     const selected: SelectedDoc = match.document.key === homeKey
       ? { type: 'home' }
       : { type: 'doc', lang: language, docKey: match.document.key }
-    onSelect(selected)
+    const hash = match.headingId ? `#${encodeURIComponent(match.headingId)}` : ''
+    onSelect(selected, hash)
     onClose()
   }
 
-  return (
+  return createPortal(
     <div
       className="ludork-modal-backdrop"
       role="presentation"
@@ -122,21 +121,35 @@ export default function DocsSearchDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className="ludork-search-dialog"
         role="dialog"
         aria-modal="true"
         aria-label={messages.searchButton}
+        tabIndex={-1}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return
           if (event.key === 'Escape') {
             event.preventDefault()
             onClose()
-          } else if (event.key === 'ArrowDown' && results.length) {
+            return
+          }
+          const target = event.target
+          const isInput = target === inputRef.current
+          const isOption = target instanceof HTMLElement && Boolean(target.closest('.ludork-search-result'))
+          if (!isInput && !isOption) return
+
+          if (event.key === 'ArrowDown' && results.length) {
             event.preventDefault()
+            scrollIntoViewRef.current = true
             setRawActiveIndex((current) => (current + 1) % results.length)
+            if (!isInput) inputRef.current?.focus({ preventScroll: true })
           } else if (event.key === 'ArrowUp' && results.length) {
             event.preventDefault()
+            scrollIntoViewRef.current = true
             setRawActiveIndex((current) => (current - 1 + results.length) % results.length)
-          } else if (event.key === 'Enter' && results[activeIndex]) {
+            if (!isInput) inputRef.current?.focus({ preventScroll: true })
+          } else if (event.key === 'Enter' && isInput && results[activeIndex]) {
             event.preventDefault()
             selectMatch(results[activeIndex])
           }
@@ -149,6 +162,9 @@ export default function DocsSearchDialog({
           <input
             ref={inputRef}
             type="search"
+            role="combobox"
+            aria-expanded={results.length > 0}
+            aria-autocomplete="list"
             className="ludork-search-input"
             value={query}
             placeholder={messages.searchPlaceholder}
@@ -160,6 +176,19 @@ export default function DocsSearchDialog({
               setRawActiveIndex(0)
             }}
           />
+          {query && (
+            <button
+              type="button"
+              className="ludork-search-clear"
+              onClick={() => {
+                setQuery('')
+                setRawActiveIndex(0)
+                inputRef.current?.focus({ preventScroll: true })
+              }}
+            >
+              {messages.searchClear}
+            </button>
+          )}
           <button
             type="button"
             className="ludork-search-close"
@@ -187,7 +216,7 @@ export default function DocsSearchDialog({
             <div className="ludork-search-status">
               <p>{messages.searchEmpty}</p>
             </div>
-          ) : results.length === 0 ? (
+          ) : results.length === 0 && deferredQuery === query ? (
             <div className="ludork-search-status" role="status">
               <p>{messages.searchNoResults}</p>
             </div>
@@ -204,22 +233,24 @@ export default function DocsSearchDialog({
                       aria-selected={isActive}
                       data-result-index={idx}
                       className={`ludork-search-result${isActive ? ' is-active' : ''}`}
-                      onMouseEnter={() => setRawActiveIndex(idx)}
+                      onMouseMove={() => {
+                        if (rawActiveIndex !== idx) setRawActiveIndex(idx)
+                      }}
                       onClick={() => selectMatch(match)}
                     >
                       {(match.sectionLabel || match.heading) && (
                         <span className="ludork-search-result-meta">
                           {match.sectionLabel}
                           {match.sectionLabel && match.heading ? ' · ' : ''}
-                          {match.heading && <HighlightedText text={match.heading} query={query} />}
+                          {match.heading && <HighlightedText text={match.heading} query={deferredQuery} />}
                         </span>
                       )}
                       <span className="ludork-search-result-title">
-                        <HighlightedText text={match.document.title} query={query} />
+                        <HighlightedText text={match.document.title} query={deferredQuery} />
                       </span>
                       {match.snippet && (
                         <span className="ludork-search-result-snippet">
-                          <HighlightedText text={match.snippet} query={query} />
+                          <HighlightedText text={match.snippet} query={deferredQuery} />
                         </span>
                       )}
                     </button>
@@ -236,13 +267,14 @@ export default function DocsSearchDialog({
             <span><kbd>↵</kbd> {messages.searchOpenHint}</span>
             <span><kbd>Esc</kbd> {messages.searchCloseHint}</span>
           </div>
-          {query.trim() && results.length > 0 && (
+          {deferredQuery.trim() && results.length > 0 && (
             <span className="ludork-search-count">
               {messages.searchResultsCount.replace('{count}', String(results.length))}
             </span>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

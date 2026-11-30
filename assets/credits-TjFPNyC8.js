@@ -1,4 +1,4 @@
-import{Dt as e,t}from"./mountPage-C6qln5fc.js";import{t as n}from"./SiteShell-CL3AozQj.js";import{t as r}from"./MarkdownContent-DgS4THvO.js";var i=`# Icon credits / 图标来源
+import{kt as e,t}from"./mountPage-BuQzmAW7.js";import{t as n}from"./SiteShell-DkWZgRN7.js";import{t as r}from"./MarkdownContent-DsCN3jiS.js";var i=`# Icon credits / 图标来源
 
 # Dependency icons / 依赖图标
 
