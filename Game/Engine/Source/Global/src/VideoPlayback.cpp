@@ -44,8 +44,16 @@ std::atomic_uint64_t videoPlaybackCompletionSequence = 0;
 std::mutex videoPlaybackMutex;
 std::condition_variable videoPlaybackCondition;
 std::deque<std::shared_ptr<VideoPlaybackRequest>> pendingVideoPlayback;
+std::atomic_bool hasPendingVideoPlayback{false};
+std::uint64_t videoPlaybackGeneration = 0;
 std::thread::id videoPlaybackThread;
 bool videoPlaybackShuttingDown = false;
+
+void resetVideoPlaybackQueueLocked() {
+    ++videoPlaybackGeneration;
+    pendingVideoPlayback.clear();
+    hasPendingVideoPlayback.store(false, std::memory_order_release);
+}
 
 void playVideoNow(const std::string& path, bool mute, bool skipable,
                   const std::string& subtitlePath) {
@@ -74,10 +82,11 @@ void playVideo(const std::string& path, bool mute, bool skipable,
     const std::shared_ptr<VideoPlaybackRequest> request =
         std::make_shared<VideoPlaybackRequest>(
             VideoPlaybackRequest{path, mute, skipable, subtitlePath});
+    const std::uint64_t generation = videoPlaybackGeneration;
     pendingVideoPlayback.push_back(request);
-    videoPlaybackCondition.notify_all();
-    videoPlaybackCondition.wait(lock, [&request]() {
-        return request->completed || videoPlaybackShuttingDown;
+    hasPendingVideoPlayback.store(true, std::memory_order_release);
+    videoPlaybackCondition.wait(lock, [&request, generation]() {
+        return request->completed || generation != videoPlaybackGeneration;
     });
     if (!request->completed) {
         throw std::runtime_error("Video playback stopped during shutdown");
@@ -119,22 +128,35 @@ void registerVideoPlayback(lua_State* state) {
         const std::lock_guard<std::mutex> lock(videoPlaybackMutex);
         videoPlaybackThread = std::this_thread::get_id();
         videoPlaybackShuttingDown = false;
-        pendingVideoPlayback.clear();
+        resetVideoPlaybackQueueLocked();
     }
+    videoPlaybackCondition.notify_all();
     lua_pushcfunction(state, luaPlayVideo);
     lua_setglobal(state, "playVideo");
 }
 
+void bindVideoPlaybackThread() {
+    const std::lock_guard<std::mutex> lock(videoPlaybackMutex);
+    if (!videoPlaybackShuttingDown) {
+        videoPlaybackThread = std::this_thread::get_id();
+    }
+}
+
 void processPendingVideoPlayback() {
+    if (!hasPendingVideoPlayback.load(std::memory_order_acquire)) {
+        return;
+    }
     std::shared_ptr<VideoPlaybackRequest> request;
     {
         const std::lock_guard<std::mutex> lock(videoPlaybackMutex);
-        videoPlaybackThread = std::this_thread::get_id();
-        if (videoPlaybackShuttingDown || pendingVideoPlayback.empty()) {
+        if (videoPlaybackThread != std::this_thread::get_id() ||
+            pendingVideoPlayback.empty()) {
             return;
         }
         request = pendingVideoPlayback.front();
         pendingVideoPlayback.pop_front();
+        hasPendingVideoPlayback.store(!pendingVideoPlayback.empty(),
+                                      std::memory_order_release);
     }
 
     std::exception_ptr failure;
@@ -161,7 +183,7 @@ void shutdownVideoPlayback() noexcept {
         const std::lock_guard<std::mutex> lock(videoPlaybackMutex);
         videoPlaybackShuttingDown = true;
         videoPlaybackThread = {};
-        pendingVideoPlayback.clear();
+        resetVideoPlaybackQueueLocked();
     }
     videoPlaybackCondition.notify_all();
 }

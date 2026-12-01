@@ -13,6 +13,7 @@
 #include <Manager/TextureManager.hpp>
 #include <Runtime/Graphics/ShaderCache.hpp>
 #include <Utils/Inner.hpp>
+#include <VideoPlayback.hpp>
 #include <stdexcept>
 #include <utility>
 
@@ -85,6 +86,7 @@ void System::run() {
         throw std::runtime_error("Game loop cannot start without a scene");
     }
     window.reset();
+    bindVideoPlaybackThread();
     ludork::global::system_impl::sceneStackImpl().bindSceneOperationThread();
     try {
         while (shouldLoop()) {

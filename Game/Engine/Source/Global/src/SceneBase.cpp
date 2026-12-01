@@ -31,6 +31,7 @@
 #include <utility>
 
 using ludork::global::scene_base_impl::durationMilliseconds;
+using ludork::global::scene_base_impl::LifecycleImpl;
 
 SceneBase::SceneBase()
     : uiManager_(std::make_shared<UIManager>()),
@@ -54,7 +55,7 @@ std::shared_ptr<EmitterScheduler> SceneBase::getEmitterScheduler() const {
 }
 
 void SceneBase::setEmitterMap(const std::shared_ptr<GameMapBase>& map) {
-    const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
     if (const std::shared_ptr<GameMapBase> previous = emitterMap_.lock();
         previous != nullptr && previous != map) {
         previous->releaseEmitters();
@@ -77,7 +78,7 @@ std::shared_ptr<AsyncOperation> SceneBase::addTimer(float interval,
         }
     });
     {
-        const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
         timerEntries_.push_back(entry);
         if (entry->blocking) {
             ++blockingTimerCount_;
@@ -93,7 +94,7 @@ std::shared_ptr<AsyncOperation> SceneBase::addTimer(float interval,
 }
 
 void SceneBase::cancelTimers() {
-    const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
     for (const std::shared_ptr<TimerEntry>& entry : timerEntries_) {
         entry->cancel();
     }
@@ -102,7 +103,7 @@ void SceneBase::cancelTimers() {
 }
 
 bool SceneBase::isInputBlocked() const {
-    const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
     return blockingTimerCount_ > 0 || inputService().isInputCaptured();
 }
 
@@ -110,17 +111,17 @@ void SceneBase::addAnim(const std::shared_ptr<Animation>& anim) {
     if (anim == nullptr) {
         throw std::invalid_argument("Animation cannot be null");
     }
-    const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
     animations_.push_back(anim);
 }
 
 std::vector<std::shared_ptr<Animation>> SceneBase::getAnims() const {
-    const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
     return animations_;
 }
 
 void SceneBase::removeAnim(const std::shared_ptr<Animation>& anim) {
-    const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
     const auto iterator =
         std::find(animations_.begin(), animations_.end(), anim);
     if (iterator == animations_.end()) {
@@ -132,7 +133,7 @@ void SceneBase::removeAnim(const std::shared_ptr<Animation>& anim) {
 void SceneBase::clearAnims() {
     std::vector<std::shared_ptr<Animation>> animations;
     {
-        const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
         animations.swap(animations_);
     }
 }
@@ -140,7 +141,7 @@ void SceneBase::clearAnims() {
 void SceneBase::addCommonTip(const std::string& text) {
     std::shared_ptr<CommonTipController> controller;
     {
-        const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
         controller = commonTipController_;
     }
     if (controller != nullptr) {
@@ -160,7 +161,7 @@ void SceneBase::systemMain() {
             TimeManager::update();
             startLogicThread();
         }
-#if defined(SFML_SYSTEM_HARMONY) || defined(SFML_SYSTEM_ANDROID)
+#ifdef LUDORK_SCENE_LOGIC_ON_GAME_THREAD
         std::uint64_t logicVideoSequence = getVideoPlaybackCompletionSequence();
 #endif
         while (!lifecycleImpl_->isStopping() && System::isActive() &&
@@ -175,8 +176,7 @@ void SceneBase::systemMain() {
                 phaseStart = measurement.start;
             }
             {
-                std::unique_lock<std::recursive_mutex> lock =
-                    lockLogicDataForMain();
+                std::unique_lock<LogicDataMutex> lock = lockLogicDataForMain();
                 if (SceneManager::hasPendingSceneOperations()) {
                     lifecycleImpl_->requestStop();
                     break;
@@ -199,8 +199,7 @@ void SceneBase::systemMain() {
             float deltaTime = 0.0f;
             bool resumed = false;
             {
-                std::unique_lock<std::recursive_mutex> lock =
-                    lockLogicDataForMain();
+                std::unique_lock<LogicDataMutex> lock = lockLogicDataForMain();
                 if (const std::shared_ptr<sf::RenderWindow> window =
                         Display::getWindow();
                     window != nullptr) {
@@ -269,16 +268,14 @@ void SceneBase::systemMain() {
                 if (hasReadyUploads) {
                     lock = lockLogicDataForMain();
                 }
-                if (!System::isActive() || lifecycleImpl_->isStopping() ||
-                    SceneManager::hasPendingSceneOperations() ||
-                    SceneManager::getScene().get() != this) {
+                if (shouldStopFrame()) {
                     lifecycleImpl_->requestStop();
                     break;
                 }
                 TimeManager::update();
                 deltaTime =
                     resumed ? 0.0f : TimeManager::getDeltaTime().asSeconds();
-#if defined(SFML_SYSTEM_HARMONY) || defined(SFML_SYSTEM_ANDROID)
+#ifdef LUDORK_SCENE_LOGIC_ON_GAME_THREAD
                 const auto beforeLogic = getVideoPlaybackCompletionSequence();
                 if (logicVideoSequence != beforeLogic) {
                     deltaTime = 0.0f;
@@ -291,7 +288,7 @@ void SceneBase::systemMain() {
                     runLogicStep(deltaTime, profile);
                 if (profile) {
                     const auto logicEnd = std::chrono::steady_clock::now();
-                    step.record(logicStart, logicEnd, logicEnd);
+                    step.record(logicStart, logicEnd);
                     measurement.runtimeMilliseconds +=
                         durationMilliseconds(logicEnd - logicStart);
                     phaseStart += logicEnd - logicStart;
@@ -302,9 +299,7 @@ void SceneBase::systemMain() {
                     fixedAccumulator_ = 0.0f;
                     deltaTime = 0.0f;
                 }
-                if (!System::isActive() || lifecycleImpl_->isStopping() ||
-                    SceneManager::hasPendingSceneOperations() ||
-                    SceneManager::getScene().get() != this) {
+                if (shouldStopFrame()) {
                     lifecycleImpl_->requestStop();
                     break;
                 }
@@ -351,6 +346,10 @@ void SceneBase::systemMain() {
                 }
                 Graphics::clearCanvas();
                 _renderHandle(deltaTime);
+#ifdef LUDORK_SCENE_LOGIC_WORKER
+                const bool frameSubmitted =
+                    lifecycleImpl_->submitFrame(Display::getFrameRate() == 0);
+#endif
                 lock.unlock();
                 Graphics::present();
                 if (profile) {
@@ -358,7 +357,16 @@ void SceneBase::systemMain() {
                     measurement.renderMilliseconds =
                         durationMilliseconds(phaseEnd - phaseStart);
                 }
+#ifdef LUDORK_SCENE_LOGIC_WORKER
+                if (frameSubmitted) {
+                    lifecycleImpl_->waitForWorker();
+                }
+#endif
                 lock = lockLogicDataForMain();
+                if (shouldStopFrame()) {
+                    lifecycleImpl_->requestStop();
+                    break;
+                }
                 if (profile) {
                     phaseStart = std::chrono::steady_clock::now();
                 }
@@ -386,6 +394,7 @@ void SceneBase::systemMain() {
                 }
                 Graphics::completeFrame();
                 if (profile) {
+                    measurement.targetFps = Display::getFrameRate();
                     const auto phaseEnd = std::chrono::steady_clock::now();
                     measurement.renderMilliseconds +=
                         durationMilliseconds(phaseEnd - phaseStart);
@@ -399,7 +408,6 @@ void SceneBase::systemMain() {
                 measurement.end = std::chrono::steady_clock::now();
                 measurement.audioMilliseconds =
                     durationMilliseconds(measurement.end - phaseStart);
-                measurement.targetFps = Display::getFrameRate();
                 PerformanceProfiler::recordMainFrame(measurement);
             }
             failure = takeLogicFailure();
@@ -563,7 +571,7 @@ void SceneBase::logicHandle(float deltaTime) {
     std::vector<std::shared_ptr<TimerEntry>> readyTimers;
     std::vector<std::shared_ptr<Animation>> animationSnapshot;
     {
-        const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
         readyTimers = ludork::global::scene_base_impl::advanceTimers(
             timerEntries_, deltaTime, blockingTimerCount_);
         animationSnapshot = animations_;
@@ -586,7 +594,7 @@ void SceneBase::logicHandle(float deltaTime) {
         entry->params.clear();
     }
     {
-        const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
         std::erase_if(timerEntries_, [&readyTimers](const auto& entry) {
             return std::find(readyTimers.begin(), readyTimers.end(), entry) !=
                    readyTimers.end();
@@ -602,7 +610,7 @@ void SceneBase::logicHandle(float deltaTime) {
         }
     }
     {
-        const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
         std::erase_if(
             animations_, [&finishedAnimations](const auto& animation) {
                 return std::find(finishedAnimations.begin(),
@@ -619,7 +627,7 @@ void SceneBase::updateCommonTipOverlay(float deltaTime) {
     std::shared_ptr<CommonTipController> controller;
     std::shared_ptr<ParticleSystem> particleSystem;
     {
-        const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
         controller = commonTipController_;
         particleSystem = commonTipParticleSystem_;
     }
@@ -648,12 +656,10 @@ void SceneBase::releaseBlockingTimer(const std::shared_ptr<TimerEntry>& entry) {
 SceneBase::LogicStepPerformance SceneBase::runLogicStep(float deltaTime,
                                                         bool profile) {
 #ifndef __EMSCRIPTEN__
-    const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
 #endif
     LogicStepPerformance performance;
-    if (lifecycleImpl_->isStopping() || lifecycleImpl_->isSuspended() ||
-        !System::isActive() || SceneManager::getScene().get() != this ||
-        SceneManager::hasPendingSceneOperations()) {
+    if (lifecycleImpl_->isSuspended() || shouldStopFrame()) {
         return performance;
     }
     if (lifecycleImpl_->takeLogicTimeReset()) {
@@ -713,22 +719,27 @@ SceneBase::LogicStepPerformance SceneBase::runLogicStep(float deltaTime,
 
 void SceneBase::LogicStepPerformance::record(
     std::chrono::steady_clock::time_point start,
-    std::chrono::steady_clock::time_point workEnd,
-    std::chrono::steady_clock::time_point end) const {
+    std::chrono::steady_clock::time_point end,
+    std::chrono::steady_clock::duration idle) const {
     LogicTickPerformanceMeasurement measurement;
     measurement.start = start;
     measurement.end = end;
     measurement.sceneTickMilliseconds = sceneTickMilliseconds;
     measurement.maintenanceMilliseconds = maintenanceMilliseconds;
     measurement.fixedTickMilliseconds = fixedTickMilliseconds;
-    measurement.sleepMilliseconds = durationMilliseconds(end - workEnd);
+    measurement.sleepMilliseconds = durationMilliseconds(idle);
     measurement.fixedSteps = fixedSteps;
     PerformanceProfiler::recordLogicTick(measurement);
 }
 
+bool SceneBase::shouldStopFrame() const {
+    return lifecycleImpl_->isStopping() || !System::isActive() ||
+           SceneManager::hasPendingSceneOperations() ||
+           SceneManager::getScene().get() != this;
+}
+
 void SceneBase::startLogicThread() {
-#if defined(__EMSCRIPTEN__) || defined(SFML_SYSTEM_HARMONY) || \
-    defined(SFML_SYSTEM_ANDROID)
+#ifndef LUDORK_SCENE_LOGIC_WORKER
     lifecycleImpl_->resetStop();
     fixedAccumulator_ = 0.0f;
 #else
@@ -740,6 +751,7 @@ void SceneBase::startLogicThread() {
         const std::lock_guard<std::mutex> lock(logicFailureMutex_);
         logicFailure_ = nullptr;
     }
+    lifecycleImpl_->startWorker();
     logicThread_ = std::thread([this]() {
         try {
             // Keep the worker's context alive when shared render textures are
@@ -760,6 +772,7 @@ void SceneBase::startLogicThread() {
             logicFailure_ = std::current_exception();
             lifecycleImpl_->requestStop();
         }
+        lifecycleImpl_->finishWorker();
     });
 #endif
 }
@@ -770,6 +783,7 @@ void SceneBase::stopLogicThread() noexcept {
         return;
     }
     if (logicThread_.get_id() != std::this_thread::get_id()) {
+        lifecycleImpl_->waitForWorker();
         logicThread_.join();
     }
 }
@@ -778,10 +792,9 @@ void SceneBase::logicLoop() {
     fixedAccumulator_ = 0.0f;
     auto lastTime = std::chrono::steady_clock::now();
     std::uint64_t videoPlaybackSequence = getVideoPlaybackCompletionSequence();
-    while (!lifecycleImpl_->isStopping() && System::isActive() &&
-           SceneManager::getScene().get() == this &&
-           !SceneManager::hasPendingSceneOperations()) {
-        std::unique_lock<std::recursive_mutex> lock(logicDataMutex_);
+    std::optional<std::chrono::steady_clock::time_point> frameWaitStart;
+    while (!shouldStopFrame()) {
+        std::unique_lock<LogicDataMutex> lock(logicDataMutex_);
         if (lifecycleImpl_->isSuspended()) {
             lock.unlock();
             std::this_thread::sleep_for(PausedPollInterval);
@@ -789,10 +802,25 @@ void SceneBase::logicLoop() {
             continue;
         }
         const int targetFps = Display::getFrameRate();
-        const auto logicFrameTime = std::chrono::duration<double>(
-            targetFps == 0 ? 0.0
-                           : 1.0 / static_cast<double>(std::max(1, targetFps)));
+        const LifecycleImpl::TickMode mode =
+            lifecycleImpl_->nextTickMode(targetFps);
+        if (mode == LifecycleImpl::TickMode::WaitForFrame) {
+            if (PerformanceProfiler::isEnabled()) {
+                frameWaitStart = std::chrono::steady_clock::now();
+            }
+            lock.unlock();
+            lifecycleImpl_->waitForFrame();
+            continue;
+        }
         const auto frameStart = std::chrono::steady_clock::now();
+        const auto iterationStart = frameWaitStart.value_or(frameStart);
+        frameWaitStart.reset();
+        const auto beforeLogic = getVideoPlaybackCompletionSequence();
+        if (beforeLogic != videoPlaybackSequence) {
+            lastTime = frameStart;
+            fixedAccumulator_ = 0.0f;
+            videoPlaybackSequence = beforeLogic;
+        }
         const float deltaTime =
             ludork::global::scene_base_impl::nonNegativeScaledDelta(
                 frameStart, lastTime, TimeManager::getSpeed());
@@ -800,7 +828,6 @@ void SceneBase::logicLoop() {
         const bool profile = PerformanceProfiler::isEnabled();
         const LogicStepPerformance stepPerformance =
             runLogicStep(deltaTime, profile);
-        lock.unlock();
         const auto workEnd = std::chrono::steady_clock::now();
         const std::uint64_t currentVideoPlaybackSequence =
             getVideoPlaybackCompletionSequence();
@@ -809,27 +836,44 @@ void SceneBase::logicLoop() {
             fixedAccumulator_ = 0.0f;
             videoPlaybackSequence = currentVideoPlaybackSequence;
         }
-        const auto elapsed = workEnd - frameStart;
-        if (elapsed < logicFrameTime) {
-            std::this_thread::sleep_for(logicFrameTime - elapsed);
+        lock.unlock();
+        if (mode == LifecycleImpl::TickMode::Timed) {
+            const std::chrono::duration<double> period(1.0 /
+                                                       std::max(1, targetFps));
+            const auto deadline =
+                frameStart +
+                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                    period);
+            lifecycleImpl_->waitForNextTick(deadline);
         }
         if (profile) {
-            stepPerformance.record(frameStart, workEnd,
-                                   std::chrono::steady_clock::now());
+            const auto end = std::chrono::steady_clock::now();
+            stepPerformance.record(
+                iterationStart, end,
+                (frameStart - iterationStart) + (end - workEnd));
+        }
+        if (mode == LifecycleImpl::TickMode::Frame) {
+            lifecycleImpl_->completeFrame();
         }
     }
 }
 
-std::unique_lock<std::recursive_mutex> SceneBase::lockLogicDataForMain() {
-    std::unique_lock<std::recursive_mutex> lock(logicDataMutex_,
-                                                std::defer_lock);
-    while (true) {
-        processPendingVideoPlayback();
-        if (lock.try_lock()) {
-            return lock;
+std::unique_lock<SceneBase::LogicDataMutex> SceneBase::lockLogicDataForMain() {
+    processPendingVideoPlayback();
+#ifdef LUDORK_SCENE_LOGIC_WORKER
+    std::unique_lock<LogicDataMutex> lock(logicDataMutex_, std::try_to_lock);
+    if (!lock.owns_lock()) {
+        lifecycleImpl_->setMainWaitingForData(true);
+        while (!lock.try_lock_for(
+            ludork::global::scene_timing::MainWaitInterval)) {
+            processPendingVideoPlayback();
         }
-        std::this_thread::yield();
+        lifecycleImpl_->setMainWaitingForData(false);
     }
+    return lock;
+#else
+    return std::unique_lock<LogicDataMutex>(logicDataMutex_);
+#endif
 }
 
 std::exception_ptr SceneBase::takeLogicFailure() {
@@ -846,7 +890,7 @@ void SceneBase::clearRuntimeState() noexcept {
     std::shared_ptr<ParticleSystem> commonTipParticleSystem;
     std::shared_ptr<UIManager> uiManager;
     {
-        const std::lock_guard<std::recursive_mutex> lock(logicDataMutex_);
+        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
         timerEntries.swap(timerEntries_);
         for (const std::shared_ptr<TimerEntry>& entry : timerEntries) {
             entry->cancel();

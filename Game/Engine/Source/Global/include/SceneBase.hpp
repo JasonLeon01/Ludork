@@ -109,6 +109,12 @@ protected:
     virtual void _renderHandle(float deltaTime);
 
 private:
+#ifdef LUDORK_SCENE_LOGIC_WORKER
+    using LogicDataMutex = std::recursive_timed_mutex;
+#else
+    using LogicDataMutex = std::recursive_mutex;
+#endif
+
     static constexpr float DefaultFixedStep =
         1.0f / ludork::global::scene_timing::DefaultLogicFrameRate;
 
@@ -121,8 +127,8 @@ private:
         int fixedSteps{};
 
         void record(std::chrono::steady_clock::time_point start,
-                    std::chrono::steady_clock::time_point workEnd,
-                    std::chrono::steady_clock::time_point end) const;
+                    std::chrono::steady_clock::time_point end,
+                    std::chrono::steady_clock::duration idle = {}) const;
     };
 
     void systemMain() final;
@@ -138,17 +144,18 @@ private:
     void fixedLogicHandle(float fixedDelta);
     void releaseBlockingTimer(const std::shared_ptr<TimerEntry>& entry);
     LogicStepPerformance runLogicStep(float deltaTime, bool profile);
+    bool shouldStopFrame() const;
     void startLogicThread();
     void stopLogicThread() noexcept;
     void logicLoop();
-    std::unique_lock<std::recursive_mutex> lockLogicDataForMain();
+    std::unique_lock<LogicDataMutex> lockLogicDataForMain();
     std::exception_ptr takeLogicFailure();
     void clearRuntimeState() noexcept;
 
     float fixedAccumulator_ = 0.0f;
     float fixedStep_ = DefaultFixedStep;
     int maxFixedSteps_ = 5;
-    mutable std::recursive_mutex logicDataMutex_;
+    mutable LogicDataMutex logicDataMutex_;
     std::vector<std::shared_ptr<TimerEntry>> timerEntries_;
     std::vector<std::shared_ptr<Animation>> animations_;
     std::shared_ptr<UIManager> uiManager_;
