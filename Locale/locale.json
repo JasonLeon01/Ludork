@@ -1695,6 +1695,22 @@
     "zh_CN": "Windows (Win32)",
     "en_GB": "Windows (Win32)"
   },
+  "PACK_PLATFORM_LINUX": {
+    "zh_CN": "Linux",
+    "en_GB": "Linux"
+  },
+  "PACK_LINUX_HINT": {
+    "zh_CN": "将使用 WSL2 发行版 {0} 构建 Linux 游戏包。确认后，打包工具会在该发行版中安装缺少的构建依赖。",
+    "en_GB": "The Linux game package will be built in the {0} WSL2 distribution. Confirming installs any missing build dependencies in that distribution."
+  },
+  "PACK_LINUX_TOOLCHAIN_UNAVAILABLE": {
+    "zh_CN": "Linux 构建工具不可用。请查看打包日志中的 WSL2 发行版和依赖信息。",
+    "en_GB": "The Linux build tools are unavailable. See the package log for details about the WSL2 distribution and its dependencies."
+  },
+  "PACK_LINUX_PROJECT_UNSUPPORTED": {
+    "zh_CN": "Linux 打包需要 C++ Source 项目。请查看打包日志中的项目要求。",
+    "en_GB": "Linux packaging requires a C++ Source project. See the package log for project requirements."
+  },
   "PACK_KIND_STANDALONE": {
     "zh_CN": "Standalone 项目",
     "en_GB": "Standalone project"

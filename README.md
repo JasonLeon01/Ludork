@@ -8,19 +8,31 @@ This editor supports **v1.0 Game Runtime**.
 
 ## Platforms
 
-| Target | Minimum system |
-| --- | --- |
-| Editor and desktop games | Windows 10 x64; macOS 13.3 on Apple Silicon |
-| iOS games | iOS 16.3, arm64 |
-| HarmonyOS games | HarmonyOS 6.0.2 / API 22, arm64-v8a |
-| Android games | Android 7.0 / API 24, arm64-v8a |
+### Editor platforms
 
-Mobile packaging requires a C++ Source project and the target platform's tools. Build Android games on Windows x64 or Apple Silicon macOS, and iOS and HarmonyOS games on Apple Silicon macOS. Linux and Intel Mac editor packages are not provided. See [platform setup and packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11).
+| Platform | Minimum system |
+| --- | --- |
+| Windows | Windows 10, x64 |
+| macOS | macOS 13.3, Apple Silicon |
+
+### Game export platforms
+
+| Export target | Player requirements | Build on |
+| --- | --- | --- |
+| Windows | Windows 10 or later, x64 | Windows |
+| macOS | macOS 13.3 or later, Apple Silicon | macOS |
+| [Linux (AppImage)](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#linux) | x86_64, desktop OpenGL 3.2 Core, glibc compatible with the build distribution | Windows with a usable x86_64 WSL2 distribution |
+| iOS | iOS 16.3 or later, arm64 | macOS |
+| HarmonyOS | HarmonyOS 6.0.2 / API 22, arm64-v8a | macOS |
+| Android | Android 7.0 / API 24 or later, arm64-v8a | Windows or macOS |
+| Web (WebGL 2) | Browser with WebGL 2 and WebAssembly support | Windows or macOS |
+
+Windows and macOS desktop games can use either project template. Linux, mobile and Web exports require **C++ Source** and the target platform's build tools. See [platform setup and packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11).
 
 ## Get started
 
 1. Download and install the package for your system from [GitHub Releases](https://github.com/JasonLeon01/Ludork/releases). Release packages include the .NET runtime.
-2. Create a **Standalone** project for Lua, Blueprint and asset editing, or **C++ Source** for native development and mobile targets. Enable **FFmpeg** if you need video playback.
+2. Create a **Standalone** project for Lua, Blueprint and asset editing, or **C++ Source** for native development or packaging Linux and mobile games. Enable **FFmpeg** if you need video playback.
 3. For C++ Source, run **Construct** first. Run **Export**, then **Play**.
 4. Before distribution, replace the default `APP_NAME` in `Scripts/Entry.lua`, then use **File → Pack Project**.
 

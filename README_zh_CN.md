@@ -8,19 +8,31 @@ Ludork 是一款 2D RPG 编辑器，集成可视化地图与数据编辑、蓝�
 
 ## 支持平台
 
-| 目标 | 最低系统要求 |
-| --- | --- |
-| 编辑器与桌面游戏 | Windows 10 x64；macOS 13.3，Apple Silicon |
-| iOS 游戏 | iOS 16.3，arm64 |
-| HarmonyOS 游戏 | HarmonyOS 6.0.2 / API 22，arm64-v8a |
-| Android 游戏 | Android 7.0 / API 24，arm64-v8a |
+### 引擎编辑器平台
 
-移动端打包需要 C++ Source 项目及目标平台工具。Windows x64 和 Apple Silicon macOS 均可打包 Android 游戏，iOS 与 HarmonyOS 游戏需在 Apple Silicon macOS 上打包。当前未提供 Linux 或 Intel Mac 编辑器包。详见[平台准备与打包](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=zh_CN&doc=02%2F11)。
+| 平台 | 最低系统要求 |
+| --- | --- |
+| Windows | Windows 10，x64 |
+| macOS | macOS 13.3，Apple Silicon |
+
+### 游戏导出平台
+
+| 导出目标 | 游戏运行要求 | 打包平台 |
+| --- | --- | --- |
+| Windows | Windows 10 或更高版本，x64 | Windows |
+| macOS | macOS 13.3 或更高版本，Apple Silicon | macOS |
+| [Linux（AppImage）](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=zh_CN&doc=02%2F11#linux) | x86_64，支持桌面 OpenGL 3.2 Core，glibc 与构建发行版兼容 | Windows，需有可用的 x86_64 WSL2 发行版 |
+| iOS | iOS 16.3 或更高版本，arm64 | macOS |
+| HarmonyOS | HarmonyOS 6.0.2 / API 22，arm64-v8a | macOS |
+| Android | Android 7.0 / API 24 或更高版本，arm64-v8a | Windows 或 macOS |
+| Web（WebGL 2） | 支持 WebGL 2 和 WebAssembly 的浏览器 | Windows 或 macOS |
+
+Windows 和 macOS 桌面游戏均可使用 Standalone 或 C++ Source 项目。导出 Linux、移动端和 Web 游戏需要 **C++ Source** 项目及目标平台的构建工具。详见[平台准备与打包](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=zh_CN&doc=02%2F11)。
 
 ## 快速开始
 
 1. 从 [GitHub Releases](https://github.com/JasonLeon01/Ludork/releases) 下载并安装对应平台的发行包，无需另行安装 .NET 运行时。
-2. 仅编辑 Lua、蓝图与资产时选择 **Standalone**；需要原生开发或移动端打包时选择 **C++ Source**。如需播放视频，启用 **FFmpeg**。
+2. 仅编辑 Lua、蓝图与资产时可选择 **Standalone**。原生开发、Linux 游戏打包和移动端打包需要 **C++ Source**。如需播放视频，启用 **FFmpeg**。
 3. C++ Source 项目先执行 **编译**，再执行 **导出 → 运行**；Standalone 项目直接执行 **导出 → 运行**。
 4. 发布前修改 `Scripts/Entry.lua` 中默认的 `APP_NAME`，然后选择 **文件 → 打包项目**。
 

@@ -58,7 +58,8 @@ def archive_template(root: pathlib.Path, destination: pathlib.Path, platform: st
                 name = path.relative_to(root).as_posix() + ("/" if directory else "")
                 entry = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
                 entry.create_system = 3
-                entry.external_attr = ((stat.S_IFDIR | 0o755) if directory else (stat.S_IFREG | 0o644)) << 16
+                mode = 0o755 if directory or path.name == "build_linux.sh" else 0o644
+                entry.external_attr = ((stat.S_IFDIR if directory else stat.S_IFREG) | mode) << 16
                 entry.compress_type = zipfile.ZIP_DEFLATED
                 entry._compresslevel = 6
                 if directory:
@@ -81,7 +82,8 @@ def archive_template(root: pathlib.Path, destination: pathlib.Path, platform: st
                 entry.uname = entry.gname = ""
                 entry.mtime = ARCHIVE_TIMESTAMP
                 entry.pax_headers = {}
-                entry.mode = 0o777 if entry.issym() else 0o755 if entry.isdir() or path.stat().st_mode & 0o111 else 0o644
+                executable = path.name == "build_linux.sh" or path.stat().st_mode & 0o111
+                entry.mode = 0o777 if entry.issym() else 0o755 if entry.isdir() or executable else 0o644
                 if entry.isfile() or entry.islnk():
                     entry.type = tarfile.REGTYPE
                     entry.linkname = ""

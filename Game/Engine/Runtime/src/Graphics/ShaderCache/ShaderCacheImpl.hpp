@@ -72,7 +72,12 @@ struct ShaderCache::Impl {
     std::vector<sf::BlendMode> blendModes;
 
     static RuntimeData describe(const Program& program, bool includeText);
+    bool usesUnpreparedGlsl(sf::GraphicsBackend backend);
+    static std::map<ShaderTranslator::Stage, std::string> sourceBytes(
+        const Program& program);
     static void checkCancelled(const std::atomic<bool>& stop);
+    static void verifyInputs(const std::vector<Program>& inputs,
+                             const std::atomic<bool>& stop);
     static std::string compilationIdentity(const std::string& compiler,
                                            ShaderTranslator::Stage stage,
                                            const std::string& entry,

@@ -33,6 +33,7 @@ COMMANDS = {
     "pack": {
         "android-pack": "android_pack",
         "ios-pack": "ios_pack",
+        "linux-pack": "linux_pack",
         "harmony-pack": "harmony_pack",
         "standalone-pack": "standalone_pack",
         "web-pack": "web_pack",

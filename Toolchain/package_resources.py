@@ -1,12 +1,33 @@
 from __future__ import annotations
 
 import pathlib
+import shutil
+import sys
 
 from .finalize_package import finalize_staged_package, resolve_finalization_inputs
 from .ldpak import validate_ldpak_source
 from .package_contents import copy_package_inputs
 from .package_staging import package_staging
 from .packaging_metadata import PackageMetadata
+from .packaging_constants import RUNTIME_LEGAL_FILES
+from .template_contents import copy_runtime_legal_files
+
+
+def copy_package_legal_files(project: pathlib.Path, destination: pathlib.Path, ffmpeg: bool,
+                             repository: pathlib.Path | None = None) -> None:
+    licenses = project / "Licenses"
+    if repository is not None and project == repository / "Game":
+        copy_runtime_legal_files(repository, project, destination, platform=sys.platform, include_ffmpeg=ffmpeg)
+    elif licenses.is_dir():
+        shutil.copytree(licenses, destination / "Licenses")
+    for name in RUNTIME_LEGAL_FILES:
+        source = project / name
+        if source.is_file():
+            shutil.copy2(source, destination / name)
+    if ffmpeg and (project / "ThirdPartySource").is_dir():
+        shutil.copytree(project / "ThirdPartySource", destination / "ThirdPartySource")
+        build_scripts = project / "Engine/cmake/FFmpeg"
+        shutil.copytree(build_scripts, destination / "ThirdPartySource/FFmpeg-Build", dirs_exist_ok=True)
 
 
 def prepare_runtime_resources(

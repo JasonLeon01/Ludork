@@ -295,7 +295,7 @@ class PreviewSnapshot:
 
 
 def load_preview(
-    project: pathlib.Path, *, require_host_platform: bool = True
+    project: pathlib.Path, *, require_host_platform: bool = True, check_windows_compiler: bool = True
 ) -> PreviewSnapshot:
     _require_not_building(project)
     root = _artifact_root(project, METADATA_DIRECTORY)
@@ -311,7 +311,7 @@ def load_preview(
             f"Project preview is unavailable: {current}. Build the C++ project or update the Standalone preview."
         ) from error
     return _read_snapshot(
-        project, manifest, require_host_platform=require_host_platform
+        project, manifest, require_host_platform=require_host_platform, check_windows_compiler=check_windows_compiler
     )
 
 
@@ -320,9 +320,10 @@ def _read_snapshot(
     manifest: dict[str, object],
     *,
     require_host_platform: bool = True,
+    check_windows_compiler: bool = True,
 ) -> PreviewSnapshot:
     project_file = project / "Main.proj"
-    if sys.platform == "win32" and project_file.is_file():
+    if check_windows_compiler and sys.platform == "win32" and project_file.is_file():
         config = strict_json(project_file.read_bytes())
         if isinstance(config, dict) and config.get("Cpp") is True:
             try:

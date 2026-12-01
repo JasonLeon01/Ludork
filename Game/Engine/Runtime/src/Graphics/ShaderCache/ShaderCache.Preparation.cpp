@@ -172,6 +172,43 @@ ShaderTranslator::Language targetLanguage(sf::GraphicsBackend backend) {
 
 }  // namespace
 
+void ShaderCache::Impl::verifyInputs(const std::vector<Program>& inputs,
+                                     const std::atomic<bool>& stop) {
+    std::map<std::string, std::string> inputHashes;
+    for (const auto& input : inputs) {
+        for (const auto& [name, hash] : input.inputHashes) {
+            const auto [position, inserted] =
+                inputHashes.try_emplace(name, hash);
+            if (!inserted && position->second != hash) {
+                throw std::runtime_error(
+                    "Shader inputs changed during preparation; restart "
+                    "initialisation: " +
+                    name);
+            }
+        }
+    }
+    const std::vector<std::pair<std::string, std::string>> checks(
+        inputHashes.begin(), inputHashes.end());
+    ludork::standard::parallelFiles(checks.size(), [&](std::size_t i) {
+        checkCancelled(stop);
+        const auto& [name, hash] = checks[i];
+        const auto current = assetStore().readFirst({name, name + "c"});
+        if (!current) {
+            throw std::runtime_error(
+                "Shader input disappeared during preparation: " + name);
+        }
+        const auto bytes = std::string_view(
+            reinterpret_cast<const char*>(current->bytes.data()),
+            current->bytes.size());
+        if (ludork::standard::sha256(bytes) != hash) {
+            throw std::runtime_error(
+                "Shader inputs changed during preparation; restart "
+                "initialisation: " +
+                name);
+        }
+    });
+}
+
 void ShaderCache::Impl::checkCancelled(const std::atomic<bool>& stop) {
     if (stop.load()) {
         throw std::runtime_error("Shader preparation was cancelled");
@@ -240,7 +277,6 @@ void ShaderCache::Impl::prepare(
     const MaterialProjection* projectedMaterials,
     const std::function<void(bool)>& onPlannedWithLocks) {
     checkCancelled(stop);
-    ludork::standard::BatchWorkerPool pool;
     const auto device = sf::rhi::getDevice();
     if (!device) {
         throw std::runtime_error(
@@ -254,13 +290,12 @@ void ShaderCache::Impl::prepare(
         extraBlendModes = blendModes;
     }
     const auto backend = device->backend();
-    const auto language = targetLanguage(backend);
-    const auto extension = targetExtension(backend);
     std::unique_ptr<sf::Context> context;
 #ifndef __EMSCRIPTEN__
-    if (backend == sf::GraphicsBackend::OpenGLES) {
+    if (backend == sf::GraphicsBackend::OpenGLES ||
+        backend == sf::GraphicsBackend::OpenGL) {
         sf::ContextSettings settings;
-        settings.backend = sf::OpenGLESSettings{3, 0};
+        settings.backend = device->settings();
         context = std::make_unique<sf::Context>(settings, sf::Vector2u{1, 1});
         if (!context->setActive(true)) {
             throw std::runtime_error(
@@ -268,6 +303,49 @@ void ShaderCache::Impl::prepare(
         }
     }
 #endif
+    std::vector<PrewarmTarget> prewarmTargets;
+    const auto prewarmProgram = [&](const Program& input,
+                                    const std::shared_ptr<sf::Shader>& shader) {
+        auto blends = extraBlendModes;
+        blends.insert(blends.end(), input.blendModes.begin(),
+                      input.blendModes.end());
+        prewarm(device, shader, windowTargetSettings, blends, prewarmTargets);
+    };
+    if (backend == sf::GraphicsBackend::OpenGL) {
+        if (onPlannedWithLocks) {
+            onPlannedWithLocks(!inputs.empty());
+        }
+        std::map<std::string, StoredProgram> prepared;
+        for (const auto& input : inputs) {
+            ludork::standard::BackgroundTask::yield();
+            checkCancelled(stop);
+            auto [entry, inserted] =
+                prepared.try_emplace(ShaderCache::key(input));
+            if (!inserted) {
+                throw std::invalid_argument("Duplicate shader program: " +
+                                            input.source.stages.front().name);
+            }
+            auto& program = entry->second;
+            program.bytes = sourceBytes(input);
+            program.options = input.options;
+            program.shader = create(input, program.bytes);
+            prewarmProgram(input, program.shader);
+            progress(0.9 * static_cast<double>(prepared.size()) /
+                     static_cast<double>(inputs.size()));
+        }
+        verifyInputs(inputs, stop);
+        checkCancelled(stop);
+        {
+            std::lock_guard lock(mutex);
+            programs = std::move(prepared);
+            root = userDataRoot;
+        }
+        progress(1.0);
+        return;
+    }
+    ludork::standard::BatchWorkerPool pool;
+    const auto language = targetLanguage(backend);
+    const auto extension = targetExtension(backend);
     std::string profile;
     std::string compiler;
 #if defined(_WIN32)
@@ -302,7 +380,6 @@ void ShaderCache::Impl::prepare(
     std::map<std::string, StoredProgram> prepared;
     std::map<std::string, CachedFile> files;
     std::map<std::string, std::string> generatedSources;
-    std::vector<PrewarmTarget> prewarmTargets;
     const auto readFile = [&](const std::string& logical) {
         CachedFile value;
         if (projectedMaterials &&
@@ -634,11 +711,7 @@ void ShaderCache::Impl::prepare(
         Program configured = input;
         configured.options = result.options;
         result.shader = create(configured, result.bytes);
-        auto programBlends = extraBlendModes;
-        programBlends.insert(programBlends.end(), input.blendModes.begin(),
-                             input.blendModes.end());
-        prewarm(device, result.shader, windowTargetSettings, programBlends,
-                prewarmTargets);
+        prewarmProgram(input, result.shader);
         prepared.emplace(programKey, std::move(result));
         records.emplace(programKey,
                         RuntimeData(RuntimeData::Map{
@@ -652,39 +725,7 @@ void ShaderCache::Impl::prepare(
     plans.clear();
     compiledBinaries.clear();
     checkCancelled(stop);
-    std::map<std::string, std::string> inputHashes;
-    for (const auto& input : inputs) {
-        for (const auto& [name, hash] : input.inputHashes) {
-            const auto [position, inserted] =
-                inputHashes.try_emplace(name, hash);
-            if (!inserted && position->second != hash) {
-                throw std::runtime_error(
-                    "Shader inputs changed during preparation; restart "
-                    "initialisation: " +
-                    name);
-            }
-        }
-    }
-    const std::vector<std::pair<std::string, std::string>> checks(
-        inputHashes.begin(), inputHashes.end());
-    ludork::standard::parallelFiles(checks.size(), [&](std::size_t i) {
-        checkCancelled(stop);
-        const auto& [name, hash] = checks[i];
-        const auto current = assetStore().readFirst({name, name + "c"});
-        if (!current) {
-            throw std::runtime_error(
-                "Shader input disappeared during preparation: " + name);
-        }
-        const auto bytes = std::string_view(
-            reinterpret_cast<const char*>(current->bytes.data()),
-            current->bytes.size());
-        if (ludork::standard::sha256(bytes) != hash) {
-            throw std::runtime_error(
-                "Shader inputs changed during preparation; restart "
-                "initialisation: " +
-                name);
-        }
-    });
+    verifyInputs(inputs, stop);
     std::set<std::filesystem::path> obsolete;
     if (const auto* oldOutputs =
             field(previous, "outputs").getIf<RuntimeData::Map>()) {

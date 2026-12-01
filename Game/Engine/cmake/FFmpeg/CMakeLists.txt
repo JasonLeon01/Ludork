@@ -191,9 +191,19 @@ elseif(APPLE)
         "${LUDORK_GNU_MAKE_EXECUTABLE}"
         "${FFMPEG_APPLE_PLATFORM}"
         "${FFMPEG_APPLE_DEPLOYMENT_TARGET}")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_program(LUDORK_GNU_MAKE_EXECUTABLE NAMES gmake make REQUIRED)
+    set(FFMPEG_LIBRARY_TYPE SHARED)
+    foreach(library IN ITEMS avutil avcodec avformat swscale swresample)
+        string(TOUPPER "${library}" key)
+        set(FFMPEG_${key}_RUNTIME "${LUDORK_FFMPEG_INSTALL_DIR}/lib/lib${library}.so.${FFMPEG_${key}_MAJOR}")
+    endforeach()
+    set(FFMPEG_CONFIGURE_COMMAND
+        sh "${CMAKE_CURRENT_SOURCE_DIR}/build_linux.sh"
+        "${LUDORK_FFMPEG_SOURCE_DIR}" "${LUDORK_FFMPEG_BUILD_DIR}"
+        "${LUDORK_FFMPEG_INSTALL_DIR}" "${LUDORK_GNU_MAKE_EXECUTABLE}" "${CMAKE_C_COMPILER}")
 else()
-    message(FATAL_ERROR
-        "The trimmed FFmpeg subproject supports Windows, macOS, iOS, Android, and OHOS.")
+    message(FATAL_ERROR "The trimmed FFmpeg subproject does not support ${CMAKE_SYSTEM_NAME}.")
 endif()
 
 set(LUDORK_FFMPEG_RUNTIME_FILES
@@ -219,6 +229,12 @@ ExternalProject_Add(LudorkFFmpegExternal
     INSTALL_COMMAND ""
     UPDATE_COMMAND ""
     BUILD_BYPRODUCTS ${LUDORK_FFMPEG_BUILD_BYPRODUCTS})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    ExternalProject_Add_Step(LudorkFFmpegExternal linux_build_inputs
+        DEPENDEES patch DEPENDERS configure
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/build_linux.sh"
+            "${LUDORK_FFMPEG_SOURCE_DIR}/configure" "${LUDORK_FFMPEG_SOURCE_DIR}/RELEASE")
+endif()
 
 function(ludork_ffmpeg_import target library runtime)
     add_library(${target} ${FFMPEG_LIBRARY_TYPE} IMPORTED GLOBAL)

@@ -42,6 +42,8 @@ public enum ProjectPackFailure
     ServerProjectUnsupported,
     ServerCleanupFailed,
     PackFailed,
+    LinuxToolchainUnavailable,
+    LinuxProjectUnsupported,
 }
 
 public enum ProjectPackPlatform
@@ -52,6 +54,7 @@ public enum ProjectPackPlatform
     HarmonyOS,
     Android,
     WebGL,
+    Linux,
 }
 
 public sealed record AndroidSigningOptions(
@@ -111,6 +114,7 @@ public sealed record ProjectPackOptions(
     public bool Dev { get; init; }
     public bool ExportToIPhone { get; init; }
     public bool ExportToHarmonyDevice { get; init; }
+    public string? WslDistribution { get; init; }
     public AndroidSigningOptions? AndroidSigning { get; init; }
     public HarmonySigningOptions? HarmonySigning { get; init; }
     public MacOSSigningOptions? MacOSSigning { get; init; }
@@ -129,6 +133,7 @@ public sealed record ProjectPackResult(
 
 public sealed class ProjectPackService
 {
+    private const string LinuxPackCommand = "linux-pack";
     private static readonly UTF8Encoding utf8 = new(false);
     private readonly string projectPath;
     private readonly ProjectOperationPipeline operationPipeline;
@@ -151,6 +156,26 @@ public sealed class ProjectPackService
     internal static bool IsPackToolAvailable(ProjectPackOptions options) =>
         getPackCommand(options)?.FindTool() is not null;
 
+    internal static async Task<string?> DetectWslDistributionAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(ToolchainTool.Pack, [LinuxPackCommand, "--probe"]);
+            ToolProcessResult result = await ToolProcessRunner.CaptureAsync(startInfo, cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0)
+                return null;
+            using JsonDocument response = JsonDocument.Parse(result.StandardOutput);
+            return response.RootElement.ValueKind == JsonValueKind.Object
+                && response.RootElement.TryGetProperty("distribution", out JsonElement distribution)
+                && distribution.ValueKind == JsonValueKind.String
+                && distribution.GetString() is string name && !string.IsNullOrWhiteSpace(name) ? name : null;
+        }
+        catch (Exception exception) when (exception is Win32Exception or IOException or InvalidOperationException or JsonException)
+        {
+            return null;
+        }
+    }
+
     private static PackCommand? getPackCommand(ProjectPackOptions options)
     {
         bool windows = OperatingSystem.IsWindows();
@@ -166,6 +191,7 @@ public sealed class ProjectPackService
             ProjectPackPlatform.IOS when macOS => new("ios-pack"),
             ProjectPackPlatform.HarmonyOS when macOS => new("harmony-pack"),
             ProjectPackPlatform.Android when windows || macOS => new("android-pack"),
+            ProjectPackPlatform.Linux when windows => new(LinuxPackCommand),
             ProjectPackPlatform.WebGL when windows || macOS => new("web-pack"),
             _ => null,
         };
@@ -232,14 +258,15 @@ public sealed class ProjectPackService
             || options.Platform == ProjectPackPlatform.HarmonyOS
             || options.Platform == ProjectPackPlatform.Android
             || options.Platform == ProjectPackPlatform.WebGL
+            || options.Platform == ProjectPackPlatform.Linux
             || (options.Platform == ProjectPackPlatform.MacOS && signing.MacOS is not null);
         ProjectPackaging packaging = new(
             projectPath,
             options.UseLuac,
             options.UseLdPak);
-        Task<PackExecutionResult> executeAsync(bool checkOnly) => executeCommandAsync(
+        Task<PackExecutionResult> executeAsync(string? mode = null) => executeCommandAsync(
             command, tool,
-            checkOnly,
+            mode,
             exportToIPhone,
             exportToHarmonyDevice,
             signing,
@@ -248,7 +275,13 @@ public sealed class ProjectPackService
             cancellationToken);
         if (requiresPreflight && !standalone)
         {
-            PackExecutionResult preflight = await executeAsync(true);
+            if (options.Platform == ProjectPackPlatform.Linux)
+            {
+                ProjectPackResult? prepareFailure = executionFailure(await executeAsync("--prepare"), options.Platform);
+                if (prepareFailure is not null)
+                    return prepareFailure;
+            }
+            PackExecutionResult preflight = await executeAsync("--check");
             ProjectPackResult? preflightFailure = executionFailure(preflight, options.Platform);
             if (preflightFailure is not null)
                 return preflightFailure;
@@ -285,7 +318,7 @@ public sealed class ProjectPackService
 
         if (requiresPreflight)
         {
-            PackExecutionResult buildPreflight = await executeAsync(true);
+            PackExecutionResult buildPreflight = await executeAsync("--check");
             ProjectPackResult? buildPreflightFailure = executionFailure(
                 buildPreflight,
                 options.Platform);
@@ -293,7 +326,7 @@ public sealed class ProjectPackService
                 return buildPreflightFailure;
         }
 
-        PackExecutionResult execution = await executeAsync(false);
+        PackExecutionResult execution = await executeAsync();
         return executionFailure(execution, options.Platform)
             ?? ProjectPackResult.Completed();
     }
@@ -324,6 +357,13 @@ public sealed class ProjectPackService
                 || options.EncryptSaves || options.UseLdPak || options.Dev
                 || options.ExportToIPhone || options.ExportToHarmonyDevice)
                 return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid, "Standalone conversion does not support game package options.");
+        }
+        if (options.Platform == ProjectPackPlatform.Linux)
+        {
+            if (isStandalone)
+                return ProjectPackResult.Failed(ProjectPackFailure.LinuxProjectUnsupported, projectFilePath);
+            if (string.IsNullOrWhiteSpace(options.WslDistribution))
+                return ProjectPackResult.Failed(ProjectPackFailure.LinuxToolchainUnavailable, string.Empty);
         }
         if (!isStandalone)
             return null;
@@ -569,7 +609,7 @@ public sealed class ProjectPackService
     private async Task<PackExecutionResult> executeCommandAsync(
         PackCommand command,
         string tool,
-        bool checkOnly,
+        string? mode,
         bool exportToIPhone,
         bool exportToHarmonyDevice,
         PackSigning signing,
@@ -579,7 +619,7 @@ public sealed class ProjectPackService
     {
         ProcessStartInfo startInfo = createStartInfo(
             command, tool,
-            checkOnly,
+            mode,
             exportToIPhone,
             exportToHarmonyDevice,
             signing,
@@ -595,8 +635,10 @@ public sealed class ProjectPackService
             + (exportToIPhone ? " --export-to-iphone" : string.Empty)
             + (exportToHarmonyDevice ? " --export-to-device" : string.Empty)
             + (signing.Android is not null || signing.Harmony is not null ? " --sign" : string.Empty);
+        if (options.Platform == ProjectPackPlatform.Linux)
+            optionText += $" --distribution \"{options.WslDistribution}\"";
         string invocation = command.IsScript ? tool : tool + " " + command.Name;
-        writeOutput($"> {invocation}{(checkOnly ? " --check" : string.Empty)}{optionText} \"{projectPath}\"");
+        writeOutput($"> {invocation}{(mode is null ? string.Empty : " " + mode)}{optionText} \"{projectPath}\"");
 
         try
         {
@@ -727,6 +769,16 @@ public sealed class ProjectPackService
             };
             return ProjectPackResult.Failed(failure, execution.ExitCode.ToString());
         }
+        if (platform == ProjectPackPlatform.Linux)
+        {
+            ProjectPackFailure failure = execution.ExitCode switch
+            {
+                ProjectToolConstants.ToolchainExitCode => ProjectPackFailure.LinuxToolchainUnavailable,
+                ProjectToolConstants.ProjectExitCode => ProjectPackFailure.LinuxProjectUnsupported,
+                _ => ProjectPackFailure.PackFailed,
+            };
+            return ProjectPackResult.Failed(failure, execution.ExitCode.ToString());
+        }
         return ProjectPackResult.Failed(
             ProjectPackFailure.PackFailed,
             execution.ExitCode.ToString());
@@ -764,7 +816,7 @@ public sealed class ProjectPackService
     private ProcessStartInfo createStartInfo(
         PackCommand command,
         string tool,
-        bool checkOnly,
+        string? mode,
         bool exportToIPhone,
         bool exportToHarmonyDevice,
         PackSigning signing,
@@ -795,8 +847,13 @@ public sealed class ProjectPackService
             startInfo.ArgumentList.Add(options.Version);
             startInfo.ArgumentList.Add(options.Dev ? "--dev" : "--release");
         }
-        if (checkOnly)
-            startInfo.ArgumentList.Add("--check");
+        if (mode is not null)
+            startInfo.ArgumentList.Add(mode);
+        if (options.Platform == ProjectPackPlatform.Linux && options.WslDistribution is { } distribution)
+        {
+            startInfo.ArgumentList.Add("--distribution");
+            startInfo.ArgumentList.Add(distribution);
+        }
         if (options.UseLuac)
             startInfo.ArgumentList.Add("--compile-lua");
         if (options.EncryptShaders)

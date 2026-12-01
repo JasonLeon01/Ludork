@@ -41,6 +41,7 @@ public partial class PackSelectionDialog : Window
     private bool closed;
     private bool? xcodeInstalled;
     private bool openingXcode;
+    private string? wslDistribution;
 
     public PackSelectionDialog() : this(null)
     {
@@ -174,7 +175,7 @@ public partial class PackSelectionDialog : Window
             else
                 PlatformList.Focus();
             await Task.WhenAll(validateVersionAsync(true), validateAppNameAsync(), refreshCompilerAsync(),
-                detectXcodeAsync());
+                detectXcodeAsync(), detectWslAsync());
         };
     }
 
@@ -227,9 +228,25 @@ public partial class PackSelectionDialog : Window
         }
     }
 
-    private void addPlatform(ProjectPackPlatform platform, string localeKey, ProjectPackKind kind = ProjectPackKind.Game)
+    private async Task detectWslAsync()
     {
-        PlatformList.Items.Add(new ListBoxItem
+        if (!OperatingSystem.IsWindows() || isStandalone || closed)
+            return;
+        try
+        {
+            wslDistribution = await ProjectPackService.DetectWslDistributionAsync(lifetimeCancellation.Token);
+            if (!closed && wslDistribution is not null)
+                addPlatform(ProjectPackPlatform.Linux, "PACK_PLATFORM_LINUX", index: 1);
+        }
+        catch (OperationCanceledException) when (closed)
+        {
+        }
+    }
+
+    private void addPlatform(ProjectPackPlatform platform, string localeKey, ProjectPackKind kind = ProjectPackKind.Game,
+        int? index = null)
+    {
+        PlatformList.Items.Insert(index ?? PlatformList.Items.Count, new ListBoxItem
         {
             Content = LocaleService.Get(localeKey),
             Tag = (platform, kind),
@@ -482,6 +499,7 @@ public partial class PackSelectionDialog : Window
                 Version = VersionBox.Text ?? string.Empty,
                 Dev = !convertsToStandalone && !isStandalone && DevOption.IsChecked == true,
                 ExportToIPhone = platform == ProjectPackPlatform.IOS && ExportToIPhoneOption.IsChecked == true,
+                WslDistribution = platform == ProjectPackPlatform.Linux ? wslDistribution : null,
                 ExportToHarmonyDevice = platform == ProjectPackPlatform.HarmonyOS
                     && ExportToHarmonyDeviceOption.IsChecked == true,
                 AndroidSigning = androidOptions,
@@ -564,8 +582,13 @@ public partial class PackSelectionDialog : Window
     {
         ProjectPackPlatform? platform = selectedPlatform;
         ServerOptions.AllowHttps = platform == ProjectPackPlatform.WebGL;
-        WebHint.IsVisible = platform == ProjectPackPlatform.WebGL;
-        WebHint.Text = LocaleService.Get("PACK_WEB_HINT");
+        PlatformHint.Text = platform switch
+        {
+            ProjectPackPlatform.WebGL => LocaleService.Get("PACK_WEB_HINT"),
+            ProjectPackPlatform.Linux => string.Format(LocaleService.Get("PACK_LINUX_HINT"), wslDistribution),
+            _ => null,
+        };
+        PlatformHint.IsVisible = PlatformHint.Text is not null;
         CompilerSelection.IsVisible = !isStandalone && OperatingSystem.IsWindows()
             && platform == ProjectPackPlatform.Win32;
         ReleaseOptionsPanel.IsVisible = !convertsToStandalone;

@@ -387,8 +387,12 @@ def validate_templates(
             _require_file(template / "Engine/PreviewHost/CMakeLists.txt")
             _require_file(template / "Engine/PlatformHosts/Web/index.html")
             _require_file(template / "Engine/cmake/LudorkWebApplication.cmake")
+            if platform == "win32":
+                _require_file(template / "Engine/cmake/LudorkLinuxPlayer.cmake")
             if name.endswith("-ffmpeg"):
                 _require_file(template / "Engine/cmake/FFmpeg/build_web.sh")
+                if platform == "win32":
+                    _require_file(template / "Engine/cmake/FFmpeg/build_linux.sh")
             wrapper_files = ANDROID_WRAPPER_FILES + (("gradlew.bat",) if platform == "win32" else ())
             for relative in wrapper_files:
                 _require_file(template / "Engine/PlatformHosts/Android" / relative)

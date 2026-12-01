@@ -21,6 +21,7 @@ The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` crea
 | `ludork-pack create-templates --repository-root .` | Recreate all Cpp and Standalone templates, or one pair with `--variant plain` or `--variant ffmpeg` |
 | `tools/pack_project` | Produce the desktop game distribution, with optional macOS signing and notarisation |
 | `ludork-pack standalone-pack` | Convert an exported C++ Source project to an editable desktop Standalone project |
+| `ludork-pack linux-pack` | Build a Linux x86_64 AppImage from a C++ Source project on Windows using WSL2 |
 | `ludork-pack web-pack` | Build a C++ Source game as a WebGL 2 website with Emscripten |
 | `ludork-pack ios-pack` | Build an iOS 16.3-or-newer IPA on macOS, with optional manual signing |
 | `ludork-pack harmony-pack` | Build a HarmonyOS API 22 arm64-v8a HAP on macOS, with optional signing and device export |
@@ -438,10 +439,23 @@ Final distribution symbol handling is platform-specific:
 | Platform | Packaging step |
 |---|---|
 | Windows | Exclude separate PDB files; do not run a generic strip tool on EXE/DLL files. |
+| Linux | Strip the staged native player during CMake installation into the AppDir. |
 | macOS | Apply `strip -x` to staged Main and real dynamic libraries, skipping symlinks, then sign. Preserve source `bin`, templates and shared preview libraries. |
 | iOS | Xcode strips before signing with `DEPLOYMENT_POSTPROCESSING=YES`, `STRIP_INSTALLED_PRODUCT=YES`, `STRIP_STYLE=non-global`; input static libraries remain intact. |
 | Android | Apply NDK `llvm-strip --strip-unneeded` to staged `libludork.so` before Gradle packaging. |
 | HarmonyOS | Hvigor strips Release native libraries before HAP signing; do not modify signed HAPs. |
+
+### Linux AppImage CLI
+
+Run the Windows pack tool against an exported C++ Source project. The optional second directory selects the destination for `<game-name>-<full-version>-linux-x86_64.AppImage`. It accepts the standard game packaging options above. For player startup and the compatibility baseline, see [Linux AppImage packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#linux).
+
+```powershell
+.tools\Toolchain\ludork-pack.exe linux-pack --probe
+.tools\Toolchain\ludork-pack.exe linux-pack --check --distribution Ubuntu Game
+.tools\Toolchain\ludork-pack.exe linux-pack Game
+```
+
+`--probe` reports a usable x86_64 WSL2 distribution with Windows interoperability as JSON. `--distribution <name>` selects a registered distribution explicitly. `--check` inspects prerequisites. A normal build prepares missing dependencies automatically on Ubuntu and Debian. Use `--prepare` to run that preparation separately. The build log identifies the distribution and glibc version. Build products and verified AppImage tools are cached inside the distribution under `${XDG_CACHE_HOME:-$HOME/.cache}/ludork/linux-pack`.
 
 ### HarmonyOS and Android CLI
 

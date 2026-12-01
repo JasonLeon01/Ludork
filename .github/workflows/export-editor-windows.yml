@@ -134,9 +134,21 @@ jobs:
         run: .tools\Toolchain\ludork-editor.exe package --repository-root . %TEMPLATE_OPTION% %TEMPLATE_DIRECTORY% --launcher "%CD%\obj\editor-launcher\bin\Release\Ludork.exe" %EDITOR_CHANNEL%
 
       - name: Archive BuildTools
-        shell: cmd
+        shell: python
         working-directory: dist
-        run: python -X utf8 -m tarfile -c "%GITHUB_WORKSPACE%/Ludork-BuildTools-windows-x64-${{ github.sha }}.tar.gz" BuildTools
+        run: |
+          import os
+          import pathlib
+          import tarfile
+
+          def set_script_mode(entry):
+              if entry.isfile() and entry.name.endswith(".sh"):
+                  entry.mode = 0o755
+              return entry
+
+          archive = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / f"Ludork-BuildTools-windows-x64-{os.environ['GITHUB_SHA']}.tar.gz"
+          with tarfile.open(archive, "w:gz") as output:
+              output.add("BuildTools", filter=set_script_mode)
 
       - name: Validate relocated BuildTools
         shell: cmd

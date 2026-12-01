@@ -111,6 +111,8 @@ if(LUDORK_BUILD_GAME_APPLICATION)
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkIosApplication.cmake")
         ludork_configure_ios_application(${LUDORK_APPLICATION_TARGET})
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkLinuxPlayer.cmake")
     endif()
 endif()
 

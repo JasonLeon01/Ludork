@@ -89,6 +89,28 @@ std::string ShaderCache::key(const Program& program) {
         stringifyJSON(Impl::describe(program, false)));
 }
 
+bool ShaderCache::Impl::usesUnpreparedGlsl(sf::GraphicsBackend backend) {
+    if (backend != sf::GraphicsBackend::OpenGL) {
+        return false;
+    }
+    std::lock_guard lock(mutex);
+    return root.empty();
+}
+
+std::map<ShaderTranslator::Stage, std::string> ShaderCache::Impl::sourceBytes(
+    const Program& program) {
+    if (program.source.stages.empty()) {
+        throw std::invalid_argument("A shader program must contain a stage");
+    }
+    std::map<ShaderTranslator::Stage, std::string> sources;
+    for (const auto& stage : program.source.stages) {
+        if (!sources.emplace(stage.stage, stage.text).second) {
+            throw std::invalid_argument("Repeated shader stage: " + stage.name);
+        }
+    }
+    return sources;
+}
+
 std::shared_ptr<sf::Shader> ShaderCache::Impl::create(
     const Program& program,
     const std::map<ShaderTranslator::Stage, std::string>& sources) {
@@ -119,12 +141,8 @@ std::shared_ptr<sf::Shader> ShaderCache::load(const Program& program) {
         throw std::invalid_argument("A shader program must contain a stage");
     }
     const auto device = sf::rhi::getDevice();
-    if (device && device->backend() == sf::GraphicsBackend::OpenGL) {
-        std::map<ShaderTranslator::Stage, std::string> sources;
-        for (const auto& stage : program.source.stages) {
-            sources.emplace(stage.stage, stage.text);
-        }
-        return Impl::create(program, sources);
+    if (device && impl().usesUnpreparedGlsl(device->backend())) {
+        return Impl::create(program, Impl::sourceBytes(program));
     }
     return load(key(program));
 }
@@ -144,8 +162,8 @@ std::shared_ptr<sf::Shader> ShaderCache::load(const std::string& programKey) {
 
 std::shared_ptr<sf::Shader> ShaderCache::instantiate(const Program& program) {
     const auto device = sf::rhi::getDevice();
-    if (device && device->backend() == sf::GraphicsBackend::OpenGL) {
-        return load(program);
+    if (device && impl().usesUnpreparedGlsl(device->backend())) {
+        return Impl::create(program, Impl::sourceBytes(program));
     }
     auto& state = impl();
     std::map<ShaderTranslator::Stage, std::string> bytes;

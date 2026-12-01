@@ -68,7 +68,10 @@ EDITOR_LICENSE_PATHS = (
 )
 
 BUILD_TOOL_SOURCES = {
-    "windows": {name: "tools/" + name for name in ("build_standalone.bat", "pack_project.bat")},
+    "windows": {name: "tools/" + name for name in (
+        "build_standalone.bat", "pack_project.bat", "linux_appimage_build.sh",
+        "linux_appimage_project.sh", "linux_appimage_tools.sh", "linux_host_tool.sh",
+    )},
     "macos": {
         **{name: "tools/" + name for name in ("common.sh", "build_standalone.sh", "pack_project.sh")},
         "unregister_editor.sh": "tools/editor_runtime/unregister_editor.sh",

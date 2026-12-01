@@ -1,6 +1,6 @@
 # FFmpeg notice
 
-Optional video playback uses [FFmpeg](https://ffmpeg.org/) 8.1.2 from the official GitHub mirror, commit `38b88335f99e76ed89ff3c93f877fdefce736c13`. Windows and macOS use shared libraries; C++ Source + FFmpeg templates link static libraries on iOS, HarmonyOS, Android and WebGL. Standalone mobile and WebGL packaging are unavailable.
+Optional video playback uses [FFmpeg](https://ffmpeg.org/) 8.1.2 from the official GitHub mirror, commit `38b88335f99e76ed89ff3c93f877fdefce736c13`. Windows, macOS and Linux use shared libraries. C++ Source + FFmpeg templates link static libraries on iOS, HarmonyOS, Android and WebGL. Standalone mobile and WebGL packaging are unavailable.
 
 The configured build excludes GPL, version 3 and nonfree components and is distributed under LGPL 2.1 or later. FFmpeg templates include the complete [LGPL 2.1 text](COPYING.LGPLv2.1.txt).
 

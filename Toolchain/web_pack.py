@@ -11,12 +11,11 @@ from . import server_config
 from .compile_lua import resolve_luac
 from .pack_error import PackError
 from .package_process import run
-from .package_resources import prepare_runtime_resources
+from .package_resources import copy_package_legal_files, prepare_runtime_resources
 from .package_staging import package_staging
-from .packaging_constants import EXIT_PROJECT, EXIT_TOOLCHAIN, RUNTIME_LEGAL_FILES
+from .packaging_constants import EXIT_PROJECT, EXIT_TOOLCHAIN
 from .packaging_metadata import add_package_arguments, read_package_metadata
 from .preview import prepare_registry
-from .template_contents import copy_runtime_legal_files
 from .tool_paths import repository_for_tools, resolve_toolchain_directory, resolve_tools_directory
 from .tool_process import cancellation_signals
 from .ui_asset_generation import generate_assets
@@ -85,23 +84,6 @@ def _validate_project(project: pathlib.Path) -> bool:
     return enabled
 
 
-def _copy_legal(project: pathlib.Path, destination: pathlib.Path, ffmpeg: bool,
-                repository: pathlib.Path | None = None) -> None:
-    licenses = project / "Licenses"
-    if repository is not None and project == repository / "Game":
-        copy_runtime_legal_files(repository, project, destination, platform=sys.platform, include_ffmpeg=ffmpeg)
-    elif licenses.is_dir():
-        shutil.copytree(licenses, destination / "Licenses")
-    for name in RUNTIME_LEGAL_FILES:
-        source = project / name
-        if source.is_file():
-            shutil.copy2(source, destination / name)
-    if ffmpeg and (project / "ThirdPartySource").is_dir():
-        shutil.copytree(project / "ThirdPartySource", destination / "ThirdPartySource")
-        build_scripts = project / "Engine/cmake/FFmpeg"
-        shutil.copytree(build_scripts, destination / "ThirdPartySource/FFmpeg-Build", dirs_exist_ok=True)
-
-
 def pack(args: argparse.Namespace) -> pathlib.Path:
     if sys.platform not in ("win32", "darwin"):
         raise PackError("WebGL packaging supports Windows and macOS hosts.", EXIT_TOOLCHAIN)
@@ -167,7 +149,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
             staging.mkdir()
             for name in required:
                 shutil.copy2(output / name, staging / name)
-            _copy_legal(project, staging, ffmpeg, repository)
+            copy_package_legal_files(project, staging, ffmpeg, repository)
     finally:
         server_config.cleanup(project)
     print(f"WebGL package complete: {destination}", flush=True)

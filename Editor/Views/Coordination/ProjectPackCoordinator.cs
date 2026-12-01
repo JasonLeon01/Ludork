@@ -61,7 +61,7 @@ internal sealed class ProjectPackCoordinator(Window owner, EditorProjectSession 
         Task? closed = null;
         await operations.PackAsync(async token =>
         {
-            if (!await compiler.EnsureAsync(token))
+            if (options.Platform != ProjectPackPlatform.Linux && !await compiler.EnsureAsync(token))
                 return;
             await using System.IAsyncDisposable? suspension = System.OperatingSystem.IsWindows()
                 ? await session.PreviewService.Runtime.SuspendAsync() : null;
