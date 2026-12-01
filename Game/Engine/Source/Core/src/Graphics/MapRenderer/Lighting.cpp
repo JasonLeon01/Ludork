@@ -8,6 +8,26 @@
 #include <numbers>
 #include <vector>
 
+namespace {
+
+sf::FloatRect lightBounds(const MapRenderer::Light& light) {
+    const sf::Vector2f radius{light.radius, light.radius};
+    return {light.position - radius, radius * 2.0f};
+}
+
+sf::FloatRect combinedBounds(const sf::FloatRect& left,
+                             const sf::FloatRect& right) {
+    const sf::Vector2f minimum{std::min(left.position.x, right.position.x),
+                               std::min(left.position.y, right.position.y)};
+    const sf::Vector2f leftEnd = left.position + left.size;
+    const sf::Vector2f rightEnd = right.position + right.size;
+    const sf::Vector2f maximum{std::max(leftEnd.x, rightEnd.x),
+                               std::max(leftEnd.y, rightEnd.y)};
+    return {minimum, maximum - minimum};
+}
+
+}  // namespace
+
 std::vector<sf::Vertex> MapRenderer::Impl::buildLightDisc(sf::Vector2f center,
                                                           float radius) {
     constexpr int Segments = 16;
@@ -86,7 +106,7 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
         }
         occluders.push_back({&sprite, prepared.worldBounds});
     }
-    renderTransmission(scene, view, lights, options);
+    updateOcclusion(scene, options.time);
     const std::shared_ptr<sf::Shader> pass =
         shader("/Game/Assets/Shaders/Global/LightPass.frag");
     const float cell = static_cast<float>(EngineState::CellSize);
@@ -105,30 +125,75 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
     }
     const std::vector<std::size_t> cacheIndices =
         prepareLightCaches(lights, cacheSizes);
-    pass->setUniform("staticTransmission", transmission_->getTexture());
-    pass->setUniform("staticOccupancy", *occupancy_);
-    pass->setUniform("staticViewMode", 1.0f);
-    pass->setUniform("staticTextureOrigin", transmissionRect_.position);
-    pass->setUniform("staticTextureSize", transmissionRect_.size);
-    pass->setUniform("staticOccupancyOrigin",
-                     transmissionRect_.position / cell);
-    pass->setUniform("staticOccupancySize", transmissionRect_.size / cell);
-    pass->setUniform("mapViewOffset", sf::Vector2f{});
+    struct TransmissionBatch {
+        std::size_t first;
+        sf::FloatRect bounds;
+        float density;
+    };
+    std::vector<TransmissionBatch> batches;
+    for (std::size_t index = 0; index < lights.size(); ++index) {
+        const Light& light = lights[index];
+        sf::FloatRect bounds = lightBounds(light);
+        bounds.position -= sf::Vector2f{cell, cell};
+        bounds.size += sf::Vector2f{2 * cell, 2 * cell};
+        const float density =
+            std::min({1.0f, pixelDensity, (maxPixels - 2.0f) / bounds.size.x});
+        auto& cache = lightCaches_[cacheIndices[index]];
+        if (cache.valid && cache.matches(light, cacheSizes[index]) &&
+            cache.maskDensity == density) {
+            continue;
+        }
+        cache.valid = false;
+        cache.maskDensity = density;
+        if (!batches.empty() && batches.back().density == density) {
+            const sf::FloatRect combined =
+                combinedBounds(batches.back().bounds, bounds);
+            const double span = std::max(combined.size.x, combined.size.y);
+            if (span * density + 2.0 <= maxPixels &&
+                span / cell + 4.0 <= maxPixels) {
+                batches.back().bounds = combined;
+                continue;
+            }
+        }
+        batches.push_back({index, bounds, density});
+    }
     const auto clearLightSamplers = [&] {
         pass->setUniform("cachedStaticLight", transmission_->getTexture());
         pass->setUniform("dynamicTransmission", transmission_->getTexture());
         pass->setUniform("dynamicOccupancy", *occupancy_);
     };
-    clearLightSamplers();
+    const auto bindTransmission = [&] {
+        pass->setUniform("staticTransmission", transmission_->getTexture());
+        pass->setUniform("staticOccupancy", *occupancy_);
+        pass->setUniform("staticTextureOrigin", transmissionRect_.position);
+        pass->setUniform("staticTextureSize", transmissionRect_.size);
+        pass->setUniform("staticOccupancyOrigin",
+                         sf::Vector2f(transmissionCells_.position));
+        pass->setUniform("staticOccupancySize",
+                         sf::Vector2f(transmissionCells_.size));
+        clearLightSamplers();
+    };
+    if (!batches.empty()) {
+        renderTransmission(scene, batches.front().bounds,
+                           batches.front().density);
+    }
+    bindTransmission();
+    pass->setUniform("staticViewMode", 1.0f);
+    pass->setUniform("mapViewOffset", sf::Vector2f{});
+    std::size_t nextBatch = 1;
     sf::RenderStates states(sf::BlendAdd);
     states.shader = pass.get();
     for (std::size_t index = 0; index < lights.size(); ++index) {
+        if (nextBatch < batches.size() && batches[nextBatch].first == index) {
+            renderTransmission(scene, batches[nextBatch].bounds,
+                               batches[nextBatch].density);
+            bindTransmission();
+            ++nextBatch;
+        }
         const Light& light = lights[index];
         const float diameter = light.radius * 2.0f;
         const sf::Vector2u cacheSize = cacheSizes[index];
-        const sf::FloatRect lightRect(
-            light.position - sf::Vector2f(light.radius, light.radius),
-            {diameter, diameter});
+        const sf::FloatRect lightRect = lightBounds(light);
         View lightView{lightRect, sf::degrees(0.0f), cacheSize};
         const std::vector<sf::Vertex> disc =
             buildLightDisc(light.position, light.radius);
@@ -137,9 +202,7 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
         pass->setUniform("lightRadius", light.radius);
         pass->setUniform("lightIntensity", light.intensity);
         StaticLightCache& cache = lightCaches_[cacheIndices[index]];
-        const bool changed = !cache.matches(light, cacheSize) ||
-                             cache.generation != transmissionGeneration_;
-        if (changed) {
+        if (!cache.valid) {
             sf::RenderTexture& buffer = target(cache.texture, cacheSize);
             buffer.setView(nativeView(lightView));
             buffer.clear(sf::Color::Black);
@@ -154,7 +217,7 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
             buffer.display();
             ++statistics_.staticLightRedraws;
             cache.light = light;
-            cache.generation = transmissionGeneration_;
+            cache.valid = true;
         }
         const bool hasOccluders = std::any_of(
             occluders.begin(), occluders.end(),
@@ -166,19 +229,16 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
         const sf::Vector2i occupancyOrigin(
             static_cast<int>(std::floor(lightRect.position.x / cell)),
             static_cast<int>(std::floor(lightRect.position.y / cell)));
-        const sf::Vector2u occupancySize(
-            static_cast<unsigned int>(std::max(
-                1.0f, std::ceil((lightRect.position.x + diameter) / cell) -
-                          occupancyOrigin.x)),
-            static_cast<unsigned int>(std::max(
-                1.0f, std::ceil((lightRect.position.y + diameter) / cell) -
-                          occupancyOrigin.y)));
+        const auto occupancyExtent =
+            static_cast<unsigned int>(std::ceil(diameter / cell)) + 1u;
+        const sf::Vector2u occupancySize{occupancyExtent, occupancyExtent};
         DynamicLightTexture dynamicTextures;
         if (hasOccluders) {
             dynamicTextures.transmission =
                 dynamicLightTexture(cacheSize, true).transmission;
             dynamicTextures.occupancy =
-                dynamicLightTexture(occupancySize, false).occupancy;
+                dynamicLightTexture(occupancyTextureSize(occupancySize), false)
+                    .occupancy;
             sf::RenderTexture& dynamic = *dynamicTextures.transmission;
             dynamic.setView(nativeView(lightView));
             dynamic.clear(sf::Color::White);

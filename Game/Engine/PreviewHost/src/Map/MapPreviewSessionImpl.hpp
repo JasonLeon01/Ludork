@@ -44,7 +44,8 @@ public:
                                            int width, int height,
                                            const RuntimeData::Map& tilesets,
                                            const RuntimeData::Map& autoTiles);
-    std::shared_ptr<sf::Texture> texture(const std::string& path);
+    std::shared_ptr<sf::Texture> texture(const std::string& path,
+                                         bool autoTile = false);
     std::uint64_t spriteId(const std::string& name);
     void updateSprite(std::size_t index, const RuntimeData::Map& fields);
     void updateLight(std::size_t index, const RuntimeData::Map& fields);

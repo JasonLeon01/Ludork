@@ -83,9 +83,8 @@ public:
         ludork::engine::materials::MaterialCompiler::Pass pass,
         ludork::engine::materials::MaterialProgramCache::Context context) const;
     bool hasReflectiveMaterial(const sf::FloatRect& bounds) const;
-    bool hasLightBlockingContent() const;
+    std::shared_ptr<const Occlusion> getOcclusion() const;
     sf::Vector2f maximumMaterialOffset() const;
-    bool hasAnimatedOcclusion() const;
 
     BIND_METHOD(Pure = true)
     sf::Vector2u getGridSize() const;
@@ -101,6 +100,10 @@ public:
     std::string material;
 
 private:
+    TileLayer(const TileLayerData& data, std::shared_ptr<sf::Texture> texture,
+              const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
+              const std::vector<int>& autoTileFrameCounts, bool visible,
+              bool deferred, const TileLayer* displaySource);
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
     static int layerWidth(const TileLayerData& data);
     static int layerHeight(const TileLayerData& data);

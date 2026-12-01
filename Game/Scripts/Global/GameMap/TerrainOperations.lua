@@ -13,7 +13,7 @@ local function ensureAutoTileRuntimeData(layerData, autoTileTextures, autoTileFr
     while #autoTileTextures < #layerData.autoTilePool do
         local autoTile = layerData.autoTilePool[#autoTileTextures + 1]
         ---@cast autoTile Engine.AutoTile
-        autoTileTextures[#autoTileTextures + 1] = TextureManager.load(autoTile.fileName)
+        autoTileTextures[#autoTileTextures + 1] = TextureManager.requestAutoTile(autoTile.fileName):resolve()
     end
     while #autoTileFrameCounts < #autoTileTextures do
         local texture = autoTileTextures[#autoTileFrameCounts + 1]

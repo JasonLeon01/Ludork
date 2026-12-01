@@ -81,11 +81,9 @@ float SampleStaticOccupancy(vec2 cell) {
         ) {
             return 0.0;
         }
-        vec2 viewUV = (localCell + vec2(0.5)) / staticOccupancySize;
-        return textureLod(
-            staticOccupancy,
-            vec2(viewUV.x, 1.0 - viewUV.y)
-        , 0.0).r;
+        ivec2 pos = ivec2(localCell);
+        ivec2 texel = ivec2(pos.x / 4, int(staticOccupancySize.y) - 1 - pos.y);
+        return texelFetch(staticOccupancy, texel, 0)[pos.x % 4];
     }
     if (
         cell.x < 0.0 ||
@@ -128,8 +126,9 @@ float SampleDynamicOccupancy(vec2 cell) {
     ) {
         return 0.0;
     }
-    vec2 uv = (localCell + vec2(0.5)) / dynamicOccupancySize;
-    return textureLod(dynamicOccupancy, vec2(uv.x, 1.0 - uv.y), 0.0).r;
+    ivec2 pos = ivec2(localCell);
+    ivec2 texel = ivec2(pos.x / 4, int(dynamicOccupancySize.y) - 1 - pos.y);
+    return texelFetch(dynamicOccupancy, texel, 0)[pos.x % 4];
 }
 
 bool AccumulateOpticalDepth(

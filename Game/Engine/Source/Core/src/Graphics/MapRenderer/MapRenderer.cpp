@@ -46,6 +46,10 @@ const MapRenderer::Statistics& MapRenderer::statistics() const {
 
 void MapRenderer::invalidateScene() noexcept {
     impl_->transmissionValid_ = false;
+    impl_->layerOcclusion_.clear();
+    for (auto& cache : impl_->lightCaches_) {
+        cache.valid = false;
+    }
 }
 
 void MapRenderer::reset() {

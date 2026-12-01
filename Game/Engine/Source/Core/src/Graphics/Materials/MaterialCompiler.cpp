@@ -246,7 +246,7 @@ std::string varyings(bool vertex) {
     const std::string qualifier = vertex ? "out " : "in ";
     return qualifier + "vec2 v_texCoord;\n" + qualifier + "vec4 v_tint;\n" +
            qualifier + "vec2 v_localPosition;\n" + qualifier +
-           "vec2 v_worldPosition;\n";
+           "vec2 v_worldPosition;\n" + qualifier + "vec4 v_tileSample;\n";
 }
 
 std::string vertexSource(const MaterialCompiledStage& stage) {
@@ -261,6 +261,7 @@ uniform mat4 u_worldTransform;
            commonDeclarations() + declarations(stage.uniforms) + R"GLSL(
 void main() {
     v_texCoord = (sf_TextureMatrix * sf_MultiTexCoord0).xy;
+    v_tileSample = vec4(sf_MultiTexCoord0.xy, sf_TextureMatrix[0][0], sf_TextureMatrix[1][1]);
     v_tint = sf_Color;
     v_localPosition = sf_Vertex.xy;
     v_worldPosition = (u_worldTransform * sf_Vertex).xy;
@@ -285,13 +286,14 @@ vec2 materialFrameSize() {
     return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);
 }
 vec2 materialFrameOrigin() {
-    return u_tile > 0.5 ? floor(v_texCoord * u_textureSize / u_cellSize) * u_cellSize : u_textureRect.xy;
+    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : u_textureRect.xy;
 }
 vec2 materialFrameExtent() {
     return u_tile > 0.5 ? vec2(u_cellSize) : u_textureRect.zw;
 }
 vec2 materialUV() {
-    return (v_texCoord * u_textureSize - materialFrameOrigin()) / materialFrameExtent();
+    vec2 pixel = u_tile > 0.5 ? v_tileSample.xy : v_texCoord * u_textureSize;
+    return (pixel - materialFrameOrigin()) / materialFrameExtent();
 }
 vec4 sampleOriginalSprite() {
     vec4 sampled = texture(u_texture, v_texCoord);
@@ -304,7 +306,8 @@ vec4 sampleSprite(vec2 uv) {
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
     uv = clamp(uv, halfPixel, vec2(1.0) - halfPixel);
     vec2 pixel = materialFrameOrigin() + uv * materialFrameExtent();
-    vec4 sampled = texture(u_texture, pixel / u_textureSize);
+    vec2 coord = u_tile > 0.5 ? v_texCoord + (pixel - v_tileSample.xy) * v_tileSample.zw : pixel / u_textureSize;
+    vec4 sampled = texture(u_texture, coord);
     if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;
     return sampled;
 }

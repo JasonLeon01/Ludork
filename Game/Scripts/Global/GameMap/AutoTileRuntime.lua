@@ -1,6 +1,25 @@
 local Engine = require("Engine")
+local GlobalCore = require("GlobalCore")
+
+local TextureManager = GlobalCore.TextureManager
 
 local AutoTileRuntime = {}
+
+---@param requests table<string, GlobalCore.TextureLoadRequest>
+---@param path     string
+---@param autoTile boolean
+---@param priority integer
+---@return GlobalCore.TextureLoadRequest
+function AutoTileRuntime.RequestLayerTexture(requests, path, autoTile, priority)
+    local key = autoTile and "autotile:" .. path or path
+    local request = requests[key]
+    if request == nil then
+        request = autoTile and TextureManager.requestAutoTile(path, priority)
+            or TextureManager.request(path, false, nil, false, priority)
+        requests[key] = request
+    end
+    return request
+end
 
 ---@param texture sf.Texture | nil
 ---@return integer

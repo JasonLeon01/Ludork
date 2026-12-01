@@ -87,8 +87,9 @@ void TextureManagerImpl::shutdown() noexcept {
 
 std::shared_ptr<TextureLoadRequest> TextureManagerImpl::request(
     const std::string& filePath, bool sRGB,
-    const std::optional<sf::IntRect>& area, bool smooth, int priority) {
-    const std::string key = makeKey(filePath, sRGB, area, smooth);
+    const std::optional<sf::IntRect>& area, bool smooth, int priority,
+    bool autoTile) {
+    const std::string key = makeKey(filePath, sRGB, area, smooth, autoTile);
     const std::shared_ptr<RequestState> state =
         std::make_shared<RequestState>();
     const std::shared_ptr<TextureLoadRequest> result(
@@ -120,6 +121,7 @@ std::shared_ptr<TextureLoadRequest> TextureManagerImpl::request(
         entry->ticket->sequence = nextSequence_++;
         entry->ticket->priority = priority;
         entry->sRGB = sRGB;
+        entry->autoTile = autoTile;
         entry->area = area;
         entry->smooth = smooth;
         state->entry = entry;
@@ -272,14 +274,14 @@ TextureLoadingStatistics TextureManagerImpl::statistics() const {
 
 std::string TextureManagerImpl::makeKey(const std::string& filePath, bool sRGB,
                                         const std::optional<sf::IntRect>& area,
-                                        bool smooth) {
+                                        bool smooth, bool autoTile) {
     std::ostringstream stream;
     stream << filePath << '\0' << sRGB << '\0';
     if (area.has_value()) {
         stream << area->position.x << ',' << area->position.y << ','
                << area->size.x << ',' << area->size.y;
     }
-    stream << '\0' << smooth;
+    stream << '\0' << smooth << '\0' << autoTile;
     return stream.str();
 }
 

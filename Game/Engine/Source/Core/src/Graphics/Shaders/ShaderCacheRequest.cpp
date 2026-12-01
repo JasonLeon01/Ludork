@@ -1,4 +1,5 @@
 #include <Graphics/Shaders/ShaderCacheRequest.hpp>
+#include <CoreShared/AutoTileAtlasShader.hpp>
 #include "ShaderCacheRequestImpl.hpp"
 #include "ShaderCachePreparation.hpp"
 
@@ -237,6 +238,7 @@ void prepareShaderPrograms(
             programs.push_back(readProgram({path}, contents));
         }
     }
+    programs.push_back(autoTileAtlasSrgbProgram());
     programs.push_back(ludork::runtime::graphics::sceneLightingProgram());
     for (auto& program :
          ludork::runtime::graphics::GpuEmitterShaders::programs()) {

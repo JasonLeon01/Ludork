@@ -26,7 +26,8 @@ public:
     void shutdown() noexcept;
     std::shared_ptr<TextureLoadRequest> request(
         const std::string& filePath, bool sRGB,
-        const std::optional<sf::IntRect>& area, bool smooth, int priority);
+        const std::optional<sf::IntRect>& area, bool smooth, int priority,
+        bool autoTile = false);
     std::shared_ptr<sf::Texture> load(const std::string& filePath, bool sRGB,
                                       const std::optional<sf::IntRect>& area,
                                       bool smooth);
@@ -53,10 +54,9 @@ private:
 
     static std::string makeKey(const std::string& filePath, bool sRGB,
                                const std::optional<sf::IntRect>& area,
-                               bool smooth);
+                               bool smooth, bool autoTile);
     static bool isPending(LoadStage stage);
-    static std::size_t uploadBytes(const TextureEntry& entry,
-                                   const sf::Image& image);
+    static std::size_t nextUploadBytes(const TextureEntry& entry);
 
     void ensureWorkersLocked();
     void workerLoop();

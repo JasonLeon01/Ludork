@@ -24,6 +24,11 @@ public:
         std::optional<sf::IntRect> area = std::nullopt, bool smooth = false,
         int priority = 0);
 
+    /// Prepare an RPG Maker XP autotile source and its drawable atlas pages.
+    BIND_METHOD(metadata = false, defaults = {0}, nonnull_return = true)
+    static std::shared_ptr<TextureLoadRequest> requestAutoTile(
+        const std::string& filePath, int priority = 0);
+
     BIND_METHOD()
     static std::size_t getMemory();
 

@@ -470,7 +470,6 @@ void RichText::applySegmentColour(sf::Text& text,
 
 void RichText::_refreshPresentationColour() {
     refreshSegmentColours();
-    invalidateEffects();
 }
 
 void RichText::invalidateEffects() {

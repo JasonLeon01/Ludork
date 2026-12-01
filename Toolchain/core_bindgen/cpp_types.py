@@ -844,10 +844,16 @@ def lua_parameters(context: GeneratorContext, member: Member) -> list[tuple[str,
             result.append(("...", "any"))
         else:
             parameter_type = lua_type(context, overrides.get(name, type_name))
-            if name in allow_nil and "nil" not in parameter_type.split("|"):
-                parameter_type += "|nil"
+            if name in allow_nil:
+                parameter_type = nullable_lua_type(parameter_type)
             result.append((name, parameter_type))
     return result
+
+
+def nullable_lua_type(value: str) -> str:
+    if value.startswith("fun("):
+        return f"({value})|nil"
+    return value if "nil" in value.split("|") else value + "|nil"
 
 
 def has_top_level_union(value: str) -> bool:
@@ -907,10 +913,7 @@ def lua_type(context: GeneratorContext, cpp: str) -> str:
     if parsed.name in MAP_TYPES:
         return (f"table<{lua_type_name(context, parsed.arguments[0])}, {lua_type_name(context, parsed.arguments[1])}>" if len(parsed.arguments) >= 2 else "table")
     if parsed.name in OPTIONAL_TYPES | {"std::optional"} and parsed.arguments:
-        inner = lua_type_name(context, parsed.arguments[0])
-        if inner.startswith("fun("):
-            inner = f"({inner})"
-        return inner if "nil" in inner.split("|") else inner + "|nil"
+        return nullable_lua_type(lua_type_name(context, parsed.arguments[0]))
     if parsed.name in VARIANT_TYPES:
         values: list[str] = []
         for argument in parsed.arguments:
@@ -929,8 +932,7 @@ def lua_type(context: GeneratorContext, cpp: str) -> str:
             fields.append(f"[{index}]: {item_type}")
         return "{ " + ", ".join(fields) + " }"
     if parsed.name in SMART_POINTER_TYPES and parsed.arguments:
-        inner = lua_type_name(context, parsed.arguments[0])
-        return inner if "nil" in inner.split("|") else inner + "|nil"
+        return nullable_lua_type(lua_type_name(context, parsed.arguments[0]))
     value = parsed.name
     if value in INTEGER_TYPES:
         return "integer"

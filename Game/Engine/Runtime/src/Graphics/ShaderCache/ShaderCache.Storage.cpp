@@ -8,7 +8,6 @@
 #include <Runtime/CacheFiles.hpp>
 #include <Runtime/Data.hpp>
 #include <Runtime/Json.hpp>
-#include <Runtime/RuntimeDataReader.hpp>
 #include <SFML/Graphics/GraphicsBackend.hpp>
 #include <Sha256.hpp>
 #include <Utf8Path.hpp>
@@ -18,6 +17,7 @@
 #include <exception>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 namespace ludork::runtime::graphics {
 namespace {
@@ -59,6 +59,24 @@ const RuntimeData& recordField(const RuntimeData& record,
 std::string recordText(const RuntimeData& record, const std::string& name) {
     const auto* text = recordField(record, name).getIf<std::string>();
     return text ? *text : std::string{};
+}
+
+bool needsPipelineRebuild(const RuntimeData& record) {
+    const auto* rebuild = recordField(record, "rebuild").getIf<bool>();
+    return rebuild && *rebuild;
+}
+
+std::string pipelineArchivePath(bool encrypted) {
+    return std::string(
+               "/Game/Assets/Shaders/ShaderPipelineCache.metalarchive") +
+           (encrypted ? "c" : "");
+}
+
+bool matchesPipelineDevice(const RuntimeData& record,
+                           const sf::rhi::CacheIdentity& identity) {
+    return recordText(record, "device") == identity.device &&
+           recordText(record, "driver") == identity.driver &&
+           recordText(record, "translator") == ShaderTranslator::fingerprint();
 }
 
 }  // namespace
@@ -240,6 +258,11 @@ void ShaderCache::loadPipelineCache(const std::filesystem::path& userDataRoot) {
     if (!device || device->backend() != sf::GraphicsBackend::Metal) {
         return;
     }
+    auto& state = impl();
+    std::lock_guard lock(state.mutex);
+    if (state.failedPipelineExportDevice.lock() == device) {
+        return;
+    }
     const auto directory = userDataRoot / "Assets" / "Shaders";
     const auto identity = device->getCacheIdentity();
     for (const bool encrypted : {true, false}) {
@@ -247,31 +270,35 @@ void ShaderCache::loadPipelineCache(const std::filesystem::path& userDataRoot) {
             directory / (encrypted ? "ShaderPipelineCache.ldc"
                                    : "ShaderPipelineCache.json"));
         try {
-            const auto& fields = ludork::runtime::value_reader::requireMap(
-                record, "pipeline cache");
-            const auto stringField =
-                [&](const char* name) -> const std::string& {
-                return ludork::runtime::value_reader::requireString(
-                    ludork::runtime::value_reader::requireValue(
-                        fields, name, "pipeline cache"),
-                    name);
-            };
-            if (stringField("device") != identity.device ||
-                stringField("driver") != identity.driver ||
-                stringField("translator") != ShaderTranslator::fingerprint()) {
+            const auto* cipher = recordField(record, "encrypted").getIf<bool>();
+            if (!cipher || needsPipelineRebuild(record) ||
+                !matchesPipelineDevice(record, identity)) {
                 continue;
             }
-            const auto path = Impl::physical(userDataRoot, stringField("path"));
-            if (!Impl::validFile(path, stringField("hash"))) {
+            const auto logical = pipelineArchivePath(*cipher);
+            if (recordText(record, "path") != logical) {
                 continue;
             }
-            const bool cipher = ludork::runtime::value_reader::requireBool(
-                ludork::runtime::value_reader::requireValue(fields, "encrypted",
-                                                            "pipeline cache"),
-                "encrypted");
-            const auto bytes = Impl::decode(CacheFiles::read(path),
-                                            stringField("path"), cipher);
+            const auto path = Impl::physical(userDataRoot, logical);
+            if (!std::filesystem::is_regular_file(path)) {
+                continue;
+            }
+            auto bytes = CacheFiles::read(path);
+            const auto storedHash = ludork::standard::sha256(bytes);
+            if (storedHash != recordText(record, "hash")) {
+                continue;
+            }
+            if (*cipher) {
+                bytes = Impl::decode(bytes, logical, true);
+            }
+            const auto contentHash =
+                *cipher ? ludork::standard::sha256(bytes) : storedHash;
+            if (contentHash != recordText(record, "contentHash")) {
+                continue;
+            }
             if (sf::loadPipelineCacheFromMemory(bytes.data(), bytes.size())) {
+                state.persistedPipelineArchive = Impl::PipelineArchive{
+                    userDataRoot, contentHash, bytes.size()};
                 return;
             }
         } catch (const std::exception&) {}
@@ -281,6 +308,39 @@ void ShaderCache::loadPipelineCache(const std::filesystem::path& userDataRoot) {
 #endif
 }
 
+void ShaderCache::Impl::markPipelineArchiveForRebuild(
+    const sf::rhi::CacheIdentity& identity) {
+    if (!persistedPipelineArchive || persistedPipelineArchive->root != root) {
+        return;
+    }
+    const auto directory = root / "Assets" / "Shaders";
+    const std::atomic<bool> stop = false;
+    CacheFileLock fileLock(directory / ".ShaderCache.lock", stop);
+    std::vector<Output> outputs;
+    for (const auto name :
+         {"ShaderPipelineCache.json", "ShaderPipelineCache.ldc"}) {
+        const auto path = directory / name;
+        const auto record = readRecord(path);
+        const auto* cipher = recordField(record, "encrypted").getIf<bool>();
+        if (!cipher || needsPipelineRebuild(record) ||
+            recordText(record, "contentHash") !=
+                persistedPipelineArchive->contentHash ||
+            !matchesPipelineDevice(record, identity)) {
+            continue;
+        }
+        const auto expectedPath = pipelineArchivePath(*cipher);
+        if (recordText(record, "path") != expectedPath ||
+            !validFile(physical(root, expectedPath),
+                       recordText(record, "hash"))) {
+            continue;
+        }
+        auto fields = *record.getIf<RuntimeData::Map>();
+        fields.insert_or_assign("rebuild", RuntimeData(true));
+        outputs.push_back({path, {}, RuntimeData(std::move(fields))});
+    }
+    publish(root, outputs, {}, stop);
+}
+
 void ShaderCache::Impl::savePipelineCache() {
     const auto device = sf::rhi::getDevice();
     if (!device || device->backend() != sf::GraphicsBackend::Metal) {
@@ -288,17 +348,42 @@ void ShaderCache::Impl::savePipelineCache() {
     }
     std::lock_guard preparationLock(preparationMutex);
     std::lock_guard lock(mutex);
-    if (root.empty()) {
+    if (root.empty() || failedPipelineExportDevice.lock() == device) {
         return;
     }
     const auto data = sf::getPipelineCacheData();
-    if (!data || data->empty()) {
-        throw std::runtime_error("Could not export the Metal pipeline cache");
+    const bool exceedsEncryptedLimit =
+        data && encryptShaders && data->size() > shaderFormat.maximumSourceSize;
+    // Metal can return a multi-gigabyte expansion of a previously small
+    // archive. Rebuild large increments before copying them. A fresh
+    // unencrypted archive can still store the complete working set at its
+    // actual size.
+    const bool excessiveGrowth =
+        data && persistedPipelineArchive &&
+        persistedPipelineArchive->root == root &&
+        data->size() > persistedPipelineArchive->size &&
+        data->size() - persistedPipelineArchive->size >
+            shaderFormat.maximumSourceSize;
+    if (!data || data->empty() || exceedsEncryptedLimit || excessiveGrowth) {
+        failedPipelineExportDevice = device;
+        if (exceedsEncryptedLimit || excessiveGrowth) {
+            std::cerr << "Metal pipeline archive export is too large ("
+                      << data->size() << " bytes). ";
+        } else {
+            std::cerr << "Metal pipeline archive export failed. ";
+        }
+        std::cerr << "Continuing with the prepared pipelines.\n";
+        try {
+            markPipelineArchiveForRebuild(device->getCacheIdentity());
+        } catch (const std::exception& error) {
+            std::cerr
+                << "Could not mark the Metal pipeline archive for rebuilding: "
+                << error.what() << '\n';
+        }
+        return;
     }
     const auto identity = device->getCacheIdentity();
-    const std::string logical =
-        std::string("/Game/Assets/Shaders/ShaderPipelineCache.metalarchive") +
-        (encryptShaders ? "c" : "");
+    const auto logical = pipelineArchivePath(encryptShaders);
     const auto directory = root / "Assets" / "Shaders";
     const auto recordPath =
         directory /
@@ -315,6 +400,16 @@ void ShaderCache::Impl::savePipelineCache() {
     const std::string_view content(reinterpret_cast<const char*>(data->data()),
                                    data->size());
     const auto contentHash = ludork::standard::sha256(content);
+    const auto previousContentHash = recordText(previous, "contentHash");
+    // An unchanged writer must respect another process's rebuild or
+    // replacement.
+    if (persistedPipelineArchive && persistedPipelineArchive->root == root &&
+        persistedPipelineArchive->contentHash == contentHash &&
+        (needsPipelineRebuild(previous) ||
+         (!previousContentHash.empty() &&
+          previousContentHash != contentHash))) {
+        return;
+    }
     const auto path = physical(root, logical);
     std::string existingHash;
     if (std::filesystem::is_regular_file(path)) {
@@ -363,6 +458,7 @@ void ShaderCache::Impl::savePipelineCache() {
     if (!outputs.empty() || !obsolete.empty()) {
         publish(root, outputs, obsolete, stop);
     }
+    persistedPipelineArchive = PipelineArchive{root, contentHash, data->size()};
 }
 
 }  // namespace ludork::runtime::graphics

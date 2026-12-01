@@ -13,11 +13,19 @@ TileLayer::TileLayer(
     const TileLayerData& data, std::shared_ptr<sf::Texture> texture,
     const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
     const std::vector<int>& autoTileFrameCounts, bool visible, bool deferred)
+    : TileLayer(data, std::move(texture), autoTileTextures, autoTileFrameCounts,
+                visible, deferred, nullptr) {}
+
+TileLayer::TileLayer(
+    const TileLayerData& data, std::shared_ptr<sf::Texture> texture,
+    const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
+    const std::vector<int>& autoTileFrameCounts, bool visible, bool deferred,
+    const TileLayer* displaySource)
     : TileLayerGraphics(layerWidth(data), layerHeight(data),
                         EngineState::CellSize, requireTexture(texture), data,
                         normalizeAutoTileTextures(data, autoTileTextures),
-                        normalizeFrameCounts(data, autoTileFrameCounts),
-                        deferred),
+                        normalizeFrameCounts(data, autoTileFrameCounts), true,
+                        displaySource),
       visible(visible),
       material(data.material),
       data_(data),
@@ -27,6 +35,9 @@ TileLayer::TileLayer(
       autoTileTextures_(normalizeAutoTileTextures(data, autoTileTextures)),
       autoTileFrameCounts_(normalizeFrameCounts(data, autoTileFrameCounts)) {
     getLayerMaterial();
+    if (!deferred) {
+        buildAllChunks();
+    }
 }
 
 TileLayer::~TileLayer() = default;
@@ -139,7 +150,9 @@ std::shared_ptr<TileLayer> TileLayer::createDisplayLayer(
             }
         }
     }
-    auto result = rebuild(displayData, autoTileTextures_, autoTileFrameCounts_);
+    auto result = std::shared_ptr<TileLayer>(
+        new TileLayer(displayData, texture_, autoTileTextures_,
+                      autoTileFrameCounts_, visible, false, this));
     result->copyDisplayAutoTileMasks(*this, sources);
     result->syncDisplayAnimation(*this);
     return result;
@@ -188,8 +201,10 @@ TileLayer::getLayerMaterial() const {
         cachedLayerMaterialPath_ == material) {
         return cachedLayerMaterial_;
     }
-    cachedLayerMaterial_ =
+    const auto resource =
         ludork::engine::materials::MaterialResource::load(material);
+    prepareOcclusionMaterial(resource);
+    cachedLayerMaterial_ = resource;
     cachedLayerMaterialPath_ = material;
     return cachedLayerMaterial_;
 }
@@ -211,19 +226,15 @@ bool TileLayer::hasReflectiveMaterial(const sf::FloatRect& bounds) const {
         layer.get(), getInverseTransform().transformRect(bounds));
 }
 
-bool TileLayer::hasLightBlockingContent() const {
-    const auto layer = getLayerMaterial();
-    return TileLayerGraphics::hasLightBlockingContent(layer.get());
+std::shared_ptr<const TileLayerGraphics::Occlusion> TileLayer::getOcclusion()
+    const {
+    getLayerMaterial();
+    return getPreparedOcclusion();
 }
 
 sf::Vector2f TileLayer::maximumMaterialOffset() const {
     return TileLayerGraphics::maximumMaterialOffset() +
            getLayerMaterial()->maximumVertexOffset();
-}
-
-bool TileLayer::hasAnimatedOcclusion() const {
-    const auto layer = getLayerMaterial();
-    return TileLayerGraphics::hasAnimatedOcclusion(layer.get());
 }
 
 void TileLayer::draw(sf::RenderTarget& target, sf::RenderStates states) const {

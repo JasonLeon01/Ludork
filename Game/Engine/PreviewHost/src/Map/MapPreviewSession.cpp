@@ -7,6 +7,7 @@
 #include "Rendering/MapRenderStatistics.hpp"
 
 #include <EngineState.hpp>
+#include <Graphics/AutoTileAtlas.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/AssetStore.hpp>
@@ -111,9 +112,13 @@ void MapPreviewSession::Impl::activate() {
 }
 
 std::shared_ptr<sf::Texture> MapPreviewSession::Impl::texture(
-    const std::string& path) {
+    const std::string& path, bool autoTile) {
     const auto found = textures.find(path);
     if (found != textures.end()) {
+        if (autoTile) {
+            found->second =
+                ludork::engine::AutoTileAtlas::manage(found->second);
+        }
         return found->second;
     }
     std::shared_ptr<sf::Texture> result = std::make_shared<sf::Texture>();
@@ -129,6 +134,9 @@ std::shared_ptr<sf::Texture> MapPreviewSession::Impl::texture(
         }
     }
     result->setSmooth(false);
+    if (autoTile) {
+        result = ludork::engine::AutoTileAtlas::manage(std::move(result));
+    }
     textures.emplace(path, result);
     return result;
 }
@@ -177,7 +185,7 @@ std::shared_ptr<TileLayer> MapPreviewSession::Impl::updateLayer(
     for (const std::string& key : keys) {
         const RuntimeData& entry = map_preview_data::required(autoTiles, key);
         AutoTile definition = map_preview_data::autoTile(entry);
-        autoTextures.push_back(texture(definition.fileName));
+        autoTextures.push_back(texture(definition.fileName, true));
         frameCounts.push_back(
             std::max(1, static_cast<int>(autoTextures.back()->getSize().x) /
                             (AnimatedTileFrameCount * EngineState::CellSize)));
@@ -464,7 +472,6 @@ void MapPreviewSession::Impl::updateScene(const RuntimeData::Map& data) {
             graphics.push_back(
                 updateLayer(cacheKey, layerName, map_preview_data::map(*layer),
                             mapWidth, mapHeight, tilesetData, autoTileData));
-            region.revision += graphics.back()->getContentRevision();
         }
         region.tilemap = std::make_shared<Tilemap>(graphics);
         if (world) {

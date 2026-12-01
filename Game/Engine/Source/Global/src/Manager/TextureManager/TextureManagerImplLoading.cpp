@@ -1,5 +1,7 @@
 #include "TextureManagerImpl.hpp"
 
+#include <EngineState.hpp>
+#include <Graphics/AutoTileAtlas.hpp>
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/AssetStore.hpp>
 
@@ -133,16 +135,16 @@ std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(
                 !isPending(state.entry->ticket->stage)) {
                 return textureLocked(state);
             }
-            entry = state.entry;
-            DecodeTicket& ticket = *entry->ticket;
+            DecodeTicket& ticket = *state.entry->ticket;
             if (ticket.stage == LoadStage::Queued &&
                 activeDecodes_ < workerLimit_) {
-                removeQueuedLocked(entry->ticket);
+                removeQueuedLocked(state.entry->ticket);
                 ticket.stage = LoadStage::Decoding;
                 ++activeDecodes_;
-                decodeTicket = entry->ticket;
+                decodeTicket = state.entry->ticket;
             } else if (ticket.stage == LoadStage::Ready) {
-                bytes = uploadBytes(*entry, *ticket.image);
+                entry = state.entry;
+                bytes = nextUploadBytes(*entry);
                 image = claimUploadLocked(*entry);
             } else {
                 const LoadStage waitingFor = ticket.stage;
@@ -156,7 +158,7 @@ std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(
         }
         if (decodeTicket != nullptr) {
             decode(decodeTicket);
-        } else if (image != nullptr) {
+        } else if (entry != nullptr) {
             upload(entry, std::move(image), bytes);
         }
     }
@@ -177,19 +179,35 @@ void TextureManagerImpl::upload(const std::shared_ptr<TextureEntry>& entry,
                                 std::unique_ptr<sf::Image> image,
                                 std::size_t bytes) {
     const auto started = std::chrono::steady_clock::now();
-    std::shared_ptr<sf::Texture> texture;
+    std::shared_ptr<sf::Texture> texture = entry->preparingTexture;
+    std::shared_ptr<ludork::engine::AutoTileAtlas> atlas =
+        entry->preparingAtlas;
+    const bool sourceUpload = image != nullptr;
     std::exception_ptr failure;
     try {
-        texture = std::make_shared<sf::Texture>();
-        const bool loaded =
-            entry->area.has_value()
-                ? texture->loadFromImage(*image, entry->sRGB, *entry->area)
-                : texture->loadFromImage(*image, entry->sRGB);
-        if (!loaded) {
-            throw std::runtime_error("Failed to load texture from file: " +
-                                     entry->ticket->filePath);
+        if (sourceUpload) {
+            texture = std::make_shared<sf::Texture>();
+            const bool loaded =
+                entry->area.has_value()
+                    ? texture->loadFromImage(*image, entry->sRGB, *entry->area)
+                    : texture->loadFromImage(*image, entry->sRGB);
+            if (!loaded) {
+                throw std::runtime_error("Failed to load texture from file: " +
+                                         entry->ticket->filePath);
+            }
+            texture->setSmooth(entry->smooth);
+            if (entry->autoTile) {
+                constexpr int cell = EngineState::CellSize;
+                const int frames =
+                    std::max(1u, texture->getSize().x / (3 * cell));
+                texture =
+                    ludork::engine::AutoTileAtlas::manage(std::move(texture));
+                atlas = ludork::engine::AutoTileAtlas::acquire(texture, cell,
+                                                               frames);
+            }
+        } else {
+            atlas->prepareNextPage();
         }
-        texture->setSmooth(entry->smooth);
     } catch (...) {
         failure = std::current_exception();
     }
@@ -202,17 +220,29 @@ void TextureManagerImpl::upload(const std::shared_ptr<TextureEntry>& entry,
         DecodeTicket& ticket = *entry->ticket;
         if (ticket.generation == generation_ && !stopping_) {
             statistics_.uploadMilliseconds += elapsed;
-            if (failure == nullptr) {
+            if (failure == nullptr && sourceUpload) {
                 ++statistics_.uploadedCount;
                 statistics_.uploadedBytes += bytes;
-            } else {
+            } else if (failure != nullptr) {
                 ++statistics_.failedCount;
             }
             if (ticket.stage != LoadStage::Cancelled) {
+                if (failure == nullptr && atlas && !atlas->isReady()) {
+                    try {
+                        ready_.push_back(entry->ticket);
+                        entry->preparingTexture = texture;
+                        entry->preparingAtlas = atlas;
+                        ticket.stage = LoadStage::Ready;
+                        hasReadyUploads_.store(true, std::memory_order_relaxed);
+                    } catch (...) {
+                        failure = std::current_exception();
+                        ++statistics_.failedCount;
+                    }
+                }
                 if (failure != nullptr) {
                     ticket.failure = failure;
                     ticket.stage = LoadStage::Failed;
-                } else {
+                } else if (ticket.stage == LoadStage::Uploading) {
                     entry->texture = texture;
                     if constexpr (PinTextures) {
                         entry->pinnedTexture = texture;
@@ -227,6 +257,10 @@ void TextureManagerImpl::upload(const std::shared_ptr<TextureEntry>& entry,
                     }
                     ticket.stage = LoadStage::Completed;
                 }
+            }
+            if (ticket.stage != LoadStage::Ready) {
+                entry->preparingTexture.reset();
+                entry->preparingAtlas.reset();
             }
         }
     }
@@ -266,7 +300,7 @@ void TextureManagerImpl::pumpUploads() {
                 continue;
             }
             entry = found->second;
-            bytes = uploadBytes(*entry, *entry->ticket->image);
+            bytes = nextUploadBytes(*entry);
             if (count > 0 && (bytesUploaded >= UploadByteLimit ||
                               bytes > UploadByteLimit - bytesUploaded)) {
                 return;
@@ -279,9 +313,11 @@ void TextureManagerImpl::pumpUploads() {
     }
 }
 
-std::size_t TextureManagerImpl::uploadBytes(const TextureEntry& entry,
-                                            const sf::Image& image) {
-    const sf::Vector2u size = image.getSize();
+std::size_t TextureManagerImpl::nextUploadBytes(const TextureEntry& entry) {
+    if (entry.preparingAtlas) {
+        return entry.preparingAtlas->nextPageBytes();
+    }
+    const sf::Vector2u size = entry.ticket->image->getSize();
     if (!entry.area.has_value()) {
         return static_cast<std::size_t>(size.x) * size.y * 4;
     }

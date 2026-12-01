@@ -7,10 +7,13 @@
 #include <General/TileLayerData.hpp>
 
 #include <atomic>
+#include <span>
 
+namespace ludork::engine {
+class AutoTileAtlas;
+}
 namespace ludork::engine::tilemap_graphics_impl {
 struct TileChunk;
-class AutoTileAtlas;
 }  // namespace ludork::engine::tilemap_graphics_impl
 
 ////////////////////////////////////////////////////////////
@@ -29,6 +32,33 @@ class LUDORK_ENGINE_API TileLayerGraphics : public sf::Drawable,
                                             public sf::Transformable {
 public:
     LUDORK_CAST_ROOT(TileLayerGraphics)
+
+    struct Occlusion {
+        using Spans = std::vector<sf::IntRect>;
+        struct Area {
+            sf::IntRect bounds;
+            std::span<const sf::IntRect> spans;
+        };
+
+        struct Chunk {
+            struct Cell {
+                int tile = -1;
+                int pool = -1;
+                std::uint8_t mask = 0;
+                std::uint8_t alpha = 0;
+                bool operator==(const Cell&) const = default;
+            };
+            sf::IntRect bounds;
+            std::vector<Cell> cells;
+            Spans occupied;
+            Spans timed;
+            std::vector<std::pair<std::size_t, Spans>> animated;
+        };
+
+        std::vector<std::shared_ptr<const Chunk>> chunks;
+        std::vector<Area> timed;
+        std::vector<std::vector<Area>> animated;
+    };
 
     ////////////////////////////////////////////////////////////
     /// \brief Construct a tile layer graphics object
@@ -144,14 +174,11 @@ public:
         ludork::engine::materials::MaterialCompiler::Pass pass,
         ludork::engine::materials::MaterialProgramCache::Context context) const;
     bool mayBlockLight(const sf::Vector2i& position) const;
-    bool hasLightBlockingContent(
-        const ludork::engine::materials::MaterialResource* layer) const;
+    const std::vector<int>& getOcclusionFrames() const;
     bool hasReflectiveMaterial(
         const ludork::engine::materials::MaterialResource* layer,
         const sf::FloatRect& bounds) const;
     sf::Vector2f maximumMaterialOffset() const;
-    bool hasAnimatedOcclusion(
-        const ludork::engine::materials::MaterialResource* layer) const;
 
     ////////////////////////////////////////////////////////////
     /// \brief Advance autotile animation by an elapsed time
@@ -219,6 +246,17 @@ public:
     std::size_t getOcclusionRevision() const;
 
 protected:
+    TileLayerGraphics(
+        int width, int height, int tileSize,
+        std::shared_ptr<sf::Texture> texture, const TileLayerData& data,
+        const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
+        const std::vector<int>& autoTileFrameCounts, bool deferred,
+        const TileLayerGraphics* displaySource);
+    void prepareOcclusionMaterial(
+        std::shared_ptr<const ludork::engine::materials::MaterialResource>
+            layer) const;
+    std::shared_ptr<const Occlusion> getPreparedOcclusion() const;
+    void buildAllChunks();
     void copyDisplayAutoTileMasks(
         const TileLayerGraphics& source,
         const std::vector<std::vector<sf::Vector2i>>& sources);
@@ -235,17 +273,19 @@ protected:
 
 private:
     static constexpr int ChunkSize = 32;
+    ludork::engine::tilemap_graphics_impl::TileChunk* tintTileVertices(
+        int x, int y, sf::Color color);
+    void prepareChunkOcclusion(
+        const ludork::engine::tilemap_graphics_impl::TileChunk& chunk);
+    std::shared_ptr<const Occlusion::Chunk> buildOcclusionChunk(
+        const ludork::engine::tilemap_graphics_impl::TileChunk& chunk,
+        const ludork::engine::materials::MaterialResource& layer) const;
 
     ////////////////////////////////////////////////////////////
     /// \brief Create the fixed-size chunk index for this layer
     ///
     ////////////////////////////////////////////////////////////
     void initChunks();
-
-    ////////////////////////////////////////////////////////////
-    /// \brief Build all pending geometry chunks
-    ////////////////////////////////////////////////////////////
-    void buildAllChunks();
 
     ////////////////////////////////////////////////////////////
     /// \brief Build one static-tile geometry chunk
@@ -324,6 +364,11 @@ private:
     bool buildComplete_ = false;
     std::size_t drawRevision_ = 0;
     std::size_t occlusionRevision_ = 0;
+    mutable std::shared_ptr<const Occlusion> occlusion_;
+    mutable std::shared_ptr<const ludork::engine::materials::MaterialResource>
+        occlusionMaterial_;
+    mutable std::vector<std::shared_ptr<const Occlusion::Chunk>>
+        preparedOcclusionChunks_;
     std::vector<std::vector<std::optional<int>>> tiles_;
     std::vector<bool> passable_;
     std::unordered_map<int, std::string> materials_;
@@ -345,8 +390,7 @@ private:
         std::shared_ptr<const ludork::engine::materials::MaterialResource>>
         autoTileMaterials_;
     std::vector<bool> autoTileMayBlockLight_;
-    std::vector<
-        std::shared_ptr<ludork::engine::tilemap_graphics_impl::AutoTileAtlas>>
+    std::vector<std::shared_ptr<ludork::engine::AutoTileAtlas>>
         autoTileAtlases_;
     std::vector<int> autoTileFrameCounts_;
     std::vector<int> autoTileCurrentFrames_;

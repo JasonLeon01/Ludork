@@ -48,7 +48,6 @@ local BuildStage = {
     COMPLETE = "complete"
 }
 
-local TextureManager = GlobalCore.TextureManager
 local TextureLoadRequest = GlobalCore.TextureLoadRequest
 local WORLD_REGION_FIXED_CACHE_BYTES = WorldMapConstants.REGION_FIXED_CACHE_BYTES
 local WORLD_REGION_LAYER_CELL_CACHE_BYTES = WorldMapConstants.REGION_LAYER_CELL_CACHE_BYTES
@@ -60,20 +59,10 @@ local worldLayerValidationStates = setmetatable({}, { __mode = "k" })
 
 local WorldRegionBuildState = {}
 
----@param resources Source.SceneComponents.MapBuilder.WorldRegionBuildState.Resources
----@param path      string
-local function requestTexture(resources, path)
-    if resources.requests[path] == nil then
-        resources.requests[path] = TextureManager.request(path, false, nil, false, resources.priority)
-    end
-end
-
----@param resources Source.SceneComponents.MapBuilder.WorldRegionBuildState.Resources
----@param path      string
+---@param request GlobalCore.TextureLoadRequest
 ---@return sf.Texture
 ---@async
-local function loadRequestedTexture(resources, path)
-    local request = resources.requests[path]
+local function loadRequestedTexture(request)
     while request:getStatus() == TextureLoadRequest.PENDING do
         coroutine.yield(BuildStage.WAIT_TEXTURE)
     end
@@ -220,7 +209,7 @@ local function createWorldRegionBuildCoroutine(
         for _, layerKey in ipairs(data.layerOrder) do
             local layerData = data.layers[layerKey]
             local layerTileset = Data.GetTileset(layerData.layerTileset)
-            requestTexture(resources, layerTileset.fileName)
+            AutoTileRuntime.RequestLayerTexture(resources.requests, layerTileset.fileName, false, resources.priority)
             local rawAutoTiles = layerData.autoTiles
             local layerTerrainOverrides = terrainOverrides[layerKey] or {}
             local autoTilePool = {}
@@ -231,7 +220,7 @@ local function createWorldRegionBuildCoroutine(
                     local autoTile = Data.GetAutoTile(key)
                     autoTilePool[#autoTilePool + 1] = autoTile
                     autoTileIndexByKey[key] = #autoTilePool - 1
-                    requestTexture(resources, autoTile.fileName)
+                    AutoTileRuntime.RequestLayerTexture(resources.requests, autoTile.fileName, true, resources.priority)
                 end
             end
             if rawAutoTiles ~= nil then
@@ -288,12 +277,14 @@ local function createWorldRegionBuildCoroutine(
             local autoTileTextures = {}
             local autoTileFrameCounts = {}
             for index, entry in ipairs(autoTilePool) do
-                local texture = loadRequestedTexture(resources, entry.fileName)
+                local texture = loadRequestedTexture(
+                    AutoTileRuntime.RequestLayerTexture(resources.requests, entry.fileName, true, resources.priority)
+                )
                 autoTileTextures[index] = texture
                 autoTileFrameCounts[index] = AutoTileRuntime.GetFrameCount(texture)
                 coroutine.yield(BuildStage.LOAD_AUTOTILE_TEXTURE)
             end
-            local tilesetTexture = loadRequestedTexture(resources, tileLayerData.layerTileset.fileName)
+            local tilesetTexture = loadRequestedTexture(resources.requests[tileLayerData.layerTileset.fileName])
             coroutine.yield(BuildStage.LOAD_TILESET_TEXTURE)
             local tileLayer = Engine.TileLayer.new(
                 tileLayerData, tilesetTexture, autoTileTextures, autoTileFrameCounts, true, true

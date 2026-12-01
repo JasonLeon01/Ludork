@@ -257,7 +257,6 @@ void PlainText::refreshDirectColours() {
 
 void PlainText::_refreshPresentationColour() {
     refreshDirectColours();
-    invalidateEffects();
 }
 
 void PlainText::invalidateEffects() {

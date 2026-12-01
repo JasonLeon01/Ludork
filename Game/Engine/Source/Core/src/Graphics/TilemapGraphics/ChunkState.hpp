@@ -17,7 +17,7 @@ struct TileChunk {
         std::size_t count = 0;
         std::shared_ptr<const ludork::engine::materials::MaterialResource>
             material;
-        std::shared_ptr<sf::Texture> texture;
+        std::shared_ptr<const sf::Texture> texture;
         sf::FloatRect bounds;
         bool mayBlockLight = false;
     };

@@ -23,11 +23,10 @@ std::vector<std::size_t> MapRenderer::Impl::prepareLightCaches(
         for (std::size_t slot = 0; slot < lightCaches_.size(); ++slot) {
             const StaticLightCache& cache = lightCaches_[slot];
             if (!reserved[slot] && cache.matches(light, sizes[index])) {
-                if (indices[index] == limit ||
-                    cache.generation == transmissionGeneration_) {
+                if (indices[index] == limit || cache.valid) {
                     indices[index] = slot;
                 }
-                if (cache.generation == transmissionGeneration_) {
+                if (cache.valid) {
                     break;
                 }
             }
@@ -145,8 +144,14 @@ void MapRenderer::Impl::trimDynamicLightingCache() {
     }
 }
 
+sf::Vector2u MapRenderer::Impl::occupancyTextureSize(sf::Vector2u cells) {
+    return {cells.x / 4 + (cells.x % 4 != 0), cells.y};
+}
+
 void MapRenderer::Impl::prepareOccupancy(sf::Vector2u size) {
-    const std::uint64_t pixels = static_cast<std::uint64_t>(size.x) * size.y;
+    const sf::Vector2u packed = occupancyTextureSize(size);
+    const std::uint64_t pixels =
+        static_cast<std::uint64_t>(packed.x) * packed.y;
     if (pixels > occupancyPixels_.max_size() / 4) {
         throw std::length_error("Light occupancy buffer is too large");
     }
@@ -159,10 +164,8 @@ void MapRenderer::Impl::prepareOccupancy(sf::Vector2u size) {
         }
     }
     std::fill_n(occupancyPixels_.begin(), bytes, std::uint8_t{0});
-    for (std::size_t pixel = 3; pixel < bytes; pixel += 4) {
-        occupancyPixels_[pixel] = 255;
-    }
     occupancyPixelSize_ = size;
+    occupancyRowBytes_ = static_cast<std::size_t>(packed.x) * 4;
 }
 
 void MapRenderer::Impl::fillOccupancy(const sf::IntRect& bounds) {
@@ -177,13 +180,11 @@ void MapRenderer::Impl::fillOccupancy(const sf::IntRect& bounds) {
     }
     for (int y = top; y < bottom; ++y) {
         const std::size_t offset =
-            (static_cast<std::size_t>(occupancyPixelSize_.y - 1 - y) *
-                 occupancyPixelSize_.x +
-             left) *
-            4;
+            static_cast<std::size_t>(occupancyPixelSize_.y - 1 - y) *
+                occupancyRowBytes_ +
+            left;
         std::fill_n(occupancyPixels_.begin() + offset,
-                    static_cast<std::size_t>(right - left) * 4,
-                    std::uint8_t{255});
+                    static_cast<std::size_t>(right - left), std::uint8_t{255});
     }
 }
 

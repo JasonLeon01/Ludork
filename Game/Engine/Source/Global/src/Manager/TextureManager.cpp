@@ -20,6 +20,12 @@ std::size_t TextureManager::getMemory() {
     return ludork::global::texture_manager_impl::textureManagerImpl()->memory();
 }
 
+std::shared_ptr<TextureLoadRequest> TextureManager::requestAutoTile(
+    const std::string& filePath, int priority) {
+    return ludork::global::texture_manager_impl::textureManagerImpl()->request(
+        filePath, false, std::nullopt, false, priority, true);
+}
+
 std::optional<std::string> TextureManager::getPath(
     const std::shared_ptr<sf::Texture>& texture) {
     return ludork::global::texture_manager_impl::textureManagerImpl()->path(

@@ -253,6 +253,7 @@ void ShaderCache::clear() {
     std::lock_guard lock(state.mutex);
     state.programs.clear();
     state.root.clear();
+    state.persistedPipelineArchive.reset();
 }
 
 bool ShaderCache::isDerivedFile(const std::string& path,
