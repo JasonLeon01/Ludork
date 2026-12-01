@@ -20,7 +20,7 @@
 
 每个端点记录均保存在各自所属的地图路径下。出发地图与目标地图分别归属各自配置的区域，楼层传送器窗口仅列出当前区域内已访问的地图。楼梯传送按出发地图解析区域，加载地图时按目标地图重新解析区域；若地图不属于任何已配置区域，系统会清空当前区域且楼层列表为空。
 
-传送请求通过 [GameplayScene.requestFloorStep 与 requestMapTransfer](<Gameplay.md#gameplayscene>) 提交；被拒绝的请求不会改变移动状态或传送记录。
+传送请求通过 [GameplayScene.requestFloorStep 与 requestMapTransfer](<Gameplay.md#gameplayscene>) 提交；被拒绝的请求不会改变移动状态或传送记录。再次点击寻路终点使玩家瞬移到传送点时，转场从玩家已到达传送点的画面开始。
 
 ### 属性
 

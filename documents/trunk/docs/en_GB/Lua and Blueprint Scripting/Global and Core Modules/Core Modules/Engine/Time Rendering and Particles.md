@@ -94,6 +94,8 @@ Manages and batches CPU `Particle` and `TextParticle` instances.
 | `onLateTick` | `deltaTime: float` | — | — |
 | `onFixedTick` | `fixedDelta: float` | — | — |
 
+A system loads each sprite texture on first use and reuses it when more particles use the same path, even after the last particle using that texture is removed.
+
 `clear()` removes all sprite and text particles, detaches owned particles, and releases texture, geometry, UV and pending-update caches; the system accepts new particles afterwards. Calling `clear()` from a particle tick callback is safe (remaining detached particles in that update snapshot are skipped).
 
 For UI particles, use [Canvas.getParticleSystem](<Runtime Values and Functional Controls.md#cpu-particles-in-a-canvas>) (Canvas drives updates and rendering, whereas standalone systems need an explicit host). Common GPU particle assets and `EmitterView` use the separate GPU playback pipeline below.

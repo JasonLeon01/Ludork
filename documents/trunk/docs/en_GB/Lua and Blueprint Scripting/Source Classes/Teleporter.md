@@ -20,7 +20,7 @@ Going up selects the nearest visible, surviving `Down` stair on the next map; go
 
 Each endpoint is stored under its own map path. The source and destination maps belong to their respective configured regions, and the floor-teleporter window lists only visited maps in the current region. Stair transfers resolve the source map's region; map loading resolves the destination region. A map outside all configured regions clears the current region and shows no floor entries.
 
-Transfer requests use [GameplayScene.requestFloorStep and requestMapTransfer](<Gameplay.md#gameplayscene>). Rejected requests do not change movement or records.
+Transfer requests use [GameplayScene.requestFloorStep and requestMapTransfer](<Gameplay.md#gameplayscene>). Rejected requests do not change movement or records. When a second click completes a route instantly on a teleporter, the transition starts with the player at that teleporter.
 
 ### Properties
 
