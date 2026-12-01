@@ -10,7 +10,7 @@
 | `scale` | float | Display-scale preference; default `0` selects Fullscreen on configurable displays. |
 | `maxrenderscale` | float | Maximum internal render scale; default `2.0`. Unlimited (`0`) removes the cap. |
 | `lightingrenderscale` | discrete float | Direct-light render scale: `0.5`, `0.75` or `1.0` (default `1.0`; invalid values fall back to `1.0`). |
-| `framerate` | integer | Target frame rate; default `60`. Unlimited (`0`) removes the cap. |
+| `framerate` | integer | Target frame rate; default `60`. Unlimited (`0`) removes the software cap on presentation. |
 | `antialiasinglevel` | non-negative integer | Requested SFML multisample anti-aliasing level; default `8`. |
 | `verticalsync` | boolean | Enables or disables vertical synchronisation. |
 | `musicon`, `soundon`, `voiceon` | boolean | Per-channel audio enable toggles. |
@@ -29,7 +29,7 @@ Project and tooling flags live in `Main.proj` rather than mutable user preferenc
 - **HarmonyOS tablet free-window limits**: Free-window mode uses the smaller of the display's available area and the Stage maximum. That maximum is sampled at native host initialisation, when enabling free-window mode and on returning to the foreground — moving windows across displays while staying in the foreground does not resample it. HarmonyOS 2-in-1 follows ordinary desktop display queries.
 - **Render Limit (`maxrenderscale`)**: Caps the internal Graphics canvas and dependent render targets immediately on all platforms without changing window dimensions, logical game size or `scale`. Measured in physical drawable pixels relative to logical game size (including Retina density); on macOS, `scale` controls window size in Cocoa points while Unlimited renders at full drawable resolution. Config offers `0.5`, `0.75`, `1`, `1.5`, `2`, `3`, `4` and Unlimited (`0`), preserves any other finite non-negative value, and resolves negative or non-finite values to `2`.
 - **Lighting Render Scale (`lightingrenderscale`)**: Adjusts direct-light resolution starting on the next map frame without resizing the window or canvas; values below `1.0` smoothly upsample. Missing, non-finite or unsupported values resolve to `1.0`. See [Graphics](<../Global and Core Modules/Core Modules/GlobalCore/Scenes and System.md#graphics>).
-- **Frame Rate (`framerate`)**: Offers `30`, `60`, `90`, `120` and Unlimited (`0`). Unlimited disables active frame-rate capping while preserving **Vertical Sync**. On mobile displays with **Vertical Sync** enabled and a target of `60` or higher, presentation delegates pacing to VSync rather than adding a redundant software sleep cap. Fixed updates step at `1/60` second when Unlimited, or `1/framerate` for positive frame rates.
+- **Frame Rate (`framerate`)**: Offers `30`, `60`, `90`, `120` and Unlimited (`0`). **Vertical Sync** can still limit presentation in Unlimited mode. See [Frame rate semantics](<../Global and Core Modules/Core Modules/GlobalCore/Scenes and System.md#frame-rate-semantics>) for mobile presentation pacing, desktop scene update timing and fixed-update steps.
 - **Anti-aliasing (`antialiasinglevel`)**: Requests a multisample level (SFML selects the closest supported context; `0` disables anti-aliasing, and negative or out-of-range values fall back to the SFML default). Because anti-aliasing applies at context creation, changing it saves immediately and takes effect after display reinitialisation (normally on the next launch).
 
 ## Quality presets
