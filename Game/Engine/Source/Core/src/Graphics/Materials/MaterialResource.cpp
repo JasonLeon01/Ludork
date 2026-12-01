@@ -240,6 +240,24 @@ MaterialResource::ScopedOverrides::~ScopedOverrides() {
     std::erase(overrides, this);
 }
 
+bool MaterialResource::ScopedOverrides::active() {
+    return !overrides.empty();
+}
+
+std::optional<ludork::runtime::AssetStore::AssetStat>
+MaterialResource::ScopedOverrides::textureStat(const std::string& path) {
+    if (overrides.empty()) {
+        return ludork::runtime::assetStore().stat(path);
+    }
+    auto& stats = overrides.back()->textureStats_;
+    auto found = stats.find(path);
+    if (found == stats.end()) {
+        found =
+            stats.emplace(path, ludork::runtime::assetStore().stat(path)).first;
+    }
+    return found->second;
+}
+
 std::shared_ptr<MaterialResource> MaterialResource::readMetadata(
     const RuntimeData& data, std::string path) {
     const RuntimeData::Map& root = reader::requireMap(data, "material");

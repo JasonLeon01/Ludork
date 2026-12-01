@@ -272,6 +272,19 @@ protected:
                       sf::RenderStates states) const override;
 
 private:
+    friend class MapRenderer;
+    bool hasSameOcclusionResources(const TileLayerGraphics& other) const;
+    using MaterialAnalyses = std::unordered_map<
+        const ludork::engine::materials::MaterialResource*,
+        ludork::engine::materials::MaterialCompiler::Analysis>;
+    MaterialAnalyses& analysesForLayer(
+        const ludork::engine::materials::MaterialResource* layer) const;
+    static ludork::engine::materials::MaterialCompiler::Analysis
+    materialAnalysis(
+        MaterialAnalyses& analyses,
+        const ludork::engine::materials::MaterialResource& material,
+        const ludork::engine::materials::MaterialResource* layer);
+
     static constexpr int ChunkSize = 32;
     ludork::engine::tilemap_graphics_impl::TileChunk* tintTileVertices(
         int x, int y, sf::Color color);
@@ -367,6 +380,11 @@ private:
     mutable std::shared_ptr<const Occlusion> occlusion_;
     mutable std::shared_ptr<const ludork::engine::materials::MaterialResource>
         occlusionMaterial_;
+    mutable MaterialAnalyses baseAnalyses_;
+    mutable MaterialAnalyses layerAnalyses_;
+    mutable std::string analysedLayerPath_;
+    mutable std::string analysedLayerSignature_;
+    mutable bool analysedLayerPreview_ = false;
     mutable std::vector<std::shared_ptr<const Occlusion::Chunk>>
         preparedOcclusionChunks_;
     std::vector<std::vector<std::optional<int>>> tiles_;

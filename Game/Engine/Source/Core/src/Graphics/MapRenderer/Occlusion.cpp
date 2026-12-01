@@ -5,6 +5,34 @@
 #include <algorithm>
 #include <utility>
 
+void MapRenderer::reuseLayerOcclusion(const Tilemap& previous,
+                                      const Tilemap& next,
+                                      sf::Vector2i cellOrigin) {
+    auto& occlusion = impl_->layerOcclusion_;
+    for (const std::string& name : next.getLayerNameList()) {
+        const auto before = previous.getLayer(name);
+        const auto after = next.getLayer(name);
+        if (!before || !after || before == after) {
+            continue;
+        }
+        const auto from =
+            occlusion.find({before.get(), cellOrigin.x, cellOrigin.y});
+        const auto to =
+            std::make_tuple(after.get(), cellOrigin.x, cellOrigin.y);
+        if (from == occlusion.end() || from->second.layer.expired() ||
+            occlusion.contains(to) ||
+            !before->hasSameOcclusionResources(*after)) {
+            continue;
+        }
+        // Matching resources give tile and autotile indices the same meaning in
+        // both display grids. The next pass can compare their occupied cells.
+        auto entry = occlusion.extract(from);
+        entry.key() = to;
+        entry.mapped().layer = after;
+        occlusion.insert(std::move(entry));
+    }
+}
+
 sf::FloatRect MapRenderer::Impl::LayerOcclusion::worldBounds(
     const sf::IntRect& cells) const {
     const float cell = static_cast<float>(EngineState::CellSize);
@@ -122,13 +150,13 @@ void MapRenderer::Impl::updateOcclusion(const Scene& scene, float time) {
             LayerOcclusion& state = layerOcclusion_[{
                 layer.get(), region.cellOrigin.x, region.cellOrigin.y}];
             const auto& frames = layer->getOcclusionFrames();
-            if (state.layer.expired() || state.material != material.get() ||
+            if (state.layer.expired() || state.material != material ||
                 state.transform != transform ||
                 state.revision != region.revision) {
                 invalidateLayer(state);
                 state.layer = layer;
                 state.geometry = geometry;
-                state.material = material.get();
+                state.material = material;
                 state.transform = transform;
                 state.displacement = layer->maximumMaterialOffset();
                 state.revision = region.revision;

@@ -13,6 +13,27 @@ namespace {
 
 constexpr unsigned int FogNoiseSize = 128;
 
+bool sameParameters(const RuntimeData::Map& left,
+                    const RuntimeData::Map& right) {
+    return left.size() == right.size() &&
+           std::all_of(left.begin(), left.end(), [&right](const auto& entry) {
+               const auto found = right.find(entry.first);
+               return found != right.end() &&
+                      entry.second.equals(found->second);
+           });
+}
+
+RuntimeData::Map snapshotParameters(const RuntimeData::Map& parameters) {
+    RuntimeData::Map snapshot;
+    snapshot.reserve(parameters.size());
+    for (const auto& [id, value] : parameters) {
+        // A native caller may retain writable vector or colour components.
+        const auto* components = value.getIf<RuntimeData::Array>();
+        snapshot.emplace(id, components ? RuntimeData(*components) : value);
+    }
+    return snapshot;
+}
+
 std::uint32_t fogHash(std::uint32_t x, std::uint32_t y, std::uint32_t seed) {
     std::uint32_t h = x * 374761393u + y * 668265263u + seed * 1442695041u;
     h = (h ^ (h >> 13)) * 1274126177u;
@@ -52,30 +73,39 @@ void MapRenderer::Impl::prepareSprites(const Scene& scene) {
             regionPriorities.emplace(region.id, region.priority);
         }
     }
-    preparedSprites_.clear();
-    preparedSprites_.reserve(scene.sprites.size());
-    for (const Sprite& sprite : scene.sprites) {
-        PreparedSprite entry;
+    preparedSprites_.resize(scene.sprites.size());
+    for (std::size_t index = 0; index < scene.sprites.size(); ++index) {
+        const Sprite& sprite = scene.sprites[index];
+        PreparedSprite& entry = preparedSprites_[index];
         entry.sprite = &sprite;
         const auto found = regionPriorities.find(sprite.regionId);
         entry.priority = found == regionPriorities.end() ? 0 : found->second;
         entry.layerVisible = layerVisible(scene, sprite);
         if (sprite.texture && entry.layerVisible) {
-            entry.resource =
+            const auto resource =
                 sprite.materialResource
                     ? sprite.materialResource
                     : ludork::engine::materials::MaterialResource::load(
                           sprite.material);
-            entry.analysis =
-                ludork::engine::materials::MaterialCompiler::analyse(
-                    *entry.resource, sprite.materialParameters);
+            if (entry.resource != resource ||
+                !sameParameters(entry.parameters, sprite.materialParameters)) {
+                const auto analysis =
+                    ludork::engine::materials::MaterialCompiler::analyse(
+                        *resource, sprite.materialParameters);
+                entry.parameters =
+                    snapshotParameters(sprite.materialParameters);
+                entry.analysis = analysis;
+                entry.resource = resource;
+            }
             const sf::Vector2f offset = entry.resource->maximumVertexOffset();
             entry.worldBounds = sprite.transform.transformRect(
                 {-offset, sf::Vector2f(std::abs(sprite.textureRect.size.x),
                                        std::abs(sprite.textureRect.size.y)) +
                               offset * 2.0f});
+        } else {
+            entry.resource.reset();
+            entry.parameters.clear();
         }
-        preparedSprites_.push_back(std::move(entry));
     }
     preparedSpritesValid_ = true;
 }

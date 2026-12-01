@@ -24,7 +24,8 @@ public:
     struct LayerOcclusion {
         std::weak_ptr<TileLayer> layer;
         std::shared_ptr<const TileLayerGraphics::Occlusion> geometry;
-        const ludork::engine::materials::MaterialResource* material = nullptr;
+        std::shared_ptr<const ludork::engine::materials::MaterialResource>
+            material;
         sf::Transform transform;
         sf::Vector2f displacement;
         std::vector<int> frames;
@@ -50,6 +51,7 @@ public:
         const Sprite* sprite = nullptr;
         std::shared_ptr<const ludork::engine::materials::MaterialResource>
             resource;
+        RuntimeData::Map parameters;
         ludork::engine::materials::MaterialCompiler::Analysis analysis;
         sf::FloatRect worldBounds;
         int priority = 0;

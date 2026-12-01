@@ -2,6 +2,7 @@
 
 #include <EngineRuntimeApi.hpp>
 #include <Graphics/Materials/MaterialDefinition.hpp>
+#include <Runtime/AssetStore.hpp>
 #include <Runtime/RuntimeData.hpp>
 #include <SFML/System/Vector2.hpp>
 
@@ -34,13 +35,20 @@ public:
         ~ScopedOverrides();
         ScopedOverrides(const ScopedOverrides&) = delete;
         ScopedOverrides& operator=(const ScopedOverrides&) = delete;
+        static std::optional<ludork::runtime::AssetStore::AssetStat>
+        textureStat(const std::string& path);
 
     private:
         friend class MaterialResource;
+        friend class MaterialProgramCache;
+        static bool active();
         const Overrides& values_;
         mutable std::unordered_map<std::string,
                                    std::shared_ptr<const MaterialResource>>
             resources_;
+        mutable std::unordered_map<
+            std::string, std::optional<ludork::runtime::AssetStore::AssetStat>>
+            textureStats_;
     };
 
     struct Parameter {

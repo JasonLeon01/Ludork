@@ -66,7 +66,7 @@ TileLayerGraphics::TileLayerGraphics(
     defaultMaterial_ =
         ludork::engine::materials::MaterialResource::defaultMaterial();
     defaultMayBlockLight_ =
-        ludork::engine::materials::MaterialCompiler::analyse(*defaultMaterial_)
+        materialAnalysis(baseAnalyses_, *defaultMaterial_, nullptr)
             .mayBlockLight;
     hasAnyLightBlockingMaterial_ = defaultMayBlockLight_;
     for (const auto& [index, path] : materials_) {
@@ -78,8 +78,7 @@ TileLayerGraphics::TileLayerGraphics(
             ludork::engine::materials::MaterialResource::load(path);
         materialResources_.emplace(index, resource);
         const bool blocks =
-            ludork::engine::materials::MaterialCompiler::analyse(*resource)
-                .mayBlockLight;
+            materialAnalysis(baseAnalyses_, *resource, nullptr).mayBlockLight;
         tileMayBlockLight_.emplace(index, blocks);
         hasAnyLightBlockingMaterial_ = hasAnyLightBlockingMaterial_ || blocks;
         maximumMaterialOffset_.x = std::max(maximumMaterialOffset_.x,
@@ -92,8 +91,7 @@ TileLayerGraphics::TileLayerGraphics(
             autoTilePool_[index].material);
         autoTileMaterials_.push_back(resource);
         const bool blocks =
-            ludork::engine::materials::MaterialCompiler::analyse(*resource)
-                .mayBlockLight;
+            materialAnalysis(baseAnalyses_, *resource, nullptr).mayBlockLight;
         autoTileMayBlockLight_.push_back(blocks);
         hasAnyLightBlockingMaterial_ = hasAnyLightBlockingMaterial_ || blocks;
         maximumMaterialOffset_.x = std::max(maximumMaterialOffset_.x,
@@ -372,6 +370,50 @@ const std::vector<int>& TileLayerGraphics::getOcclusionFrames() const {
     return autoTileCurrentFrames_;
 }
 
+bool TileLayerGraphics::hasSameOcclusionResources(
+    const TileLayerGraphics& other) const {
+    return size_ == other.size_ && tileSize_ == other.tileSize_ &&
+           texture_ == other.texture_ &&
+           defaultMaterial_ == other.defaultMaterial_ &&
+           materialResources_ == other.materialResources_ &&
+           autoTileAtlases_ == other.autoTileAtlases_ &&
+           autoTileTextures_ == other.autoTileTextures_ &&
+           autoTileFrameCounts_ == other.autoTileFrameCounts_ &&
+           autoTileMaterials_ == other.autoTileMaterials_;
+}
+
+TileLayerGraphics::MaterialAnalyses& TileLayerGraphics::analysesForLayer(
+    const ludork::engine::materials::MaterialResource* layer) const {
+    if (!layer || layer->path().empty()) {
+        return baseAnalyses_;
+    }
+    const bool preview = layer->definition() != nullptr;
+    if (analysedLayerPath_ != layer->path() ||
+        analysedLayerSignature_ != layer->signature() ||
+        analysedLayerPreview_ != preview) {
+        layerAnalyses_.clear();
+        analysedLayerPath_ = layer->path();
+        analysedLayerSignature_ = layer->signature();
+        analysedLayerPreview_ = preview;
+    }
+    return layerAnalyses_;
+}
+
+ludork::engine::materials::MaterialCompiler::Analysis
+TileLayerGraphics::materialAnalysis(
+    MaterialAnalyses& analyses,
+    const ludork::engine::materials::MaterialResource& material,
+    const ludork::engine::materials::MaterialResource* layer) {
+    const auto found = analyses.find(&material);
+    if (found != analyses.end()) {
+        return found->second;
+    }
+    const auto result =
+        ludork::engine::materials::MaterialCompiler::analyse(material, layer);
+    analyses.emplace(&material, result);
+    return result;
+}
+
 std::shared_ptr<const TileLayerGraphics::Occlusion::Chunk>
 TileLayerGraphics::buildOcclusionChunk(
     const ludork::engine::tilemap_graphics_impl::TileChunk& chunk,
@@ -397,10 +439,9 @@ TileLayerGraphics::buildOcclusionChunk(
         }
         return result->cells[index];
     };
+    auto& analyses = analysesForLayer(&layer);
     for (const auto& run : chunk.materialRuns) {
-        const auto analysis =
-            ludork::engine::materials::MaterialCompiler::analyse(*run.material,
-                                                                 &layer);
+        const auto analysis = materialAnalysis(analyses, *run.material, &layer);
         if (!analysis.mayBlockLight) {
             continue;
         }
@@ -422,8 +463,7 @@ TileLayerGraphics::buildOcclusionChunk(
             continue;
         }
         const auto analysis =
-            ludork::engine::materials::MaterialCompiler::analyse(
-                *autoTileMaterials_[pool], &layer);
+            materialAnalysis(analyses, *autoTileMaterials_[pool], &layer);
         if (!analysis.mayBlockLight) {
             continue;
         }
@@ -528,12 +568,13 @@ bool TileLayerGraphics::hasReflectiveMaterial(
         (layer ? layer->maximumVertexOffset() : sf::Vector2f{});
     const sf::FloatRect expanded{bounds.position - offset,
                                  bounds.size + offset * 2.0f};
-    const auto reflects = [layer, &expanded](const auto& runs) {
+    auto& analyses = analysesForLayer(layer);
+    const auto reflects = [layer, &analyses, &expanded](const auto& runs) {
         return std::any_of(
-            runs.begin(), runs.end(), [layer, &expanded](const auto& run) {
+            runs.begin(), runs.end(),
+            [layer, &analyses, &expanded](const auto& run) {
                 return run.bounds.findIntersection(expanded).has_value() &&
-                       ludork::engine::materials::MaterialCompiler::analyse(
-                           *run.material, RuntimeData::Map{}, layer)
+                       materialAnalysis(analyses, *run.material, layer)
                            .mayReflect;
             });
     };
@@ -735,6 +776,7 @@ void TileLayerGraphics::drawMaterial(
     const bool transmissionPass =
         pass == ludork::engine::materials::MaterialCompiler::Pass::Transmission;
     const bool hasLayerMaterial = layer != nullptr && !layer->path().empty();
+    auto& analyses = analysesForLayer(layer);
     const bool useVertexBuffers = sf::VertexBuffer::isAvailable();
     const auto ensureBuffer =
         [useVertexBuffers](std::unique_ptr<sf::VertexBuffer>& buffer,
@@ -769,8 +811,7 @@ void TileLayerGraphics::drawMaterial(
             if (transmissionPass) {
                 const bool blocks =
                     hasLayerMaterial
-                        ? ludork::engine::materials::MaterialCompiler::analyse(
-                              *run.material, layer)
+                        ? materialAnalysis(analyses, *run.material, layer)
                               .mayBlockLight
                         : run.mayBlockLight;
                 if (!blocks) {

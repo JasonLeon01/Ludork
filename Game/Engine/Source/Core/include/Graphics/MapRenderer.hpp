@@ -127,6 +127,8 @@ public:
                      const DrawHooks& hooks = {});
     void drawSprite(const Sprite& sprite, sf::RenderTarget& target,
                     const sf::RenderStates& states, float time);
+    void reuseLayerOcclusion(const Tilemap& previous, const Tilemap& next,
+                             sf::Vector2i cellOrigin);
     void invalidateScene() noexcept;
     void reset();
 

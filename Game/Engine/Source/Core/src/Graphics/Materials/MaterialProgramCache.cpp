@@ -214,11 +214,17 @@ std::shared_ptr<sf::Texture> MaterialProgramCache::Impl::texture(
         }
         return defaultTexture;
     }
-    const auto stat = ludork::runtime::assetStore().stat(path);
+    std::optional<ludork::runtime::AssetStore::AssetStat> stat;
+    if (MaterialResource::ScopedOverrides::active()) {
+        stat = MaterialResource::ScopedOverrides::textureStat(path);
+        if (!stat || stat->directory) {
+            throw std::runtime_error("Asset file not found: " + path);
+        }
+    }
     if (const auto found = textures.find(path); found != textures.end()) {
-        if (stat && found->second.stat &&
-            stat->size == found->second.stat->size &&
-            stat->modificationTime == found->second.stat->modificationTime) {
+        const auto& previous = found->second.stat;
+        if (!stat || (previous && stat->size == previous->size &&
+                      stat->modificationTime == previous->modificationTime)) {
             return found->second.texture;
         }
     }

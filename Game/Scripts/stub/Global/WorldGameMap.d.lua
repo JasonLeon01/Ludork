@@ -52,7 +52,6 @@
 ---@field actorRoots        table<Engine.Actor, Engine.Actor>
 ---@field activeRoots       table<Engine.Actor, boolean>
 ---@field estimatedRuntimeBytes integer | nil
----@field prewarmedGeometryRevision integer | nil
 
 ---@class Global.WorldGameMap.RegionBuildState
 ---@field completed              boolean
@@ -148,9 +147,6 @@
 ---@field _worldTransitionPublishThisTick boolean
 ---@field _worldPublishBudgetWarningEmitted boolean
 ---@field _worldLastReadyCameraPosition sf.Vector2f | nil
----@field _worldShadersPrewarmed         boolean
----@field _worldPrewarmMilliseconds      number
----@field _worldPrewarmReadbackMilliseconds number
 ---@field new                          fun(config: Global.WorldGameMap.WorldMapData, regionFactory: fun(region: Global.WorldGameMap.WorldRegionData, data: Global.GameMap.SerializedMapData, priorityRect: Global.WorldGeometry.CellRect | nil): Global.WorldGameMap.RegionBuildState, reservedTags?: string[]): Global.WorldGameMap.WorldGameMap
 ---@field private _REGION_SOURCE_CACHE_MULTIPLIER integer
 ---@field private _PREPARED_VIEWPORT_MARGIN_MULTIPLIER integer

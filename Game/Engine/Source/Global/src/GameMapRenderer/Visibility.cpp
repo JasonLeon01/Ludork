@@ -1,11 +1,10 @@
 #include "GameMapRendererImpl.hpp"
 
-#include <utility>
-
 void GameMapRendererImpl::prepareVisibleLayers() {
     const std::size_t revision = map.getVisibilityRevision();
     if (displayVisibilityRevision != revision) {
         resetTransparentTiles();
+        const auto previous = tilemap;
         if (map.getHideDisconnectedRegions()) {
             const auto sources = map.getDisplayTileSources();
             std::vector<std::shared_ptr<TileLayer>> layers;
@@ -18,8 +17,10 @@ void GameMapRendererImpl::prepareVisibleLayers() {
         } else {
             tilemap = sourceTilemap;
         }
+        if (tilemap != previous) {
+            renderer.reuseLayerOcclusion(*previous, *tilemap, {});
+        }
         displayVisibilityRevision = revision;
-        renderer.reset();
     }
     if (tilemap != sourceTilemap) {
         for (const std::string& name : layerNames) {

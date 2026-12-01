@@ -67,7 +67,8 @@ std::shared_ptr<sf::Texture> MaterialPreviewSession::Impl::texture(
     const std::string& path) {
     const auto stamp =
         path.empty() ? std::optional<ludork::runtime::AssetStore::AssetStat>{}
-                     : ludork::runtime::assetStore().stat(path);
+                     : ludork::engine::materials::MaterialResource::
+                           ScopedOverrides::textureStat(path);
     const bool unchanged =
         !stamp && !sourceStamp ||
         stamp && sourceStamp && stamp->size == sourceStamp->size &&

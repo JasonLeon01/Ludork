@@ -8,32 +8,6 @@ local WorldRegionState = GlobalCore.WorldRegionState
 local WorldGameMapRendering = {}
 
 ---@param visibleRect Global.WorldGeometry.CellRect
----@param _drain      boolean
----@param self        WorldGameMapImplState
----@return boolean
-function WorldGameMapRendering.PrewarmWorldViewport(self, visibleRect, _drain)
-    if PLATFORM == "ohos" then
-        return true
-    end
-    local changed = not self._worldShadersPrewarmed
-    for _, region in ipairs(self._worldRegions) do
-        if region.payload ~= nil and WorldGeometry.RectIntersects(region, visibleRect) then
-            if region.payload.prewarmedGeometryRevision ~= region.geometryRevision then
-                changed = true
-                region.payload.prewarmedGeometryRevision = region.geometryRevision
-            end
-        end
-    end
-    if changed then
-        local started = perfCounter()
-        assert(self._renderer):prewarm(self._ambientLight, self._shaderTime)
-        self._worldShadersPrewarmed = true
-        self._worldPrewarmMilliseconds = self._worldPrewarmMilliseconds + (perfCounter() - started) * 1000.0
-    end
-    return true
-end
-
----@param visibleRect Global.WorldGeometry.CellRect
 ---@return boolean
 ---@param self        WorldGameMapImplState
 function WorldGameMapRendering.IsWorldViewportReady(self, visibleRect)
@@ -59,7 +33,7 @@ function WorldGameMapRendering.PrepareWorldCameraPosition(self, position)
         assert(self._camera):setViewPosition(position)
     end
     local visibleRect = self:_getVisibleCellRect()
-    return self:_isWorldViewportReady(visibleRect) and self:_prewarmWorldViewport(visibleRect, false)
+    return self:_isWorldViewportReady(visibleRect)
 end
 
 ---@return boolean
@@ -162,10 +136,6 @@ function WorldGameMapRendering.PrepareViewportAt(self, position)
     self:_syncLooseRootActivation()
     self._worldActiveChunkReconcilePending = false
     self:updateActorOccupancy(player)
-    assert(
-        self:_prewarmWorldViewport(self._worldActiveRect or visibleRect, true),
-        "World viewport shader prewarm did not complete"
-    )
     for _, region in ipairs(initialActiveRegions) do
         assert(
             region.payload ~= nil and self._worldStreamingState:getRegionState(region.index) == WorldRegionState.Active,

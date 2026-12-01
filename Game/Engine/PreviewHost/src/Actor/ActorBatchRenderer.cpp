@@ -34,8 +34,8 @@ namespace ludork::preview_host {
 namespace {
 
 actor_batch_detail::FileStamp fileStamp(const std::string& path) {
-    const std::optional<ludork::runtime::AssetStore::AssetStat> stat =
-        ludork::runtime::assetStore().stat(path);
+    const auto stat = ludork::engine::materials::MaterialResource::
+        ScopedOverrides::textureStat(path);
     if (!stat.has_value() || stat->directory) {
         return {};
     }

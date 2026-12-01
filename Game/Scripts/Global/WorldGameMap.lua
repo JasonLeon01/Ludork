@@ -82,9 +82,6 @@ function WorldGameMap:init(config, regionFactory, reservedTags)
     self._worldPublishBudgetWarningEmitted = false
     self._worldUrgentBuildCursor = 0
     self._worldBackgroundBuildCursor = 0
-    self._worldShadersPrewarmed = false
-    self._worldPrewarmMilliseconds = 0.0
-    self._worldPrewarmReadbackMilliseconds = 0.0
     local worldSize = sf.Vector2u.new(config.width, config.height)
     local regionRects = {}
     for _, region in ipairs(self._worldRegions) do
@@ -393,7 +390,6 @@ function WorldGameMap:setTerrainTiles(layerName, positions, tileID)
         if bool(localChanges) then
             payload.tilemap = payload.terrain:getTilemap()
             self:setSparseWorldRegion(batch.region.index, payload.tilemap, true)
-            payload.prewarmedGeometryRevision = nil
             for _, localPosition in ipairs(localChanges) do
                 changedKeys[WorldGeometry.GridKey(localPosition.x + batch.region.x, localPosition.y + batch.region.y)] = true
             end
@@ -591,10 +587,6 @@ end
 
 function WorldGameMap:_pruneDestroyedRegionActors()
     return WorldGameMapActorStreaming.PruneDestroyedRegionActors(self)
-end
-
-function WorldGameMap:_prewarmWorldViewport(visibleRect, _drain)
-    return WorldGameMapRendering.PrewarmWorldViewport(self, visibleRect, _drain)
 end
 
 function WorldGameMap:_isWorldViewportReady(visibleRect)
