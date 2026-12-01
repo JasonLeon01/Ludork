@@ -92,7 +92,7 @@ Loads pre-prepared shader programs. Finish [shader preparation](<../Engine/Maps 
 
 ## TextureManager
 
-Loads textures synchronously (`load`) or asynchronously (`request`). `request` returns a `TextureLoadRequest` immediately while file reading, archive decompression and image decoding run on background workers; the running System frame loop uploads decoded images to the GPU before publishing Ready.
+Loads textures synchronously (`load`) or asynchronously (`request`, `requestAutoTile`). Asynchronous requests return a `TextureLoadRequest` immediately while file reading, archive decompression and image decoding run on background workers; the running System frame loop uploads decoded images and prepares autotile atlas pages on the GPU before publishing Ready.
 
 > **Important:** Requesting a texture does not make it drawable immediately. Poll the handle from later updates rather than spinning in a loop that blocks the frame.
 
@@ -102,18 +102,21 @@ Loads textures synchronously (`load`) or asynchronously (`request`). `request` r
 |---|---|---|---|
 | `load` | `filePath: string`, `sRGB: bool = false`, `area: sf.IntRect = nil`, `smooth: bool = false` | `sf.Texture` | Static. |
 | `request` | `filePath: string`, `sRGB: bool = false`, `area: sf.IntRect = nil`, `smooth: bool = false`, `priority: int = 0` | `GlobalCore.TextureLoadRequest` | Static. Lua only (`metadata = false`). |
+| `requestAutoTile` | `filePath: string`, `priority: int = 0` | `GlobalCore.TextureLoadRequest` | Static. Lua only (`metadata = false`). Prepares an RPG Maker XP autotile source and all its animation-frame atlas pages. |
 | `getPath` | `texture: sf.Texture` | `string \| nil` | Static. Lua only (`metadata = false`). |
 | `getMemory` | — | `int` | Static. |
 
 Cache and lookup rules:
 
 - **`getPath(texture)`:** Finds the exact texture instance in the current cache and returns its original resource path without reading files or retaining the texture. Textures created outside the manager or evicted by cache clearing return `nil`. The path does not encode `area`, `sRGB` or `smooth` load options.
-- **Cache sharing:** `load` and `request` share the same cache and in-flight work. Exact path, `sRGB`, `area` and `smooth` form the cache key (priority does not). Repeated requests for the same entry share decoding and upload while returning independent subscription handles.
+- **Cache sharing:** `load` and `request` share the same cache and in-flight work, keyed by exact path, `sRGB`, `area` and `smooth` (priority does not participate). `requestAutoTile` uses a separate cache entry for that path (`sRGB = false`, `smooth = false`, full image), so repeated autotile requests share decoding, upload and atlas preparation without colliding with ordinary texture loads. Repeated requests for the same entry return independent subscription handles.
 - **Ready and retry semantics:** Cache hits start Ready immediately. Synchronous `load` can complete a matching pending request without waiting for another frame, allowing use before the System frame loop begins. Failed results are not cached, so subsequent requests retry the load.
 
 ### TextureLoadRequest
 
-Instance handle returned by `TextureManager.request`. It retains its ready texture until cancelled or released without invalidating other holders. The manager keeps weak texture references on ordinary platforms and strong references on iOS until the cache is cleared.
+Both request methods return this handle. It retains its ready texture until cancelled or released without invalidating other holders. The manager keeps weak texture references on ordinary platforms and strong references on iOS until the cache is cleared.
+
+For `requestAutoTile`, Ready means both the full source texture and every atlas page are drawable. Pass the texture returned by `getTexture()` to `TileLayer` so layers and world regions sharing that resource reuse its prepared pages. An image smaller than the `3×4`-cell source layout fails the request.
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
@@ -129,4 +132,4 @@ Scheduling, cancellation and budget behaviour:
 
 - **Shared subscriptions:** The highest priority among pending subscriptions governs shared work. Cancelling or releasing one handle leaves other subscribers active; when the last subscriber leaves, queued work cancels and in-flight results are discarded (already-running decodes or uploads are not interrupted). Runtime shutdown cancels outstanding requests and joins decoding workers before closing the graphics context.
 - **Worker and backlog limits:** Decoding workers start on demand up to the [process's file-read limit](<../../../../Getting Started/Ludork Lua Advanced.md#cooperative-tasks-and-file-batches>). A 64 MiB decoded-pixel backlog pauses new background decodes while in-flight decodes finish. The backlog counts full decoded images even when `area` selects a smaller GPU texture.
-- **Per-frame upload budgets:** Each frame starts at most two GPU uploads within an 8 MiB byte budget and a 1 ms time budget (a first texture exceeding 8 MiB is still permitted to proceed, and started uploads are not interrupted). These are scheduling limits rather than hard frame-time or total-memory caps; decoding can temporarily hold extra pixel copies and codec buffers. Uploads pause while a mobile app is suspended.
+- **Per-frame GPU budgets:** Each frame starts at most two GPU operations within an 8 MiB byte budget and a 1 ms time budget; uploading one source texture or composing one autotile atlas page counts as one operation. The first operation in a frame may exceed the byte budget, and every started operation runs to completion. These are scheduling limits rather than hard frame-time or total-memory caps; decoding can temporarily hold additional pixel copies and codec buffers. GPU preparation pauses while a mobile app is suspended.

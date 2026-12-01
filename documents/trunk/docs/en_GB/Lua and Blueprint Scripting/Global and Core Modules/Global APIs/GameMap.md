@@ -43,8 +43,8 @@ Region builders also implement the resource-lifetime contract:
 
 Texture loading during map and region construction follows these rules:
 
-- **Ordinary maps** queue distinct tileset and autotile textures across all layers before resolving them for layer construction.
-- **Streamed regions** request tileset and autotile textures as dependency scanning discovers them, including autotiles introduced by saved terrain changes. The default builder collects dependencies across layers before constructing those layers, reuses duplicate requests and reads autotile frame counts only after the textures are ready. [TextureManager](<../Core Modules/GlobalCore/Resource Managers.md#texturemanager>) owns the request, error and memory semantics.
+- **Ordinary maps** queue distinct tilesets via `TextureManager.request` and autotiles via `TextureManager.requestAutoTile` across all layers before resolving them for layer construction.
+- **Streamed regions** request tilesets via `TextureManager.request` and autotiles via `TextureManager.requestAutoTile` as dependency scanning discovers them, including autotiles introduced by saved terrain changes (runtime terrain edits likewise resolve autotiles through `requestAutoTile`). The default builder collects dependencies across layers before constructing those layers, reuses duplicate requests and reads autotile frame counts only after the textures are ready. [TextureManager](<../Core Modules/GlobalCore/Resource Managers.md#texturemanager>) owns the request, atlas-preparation, error and memory semantics.
 - **Background streaming budgets:** A resource wait ends the current builder step, and a waiting region is attempted at most once per logic update so other regions retain budget. Required texture failures propagate rather than producing a partial layer.
 - **Synchronous drains:** `ensureRegionLoadedAt` and explicit viewport preparation resolve pending resources while draining the builder, whereas background preparation uses its normal time budget.
 

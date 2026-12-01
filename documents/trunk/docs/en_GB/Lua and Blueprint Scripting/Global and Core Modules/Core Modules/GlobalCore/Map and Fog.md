@@ -96,7 +96,7 @@ For ordinary finite maps, the visibility APIs operate as follows:
 - `isActorVisibleOnMap(actor)` checks the Actor and every ancestor against their visibility flags and region rules: passable anchors use their region, while impassable anchors require the transformed image rectangle to overlap a visible passable cell.
 - `getVisibilityRevision()` returns the current revision for display and preview caches, tracking terrain edits even while hiding is disabled. Visibility queries flush pending updates before returning.
 
-Terrain edits rebuild connectivity and replacement sources. Moving within one region reuses the mask; crossing into another region updates rendering and lighting. The renderer uses separate display layers so the underlying tilemap stays intact. For selection rules and gameplay effects, see [Global.GameMap](<../../Global APIs/GameMap.md#disconnected-regions>).
+Terrain edits rebuild connectivity and replacement sources. Moving within one region reuses the mask; crossing into another region or toggling hiding swaps separate display layers without modifying the underlying tilemap, reusing renderer resources and layer occlusion state so only lights affected by changed cells redraw. For selection rules and gameplay effects, see [Global.GameMap](<../../Global APIs/GameMap.md#disconnected-regions>).
 
 ## Shared map rendering
 
@@ -105,7 +105,7 @@ Terrain edits rebuild connectivity and replacement sources. Moving within one re
 - `renderFrame(ambientLight, time, applyPlayerCover, materialRevision, drawLayerEffects, drawOverlay)` renders materials, lighting, reflection, panorama and fog.
 - `drawLayerEffects(layerName, target, states)` runs once per layer per frame; when reflection is needed, the renderer captures and reuses its output. `drawOverlay()` runs once per frame for component overlays. Both callbacks draw only; gameplay advances during normal updates.
 - `drawContent` preserves supplied render states for offscreen drawing.
-- `prewarm(ambientLight, time)` warms the same render path; `setFogController(controller)` attaches the map fog controller and `setLayerOrder(names)` tracks world layer changes.
+- `prewarm(ambientLight, time)` renders a full lit frame to the renderer's offscreen target when called explicitly (normal map and world rendering do not invoke it automatically); `setFogController(controller)` attaches the map fog controller and `setLayerOrder(names)` tracks world layer changes.
 
 For the shared renderer and editor preview data flow, see [PreviewHost: Architecture and Data Flow](<../../../../PreviewHost/Architecture and Data Flow.md>). For editor display options, see [Map and World Previews](<../../../../PreviewHost/Map and World Previews.md>).
 

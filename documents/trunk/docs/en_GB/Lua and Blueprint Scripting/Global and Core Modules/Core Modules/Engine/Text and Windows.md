@@ -133,6 +133,8 @@ Validated configuration record for `Engine.RichText` controls, including named t
 
 Single-style UTF-8 text control backed by `Engine.PlainTextConfig`.
 
+`PlainText` and `RichText` cache their baked glow and gradient effects. Updating `setColour`, presentation colour or opacity modulates the cached effect directly—including rich-text spans, outlines, glow and gradient—without rebuilding it. Changing the text (`setString`) or display scale invalidates the cache and rebuilds it on the next draw.
+
 ### Functions and events
 
 | Method | Parameters | Returns | Notes |
@@ -154,7 +156,7 @@ Single-style UTF-8 text control backed by `Engine.PlainTextConfig`.
 
 **Inherits:** `Engine.ControlBase`
 
-Tagged multi-style text control backed by `Engine.RichTextConfig`.
+Tagged multi-style text control backed by `Engine.RichTextConfig`. Shares the glow and gradient effect caching rules described under [PlainText](#plaintext).
 
 ### Functions and events
 

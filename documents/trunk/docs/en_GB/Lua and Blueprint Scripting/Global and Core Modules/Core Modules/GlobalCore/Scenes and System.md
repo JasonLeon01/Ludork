@@ -122,7 +122,7 @@ For example, for a `640×480` game at configured scale `1.5` on a Retina 2× dis
 
 ### Lighting render scale semantics
 
-`getLightingRenderScale()` returns `0.5`, `0.75` or `1` (default `1`, also used for invalid values). `setLightingRenderScale` applies and saves, rebuilding direct-light targets and invalidating the static cache; `saveLightingRenderScale` only saves. The surface mask, transmission and occupancy stay at full resolution.
+`getLightingRenderScale()` returns `0.5`, `0.75` or `1` (default `1`, also used for invalid values). `setLightingRenderScale` applies and saves, resizing direct-light, transmission and static light cache targets on the next map frame; `saveLightingRenderScale` only saves. The surface mask stays at full view resolution and occupancy stays at cell resolution.
 
 ### Functions and events
 
@@ -208,15 +208,15 @@ Exposes Lua-only profiling queries and sample recorders (`metadata = false`, no 
 | `isPerformanceProfilerEnabled` | — | `bool` | Static. Lua only (`metadata = false`). |
 | `recordWorldStreamingPerformance` | `queueDepth: int`, `reading: int`, `prepared: int`, `active: int`, `dormant: int`, `cacheBytes: int`, `publishMilliseconds: float`, `visibleTileChunks: int`, `activeActors: int` | — | Static. Lua only (`metadata = false`). |
 
-Native performance output also records `textureUpload` (frame upload duration in milliseconds, including graphics-context activation) and a `textureStreaming` object in each `mainFrames` entry:
+Native performance output also records `textureUpload` (frame GPU texture-preparation duration in milliseconds, covering source uploads, autotile atlas pages and graphics-context activation) and a `textureStreaming` object in each `mainFrames` entry:
 
 | Field | Description |
 |---|---|
 | `cacheHits`, `mergedRequests` | Session totals for requests served from ready textures and requests joined to in-flight work. |
-| `decodedCount`, `uploadedCount`, `failedCount` | Session totals for CPU decodes, GPU uploads and decode/upload failures. Shared work is counted once per load rather than per subscriber; started work can still increment these after cancellation. |
-| `cancelledCount` | Pending subscriptions cancelled during the session. Releasing a handle after GPU upload does not increment this count. |
-| `decodeMilliseconds`, `uploadMilliseconds`, `uploadedBytes` | Cumulative reading/decoding time (ms), GPU upload time (ms) and estimated uploaded bytes. |
-| `pendingRequests`, `decodingRequests`, `readyRequests` | Current counts of queued, decoding and decoded-awaiting-upload work items. |
+| `decodedCount`, `uploadedCount`, `failedCount` | Session totals for source image decodes, source texture uploads and resource preparation failures. Shared work counts once per load rather than per subscriber; started work can still increment these after cancellation. |
+| `cancelledCount` | Pending subscriptions cancelled before the resource reaches Ready, including during autotile atlas preparation. Releasing a handle after Ready does not increment this count. |
+| `decodeMilliseconds`, `uploadMilliseconds`, `uploadedBytes` | Cumulative source read/decode time (ms), GPU preparation time including autotile atlas pages (ms) and estimated source pixel bytes uploaded. |
+| `pendingRequests`, `decodingRequests`, `readyRequests` | Current counts of items queued for decoding, actively decoding, or awaiting a GPU source upload or autotile atlas page. |
 | `readyBytes`, `peakReadyBytes` | Current and peak decoded-pixel backlog in bytes. Excludes decoder scratch memory and GPU allocations, so this is not total memory usage. |
 
 For how the decoded backlog and per-frame upload budgets govern resource readiness, see [TextureManager scheduling limits](<Resource Managers.md#textureloadrequest>).

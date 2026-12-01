@@ -39,6 +39,8 @@ gameMap:setFogSettings(settings)
 
 Stores chunked tile and autotile geometry organised into `32×32`-cell chunks so only chunks intersecting the view draw. Constructing with `deferred = true` enables incremental runtime chunk building; sparse-world streaming queries chunk readiness via `isCellBuilt(position)` (`metadata = false`).
 
+Obtain autotile textures through `TextureManager.requestAutoTile` before constructing layers (especially for streamed maps) so layers and world regions reuse prepared atlas pages. When given an unmanaged `sf.Texture` directly (for example from `TextureManager.load` or a writable texture), the layer captures a GPU snapshot of its source pixels during construction—including in deferred mode—and composes each atlas page on first use; display copies reuse the source layer's atlases. See [autotile request readiness](<../GlobalCore/Resource Managers.md#textureloadrequest>).
+
 ### Properties
 
 | Field | Type | Default | Notes |
