@@ -149,24 +149,6 @@ protected:
                       sf::RenderStates states) const override;
 
 private:
-    ////////////////////////////////////////////////////////////
-    /// \brief Build local quad points for a particle texture
-    ///
-    /// - \param particle Source particle
-    ///
-    /// - \return Quad corners in local space
-    ///
-    ////////////////////////////////////////////////////////////
-    std::tuple<sf::Vector2f, sf::Vector2f, sf::Vector2f, sf::Vector2f>
-    getUpdateParticleInfo(Particle* particle);
-    std::unordered_map<std::string, std::vector<std::shared_ptr<Particle>>>
-        particles_;
-    std::unordered_map<std::string, sf::VertexArray> vertexArrays_;
-    std::unordered_map<std::string, std::unique_ptr<sf::Texture>> resourceDict_;
-    std::vector<std::shared_ptr<TextParticle>> texts_;
-    std::unordered_map<std::string,
-                       std::tuple<int, int, sf::Vector2f, sf::Vector2f,
-                                  sf::Vector2f, sf::Vector2f>>
-        textureUV_;
-    std::vector<std::weak_ptr<Particle>> updateFlags_;
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };

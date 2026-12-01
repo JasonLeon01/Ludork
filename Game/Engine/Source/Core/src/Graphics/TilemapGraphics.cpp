@@ -2,17 +2,14 @@
 #include "TilemapGraphics/ChunkBuilder.hpp"
 #include <Graphics/AutoTileAtlas.hpp>
 #include <stdexcept>
-#include "TilemapGraphics/Pattern.hpp"
 #include "TilemapGraphics/RenderImpl.hpp"
 #include <SFML/Graphics/PrimitiveType.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <utility>
 
 using ludork::engine::tilemap_graphics_impl::ChunkRange;
-using ludork::engine::tilemap_graphics_impl::composeCellPattern;
 using ludork::engine::tilemap_graphics_impl::TileChunk;
 
 namespace {
@@ -33,6 +30,41 @@ void appendCell(std::vector<sf::IntRect>& spans, int x, int y) {
     } else {
         spans.push_back({{x, y}, {1, 1}});
     }
+}
+
+int autoTileDivisions(
+    const ludork::engine::materials::MaterialResource& base,
+    const ludork::engine::materials::MaterialResource* layer) {
+    const bool displaced =
+        base.maximumVertexOffset() != sf::Vector2f{} ||
+        (layer && layer->maximumVertexOffset() != sf::Vector2f{});
+    return displaced ? 2 : 1;
+}
+
+void buildAutoTileVertices(const TileChunk::AutoTileBatch& batch, int tileSize,
+                           int divisions) {
+    const auto corners =
+        ludork::engine::tilemap_graphics_impl::rectangleVertices(
+            0, 0, tileSize / divisions, tileSize / divisions);
+    batch.vertices.resize(batch.cells.size() * divisions * divisions *
+                          corners.size());
+    std::size_t index = 0;
+    for (const auto& cell : batch.cells) {
+        for (int row = 0; row < divisions; ++row) {
+            for (int column = 0; column < divisions; ++column) {
+                const sf::Vector2i offset{column * (tileSize / divisions),
+                                          row * (tileSize / divisions)};
+                const sf::Vector2f position(cell.position * tileSize + offset);
+                const sf::Vector2f texCoords(cell.textureOrigin + offset);
+                for (const auto& corner : corners) {
+                    batch.vertices[index++] = {position + corner,
+                                               sf::Color::White,
+                                               texCoords + corner};
+                }
+            }
+        }
+    }
+    batch.bufferDirty = true;
 }
 
 }  // namespace
@@ -445,8 +477,9 @@ TileLayerGraphics::buildOcclusionChunk(
         if (!analysis.mayBlockLight) {
             continue;
         }
-        for (std::size_t i = run.first; i < run.first + run.count; i += 6) {
-            const sf::Vertex& vertex = (*chunk.vertexArray)[i];
+        for (std::size_t i = run.firstCell; i < run.firstCell + run.cellCount;
+             ++i) {
+            const sf::Vertex& vertex = (*chunk.vertexArray)[i * 6];
             if (vertex.color.a == 0) {
                 continue;
             }
@@ -457,9 +490,8 @@ TileLayerGraphics::buildOcclusionChunk(
             cell.alpha = vertex.color.a;
         }
     }
-    for (std::size_t pool = 0; pool < chunk.autoTileMaterialRuns.size();
-         ++pool) {
-        if (chunk.autoTileMaterialRuns[pool].empty()) {
+    for (std::size_t pool = 0; pool < chunk.autoTiles.size(); ++pool) {
+        if (chunk.autoTiles[pool].runs.empty()) {
             continue;
         }
         const auto analysis =
@@ -468,12 +500,11 @@ TileLayerGraphics::buildOcclusionChunk(
             continue;
         }
         Occlusion::Spans spans;
-        const auto& positions = chunk.autoTileCells[pool];
-        for (std::size_t i = 0; i < positions.size(); ++i) {
-            const auto [x, y] = positions[i];
+        for (const auto& autoTile : chunk.autoTiles[pool].cells) {
+            const auto [x, y] = autoTile.position;
             auto& cell = cellAt(x, y, analysis.occlusionTimeDependent);
             cell.pool = static_cast<int>(pool);
-            cell.mask = static_cast<std::uint8_t>(chunk.autoTileMasks[pool][i]);
+            cell.mask = static_cast<std::uint8_t>(autoTile.mask);
             if (pool < autoTileFrameCounts_.size() &&
                 autoTileFrameCounts_[pool] > 1) {
                 appendCell(spans, x, y);
@@ -589,8 +620,8 @@ bool TileLayerGraphics::hasReflectiveMaterial(
         if (reflects(chunk.materialRuns)) {
             return true;
         }
-        for (const auto& runs : chunk.autoTileMaterialRuns) {
-            if (reflects(runs)) {
+        for (const auto& batch : chunk.autoTiles) {
+            if (reflects(batch.runs)) {
                 return true;
             }
         }
@@ -624,7 +655,6 @@ void TileLayerGraphics::updateAutoTileAnimation(float deltaTime,
                 ++occlusionRevision_;
             }
             autoTileCurrentFrames_[i] = next;
-            refreshAutoTileTexCoords(static_cast<int>(i));
         }
     }
 }
@@ -654,7 +684,6 @@ void TileLayerGraphics::setAnimationTime(float seconds, float frameInterval) {
                 ++occlusionRevision_;
             }
             autoTileCurrentFrames_[index] = frame;
-            refreshAutoTileTexCoords(static_cast<int>(index));
         }
     }
 }
@@ -702,17 +731,15 @@ void TileLayerGraphics::copyDisplayAutoTileMasks(
     const TileLayerGraphics& source,
     const std::vector<std::vector<sf::Vector2i>>& sources) {
     for (TileChunk& chunk : chunks_) {
-        for (std::size_t pool = 0; pool < chunk.autoTileCells.size(); ++pool) {
-            for (std::size_t cell = 0; cell < chunk.autoTileCells[pool].size();
-                 ++cell) {
-                const auto [x, y] = chunk.autoTileCells[pool][cell];
+        for (std::size_t pool = 0; pool < chunk.autoTiles.size(); ++pool) {
+            for (auto& cell : chunk.autoTiles[pool].cells) {
+                const auto [x, y] = cell.position;
                 const sf::Vector2i origin = sources[y][x];
-                chunk.autoTileMasks[pool][cell] =
-                    ludork::engine::tilemap_graphics_impl::autoTileMask(
-                        source.autoTiles_, origin.x, origin.y,
-                        static_cast<int>(pool));
+                cell.mask = ludork::engine::tilemap_graphics_impl::autoTileMask(
+                    source.autoTiles_, origin.x, origin.y,
+                    static_cast<int>(pool));
             }
-            refreshAutoTileTexCoords(chunk, static_cast<int>(pool));
+            buildAutoTileBatch(chunk, pool);
         }
         prepareChunkOcclusion(chunk);
     }
@@ -729,7 +756,6 @@ void TileLayerGraphics::copyAutoTileAnimation(const TileLayerGraphics& source) {
                 ++occlusionRevision_;
             }
             autoTileCurrentFrames_[pool] = source.autoTileCurrentFrames_[pool];
-            refreshAutoTileTexCoords(static_cast<int>(pool));
         }
     }
 }
@@ -804,34 +830,38 @@ void TileLayerGraphics::drawMaterial(
         }
         return buffer.get();
     };
-    const auto drawRuns = [&](const sf::VertexArray& vertices,
-                              sf::VertexBuffer* buffer,
-                              const std::vector<TileChunk::MaterialRun>& runs) {
-        for (const auto& run : runs) {
-            if (transmissionPass) {
-                const bool blocks =
-                    hasLayerMaterial
-                        ? materialAnalysis(analyses, *run.material, layer)
-                              .mayBlockLight
-                        : run.mayBlockLight;
-                if (!blocks) {
-                    continue;
+    const auto drawRuns =
+        [&](const sf::VertexArray& vertices, sf::VertexBuffer* buffer,
+            const std::vector<TileChunk::MaterialRun>& runs,
+            std::size_t verticesPerCell, const auto& textureForRun) {
+            for (const auto& run : runs) {
+                if (transmissionPass) {
+                    const bool blocks =
+                        hasLayerMaterial
+                            ? materialAnalysis(analyses, *run.material, layer)
+                                  .mayBlockLight
+                            : run.mayBlockLight;
+                    if (!blocks) {
+                        continue;
+                    }
+                }
+                const sf::Texture& texture = textureForRun(run);
+                context.textureSize = texture.getSize();
+                const auto program =
+                    programs.bind(*run.material, {}, layer, {}, pass, context);
+                sf::RenderStates drawStates = states;
+                drawStates.shader = program.get();
+                drawStates.texture = &texture;
+                const auto first = run.firstCell * verticesPerCell;
+                const auto count = run.cellCount * verticesPerCell;
+                if (buffer != nullptr) {
+                    target.draw(*buffer, first, count, drawStates);
+                } else {
+                    target.draw(&vertices[first], count,
+                                sf::PrimitiveType::Triangles, drawStates);
                 }
             }
-            context.textureSize = run.texture->getSize();
-            const auto program =
-                programs.bind(*run.material, {}, layer, {}, pass, context);
-            sf::RenderStates drawStates = states;
-            drawStates.shader = program.get();
-            drawStates.texture = run.texture.get();
-            if (buffer != nullptr) {
-                target.draw(*buffer, run.first, run.count, drawStates);
-            } else {
-                target.draw(&vertices[run.first], run.count,
-                            sf::PrimitiveType::Triangles, drawStates);
-            }
-        }
-    };
+        };
     int submitted = 0;
     for (int y = range.firstY; y <= range.lastY; ++y) {
         for (int x = range.firstX; x <= range.lastX; ++x) {
@@ -842,13 +872,15 @@ void TileLayerGraphics::drawMaterial(
                 sf::VertexBuffer* buffer = ensureBuffer(
                     chunk.vertexBuffer, chunk.vertexBufferDirty,
                     *chunk.vertexArray, sf::VertexBuffer::Usage::Static);
-                drawRuns(*chunk.vertexArray, buffer, chunk.materialRuns);
+                drawRuns(*chunk.vertexArray, buffer, chunk.materialRuns, 6,
+                         [](const auto& run) -> const sf::Texture& {
+                             return *run.texture;
+                         });
             }
             if (!chunk.materialRuns.empty() ||
-                std::any_of(chunk.autoTileMaterialRuns.begin(),
-                            chunk.autoTileMaterialRuns.end(),
-                            [](const auto& runs) {
-                                return !runs.empty();
+                std::any_of(chunk.autoTiles.begin(), chunk.autoTiles.end(),
+                            [](const auto& batch) {
+                                return !batch.runs.empty();
                             })) {
                 ++submitted;
             }
@@ -860,28 +892,33 @@ void TileLayerGraphics::drawMaterial(
                 const auto& chunk =
                     chunks_[ludork::engine::tilemap_graphics_impl::chunkIndex(
                         x, y, chunkColumns_)];
-                if (pool < chunk.autoTileVertexArrays.size() &&
-                    chunk.autoTileVertexArrays[pool] &&
-                    !chunk.autoTileMaterialRuns[pool].empty()) {
-                    if (chunk.autoTileVertexBuffers.size() <
-                        chunk.autoTileVertexArrays.size()) {
-                        chunk.autoTileVertexBuffers.resize(
-                            chunk.autoTileVertexArrays.size());
-                    }
-                    if (chunk.autoTileBufferDirty.size() <
-                        chunk.autoTileVertexArrays.size()) {
-                        chunk.autoTileBufferDirty.resize(
-                            chunk.autoTileVertexArrays.size(), true);
-                    }
-                    bool dirty = chunk.autoTileBufferDirty[pool];
-                    sf::VertexBuffer* buffer =
-                        ensureBuffer(chunk.autoTileVertexBuffers[pool], dirty,
-                                     *chunk.autoTileVertexArrays[pool],
-                                     sf::VertexBuffer::Usage::Dynamic);
-                    chunk.autoTileBufferDirty[pool] = dirty;
-                    drawRuns(*chunk.autoTileVertexArrays[pool], buffer,
-                             chunk.autoTileMaterialRuns[pool]);
+                if (pool >= chunk.autoTiles.size() ||
+                    chunk.autoTiles[pool].runs.empty()) {
+                    continue;
                 }
+                const auto& batch = chunk.autoTiles[pool];
+                const int divisions =
+                    autoTileDivisions(*autoTileMaterials_[pool], layer);
+                const std::size_t verticesPerCell = 6 * divisions * divisions;
+                if (batch.vertices.getVertexCount() !=
+                    batch.cells.size() * verticesPerCell) {
+                    buildAutoTileVertices(batch, tileSize_, divisions);
+                }
+                sf::VertexBuffer* buffer = ensureBuffer(
+                    batch.buffer, batch.bufferDirty, batch.vertices,
+                    sf::VertexBuffer::Usage::Static);
+                drawRuns(batch.vertices, buffer, batch.runs, verticesPerCell,
+                         [&](const auto& run) -> const sf::Texture& {
+                             const int frame = autoTileCurrentFrames_[pool];
+                             if (frame == 0) {
+                                 return *run.texture;
+                             }
+                             return *autoTileAtlases_[pool]
+                                         ->frame(
+                                             batch.cells[run.firstCell].mask,
+                                             frame)
+                                         .texture;
+                         });
             }
         }
     }
@@ -1101,7 +1138,7 @@ void TileLayerGraphics::buildStaticChunk(TileChunk& chunk) {
             }
             cursor += 6;
         }
-        chunk.materialRuns.push_back({runStart, cursor - runStart,
+        chunk.materialRuns.push_back({runStart / 6, (cursor - runStart) / 6,
                                       group.material, texture_, runBounds,
                                       group.mayBlockLight});
     }
@@ -1109,145 +1146,53 @@ void TileLayerGraphics::buildStaticChunk(TileChunk& chunk) {
 
 void TileLayerGraphics::buildAutoTileChunk(TileChunk& chunk) {
     const std::size_t poolSize = autoTileTextures_.size();
-    chunk.autoTileVertexArrays.clear();
-    chunk.autoTileVertexArrays.resize(poolSize);
-    chunk.autoTileVertexBuffers.clear();
-    chunk.autoTileVertexBuffers.resize(poolSize);
-    chunk.autoTileBufferDirty.assign(poolSize, true);
-    chunk.autoTileMaterialRuns.assign(poolSize, {});
-    chunk.autoTileCells.assign(poolSize, {});
-    chunk.autoTileMasks.assign(poolSize, {});
+    chunk.autoTiles.clear();
+    chunk.autoTiles.resize(poolSize);
     if (poolSize == 0 || autoTiles_.empty()) {
         return;
     }
     for (int y = chunk.y; y < chunk.y + chunk.height; ++y) {
         for (int x = chunk.x; x < chunk.x + chunk.width; ++x) {
-            const std::optional<int> poolIndexValue =
-                getAutoTileIndex(sf::Vector2i(x, y));
-            if (!poolIndexValue.has_value()) {
-                continue;
-            }
-            const int poolIndex = *poolIndexValue;
-            if (poolIndex < 0 || poolIndex >= static_cast<int>(poolSize)) {
+            const auto pool = getAutoTileIndex({x, y});
+            if (!pool || static_cast<std::size_t>(*pool) >= poolSize ||
+                !autoTileAtlases_[*pool]) {
                 continue;
             }
             const int mask =
                 ludork::engine::tilemap_graphics_impl::autoTileMask(
-                    autoTiles_, x, y, poolIndex);
-            chunk.autoTileCells[poolIndex].push_back({x, y});
-            chunk.autoTileMasks[poolIndex].push_back(mask);
+                    autoTiles_, x, y, *pool);
+            chunk.autoTiles[*pool].cells.push_back({{x, y}, mask, {}});
         }
     }
-    for (std::size_t poolIndex = 0; poolIndex < poolSize; ++poolIndex) {
-        const std::size_t cellCount = chunk.autoTileCells[poolIndex].size();
-        if (cellCount == 0) {
-            continue;
-        }
-        chunk.autoTileVertexArrays[poolIndex] =
-            std::make_unique<sf::VertexArray>(sf::PrimitiveType::Triangles,
-                                              cellCount * 4 * 6);
-        for (std::size_t cell = 0; cell < cellCount; ++cell) {
-            const int cellX = chunk.autoTileCells[poolIndex][cell].first;
-            const int cellY = chunk.autoTileCells[poolIndex][cell].second;
-            const int half = tileSize_ / 2;
-            for (int quadrant = 0; quadrant < 4; ++quadrant) {
-                const int quadrantX = quadrant % 2;
-                const int quadrantY = quadrant / 2;
-                const float left =
-                    static_cast<float>(cellX * tileSize_ + quadrantX * half);
-                const float top =
-                    static_cast<float>(cellY * tileSize_ + quadrantY * half);
-                const float right = left + static_cast<float>(half);
-                const float bottom = top + static_cast<float>(half);
-                const std::size_t base = (cell * 4 + quadrant) * 6;
-                sf::VertexArray& vertices =
-                    *chunk.autoTileVertexArrays[poolIndex];
-                const auto positions =
-                    ludork::engine::tilemap_graphics_impl::rectangleVertices(
-                        left, top, right, bottom);
-                for (std::size_t vertex = 0; vertex < positions.size();
-                     ++vertex) {
-                    vertices[base + vertex].position = positions[vertex];
-                }
-            }
-        }
-        refreshAutoTileTexCoords(chunk, static_cast<int>(poolIndex));
+    for (std::size_t pool = 0; pool < poolSize; ++pool) {
+        buildAutoTileBatch(chunk, pool);
     }
 }
 
-void TileLayerGraphics::refreshAutoTileTexCoords(int poolIndex) {
-    if (poolIndex < 0 ||
-        poolIndex >= static_cast<int>(autoTileTextures_.size())) {
+void TileLayerGraphics::buildAutoTileBatch(TileChunk& chunk, std::size_t pool) {
+    auto& batch = chunk.autoTiles[pool];
+    if (batch.cells.empty()) {
         return;
     }
-    for (TileChunk& chunk : chunks_) {
-        refreshAutoTileTexCoords(chunk, poolIndex);
-    }
-}
-
-void TileLayerGraphics::refreshAutoTileTexCoords(TileChunk& chunk,
-                                                 int poolIndex) {
-    if (poolIndex < 0 ||
-        poolIndex >= static_cast<int>(chunk.autoTileVertexArrays.size())) {
-        return;
-    }
-    sf::VertexArray* vertices = chunk.autoTileVertexArrays[poolIndex].get();
-    if (vertices == nullptr) {
-        return;
-    }
-    const int half = tileSize_ / 2;
-    int frameCount = poolIndex < static_cast<int>(autoTileFrameCounts_.size())
-                         ? autoTileFrameCounts_[poolIndex]
-                         : 1;
-    if (frameCount <= 0) {
-        frameCount = 1;
-    }
-    const int frame = autoTileCurrentFrames_[poolIndex] % frameCount;
-    if (!autoTileAtlases_[poolIndex]) {
-        return;
-    }
-    auto& runs = chunk.autoTileMaterialRuns[poolIndex];
-    runs.clear();
-    const bool blocksLight =
-        static_cast<std::size_t>(poolIndex) < autoTileMayBlockLight_.size() &&
-        autoTileMayBlockLight_[static_cast<std::size_t>(poolIndex)];
-    const std::vector<int>& masks = chunk.autoTileMasks[poolIndex];
-    for (std::size_t cell = 0; cell < masks.size(); ++cell) {
-        const auto& atlasFrame =
-            autoTileAtlases_[poolIndex]->frame(masks[cell], frame);
-        const auto& cellPosition = chunk.autoTileCells[poolIndex][cell];
-        const sf::FloatRect cellBounds{
-            sf::Vector2f(cellPosition.first, cellPosition.second) *
-                static_cast<float>(tileSize_),
-            sf::Vector2f(tileSize_, tileSize_)};
-        if (!runs.empty() && runs.back().texture == atlasFrame.texture) {
-            runs.back().count += 24;
-            runs.back().bounds = combinedBounds(runs.back().bounds, cellBounds);
+    batch.runs.clear();
+    const auto& material = autoTileMaterials_[pool];
+    for (std::size_t index = 0; index < batch.cells.size(); ++index) {
+        auto& cell = batch.cells[index];
+        // Every animation frame uses the same page layout and cell coordinates.
+        const auto& frame = autoTileAtlases_[pool]->frame(cell.mask, 0);
+        cell.textureOrigin = frame.rectangle.position;
+        const sf::FloatRect bounds{sf::Vector2f(cell.position * tileSize_),
+                                   sf::Vector2f(tileSize_, tileSize_)};
+        if (!batch.runs.empty() && batch.runs.back().texture == frame.texture) {
+            auto& run = batch.runs.back();
+            ++run.cellCount;
+            run.bounds = combinedBounds(run.bounds, bounds);
         } else {
-            runs.push_back({cell * 24, 24, autoTileMaterials_[poolIndex],
-                            atlasFrame.texture, cellBounds, blocksLight});
-        }
-        for (int quadrant = 0; quadrant < 4; ++quadrant) {
-            const int sourceX =
-                atlasFrame.rectangle.position.x + quadrant % 2 * half;
-            const int sourceY =
-                atlasFrame.rectangle.position.y + quadrant / 2 * half;
-            const float left = static_cast<float>(sourceX);
-            const float top = static_cast<float>(sourceY);
-            const float right = left + static_cast<float>(half);
-            const float bottom = top + static_cast<float>(half);
-            const std::size_t base = (cell * 4 + quadrant) * 6;
-            const auto coordinates =
-                ludork::engine::tilemap_graphics_impl::rectangleVertices(
-                    left, top, right, bottom);
-            for (std::size_t vertex = 0; vertex < coordinates.size();
-                 ++vertex) {
-                (*vertices)[base + vertex].texCoords = coordinates[vertex];
-            }
+            batch.runs.push_back({index, 1, material, frame.texture, bounds,
+                                  autoTileMayBlockLight_[pool]});
         }
     }
-    if (static_cast<std::size_t>(poolIndex) <
-        chunk.autoTileBufferDirty.size()) {
-        chunk.autoTileBufferDirty[static_cast<std::size_t>(poolIndex)] = true;
-    }
+    buildAutoTileVertices(
+        batch, tileSize_,
+        autoTileDivisions(*material, occlusionMaterial_.get()));
 }

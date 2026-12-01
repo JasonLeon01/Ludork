@@ -13,13 +13,25 @@ namespace ludork::engine::tilemap_graphics_impl {
 
 struct TileChunk {
     struct MaterialRun {
-        std::size_t first = 0;
-        std::size_t count = 0;
+        std::size_t firstCell = 0;
+        std::size_t cellCount = 0;
         std::shared_ptr<const ludork::engine::materials::MaterialResource>
             material;
         std::shared_ptr<const sf::Texture> texture;
         sf::FloatRect bounds;
         bool mayBlockLight = false;
+    };
+    struct AutoTileBatch {
+        struct Cell {
+            sf::Vector2i position;
+            int mask;
+            sf::Vector2i textureOrigin;
+        };
+        std::vector<Cell> cells;
+        std::vector<MaterialRun> runs;
+        mutable sf::VertexArray vertices{sf::PrimitiveType::Triangles};
+        mutable std::unique_ptr<sf::VertexBuffer> buffer;
+        mutable bool bufferDirty = true;
     };
     int x = 0;
     int y = 0;
@@ -29,14 +41,8 @@ struct TileChunk {
     std::vector<int> tileVertexOffsets;
     mutable std::unique_ptr<sf::VertexBuffer> vertexBuffer;
     mutable bool vertexBufferDirty = true;
-    std::vector<std::unique_ptr<sf::VertexArray>> autoTileVertexArrays;
-    mutable std::vector<std::unique_ptr<sf::VertexBuffer>>
-        autoTileVertexBuffers;
-    mutable std::vector<bool> autoTileBufferDirty;
-    std::vector<std::vector<std::pair<int, int>>> autoTileCells;
-    std::vector<std::vector<int>> autoTileMasks;
     std::vector<MaterialRun> materialRuns;
-    std::vector<std::vector<MaterialRun>> autoTileMaterialRuns;
+    std::vector<AutoTileBatch> autoTiles;
 };
 
 struct ChunkRange {

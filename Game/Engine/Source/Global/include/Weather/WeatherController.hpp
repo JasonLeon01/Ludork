@@ -47,8 +47,6 @@ private:
 
     static void ensureShader();
     static void drawShaderOverlayTo(sf::RenderTexture& renderTexture);
-    static sf::RenderTexture& ensureBuffer(const sf::Vector2u& size);
-    static sf::Sprite& ensureBufferSprite();
     static float randomUnit();
 
     static WeatherType weatherType_;
@@ -57,7 +55,5 @@ private:
     static float time_;
     static float stormFlashCooldown_;
     static std::shared_ptr<sf::Shader> weatherShader_;
-    static std::unique_ptr<sf::RenderTexture> weatherBuffer_;
-    static std::optional<sf::Sprite> bufferSprite_;
     static std::mt19937 random_;
 };

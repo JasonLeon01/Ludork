@@ -3,6 +3,8 @@
 #include <SFML/Graphics/BlendMode.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -51,6 +53,38 @@ sf::VertexArray buildPixelGridVertices(const sf::Vector2f& origin,
         }
     }
     return vertices;
+}
+
+bool intersectsCamera(const sf::FloatRect& bounds,
+                      const sf::Transform& clipTransform) {
+    const sf::Vector2f end = bounds.position + bounds.size;
+    const std::array<sf::Vector2f, 4> corners = {
+        clipTransform.transformPoint(bounds.position),
+        clipTransform.transformPoint({end.x, bounds.position.y}),
+        clipTransform.transformPoint(end),
+        clipTransform.transformPoint({bounds.position.x, end.y})};
+    const auto separated = [&](sf::Vector2f axis) {
+        float minimum = std::numeric_limits<float>::max();
+        float maximum = std::numeric_limits<float>::lowest();
+        for (const sf::Vector2f& corner : corners) {
+            const float projection = corner.x * axis.x + corner.y * axis.y;
+            minimum = std::min(minimum, projection);
+            maximum = std::max(maximum, projection);
+        }
+        const float clipExtent = std::abs(axis.x) + std::abs(axis.y);
+        return minimum > clipExtent || maximum < -clipExtent;
+    };
+    if (separated({1.0f, 0.0f}) || separated({0.0f, 1.0f})) {
+        return false;
+    }
+    for (std::size_t index = 0; index < corners.size(); ++index) {
+        const sf::Vector2f edge =
+            corners[(index + 1) % corners.size()] - corners[index];
+        if (separated({-edge.y, edge.x})) {
+            return false;
+        }
+    }
+    return true;
 }
 
 sf::RenderStates premultipliedRenderStates() {

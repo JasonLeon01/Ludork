@@ -45,7 +45,22 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
                            std::shared_ptr<GpuResourcesImpl> gpu)
     : definition(data),
       resources(std::move(gpu)),
-      texture(particleTexture(data.texture)) {
+      texture(particleTexture(data.texture)),
+      trackUniforms_{{
+          {static_cast<float>(data.capacity), data.resident ? 1.f : 0.f,
+           data.loop ? 1.f : 0.f, data.world ? 1.f : 0.f},
+          {static_cast<float>(data.shape), data.radius, data.innerRadius,
+           data.direction},
+          {data.spread, data.damping, data.radialAcceleration,
+           data.tangentialAcceleration},
+          {data.lifetime.x, data.lifetime.y, data.speed.x, data.speed.y},
+          {data.sizeMin.x, data.sizeMin.y, data.sizeMax.x, data.sizeMax.y},
+          {data.rotation.x, data.rotation.y, data.angularVelocity.x,
+           data.angularVelocity.y},
+          {data.extent.x, data.extent.y, data.gravity.x, data.gravity.y},
+          data.colourMin,
+          data.colourMax,
+      }} {
     for (unsigned char character : definition.name) {
         seedSalt_ = (seedSalt_ ^ character) * NameHashPrime;
     }
@@ -129,53 +144,29 @@ void GpuTrackImpl::simulate(float delta, int count, const sf::Vector2f& motion,
                             bool resetState) {
     sf::Shader& program = *resources->updateShader;
     resources->updateProgram->setSampler("uCurves", curves);
-    const auto scalar = [&](const char* name, float value) {
-        program.setUniform(name, value);
-    };
-    const auto vector = [&](const char* name, sf::Vector2f value) {
-        program.setUniform(name, value);
-    };
-    scalar("uDelta", delta);
-    scalar("uReset", resetState ? 1.f : 0.f);
-    scalar("uSeed", static_cast<float>(
-                        (static_cast<std::uint64_t>(seed) + seedSalt_ +
-                         (births / definition.capacity) * GenerationStride) %
-                        gpu_particle_random::SeedModulus));
-    scalar("uCapacity", static_cast<float>(definition.capacity));
-    scalar("uBirthStart", static_cast<float>(births % definition.capacity));
-    scalar("uBirthCount",
-           static_cast<float>(std::min(count, definition.capacity)));
-    scalar("uResident", definition.resident ? 1.f : 0.f);
-    scalar("uLoop", definition.loop ? 1.f : 0.f);
-    scalar("uDraining", draining ? 1.f : 0.f);
-    scalar("uWorld", definition.world ? 1.f : 0.f);
-    scalar("uShape", static_cast<float>(definition.shape));
-    scalar("uRadius", definition.radius);
-    scalar("uInnerRadius", definition.innerRadius);
-    scalar("uDirection", definition.direction);
-    scalar("uSpread", definition.spread);
-    scalar("uDamping", definition.damping);
-    scalar("uRadial", definition.radialAcceleration);
-    scalar("uTangential", definition.tangentialAcceleration);
-    vector("uLifetime", definition.lifetime);
-    vector("uSpeed", definition.speed);
-    vector("uSizeMin", definition.sizeMin);
-    vector("uSizeMax", definition.sizeMax);
-    vector("uRotation", definition.rotation);
-    vector("uAngular", definition.angularVelocity);
-    vector("uExtent", definition.extent);
-    vector("uGravity", definition.gravity);
-    vector("uMotion", motion);
+    if (resources->boundTrackUniforms != trackUniforms_) {
+        resources->updateProgram->setUniform(
+            "uTrack", sf::rhi::UniformType::Vec4, trackUniforms_.data(),
+            trackUniforms_.size());
+        resources->boundTrackUniforms = trackUniforms_;
+    }
+    program.setUniform("uDelta", delta);
+    program.setUniform("uReset", resetState ? 1.f : 0.f);
+    program.setUniform(
+        "uSeed",
+        static_cast<float>((static_cast<std::uint64_t>(seed) + seedSalt_ +
+                            (births / definition.capacity) * GenerationStride) %
+                           gpu_particle_random::SeedModulus));
+    program.setUniform("uBirthStart",
+                       static_cast<float>(births % definition.capacity));
+    program.setUniform("uBirthCount", static_cast<float>(std::min(
+                                          count, definition.capacity)));
+    program.setUniform("uDraining", draining ? 1.f : 0.f);
+    program.setUniform("uMotion", motion);
     sf::Vector2f shapeScale;
     const sf::Transform pose = transform(host, shapeScale);
-    vector("uShapeScale", shapeScale);
+    program.setUniform("uShapeScale", shapeScale);
     program.setUniform("uHost", sf::Glsl::Mat4(pose.getMatrix()));
-    const auto& low = definition.colourMin;
-    const auto& high = definition.colourMax;
-    program.setUniform("uColourMin",
-                       sf::Glsl::Vec4(low[0], low[1], low[2], low[3]));
-    program.setUniform("uColourMax",
-                       sf::Glsl::Vec4(high[0], high[1], high[2], high[3]));
     if (!resources->device->transformVertices(
             resources->updateProgram,
             {{buffers[input], 0}, {resources->indices, 0}},

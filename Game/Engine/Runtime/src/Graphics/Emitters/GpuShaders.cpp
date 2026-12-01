@@ -66,13 +66,12 @@ std::string particleOutputs() {
 
 std::string emitterUpdateShader() {
     return vertexHeader() + particleAttributes(false) + particleOutputs() +
-           R"GLSL(
-uniform float uDelta, uReset, uSeed, uCapacity, uBirthStart, uBirthCount;
-uniform float uResident, uLoop, uDraining, uWorld, uShape, uRadius, uInnerRadius;
-uniform float uDirection, uSpread, uDamping, uRadial, uTangential;
-uniform vec2 uLifetime, uSpeed, uSizeMin, uSizeMax, uRotation, uAngular, uExtent, uGravity;
+           "uniform vec4 uTrack[" +
+           std::to_string(
+               std::tuple_size_v<gpu_particle_layout::TrackUniforms>) +
+           "];\n" + R"GLSL(
+uniform float uDelta, uReset, uSeed, uBirthStart, uBirthCount, uDraining;
 uniform vec2 uShapeScale, uMotion;
-uniform vec4 uColourMin, uColourMax;
 uniform mat4 uHost;
 const float FULL_CIRCLE_RADIANS = 6.283185307;
 const float RANDOM_STATE_MULTIPLIER = 251.0;
@@ -91,6 +90,14 @@ float randomValue(inout float state) {
     return fract((mixed.x+folded)*(mixed.y+folded)+mixed.z*RANDOM_FOLD_SCALE);
 }
 void main() {
+    float uCapacity = uTrack[0].x, uResident = uTrack[0].y, uLoop = uTrack[0].z, uWorld = uTrack[0].w;
+    float uShape = uTrack[1].x, uRadius = uTrack[1].y, uInnerRadius = uTrack[1].z, uDirection = uTrack[1].w;
+    float uSpread = uTrack[2].x, uDamping = uTrack[2].y, uRadial = uTrack[2].z, uTangential = uTrack[2].w;
+    vec2 uLifetime = uTrack[3].xy, uSpeed = uTrack[3].zw;
+    vec2 uSizeMin = uTrack[4].xy, uSizeMax = uTrack[4].zw;
+    vec2 uRotation = uTrack[5].xy, uAngular = uTrack[5].zw;
+    vec2 uExtent = uTrack[6].xy, uGravity = uTrack[6].zw;
+    vec4 uColourMin = uTrack[7], uColourMax = uTrack[8];
     float id = corner;
     s0=a0; s1=a1; s2=a2; s3=a3; s4=a4; s5=a5;
     if (uReset > 0.5) {

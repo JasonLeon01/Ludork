@@ -160,6 +160,12 @@ function MapSession:cancelPendingTransfers()
     self._mapTransferInProgress = false
 end
 
+function MapSession:freezeTeleporterDepartureFrame()
+    if self._pendingTeleporterTransfer ~= nil then
+        Transition.freezeTransitionBackground()
+    end
+end
+
 function MapSession:processPendingTransfers()
     if not Transition.isTransitionBackgroundFrozen() then
         return
@@ -306,7 +312,6 @@ function MapSession:requestTeleporterTransfer(
         record = record,
         targetStairDirection = targetStairDirection
     }
-    Transition.freezeTransitionBackground()
     return true
 end
 

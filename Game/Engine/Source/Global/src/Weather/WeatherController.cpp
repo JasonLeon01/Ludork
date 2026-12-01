@@ -3,9 +3,9 @@
 
 #include <Camera.hpp>
 #include <Manager/ShaderManager.hpp>
-#include <Utils/Render.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <stdexcept>
 
@@ -31,8 +31,6 @@ float WeatherController::maxCount_ = DefaultParticleCount;
 float WeatherController::time_ = 0.0f;
 float WeatherController::stormFlashCooldown_ = 0.0f;
 std::shared_ptr<sf::Shader> WeatherController::weatherShader_;
-std::unique_ptr<sf::RenderTexture> WeatherController::weatherBuffer_;
-std::optional<sf::Sprite> WeatherController::bufferSprite_;
 std::mt19937 WeatherController::random_{std::random_device{}()};
 
 void WeatherController::setWeather(WeatherType weatherType, float power,
@@ -56,8 +54,6 @@ void WeatherController::clearWeather() {
 
 void WeatherController::shutdown() noexcept {
     clearWeather();
-    bufferSprite_.reset();
-    weatherBuffer_.reset();
     weatherShader_.reset();
     time_ = 0.0f;
     stormFlashCooldown_ = 0.0f;
@@ -90,17 +86,10 @@ void WeatherController::drawShaderOverlay(Camera& camera) {
 }
 
 void WeatherController::drawShaderOverlayTo(sf::RenderTexture& renderTexture) {
-    const sf::Vector2u size = renderTexture.getSize();
-    sf::RenderTexture& buffer = ensureBuffer(size);
-    sf::Sprite& sprite = ensureBufferSprite();
-    const sf::Texture& sourceTexture = renderTexture.getTexture();
-    sprite.setTexture(sourceTexture, true);
-    sprite.setPosition({0.0f, 0.0f});
-    sprite.setScale({1.0f, 1.0f});
-    weatherShader_->setUniform("screenTex", sourceTexture);
-    weatherShader_->setUniform(
-        "texSize",
-        sf::Vector2f{static_cast<float>(size.x), static_cast<float>(size.y)});
+    const sf::Vector2f size(renderTexture.getSize());
+    const std::array<sf::Vertex, 4> quad{
+        {{{0.0f, 0.0f}}, {{0.0f, size.y}}, {{size.x, 0.0f}}, {size}}};
+    weatherShader_->setUniform("texSize", size);
     weatherShader_->setUniform("time", time_);
     weatherShader_->setUniform(
         "weatherType", static_cast<float>(static_cast<int>(weatherType_)));
@@ -108,16 +97,20 @@ void WeatherController::drawShaderOverlayTo(sf::RenderTexture& renderTexture) {
     weatherShader_->setUniform(
         "maxScale",
         std::max(MinimumParticleScale, maxCount_ / DefaultParticleCount));
-    buffer.clear(sf::Color::Transparent);
-    sf::RenderStates states = canvasRenderStates();
-    states.shader = weatherShader_.get();
-    buffer.draw(sprite, states);
-    buffer.display();
     const sf::View savedView = renderTexture.getView();
-    renderTexture.clear(sf::Color::Transparent);
     renderTexture.setView(renderTexture.getDefaultView());
-    sprite.setTexture(buffer.getTexture(), true);
-    renderTexture.draw(sprite, canvasRenderStates());
+    sf::RenderStates states(sf::BlendAdd);
+    states.shader = weatherShader_.get();
+    if (weatherType_ == WeatherType::STORM) {
+        weatherShader_->setUniform("stormTintPass", true);
+        states.blendMode = sf::BlendMultiply;
+        renderTexture.draw(quad.data(), quad.size(),
+                           sf::PrimitiveType::TriangleStrip, states);
+        states.blendMode = sf::BlendAdd;
+    }
+    weatherShader_->setUniform("stormTintPass", false);
+    renderTexture.draw(quad.data(), quad.size(),
+                       sf::PrimitiveType::TriangleStrip, states);
     renderTexture.setView(savedView);
     renderTexture.display();
 }
@@ -132,21 +125,6 @@ void WeatherController::ensureShader() {
     }
     weatherShader_ =
         ShaderManager::load("/Game/Assets/Shaders/Global/Weather.frag");
-}
-
-sf::RenderTexture& WeatherController::ensureBuffer(const sf::Vector2u& size) {
-    if (weatherBuffer_ == nullptr || weatherBuffer_->getSize() != size) {
-        weatherBuffer_ = std::make_unique<sf::RenderTexture>(size);
-        bufferSprite_.emplace(weatherBuffer_->getTexture());
-    }
-    return *weatherBuffer_;
-}
-
-sf::Sprite& WeatherController::ensureBufferSprite() {
-    if (!bufferSprite_.has_value()) {
-        bufferSprite_.emplace(weatherBuffer_->getTexture());
-    }
-    return *bufferSprite_;
 }
 
 float WeatherController::randomUnit() {

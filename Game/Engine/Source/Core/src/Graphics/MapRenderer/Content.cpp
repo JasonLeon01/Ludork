@@ -109,7 +109,8 @@ void MapRenderer::Impl::drawContent(const Scene& scene,
         }
     } preparedScope{ownsPrepared, preparedSpritesValid_};
     if (ownsPrepared) {
-        prepareSprites(scene);
+        prepareSprites(
+            scene, target.getView().getTransform() * states.transform, hooks);
     }
     ludork::runtime::graphics::SceneLightingContext lightingContext;
     lightingContext.ambientLight = materialContext_.ambientLight;
@@ -173,18 +174,14 @@ void MapRenderer::Impl::drawContent(const Scene& scene,
                 batchMaterial = nullptr;
                 batchTexture = nullptr;
             };
-            for (const PreparedSprite& prepared : preparedSprites_) {
+            for (const std::size_t index : spriteIndices(name, priority)) {
+                const PreparedSprite& prepared = preparedSprites_[index];
                 const Sprite& sprite = *prepared.sprite;
-                if (prepared.priority != priority || sprite.layer != name ||
-                    !prepared.layerVisible) {
-                    continue;
-                }
                 const bool needsHooks =
                     hasAnyHooks &&
                     (!hooks.hasSpriteHooks || hooks.hasSpriteHooks(sprite.id));
-                const bool drawable = sprite.visible &&
-                                      sprite.texture != nullptr &&
-                                      sprite.presentationOpacity > 0.0f;
+                const bool drawable =
+                    prepared.inView && sprite.presentationOpacity > 0.0f;
                 if (!drawable) {
                     if (needsHooks) {
                         flush();

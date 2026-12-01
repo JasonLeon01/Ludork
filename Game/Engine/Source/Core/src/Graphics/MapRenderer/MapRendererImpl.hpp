@@ -54,8 +54,7 @@ public:
         RuntimeData::Map parameters;
         ludork::engine::materials::MaterialCompiler::Analysis analysis;
         sf::FloatRect worldBounds;
-        int priority = 0;
-        bool layerVisible = false;
+        bool inView = false;
     };
 
     const sf::RenderTexture& render(const Scene& scene, const View& view,
@@ -65,7 +64,10 @@ public:
     void renderTo(sf::RenderTexture& output, const Scene& scene,
                   const View& view, const Options& options,
                   const DrawHooks& hooks, const sf::Texture* overlay);
-    void prepareSprites(const Scene& scene);
+    void prepareSprites(const Scene& scene, const sf::Transform& clipTransform,
+                        const DrawHooks& hooks);
+    const std::vector<std::size_t>& spriteIndices(const std::string& layer,
+                                                  int priority) const;
     void drawContent(const Scene& scene, sf::RenderTarget& target,
                      const sf::RenderStates& states, const Options& options,
                      const DrawHooks& hooks);
@@ -103,8 +105,9 @@ public:
     const sf::Texture& ambientTexture() const;
     const sf::Texture& fogNoiseTexture();
     void drawFog(sf::RenderTarget& destination, const MapFogSettings& settings,
-                 const sf::FloatRect& bounds, const Scene& scene,
-                 const View& view, const Options& options);
+                 const sf::FloatRect& bounds,
+                 const sf::Transform& clipTransform, const View& view,
+                 const Options& options);
     std::shared_ptr<sf::Shader> shader(const std::string& path);
     sf::RenderTexture& target(std::unique_ptr<sf::RenderTexture>& value,
                               sf::Vector2u size);
@@ -143,6 +146,9 @@ public:
     sf::Vector3f uniformAmbientRgb_{1.0f, 1.0f, 1.0f};
     std::unique_ptr<sf::Texture> fogNoiseTexture_;
     std::vector<PreparedSprite> preparedSprites_;
+    std::unordered_map<std::string,
+                       std::unordered_map<int, std::vector<std::size_t>>>
+        spriteGroups_;
     bool preparedSpritesValid_ = false;
     std::vector<sf::Vertex> spriteBatchVertices_;
     std::unordered_map<std::string, std::unique_ptr<sf::RenderTexture>>

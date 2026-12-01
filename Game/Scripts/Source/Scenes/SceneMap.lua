@@ -256,6 +256,7 @@ end
 function Scene:_renderHandle(deltaTime)
     self._tutorials:updateUI(deltaTime)
     self:getGameMap():show()
+    self._maps:freezeTeleporterDepartureFrame()
     super(Scene, self)._renderHandle(deltaTime)
     self._maps:processPendingTransfers()
     self._windows:afterRender()

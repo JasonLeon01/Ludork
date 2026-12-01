@@ -21,10 +21,9 @@ struct TileChunk;
 ///
 /// Renders both static tile-id grids and RPG Maker XP-style autotile
 /// grids. Geometry is stored in 32x32-cell chunks so draw submission can
-/// skip chunks outside the current render-target view. Autotile cells consume
-/// four 16x16 quadrants per 32x32 tile, composed from a 3-column by 4-row
-/// mini-pattern selected via the 8-direction neighbour mask. Animation
-/// advances the source frame on `updateAutoTileAnimation`.
+/// skip chunks outside the current render-target view. The autotile atlas
+/// composes a complete cell from the 8-direction neighbour mask. Materials
+/// with vertex displacement keep the four-quadrant mesh.
 ///
 ////////////////////////////////////////////////////////////
 BIND_CLASS()
@@ -183,9 +182,8 @@ public:
     ////////////////////////////////////////////////////////////
     /// \brief Advance autotile animation by an elapsed time
     ///
-    /// Animation frames advance once per `frameInterval` seconds and the
-    /// cached vertex texture coordinates are rewritten when the active
-    /// frame changes.
+    /// Animation frames advance once per `frameInterval` seconds. Visible
+    /// batches select their atlas pages when drawn.
     ///
     /// - \param deltaTime Elapsed time in seconds
     /// - \param frameInterval Seconds between two animation frames
@@ -318,23 +316,9 @@ private:
     void buildAutoTileChunk(
         ludork::engine::tilemap_graphics_impl::TileChunk& chunk);
 
-    ////////////////////////////////////////////////////////////
-    /// \brief Refresh vertex texture coordinates for one autotile pool
-    ///
-    /// - \param poolIndex Autotile pool index
-    ///
-    ////////////////////////////////////////////////////////////
-    void refreshAutoTileTexCoords(int poolIndex);
-
-    ////////////////////////////////////////////////////////////
-    /// \brief Refresh one chunk for one autotile pool
-    ///
-    /// - \param chunk Chunk to update
-    /// - \param poolIndex Autotile pool index
-    ///
-    ////////////////////////////////////////////////////////////
-    void refreshAutoTileTexCoords(
-        ludork::engine::tilemap_graphics_impl::TileChunk& chunk, int poolIndex);
+    void buildAutoTileBatch(
+        ludork::engine::tilemap_graphics_impl::TileChunk& chunk,
+        std::size_t pool);
 
     ////////////////////////////////////////////////////////////
     /// \brief Check whether a grid position is inside this layer

@@ -347,23 +347,9 @@ public:
     const ActorPtr& getPlayerActorForRenderer() const;
 
 private:
-    ////////////////////////////////////////////////////////////
-    /// \brief Check whether one grid node is traversable
-    ///
-    /// - \param x Node X coordinate
-    /// - \param y Node Y coordinate
-    /// - \param sx Start node X coordinate
-    /// - \param sy Start node Y coordinate
-    /// - \param gx Goal node X coordinate
-    /// - \param gy Goal node Y coordinate
-    ///
-    /// - \return `true` when traversable
-    ///
-    ////////////////////////////////////////////////////////////
-    bool passable(int x, int y, int sx, int sy, int gx, int gy);
-
     bool passableForActor(int x, int y, int sx, int sy, int gx, int gy,
-                          const Actor* excludedActor);
+                          const Actor* excludedActor,
+                          const std::vector<std::string>& layerNames);
 
     std::vector<Actor*> getActorsInRangeImpl(int x, int y, int radius,
                                              const Actor* excludedActor);
@@ -390,7 +376,8 @@ private:
     bool transitionPassableForActor(int fromX, int fromY, int x, int y, int sx,
                                     int sy, int gx, int gy, unsigned int width,
                                     unsigned int height,
-                                    const Actor& movingActor);
+                                    const Actor& movingActor,
+                                    const std::vector<std::string>& layerNames);
 
     bool directionPassableForActor(const sf::Vector2i& fromPosition,
                                    const sf::Vector2i& toPosition,
@@ -402,7 +389,11 @@ private:
                              int direction) const;
 
     void rebuildTerrainPassabilityCache(const sf::Vector2u& size);
-    void ensureTerrainPassabilityCache() const;
+    void ensureTerrainPassabilityCache(
+        const std::vector<std::string>& layerNames) const;
+    void refreshTerrainLayers(
+        const std::vector<std::string>& topFirstNames) const;
+    bool terrainPassableAt(const sf::Vector2i& position) const;
     void ensureActorOccupancyCache() const;
     void refreshActorOccupancyCache();
     void resetActorOccupancyCache();
@@ -434,7 +425,8 @@ private:
     /// - \return Layer index, or a large value when unknown
     ///
     ////////////////////////////////////////////////////////////
-    int getActorLayerIndex(const Actor* actor) const;
+    int getActorLayerIndex(const Actor* actor,
+                           const std::vector<std::string>& layerNames) const;
 
     ////////////////////////////////////////////////////////////
     /// \brief Resolve the topmost occupant layer index at one cell
@@ -446,18 +438,20 @@ private:
     /// - \return Topmost layer index, or a large value when empty
     ///
     ////////////////////////////////////////////////////////////
-    int getTopmostOccupantLayerIndex(const std::vector<Actor*>& actorsAtCell,
-                                     const Actor* selfActor) const;
+    int getTopmostOccupantLayerIndex(
+        const std::vector<Actor*>& actorsAtCell, const Actor* selfActor,
+        const std::vector<std::string>& layerNames) const;
 
     bool isTopmostOccupant(Actor* actor, const Actor* excludedActor,
                            const std::unordered_set<Actor*>* descendants,
-                           int topmostLayerIndex) const;
+                           int topmostLayerIndex,
+                           const std::vector<std::string>& layerNames) const;
 
-    struct VisibilityLayerState {
+    struct TerrainLayerState {
         std::shared_ptr<TileLayer> layer;
         bool visible = false;
         std::size_t revision = 0;
-        bool operator==(const VisibilityLayerState&) const = default;
+        bool operator==(const TerrainLayerState&) const = default;
     };
     void ensureVisibilityCache() const;
     std::unique_ptr<ludork::global::game_map_base_impl::RegionVisibilityImpl>
@@ -466,13 +460,13 @@ private:
     std::optional<sf::Vector2i> visibilityObserver_;
     mutable bool visibilityDirty_ = true;
     mutable std::size_t visibilityRevision_ = 0;
-    mutable std::vector<VisibilityLayerState> visibilityLayers_;
+    mutable std::vector<TerrainLayerState> terrainLayers_;
 
     std::shared_ptr<Tilemap> tilemap_;
     std::unique_ptr<ludork::global::game_map_base_impl::SparseWorldImpl>
         sparseWorld_;
     std::vector<std::vector<bool>> tilePassableGrid_;
-    bool terrainPassabilityDirty_ = true;
+    mutable bool terrainPassabilityDirty_ = true;
     bool actorOccupancyDirty_ = true;
     std::unique_ptr<ludork::global::game_map_base_impl::OccupancyIndexImpl>
         occupancy_;

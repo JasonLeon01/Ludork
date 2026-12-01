@@ -38,6 +38,7 @@ private:
     static constexpr std::uint32_t NameHashPrime = 16777619u;
     static constexpr std::uint32_t GenerationStride = 13u;
 
+    gpu_particle_layout::TrackUniforms trackUniforms_;
     std::uint32_t seedSalt_ = NameHashOffset;
     void simulate(float delta, int count, const sf::Vector2f& motion,
                   const sf::Transform& host, int seed, bool draining,

@@ -9,6 +9,7 @@
 #include <Gameplay/TileLayer.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
 #include <GameMapBase.hpp>
+#include <Utils/Render.hpp>
 #include <Camera.hpp>
 #include <Gameplay/Components/BillboardComponent.hpp>
 #include <Emitters/EmitterScheduler.hpp>
@@ -20,7 +21,6 @@
 #include <SFML/Graphics/Image.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -54,38 +54,6 @@ bool isEligibleOccupant(Actor* actor, const Actor* excludedActor,
     return actor != excludedActor &&
            (descendants == nullptr || !descendants->contains(actor)) &&
            !actor->isDestroyed() && actor->isVisibleInHierarchy();
-}
-
-bool intersectsCamera(const sf::FloatRect& bounds,
-                      const sf::Transform& clipTransform) {
-    const sf::Vector2f end = bounds.position + bounds.size;
-    const std::array<sf::Vector2f, 4> corners = {
-        clipTransform.transformPoint(bounds.position),
-        clipTransform.transformPoint({end.x, bounds.position.y}),
-        clipTransform.transformPoint(end),
-        clipTransform.transformPoint({bounds.position.x, end.y})};
-    const auto separated = [&](sf::Vector2f axis) {
-        float minimum = std::numeric_limits<float>::max();
-        float maximum = std::numeric_limits<float>::lowest();
-        for (const sf::Vector2f& corner : corners) {
-            const float projection = corner.x * axis.x + corner.y * axis.y;
-            minimum = std::min(minimum, projection);
-            maximum = std::max(maximum, projection);
-        }
-        const float clipExtent = std::abs(axis.x) + std::abs(axis.y);
-        return minimum > clipExtent || maximum < -clipExtent;
-    };
-    if (separated({1.0f, 0.0f}) || separated({0.0f, 1.0f})) {
-        return false;
-    }
-    for (std::size_t index = 0; index < corners.size(); ++index) {
-        const sf::Vector2f edge =
-            corners[(index + 1) % corners.size()] - corners[index];
-        if (separated({-edge.y, edge.x})) {
-            return false;
-        }
-    }
-    return true;
 }
 
 float materialValueToFloat(const std::variant<bool, float>& value) {
@@ -193,6 +161,7 @@ const ActorPtr& GameMapBase::getPlayerActorForRenderer() const {
 
 void GameMapBase::setTilemap(std::shared_ptr<Tilemap> tilemap) {
     tilemap_ = std::move(tilemap);
+    terrainLayers_.clear();
     visibilityDirty_ = true;
     tilePassableGrid_.clear();
     terrainPassabilityDirty_ = true;
@@ -336,7 +305,8 @@ GameMapBase::PathResult GameMapBase::findPathExt(
     const sf::Vector2i& start, const sf::Vector2i& goal,
     const sf::Vector2u& size, Actor& movingActor,
     const std::vector<sf::Vector2i>& excludedAnchors) {
-    ensureTerrainPassabilityCache();
+    const std::vector<std::string> layerNames = getTopFirstLayerNames();
+    ensureTerrainPassabilityCache(layerNames);
     refreshActorOccupancyCache();
     int sx = start.x;
     int sy = start.y;
@@ -359,11 +329,11 @@ GameMapBase::PathResult GameMapBase::findPathExt(
     const std::vector<IntPair> pathPosition =
         ludork::global::game_map_base_impl::findPath(
             start_t, goal_t, width, height, excludedAnchorSet,
-            [this, sx, sy, gx, gy, width, height, &movingActor](
+            [this, sx, sy, gx, gy, width, height, &movingActor, &layerNames](
                 int fromX, int fromY, int toX, int toY) {
                 return transitionPassableForActor(fromX, fromY, toX, toY, sx,
                                                   sy, gx, gy, width, height,
-                                                  movingActor);
+                                                  movingActor, layerNames);
             });
     if (!pathPosition.empty()) {
         result.offsets.reserve(pathPosition.size());
@@ -383,15 +353,14 @@ GameMapBase::PathResult GameMapBase::findPathExt(
     return result;
 }
 
-bool GameMapBase::transitionPassableForActor(int fromX, int fromY, int x, int y,
-                                             int sx, int sy, int gx, int gy,
-                                             unsigned int width,
-                                             unsigned int height,
-                                             const Actor& movingActor) {
+bool GameMapBase::transitionPassableForActor(
+    int fromX, int fromY, int x, int y, int sx, int sy, int gx, int gy,
+    unsigned int width, unsigned int height, const Actor& movingActor,
+    const std::vector<std::string>& layerNames) {
     const std::vector<sf::Vector2i> cells =
         movingActor.getOccupiedMapCellsAtMapPosition({x, y});
     if (cells.empty()) {
-        return passable(x, y, sx, sy, gx, gy) &&
+        return passableForActor(x, y, sx, sy, gx, gy, nullptr, layerNames) &&
                directionPassableForActor({fromX, fromY}, {x, y}, cells,
                                          movingActor);
     }
@@ -400,7 +369,8 @@ bool GameMapBase::transitionPassableForActor(int fromX, int fromY, int x, int y,
             cell.y >= static_cast<int>(height)) {
             return false;
         }
-        if (!passableForActor(cell.x, cell.y, sx, sy, gx, gy, &movingActor)) {
+        if (!passableForActor(cell.x, cell.y, sx, sy, gx, gy, &movingActor,
+                              layerNames)) {
             return false;
         }
     }
@@ -456,9 +426,9 @@ bool GameMapBase::isDirectionPassable(const sf::Vector2i& fromPosition,
     const int opposite = oppositeDirection(direction);
     bool fromFound = false;
     bool toFound = false;
-    for (const std::string& layerName : getTopFirstLayerNames()) {
-        const std::shared_ptr<TileLayer> layer = tilemap_->getLayer(layerName);
-        if (layer == nullptr || !layer->getVisible()) {
+    for (const auto& state : terrainLayers_) {
+        const auto& layer = state.layer;
+        if (!state.visible) {
             continue;
         }
         if (!fromFound && layer->get(fromPosition).has_value()) {
@@ -539,6 +509,9 @@ std::size_t GameMapBase::getSparseOccupancyPageCount() const {
 
 std::vector<std::vector<bool>> GameMapBase::rebuildPassabilityCache(
     const sf::Vector2u& size) {
+    if (!sparseWorld_->size()) {
+        refreshTerrainLayers(getTopFirstLayerNames());
+    }
     rebuildTerrainPassabilityCache(size);
     refreshActorOccupancyCache();
     return tilePassableGrid_;
@@ -550,29 +523,14 @@ void GameMapBase::rebuildTerrainPassabilityCache(const sf::Vector2u& size) {
         terrainPassabilityDirty_ = false;
         return;
     }
-    unsigned int width = size.x;
-    unsigned int height = size.y;
-    const std::vector<std::string> layerNames = getTopFirstLayerNames();
-    std::vector<std::vector<bool>> tilePassableGrid(height);
-    for (unsigned int y = 0; y < height; ++y) {
-        std::vector<bool> row(width);
-        for (unsigned int x = 0; x < width; ++x) {
-            bool passable = true;
-            const sf::Vector2i position(static_cast<int>(x),
-                                        static_cast<int>(y));
-            for (const std::string& layerName : layerNames) {
-                const std::shared_ptr<TileLayer> layer =
-                    tilemap_->getLayer(layerName);
-                if (!layer || !layer->getVisible() ||
-                    !layer->hasContent(position)) {
-                    continue;
-                }
-                passable = layer->isPassable(position);
-                break;
-            }
-            row[x] = passable;
+    std::vector<std::vector<bool>> tilePassableGrid(size.y);
+    for (unsigned int y = 0; y < size.y; ++y) {
+        auto& row = tilePassableGrid[y];
+        row.resize(size.x);
+        for (unsigned int x = 0; x < size.x; ++x) {
+            row[x] =
+                terrainPassableAt({static_cast<int>(x), static_cast<int>(y)});
         }
-        tilePassableGrid[y] = row;
     }
     tilePassableGrid_ = std::move(tilePassableGrid);
     terrainPassabilityDirty_ = false;
@@ -599,7 +557,8 @@ bool GameMapBase::isPassable(const Actor& actor,
     if (!actor.getCollisionEnabled() || !actor.isVisibleInHierarchy()) {
         return true;
     }
-    ensureTerrainPassabilityCache();
+    const std::vector<std::string> layerNames = getTopFirstLayerNames();
+    ensureTerrainPassabilityCache(layerNames);
     const sf::Vector2u size = getSize();
     const std::vector<sf::Vector2i> occupied =
         actor.getOccupiedMapCellsAtMapPosition(position);
@@ -741,8 +700,9 @@ std::vector<Actor*> GameMapBase::getCollisionAt(int x, int y,
     if (actorsAtCell == nullptr) {
         return {};
     }
+    const auto layerNames = getTopFirstLayerNames();
     const int topmostLayerIndex =
-        getTopmostOccupantLayerIndex(*actorsAtCell, &selfActor);
+        getTopmostOccupantLayerIndex(*actorsAtCell, &selfActor, layerNames);
     if (topmostLayerIndex == std::numeric_limits<int>::max()) {
         return {};
     }
@@ -752,7 +712,7 @@ std::vector<Actor*> GameMapBase::getCollisionAt(int x, int y,
          ++actorIt) {
         Actor* otherActor = *actorIt;
         if (!isTopmostOccupant(otherActor, &selfActor, &descendantActors,
-                               topmostLayerIndex)) {
+                               topmostLayerIndex, layerNames)) {
             continue;
         }
         if (!otherActor->getCollisionEnabled()) {
@@ -773,8 +733,9 @@ std::vector<Actor*> GameMapBase::getOverlapsAt(int x, int y, Actor& selfActor) {
     if (actorsAtCell == nullptr) {
         return {};
     }
+    const auto layerNames = getTopFirstLayerNames();
     const int topmostLayerIndex =
-        getTopmostOccupantLayerIndex(*actorsAtCell, &selfActor);
+        getTopmostOccupantLayerIndex(*actorsAtCell, &selfActor, layerNames);
     if (topmostLayerIndex == std::numeric_limits<int>::max()) {
         return {};
     }
@@ -782,7 +743,7 @@ std::vector<Actor*> GameMapBase::getOverlapsAt(int x, int y, Actor& selfActor) {
     std::vector<Actor*> result;
     for (Actor* otherActor : *actorsAtCell) {
         if (!isTopmostOccupant(otherActor, &selfActor, &descendantActors,
-                               topmostLayerIndex)) {
+                               topmostLayerIndex, layerNames)) {
             continue;
         }
         result.push_back(otherActor);
@@ -790,20 +751,17 @@ std::vector<Actor*> GameMapBase::getOverlapsAt(int x, int y, Actor& selfActor) {
     return result;
 }
 
-bool GameMapBase::passable(int x, int y, int sx, int sy, int gx, int gy) {
-    return passableForActor(x, y, sx, sy, gx, gy, nullptr);
-}
-
 bool GameMapBase::passableForActor(int x, int y, int sx, int sy, int gx, int gy,
-                                   const Actor* excludedActor) {
+                                   const Actor* excludedActor,
+                                   const std::vector<std::string>& layerNames) {
     if ((x == sx && y == sy) || (x == gx && y == gy)) {
         return true;
     }
     const std::vector<Actor*>* actorsAtCell =
         occupancy_->findActorsAtCell(x, y, sparseWorld_->size());
     if (actorsAtCell != nullptr) {
-        const int topmostLayerIndex =
-            getTopmostOccupantLayerIndex(*actorsAtCell, excludedActor);
+        const int topmostLayerIndex = getTopmostOccupantLayerIndex(
+            *actorsAtCell, excludedActor, layerNames);
         const std::unordered_set<Actor*>* descendantActors = nullptr;
         if (excludedActor != nullptr) {
             descendantActors = &excludedActor->getDescendantActors();
@@ -811,7 +769,7 @@ bool GameMapBase::passableForActor(int x, int y, int sx, int sy, int gx, int gy,
         if (topmostLayerIndex != std::numeric_limits<int>::max()) {
             for (Actor* actor : *actorsAtCell) {
                 if (!isTopmostOccupant(actor, excludedActor, descendantActors,
-                                       topmostLayerIndex)) {
+                                       topmostLayerIndex, layerNames)) {
                     continue;
                 }
                 if (actor->blocksPassability()) {
@@ -824,9 +782,19 @@ bool GameMapBase::passableForActor(int x, int y, int sx, int sy, int gx, int gy,
     if (sparseWorld_->size().has_value()) {
         return sparseWorld_->isSparseWorldTilePassable(position);
     }
-    for (const std::string& layerName : getTopFirstLayerNames()) {
-        const std::shared_ptr<TileLayer> layer = tilemap_->getLayer(layerName);
-        if (!layer || !layer->getVisible() || !layer->hasContent(position)) {
+    if (y >= 0 && static_cast<std::size_t>(y) < tilePassableGrid_.size()) {
+        const auto& row = tilePassableGrid_[y];
+        if (x >= 0 && static_cast<std::size_t>(x) < row.size()) {
+            return row[x];
+        }
+    }
+    return terrainPassableAt(position);
+}
+
+bool GameMapBase::terrainPassableAt(const sf::Vector2i& position) const {
+    for (const auto& state : terrainLayers_) {
+        const auto& layer = state.layer;
+        if (!state.visible || !layer->hasContent(position)) {
             continue;
         }
         return layer->isPassable(position);
@@ -834,7 +802,8 @@ bool GameMapBase::passableForActor(int x, int y, int sx, int sy, int gx, int gy,
     return true;
 }
 
-int GameMapBase::getActorLayerIndex(const Actor* actor) const {
+int GameMapBase::getActorLayerIndex(
+    const Actor* actor, const std::vector<std::string>& layerNames) const {
     if (actor == nullptr) {
         return std::numeric_limits<int>::max();
     }
@@ -843,7 +812,6 @@ int GameMapBase::getActorLayerIndex(const Actor* actor) const {
     if (layerIt == actorRegistry_->actorLayers().end()) {
         return std::numeric_limits<int>::max();
     }
-    const std::vector<std::string> layerNames = getTopFirstLayerNames();
     const auto layerIndexIt =
         std::find(layerNames.begin(), layerNames.end(), layerIt->second);
     if (layerIndexIt == layerNames.end()) {
@@ -854,14 +822,15 @@ int GameMapBase::getActorLayerIndex(const Actor* actor) const {
 
 bool GameMapBase::isTopmostOccupant(
     Actor* actor, const Actor* excludedActor,
-    const std::unordered_set<Actor*>* descendants,
-    int topmostLayerIndex) const {
+    const std::unordered_set<Actor*>* descendants, int topmostLayerIndex,
+    const std::vector<std::string>& layerNames) const {
     return isEligibleOccupant(actor, excludedActor, descendants) &&
-           getActorLayerIndex(actor) == topmostLayerIndex;
+           getActorLayerIndex(actor, layerNames) == topmostLayerIndex;
 }
 
 int GameMapBase::getTopmostOccupantLayerIndex(
-    const std::vector<Actor*>& actorsAtCell, const Actor* selfActor) const {
+    const std::vector<Actor*>& actorsAtCell, const Actor* selfActor,
+    const std::vector<std::string>& layerNames) const {
     const std::unordered_set<Actor*>* descendantActors = nullptr;
     if (selfActor != nullptr) {
         descendantActors = &selfActor->getDescendantActors();
@@ -871,7 +840,7 @@ int GameMapBase::getTopmostOccupantLayerIndex(
         if (!isEligibleOccupant(actor, selfActor, descendantActors)) {
             continue;
         }
-        const int layerIndex = getActorLayerIndex(actor);
+        const int layerIndex = getActorLayerIndex(actor, layerNames);
         if (layerIndex < topmostLayerIndex) {
             topmostLayerIndex = layerIndex;
         }
@@ -884,7 +853,8 @@ void GameMapBase::updateActorOccupancy(Actor& actor) {
     occupancy_->updateActorOccupancy(actor, sparseWorld_->size());
 }
 
-void GameMapBase::ensureTerrainPassabilityCache() const {
+void GameMapBase::ensureTerrainPassabilityCache(
+    const std::vector<std::string>& layerNames) const {
     if (sparseWorld_->size().has_value()) {
         if (!terrainPassabilityDirty_) {
             return;
@@ -893,6 +863,7 @@ void GameMapBase::ensureTerrainPassabilityCache() const {
         self->rebuildTerrainPassabilityCache(*sparseWorld_->size());
         return;
     }
+    refreshTerrainLayers(layerNames);
     const sf::Vector2u size = getSize();
     const bool wrongHeight = tilePassableGrid_.size() != size.y;
     const bool wrongWidth = !tilePassableGrid_.empty() &&
@@ -955,22 +926,34 @@ void GameMapBase::setVisibilityObserver(std::optional<sf::Vector2i> position) {
     visibilityObserver_ = position;
 }
 
-void GameMapBase::ensureVisibilityCache() const {
-    std::vector<VisibilityLayerState> layers;
-    if (tilemap_) {
-        for (const std::string& name : tilemap_->getLayerNameList()) {
-            const auto layer = tilemap_->getLayer(name);
-            layers.push_back({layer, layer && layer->getVisible(),
-                              layer ? layer->getContentRevision() : 0});
-        }
+void GameMapBase::refreshTerrainLayers(
+    const std::vector<std::string>& topFirstNames) const {
+    std::vector<TerrainLayerState> layers;
+    layers.reserve(topFirstNames.size());
+    for (const auto& name : topFirstNames) {
+        const auto layer = tilemap_->getLayer(name);
+        layers.push_back({layer, layer && layer->getVisible(),
+                          layer ? layer->getContentRevision() : 0});
     }
-    if (visibilityDirty_ || layers != visibilityLayers_) {
+    if (layers != terrainLayers_) {
+        terrainLayers_ = std::move(layers);
+        terrainPassabilityDirty_ = true;
+        visibilityDirty_ = true;
+    }
+}
+
+void GameMapBase::ensureVisibilityCache() const {
+    if (tilemap_) {
+        auto names = tilemap_->getLayerNameList();
+        std::reverse(names.begin(), names.end());
+        refreshTerrainLayers(names);
+    }
+    if (visibilityDirty_) {
         if (hideDisconnectedRegions_) {
             auto* self = const_cast<GameMapBase*>(this);
             self->rebuildTerrainPassabilityCache(getSize());
             regionVisibility_->rebuild(tilePassableGrid_);
         }
-        visibilityLayers_ = std::move(layers);
         visibilityDirty_ = false;
         ++visibilityRevision_;
     }

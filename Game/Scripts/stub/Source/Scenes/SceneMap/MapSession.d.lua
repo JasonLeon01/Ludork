@@ -28,14 +28,14 @@
 ---@field private _mapTransferInProgress     boolean
 local MapSession = {}
 
----@param scene       Source.Scenes.SceneMap.SceneMap
----@param environment Source.Scenes.SceneMap.Environment
+---@param scene          Source.Scenes.SceneMap.SceneMap
+---@param environment    Source.Scenes.SceneMap.Environment
 ---@param preparedEntry? Source.SceneComponents.SceneMapBuilder.PreparedEntry
 ---@return Source.Scenes.SceneMap.MapSession
 function MapSession.new(scene, environment, preparedEntry) end
 
----@param scene       Source.Scenes.SceneMap.SceneMap
----@param environment Source.Scenes.SceneMap.Environment
+---@param scene          Source.Scenes.SceneMap.SceneMap
+---@param environment    Source.Scenes.SceneMap.Environment
 ---@param preparedEntry? Source.SceneComponents.SceneMapBuilder.PreparedEntry
 function MapSession:init(scene, environment, preparedEntry) end
 
@@ -73,7 +73,10 @@ function MapSession:isTransferInProgress() end
 --- Cancel a queued transfer and restore the player captured when it was requested.
 function MapSession:cancelPendingTransfers() end
 
---- Apply queued destinations only after the previous rendered frame has been frozen.
+--- Capture the outgoing map and its overlays during this frame's composition.
+function MapSession:freezeTeleporterDepartureFrame() end
+
+--- Apply queued destinations after the outgoing frame has been frozen.
 function MapSession:processPendingTransfers() end
 
 function MapSession:dispose() end

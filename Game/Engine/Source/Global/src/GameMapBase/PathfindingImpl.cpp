@@ -2,94 +2,83 @@
 #include "GridPointHash.hpp"
 
 #include <algorithm>
-#include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <limits>
-#include <map>
 #include <queue>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace ludork::global::game_map_base_impl {
-namespace {
-
-constexpr int UnreachableScore = 1 << 30;
-
-bool inBounds(int x, int y, unsigned int width, unsigned int height) {
-    return x >= 0 && y >= 0 && static_cast<unsigned int>(x) < width &&
-           static_cast<unsigned int>(y) < height;
-}
-
-int nodeFScore(const std::map<GridPoint, int>& scores, const GridPoint& node) {
-    const auto iterator = scores.find(node);
-    return iterator == scores.end() ? UnreachableScore : iterator->second;
-}
-
-}  // namespace
 
 std::vector<GridPoint> findPath(const GridPoint& start, const GridPoint& goal,
                                 unsigned int width, unsigned int height,
                                 const std::vector<GridPoint>& excludedAnchors,
                                 const TransitionPredicate& transitionPassable) {
-    static constexpr GridPoint directions[4] = {
+    using Score = std::int64_t;
+    struct Node {
+        Score distance;
+        GridPoint parent;
+    };
+    const auto heuristic = [&goal](const GridPoint& point) -> Score {
+        return std::abs(Score(point.first) - goal.first) +
+               std::abs(Score(point.second) - goal.second);
+    };
+    static constexpr GridPoint directions[] = {
         {-1, 0}, {1, 0}, {0, -1}, {0, 1}};
     std::unordered_set<GridPoint, GridPointHash> excluded;
     excluded.reserve(excludedAnchors.size());
     excluded.insert(excludedAnchors.begin(), excludedAnchors.end());
 
-    std::map<GridPoint, GridPoint> cameFrom;
-    std::map<GridPoint, int> gScore;
-    gScore[start] = 0;
-    std::map<GridPoint, int> fScore;
-    fScore[start] = std::abs(start.first - goal.first) +
-                    std::abs(start.second - goal.second);
-    using QueueNode = std::pair<int, GridPoint>;
+    std::unordered_map<GridPoint, Node, GridPointHash> visited;
+    visited.emplace(start, Node{0, start});
+    using QueueNode = std::pair<Score, GridPoint>;
     std::priority_queue<QueueNode, std::vector<QueueNode>,
                         std::greater<QueueNode>>
         openQueue;
-    openQueue.push({fScore[start], start});
+    openQueue.emplace(heuristic(start), start);
     while (!openQueue.empty()) {
-        const GridPoint current = openQueue.top().second;
-        const int currentF = openQueue.top().first;
+        const auto [score, current] = openQueue.top();
         openQueue.pop();
-        if (currentF > nodeFScore(fScore, current)) {
+        const Score distance = visited.at(current).distance;
+        if (score != distance + heuristic(current)) {
             continue;
         }
         if (current == goal) {
             std::vector<GridPoint> path;
-            GridPoint cursor = current;
-            while (cameFrom.find(cursor) != cameFrom.end()) {
+            for (GridPoint cursor = goal; cursor != start;
+                 cursor = visited.at(cursor).parent) {
                 path.push_back(cursor);
-                cursor = cameFrom[cursor];
             }
             std::reverse(path.begin(), path.end());
             return path;
         }
-        const auto [currentX, currentY] = current;
-        for (const auto [deltaX, deltaY] : directions) {
-            const int nextX = currentX + deltaX;
-            const int nextY = currentY + deltaY;
-            if (!inBounds(nextX, nextY, width, height)) {
+        for (const auto& [dx, dy] : directions) {
+            const Score x = Score(current.first) + dx;
+            const Score y = Score(current.second) + dy;
+            if (x < 0 || y < 0 || x >= width || y >= height ||
+                x > std::numeric_limits<int>::max() ||
+                y > std::numeric_limits<int>::max()) {
                 continue;
             }
-            const GridPoint next = {nextX, nextY};
-            if (next != start && excluded.contains(next)) {
+            const GridPoint next{static_cast<int>(x), static_cast<int>(y)};
+            const auto previous = visited.find(next);
+            const Score tentative = distance + 1;
+            if ((previous != visited.end() &&
+                 previous->second.distance <= tentative) ||
+                excluded.contains(next)) {
                 continue;
             }
-            if (!transitionPassable(currentX, currentY, nextX, nextY)) {
+            if (!transitionPassable(current.first, current.second, next.first,
+                                    next.second)) {
                 continue;
             }
-            const int tentative = gScore[current] + 1;
-            const auto previous = gScore.find(next);
-            const int previousScore =
-                previous == gScore.end() ? UnreachableScore : previous->second;
-            if (tentative >= previousScore) {
-                continue;
+            if (previous == visited.end()) {
+                visited.emplace(next, Node{tentative, current});
+            } else {
+                previous->second = {tentative, current};
             }
-            cameFrom[next] = current;
-            gScore[next] = tentative;
-            const int nextF = tentative + std::abs(nextX - goal.first) +
-                              std::abs(nextY - goal.second);
-            fScore[next] = nextF;
-            openQueue.push({nextF, next});
+            openQueue.emplace(tentative + heuristic(next), next);
         }
     }
     return {};

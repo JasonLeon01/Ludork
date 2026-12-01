@@ -18,6 +18,8 @@ inline constexpr std::size_t AgeOffsetBytes =
     ComponentsPerAttribute * sizeof(float);
 inline constexpr unsigned int CornerAttributeIndex = StateAttributeCount;
 inline constexpr char CornerAttributeName[] = "corner";
+using TrackUniforms = std::array<std::array<float, 4>, 9>;
+
 inline constexpr int QuadVertexCount = 6;
 inline constexpr int QuadComponentsPerVertex = 2;
 

@@ -86,11 +86,10 @@ void MapRenderer::Impl::renderMasks(const Scene& scene, const View& view) {
                 batchMaterial = nullptr;
                 batchTexture = nullptr;
             };
-            for (const PreparedSprite& prepared : preparedSprites_) {
+            for (const std::size_t index : spriteIndices(name, priority)) {
+                const PreparedSprite& prepared = preparedSprites_[index];
                 const Sprite& sprite = *prepared.sprite;
-                if (prepared.priority != priority || sprite.layer != name ||
-                    !prepared.layerVisible || !sprite.texture ||
-                    !sprite.visible || !sprite.affectsLighting) {
+                if (!prepared.inView || !sprite.affectsLighting) {
                     continue;
                 }
                 const bool batchable = sprite.materialParameters.empty() &&

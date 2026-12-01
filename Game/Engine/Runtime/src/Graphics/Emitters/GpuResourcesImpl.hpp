@@ -1,9 +1,11 @@
 #pragma once
 
+#include "GpuParticleLayout.hpp"
 #include <SFML/Graphics/RHI/Device.hpp>
 #include <SFML/Graphics/Shader.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace ludork::runtime::graphics {
@@ -19,6 +21,7 @@ public:
     std::shared_ptr<sf::rhi::Buffer> indices;
     int indexCapacity = 0;
     std::string renderer;
+    std::optional<gpu_particle_layout::TrackUniforms> boundTrackUniforms;
 
     explicit GpuResourcesImpl(std::shared_ptr<sf::rhi::Device> device);
     void reserveIndices(int capacity);

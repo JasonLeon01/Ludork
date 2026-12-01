@@ -1,8 +1,7 @@
 #version 150 core
 out vec4 fragmentColor;
-in vec4 sf_TexCoord0;
 
-uniform sampler2D screenTex;
+uniform bool stormTintPass;
 uniform vec2 texSize;
 uniform float time;
 uniform float weatherType;
@@ -56,15 +55,16 @@ float snowFlake(vec2 uv, float t, float density, vec2 scroll)
 
 void main()
 {
-    vec2 uv = sf_TexCoord0.xy;
-    vec3 src = texture(screenTex, clamp(uv, 0.0, 1.0)).rgb;
+    vec2 uv = gl_FragCoord.xy / texSize;
+    vec3 contribution = vec3(0.0);
     float p = clamp(power, 0.0, 1.0);
     float m = clamp(maxScale, 0.1, 2.0);
     int wType = int(weatherType + 0.5);
 
-    if (wType == 0 || p <= 0.001)
+    vec3 stormTint = mix(vec3(1.0), vec3(0.6, 0.66, 0.78), p * 0.32);
+    if (stormTintPass)
     {
-        fragmentColor = vec4(src, 1.0);
+        fragmentColor = vec4(stormTint, 1.0);
         return;
     }
 
@@ -79,10 +79,10 @@ void main()
         rain += rainStreak(uv, t * 0.92, density * 0.85, vec2(-t * 0.05 + 0.71, t * 0.42)) * 0.45;
         rain = clamp(rain, 0.0, 1.0);
         vec3 rainCol = vec3(0.78, 0.86, 1.0);
-        src += rainCol * rain * p * 0.42;
+        contribution = rainCol * rain * p * 0.42;
         if (wType == 2)
         {
-            src *= mix(vec3(1.0), vec3(0.6, 0.66, 0.78), p * 0.32);
+            contribution *= stormTint;
         }
     }
     else if (wType == 3)
@@ -92,8 +92,8 @@ void main()
         snow += snowFlake(uv, t, density, vec2(sin(t * 0.25) * 0.015, t * 0.022));
         snow += snowFlake(uv, t * 0.88, density * 0.85, vec2(-t * 0.01, t * 0.018)) * 0.6;
         snow = clamp(snow, 0.0, 1.0);
-        src += vec3(0.95, 0.97, 1.0) * snow * p * 0.38;
+        contribution = vec3(0.95, 0.97, 1.0) * snow * p * 0.38;
     }
 
-    fragmentColor = vec4(clamp(src, 0.0, 1.0), 1.0);
+    fragmentColor = vec4(contribution, 1.0);
 }
