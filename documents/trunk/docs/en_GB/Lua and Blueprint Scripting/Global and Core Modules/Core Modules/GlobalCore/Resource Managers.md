@@ -10,11 +10,13 @@ Archive compression is transparent: seekable streams decode one block at a time,
 
 Controls audio playback, spatial references, filters, custom audio effects and persistent volume/mute switches for music, sound effects and voice. `set*` methods apply and save the value, whereas `save*` methods only persist it.
 
+`loadSound`, `playSound` and `playVoice` decode audio on demand. The first caller for a path reads and decodes the file synchronously. Other requests for the same path share that work. Sound effects and voices share an 8 MiB cache measured in bytes of decoded PCM audio. After playback ends or stops, the most recently used sounds remain available for replay. The cache evicts the least recently used buffers when it needs space and clears at the end of the runtime session. A sound larger than 8 MiB can still be reused while a playback source holds it. Music streams separately.
+
 ### Functions and events
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
-| `loadSound` | `filePath: string` | `sf.SoundBuffer` | Static. |
+| `loadSound` | `filePath: string` | `sf.SoundBuffer` | Returns a writable copy. Editing it affects only that copy. |
 | `playSound` | `filePath: string`, `filter: Engine.SoundFilter = nil`, `parent: sf.Transformable = nil` | `sf.Sound` | Static. |
 | `setSoundParent` | `sound: sf.Sound`, `parent: sf.Transformable` | — | Static. |
 | `playVoice` | `filePath: string`, `filter: Engine.SoundFilter = nil`, `refActor: sf.Transformable = nil`, `minDistance: float = 64` | `sf.Sound` | Static. |
@@ -32,7 +34,7 @@ Controls audio playback, spatial references, filters, custom audio effects and p
 | `setVoiceFilter` | `voice: sf.Sound`, `filter: Engine.SoundFilter` | — | Static. |
 | `setMusicFilter` | `music: sf.Music`, `filter: Engine.MusicFilter` | — | Static. |
 | `setEffect` | `audioType: string`, `effect: function \| nil` | — | Static. Lua only (`metadata = false`). |
-| `getMemory` | — | `int` | Static. |
+| `getMemory` | — | `int` | Estimates manager memory in bytes, including the PCM audio retained in the cache. |
 | `getMusicOn` | — | `bool` | Static. |
 | `setMusicOn` | `value: bool` | — | Static. |
 | `saveMusicOn` | `value: bool` | — | Static. |
