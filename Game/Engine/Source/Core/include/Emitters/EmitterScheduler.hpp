@@ -13,6 +13,7 @@ public:
     void beginFrame();
     void registerEmitter(const std::shared_ptr<Emitter>& emitter,
                          const sf::Transform& hostTransform);
+    bool needsGraphicsContext() const noexcept;
     void advance(float deltaTime);
     void shutdown() noexcept;
 

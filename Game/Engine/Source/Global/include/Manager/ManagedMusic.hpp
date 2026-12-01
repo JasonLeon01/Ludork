@@ -4,6 +4,7 @@
 #include <GlobalRuntimeApi.hpp>
 #include <Manager/AudioEffectControl.hpp>
 #include <SFML/Audio/Music.hpp>
+#include <cstdint>
 #include <mutex>
 
 namespace ludork::global::managed_audio_source_impl {
@@ -29,6 +30,7 @@ public:
 
 protected:
     std::unique_ptr<ludork::runtime::AssetInputStream> assetStream_;
+    std::unique_lock<std::mutex> graphLock_;
 };
 
 class LUDORK_GLOBAL_API ManagedMusic final : private ManagedAssetStreamOwner,
@@ -49,6 +51,7 @@ public:
     void abortEffectAttachment();
     void notifyNaturalInputEnded() noexcept;
     [[nodiscard]] bool isNaturalInputDrained() const noexcept;
+    [[nodiscard]] std::uint64_t playbackSequence() const noexcept;
     [[nodiscard]] bool wasExplicitlyStopped() const noexcept;
 
 private:

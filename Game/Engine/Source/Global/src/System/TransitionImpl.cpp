@@ -8,9 +8,6 @@
 
 namespace ludork::global::system_impl {
 
-TransitionImpl::TransitionImpl(std::mutex& presentMutex)
-    : presentMutex_(presentMutex) {}
-
 float TransitionImpl::advanceElapsed(float elapsed, float duration,
                                      float deltaTime) {
     return std::min(elapsed + deltaTime, duration);
@@ -76,14 +73,14 @@ void TransitionImpl::captureBackground(const sf::Sprite& source) {
     transition_->display();
 }
 
-void TransitionImpl::capturePendingBackground(const sf::Sprite& source) {
+void TransitionImpl::capturePendingBackground() {
     if (transitionFreezePending_) {
-        captureBackground(source);
+        cacheTransitionBackground();
         transitionFreezePending_ = false;
         transitionFrozen_ = true;
         freezeCompleted_ = true;
     } else if (isTransitionPending() && !transitionFrozen_) {
-        captureBackground(source);
+        cacheTransitionBackground();
         transitionFrozen_ = true;
     }
 }
@@ -123,16 +120,39 @@ std::shared_ptr<AsyncOperation> TransitionImpl::setTransition(
 void TransitionImpl::startTransition(
     const std::shared_ptr<sf::Texture>& transitionResource,
     float transitionTime) {
-    const std::lock_guard<std::mutex> lock(presentMutex_);
     ++transitionRevision_;
-    transitionResource_ = transitionResource;
-    ensureTransitionTargets();
+    transitionTimeCount_ = 0.0f;
+    transitionTime_ = std::max(0.0f, transitionTime);
+    inTransition_ = shadersAvailable_;
+    // Keep superseded masks alive until the render thread can release them.
+    pendingMasks_.push_back(transitionResource);
+    captureBackgroundOnStart_ = captureBackgroundOnStart_ ||
+                                transitionFreezePending_ || !transitionFrozen_;
     if (transitionFreezePending_) {
+        freezeOnStart_ = freezeOperation_;
+    }
+    transitionFreezePending_ = false;
+    transitionFrozen_ = false;
+    if (renderThread_ == std::thread::id{} ||
+        renderThread_ == std::this_thread::get_id()) {
+        prepareTransition();
+    }
+}
+
+void TransitionImpl::prepareTransition() {
+    if (pendingMasks_.empty()) {
+        return;
+    }
+    transitionResource_ = std::move(pendingMasks_.back());
+    pendingMasks_.clear();
+    ensureTransitionTargets();
+    if (std::exchange(captureBackgroundOnStart_, false)) {
         cacheTransitionBackground();
-        transitionFreezePending_ = false;
-        transitionFrozen_ = true;
+    }
+    if (freezeOnStart_ != nullptr && freezeOnStart_ == freezeOperation_) {
         freezeCompleted_ = true;
     }
+    freezeOnStart_.reset();
     if (transitionResource_ != nullptr && transitionMaskTexture_ != nullptr) {
         const sf::Vector2u sourceSize = transitionResource_->getSize();
         const sf::Vector2u targetSize = transitionMaskTexture_->getSize();
@@ -148,11 +168,6 @@ void TransitionImpl::startTransition(
             transitionMaskTexture_->display();
         }
     }
-    if (!transitionFrozen_) {
-        cacheTransitionBackground();
-    } else {
-        transitionFrozen_ = false;
-    }
     if (transitionShader_ == nullptr) {
         initializeGraphics();
     }
@@ -161,8 +176,6 @@ void TransitionImpl::startTransition(
         return;
     }
     inTransition_ = true;
-    transitionTimeCount_ = 0.0f;
-    transitionTime_ = std::max(0.0f, transitionTime);
     if (transitionTempTexture_ != nullptr) {
         transitionTempTexture_->clear(sf::Color::Transparent);
     }
@@ -250,6 +263,8 @@ void TransitionImpl::applyPendingTransition() {
 }
 
 void TransitionImpl::initializeTargets(const sf::Vector2u& size) {
+    renderThread_ = std::this_thread::get_id();
+    shadersAvailable_ = sf::Shader::isAvailable();
     targetSize_ = size;
     lastOutputValid_ = false;
     transitionSprite_.reset();
@@ -261,7 +276,7 @@ void TransitionImpl::initializeTargets(const sf::Vector2u& size) {
 }
 
 void TransitionImpl::beginFrame() {
-    transitionCompletionPending_ = false;
+    finalFrame_ = FinalFrame::None;
 }
 
 void TransitionImpl::advance(float deltaTime) {
@@ -329,16 +344,23 @@ void TransitionImpl::finishComposition() {
         freezeCompleted_ = true;
     }
     composedTransitionRevision_ = transitionRevision_;
-    transitionCompletionPending_ =
-        inTransition_ && isComplete(transitionTimeCount_, transitionTime_);
+    if (inTransition_ && isComplete(transitionTimeCount_, transitionTime_)) {
+        finalFrame_ = FinalFrame::Composed;
+    }
 }
 
-void TransitionImpl::completeFrame(bool submitted) {
-    if (submitted && transitionCompletionPending_ &&
+void TransitionImpl::recordPresentation(bool submitted) {
+    if (finalFrame_ == FinalFrame::Composed) {
+        finalFrame_ = submitted ? FinalFrame::Presented : FinalFrame::None;
+    }
+}
+
+void TransitionImpl::completeFrame(bool hasTargets) {
+    if (hasTargets && finalFrame_ == FinalFrame::Presented &&
         composedTransitionRevision_ == transitionRevision_) {
         inTransition_ = false;
     }
-    transitionCompletionPending_ = false;
+    finalFrame_ = FinalFrame::None;
 }
 
 void TransitionImpl::initializeGraphics() {
@@ -409,6 +431,11 @@ void TransitionImpl::reset() {
         pendingTransition_.reset();
     }
     transitionResource_.reset();
+    pendingMasks_.clear();
+    captureBackgroundOnStart_ = false;
+    freezeOnStart_.reset();
+    renderThread_ = {};
+    shadersAvailable_ = false;
     transitionFrozen_ = false;
     transitionFreezePending_ = false;
     inTransition_ = false;
@@ -416,41 +443,19 @@ void TransitionImpl::reset() {
     transitionTime_ = 0.0f;
     transitionRevision_ = 0;
     composedTransitionRevision_ = 0;
-    transitionCompletionPending_ = false;
+    finalFrame_ = FinalFrame::None;
     lastOutputValid_ = false;
     transitionShader_.reset();
 }
 
 void TransitionImpl::shutdown() noexcept {
-    if (transitionOperation_ != nullptr) {
-        transitionOperation_->cancel();
-        transitionOperation_.reset();
-    }
-    if (freezeOperation_ != nullptr) {
-        freezeOperation_->cancel();
-        freezeOperation_.reset();
-    }
-    {
-        const std::lock_guard<std::mutex> lock(transitionMutex_);
-        pendingTransition_.reset();
-    }
-    transitionResource_.reset();
-    transitionShader_.reset();
+    reset();
     transitionSprite_.reset();
     transitionOutputSprite_.reset();
     transition_.reset();
     transitionTempTexture_.reset();
     transitionOutputTexture_.reset();
     transitionMaskTexture_.reset();
-    inTransition_ = false;
-    transitionTimeCount_ = 0.0f;
-    transitionTime_ = 0.0f;
-    transitionRevision_ = 0;
-    composedTransitionRevision_ = 0;
-    transitionCompletionPending_ = false;
-    transitionFrozen_ = false;
-    transitionFreezePending_ = false;
-    lastOutputValid_ = false;
     targetSize_ = {};
 }
 

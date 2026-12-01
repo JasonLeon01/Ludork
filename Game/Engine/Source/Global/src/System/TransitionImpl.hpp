@@ -9,12 +9,13 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace ludork::global::system_impl {
 
 class TransitionImpl {
 public:
-    explicit TransitionImpl(std::mutex& presentMutex);
     std::shared_ptr<AsyncOperation> setTransition(
         const std::shared_ptr<sf::Texture>& transitionResource,
         float transitionTime);
@@ -31,12 +32,14 @@ public:
     void initializeTargets(const sf::Vector2u& size);
     void setFallbackBackgroundProvider(
         std::function<std::optional<sf::Sprite>()> provider);
-    void capturePendingBackground(const sf::Sprite& source);
+    void prepareTransition();
+    void capturePendingBackground();
     void beginFrame();
     void advance(float deltaTime);
     void compose(const sf::Sprite& source, sf::RenderTarget& target);
     void finishComposition();
-    void completeFrame(bool submitted);
+    void recordPresentation(bool submitted);
+    void completeFrame(bool hasTargets);
     void initializeGraphics();
     void rebuildTargets(const sf::Vector2u& size);
     void reset();
@@ -48,6 +51,11 @@ private:
     void captureBackground(const sf::Sprite& source);
     void startTransition(const std::shared_ptr<sf::Texture>& resource,
                          float duration);
+    std::thread::id renderThread_;
+    bool shadersAvailable_ = false;
+    std::vector<std::shared_ptr<sf::Texture>> pendingMasks_;
+    bool captureBackgroundOnStart_ = false;
+    std::shared_ptr<AsyncOperation> freezeOnStart_;
     std::shared_ptr<AsyncOperation> transitionOperation_;
     std::shared_ptr<AsyncOperation> freezeOperation_;
     bool freezeCompleted_ = false;
@@ -74,12 +82,16 @@ private:
     float transitionTime_ = 0.0f;
     std::size_t transitionRevision_ = 0;
     std::size_t composedTransitionRevision_ = 0;
-    bool transitionCompletionPending_ = false;
+    enum class FinalFrame {
+        None,
+        Composed,
+        Presented
+    };
+    FinalFrame finalFrame_ = FinalFrame::None;
     bool transitionFrozen_ = false;
     bool transitionFreezePending_ = false;
     std::optional<PendingTransition> pendingTransition_;
     std::mutex transitionMutex_;
-    std::mutex& presentMutex_;
 };
 
 TransitionImpl& transitionImpl();

@@ -1,5 +1,4 @@
 #include "FramePipelineImpl.hpp"
-#include "DisplayImpl.hpp"
 #include <EngineState.hpp>
 #include <Utils/Inner.hpp>
 #include <Utils/Render.hpp>
@@ -19,8 +18,7 @@ TransitionImpl& transitionImpl() {
     return framePipelineImpl().transition();
 }
 
-FramePipelineImpl::FramePipelineImpl()
-    : screenEffectsImpl_(*this), transitionImpl_(presentMutex_) {
+FramePipelineImpl::FramePipelineImpl() : screenEffectsImpl_(*this) {
     transitionImpl_.setFallbackBackgroundProvider(
         [this]() -> std::optional<sf::Sprite> {
             if (hasComposedFrame_ && canvasSprite_.has_value()) {
@@ -50,6 +48,10 @@ void FramePipelineImpl::removeEffectShader(
 
 void FramePipelineImpl::initCanvas(const sf::Vector2u& size,
                                    bool preserveTransitionBackground) {
+    if (preserveTransitionBackground && hasComposedFrame_) {
+        transitionImpl_.prepareTransition();
+        transitionImpl_.capturePendingBackground();
+    }
     std::optional<sf::View> preservedView;
     if (canvas_ == nullptr) {
         canvas_ = std::make_unique<sf::RenderTexture>(size);
@@ -100,6 +102,9 @@ void FramePipelineImpl::composeFrame(float deltaTime,
     screenEffectsImpl_.update(deltaTime);
     WeatherController::update(deltaTime);
     transitionImpl_.applyPendingTransition();
+    if (graphicsCanvases_.size() != graphicsShaders_.size()) {
+        applyGraphicsShadersLength();
+    }
     canvas_->display();
     sf::RenderTexture* finalCanvas = canvas_.get();
     for (std::size_t index = 0; index < graphicsCanvases_.size(); ++index) {
@@ -132,19 +137,22 @@ void FramePipelineImpl::composeFrame(float deltaTime,
     hasComposedFrame_ = true;
 }
 
-void FramePipelineImpl::present(DisplayImpl& display) {
-    const std::lock_guard<std::mutex> lock(presentMutex_);
-    if (canvas_ == nullptr || !canvasSprite_.has_value()) {
-        return;
-    }
-    display.present();
+DisplayImpl::Presentation FramePipelineImpl::present() {
+    const DisplayImpl::Presentation result =
+        canvas_ != nullptr && canvasSprite_.has_value()
+            ? displayImpl().present()
+            : DisplayImpl::Presentation::Unavailable;
+    transitionImpl_.recordPresentation(result ==
+                                       DisplayImpl::Presentation::Submitted);
+    return result;
 }
 
 bool FramePipelineImpl::completeFrame(bool hasWindow) {
-    const bool submitted =
+    const bool hasTargets =
         hasWindow && canvas_ != nullptr && canvasSprite_.has_value();
-    transitionImpl_.completeFrame(submitted);
-    return submitted;
+    transitionImpl_.prepareTransition();
+    transitionImpl_.completeFrame(hasTargets);
+    return hasTargets;
 }
 
 void FramePipelineImpl::addGraphicsShader(
@@ -163,7 +171,6 @@ void FramePipelineImpl::addGraphicsShader(
             setShaderUniform(*shader, name, value);
         }
     }
-    applyGraphicsShadersLength();
 }
 
 void FramePipelineImpl::removeGraphicsShader(
@@ -173,12 +180,10 @@ void FramePipelineImpl::removeGraphicsShader(
     if (iterator != graphicsShaders_.end()) {
         graphicsShaders_.erase(iterator);
     }
-    applyGraphicsShadersLength();
 }
 
 void FramePipelineImpl::removeAllGraphicsShaders() {
     graphicsShaders_.clear();
-    applyGraphicsShadersLength();
 }
 
 void FramePipelineImpl::removeGraphicsShaderAt(int index) {
@@ -188,7 +193,6 @@ void FramePipelineImpl::removeGraphicsShaderAt(int index) {
     }
     graphicsShaders_.erase(graphicsShaders_.begin() +
                            static_cast<std::ptrdiff_t>(index));
-    applyGraphicsShadersLength();
 }
 
 void FramePipelineImpl::applyGraphicsShadersLength() {
@@ -286,8 +290,9 @@ sf::RenderTexture* FramePipelineImpl::getCanvas() {
 
 void FramePipelineImpl::clearCanvas() {
     if (canvas_ != nullptr) {
+        transitionImpl_.prepareTransition();
         if (hasComposedFrame_ && canvasSprite_.has_value()) {
-            transitionImpl_.capturePendingBackground(*canvasSprite_);
+            transitionImpl_.capturePendingBackground();
         }
         canvas_->clear(sf::Color::Transparent);
         hasComposedFrame_ = false;

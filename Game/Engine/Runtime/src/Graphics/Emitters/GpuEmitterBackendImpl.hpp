@@ -45,6 +45,7 @@ public:
     double remainder = 0;
     std::array<Query, MaximumPendingQueries> queries{};
     std::size_t queryCursor = 0;
+    std::size_t pendingQueries = 0;
     double simulationMs = -1;
     double drawMs = -1;
     std::int64_t frame = 0;
@@ -52,6 +53,7 @@ public:
     std::int64_t simulationSample = 0;
     std::int64_t drawSample = 0;
     void prepare();
+    bool needsDrawTargetActivation() const;
     Query* beginQuery(bool simulation);
     void endQuery(Query* query);
     void pollQueries();

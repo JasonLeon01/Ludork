@@ -91,6 +91,8 @@ public:
 
     static void present();
 
+    static void presentSceneFrame();
+
     static void completeFrame();
 
     BIND_METHOD(defaults = {nil})

@@ -4,7 +4,6 @@
 #include <Manager/AudioEffectControl.hpp>
 #include <Manager/ManagedMusic.hpp>
 #include <Manager/ManagedSound.hpp>
-#include <Runtime/AssetInputStream.hpp>
 
 #include "AudioManager/AudioImpl.hpp"
 #include "AudioManager/EffectAttachmentImpl.hpp"
@@ -18,7 +17,6 @@
 #include "AudioEffectLuaRuntime.hpp"
 
 #include <Runtime/AssetPath.hpp>
-#include <Runtime/AssetStore.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -49,10 +47,8 @@ using ludork::global::audio_manager_impl::VoiceRecord;
 
 auto& audioDeviceLease =
     ludork::global::audio_manager_impl::audioImpl().deviceLease;
-auto& soundBuffers =
-    ludork::global::audio_manager_impl::audioImpl().soundBuffers;
-auto& soundBufferCounts =
-    ludork::global::audio_manager_impl::audioImpl().soundBufferCounts;
+auto& soundResources =
+    ludork::global::audio_manager_impl::audioImpl().resources;
 auto& sounds = ludork::global::audio_manager_impl::audioImpl().sounds;
 auto& voice = ludork::global::audio_manager_impl::audioImpl().voice;
 auto& musics = ludork::global::audio_manager_impl::audioImpl().musics;
@@ -115,51 +111,43 @@ MusicRecord* findMusicRecord(const sf::Music* music) {
     return nullptr;
 }
 
+using FinishedSources =
+    std::unordered_map<const sf::SoundSource*, std::uint64_t>;
+
 template <typename Source>
-bool isFinished(const Source& source) noexcept {
-    return source.getStatus() == sf::SoundSource::Status::Stopped &&
-           source.isNaturalInputDrained();
+void observeSource(Source& source, FinishedSources& finished,
+                   const std::shared_ptr<sf::Transformable>& parent = nullptr,
+                   std::optional<float> pitch = {}) {
+    const auto sequence = source.playbackSequence();
+    if (source.getStatus() != sf::SoundSource::Status::Stopped) {
+        if (parent != nullptr) {
+            source.setPosition(positionOf(parent));
+        }
+        if (pitch) {
+            source.setPitch(*pitch);
+        }
+        return;
+    }
+    if (!source.wasExplicitlyStopped()) {
+        source.notifyNaturalInputEnded();
+    }
+    if (source.isNaturalInputDrained()) {
+        finished.emplace(&source, sequence);
+    }
 }
 
 void stopSoundRecords(std::vector<SoundRecord>& records) {
-    std::vector<std::string> filePaths;
-    filePaths.reserve(records.size());
-    for (SoundRecord& record : records) {
-        if (record.sound != nullptr) {
-            record.sound->stop();
-            record.sound.reset();
-        }
-        filePaths.push_back(std::move(record.filePath));
+    for (const SoundRecord& record : records) {
+        record.sound->stop();
     }
     records.clear();
-    std::vector<std::shared_ptr<sf::SoundBuffer>> releasedBuffers;
-    releasedBuffers.reserve(filePaths.size());
-    {
-        const std::lock_guard<std::recursive_mutex> lock(audioMutex);
-        for (const std::string& filePath : filePaths) {
-            std::shared_ptr<sf::SoundBuffer> buffer =
-                ludork::global::audio_manager_impl::releaseBuffer(
-                    ludork::global::audio_manager_impl::audioImpl(), filePath);
-            if (buffer != nullptr) {
-                releasedBuffers.push_back(std::move(buffer));
-            }
-        }
-    }
 }
 
 void stopVoiceRecord(VoiceRecord& record) {
     if (record.sound != nullptr) {
         record.sound->stop();
-        record.sound.reset();
     }
-    const std::string filePath = std::move(record.filePath);
     record = {};
-    std::shared_ptr<sf::SoundBuffer> releasedBuffer;
-    {
-        const std::lock_guard<std::recursive_mutex> lock(audioMutex);
-        releasedBuffer = ludork::global::audio_manager_impl::releaseBuffer(
-            ludork::global::audio_manager_impl::audioImpl(), filePath);
-    }
 }
 
 void stopMusicRecord(MusicRecord& record) {
@@ -174,19 +162,16 @@ void stopMusicRecord(MusicRecord& record) {
 
 std::shared_ptr<sf::SoundBuffer> AudioManager::loadSound(
     const std::string& filePath) {
-    const std::lock_guard<std::recursive_mutex> lock(audioMutex);
-    const auto iterator = soundBuffers.find(filePath);
-    if (iterator != soundBuffers.end()) {
-        return iterator->second;
+    AudioCreationScope creation(
+        ludork::global::audio_manager_impl::audioImpl());
+    {
+        const std::lock_guard<std::recursive_mutex> lock(audioMutex);
+        if (shuttingDown) {
+            throw std::runtime_error("Audio manager is shutting down");
+        }
+        creation.activate();
     }
-    auto buffer = std::make_shared<sf::SoundBuffer>();
-    std::unique_ptr<ludork::runtime::AssetInputStream> stream =
-        ludork::runtime::assetStore().open(filePath);
-    if (!buffer->loadFromStream(*stream)) {
-        throw std::runtime_error("Failed to load sound buffer from file: " +
-                                 filePath);
-    }
-    return buffer;
+    return soundResources->loadWritable(filePath);
 }
 
 std::shared_ptr<sf::Sound> AudioManager::playSound(
@@ -210,7 +195,8 @@ std::shared_ptr<sf::Sound> AudioManager::playSound(
         effect = soundEffect;
         generation = soundGeneration;
     }
-    const std::shared_ptr<sf::SoundBuffer> buffer = loadSound(filePath);
+    const std::shared_ptr<const sf::SoundBuffer> buffer =
+        soundResources->acquirePlayback(filePath);
     const std::shared_ptr<ManagedSound> managedSound =
         std::make_shared<ManagedSound>(buffer);
     std::shared_ptr<AudioEffectControl> effectControl =
@@ -232,24 +218,15 @@ std::shared_ptr<sf::Sound> AudioManager::playSound(
     managedSound->setVolume(baseVolume * AudioManager::getSoundVolume() /
                             100.0f);
     managedSound->setPitch(basePitch * TimeManager::getSpeed());
-    managedSound->play();
-    bool accepted = false;
     {
         const std::lock_guard<std::recursive_mutex> lock(audioMutex);
-        if (!shuttingDown && generation == soundGeneration) {
-            ludork::global::audio_manager_impl::retainBuffer(
-                ludork::global::audio_manager_impl::audioImpl(), filePath,
-                buffer);
-            sounds.push_back({managedSound, filePath, parent, baseVolume,
-                              basePitch, std::move(effectControl)});
-            accepted = true;
+        if (shuttingDown || generation != soundGeneration) {
+            return nullptr;
         }
+        sounds.push_back({managedSound, parent, baseVolume, basePitch,
+                          std::move(effectControl)});
     }
-    if (!accepted) {
-        managedSound->stop();
-        return nullptr;
-    }
-    return managedSound;
+    return managedSound->startPlayback() ? managedSound : nullptr;
 }
 
 void AudioManager::setSoundParent(
@@ -275,24 +252,29 @@ std::shared_ptr<sf::Sound> AudioManager::playVoice(
     const std::shared_ptr<sf::Transformable>& refActor, float minDistance) {
     requireLogicThreadAudioLifecycle();
     static_cast<void>(ludork::runtime::AssetPath::parse(filePath));
-    stopVoice();
-    if (!AudioManager::getVoiceOn()) {
-        return nullptr;
-    }
     AudioCreationScope creation(
         ludork::global::audio_manager_impl::audioImpl());
     AudioEffectAttacher effect;
-    std::uint64_t generation = 0;
+    std::uint64_t generation;
+    bool enabled = AudioManager::getVoiceOn();
+    VoiceRecord previous;
     {
         const std::lock_guard<std::recursive_mutex> lock(audioMutex);
-        if (shuttingDown) {
-            return nullptr;
+        generation = ++voiceGeneration;
+        previous = std::move(voice);
+        voice = {};
+        enabled = enabled && !shuttingDown;
+        if (enabled) {
+            creation.activate();
+            effect = voiceEffect;
         }
-        creation.activate();
-        effect = voiceEffect;
-        generation = voiceGeneration;
     }
-    const std::shared_ptr<sf::SoundBuffer> buffer = loadSound(filePath);
+    stopVoiceRecord(previous);
+    if (!enabled) {
+        return nullptr;
+    }
+    const std::shared_ptr<const sf::SoundBuffer> buffer =
+        soundResources->acquirePlayback(filePath);
     const std::shared_ptr<ManagedSound> activeVoice =
         std::make_shared<ManagedSound>(buffer);
     std::shared_ptr<AudioEffectControl> effectControl =
@@ -316,25 +298,14 @@ std::shared_ptr<sf::Sound> AudioManager::playVoice(
     }
     activeVoice->setVolume(baseVolume * AudioManager::getVoiceVolume() /
                            100.0f);
-    activeVoice->play();
-    bool accepted = false;
     {
         const std::lock_guard<std::recursive_mutex> lock(audioMutex);
-        if (!shuttingDown && generation == voiceGeneration &&
-            voice.sound == nullptr) {
-            ludork::global::audio_manager_impl::retainBuffer(
-                ludork::global::audio_manager_impl::audioImpl(), filePath,
-                buffer);
-            voice = {activeVoice, filePath, refActor, baseVolume,
-                     std::move(effectControl)};
-            accepted = true;
+        if (shuttingDown || generation != voiceGeneration) {
+            return nullptr;
         }
+        voice = {activeVoice, refActor, baseVolume, std::move(effectControl)};
     }
-    if (!accepted) {
-        activeVoice->stop();
-        return nullptr;
-    }
-    return activeVoice;
+    return activeVoice->startPlayback() ? activeVoice : nullptr;
 }
 
 void AudioManager::setVoiceRefActor(
@@ -683,10 +654,11 @@ void AudioManager::setEffect(const std::string& audioType,
 
 std::size_t AudioManager::getMemory() {
     const std::lock_guard<std::recursive_mutex> lock(audioMutex);
-    return sizeof(soundBuffers) + sizeof(soundBufferCounts) + sizeof(sounds) +
-           sizeof(voice) + sizeof(musics) +
-           soundBuffers.size() * sizeof(sf::SoundBuffer) +
-           sounds.size() * sizeof(sf::Sound) +
+    const std::size_t resourceMemory =
+        soundResources ? sizeof(*soundResources) + soundResources->getMemory()
+                       : 0;
+    return resourceMemory + sizeof(soundResources) + sizeof(sounds) +
+           sizeof(voice) + sizeof(musics) + sounds.size() * sizeof(sf::Sound) +
            musics.size() * sizeof(sf::Music);
 }
 
@@ -696,93 +668,76 @@ void AudioManager::initialize(lua_State* state) {
     if (audioDeviceLease == nullptr) {
         audioDeviceLease = std::make_unique<AudioDeviceLease>();
     }
+    if (!soundResources) {
+        soundResources = std::make_unique<
+            ludork::global::audio_manager_impl::ResourceImpl>();
+    }
     shuttingDown = false;
 }
 
 void AudioManager::update() {
     ludork::global::audio::throwDeferredAudioEffectError();
-    updateAllSoundPositions();
-    updateAllVoicePositions();
-    std::vector<std::shared_ptr<ManagedSound>> observedSounds;
-    std::shared_ptr<ManagedSound> observedVoice;
+    std::vector<SoundRecord> observedSounds;
+    VoiceRecord observedVoice;
     std::vector<std::shared_ptr<ManagedMusic>> observedMusics;
     {
         const std::lock_guard<std::recursive_mutex> lock(audioMutex);
-        observedSounds.reserve(sounds.size());
-        for (const SoundRecord& record : sounds) {
-            observedSounds.push_back(record.sound);
+        if (sounds.empty() && voice.sound == nullptr && musics.empty()) {
+            return;
         }
-        observedVoice = voice.sound;
+        observedSounds = sounds;
+        observedVoice = voice;
         observedMusics.reserve(musics.size());
         for (const auto& [musicType, record] : musics) {
             static_cast<void>(musicType);
             observedMusics.push_back(record.music);
         }
     }
-    for (const std::shared_ptr<ManagedSound>& sound : observedSounds) {
-        if (sound->getStatus() == sf::SoundSource::Status::Stopped &&
-            !sound->wasExplicitlyStopped()) {
-            sound->notifyNaturalInputEnded();
-        }
+    FinishedSources finished;
+    const float speed = TimeManager::getSpeed();
+    for (const SoundRecord& record : observedSounds) {
+        observeSource(*record.sound, finished, record.parent,
+                      record.basePitch * speed);
     }
-    if (observedVoice != nullptr &&
-        observedVoice->getStatus() == sf::SoundSource::Status::Stopped &&
-        !observedVoice->wasExplicitlyStopped()) {
-        observedVoice->notifyNaturalInputEnded();
+    if (observedVoice.sound) {
+        observeSource(*observedVoice.sound, finished, observedVoice.refActor);
     }
-    for (const std::shared_ptr<ManagedMusic>& music : observedMusics) {
-        if (music->getStatus() == sf::SoundSource::Status::Stopped &&
-            !music->wasExplicitlyStopped()) {
-            music->notifyNaturalInputEnded();
-        }
+    for (const auto& music : observedMusics) {
+        observeSource(*music, finished);
     }
-    observedSounds.clear();
-    observedVoice.reset();
-    observedMusics.clear();
-    std::vector<SoundRecord> finishedSounds;
-    VoiceRecord finishedVoice;
-    std::vector<MusicRecord> finishedMusics;
+    if (finished.empty()) {
+        return;
+    }
+    const auto canRelease = [&](const auto& source) {
+        const auto found = finished.find(source.get());
+        // The snapshot and the live record each hold one reference.
+        return found != finished.end() &&
+               (source->wasExplicitlyStopped() || source.use_count() == 2) &&
+               source->playbackSequence() == found->second;
+    };
+    std::vector<SoundRecord> retiredSounds;
+    VoiceRecord retiredVoice;
+    std::vector<MusicRecord> retiredMusics;
     {
         const std::lock_guard<std::recursive_mutex> lock(audioMutex);
-        for (auto iterator = sounds.begin(); iterator != sounds.end();) {
-            if (!isFinished(*iterator->sound)) {
-                if (iterator->sound->getStatus() !=
-                    sf::SoundSource::Status::Stopped) {
-                    iterator->sound->setPitch(iterator->basePitch *
-                                              TimeManager::getSpeed());
-                }
-                ++iterator;
-                continue;
+        std::erase_if(sounds, [&](SoundRecord& record) {
+            if (!canRelease(record.sound)) {
+                return false;
             }
-            if (!iterator->sound->wasExplicitlyStopped() &&
-                iterator->sound.use_count() > 1) {
-                ++iterator;
-                continue;
-            }
-            finishedSounds.push_back(std::move(*iterator));
-            iterator = sounds.erase(iterator);
-        }
-        if (voice.sound != nullptr && isFinished(*voice.sound) &&
-            (voice.sound->wasExplicitlyStopped() ||
-             voice.sound.use_count() == 1)) {
-            finishedVoice = std::move(voice);
+            retiredSounds.push_back(std::move(record));
+            return true;
+        });
+        if (voice.sound && canRelease(voice.sound)) {
+            retiredVoice = std::move(voice);
             voice = {};
         }
-        for (auto iterator = musics.begin(); iterator != musics.end();) {
-            if (isFinished(*iterator->second.music) &&
-                (iterator->second.music->wasExplicitlyStopped() ||
-                 iterator->second.music.use_count() == 1)) {
-                finishedMusics.push_back(std::move(iterator->second));
-                iterator = musics.erase(iterator);
-            } else {
-                ++iterator;
+        std::erase_if(musics, [&](auto& entry) {
+            if (!canRelease(entry.second.music)) {
+                return false;
             }
-        }
-    }
-    stopSoundRecords(finishedSounds);
-    stopVoiceRecord(finishedVoice);
-    for (MusicRecord& record : finishedMusics) {
-        stopMusicRecord(record);
+            retiredMusics.push_back(std::move(entry.second));
+            return true;
+        });
     }
 }
 
@@ -818,14 +773,14 @@ void AudioManager::stopAll() {
 
 void AudioManager::shutdown() noexcept {
     std::unique_ptr<AudioDeviceLease> stoppedAudioDeviceLease;
+    std::unique_ptr<ludork::global::audio_manager_impl::ResourceImpl>
+        stoppedResources;
     std::vector<SoundRecord> stoppedSounds;
     VoiceRecord stoppedVoice;
     std::vector<MusicRecord> stoppedMusics;
     AudioEffectAttacher stoppedSoundEffect;
     AudioEffectAttacher stoppedVoiceEffect;
     AudioEffectAttacher stoppedMusicEffect;
-    std::unordered_map<std::string, std::shared_ptr<sf::SoundBuffer>>
-        stoppedBuffers;
     {
         const std::lock_guard<std::recursive_mutex> lock(audioMutex);
         shuttingDown = true;
@@ -862,9 +817,7 @@ void AudioManager::shutdown() noexcept {
         audioCreationCondition.wait(lock, [] {
             return audioCreationsInFlight == 0;
         });
-        soundBufferCounts.clear();
-        stoppedBuffers = std::move(soundBuffers);
-        soundBuffers.clear();
+        stoppedResources = std::move(soundResources);
         musicGenerations.clear();
         stoppedAudioDeviceLease = std::move(audioDeviceLease);
     }

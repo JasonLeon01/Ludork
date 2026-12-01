@@ -243,18 +243,14 @@ void SceneBase::systemMain() {
                     phaseStart = phaseEnd;
                 }
                 const std::shared_ptr<sf::RenderWindow> uploadWindow =
-                    Display::getWindow();
-                const bool hasReadyUploads =
-                    uploadWindow != nullptr &&
-                    TextureManager::getStatistics().readyRequests != 0;
-                if (hasReadyUploads) {
+                    TextureManager::hasReadyUploads() ? Display::getWindow()
+                                                      : nullptr;
+                if (uploadWindow != nullptr) {
                     lock.unlock();
-                }
-                if (uploadWindow != nullptr && !uploadWindow->setActive(true)) {
-                    throw std::runtime_error(
-                        "Failed to activate the texture upload context");
-                }
-                if (hasReadyUploads) {
+                    if (!uploadWindow->setActive(true)) {
+                        throw std::runtime_error(
+                            "Failed to activate the texture upload context");
+                    }
                     TextureManager::pumpUploads();
                 }
                 if (profile) {
@@ -265,7 +261,7 @@ void SceneBase::systemMain() {
                         TextureManager::getStatistics();
                     phaseStart = phaseEnd;
                 }
-                if (hasReadyUploads) {
+                if (uploadWindow != nullptr) {
                     lock = lockLogicDataForMain();
                 }
                 if (shouldStopFrame()) {
@@ -322,12 +318,6 @@ void SceneBase::systemMain() {
                 }
                 updateCommonTipOverlay(deltaTime);
                 if (emitterScheduler_ != nullptr) {
-                    if (const std::shared_ptr<sf::RenderWindow> window =
-                            Display::getWindow();
-                        window != nullptr && !window->setActive(true)) {
-                        throw std::runtime_error(
-                            "Failed to activate the emitter graphics context");
-                    }
                     emitterScheduler_->beginFrame();
                     if (const std::shared_ptr<GameMapBase> map =
                             emitterMap_.lock()) {
@@ -336,7 +326,16 @@ void SceneBase::systemMain() {
                     if (uiManager_ != nullptr) {
                         uiManager_->collectEmitters(*emitterScheduler_);
                     }
-                    emitterScheduler_->advance(deltaTime);
+                    if (emitterScheduler_->needsGraphicsContext()) {
+                        if (const std::shared_ptr<sf::RenderWindow> window =
+                                Display::getWindow();
+                            window != nullptr && !window->setActive(true)) {
+                            throw std::runtime_error(
+                                "Failed to activate the emitter graphics "
+                                "context");
+                        }
+                        emitterScheduler_->advance(deltaTime);
+                    }
                 }
                 if (profile) {
                     const auto phaseEnd = std::chrono::steady_clock::now();
@@ -351,7 +350,7 @@ void SceneBase::systemMain() {
                     lifecycleImpl_->submitFrame(Display::getFrameRate() == 0);
 #endif
                 lock.unlock();
-                Graphics::present();
+                Graphics::presentSceneFrame();
                 if (profile) {
                     const auto phaseEnd = std::chrono::steady_clock::now();
                     measurement.renderMilliseconds =
@@ -410,19 +409,16 @@ void SceneBase::systemMain() {
                     durationMilliseconds(measurement.end - phaseStart);
                 PerformanceProfiler::recordMainFrame(measurement);
             }
-            failure = takeLogicFailure();
-            if (failure != nullptr) {
-                break;
-            }
-            std::this_thread::yield();
         }
     } catch (...) {
         failure = std::current_exception();
     }
     stopLogicThread();
+#ifdef LUDORK_SCENE_LOGIC_WORKER
     if (failure == nullptr) {
-        failure = takeLogicFailure();
+        failure = std::exchange(logicFailure_, nullptr);
     }
+#endif
     try {
         systemQuit();
     } catch (...) {
@@ -747,10 +743,7 @@ void SceneBase::startLogicThread() {
         return;
     }
     lifecycleImpl_->resetStop();
-    {
-        const std::lock_guard<std::mutex> lock(logicFailureMutex_);
-        logicFailure_ = nullptr;
-    }
+    logicFailure_ = nullptr;
     lifecycleImpl_->startWorker();
     logicThread_ = std::thread([this]() {
         try {
@@ -768,7 +761,6 @@ void SceneBase::startLogicThread() {
             }
             logicLoop();
         } catch (...) {
-            const std::lock_guard<std::mutex> lock(logicFailureMutex_);
             logicFailure_ = std::current_exception();
             lifecycleImpl_->requestStop();
         }
@@ -779,6 +771,7 @@ void SceneBase::startLogicThread() {
 
 void SceneBase::stopLogicThread() noexcept {
     lifecycleImpl_->requestStop();
+#ifdef LUDORK_SCENE_LOGIC_WORKER
     if (!logicThread_.joinable()) {
         return;
     }
@@ -786,6 +779,7 @@ void SceneBase::stopLogicThread() noexcept {
         lifecycleImpl_->waitForWorker();
         logicThread_.join();
     }
+#endif
 }
 
 void SceneBase::logicLoop() {
@@ -874,13 +868,6 @@ std::unique_lock<SceneBase::LogicDataMutex> SceneBase::lockLogicDataForMain() {
 #else
     return std::unique_lock<LogicDataMutex>(logicDataMutex_);
 #endif
-}
-
-std::exception_ptr SceneBase::takeLogicFailure() {
-    const std::lock_guard<std::mutex> lock(logicFailureMutex_);
-    std::exception_ptr failure = logicFailure_;
-    logicFailure_ = nullptr;
-    return failure;
 }
 
 void SceneBase::clearRuntimeState() noexcept {

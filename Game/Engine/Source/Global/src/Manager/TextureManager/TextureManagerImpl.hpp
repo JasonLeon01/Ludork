@@ -5,6 +5,7 @@
 #include <Manager/TextureLoadRequest.hpp>
 #include <Manager/TextureLoadingStatistics.hpp>
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <memory>
@@ -29,6 +30,7 @@ public:
     std::shared_ptr<sf::Texture> load(const std::string& filePath, bool sRGB,
                                       const std::optional<sf::IntRect>& area,
                                       bool smooth);
+    bool hasReadyUploads() const noexcept;
     void pumpUploads();
 
     std::string status(const RequestState& state) const;
@@ -82,10 +84,11 @@ private:
     std::vector<std::weak_ptr<RequestState>> requests_;
     std::deque<std::shared_ptr<DecodeTicket>> queued_;
     std::deque<std::shared_ptr<DecodeTicket>> ready_;
+    std::atomic_bool hasReadyUploads_{false};
     std::vector<ludork::standard::BackgroundTask> workers_;
     TextureLoadingStatistics statistics_;
 };
 
-std::shared_ptr<TextureManagerImpl> textureManagerImpl();
+const std::shared_ptr<TextureManagerImpl>& textureManagerImpl();
 
 }  // namespace ludork::global::texture_manager_impl

@@ -59,6 +59,7 @@ public:
     void markPlaying() noexcept;
     void notifyNaturalInputEnded() noexcept;
     [[nodiscard]] bool isNaturalInputDrained() const noexcept;
+    [[nodiscard]] std::uint64_t playbackSequence() const noexcept;
     [[nodiscard]] RetiredProcessorGenerations takeAllRetired() noexcept;
     void waitForCallbacks() const noexcept;
     [[nodiscard]] bool wasExplicitlyStopped() const noexcept;
@@ -77,6 +78,7 @@ private:
     mutable std::mutex attachmentMutex_;
     std::shared_ptr<EffectStateToken> pendingControl_;
     std::size_t attachmentCount_ = 0;
+    std::atomic<std::uint64_t> playbackSequence_{0};
     std::atomic_bool explicitlyStopped_{false};
     std::atomic_size_t callbacksInFlight_{0};
     std::atomic<ManagedInputState> inputState_{ManagedInputState::Dormant};

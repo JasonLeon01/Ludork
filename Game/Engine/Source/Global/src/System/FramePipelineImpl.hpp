@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DisplayImpl.hpp"
 #include "GraphicsShaderSink.hpp"
 #include "ScreenEffectsImpl.hpp"
 #include "TransitionImpl.hpp"
@@ -7,14 +8,11 @@
 #include <SFML/Graphics.hpp>
 #include <cstddef>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace ludork::global::system_impl {
-
-class DisplayImpl;
 
 class FramePipelineImpl : private GraphicsShaderSink {
 public:
@@ -25,7 +23,7 @@ public:
                     bool preserveTransitionBackground = false);
     void draw(const sf::Drawable& drawable, sf::Shader* shader);
     void composeFrame(float deltaTime, sf::RenderTarget* target);
-    void present(DisplayImpl& display);
+    DisplayImpl::Presentation present();
     bool completeFrame(bool hasWindow);
     void addGraphicsShader(
         const std::shared_ptr<sf::Shader>& shader,
@@ -57,7 +55,6 @@ private:
 
     std::vector<std::unique_ptr<sf::RenderTexture>> graphicsCanvases_;
     std::vector<std::shared_ptr<sf::Shader>> graphicsShaders_;
-    std::mutex presentMutex_;
     ScreenEffectsImpl screenEffectsImpl_;
     TransitionImpl transitionImpl_;
 };

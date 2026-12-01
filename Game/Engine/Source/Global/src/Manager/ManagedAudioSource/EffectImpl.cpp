@@ -341,6 +341,7 @@ void EffectImpl::clear() noexcept {
 void EffectImpl::preparePlaying() noexcept {
     {
         const std::lock_guard<std::mutex> lock(attachmentMutex_);
+        playbackSequence_.fetch_add(1, std::memory_order_release);
         inputState_.store(ManagedInputState::Starting,
                           std::memory_order_release);
     }
@@ -410,6 +411,10 @@ void EffectImpl::waitForCallbacks() const noexcept {
         callbacksInFlight_.wait(count, std::memory_order_acquire);
         count = callbacksInFlight_.load(std::memory_order_acquire);
     }
+}
+
+std::uint64_t EffectImpl::playbackSequence() const noexcept {
+    return playbackSequence_.load(std::memory_order_acquire);
 }
 
 bool EffectImpl::wasExplicitlyStopped() const noexcept {

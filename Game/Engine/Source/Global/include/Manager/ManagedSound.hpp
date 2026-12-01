@@ -4,6 +4,7 @@
 #include <GlobalRuntimeApi.hpp>
 #include <Manager/AudioEffectControl.hpp>
 #include <SFML/Audio/Sound.hpp>
+#include <cstdint>
 #include <mutex>
 
 namespace ludork::global::managed_audio_source_impl {
@@ -25,6 +26,7 @@ public:
 
 protected:
     std::shared_ptr<const sf::SoundBuffer> buffer_;
+    std::unique_lock<std::mutex> graphLock_;
 };
 
 class LUDORK_GLOBAL_API ManagedSound final : private ManagedSoundBufferOwner,
@@ -34,6 +36,7 @@ public:
     ~ManagedSound() override;
 
     void play() override;
+    bool startPlayback();
     void pause() override;
     void stop() override;
     void setEffectProcessor(EffectProcessor effectProcessor) override;
@@ -44,6 +47,7 @@ public:
     void abortEffectAttachment();
     void notifyNaturalInputEnded() noexcept;
     [[nodiscard]] bool isNaturalInputDrained() const noexcept;
+    [[nodiscard]] std::uint64_t playbackSequence() const noexcept;
     [[nodiscard]] bool wasExplicitlyStopped() const noexcept;
 
 private:

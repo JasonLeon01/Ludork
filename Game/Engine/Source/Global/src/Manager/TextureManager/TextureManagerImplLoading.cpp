@@ -105,6 +105,7 @@ void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
                         ticket->image = std::move(image);
                         ticket->stage = LoadStage::Ready;
                         readyBytes_ += ticket->bytes;
+                        hasReadyUploads_.store(true, std::memory_order_relaxed);
                         statistics_.peakReadyBytes =
                             std::max(statistics_.peakReadyBytes, readyBytes_);
                     } catch (...) {
@@ -164,13 +165,12 @@ std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(
 std::unique_ptr<sf::Image> TextureManagerImpl::claimUploadLocked(
     TextureEntry& entry) {
     DecodeTicket& ticket = *entry.ticket;
-    std::erase(ready_, entry.ticket);
-    readyBytes_ -= ticket.bytes;
-    ticket.bytes = 0;
+    std::unique_ptr<sf::Image> image = std::move(ticket.image);
+    removeReadyLocked(entry.ticket);
     ticket.stage = LoadStage::Uploading;
     ++activeUploads_;
     changed_.notify_all();
-    return std::move(ticket.image);
+    return image;
 }
 
 void TextureManagerImpl::upload(const std::shared_ptr<TextureEntry>& entry,

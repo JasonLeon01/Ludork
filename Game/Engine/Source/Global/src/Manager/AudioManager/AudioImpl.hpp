@@ -1,4 +1,6 @@
 #pragma once
+
+#include "ResourceImpl.hpp"
 #include <Manager/AudioEffectControl.hpp>
 #include <Manager/ManagedMusic.hpp>
 #include <Manager/ManagedSound.hpp>
@@ -6,7 +8,6 @@
 #include <Manager/ManagedAudioSource.hpp>
 
 #include <SFML/Audio/AudioResource.hpp>
-#include <SFML/Audio/SoundBuffer.hpp>
 #include <SFML/Graphics/Transformable.hpp>
 
 #include <condition_variable>
@@ -26,7 +27,6 @@ public:
 
 struct SoundRecord {
     std::shared_ptr<ludork::global::audio::ManagedSound> sound;
-    std::string filePath;
     std::shared_ptr<sf::Transformable> parent;
     float baseVolume = 100.0f;
     float basePitch = 1.0f;
@@ -35,7 +35,6 @@ struct SoundRecord {
 
 struct VoiceRecord {
     std::shared_ptr<ludork::global::audio::ManagedSound> sound;
-    std::string filePath;
     std::shared_ptr<sf::Transformable> refActor;
     float baseVolume = 100.0f;
     std::shared_ptr<AudioEffectControl> effectControl;
@@ -50,9 +49,7 @@ struct MusicRecord {
 
 struct AudioImpl {
     std::unique_ptr<AudioDeviceLease> deviceLease;
-    std::unordered_map<std::string, std::shared_ptr<sf::SoundBuffer>>
-        soundBuffers;
-    std::unordered_map<std::string, std::size_t> soundBufferCounts;
+    std::unique_ptr<ResourceImpl> resources = std::make_unique<ResourceImpl>();
     std::vector<SoundRecord> sounds;
     VoiceRecord voice;
     std::unordered_map<std::string, MusicRecord> musics;

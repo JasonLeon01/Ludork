@@ -34,6 +34,11 @@ void TextureManager::shutdown() noexcept {
     ludork::global::texture_manager_impl::textureManagerImpl()->shutdown();
 }
 
+bool TextureManager::hasReadyUploads() {
+    return ludork::global::texture_manager_impl::textureManagerImpl()
+        ->hasReadyUploads();
+}
+
 void TextureManager::pumpUploads() {
     ludork::global::texture_manager_impl::textureManagerImpl()->pumpUploads();
 }

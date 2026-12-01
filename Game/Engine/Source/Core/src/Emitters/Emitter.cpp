@@ -91,6 +91,10 @@ void Emitter::tick(float deltaTime) {
     impl_->backend.tick(deltaTime);
 }
 
+void Emitter::tickScheduled(float deltaTime) {
+    impl_->backend.tick(deltaTime, false);
+}
+
 void Emitter::draw(sf::RenderTarget& target, sf::RenderStates states) {
     impl_->backend.draw(target, states);
 }

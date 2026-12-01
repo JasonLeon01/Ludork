@@ -262,6 +262,7 @@ RuntimeData UiPreviewSession::render(const RuntimeData::Map& request,
     }
     emitterScheduler_->beginFrame();
     ludork::engine::collectUiEmitters(instance_->getRoot(), *emitterScheduler_);
+    Emitter::collectGarbage();
     const std::vector<std::uint8_t> pixels = renderFrame(instance_, *target_);
     const std::filesystem::path& framePath = frameFiles.write(pixels);
     generation_ = generation;

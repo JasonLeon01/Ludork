@@ -6,6 +6,11 @@
 
 namespace ludork::global::managed_audio_source_impl {
 
+std::mutex& audioGraphMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 void requireManagedAudioLifecycleCaller() {
     if (isCallbackThread()) {
         throw std::logic_error(

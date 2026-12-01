@@ -58,6 +58,9 @@ public:
     static void collectGarbage() noexcept;
 
 private:
+    friend class EmitterScheduler;
+    void tickScheduled(float deltaTime);
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

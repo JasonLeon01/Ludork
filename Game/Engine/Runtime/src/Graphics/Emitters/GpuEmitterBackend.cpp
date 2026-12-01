@@ -1,7 +1,9 @@
 #include <Runtime/Graphics/GpuEmitterBackend.hpp>
 #include "GpuEmitterBackendImpl.hpp"
 #include <SFML/Graphics/RenderTarget.hpp>
+#include <SFML/Window/Context.hpp>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <mutex>
 #include <stdexcept>
@@ -9,6 +11,8 @@
 
 namespace ludork::runtime::graphics {
 namespace {
+
+std::atomic_bool hasRetiredEmitters{false};
 
 std::mutex& retirementMutex() {
     static std::mutex mutex;
@@ -203,6 +207,15 @@ void GpuEmitterBackend::Impl::prepare() {
     }
     pending.clear();
 }
+bool GpuEmitterBackend::Impl::needsDrawTargetActivation() const {
+    if (!resources || tracks.empty() || reset || profiling || pendingQueries) {
+        return true;
+    }
+    const sf::GraphicsBackend backend = resources->device->backend();
+    return (backend == sf::GraphicsBackend::OpenGL ||
+            backend == sf::GraphicsBackend::OpenGLES) &&
+           sf::Context::getActiveContextId() == 0;
+}
 void GpuEmitterBackend::Impl::sampleStatistics() {
     if (!profiling) {
         return;
@@ -251,10 +264,14 @@ void GpuEmitterBackend::Impl::endQuery(Query* query) {
     }
     query->timer->end();
     query->pending = true;
+    ++pendingQueries;
     queryCursor = (queryCursor + 1) % queries.size();
 }
 
 void GpuEmitterBackend::Impl::pollQueries() {
+    if (pendingQueries == 0) {
+        return;
+    }
     for (Query& query : queries) {
         if (!query.pending) {
             continue;
@@ -274,14 +291,21 @@ void GpuEmitterBackend::Impl::pollQueries() {
         }
         query.pending = false;
         query.timer.reset();
+        --pendingQueries;
     }
 }
 
 void GpuEmitterBackend::tick(float deltaTime) {
+    tick(deltaTime, true);
+}
+
+void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
     if (!std::isfinite(deltaTime) || deltaTime < 0) {
         throw std::invalid_argument("Invalid Emitter delta time");
     }
-    collectGarbage();
+    if (collectRetired) {
+        collectGarbage();
+    }
     if (!impl_->playing || impl_->data.tracks.empty()) {
         return;
     }
@@ -370,7 +394,7 @@ void GpuEmitterBackend::draw(sf::RenderTarget& target,
     if (invisible && (!impl_->profiling || !impl_->resources)) {
         return;
     }
-    if (!target.setActive(true)) {
+    if (impl_->needsDrawTargetActivation() && !target.setActive(true)) {
         throw std::runtime_error("Cannot activate Emitter render target");
     }
     impl_->prepare();
@@ -392,18 +416,26 @@ void GpuEmitterBackend::shutdown() noexcept {
     retired->impl_->tracks = std::move(impl_->tracks);
     retired->impl_->statistics = std::move(impl_->statistics);
     impl_->sample.reset();
-    retired->impl_->queries = impl_->queries;
-    impl_->queries = {};
+    retired->impl_->queries = std::exchange(impl_->queries, {});
+    retired->impl_->pendingQueries = std::exchange(impl_->pendingQueries, 0);
     impl_->reset = true;
     impl_->playing = false;
     const std::lock_guard lock(retirementMutex());
     retiredEmitters().push_back(std::move(retired));
+    hasRetiredEmitters.store(true, std::memory_order_relaxed);
+}
+bool GpuEmitterBackend::hasPendingGarbage() noexcept {
+    return hasRetiredEmitters.load(std::memory_order_relaxed);
 }
 void GpuEmitterBackend::collectGarbage() noexcept {
+    if (!hasPendingGarbage()) {
+        return;
+    }
     std::vector<std::unique_ptr<GpuEmitterBackend>> retired;
     {
         const std::lock_guard lock(retirementMutex());
         retired.swap(retiredEmitters());
+        hasRetiredEmitters.store(false, std::memory_order_relaxed);
     }
     for (auto& emitter : retired) {
         emitter->impl_->queries = {};

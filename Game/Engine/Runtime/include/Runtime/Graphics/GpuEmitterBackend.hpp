@@ -38,11 +38,13 @@ public:
     EmitterStatistics getStatistics() const;
     void setProfiling(bool enabled);
     void tick(float deltaTime);
+    void tick(float deltaTime, bool collectRetired);
     void draw(sf::RenderTarget& target, sf::RenderStates states);
     void setHostTransform(const sf::Transform& transform);
     void resetHostMotion();
     bool isWarming() const;
     void shutdown() noexcept;
+    static bool hasPendingGarbage() noexcept;
     static void collectGarbage() noexcept;
 
 private:

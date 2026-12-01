@@ -35,6 +35,7 @@ public:
 
     static void initialize();
     static void shutdown() noexcept;
+    static bool hasReadyUploads();
     static void pumpUploads();
     static Statistics getStatistics();
     static void clear() noexcept;

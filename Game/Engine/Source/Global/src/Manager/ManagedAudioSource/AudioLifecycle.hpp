@@ -8,30 +8,32 @@
 
 namespace ludork::global::managed_audio_source_impl {
 
+std::mutex& audioGraphMutex();
 void requireManagedAudioLifecycleCaller();
 
 template <typename Source>
-void playManagedAudio(Source& source, EffectImpl& effect,
-                      std::mutex& mutationMutex) {
+bool playManagedAudio(Source& source, EffectImpl& effect,
+                      std::mutex& mutationMutex, bool firstStart = false) {
     requireManagedAudioLifecycleCaller();
     const std::lock_guard<std::mutex> lock(mutationMutex);
+    if (firstStart && effect.wasExplicitlyStopped()) {
+        return false;
+    }
     effect.preparePlaying();
     source.Source::play();
     effect.markPlaying();
+    return true;
 }
 
 template <typename Source>
 void stopManagedAudio(Source& source, EffectImpl& effect,
-                      std::mutex& mutationMutex, bool detachProcessor) {
+                      std::mutex& mutationMutex) {
     RetiredProcessorGenerations reclaimed;
     {
         const std::lock_guard<std::mutex> lock(mutationMutex);
         effect.cancel();
         source.Source::stop();
         effect.clear();
-        if (detachProcessor) {
-            source.Source::setEffectProcessor({});
-        }
         effect.waitForCallbacks();
         reclaimed = effect.takeAllRetired();
     }

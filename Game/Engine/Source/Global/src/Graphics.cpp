@@ -3,8 +3,12 @@
 #include "System/FramePipelineImpl.hpp"
 #include "System/DisplayImpl.hpp"
 #include "System/Config/GraphicsConfigImpl.hpp"
+#include "System/Diagnostics/PerformanceProfiler.hpp"
 #include <EngineState.hpp>
+#include <SceneTiming.hpp>
+#include <SFML/System/Sleep.hpp>
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 float Graphics::getMaximumRenderScale() {
@@ -69,8 +73,26 @@ void Graphics::composeFrame(float deltaTime) {
 }
 
 void Graphics::present() {
-    ludork::global::system_impl::framePipelineImpl().present(
-        ludork::global::system_impl::displayImpl());
+    ludork::global::system_impl::framePipelineImpl().present();
+}
+
+void Graphics::presentSceneFrame() {
+    if (ludork::global::system_impl::framePipelineImpl().present() ==
+        ludork::global::system_impl::DisplayImpl::Presentation::Resizing) {
+        const sf::Time delay = std::min(
+            ludork::global::system_impl::displayImpl().remainingResizeDelay(),
+            sf::seconds(1.0f /
+                        ludork::global::scene_timing::DefaultLogicFrameRate));
+        if (delay == sf::Time::Zero) {
+            return;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        sf::sleep(delay);
+        PerformanceProfiler::addPresentWait(
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - start)
+                .count());
+    }
 }
 
 void Graphics::completeFrame() {

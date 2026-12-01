@@ -17,6 +17,11 @@ namespace ludork::global::system_impl {
 
 class DisplayImpl {
 public:
+    enum class Presentation {
+        Unavailable,
+        Resizing,
+        Submitted
+    };
     float windowFitScale(const sf::Vector2u& surfaceSize,
                          const sf::Vector2u& gameSize);
     float effectiveRenderScale(float surfaceFitScale, float maximumRenderScale);
@@ -43,7 +48,8 @@ public:
     std::optional<float> applyConfiguredScale(float scale);
     std::optional<float> observeWindowResize(const sf::Vector2u& renderSize);
     void setInputMethodDisabled(bool disabled);
-    void present();
+    Presentation present();
+    sf::Time remainingResizeDelay() const;
     void clearWindow();
     bool isOpen() const;
     void requestConfiguredScale(float scale);

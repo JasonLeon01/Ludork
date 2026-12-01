@@ -35,6 +35,8 @@
 namespace ludork::global::system_impl {
 namespace {
 
+constexpr std::chrono::milliseconds WindowResizeDebounce{150};
+
 unsigned int effectiveWindowFramerateLimit(bool mobileDisplay) {
     const int configuredRate = std::max(0, Display::getFrameRate());
     if (mobileDisplay && Display::getVerticalSync() &&
@@ -513,7 +515,7 @@ std::optional<float> DisplayImpl::observeWindowResize(
         updateWindowViewport(renderSize);
     }
     if (!pendingResizeScale_.has_value() ||
-        now - lastResizeTime_ < std::chrono::milliseconds(150)) {
+        now - lastResizeTime_ < WindowResizeDebounce) {
         return std::nullopt;
     }
     float scale = *pendingResizeScale_;
@@ -554,9 +556,9 @@ void DisplayImpl::setInputMethodDisabled(bool disabled) {
         disabled && !ludork::engine::text_input::service().isEditing());
 }
 
-void DisplayImpl::present() {
+DisplayImpl::Presentation DisplayImpl::present() {
     if (window_ == nullptr) {
-        return;
+        return Presentation::Unavailable;
     }
 #if defined(SFML_SYSTEM_MACOS)
     if (!isEmbeddedDisplay() && !desktopFullscreen_) {
@@ -573,10 +575,10 @@ void DisplayImpl::present() {
                     windowFitScale(clientSize.value_or(windowSize));
                 lastResizeTime_ = std::chrono::steady_clock::now();
             }
-            return;
+            return Presentation::Resizing;
         }
         if (pendingResizeScale_.has_value()) {
-            return;
+            return Presentation::Resizing;
         }
     }
 #endif
@@ -590,6 +592,20 @@ void DisplayImpl::present() {
     } else {
         window_->display();
     }
+    return Presentation::Submitted;
+}
+
+sf::Time DisplayImpl::remainingResizeDelay() const {
+    if (!pendingResizeScale_ || window_ == nullptr ||
+        window_->getSize() != observedWindowSize_) {
+        return sf::Time::Zero;
+    }
+    const auto remaining = lastResizeTime_ + WindowResizeDebounce -
+                           std::chrono::steady_clock::now();
+    return std::max(
+        sf::Time::Zero,
+        sf::Time(
+            std::chrono::duration_cast<std::chrono::microseconds>(remaining)));
 }
 
 void DisplayImpl::clearWindow() {

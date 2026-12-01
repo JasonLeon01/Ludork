@@ -149,7 +149,6 @@ private:
     void stopLogicThread() noexcept;
     void logicLoop();
     std::unique_lock<LogicDataMutex> lockLogicDataForMain();
-    std::exception_ptr takeLogicFailure();
     void clearRuntimeState() noexcept;
 
     float fixedAccumulator_ = 0.0f;
@@ -164,9 +163,10 @@ private:
     std::shared_ptr<ParticleSystem> commonTipParticleSystem_;
     std::shared_ptr<CommonTipController> commonTipController_;
     int blockingTimerCount_ = 0;
+#ifdef LUDORK_SCENE_LOGIC_WORKER
     std::thread logicThread_;
-    std::mutex logicFailureMutex_;
     std::exception_ptr logicFailure_;
+#endif
     std::unique_ptr<ludork::global::scene_base_impl::LifecycleImpl>
         lifecycleImpl_;
 };

@@ -56,6 +56,7 @@ void TextureManagerImpl::shutdown() noexcept {
         }
         queued_.clear();
         ready_.clear();
+        hasReadyUploads_.store(false, std::memory_order_relaxed);
         readyBytes_ = 0;
         changed_.notify_all();
         ludork::standard::BackgroundTask::wait(changed_, lock, [this] {
@@ -255,6 +256,10 @@ std::optional<std::string> TextureManagerImpl::path(
     return std::nullopt;
 }
 
+bool TextureManagerImpl::hasReadyUploads() const noexcept {
+    return hasReadyUploads_.load(std::memory_order_relaxed);
+}
+
 TextureLoadingStatistics TextureManagerImpl::statistics() const {
     const std::lock_guard lock(mutex_);
     TextureLoadingStatistics result = statistics_;
@@ -305,6 +310,7 @@ void TextureManagerImpl::removeReadyLocked(
         return;
     }
     std::erase(ready_, ticket);
+    hasReadyUploads_.store(!ready_.empty(), std::memory_order_relaxed);
     readyBytes_ -= ticket->bytes;
     ticket->bytes = 0;
     ticket->image.reset();
@@ -321,7 +327,7 @@ void TextureManagerImpl::pruneLocked() {
     requestsSinceSweep_ = 0;
 }
 
-std::shared_ptr<TextureManagerImpl> textureManagerImpl() {
+const std::shared_ptr<TextureManagerImpl>& textureManagerImpl() {
     static const std::shared_ptr<TextureManagerImpl> impl =
         std::make_shared<TextureManagerImpl>();
     return impl;

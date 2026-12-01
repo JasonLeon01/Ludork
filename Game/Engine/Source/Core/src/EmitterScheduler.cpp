@@ -1,4 +1,5 @@
 #include <Emitters/EmitterScheduler.hpp>
+#include <Runtime/Graphics/GpuEmitterBackend.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +9,6 @@ void EmitterScheduler::beginFrame() {
     active_.clear();
     previous_.swap(registered_);
     registered_.clear();
-    Emitter::collectGarbage();
     std::erase_if(known_, [](const auto& entry) {
         return entry.second.expired();
     });
@@ -30,15 +30,21 @@ void EmitterScheduler::registerEmitter(const std::shared_ptr<Emitter>& emitter,
     active_.push_back(emitter);
 }
 
+bool EmitterScheduler::needsGraphicsContext() const noexcept {
+    return !active_.empty() ||
+           ludork::runtime::graphics::GpuEmitterBackend::hasPendingGarbage();
+}
+
 void EmitterScheduler::advance(float deltaTime) {
     if (!std::isfinite(deltaTime) || deltaTime < 0.0f) {
         throw std::invalid_argument(
             "Emitter delta time must be finite and non-negative");
     }
+    Emitter::collectGarbage();
     for (const std::weak_ptr<Emitter>& entry : active_) {
         const std::shared_ptr<Emitter> emitter = entry.lock();
         if (emitter != nullptr && known_.contains(emitter.get())) {
-            emitter->tick(deltaTime);
+            emitter->tickScheduled(deltaTime);
         }
     }
 }
