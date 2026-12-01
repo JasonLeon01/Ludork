@@ -2,7 +2,7 @@
 
 ## Which platforms can I develop on and publish to?
 
-The editor runs on Windows x64 and Apple Silicon macOS. Both can package desktop games for their host platform, Android games and Web games. Apple Silicon macOS can also package iOS and HarmonyOS games. Mobile and Web packaging require a **C++ Source** project. **Standalone** uses the prebuilt runtime for the editor's host platform. See [Supported platforms](<../Ludork Documentation.md#supported-platforms>) for minimum versions and [Packaging](<../Editor User Guide/Run Debug and Package.md#packaging>) for required tools.
+The editor runs on Windows x64 and Apple Silicon macOS. Both can package desktop games for their host platform, Android games and Web games. Windows x64 can also package Linux x86_64 AppImages via WSL2, while Apple Silicon macOS can also package iOS and HarmonyOS games. Linux, mobile and Web packaging require a **C++ Source** project. **Standalone** uses the prebuilt runtime for the editor's host platform. See [Supported platforms](<../Ludork Documentation.md#supported-platforms>) for minimum versions and [Packaging](<../Editor User Guide/Run Debug and Package.md#packaging>) for required tools.
 
 ## Why is Play unavailable, and when do I use Construct or Export?
 

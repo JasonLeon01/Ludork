@@ -2,7 +2,7 @@
 
 ## Which project template should I choose?
 
-Choose **Standalone** to build gameplay with Lua, Blueprint, data and assets using the prebuilt runtime without a native compiler. Choose **C++ Source** to modify native services or bindings, or to package for iOS, HarmonyOS, Android or Web. Video playback is an independent template option. See [Template reference](<../Getting Started/Project Templates.md#template-reference>).
+Choose **Standalone** to build gameplay with Lua, Blueprint, data and assets using the prebuilt runtime without a native compiler. Choose **C++ Source** to modify native services or bindings, or to package for Linux, iOS, HarmonyOS, Android or Web. Video playback is an independent template option. See [Template reference](<../Getting Started/Project Templates.md#template-reference>).
 
 ## Why is a project template unavailable, and can I create projects offline?
 

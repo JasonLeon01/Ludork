@@ -37,13 +37,14 @@ Ludork 集可视化编辑器、蓝图、Lua 脚本与可扩展的 C++20 运行�
 | 平台 | 最低支持版本 | 说明 |
 |---|---|---|
 | Windows | Windows 10，x64 | |
+| Linux | x86_64，兼容构建发行版的 glibc 与系统 ABI | 通过 Windows x64 上的 WSL2 [打包 AppImage](<编辑器用户指南/运行、调试与打包.md#linux>)；需要 C++ Source 项目。 |
 | macOS | Apple Silicon，macOS 13.3 | |
 | iOS | iOS 16.3，arm64 | 需要 C++ Source 项目。 |
 | HarmonyOS | HarmonyOS 6.0.2 / API 22，arm64-v8a | 支持手机、平板与二合一设备；需要 C++ Source 项目。 |
 | Android | Android 7.0 / API 24，arm64-v8a | 需要 C++ Source 项目。 |
 | Web | WebGL 2 | 需要 C++ Source 项目。 |
 
-Android 发行包可在 Windows x64 或 Apple Silicon macOS 上构建。iOS 和 HarmonyOS 打包需要 Apple Silicon macOS。Standalone 项目使用编辑器所在平台的预构建运行时。有关平台工具链与签名选项，请参阅[运行、调试与打包](<编辑器用户指南/运行、调试与打包.md>)。
+Linux 发行包需在 Windows x64 上通过 WSL2 构建，Android 发行包可在 Windows x64 或 Apple Silicon macOS 上构建，iOS 与 HarmonyOS 打包则需 Apple Silicon macOS。Standalone 项目使用编辑器所在平台的预构建运行时。有关平台工具链与签名选项，请参阅[运行、调试与打包](<编辑器用户指南/运行、调试与打包.md>)。
 
 ## 文档约定
 

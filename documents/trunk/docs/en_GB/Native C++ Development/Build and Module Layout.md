@@ -1,6 +1,6 @@
 # Build and Module Layout
 
-Use a C++ Source project when Lua and Blueprint APIs are insufficient, when adding a native UI adapter, or when building for iOS, HarmonyOS, Android or Web. The native runtime uses C++20, CMake and declaration-driven bindings.
+Use a C++ Source project when Lua and Blueprint APIs are insufficient, when adding a native UI adapter, or when building for Linux, iOS, HarmonyOS, Android or Web. The native runtime uses C++20, CMake and declaration-driven bindings.
 
 ## Requirements and build model
 
@@ -12,6 +12,7 @@ Building a C++ Source project requires:
 | Target | Minimum OS / API | Architecture / graphics |
 |---|---|---|
 | Windows | Windows 10 | x64 |
+| Linux | glibc and system ABI compatible with the build distribution | x86_64 |
 | macOS | macOS 13.3 | Apple Silicon |
 | iOS | iOS 16.3 | arm64 |
 | HarmonyOS | HarmonyOS 6.0.2 / API 22 | arm64-v8a |
@@ -109,12 +110,13 @@ Rendering uses the SFML MRB source tree selected by `versions.conf` together wit
 | Target | Game backend | Editor preview backend |
 |---|---|---|
 | Windows | Direct3D 11 | OpenGL 3.2 Core |
+| Linux | OpenGL | No local PreviewHost |
 | macOS | Metal | OpenGL 3.2 Core |
 | iOS | Metal | No local PreviewHost |
 | Android and HarmonyOS (including 2-in-1) | OpenGL ES 3 | No local PreviewHost |
 | Web | WebGL 2 | No local PreviewHost |
 
-Desktop builds include OpenGL alongside the native game backend. The game selects its platform backend before creating GPU resources and does not fall back to OpenGL if that backend fails. PreviewHost runs as a separate process with an explicit OpenGL Core context; preview programs are compiled from GLSL in memory and do not populate the game's persistent shader cache.
+Windows and macOS builds include OpenGL alongside the native game backend, while Linux uses desktop OpenGL directly. On every platform, the game selects its backend before creating GPU resources and does not fall back to OpenGL if a native backend fails. PreviewHost runs as a separate process with an explicit OpenGL Core context; preview programs are compiled from GLSL in memory and do not populate the game's persistent shader cache.
 
 ### `ContextSettings` and LuaSF
 
@@ -130,6 +132,7 @@ SFML MRB replaces `ContextSettings.majorVersion`, `minorVersion`, `attributeFlag
 Shader assets and generated materials are authored in GLSL. The [initialisation scene](<../Lua and Blueprint Scripting/Default Gameplay/Default Template Overview.md#entry-and-modules>) prepares both before running shader-dependent transitions; see [Shader preparation](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Maps and Materials.md#shader-preparation-in-mrb>) for asset programs, generated material passes and built-in lighting and GPU-particle programs. Missing sources, unsupported stages or compilation failures halt initialisation, and drawing requires a prepared program.
 
 - **Translation pipeline:** The C++ translator emits HLSL for Direct3D 11, MSL for Metal and ESSL for OpenGL ES / WebGL, preserving stage interfaces, uniform names and types, texture bindings and engine coordinate conventions. On native platforms, programs needing translation share a worker pool with material and shader cache checks; each worker translates a complete program so stages link together. WebGL runs on a single thread, yields between batches and keeps the last complete loading frame visible while writing caches to browser storage. GPU object creation and pipeline prewarming run in program order on the preparation thread.
+- **Linux OpenGL:** Compiles and links the original GLSL stages directly in a graphics context shared with the game window, prewarming programs in order on the preparation thread and keeping them in memory for the session without writing translated shader files.
 - **Derived cache layout:** Derived files mirror each source's relative path under the user data directory, with target-language and program-identity suffixes where needed. GLSL sources and translated text follow the shader-encryption setting, while cache records follow the data-encryption setting. Derived caches are always stored as loose files even when the game uses `.ldpak`.
 - **Validation and incremental recovery:** Every `Init` validates source content, stage combinations and cached outputs in C++. Cache hits restore GPU objects, skip repeated translation and compilation, and leave unchanged files untouched. GLSL or translation-setting changes affect only the matching program combinations. Translator and platform-compiler identities are tracked separately: valid HLSL can repair missing or invalid DXBC without retranslating GLSL, changing encryption updates stored forms while reusing valid DXBC, and material export keeps validated derived shaders when generated GLSL is unchanged.
 - **Windows file-lock retries:** On Windows, each cache rename or rollback-file removal blocked by a temporary access or sharing violation retries for up to 10 seconds. Cancellation interrupts the wait, and rollback gets a separate retry window to restore the previous cache.
@@ -251,6 +254,12 @@ Repository initialisation prepares the shared toolchain bundle at `.tools/Toolch
 - **Direct CMake and dependencies:** Direct CMake integration passes `-DLUDORK_TOOLCHAIN_DIRECTORY=/path/to/Toolchain`, and IDE generation accepts `--toolchain-directory`. Prepare individual native dependencies with `ludork-build dependencies <project-root> --repository-root <repository-root> --only <name>` (omit `--only` for all dependencies); see [toolchain maintenance commands](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#toolchain-maintenance-commands).
 - **Editor workflow:** **Construct** runs the Debug build for a C++ Source project. After a direct CMake build, run an incremental `ludork-build native-build` to refresh the build record used by **Play**. Changes to third-party sources or external CMake settings also require **Construct** or `ludork-build native-build`; see [Run, Debug and Package](<../Editor User Guide/Run Debug and Package.md>).
 - **CI runners:** Download `Ludork-BuildTools-<version>-<platform>.tar.gz` from the matching Release, extract it and run `ludork-build` or `ludork-pack` from `BuildTools/Toolchain/`. For a desktop game distribution, run the `pack_project` script in `BuildTools/`. Install the project's required compiler and SDK on the runner.
+
+### Linux player builds
+
+[Linux packaging on Windows](<../Editor User Guide/Run Debug and Package.md#linux>) configures and builds the Release `Main` target with CMake and Ninja inside WSL2 (`LUDORK_BUILD_PREVIEW_HOST=OFF`). Each project keeps its own synchronised source copy, cached FetchContent dependencies and CMake build tree under `${XDG_CACHE_HOME:-$HOME/.cache}/ludork/linux-pack`, separate from Windows build and preview outputs. Code generation and boundary checks run through the host Windows Toolchain via wrapper scripts, while UI validation reads the project's native preview registry.
+
+The `LudorkLinuxPlayer` CMake install component stages stripped `Main` under `usr/game` inside the AppImage and places engine, SFML, Lua and bundled runtime shared libraries under `usr/game/Binaries`, using `$ORIGIN`-relative `RPATH` entries (and `AppRun` `LD_LIBRARY_PATH` setup) so `Main` resolves libraries relative to itself. Projects with FFmpeg enabled build and bundle shared FFmpeg libraries via `Engine/cmake/FFmpeg/build_linux.sh`. Packaging verifies with `ldd` that no runtime dependencies remain unresolved and leaves glibc, the dynamic loader, graphics drivers, X11 and `udev` to the target Linux system.
 
 ### Windows compilers
 

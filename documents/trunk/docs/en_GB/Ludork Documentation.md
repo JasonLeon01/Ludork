@@ -37,13 +37,14 @@ Downloads and project information are available on the [Ludork website](https://
 | Platform | Minimum supported version | Notes |
 |---|---|---|
 | Windows | Windows 10, x64 | |
+| Linux | x86_64; glibc and system ABI compatible with the build distribution | [AppImage packaging](<Editor User Guide/Run Debug and Package.md#linux>) on Windows x64 with WSL2. C++ Source project required. |
 | macOS | Apple Silicon, macOS 13.3 | |
 | iOS | iOS 16.3, arm64 | C++ Source project required. |
 | HarmonyOS | HarmonyOS 6.0.2 / API 22, arm64-v8a | Phones, tablets and 2-in-1 devices. C++ Source project required. |
 | Android | Android 7.0 / API 24, arm64-v8a | C++ Source project required. |
 | Web | WebGL 2 | C++ Source project required. |
 
-Build Android packages on Windows x64 or Apple Silicon macOS. iOS and HarmonyOS packaging requires Apple Silicon macOS. A Standalone project uses the prebuilt runtime for the editor's host platform. See [Run, Debug and Package](<Editor User Guide/Run Debug and Package.md>) for platform tools and signing options.
+Build Linux packages on Windows x64 with WSL2, Android packages on Windows x64 or Apple Silicon macOS, and iOS and HarmonyOS packages on Apple Silicon macOS. A Standalone project uses the prebuilt runtime for the editor's host platform. See [Run, Debug and Package](<Editor User Guide/Run Debug and Package.md>) for platform tools and signing options.
 
 ## Documentation conventions
 

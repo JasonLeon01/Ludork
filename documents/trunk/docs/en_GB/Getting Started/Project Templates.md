@@ -13,11 +13,11 @@ Project creation substitutes `APP_NAME` into the template's `Scripts/Entry.lua.i
 | Template | Native source | Native compiler required | Use when |
 |---|---|---|---|
 | Standalone | No | No | Authoring Lua, Blueprint, data and assets with the prebuilt runtime. |
-| C++ Source | Yes | Yes | Changing native services or bindings, or building for iOS, HarmonyOS, Android or WebGL. |
+| C++ Source | Yes | Yes | Changing native services or bindings, or building for [Linux on Windows](<../Editor User Guide/Run Debug and Package.md#linux>), iOS, HarmonyOS, Android or WebGL. |
 
 Each card and FFmpeg combination has its own template. To turn an existing **C++ Source** project into an editable **Standalone** project, use [Pack Project → Standalone project](<../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>); this creates a separate project that preserves the original export outputs rather than starting from a fresh template.
 
-Before the first Play, run **Construct** and then **Export** for **C++ Source**; **Standalone** needs only **Export**. See [Run, Debug and Package](<../Editor User Guide/Run Debug and Package.md>) for subsequent builds and exports. **C++ Source** templates include a project-root `.clang-format` for native source formatting.
+Before the first Play, run **Construct** and then **Export** for **C++ Source**; **Standalone** needs only **Export**. See [Run, Debug and Package](<../Editor User Guide/Run Debug and Package.md>) for subsequent builds and exports. **C++ Source** templates include a project-root `.clang-format` for native source formatting. On Windows, both Source variants include the Linux player's CMake install rules, and the FFmpeg variant also includes the Linux FFmpeg build script; older projects lacking these files need updated C++ sources before packaging for Linux.
 
 - **Windows:** Selecting **C++ Source** displays **Compiler** and **Get MinGW**. Choose an available compiler before creating the project; without one, **Create** is disabled. Detection prefers MSVC, then Ludork's downloaded MinGW, then any compiler on `PATH` including LLVM Clang, and downloading a compiler refreshes this list without restarting the editor. **Standalone** requires no compiler. See [Windows project compiler](<../Editor User Guide/Run Debug and Package.md#windows-project-compiler>) for detection, downloads and later changes.
 - **macOS:** **C++ Source** requires a full Xcode installation; Command Line Tools alone do not qualify. **New Project** checks once when the window opens; if Xcode is missing, selecting **C++ Source** shows **Get Xcode** (opening Xcode in the Mac App Store) and disables **Create**. After installing Xcode, close and reopen **New Project** to check again. **Standalone** does not require Xcode.
@@ -47,7 +47,7 @@ All four downloaded variants are cached under `~/Ludork/Templates/v<base-version
 
 **Enable video playback (FFmpeg)** adds local MOV and MP4 playback for H.264 video and AAC audio, increasing build size. Other codecs, network playback and hardware acceleration are not included.
 
-Windows and macOS use shared FFmpeg libraries, whereas iOS, HarmonyOS, Android and WebGL use static libraries. Distribution requirements, including LGPL relinking materials for static builds, are detailed in `Licenses/FFmpeg/README.md`. On macOS, selecting FFmpeg displays a compatibility notice.
+Windows, Linux and macOS use shared FFmpeg libraries, whereas iOS, HarmonyOS, Android and WebGL use static libraries. Distribution requirements, including LGPL relinking materials for static builds, are detailed in `Licenses/FFmpeg/README.md`. On macOS, selecting FFmpeg displays a compatibility notice.
 
 ## Template targets
 

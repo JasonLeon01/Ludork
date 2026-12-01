@@ -37,7 +37,7 @@ After the first successful build and export, **Play** offers **Build and Play** 
 
 ## Windows project compiler
 
-Windows C++ Source projects store their native compiler in [Main.proj](<Project Settings and Asset Layout.md#mainproj>). Click the arrow beside **Construct** and choose **Change project compiler**. The same selector appears in **New Project** and Windows **Pack Project** (including Source-to-Standalone conversion). Standalone projects neither require nor show compiler selection.
+Windows C++ Source projects store their native compiler in [Main.proj](<Project Settings and Asset Layout.md#mainproj>). Click the arrow beside **Construct** and choose **Change project compiler**. The same selector appears in **New Project** and when packaging for Windows or converting Source to Standalone on Windows. Standalone projects neither require nor show compiler selection.
 
 ### Supported toolchains and detection
 
@@ -108,7 +108,7 @@ Choose **File → Pack Project** and select a target from the list on the left.
 
 | Host OS | Available targets |
 |---|---|
-| **Windows** | Windows, Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source) |
+| **Windows** | Windows, [Linux](#linux) (C++ Source with WSL2), Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source) |
 | **macOS** | macOS, iOS (C++ Source), HarmonyOS (C++ Source with DevEco Studio), Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source) |
 
 **WebGL (browser)** appears immediately above [Standalone project conversion](#convert-source-to-a-standalone-project). The shared release, server, encryption and archive options below apply to game-package targets.
@@ -120,7 +120,7 @@ The right pane displays platform-specific options first, followed by shared sett
 - **macOS Xcode check:** On macOS, C++ Source projects require a [full Xcode installation](<../Getting Started/Project Templates.md#template-reference>) for macOS, iOS and Standalone conversion. Pack Project checks once on open; if absent, those targets display **Get Xcode** instead of **Confirm** (opening Xcode on the Mac App Store without saving or packing). Close and reopen Pack Project after installation to recheck; switching targets or refocussing the window does not repeat the check. Existing Standalone projects, Android and HarmonyOS skip this check.
 - **`APP_NAME` validation:** Game packages require a valid entry script and compatible template. `Scripts/Entry.lua` (initialised by [New Project](<../Getting Started/Project Templates.md#template-reference>)) must contain one top-level `local APP_NAME` as a non-empty static string literal with no reassignment, decoding per Lua rules into valid UTF-8 and a single directory name (not `.` or `..`, and without `/`, `\`, `:` or control characters).
   - Syntax errors (malformed strings, long comments or numeric literals) report file, line and column. Pack Project checks on open and focus; missing, invalid or computed values disable **Confirm** (hover for the reason).
-- **Display name vs. identity:** Mobile and macOS display names use the raw `title.value` from `Data/Configs/System.json` (non-empty, no control characters; localisation keys are not resolved). `APP_NAME` supplies stable application/bundle identifiers and the sanitised `<game-name>` filename prefix. Changing title or version preserves installation identity; changing `APP_NAME` can require new signing or provisioning setup.
+- **Display name vs. identity:** Linux, macOS and mobile display names use the raw `title.value` from `Data/Configs/System.json` (non-empty, no control characters; localisation keys are not resolved). `APP_NAME` supplies stable application/bundle identifiers and the sanitised `<game-name>` filename prefix. Changing title or version preserves installation identity; changing `APP_NAME` can require new signing or provisioning setup.
 - **Export and hooks:** Each editor Pack runs one complete Export (including Export hooks and UI generation). Game packaging then runs before-Pack hooks (Standalone conversion skips them; Official Locale Tools uses its before-Pack hook solely to exclude `Data/Locale/Locale.xlsx`). Command-line run and pack consume existing UI and locale exports without running Export. Material programs generate during game initialisation and require no exported files or preflight.
 - **Staging:** Game packaging operates on a staging copy without altering project sources. Preview registry rules are in [PreviewHost packaging rules](<../PreviewHost/Build Publish and Troubleshooting.md#editable-templates-and-final-packages>).
 - **Mobile resource replacement:** Android, HarmonyOS and iOS replace prepared build resources only after conversion and validation succeed. Failure or cancellation beforehand keeps prior resources; failure during replacement that cannot restore them reports the retained recovery directory; cancellation or cleanup failure afterwards keeps the new resources (no rollback) and reports any leftover recovery or staging directory.
@@ -139,11 +139,11 @@ The right pane displays platform-specific options first, followed by shared sett
 >
 > Saved profiles store only paths and aliases in `~/Ludork/<platform>-signing.json` (see [User data directory](<Start Page Workspace and Shortcuts.md#user-data-directory>)); passwords live in the OS credential store, are redacted from logs, and are never written to project or generated build files.
 
-**Debug symbols:** Windows packages omit PDB files, and Android and HarmonyOS packages strip symbols from native libraries. Retain the matching native build outputs for post-mortem debugging.
+**Debug symbols:** Windows packages omit PDB files, Linux packages strip the player and installed native libraries during staging, and Android and HarmonyOS packages strip symbols from native libraries. Retain the matching native build outputs for post-mortem debugging.
 
 ### Packaged and excluded files
 
-Every target packages `Assets`, `Data` and `Scripts`. Windows, macOS, Android and HarmonyOS also copy `Licenses` and root `LICENSE.md`, `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_NOTICES_zh_CN.md` (iOS adds the same project files). Windows, macOS and FFmpeg-enabled WebGL packages also include `ThirdPartySource`.
+Every target packages `Assets`, `Data` and `Scripts`. Windows, Linux, macOS, Android and HarmonyOS also copy `Licenses` and root `LICENSE.md`, `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_NOTICES_zh_CN.md` (iOS adds the same project files). Windows and macOS packages also include `ThirdPartySource`, as do Linux and WebGL packages with FFmpeg enabled.
 
 The following entries are always excluded, and packaging fails if any of them (or any `.d.lua` file) remains after staging:
 
@@ -154,6 +154,15 @@ The following entries are always excluded, and packaging fails if any of them (o
 - Files excluded by before-Pack hooks
 
 Packaging also strips UI `editor` design data. UI asset keys stay extensionless and Controller references keep their logical Lua module paths across JSON, `.ldc` and `.ldpak`. Directories named `EditorCache` or `Cache` inside `Assets`, `Data` or `Scripts`, and `_info.json` files elsewhere in `Data`, are packaged as ordinary project content.
+
+### Linux
+
+Linux packaging runs on Windows x64 for **C++ Source** projects using an installed x86_64 WSL2 distribution with Windows interoperability enabled (Standalone projects cannot build Linux runtimes). **Pack Project** checks WSL2 once on open — trying the default distribution first, then other eligible distributions (excluding Docker Desktop) — and lists **Linux** when one can start and invoke Windows commands. Selecting **Linux** shows which distribution will build the package; Windows compiler selection is not required. After installing or changing your WSL2 distribution, close and reopen **Pack Project** to recheck.
+
+- **Environment preparation:** Confirming prepares the selected distribution before building. On Debian and Ubuntu (`/etc/os-release` `ID` of `debian` or `ubuntu`), the packer installs missing build dependencies with `apt-get` as `root`; on other distributions, install the equivalent packages reported in the log. First-time preparation downloads and verifies the AppImage tools, plus CMake `3.31.10` if the distribution lacks CMake `3.28` or newer, caching tools and per-project build state inside the distribution for subsequent builds. Existing projects require Linux build inputs (see [Linux player builds](<../Native C++ Development/Build and Module Layout.md#linux-player-builds>)) and an icon at `Assets/System/icon.png` or `Assets/System/icon.icns`. Only one Linux build may run per project at a time.
+- **Output and features:** Produces a single `dist/<game-name>-<full-version>-linux-x86_64.AppImage` (a custom output directory replaces `dist`; outputs inside the project must sit beneath `dist`, and linked paths are rejected). Packaging verifies the AppImage before atomically replacing the destination, preserving any previous file on failure or cancellation. Its desktop entry uses the game's display name and `Assets/System/icon.png` (converting `icon.icns` when PNG is absent). Supports release/dev metadata, before-Pack hooks, Lua compilation, shader/data/save encryption, `.ldpak`, FFmpeg video playback and optional Ludork Server integration, with no signing options, and bundles AppImage runtime and Linux system-library notices alongside project licences.
+- **Running and compatibility:** Copy the AppImage to an x86_64 Linux desktop, make it executable with `chmod +x` and launch it. The player renders with the desktop OpenGL driver. The build log records the distribution and glibc version used; because the player and bundled libraries depend on that distribution's glibc and system ABI, build on the oldest distribution you intend to support.
+- **Command line:** On Windows, run `ludork-pack linux-pack <project> [dist]` after running editor Export. Use `--probe` on its own to print the selected distribution, `--prepare <project>` to set up dependencies and cached tools without building, or `--check <project>` to inspect prerequisites without installing or building. Add `--distribution "<name>"` to select a specific registered WSL2 distribution.
 
 ### WebGL
 
