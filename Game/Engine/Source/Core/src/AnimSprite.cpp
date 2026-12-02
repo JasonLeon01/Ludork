@@ -4,22 +4,17 @@
 #include <Graphics/AnimationSoundEntry.hpp>
 #include <Graphics/AnimationTimeTag.hpp>
 
-#include <Base64.hpp>
-#include <Compression.hpp>
+#include "AnimSprite/AnimationFrameCache.hpp"
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
-#include <span>
-#include <stdexcept>
 #include <utility>
 
 namespace {
 constexpr char SourceType[] = "animation";
-constexpr int ZlibWindowBits = 15;
 
 std::unique_ptr<sf::Texture>& placeholderTextureStorage() {
     static std::unique_ptr<sf::Texture> texture;
@@ -33,24 +28,6 @@ const sf::Texture& placeholderTexture() {
             sf::Image({1u, 1u}, sf::Color::Transparent));
     }
     return *texture;
-}
-
-std::vector<std::uint8_t> decodeBase64(const std::string& data) {
-    try {
-        return ludork::standard::decodeBase64(data);
-    } catch (const std::invalid_argument&) {
-        throw std::invalid_argument("Invalid base64 animation frame");
-    }
-}
-
-std::vector<std::uint8_t> decompressFrame(const std::uint8_t* data,
-                                          std::size_t size) {
-    try {
-        return ludork::standard::decompressZlib(
-            std::span<const std::uint8_t>(data, size), ZlibWindowBits);
-    } catch (const std::exception&) {
-        throw std::runtime_error("Failed to decompress animation frame");
-    }
 }
 
 void resolveSoundStopAtEndFrame(AnimationSoundEntry& entry, int frameRate) {
@@ -99,18 +76,28 @@ AnimSprite::AnimSprite(const AnimSprite::AnimationData& animationData)
 }
 
 void AnimSprite::setData(const AnimSprite::AnimationData& animationData) {
-    frames_ = animationData.frames;
-    frameEncoding_ = animationData.frameEncoding.empty()
-                         ? ZlibEncoding
-                         : animationData.frameEncoding;
+    frames_.clear();
+    frameRuns_.clear();
+    frameRuns_.reserve(animationData.frames.size());
+    for (const auto& frame : animationData.frames) {
+        if (frames_.empty() || frames_.back() != frame) {
+            frames_.push_back(frame);
+        }
+        frameRuns_.push_back(frames_.size() - 1);
+    }
+    appliedRun_.reset();
+    appliedFrame_.reset();
+    prefetchedFrame_.reset();
+    base64Frames_ = animationData.frameEncoding ==
+                    ludork::engine::animation_format::Base64ZlibEncoding;
     frameRate_ = animationData.frameRate > 0
                      ? animationData.frameRate
                      : ludork::engine::animation_format::DefaultFrameRate;
     frameCount_ = animationData.frameCount > 0
                       ? animationData.frameCount
-                      : static_cast<int>(frames_.size());
+                      : static_cast<int>(frameRuns_.size());
     if (frameCount_ <= 0) {
-        frameCount_ = static_cast<int>(frames_.size());
+        frameCount_ = static_cast<int>(frameRuns_.size());
     }
     soundEntries_ = animationData.sounds;
     timeTags_ = animationData.timeTags;
@@ -184,38 +171,53 @@ void AnimSprite::update(float deltaTime) {
 }
 
 void AnimSprite::applyFrame(int frameIndex) {
-    if (frameIndex < 0 || frameIndex >= static_cast<int>(frames_.size())) {
+    if (frameIndex < 0 || frameIndex >= static_cast<int>(frameRuns_.size())) {
         return;
     }
-    auto& frame = frames_[static_cast<std::size_t>(frameIndex)];
-    std::shared_ptr<sf::Image> image;
-    if (std::holds_alternative<std::shared_ptr<sf::Image>>(frame)) {
-        image = std::get<std::shared_ptr<sf::Image>>(frame);
-    } else {
-        const std::string& encoded = std::get<std::string>(frame);
-        std::vector<std::uint8_t> compressed;
-        if (frameEncoding_ ==
-            ludork::engine::animation_format::Base64ZlibEncoding) {
-            compressed = decodeBase64(encoded);
+    const std::size_t run = frameRuns_[static_cast<std::size_t>(frameIndex)];
+    const auto& frame = frames_[run];
+    std::shared_ptr<const sf::Image> image;
+    std::shared_ptr<ludork::engine::AnimationFrame> decoded;
+    if (const auto* encoded = std::get_if<std::string>(&frame)) {
+        if (run == appliedRun_) {
+            decoded = appliedFrame_;
+        } else if (appliedRun_ && run == *appliedRun_ + 1 && prefetchedFrame_) {
+            decoded = std::move(prefetchedFrame_);
         } else {
-            compressed.assign(encoded.begin(), encoded.end());
+            decoded = ludork::engine::AnimationFrameCache::instance().request(
+                *encoded, base64Frames_, false);
         }
-        const std::vector<std::uint8_t> memory =
-            decompressFrame(compressed.data(), compressed.size());
-        image = std::make_shared<sf::Image>();
-        if (!image->loadFromMemory(memory.data(), memory.size())) {
-            return;
-        }
-        frame = image;
+        image =
+            ludork::engine::AnimationFrameCache::instance().resolve(decoded);
+    } else {
+        image = std::get<std::shared_ptr<sf::Image>>(frame);
     }
     if (!image) {
         return;
     }
-    if (!texture_) {
+    if (!texture_ || texture_->getSize().x < image->getSize().x ||
+        texture_->getSize().y < image->getSize().y) {
         texture_ = std::make_shared<sf::Texture>(*image);
         sf::Sprite::setTexture(*texture_, true);
     } else {
         texture_->update(*image);
+    }
+    if (run != appliedRun_) {
+        appliedRun_ = run;
+        appliedFrame_ = std::move(decoded);
+        prefetchedFrame_.reset();
+#ifndef __EMSCRIPTEN__
+        const auto playableFrames =
+            std::min(frameRuns_.size(), static_cast<std::size_t>(frameCount_));
+        if (run < frameRuns_[playableFrames - 1]) {
+            if (const auto* next =
+                    std::get_if<std::string>(&frames_[run + 1])) {
+                prefetchedFrame_ =
+                    ludork::engine::AnimationFrameCache::instance().request(
+                        *next, base64Frames_, true);
+            }
+        }
+#endif
     }
 }
 
@@ -268,5 +270,6 @@ float getAnimationVisualDuration(const AnimationSourceData& animationData) {
 }
 
 void shutdownAnimationResources() noexcept {
+    ludork::engine::AnimationFrameCache::instance().clear();
     placeholderTextureStorage().reset();
 }

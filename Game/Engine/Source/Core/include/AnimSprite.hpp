@@ -11,6 +11,10 @@
 
 struct AnimationSourceData;
 
+namespace ludork::engine {
+class AnimationFrame;
+}
+
 BIND_CLASS(cast_bases = {"sf::Drawable", "sf::Transformable"}, callbacks = true)
 class LUDORK_ENGINE_API AnimSprite : public sf::Sprite {
 public:
@@ -88,10 +92,12 @@ protected:
 
 private:
     static constexpr char CompressedType[] = "compressedAnimation";
-    static constexpr char ZlibEncoding[] = "zlib";
-
     std::shared_ptr<sf::Texture> texture_;
     std::vector<std::variant<std::string, std::shared_ptr<sf::Image>>> frames_;
+    std::vector<std::size_t> frameRuns_;
+    std::optional<std::size_t> appliedRun_;
+    std::shared_ptr<ludork::engine::AnimationFrame> appliedFrame_;
+    std::shared_ptr<ludork::engine::AnimationFrame> prefetchedFrame_;
     int frameRate_ = ludork::engine::animation_format::DefaultFrameRate;
     int frameCount_ = 0;
     float frameCounter_ = 0.0f;
@@ -99,7 +105,7 @@ private:
     bool finished_ = false;
     float duration_ = 0.0f;
     float visualDuration_ = 0.0f;
-    std::string frameEncoding_ = ZlibEncoding;
+    bool base64Frames_ = false;
     std::vector<AnimationTimeTag> timeTags_;
     std::vector<AnimationSoundEntry> soundEntries_;
 };

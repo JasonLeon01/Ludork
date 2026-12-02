@@ -9,7 +9,9 @@
 #include "CompressAnimationImpl.hpp"
 
 #include <Base64.hpp>
+#include <BatchWorkerPool.hpp>
 #include <Compression.hpp>
+#include <FileWorkers.hpp>
 #include <Runtime/AssetStore.hpp>
 
 #include <SFML/Graphics/Color.hpp>
@@ -19,13 +21,11 @@
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/System/Angle.hpp>
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <memory>
 #include <numbers>
 #include <optional>
-#include <span>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
@@ -35,6 +35,11 @@ namespace {
 constexpr char SoundSegment[] = "sound";
 constexpr float FrameIndexTolerance = 1e-5f;
 constexpr float MinimumInterpolationDuration = 1e-4f;
+constexpr std::size_t CaptureBudgetBytes = 32 * 1024 * 1024;
+enum class FrameOutput {
+    Binary,
+    Base64
+};
 
 std::optional<ludork::engine::animation_compression::SegmentTransform>
 getSegmentTransform(
@@ -93,21 +98,31 @@ sf::Texture* getTexture(
     return result;
 }
 
-std::vector<std::uint8_t> compressFrame(const std::uint8_t* data,
-                                        std::size_t size) {
+std::string encodeFrame(const sf::Image& image, const std::string& imageFormat,
+                        FrameOutput output) {
+    const auto memory = image.saveToMemory(imageFormat);
+    if (!memory.has_value()) {
+        throw std::runtime_error("Failed to encode animation frame");
+    }
+    std::vector<std::uint8_t> compressed;
     try {
-        return ludork::standard::compressZlib(
-            std::span<const std::uint8_t>(data, size), 9);
+        compressed = ludork::standard::compressZlib(*memory, 9);
     } catch (const std::exception&) {
         throw std::runtime_error("Failed to compress animation frame");
     }
+    if (output == FrameOutput::Base64) {
+        return ludork::standard::encodeBase64(compressed);
+    }
+    return {reinterpret_cast<const char*>(compressed.data()),
+            compressed.size()};
 }
 
-void updateCanvasExtent(
+template <typename Visitor>
+void visitFrameSegments(
     const std::vector<AnimationSourceData::AnimationTimeline>& timeLines,
     float frameTime, const std::vector<std::string>& assets,
-    std::unordered_map<int, std::unique_ptr<sf::Texture>>& cache, float& maxX,
-    float& maxY) {
+    std::unordered_map<int, std::unique_ptr<sf::Texture>>& cache,
+    const Visitor& visit) {
     for (const AnimationSourceData::AnimationTimeline& timeline : timeLines) {
         for (const AnimationSourceData::AnimationTimeline::AnimationSegment&
                  segment : timeline.timeSegments) {
@@ -122,17 +137,40 @@ void updateCanvasExtent(
             if (texture == nullptr || !transform.has_value()) {
                 continue;
             }
-            const sf::Vector2u size = texture->getSize();
-            const auto [width, height] = getRotatedSize(
-                static_cast<float>(size.x) * std::abs(transform->scaleX),
-                static_cast<float>(size.y) * std::abs(transform->scaleY),
-                transform->rotation);
-            maxX = std::max(maxX, std::abs(transform->x - width / 2.0f));
-            maxX = std::max(maxX, std::abs(transform->x + width / 2.0f));
-            maxY = std::max(maxY, std::abs(transform->y - height / 2.0f));
-            maxY = std::max(maxY, std::abs(transform->y + height / 2.0f));
+            visit(*texture, *transform, segment.flipX);
         }
     }
+}
+
+std::optional<sf::Image> captureFrame(
+    sf::RenderTexture& target,
+    const std::vector<AnimationSourceData::AnimationTimeline>& timeLines,
+    float frameTime, const std::vector<std::string>& assets,
+    std::unordered_map<int, std::unique_ptr<sf::Texture>>& cache) {
+    bool drewSprite = false;
+    visitFrameSegments(
+        timeLines, frameTime, assets, cache,
+        [&](const sf::Texture& texture, const auto& transform, bool flipX) {
+            if (!drewSprite) {
+                target.clear(sf::Color::Transparent);
+                drewSprite = true;
+            }
+            sf::Sprite sprite(texture);
+            const sf::Vector2f textureSize(texture.getSize());
+            const sf::Vector2f canvasSize(target.getSize());
+            sprite.setOrigin(textureSize / 2.0f);
+            sprite.setPosition({transform.x + canvasSize.x / 2.0f,
+                                transform.y + canvasSize.y / 2.0f});
+            sprite.setRotation(sf::degrees(transform.rotation));
+            sprite.setScale(
+                {transform.scaleX * (flipX ? -1.0f : 1.0f), transform.scaleY});
+            target.draw(sprite);
+        });
+    if (!drewSprite) {
+        return std::nullopt;
+    }
+    target.display();
+    return target.getTexture().copyToImage();
 }
 
 std::vector<AnimationTimeTag> sortedTimeTags(
@@ -150,7 +188,8 @@ ludork::engine::animation_compression::CompressedAnimationFrames
 compressAnimationFrames(
     int frameCount, float frameStep, int frameRate,
     const std::vector<AnimationSourceData::AnimationTimeline>& timeLines,
-    const std::vector<std::string>& assets, const std::string& imageFormat) {
+    const std::vector<std::string>& assets, const std::string& imageFormat,
+    FrameOutput output) {
     ludork::engine::animation_compression::CompressedAnimationFrames result;
     result.duration = frameRate > 0 ? static_cast<float>(frameCount) /
                                           static_cast<float>(frameRate)
@@ -160,8 +199,18 @@ compressAnimationFrames(
     float maxX = 0.0f;
     float maxY = 0.0f;
     for (int frame = 0; frame < frameCount; ++frame) {
-        updateCanvasExtent(timeLines, frame * frameStep, assets, cache, maxX,
-                           maxY);
+        visitFrameSegments(
+            timeLines, frame * frameStep, assets, cache,
+            [&](const sf::Texture& texture, const auto& transform, bool) {
+                const sf::Vector2f size(texture.getSize());
+                const auto [width, height] = getRotatedSize(
+                    size.x * std::abs(transform.scaleX),
+                    size.y * std::abs(transform.scaleY), transform.rotation);
+                maxX = std::max({maxX, std::abs(transform.x - width / 2.0f),
+                                 std::abs(transform.x + width / 2.0f)});
+                maxY = std::max({maxY, std::abs(transform.y - height / 2.0f),
+                                 std::abs(transform.y + height / 2.0f)});
+            });
     }
     const unsigned int width =
         std::max(1u, static_cast<unsigned int>(std::ceil(maxX * 2.0f)));
@@ -172,52 +221,38 @@ compressAnimationFrames(
         throw std::runtime_error("Failed to activate animation render texture");
     }
 
-    if (frameCount > 0) {
-        result.frames.reserve(static_cast<std::size_t>(frameCount));
-    }
-    for (int frame = 0; frame < frameCount; ++frame) {
-        target.clear(sf::Color::Transparent);
-        const float frameTime = frame * frameStep;
-        for (const AnimationSourceData::AnimationTimeline& timeline :
-             timeLines) {
-            for (const AnimationSourceData::AnimationTimeline::AnimationSegment&
-                     segment : timeline.timeSegments) {
-                if (segment.type !=
-                    ludork::engine::animation_format::FrameSegment) {
+    const auto count = static_cast<std::size_t>(std::max(0, frameCount));
+    result.frames.resize(count);
+    const auto batchLimit =
+        std::clamp(CaptureBudgetBytes / 4 / width / height, std::size_t{1},
+                   ludork::standard::fileWorkerCount());
+    ludork::standard::BatchWorkerPool workers;
+    std::vector<std::pair<std::size_t, sf::Image>> batch;
+    batch.reserve(std::min(batchLimit, count));
+    std::vector<std::size_t> transparentFrames;
+    for (std::size_t next = 0; next < count;) {
+        batch.clear();
+        while (next < count && batch.size() < batchLimit) {
+            const std::size_t index = next++;
+            auto image = captureFrame(target, timeLines, index * frameStep,
+                                      assets, cache);
+            if (!image) {
+                transparentFrames.push_back(index);
+                if (transparentFrames.size() > 1) {
                     continue;
                 }
-                sf::Texture* texture = getTexture(cache, assets, segment.asset);
-                const std::optional<
-                    ludork::engine::animation_compression::SegmentTransform>
-                    transform = getSegmentTransform(segment, frameTime);
-                if (texture == nullptr || !transform.has_value()) {
-                    continue;
-                }
-                sf::Sprite sprite(*texture);
-                const sf::Vector2u size = texture->getSize();
-                sprite.setOrigin({static_cast<float>(size.x) / 2.0f,
-                                  static_cast<float>(size.y) / 2.0f});
-                sprite.setPosition(
-                    {transform->x + static_cast<float>(width) / 2.0f,
-                     transform->y + static_cast<float>(height) / 2.0f});
-                sprite.setRotation(sf::degrees(transform->rotation));
-                sprite.setScale(
-                    {transform->scaleX * (segment.flipX ? -1.0f : 1.0f),
-                     transform->scaleY});
-                target.draw(sprite);
+                image.emplace(target.getSize(), sf::Color::Transparent);
             }
+            batch.emplace_back(index, std::move(*image));
         }
-        target.display();
-        const std::optional<std::vector<std::uint8_t>> memory =
-            target.getTexture().copyToImage().saveToMemory(imageFormat);
-        if (!memory.has_value()) {
-            throw std::runtime_error("Failed to encode animation frame");
-        }
-        const std::vector<std::uint8_t> compressed =
-            compressFrame(memory->data(), memory->size());
-        result.frames.emplace_back(
-            reinterpret_cast<const char*>(compressed.data()),
-            compressed.size());
+        workers.run(batch.size(), [&](std::size_t i) {
+            const auto& [index, image] = batch[i];
+            result.frames[index] = encodeFrame(image, imageFormat, output);
+        });
+    }
+    for (std::size_t i = 1; i < transparentFrames.size(); ++i) {
+        result.frames[transparentFrames[i]] =
+            result.frames[transparentFrames.front()];
     }
 
     for (const AnimationSourceData::AnimationTimeline& timeline : timeLines) {
@@ -262,7 +297,7 @@ C_CompressAnimation(
     const std::vector<std::string>& assets, const std::string& imageFormat) {
     ludork::engine::animation_compression::CompressedAnimationFrames result =
         compressAnimationFrames(frameCount, frameStep, frameRate, timeLines,
-                                assets, imageFormat);
+                                assets, imageFormat, FrameOutput::Binary);
     return {result.duration, std::move(result.frames),
             std::move(result.sounds)};
 }
@@ -324,16 +359,13 @@ AnimSprite::AnimationData compressAnimation(
 
     const float frameStep = 1.0f / result.frameRate;
     ludork::engine::animation_compression::CompressedAnimationFrames
-        compressed = compressAnimationFrames(result.frameCount, frameStep,
-                                             result.frameRate, source.timeLines,
-                                             source.assets, imageFormat);
+        compressed = compressAnimationFrames(
+            result.frameCount, frameStep, result.frameRate, source.timeLines,
+            source.assets, imageFormat, FrameOutput::Base64);
     result.duration = compressed.duration;
     result.frames.reserve(compressed.frames.size());
-    for (const std::string& frame : compressed.frames) {
-        result.frames.emplace_back(
-            ludork::standard::encodeBase64(std::span<const std::uint8_t>(
-                reinterpret_cast<const std::uint8_t*>(frame.data()),
-                frame.size())));
+    for (std::string& frame : compressed.frames) {
+        result.frames.emplace_back(std::move(frame));
     }
     result.sounds = std::move(compressed.sounds);
     return result;
