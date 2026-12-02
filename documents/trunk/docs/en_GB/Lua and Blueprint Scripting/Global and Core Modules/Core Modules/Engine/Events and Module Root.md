@@ -1,6 +1,6 @@
 # Engine: Events and Module Root
 
-This page documents asynchronous operations (`AsyncOperation`), pub/sub messaging (`EventBus`), the `Engine` module root queries and constants, resource-file constants, editor live debugging, native web views, typed/JSON/LDC data I/O and asynchronous save previews (`SavePreviewReader`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors, static methods and module-level functions take no receiver.
+This page documents asynchronous operations (`AsyncOperation`), pub/sub messaging (`EventBus`), the `Engine` module root queries and constants, resource-file constants, editor live debugging, native web views, typed/JSON/LDC data I/O, asynchronous save writes (`SaveWriteRequest`) and asynchronous save previews (`SavePreviewReader`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors, static methods and module-level functions take no receiver.
 
 ## AsyncOperation
 
@@ -131,11 +131,26 @@ Use these functions for game resources and saves:
 | Function | Parameters | Returns | Notes |
 |---|---|---|---|
 | `Engine.loadData` | `path: string` | `any` | Reads JSON or binary LDC. Prefers the exact path; only a missing `.json` path falls back to the matching `.ldc`. Explicit `.ldc` paths never fall back to JSON. |
-| `Engine.saveData` | `path: string`, `value: any` | — | Writes JSON to `.json` or binary LDC to `.ldc`. Rejects other extensions and never renames the supplied path. |
+| `Engine.saveData` | `path: string`, `value: any` | — | Waits for previously submitted `SaveWriteRequest` writes to finish, then synchronously writes JSON to `.json` or binary LDC to `.ldc`. Rejects other extensions and never renames the supplied path. |
 | `Engine.dataExists` | `path: string` | `bool` | Checks existence using the same path resolution as `loadData`. |
 | `Engine.decodeData` | `bytes: string` | `any` | Decodes complete JSON or LDC file bytes (including raw file-batch content). An `LDDC` header selects LDC exclusively; invalid LDC never falls back to JSON. |
 
 These APIs share the JSON pure-data boundary and Lua array/null representation. LDC decodes directly into `RuntimeData` and then into Lua values without intermediate JSON text. Its payload is compressed and obfuscated; see [LDC binary data](<../../../../Native C++ Development/Build and Module Layout.md#ldc-binary-data>) for encoding and limits. Legacy LDC files containing compressed JSON are unsupported and must be regenerated from source data.
+
+## SaveWriteRequest
+
+`Engine.SaveWriteRequest` provides background save encoding and atomic file replacement for `.json` and `.ldc` save files (creating missing parent directories and compressing binary LDC at zlib level 3). This API is Lua-only (`metadata = false`) and creates no Blueprint nodes.
+
+| Method | Parameters | Returns | Notes |
+|---|---|---|---|
+| `begin` | `path: string`, `data: table`, `image: sf.Image = nil` | `Engine.SaveWriteRequest` | Static. Lua only. Snapshots the root object table (non-object roots raise an error immediately) and optional `sf.Image`. The worker encodes `image` as PNG into the `screenshot` byte-array field, or removes any existing `screenshot` field when `image` is omitted. |
+| `write` | `path: string`, `data: any` | — | Static. Lua only. Submits a complete save value preserving any existing `screenshot` field and waits until committed, propagating any error. |
+| `getStatus` | — | `string` | Lua only. Returns `"pending"`, `"ready"` or `"failed"` without waiting. |
+| `getResult` | — | — | Lua only. Confirms completion without waiting; raises an error while pending or rethrows the write failure. |
+| `wait` | — | — | Lua only. Waits until the write finishes and rethrows any failure. |
+| `getScreenshot` | — | `int[] \| nil` | Lua only. Waits for completion (propagating any failure) and returns the encoded PNG byte array, or `nil` when no image was supplied. |
+
+Writes share the single-worker native save service with `SavePreviewReader`: each write outputs to a temporary file beside its destination and atomically replaces the target on completion, preserving the previous file on failure and invalidating the path's cached preview automatically. Unsupported extensions fail the write rather than renaming the path. Accepted writes commit in submission order, continue to completion even after the request handle is released, and finish before engine shutdown joins the worker; on WebGL, a write succeeds only after IndexedDB synchronisation (restoring the previous browser file or removing a new file on failure). Default Gameplay selects paths and formats through its [slot APIs](<../../../Default Gameplay/Runtime Data Configuration and Saves.md#save-format-encryption-and-ui-contract>).
 
 ## SavePreviewReader
 
@@ -156,8 +171,8 @@ These APIs share the JSON pure-data boundary and Lua array/null representation. 
 | `getError` | — | `string` | Lua only. Returns the published preview error text. |
 | `cancelPreview` | — | — | Lua only. Invalidates the pending preview without waiting for the worker. |
 | `cancel` | — | — | Lua only. Invalidates both scan and preview without waiting for the worker. |
-| `invalidate` | `path: string` | — | Static. Lua only. Invalidates a saved file's cached preview immediately after a successful write. |
+| `invalidate` | `path: string` | — | Static. Lua only. Invalidates a saved file's cached preview immediately after a successful write (automatic for `SaveWriteRequest`). |
 
 `Engine.SavePreviewState` exposes read-only state strings: `IDLE = "idle"`, `LOADING = "loading"`, `EMPTY = "empty"`, `READY = "ready"` and `FAILED = "failed"`.
 
-The native service caches up to eight thumbnails keyed by path, modification time, size and requested bounds. Cancel readers when their owner closes (destruction cancels automatically); engine shutdown discards queued work and joins the worker before releasing resource stores.
+The native service caches up to eight thumbnails keyed by path, modification time, size and requested bounds. Cancel readers when their owner closes (destruction cancels automatically); engine shutdown discards queued preview reads and joins the worker before releasing resource stores.
