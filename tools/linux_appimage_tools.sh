@@ -45,7 +45,10 @@ missing() {
     missing_commands coreutils sha256sum mktemp chmod sort
     missing_commands tar tar
     missing_commands gzip gzip
-    missing_commands pkg-config pkg-config
+    # WSL can find a Windows pkg-config script that the Linux shell cannot run.
+    if ! pkg-config --version >/dev/null 2>&1; then
+        printf '%s\n' pkg-config
+    fi
     missing_commands diffutils cmp
     for pair in x11:libx11-dev xrandr:libxrandr-dev xcursor:libxcursor-dev xi:libxi-dev \
                 libudev:libudev-dev gl:libgl-dev opengl:libopengl-dev; do
