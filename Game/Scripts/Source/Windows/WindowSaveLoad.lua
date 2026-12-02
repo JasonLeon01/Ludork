@@ -75,7 +75,20 @@ function Controller:setVisible(visible)
     self._detailWindow:setVisible(visible)
 end
 
+---@param controller Source.Windows.WindowSaveLoad.Controller
+---@param active     boolean
+local function setInputActive(controller, active)
+    if controller._tabWindow ~= nil then
+        controller._tabWindow:setActive(active)
+    end
+    controller._slotWindow:setActive(active)
+    if active then
+        controller._slotWindow:requestKeyboardFocusAtCursor()
+    end
+end
+
 function Controller:open(transitionProfile, initialMode, dockPosition)
+    self._saveWrite = nil
     self._openClock:restart()
     self._transitionProfile = transitionProfile or WindowTransitionProfile.DEFAULT
     ---@type Enums.SaveLoadMode
@@ -102,19 +115,12 @@ function Controller:open(transitionProfile, initialMode, dockPosition)
             self.host:setPosition(UiLayout.GetCenteredPosition(size.x, size.y))
         end
     end
-    if self._tabWindow ~= nil then
-        self._tabWindow:setActive(false)
-    end
-    self._slotWindow:setActive(false)
+    setInputActive(self, false)
     self._detailWindow:setActive(false)
     local fadeIn = WindowTransition.GetAnimationNames(self._transitionProfile)
     self._transition:show(fadeIn, function ()
         self.host:setActive(true)
-        if self._tabWindow ~= nil then
-            self._tabWindow:setActive(true)
-        end
-        self._slotWindow:setActive(true)
-        self._slotWindow:requestKeyboardFocusAtCursor()
+        setInputActive(self, true)
     end)
     Logging.info(
         "Save window %s open: %.2f ms until slot selection ready", self._openedBefore and "repeat" or "first",
@@ -124,17 +130,18 @@ function Controller:open(transitionProfile, initialMode, dockPosition)
 end
 
 function Controller:close(onHidden)
+    self._saveWrite = nil
     self._detailWindow:setPreviewEnabled(false)
-    if self._tabWindow ~= nil then
-        self._tabWindow:setActive(false)
-    end
-    self._slotWindow:setActive(false)
+    setInputActive(self, false)
     self._detailWindow:setActive(false)
     local _, fadeOut = WindowTransition.GetAnimationNames(self._transitionProfile)
     self._transition:hide(fadeOut, onHidden)
 end
 
 function Controller:closeByCancel()
+    if self._saveWrite ~= nil then
+        return
+    end
     AudioManager.playSound(GameSystem.GetCancelSE())
     self:_closeWithReason(SaveLoadCloseReason.CANCEL)
 end
@@ -168,6 +175,9 @@ function Controller:notifySlotIndexMaybeChanged(index)
 end
 
 function Controller:onSlotConfirm(slot)
+    if self._saveWrite ~= nil then
+        return
+    end
     local slotNumber = slot + 1
     if self._mode == SaveLoadMode.SAVE then
         self:_handleSave(slotNumber)
@@ -187,7 +197,24 @@ function Controller:_handleSave(slotNumber)
         AudioManager.playSound(GameSystem.GetBuzzerSE())
         return
     end
-    Save.SaveSlot(slotNumber, instance, GameSystem.GetSavedScreenImage())
+    self._saveWrite = Save.BeginSaveSlot(slotNumber, instance, GameSystem.GetSavedScreenImage())
+    setInputActive(self, false)
+end
+
+function Controller:onTick(_)
+    if self._saveWrite == nil then
+        return
+    end
+    local status = self._saveWrite:getStatus()
+    if status == "pending" then
+        return
+    end
+    self._saveWrite = nil
+    if status == "failed" then
+        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        setInputActive(self, true)
+        return
+    end
     AudioManager.playSound(GameSystem.GetSaveSE())
     self._detailWindow:refresh()
     self:_closeWithReason(SaveLoadCloseReason.SAVED)
@@ -227,6 +254,7 @@ function Controller:_closeWithReason(reason, onHidden)
 end
 
 function Controller:dispose()
+    self._saveWrite = nil
     self._transition:hideImmediate()
     self._getSaveSource = nil
     self._onCloseCallback = nil

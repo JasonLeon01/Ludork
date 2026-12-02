@@ -74,6 +74,14 @@ std::vector<std::uint8_t> encodeEncryptedPayload(
     std::string_view source, std::uint64_t nonce,
     const EncryptedPayloadFormat& format, std::string_view context,
     std::string_view sourceName) {
+    return encodeEncryptedPayload(source, nonce, format, context, sourceName,
+                                  Z_BEST_COMPRESSION);
+}
+
+std::vector<std::uint8_t> encodeEncryptedPayload(
+    std::string_view source, std::uint64_t nonce,
+    const EncryptedPayloadFormat& format, std::string_view context,
+    std::string_view sourceName, int compressionLevel) {
     if (source.size() > format.maximumSourceSize) {
         throw std::runtime_error(
             message(std::string(sourceName) + " is too large", context));
@@ -83,7 +91,7 @@ std::vector<std::uint8_t> encodeEncryptedPayload(
     const int result =
         compress2(compressed.data(), &compressedSize,
                   reinterpret_cast<const Bytef*>(source.data()),
-                  static_cast<uLong>(source.size()), Z_BEST_COMPRESSION);
+                  static_cast<uLong>(source.size()), compressionLevel);
     if (result != Z_OK) {
         throw std::runtime_error(
             message("Failed to compress " + std::string(sourceName), context));

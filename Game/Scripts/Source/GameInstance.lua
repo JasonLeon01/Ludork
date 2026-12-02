@@ -41,7 +41,11 @@ function GameInstance:init(skipDefaultPlayer)
     self._cachedMaps[GameInstanceRecords.RequirePlayerKey(firstPlayer)] = MapPath.Normalise(GameSystem.GetStartMap())
 end
 
-function GameInstance:asDict()
+function GameInstance:asDict(includeScreenshot)
+    local screenshot
+    if includeScreenshot ~= false then
+        screenshot = self:getScreenshot()
+    end
     return GameInstanceSaveCodec.Encode({
         playerKeys = self._playerKeys,
         players = self._players,
@@ -57,7 +61,7 @@ function GameInstance:asDict()
         telepoints = self._cachedTelepoints,
         shops = self._shops,
         triggeredTutorials = self._triggeredTutorials,
-        screenshot = self._screenshot
+        screenshot = screenshot
     })
 end
 
@@ -84,7 +88,7 @@ function GameInstance:restoreFromData(data)
     self._cachedTelepoints = state.telepoints
     self._shops = state.shops
     self._triggeredTutorials = state.triggeredTutorials
-    self._screenshot = state.screenshot
+    self:setScreenshot(state.screenshot)
 end
 
 function GameInstance:getCurrentMapPath()
@@ -104,10 +108,46 @@ function GameInstance:setCurrentRegion(region)
 end
 
 function GameInstance:setScreenshot(screenshot)
+    self._screenshotWrites = nil
+    self._committedScreenshot = nil
     self._screenshot = screenshot
 end
 
+---@param instance Source.GameInstance.GameInstance
+local function collectScreenshotWrites(instance)
+    if instance._screenshotWrites == nil then
+        return
+    end
+    for index = #instance._screenshotWrites, 1, -1 do
+        local request = instance._screenshotWrites[index]
+        local status = request:getStatus()
+        if status == "ready" then
+            instance._committedScreenshot = request
+            instance._screenshot = nil
+            local remaining = {}
+            for pending = index + 1, #instance._screenshotWrites do
+                table.insert(remaining, instance._screenshotWrites[pending])
+            end
+            instance._screenshotWrites = remaining
+            break
+        elseif status == "failed" then
+            table.remove(instance._screenshotWrites, index)
+        end
+    end
+end
+
+function GameInstance:trackSaveScreenshot(request)
+    collectScreenshotWrites(self)
+    self._screenshotWrites = self._screenshotWrites or {}
+    table.insert(self._screenshotWrites, request)
+end
+
 function GameInstance:getScreenshot()
+    collectScreenshotWrites(self)
+    if self._committedScreenshot ~= nil then
+        self._screenshot = self._committedScreenshot:getScreenshot()
+        self._committedScreenshot = nil
+    end
     return self._screenshot
 end
 

@@ -11,7 +11,7 @@
 #include <EngineRuntimeServices.hpp>
 #include <EngineState.hpp>
 #include <Runtime/RuntimeSession.hpp>
-#include <Save/SavePreviewReader.hpp>
+#include "Save/SaveFileServiceImpl.hpp"
 #include <RuntimeSession.hpp>
 #include <UI/FunctionalBase.hpp>
 #include <UI/Rect.hpp>
@@ -83,7 +83,7 @@ void shutdown(lua_State* state) noexcept {
     if (!execution.active()) {
         return;
     }
-    shutdownSavePreviews();
+    shutdownSaveFiles();
     ludork::standard::clearFileBatchData(state);
     unregisterEditorCommands(state);
     engineState().setGameRunning(false);

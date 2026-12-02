@@ -12,6 +12,7 @@
 ---@field ui            Internal.UI.WindowSaveLoad
 ---@field _openClock    sf.Clock
 ---@field _openedBefore boolean
+---@field _saveWrite    Engine.SaveWriteRequest | nil
 local Controller = {}
 
 ---@brief Construct the save/load UI coordinator and child windows.
@@ -91,6 +92,10 @@ function Controller:notifySlotIndexMaybeChanged(index) end
 --- - @param slot Zero-based slot index selected by the player.
 ---@param slot integer
 function Controller:onSlotConfirm(slot) end
+
+--- Resolve a submitted slot write while the window is open.
+---@param deltaTime number
+function Controller:onTick(deltaTime) end
 
 ---@brief Release tab callbacks, UI subscriptions, and host callbacks.
 function Controller:dispose() end

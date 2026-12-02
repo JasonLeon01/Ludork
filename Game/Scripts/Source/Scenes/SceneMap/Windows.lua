@@ -177,7 +177,7 @@ function Windows:init(scene)
     self._scene = scene
     self._pendingMenuOpen = false
     self._pendingSaveLoadOpen = nil
-    self._pendingQuickSave = false
+    self._quickSave = nil
     self._shopSession = nil
     self._attrShopSession = nil
     self._playerNameSession = nil
@@ -382,7 +382,7 @@ end
 
 function Windows:canOpenMenu()
     return not self._scene:isTutorialBlocking() and not self._pendingMenuOpen and self._pendingSaveLoadOpen == nil
-        and not self._pendingQuickSave and not self:isBlocking() and not self._scene:isDialogueBlocking()
+        and self._quickSave == nil and not self:isBlocking() and not self._scene:isDialogueBlocking()
 end
 
 function Windows:canOpenItemOverlay()
@@ -467,27 +467,57 @@ function Windows:quickSave()
     if not self:canOpenMenu() then
         return false
     end
-    self._pendingQuickSave = true
+    self._quickSave = { slot = Save.FindNextEmptySlot(WindowSaveSlot.MAX_SAVE_SLOTS), loadAfterCommit = false }
     return true
 end
 
+---@param scene Source.Scenes.SceneMap.SceneMap
+---@param slot  integer | nil
+local function loadQuickSlot(scene, slot)
+    local instance = slot ~= nil and Save.LoadGame(Save.GetSavePath(slot)) or nil
+    if instance == nil then
+        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        return
+    end
+    AudioManager.playSound(GameSystem.GetLoadSE())
+    scene:applyLoadedGame(instance)
+end
+
 function Windows:quickLoad()
+    if self._quickSave ~= nil then
+        self._quickSave.loadAfterCommit = true
+        return true
+    end
     if not self:canOpenMenu() then
         return false
     end
-    local slot = Save.FindLatestSlot(WindowSaveSlot.MAX_SAVE_SLOTS)
-    if slot == nil then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
-        return true
-    end
-    local instance = Save.LoadGame(Save.GetSavePath(slot))
-    if instance == nil then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
-        return true
-    end
-    AudioManager.playSound(GameSystem.GetLoadSE())
-    self._scene:applyLoadedGame(instance)
+    loadQuickSlot(self._scene, Save.FindLatestSlot(WindowSaveSlot.MAX_SAVE_SLOTS))
     return true
+end
+
+---@param windows Source.Scenes.SceneMap.Windows
+---@param save    Source.Scenes.SceneMap.Windows.QuickSave
+local function updateQuickSave(windows, save)
+    if save.request == nil then
+        captureScreenSnapshot()
+        save.request = Save.BeginSaveSlot(save.slot, windows._scene:getGameInstance(), GameSystem.GetSavedScreenImage())
+        return
+    end
+    local status = save.request:getStatus()
+    if status == "pending" then
+        return
+    end
+    windows._quickSave = nil
+    if status == "failed" then
+        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        return
+    end
+    AudioManager.playSound(GameSystem.GetSaveSE())
+    if save.loadAfterCommit then
+        loadQuickSlot(windows._scene, save.slot)
+    else
+        windows._scene:showMessage("", "{QUICK_SAVE}", nil, { slot = save.slot })
+    end
 end
 
 function Windows:afterRender()
@@ -497,11 +527,12 @@ function Windows:afterRender()
         self._windowMenu:get():open()
         return
     end
-    if self._pendingSaveLoadOpen == nil and not self._pendingQuickSave then
+    if self._quickSave ~= nil then
+        updateQuickSave(self, self._quickSave)
         return
     end
-    captureScreenSnapshot()
     if self._pendingSaveLoadOpen ~= nil then
+        captureScreenSnapshot()
         local pending = { mode = self._pendingSaveLoadOpen }
         self._pendingSaveLoadOpen = nil
         local player = self._scene:getPlayer()
@@ -509,14 +540,6 @@ function Windows:afterRender()
         player:setMoveEnabled(false)
         self._windowSaveLoad:get():open(WindowTransitionProfile.DEFAULT, pending.mode)
         self._scene:blockMapInput(MAP_INPUT_BLOCK_FRAMES)
-    end
-    if self._pendingQuickSave then
-        self._pendingQuickSave = false
-        local instance = self._scene:getGameInstance()
-        local slot = Save.FindNextEmptySlot(WindowSaveSlot.MAX_SAVE_SLOTS)
-        Save.SaveSlot(slot, instance, GameSystem.GetSavedScreenImage())
-        AudioManager.playSound(GameSystem.GetSaveSE())
-        self._scene:showMessage("", "{QUICK_SAVE}", nil, { slot = slot })
     end
 end
 
@@ -798,7 +821,7 @@ end
 function Windows:cancelPendingRequests()
     self._pendingMenuOpen = false
     self._pendingSaveLoadOpen = nil
-    self._pendingQuickSave = false
+    self._quickSave = nil
 end
 
 function Windows:rebindPlayer()

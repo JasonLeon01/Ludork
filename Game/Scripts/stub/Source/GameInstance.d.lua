@@ -75,6 +75,9 @@
 ---@field _shops                      Source.GameInstance.ShopRecord[]
 ---@field _cachedWorldMovedActors     table<string, Source.GameInstance.WorldMovedActorRecord[]>
 ---@field _triggeredTutorials         list<string>
+---@field _screenshot                 integer[] | nil
+---@field _screenshotWrites           Engine.SaveWriteRequest[] | nil
+---@field _committedScreenshot        Engine.SaveWriteRequest | nil
 ---@field new                         fun(skipDefaultPlayer?: boolean): Source.GameInstance.GameInstance
 ---@field FromDict                    fun(data: Source.GameInstance.SaveData): Source.GameInstance.GameInstance
 ---@field getPlayer                   fun(self: Source.GameInstance.GameInstance): Source.MapActors.Player.Player
@@ -122,8 +125,9 @@ function GameInstance:init(skipDefaultPlayer) end
 ---@brief Serialise the game instance to a dictionary.
 ---
 --- - @return A dictionary containing ordered player keys, keyed players, variables, map, destroyed actors, and screenshot.
+---@param includeScreenshot? boolean Include the committed screenshot by default. Pass false when attaching a new capture.
 ---@return Source.GameInstance.SaveData
-function GameInstance:asDict() end
+function GameInstance:asDict(includeScreenshot) end
 
 ---@brief Deserialise a game instance from a dictionary.
 ---
@@ -150,6 +154,10 @@ function GameInstance:setCurrentRegion(region) end
 --- - @param screenshot Encoded image bytes (PNG) or nil to clear.
 ---@param screenshot integer[] | nil
 function GameInstance:setScreenshot(screenshot) end
+
+--- Use this slot write's screenshot once it commits. A failed write keeps the previous screenshot.
+---@param request Engine.SaveWriteRequest
+function GameInstance:trackSaveScreenshot(request) end
 
 ---@brief Get the captured screenshot bytes.
 ---

@@ -18,7 +18,7 @@
 
 namespace ludork::engine {
 
-class SavePreviewServiceImpl {
+class SaveFileServiceImpl {
 public:
     struct Preview {
         std::string state = SavePreviewState::IDLE;
@@ -27,9 +27,11 @@ public:
         std::string error;
     };
 
-    SavePreviewServiceImpl();
-    ~SavePreviewServiceImpl();
-    void enqueue(std::function<void()> work);
+    SaveFileServiceImpl();
+    ~SaveFileServiceImpl();
+    void enqueuePreview(std::function<void()> work);
+    void enqueueWrite(std::function<void()> work);
+    void waitForWrites();
     Preview read(const std::string& path, unsigned int width,
                  unsigned int height);
     void invalidate(const std::string& path);
@@ -46,16 +48,25 @@ private:
         Preview preview;
     };
 
+    struct Work {
+        std::function<void()> execute;
+        bool write;
+    };
+
+    void enqueue(Work work);
     void run();
     std::mutex mutex_;
     std::condition_variable wake_;
     bool stopping_ = false;
-    std::deque<std::function<void()>> work_;
+    std::size_t pendingWrites_ = 0;
+    std::deque<Work> work_;
     std::list<CacheEntry> cache_;
     std::unordered_map<std::string, std::uint64_t> revisions_;
     ludork::standard::BackgroundTask thread_;
 };
 
-SavePreviewServiceImpl& savePreviewService();
+SaveFileServiceImpl& saveFileService();
+void waitForSaveWrites();
+void shutdownSaveFiles() noexcept;
 
 }  // namespace ludork::engine

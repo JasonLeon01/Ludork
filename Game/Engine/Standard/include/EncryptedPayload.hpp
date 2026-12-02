@@ -21,6 +21,10 @@ LUDORK_STANDARD_API std::vector<std::uint8_t> encodeEncryptedPayload(
     std::string_view source, std::uint64_t nonce,
     const EncryptedPayloadFormat& format, std::string_view context,
     std::string_view sourceName);
+LUDORK_STANDARD_API std::vector<std::uint8_t> encodeEncryptedPayload(
+    std::string_view source, std::uint64_t nonce,
+    const EncryptedPayloadFormat& format, std::string_view context,
+    std::string_view sourceName, int compressionLevel);
 
 LUDORK_STANDARD_API std::string decodeEncryptedPayload(
     std::span<const std::uint8_t> encoded, const EncryptedPayloadFormat& format,

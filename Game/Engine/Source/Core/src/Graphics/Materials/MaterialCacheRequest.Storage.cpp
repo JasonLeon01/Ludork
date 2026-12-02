@@ -2,6 +2,7 @@
 
 #include <Graphics/Materials/MaterialGenerated.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
+#include <BatchWorkerPool.hpp>
 #include <DataFile.hpp>
 #include <FileWorkers.hpp>
 #include <EncryptedPayload.hpp>
@@ -214,65 +215,94 @@ void MaterialCacheRequest::Impl::generate(const Inputs& inputs,
         cacheRoot.parent_path() / (".MaterialGenerated-old-" + suffix);
     bool backedUp = false;
     try {
+        struct CompiledFiles {
+            std::map<std::string, std::string> sources;
+            std::map<std::string, std::string> sourceHashes;
+            std::map<std::string, std::string> metadata;
+            RuntimeData::Map outputHashes;
+        };
+        const std::vector programs(inputs.programs.begin(),
+                                   inputs.programs.end());
+        std::vector<CompiledFiles> results(programs.size());
+        std::size_t completed = 0;
+        ludork::standard::BatchWorkerPool{}.run(
+            programs.size(), [&](std::size_t index) {
+                checkCancelled(stop);
+                const auto& [material, layer] = programs[index];
+                auto& result = results[index];
+                const RuntimeData compiled = MaterialGenerated::compile(
+                    *materials.at(material),
+                    layer.empty() ? nullptr : materials.at(layer).get());
+                const auto& files = reader::requireMap(
+                    reader::requireValue(
+                        reader::requireMap(compiled, "material compiler"),
+                        "files", "material compiler"),
+                    "material files");
+                for (const auto& [path, value] : files) {
+                    checkCancelled(stop);
+                    const auto relative = storedPath(
+                        path, inputs.encryptShaders, inputs.encryptData);
+                    const std::string key =
+                        ludork::standard::pathToGenericUtf8(relative);
+                    if (!expected.contains(key)) {
+                        throw std::runtime_error(
+                            "Unexpected material compiler output: " + key);
+                    }
+                    const auto& text = reader::requireString(value, path);
+                    if (relative.extension() == ".json" ||
+                        relative.extension() == ".ldc") {
+                        result.metadata.emplace(key, text);
+                        if (!inputs.encryptData) {
+                            result.outputHashes.emplace(
+                                key,
+                                RuntimeData(ludork::standard::sha256(text)));
+                        }
+                        continue;
+                    }
+                    const auto sourceName =
+                        std::string(MaterialProjection::Prefix) + path;
+                    auto sourceHash = ludork::standard::sha256(text);
+                    result.sourceHashes.emplace(sourceName, sourceHash);
+                    auto& bytes =
+                        result.sources[std::string(MaterialProjection::Prefix) +
+                                       key];
+                    if (inputs.encryptShaders) {
+                        const ludork::standard::EncryptedPayloadFormat format{
+                            ludork::generated::encrypted::ShaderMagic,
+                            ludork::generated::encrypted::MaximumShaderSize,
+                            "shader"};
+                        const auto nonce = std::stoull(
+                            ludork::standard::sha256(key + '\0' + text)
+                                .substr(0, 16),
+                            nullptr, 16);
+                        const auto encoded =
+                            ludork::standard::encodeEncryptedPayload(
+                                text, nonce, format, key, "material shader");
+                        bytes.assign(
+                            reinterpret_cast<const char*>(encoded.data()),
+                            encoded.size());
+                        result.outputHashes.emplace(
+                            key, RuntimeData(ludork::standard::sha256(bytes)));
+                    } else {
+                        bytes = text;
+                        result.outputHashes.emplace(
+                            key, RuntimeData(std::move(sourceHash)));
+                    }
+                }
+                std::lock_guard lock(mutex);
+                progress = 0.1 + 0.4 * static_cast<double>(++completed) /
+                                     static_cast<double>(programs.size());
+            });
         MaterialProjection projection;
         std::map<std::string, std::string> sourceHashes;
         std::map<std::string, std::string> metadata;
-        std::size_t completed = 0;
-        for (const auto& [material, layer] : inputs.programs) {
+        RuntimeData::Map outputHashes;
+        for (auto& result : results) {
             checkCancelled(stop);
-            const RuntimeData compiled = MaterialGenerated::compile(
-                *materials.at(material),
-                layer.empty() ? nullptr : materials.at(layer).get());
-            const auto& files = reader::requireMap(
-                reader::requireValue(
-                    reader::requireMap(compiled, "material compiler"), "files",
-                    "material compiler"),
-                "material files");
-            for (const auto& [path, value] : files) {
-                checkCancelled(stop);
-                const auto relative =
-                    storedPath(path, inputs.encryptShaders, inputs.encryptData);
-                const std::string key =
-                    ludork::standard::pathToGenericUtf8(relative);
-                if (!expected.contains(key)) {
-                    throw std::runtime_error(
-                        "Unexpected material compiler output: " + key);
-                }
-                const auto& text = reader::requireString(value, path);
-                if (relative.extension() == ".json" ||
-                    relative.extension() == ".ldc") {
-                    metadata.try_emplace(key, text);
-                    continue;
-                }
-                const auto sourceName =
-                    std::string(MaterialProjection::Prefix) + path;
-                sourceHashes.emplace(sourceName,
-                                     ludork::standard::sha256(text));
-                auto [entry, inserted] = projection.sources.try_emplace(
-                    std::string(MaterialProjection::Prefix) + key);
-                if (!inserted) {
-                    continue;
-                }
-                if (inputs.encryptShaders) {
-                    const ludork::standard::EncryptedPayloadFormat format{
-                        ludork::generated::encrypted::ShaderMagic,
-                        ludork::generated::encrypted::MaximumShaderSize,
-                        "shader"};
-                    const auto nonce =
-                        std::stoull(ludork::standard::sha256(key + '\0' + text)
-                                        .substr(0, 16),
-                                    nullptr, 16);
-                    const auto bytes = ludork::standard::encodeEncryptedPayload(
-                        text, nonce, format, key, "material shader");
-                    entry->second.assign(
-                        reinterpret_cast<const char*>(bytes.data()),
-                        bytes.size());
-                } else {
-                    entry->second = text;
-                }
-            }
-            progress = 0.1 + 0.4 * static_cast<double>(++completed) /
-                                 static_cast<double>(inputs.programs.size());
+            projection.sources.merge(result.sources);
+            sourceHashes.merge(result.sourceHashes);
+            metadata.merge(result.metadata);
+            outputHashes.merge(result.outputHashes);
         }
         if (projection.sources.size() + metadata.size() != expected.size()) {
             throw std::runtime_error(
@@ -282,7 +312,6 @@ void MaterialCacheRequest::Impl::generate(const Inputs& inputs,
                                stop);
         const auto publish = [&] {
             std::filesystem::create_directory(staging);
-            RuntimeData::Map outputs;
             std::vector<std::string> encodedMetadata;
             std::size_t published = 0;
             const auto total = expected.size() + projection.artifacts.size();
@@ -301,8 +330,6 @@ void MaterialCacheRequest::Impl::generate(const Inputs& inputs,
                     staging / ludork::standard::pathFromUtf8(path);
                 std::filesystem::create_directories(destination.parent_path());
                 ludork::standard::writeFileBytes(destination, bytes);
-                outputs.emplace(path,
-                                RuntimeData(ludork::standard::sha256(bytes)));
                 report();
             }
             for (const auto& [path, text] : metadata) {
@@ -316,8 +343,6 @@ void MaterialCacheRequest::Impl::generate(const Inputs& inputs,
                     encodedMetadata.push_back(path);
                 } else {
                     ludork::standard::writeFileBytes(destination, text);
-                    outputs.emplace(
-                        path, RuntimeData(ludork::standard::sha256(text)));
                 }
                 report();
             }
@@ -342,8 +367,8 @@ void MaterialCacheRequest::Impl::generate(const Inputs& inputs,
                                           encodedMetadata[i])));
                 });
             for (std::size_t i = 0; i < encodedMetadata.size(); ++i) {
-                outputs.emplace(encodedMetadata[i],
-                                RuntimeData(std::move(metadataHashes[i])));
+                outputHashes.emplace(encodedMetadata[i],
+                                     RuntimeData(std::move(metadataHashes[i])));
             }
             if (captureInputs(stop, true).hashes != inputs.hashes) {
                 throw std::runtime_error(
@@ -354,7 +379,7 @@ void MaterialCacheRequest::Impl::generate(const Inputs& inputs,
                 staging / (inputs.encryptData ? "cache.ldc" : "cache.json"),
                 RuntimeData(RuntimeData::Map{
                     {"identity", inputs.identity()},
-                    {"outputs", RuntimeData(std::move(outputs))}}));
+                    {"outputs", RuntimeData(std::move(outputHashes))}}));
             checkCancelled(stop);
             if (std::filesystem::exists(cacheRoot)) {
                 ludork::runtime::CacheFiles::rename(cacheRoot, backup, stop);

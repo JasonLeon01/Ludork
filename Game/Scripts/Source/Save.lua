@@ -17,10 +17,7 @@ end
 
 function Save.SaveGame(filePath, instance)
     assertConfiguredSavePath(filePath)
-    local directory = os.path.dirname(os.path.abspath(filePath))
-    os.createDirectories(directory)
-    Engine.saveData(filePath, instance:asDict())
-    Engine.SavePreviewReader.invalidate(filePath)
+    Engine.SaveWriteRequest.write(filePath, instance:asDict())
     Logging.info("Saved game to %s", filePath)
 end
 
@@ -85,15 +82,15 @@ function Save.FindNextEmptySlot(maxSlots)
     return oldestSlot or 1
 end
 
+function Save.BeginSaveSlot(slot, instance, screenImage)
+    local request = Engine.SaveWriteRequest.begin(Save.GetSavePath(slot), instance:asDict(false), screenImage)
+    instance:trackSaveScreenshot(request)
+    return request
+end
+
 function Save.SaveSlot(slot, instance, screenImage)
-    if screenImage ~= nil then
-        local encoded = screenImage:saveToMemory("png")
-        assert(bool(encoded), "Failed to encode save screenshot as PNG")
-        instance:setScreenshot(encoded)
-    else
-        instance:setScreenshot(nil)
-    end
-    Save.SaveGame(Save.GetSavePath(slot), instance)
+    Save.BeginSaveSlot(slot, instance, screenImage):wait()
+    Logging.info("Saved game to %s", Save.GetSavePath(slot))
 end
 
 return Save

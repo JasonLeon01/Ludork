@@ -59,7 +59,3 @@ private:
     struct Impl;
     std::shared_ptr<Impl> impl_;
 };
-
-namespace ludork::engine {
-void shutdownSavePreviews() noexcept;
-}

@@ -24,7 +24,7 @@ void SavePreviewReader::requestScan(const std::vector<std::string>& paths) {
         std::lock_guard lock(impl->mutex);
         impl->pendingScan.reset();
     }
-    ludork::engine::savePreviewService().enqueue([impl, sequence, paths] {
+    ludork::engine::saveFileService().enqueuePreview([impl, sequence, paths] {
         Impl::Scan result;
         std::optional<std::filesystem::file_time_type> latest;
         try {
@@ -91,8 +91,8 @@ void SavePreviewReader::requestPreview(const std::string& path,
         impl->pendingPreview.reset();
     }
     impl->preview.state = SavePreviewState::LOADING;
-    auto* service = &ludork::engine::savePreviewService();
-    service->enqueue([impl, sequence, path, width, height, service] {
+    auto* service = &ludork::engine::saveFileService();
+    service->enqueuePreview([impl, sequence, path, width, height, service] {
         if (impl->previewSequence != sequence) {
             return;
         }
@@ -145,5 +145,5 @@ void SavePreviewReader::cancel() {
 }
 
 void SavePreviewReader::invalidate(const std::string& path) {
-    ludork::engine::savePreviewService().invalidate(path);
+    ludork::engine::saveFileService().invalidate(path);
 }

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Save/SavePreviewReader.hpp>
-#include "SavePreviewServiceImpl.hpp"
+#include "SaveFileServiceImpl.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -18,8 +18,7 @@ struct SavePreviewReader::Impl {
     std::atomic<std::uint64_t> previewSequence{0};
     std::mutex mutex;
     std::optional<Scan> pendingScan;
-    std::optional<ludork::engine::SavePreviewServiceImpl::Preview>
-        pendingPreview;
+    std::optional<ludork::engine::SaveFileServiceImpl::Preview> pendingPreview;
     Scan scan;
-    ludork::engine::SavePreviewServiceImpl::Preview preview;
+    ludork::engine::SaveFileServiceImpl::Preview preview;
 };

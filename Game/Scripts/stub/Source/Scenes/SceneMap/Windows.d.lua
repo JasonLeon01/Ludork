@@ -10,6 +10,11 @@
 ---@alias Source.Scenes.SceneMap.Windows.AsyncWindow Source.Windows.WindowShop | Source.Windows.WindowAttrShop | Source.Windows.WindowPlayerName
 ---@alias Source.Scenes.SceneMap.Windows.BlockingWindow Source.Windows.WindowShop | Source.Windows.WindowAttrShop | Source.Windows.WindowEnemyBook | Source.Windows.WindowEnemyEncyclopedia | Source.Windows.WindowFloorTeleporter | Source.Windows.WindowPlayerName | Source.Windows.WindowItem | Source.Windows.WindowEquip | Source.Windows.WindowSaveLoad | Source.Windows.ConfigWindow | Source.Windows.WindowShopRecords
 
+---@class Source.Scenes.SceneMap.Windows.QuickSave
+---@field slot            integer
+---@field loadAfterCommit boolean
+---@field request         Engine.SaveWriteRequest | nil
+
 --- Owns optional map windows and their active sessions without caching the current game instance or player.
 ---@class Source.Scenes.SceneMap.Windows
 ---@field new                              fun(scene: Source.Scenes.SceneMap.SceneMap): Source.Scenes.SceneMap.Windows
@@ -29,7 +34,7 @@
 ---@field _blockingWindows                 Internal.UIBase.LazyWindow<Source.Scenes.SceneMap.Windows.BlockingWindow>[]
 ---@field _pendingMenuOpen                 boolean
 ---@field _pendingSaveLoadOpen             Enums.SaveLoadMode | nil
----@field _pendingQuickSave                boolean
+---@field _quickSave                       Source.Scenes.SceneMap.Windows.QuickSave | nil
 ---@field _shopSession                     Source.Scenes.SceneMap.Windows.Session | nil
 ---@field _attrShopSession                 Source.Scenes.SceneMap.Windows.Session | nil
 ---@field _playerNameSession               Source.Scenes.SceneMap.Windows.Session | nil
@@ -193,7 +198,7 @@ function Windows:onConfigClose() end
 --- Cancel active shop and name operations, dismissing only their existing windows.
 function Windows:cancelAsyncOperations() end
 
---- Discard requests that have not yet reached the render boundary.
+--- Discard scene-local feedback and requests that have not yet captured a frame.
 function Windows:cancelPendingRequests() end
 
 --- Bind existing player-dependent windows to the host's current player without creating unused windows.

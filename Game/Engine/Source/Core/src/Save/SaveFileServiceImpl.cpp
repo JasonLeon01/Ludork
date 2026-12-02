@@ -1,8 +1,7 @@
 #include <Save/SavePreviewState.hpp>
-#include "SavePreviewServiceImpl.hpp"
+#include "SaveFileServiceImpl.hpp"
 
 #include <Runtime/Data.hpp>
-#include <Save/SavePreviewReader.hpp>
 #include <Utf8Path.hpp>
 
 #include <algorithm>
@@ -16,11 +15,12 @@ namespace ludork::engine {
 
 namespace {
 
-std::unique_ptr<SavePreviewServiceImpl> service;
+std::unique_ptr<SaveFileServiceImpl> service;
 
 std::string cacheKey(const std::string& path) {
     return ludork::standard::pathToGenericUtf8(
-        ludork::standard::pathFromUtf8(path).lexically_normal());
+        std::filesystem::absolute(ludork::standard::pathFromUtf8(path))
+            .lexically_normal());
 }
 
 std::shared_ptr<sf::Image> readImage(const RuntimeData& data,
@@ -79,50 +79,77 @@ std::shared_ptr<sf::Image> readImage(const RuntimeData& data,
 
 }  // namespace
 
-SavePreviewServiceImpl::SavePreviewServiceImpl()
+SaveFileServiceImpl::SaveFileServiceImpl()
     : thread_([this] {
           run();
       }) {}
 
-SavePreviewServiceImpl::~SavePreviewServiceImpl() {
+SaveFileServiceImpl::~SaveFileServiceImpl() {
     {
         std::lock_guard lock(mutex_);
         stopping_ = true;
-        work_.clear();
+        std::erase_if(work_, [](const Work& item) {
+            return !item.write;
+        });
     }
     wake_.notify_one();
     thread_.join();
 }
 
-void SavePreviewServiceImpl::enqueue(std::function<void()> work) {
+void SaveFileServiceImpl::enqueuePreview(std::function<void()> work) {
+    enqueue({std::move(work), false});
+}
+
+void SaveFileServiceImpl::enqueueWrite(std::function<void()> work) {
+    enqueue({std::move(work), true});
+}
+
+void SaveFileServiceImpl::enqueue(Work work) {
     {
         std::lock_guard lock(mutex_);
         work_.push_back(std::move(work));
+        if (work_.back().write) {
+            ++pendingWrites_;
+        }
     }
-    wake_.notify_one();
+    wake_.notify_all();
 }
 
-void SavePreviewServiceImpl::run() {
+void SaveFileServiceImpl::waitForWrites() {
+    std::unique_lock lock(mutex_);
+    ludork::standard::BackgroundTask::wait(wake_, lock, [this] {
+        return pendingWrites_ == 0;
+    });
+}
+
+void SaveFileServiceImpl::run() {
     while (true) {
-        std::function<void()> work;
+        Work work;
         {
             std::unique_lock lock(mutex_);
             ludork::standard::BackgroundTask::wait(wake_, lock, [this] {
                 return stopping_ || !work_.empty();
             });
-            if (stopping_) {
+            if (work_.empty()) {
                 return;
             }
             work = std::move(work_.front());
             work_.pop_front();
         }
-        work();
+        work.execute();
+        if (work.write) {
+            std::lock_guard lock(mutex_);
+            if (--pendingWrites_ == 0) {
+                wake_.notify_all();
+            }
+        }
         ludork::standard::BackgroundTask::yield();
     }
 }
 
-SavePreviewServiceImpl::Preview SavePreviewServiceImpl::read(
-    const std::string& path, unsigned int width, unsigned int height) {
+SaveFileServiceImpl::Preview SaveFileServiceImpl::read(const std::string& path,
+                                                       unsigned int width,
+                                                       unsigned int height) {
     Preview preview;
     try {
         const auto file = ludork::standard::pathFromUtf8(path);
@@ -192,7 +219,7 @@ SavePreviewServiceImpl::Preview SavePreviewServiceImpl::read(
     return preview;
 }
 
-void SavePreviewServiceImpl::invalidate(const std::string& path) {
+void SaveFileServiceImpl::invalidate(const std::string& path) {
     const auto key = cacheKey(path);
     std::lock_guard lock(mutex_);
     ++revisions_[key];
@@ -201,15 +228,21 @@ void SavePreviewServiceImpl::invalidate(const std::string& path) {
     });
 }
 
-SavePreviewServiceImpl& savePreviewService() {
+SaveFileServiceImpl& saveFileService() {
     if (!service) {
-        service = std::make_unique<SavePreviewServiceImpl>();
+        service = std::make_unique<SaveFileServiceImpl>();
     }
     return *service;
 }
 
-void shutdownSavePreviews() noexcept {
+void shutdownSaveFiles() noexcept {
     service.reset();
+}
+
+void waitForSaveWrites() {
+    if (service) {
+        service->waitForWrites();
+    }
 }
 
 }  // namespace ludork::engine

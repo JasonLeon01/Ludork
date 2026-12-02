@@ -8,12 +8,16 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cerrno>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace ludork::standard {
@@ -147,6 +151,43 @@ bool isLdcData(std::string_view bytes) {
                       bytes.begin());
 }
 
+void replaceFileBytes(const std::filesystem::path& path,
+                      std::string_view bytes) {
+    static std::atomic<std::uint64_t> sequence{};
+    std::filesystem::path temporary;
+    std::FILE* output;
+    do {
+        temporary =
+            path.parent_path() /
+            (".ludork-save-" + std::to_string(sequence.fetch_add(1)) + ".tmp");
+#ifdef _WIN32
+        output = _wfopen(temporary.c_str(), L"wbx");
+#else
+        output = std::fopen(temporary.c_str(), "wbx");
+#endif
+    } while (!output && errno == EEXIST);
+    if (!output) {
+        const std::error_code error(errno, std::generic_category());
+        throw std::system_error(
+            error, "Cannot create temporary save " + pathToUtf8(temporary));
+    }
+    const bool written =
+        std::fwrite(bytes.data(), 1, bytes.size(), output) == bytes.size();
+    const bool closed = std::fclose(output) == 0;
+    std::error_code error;
+    if (written && closed) {
+        std::filesystem::rename(temporary, path, error);
+        if (!error) {
+            return;
+        }
+    } else {
+        error = std::make_error_code(std::errc::io_error);
+    }
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    throw std::system_error(error, "Cannot commit save " + pathToUtf8(path));
+}
+
 std::string decodeDataPayload(std::string_view bytes,
                               std::string_view context) {
     return decodeEncryptedPayload(
@@ -156,9 +197,15 @@ std::string decodeDataPayload(std::string_view bytes,
 
 std::string encodeDataPayload(const std::filesystem::path& path,
                               const std::string& payload) {
-    const std::vector<std::uint8_t> encoded =
-        encodeEncryptedPayload(payload, contentNonce(path, payload), DataFormat,
-                               pathToUtf8(path), "binary data");
+    return encodeDataPayload(path, payload, 9);
+}
+
+std::string encodeDataPayload(const std::filesystem::path& path,
+                              const std::string& payload,
+                              int compressionLevel) {
+    const std::vector<std::uint8_t> encoded = encodeEncryptedPayload(
+        payload, contentNonce(path, payload), DataFormat, pathToUtf8(path),
+        "binary data", compressionLevel);
     return {encoded.begin(), encoded.end()};
 }
 

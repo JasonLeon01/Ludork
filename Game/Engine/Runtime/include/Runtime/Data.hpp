@@ -11,6 +11,8 @@ namespace ludork::runtime {
 
 LUDORK_RUNTIME_API void writeDataFile(const std::filesystem::path& path,
                                       const RuntimeData& value);
+LUDORK_RUNTIME_API void writeSaveFile(const std::filesystem::path& path,
+                                      const RuntimeData& value);
 
 }  // namespace ludork::runtime
 
@@ -25,8 +27,6 @@ LUDORK_RUNTIME_API bool dataExists(const std::filesystem::path& path);
 BIND_FUNCTION(name = "loadData")
 LUDORK_RUNTIME_API RuntimeData loadData(const std::string& path);
 
-/// Writes JSON for .json paths or binary LDC for .ldc paths.
-BIND_FUNCTION(name = "saveData")
 LUDORK_RUNTIME_API void saveData(const std::string& path,
                                  const RuntimeData& value);
 

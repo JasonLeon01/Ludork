@@ -2,8 +2,7 @@
 
 --- Save/Load system for persisting and restoring game state.
 ---
---- Save data is serialised as JSON and stored in plain `.json` or encrypted
---- `.ldc` files.
+--- Save data is stored as plain JSON or compressed, encrypted LDC.
 
 local Save = {}
 
@@ -42,7 +41,14 @@ function Save.FindLatestSlot(maxSlots) end
 ---@return integer
 function Save.FindNextEmptySlot(maxSlots) end
 
----@brief Write a standard save slot, attaching an optional PNG screenshot.
+--- Snapshot a standard slot and return a request that becomes ready after the file is committed.
+---@param slot        integer
+---@param instance    Source.GameInstance.GameInstance
+---@param screenImage sf.Image | nil
+---@return Engine.SaveWriteRequest
+function Save.BeginSaveSlot(slot, instance, screenImage) end
+
+---@brief Write a standard save slot, attaching an optional PNG screenshot and waiting for the commit.
 ---@param slot        integer
 ---@param instance    Source.GameInstance.GameInstance
 ---@param screenImage sf.Image | nil
