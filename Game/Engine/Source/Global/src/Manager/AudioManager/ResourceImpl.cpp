@@ -51,7 +51,7 @@ std::shared_ptr<ResourceImpl::DecodedSound> ResourceImpl::load(
     const auto bytes =
         static_cast<std::size_t>(sampleCount) * sizeof(std::int16_t);
     std::list<Entry> nodes;
-    nodes.emplace_back(filePath, sound, bytes);
+    nodes.push_back({filePath, sound, bytes});
     {
         const std::lock_guard lock(mutex_);
         const auto [entry, inserted] =
