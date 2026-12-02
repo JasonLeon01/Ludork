@@ -63,6 +63,10 @@ Obtain autotile textures through `TextureManager.requestAutoTile` before constru
 | `getGridSize` | — | `sf.Vector2u` | Pure. |
 | `buildNextChunk` | — | `bool` | Lua only (`metadata = false`). |
 | `buildChunk` | `chunkX: int`, `chunkY: int` | `bool` | Lua only (`metadata = false`). |
+| `buildChunks` | `chunkCoords: sf.Vector2i[]` | `bool` | Lua only (`metadata = false`). Builds requested unbuilt chunks in a batch (in parallel on multi-core native hosts). |
+| `requestChunkBuild` | `chunkX: int`, `chunkY: int`, `priority: int` | — | Queue a snapshot at zero-based chunk coordinates. Repeating the request can raise its priority. |
+| `publishChunkBuild` | `chunkX: int`, `chunkY: int`, `wait: bool` | `bool` | Publish a finished request. Returns whether this chunk is built. Pass `true` to wait for a pending request. Terrain changes can invalidate a request, so request it again before retrying. |
+| `cancelChunkBuilds` | — | — | Discard pending requests for this layer. Published chunks remain available. |
 | `isChunkBuilt` | `chunkX: int`, `chunkY: int` | `bool` | Lua only (`metadata = false`). |
 | `isBuildComplete` | — | `bool` | Lua only (`metadata = false`). |
 

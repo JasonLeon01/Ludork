@@ -70,10 +70,10 @@ Default Gameplay's project-wide defeat shatter effect is toggled by `Enemy.Defea
 
 ## Video
 
-Video playback requires an FFmpeg-enabled project or template. Store videos under `Assets/Videos` and reference them as `/Game/Assets/Videos/...` (loose files and `Assets.ldpak` entries share the same seekable playback contract). See [FFmpeg option](<../../Getting Started/Project Templates.md#ffmpeg-option>) for build and packaging details.
+Video playback requires an FFmpeg-enabled project or template. Store videos under `Assets/Videos` and reference them as `/Game/Assets/Videos/...` (loose files and `Assets.ldpak` entries share the same seekable playback contract). On native hosts, video frames and AAC audio stream on background worker threads while presentation stays on the game thread; setting `mute` to `true` skips audio decoding and paces playback from the video clock. Pictures and subtitles follow the consumed audio samples. They pause if the audio buffer runs dry, then resume together. If the audio ends first, the video clock continues through the final frame’s presentation interval. Focus loss pauses playback on Android, iOS, HarmonyOS and WebGL. See [FFmpeg option](<../../Getting Started/Project Templates.md#ffmpeg-option>) for build and packaging details.
 
 - **Android**: Supports MOV, H.264/AAC, `swscale` and `swresample`; excludes network streams, JNI, MediaCodec and hardware acceleration.
-- **WebGL**: Uses the same FFmpeg software decoder, resource paths, mute, skip and subtitles without relying on browser HTML codecs. Audio obeys [browser startup policy](<../../Editor User Guide/Run Debug and Package.md#webgl>), focus loss pauses the video clock, and decoding runs on the main thread (so smooth resolution depends on the device).
+- **WebGL**: Uses the same FFmpeg software decoder, resource paths, mute, skip and subtitles without relying on browser HTML codecs. Audio obeys [browser startup policy](<../../Editor User Guide/Run Debug and Package.md#webgl>), and audio/video decoding runs incrementally on the main thread (so smooth resolution depends on the device).
 
 Play videos with `GlobalFunctions.Video.PlayVideo(videoFileName, mute, skipable, subtitleFileName?)`, where the optional fourth argument is a project-relative `Data/Subtitles/...json` path (omitted or `""` plays without subtitles):
 

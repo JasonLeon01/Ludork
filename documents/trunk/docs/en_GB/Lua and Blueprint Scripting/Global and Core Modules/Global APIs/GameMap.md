@@ -21,6 +21,8 @@ Shared map data declarations belong to `Global.GameMap.*` and `Global.WorldGameM
 
 `NormaliseMap` applies both operations to an ordinary map. A streamed region validates its map data when construction starts, then normalises each authored Actor incrementally rather than in one initial pass.
 
+The default world builder reads JSON or LDC terrain into native 8×8 blocks. It applies the current saved terrain changes before building the requested 32×32 geometry chunks. Actor records and other map metadata are delivered incrementally to the Lua logic thread. A custom region factory receives the complete `SerializedMapData` table.
+
 The world facade receives `WorldMapData` and an injected factory matching this signature:
 
 ```lua
@@ -37,6 +39,7 @@ Region builders also implement the resource-lifetime contract:
 | Member | Contract |
 |---|---|
 | `waitingForResources` | `true` when the last build step returned because requested resources were pending. A later step can retry; waiting does not mark the region ready. |
+| `waitingForGeometry` | The last step is waiting for a requested chunk. Background streaming polls again on a later logic update. |
 | `setResourcePriority(priority)` | Updates current pending subscriptions and the priority for dependencies discovered later. The world supplies `1` for Active or explicitly forced regions and `0` for Prepared regions. |
 | `resolvePendingResources()` | Synchronously finishes already-discovered pending resource loads for an explicit drain. It does not advance layer construction, Actors or publication; those proceed through normal builder steps. |
 | `cancel()` | Releases resource subscriptions and closes the construction coroutine. Safe to call repeatedly when publication is cancelled, the region is evicted or the world is disposed. A cancelled builder cannot advance again. |

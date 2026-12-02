@@ -92,7 +92,7 @@ Loads pre-prepared shader programs. Finish [shader preparation](<../Engine/Maps 
 
 ## TextureManager
 
-Loads textures synchronously (`load`) or asynchronously (`request`, `requestAutoTile`). Asynchronous requests return a `TextureLoadRequest` immediately while file reading, archive decompression and image decoding run on background workers; the running System frame loop uploads decoded images and prepares autotile atlas pages on the GPU before publishing Ready.
+Loads textures synchronously (`load`) or asynchronously (`request`, `requestAutoTile`). An asynchronous request immediately returns a `TextureLoadRequest`. Background tasks read the asset, decompress archived data and decode the image. For autotiles they also assemble each animation frame's atlas pages from the decoded pixels. The System frame loop uploads the source image and each atlas page to the GPU.
 
 > **Important:** Requesting a texture does not make it drawable immediately. Poll the handle from later updates rather than spinning in a loop that blocks the frame.
 
@@ -116,13 +116,13 @@ Cache and lookup rules:
 
 Both request methods return this handle. It retains its ready texture until cancelled or released without invalidating other holders. The manager keeps weak texture references on ordinary platforms and strong references on iOS until the cache is cleared.
 
-For `requestAutoTile`, Ready means both the full source texture and every atlas page are drawable. Pass the texture returned by `getTexture()` to `TileLayer` so layers and world regions sharing that resource reuse its prepared pages. An image smaller than the `3×4`-cell source layout fails the request.
+A `requestAutoTile` handle becomes Ready after the full source texture and every animation page have uploaded successfully. Pass the texture returned by `getTexture()` to `TileLayer` so layers and world regions sharing that resource reuse its prepared pages. An image smaller than the `3×4`-cell source layout fails the request.
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `getStatus` | — | `string` | Lua only. Returns read-only constants `TextureLoadRequest.PENDING` (`"pending"`), `READY` (`"ready"`), `FAILED` (`"failed"`) or `CANCELLED` (`"cancelled"`). Never waits or raises stored load errors. |
 | `getTexture` | — | `sf.Texture` | Lua only. Returns the ready texture, raises the stored load error on Failed, or raises a state error on Pending/Cancelled. Never waits. |
-| `resolve` | — | `sf.Texture` | Lua only. Finishes the request synchronously on the calling thread and returns the texture. Raises the stored error on Failed or a state error on Cancelled. |
+| `resolve` | — | `sf.Texture` | Lua only. Waits for completion and returns the texture. For an autotile, a background task prepares the pixels and the caller uploads them. Raises the stored error on Failed or a state error on Cancelled. |
 | `setPriority` | `priority: int` | — | Lua only. Updates this pending subscription's integer priority (larger runs first; request order breaks ties). Completed, failed and cancelled handles are unchanged. |
 | `cancel` | — | — | Lua only. Releases this subscription and marks the handle Cancelled (including after Ready or Failed). Safe to repeat; textures already obtained stay valid. |
 
@@ -131,5 +131,5 @@ These methods and constants are Lua-only and do not create Blueprint nodes. A `T
 Scheduling, cancellation and budget behaviour:
 
 - **Shared subscriptions:** The highest priority among pending subscriptions governs shared work. Cancelling or releasing one handle leaves other subscribers active; when the last subscriber leaves, queued work cancels and in-flight results are discarded (already-running decodes or uploads are not interrupted). Runtime shutdown cancels outstanding requests and joins decoding workers before closing the graphics context.
-- **Worker and backlog limits:** Decoding workers start on demand up to the [process's file-read limit](<../../../../Getting Started/Ludork Lua Advanced.md#cooperative-tasks-and-file-batches>). A 64 MiB decoded-pixel backlog pauses new background decodes while in-flight decodes finish. The backlog counts full decoded images even when `area` selects a smaller GPU texture.
-- **Per-frame GPU budgets:** Each frame starts at most two GPU operations within an 8 MiB byte budget and a 1 ms time budget; uploading one source texture or composing one autotile atlas page counts as one operation. The first operation in a frame may exceed the byte budget, and every started operation runs to completion. These are scheduling limits rather than hard frame-time or total-memory caps; decoding can temporarily hold additional pixel copies and codec buffers. GPU preparation pauses while a mobile app is suspended.
+- Decoding workers start on demand up to the [process's file-read limit](<../../../../Getting Started/Ludork Lua Advanced.md#cooperative-tasks-and-file-batches>). At 64 MiB of pixel data awaiting upload, new background decodes pause while in-flight work finishes. Calling `resolve` on a queued autotile gives that job precedence and lets it run once a worker is free, including above the backlog threshold. The backlog includes each full decoded source image, even when `area` selects a smaller region, plus every assembled autotile page still waiting for upload. Each upload removes its own pixels from that count. In-flight decoding and temporary buffers can use additional memory.
+- Each System frame uploads at most two textures. A source texture and an individual atlas page each count as one upload. The frame may start the second upload while less than 1 ms has elapsed and the combined uploads fit within 8 MiB. The first upload may exceed 8 MiB, and every upload runs to completion. Uploads pause while a mobile app is suspended.
