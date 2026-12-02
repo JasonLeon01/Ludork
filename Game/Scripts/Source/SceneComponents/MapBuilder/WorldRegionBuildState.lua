@@ -28,6 +28,8 @@ local BuildStage = {
     LOAD_AUTOTILE_TEXTURE = "loadAutotileTexture",
     LOAD_TILESET_TEXTURE = "loadTilesetTexture",
     WAIT_TEXTURE = "waitTexture",
+    REQUEST_TILE_CHUNK = "requestTileChunk",
+    WAIT_TILE_CHUNK = "waitTileChunk",
     CONSTRUCT_TILE_LAYER = "constructTileLayer",
     CREATE_TILE_SCRATCH = "createTileScratch",
     INDEX_TILE_CHUNKS = "indexTileChunks",
@@ -67,6 +69,42 @@ local function loadRequestedTexture(request)
         coroutine.yield(BuildStage.WAIT_TEXTURE)
     end
     return request:getTexture()
+end
+
+---@param tileLayer Engine.TileLayer
+---@param chunks    Global.WorldGeometry.CellRect[]
+---@param first     integer
+---@param last      integer
+---@param priority  integer
+---@param stage     Source.SceneComponents.MapBuilder.WorldRegionBuildState.BuildStage
+---@param resources Source.SceneComponents.MapBuilder.WorldRegionBuildState.Resources
+---@async
+local function buildWorldChunks(tileLayer, chunks, first, last, priority, stage, resources)
+    local nextRequest = first
+    local workerCount = asyncio.file_worker_count()
+    for index = first, last do
+        local lastRequest = math.min(last, index + workerCount - 1)
+        while nextRequest <= lastRequest do
+            local chunk = assert(chunks[nextRequest])
+            local x = chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+            local y = chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+            if not tileLayer:isChunkBuilt(x, y) then
+                tileLayer:requestChunkBuild(x, y, priority)
+                coroutine.yield(BuildStage.REQUEST_TILE_CHUNK)
+            end
+            nextRequest = nextRequest + 1
+        end
+        local chunk = assert(chunks[index])
+        local x = chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+        local y = chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+        if not tileLayer:isChunkBuilt(x, y) then
+            while not tileLayer:publishChunkBuild(x, y, resources.waitForGeometry) do
+                tileLayer:requestChunkBuild(x, y, priority)
+                coroutine.yield(BuildStage.WAIT_TILE_CHUNK)
+            end
+            coroutine.yield(stage)
+        end
+    end
 end
 
 ---@param worldData  Global.WorldGameMap.WorldMapData
@@ -166,19 +204,20 @@ local function validateWorldRegionData(worldData, region, data)
     end
 end
 
----@param builder      Source.SceneComponents.SceneMapBuilder
----@param worldData    Global.WorldGameMap.WorldMapData
----@param region       Global.WorldGameMap.WorldRegionData
----@param data         Global.GameMap.SerializedMapData
----@param inst         Source.GameInstance.GameInstance
----@param worldPath    string
----@param addedActors  Source.GameInstance.AddedActorRecord[]
----@param movedActors  Source.GameInstance.WorldMovedActorRecord[]
----@param priorityRect Global.WorldGeometry.CellRect | nil
----@param resources    Source.SceneComponents.MapBuilder.WorldRegionBuildState.Resources
+---@param builder        Source.SceneComponents.SceneMapBuilder
+---@param worldData      Global.WorldGameMap.WorldMapData
+---@param region         Global.WorldGameMap.WorldRegionData
+---@param data           Global.GameMap.SerializedMapData
+---@param inst           Source.GameInstance.GameInstance
+---@param worldPath      string
+---@param addedActors    Source.GameInstance.AddedActorRecord[]
+---@param movedActors    Source.GameInstance.WorldMovedActorRecord[]
+---@param priorityRect   Global.WorldGeometry.CellRect | nil
+---@param terrainLayers? table<string, Engine.WorldTerrainLayer>
+---@param resources      Source.SceneComponents.MapBuilder.WorldRegionBuildState.Resources
 ---@return thread
 local function createWorldRegionBuildCoroutine(
-    builder, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, resources
+    builder, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, resources, terrainLayers
 )
     return coroutine.create(function ()
         MapDataParser.ValidateMapData(data)
@@ -223,7 +262,17 @@ local function createWorldRegionBuildCoroutine(
                     AutoTileRuntime.RequestLayerTexture(resources.requests, autoTile.fileName, true, resources.priority)
                 end
             end
-            if rawAutoTiles ~= nil then
+            local nativeTerrain = terrainLayers ~= nil and terrainLayers[layerKey] or nil
+            if nativeTerrain ~= nil then
+                for index, key in ipairs(nativeTerrain:getAutoTileKeys()) do
+                    if Data.HasAutoTile(key) then
+                        indexAutoTile(key)
+                    end
+                    if index % TILE_CHUNK_INDEX_YIELD_INTERVAL == 0 then
+                        coroutine.yield(BuildStage.SCAN_AUTOTILES)
+                    end
+                end
+            elseif rawAutoTiles ~= nil then
                 for _, chunk in ipairs(rowMajorChunks) do
                     for y = chunk.y + 1, chunk.y + chunk.height do
                         local rawRow = rawAutoTiles[y]
@@ -254,13 +303,31 @@ local function createWorldRegionBuildCoroutine(
             for key, index in pairs(autoTileIndexByKey) do
                 autoTileKeys[index + 1] = key
             end
+            if nativeTerrain ~= nil then
+                nativeTerrain:setAutoTilePool(autoTileKeys)
+                for y, row in pairs(layerTerrainOverrides) do
+                    for x, entry in pairs(row) do
+                        local tileID = entry.tileID
+                        if Class.isInstance(tileID, "string") then
+                            ---@cast tileID string
+                            nativeTerrain:setOverride(x - 1, y - 1, nil, autoTileIndexByKey[tileID])
+                        else
+                            ---@cast tileID integer | nil
+                            nativeTerrain:setOverride(x - 1, y - 1, tileID, nil)
+                        end
+                    end
+                    coroutine.yield(BuildStage.TERRAIN_OVERRIDES)
+                end
+            end
             local tileLayerData = Engine.TileLayerData.new(
-                layerData.layerName, layerTileset, data.width, data.height, autoTilePool, autoTileKeys,
+                layerData.layerName, layerTileset, nativeTerrain == nil and data.width or 0,
+                nativeTerrain == nil and data.height or 0, autoTilePool, autoTileKeys,
                 tostring(layerData.material or "")
             )
             tileLayerData.layerTilesetKey = layerData.layerTileset
             layerResources[#layerResources + 1] = {
                 layerData = layerData,
+                nativeTerrain = nativeTerrain,
                 layerTileset = layerTileset,
                 tileLayerData = tileLayerData,
                 layerTerrainOverrides = layerTerrainOverrides,
@@ -286,17 +353,28 @@ local function createWorldRegionBuildCoroutine(
             end
             local tilesetTexture = loadRequestedTexture(resources.requests[tileLayerData.layerTileset.fileName])
             coroutine.yield(BuildStage.LOAD_TILESET_TEXTURE)
-            local tileLayer = Engine.TileLayer.new(
-                tileLayerData, tilesetTexture, autoTileTextures, autoTileFrameCounts, true, true
-            )
-            coroutine.yield(BuildStage.CONSTRUCT_TILE_LAYER)
-            local tileBlock = { n = WORLD_REGION_BUILD_CHUNK_SIZE }
-            local autoTileBlock = { n = WORLD_REGION_BUILD_CHUNK_SIZE }
-            for blockY = 1, WORLD_REGION_BUILD_CHUNK_SIZE do
-                tileBlock[blockY] = { n = WORLD_REGION_BUILD_CHUNK_SIZE }
-                autoTileBlock[blockY] = { n = WORLD_REGION_BUILD_CHUNK_SIZE }
+            local tileLayer
+            if layerResource.nativeTerrain ~= nil then
+                tileLayer = layerResource.nativeTerrain:createTileLayer(
+                    tileLayerData, tilesetTexture, autoTileTextures, autoTileFrameCounts
+                )
+            else
+                tileLayer = Engine.TileLayer.new(
+                    tileLayerData, tilesetTexture, autoTileTextures, autoTileFrameCounts, true, true
+                )
             end
-            coroutine.yield(BuildStage.CREATE_TILE_SCRATCH)
+            resources.layers[#resources.layers + 1] = tileLayer
+            coroutine.yield(BuildStage.CONSTRUCT_TILE_LAYER)
+            local tileBlock, autoTileBlock
+            if layerResource.nativeTerrain == nil then
+                tileBlock = { n = WORLD_REGION_BUILD_CHUNK_SIZE }
+                autoTileBlock = { n = WORLD_REGION_BUILD_CHUNK_SIZE }
+                for blockY = 1, WORLD_REGION_BUILD_CHUNK_SIZE do
+                    tileBlock[blockY] = { n = WORLD_REGION_BUILD_CHUNK_SIZE }
+                    autoTileBlock[blockY] = { n = WORLD_REGION_BUILD_CHUNK_SIZE }
+                end
+                coroutine.yield(BuildStage.CREATE_TILE_SCRATCH)
+            end
             local dataChunksByKey = {}
             for index, chunk in ipairs(rowMajorChunks) do
                 dataChunksByKey[WorldGeometry.GridKey(chunk.x, chunk.y)] = chunk
@@ -308,6 +386,7 @@ local function createWorldRegionBuildCoroutine(
             local layerBuildState = {
                 tileLayer = tileLayer,
                 layerData = layerData,
+                nativeTerrain = layerResource.nativeTerrain,
                 layerTileset = layerTileset,
                 rawAutoTiles = layerData.autoTiles,
                 layerTerrainOverrides = layerResource.layerTerrainOverrides,
@@ -324,14 +403,9 @@ local function createWorldRegionBuildCoroutine(
                 builder:writeWorldLayerDataChunk(layerBuildState, assert(priorityChunks[chunkIndex]))
                 coroutine.yield(BuildStage.WRITE_TILE_BLOCK)
             end
-            for chunkIndex = 1, priorityNativeChunkCount do
-                local chunk = assert(nativeChunks[chunkIndex])
-                ---@cast chunk Global.WorldGeometry.CellRect
-                tileLayer:buildChunk(
-                    chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE, chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-                )
-                coroutine.yield(BuildStage.BUILD_PRIORITY_TILE_CHUNK)
-            end
+            buildWorldChunks(
+                tileLayer, nativeChunks, 1, priorityNativeChunkCount, 1, BuildStage.BUILD_PRIORITY_TILE_CHUNK, resources
+            )
             tilemap:addLayer(tileLayer)
             layerBuildStates[#layerBuildStates + 1] = layerBuildState
             coroutine.yield(BuildStage.CREATE_TILE_LAYER)
@@ -523,33 +597,35 @@ local function createWorldRegionBuildCoroutine(
             end
         end
         for _, layerBuildState in ipairs(layerBuildStates) do
-            while not layerBuildState.tileLayer:isBuildComplete() do
-                layerBuildState.tileLayer:buildNextChunk()
-                coroutine.yield(BuildStage.BUILD_BACKGROUND_TILE_CHUNK)
-            end
+            buildWorldChunks(
+                layerBuildState.tileLayer, nativeChunks, priorityNativeChunkCount + 1, #nativeChunks, 0,
+                BuildStage.BUILD_BACKGROUND_TILE_CHUNK, resources
+            )
         end
         return BuildStage.COMPLETE, payload
     end)
 end
 
 ---@diagnostic disable-next-line: unused
----@param worldData    Global.WorldGameMap.WorldMapData
----@param region       Global.WorldGameMap.WorldRegionData
----@param data         Global.GameMap.SerializedMapData
----@param inst         Source.GameInstance.GameInstance
----@param worldPath    string
----@param addedActors  Source.GameInstance.AddedActorRecord[]
----@param movedActors  Source.GameInstance.WorldMovedActorRecord[]
----@param priorityRect Global.WorldGeometry.CellRect | nil
+---@param worldData      Global.WorldGameMap.WorldMapData
+---@param region         Global.WorldGameMap.WorldRegionData
+---@param data           Global.GameMap.SerializedMapData
+---@param inst           Source.GameInstance.GameInstance
+---@param worldPath      string
+---@param addedActors    Source.GameInstance.AddedActorRecord[]
+---@param movedActors    Source.GameInstance.WorldMovedActorRecord[]
+---@param priorityRect   Global.WorldGeometry.CellRect | nil
+---@param terrainLayers? table<string, Engine.WorldTerrainLayer>
 ---@return Source.SceneComponents.MapBuilder.WorldRegionBuildState.State
 function WorldRegionBuildState.Create(
-    builder, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect
+    builder, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, terrainLayers
 )
     ---@type Source.SceneComponents.MapBuilder.WorldRegionBuildState.Resources
-    local resources = { requests = {}, priority = 0 }
+    local resources = { requests = {}, priority = 0, layers = {}, waitForGeometry = false }
     local cancelled = false
     local buildThread = createWorldRegionBuildCoroutine(
-        builder, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, resources
+        builder, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, resources,
+        terrainLayers
     )
     ---@type Source.SceneComponents.MapBuilder.WorldRegionBuildState.State
     local state
@@ -562,6 +638,8 @@ function WorldRegionBuildState.Create(
             return state.payload
         end
         state.waitingForResources = false
+        state.waitingForGeometry = false
+        resources.waitForGeometry = deadline == math.huge
         repeat
             local started = perfCounter()
             local succeeded, stage, eventValue, eventMetadata = coroutine.resume(buildThread)
@@ -581,6 +659,10 @@ function WorldRegionBuildState.Create(
             state.stageMaximumMilliseconds[stage] = math.max(
                 state.stageMaximumMilliseconds[stage] or 0.0, elapsedMilliseconds
             )
+            if stage == BuildStage.WAIT_TILE_CHUNK then
+                state.waitingForGeometry = true
+                return nil
+            end
             if stage == BuildStage.WAIT_TEXTURE then
                 state.waitingForResources = true
                 return nil
@@ -660,6 +742,10 @@ function WorldRegionBuildState.Create(
                 request:cancel()
             end
             resources.requests = {}
+            for _, layer in ipairs(resources.layers) do
+                layer:cancelChunkBuilds()
+            end
+            resources.layers = {}
             coroutine.close(buildThread)
             state.waitingForResources = false
             state.layerBuildStates = nil
@@ -731,20 +817,40 @@ function WorldRegionBuildState.Create(
                 region, data.width, data.height, rect
             )
             for _, layerBuildState in ipairs(state.layerBuildStates) do
-                for chunkIndex = 1, priorityChunkCount do
-                    local chunk = assert(chunks[chunkIndex])
-                    local chunkX = chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-                    local chunkY = chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-                    if not layerBuildState.tileLayer:isChunkBuilt(chunkX, chunkY) then
-                        if not builder:prepareWorldLayerNativeChunk(layerBuildState, chunk, deadline) then
-                            return false
+                local index = 1
+                local workerCount = asyncio.file_worker_count()
+                while index <= priorityChunkCount do
+                    local last = math.min(priorityChunkCount, index + workerCount - 1)
+                    for i = index, last do
+                        local chunk = assert(chunks[i])
+                        local x = chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+                        local y = chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+                        if not layerBuildState.tileLayer:isChunkBuilt(x, y) then
+                            if perfCounter() >= deadline
+                                or not builder:prepareWorldLayerNativeChunk(layerBuildState, chunk, deadline) then
+                                return false
+                            end
+                            layerBuildState.tileLayer:requestChunkBuild(x, y, 2)
+                            if deadline ~= math.huge then
+                                if layerBuildState.tileLayer:publishChunkBuild(x, y, false) then
+                                    state.geometryRevision = state.geometryRevision + 1
+                                end
+                            end
                         end
-                        if perfCounter() >= deadline then
-                            return false
-                        end
-                        layerBuildState.tileLayer:buildChunk(chunkX, chunkY)
-                        state.geometryRevision = state.geometryRevision + 1
                     end
+                    for i = index, last do
+                        local chunk = assert(chunks[i])
+                        local x = chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+                        local y = chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+                        if not layerBuildState.tileLayer:isChunkBuilt(x, y) then
+                            if perfCounter() >= deadline
+                                or not layerBuildState.tileLayer:publishChunkBuild(x, y, deadline == math.huge) then
+                                return false
+                            end
+                            state.geometryRevision = state.geometryRevision + 1
+                        end
+                    end
+                    index = last + 1
                 end
             end
             return true

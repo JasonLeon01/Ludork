@@ -79,6 +79,10 @@ using AvioContextPtr =
 
 std::string ffmpegError(int code);
 void requireFfmpeg(int result, const std::string& operation);
+// Submit at most one demuxed packet so callers can honour cancellation or a
+// frame budget between packets. Returns true after submitting the EOF flush.
+bool submitNextPacket(AVFormatContext* format, AVCodecContext* decoder,
+                      AVPacket* packet, int streamIndex);
 FormatInput openFormat(const std::string& path);
 CodecContextPtr openCodec(AVStream* stream, AVCodecID requiredCodec,
                           const std::string& streamName);

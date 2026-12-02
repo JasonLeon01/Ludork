@@ -1,6 +1,8 @@
 #include <Gameplay/TileLayer.hpp>
 
+#include <BatchWorkerPool.hpp>
 #include <EngineState.hpp>
+#include <FileWorkers.hpp>
 #include <Utils/Inner.hpp>
 
 #include <algorithm>
@@ -21,19 +23,30 @@ TileLayer::TileLayer(
     const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
     const std::vector<int>& autoTileFrameCounts, bool visible, bool deferred,
     const TileLayer* displaySource)
+    : TileLayer(data, data.tiles, data.autoTiles, std::move(texture),
+                autoTileTextures, autoTileFrameCounts, visible, deferred,
+                displaySource) {}
+
+TileLayer::TileLayer(
+    TileLayerData data, TileGrid graphicsTiles, AutoTileGrid graphicsAutoTiles,
+    std::shared_ptr<sf::Texture> texture,
+    const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
+    const std::vector<int>& autoTileFrameCounts, bool visible, bool deferred,
+    const TileLayer* displaySource)
     : TileLayerGraphics(layerWidth(data), layerHeight(data),
                         EngineState::CellSize, requireTexture(texture), data,
                         normalizeAutoTileTextures(data, autoTileTextures),
                         normalizeFrameCounts(data, autoTileFrameCounts), true,
-                        displaySource),
+                        displaySource, std::move(graphicsTiles),
+                        std::move(graphicsAutoTiles)),
       visible(visible),
       material(data.material),
-      data_(data),
-      width_(layerWidth(data)),
-      height_(layerHeight(data)),
+      data_(std::move(data)),
+      width_(layerWidth(data_)),
+      height_(layerHeight(data_)),
       texture_(std::move(texture)),
-      autoTileTextures_(normalizeAutoTileTextures(data, autoTileTextures)),
-      autoTileFrameCounts_(normalizeFrameCounts(data, autoTileFrameCounts)) {
+      autoTileTextures_(normalizeAutoTileTextures(data_, autoTileTextures)),
+      autoTileFrameCounts_(normalizeFrameCounts(data_, autoTileFrameCounts)) {
     getLayerMaterial();
     if (!deferred) {
         buildAllChunks();
@@ -75,8 +88,13 @@ TileLayerData TileLayer::getData() const {
 void TileLayer::writeBlock(int x, int y, const TileGrid& tileBlock,
                            const AutoTileGrid& autoTileBlock) {
     data_.validateBlock(x, y, tileBlock, autoTileBlock);
+    writeValidatedBlock(x, y, tileBlock, autoTileBlock);
+}
+
+void TileLayer::writeValidatedBlock(int x, int y, const TileGrid& tileBlock,
+                                    const AutoTileGrid& autoTileBlock) {
     writePendingBlock(x, y, tileBlock, autoTileBlock);
-    data_.writeBlock(x, y, tileBlock, autoTileBlock);
+    data_.copyValidatedBlock(x, y, tileBlock, autoTileBlock);
     invalidateContent();
 }
 
@@ -84,7 +102,7 @@ void TileLayer::updateBlock(int x, int y, const TileGrid& tileBlock,
                             const AutoTileGrid& autoTileBlock) {
     data_.validateBlock(x, y, tileBlock, autoTileBlock);
     updateGraphicsBlock(x, y, tileBlock, autoTileBlock);
-    data_.writeBlock(x, y, tileBlock, autoTileBlock);
+    data_.copyValidatedBlock(x, y, tileBlock, autoTileBlock);
     invalidateContent();
 }
 
@@ -124,36 +142,59 @@ std::shared_ptr<TileLayer> TileLayer::createDisplayLayer(
         throw std::invalid_argument(
             "Display source grid height must match the layer");
     }
-    TileLayerData displayData = data_;
-    displayData.autoTiles.assign(height_, std::vector<AutoTileCell>(width_));
     for (int y = 0; y < height_; ++y) {
-        if (sources[y].size() != static_cast<std::size_t>(width_)) {
+        if (sources[static_cast<std::size_t>(y)].size() !=
+            static_cast<std::size_t>(width_)) {
             throw std::invalid_argument(
                 "Display source grid width must match the layer");
         }
-        for (int x = 0; x < width_; ++x) {
-            const sf::Vector2i source = sources[y][x];
-            if (source == sf::Vector2i{-1, -1}) {
-                displayData.tiles[y][x] = std::nullopt;
-                continue;
-            }
-            if (source.x < 0 || source.y < 0 || source.x >= width_ ||
-                source.y >= height_) {
-                throw std::invalid_argument(
-                    "Display source cell is outside the layer");
-            }
-            displayData.tiles[y][x] = data_.tiles[source.y][source.x];
-            if (source.y < static_cast<int>(data_.autoTiles.size()) &&
-                source.x < static_cast<int>(data_.autoTiles[source.y].size())) {
-                displayData.autoTiles[y][x] =
-                    data_.autoTiles[source.y][source.x];
+    }
+    TileLayerData displayData = data_;
+    displayData.autoTiles.assign(height_, std::vector<AutoTileCell>(width_));
+    const auto remapRows = [&](std::size_t beginY, std::size_t endY) {
+        for (std::size_t y = beginY; y < endY; ++y) {
+            const auto& sourceRow = sources[y];
+            auto& tileRow = displayData.tiles[y];
+            auto& autoTileRow = displayData.autoTiles[y];
+            for (int x = 0; x < width_; ++x) {
+                const sf::Vector2i source =
+                    sourceRow[static_cast<std::size_t>(x)];
+                if (source == sf::Vector2i{-1, -1}) {
+                    tileRow[static_cast<std::size_t>(x)] = std::nullopt;
+                    continue;
+                }
+                if (source.x < 0 || source.y < 0 || source.x >= width_ ||
+                    source.y >= height_) {
+                    throw std::invalid_argument(
+                        "Display source cell is outside the layer");
+                }
+                tileRow[static_cast<std::size_t>(x)] =
+                    data_.tiles[static_cast<std::size_t>(source.y)]
+                               [static_cast<std::size_t>(source.x)];
+                if (source.y < static_cast<int>(data_.autoTiles.size()) &&
+                    source.x <
+                        static_cast<int>(
+                            data_.autoTiles[static_cast<std::size_t>(source.y)]
+                                .size())) {
+                    autoTileRow[static_cast<std::size_t>(x)] =
+                        data_.autoTiles[static_cast<std::size_t>(source.y)]
+                                       [static_cast<std::size_t>(source.x)];
+                }
             }
         }
+    };
+    if (static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_) >=
+            4096U &&
+        ludork::standard::fileWorkerCount() > 1) {
+        ludork::standard::BatchWorkerPool{}.runRanges(
+            static_cast<std::size_t>(height_), 16, remapRows);
+    } else {
+        remapRows(0, static_cast<std::size_t>(height_));
     }
     auto result = std::shared_ptr<TileLayer>(
         new TileLayer(displayData, texture_, autoTileTextures_,
-                      autoTileFrameCounts_, visible, false, this));
-    result->copyDisplayAutoTileMasks(*this, sources);
+                      autoTileFrameCounts_, visible, true, this));
+    result->buildDisplayChunks(*this, sources);
     result->syncDisplayAnimation(*this);
     return result;
 }
@@ -172,7 +213,7 @@ void TileLayer::setVisible(bool value) {
 }
 
 bool TileLayer::hasContent(const sf::Vector2i& position) const {
-    return get(position).has_value() || getAutoTileAt(position).has_value();
+    return hasTileContent(position);
 }
 
 bool TileLayer::isDirectionPassable(const sf::Vector2i& position,

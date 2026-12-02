@@ -36,7 +36,7 @@ public:
 
     std::string status(const RequestState& state) const;
     std::shared_ptr<sf::Texture> texture(const RequestState& state) const;
-    std::shared_ptr<sf::Texture> resolve(const RequestState& state);
+    std::shared_ptr<sf::Texture> resolve(RequestState& state);
     void setPriority(RequestState& state, int priority);
     void cancel(RequestState& state) noexcept;
 

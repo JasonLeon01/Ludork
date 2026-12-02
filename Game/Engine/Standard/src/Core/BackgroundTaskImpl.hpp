@@ -28,6 +28,7 @@ struct BackgroundTask::Impl {
     std::vector<std::byte> asyncifyStack;
     emscripten_fiber_t fiber{};
     emscripten_fiber_t* caller = nullptr;
+    std::shared_ptr<Impl> detached;
     bool finished = false;
     bool joined = false;
 #else

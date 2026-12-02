@@ -121,7 +121,7 @@ std::shared_ptr<TextureLoadRequest> TextureManagerImpl::request(
         entry->ticket->sequence = nextSequence_++;
         entry->ticket->priority = priority;
         entry->sRGB = sRGB;
-        entry->autoTile = autoTile;
+        entry->ticket->autoTile = autoTile;
         entry->area = area;
         entry->smooth = smooth;
         state->entry = entry;
@@ -292,13 +292,16 @@ bool TextureManagerImpl::isPending(LoadStage stage) {
 
 void TextureManagerImpl::refreshPriorityLocked(TextureEntry& entry) {
     int priority = std::numeric_limits<int>::lowest();
+    bool resolving = false;
     for (const std::weak_ptr<RequestState>& weak : entry.requests) {
         if (const std::shared_ptr<RequestState> state = weak.lock();
             state != nullptr && !state->cancelled) {
             priority = std::max(priority, state->priority);
+            resolving = resolving || state->resolving;
         }
     }
     entry.ticket->priority = priority;
+    entry.ticket->resolveRequested = resolving;
 }
 
 void TextureManagerImpl::removeQueuedLocked(
@@ -308,11 +311,10 @@ void TextureManagerImpl::removeQueuedLocked(
 
 void TextureManagerImpl::removeReadyLocked(
     const std::shared_ptr<DecodeTicket>& ticket) {
-    if (ticket->stage != LoadStage::Ready) {
-        return;
+    if (ticket->stage == LoadStage::Ready) {
+        std::erase(ready_, ticket);
+        hasReadyUploads_.store(!ready_.empty(), std::memory_order_relaxed);
     }
-    std::erase(ready_, ticket);
-    hasReadyUploads_.store(!ready_.empty(), std::memory_order_relaxed);
     readyBytes_ -= ticket->bytes;
     ticket->bytes = 0;
     ticket->image.reset();

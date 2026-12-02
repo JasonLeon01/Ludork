@@ -213,7 +213,13 @@ end
 ---@param region Global.WorldGameMap.WorldRegionData
 ---@return FileBatchSpec
 local function regionSpec(self, region)
-    return { category = tostring(region.index), root = self._worldDataRoot, file = region.map, parseData = true }
+    return {
+        category = tostring(region.index),
+        root = self._worldDataRoot,
+        file = region.map,
+        parseData = true,
+        dataLayout = self._worldTerrainFactory ~= nil and "worldTerrain" or nil
+    }
 end
 
 ---@param self WorldGameMapImplState

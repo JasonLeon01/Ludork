@@ -2,6 +2,7 @@ add_library(LudorkVideo STATIC
     src/FFmpegSupport.cpp
     src/PlaybackWorkBudget.cpp
     src/VideoAudio.cpp
+    src/VideoAudioStream.cpp
     src/VideoDecoder.cpp)
 add_library(Ludork::Video ALIAS LudorkVideo)
 set_target_properties(LudorkVideo PROPERTIES POSITION_INDEPENDENT_CODE ON)

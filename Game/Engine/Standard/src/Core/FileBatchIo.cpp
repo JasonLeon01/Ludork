@@ -67,7 +67,9 @@ ReadResult readFile(const std::shared_ptr<FileBatchJob>& job,
                             decodeDataPayload(content, pathToUtf8(entry.path));
                     }
                     contentBytes = content.size();
-                    parsedData = job->dataParser(content, binary);
+                    parsedData =
+                        job->dataParser(content, binary, entry.dataLayout,
+                                        job->cancellationRequested);
                 } catch (const std::exception& exception) {
                     result.error = parseError(entry, exception.what());
                     return result;

@@ -78,9 +78,10 @@ void appendExactFile(const FileBatchSpec& spec, ScanResult& result) {
         const bool encrypted =
             path.extension() ==
             ludork::generated::resources::EncryptedDataExtension;
-        result.entries.push_back(
-            {result.entries.size() + 1, spec.category, path, relativePath, size,
-             jsonSuffix(relativePath) || encrypted, spec.parseData, encrypted});
+        result.entries.push_back({result.entries.size() + 1, spec.category,
+                                  path, relativePath, size,
+                                  jsonSuffix(relativePath) || encrypted,
+                                  spec.parseData, encrypted, spec.dataLayout});
     } catch (const std::exception& exception) {
         result.error = providerError("scan", spec, path, exception.what());
     }
@@ -151,6 +152,7 @@ bool appendDirectoryEntries(const FileBatchSpec& spec,
                          ludork::generated::resources::EncryptedDataExtension)),
                     spec.parseData,
                     encryptedData,
+                    spec.dataLayout,
                 });
             }
         }
@@ -250,6 +252,7 @@ bool appendReadOnlyDirectoryEntries(const FileBatchSpec& spec,
                          ludork::generated::resources::EncryptedDataExtension)),
                     spec.parseData,
                     encryptedData,
+                    spec.dataLayout,
                 });
             }
         }

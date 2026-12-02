@@ -185,8 +185,13 @@ function MapBuilderWorldTiles.WriteWorldLayerDataChunk(self, layerState, chunk)
     if layerState.writtenDataChunks[chunkKey] then
         return
     end
-    local tileBlock = layerState.tileBlock
-    local autoTileBlock = layerState.autoTileBlock
+    if layerState.nativeTerrain ~= nil then
+        layerState.nativeTerrain:writeBlock(chunk.x, chunk.y)
+        layerState.writtenDataChunks[chunkKey] = true
+        return
+    end
+    local tileBlock = assert(layerState.tileBlock)
+    local autoTileBlock = assert(layerState.autoTileBlock)
     tileBlock.n = chunk.height
     autoTileBlock.n = chunk.height
     for blockY = 1, WORLD_REGION_BUILD_CHUNK_SIZE do

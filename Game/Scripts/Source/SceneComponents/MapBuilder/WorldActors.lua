@@ -98,15 +98,17 @@ function MapBuilderWorldActors.GenerateWorldGameMap(self, worldPath, worldData, 
     ---@param data         Global.GameMap.SerializedMapData
     ---@param priorityRect Global.WorldGeometry.CellRect | nil
     ---@return Global.WorldGameMap.RegionBuildState
-    local function createRegionBuildState(region, data, priorityRect)
+    ---@param terrain?     table<string, Engine.WorldTerrainLayer>
+    local function createRegionBuildState(region, data, priorityRect, terrain)
         local regionAddedActors = WorldActorRecords.SelectAdded(worldData, inst, worldPath, region)
         local movedActors = WorldActorRecords.CollectMoved(worldData, inst, worldPath)
         return self:createWorldRegionBuildState(
-            worldData, region, data, inst, worldPath, regionAddedActors, movedActors, priorityRect
+            worldData, region, data, inst, worldPath, regionAddedActors, movedActors, priorityRect, terrain
         )
     end
     local gameMap = WorldGameMap.new(
-        worldData, createRegionBuildState, WorldActorRecords.CollectReservedTags(inst, worldPath)
+        worldData, createRegionBuildState, WorldActorRecords.CollectReservedTags(inst, worldPath),
+        createRegionBuildState
     )
     gameMap:setDestroyedActorTagProvider(function ()
         return inst:getDestroyedActors(worldPath)

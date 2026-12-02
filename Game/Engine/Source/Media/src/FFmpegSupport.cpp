@@ -139,6 +139,23 @@ std::int64_t seekAsset(void* opaque, std::int64_t offset, int whence) {
 
 }  // namespace
 
+bool submitNextPacket(AVFormatContext* format, AVCodecContext* decoder,
+                      AVPacket* packet, int streamIndex) {
+    const int result = av_read_frame(format, packet);
+    if (result == AVERROR_EOF) {
+        requireFfmpeg(avcodec_send_packet(decoder, nullptr),
+                      "Failed to flush media decoder");
+        return true;
+    }
+    requireFfmpeg(result, "Failed to read media packet");
+    if (packet->stream_index == streamIndex) {
+        requireFfmpeg(avcodec_send_packet(decoder, packet),
+                      "Failed to submit media packet");
+    }
+    av_packet_unref(packet);
+    return false;
+}
+
 FormatInput openFormat(const std::string& path) {
     FormatInput input;
     input.stream = ludork::runtime::assetStore().open(path);
@@ -187,9 +204,12 @@ CodecContextPtr openCodec(AVStream* stream, AVCodecID requiredCodec,
     requireFfmpeg(
         avcodec_parameters_to_context(context.get(), stream->codecpar),
         "Failed to prepare " + streamName + " decoder");
+    context->pkt_timebase = stream->time_base;
 #if defined(__EMSCRIPTEN__)
     context->thread_count = 1;
     context->thread_type = 0;
+#else
+    context->thread_count = 0;
 #endif
     requireFfmpeg(avcodec_open2(context.get(), codec, nullptr),
                   "Failed to open " + streamName + " decoder");

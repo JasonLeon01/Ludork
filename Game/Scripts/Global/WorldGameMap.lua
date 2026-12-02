@@ -56,16 +56,18 @@ local function createEmptyPathResult(world, actor)
     return world:findPathExt(invalidStart, invalidGoal, emptySize, actor, {})
 end
 
----@param config        Global.WorldGameMap.WorldMapData
----@param regionFactory fun(region: Global.WorldGameMap.WorldRegionData, data: Global.GameMap.SerializedMapData, priorityRect: Global.WorldGeometry.CellRect | nil): Global.WorldGameMap.RegionBuildState
----@param reservedTags  string[] | nil
-function WorldGameMap:init(config, regionFactory, reservedTags)
+---@param config          Global.WorldGameMap.WorldMapData
+---@param regionFactory   fun(region: Global.WorldGameMap.WorldRegionData, data: Global.GameMap.SerializedMapData, priorityRect: Global.WorldGeometry.CellRect | nil): Global.WorldGameMap.RegionBuildState
+---@param reservedTags    string[] | nil
+---@param terrainFactory? fun(region: Global.WorldGameMap.WorldRegionData, data: Global.GameMap.SerializedMapData, priorityRect: Global.WorldGeometry.CellRect | nil, terrain: table<string, Engine.WorldTerrainLayer>): Global.WorldGameMap.RegionBuildState
+function WorldGameMap:init(config, regionFactory, reservedTags, terrainFactory)
     self._worldConfig = config
     self._worldManifestPath = config.manifestPath
     self._worldDataRoot = config.dataRoot
     self._worldBounds = { x = 0, y = 0, width = config.width, height = config.height }
     self._worldRegions = config.regions
     self._worldRegionFactory = regionFactory
+    self._worldTerrainFactory = terrainFactory
     self._worldMovedActorRecorder = nil
     self:_initialiseWorldActorState(config, reservedTags)
     self._worldStreamJob = nil

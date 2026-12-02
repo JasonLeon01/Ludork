@@ -8,9 +8,11 @@
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <SFML/Window/Context.hpp>
 
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace ludork::preview_host {
 
@@ -31,6 +33,12 @@ public:
         sf::IntRect baseRect;
         float interval = DefaultAnimationInterval;
         int frames = 1;
+    };
+
+    struct CachedTexture {
+        std::shared_ptr<sf::Texture> texture;
+        bool autoTile;
+        std::vector<std::uint8_t> encodedSource;
     };
 
     RuntimeData render(const RuntimeData::Map& request, FrameFiles& frameFiles);
@@ -59,7 +67,7 @@ public:
     MapRenderer::Scene scene;
     RuntimeData::Map sceneData;
     std::unordered_map<std::string, Layer> layers;
-    std::unordered_map<std::string, std::shared_ptr<sf::Texture>> textures;
+    std::unordered_map<std::string, CachedTexture> textures;
     std::unique_ptr<ludork::engine::materials::MaterialResource::Overrides>
         materials;
     std::unordered_map<std::string, std::uint64_t> spriteIds;

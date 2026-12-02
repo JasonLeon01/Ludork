@@ -4,17 +4,21 @@
 #include <string>
 
 #if LUDORK_HAS_FFMPEG
-#include "VideoAudio.hpp"
+#include "VideoAudioStream.hpp"
 #include "VideoDecoder.hpp"
-#include <UI/SubtitleTrack.hpp>
+#ifndef __EMSCRIPTEN__
+#include "VideoDecodeWorkerImpl.hpp"
+#endif
 #include <UI/SubtitleRenderer.hpp>
+#include <UI/SubtitleTrack.hpp>
 
-#include <SFML/Audio/Sound.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/Graphics/Texture.hpp>
 
+#include <cstdint>
 #include <optional>
+#include <vector>
 #endif
 
 namespace ludork::video {
@@ -39,25 +43,33 @@ class VideoPlayerImpl {
 public:
     VideoPlayerImpl(std::string path, bool mute, bool skipable,
                     const std::string& subtitlePath);
+    ~VideoPlayerImpl();
 
     void play();
 
 private:
     static constexpr std::chrono::milliseconds PausedVideoPollInterval{20};
 
-    void update(sf::RenderWindow& window, const std::optional<sf::Sound>& sound,
-                float elapsed);
-    std::optional<int> getFrame(sf::RenderWindow& window);
+    void update(sf::RenderWindow& window, double elapsed);
+    void uploadFrame(const std::uint8_t* rgba, unsigned int width,
+                     unsigned int height);
     void updateSpriteLayout(const sf::RenderWindow& window);
+    void stopPlayback() noexcept;
 
     std::string path_;
     bool mute_ = false;
     bool skipable_ = false;
+#ifdef __EMSCRIPTEN__
     VideoDecoder decoder_;
-    AudioData audio_;
+    std::vector<std::uint8_t> rgbaScratch_;
+    bool videoEof_ = false;
+#else
+    std::optional<VideoDecodeWorkerImpl> decodeWorker_;
+#endif
+    double lastPresentedEnd_ = 0.0;
+    std::optional<VideoAudioStream> audioStream_;
     SubtitleTrack subtitles_;
     SubtitleRenderer subtitleRenderer_;
-    std::optional<int> targetFrameIndex_ = 0;
     std::optional<sf::Texture> texture_;
     std::optional<sf::Sprite> sprite_;
     bool finished_ = false;

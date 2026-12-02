@@ -7,13 +7,14 @@
 #include <General/TileLayerData.hpp>
 
 #include <atomic>
-#include <span>
+#include <Graphics/TileOcclusion.hpp>
 
 namespace ludork::engine {
 class AutoTileAtlas;
 }
 namespace ludork::engine::tilemap_graphics_impl {
 struct TileChunk;
+struct ChunkMeshImpl;
 }  // namespace ludork::engine::tilemap_graphics_impl
 
 ////////////////////////////////////////////////////////////
@@ -32,32 +33,7 @@ class LUDORK_ENGINE_API TileLayerGraphics : public sf::Drawable,
 public:
     LUDORK_CAST_ROOT(TileLayerGraphics)
 
-    struct Occlusion {
-        using Spans = std::vector<sf::IntRect>;
-        struct Area {
-            sf::IntRect bounds;
-            std::span<const sf::IntRect> spans;
-        };
-
-        struct Chunk {
-            struct Cell {
-                int tile = -1;
-                int pool = -1;
-                std::uint8_t mask = 0;
-                std::uint8_t alpha = 0;
-                bool operator==(const Cell&) const = default;
-            };
-            sf::IntRect bounds;
-            std::vector<Cell> cells;
-            Spans occupied;
-            Spans timed;
-            std::vector<std::pair<std::size_t, Spans>> animated;
-        };
-
-        std::vector<std::shared_ptr<const Chunk>> chunks;
-        std::vector<Area> timed;
-        std::vector<std::vector<Area>> animated;
-    };
+    using Occlusion = ludork::engine::TileOcclusion;
 
     ////////////////////////////////////////////////////////////
     /// \brief Construct a tile layer graphics object
@@ -221,6 +197,25 @@ public:
     bool buildChunk(int chunkX, int chunkY);
 
     ////////////////////////////////////////////////////////////
+    /// \brief Build a batch of geometry chunks by zero-based chunk coordinates
+    ///
+    /// - \param chunkCoords Chunk coordinates to build
+    /// - \return `true` when every chunk is complete
+    ////////////////////////////////////////////////////////////
+    BIND_METHOD(metadata = false)
+    bool buildChunks(const std::vector<sf::Vector2i>& chunkCoords);
+
+    /// Queue a private snapshot of a chunk. Higher priority is serviced first.
+    BIND_METHOD(metadata = false)
+    void requestChunkBuild(int chunkX, int chunkY, int priority);
+    /// Publish a complete snapshot on the owning thread. Return the chunk's
+    /// readiness.
+    BIND_METHOD(metadata = false)
+    bool publishChunkBuild(int chunkX, int chunkY, bool wait);
+    BIND_METHOD(metadata = false)
+    void cancelChunkBuilds();
+
+    ////////////////////////////////////////////////////////////
     /// \brief Check whether one geometry chunk is complete
     ///
     /// - \param chunkX Chunk column
@@ -249,13 +244,15 @@ protected:
         std::shared_ptr<sf::Texture> texture, const TileLayerData& data,
         const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
         const std::vector<int>& autoTileFrameCounts, bool deferred,
-        const TileLayerGraphics* displaySource);
+        const TileLayerGraphics* displaySource, TileGrid tiles,
+        AutoTileGrid autoTiles);
     void prepareOcclusionMaterial(
         std::shared_ptr<const ludork::engine::materials::MaterialResource>
             layer) const;
     std::shared_ptr<const Occlusion> getPreparedOcclusion() const;
+    bool hasTileContent(const sf::Vector2i& position) const;
     void buildAllChunks();
-    void copyDisplayAutoTileMasks(
+    void buildDisplayChunks(
         const TileLayerGraphics& source,
         const std::vector<std::vector<sf::Vector2i>>& sources);
     void copyAutoTileAnimation(const TileLayerGraphics& source);
@@ -282,43 +279,33 @@ private:
         MaterialAnalyses& analyses,
         const ludork::engine::materials::MaterialResource& material,
         const ludork::engine::materials::MaterialResource* layer);
-
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
     static constexpr int ChunkSize = 32;
+    std::size_t checkedChunkIndex(int x, int y) const;
+    void invalidateChunkBuilds(int x, int y, int width, int height);
+    std::shared_ptr<ludork::engine::tilemap_graphics_impl::ChunkMeshImpl>
+    captureChunk(std::size_t index, const TileLayerGraphics* source,
+                 const std::vector<std::vector<sf::Vector2i>>* sources) const;
+    void commitChunk(std::size_t index,
+                     ludork::engine::tilemap_graphics_impl::TileChunk chunk,
+                     std::shared_ptr<const Occlusion::Chunk> geometry);
+    const MaterialAnalyses& prepareChunkAnalyses(
+        const ludork::engine::tilemap_graphics_impl::TileChunk& chunk,
+        const ludork::engine::materials::MaterialResource* layer) const;
+    void buildChunkIndices(
+        const std::vector<std::size_t>& chunkIndices,
+        const TileLayerGraphics* maskSource = nullptr,
+        const std::vector<std::vector<sf::Vector2i>>* maskSources = nullptr);
     ludork::engine::tilemap_graphics_impl::TileChunk* tintTileVertices(
         int x, int y, sf::Color color);
     void prepareChunkOcclusion(
         const ludork::engine::tilemap_graphics_impl::TileChunk& chunk);
-    std::shared_ptr<const Occlusion::Chunk> buildOcclusionChunk(
-        const ludork::engine::tilemap_graphics_impl::TileChunk& chunk,
-        const ludork::engine::materials::MaterialResource& layer) const;
-
     ////////////////////////////////////////////////////////////
     /// \brief Create the fixed-size chunk index for this layer
     ///
     ////////////////////////////////////////////////////////////
     void initChunks();
-
-    ////////////////////////////////////////////////////////////
-    /// \brief Build one static-tile geometry chunk
-    ///
-    /// - \param chunk Chunk to populate
-    ///
-    ////////////////////////////////////////////////////////////
-    void buildStaticChunk(
-        ludork::engine::tilemap_graphics_impl::TileChunk& chunk);
-
-    ////////////////////////////////////////////////////////////
-    /// \brief Build one autotile geometry chunk
-    ///
-    /// - \param chunk Chunk to populate
-    ///
-    ////////////////////////////////////////////////////////////
-    void buildAutoTileChunk(
-        ludork::engine::tilemap_graphics_impl::TileChunk& chunk);
-
-    void buildAutoTileBatch(
-        ludork::engine::tilemap_graphics_impl::TileChunk& chunk,
-        std::size_t pool);
 
     ////////////////////////////////////////////////////////////
     /// \brief Check whether a grid position is inside this layer

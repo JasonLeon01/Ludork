@@ -1,5 +1,6 @@
 #include <Graphics/AutoTileAtlas.hpp>
 #include <CoreShared/AutoTileAtlasShader.hpp>
+#include <BatchWorkerPool.hpp>
 #include "AutoTileAtlasImpl.hpp"
 #include "ChunkBuilder.hpp"
 #include "Pattern.hpp"
@@ -18,28 +19,32 @@ AutoTileAtlas::Impl::Registry& AutoTileAtlas::Impl::registry() {
 }
 
 std::shared_ptr<sf::Texture> AutoTileAtlas::manage(
-    std::shared_ptr<sf::Texture> source) {
+    std::shared_ptr<sf::Texture> source,
+    std::shared_ptr<AutoTileAtlas> composed) {
     if (!source) {
         return nullptr;
     }
     auto& registry = Impl::registry();
     const std::lock_guard lock(registry.mutex);
-    if (auto cached = registry.sources.find(source.get());
-        cached != registry.sources.end()) {
-        if (auto entry = cached->second.lock()) {
-            return {std::move(entry), source.get()};
-        }
-    }
     if (++registry.insertions == 64) {
         std::erase_if(registry.sources, [](const auto& entry) {
             return entry.second.expired();
         });
         registry.insertions = 0;
     }
-    auto entry = std::make_shared<Impl::ManagedSource>();
-    entry->source = std::move(source);
-    sf::Texture* texture = entry->source.get();
-    registry.sources[texture] = entry;
+    sf::Texture* texture = source.get();
+    auto& cached = registry.sources[texture];
+    auto entry = cached.lock();
+    if (!entry) {
+        entry = std::make_shared<Impl::ManagedSource>();
+        entry->source = std::move(source);
+        cached = entry;
+    }
+    if (composed) {
+        const auto key =
+            std::pair{composed->impl_->cellSize, composed->impl_->frameCount};
+        entry->atlases.try_emplace(key, std::move(composed));
+    }
     return {std::move(entry), texture};
 }
 
@@ -61,15 +66,19 @@ std::shared_ptr<AutoTileAtlas> AutoTileAtlas::acquire(
                 found != entry->atlases.end()) {
                 return found->second;
             }
+            auto impl = std::make_unique<Impl>(source->getSize(), cellSize,
+                                               frameCount, true);
+            impl->source = entry->source;
             auto atlas = std::shared_ptr<AutoTileAtlas>(
-                new AutoTileAtlas(std::make_unique<Impl>(
-                    entry->source, cellSize, frameCount, true)));
+                new AutoTileAtlas(std::move(impl)));
             entry->atlases.emplace(key, atlas);
             return atlas;
         }
     }
-    return std::shared_ptr<AutoTileAtlas>(new AutoTileAtlas(
-        std::make_unique<Impl>(source, cellSize, frameCount, false)));
+    auto impl =
+        std::make_unique<Impl>(source->getSize(), cellSize, frameCount, false);
+    impl->source = source;
+    return std::shared_ptr<AutoTileAtlas>(new AutoTileAtlas(std::move(impl)));
 }
 
 AutoTileAtlas::AutoTileAtlas(std::unique_ptr<Impl> impl)
@@ -132,34 +141,24 @@ const AutoTileAtlas::Impl::Patterns& AutoTileAtlas::Impl::patterns() {
     return result;
 }
 
-AutoTileAtlas::Impl::Impl(const std::shared_ptr<sf::Texture>& texture, int cell,
-                          int animations, bool isManaged)
-    : source(texture),
-      cellSize(cell),
-      frameCount(animations),
-      managed(isManaged) {
+AutoTileAtlas::Impl::Impl(sf::Vector2u size, int cell, int animations,
+                          bool isManaged)
+    : cellSize(cell), frameCount(animations), managed(isManaged) {
     if (cellSize <= 0 || cellSize % 2 != 0) {
         throw std::invalid_argument(
             "Autotile atlas requires a positive even cell size");
     }
-    const sf::Vector2u size = source->getSize();
     if (size.x / static_cast<unsigned>(cellSize) / 3 <
             static_cast<unsigned>(frameCount) ||
         size.y / static_cast<unsigned>(cellSize) < 4) {
         throw std::invalid_argument(
             "Autotile source does not contain its declared animation frames");
     }
-    const int maxColumns = static_cast<int>(sf::Texture::getMaximumSize() /
-                                            static_cast<unsigned>(cellSize));
-    if (maxColumns == 0) {
-        throw std::runtime_error(
-            "Autotile cell exceeds the maximum texture size");
-    }
     const int count = static_cast<int>(patterns().cells.size());
     constexpr int MaximumPageSide = 256;
     columns = std::min(
-        {maxColumns, std::max(1, MaximumPageSide / cellSize),
-         static_cast<int>(std::ceil(std::sqrt(static_cast<double>(count))))});
+        std::max(1, MaximumPageSide / cellSize),
+        static_cast<int>(std::ceil(std::sqrt(static_cast<double>(count)))));
     pageCapacity = std::min(count, columns * columns);
     pagesPerFrame = (count + pageCapacity - 1) / pageCapacity;
     pageCount = pagesPerFrame * frameCount;
@@ -210,39 +209,93 @@ std::shared_ptr<const sf::Texture> AutoTileAtlas::Impl::renderPixels(
     return {target, &target->getTexture()};
 }
 
-void AutoTileAtlas::Impl::buildPage(int page) {
+sf::IntRect AutoTileAtlas::Impl::patternRectangle(int index) const {
+    return {{index % columns * cellSize, index / columns * cellSize},
+            {cellSize, cellSize}};
+}
+
+template <typename Function>
+void AutoTileAtlas::Impl::forEachQuadrant(int page, Function&& visit) const {
     const auto& patterns = Impl::patterns().cells;
     const int animation = page / pagesPerFrame;
     const int first = (page % pagesPerFrame) * pageCapacity;
     const int count = pagePatternCount(page);
     const int half = cellSize / 2;
-    std::vector<sf::Vertex> vertices;
-    vertices.reserve(static_cast<std::size_t>(count) * 24);
     for (int index = 0; index < count; ++index) {
-        const int x = index % columns * cellSize;
-        const int y = index / columns * cellSize;
+        const auto origin = patternRectangle(index).position;
         for (int quadrant = 0; quadrant < 4; ++quadrant) {
             const int cell = patterns[first + index][quadrant] - 1;
             const int dx = quadrant % 2 * half;
             const int dy = quadrant / 2 * half;
             const int sx = (animation * 3 + cell % 3) * cellSize + dx;
             const int sy = cell / 3 * cellSize + dy;
-            const auto positions = tilemap_graphics_impl::rectangleVertices(
-                x + dx, y + dy, x + dx + half, y + dy + half);
-            const auto texCoords = tilemap_graphics_impl::rectangleVertices(
-                sx, sy, sx + half, sy + half);
-            for (std::size_t vertex = 0; vertex < positions.size(); ++vertex) {
-                vertices.push_back(
-                    {positions[vertex], sf::Color::White, texCoords[vertex]});
-            }
+            visit(origin + sf::Vector2i(dx, dy),
+                  sf::IntRect({sx, sy}, {half, half}));
         }
     }
-    const auto texture = renderPixels(pageSize(page), vertices);
+}
+
+void AutoTileAtlas::Impl::composePage(const sf::Image& image, int page) {
+    sf::Image result(pageSize(page), sf::Color::Transparent);
+    forEachQuadrant(page, [&](sf::Vector2i destination,
+                              sf::IntRect sourceRect) {
+        if (!result.copy(image, sf::Vector2u(destination), sourceRect, false)) {
+            throw std::runtime_error("Failed to copy autotile quadrant");
+        }
+    });
+    pixels[page] = std::move(result);
+}
+
+std::shared_ptr<AutoTileAtlas> AutoTileAtlas::compose(const sf::Image& image,
+                                                      int cellSize) {
+    const auto size = image.getSize();
+    const int frames =
+        cellSize > 0
+            ? static_cast<int>(size.x / static_cast<unsigned>(cellSize) / 3)
+            : 0;
+    auto impl =
+        std::make_unique<Impl>(size, cellSize, std::max(1, frames), true);
+    impl->pixels.resize(impl->pageCount);
+    const auto composePage = [&](std::size_t page) {
+        impl->composePage(image, static_cast<int>(page));
+    };
+    ludork::standard::BatchWorkerPool{}.run(impl->pixels.size(), composePage);
+    for (const sf::Image& page : impl->pixels) {
+        impl->pixelBytes +=
+            static_cast<std::size_t>(page.getSize().x) * page.getSize().y * 4;
+    }
+    return std::shared_ptr<AutoTileAtlas>(new AutoTileAtlas(std::move(impl)));
+}
+
+void AutoTileAtlas::Impl::buildPage(int page) {
+    std::shared_ptr<const sf::Texture> texture;
+    if (!pixels.empty()) {
+        const auto size = pixels[page].getSize();
+        texture = std::make_shared<sf::Texture>(pixels[page]);
+        pixels[page] = {};
+        pixelBytes -= static_cast<std::size_t>(size.x) * size.y * 4;
+    } else {
+        std::vector<sf::Vertex> vertices;
+        vertices.reserve(static_cast<std::size_t>(pagePatternCount(page)) * 24);
+        forEachQuadrant(page, [&](sf::Vector2i dst, sf::IntRect sourceRect) {
+            const auto src = sourceRect.position;
+            const auto size = sourceRect.size;
+            const auto positions = tilemap_graphics_impl::rectangleVertices(
+                dst.x, dst.y, dst.x + size.x, dst.y + size.y);
+            const auto coords = tilemap_graphics_impl::rectangleVertices(
+                src.x, src.y, src.x + size.x, src.y + size.y);
+            for (std::size_t i = 0; i < positions.size(); ++i) {
+                vertices.push_back({positions[i], sf::Color::White, coords[i]});
+            }
+        });
+        texture = renderPixels(pageSize(page), vertices);
+    }
+    const int animation = page / pagesPerFrame;
+    const int first = (page % pagesPerFrame) * pageCapacity;
+    const int count = pagePatternCount(page);
     for (int index = 0; index < count; ++index) {
-        frames[animation * patterns.size() + first + index] = {
-            texture,
-            {{index % columns * cellSize, index / columns * cellSize},
-             {cellSize, cellSize}}};
+        frames[animation * patterns().cells.size() + first + index] = {
+            texture, patternRectangle(index)};
     }
     prepared[page].store(true, std::memory_order_release);
     if (nextPage.load(std::memory_order_relaxed) == page) {
@@ -254,6 +307,7 @@ void AutoTileAtlas::Impl::buildPage(int page) {
         if (next == pageCount) {
             source.reset();
             srgbShader.reset();
+            pixels.clear();
         }
         nextPage.store(next, std::memory_order_release);
     }
@@ -261,6 +315,19 @@ void AutoTileAtlas::Impl::buildPage(int page) {
 
 bool AutoTileAtlas::isReady() const {
     return impl_->nextPage.load(std::memory_order_acquire) == impl_->pageCount;
+}
+
+std::size_t AutoTileAtlas::pendingPixelBytes() const {
+    const std::lock_guard lock(impl_->prepareMutex);
+    return impl_->pixelBytes;
+}
+
+AutoTileAtlas::Layout AutoTileAtlas::layout(int mask,
+                                            int animationFrame) const {
+    const int pattern = Impl::patterns().index[mask & 255];
+    const int page = animationFrame % impl_->frameCount * impl_->pagesPerFrame +
+                     pattern / impl_->pageCapacity;
+    return {page, impl_->patternRectangle(pattern % impl_->pageCapacity)};
 }
 
 std::size_t AutoTileAtlas::nextPageBytes() const {

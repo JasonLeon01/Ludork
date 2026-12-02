@@ -6,6 +6,8 @@
 #include <JsonRuntimeProtocol.hpp>
 #include <Runtime/Json.hpp>
 #include <Runtime/Data.hpp>
+#include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/RuntimeReference.hpp>
 
 extern "C" {
 #include <lua.h>
@@ -41,13 +43,21 @@ namespace file_batch_data_conversion_impl {
 
 IncrementalDataConversion::IncrementalDataConversion(
     lua_State* state, ludork::standard::FileBatchDataDisposal document,
-    std::shared_ptr<const RuntimeData> root)
-    : document_(std::move(document)), root_(std::move(root)) {
+    std::shared_ptr<const RuntimeData> root,
+    std::shared_ptr<const TerrainLayers> terrain)
+    : document_(std::move(document)),
+      root_(std::move(root)),
+      terrain_(std::move(terrain)) {
     if (state == nullptr || !root_) {
         throw std::invalid_argument(
             "file batch data conversion root is invalid");
     }
-    lua_createtable(state, 1, 0);
+    lua_createtable(state, terrain_ ? 2 : 1, 0);
+    if (terrain_) {
+        nextTerrain_ = terrain_->begin();
+        lua_createtable(state, 0, checkedTableCapacity(terrain_->size()));
+        lua_rawseti(state, -2, 2);
+    }
     holder_ = ludork::standard::LuaRegistryReference(state, -1);
     lua_pop(state, 1);
     if (!holder_) {
@@ -75,6 +85,14 @@ ludork::standard::FileBatchDataStepResult IncrementalDataConversion::step(
             std::chrono::duration<double, std::milli>(maximumMilliseconds));
     ludork::standard::FileBatchDataStepResult result;
     while (result.processedNodes < maximumNodes) {
+        if (terrain_ && nextTerrain_ != terrain_->end()) {
+            publishNextTerrainLayer(state);
+            ++result.processedNodes;
+            if (Clock::now() >= deadline) {
+                return result;
+            }
+            continue;
+        }
         const AdvanceResult advance = advanceToPending(deadline);
         if (advance == AdvanceResult::Completed) {
             pushResult(state);
@@ -236,25 +254,90 @@ void IncrementalDataConversion::pushResult(lua_State* state) const {
             "file batch data conversion lost its Lua result table");
     }
     lua_rawgeti(state, -1, 1);
+    if (terrain_) {
+        lua_createtable(state, 0, 2);
+        lua_insert(state, -2);
+        lua_setfield(state, -2, "data");
+        lua_rawgeti(state, -2, 2);
+        lua_setfield(state, -2, "terrain");
+    }
     lua_remove(state, -2);
 }
 
-RuntimeDataDataDocument::RuntimeDataDataDocument(RuntimeData value)
-    : value_(std::make_shared<const RuntimeData>(std::move(value))) {}
+void IncrementalDataConversion::publishNextTerrainLayer(lua_State* state) {
+    if (!holder_.pushUnderExecutionScope(state)) {
+        throw std::runtime_error(
+            "World terrain conversion lost its result table");
+    }
+    lua_rawgeti(state, -1, 2);
+    const auto& [name, layer] = *nextTerrain_++;
+    lua_pushlstring(state, name.data(), name.size());
+    ludork::runtime::reference::pushValue(
+        state, RuntimeValue(std::static_pointer_cast<RuntimeObject>(layer)));
+    lua_rawset(state, -3);
+    lua_pop(state, 2);
+}
+
+RuntimeDataDataDocument::RuntimeDataDataDocument(
+    RuntimeData value, bool worldTerrain, const std::atomic_bool& cancelled) {
+    if (worldTerrain) {
+        namespace reader = ludork::runtime::value_reader;
+        auto root = value.getMutableIf<RuntimeData::Map>();
+        if (!root) {
+            throw std::invalid_argument("World region must be an object");
+        }
+        const int width = reader::requireInt(
+            reader::requireValue(*root, "width", "World region"),
+            "World region width");
+        const int height = reader::requireInt(
+            reader::requireValue(*root, "height", "World region"),
+            "World region height");
+        auto layersField = root->find("layers");
+        auto layers =
+            layersField == root->end()
+                ? nullptr
+                : layersField->second.getMutableIf<RuntimeData::Map>();
+        if (!layers) {
+            throw std::invalid_argument("Map layers must be an object");
+        }
+        auto terrain = std::make_shared<TerrainLayers>();
+        for (auto& [key, descriptor] : *layers) {
+            if (cancelled.load(std::memory_order_relaxed)) {
+                break;
+            }
+            auto fields = descriptor.getMutableIf<RuntimeData::Map>();
+            if (!fields) {
+                throw std::invalid_argument("Map layer must be an object");
+            }
+            terrain->emplace(key, std::make_shared<WorldTerrainLayer>(
+                                      *fields, width, height, cancelled));
+            fields->at("tiles") = RuntimeData(RuntimeData::Array{});
+            fields->erase("autoTiles");
+        }
+        terrain_ = std::move(terrain);
+    }
+    value_ = std::make_shared<const RuntimeData>(std::move(value));
+}
 
 ludork::standard::FileBatchDataConversion RuntimeDataDataDocument::begin(
     lua_State* state) const {
     return std::make_shared<IncrementalDataConversion>(
-        state, shared_from_this(), value_);
+        state, shared_from_this(), value_, terrain_);
 }
 
 }  // namespace file_batch_data_conversion_impl
 
 ludork::standard::FileBatchParsedData parseFileBatchDataDocument(
-    const std::string& content, bool binary) {
+    const std::string& content, bool binary, const std::string& layout,
+    const std::atomic_bool& cancelled) {
+    if (!layout.empty() && layout != "worldTerrain") {
+        throw std::invalid_argument("Unknown file batch data layout: " +
+                                    layout);
+    }
     return std::make_shared<ludork::engine::file_batch_data_conversion_impl::
                                 RuntimeDataDataDocument>(
-        binary ? parseBinaryData(content) : parseJSONText(content));
+        binary ? parseBinaryData(content) : parseJSONText(content),
+        layout == "worldTerrain", cancelled);
 }
 
 ludork::standard::FileBatchDataConversion beginFileBatchDataConversion(

@@ -10,13 +10,14 @@ local MapBuilderWorldRegion = {}
 ---@param addedActors  Source.GameInstance.AddedActorRecord[]
 ---@param movedActors  Source.GameInstance.WorldMovedActorRecord[]
 ---@param priorityRect Global.WorldGeometry.CellRect | nil
+---@param terrain?     table<string, Engine.WorldTerrainLayer>
 ---@return Source.SceneComponents.MapBuilder.WorldRegionBuildState.State
 ---@param self         Source.SceneComponents.SceneMapBuilder
 function MapBuilderWorldRegion.CreateWorldRegionBuildState(
-    self, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect
+    self, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, terrain
 )
     return WorldRegionBuildState.Create(
-        self, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect
+        self, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, terrain
     )
 end
 

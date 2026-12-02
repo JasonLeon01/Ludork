@@ -2,6 +2,7 @@
 
 #include <StandardApi.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -38,8 +39,8 @@ public:
 };
 
 using FileBatchParsedData = std::shared_ptr<const FileBatchDataDocument>;
-using FileBatchDataParser =
-    std::function<FileBatchParsedData(const std::string&, bool)>;
+using FileBatchDataParser = std::function<FileBatchParsedData(
+    const std::string&, bool, const std::string&, const std::atomic_bool&)>;
 
 using FileBatchDataBegin = std::function<FileBatchDataConversion(
     lua_State*, const FileBatchParsedData&)>;

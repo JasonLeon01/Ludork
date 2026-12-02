@@ -7,7 +7,8 @@ struct lua_State;
 namespace ludork::engine {
 
 ludork::standard::FileBatchParsedData parseFileBatchDataDocument(
-    const std::string& content, bool binary);
+    const std::string& content, bool binary, const std::string& layout,
+    const std::atomic_bool& cancelled);
 ludork::standard::FileBatchDataConversion beginFileBatchDataConversion(
     lua_State* state, const ludork::standard::FileBatchParsedData& parsedData);
 ludork::standard::FileBatchDataStepResult stepFileBatchDataConversion(

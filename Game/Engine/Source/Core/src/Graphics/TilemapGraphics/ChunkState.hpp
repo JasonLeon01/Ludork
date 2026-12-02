@@ -6,6 +6,7 @@
 #include <SFML/Graphics/Texture.hpp>
 
 #include <memory>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -17,7 +18,7 @@ struct TileChunk {
         std::size_t cellCount = 0;
         std::shared_ptr<const ludork::engine::materials::MaterialResource>
             material;
-        std::shared_ptr<const sf::Texture> texture;
+        int atlasPage = -1;
         sf::FloatRect bounds;
         bool mayBlockLight = false;
     };
@@ -39,6 +40,8 @@ struct TileChunk {
     int height = 0;
     std::unique_ptr<sf::VertexArray> vertexArray;
     std::vector<int> tileVertexOffsets;
+    int textureColumns = 0;
+    std::vector<uint8_t> terrainFlags;
     mutable std::unique_ptr<sf::VertexBuffer> vertexBuffer;
     mutable bool vertexBufferDirty = true;
     std::vector<MaterialRun> materialRuns;

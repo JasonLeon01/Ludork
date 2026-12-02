@@ -60,6 +60,15 @@ RuntimeValue::Array collect(lua_State* state, int base, int count) {
 
 }  // namespace
 
+void pushValue(lua_State* state, const RuntimeValue& value) {
+    ludork::standard::LuaExecutionScope execution(state);
+    if (!execution.active()) {
+        throw std::runtime_error(
+            "Runtime value requires its owning Lua VM logic thread");
+    }
+    write(lua_glue::StateView(state), value).push(state);
+}
+
 RuntimeHandle intern(const RuntimeValue& value) {
     if (const RuntimeHandle* handle = value.getIf<RuntimeHandle>()) {
         return *handle;

@@ -3,6 +3,7 @@
 #include "FileBatchDataConversion.hpp"
 
 #include <Runtime/RuntimeData.hpp>
+#include <Gameplay/WorldTerrainLayer.hpp>
 #include <RuntimeSession.hpp>
 
 #include <chrono>
@@ -13,6 +14,9 @@
 #include <vector>
 
 namespace ludork::engine::file_batch_data_conversion_impl {
+
+using TerrainLayers =
+    std::unordered_map<std::string, std::shared_ptr<WorldTerrainLayer>>;
 
 enum class AttachmentKind {
     Root,
@@ -32,7 +36,8 @@ class IncrementalDataConversion final
 public:
     IncrementalDataConversion(lua_State* state,
                               ludork::standard::FileBatchDataDisposal document,
-                              std::shared_ptr<const RuntimeData> root);
+                              std::shared_ptr<const RuntimeData> root,
+                              std::shared_ptr<const TerrainLayers> terrain);
 
     ludork::standard::FileBatchDataStepResult step(
         lua_State* state, std::size_t maximumNodes,
@@ -72,6 +77,7 @@ private:
     AdvanceResult advanceToPending(Clock::time_point deadline);
 
     void processPending(lua_State* state);
+    void publishNextTerrainLayer(lua_State* state);
 
     void attachTopValue(lua_State* state, const Attachment& attachment);
 
@@ -79,6 +85,8 @@ private:
 
     ludork::standard::FileBatchDataDisposal document_;
     std::shared_ptr<const RuntimeData> root_;
+    std::shared_ptr<const TerrainLayers> terrain_;
+    TerrainLayers::const_iterator nextTerrain_;
     ludork::standard::LuaRegistryReference holder_;
     std::vector<ConversionFrame> frames_;
     bool completed_ = false;
@@ -87,13 +95,15 @@ private:
 class RuntimeDataDataDocument final
     : public ludork::standard::FileBatchDataDocument {
 public:
-    explicit RuntimeDataDataDocument(RuntimeData value);
+    RuntimeDataDataDocument(RuntimeData value, bool worldTerrain,
+                            const std::atomic_bool& cancelled);
 
     ludork::standard::FileBatchDataConversion begin(
         lua_State* state) const override;
 
 private:
     std::shared_ptr<const RuntimeData> value_;
+    std::shared_ptr<const TerrainLayers> terrain_;
 };
 
 }  // namespace ludork::engine::file_batch_data_conversion_impl

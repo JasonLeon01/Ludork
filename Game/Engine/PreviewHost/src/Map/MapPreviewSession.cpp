@@ -9,12 +9,13 @@
 #include <EngineState.hpp>
 #include <Graphics/AutoTileAtlas.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
-#include <Runtime/AssetInputStream.hpp>
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/Json.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
 #include <Utf8Path.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
+#include <SFML/Graphics/Image.hpp>
+#include <SFML/System/MemoryInputStream.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -113,31 +114,54 @@ void MapPreviewSession::Impl::activate() {
 
 std::shared_ptr<sf::Texture> MapPreviewSession::Impl::texture(
     const std::string& path, bool autoTile) {
-    const auto found = textures.find(path);
-    if (found != textures.end()) {
-        if (autoTile) {
-            found->second =
-                ludork::engine::AutoTileAtlas::manage(found->second);
-        }
-        return found->second;
-    }
-    std::shared_ptr<sf::Texture> result = std::make_shared<sf::Texture>();
-    if (path.empty()) {
-        if (!result->loadFromImage(sf::Image({1, 1}, sf::Color::Transparent))) {
-            throw std::runtime_error("Cannot create empty map texture");
-        }
-    } else {
-        std::unique_ptr<ludork::runtime::AssetInputStream> stream =
-            ludork::runtime::assetStore().open(path);
-        if (!result->loadFromStream(*stream, false)) {
+    const auto decode = [&](const std::vector<std::uint8_t>& encoded) {
+        sf::MemoryInputStream stream(encoded.data(), encoded.size());
+        sf::Image image;
+        if (!image.loadFromStream(stream)) {
             throw std::runtime_error("Cannot load map texture: " + path);
         }
+        return image;
+    };
+    const auto found = textures.find(path);
+    if (found != textures.end()) {
+        CachedTexture& cached = found->second;
+        if (autoTile && !cached.autoTile) {
+            if (cached.encodedSource.empty()) {
+                throw std::invalid_argument(
+                    "Autotile source does not contain its declared animation "
+                    "frames");
+            }
+            const auto atlas = ludork::engine::AutoTileAtlas::compose(
+                decode(cached.encodedSource), EngineState::CellSize);
+            cached.texture =
+                ludork::engine::AutoTileAtlas::manage(cached.texture, atlas);
+            cached.autoTile = true;
+            std::vector<std::uint8_t>().swap(cached.encodedSource);
+        }
+        return cached.texture;
     }
+    sf::Image image;
+    std::vector<std::uint8_t> encoded;
+    if (path.empty()) {
+        image = sf::Image({1, 1}, sf::Color::Transparent);
+    } else {
+        encoded = ludork::runtime::assetStore().readAll(path);
+        image = decode(encoded);
+    }
+    auto result = std::make_shared<sf::Texture>(image);
     result->setSmooth(false);
     if (autoTile) {
-        result = ludork::engine::AutoTileAtlas::manage(std::move(result));
+        auto atlas = ludork::engine::AutoTileAtlas::compose(
+            image, EngineState::CellSize);
+        result = ludork::engine::AutoTileAtlas::manage(std::move(result),
+                                                       std::move(atlas));
     }
-    textures.emplace(path, result);
+    CachedTexture cached{result, autoTile, {}};
+    if (!autoTile && image.getSize().x >= 3 * EngineState::CellSize &&
+        image.getSize().y >= 4 * EngineState::CellSize) {
+        cached.encodedSource = std::move(encoded);
+    }
+    textures.emplace(path, std::move(cached));
     return result;
 }
 

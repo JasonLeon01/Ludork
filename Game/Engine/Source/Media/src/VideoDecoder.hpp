@@ -14,6 +14,21 @@ public:
     explicit VideoDecoder(const std::string& path);
 
     bool readFrame();
+
+    // Keep the selected frame alive while looking at the next PTS or EOF.
+    enum class Presentation {
+        Decoding,
+        Selected,
+        Future,
+        End
+    };
+    Presentation selectFrameAt(double elapsed, bool allowFuture);
+    void convertSelectedFrame(std::vector<std::uint8_t>& output,
+                              unsigned int& width, unsigned int& height);
+    double selectedTime() const noexcept;
+    double selectedEnd() const noexcept;
+    void convertFrameToRgba(std::vector<std::uint8_t>& output,
+                            unsigned int& outWidth, unsigned int& outHeight);
     const std::vector<std::uint8_t>& rgbaFrame();
     double fps() const noexcept;
     int frameIndex() const noexcept;
@@ -24,10 +39,21 @@ public:
     bool seek(double seconds);
 
 private:
+    enum class ReadResult {
+        Pending,
+        Frame,
+        End
+    };
+    ReadResult readStep();
+    void convert(const AVFrame* frame, std::vector<std::uint8_t>& output,
+                 unsigned int& width, unsigned int& height);
     FormatInput format_;
     CodecContextPtr decoder_;
     PacketPtr packet_;
     FramePtr frame_;
+    FramePtr selected_;
+    double selectedTime_ = 0.0;
+    double selectedEnd_ = 0.0;
     SwsContextPtr scaler_;
     AVStream* stream_ = nullptr;
     int streamIndex_ = -1;
@@ -35,6 +61,7 @@ private:
     double fps_ = 0.0;
     double time_ = -1.0;
     bool flushing_ = false;
+    bool pendingFrame_ = false;
     std::vector<std::uint8_t> rgba_;
 };
 

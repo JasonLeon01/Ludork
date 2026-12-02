@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Graphics/AutoTileAtlas.hpp>
+#include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/Graphics/Vertex.hpp>
 
@@ -37,12 +38,15 @@ public:
         std::size_t insertions = 0;
     };
 
-    Impl(const std::shared_ptr<sf::Texture>& source, int cellSize,
-         int frameCount, bool managed);
+    Impl(sf::Vector2u sourceSize, int cellSize, int frameCount, bool managed);
     static const Patterns& patterns();
     static Registry& registry();
     int pagePatternCount(int page) const;
     sf::Vector2u pageSize(int page) const;
+    sf::IntRect patternRectangle(int index) const;
+    template <typename Function>
+    void forEachQuadrant(int page, Function&& visit) const;
+    void composePage(const sf::Image& image, int page);
     std::shared_ptr<const sf::Texture> snapshotSource();
     std::shared_ptr<const sf::Texture> renderPixels(
         sf::Vector2u size, std::span<const sf::Vertex> vertices);
@@ -57,6 +61,8 @@ public:
     int pageCapacity = 0;
     int pagesPerFrame = 0;
     int pageCount = 0;
+    std::vector<sf::Image> pixels;
+    std::size_t pixelBytes = 0;
     std::vector<Frame> frames;
     std::mutex prepareMutex;
     std::vector<std::atomic<bool>> prepared;

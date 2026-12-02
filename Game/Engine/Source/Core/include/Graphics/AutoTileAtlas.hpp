@@ -8,22 +8,32 @@
 #include <vector>
 
 namespace sf {
+class Image;
 class Texture;
-}
+}  // namespace sf
 
 namespace ludork::engine {
 
 class LUDORK_ENGINE_API AutoTileAtlas {
 public:
+    struct Layout {
+        int page;
+        sf::IntRect rectangle;
+    };
     struct Frame {
         std::shared_ptr<const sf::Texture> texture;
         sf::IntRect rectangle;
     };
 
+    /// Compose all animation pages from decoded pixels without a graphics
+    /// context.
+    static std::shared_ptr<AutoTileAtlas> compose(const sf::Image& image,
+                                                  int cellSize);
     /// Opt a loader-owned, immutable texture into sharing. The returned handle
     /// owns its atlases.
     static std::shared_ptr<sf::Texture> manage(
-        std::shared_ptr<sf::Texture> source);
+        std::shared_ptr<sf::Texture> source,
+        std::shared_ptr<AutoTileAtlas> composed = {});
     /// Validate the source and reserve its layout. GPU work starts in
     /// prepareNextPage or frame.
     static std::shared_ptr<AutoTileAtlas> acquire(
@@ -39,8 +49,10 @@ public:
 
     bool isReady() const;
     std::size_t nextPageBytes() const;
-    /// Compose at most one page on the render thread and return whether all
-    /// pages are ready.
+    std::size_t pendingPixelBytes() const;
+    Layout layout(int mask, int animationFrame) const;
+    /// Upload or render at most one page and return whether all pages are
+    /// ready.
     bool prepareNextPage();
     const Frame& frame(int mask, int animationFrame);
 

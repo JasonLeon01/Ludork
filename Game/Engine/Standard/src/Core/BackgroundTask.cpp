@@ -62,6 +62,18 @@ void BackgroundTask::Impl::resume() {
     active = this;
     emscripten_fiber_swap(caller, &fiber);
     active = previous;
+    if (finished) {
+        // Release only after swapping back: the fiber's stacks are owned by
+        // Impl.
+        detached.reset();
+    }
+}
+
+void BackgroundTask::detach() noexcept {
+    if (impl_ && !impl_->finished) {
+        impl_->detached = impl_;
+    }
+    impl_.reset();
 }
 #else
 BackgroundTask::Impl::Impl(std::function<void()> work)
@@ -114,6 +126,14 @@ void BackgroundTask::join() {
     impl_->joined = true;
 #else
     impl_->worker.join();
+#endif
+}
+
+bool BackgroundTask::isInTask() noexcept {
+#ifdef __EMSCRIPTEN__
+    return Impl::active != nullptr;
+#else
+    return false;
 #endif
 }
 

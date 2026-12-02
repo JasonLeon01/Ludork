@@ -27,6 +27,7 @@ struct ManifestEntry {
     bool dataFile = false;
     bool parseData = false;
     bool encryptedData = false;
+    std::string dataLayout;
 };
 
 class FileBatchJob {

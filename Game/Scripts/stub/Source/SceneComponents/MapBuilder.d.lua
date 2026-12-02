@@ -35,14 +35,15 @@
 
 ---@class Source.SceneComponents.WorldLayerBuildState
 ---@field tileLayer             Engine.TileLayer
+---@field nativeTerrain?        Engine.WorldTerrainLayer
 ---@field layerData             Global.GameMap.MapLayerData
 ---@field layerTileset          Engine.Tileset
 ---@field rawAutoTiles          Global.GameMap.SerializedAutoTileRow[] | nil
 ---@field layerTerrainOverrides table<integer, table<integer, Source.SceneComponents.WorldTerrainOverride>>
 ---@field autoTileIndexByKey    table<string, integer>
 ---@field autoTilePoolSize      integer
----@field tileBlock             Source.SceneComponents.WorldTileBlock
----@field autoTileBlock         Source.SceneComponents.WorldTileBlock
+---@field tileBlock?            Source.SceneComponents.WorldTileBlock
+---@field autoTileBlock?        Source.SceneComponents.WorldTileBlock
 ---@field dataChunksByKey       table<string, Global.WorldGeometry.CellRect>
 ---@field writtenDataChunks     table<string, boolean>
 ---@field width                 integer
@@ -181,9 +182,10 @@ function SceneMapBuilder:generateGameMap(data, camera, emitCreateEvents, preview
 ---@param addedActors  Source.GameInstance.AddedActorRecord[]
 ---@param movedActors  Source.GameInstance.WorldMovedActorRecord[]
 ---@param priorityRect Global.WorldGeometry.CellRect | nil
+---@param terrain?     table<string, Engine.WorldTerrainLayer>
 ---@return Source.SceneComponents.MapBuilder.WorldRegionBuildState.State
 function SceneMapBuilder:createWorldRegionBuildState(
-    worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect
+    worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, terrain
 ) end
 
 ---@param worldPath       string

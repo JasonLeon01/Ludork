@@ -100,6 +100,15 @@ public:
     std::string material;
 
 private:
+    friend class WorldTerrainLayer;
+    void writeValidatedBlock(int x, int y, const TileGrid& tileBlock,
+                             const AutoTileGrid& autoTileBlock);
+    TileLayer(TileLayerData data, TileGrid graphicsTiles,
+              AutoTileGrid graphicsAutoTiles,
+              std::shared_ptr<sf::Texture> texture,
+              const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
+              const std::vector<int>& autoTileFrameCounts, bool visible,
+              bool deferred, const TileLayer* displaySource);
     TileLayer(const TileLayerData& data, std::shared_ptr<sf::Texture> texture,
               const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
               const std::vector<int>& autoTileFrameCounts, bool visible,

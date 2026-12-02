@@ -33,6 +33,7 @@ struct FileBatchSpec {
     bool recursive = false;
     bool required = true;
     bool parseData = false;
+    std::string dataLayout;
 };
 
 struct FileBatchError {

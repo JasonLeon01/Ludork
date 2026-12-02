@@ -29,6 +29,7 @@ enum class WeakMode {
     KeysAndValues
 };
 
+LUDORK_RUNTIME_API void pushValue(lua_State* state, const RuntimeValue& value);
 LUDORK_RUNTIME_API RuntimeValue retain(const RuntimeValue& value);
 LUDORK_RUNTIME_API RuntimeValue snapshot(const RuntimeValue& value);
 LUDORK_RUNTIME_API std::optional<RuntimeValue::Array> arrayValues(

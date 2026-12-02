@@ -10,7 +10,9 @@
 #include <Gameplay/Tilemap/Tilemap.hpp>
 #include <GameMapBase.hpp>
 #include <Utils/Render.hpp>
+#include <BatchWorkerPool.hpp>
 #include <Camera.hpp>
+#include <FileWorkers.hpp>
 #include <Gameplay/Components/BillboardComponent.hpp>
 #include <Emitters/EmitterScheduler.hpp>
 #include <Runtime/RuntimeObject.hpp>
@@ -524,13 +526,30 @@ void GameMapBase::rebuildTerrainPassabilityCache(const sf::Vector2u& size) {
         return;
     }
     std::vector<std::vector<bool>> tilePassableGrid(size.y);
-    for (unsigned int y = 0; y < size.y; ++y) {
-        auto& row = tilePassableGrid[y];
-        row.resize(size.x);
-        for (unsigned int x = 0; x < size.x; ++x) {
-            row[x] =
-                terrainPassableAt({static_cast<int>(x), static_cast<int>(y)});
+    const auto computeRows = [&](std::size_t beginY, std::size_t endY) {
+        for (std::size_t y = beginY; y < endY; ++y) {
+            auto& row = tilePassableGrid[y];
+            row.resize(size.x);
+            for (unsigned int x = 0; x < size.x; ++x) {
+                row[x] = terrainPassableAt(
+                    {static_cast<int>(x), static_cast<int>(y)});
+            }
         }
+    };
+    const bool pureNativeLayers =
+        std::all_of(terrainLayers_.begin(), terrainLayers_.end(),
+                    [](const TerrainLayerState& state) {
+                        return !state.visible || state.layer == nullptr ||
+                               state.layer->ludorkDynamicTypeKey() ==
+                                   ludork::detail::CastTypeKey<TileLayer>();
+                    });
+    if (pureNativeLayers &&
+        static_cast<std::size_t>(size.x) * static_cast<std::size_t>(size.y) >=
+            4096U &&
+        ludork::standard::fileWorkerCount() > 1) {
+        ludork::standard::BatchWorkerPool{}.runRanges(size.y, 16, computeRows);
+    } else {
+        computeRows(0, size.y);
     }
     tilePassableGrid_ = std::move(tilePassableGrid);
     terrainPassabilityDirty_ = false;
@@ -1023,17 +1042,26 @@ std::vector<std::vector<sf::Vector2i>> GameMapBase::getDisplayTileSources()
     const sf::Vector2u size = getSize();
     std::vector<std::vector<sf::Vector2i>> sources(
         size.y, std::vector<sf::Vector2i>(size.x));
-    for (unsigned int y = 0; y < size.y; ++y) {
-        for (unsigned int x = 0; x < size.x; ++x) {
-            const sf::Vector2i position{static_cast<int>(x),
-                                        static_cast<int>(y)};
-            sources[y][x] =
-                hideDisconnectedRegions_ &&
-                        !regionVisibility_->isCellVisible(position)
-                    ? regionVisibility_->replacementSource(position).value_or(
-                          sf::Vector2i{-1, -1})
-                    : position;
+    const auto computeRows = [&](std::size_t beginY, std::size_t endY) {
+        for (std::size_t y = beginY; y < endY; ++y) {
+            auto& row = sources[y];
+            for (unsigned int x = 0; x < size.x; ++x) {
+                const sf::Vector2i position{static_cast<int>(x),
+                                            static_cast<int>(y)};
+                row[x] = hideDisconnectedRegions_ &&
+                                 !regionVisibility_->isCellVisible(position)
+                             ? regionVisibility_->replacementSource(position)
+                                   .value_or(sf::Vector2i{-1, -1})
+                             : position;
+            }
         }
+    };
+    if (static_cast<std::size_t>(size.x) * static_cast<std::size_t>(size.y) >=
+            4096U &&
+        ludork::standard::fileWorkerCount() > 1) {
+        ludork::standard::BatchWorkerPool{}.runRanges(size.y, 16, computeRows);
+    } else {
+        computeRows(0, size.y);
     }
     return sources;
 }

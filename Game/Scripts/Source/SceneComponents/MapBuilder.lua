@@ -608,10 +608,10 @@ function SceneMapBuilder:indexActorTreeByTag(actorsByTag, root)
 end
 
 function SceneMapBuilder:createWorldRegionBuildState(
-    worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect
+    worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, terrain
 )
     return MapBuilderWorldRegion.CreateWorldRegionBuildState(
-        self, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect
+        self, worldData, region, data, inst, worldPath, addedActors, movedActors, priorityRect, terrain
     )
 end
 

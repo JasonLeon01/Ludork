@@ -11,96 +11,134 @@ namespace ludork::video {
 VideoDecoder::VideoDecoder(const std::string& path)
     : format_(openFormat(path)),
       packet_(av_packet_alloc()),
-      frame_(av_frame_alloc()) {
+      frame_(av_frame_alloc()),
+      selected_(av_frame_alloc()) {
     streamIndex_ = av_find_best_stream(format_.get(), AVMEDIA_TYPE_VIDEO, -1,
                                        -1, nullptr, 0);
     requireFfmpeg(streamIndex_, "Failed to find video stream");
     stream_ = format_->streams[streamIndex_];
     decoder_ = openCodec(stream_, AV_CODEC_ID_H264, "video");
-    if (packet_ == nullptr || frame_ == nullptr) {
+    if (packet_ == nullptr || frame_ == nullptr || selected_ == nullptr) {
         throw std::runtime_error("Failed to allocate video decode buffers");
     }
     fps_ = av_q2d(stream_->avg_frame_rate);
-    if (fps_ <= 0.0) {
+    if (!std::isfinite(fps_) || fps_ <= 0.0) {
         fps_ = av_q2d(av_guess_frame_rate(format_.get(), stream_, nullptr));
     }
-    if (fps_ <= 0.0) {
+    if (!std::isfinite(fps_) || fps_ <= 0.0) {
         throw std::runtime_error("Video frame rate is unavailable");
     }
 }
 
-bool VideoDecoder::readFrame() {
-    PlaybackWorkBudget budget;
-    while (true) {
-        budget.yieldIfNeeded();
-        const int receiveResult =
-            avcodec_receive_frame(decoder_.get(), frame_.get());
-        if (receiveResult == 0) {
-            ++frameIndex_;
-            const std::int64_t start =
-                stream_->start_time == AV_NOPTS_VALUE ? 0 : stream_->start_time;
-            time_ = frame_->best_effort_timestamp == AV_NOPTS_VALUE
-                        ? static_cast<double>(frameIndex_ - 1) / fps_
-                        : static_cast<double>(frame_->best_effort_timestamp -
-                                              start) *
-                              av_q2d(stream_->time_base);
-            return true;
-        }
-        if (receiveResult == AVERROR_EOF) {
-            return false;
-        }
-        if (receiveResult != AVERROR(EAGAIN)) {
-            requireFfmpeg(receiveResult, "Failed to decode video frame");
-        }
-        if (flushing_) {
-            return false;
-        }
-
-        bool packetSubmitted = false;
-        int readResult = 0;
-        while ((readResult = av_read_frame(format_.get(), packet_.get())) >=
-               0) {
-            budget.yieldIfNeeded();
-            if (packet_->stream_index == streamIndex_) {
-                requireFfmpeg(
-                    avcodec_send_packet(decoder_.get(), packet_.get()),
-                    "Failed to submit video packet");
-                packetSubmitted = true;
-            }
-            av_packet_unref(packet_.get());
-            if (packetSubmitted) {
-                break;
-            }
-        }
-        if (!packetSubmitted) {
-            if (readResult != AVERROR_EOF) {
-                requireFfmpeg(readResult, "Failed to read video packet");
-            }
-            requireFfmpeg(avcodec_send_packet(decoder_.get(), nullptr),
-                          "Failed to flush video decoder");
-            flushing_ = true;
-        }
+VideoDecoder::ReadResult VideoDecoder::readStep() {
+    const int result = avcodec_receive_frame(decoder_.get(), frame_.get());
+    if (result == 0) {
+        ++frameIndex_;
+        const std::int64_t start =
+            stream_->start_time == AV_NOPTS_VALUE ? 0 : stream_->start_time;
+        time_ = frame_->best_effort_timestamp == AV_NOPTS_VALUE
+                    ? static_cast<double>(frameIndex_ - 1) / fps_
+                    : (frame_->best_effort_timestamp - start) *
+                          av_q2d(stream_->time_base);
+        return ReadResult::Frame;
     }
+    if (result == AVERROR_EOF) {
+        return ReadResult::End;
+    }
+    if (result != AVERROR(EAGAIN) || flushing_) {
+        requireFfmpeg(result, "Failed to decode video frame");
+    }
+    flushing_ = submitNextPacket(format_.get(), decoder_.get(), packet_.get(),
+                                 streamIndex_);
+    return ReadResult::Pending;
 }
 
-const std::vector<std::uint8_t>& VideoDecoder::rgbaFrame() {
-    SwsContext* context =
-        sws_getCachedContext(scaler_.release(), frame_->width, frame_->height,
-                             static_cast<AVPixelFormat>(frame_->format),
-                             frame_->width, frame_->height, AV_PIX_FMT_RGBA,
-                             SWS_BILINEAR, nullptr, nullptr, nullptr);
+bool VideoDecoder::readFrame() {
+    PlaybackWorkBudget budget;
+    ReadResult result;
+    do {
+        result = readStep();
+        budget.yieldIfNeeded();
+    } while (result == ReadResult::Pending);
+    return result == ReadResult::Frame;
+}
+
+VideoDecoder::Presentation VideoDecoder::selectFrameAt(double elapsed,
+                                                       bool allowFuture) {
+    if (!pendingFrame_) {
+        const auto result = readStep();
+        if (result == ReadResult::Pending) {
+            return Presentation::Decoding;
+        }
+        if (result == ReadResult::End) {
+            return Presentation::End;
+        }
+        pendingFrame_ = true;
+    }
+    if (!allowFuture && time_ > elapsed) {
+        return Presentation::Future;
+    }
+    pendingFrame_ = false;
+    selected_.swap(frame_);
+    selectedTime_ = time_;
+    const double unit = av_q2d(stream_->time_base);
+    const double streamEnd =
+        stream_->duration == AV_NOPTS_VALUE ? 0.0 : stream_->duration * unit;
+    selectedEnd_ = selected_->duration > 0 ? time_ + selected_->duration * unit
+                   : streamEnd > time_     ? streamEnd
+                                           : time_ + 1.0 / fps_;
+    return Presentation::Selected;
+}
+
+double VideoDecoder::selectedTime() const noexcept {
+    return selectedTime_;
+}
+double VideoDecoder::selectedEnd() const noexcept {
+    return selectedEnd_;
+}
+
+void VideoDecoder::convertSelectedFrame(std::vector<std::uint8_t>& output,
+                                        unsigned int& width,
+                                        unsigned int& height) {
+    convert(selected_.get(), output, width, height);
+}
+
+void VideoDecoder::convertFrameToRgba(std::vector<std::uint8_t>& output,
+                                      unsigned int& outWidth,
+                                      unsigned int& outHeight) {
+    convert(frame_.get(), output, outWidth, outHeight);
+}
+
+void VideoDecoder::convert(const AVFrame* frame,
+                           std::vector<std::uint8_t>& output,
+                           unsigned int& outWidth, unsigned int& outHeight) {
+    if (frame->width <= 0 || frame->height <= 0) {
+        throw std::runtime_error("Video frame has invalid dimensions");
+    }
+    SwsContext* context = sws_getCachedContext(
+        scaler_.release(), frame->width, frame->height,
+        static_cast<AVPixelFormat>(frame->format), frame->width, frame->height,
+        AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
     if (context == nullptr) {
         throw std::runtime_error("Failed to initialise video frame converter");
     }
     scaler_.reset(context);
-    rgba_.resize(static_cast<std::size_t>(frame_->width) * frame_->height * 4U);
-    uint8_t* output[] = {rgba_.data()};
-    const int outputStrides[] = {frame_->width * 4};
-    const int rows = sws_scale(scaler_.get(), frame_->data, frame_->linesize, 0,
-                               frame_->height, output, outputStrides);
-    if (rows != frame_->height) {
+    outWidth = static_cast<unsigned int>(frame->width);
+    outHeight = static_cast<unsigned int>(frame->height);
+    output.resize(static_cast<std::size_t>(outWidth) * outHeight * 4U);
+    uint8_t* outputPlanes[] = {output.data()};
+    const int outputStrides[] = {frame->width * 4};
+    const int rows = sws_scale(scaler_.get(), frame->data, frame->linesize, 0,
+                               frame->height, outputPlanes, outputStrides);
+    if (rows != frame->height) {
         throw std::runtime_error("Failed to convert complete video frame");
     }
+}
+
+const std::vector<std::uint8_t>& VideoDecoder::rgbaFrame() {
+    unsigned int width = 0;
+    unsigned int height = 0;
+    convertFrameToRgba(rgba_, width, height);
     return rgba_;
 }
 
@@ -154,6 +192,7 @@ bool VideoDecoder::seek(double seconds) {
     av_packet_unref(packet_.get());
     av_frame_unref(frame_.get());
     flushing_ = false;
+    pendingFrame_ = false;
     frameIndex_ = 0;
     time_ = -1;
     PlaybackWorkBudget budget;

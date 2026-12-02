@@ -66,6 +66,11 @@ TileLayerData::TileLayerData(std::string layerName, Tileset layerTileset,
 void TileLayerData::writeBlock(int x, int y, const TileGrid& tileBlock,
                                const AutoTileGrid& autoTileBlock) {
     validateBlock(x, y, tileBlock, autoTileBlock);
+    copyValidatedBlock(x, y, tileBlock, autoTileBlock);
+}
+
+void TileLayerData::copyValidatedBlock(int x, int y, const TileGrid& tileBlock,
+                                       const AutoTileGrid& autoTileBlock) {
     const std::size_t destinationX = static_cast<std::size_t>(x);
     const std::size_t destinationY = static_cast<std::size_t>(y);
     for (std::size_t row = 0; row < tileBlock.size(); ++row) {

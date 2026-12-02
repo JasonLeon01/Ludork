@@ -97,4 +97,9 @@ struct LUDORK_ENGINE_API TileLayerData {
 
     void validateBlock(int x, int y, const TileGrid& tileBlock,
                        const AutoTileGrid& autoTileBlock) const;
+
+private:
+    friend class TileLayer;
+    void copyValidatedBlock(int x, int y, const TileGrid& tileBlock,
+                            const AutoTileGrid& autoTileBlock);
 };

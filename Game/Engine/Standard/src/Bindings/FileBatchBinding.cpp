@@ -210,6 +210,11 @@ std::vector<FileBatchSpec> readSpecs(const lua_glue::Object& value) {
         spec.recursive = optionalBoolean(specTable, "recursive", false);
         spec.required = optionalBoolean(specTable, "required", true);
         spec.parseData = optionalBoolean(specTable, "parseData", false);
+        spec.dataLayout = optionalString(specTable, "dataLayout");
+        if (!spec.dataLayout.empty() && !spec.parseData) {
+            throw std::invalid_argument(
+                "file batch dataLayout requires parseData");
+        }
         const std::string file = optionalString(specTable, "file");
         if (!file.empty()) {
             spec.file = pathFromUtf8(file).lexically_normal();

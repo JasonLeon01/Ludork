@@ -22,6 +22,7 @@ public:
 
     bool joinable() const noexcept;
     void join();
+    static bool isInTask() noexcept;
     static void poll(double milliseconds = 2.0);
     static void yield();
 
@@ -42,6 +43,10 @@ public:
     }
 
 private:
+#ifdef __EMSCRIPTEN__
+    friend class BatchWorkerPool;
+    void detach() noexcept;
+#endif
     struct Impl;
     std::shared_ptr<Impl> impl_;
 };

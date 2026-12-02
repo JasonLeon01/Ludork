@@ -49,13 +49,24 @@ void TextureManagerImpl::workerLoop() {
             ludork::standard::BackgroundTask::wait(changed_, lock, [this] {
                 return stopping_ ||
                        (!queued_.empty() && activeDecodes_ < workerLimit_ &&
-                        readyBytes_ < ReadyByteLimit);
+                        (readyBytes_ < ReadyByteLimit ||
+                         std::any_of(
+                             queued_.begin(), queued_.end(),
+                             [](const auto& queued) {
+                                 return queued->resolveRequested;
+                             })));
             });
             if (stopping_) {
                 return;
             }
-            const auto selected =
-                std::min_element(queued_.begin(), queued_.end(), precedes);
+            const auto selected = std::min_element(
+                queued_.begin(), queued_.end(),
+                [](const auto& left, const auto& right) {
+                    if (left->resolveRequested != right->resolveRequested) {
+                        return left->resolveRequested;
+                    }
+                    return precedes(left, right);
+                });
             ticket = *selected;
             queued_.erase(selected);
             ticket->stage = LoadStage::Decoding;
@@ -69,6 +80,7 @@ void TextureManagerImpl::workerLoop() {
 void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
     const auto started = std::chrono::steady_clock::now();
     std::unique_ptr<sf::Image> image;
+    std::shared_ptr<ludork::engine::AutoTileAtlas> atlas;
     std::exception_ptr failure;
     try {
         image = std::make_unique<sf::Image>();
@@ -77,6 +89,10 @@ void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
         if (!image->loadFromStream(*stream)) {
             throw std::runtime_error("Failed to load texture from file: " +
                                      ticket->filePath);
+        }
+        if (ticket->autoTile) {
+            atlas = ludork::engine::AutoTileAtlas::compose(
+                *image, EngineState::CellSize);
         }
     } catch (...) {
         failure = std::current_exception();
@@ -104,6 +120,11 @@ void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
                         const sf::Vector2u size = image->getSize();
                         ticket->bytes = static_cast<std::size_t>(size.x) *
                                         static_cast<std::size_t>(size.y) * 4;
+                        if (atlas) {
+                            ticket->bytes += atlas->pendingPixelBytes();
+                            entries_.at(ticket->key)->preparingAtlas =
+                                std::move(atlas);
+                        }
                         ticket->image = std::move(image);
                         ticket->stage = LoadStage::Ready;
                         readyBytes_ += ticket->bytes;
@@ -122,8 +143,7 @@ void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
     changed_.notify_all();
 }
 
-std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(
-    const RequestState& state) {
+std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(RequestState& state) {
     while (true) {
         std::shared_ptr<TextureEntry> entry;
         std::shared_ptr<DecodeTicket> decodeTicket;
@@ -136,7 +156,7 @@ std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(
                 return textureLocked(state);
             }
             DecodeTicket& ticket = *state.entry->ticket;
-            if (ticket.stage == LoadStage::Queued &&
+            if (ticket.stage == LoadStage::Queued && !ticket.autoTile &&
                 activeDecodes_ < workerLimit_) {
                 removeQueuedLocked(state.entry->ticket);
                 ticket.stage = LoadStage::Decoding;
@@ -148,10 +168,17 @@ std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(
                 image = claimUploadLocked(*entry);
             } else {
                 const LoadStage waitingFor = ticket.stage;
+                if (waitingFor == LoadStage::Queued && ticket.autoTile &&
+                    !state.resolving) {
+                    state.resolving = true;
+                    ticket.resolveRequested = true;
+                    changed_.notify_all();
+                }
                 ludork::standard::BackgroundTask::wait(
                     changed_, lock, [this, &state, &ticket, waitingFor] {
                         return state.cancelled || ticket.stage != waitingFor ||
                                (waitingFor == LoadStage::Queued &&
+                                !ticket.autoTile &&
                                 activeDecodes_ < workerLimit_);
                     });
             }
@@ -168,7 +195,14 @@ std::unique_ptr<sf::Image> TextureManagerImpl::claimUploadLocked(
     TextureEntry& entry) {
     DecodeTicket& ticket = *entry.ticket;
     std::unique_ptr<sf::Image> image = std::move(ticket.image);
-    removeReadyLocked(entry.ticket);
+    const std::size_t claimedBytes =
+        image ? static_cast<std::size_t>(image->getSize().x) *
+                    image->getSize().y * 4
+              : entry.preparingAtlas->nextPageBytes();
+    ticket.bytes -= claimedBytes;
+    readyBytes_ -= claimedBytes;
+    std::erase(ready_, entry.ticket);
+    hasReadyUploads_.store(!ready_.empty(), std::memory_order_relaxed);
     ticket.stage = LoadStage::Uploading;
     ++activeUploads_;
     changed_.notify_all();
@@ -196,14 +230,9 @@ void TextureManagerImpl::upload(const std::shared_ptr<TextureEntry>& entry,
                                          entry->ticket->filePath);
             }
             texture->setSmooth(entry->smooth);
-            if (entry->autoTile) {
-                constexpr int cell = EngineState::CellSize;
-                const int frames =
-                    std::max(1u, texture->getSize().x / (3 * cell));
-                texture =
-                    ludork::engine::AutoTileAtlas::manage(std::move(texture));
-                atlas = ludork::engine::AutoTileAtlas::acquire(texture, cell,
-                                                               frames);
+            if (atlas) {
+                texture = ludork::engine::AutoTileAtlas::manage(
+                    std::move(texture), atlas);
             }
         } else {
             atlas->prepareNextPage();
@@ -240,6 +269,7 @@ void TextureManagerImpl::upload(const std::shared_ptr<TextureEntry>& entry,
                     }
                 }
                 if (failure != nullptr) {
+                    removeReadyLocked(entry->ticket);
                     ticket.failure = failure;
                     ticket.stage = LoadStage::Failed;
                 } else if (ticket.stage == LoadStage::Uploading) {
@@ -314,7 +344,7 @@ void TextureManagerImpl::pumpUploads() {
 }
 
 std::size_t TextureManagerImpl::nextUploadBytes(const TextureEntry& entry) {
-    if (entry.preparingAtlas) {
+    if (!entry.ticket->image) {
         return entry.preparingAtlas->nextPageBytes();
     }
     const sf::Vector2u size = entry.ticket->image->getSize();

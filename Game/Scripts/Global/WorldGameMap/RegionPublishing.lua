@@ -176,8 +176,13 @@ function WorldGameMapRegionPublishing.StepRegionPublish(self, region, deadline)
         end
         state.conversion = nil
         data = assert(data, "World region JSON root must be an object: " .. region.path)
-        ---@cast data Global.GameMap.SerializedMapData
-        state.builder = self._worldRegionFactory(region, data, state.priorityRect)
+        if self._worldTerrainFactory ~= nil then
+            ---@cast data Global.WorldGameMap.WorldTerrainDocument
+            state.builder = self._worldTerrainFactory(region, data.data, state.priorityRect, data.terrain)
+        else
+            ---@cast data Global.GameMap.SerializedMapData
+            state.builder = self._worldRegionFactory(region, data, state.priorityRect)
+        end
         state.priorityRect = nil
         state.phase = WorldPublishPhase.BUILD
     end
@@ -187,8 +192,7 @@ function WorldGameMapRegionPublishing.StepRegionPublish(self, region, deadline)
         end
         local builder = assert(state.builder, "World region builder is unavailable")
         builder.setResourcePriority(
-            (state.forceActivate or self._worldStreamingState:getRegionDemand(region.index) == WorldRegionDemand.Active)
-                and 1 or 0
+            (state.forceActivate or self._worldStreamingState:getRegionDemand(region.index) == WorldRegionDemand.Active) and 1 or 0
         )
         local payload = builder.step(deadline)
         self._worldPublishSlowStage, self._worldPublishSlowStageMilliseconds = recordPublishStage(
@@ -443,9 +447,9 @@ function WorldGameMapRegionPublishing.DrainRegionPublish(self, region, publishBu
     self._worldPublishMilliseconds = self._worldPublishMilliseconds + (perfCounter() - started) * 1000.0
 end
 
----@param deadline number
+---@param deadline        number
 ---@param waitingBuilders table<integer, Global.WorldGameMap.RegionBuildState>
----@param self     WorldGameMapImplState
+---@param self            WorldGameMapImplState
 function WorldGameMapRegionPublishing.PumpRegionPublishing(self, deadline, waitingBuilders)
     local deferred = {}
     while perfCounter() < deadline do
@@ -465,7 +469,7 @@ function WorldGameMapRegionPublishing.PumpRegionPublishing(self, deadline, waiti
                     self._worldPublishMilliseconds = self._worldPublishMilliseconds + (perfCounter() - started) * 1000.0
                     if not completed then
                         builder = region.publishState ~= nil and region.publishState.builder or nil
-                        if builder ~= nil and builder.waitingForResources then
+                        if builder ~= nil and (builder.waitingForResources or builder.waitingForGeometry) then
                             waitingBuilders[region.index] = builder
                             deferred[#deferred + 1] = region.index
                         else
