@@ -7,7 +7,7 @@ This page documents `Engine` graphics helpers (`BuildPixelGridVertices`, `compre
 | Function | Parameters | Returns | Notes |
 |---|---|---|---|
 | `BuildPixelGridVertices` | `origin: sf.Vector2f`, `size: sf.Vector2u` | `sf.VertexArray` | Lua only (no Blueprint node). Builds six triangle vertices per pixel using that pixel's centre texture coordinate. Zero-sized input returns an empty triangle array; vertex-count overflow raises an error. |
-| `compressAnimation` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationData` | Compresses the frame images listed in `source.assets`. Takes no asset-root argument. |
+| `compressAnimation` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationData` | Renders the animation using the complete asset paths in `source.assets`, encoding and compressing frames in parallel on native platforms. A `nil` or empty `source` produces no frames; otherwise the returned sequence includes every frame through the end of the last visual or audio segment. |
 
 ## AnimationKeyFrame
 
