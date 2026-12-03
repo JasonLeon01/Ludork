@@ -37,8 +37,7 @@ foreach(target IN ITEMS GlobalCore GlobalCoreBindings)
         LUDORK_GLOBAL_EXPORTS=1
         LUDORK_PLATFORM="${LUDORK_PLATFORM}")
     target_include_directories(${target}
-        PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/System/Config")
+        PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_link_libraries(${target}
         PUBLIC
             Ludork::Engine
@@ -54,6 +53,7 @@ foreach(target IN ITEMS GlobalCore GlobalCoreBindings)
         target_link_libraries(${target} PRIVATE ixwebsocket::ixwebsocket)
     endif()
 endforeach()
+target_include_directories(GlobalCore PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/Shared/include")
 if(WIN32)
     target_link_libraries(GlobalCore PRIVATE Imm32 User32)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "OHOS")

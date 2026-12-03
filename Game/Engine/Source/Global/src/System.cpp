@@ -7,7 +7,7 @@
 #include "System/Config/SystemConfigImpl.hpp"
 #include "System/Config/DisplayConfigImpl.hpp"
 #include "System/Config/GraphicsConfigImpl.hpp"
-#include "System/Config/AudioConfigImpl.hpp"
+#include <AudioConfig.hpp>
 #include <EngineState.hpp>
 #include <Manager/TimeManager.hpp>
 #include <Manager/TextureManager.hpp>
@@ -24,7 +24,7 @@ void System::init(const std::shared_ptr<ludork::standard::ConfigParser>& data,
     ludork::global::system_impl::SystemConfigImpl::initialize();
     ludork::global::system_impl::DisplayConfigImpl::initialize();
     ludork::global::system_impl::GraphicsConfigImpl::initialize();
-    ludork::global::system_impl::AudioConfigImpl::initialize();
+    ludork::global::AudioConfig::initialize();
     ludork::global::system_impl::GraphicsConfigImpl::initializeRenderScale(
         ludork::global::system_impl::DisplayConfigImpl::getConfiguredScale());
     ludork::global::system_impl::displayImpl().reset();
@@ -145,6 +145,6 @@ void System::shutdownConfiguration() noexcept {
     ludork::global::system_impl::SystemConfigImpl::shutdown();
     ludork::global::system_impl::DisplayConfigImpl::shutdown();
     ludork::global::system_impl::GraphicsConfigImpl::shutdown();
-    ludork::global::system_impl::AudioConfigImpl::shutdown();
+    ludork::global::AudioConfig::shutdown();
     ludork::global::system_impl::ConfigStoreImpl::shutdown();
 }

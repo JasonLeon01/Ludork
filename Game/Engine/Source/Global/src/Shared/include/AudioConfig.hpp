@@ -1,8 +1,8 @@
 #pragma once
 
-namespace ludork::global::system_impl {
+namespace ludork::global {
 
-class AudioConfigImpl {
+class AudioConfig {
 public:
     static void initialize();
     static void shutdown() noexcept;
@@ -24,16 +24,6 @@ public:
     static float getVoiceVolume();
     static void setVoiceVolume(float value);
     static void saveVoiceVolume(float value);
-
-private:
-    static float clampVolume(float volume);
-    static bool musicOn_;
-    static bool soundOn_;
-    static bool voiceOn_;
-    static float musicVolume_;
-    static float soundVolume_;
-    static float voiceVolume_;
-    static bool initialized_;
 };
 
-}  // namespace ludork::global::system_impl
+}  // namespace ludork::global
