@@ -38,7 +38,7 @@ local ManagerFunctions = GlobalFunctions.Manager
 - **原生与 Lua `GlobalFunctions`**：原生 `GlobalFunctions` 模块暴露 `Components`、`UI`、`NodeGraph` 与 `Manager`。`Scripts/GlobalFunctions` 下的 Lua 蓝图函数库是独立模块，需通过完整路径加载（例如 `require("GlobalFunctions.Math")`），不属于原生根表成员。
 - **蓝图函数库限制**：`Scripts/GlobalFunctions` 下的模块不得在模块作用域调用 `require`（包括加载原生模块），应在函数首次使用时按需解析依赖，避免循环加载。其模块路径与导出名称不得与 C++ `GlobalFunctions` 绑定冲突。运行 `ludork-check global-functions <repository-root>` 可静态校验这些规则；若存在语法非法的字符串、长注释或数字字面量，命令也会输出文件、行号与列号并失败。
 - **禁止聚合入口与随意延迟加载**：项目模块一律按完整点分路径加载，不要添加目录级 `init.lua` 聚合模块。除蓝图函数库外，常规依赖应直接在模块顶层 `require`；仅在打破真实循环依赖，或在明确的首次使用边界（例如可选窗口工厂）处延迟 `require`，且其生命周期必须由所属场景或功能显式管理。
-- **层级依赖方向**：静态依赖自根原生模块流向 `Scripts/Global`，再流向 `Scripts/Source`。`Global` 的实现与声明不得 `require` `Source` 或引用其类型（包括通过依赖项目的 `GlobalFunctions` Lua 函数库间接引入）；原生根模块 `GlobalFunctions` 属于下层 API，`Scripts/Internal` 与 `Scripts/GlobalFunctions` 可依赖 `Source`。
+- **层级依赖方向**：静态依赖自原生根模块（含原生 `GlobalFunctions`）流向 `Scripts/Global`，再流向 `Scripts/Source`。`Scripts/Global` 的实现与声明不得依赖 `Scripts/Internal` 或 `Scripts/Source` 中的模块或类型，也不得通过 Lua 蓝图函数库间接引入此类依赖。`Scripts/Internal` 与 `Scripts/GlobalFunctions` 均可依赖 `Source`。
 - **向 `Global` 注入项目行为**：通用基础设施可按数据提供的不透明模块名动态加载模块，但不得硬编码上层业务模块。请在启动时通过 [`Global.Data.InitializeRuntime(options)`](<默认玩法/运行时数据、配置与存档.md#数据服务>) 注入项目回调与类对象。
 - **共享常量**：原生资源后缀由 `Engine.ResourceFileConstants` 暴露，地图标识与玩法标签分别定义在 `Source.Configs.MapConstants` 与 `Source.Configs.GameplayConstants` 中，公开枚举位于 `Enums.*`。
 - **类与封装**：每个可复用类应独占一个模块并直接返回该类。窗口模块可定义私有 Controller 并通过 `Ui.DefineWindow` 导出 UI（参见[声明式 UI 编写工作流](<声明式 UI/编写工作流.md>)）；工具模块可归拢相关辅助函数。私有成员仅允许通过 `self` 或同实例的 `super(..., self)` 分派访问；访问其他对象时必须使用公开的读取方法、命令或数据，链式访问与动态索引同样遵守该约束。

@@ -50,7 +50,7 @@ Lua 签名使用 `GlobalCore.WeatherType`。蓝图输入与输出声明 `{ enum 
 
 ## GlobalCore
 
-`GlobalCore.playVideo(path, mute?, skipable?, subtitlePath?)` 播放本地视频，在播放结束或玩家跳过后返回。默认播放声音（`mute = false`）并允许跳过（`skipable = true`）。省略字幕路径或传入空字符串时，仅播放视频。蓝图节点用法和支持的路径见 [Video.PlayVideo](<../../../节点函数/Video.md>)。
+`GlobalCore.playVideo(path, mute?, skipable?, subtitlePath?)` 是仅限 Lua 的模块根函数（`metadata = false`），用于播放本地视频，并在播放结束或玩家跳过后返回。默认开启声音（`mute = false`）、允许跳过（`skipable = true`），省略 `subtitlePath` 或传入 `""` 时不显示字幕。播放与跳过输入语义见[视频](<../../../默认玩法/资源、音频、视频与特效.md#视频>)，蓝图节点与路径约束见 [Video.PlayVideo](<../../../节点函数/Video.md>)。
 
 ### 属性
 

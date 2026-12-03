@@ -1,6 +1,6 @@
 # GlobalFunctions.Video
 
-`GlobalFunctions.Video` provides the `PlayVideo` Blueprint node for video playback with optional mute, skip and subtitle arguments.
+The `PlayVideo` node waits until playback finishes or the player skips the video before continuing its execution branch. See [video playback and input](<../Default Gameplay/Resources Audio Video and Effects.md#video>).
 
 **Metadata source:** `Scripts/GlobalFunctions/Video_meta.lua`
 

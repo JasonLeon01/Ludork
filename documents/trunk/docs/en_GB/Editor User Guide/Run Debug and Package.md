@@ -262,9 +262,9 @@ Install a stable SDK Platform from API `33` through `37.0` (including `36.1`), B
 
 The selected SDK Platform supplies the Android APIs available at compile time. The APK targets API `36` and runs on Android `7.0` / API `24` or newer in either landscape orientation. Packaging writes the APK and can run without a connected device.
 
-Leave **Sign APK** clear (the default) to publish `dist/<game-name>-<full-version>-android-arm64-v8a-unsigned.apk`. Select it to publish only `dist/<game-name>-<full-version>-android-arm64-v8a-signed.apk` using one of the following keys.
+**Sign APK** is clear by default, publishing `dist/<game-name>-<full-version>-android-arm64-v8a-unsigned.apk`. Select it to publish only `dist/<game-name>-<full-version>-android-arm64-v8a-signed.apk` using either your own keystore or a temporary key:
 
-- To use your own key, leave **Use a temporary signing key** clear (the default). Select a JKS or PKCS12 keystore (`.jks`, `.keystore`, `.p12`, `.pfx` or `.pkcs12`). The editor detects its format. Enter the key alias and passwords. The key password defaults to the keystore password. You can save the path and alias in `~/Ludork/android-signing.json` and restore the saved details by selecting the same keystore again.
-- Select **Use a temporary signing key** to skip the signing fields. The editor generates a fresh key for this build and deletes its temporary keystore when packaging finishes, fails or is cancelled.
+- **Own keystore (default):** Leave **Use a temporary signing key** clear, select a JKS or PKCS12 keystore (`.jks`, `.keystore`, `.p12`, `.pfx` or `.pkcs12`; format is detected automatically), and enter its alias and passwords (the key password defaults to the keystore password). You can save the path and alias in `~/Ludork/android-signing.json` and restore them by selecting the same keystore again.
+- **Temporary key:** Select **Use a temporary signing key** to skip the keystore fields. The editor generates a fresh key for that build and deletes the temporary keystore when packaging finishes, fails or is cancelled.
 
-Android requires the same signing certificate to update an installed app. An APK built with a new temporary key cannot update a previously installed build.
+> **Warning:** Android requires updates to an installed app to be signed with the same certificate. Devices reject updates signed with a different key, so an APK built with a temporary key cannot update a previously installed build.

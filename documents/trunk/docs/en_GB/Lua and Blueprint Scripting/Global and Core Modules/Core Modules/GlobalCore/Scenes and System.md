@@ -6,7 +6,7 @@ This page documents the `SceneBase` lifecycle and timer API together with the st
 
 Base class for gameplay scenes, managing per-frame callbacks, UI managers, animations and timers.
 
-- **Threading model:** On Android, iOS and HarmonyOS (including HarmonyOS 2-in-1), the game thread runs each scene frame synchronously: it calls `onInput` when the scene can accept input, runs `onTick` and any due `onFixedTick` steps, updates the UI, draws the frame, and calls `onLateTick` after presentation returns. WebGL follows the same order on the browser main thread. Other native desktop hosts run `onTick` and `onFixedTick` on a dedicated logic worker while the game thread handles rendering.
+- **Threading model:** On every native platform, the game thread runs each scene frame synchronously in order: `onInput` (when the scene accepts input), `onTick`, any due `onFixedTick` steps, UI updates, scene drawing and presentation, followed by `onLateTick` after presentation returns. WebGL runs the same sequence on the browser main thread.
 - **Window close:** Closing the window during runtime or input processing (including from an input or UI callback) ends the current frame before further UI updates, emitter simulation or rendering, stops scene logic and runs `onQuit` through the normal scene exit lifecycle.
 - **Focus loss and suspend:** On Android, iOS, HarmonyOS and WebGL, losing focus (or hiding a Web page) pauses scene and UI updates, rendering, runtime callbacks and scene timers while system event processing continues. Returning to the foreground in the same process preserves the scene and Lua state, resets frame and fixed-update clocks, and resumes without catching up on background time. Closing follows the normal exit lifecycle.
 
@@ -79,7 +79,7 @@ Anti-aliasing defaults to `8`; an invalid value falls back to the SFML default. 
 
 `getFrameRate()` returns the configured target (default `60`). `setFrameRate` applies and saves the value; `saveFrameRate` only saves it. Unlimited (`0`) removes the software cap on presentation, though Vertical Sync can still limit the presentation rate. On mobile displays with Vertical Sync enabled and a target of `60` or higher, Vertical Sync alone paces presentation.
 
-On desktop hosts with a dedicated logic worker, a positive target paces `onTick` independently of rendering. In Unlimited mode, the game thread instead schedules one scene logic update each time it finishes drawing a frame: the worker runs `onTick` and any due `onFixedTick` steps (overlapping with presentation) and completes before the game thread calls `onLateTick` for that frame. On every platform, the fixed-update step is `1/60` second in Unlimited mode and `1/framerate` second for a positive target.
+Each complete scene frame calls `onTick` once, so a slow frame also delays the next `onTick`. Fixed updates (`onFixedTick`) consume accumulated game time at up to `5` steps per frame, using a step of `1/framerate` second for a positive target or `1/60` second in Unlimited mode.
 
 ### iOS graphics context
 

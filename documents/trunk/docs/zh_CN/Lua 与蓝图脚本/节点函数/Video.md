@@ -1,6 +1,6 @@
 # GlobalFunctions.Video
 
-`GlobalFunctions.Video` 提供 `PlayVideo` 蓝图节点，用于播放视频并支持可选的静音、跳过与字幕参数。
+`PlayVideo` 节点会等待视频播完或玩家跳过，再继续执行后续蓝图节点。详见[视频播放与输入](<../默认玩法/资源、音频、视频与特效.md#视频>)。
 
 **元数据来源**：`Scripts/GlobalFunctions/Video_meta.lua`
 
