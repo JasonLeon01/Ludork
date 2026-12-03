@@ -4,7 +4,6 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Ludork.Services;
 using Ludork.Views.Utils;
-using Microsoft.Win32;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -15,7 +14,6 @@ namespace Ludork.Views;
 
 public partial class PackSelectionDialog : Window
 {
-    private const string AndroidStudioPath = "/Applications/Android Studio.app";
     private const string DevEcoStudioPath = "/Applications/DevEco-Studio.app";
     private const string DevEcoStudioEnvironment = "LUDORK_DEVECO_STUDIO";
     private bool? encryptionOptionsState;
@@ -105,6 +103,8 @@ public partial class PackSelectionDialog : Window
         HarmonySigningOption.Content = LocaleService.Get("PACK_HARMONY_SIGN_HAP");
         ExportToHarmonyDeviceOption.Content = LocaleService.Get("PACK_EXPORT_TO_HARMONY_DEVICE");
         AndroidSigningOption.Content = LocaleService.Get("PACK_ANDROID_SIGN_APK");
+        TemporaryAndroidSigningOption.Content = LocaleService.Get("PACK_ANDROID_TEMPORARY_SIGNING");
+        TemporaryAndroidSigningHint.Text = LocaleService.Get("PACK_ANDROID_TEMPORARY_SIGNING_HINT");
         ExportToIPhoneOption.Content = LocaleService.Get("PACK_EXPORT_TO_IPHONE");
         EncryptionOptionsTitle.Text = LocaleService.Get("PACK_ENCRYPT_GAME_DATA");
         LuacOption.Content = LocaleService.Get("PACK_USE_LUAC");
@@ -126,6 +126,7 @@ public partial class PackSelectionDialog : Window
         IosSigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
         HarmonySigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
         AndroidSigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
+        TemporaryAndroidSigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
         ExportToHarmonyDeviceOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
         EncryptGameDataOption.Click += (_, _) => toggleEncryptionOptions();
         LuacOption.IsCheckedChanged += (_, _) => updateEncryptionOptionsState();
@@ -147,7 +148,7 @@ public partial class PackSelectionDialog : Window
         }
         if (!isStandalone && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
         {
-            if (hasAndroidStudio())
+            if (AndroidStudioInstallation.FindPath() is not null)
                 addPlatform(ProjectPackPlatform.Android, "PACK_PLATFORM_ANDROID");
             addPlatform(ProjectPackPlatform.WebGL, "PACK_PLATFORM_WEBGL");
             addPlatform(OperatingSystem.IsWindows() ? ProjectPackPlatform.Win32 : ProjectPackPlatform.MacOS,
@@ -188,6 +189,10 @@ public partial class PackSelectionDialog : Window
             ? target.Item2 : ProjectPackKind.Game;
 
     private bool convertsToStandalone => selectedKind == ProjectPackKind.Standalone;
+
+    private bool signsAndroidApk => selectedPlatform == ProjectPackPlatform.Android && AndroidSigningOption.IsChecked == true;
+
+    private bool usesPersonalAndroidSigning => signsAndroidApk && TemporaryAndroidSigningOption.IsChecked != true;
 
     private bool requiresXcode => OperatingSystem.IsMacOS() && !isStandalone
         && selectedPlatform is ProjectPackPlatform.MacOS or ProjectPackPlatform.IOS;
@@ -251,36 +256,6 @@ public partial class PackSelectionDialog : Window
             Content = LocaleService.Get(localeKey),
             Tag = (platform, kind),
         });
-    }
-
-    private static bool hasAndroidStudio()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            foreach (string hive in new[] { "HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE" })
-            {
-                try
-                {
-                    if (Registry.GetValue(hive + @"\SOFTWARE\Android Studio", "Path", null) is not string path)
-                        continue;
-                    path = Environment.ExpandEnvironmentVariables(path);
-                    if (Path.IsPathFullyQualified(path) && File.Exists(Path.Combine(path, "bin", "studio64.exe")))
-                        return true;
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-                {
-                    continue;
-                }
-            }
-            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            return File.Exists(Path.Combine(programFiles, "Android", "Android Studio", "bin", "studio64.exe"));
-        }
-        string userApplicationsPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "Applications",
-            "Android Studio.app");
-        return Directory.Exists(AndroidStudioPath)
-            || Directory.Exists(userApplicationsPath);
     }
 
     private static bool hasDevEcoStudio()
@@ -414,7 +389,7 @@ public partial class PackSelectionDialog : Window
             ProjectPackPlatform.MacOS => MacOSSigningOption.IsChecked != true || macOSSigning.CanConfirm,
             ProjectPackPlatform.IOS => IosSigningOption.IsChecked != true || iosSigning.CanConfirm,
             ProjectPackPlatform.HarmonyOS => HarmonySigningOption.IsChecked != true || harmonySigning.CanConfirm,
-            ProjectPackPlatform.Android => AndroidSigningOption.IsChecked != true || androidSigning.CanConfirm,
+            ProjectPackPlatform.Android => !usesPersonalAndroidSigning || androidSigning.CanConfirm,
             _ => true,
         };
         ConfirmButton.IsEnabled = !closed && !confirming && !openingXcode
@@ -469,7 +444,7 @@ public partial class PackSelectionDialog : Window
                     return;
                 harmonyOptions = harmonySigning.Options;
             }
-            if (platform == ProjectPackPlatform.Android && AndroidSigningOption.IsChecked == true)
+            if (usesPersonalAndroidSigning)
             {
                 if (!await androidSigning.TryPrepareAsync(token) || closed)
                     return;
@@ -503,6 +478,7 @@ public partial class PackSelectionDialog : Window
                 ExportToHarmonyDevice = platform == ProjectPackPlatform.HarmonyOS
                     && ExportToHarmonyDeviceOption.IsChecked == true,
                 AndroidSigning = androidOptions,
+                UseTemporaryAndroidSigning = signsAndroidApk && TemporaryAndroidSigningOption.IsChecked == true,
                 HarmonySigning = harmonyOptions,
                 MacOSSigning = macOSOptions,
                 IOSSigning = iosOptions,
@@ -608,9 +584,11 @@ public partial class PackSelectionDialog : Window
         MacOSSigningHost.IsVisible = MacOSPanel.IsVisible && MacOSSigningOption.IsChecked == true;
         IOSSigningHost.IsVisible = IosPanel.IsVisible && IosSigningOption.IsChecked == true;
         HarmonySigningHost.IsVisible = HarmonyPanel.IsVisible && HarmonySigningOption.IsChecked == true;
-        AndroidSigningHost.IsVisible = AndroidPanel.IsVisible && AndroidSigningOption.IsChecked == true;
+        AndroidSigningModePanel.IsVisible = signsAndroidApk;
+        TemporaryAndroidSigningHint.IsVisible = TemporaryAndroidSigningOption.IsChecked == true;
+        AndroidSigningHost.IsVisible = usesPersonalAndroidSigning;
         SigningSeparator.IsVisible = MacOSSigningHost.IsVisible || IOSSigningHost.IsVisible
-            || HarmonySigningHost.IsVisible || AndroidSigningHost.IsVisible;
+            || HarmonySigningHost.IsVisible || AndroidSigningModePanel.IsVisible;
         updateConfirmState();
     }
 

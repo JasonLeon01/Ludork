@@ -1755,6 +1755,22 @@
     "zh_CN": "签名 APK",
     "en_GB": "Sign APK"
   },
+  "PACK_ANDROID_TEMPORARY_SIGNING": {
+    "zh_CN": "临时签名",
+    "en_GB": "Use a temporary signing key"
+  },
+  "PACK_ANDROID_TEMPORARY_SIGNING_HINT": {
+    "zh_CN": "每次打包使用新密钥，生成的 APK 无法覆盖安装上一次的临时签名版本。",
+    "en_GB": "Each build uses a new key. Its APK cannot update an installed APK from a previous temporarily signed build."
+  },
+  "PACK_ANDROID_TEMPORARY_SIGNING_GENERATION_FAILED": {
+    "zh_CN": "无法生成 Android 临时签名密钥。{0}",
+    "en_GB": "Could not generate a temporary Android signing key. {0}"
+  },
+  "PACK_ANDROID_TEMPORARY_SIGNING_CLEANUP_FAILED": {
+    "zh_CN": "无法删除 Android 临时签名目录“{0}”。{1}",
+    "en_GB": "Could not remove the temporary Android signing directory ‘{0}’. {1}"
+  },
   "PACK_ANDROID_SIGNING_TITLE": {
     "zh_CN": "Android APK 签名",
     "en_GB": "Android APK Signing"

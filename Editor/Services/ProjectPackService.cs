@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -44,6 +45,7 @@ public enum ProjectPackFailure
     PackFailed,
     LinuxToolchainUnavailable,
     LinuxProjectUnsupported,
+    AndroidTemporarySigningFailed,
 }
 
 public enum ProjectPackPlatform
@@ -116,6 +118,7 @@ public sealed record ProjectPackOptions(
     public bool ExportToHarmonyDevice { get; init; }
     public string? WslDistribution { get; init; }
     public AndroidSigningOptions? AndroidSigning { get; init; }
+    public bool UseTemporaryAndroidSigning { get; init; }
     public HarmonySigningOptions? HarmonySigning { get; init; }
     public MacOSSigningOptions? MacOSSigning { get; init; }
     public IOSSigningOptions? IOSSigning { get; init; }
@@ -203,16 +206,24 @@ public sealed class ProjectPackService
     {
         ProjectPackResult result;
         string? cleanupError;
+        string? signingCleanupError;
+        TemporaryAndroidSigning? temporarySigning = options.Platform == ProjectPackPlatform.Android
+            && options.UseTemporaryAndroidSigning ? new() : null;
         try
         {
-            result = await packAsync(options, cancellationToken);
+            result = await packAsync(options, temporarySigning, cancellationToken);
         }
         finally
         {
+            signingCleanupError = temporarySigning?.Cleanup();
+            if (signingCleanupError is not null)
+                writeOutput(signingCleanupError);
             cleanupError = options.Server.Enabled
                 ? await cleanupServerConfigurationAsync(options)
                 : null;
         }
+        if (signingCleanupError is not null)
+            return ProjectPackResult.Failed(ProjectPackFailure.AndroidTemporarySigningFailed, signingCleanupError);
         return cleanupError is null
             ? result
             : ProjectPackResult.Failed(ProjectPackFailure.ServerCleanupFailed, cleanupError);
@@ -220,6 +231,7 @@ public sealed class ProjectPackService
 
     private async Task<ProjectPackResult> packAsync(
         ProjectPackOptions options,
+        TemporaryAndroidSigning? temporarySigning,
         CancellationToken cancellationToken)
     {
         string projectFilePath = Path.Combine(projectPath, "Main.proj");
@@ -249,6 +261,23 @@ public sealed class ProjectPackService
             return ProjectPackResult.Failed(ProjectPackFailure.ToolMissing,
                 command.IsScript ? command.Name : "ludork-pack");
 
+        if (temporarySigning is not null)
+        {
+            try
+            {
+                options = options with { AndroidSigning = await temporarySigning.GenerateAsync(cancellationToken) };
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return ProjectPackResult.Failed(ProjectPackFailure.Cancelled, string.Empty);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                or Win32Exception or InvalidOperationException or TimeoutException or CryptographicException)
+            {
+                return ProjectPackResult.Failed(ProjectPackFailure.AndroidTemporarySigningFailed,
+                    string.Format(LocaleService.Get("PACK_ANDROID_TEMPORARY_SIGNING_GENERATION_FAILED"), exception.Message));
+            }
+        }
         bool exportToIPhone = options.Platform == ProjectPackPlatform.IOS
             && options.ExportToIPhone;
         bool exportToHarmonyDevice = options.Platform == ProjectPackPlatform.HarmonyOS
@@ -423,7 +452,7 @@ public sealed class ProjectPackService
         }
         if (options.Platform == ProjectPackPlatform.Android)
         {
-            if (options.AndroidSigning is { } android
+            if (!options.UseTemporaryAndroidSigning && options.AndroidSigning is { } android
                 && (!SigningInput.IsReadableFile(android.KeystorePath)
                     || string.IsNullOrWhiteSpace(android.KeyAlias)
                     || SigningInput.HasInvalidCharacters(android.KeyAlias)

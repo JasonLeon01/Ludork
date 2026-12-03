@@ -109,7 +109,13 @@
                     <ContentControl x:Name="MacOSSigningHost" IsVisible="False" />
                     <ContentControl x:Name="IOSSigningHost" IsVisible="False" />
                     <ContentControl x:Name="HarmonySigningHost" IsVisible="False" />
-                    <ContentControl x:Name="AndroidSigningHost" IsVisible="False" />
+                    <StackPanel x:Name="AndroidSigningModePanel" IsVisible="False" Spacing="14">
+                        <CheckBox x:Name="TemporaryAndroidSigningOption" IsChecked="False" />
+                        <TextBlock x:Name="TemporaryAndroidSigningHint" IsVisible="False"
+                                   Foreground="{DynamicResource Editor.TextMutedBrush}"
+                                   TextWrapping="Wrap" />
+                        <ContentControl x:Name="AndroidSigningHost" IsVisible="False" />
+                    </StackPanel>
                 </StackPanel>
                 </ScrollViewer>
             </Grid>
