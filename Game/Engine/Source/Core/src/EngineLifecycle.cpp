@@ -28,34 +28,9 @@
 #include <memory>
 #include <optional>
 
-extern "C" {
-#include <lua.h>
-}
-
 namespace {
 
 std::optional<ludork::standard::BatchWorkerPool> runtimeBatchWorkerPool;
-
-void registerEditorCommands(lua_State* state) {
-    const int stackBase = lua_gettop(state);
-    lua_getglobal(state, "Engine");
-    if (lua_istable(state, -1)) {
-        ludork::standard::registerEditorCommandEnvironment(state, "Engine", -1);
-        lua_getfield(state, -1, "Input");
-        if (lua_istable(state, -1)) {
-            lua_getfield(state, -1, "injectEvent");
-            if (lua_isfunction(state, -1)) {
-                ludork::standard::registerEditorCommandInputHandler(state, -1);
-            }
-        }
-    }
-    lua_settop(state, stackBase);
-}
-
-void unregisterEditorCommands(lua_State* state) noexcept {
-    ludork::standard::unregisterEditorCommandInputHandler(state);
-    ludork::standard::unregisterEditorCommandEnvironment(state, "Engine");
-}
 
 }  // namespace
 
@@ -70,7 +45,9 @@ void initializeEngineLifecycle(lua_State* state) {
         ludork::engine::beginFileBatchDataConversion,
         ludork::engine::stepFileBatchDataConversion,
         ludork::engine::clearFileBatchDataConversion);
-    registerEditorCommands(state);
+    ludork::standard::registerEditorCommandModule(
+        state, "Engine", "Input", "injectEvent",
+        ludork::standard::EditorCommandHandler::Input);
 }
 
 namespace ludork::engine {
@@ -85,7 +62,8 @@ void shutdown(lua_State* state) noexcept {
     }
     shutdownSaveFiles();
     ludork::standard::clearFileBatchData(state);
-    unregisterEditorCommands(state);
+    ludork::standard::unregisterEditorCommandModule(
+        state, "Engine", ludork::standard::EditorCommandHandler::Input);
     engineState().setGameRunning(false);
     shutdownEngineRuntimeServices(state);
     EngineDataProviders::clear();

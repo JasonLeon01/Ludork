@@ -86,10 +86,9 @@ target_link_libraries(LudorkRuntime
     PUBLIC Ludork::Standard SFML::Graphics
     PRIVATE zlibstatic)
 if(LUDORK_WITH_LUA)
-    target_include_directories(LudorkRuntime
-        PUBLIC ${LUDORK_LUA_SOURCE_DIR}/src)
     target_link_libraries(LudorkRuntime
-        PUBLIC LuaGlue::LuaGlue LuaSF::LuaSF LuaSF::Lua SFML::Audio SFML::Network)
+        PUBLIC SFML::Audio SFML::Network
+        PRIVATE LuaGlue::LuaGlue LuaSF::LuaSF LuaSF::Lua)
 endif()
 
 set_target_properties(LudorkRuntime PROPERTIES
@@ -106,4 +105,4 @@ endif()
 ludork_enable_release_dead_strip(LudorkRuntime)
 ludork_set_runtime_output(LudorkRuntime)
 ludork_copy_windows_runtime_libraries(LudorkRuntime)
-ludork_target_precompile_headers(LudorkRuntime)
+ludork_target_precompile_headers(LudorkRuntime LUA)

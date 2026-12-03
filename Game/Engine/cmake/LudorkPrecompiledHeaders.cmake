@@ -1,7 +1,7 @@
 include_guard(GLOBAL)
 
 function(ludork_target_precompile_headers target)
-    if(LUDORK_WITH_LUA)
+    if(LUDORK_WITH_LUA AND "LUA" IN_LIST ARGN)
         set(headers LuaSF.hpp LuaGlue/LuaGlue.hpp)
     else()
         set(headers

@@ -9,7 +9,6 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
-#include <cstdio>
 #include <deque>
 #include <exception>
 #include <memory>
@@ -17,11 +16,6 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
-
-extern "C" {
-#include <lauxlib.h>
-#include <lua.h>
-}
 
 namespace ludork::video {
 
@@ -62,6 +56,8 @@ void playVideoNow(const std::string& path, bool mute, bool skipable,
     ludork::video::runVideoPlayback(path, mute, skipable, subtitlePath);
 }
 
+}  // namespace
+
 void playVideo(const std::string& path, bool mute, bool skipable,
                const std::string& subtitlePath) {
     static_cast<void>(ludork::runtime::AssetPath::parse(path));
@@ -98,32 +94,7 @@ void playVideo(const std::string& path, bool mute, bool skipable,
     }
 }
 
-int luaPlayVideo(lua_State* state) {
-    char error[1024]{};
-    {
-        try {
-            const std::string path = luaL_checkstring(state, 1);
-            const bool mute =
-                lua_gettop(state) >= 2 && lua_toboolean(state, 2) != 0;
-            const bool skipable =
-                lua_gettop(state) >= 3 && lua_toboolean(state, 3) != 0;
-            const std::string subtitlePath = luaL_optstring(state, 4, "");
-            playVideo(path, mute, skipable, subtitlePath);
-        } catch (const std::exception& exception) {
-            std::snprintf(error, sizeof(error), "%s", exception.what());
-        }
-    }
-    if (error[0] != '\0') {
-        return luaL_error(state, "%s", error);
-    }
-    return 0;
-}
-}  // namespace
-
-void registerVideoPlayback(lua_State* state) {
-    if (state == nullptr) {
-        return;
-    }
+void initializeVideoPlayback() {
     {
         const std::lock_guard<std::mutex> lock(videoPlaybackMutex);
         videoPlaybackThread = std::this_thread::get_id();
@@ -131,8 +102,6 @@ void registerVideoPlayback(lua_State* state) {
         resetVideoPlaybackQueueLocked();
     }
     videoPlaybackCondition.notify_all();
-    lua_pushcfunction(state, luaPlayVideo);
-    lua_setglobal(state, "playVideo");
 }
 
 void bindVideoPlaybackThread() {

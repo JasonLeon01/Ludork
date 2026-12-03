@@ -47,9 +47,7 @@ foreach(target IN ITEMS GlobalCore GlobalCoreBindings)
             SFML::Audio
             SFML::Network
         PRIVATE
-            Ludork::Video
-            LuaSF::LuaSF
-            LuaSF::Lua)
+            Ludork::Video)
     if(EMSCRIPTEN)
         target_link_options(${target} PUBLIC -lwebsocket.js)
     else()

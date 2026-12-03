@@ -20,30 +20,14 @@
 #include <VideoPlayback.hpp>
 #include <Weather/WeatherController.hpp>
 
-extern "C" {
-#include <lua.h>
-}
-
 namespace {
 
 ludork::global::RuntimeLaunchOptions launchOptions;
 
 void registerEditorCommands(lua_State* state) {
-    const int stackBase = lua_gettop(state);
-    lua_getglobal(state, "GlobalCore");
-    if (lua_istable(state, -1)) {
-        ludork::standard::registerEditorCommandEnvironment(state, "GlobalCore",
-                                                           -1);
-        lua_getfield(state, -1, "System");
-        if (lua_istable(state, -1)) {
-            lua_getfield(state, -1, "exit");
-            if (lua_isfunction(state, -1)) {
-                ludork::standard::registerEditorCommandShutdownHandler(state,
-                                                                       -1);
-            }
-        }
-    }
-    lua_settop(state, stackBase);
+    ludork::standard::registerEditorCommandModule(
+        state, "GlobalCore", "System", "exit",
+        ludork::standard::EditorCommandHandler::Shutdown);
     ludork::standard::registerEditorCommandBoolControlHandler(
         state, "performanceMonitor", &PerformanceProfiler::setEnabled);
 }
@@ -51,8 +35,8 @@ void registerEditorCommands(lua_State* state) {
 void unregisterEditorCommands(lua_State* state) noexcept {
     ludork::standard::unregisterEditorCommandBoolControlHandler(
         state, "performanceMonitor");
-    ludork::standard::unregisterEditorCommandShutdownHandler(state);
-    ludork::standard::unregisterEditorCommandEnvironment(state, "GlobalCore");
+    ludork::standard::unregisterEditorCommandModule(
+        state, "GlobalCore", ludork::standard::EditorCommandHandler::Shutdown);
 }
 
 }  // namespace
@@ -66,7 +50,7 @@ void initializeGlobalLifecycle(lua_State* state) {
     AudioManager::initialize(state);
     initializeActorAudioBridge();
     initializeUiAudioBridge();
-    registerVideoPlayback(state);
+    initializeVideoPlayback();
     registerEditorCommands(state);
 }
 

@@ -59,11 +59,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
     target_link_libraries(LudorkStandard PUBLIC deviceinfo_ndk.z)
 endif()
 if(LUDORK_WITH_LUA)
-    target_include_directories(LudorkStandard
-        PUBLIC ${LUDORK_LUA_SOURCE_DIR}/src)
     target_link_libraries(LudorkStandard
-        PUBLIC LuaGlue::LuaGlue
-        PRIVATE LuaSF::LuaSF LuaSF::Lua SFML::Network)
+        PRIVATE LuaGlue::LuaGlue LuaSF::LuaSF LuaSF::Lua SFML::Network)
     if(WIN32)
         target_link_libraries(LudorkStandard PRIVATE Psapi)
     elseif(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
@@ -85,7 +82,7 @@ if(MINGW)
 endif()
 ludork_enable_release_dead_strip(LudorkStandard)
 ludork_set_runtime_output(LudorkStandard)
-ludork_target_precompile_headers(LudorkStandard)
+ludork_target_precompile_headers(LudorkStandard LUA)
 
 if(LUDORK_WITH_LUA)
     add_subdirectory(src/Runtime/ClassRuntime)

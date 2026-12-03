@@ -670,10 +670,10 @@ def _check_core_glue(project_root: pathlib.Path) -> list[str]:
         return []
     include_roots = _cpp_include_roots(project_root)
     include_roots.extend(sorted(core.glob("*/src")))
-    include_roots.extend(
-        project_root / "Engine" / module / "include"
-        for module in ("Standard", "ThirdParty/LuaSF")
-    )
+    luasf_headers = (project_root / "Engine/ThirdParty/LuaSF/include").resolve()
+    include_roots.append(luasf_headers)
+    lua_headers = {"lua.h", "lua.hpp", "luaconf.h", "lauxlib.h", "lualib.h", "LuaSF.hpp"}
+    api_pattern = re.compile(r"\b(?:lua_glue|lua_sf)\s*::|\b(?:lua_|luaL_|luaopen_|LuaSF_)\w+(?=\s*\()")
     include_pattern = re.compile(
         r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"]', re.MULTILINE
     )
@@ -693,8 +693,8 @@ def _check_core_glue(project_root: pathlib.Path) -> list[str]:
             return parsed[path]
         text = path.read_text(encoding="utf-8")
         code = comment_pattern.sub(mask, text)
-        usage = re.search(r"\blua_glue\s*::", code)
-        violation = (_line_number(code, usage.start()), "LuaGlue namespace") if usage else None
+        usage = api_pattern.search(code)
+        violation = (_line_number(code, usage.start()), usage[0]) if usage else None
         uncommented = comment_pattern.sub(
             lambda match: mask(match)
             if match[0].startswith(("//", "/*")) else match[0],
@@ -704,13 +704,18 @@ def _check_core_glue(project_root: pathlib.Path) -> list[str]:
         for match in include_pattern.finditer(uncommented):
             name = match[1]
             line = _line_number(uncommented, match.start())
-            if name.startswith("LuaGlue/"):
+            header = pathlib.PurePosixPath(name)
+            if header.name in lua_headers or "LuaGlue" in header.parts or "LuaSF" in header.parts:
                 violation = (line, name)
                 break
             for directory in (path.parent, *include_roots):
                 candidate = directory / name
                 if candidate.is_file():
-                    includes.append(candidate.resolve())
+                    resolved = candidate.resolve()
+                    if resolved.is_relative_to(luasf_headers):
+                        violation = (line, name)
+                    else:
+                        includes.append(resolved)
                     break
         parsed[path] = includes, violation
         return parsed[path]
@@ -733,7 +738,7 @@ def _check_core_glue(project_root: pathlib.Path) -> list[str]:
                     for item in (*chain, path)
                 )
                 diagnostics.append(
-                    f"{source}:{line if not chain else 1}: handwritten Core must not depend on LuaGlue "
+                    f"{source}:{line if not chain else 1}: handwritten Core must not use Lua, LuaSF or LuaGlue directly "
                     f"({route}:{line}: {reason}); use a Runtime interface without binding dependencies"
                 )
                 break

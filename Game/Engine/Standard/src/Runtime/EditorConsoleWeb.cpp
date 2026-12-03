@@ -22,18 +22,6 @@ void updateEditorConsole(lua_State*) {}
 
 void shutdownEditorConsole(lua_State*) noexcept {}
 
-void setEditorCommandEnvironment(lua_State*, const char*, int) {}
-
-void clearEditorCommandEnvironment(lua_State*, const char*) noexcept {}
-
-void setEditorCommandInputHandler(lua_State*, int) {}
-
-void clearEditorCommandInputHandler(lua_State*) noexcept {}
-
-void setEditorCommandShutdownHandler(lua_State*, int) {}
-
-void clearEditorCommandShutdownHandler(lua_State*) noexcept {}
-
 }  // namespace ludork::standard::runtime
 
 namespace ludork::standard {
@@ -51,17 +39,11 @@ void registerEditorCommandReloadHandler(lua_State*,
 
 void unregisterEditorCommandReloadHandler(lua_State*) noexcept {}
 
-void registerEditorCommandEnvironment(lua_State*, const char*, int) {}
+void registerEditorCommandModule(lua_State*, const char*, const char*,
+                                 const char*, EditorCommandHandler) {}
 
-void unregisterEditorCommandEnvironment(lua_State*, const char*) noexcept {}
-
-void registerEditorCommandInputHandler(lua_State*, int) {}
-
-void unregisterEditorCommandInputHandler(lua_State*) noexcept {}
-
-void registerEditorCommandShutdownHandler(lua_State*, int) {}
-
-void unregisterEditorCommandShutdownHandler(lua_State*) noexcept {}
+void unregisterEditorCommandModule(lua_State*, const char*,
+                                   EditorCommandHandler) noexcept {}
 
 void registerEditorLiveDebugHandler(lua_State*, int) {
     throw std::runtime_error("Live Debug is unavailable in Web builds.");

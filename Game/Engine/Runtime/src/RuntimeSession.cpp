@@ -1,6 +1,7 @@
 #include <Runtime/RuntimeSession.hpp>
 
 #include <Runtime/Detail/RuntimeServices.hpp>
+#include <LuaGlue/LuaGlue.hpp>
 #include "HotReload.hpp"
 #include "Blueprint/BlueprintRuntime/BlueprintRuntimeInternal.hpp"
 #include "Blueprint/ClassRuntime/ClassRuntimeInternal.hpp"
@@ -9,6 +10,10 @@
 
 #include <Runtime/NodeGraph/LatentManager.hpp>
 #include <Runtime/RuntimeProviderFacade.hpp>
+
+extern "C" {
+#include <lua.h>
+}
 
 #include <stdexcept>
 
@@ -109,6 +114,27 @@ void shutdown(lua_State* state) noexcept {
     clearRuntimeState(state);
     setModuleState(state,
                    ludork::runtime::RuntimeScope::RuntimeModuleState::detached);
+}
+
+std::string scriptPackagePath(lua_State* state) {
+    ludork::standard::LuaExecutionScope execution(state);
+    if (!execution.active()) {
+        throw std::runtime_error(
+            "Lua runtime session is unavailable or stopping");
+    }
+    state = execution.state();
+    const lua_glue::StackGuard stack(state);
+    lua_getglobal(state, "package");
+    if (!lua_istable(state, -1)) {
+        throw std::runtime_error("Lua package table is unavailable");
+    }
+    lua_getfield(state, -1, "path");
+    std::size_t length = 0;
+    const char* path = lua_tolstring(state, -1, &length);
+    if (path == nullptr) {
+        throw std::runtime_error("Lua package.path is unavailable");
+    }
+    return std::string(path, length);
 }
 
 RuntimeScope::RuntimeScope() {

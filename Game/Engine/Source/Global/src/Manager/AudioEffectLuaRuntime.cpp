@@ -4,10 +4,7 @@
 
 #include <Manager/ManagedAudioSource.hpp>
 #include <Runtime/RuntimeAudioProcessor.hpp>
-
-extern "C" {
-#include <lua.h>
-}
+#include <Runtime/RuntimeSession.hpp>
 
 #include <deque>
 #include <mutex>
@@ -34,25 +31,6 @@ void enqueueDeferredError(std::string error) noexcept {
         const std::lock_guard<std::mutex> lock(runtimeMutex);
         pendingErrors.push_back(std::move(error));
     } catch (...) {}
-}
-
-std::string packagePathFrom(lua_State* state) {
-    const int stackBase = lua_gettop(state);
-    lua_getglobal(state, "package");
-    if (!lua_istable(state, -1)) {
-        lua_settop(state, stackBase);
-        throw std::runtime_error("Lua package table is unavailable");
-    }
-    lua_getfield(state, -1, "path");
-    std::size_t length = 0;
-    const char* value = lua_tolstring(state, -1, &length);
-    if (value == nullptr) {
-        lua_settop(state, stackBase);
-        throw std::runtime_error("Lua package.path is unavailable");
-    }
-    const std::string result(value, length);
-    lua_settop(state, stackBase);
-    return result;
 }
 
 }  // namespace
@@ -103,7 +81,8 @@ void initializeAudioEffectLuaRuntime(lua_State* mainState) {
         throw std::invalid_argument(
             "Audio-effect Lua runtime requires the main Lua state");
     }
-    const std::string packagePath = packagePathFrom(mainState);
+    const std::string packagePath =
+        ludork::runtime::scriptPackagePath(mainState);
     const std::lock_guard<std::mutex> lock(runtimeMutex);
     runtimePackagePath = packagePath;
     processors.clear();

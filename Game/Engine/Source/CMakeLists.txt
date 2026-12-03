@@ -98,7 +98,8 @@ function(ludork_configure_core_library target generated_traits)
     set(bindings_target ${target}Bindings)
     ludork_configure_core_compilation(${bindings_target})
     add_dependencies(${bindings_target} ${target}Stub)
-    target_sources(${target} PRIVATE $<TARGET_OBJECTS:${bindings_target}>)
+    target_link_libraries(${bindings_target} PRIVATE LuaGlue::LuaGlue LuaSF::LuaSF LuaSF::Lua)
+    target_link_libraries(${target} PRIVATE ${bindings_target})
     target_precompile_headers(${bindings_target} PRIVATE
         "$<$<COMPILE_LANGUAGE:CXX>:${generated_traits}>")
     set(pch_disabled

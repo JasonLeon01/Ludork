@@ -22,21 +22,17 @@ LUDORK_STANDARD_API void registerEditorCommandReloadHandler(
 LUDORK_STANDARD_API void unregisterEditorCommandReloadHandler(
     lua_State* state) noexcept;
 
-LUDORK_STANDARD_API void registerEditorCommandEnvironment(lua_State* state,
-                                                          const char* name,
-                                                          int valueIndex);
-LUDORK_STANDARD_API void unregisterEditorCommandEnvironment(
-    lua_State* state, const char* name) noexcept;
+enum class EditorCommandHandler {
+    Input,
+    Shutdown
+};
 
-LUDORK_STANDARD_API void registerEditorCommandInputHandler(lua_State* state,
-                                                           int functionIndex);
-LUDORK_STANDARD_API void unregisterEditorCommandInputHandler(
-    lua_State* state) noexcept;
-
-LUDORK_STANDARD_API void registerEditorCommandShutdownHandler(
-    lua_State* state, int functionIndex);
-LUDORK_STANDARD_API void unregisterEditorCommandShutdownHandler(
-    lua_State* state) noexcept;
+LUDORK_STANDARD_API void registerEditorCommandModule(
+    lua_State* state, const char* moduleName, const char* typeName,
+    const char* methodName, EditorCommandHandler handler);
+LUDORK_STANDARD_API void unregisterEditorCommandModule(
+    lua_State* state, const char* moduleName,
+    EditorCommandHandler handler) noexcept;
 
 LUDORK_STANDARD_API void registerEditorLiveDebugHandler(lua_State* state,
                                                         int functionIndex);

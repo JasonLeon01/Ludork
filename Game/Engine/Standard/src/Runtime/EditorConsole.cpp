@@ -409,6 +409,12 @@ bool queueMessage(EditorConsoleImpl& runtime, std::string_view message) {
     return true;
 }
 
+int& commandHandlerReference(EditorConsoleImpl& console,
+                             EditorCommandHandler handler) {
+    return handler == EditorCommandHandler::Input ? console.inputInjectReference
+                                                  : console.shutdownReference;
+}
+
 }  // namespace
 
 void initializeEditorConsole(lua_State* state, int jsonDecodeIndex,
@@ -549,77 +555,6 @@ void shutdownEditorConsole(lua_State* state) noexcept {
     editorConsole.reset();
 }
 
-void setEditorCommandEnvironment(lua_State* state, const char* name,
-                                 int valueIndex) {
-    if (!editorConsole || editorConsole->state != state || name == nullptr ||
-        *name == '\0' || lua_isnoneornil(state, valueIndex)) {
-        return;
-    }
-    const int absoluteValueIndex = lua_absindex(state, valueIndex);
-    if (!ensureEnvironment(state, *editorConsole)) {
-        return;
-    }
-    lua_rawgeti(state, LUA_REGISTRYINDEX, editorConsole->environmentReference);
-    lua_pushvalue(state, absoluteValueIndex);
-    lua_setfield(state, -2, name);
-    lua_pop(state, 1);
-}
-
-void clearEditorCommandEnvironment(lua_State* state,
-                                   const char* name) noexcept {
-    if (!editorConsole || editorConsole->state != state || name == nullptr ||
-        *name == '\0' || editorConsole->environmentReference == LUA_NOREF) {
-        return;
-    }
-    lua_rawgeti(state, LUA_REGISTRYINDEX, editorConsole->environmentReference);
-    lua_pushnil(state);
-    lua_setfield(state, -2, name);
-    lua_pop(state, 1);
-}
-
-void setEditorCommandInputHandler(lua_State* state, int functionIndex) {
-    if (!editorConsole || editorConsole->state != state ||
-        !lua_isfunction(state, functionIndex)) {
-        return;
-    }
-    if (editorConsole->inputInjectReference != LUA_NOREF) {
-        luaL_unref(state, LUA_REGISTRYINDEX,
-                   editorConsole->inputInjectReference);
-    }
-    lua_pushvalue(state, functionIndex);
-    editorConsole->inputInjectReference = luaL_ref(state, LUA_REGISTRYINDEX);
-}
-
-void clearEditorCommandInputHandler(lua_State* state) noexcept {
-    if (!editorConsole || editorConsole->state != state ||
-        editorConsole->inputInjectReference == LUA_NOREF) {
-        return;
-    }
-    luaL_unref(state, LUA_REGISTRYINDEX, editorConsole->inputInjectReference);
-    editorConsole->inputInjectReference = LUA_NOREF;
-}
-
-void setEditorCommandShutdownHandler(lua_State* state, int functionIndex) {
-    if (!editorConsole || editorConsole->state != state ||
-        !lua_isfunction(state, functionIndex)) {
-        return;
-    }
-    if (editorConsole->shutdownReference != LUA_NOREF) {
-        luaL_unref(state, LUA_REGISTRYINDEX, editorConsole->shutdownReference);
-    }
-    lua_pushvalue(state, functionIndex);
-    editorConsole->shutdownReference = luaL_ref(state, LUA_REGISTRYINDEX);
-}
-
-void clearEditorCommandShutdownHandler(lua_State* state) noexcept {
-    if (!editorConsole || editorConsole->state != state ||
-        editorConsole->shutdownReference == LUA_NOREF) {
-        return;
-    }
-    luaL_unref(state, LUA_REGISTRYINDEX, editorConsole->shutdownReference);
-    editorConsole->shutdownReference = LUA_NOREF;
-}
-
 void setEditorCommandReloadHandler(lua_State* state,
                                    EditorCommandReloadHandler handler) {
     if (editorConsole && editorConsole->state == state) {
@@ -669,54 +604,50 @@ bool sendEditorMessage(std::uint64_t connectionId, std::string_view message) {
     return runtime::queueMessage(*runtime::editorConsole, message);
 }
 
-void registerEditorCommandEnvironment(lua_State* state, const char* name,
-                                      int valueIndex) {
+void registerEditorCommandModule(lua_State* state, const char* moduleName,
+                                 const char* typeName, const char* methodName,
+                                 EditorCommandHandler handler) {
     LuaExecutionScope execution(state);
-    if (!execution.active()) {
+    if (!execution.active() || !runtime::editorConsole ||
+        runtime::editorConsole->state != state || !moduleName || !*moduleName ||
+        !typeName || !methodName) {
         return;
     }
-    runtime::setEditorCommandEnvironment(state, name, valueIndex);
+    const int stackBase = lua_gettop(state);
+    if (lua_getglobal(state, moduleName) == LUA_TTABLE) {
+        auto& console = *runtime::editorConsole;
+        runtime::ensureEnvironment(state, console);
+        lua_rawgeti(state, LUA_REGISTRYINDEX, console.environmentReference);
+        lua_pushvalue(state, -2);
+        lua_setfield(state, -2, moduleName);
+        lua_pop(state, 1);
+        if (lua_getfield(state, -1, typeName) == LUA_TTABLE &&
+            lua_getfield(state, -1, methodName) == LUA_TFUNCTION) {
+            int& reference = runtime::commandHandlerReference(console, handler);
+            luaL_unref(state, LUA_REGISTRYINDEX, reference);
+            reference = luaL_ref(state, LUA_REGISTRYINDEX);
+        }
+    }
+    lua_settop(state, stackBase);
 }
 
-void unregisterEditorCommandEnvironment(lua_State* state,
-                                        const char* name) noexcept {
+void unregisterEditorCommandModule(lua_State* state, const char* moduleName,
+                                   EditorCommandHandler handler) noexcept {
     LuaExecutionScope execution(state);
-    if (!execution.active()) {
+    if (!execution.active() || !runtime::editorConsole ||
+        runtime::editorConsole->state != state || !moduleName || !*moduleName) {
         return;
     }
-    runtime::clearEditorCommandEnvironment(state, name);
-}
-
-void registerEditorCommandInputHandler(lua_State* state, int functionIndex) {
-    LuaExecutionScope execution(state);
-    if (!execution.active()) {
-        return;
+    auto& console = *runtime::editorConsole;
+    int& reference = runtime::commandHandlerReference(console, handler);
+    luaL_unref(state, LUA_REGISTRYINDEX, reference);
+    reference = LUA_NOREF;
+    if (console.environmentReference != LUA_NOREF) {
+        lua_rawgeti(state, LUA_REGISTRYINDEX, console.environmentReference);
+        lua_pushnil(state);
+        lua_setfield(state, -2, moduleName);
+        lua_pop(state, 1);
     }
-    runtime::setEditorCommandInputHandler(state, functionIndex);
-}
-
-void unregisterEditorCommandInputHandler(lua_State* state) noexcept {
-    LuaExecutionScope execution(state);
-    if (!execution.active()) {
-        return;
-    }
-    runtime::clearEditorCommandInputHandler(state);
-}
-
-void registerEditorCommandShutdownHandler(lua_State* state, int functionIndex) {
-    LuaExecutionScope execution(state);
-    if (!execution.active()) {
-        return;
-    }
-    runtime::setEditorCommandShutdownHandler(state, functionIndex);
-}
-
-void unregisterEditorCommandShutdownHandler(lua_State* state) noexcept {
-    LuaExecutionScope execution(state);
-    if (!execution.active()) {
-        return;
-    }
-    runtime::clearEditorCommandShutdownHandler(state);
 }
 
 void registerEditorLiveDebugHandler(lua_State* state, int functionIndex) {
