@@ -1,5 +1,5 @@
 local GlobalCore = require("GlobalCore")
-local Operations = require("Internal.Net.Operations")
+local Operations = require("Global.NetOperations")
 
 local NetProxy = {}
 

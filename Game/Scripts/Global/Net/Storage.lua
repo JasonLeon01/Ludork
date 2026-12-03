@@ -1,4 +1,4 @@
-local Net = require("Global.Net")
+local NetRegistry = require("Global.NetRegistry")
 local StorageProxy = require("Global.Net.StorageProxy")
 
-return Net.DefineModule("Storage", StorageProxy)
+return NetRegistry.DefineModule("Storage", StorageProxy)

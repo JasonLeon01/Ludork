@@ -1,6 +1,6 @@
----@meta Internal.Net.Operations
+---@meta Global.NetOperations
 
----@class Internal.Net.Response
+---@class Global.NetOperations.Response
 ---@field ok                boolean
 ---@field code              string
 ---@field message           string

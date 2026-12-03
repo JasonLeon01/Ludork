@@ -10,7 +10,7 @@ function Operations.Fetch(moduleName, params, transform, callback, after)
     assert(Class.isInstance(callback, "function"), "Net completion callback must be a function")
     GlobalFunctions.NodeGraph.initLatent()
     return GlobalCore.NetTransport.GetSnapshotAsync(moduleName, params, function (response)
-        ---@cast response Internal.Net.Response
+        ---@cast response Global.NetOperations.Response
         local result = {
             ok = response.ok,
             code = response.code,
