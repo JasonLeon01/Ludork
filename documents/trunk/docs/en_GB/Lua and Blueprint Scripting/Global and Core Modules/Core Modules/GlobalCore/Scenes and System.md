@@ -168,7 +168,7 @@ For example, for a `640×480` game at configured scale `1.5` on a Retina 2× dis
 `GlobalCore.Transition` owns transition requests and frozen backgrounds. `requestTransition` accepts an empty optional value or a complete `/Game/Assets/Transitions/...` logical path without adding a prefix.
 
 - **Completion timing:** `setTransition`, `freezeTransitionBackground` and `requestTransition` return an `Engine.AsyncOperation` completing with `true`. Freeze requests complete once the outgoing frame is captured; transitions complete after the final frame is submitted. For Blueprint `Frozen` / `Finished` branches, use the [Transition nodes](<../../../Node Functions/Transition.md>).
-- **Cancellation:** Starting a new request of the same kind cancels any previous unfinished operation. `cancelTransitionBackgroundFreeze()` cancels the freeze operation and clears the frozen state, whereas `cancelPendingTransition()` cancels only an unapplied request without stopping a running transition. Runtime reset or shutdown cancels remaining operations.
+- **Cancellation:** Starting a new request of the same kind cancels any previous unfinished operation. `cancelTransitionBackgroundFreeze()` cancels the freeze operation and clears the frozen state, whereas `cancelPendingTransition()` cancels only an unapplied request without stopping a running transition. Native `onCancelled` callbacks see the updated state and can submit a replacement. Each call returns its own operation, even if a callback has already replaced it. Reset and shutdown cancel outstanding transitions and freezes. During shutdown, a cancellation callback that submits a new request receives a cancelled operation.
 
 ### Functions and events
 

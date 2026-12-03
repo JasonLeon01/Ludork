@@ -6,7 +6,7 @@ This page documents the compressed animation sprite player (`AnimSprite`) and sc
 
 Plays compressed `Engine.AnimationData` frame sequences and exposes duration, time-tag and completion queries.
 
-Construction and `setData` apply the first frame of a playable sequence before returning. `applyFrame(frameIndex)` uses a zero-based index, ignores out-of-range indices and updates the sprite's texture before returning. Frames supplied as `sf.Image` objects bypass the compressed-frame cache, and each application reads that image's current pixels.
+Construction and `setData` apply the first frame of a playable sequence before returning. A new sprite without an initial image displays a transparent 1×1 texture. Passing an empty sequence to `setData` keeps the current image. `applyFrame(frameIndex)` uses a zero-based index, ignores out-of-range indices and updates the sprite's texture before returning. Frames supplied as `sf.Image` objects bypass the compressed-frame cache, and each application reads that image's current pixels.
 
 Compressed frames with matching data and encoding share decoded images across sprites. A session-wide cache retains up to 16 MiB of recently used decoded RGBA pixel data, evicting the least recently used frames as needed and clearing at the end of the runtime session. Frames held for active playback (including frames larger than 16 MiB) remain alive and shareable even outside that cache. On native platforms, applying a frame decodes the next distinct compressed frame in the background, while WebGL decodes compressed frames on demand; any Base64 or decompression error is raised when that frame is applied.
 
