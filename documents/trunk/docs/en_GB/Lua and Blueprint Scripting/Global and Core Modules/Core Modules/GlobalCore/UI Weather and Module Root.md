@@ -50,6 +50,8 @@ Static controller for foreground screen weather overlays.
 
 ## GlobalCore
 
+`GlobalCore.playVideo(path, mute?, skipable?, subtitlePath?)` plays a local video and returns when playback finishes or the player skips it. Sound is enabled by default (`mute = false`), skipping is allowed (`skipable = true`), and an omitted or empty subtitle path plays the video without subtitles. For Blueprint usage and supported paths, see [Video.PlayVideo](<../../../Node Functions/Video.md>).
+
 ### Properties
 
 No editable properties are declared. `WeatherType` is a Lua enum table rather than a Blueprint property.
