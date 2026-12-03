@@ -106,6 +106,7 @@ private:
     float duration_ = 0.0f;
     float visualDuration_ = 0.0f;
     bool base64Frames_ = false;
+    bool hasFrameTexture_ = false;
     std::vector<AnimationTimeTag> timeTags_;
     std::vector<AnimationSoundEntry> soundEntries_;
 };

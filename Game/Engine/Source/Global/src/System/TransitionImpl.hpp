@@ -66,6 +66,11 @@ private:
         std::optional<std::string> name;
         float time = 1.0f;
     };
+    bool isShuttingDown() const noexcept;
+    std::shared_ptr<AsyncOperation> createTransitionOperation();
+    std::shared_ptr<AsyncOperation> exchangeTransition(
+        std::optional<PendingTransition> pending,
+        std::shared_ptr<AsyncOperation> operation);
     sf::Vector2u targetSize_{};
     std::function<std::optional<sf::Sprite>()> fallbackBackgroundProvider_;
     bool lastOutputValid_ = false;
@@ -90,6 +95,7 @@ private:
     FinalFrame finalFrame_ = FinalFrame::None;
     bool transitionFrozen_ = false;
     bool transitionFreezePending_ = false;
+    bool shuttingDown_ = false;
     std::optional<PendingTransition> pendingTransition_;
     std::mutex transitionMutex_;
 };

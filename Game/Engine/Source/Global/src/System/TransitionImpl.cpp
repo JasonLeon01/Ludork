@@ -1,4 +1,5 @@
 #include "TransitionImpl.hpp"
+#include "LifecycleImpl.hpp"
 #include <Manager/ShaderManager.hpp>
 #include <Utils/Inner.hpp>
 #include <Utils/Render.hpp>
@@ -7,6 +8,22 @@
 #include <utility>
 
 namespace ludork::global::system_impl {
+
+namespace {
+
+void cancelOperation(const std::shared_ptr<AsyncOperation>& operation) {
+    if (operation != nullptr) {
+        operation->cancel();
+    }
+}
+
+std::shared_ptr<AsyncOperation> cancelledOperation() {
+    const auto operation = AsyncOperation::create();
+    operation->cancel();
+    return operation;
+}
+
+}  // namespace
 
 float TransitionImpl::advanceElapsed(float elapsed, float duration,
                                      float deltaTime) {
@@ -101,20 +118,42 @@ void TransitionImpl::cacheTransitionBackground() {
     ensureBackgroundTarget();
 }
 
+std::shared_ptr<AsyncOperation> TransitionImpl::createTransitionOperation() {
+    return AsyncOperation::create([this](AsyncOperation& operation) {
+        if (!isTransitionPending() && !isInTransition()) {
+            operation.complete(RuntimeValue(true));
+        }
+    });
+}
+
+bool TransitionImpl::isShuttingDown() const noexcept {
+    return shuttingDown_ || lifecycleImpl().isShuttingDown();
+}
+
+std::shared_ptr<AsyncOperation> TransitionImpl::exchangeTransition(
+    std::optional<PendingTransition> pending,
+    std::shared_ptr<AsyncOperation> operation) {
+    const std::lock_guard lock(transitionMutex_);
+    pendingTransition_ = std::move(pending);
+    return std::exchange(transitionOperation_, std::move(operation));
+}
+
 std::shared_ptr<AsyncOperation> TransitionImpl::setTransition(
     const std::shared_ptr<sf::Texture>& resource, float duration) {
-    cancelPendingTransition();
-    if (transitionOperation_ != nullptr) {
-        transitionOperation_->cancel();
+    if (isShuttingDown()) {
+        return cancelledOperation();
     }
-    transitionOperation_ =
-        AsyncOperation::create([this](AsyncOperation& operation) {
-            if (!isTransitionPending() && !isInTransition()) {
-                operation.complete(RuntimeValue(true));
-            }
-        });
-    startTransition(resource, duration);
-    return transitionOperation_;
+    const auto operation = createTransitionOperation();
+    const auto previous = exchangeTransition(std::nullopt, operation);
+    try {
+        startTransition(resource, duration);
+    } catch (...) {
+        operation->cancel();
+        cancelOperation(previous);
+        throw;
+    }
+    cancelOperation(previous);
+    return operation;
 }
 
 void TransitionImpl::startTransition(
@@ -182,18 +221,20 @@ void TransitionImpl::prepareTransition() {
 }
 
 std::shared_ptr<AsyncOperation> TransitionImpl::freezeTransitionBackground() {
-    if (freezeOperation_ != nullptr) {
-        freezeOperation_->cancel();
+    if (isShuttingDown()) {
+        return cancelledOperation();
     }
-    transitionFreezePending_ = true;
-    freezeCompleted_ = false;
-    freezeOperation_ =
-        AsyncOperation::create([this](AsyncOperation& operation) {
-            if (freezeCompleted_) {
-                operation.complete(RuntimeValue(true));
+    const auto operation =
+        AsyncOperation::create([this](AsyncOperation& freeze) {
+            if (freezeOperation_.get() == &freeze && freezeCompleted_) {
+                freeze.complete(RuntimeValue(true));
             }
         });
-    return freezeOperation_;
+    const auto previous = std::exchange(freezeOperation_, operation);
+    transitionFreezePending_ = true;
+    freezeCompleted_ = false;
+    cancelOperation(previous);
+    return operation;
 }
 
 bool TransitionImpl::isTransitionBackgroundFrozen() {
@@ -205,36 +246,35 @@ bool TransitionImpl::isTransitionBackgroundFreezePending() {
 }
 
 void TransitionImpl::cancelTransitionBackgroundFreeze() {
-    if (freezeOperation_ != nullptr) {
-        freezeOperation_->cancel();
-    }
+    const auto previous = std::exchange(freezeOperation_, nullptr);
     transitionFreezePending_ = false;
     transitionFrozen_ = false;
+    cancelOperation(previous);
 }
 
 std::shared_ptr<AsyncOperation> TransitionImpl::requestTransition(
     std::optional<std::string> transitionName, float transitionTime) {
-    const std::lock_guard<std::mutex> lock(transitionMutex_);
-    if (transitionOperation_ != nullptr) {
-        transitionOperation_->cancel();
+    if (isShuttingDown()) {
+        return cancelledOperation();
     }
-    pendingTransition_ =
-        PendingTransition{std::move(transitionName), transitionTime};
-    transitionOperation_ =
-        AsyncOperation::create([this](AsyncOperation& operation) {
-            if (!isTransitionPending() && !isInTransition()) {
-                operation.complete(RuntimeValue(true));
-            }
-        });
-    return transitionOperation_;
+    const auto operation = createTransitionOperation();
+    const auto previous = exchangeTransition(
+        PendingTransition{std::move(transitionName), transitionTime},
+        operation);
+    cancelOperation(previous);
+    return operation;
 }
 
 void TransitionImpl::cancelPendingTransition() {
-    const std::lock_guard<std::mutex> lock(transitionMutex_);
-    if (pendingTransition_.has_value() && transitionOperation_ != nullptr) {
-        transitionOperation_->cancel();
+    std::shared_ptr<AsyncOperation> previous;
+    {
+        const std::lock_guard lock(transitionMutex_);
+        if (pendingTransition_) {
+            pendingTransition_.reset();
+            previous = std::move(transitionOperation_);
+        }
     }
-    pendingTransition_.reset();
+    cancelOperation(previous);
 }
 
 bool TransitionImpl::isTransitionPending() {
@@ -418,18 +458,8 @@ void TransitionImpl::rebuildTargets(const sf::Vector2u& size) {
 }
 
 void TransitionImpl::reset() {
-    if (transitionOperation_ != nullptr) {
-        transitionOperation_->cancel();
-        transitionOperation_.reset();
-    }
-    if (freezeOperation_ != nullptr) {
-        freezeOperation_->cancel();
-        freezeOperation_.reset();
-    }
-    {
-        const std::lock_guard<std::mutex> lock(transitionMutex_);
-        pendingTransition_.reset();
-    }
+    const auto previousTransition = exchangeTransition(std::nullopt, nullptr);
+    const auto previousFreeze = std::exchange(freezeOperation_, nullptr);
     transitionResource_.reset();
     pendingMasks_.clear();
     captureBackgroundOnStart_ = false;
@@ -438,6 +468,7 @@ void TransitionImpl::reset() {
     shadersAvailable_ = false;
     transitionFrozen_ = false;
     transitionFreezePending_ = false;
+    freezeCompleted_ = false;
     inTransition_ = false;
     transitionTimeCount_ = 0.0f;
     transitionTime_ = 0.0f;
@@ -446,9 +477,12 @@ void TransitionImpl::reset() {
     finalFrame_ = FinalFrame::None;
     lastOutputValid_ = false;
     transitionShader_.reset();
+    cancelOperation(previousTransition);
+    cancelOperation(previousFreeze);
 }
 
 void TransitionImpl::shutdown() noexcept {
+    shuttingDown_ = true;
     reset();
     transitionSprite_.reset();
     transitionOutputSprite_.reset();
@@ -457,6 +491,7 @@ void TransitionImpl::shutdown() noexcept {
     transitionOutputTexture_.reset();
     transitionMaskTexture_.reset();
     targetSize_ = {};
+    shuttingDown_ = false;
 }
 
 }  // namespace ludork::global::system_impl

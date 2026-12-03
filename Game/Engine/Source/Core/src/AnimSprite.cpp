@@ -16,18 +16,9 @@
 namespace {
 constexpr char SourceType[] = "animation";
 
-std::unique_ptr<sf::Texture>& placeholderTextureStorage() {
-    static std::unique_ptr<sf::Texture> texture;
+const sf::Texture& initialSpriteTexture() {
+    static const sf::Texture texture;
     return texture;
-}
-
-const sf::Texture& placeholderTexture() {
-    std::unique_ptr<sf::Texture>& texture = placeholderTextureStorage();
-    if (texture == nullptr) {
-        texture = std::make_unique<sf::Texture>(
-            sf::Image({1u, 1u}, sf::Color::Transparent));
-    }
-    return *texture;
 }
 
 void resolveSoundStopAtEndFrame(AnimationSoundEntry& entry, int frameRate) {
@@ -71,8 +62,13 @@ float getCompressedAnimationVisualDuration(
 }  // namespace
 
 AnimSprite::AnimSprite(const AnimSprite::AnimationData& animationData)
-    : sf::Sprite(placeholderTexture()) {
+    : sf::Sprite(initialSpriteTexture()) {
     setData(animationData);
+    if (!hasFrameTexture_) {
+        texture_ = std::make_shared<sf::Texture>(
+            sf::Image({1u, 1u}, sf::Color::Transparent));
+        sf::Sprite::setTexture(*texture_, true);
+    }
 }
 
 void AnimSprite::setData(const AnimSprite::AnimationData& animationData) {
@@ -195,10 +191,11 @@ void AnimSprite::applyFrame(int frameIndex) {
     if (!image) {
         return;
     }
-    if (!texture_ || texture_->getSize().x < image->getSize().x ||
+    if (!hasFrameTexture_ || texture_->getSize().x < image->getSize().x ||
         texture_->getSize().y < image->getSize().y) {
         texture_ = std::make_shared<sf::Texture>(*image);
         sf::Sprite::setTexture(*texture_, true);
+        hasFrameTexture_ = true;
     } else {
         texture_->update(*image);
     }
@@ -271,5 +268,4 @@ float getAnimationVisualDuration(const AnimationSourceData& animationData) {
 
 void shutdownAnimationResources() noexcept {
     ludork::engine::AnimationFrameCache::instance().clear();
-    placeholderTextureStorage().reset();
 }

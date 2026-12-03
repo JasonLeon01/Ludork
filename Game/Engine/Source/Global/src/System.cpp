@@ -123,9 +123,6 @@ void System::shutdownRuntime() noexcept {
     ludork::global::system_impl::lifecycleImpl().shutdownRuntime([]() noexcept {
         ludork::global::system_impl::sceneStackImpl().shutdown();
         TextureManager::shutdown();
-        ludork::global::system_impl::framePipelineImpl()
-            .transition()
-            .cancelPendingTransition();
         ludork::global::system_impl::lifecycleImpl().setStandardUpdate({});
         try {
             ludork::runtime::graphics::ShaderCache::savePipelineCache();
