@@ -76,6 +76,12 @@ void InputImpl::setMouseButtonPressed(sf::Mouse::Button button,
 void InputImpl::setMouseButtonReleased(sf::Mouse::Button button,
                                        const sf::Vector2i& position) {
     const int buttonCode = static_cast<int>(button);
+    const auto held = pointer_.mouseTriggers_.find(buttonCode);
+    if (held != pointer_.mouseTriggers_.end() &&
+        held->second.consumedUntilRelease) {
+        pointer_.mouseTriggers_.erase(held);
+        return;
+    }
     pointer_.mouseButtonReleased_ = true;
     pointer_.mouseReleasedEvents_[buttonCode] = true;
     pointer_.mousePosition_ = position;
@@ -452,7 +458,7 @@ bool InputImpl::isMouseButtonDown(sf::Mouse::Button button) const {
     const auto iterator = pointer_.mouseTriggers_.find(buttonCode);
     if (iterator != pointer_.mouseTriggers_.end() &&
         iterator->second.count >= 1) {
-        return true;
+        return !iterator->second.consumedUntilRelease;
     }
     if (eventPump_.useInjectedMouseOnly_ ||
         eventPump_.activeWindow_ == nullptr ||

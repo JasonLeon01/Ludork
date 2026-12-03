@@ -23,7 +23,19 @@ void InputService::initializeNativePolling() {
 }
 
 void InputService::update(sf::RenderWindow& window) {
-    ludork::engine::input_impl::inputImpl().update(window);
+    ludork::engine::input_impl::inputImpl().update(window, true);
+}
+
+void InputService::updateModal(sf::RenderWindow& window) {
+    ludork::engine::input_impl::inputImpl().update(window, false);
+}
+
+bool InputService::consumeModalConfirm() {
+    return ludork::engine::input_impl::inputImpl().consumeModalConfirm();
+}
+
+void InputService::finishModalInput() {
+    ludork::engine::input_impl::inputImpl().finishModalInput();
 }
 
 void InputService::injectEvent(const InjectedInputEvent& event) {

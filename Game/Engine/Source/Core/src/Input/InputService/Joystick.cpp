@@ -90,6 +90,13 @@ void InputImpl::updateJoystickDominantAxes() {
 
 bool InputImpl::isJoystickButtonDown(unsigned int joystickId,
                                      unsigned int button) const {
+    if (const auto device = joystick_.buttonTriggers_.find(joystickId);
+        device != joystick_.buttonTriggers_.end()) {
+        const auto held = device->second.find(button);
+        if (held != device->second.end() && held->second.consumedUntilRelease) {
+            return false;
+        }
+    }
     return !isJoystickBlocked() && joystickId < sf::Joystick::Count &&
            modal_.allowsJoystickButton(joystickId, button) &&
            sf::Joystick::isConnected(joystickId) &&

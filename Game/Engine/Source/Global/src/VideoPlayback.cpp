@@ -4,6 +4,7 @@
 #include "VideoPlayerImpl.hpp"
 
 #include <Runtime/AssetPath.hpp>
+#include <RuntimeSession.hpp>
 #include <UI/SubtitleTrack.hpp>
 
 #include <atomic>
@@ -13,6 +14,7 @@
 #include <exception>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -64,6 +66,8 @@ void playVideo(const std::string& path, bool mute, bool skipable,
     if (!subtitlePath.empty()) {
         ludork::video::SubtitleTrack::validatePath(subtitlePath);
     }
+    // Reacquire the Lua session only after releasing the queue lock.
+    std::optional<ludork::standard::LuaExecutionPause> luaPause;
     std::unique_lock<std::mutex> lock(videoPlaybackMutex);
     if (videoPlaybackShuttingDown) {
         throw std::runtime_error("Video playback is shutting down");
@@ -81,6 +85,7 @@ void playVideo(const std::string& path, bool mute, bool skipable,
     const std::uint64_t generation = videoPlaybackGeneration;
     pendingVideoPlayback.push_back(request);
     hasPendingVideoPlayback.store(true, std::memory_order_release);
+    luaPause.emplace();
     videoPlaybackCondition.wait(lock, [&request, generation]() {
         return request->completed || generation != videoPlaybackGeneration;
     });

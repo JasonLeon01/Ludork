@@ -34,6 +34,10 @@ public:
     BIND_METHOD()
     void update(sf::RenderWindow& window);
 
+    void updateModal(sf::RenderWindow& window);
+    bool consumeModalConfirm();
+    void finishModalInput();
+
     BIND_METHOD()
     void injectEvent(const InjectedInputEvent& event);
 

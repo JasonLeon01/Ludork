@@ -15,9 +15,7 @@
 #include <GameMapBase.hpp>
 
 #include <chrono>
-#include <exception>
 #include <mutex>
-#include <thread>
 
 namespace ludork::global::scene_base_impl {
 class LifecycleImpl;
@@ -109,16 +107,8 @@ protected:
     virtual void _renderHandle(float deltaTime);
 
 private:
-#ifdef LUDORK_SCENE_LOGIC_WORKER
-    using LogicDataMutex = std::recursive_timed_mutex;
-#else
-    using LogicDataMutex = std::recursive_mutex;
-#endif
-
     static constexpr float DefaultFixedStep =
         1.0f / ludork::global::scene_timing::DefaultLogicFrameRate;
-
-    static constexpr std::chrono::milliseconds PausedPollInterval{20};
 
     struct LogicStepPerformance {
         double sceneTickMilliseconds{};
@@ -127,8 +117,7 @@ private:
         int fixedSteps{};
 
         void record(std::chrono::steady_clock::time_point start,
-                    std::chrono::steady_clock::time_point end,
-                    std::chrono::steady_clock::duration idle = {}) const;
+                    std::chrono::steady_clock::time_point end) const;
     };
 
     void systemMain() final;
@@ -145,16 +134,12 @@ private:
     void releaseBlockingTimer(const std::shared_ptr<TimerEntry>& entry);
     LogicStepPerformance runLogicStep(float deltaTime, bool profile);
     bool shouldStopFrame() const;
-    void startLogicThread();
-    void stopLogicThread() noexcept;
-    void logicLoop();
-    std::unique_lock<LogicDataMutex> lockLogicDataForMain();
     void clearRuntimeState() noexcept;
 
     float fixedAccumulator_ = 0.0f;
     float fixedStep_ = DefaultFixedStep;
     int maxFixedSteps_ = 5;
-    mutable LogicDataMutex logicDataMutex_;
+    mutable std::recursive_mutex logicDataMutex_;
     std::vector<std::shared_ptr<TimerEntry>> timerEntries_;
     std::vector<std::shared_ptr<Animation>> animations_;
     std::shared_ptr<UIManager> uiManager_;
@@ -163,10 +148,6 @@ private:
     std::shared_ptr<ParticleSystem> commonTipParticleSystem_;
     std::shared_ptr<CommonTipController> commonTipController_;
     int blockingTimerCount_ = 0;
-#ifdef LUDORK_SCENE_LOGIC_WORKER
-    std::thread logicThread_;
-    std::exception_ptr logicFailure_;
-#endif
     std::unique_ptr<ludork::global::scene_base_impl::LifecycleImpl>
         lifecycleImpl_;
 };

@@ -16,8 +16,7 @@
 #include <Manager/TextureManager.hpp>
 #include <Runtime/RuntimeReflection.hpp>
 #include <RuntimeSession.hpp>
-#include <SFML/Graphics/GraphicsBackend.hpp>
-#include <SFML/Window/Context.hpp>
+#include <SFML/Config.hpp>
 #include <SFML/System/Sleep.hpp>
 #include <System.hpp>
 #include <Utils/EventBus.hpp>
@@ -26,12 +25,11 @@
 
 #include <algorithm>
 #include <chrono>
-#include <optional>
+#include <exception>
 #include <stdexcept>
 #include <utility>
 
 using ludork::global::scene_base_impl::durationMilliseconds;
-using ludork::global::scene_base_impl::LifecycleImpl;
 
 SceneBase::SceneBase()
     : uiManager_(std::make_shared<UIManager>()),
@@ -55,7 +53,7 @@ std::shared_ptr<EmitterScheduler> SceneBase::getEmitterScheduler() const {
 }
 
 void SceneBase::setEmitterMap(const std::shared_ptr<GameMapBase>& map) {
-    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+    const std::lock_guard lock(logicDataMutex_);
     if (const std::shared_ptr<GameMapBase> previous = emitterMap_.lock();
         previous != nullptr && previous != map) {
         previous->releaseEmitters();
@@ -78,7 +76,7 @@ std::shared_ptr<AsyncOperation> SceneBase::addTimer(float interval,
         }
     });
     {
-        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+        const std::lock_guard lock(logicDataMutex_);
         timerEntries_.push_back(entry);
         if (entry->blocking) {
             ++blockingTimerCount_;
@@ -94,7 +92,7 @@ std::shared_ptr<AsyncOperation> SceneBase::addTimer(float interval,
 }
 
 void SceneBase::cancelTimers() {
-    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+    const std::lock_guard lock(logicDataMutex_);
     for (const std::shared_ptr<TimerEntry>& entry : timerEntries_) {
         entry->cancel();
     }
@@ -103,7 +101,7 @@ void SceneBase::cancelTimers() {
 }
 
 bool SceneBase::isInputBlocked() const {
-    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+    const std::lock_guard lock(logicDataMutex_);
     return blockingTimerCount_ > 0 || inputService().isInputCaptured();
 }
 
@@ -111,17 +109,17 @@ void SceneBase::addAnim(const std::shared_ptr<Animation>& anim) {
     if (anim == nullptr) {
         throw std::invalid_argument("Animation cannot be null");
     }
-    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+    const std::lock_guard lock(logicDataMutex_);
     animations_.push_back(anim);
 }
 
 std::vector<std::shared_ptr<Animation>> SceneBase::getAnims() const {
-    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+    const std::lock_guard lock(logicDataMutex_);
     return animations_;
 }
 
 void SceneBase::removeAnim(const std::shared_ptr<Animation>& anim) {
-    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+    const std::lock_guard lock(logicDataMutex_);
     const auto iterator =
         std::find(animations_.begin(), animations_.end(), anim);
     if (iterator == animations_.end()) {
@@ -133,7 +131,7 @@ void SceneBase::removeAnim(const std::shared_ptr<Animation>& anim) {
 void SceneBase::clearAnims() {
     std::vector<std::shared_ptr<Animation>> animations;
     {
-        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+        const std::lock_guard lock(logicDataMutex_);
         animations.swap(animations_);
     }
 }
@@ -141,7 +139,7 @@ void SceneBase::clearAnims() {
 void SceneBase::addCommonTip(const std::string& text) {
     std::shared_ptr<CommonTipController> controller;
     {
-        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+        const std::lock_guard lock(logicDataMutex_);
         controller = commonTipController_;
     }
     if (controller != nullptr) {
@@ -159,13 +157,10 @@ void SceneBase::systemMain() {
         systemEnter();
         if (!lifecycleImpl_->isDestroyed()) {
             TimeManager::update();
-            startLogicThread();
         }
-#ifdef LUDORK_SCENE_LOGIC_ON_GAME_THREAD
         std::uint64_t logicVideoSequence = getVideoPlaybackCompletionSequence();
-#endif
-        while (!lifecycleImpl_->isStopping() && System::isActive() &&
-               SceneManager::getScene().get() == this) {
+        bool suspended = false;
+        while (!shouldStopFrame()) {
             ludork::standard::BackgroundTask::poll();
             PerformanceProfiler::beginMainFrame();
             const bool profile = PerformanceProfiler::isEnabled();
@@ -175,20 +170,15 @@ void SceneBase::systemMain() {
                 measurement.start = std::chrono::steady_clock::now();
                 phaseStart = measurement.start;
             }
-            {
-                std::unique_lock<LogicDataMutex> lock = lockLogicDataForMain();
-                if (SceneManager::hasPendingSceneOperations()) {
-                    lifecycleImpl_->requestStop();
-                    break;
-                }
-                if (!lifecycleImpl_->isSuspended()) {
-                    System::updateRuntime();
-                }
-                if (!System::isActive() ||
-                    SceneManager::hasPendingSceneOperations()) {
-                    lifecycleImpl_->requestStop();
-                    break;
-                }
+            processPendingVideoPlayback();
+            if (shouldStopFrame()) {
+                break;
+            }
+            if (!suspended) {
+                System::updateRuntime();
+            }
+            if (shouldStopFrame()) {
+                break;
             }
             if (profile) {
                 const auto phaseEnd = std::chrono::steady_clock::now();
@@ -196,208 +186,178 @@ void SceneBase::systemMain() {
                     durationMilliseconds(phaseEnd - phaseStart);
                 phaseStart = phaseEnd;
             }
-            float deltaTime = 0.0f;
             bool resumed = false;
-            {
-                std::unique_lock<LogicDataMutex> lock = lockLogicDataForMain();
-                if (const std::shared_ptr<sf::RenderWindow> window =
-                        Display::getWindow();
-                    window != nullptr) {
-                    inputService().update(*window);
-                }
-                if (!System::isActive()) {
-                    break;
-                }
+            if (const std::shared_ptr<sf::RenderWindow> window =
+                    Display::getWindow();
+                window != nullptr) {
+                inputService().update(*window);
+            }
+            if (shouldStopFrame()) {
+                break;
+            }
 #if defined(SFML_SYSTEM_ANDROID) || defined(SFML_SYSTEM_IOS) || \
     defined(SFML_SYSTEM_HARMONY) || defined(SFML_SYSTEM_EMSCRIPTEN)
-                if (inputService().isFocusLost()) {
-                    lifecycleImpl_->setSuspended(true);
-                }
-                resumed =
-                    lifecycleImpl_->isSuspended() && inputService().isFocused();
-                lifecycleImpl_->setSuspended(!inputService().isFocused());
-                if (lifecycleImpl_->isSuspended()) {
-                    TimeManager::update();
-                    lock.unlock();
-                    sf::sleep(sf::milliseconds(10));
-                    continue;
-                }
-                if (resumed) {
-                    TimeManager::update();
-                    if (PerformanceProfiler::isEnabled()) {
-                        PerformanceProfiler::setEnabled(true);
-                    }
-                }
-#endif
-                if (uiManager_ != nullptr) {
-                    uiManager_->refreshDisplayScale();
-                }
-                systemInput();
-                if (!System::isActive()) {
-                    break;
-                }
-                if (profile) {
-                    const auto phaseEnd = std::chrono::steady_clock::now();
-                    measurement.inputMilliseconds =
-                        durationMilliseconds(phaseEnd - phaseStart);
-                    phaseStart = phaseEnd;
-                }
-                const std::shared_ptr<sf::RenderWindow> uploadWindow =
-                    TextureManager::hasReadyUploads() ? Display::getWindow()
-                                                      : nullptr;
-                if (uploadWindow != nullptr) {
-                    lock.unlock();
-                    if (!uploadWindow->setActive(true)) {
-                        throw std::runtime_error(
-                            "Failed to activate the texture upload context");
-                    }
-                    TextureManager::pumpUploads();
-                }
-                if (profile) {
-                    const auto phaseEnd = std::chrono::steady_clock::now();
-                    measurement.textureUploadMilliseconds =
-                        durationMilliseconds(phaseEnd - phaseStart);
-                    measurement.textureStreaming =
-                        TextureManager::getStatistics();
-                    phaseStart = phaseEnd;
-                }
-                if (uploadWindow != nullptr) {
-                    lock = lockLogicDataForMain();
-                }
-                if (shouldStopFrame()) {
-                    lifecycleImpl_->requestStop();
-                    break;
-                }
+            const bool focused = inputService().isFocused();
+            resumed = focused && (suspended || inputService().isFocusLost());
+            suspended = !focused;
+            if (suspended) {
                 TimeManager::update();
-                deltaTime =
-                    resumed ? 0.0f : TimeManager::getDeltaTime().asSeconds();
-#ifdef LUDORK_SCENE_LOGIC_ON_GAME_THREAD
-                const auto beforeLogic = getVideoPlaybackCompletionSequence();
-                if (logicVideoSequence != beforeLogic) {
-                    deltaTime = 0.0f;
-                    fixedAccumulator_ = 0.0f;
+                sf::sleep(sf::milliseconds(10));
+                continue;
+            }
+            if (resumed) {
+                TimeManager::update();
+                fixedAccumulator_ = 0.0f;
+                if (PerformanceProfiler::isEnabled()) {
+                    PerformanceProfiler::setEnabled(true);
                 }
-                const auto logicStart =
-                    profile ? std::chrono::steady_clock::now()
-                            : std::chrono::steady_clock::time_point{};
-                const LogicStepPerformance step =
-                    runLogicStep(deltaTime, profile);
-                if (profile) {
-                    const auto logicEnd = std::chrono::steady_clock::now();
-                    step.record(logicStart, logicEnd);
-                    measurement.runtimeMilliseconds +=
-                        durationMilliseconds(logicEnd - logicStart);
-                    phaseStart += logicEnd - logicStart;
-                }
-                logicVideoSequence = getVideoPlaybackCompletionSequence();
-                if (beforeLogic != logicVideoSequence) {
-                    TimeManager::update();
-                    fixedAccumulator_ = 0.0f;
-                    deltaTime = 0.0f;
-                }
-                if (shouldStopFrame()) {
-                    lifecycleImpl_->requestStop();
-                    break;
-                }
-#elif defined(__EMSCRIPTEN__)
-                const auto videoSequence = getVideoPlaybackCompletionSequence();
-                lock.unlock();
-                static_cast<void>(runLogicStep(deltaTime, profile));
-                lock = lockLogicDataForMain();
-                if (videoSequence != getVideoPlaybackCompletionSequence()) {
-                    TimeManager::update();
-                    fixedAccumulator_ = 0.0f;
-                    deltaTime = 0.0f;
-                }
+            }
 #endif
-                if (uiManager_ != nullptr) {
-                    uiManager_->logicHandle(deltaTime);
+            if (uiManager_ != nullptr) {
+                uiManager_->refreshDisplayScale();
+            }
+            systemInput();
+            if (shouldStopFrame()) {
+                break;
+            }
+            if (profile) {
+                const auto phaseEnd = std::chrono::steady_clock::now();
+                measurement.inputMilliseconds =
+                    durationMilliseconds(phaseEnd - phaseStart);
+                phaseStart = phaseEnd;
+            }
+            const std::shared_ptr<sf::RenderWindow> uploadWindow =
+                TextureManager::hasReadyUploads() ? Display::getWindow()
+                                                  : nullptr;
+            if (uploadWindow != nullptr) {
+                if (!uploadWindow->setActive(true)) {
+                    throw std::runtime_error(
+                        "Failed to activate the texture upload context");
                 }
-                if (!System::isActive()) {
+                TextureManager::pumpUploads();
+                if (shouldStopFrame()) {
                     break;
                 }
-                updateCommonTipOverlay(deltaTime);
-                if (emitterScheduler_ != nullptr) {
-                    emitterScheduler_->beginFrame();
+            }
+            if (profile) {
+                const auto phaseEnd = std::chrono::steady_clock::now();
+                measurement.textureUploadMilliseconds =
+                    durationMilliseconds(phaseEnd - phaseStart);
+                measurement.textureStreaming = TextureManager::getStatistics();
+                phaseStart = phaseEnd;
+            }
+            TimeManager::update();
+            float deltaTime =
+                resumed ? 0.0f : TimeManager::getDeltaTime().asSeconds();
+            const auto beforeLogic = getVideoPlaybackCompletionSequence();
+            if (logicVideoSequence != beforeLogic) {
+                deltaTime = 0.0f;
+                fixedAccumulator_ = 0.0f;
+            }
+            const auto logicStart =
+                profile ? std::chrono::steady_clock::now()
+                        : std::chrono::steady_clock::time_point{};
+            const LogicStepPerformance step = runLogicStep(deltaTime, profile);
+            if (profile) {
+                const auto logicEnd = std::chrono::steady_clock::now();
+                step.record(logicStart, logicEnd);
+                measurement.runtimeMilliseconds +=
+                    durationMilliseconds(logicEnd - logicStart);
+                phaseStart += logicEnd - logicStart;
+            }
+            logicVideoSequence = getVideoPlaybackCompletionSequence();
+            if (beforeLogic != logicVideoSequence) {
+                TimeManager::update();
+                fixedAccumulator_ = 0.0f;
+                deltaTime = 0.0f;
+            }
+            if (shouldStopFrame()) {
+                break;
+            }
+            if (uiManager_ != nullptr) {
+                uiManager_->logicHandle(deltaTime);
+            }
+            if (shouldStopFrame()) {
+                break;
+            }
+            updateCommonTipOverlay(deltaTime);
+            if (emitterScheduler_ != nullptr) {
+                emitterScheduler_->beginFrame();
+                {
+                    const std::lock_guard lock(logicDataMutex_);
                     if (const std::shared_ptr<GameMapBase> map =
                             emitterMap_.lock()) {
                         map->collectEmitters(*emitterScheduler_);
                     }
-                    if (uiManager_ != nullptr) {
-                        uiManager_->collectEmitters(*emitterScheduler_);
+                }
+                if (uiManager_ != nullptr) {
+                    uiManager_->collectEmitters(*emitterScheduler_);
+                }
+                if (emitterScheduler_->needsGraphicsContext()) {
+                    if (const std::shared_ptr<sf::RenderWindow> window =
+                            Display::getWindow();
+                        window != nullptr && !window->setActive(true)) {
+                        throw std::runtime_error(
+                            "Failed to activate the emitter graphics "
+                            "context");
                     }
-                    if (emitterScheduler_->needsGraphicsContext()) {
-                        if (const std::shared_ptr<sf::RenderWindow> window =
-                                Display::getWindow();
-                            window != nullptr && !window->setActive(true)) {
-                            throw std::runtime_error(
-                                "Failed to activate the emitter graphics "
-                                "context");
-                        }
-                        emitterScheduler_->advance(deltaTime);
-                    }
+                    emitterScheduler_->advance(deltaTime);
                 }
-                if (profile) {
-                    const auto phaseEnd = std::chrono::steady_clock::now();
-                    measurement.uiUpdateMilliseconds =
-                        durationMilliseconds(phaseEnd - phaseStart);
-                    phaseStart = phaseEnd;
-                }
-                Graphics::clearCanvas();
-                _renderHandle(deltaTime);
-#ifdef LUDORK_SCENE_LOGIC_WORKER
-                const bool frameSubmitted =
-                    lifecycleImpl_->submitFrame(Display::getFrameRate() == 0);
-#endif
-                lock.unlock();
-                Graphics::presentSceneFrame();
-                if (profile) {
-                    const auto phaseEnd = std::chrono::steady_clock::now();
-                    measurement.renderMilliseconds =
-                        durationMilliseconds(phaseEnd - phaseStart);
-                }
-#ifdef LUDORK_SCENE_LOGIC_WORKER
-                if (frameSubmitted) {
-                    lifecycleImpl_->waitForWorker();
-                }
-#endif
-                lock = lockLogicDataForMain();
-                if (shouldStopFrame()) {
-                    lifecycleImpl_->requestStop();
-                    break;
-                }
+            }
+            if (profile) {
+                const auto phaseEnd = std::chrono::steady_clock::now();
+                measurement.uiUpdateMilliseconds =
+                    durationMilliseconds(phaseEnd - phaseStart);
+                phaseStart = phaseEnd;
+            }
+            Graphics::clearCanvas();
+            _renderHandle(deltaTime);
+            if (shouldStopFrame()) {
+                break;
+            }
+            Graphics::presentSceneFrame();
+            if (profile) {
+                const auto phaseEnd = std::chrono::steady_clock::now();
+                measurement.renderMilliseconds =
+                    durationMilliseconds(phaseEnd - phaseStart);
+            }
+            if (shouldStopFrame()) {
+                break;
+            }
+            if (profile) {
+                phaseStart = std::chrono::steady_clock::now();
+            }
+            ludork::standard::dispatchLuaCallback("Scene.onLateTick", [&] {
+                onLateTick(deltaTime);
+            });
+            if (profile) {
+                const auto phaseEnd = std::chrono::steady_clock::now();
+                measurement.lateUpdateMilliseconds =
+                    durationMilliseconds(phaseEnd - phaseStart);
+            }
+            if (shouldStopFrame()) {
+                break;
+            }
+            if (commonTipParticleSystem_ != nullptr) {
                 if (profile) {
                     phaseStart = std::chrono::steady_clock::now();
                 }
-                ludork::standard::dispatchLuaCallback("Scene.onLateTick", [&] {
-                    onLateTick(deltaTime);
-                });
+                commonTipParticleSystem_->onLateTick(deltaTime);
                 if (profile) {
                     const auto phaseEnd = std::chrono::steady_clock::now();
-                    measurement.lateUpdateMilliseconds =
+                    measurement.uiUpdateMilliseconds +=
                         durationMilliseconds(phaseEnd - phaseStart);
                 }
-                if (commonTipParticleSystem_ != nullptr) {
-                    if (profile) {
-                        phaseStart = std::chrono::steady_clock::now();
-                    }
-                    commonTipParticleSystem_->onLateTick(deltaTime);
-                    if (profile) {
-                        const auto phaseEnd = std::chrono::steady_clock::now();
-                        measurement.uiUpdateMilliseconds +=
-                            durationMilliseconds(phaseEnd - phaseStart);
-                    }
-                }
-                if (profile) {
-                    phaseStart = std::chrono::steady_clock::now();
-                }
-                Graphics::completeFrame();
-                if (profile) {
-                    measurement.targetFps = Display::getFrameRate();
-                    const auto phaseEnd = std::chrono::steady_clock::now();
-                    measurement.renderMilliseconds +=
-                        durationMilliseconds(phaseEnd - phaseStart);
-                }
+            }
+            if (profile) {
+                phaseStart = std::chrono::steady_clock::now();
+            }
+            Graphics::completeFrame();
+            if (profile) {
+                measurement.targetFps = Display::getFrameRate();
+                const auto phaseEnd = std::chrono::steady_clock::now();
+                measurement.renderMilliseconds +=
+                    durationMilliseconds(phaseEnd - phaseStart);
             }
             if (profile) {
                 phaseStart = std::chrono::steady_clock::now();
@@ -413,12 +373,6 @@ void SceneBase::systemMain() {
     } catch (...) {
         failure = std::current_exception();
     }
-    stopLogicThread();
-#ifdef LUDORK_SCENE_LOGIC_WORKER
-    if (failure == nullptr) {
-        failure = std::exchange(logicFailure_, nullptr);
-    }
-#endif
     try {
         systemQuit();
     } catch (...) {
@@ -457,7 +411,7 @@ void SceneBase::systemEnter() {
 }
 
 void SceneBase::systemQuit() {
-    stopLogicThread();
+    lifecycleImpl_->requestStop();
     if (!lifecycleImpl_->isEntered()) {
         return;
     }
@@ -467,7 +421,6 @@ void SceneBase::systemQuit() {
 }
 
 void SceneBase::systemDestroy() {
-    stopLogicThread();
     if (lifecycleImpl_->isDestroyed()) {
         return;
     }
@@ -495,7 +448,6 @@ void SceneBase::systemDestroy() {
 
 void SceneBase::systemShutdown() noexcept {
     lifecycleImpl_->requestStop();
-    stopLogicThread();
     lifecycleImpl_->shutdown();
     clearRuntimeState();
 }
@@ -563,11 +515,13 @@ void SceneBase::_renderHandle(float deltaTime) {
 }
 
 void SceneBase::logicHandle(float deltaTime) {
-    flushEvents();
+    if (flushEvents() != 0 && shouldStopFrame()) {
+        return;
+    }
     std::vector<std::shared_ptr<TimerEntry>> readyTimers;
     std::vector<std::shared_ptr<Animation>> animationSnapshot;
     {
-        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+        const std::lock_guard lock(logicDataMutex_);
         readyTimers = ludork::global::scene_base_impl::advanceTimers(
             timerEntries_, deltaTime, blockingTimerCount_);
         animationSnapshot = animations_;
@@ -588,9 +542,12 @@ void SceneBase::logicHandle(float deltaTime) {
         }
         entry->task.reset();
         entry->params.clear();
+        if (shouldStopFrame()) {
+            return;
+        }
     }
     {
-        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+        const std::lock_guard lock(logicDataMutex_);
         std::erase_if(timerEntries_, [&readyTimers](const auto& entry) {
             return std::find(readyTimers.begin(), readyTimers.end(), entry) !=
                    readyTimers.end();
@@ -606,7 +563,7 @@ void SceneBase::logicHandle(float deltaTime) {
         }
     }
     {
-        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+        const std::lock_guard lock(logicDataMutex_);
         std::erase_if(
             animations_, [&finishedAnimations](const auto& animation) {
                 return std::find(finishedAnimations.begin(),
@@ -623,7 +580,7 @@ void SceneBase::updateCommonTipOverlay(float deltaTime) {
     std::shared_ptr<CommonTipController> controller;
     std::shared_ptr<ParticleSystem> particleSystem;
     {
-        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+        const std::lock_guard lock(logicDataMutex_);
         controller = commonTipController_;
         particleSystem = commonTipParticleSystem_;
     }
@@ -651,17 +608,7 @@ void SceneBase::releaseBlockingTimer(const std::shared_ptr<TimerEntry>& entry) {
 
 SceneBase::LogicStepPerformance SceneBase::runLogicStep(float deltaTime,
                                                         bool profile) {
-#ifndef __EMSCRIPTEN__
-    const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
-#endif
     LogicStepPerformance performance;
-    if (lifecycleImpl_->isSuspended() || shouldStopFrame()) {
-        return performance;
-    }
-    if (lifecycleImpl_->takeLogicTimeReset()) {
-        deltaTime = 0.0f;
-        fixedAccumulator_ = 0.0f;
-    }
     std::chrono::steady_clock::time_point phaseStart;
     if (profile) {
         phaseStart = std::chrono::steady_clock::now();
@@ -673,9 +620,10 @@ SceneBase::LogicStepPerformance SceneBase::runLogicStep(float deltaTime,
         const auto phaseEnd = std::chrono::steady_clock::now();
         performance.sceneTickMilliseconds =
             durationMilliseconds(phaseEnd - phaseStart);
+        phaseStart = phaseEnd;
     }
-    if (profile) {
-        phaseStart = std::chrono::steady_clock::now();
+    if (shouldStopFrame()) {
+        return performance;
     }
     logicHandle(deltaTime);
     if (profile) {
@@ -686,8 +634,8 @@ SceneBase::LogicStepPerformance SceneBase::runLogicStep(float deltaTime,
     fixedStep_ = ludork::global::scene_base_impl::fixedStepForFrameRate(
         Display::getFrameRate());
     fixedAccumulator_ += deltaTime;
-    int steps = 0;
-    while (fixedAccumulator_ >= fixedStep_ && steps < maxFixedSteps_) {
+    while (fixedAccumulator_ >= fixedStep_ &&
+           performance.fixedSteps < maxFixedSteps_ && !shouldStopFrame()) {
         if (profile) {
             phaseStart = std::chrono::steady_clock::now();
         }
@@ -700,30 +648,30 @@ SceneBase::LogicStepPerformance SceneBase::runLogicStep(float deltaTime,
                 durationMilliseconds(phaseEnd - phaseStart);
             phaseStart = std::chrono::steady_clock::now();
         }
+        ++performance.fixedSteps;
+        fixedAccumulator_ -= fixedStep_;
+        if (shouldStopFrame()) {
+            break;
+        }
         fixedLogicHandle(fixedStep_);
         if (profile) {
             const auto phaseEnd = std::chrono::steady_clock::now();
             performance.maintenanceMilliseconds +=
                 durationMilliseconds(phaseEnd - phaseStart);
         }
-        fixedAccumulator_ -= fixedStep_;
-        ++steps;
     }
-    performance.fixedSteps = steps;
     return performance;
 }
 
 void SceneBase::LogicStepPerformance::record(
     std::chrono::steady_clock::time_point start,
-    std::chrono::steady_clock::time_point end,
-    std::chrono::steady_clock::duration idle) const {
+    std::chrono::steady_clock::time_point end) const {
     LogicTickPerformanceMeasurement measurement;
     measurement.start = start;
     measurement.end = end;
     measurement.sceneTickMilliseconds = sceneTickMilliseconds;
     measurement.maintenanceMilliseconds = maintenanceMilliseconds;
     measurement.fixedTickMilliseconds = fixedTickMilliseconds;
-    measurement.sleepMilliseconds = durationMilliseconds(idle);
     measurement.fixedSteps = fixedSteps;
     PerformanceProfiler::recordLogicTick(measurement);
 }
@@ -734,142 +682,6 @@ bool SceneBase::shouldStopFrame() const {
            SceneManager::getScene().get() != this;
 }
 
-void SceneBase::startLogicThread() {
-#ifndef LUDORK_SCENE_LOGIC_WORKER
-    lifecycleImpl_->resetStop();
-    fixedAccumulator_ = 0.0f;
-#else
-    if (logicThread_.joinable()) {
-        return;
-    }
-    lifecycleImpl_->resetStop();
-    logicFailure_ = nullptr;
-    lifecycleImpl_->startWorker();
-    logicThread_ = std::thread([this]() {
-        try {
-            // Keep the worker's context alive when shared render textures are
-            // rebuilt or released by the render thread.
-            std::optional<sf::Context> context;
-            const sf::GraphicsBackend backend = sf::getGraphicsBackend();
-            if (backend == sf::GraphicsBackend::OpenGL ||
-                backend == sf::GraphicsBackend::OpenGLES) {
-                context.emplace();
-                if (!context->setActive(true)) {
-                    throw std::runtime_error(
-                        "Failed to activate the scene logic graphics context");
-                }
-            }
-            logicLoop();
-        } catch (...) {
-            logicFailure_ = std::current_exception();
-            lifecycleImpl_->requestStop();
-        }
-        lifecycleImpl_->finishWorker();
-    });
-#endif
-}
-
-void SceneBase::stopLogicThread() noexcept {
-    lifecycleImpl_->requestStop();
-#ifdef LUDORK_SCENE_LOGIC_WORKER
-    if (!logicThread_.joinable()) {
-        return;
-    }
-    if (logicThread_.get_id() != std::this_thread::get_id()) {
-        lifecycleImpl_->waitForWorker();
-        logicThread_.join();
-    }
-#endif
-}
-
-void SceneBase::logicLoop() {
-    fixedAccumulator_ = 0.0f;
-    auto lastTime = std::chrono::steady_clock::now();
-    std::uint64_t videoPlaybackSequence = getVideoPlaybackCompletionSequence();
-    std::optional<std::chrono::steady_clock::time_point> frameWaitStart;
-    while (!shouldStopFrame()) {
-        std::unique_lock<LogicDataMutex> lock(logicDataMutex_);
-        if (lifecycleImpl_->isSuspended()) {
-            lock.unlock();
-            std::this_thread::sleep_for(PausedPollInterval);
-            lastTime = std::chrono::steady_clock::now();
-            continue;
-        }
-        const int targetFps = Display::getFrameRate();
-        const LifecycleImpl::TickMode mode =
-            lifecycleImpl_->nextTickMode(targetFps);
-        if (mode == LifecycleImpl::TickMode::WaitForFrame) {
-            if (PerformanceProfiler::isEnabled()) {
-                frameWaitStart = std::chrono::steady_clock::now();
-            }
-            lock.unlock();
-            lifecycleImpl_->waitForFrame();
-            continue;
-        }
-        const auto frameStart = std::chrono::steady_clock::now();
-        const auto iterationStart = frameWaitStart.value_or(frameStart);
-        frameWaitStart.reset();
-        const auto beforeLogic = getVideoPlaybackCompletionSequence();
-        if (beforeLogic != videoPlaybackSequence) {
-            lastTime = frameStart;
-            fixedAccumulator_ = 0.0f;
-            videoPlaybackSequence = beforeLogic;
-        }
-        const float deltaTime =
-            ludork::global::scene_base_impl::nonNegativeScaledDelta(
-                frameStart, lastTime, TimeManager::getSpeed());
-        lastTime = frameStart;
-        const bool profile = PerformanceProfiler::isEnabled();
-        const LogicStepPerformance stepPerformance =
-            runLogicStep(deltaTime, profile);
-        const auto workEnd = std::chrono::steady_clock::now();
-        const std::uint64_t currentVideoPlaybackSequence =
-            getVideoPlaybackCompletionSequence();
-        if (currentVideoPlaybackSequence != videoPlaybackSequence) {
-            lastTime = workEnd;
-            fixedAccumulator_ = 0.0f;
-            videoPlaybackSequence = currentVideoPlaybackSequence;
-        }
-        lock.unlock();
-        if (mode == LifecycleImpl::TickMode::Timed) {
-            const std::chrono::duration<double> period(1.0 /
-                                                       std::max(1, targetFps));
-            const auto deadline =
-                frameStart +
-                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                    period);
-            lifecycleImpl_->waitForNextTick(deadline);
-        }
-        if (profile) {
-            const auto end = std::chrono::steady_clock::now();
-            stepPerformance.record(
-                iterationStart, end,
-                (frameStart - iterationStart) + (end - workEnd));
-        }
-        if (mode == LifecycleImpl::TickMode::Frame) {
-            lifecycleImpl_->completeFrame();
-        }
-    }
-}
-
-std::unique_lock<SceneBase::LogicDataMutex> SceneBase::lockLogicDataForMain() {
-    processPendingVideoPlayback();
-#ifdef LUDORK_SCENE_LOGIC_WORKER
-    std::unique_lock<LogicDataMutex> lock(logicDataMutex_, std::try_to_lock);
-    if (!lock.owns_lock()) {
-        lifecycleImpl_->setMainWaitingForData(true);
-        while (!lock.try_lock_for(
-            ludork::global::scene_timing::MainWaitInterval)) {
-            processPendingVideoPlayback();
-        }
-        lifecycleImpl_->setMainWaitingForData(false);
-    }
-    return lock;
-#else
-    return std::unique_lock<LogicDataMutex>(logicDataMutex_);
-#endif
-}
-
 void SceneBase::clearRuntimeState() noexcept {
     std::vector<std::shared_ptr<TimerEntry>> timerEntries;
     std::vector<std::shared_ptr<Animation>> animations;
@@ -877,7 +689,7 @@ void SceneBase::clearRuntimeState() noexcept {
     std::shared_ptr<ParticleSystem> commonTipParticleSystem;
     std::shared_ptr<UIManager> uiManager;
     {
-        const std::lock_guard<LogicDataMutex> lock(logicDataMutex_);
+        const std::lock_guard lock(logicDataMutex_);
         timerEntries.swap(timerEntries_);
         for (const std::shared_ptr<TimerEntry>& entry : timerEntries) {
             entry->cancel();

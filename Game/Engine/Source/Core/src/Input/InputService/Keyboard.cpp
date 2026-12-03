@@ -176,14 +176,21 @@ void InputImpl::setKeyReleased(sf::Keyboard::Key key,
         }
         keyPressModifiers = heldKey->second.modifiers;
         releasedKeyCode = keyCode;
-        keyReleased = true;
+        keyReleased = !heldKey->second.consumedUntilRelease;
+        if (!keyReleased) {
+            keyboard_.keyTriggers_.erase(keyId(keyCode, keyPressModifiers));
+        }
         keyboard_.heldKeys_.erase(heldKey);
     };
 
     auto releaseHeldScan = [&](auto heldScan) {
         releasedScanCode = heldScan->first;
         scanPressModifiers = heldScan->second.modifiers;
-        scanReleased = true;
+        scanReleased = !heldScan->second.consumedUntilRelease;
+        if (!scanReleased) {
+            keyboard_.scanTriggers_.erase(
+                keyId(releasedScanCode, scanPressModifiers));
+        }
         const sf::Keyboard::Key heldKeyValue = heldScan->second.key;
         keyboard_.heldScans_.erase(heldScan);
         if (!isKnownKey(heldKeyValue)) {
@@ -299,8 +306,9 @@ bool InputImpl::isKeyboardKeyDown(sf::Keyboard::Key key) const {
     if (isKeyboardBlocked() || !isKnownKey(key)) {
         return false;
     }
-    if (keyboard_.heldKeys_.contains(static_cast<int>(key))) {
-        return true;
+    if (const auto held = keyboard_.heldKeys_.find(static_cast<int>(key));
+        held != keyboard_.heldKeys_.end()) {
+        return !held->second.consumedUntilRelease;
     }
     return !eventPump_.useInjectedMouseOnly_ && sf::Keyboard::isKeyPressed(key);
 }
@@ -309,8 +317,9 @@ bool InputImpl::isKeyboardScanDown(sf::Keyboard::Scancode scan) const {
     if (isKeyboardBlocked() || !isKnownScan(scan)) {
         return false;
     }
-    if (keyboard_.heldScans_.contains(static_cast<int>(scan))) {
-        return true;
+    if (const auto held = keyboard_.heldScans_.find(static_cast<int>(scan));
+        held != keyboard_.heldScans_.end()) {
+        return !held->second.consumedUntilRelease;
     }
     return !eventPump_.useInjectedMouseOnly_ &&
            sf::Keyboard::isKeyPressed(scan);

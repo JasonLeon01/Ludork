@@ -433,6 +433,65 @@ bool InputImpl::isActionTriggered(const std::vector<InputActionKey>& actionKeys,
     return result;
 }
 
+bool InputImpl::consumeModalConfirm() {
+    auto consumeHold = [](auto& controls, const auto code) {
+        const auto found = controls.find(code);
+        if (found != controls.end()) {
+            found->second.consumedUntilRelease = true;
+        }
+    };
+    bool confirmed = false;
+    for (const InputActionKey& key : getConfirmKeys()) {
+        if (key.kind == InputActionKind::JoystickButton) {
+            for (auto& [id, buttons] : joystick_.buttonTriggers_) {
+                const auto button =
+                    JoystickButton::resolve(id, {key.name, key.code});
+                if (button &&
+                    joystickButtonTriggered(id, *button, true, 0.0f, 0.0f)) {
+                    consumeHold(buttons, *button);
+                    confirmed = true;
+                }
+            }
+        } else if (actionTriggered(key, true, 0.0f, 0.0f)) {
+            confirmed = true;
+            if (key.kind == InputActionKind::Key) {
+                consumeHold(keyboard_.heldKeys_, key.code);
+            } else if (key.kind == InputActionKind::Scan) {
+                consumeHold(keyboard_.heldScans_, key.code);
+            } else if (key.kind == InputActionKind::MouseButton) {
+                consumeHold(pointer_.mouseTriggers_, key.code);
+            }
+        }
+    }
+    if (confirmed) {
+        // A physical confirmation can have another logical name or scancode
+        // (for example, Enter with the NumpadEnter scancode).
+        for (auto& [scan, heldScan] : keyboard_.heldScans_) {
+            const int key = static_cast<int>(heldScan.key);
+            const auto heldKey = keyboard_.heldKeys_.find(key);
+            if (heldKey == keyboard_.heldKeys_.end() ||
+                (!heldScan.consumedUntilRelease &&
+                 !heldKey->second.consumedUntilRelease)) {
+                continue;
+            }
+            heldScan.consumedUntilRelease = true;
+            heldKey->second.consumedUntilRelease = true;
+            const auto consumeTrigger = [](auto& triggers,
+                                           const std::string& identifier) {
+                const auto trigger = triggers.find(identifier);
+                if (trigger != triggers.end()) {
+                    trigger->second.handled = true;
+                }
+            };
+            consumeTrigger(keyboard_.scanTriggers_,
+                           keyId(scan, heldScan.modifiers));
+            consumeTrigger(keyboard_.keyTriggers_,
+                           keyId(key, heldKey->second.modifiers));
+        }
+    }
+    return confirmed;
+}
+
 bool InputImpl::actionHeld(const InputActionKey& key) const {
     if (key.kind == InputActionKind::KeyOrScan) {
         return eventPump_.focused_ && !isKeyboardBlocked() &&

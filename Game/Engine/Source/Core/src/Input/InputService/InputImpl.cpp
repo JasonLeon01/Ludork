@@ -17,7 +17,7 @@
 namespace ludork::engine::input_impl {
 
 bool InputImpl::isInputCaptured() const {
-    return modal_.captured();
+    return modalFrameFinished_ || modal_.captured();
 }
 
 std::shared_ptr<InputCapture> InputImpl::captureInput() {
@@ -150,7 +150,8 @@ void InputImpl::updateInputType(sf::WindowBase& window) {
     }
 }
 
-void InputImpl::update(sf::RenderWindow& window) {
+void InputImpl::update(sf::RenderWindow& window, bool dispatchGameplay) {
+    modalFrameFinished_ = false;
 #if defined(__EMSCRIPTEN__)
     ludork::engine::platform_input::attachWebTouchCancellation(window);
 #endif
@@ -228,9 +229,11 @@ void InputImpl::update(sf::RenderWindow& window) {
         updateTouchLongPress();
         updateJoystickDominantAxes();
         updateInputType(window);
-        dispatchActionMappings();
+        if (dispatchGameplay) {
+            dispatchActionMappings();
+        }
     }
-    if (isInputCaptured()) {
+    if (modal_.captured()) {
         clearCapturedInput();
         window.setMouseCursorVisible(true);
     } else {
@@ -238,9 +241,13 @@ void InputImpl::update(sf::RenderWindow& window) {
                                      InputType::Mouse);
     }
     modal_.finishFrame();
-    if (frameCompletionCallback_) {
+    if (dispatchGameplay && frameCompletionCallback_) {
         frameCompletionCallback_();
     }
+}
+
+void InputImpl::finishModalInput() {
+    modalFrameFinished_ = true;
 }
 
 bool InputImpl::isMouseInputMode() const {
@@ -266,6 +273,7 @@ void InputImpl::setFrameCompletionCallback(std::function<void()> callback) {
 }
 
 void InputImpl::shutdown() noexcept {
+    modalFrameFinished_ = false;
     modal_.reset();
     ludork::engine::text_input::service().shutdown();
     InputEventPumpImpl::pendingSystemCancel_.store(false,

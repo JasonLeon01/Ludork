@@ -23,10 +23,12 @@
 namespace ludork::video {
 
 #if LUDORK_HAS_FFMPEG
-WindowFocusRestoreScope::WindowFocusRestoreScope(const sf::RenderWindow& window)
+VideoPlaybackWindowScope::VideoPlaybackWindowScope(
+    const sf::RenderWindow& window)
     : restore_(window.hasFocus()) {}
 
-WindowFocusRestoreScope::~WindowFocusRestoreScope() {
+VideoPlaybackWindowScope::~VideoPlaybackWindowScope() {
+    inputService().finishModalInput();
     const std::shared_ptr<sf::RenderWindow> window = Display::getWindow();
     if (restore_ && window != nullptr && window->isOpen()) {
         window->requestFocus();
@@ -75,7 +77,7 @@ void VideoPlayerImpl::play() {
     if (window == nullptr) {
         throw std::runtime_error("Video playback requires an active window");
     }
-    WindowFocusRestoreScope focusRestoreScope(*window);
+    VideoPlaybackWindowScope windowScope(*window);
 
     bool usingAudioClock = audioStream_.has_value();
     bool waitingForAudio = usingAudioClock;
@@ -112,7 +114,7 @@ void VideoPlayerImpl::play() {
                 usingAudioClock &&
                 audioStream_->getStatus() == sf::SoundSource::Status::Playing;
 #endif
-            inputService().update(*window);
+            inputService().updateModal(*window);
             if (!System::isActive()) {
                 break;
             }
@@ -151,8 +153,7 @@ void VideoPlayerImpl::play() {
                 }
             }
 #endif
-            if (skipable_ && inputService().isActionTriggered(
-                                 inputService().getConfirmKeys(), true)) {
+            if (skipable_ && inputService().consumeModalConfirm()) {
                 break;
             }
             if (usingAudioClock) {

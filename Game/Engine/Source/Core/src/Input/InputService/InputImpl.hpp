@@ -39,6 +39,7 @@ struct InputTriggerEntry {
     bool handled = false;
     std::chrono::steady_clock::time_point repeatStart{};
     std::chrono::steady_clock::time_point repeatLast{};
+    bool consumedUntilRelease = false;
 };
 
 struct InputModifiers {
@@ -52,11 +53,13 @@ struct HeldKeyState {
     std::size_t physicalCount = 0;
     bool keyOnly = false;
     InputModifiers modifiers;
+    bool consumedUntilRelease = false;
 };
 
 struct HeldScanState {
     sf::Keyboard::Key key = sf::Keyboard::Key::Unknown;
     InputModifiers modifiers;
+    bool consumedUntilRelease = false;
 };
 
 class InputEventPumpImpl {
@@ -211,7 +214,9 @@ private:
 class InputImpl {
 public:
     void initializeNativePolling();
-    void update(sf::RenderWindow& window);
+    void update(sf::RenderWindow& window, bool dispatchGameplay);
+    bool consumeModalConfirm();
+    void finishModalInput();
     void injectEvent(const InjectedInputEvent& event);
     void setUseInjectedMouseOnly(bool value);
     void setPointerViewport(std::optional<sf::IntRect> viewport);
@@ -429,6 +434,7 @@ private:
     PointerInputImpl pointer_;
     JoystickInputImpl joystick_;
     InputActionsImpl actions_;
+    bool modalFrameFinished_ = false;
     std::function<void()> frameCompletionCallback_;
 };
 

@@ -716,6 +716,12 @@ bool InputImpl::processNativeEvent(sf::RenderWindow& window,
     }
     if (const sf::Event::JoystickButtonReleased* joystickEvent =
             event.getIf<sf::Event::JoystickButtonReleased>()) {
+        auto& buttons = joystick_.buttonTriggers_[joystickEvent->joystickId];
+        const auto held = buttons.find(joystickEvent->button);
+        if (held != buttons.end() && held->second.consumedUntilRelease) {
+            buttons.erase(held);
+            return true;
+        }
         joystick_.buttonReleased_ = true;
         joystick_
             .releasedEvents_[joystickEvent->joystickId][joystickEvent->button] =

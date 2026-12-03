@@ -27,13 +27,14 @@ void runVideoPlayback(const std::string& path, bool mute, bool skipable,
                       const std::string& subtitlePath);
 
 #if LUDORK_HAS_FFMPEG
-class WindowFocusRestoreScope {
+class VideoPlaybackWindowScope {
 public:
-    explicit WindowFocusRestoreScope(const sf::RenderWindow& window);
-    ~WindowFocusRestoreScope();
+    explicit VideoPlaybackWindowScope(const sf::RenderWindow& window);
+    ~VideoPlaybackWindowScope();
 
-    WindowFocusRestoreScope(const WindowFocusRestoreScope&) = delete;
-    WindowFocusRestoreScope& operator=(const WindowFocusRestoreScope&) = delete;
+    VideoPlaybackWindowScope(const VideoPlaybackWindowScope&) = delete;
+    VideoPlaybackWindowScope& operator=(const VideoPlaybackWindowScope&) =
+        delete;
 
 private:
     bool restore_;
