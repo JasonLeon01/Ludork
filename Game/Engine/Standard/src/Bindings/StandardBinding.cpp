@@ -6,6 +6,7 @@
 #include <LuaSF.hpp>
 
 #include "Bindings.hpp"
+#include "Runtime/Asyncio.hpp"
 #include "Runtime/ClassRuntime/ClassRuntime.hpp"
 #include "Runtime/EditorConsole.hpp"
 
@@ -127,7 +128,7 @@ void update(lua_State* state) {
         throw std::runtime_error(callbackError.data());
     }
     runtime::updateEditorConsole(state);
-    binding::updateAsyncio(lua_glue::StateView(state));
+    asyncio::update(lua_glue::StateView(state));
 }
 
 void shutdown(lua_State* state) noexcept {
@@ -151,7 +152,7 @@ void shutdown(lua_State* state) noexcept {
             lua_glue::StateView lua(state);
             runtime::shutdownEditorConsole(state);
             binding::shutdownFileBatch(lua);
-            binding::shutdownAsyncio(lua);
+            asyncio::shutdown(lua);
             binding::shutdownContainers(state);
             class_runtime::shutdown(state);
             clearRuntimeRegistryReferences(state);

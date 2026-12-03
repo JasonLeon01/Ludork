@@ -5,6 +5,7 @@ if(NOT WIN32)
 endif()
 add_library(LudorkInstallerActions SHARED src/InstallerActions.cpp src/UserDataRemoval.cpp
     resources/UserDataRemoval.rc)
+target_include_directories(LudorkInstallerActions PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 if(CMAKE_SIZEOF_VOID_P EQUAL 4)
     target_sources(LudorkInstallerActions PRIVATE src/ExeUninstallActions.def)
 endif()

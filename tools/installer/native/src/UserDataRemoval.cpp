@@ -1,6 +1,6 @@
 #include "UserDataRemoval.hpp"
 
-#include "../resources/UserDataRemovalResource.h"
+#include "UserDataRemovalResource.h"
 
 #include <Sddl.h>
 #include <UserEnv.h>

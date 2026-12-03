@@ -14,9 +14,9 @@
 #include <stdexcept>
 #include <string>
 
-namespace {
+namespace ludork::application::detail {
 
-void configureAndroidRuntimePaths() {
+static void configureAndroidRuntimePaths() {
     ANativeActivity* activity = sf::getNativeActivity();
     if (activity == nullptr || activity->internalDataPath == nullptr) {
         throw std::runtime_error(
@@ -36,18 +36,18 @@ void configureAndroidRuntimePaths() {
     ludork::application::configureSystemLocale(systemLocale);
 }
 
-}  // namespace
+}  // namespace ludork::application::detail
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_ludork_android_LudorkActivity_submitSystemBack(JNIEnv*, jclass) {
     InputService::requestSystemCancel();
 }
 
-#define LUDORK_DEFINE_MAIN()                                    \
-    int main(int argc, char** argv) {                           \
-        ludork::application::configureAndroidWebViewHost();     \
-        configureAndroidRuntimePaths();                         \
-        ludork::engine::text_input::service().setHost(          \
-            ludork::application::createAndroidTextInputHost()); \
-        return ludork::application::run(argc, argv);            \
+#define LUDORK_DEFINE_MAIN()                                         \
+    int main(int argc, char** argv) {                                \
+        ludork::application::configureAndroidWebViewHost();          \
+        ludork::application::detail::configureAndroidRuntimePaths(); \
+        ludork::engine::text_input::service().setHost(               \
+            ludork::application::createAndroidTextInputHost());      \
+        return ludork::application::run(argc, argv);                 \
     }

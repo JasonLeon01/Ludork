@@ -15,8 +15,6 @@ void registerAsyncio(lua_glue::StateView lua);
 void registerFileBatch(lua_glue::StateView lua);
 void registerString(lua_glue::StateView lua);
 void registerTable(lua_glue::StateView lua);
-void updateAsyncio(lua_glue::StateView lua);
-void shutdownAsyncio(lua_glue::StateView lua) noexcept;
 void shutdownFileBatch(lua_glue::StateView lua) noexcept;
 void clearFileBatchDataRuntime(lua_State* state) noexcept;
 void shutdownContainers(lua_State* state) noexcept;
