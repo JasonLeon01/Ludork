@@ -174,6 +174,16 @@ std::shared_ptr<sf::SoundBuffer> AudioManager::loadSound(
     return soundResources->loadWritable(filePath);
 }
 
+std::shared_ptr<SoundLoadRequest> AudioManager::requestSound(
+    const std::string& filePath) {
+    static_cast<void>(ludork::runtime::AssetPath::parse(filePath));
+    const std::lock_guard lock(audioMutex);
+    if (shuttingDown) {
+        throw std::runtime_error("Audio manager is shutting down");
+    }
+    return soundResources->request(filePath);
+}
+
 std::shared_ptr<sf::Sound> AudioManager::playSound(
     const std::string& filePath, const SoundFilter* filter,
     const std::shared_ptr<sf::Transformable>& parent) {
@@ -669,7 +679,7 @@ void AudioManager::initialize(lua_State* state) {
         audioDeviceLease = std::make_unique<AudioDeviceLease>();
     }
     if (!soundResources) {
-        soundResources = std::make_unique<
+        soundResources = std::make_shared<
             ludork::global::audio_manager_impl::ResourceImpl>();
     }
     shuttingDown = false;
@@ -773,7 +783,7 @@ void AudioManager::stopAll() {
 
 void AudioManager::shutdown() noexcept {
     std::unique_ptr<AudioDeviceLease> stoppedAudioDeviceLease;
-    std::unique_ptr<ludork::global::audio_manager_impl::ResourceImpl>
+    std::shared_ptr<ludork::global::audio_manager_impl::ResourceImpl>
         stoppedResources;
     std::vector<SoundRecord> stoppedSounds;
     VoiceRecord stoppedVoice;
@@ -820,6 +830,9 @@ void AudioManager::shutdown() noexcept {
         stoppedResources = std::move(soundResources);
         musicGenerations.clear();
         stoppedAudioDeviceLease = std::move(audioDeviceLease);
+    }
+    if (stoppedResources) {
+        stoppedResources->finishRequests();
     }
     ludork::global::audio::shutdownAudioEffectLuaRuntime();
 }

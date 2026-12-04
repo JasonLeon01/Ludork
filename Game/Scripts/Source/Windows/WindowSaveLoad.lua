@@ -88,7 +88,14 @@ local function setInputActive(controller, active)
 end
 
 function Controller:open(transitionProfile, initialMode, dockPosition)
-    self._saveWrite = nil
+    if self:hasPendingOperation() then
+        return
+    end
+    if self._scan ~= nil then
+        self._scan:cancel()
+    end
+    self._scan = Save.BeginSlotScan(WindowSaveSlot.MAX_SAVE_SLOTS)
+    self._openReady = false
     self._openClock:restart()
     self._transitionProfile = transitionProfile or WindowTransitionProfile.DEFAULT
     ---@type Enums.SaveLoadMode
@@ -101,12 +108,8 @@ function Controller:open(transitionProfile, initialMode, dockPosition)
         self.ui.assets["TabsAsset"].controls["Tabs"]:setSelectedIndex(mode == SaveLoadMode.SAVE and 1 or 0)
     end
     self._slotWindow:resetSelection()
-    local latestSlotIndex = (Save.FindLatestSlot(WindowSaveSlot.MAX_SAVE_SLOTS) or 1) - 1
-    ---@cast latestSlotIndex integer
-    self._slotWindow:selectIndex(latestSlotIndex, true)
-    self._lastSlotIndex = latestSlotIndex
-    self._detailWindow:setSlot(latestSlotIndex)
-    self._detailWindow:setPreviewEnabled(true)
+    self._lastSlotIndex = nil
+    self._detailWindow:setPreviewEnabled(false)
     if not self._loadOnly then
         local size = self.ui.root:getSize()
         if self._transitionProfile == WindowTransitionProfile.MENU then
@@ -120,17 +123,20 @@ function Controller:open(transitionProfile, initialMode, dockPosition)
     local fadeIn = WindowTransition.GetAnimationNames(self._transitionProfile)
     self._transition:show(fadeIn, function ()
         self.host:setActive(true)
-        setInputActive(self, true)
+        self._openReady = true
+        setInputActive(self, self._scan == nil and not self:hasPendingOperation())
     end)
-    Logging.info(
-        "Save window %s open: %.2f ms until slot selection ready", self._openedBefore and "repeat" or "first",
-        self._openClock:getElapsedTime():asMicroseconds() / 1000
-    )
-    self._openedBefore = true
 end
 
 function Controller:close(onHidden)
-    self._saveWrite = nil
+    if self:hasPendingOperation() then
+        return
+    end
+    self._openReady = false
+    if self._scan ~= nil then
+        self._scan:cancel()
+        self._scan = nil
+    end
     self._detailWindow:setPreviewEnabled(false)
     setInputActive(self, false)
     self._detailWindow:setActive(false)
@@ -139,7 +145,7 @@ function Controller:close(onHidden)
 end
 
 function Controller:closeByCancel()
-    if self._saveWrite ~= nil then
+    if self:hasPendingOperation() then
         return
     end
     AudioManager.playSound(GameSystem.GetCancelSE())
@@ -175,7 +181,7 @@ function Controller:notifySlotIndexMaybeChanged(index)
 end
 
 function Controller:onSlotConfirm(slot)
-    if self._saveWrite ~= nil then
+    if not self._openReady or self._scan ~= nil or self:hasPendingOperation() then
         return
     end
     local slotNumber = slot + 1
@@ -201,7 +207,47 @@ function Controller:_handleSave(slotNumber)
     setInputActive(self, false)
 end
 
+function Controller:hasPendingOperation()
+    return self._saveWrite ~= nil or self._loadRead ~= nil
+end
+
 function Controller:onTick(_)
+    if self._scan ~= nil and self._scan:pollScan() then
+        local scan = self._scan
+        self._scan = nil
+        local scanError = scan:getScanError()
+        if scanError ~= "" then
+            Logging.warning("Save slot scan failed: %s", scanError)
+        end
+        local index = math.max(1, scan:getLatestSlot()) - 1
+        self._slotWindow:selectIndex(index, true)
+        self._lastSlotIndex = index
+        self._detailWindow:setSlot(index)
+        self._detailWindow:setPreviewEnabled(true)
+        setInputActive(self, self._openReady)
+        Logging.info(
+            "Save window %s open: %.2f ms until slot selection ready", self._openedBefore and "repeat" or "first",
+            self._openClock:getElapsedTime():asMicroseconds() / 1000
+        )
+        self._openedBefore = true
+    end
+    if self._loadRead ~= nil and self._loadRead:poll() then
+        local request = self._loadRead
+        self._loadRead = nil
+        local instance = Save.FinishLoadGame(request, self._loadPath)
+        if instance == nil then
+            AudioManager.playSound(GameSystem.GetBuzzerSE())
+            setInputActive(self, true)
+            return
+        end
+        local cue = AudioManager.playSound(GameSystem.GetLoadSE())
+        self:_closeWithReason(SaveLoadCloseReason.LOADED, function ()
+            if self._onLoadedCallback ~= nil then
+                self._onLoadedCallback(instance, cue)
+            end
+        end)
+        return
+    end
     if self._saveWrite == nil then
         return
     end
@@ -222,22 +268,9 @@ end
 
 ---@param slotNumber integer
 function Controller:_handleLoad(slotNumber)
-    local filePath = Save.GetSavePath(slotNumber)
-    if not os.path.isfile(filePath) then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
-        return
-    end
-    local instance = Save.LoadGame(filePath)
-    if instance == nil then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
-        return
-    end
-    local cue = AudioManager.playSound(GameSystem.GetLoadSE())
-    self:_closeWithReason(SaveLoadCloseReason.LOADED, function ()
-        if self._onLoadedCallback ~= nil then
-            self._onLoadedCallback(instance, cue)
-        end
-    end)
+    self._loadPath = Save.GetSavePath(slotNumber)
+    self._loadRead = Save.BeginLoadGame(self._loadPath)
+    setInputActive(self, false)
 end
 
 ---@param reason   Enums.SaveLoadCloseReason
@@ -254,6 +287,11 @@ function Controller:_closeWithReason(reason, onHidden)
 end
 
 function Controller:dispose()
+    if self._scan ~= nil then
+        self._scan:cancel()
+        self._scan = nil
+    end
+    self._loadRead = nil
     self._saveWrite = nil
     self._transition:hideImmediate()
     self._getSaveSource = nil

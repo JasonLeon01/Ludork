@@ -44,6 +44,16 @@ function Controller:refreshMaps(entries, selectedMapKey)
     self:notifyMapIndexMaybeChanged(self.host.index)
 end
 
+function Controller:refreshMapNames()
+    local scroll = self.ui.controls["CommandScrollBox"]
+    local offset = scroll:getScrollOffset()
+    for index, row in ipairs(self._commands.items) do
+        row.model.text = self._owner:getMapDisplayName(assert(self._mapKeys[index]))
+    end
+    self:refreshRows()
+    scroll:setScrollOffset(offset)
+end
+
 function Controller:getCurrentMapKey()
     if self.host.index == nil or self.host.index >= #self._mapKeys then
         return nil

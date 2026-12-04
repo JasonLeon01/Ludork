@@ -1,5 +1,7 @@
 #include <Runtime/FileBatchDocument.hpp>
 #include "FileBatchDocumentImpl.hpp"
+#include "LuaServices/RuntimeReferenceConversion.hpp"
+#include <LuaGlue/LuaGlue.hpp>
 
 #include <JsonRuntimeProtocol.hpp>
 #include <Runtime/RuntimeReference.hpp>
@@ -47,6 +49,19 @@ standard::FileBatchDataConversion FileBatchDocument::begin(
     }
     RuntimeScope scope;
     return std::make_shared<ConversionImpl>(state, *this);
+}
+
+std::optional<RuntimeValue> FileBatchDocument::stepValue(
+    const standard::FileBatchDataConversion& conversion,
+    std::size_t maximumNodes, double maximumMilliseconds) {
+    RuntimeScope scope;
+    auto* state = scope.state();
+    lua_glue::StackGuard guard(state);
+    if (!conversion->step(state, maximumNodes, maximumMilliseconds).completed) {
+        return std::nullopt;
+    }
+    return detail::readRuntimeReference(
+        lua_glue::Read<lua_glue::Object>(state, -1));
 }
 
 FileBatchDocument::ConversionImpl::ConversionImpl(

@@ -2,6 +2,7 @@
 
 ---@brief Integrated floor teleporter window with visited-map list and preview.
 ---@class Source.Windows.WindowFloorTeleporter.Controller: Internal.UIBase.UiController
+---@field _nameRequest               Source.Utils.MapDisplayName.Request | nil
 ---@field host                       Source.Windows.WindowFloorTeleporter
 ---@field _inst                      Source.GameInstance.GameInstance | nil
 ---@field _onCloseCallback           function | nil
@@ -14,6 +15,9 @@
 ---@field _skipMapSelection          boolean
 ---@field _telepointIndexes          table<string, integer>
 local Controller = {}
+
+---@param deltaTime number
+function Controller:onTick(deltaTime) end
 
 ---@param inst                  Source.GameInstance.GameInstance
 ---@param loadPreview           function

@@ -133,7 +133,6 @@ void FramePipelineImpl::composeFrame(float deltaTime,
                                                     : sf::Color::Black);
     transitionImpl_.compose(*canvasSprite_, *target);
     screenEffectsImpl_.restoreShake(*canvasSprite_);
-    transitionImpl_.finishComposition();
     hasComposedFrame_ = true;
 }
 

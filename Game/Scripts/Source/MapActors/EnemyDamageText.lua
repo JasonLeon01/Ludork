@@ -202,12 +202,11 @@ function EnemyDamageText:_renderTextTexture(damageText, criticalText, damageColo
     self:_drawText(renderTexture, criticalText, sf.Color.White, width, height, padding, false)
     self:_drawText(renderTexture, damageText, damageColor, width, height, padding, true)
     renderTexture:display()
-    local renderedImage = renderTexture:getTexture():copyToImage()
     if replaceTexture then
         overlayTexture = sf.Texture.new(size)
     end
     ---@cast overlayTexture sf.Texture
-    overlayTexture:update(renderedImage)
+    overlayTexture:update(renderTexture:getTexture())
     if replaceTexture then
         self:setOrigin(sf.Vector2f.new(0.0, 0.0))
         self:setTexture(overlayTexture, true)

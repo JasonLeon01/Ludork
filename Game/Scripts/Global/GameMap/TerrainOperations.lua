@@ -6,21 +6,6 @@ local TextureManager = GlobalCore.TextureManager
 
 local TerrainOperations = {}
 
----@param layerData           Engine.TileLayerData
----@param autoTileTextures    sf.Texture[]
----@param autoTileFrameCounts integer[]
-local function ensureAutoTileRuntimeData(layerData, autoTileTextures, autoTileFrameCounts)
-    while #autoTileTextures < #layerData.autoTilePool do
-        local autoTile = layerData.autoTilePool[#autoTileTextures + 1]
-        ---@cast autoTile Engine.AutoTile
-        autoTileTextures[#autoTileTextures + 1] = TextureManager.requestAutoTile(autoTile.fileName):resolve()
-    end
-    while #autoTileFrameCounts < #autoTileTextures do
-        local texture = autoTileTextures[#autoTileFrameCounts + 1]
-        autoTileFrameCounts[#autoTileFrameCounts + 1] = AutoTileRuntime.GetFrameCount(texture)
-    end
-end
-
 ---@param layer    Engine.TileLayer
 ---@param position sf.Vector2i
 ---@return boolean
@@ -65,99 +50,16 @@ local function getTileID(layer, position)
     return autoTileID or layer:get(position)
 end
 
----@param layerData Engine.TileLayerData
+---@param autoTiles Global.GameMap.TerrainTileID[][]
 ---@param size      sf.Vector2u
-local function ensureAutoTileGrid(layerData, size)
-    local autoTiles = layerData.autoTiles
-    if not bool(autoTiles) then
-        autoTiles = {}
-    end
+local function ensureAutoTileGrid(autoTiles, size)
     while #autoTiles < size.y do
         autoTiles[#autoTiles + 1] = {}
     end
     for _, row in ipairs(autoTiles) do
         ---@cast row Global.GameMap.TerrainTileID[] & { n: integer | nil }
-        local rowLength = row.n
-        if rowLength == nil then
-            row.n = size.x
-        else
-            row.n = math.max(rowLength, size.x)
-        end
+        row.n = math.max(row.n or 0, size.x)
     end
-    layerData.autoTiles = autoTiles
-end
-
----@param layerData           Engine.TileLayerData
----@param autoTileTextures    sf.Texture[]
----@param autoTileFrameCounts integer[]
----@param autoTileResolver    fun(name: string): Engine.AutoTile | nil
----@param autoTileName        string
----@return integer
-local function resolveAutoTileIndex(layerData, autoTileTextures, autoTileFrameCounts, autoTileResolver, autoTileName)
-    local autoTileKeys = layerData.autoTileKeys or {}
-    local autoTilePool = layerData.autoTilePool
-    if not bool(autoTileKeys) then
-        for _, entry in ipairs(autoTilePool) do
-            autoTileKeys[#autoTileKeys + 1] = entry.name
-        end
-        layerData.autoTileKeys = autoTileKeys
-    end
-    local index = table.index(autoTileKeys, autoTileName)
-    if index ~= nil then
-        ensureAutoTileRuntimeData(layerData, autoTileTextures, autoTileFrameCounts)
-        return index - 1
-    end
-    if autoTileResolver == nil then
-        error("AutoTile resolver is not configured", 2)
-    end
-    local autoTile = autoTileResolver(autoTileName)
-    if autoTile == nil then
-        error("Autotile '" .. autoTileName .. "' not found", 2)
-    end
-    autoTilePool[#autoTilePool + 1] = autoTile
-    autoTileKeys[#autoTileKeys + 1] = autoTileName
-    layerData.autoTilePool = autoTilePool
-    layerData.autoTileKeys = autoTileKeys
-    ensureAutoTileRuntimeData(layerData, autoTileTextures, autoTileFrameCounts)
-    return #autoTilePool - 1
-end
-
----@param layer               Engine.TileLayer
----@param layerData           Engine.TileLayerData
----@param autoTileTextures    sf.Texture[]
----@param autoTileFrameCounts integer[]
----@param autoTileResolver    fun(name: string): Engine.AutoTile | nil
----@param position            sf.Vector2i
----@param tileID              Global.GameMap.TerrainTileID
-local function writeTile(layer, layerData, autoTileTextures, autoTileFrameCounts, autoTileResolver, position, tileID)
-    local x = position.x + 1
-    local y = position.y + 1
-    ensureAutoTileGrid(layerData, layer:getGridSize())
-    local tiles = layerData.tiles
-    local autoTiles = layerData.autoTiles
-    local tilesRow = tiles[y]
-    local autoTilesRow = autoTiles[y]
-    ---@cast tilesRow(integer | nil)[]
-    ---@cast autoTilesRow Global.GameMap.TerrainTileID[]
-    if tileID == nil then
-        tilesRow[x] = nil
-        autoTilesRow[x] = nil
-    elseif Class.isInstance(tileID, "string") then
-        ---@cast tileID string
-        tilesRow[x] = nil
-        autoTilesRow[x] = resolveAutoTileIndex(
-            layerData, autoTileTextures, autoTileFrameCounts, autoTileResolver, tileID
-        )
-    else
-        ---@cast tileID integer
-        if tileID < 0 or tileID >= layer:getTilesetTileCount() then
-            error("Tile ID " .. tileID .. " is out of range for layer '" .. layer:getName() .. "'", 2)
-        end
-        tilesRow[x] = tileID
-        autoTilesRow[x] = nil
-    end
-    layerData.tiles = tiles
-    layerData.autoTiles = autoTiles
 end
 
 ---@param tilemap   Engine.Tilemap
@@ -207,42 +109,92 @@ function TerrainOperations.GetTilePositions(tilemap, layerName, tileID)
     return positions
 end
 
----@param tilemap          Engine.Tilemap
----@param autoTileResolver fun(name: string): Engine.AutoTile | nil
----@param layerName        string
----@param positions        sf.Vector2i[]
----@param tileID           Global.GameMap.TerrainTileID
----@return sf.Vector2i[] changedPositions
----@return Engine.TileLayer | nil layer
----@return Engine.TileLayerData | nil layerData
----@return sf.Texture[] | nil autoTileTextures
----@return integer[] | nil autoTileFrameCounts
-function TerrainOperations.SetTiles(tilemap, autoTileResolver, layerName, positions, tileID)
-    local terrainTileID = TerrainValue.Normalise(tileID)
-    if not bool(positions) then
-        return {}
-    end
-    local layer = tilemap:getLayer(layerName)
-    if not bool(layer) then
-        return {}
-    end
-    ---@cast layer Engine.TileLayer
-    local layerData = layer:getData()
-    local autoTileTextures = layer:getAutoTileTextures()
-    local autoTileFrameCounts = layer:getAutoTileFrameCounts()
-    local changedPositions = {}
-    for _, position in ipairs(positions) do
-        if isPositionInLayer(layer, position) then
-            writeTile(
-                layer, layerData, autoTileTextures, autoTileFrameCounts, autoTileResolver, position, terrainTileID
-            )
-            changedPositions[#changedPositions + 1] = position
+---@param layer             Engine.TileLayer
+---@param autoTileResolver? fun(name: string): Engine.AutoTile | nil
+---@param groups            Global.GameMap.TerrainEditing.Group[]
+---@return Engine.TileLayerData | nil
+---@return sf.Texture[]
+---@return integer[]
+function TerrainOperations.ApplyGroups(layer, autoTileResolver, groups)
+    local data = layer:getData()
+    local tiles = data.tiles
+    local autoTiles = data.autoTiles or {}
+    local size = layer:getGridSize()
+    ensureAutoTileGrid(autoTiles, size)
+    local keys = data.autoTileKeys or {}
+    local pool = data.autoTilePool
+    if not bool(keys) then
+        for _, autoTile in ipairs(pool) do
+            keys[#keys + 1] = autoTile.name
         end
     end
-    if not bool(changedPositions) then
-        return {}
+    local indices = {}
+    for index, key in ipairs(keys) do
+        indices[key] = index - 1
     end
-    return changedPositions, layer, layerData, autoTileTextures, autoTileFrameCounts
+    local textures = layer:getAutoTileTextures()
+    local frameCounts = layer:getAutoTileFrameCounts()
+    local usedAutoTiles = false
+    local changed = false
+    local tileCount = layer:getTilesetTileCount()
+    for _, group in ipairs(groups) do
+        local positions = {}
+        local tile = group.tileID
+        local autoTileIndex = nil
+        for _, position in ipairs(group.positions) do
+            local x, y = position.x, position.y
+            if x >= 0 and x < size.x and y >= 0 and y < size.y then
+                local staticTile = nil
+                if Class.isInstance(tile, "string") then
+                    ---@cast tile string
+                    usedAutoTiles = true
+                    autoTileIndex = indices[tile]
+                    if autoTileIndex == nil then
+                        if autoTileResolver == nil then
+                            error("AutoTile resolver is not configured", 2)
+                        end
+                        local autoTile = autoTileResolver(tile)
+                        if autoTile == nil then
+                            error("Autotile '" .. tile .. "' not found", 2)
+                        end
+                        pool[#pool + 1] = autoTile
+                        keys[#keys + 1] = tile
+                        autoTileIndex = #pool - 1
+                        indices[tile] = autoTileIndex
+                    end
+                elseif tile ~= nil then
+                    ---@cast tile integer
+                    if tile < 0 or tile >= tileCount then
+                        error("Tile ID " .. tile .. " is out of range for layer '" .. layer:getName() .. "'", 2)
+                    end
+                    staticTile = tile
+                end
+                local tileRow = assert(tiles[y + 1])
+                local autoTileRow = assert(autoTiles[y + 1])
+                tileRow[x + 1] = staticTile
+                autoTileRow[x + 1] = autoTileIndex
+                positions[#positions + 1] = position
+                changed = true
+            end
+        end
+        group.positions = positions
+    end
+    if not changed then
+        return nil, textures, frameCounts
+    end
+    if usedAutoTiles then
+        for index = #textures + 1, #pool do
+            textures[index] = TextureManager.requestAutoTile(pool[index].fileName):resolve()
+        end
+        for index = #frameCounts + 1, #textures do
+            frameCounts[index] = AutoTileRuntime.GetFrameCount(textures[index])
+        end
+        data.autoTilePool = pool
+        data.autoTileKeys = keys
+    end
+    data.tiles = tiles
+    data.autoTiles = autoTiles
+    return data, textures, frameCounts
 end
 
 return TerrainOperations

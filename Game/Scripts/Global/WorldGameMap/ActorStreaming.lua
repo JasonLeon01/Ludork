@@ -330,36 +330,6 @@ function WorldGameMapActorStreaming.RefreshActorRegionDemands(self)
     return demands
 end
 
----@param _region Global.WorldGameMap.WorldRegionData
----@return table<string, boolean>
----@param self    WorldGameMapImplState
-function WorldGameMapActorStreaming.GetPendingWorldActorTags(self, _region)
-    local tags = {}
-    for root in pairs(self._worldPendingRehomes) do
-        local tag = root:getMapTag()
-        if bool(tag) then
-            tags[tag] = true
-        end
-    end
-    return tags
-end
-
----@param _region Global.WorldGameMap.WorldRegionData
----@param tag     string | nil
----@return boolean
----@param self    WorldGameMapImplState
-function WorldGameMapActorStreaming.IsPendingWorldActorTag(self, _region, tag)
-    if not bool(tag) then
-        return false
-    end
-    for root in pairs(self._worldPendingRehomes) do
-        if root:getMapTag() == tag then
-            return true
-        end
-    end
-    return false
-end
-
 ---@param self       WorldGameMapImplState
 ---@param root       Engine.Actor
 ---@param regionPath string
@@ -519,16 +489,11 @@ function WorldGameMapActorStreaming.RehomeChangedWorldActorRoot(
         end
     else
         if not self:isSparseWorldCellReady(position) then
-            if root:getCollisionEnabled() then
-                self:ensureRegionLoadedAt(position)
-            end
-            if not self:isSparseWorldCellReady(position) then
-                local changedLoose
-                touchedRegions, changedLoose = self:_queuePendingWorldActorRehome(
-                    root, destinationRegion, sourceRegion, position, touchedRegions
-                )
-                return touchedRegions, looseTouched or changedLoose
-            end
+            local changedLoose
+            touchedRegions, changedLoose = self:_queuePendingWorldActorRehome(
+                root, destinationRegion, sourceRegion, position, touchedRegions
+            )
+            return touchedRegions, looseTouched or changedLoose
         end
         local changedLoose
         touchedRegions, changedLoose = self:_transferWorldActorRoot(

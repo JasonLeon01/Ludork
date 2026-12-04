@@ -4,6 +4,7 @@
 #include "Core/FileBatch.hpp"
 #include <FileWorkers.hpp>
 
+#include <StringUtils.hpp>
 #include <Utf8Path.hpp>
 
 #include <LuaGlue/LuaGlue.hpp>
@@ -227,7 +228,8 @@ std::vector<FileBatchSpec> readSpecs(const lua_glue::Object& value) {
                     "without directory scan options");
             }
         }
-        const std::string& selection = file.empty() ? spec.suffix : file;
+        const std::string selection =
+            file.empty() ? spec.suffix : lowercase(file);
         if (spec.parseData &&
             !selection.ends_with(ludork::generated::resources::DataExtension) &&
             !selection.ends_with(

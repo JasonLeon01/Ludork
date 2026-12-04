@@ -11,9 +11,11 @@
 ---@alias Source.Scenes.SceneMap.Windows.BlockingWindow Source.Windows.WindowShop | Source.Windows.WindowAttrShop | Source.Windows.WindowEnemyBook | Source.Windows.WindowEnemyEncyclopedia | Source.Windows.WindowFloorTeleporter | Source.Windows.WindowPlayerName | Source.Windows.WindowItem | Source.Windows.WindowEquip | Source.Windows.WindowSaveLoad | Source.Windows.ConfigWindow | Source.Windows.WindowShopRecords
 
 ---@class Source.Scenes.SceneMap.Windows.QuickSave
----@field slot            integer
+---@field scan?           Engine.SavePreviewReader
+---@field read?           Engine.SaveReadRequest
+---@field path?           string
 ---@field loadAfterCommit boolean
----@field request         Engine.SaveWriteRequest | nil
+---@field request?        Engine.SaveWriteRequest
 
 --- Owns optional map windows and their active sessions without caching the current game instance or player.
 ---@class Source.Scenes.SceneMap.Windows

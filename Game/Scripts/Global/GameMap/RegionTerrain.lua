@@ -28,13 +28,7 @@ function RegionTerrain:setTerrainTile(layerName, position, tileID)
 end
 
 function RegionTerrain:setTerrainTiles(layerName, positions, tileID)
-    ---@type Global.GameMap.TerrainEditing.ReplaceLayer
-    local replaceLayer = function (layer, layerData, autoTileTextures, autoTileFrameCounts)
-        self:_replaceTerrainLayer(layerName, layer, layerData, autoTileTextures, autoTileFrameCounts)
-    end
-    return TerrainEditing.SetTiles(
-        self, self._tilemap, self._autoTileResolver, layerName, positions, tileID, replaceLayer
-    )
+    return TerrainEditing.SetTiles(self, layerName, positions, tileID)
 end
 
 function RegionTerrain:applyTerrainDestructions(terrainDestructions)

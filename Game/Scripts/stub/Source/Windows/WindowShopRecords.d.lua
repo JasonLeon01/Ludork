@@ -1,6 +1,7 @@
 ---@meta
 
 ---@class Source.Windows.WindowShopRecords.Controller: Internal.UIBase.UiController
+---@field _nameRequest       Source.Utils.MapDisplayName.Request | nil
 ---@field host               Source.Windows.WindowShopRecords
 ---@field ui                 Internal.UI.WindowShopRecords
 ---@field _shops             Source.GameInstance.ShopRecord[]
@@ -9,6 +10,9 @@
 ---@field _onConfirmCallback fun(mapPath: string, tag: string) | nil
 ---@field _onCloseCallback   function | nil
 local Controller = {}
+
+---@param deltaTime number
+function Controller:onTick(deltaTime) end
 
 ---@param onConfirm fun(mapPath: string, tag: string) | nil
 ---@param onClose   function | nil

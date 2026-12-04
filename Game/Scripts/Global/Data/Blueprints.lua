@@ -3,8 +3,7 @@ local GlobalCore = require("GlobalCore")
 local NodeCompiler = require("Global.Utils.NodeCompiler")
 local Logging = require("Global.Utils.Logging")
 
----@type Global.Utils.Path.Module
-local Path = require("Global.Utils.Path")
+local BlueprintFiles = require("Global.Data.BlueprintFiles")
 local BlueprintActorOverrides = require("Global.Data.BlueprintActorOverrides")
 local ActorPreviews = require("Global.Data.ActorPreviews")
 
@@ -68,44 +67,11 @@ function DataBlueprints:_loadBlueprintClassPaths()
     if self._state.blueprintClassPaths ~= nil then
         return self._state.blueprintClassPaths
     end
-    local paths = {}
-    self._loading:drainFileBatch({
-        {
-            category = "blueprints",
-            root = "./Data/Blueprints",
-            suffix = ResourceFileConstants.DATA_EXTENSION,
-            recursive = true,
-            required = false
-        }
-    },
-        function (item)
-            local relative = Path.NormaliseSeparators(tostring(item.relativePath))
-            relative = relative:gsub("%.json$", "")
-            local classPath = "Data.Blueprints." .. relative:gsub("/", ".")
-            paths[#paths + 1] = classPath
-            self._state.blueprintClassData[classPath] = item.content
-        end)
-    table.sort(paths)
-    local index = {}
-    local leafMatches = {}
-    for _, classPath in ipairs(paths) do
-        index[classPath:gsub("%.", "_")] = classPath
-        local leaf = classPath:match("([^%.]+)$")
-        local matches = leafMatches[leaf]
-        if matches == nil then
-            matches = {}
-            leafMatches[leaf] = matches
-        end
-        matches[#matches + 1] = classPath
-    end
-    for leaf, matches in pairs(leafMatches) do
-        if #matches == 1 then
-            index[leaf] = matches[1]
-        end
-    end
-    self._state.blueprintClassPaths = paths
-    self._state.blueprintClassPathIndex = index
-    return paths
+    local files = {}
+    self._loading:drainFileBatch({ BlueprintFiles.SPEC }, function (item)
+        BlueprintFiles.Collect(files, item)
+    end)
+    return BlueprintFiles.Publish(self._state, files)
 end
 
 function DataBlueprints:resolveClassPath(className)
@@ -195,7 +161,8 @@ function DataBlueprints:genGraphFromData(data, parent, parentClass)
 end
 
 ---@param classVarChanges table<string, Global.Data.ClassVarValue> | nil
-function DataBlueprints:genActorFromClassPath(classPath, tag, classVarChanges)
+---@param loadTexture?    fun(path: string): sf.Texture
+function DataBlueprints:genActorFromClassPath(classPath, tag, classVarChanges, loadTexture)
     if not bool(classPath) then
         return nil
     end
@@ -205,7 +172,8 @@ function DataBlueprints:genActorFromClassPath(classPath, tag, classVarChanges)
     end
     local texturePath = classModel.texturePath or ""
     local defaultRect = classModel.defaultRect
-    local texture = bool(texturePath) and TextureManager.load(texturePath) or nil
+    local resolveTexture = loadTexture or TextureManager.load
+    local texture = bool(texturePath) and resolveTexture(texturePath) or nil
     local actor = classModel.GenActor(classModel, texture, defaultRect, tag)
     actor:setMapTag(tag == nil and "" or tostring(tag))
     actor.texturePath = texturePath
@@ -215,7 +183,7 @@ function DataBlueprints:genActorFromClassPath(classPath, tag, classVarChanges)
         actor:setGraph(graph)
     end
     if classVarChanges ~= nil then
-        BlueprintActorOverrides.ApplyChanges(actor, classVarChanges, self._configResolver)
+        BlueprintActorOverrides.ApplyChanges(actor, classVarChanges, self._configResolver, resolveTexture)
         BlueprintActorOverrides.ApplyGeneration(actor)
     end
     return actor
@@ -226,7 +194,8 @@ function DataBlueprints:genActorFromClassName(className, tag)
 end
 
 ---@param classVarChanges table<string, Global.Data.ClassVarValue> | nil
-function DataBlueprints:genActorFromData(actorData, layerName, classVarChanges)
+---@param loadTexture?    fun(path: string): sf.Texture
+function DataBlueprints:genActorFromData(actorData, layerName, classVarChanges, loadTexture)
     local tag = actorData.tag
     local position = actorData.position
     local blueprint = actorData.bp
@@ -235,7 +204,7 @@ function DataBlueprints:genActorFromData(actorData, layerName, classVarChanges)
         return nil
     end
     blueprint = self:resolveClassPath(blueprint)
-    local actor = self:genActorFromClassPath(blueprint, tag, classVarChanges)
+    local actor = self:genActorFromClassPath(blueprint, tag, classVarChanges, loadTexture)
     if actor == nil then
         return nil
     end

@@ -1,4 +1,5 @@
 local GlobalCore = require("GlobalCore")
+local WorldGameMapActors = require("Global.WorldGameMap.Actors")
 local WorldGeometry = require("Global.WorldGeometry")
 local WorldPublishPhase = require("Enums.WorldPublishPhase")
 local WorldMapConstants = require("Global.WorldMapConstants")
@@ -46,6 +47,7 @@ local function beginRegionPublishState(streamingState, region, forceActivate)
         forceActivate = forceActivate,
         phase = WorldPublishPhase.BUILD,
         layerNames = {},
+        initialActors = {},
         layerIndex = 1,
         rootIndex = 1,
         actorIndex = 1,
@@ -134,8 +136,9 @@ end
 function WorldGameMapRegionPublishing.PrepareNextRegionRoot(self, state)
     local payload = assert(state.payload, "World region payload is not built")
     while state.layerIndex <= #state.layerNames do
-        local layerName = state.layerNames[state.layerIndex]
-        local roots = payload.actors[layerName] or {}
+        local layerName = assert(state.layerNames[state.layerIndex], "Region layer name is missing")
+        ---@type Engine.Actor[]
+        local roots = state.initialActors[layerName]
         local root = roots[state.rootIndex]
         if root ~= nil then
             state.rootIndex = state.rootIndex + 1
@@ -205,6 +208,7 @@ function WorldGameMapRegionPublishing.StepRegionPublish(self, region, deadline)
         state.payload = payload
         self:_filterSuppressedRegionActors(region, payload)
         payload.actorSet = {}
+        state.initialActors = copy(payload.actors)
         state.layerNames = {}
         for layerName in pairs(payload.actors) do
             state.layerNames[#state.layerNames + 1] = layerName
@@ -214,6 +218,7 @@ function WorldGameMapRegionPublishing.StepRegionPublish(self, region, deadline)
         state.phase = WorldPublishPhase.INDEX
     end
     local payload = assert(state.payload, "World region payload is not built")
+    local pending = WorldGameMapActors.GetPendingTags(self)
     while state.phase == WorldPublishPhase.INDEX and perfCounter() < deadline do
         if state.actorQueue == nil and not self:_prepareNextRegionRoot(state) then
             state.phase = WorldPublishPhase.FINALISE
@@ -223,10 +228,11 @@ function WorldGameMapRegionPublishing.StepRegionPublish(self, region, deadline)
         local actor = actorQueue[state.actorIndex]
         ---@cast actor Engine.Actor
         local actorStarted = perfCounter()
-        self:_indexRegionActor(payload, state.actorLayer, actor, region, assert(state.actorRoot))
-        state.indexedActors[#state.indexedActors + 1] = actor
-        for _, child in ipairs(actor:getChildren()) do
-            actorQueue[#actorQueue + 1] = child
+        if self:_indexRegionActor(payload, state.actorLayer, actor, region, assert(state.actorRoot), pending) then
+            state.indexedActors[#state.indexedActors + 1] = actor
+            for _, child in ipairs(actor:getChildren()) do
+                actorQueue[#actorQueue + 1] = child
+            end
         end
         state.actorIndex = state.actorIndex + 1
         if state.actorIndex > #actorQueue then
@@ -260,16 +266,41 @@ function WorldGameMapRegionPublishing.StepRegionPublish(self, region, deadline)
     return true
 end
 
----@param payload Global.WorldGameMap.RegionPayload
+---@param builder Global.WorldGameMap.RegionBuildState
+---@param roots   Engine.Actor[]
 ---@param root    Engine.Actor
----@return boolean
-local function payloadContainsRoot(payload, root)
-    for _, roots in pairs(payload.actors) do
-        if table.contains(roots, root) then
-            return true
+---@return integer | nil
+local function findQueuedRoot(builder, roots, root)
+    if roots[#roots] == root then
+        return #roots
+    end
+    local layers = builder.queuedRootLayers or setmetatable({}, { __mode = "k" })
+    builder.queuedRootLayers = layers
+    local entry = layers[roots]
+    if entry == nil then
+        entry = { indices = setmetatable({}, { __mode = "k" }), length = 0 }
+        layers[roots] = entry
+    end
+    for index = entry.length + 1, #roots do
+        entry.indices[roots[index]] = index
+    end
+    entry.length = #roots
+    local index = entry.indices[root]
+    if index == nil and not root:isDestroyed() then
+        index = table.index(roots, root)
+        entry.indices[root] = index
+    elseif index ~= nil and roots[index] ~= root then
+        -- A root left this layer between publication steps.
+        for current, listed in ipairs(roots) do
+            entry.indices[listed] = current
+        end
+        index = entry.indices[root]
+        if index ~= nil and roots[index] ~= root then
+            entry.indices[root] = nil
+            return nil
         end
     end
-    return false
+    return index
 end
 
 ---@param region   Global.WorldGameMap.WorldRegionData
@@ -278,12 +309,17 @@ end
 ---@return boolean
 ---@param self     WorldGameMapImplState
 function WorldGameMapRegionPublishing.PumpRegionBackgroundActors(self, region, builder, deadline)
+    if builder.actorPublishQueue == nil and not bool(builder.readyActorRoots) then
+        return true
+    end
     local payload = assert(region.payload)
     local started = perfCounter()
     local worked = builder.actorPublishQueue ~= nil
+    local pending = WorldGameMapActors.GetPendingTags(self)
     while perfCounter() < deadline do
         if builder.actorPublishQueue == nil then
-            local record = table.remove(builder.readyActorRoots, 1)
+            local cursor = builder.readyActorRootIndex or 1
+            local record = builder.readyActorRoots[cursor]
             if record == nil then
                 if worked then
                     self._worldPublishSlowStage, self._worldPublishSlowStageMilliseconds = recordPublishStage(
@@ -294,8 +330,22 @@ function WorldGameMapRegionPublishing.PumpRegionBackgroundActors(self, region, b
                 return true
             end
             worked = true
-            self:_filterSuppressedRegionActors(region, payload)
-            if payloadContainsRoot(payload, record.actorRoot) then
+            if cursor == #builder.readyActorRoots then
+                for index = cursor, 1, -1 do
+                    builder.readyActorRoots[index] = nil
+                end
+                builder.readyActorRootIndex = nil
+            else
+                builder.readyActorRootIndex = cursor + 1
+            end
+            local roots = payload.actors[record.actorLayer]
+            local index = roots ~= nil and findQueuedRoot(builder, roots, record.actorRoot) or nil
+            if roots ~= nil and index ~= nil
+                and WorldGameMapActors.FilterPublishingRoot(self, payload, roots, record.actorRoot, index, pending) then
+                local definitionRegion = payload.definitionRegions[record.actorRoot]
+                if definitionRegion ~= nil then
+                    self._worldActorDefinitionRegions[record.actorRoot] = definitionRegion
+                end
                 builder.actorPublishRoot = record.actorRoot
                 builder.actorPublishLayer = record.actorLayer
                 builder.actorPublishQueue = { record.actorRoot }
@@ -307,11 +357,12 @@ function WorldGameMapRegionPublishing.PumpRegionBackgroundActors(self, region, b
             local actorPublishIndex = assert(builder.actorPublishIndex)
             local actor = actorQueue[actorPublishIndex]
             ---@cast actor Engine.Actor
-            self:_indexRegionActor(
-                payload, assert(builder.actorPublishLayer), actor, region, assert(builder.actorPublishRoot)
-            )
-            for _, child in ipairs(actor:getChildren()) do
-                actorQueue[#actorQueue + 1] = child
+            if self:_indexRegionActor(
+                payload, assert(builder.actorPublishLayer), actor, region, assert(builder.actorPublishRoot), pending
+            ) then
+                for _, child in ipairs(actor:getChildren()) do
+                    actorQueue[#actorQueue + 1] = child
+                end
             end
             actorPublishIndex = actorPublishIndex + 1
             builder.actorPublishIndex = actorPublishIndex
@@ -342,6 +393,9 @@ function WorldGameMapRegionPublishing.DrainRegionActors(self, region)
     while not builder.areActorsReady() do
         self:_pumpRegionBackgroundActors(region, builder, math.huge)
         if not builder.areActorsReady() then
+            if builder.waitingForResources then
+                builder.resolvePendingResources()
+            end
             builder.prepareActors(math.huge)
             self._worldPublishSlowStage, self._worldPublishSlowStageMilliseconds = recordPublishStage(
                 self._worldPublishSlowStage, self._worldPublishSlowStageMilliseconds, builder.lastStepMaximumStage,

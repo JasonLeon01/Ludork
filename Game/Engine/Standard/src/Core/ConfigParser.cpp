@@ -169,7 +169,7 @@ void ConfigParser::set(const std::string& section, const std::string& key,
                                                             std::move(value)};
 }
 
-void ConfigParser::write(const std::filesystem::path& path) const {
+std::string ConfigParser::serialize(const std::filesystem::path& path) const {
     std::string content;
     if (lowercase(pathToUtf8(path.extension())) == ".plist") {
         content = serializePlist(path);
@@ -189,6 +189,11 @@ void ConfigParser::write(const std::filesystem::path& path) const {
         }
         content = serialized.str();
     }
+    return content;
+}
+
+void ConfigParser::write(const std::filesystem::path& path) const {
+    const std::string content = serialize(path);
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     if (!output) {
         throw std::runtime_error(

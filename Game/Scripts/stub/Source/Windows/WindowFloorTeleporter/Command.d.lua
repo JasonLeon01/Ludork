@@ -40,4 +40,6 @@ function Controller:notifyMapIndexMaybeChanged(index) end
 
 function Controller:refreshRows() end
 
+function Controller:refreshMapNames() end
+
 function Controller:afterTick() end

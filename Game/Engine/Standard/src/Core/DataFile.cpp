@@ -1,3 +1,6 @@
+#include <optional>
+#include <chrono>
+#include <PersistentStorage.hpp>
 #include <DataFile.hpp>
 #include <StringUtils.hpp>
 #include <LudorkGenerated/EncryptedPayloadConstants.hpp>
@@ -186,6 +189,39 @@ void replaceFileBytes(const std::filesystem::path& path,
     std::error_code ignored;
     std::filesystem::remove(temporary, ignored);
     throw std::system_error(error, "Cannot commit save " + pathToUtf8(path));
+}
+
+void replacePersistentFileBytes(const std::filesystem::path& path,
+                                std::string_view bytes) {
+#ifdef __EMSCRIPTEN__
+    std::optional<std::string> previous;
+    std::filesystem::file_time_type previousTime;
+    if (std::filesystem::is_regular_file(path)) {
+        previous = readFileBytes(path);
+        previousTime = std::filesystem::last_write_time(path);
+    }
+#endif
+    replaceFileBytes(path, bytes);
+#ifdef __EMSCRIPTEN__
+    try {
+        // IDBFS compares millisecond timestamps to decide which files to sync.
+        if (previous &&
+            std::filesystem::last_write_time(path) <= previousTime) {
+            std::filesystem::last_write_time(
+                path, previousTime + std::chrono::milliseconds(1));
+        }
+        persistStorage(path);
+    } catch (...) {
+        // IndexedDB rejected the transaction. Restore the visible MEMFS file.
+        if (previous) {
+            replaceFileBytes(path, *previous);
+            std::filesystem::last_write_time(path, previousTime);
+        } else {
+            std::filesystem::remove(path);
+        }
+        throw;
+    }
+#endif
 }
 
 std::string decodeDataPayload(std::string_view bytes,

@@ -3,6 +3,7 @@
 #include <CoreMinimal.hpp>
 #include <EngineRuntimeApi.hpp>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,6 +24,14 @@ public:
     void requestScan(const std::vector<std::string>& paths);
     BIND_METHOD(metadata = false)
     bool pollScan();
+    /// Scan numbered slots without building the full path list on the caller.
+    BIND_METHOD(name = "requestScan", metadata = false)
+    void requestSlotScan(const std::string& prefix,
+                         const std::string& extension, int count);
+    BIND_METHOD(metadata = false)
+    void waitScan();
+    BIND_METHOD(metadata = false)
+    int getNextSlot() const;
     BIND_METHOD(metadata = false)
     int getLatestSlot() const;
     BIND_METHOD(metadata = false)
@@ -56,6 +65,7 @@ private:
     static constexpr std::size_t MaxScanSlots = 10000;
     static constexpr unsigned int MaxPreviewDimension = 1024;
 
+    void startScan(int count, std::function<std::string(int)> pathAt);
     struct Impl;
     std::shared_ptr<Impl> impl_;
 };

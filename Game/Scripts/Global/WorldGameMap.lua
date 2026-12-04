@@ -1,6 +1,7 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local GameMap = require("Global.GameMap")
+local TerrainEditing = require("Global.GameMap.TerrainEditing")
 local TerrainValue = require("Global.GameMap.TerrainValue")
 local WorldGeometry = require("Global.WorldGeometry")
 local WorldMapConstants = require("Global.WorldMapConstants")
@@ -146,6 +147,8 @@ function WorldGameMap:disposeStreaming()
         asyncio.cancel_file_batch(self._worldStreamJob)
         self._worldStreamJob = nil
     end
+    self._worldStreamJobRegions = {}
+    self._worldStreamBatchRegions = {}
     for _, region in ipairs(self._worldRegions) do
         self:_cancelRegionPublish(region)
         if region.backgroundBuilder ~= nil then
@@ -352,6 +355,14 @@ function WorldGameMap:getTerrainTilePositions(layerName, tileID)
     return positions
 end
 
+function WorldGameMap:applyTerrainDestructions(terrainDestructions)
+    for layerName, changes in pairs(terrainDestructions) do
+        for _, group in ipairs(TerrainEditing.GroupDestructions(changes)) do
+            self:setTerrainTiles(layerName, group.positions, group.tileID)
+        end
+    end
+end
+
 function WorldGameMap:setTerrainTile(layerName, position, tileID)
     return bool(self:setTerrainTiles(layerName, { position }, tileID))
 end
@@ -435,8 +446,8 @@ function WorldGameMap:suppressActorTag(tag)
     return WorldGameMapActors.SuppressActorTag(self, tag)
 end
 
-function WorldGameMap:_filterSuppressedRegionActors(region, payload)
-    return WorldGameMapActors.FilterSuppressedRegionActors(self, region, payload)
+function WorldGameMap:_filterSuppressedRegionActors(region, payload, pending)
+    return WorldGameMapActors.FilterSuppressedRegionActors(self, region, payload, pending)
 end
 
 function WorldGameMap:_ensureWorldLayer(layerName)
@@ -455,8 +466,8 @@ function WorldGameMap:_allocateRuntimeTag(position)
     return WorldGameMapActors.AllocateRuntimeTag(self, position)
 end
 
-function WorldGameMap:_indexRegionActor(payload, layerName, actor, region, root)
-    return WorldGameMapActors.IndexRegionActor(self, payload, layerName, actor, region, root)
+function WorldGameMap:_indexRegionActor(payload, layerName, actor, region, root, pending)
+    return WorldGameMapActors.IndexRegionActor(self, payload, layerName, actor, region, root, pending)
 end
 
 function WorldGameMap:_indexRegionActors(region)
@@ -573,14 +584,6 @@ end
 
 function WorldGameMap:_refreshActorRegionDemands()
     return WorldGameMapActorStreaming.RefreshActorRegionDemands(self)
-end
-
-function WorldGameMap:_getPendingWorldActorTags(_region)
-    return WorldGameMapActorStreaming.GetPendingWorldActorTags(self, _region)
-end
-
-function WorldGameMap:_isPendingWorldActorTag(_region, tag)
-    return WorldGameMapActorStreaming.IsPendingWorldActorTag(self, _region, tag)
 end
 
 function WorldGameMap:_rehomeRegionActors()

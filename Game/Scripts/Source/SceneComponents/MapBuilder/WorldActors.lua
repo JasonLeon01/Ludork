@@ -45,10 +45,11 @@ end
 ---@param preserveRootPosition boolean
 ---@return Engine.Actor | nil
 ---@param self                 Source.SceneComponents.SceneMapBuilder
+---@param loadTexture?         fun(path: string): sf.Texture
 function MapBuilderWorldActors.GeneratePersistedActor(
-    self, actorRecord, actorPositions, destroyedActors, preserveRootPosition
+    self, actorRecord, actorPositions, destroyedActors, preserveRootPosition, loadTexture
 )
-    local actor = Data.GenActorFromClassPath(actorRecord.bp, actorRecord.tag, actorRecord.classVarChanges)
+    local actor = Data.GenActorFromClassPath(actorRecord.bp, actorRecord.tag, actorRecord.classVarChanges, loadTexture)
     if actor == nil or not self:pruneDestroyedActorTree(actor, destroyedActors) then
         return nil
     end

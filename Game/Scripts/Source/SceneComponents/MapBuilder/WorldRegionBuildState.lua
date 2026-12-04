@@ -503,6 +503,14 @@ local function createWorldRegionBuildCoroutine(
                 position = actorRecord.position
             })
         end
+        ---@param path string
+        ---@return sf.Texture
+        ---@async
+        local function loadActorTexture(path)
+            return loadRequestedTexture(
+                AutoTileRuntime.RequestLayerTexture(resources.requests, path, false, resources.priority)
+            )
+        end
         ---@param descriptor Source.SceneComponents.WorldActorDescriptor
         ---@param background boolean
         ---@async
@@ -512,7 +520,7 @@ local function createWorldRegionBuildCoroutine(
                 ---@cast descriptor Source.SceneComponents.WorldAuthoredActorDescriptor
                 local normalised = descriptor.normalised
                 local actorChanges = classVarChanges ~= nil and classVarChanges[tostring(normalised.tag or "")] or nil
-                actor = Data.GenActorFromData(normalised, descriptor.layer, actorChanges)
+                actor = Data.GenActorFromData(normalised, descriptor.layer, actorChanges, loadActorTexture)
                 if actor ~= nil and builder:pruneDestroyedActorTree(actor, destroyedActors) then
                     local worldPosition = sf.Vector2i.new(
                         normalised.position.x + region.x, normalised.position.y + region.y
@@ -535,7 +543,9 @@ local function createWorldRegionBuildCoroutine(
                     actorsByTag[descriptor.record.tag] == nil,
                     "Duplicate restored world MapTag: " .. descriptor.record.tag
                 )
-                actor = builder:generatePersistedActor(descriptor.record, actorPositions, destroyedActors, false)
+                actor = builder:generatePersistedActor(
+                    descriptor.record, actorPositions, destroyedActors, false, loadActorTexture
+                )
             else
                 ---@cast descriptor Source.SceneComponents.WorldMovedActorDescriptor
                 assert(
@@ -543,8 +553,9 @@ local function createWorldRegionBuildCoroutine(
                     "Duplicate restored world MapTag: " .. descriptor.record.tag
                 )
                 actor = assert(
-                    builder:generatePersistedActor(descriptor.record, actorPositions, destroyedActors, true),
-                    "Failed to restore moved world Actor: " .. descriptor.record.tag
+                    builder:generatePersistedActor(
+                        descriptor.record, actorPositions, destroyedActors, true, loadActorTexture
+                    ), "Failed to restore moved world Actor: " .. descriptor.record.tag
                 )
                 definitionRegions[actor] = descriptor.record.definitionRegion
             end
@@ -589,6 +600,7 @@ local function createWorldRegionBuildCoroutine(
         for _, descriptor in ipairs(backgroundActorDescriptors) do
             buildActorDescriptor(descriptor, true)
         end
+        resources.requests = {}
         coroutine.yield(BuildStage.ACTOR_PHASE_COMPLETE)
         for _, layerBuildState in ipairs(layerBuildStates) do
             for chunkIndex = priorityDataChunkCount + 1, #priorityChunks do
@@ -751,6 +763,8 @@ function WorldRegionBuildState.Create(
             state.layerBuildStates = nil
             state.payload = nil
             state.readyActorRoots = {}
+            state.readyActorRootIndex = nil
+            state.queuedRootLayers = nil
             state.actorPublishQueue = nil
             state.actorPublishRoot = nil
         end,

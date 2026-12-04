@@ -10,10 +10,6 @@
 #include <Utf8Path.hpp>
 
 #include <stdexcept>
-#ifdef __EMSCRIPTEN__
-#include <chrono>
-#include <optional>
-#endif
 
 namespace {
 
@@ -34,9 +30,8 @@ std::string encodeFile(const std::filesystem::path& path,
 
 }  // namespace
 
-RuntimeData loadData(const std::filesystem::path& path) {
-    const std::filesystem::path resolved =
-        ludork::standard::resolveDataPath(path);
+RuntimeData ludork::runtime::loadExactData(
+    const std::filesystem::path& resolved) {
     const std::string bytes = ludork::standard::readFileBytes(resolved);
     if (ludork::standard::lowercase(
             ludork::standard::pathToUtf8(resolved.extension())) ==
@@ -45,6 +40,11 @@ RuntimeData loadData(const std::filesystem::path& path) {
             bytes, ludork::standard::pathToUtf8(resolved)));
     }
     return decodeData(bytes);
+}
+
+RuntimeData loadData(const std::filesystem::path& path) {
+    return ludork::runtime::loadExactData(
+        ludork::standard::resolveDataPath(path));
 }
 
 RuntimeData loadData(const std::string& path) {
@@ -62,35 +62,7 @@ void ludork::runtime::writeSaveFile(const std::filesystem::path& path,
     if (path.has_parent_path()) {
         std::filesystem::create_directories(path.parent_path());
     }
-#ifdef __EMSCRIPTEN__
-    std::optional<std::string> previous;
-    std::filesystem::file_time_type previousTime;
-    if (std::filesystem::is_regular_file(path)) {
-        previous = ludork::standard::readFileBytes(path);
-        previousTime = std::filesystem::last_write_time(path);
-    }
-#endif
-    ludork::standard::replaceFileBytes(path, bytes);
-#ifdef __EMSCRIPTEN__
-    try {
-        // IDBFS compares millisecond timestamps to decide which files to sync.
-        if (previous &&
-            std::filesystem::last_write_time(path) <= previousTime) {
-            std::filesystem::last_write_time(
-                path, previousTime + std::chrono::milliseconds(1));
-        }
-        ludork::standard::persistStorage(path);
-    } catch (...) {
-        // IndexedDB rejected the transaction. Restore the visible MEMFS slot.
-        if (previous) {
-            ludork::standard::replaceFileBytes(path, *previous);
-            std::filesystem::last_write_time(path, previousTime);
-        } else {
-            std::filesystem::remove(path);
-        }
-        throw;
-    }
-#endif
+    ludork::standard::replacePersistentFileBytes(path, bytes);
 }
 
 void saveData(const std::filesystem::path& path, const RuntimeData& value) {

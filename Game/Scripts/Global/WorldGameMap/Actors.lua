@@ -114,9 +114,13 @@ end
 ---@param actor      Engine.Actor
 ---@param suppressed table<string, boolean>
 ---@param objects    table<Engine.Actor, boolean>
+---@param pending?   table<string, boolean>
+---@param world?     WorldGameMapImplState
+---@param payload?   Global.WorldGameMap.RegionPayload
 ---@return boolean
-local function filterSuppressedActorTree(actor, suppressed, objects)
-    if suppressed[actor:getMapTag()] or objects[actor] then
+local function filterSuppressedActorTree(actor, suppressed, objects, pending, world, payload)
+    local tag = actor:getMapTag()
+    if suppressed[tag] or objects[actor] or pending ~= nil and pending[tag] then
         for _, listed in ipairs(actor:collectTree()) do
             objects[listed] = true
             listed:markDestroyed(true)
@@ -125,7 +129,13 @@ local function filterSuppressedActorTree(actor, suppressed, objects)
     end
     local children = copy(actor:getChildren())
     for _, child in ipairs(children) do
-        if not filterSuppressedActorTree(child, suppressed, objects) then
+        if not filterSuppressedActorTree(child, suppressed, objects, pending, world, payload) then
+            if world ~= nil and world._worldActorRoots[child] ~= nil then
+                if payload ~= nil then
+                    removeRegionRootMetadata(payload, child)
+                end
+                world:_unindexWorldActorTree(child)
+            end
             actor:removeChild(child)
         end
     end
@@ -185,6 +195,14 @@ function WorldGameMapActors.SetAddedActorPositionPersistenceCallback(self, added
     self._worldAddedActorPositionRecorder = addedActorPositionRecorder
 end
 
+---@param self WorldGameMapImplState
+---@param tag  string
+local function registerSuppressedTag(self, tag)
+    self._worldSuppressedActorTags[tag] = true
+    self._worldReservedTagSources[tag] = "suppressed"
+    self:_trackRuntimeTag(tag)
+end
+
 ---@return boolean
 ---@param self WorldGameMapImplState
 function WorldGameMapActors.RefreshSuppressedActorTags(self)
@@ -194,13 +212,24 @@ function WorldGameMapActors.RefreshSuppressedActorTags(self)
     local changed = false
     for _, tag in ipairs(self._worldDestroyedActorTagProvider()) do
         if bool(tag) and not self._worldSuppressedActorTags[tag] then
-            self._worldSuppressedActorTags[tag] = true
-            self._worldReservedTagSources[tag] = "suppressed"
-            self:_trackRuntimeTag(tag)
+            registerSuppressedTag(self, tag)
             changed = true
         end
     end
     return changed
+end
+
+---@return table<string, boolean>
+---@param self WorldGameMapImplState
+function WorldGameMapActors.GetPendingTags(self)
+    local tags = {}
+    for root in pairs(self._worldPendingRehomes) do
+        local tag = root:getMapTag()
+        if bool(tag) then
+            tags[tag] = true
+        end
+    end
+    return tags
 end
 
 ---@param self WorldGameMapImplState
@@ -211,16 +240,17 @@ function WorldGameMapActors.ApplySuppressedActorTags(self)
             actor:destroy()
         end
     end
+    local pending = WorldGameMapActors.GetPendingTags(self)
     for _, region in ipairs(self._worldRegions) do
         if region.payload ~= nil then
-            self:_filterSuppressedRegionActors(region, region.payload)
+            self:_filterSuppressedRegionActors(region, region.payload, pending)
         elseif region.publishState ~= nil and region.publishState.payload ~= nil then
-            self:_filterSuppressedRegionActors(region, region.publishState.payload)
+            self:_filterSuppressedRegionActors(region, region.publishState.payload, pending)
         end
     end
     local keptLooseRoots = {}
     for _, root in ipairs(self._worldLooseRoots) do
-        if filterSuppressedActorTree(root, self._worldSuppressedActorTags, self._worldSuppressedActorObjects) then
+        if filterSuppressedActorTree(root, self._worldSuppressedActorTags, self._worldSuppressedActorObjects, nil, self) then
             keptLooseRoots[#keptLooseRoots + 1] = root
         else
             self:_unindexWorldActorTree(root)
@@ -243,35 +273,55 @@ end
 ---@param tag  string
 ---@param self WorldGameMapImplState
 function WorldGameMapActors.SuppressActorTag(self, tag)
-    if not bool(tag) then
-        return
+    if bool(tag) then
+        registerSuppressedTag(self, tag)
+        self:_applySuppressedActorTags()
     end
-    self._worldSuppressedActorTags[tag] = true
-    self._worldReservedTagSources[tag] = "suppressed"
-    self:_trackRuntimeTag(tag)
-    self:_applySuppressedActorTags()
 end
 
----@param region  Global.WorldGameMap.WorldRegionData
----@param payload Global.WorldGameMap.RegionPayload
 ---@param self    WorldGameMapImplState
-function WorldGameMapActors.FilterSuppressedRegionActors(self, region, payload)
+---@param payload Global.WorldGameMap.RegionPayload
+---@param roots   Engine.Actor[]
+---@param root    Engine.Actor
+---@param index   integer
+---@param pending table<string, boolean>
+---@return boolean
+function WorldGameMapActors.FilterPublishingRoot(self, payload, roots, root, index, pending)
+    if not root:isDestroyed()
+        and (not bool(self._worldSuppressedActorTags) and not bool(pending)
+            or filterSuppressedActorTree(
+                root, self._worldSuppressedActorTags, self._worldSuppressedActorObjects, pending, self, payload
+            )) then
+        return true
+    end
+    table.remove(roots, index)
+    removeRegionRootMetadata(payload, root)
+    self:_unindexWorldActorTree(root)
+    return false
+end
+
+---@param region   Global.WorldGameMap.WorldRegionData
+---@param payload  Global.WorldGameMap.RegionPayload
+---@param self     WorldGameMapImplState
+---@param pending? table<string, boolean>
+function WorldGameMapActors.FilterSuppressedRegionActors(self, region, payload, pending)
     payload.worldRegion = region
     payload.actorSet = payload.actorSet or {}
     payload.actorRoots = payload.actorRoots or {}
     payload.activeRoots = payload.activeRoots or {}
-    self:_refreshSuppressedActorTags()
-    local filteredTags = copy(self._worldSuppressedActorTags)
-    for tag in pairs(self:_getPendingWorldActorTags(region)) do
-        filteredTags[tag] = true
+    if pending == nil then
+        self:_refreshSuppressedActorTags()
+        pending = WorldGameMapActors.GetPendingTags(self)
     end
-    if not bool(filteredTags) then
+    if not bool(self._worldSuppressedActorTags) and not bool(pending) then
         return
     end
     for layerName, roots in pairs(payload.actors) do
         local kept = {}
         for _, root in ipairs(roots) do
-            if filterSuppressedActorTree(root, filteredTags, self._worldSuppressedActorObjects) then
+            if filterSuppressedActorTree(
+                root, self._worldSuppressedActorTags, self._worldSuppressedActorObjects, pending, self, payload
+            ) then
                 kept[#kept + 1] = root
             else
                 removeRegionRootMetadata(payload, root)
@@ -350,13 +400,15 @@ end
 ---@param root      Engine.Actor | nil
 ---@return boolean
 ---@param self      WorldGameMapImplState
-function WorldGameMapActors.IndexRegionActor(self, payload, layerName, actor, region, root)
+---@param pending?  table<string, boolean>
+function WorldGameMapActors.IndexRegionActor(self, payload, layerName, actor, region, root, pending)
     local targetRegion = region or payload.worldRegion
     assert(targetRegion ~= nil, "World region Actor indexing requires its region")
     root = root or actor
     initialisePayloadActorState(payload, targetRegion)
-    if self._worldSuppressedActorObjects[actor] or self._worldSuppressedActorTags[actor:getMapTag()]
-        or self:_isPendingWorldActorTag(targetRegion, actor:getMapTag()) then
+    local actorTag = actor:getMapTag()
+    if actor:isDestroyed() or root:isDestroyed() or self._worldSuppressedActorObjects[actor]
+        or self._worldSuppressedActorTags[actorTag] or (pending or WorldGameMapActors.GetPendingTags(self))[actorTag] then
         return false
     end
     if not bool(actor:getMapTag()) then
@@ -388,6 +440,7 @@ end
 function WorldGameMapActors.IndexRegionActors(self, region)
     local payload = assert(region.payload)
     initialisePayloadActorState(payload, region)
+    local pending = WorldGameMapActors.GetPendingTags(self)
     for layerName, roots in pairs(payload.actors) do
         for _, root in ipairs(roots) do
             local definitionRegion = payload.definitionRegions[root]
@@ -395,7 +448,7 @@ function WorldGameMapActors.IndexRegionActors(self, region)
                 self._worldActorDefinitionRegions[root] = definitionRegion
             end
             for _, actor in ipairs(root:collectTree()) do
-                self:_indexRegionActor(payload, layerName, actor, region, root)
+                self:_indexRegionActor(payload, layerName, actor, region, root, pending)
             end
         end
     end
@@ -557,11 +610,15 @@ end
 
 ---@param self WorldGameMapImplState
 function WorldGameMapActors.RemoveActorsByTags(self, tags)
-    if not bool(tags) then
-        return
-    end
+    local registered = false
     for _, tag in ipairs(tags) do
-        self:suppressActorTag(tag)
+        if bool(tag) then
+            registerSuppressedTag(self, tag)
+            registered = true
+        end
+    end
+    if registered then
+        self:_applySuppressedActorTags()
     end
 end
 

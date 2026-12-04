@@ -27,17 +27,17 @@ function BlueprintActorOverrides.IsBlueprintOnly(descriptor)
     return value == true
 end
 
-local function applyTexture(actor, applyRect)
+local function applyTexture(actor, loadTexture)
     local texturePath = actor.texturePath
     if texturePath == nil then
         texturePath = ""
     end
-    local texture = bool(texturePath) and TextureManager.load(texturePath) or nil
+    local texture = bool(texturePath) and loadTexture(texturePath) or nil
     if texture ~= nil then
         actor:setTexture(texture, true)
     end
     local rect = actor.defaultRect
-    if rect ~= nil and applyRect then
+    if rect ~= nil then
         actor:setTextureRect(rect)
     end
 end
@@ -72,7 +72,7 @@ function BlueprintActorOverrides.ApplyGeneration(actor)
     actor:setOrigin(actor.defaultOrigin)
 end
 
-function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver)
+function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver, loadTexture)
     assert(Class.isInstance(changes, "table"), "Blueprint instance overrides must be a table")
     local actorType = Class.type(actor)
     local descriptors = {}
@@ -117,7 +117,7 @@ function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver)
     end
     actor:normaliseAutoSoundParams()
     if changes.texturePath ~= nil or changes.defaultRect ~= nil then
-        applyTexture(actor, true)
+        applyTexture(actor, loadTexture or TextureManager.load)
     end
 end
 

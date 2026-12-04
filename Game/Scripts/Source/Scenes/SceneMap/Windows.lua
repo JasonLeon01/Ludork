@@ -467,20 +467,8 @@ function Windows:quickSave()
     if not self:canOpenMenu() then
         return false
     end
-    self._quickSave = { slot = Save.FindNextEmptySlot(WindowSaveSlot.MAX_SAVE_SLOTS), loadAfterCommit = false }
+    self._quickSave = { loadAfterCommit = false }
     return true
-end
-
----@param scene Source.Scenes.SceneMap.SceneMap
----@param slot  integer | nil
-local function loadQuickSlot(scene, slot)
-    local instance = slot ~= nil and Save.LoadGame(Save.GetSavePath(slot)) or nil
-    if instance == nil then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
-        return
-    end
-    AudioManager.playSound(GameSystem.GetLoadSE())
-    scene:applyLoadedGame(instance)
 end
 
 function Windows:quickLoad()
@@ -491,33 +479,76 @@ function Windows:quickLoad()
     if not self:canOpenMenu() then
         return false
     end
-    loadQuickSlot(self._scene, Save.FindLatestSlot(WindowSaveSlot.MAX_SAVE_SLOTS))
+    local write = Save.PeekAutoSave()
+    self._quickSave = {
+        loadAfterCommit = true,
+        request = write,
+        scan = write == nil and Save.BeginSlotScan(WindowSaveSlot.MAX_SAVE_SLOTS) or nil
+    }
     return true
 end
 
 ---@param windows Source.Scenes.SceneMap.Windows
 ---@param save    Source.Scenes.SceneMap.Windows.QuickSave
 local function updateQuickSave(windows, save)
-    if save.request == nil then
-        captureScreenSnapshot()
-        save.request = Save.BeginSaveSlot(save.slot, windows._scene:getGameInstance(), GameSystem.GetSavedScreenImage())
+    if save.read ~= nil then
+        if not save.read:poll() then
+            return
+        end
+        windows._quickSave = nil
+        local instance = Save.FinishLoadGame(save.read, assert(save.path))
+        if instance == nil then
+            AudioManager.playSound(GameSystem.GetBuzzerSE())
+            return
+        end
+        AudioManager.playSound(GameSystem.GetLoadSE())
+        windows._scene:applyLoadedGame(instance)
         return
     end
-    local status = save.request:getStatus()
-    if status == "pending" then
-        return
-    end
-    windows._quickSave = nil
-    if status == "failed" then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
-        return
-    end
-    AudioManager.playSound(GameSystem.GetSaveSE())
-    if save.loadAfterCommit then
-        loadQuickSlot(windows._scene, save.slot)
+    local slot
+    if save.scan ~= nil then
+        if not save.scan:pollScan() then
+            return
+        end
+        local scanError = save.scan:getScanError()
+        slot = save.scan:getLatestSlot()
+        save.scan = nil
+        if scanError ~= "" or slot == 0 then
+            if scanError ~= "" then
+                Logging.warning("Save slot scan failed: %s", scanError)
+            end
+            windows._quickSave = nil
+            AudioManager.playSound(GameSystem.GetBuzzerSE())
+            return
+        end
+    elseif save.request ~= nil then
+        local status = save.request:getStatus()
+        if status == "pending" then
+            return
+        end
+        Save.AcknowledgeAutoSave(save.request)
+        if status == "failed" then
+            windows._quickSave = nil
+            AudioManager.playSound(GameSystem.GetBuzzerSE())
+            return
+        end
+        slot = save.request:getSlot()
+        save.request = nil
+        AudioManager.playSound(GameSystem.GetSaveSE())
+        if not save.loadAfterCommit then
+            windows._quickSave = nil
+            windows._scene:showMessage("", "{QUICK_SAVE}", nil, { slot = slot })
+            return
+        end
     else
-        windows._scene:showMessage("", "{QUICK_SAVE}", nil, { slot = save.slot })
+        captureScreenSnapshot()
+        save.request = Save.BeginAutoSave(
+            WindowSaveSlot.MAX_SAVE_SLOTS, windows._scene:getGameInstance(), GameSystem.GetSavedScreenImage()
+        )
+        return
     end
+    save.path = Save.GetSavePath(slot)
+    save.read = Save.BeginLoadGame(save.path)
 end
 
 function Windows:afterRender()
@@ -634,17 +665,11 @@ function Windows:onShopRecordConfirm(mapPath, tag)
             return
         end
         self:onShopRecordsClose()
-        Engine.Actor.BlueprintEvent(
-            actor,
-            Engine.Actor,
-            "onCollision",
-            { other = { self._scene:getPlayer() } },
-            function ()
-                if self._remoteShopActor == actor then
-                    releaseRemoteShop(self)
-                end
+        Engine.Actor.BlueprintEvent(actor, Engine.Actor, "onCollision", { other = { self._scene:getPlayer() } }, function ()
+            if self._remoteShopActor == actor then
+                releaseRemoteShop(self)
             end
-        )
+        end)
     end)
 end
 
@@ -821,6 +846,9 @@ end
 function Windows:cancelPendingRequests()
     self._pendingMenuOpen = false
     self._pendingSaveLoadOpen = nil
+    if self._quickSave ~= nil and self._quickSave.scan ~= nil then
+        self._quickSave.scan:cancel()
+    end
     self._quickSave = nil
 end
 

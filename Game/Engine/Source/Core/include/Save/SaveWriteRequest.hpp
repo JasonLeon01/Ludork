@@ -31,6 +31,17 @@ public:
         const std::string& path, RuntimeData data,
         std::optional<sf::Image> image = std::nullopt);
 
+    /// Select the first empty or oldest slot and commit as one queued
+    /// operation.
+    BIND_METHOD(metadata = false, nonnull_return = true, defaults = {nil})
+    static std::shared_ptr<SaveWriteRequest> beginAuto(
+        const std::string& prefix, const std::string& extension, int count,
+        RuntimeData data, std::optional<sf::Image> image = std::nullopt);
+    /// Return the one-based slot selected by a successfully committed automatic
+    /// write.
+    BIND_METHOD(metadata = false)
+    int getSlot() const;
+
     /// Write a complete save table and wait for it to be committed.
     BIND_METHOD(metadata = false)
     static void write(const std::string& path, RuntimeData data);
@@ -55,7 +66,8 @@ private:
     SaveWriteRequest();
     static std::shared_ptr<SaveWriteRequest> submit(
         const std::string& path, RuntimeData data,
-        std::optional<sf::Image> image, bool replaceScreenshot);
+        std::optional<sf::Image> image, bool replaceScreenshot,
+        const std::string& extension = {}, int count = 0);
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

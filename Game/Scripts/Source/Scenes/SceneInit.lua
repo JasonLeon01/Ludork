@@ -3,6 +3,7 @@ local GlobalCore = require("GlobalCore")
 local FileBatch = require("Global.Utils.FileBatch")
 local Logging = require("Global.Utils.Logging")
 local Data = require("Global.Data")
+local BlueprintFiles = require("Global.Data.BlueprintFiles")
 local AnimationCache = require("Source.Utils.AnimationCache")
 local SceneInitController = require("Source.Scenes.SceneInit.Controller")
 
@@ -35,7 +36,7 @@ function Scene:onCreate()
     self.processedCount = 0
     self.progressDone = false
     self._loadCancelled = false
-    self._loadStage = Data.BeginInitialLoad()
+    self._loadStage = Data.BeginInitialLoad(true)
     self._activeBatch = nil
     self._cacheRequest = nil
     self._animationSourceKeys = {}
@@ -118,6 +119,7 @@ function Scene:loadGameData()
     self.progressTotal = 0
     self.processedCount = 0
     self._activeBatch = asyncio.start_file_batch({
+        BlueprintFiles.SPEC,
         {
             category = "animations",
             root = Engine.getAnimationCacheRoot(),
@@ -420,6 +422,7 @@ end
 function Scene:_pumpInitialLoad()
     ---@cast self._activeBatch FileBatchJob
     ---@cast self._loadStage Global.Data.InitialLoadStage
+    local deadline = perfCounter() + 0.004
     while not self._loadCancelled do
         local snapshot = asyncio.poll_file_batch(self._activeBatch, 1)
         self.progressTotal = snapshot.total
@@ -429,7 +432,7 @@ function Scene:_pumpInitialLoad()
         if snapshot.state == asyncio.FILE_BATCH_CANCELLED then
             error("Initial data file batch was cancelled")
         end
-        local item = snapshot.items ~= nil and snapshot.items[1] or nil
+        local item = snapshot.items[1]
         if item ~= nil then
             if not self:_removeOrphanedAnimation(item) then
                 Data.ApplyInitialLoadItem(self._loadStage, item)
@@ -445,7 +448,10 @@ function Scene:_pumpInitialLoad()
             self.progressDone = true
             return
         end
-        asyncio.sleep(0.0)
+        if item == nil or perfCounter() >= deadline then
+            asyncio.sleep(0.0)
+            deadline = perfCounter() + 0.004
+        end
     end
 end
 

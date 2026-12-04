@@ -179,7 +179,8 @@ SaveFileServiceImpl::Preview SaveFileServiceImpl::read(const std::string& path,
                 return preview;
             }
         }
-        preview.image = readImage(loadData(file), width, height);
+        preview.image =
+            readImage(ludork::runtime::loadExactData(file), width, height);
         if (std::filesystem::last_write_time(file) != modified ||
             std::filesystem::file_size(file) != size) {
             throw std::runtime_error(

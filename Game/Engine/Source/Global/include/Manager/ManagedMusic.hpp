@@ -8,6 +8,7 @@
 #include <mutex>
 
 namespace ludork::global::managed_audio_source_impl {
+class AssetStreamImpl;
 class EffectImpl;
 class EffectStateToken;
 }  // namespace ludork::global::managed_audio_source_impl
@@ -17,10 +18,6 @@ class ManagedMusic;
 class ManagedSound;
 }  // namespace ludork::global::audio
 
-namespace ludork::runtime {
-class AssetInputStream;
-}
-
 namespace ludork::global::audio {
 
 class ManagedAssetStreamOwner {
@@ -29,7 +26,7 @@ public:
     ~ManagedAssetStreamOwner();
 
 protected:
-    std::unique_ptr<ludork::runtime::AssetInputStream> assetStream_;
+    std::unique_ptr<managed_audio_source_impl::AssetStreamImpl> assetStream_;
     std::unique_lock<std::mutex> graphLock_;
 };
 

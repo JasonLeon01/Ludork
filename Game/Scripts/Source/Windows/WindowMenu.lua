@@ -82,7 +82,16 @@ function Controller:open()
     end)
 end
 
+---@param controller Source.Windows.WindowMenu.Controller
+local function saveBusy(controller)
+    local save = controller._windowSaveLoad:peek()
+    return save ~= nil and save:hasPendingOperation()
+end
+
 function Controller:close(onHidden)
+    if saveBusy(self) then
+        return
+    end
     local player = self:getPlayer()
     self:_closeSubMenus()
     self.host:setActive(false)
@@ -106,30 +115,45 @@ function Controller:onReturn()
     self:handleCancel()
 end
 
-function Controller:openInventory()
+---@param controller Source.Windows.WindowMenu.Controller
+---@param name       string
+local function switchSubMenu(controller, name)
+    if saveBusy(controller) then
+        return false
+    end
     AudioManager.playSound(GameSystem.GetDecisionSE())
-    self:_closeSubMenus(Controller._SUB_MENU.ITEM)
+    controller:_closeSubMenus(name)
+    return true
+end
+
+function Controller:openInventory()
+    if not switchSubMenu(self, Controller._SUB_MENU.ITEM) then
+        return
+    end
     self._windowItem:get():open(WindowTransitionProfile.MENU, UiLayout.GetMenuDockPosition(self.host))
     self:_syncReturnButtonSuppression()
 end
 
 function Controller:openEquipment()
-    AudioManager.playSound(GameSystem.GetDecisionSE())
-    self:_closeSubMenus(Controller._SUB_MENU.EQUIP)
+    if not switchSubMenu(self, Controller._SUB_MENU.EQUIP) then
+        return
+    end
     self._windowEquip:get():open(WindowTransitionProfile.MENU, UiLayout.GetMenuDockPosition(self.host))
     self:_syncReturnButtonSuppression()
 end
 
 function Controller:openSaveLoad()
-    AudioManager.playSound(GameSystem.GetDecisionSE())
-    self:_closeSubMenus(Controller._SUB_MENU.SAVE)
+    if not switchSubMenu(self, Controller._SUB_MENU.SAVE) then
+        return
+    end
     self._windowSaveLoad:get():open(WindowTransitionProfile.MENU, nil, UiLayout.GetMenuDockPosition(self.host))
     self:_syncReturnButtonSuppression()
 end
 
 function Controller:openConfig()
-    AudioManager.playSound(GameSystem.GetDecisionSE())
-    self:_closeSubMenus(Controller._SUB_MENU.CONFIG)
+    if not switchSubMenu(self, Controller._SUB_MENU.CONFIG) then
+        return
+    end
     self.host:setActive(false)
     self._configWindow:get():open()
     self:_syncReturnButtonSuppression()
@@ -249,11 +273,17 @@ function Controller:handleDirectionalKey(direction)
 end
 
 function Controller:_closeByCancel()
+    if saveBusy(self) then
+        return
+    end
     AudioManager.playSound(GameSystem.GetCancelSE())
     self:close()
 end
 
 function Controller:handleCancel()
+    if saveBusy(self) then
+        return
+    end
     if self:_returnEquipSelectToSlot() then
         return
     end

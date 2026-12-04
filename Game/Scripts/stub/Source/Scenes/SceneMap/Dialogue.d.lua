@@ -22,6 +22,7 @@
 ---@field _window          Internal.UIBase.LazyWindow<Source.Windows.WindowMessage>
 ---@field _operation       Engine.AsyncOperation | nil
 ---@field _voice           sf.Sound | nil
+---@field _pollVoice       (fun()) | nil
 ---@field _restoreMovement fun() | nil
 ---@field _localeSource    Source.Scenes.SceneMap.Dialogue.MessageLocaleSource | Source.Scenes.SceneMap.Dialogue.SelectionLocaleSource | nil
 local Dialogue = {}

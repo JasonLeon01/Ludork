@@ -5,6 +5,7 @@
 
 #include <GlobalRuntimeApi.hpp>
 #include <Manager/ManagedAudioSource.hpp>
+#include <Manager/SoundLoadRequest.hpp>
 
 #include <SFML/Audio.hpp>
 
@@ -79,6 +80,12 @@ public:
 
     BIND_METHOD()
     static std::shared_ptr<sf::SoundBuffer> loadSound(
+        const std::string& filePath);
+
+    /// Preload decoded PCM for playSound or playVoice without starting
+    /// playback.
+    BIND_METHOD(metadata = false, nonnull_return = true)
+    static std::shared_ptr<SoundLoadRequest> requestSound(
         const std::string& filePath);
 
     BIND_METHOD(defaults = {nil, nil})

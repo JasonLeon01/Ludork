@@ -145,6 +145,8 @@ function WorldGameMapStreaming.RefreshStreamingStates(self)
             region.publishState.builder.setResourcePriority(
                 (region.publishState.forceActivate or demand == WorldRegionDemand.Active) and 1 or 0
             )
+        elseif region.backgroundBuilder ~= nil then
+            region.backgroundBuilder.setResourcePriority(demand == WorldRegionDemand.Active and 1 or 0)
         end
         if demand == WorldRegionDemand.Active then
             if region.payload ~= nil then

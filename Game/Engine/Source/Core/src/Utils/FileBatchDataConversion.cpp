@@ -16,13 +16,29 @@ namespace ludork::engine {
 standard::FileBatchParsedData parseFileBatchDataDocument(
     const std::string& content, bool binary, const std::string& layout,
     const std::atomic_bool& cancelled) {
-    if (!layout.empty() && layout != "worldTerrain") {
+    if (!layout.empty() && layout != "worldTerrain" &&
+        layout != "mapDisplayName") {
         throw std::invalid_argument("Unknown file batch data layout: " +
                                     layout);
     }
     RuntimeData value =
         binary ? parseBinaryData(content) : parseJSONText(content);
     std::optional<runtime::FileBatchDocument::ObjectField> objects;
+    if (layout == "mapDisplayName") {
+        const auto* root = value.getIf<RuntimeData::Map>();
+        if (!root) {
+            throw std::invalid_argument("Map data must be an object");
+        }
+        const auto type = root->find("type");
+        const auto* name =
+            type == root->end() ? nullptr : type->second.getIf<std::string>();
+        auto field =
+            root->find(name && *name == "worldMap" ? "worldName" : "mapName");
+        const auto* title =
+            field == root->end() ? nullptr : field->second.getIf<std::string>();
+        return std::make_shared<runtime::FileBatchDocument>(
+            RuntimeData(title ? *title : std::string{}));
+    }
     if (layout == "worldTerrain") {
         namespace reader = ludork::runtime::value_reader;
         auto root = value.getMutableIf<RuntimeData::Map>();

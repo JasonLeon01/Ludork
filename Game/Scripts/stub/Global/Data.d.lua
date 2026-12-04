@@ -18,6 +18,7 @@
 ---@field outlineThickness? number
 
 ---@class Global.Data.InitialLoadStage
+---@field blueprintClassData  table<string, string | table> | nil
 ---@field animationData       table<string, Engine.AnimationData>
 ---@field curveData           table<string, Global.Data.CurveValue>
 ---@field curveTypes          table<string, string>
@@ -77,8 +78,9 @@ local Data = {}
 ---@param options Global.Data.RuntimeOptions
 function Data.InitializeRuntime(options) end
 
+---@param includeBlueprints? boolean Include the optional Blueprint class-file index in this load.
 ---@return Global.Data.InitialLoadStage
-function Data.BeginInitialLoad() end
+function Data.BeginInitialLoad(includeBlueprints) end
 
 ---@param stage Global.Data.InitialLoadStage
 ---@param item  FileBatchItem
@@ -279,7 +281,8 @@ function Data.GenGraphFromData(data, parent, parentClass) end
 ---@param tag             string | nil
 ---@param classVarChanges table<string, Global.Data.ClassVarValue> | nil
 ---@return Engine.Actor | nil
-function Data.GenActorFromClassPath(classPath, tag, classVarChanges) end
+---@param loadTexture?    fun(path: string): sf.Texture
+function Data.GenActorFromClassPath(classPath, tag, classVarChanges, loadTexture) end
 
 ---@brief Generate an actor from a class path or generated blueprint class name.
 ---
@@ -301,7 +304,8 @@ function Data.GenActorFromClassName(className, tag) end
 ---@param layerName       string
 ---@param classVarChanges table<string, Global.Data.ClassVarValue> | nil
 ---@return Engine.Actor | nil
-function Data.GenActorFromData(actorData, layerName, classVarChanges) end
+---@param loadTexture?    fun(path: string): sf.Texture
+function Data.GenActorFromData(actorData, layerName, classVarChanges, loadTexture) end
 
 --- Read static first-frame appearance without creating an Actor or instantiating its graph.
 ---@param classPath       string

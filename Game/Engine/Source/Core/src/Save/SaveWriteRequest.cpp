@@ -2,6 +2,7 @@
 
 #include "SaveFileServiceImpl.hpp"
 #include "SaveWriteRequestImpl.hpp"
+#include "SaveSlotScan.hpp"
 #include <BackgroundTask.hpp>
 #include <Runtime/Data.hpp>
 #include <Utf8Path.hpp>
@@ -27,13 +28,29 @@ std::shared_ptr<SaveWriteRequest> SaveWriteRequest::begin(
     return submit(path, std::move(data), std::move(image), true);
 }
 
+std::shared_ptr<SaveWriteRequest> SaveWriteRequest::beginAuto(
+    const std::string& prefix, const std::string& extension, int count,
+    RuntimeData data, std::optional<sf::Image> image) {
+    if (count <= 0 || !data.getIf<RuntimeData::Map>()) {
+        throw std::invalid_argument(
+            "Automatic saves require a positive slot count and an object");
+    }
+    return submit(prefix, std::move(data), std::move(image), true, extension,
+                  count);
+}
+
+int SaveWriteRequest::getSlot() const {
+    getResult();
+    return impl_->slot;
+}
+
 void SaveWriteRequest::write(const std::string& path, RuntimeData data) {
     submit(path, std::move(data), std::nullopt, false)->wait();
 }
 
 std::shared_ptr<SaveWriteRequest> SaveWriteRequest::submit(
     const std::string& path, RuntimeData data, std::optional<sf::Image> image,
-    bool replaceScreenshot) {
+    bool replaceScreenshot, const std::string& extension, int count) {
     auto request = std::shared_ptr<SaveWriteRequest>(new SaveWriteRequest());
     const auto destination =
         std::filesystem::absolute(ludork::standard::pathFromUtf8(path));
@@ -41,10 +58,21 @@ std::shared_ptr<SaveWriteRequest> SaveWriteRequest::submit(
     service.enqueueWrite([request, destination,
                           pathText = ludork::standard::pathToUtf8(destination),
                           data = std::move(data), image = std::move(image),
-                          replaceScreenshot, &service]() mutable {
+                          replaceScreenshot, extension, count,
+                          &service]() mutable {
         auto& impl = *request->impl_;
         std::exception_ptr failure;
         try {
+            auto target = destination;
+            if (count > 0) {
+                const auto pathAt = [&](int slot) {
+                    return pathText + std::to_string(slot) + extension;
+                };
+                impl.slot =
+                    ludork::engine::SaveSlotScan::run(count, pathAt).nextSlot();
+                pathText = pathAt(impl.slot);
+                target = ludork::standard::pathFromUtf8(pathText);
+            }
             if (replaceScreenshot) {
                 auto& object = *data.getMutableIf<RuntimeData::Map>();
                 if (image) {
@@ -65,7 +93,7 @@ std::shared_ptr<SaveWriteRequest> SaveWriteRequest::submit(
                 }
                 ludork::standard::BackgroundTask::yield();
             }
-            ludork::runtime::writeSaveFile(destination, data);
+            ludork::runtime::writeSaveFile(target, data);
             service.invalidate(pathText);
         } catch (const std::exception& error) {
             failure = std::current_exception();

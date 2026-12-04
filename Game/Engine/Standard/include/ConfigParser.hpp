@@ -15,6 +15,8 @@ namespace ludork::standard {
 
 class LUDORK_STANDARD_API ConfigParser {
 public:
+    bool operator==(const ConfigParser&) const = default;
+
     static std::string defaultFileName(std::string_view stem);
 
     bool read(const std::filesystem::path& path);
@@ -31,6 +33,7 @@ public:
     void set(const std::string& section, const std::string& key,
              std::string value);
     void write(const std::filesystem::path& path) const;
+    std::string serialize(const std::filesystem::path& path) const;
 
 private:
     using SectionValues =

@@ -1,8 +1,8 @@
 #include <Manager/ManagedMusic.hpp>
+#include "ManagedAudioSource/AssetStreamImpl.hpp"
 #include "ManagedAudioSource/AudioLifecycle.hpp"
 #include "ManagedAudioSource/EffectImpl.hpp"
 #include <Manager/AudioEffectControl.hpp>
-
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/AssetStore.hpp>
 
@@ -52,11 +52,9 @@ void ManagedMusic::setEffectProcessor(EffectProcessor effectProcessor) {
 }
 
 bool ManagedMusic::openFromAsset(const std::string& assetPath) {
-    std::unique_ptr<ludork::runtime::AssetInputStream> stream =
-        ludork::runtime::assetStore().open(assetPath);
-    const std::lock_guard graphLock(
-        managed_audio_source_impl::audioGraphMutex());
-    if (!sf::Music::openFromStream(*stream)) {
+    auto stream = std::make_unique<managed_audio_source_impl::AssetStreamImpl>(
+        ludork::runtime::assetStore().open(assetPath));
+    if (!stream->open(*this)) {
         return false;
     }
     assetStream_ = std::move(stream);

@@ -38,6 +38,8 @@ function Controller:open(shops, currentMapPath)
     end
     self._shops = deepcopy(shops)
     self._currentMapPath = currentMapPath
+    MapDisplayName.Cancel(self._nameRequest)
+    self._nameRequest = MapDisplayName.Begin(self._shops, currentMapPath)
     self._rows:clear()
     for _, shop in ipairs(self._shops) do
         self._rows:add({
@@ -54,8 +56,16 @@ function Controller:open(shops, currentMapPath)
     return true
 end
 
+function Controller:onTick(deltaTime)
+    WindowSelectable.onTick(self.host, deltaTime)
+    if self._nameRequest ~= nil and MapDisplayName.Poll(self._nameRequest) then
+        self._nameRequest = nil
+        self:refreshLocale()
+    end
+end
+
 function Controller:formatShopName(shop)
-    return MapDisplayName.Resolve(shop[1], self._currentMapPath) .. " " .. LocaleCore.ApplyStringLocaleFormat(shop[2])
+    return MapDisplayName.GetCached(shop[1], self._currentMapPath) .. " " .. LocaleCore.ApplyStringLocaleFormat(shop[2])
 end
 
 function Controller:refreshLocale()
@@ -78,10 +88,14 @@ function Controller:confirmShop()
 end
 
 function Controller:close(onHidden)
+    MapDisplayName.Cancel(self._nameRequest)
+    self._nameRequest = nil
     self._transition:hide("FadeOut", onHidden)
 end
 
 function Controller:dismiss()
+    MapDisplayName.Cancel(self._nameRequest)
+    self._nameRequest = nil
     self._transition:hideImmediate()
 end
 

@@ -3,6 +3,7 @@ local cjson = require("cjson")
 local FileBatch = require("Global.Utils.FileBatch")
 local Logging = require("Global.Utils.Logging")
 local Path = require("Global.Utils.Path")
+local BlueprintFiles = require("Global.Data.BlueprintFiles")
 local GeneralDataSchema = require("Global.Data.GeneralDataSchema")
 
 local ResourceFileConstants = Engine.ResourceFileConstants
@@ -99,7 +100,7 @@ function DataLoading:drainFileBatch(specs, onItem)
     local async = asyncio
     local job = async.start_file_batch(specs)
     while true do
-        local snapshot = async.poll_file_batch(job, DataLoading._FILE_BATCH_POLL_LIMIT)
+        local snapshot = async.poll_file_batch(job, DataLoading._FILE_BATCH_POLL_LIMIT, true)
         if snapshot.state == asyncio.FILE_BATCH_FAILED then
             error(FileBatch.FormatError(snapshot.error))
         end
@@ -137,8 +138,9 @@ function DataLoading:_loadOneCategory(spec, onFileLoaded)
 end
 
 ---@diagnostic disable-next-line: unused
-function DataLoading:beginInitialLoad()
+function DataLoading:beginInitialLoad(includeBlueprints)
     return {
+        blueprintClassData = includeBlueprints and {} or nil,
         animationData = {},
         curveData = {},
         curveTypes = {},
@@ -158,6 +160,9 @@ function DataLoading:applyInitialLoadItem(stage, item)
     local relativePath = item.relativePath
     local category = item.category
     Logging.debug("Loading %s: %s", category, relativePath)
+    if category == BlueprintFiles.SPEC.category then
+        return BlueprintFiles.Collect(assert(stage.blueprintClassData), item)
+    end
     local payload = self:normaliseJsonNull(Engine.decodeData(item.content))
     ---@cast payload table<string, Global.Data.JsonValue>
     local name = Path.NormaliseSeparators((os.path.splitext(relativePath)))
@@ -232,6 +237,9 @@ function DataLoading:commitInitialLoad(stage, blueprints)
     self._state.tilesetData = stage.tilesetData
     self._state.autoTileData = stage.autoTileData
     self._state.generalData = stage.generalData
+    if stage.blueprintClassData ~= nil and self._state.blueprintClassPaths == nil then
+        BlueprintFiles.Publish(self._state, stage.blueprintClassData)
+    end
     blueprints:clearGraphTemplates()
     stage.committed = true
 end

@@ -18,6 +18,7 @@ local MapBuilderWorldActors = require("Source.SceneComponents.MapBuilder.WorldAc
 local MapBuilderWorldRegion = require("Source.SceneComponents.MapBuilder.WorldRegion")
 local MapBuilderWorldTiles = require("Source.SceneComponents.MapBuilder.WorldTiles")
 local MapConstants = require("Source.Configs.MapConstants")
+local MapDisplayName = require("Source.Utils.MapDisplayName")
 
 local ResourceFileConstants = Engine.ResourceFileConstants
 
@@ -102,6 +103,7 @@ function SceneMapBuilder:loadMapData(mapPath, currentMap)
         assert(data.type == MapConstants.WORLD_MAP_TYPE, "_world.json must declare type as worldMap: " .. resolvedPath)
         MapDataParser.NormaliseWorld(data, resolvedPath)
         ---@cast data Global.WorldGameMap.WorldMapData
+        MapDisplayName.Store(resolvedPath, data.worldName)
         return resolvedPath, data
     end
     assert(
@@ -109,7 +111,9 @@ function SceneMapBuilder:loadMapData(mapPath, currentMap)
         "worldMap data must use the fixed _world.json filename: " .. resolvedPath
     )
     ---@cast data Global.GameMap.SerializedMapData
-    return resolvedPath, MapDataParser.NormaliseMap(data, SceneMapBuilder.BuildAmbientLight)
+    local map = MapDataParser.NormaliseMap(data, SceneMapBuilder.BuildAmbientLight)
+    MapDisplayName.Store(resolvedPath, map.mapName)
+    return resolvedPath, map
 end
 
 ---@param resolvedPath string
@@ -567,7 +571,8 @@ function SceneMapBuilder:buildFloorMapPreview(
         target:draw(marker, states)
     end
     target:display()
-    local result = sf.Texture.new(target:getTexture():copyToImage())
+    local result = sf.Texture.new(targetSize)
+    result:update(target:getTexture())
     result:setSmooth(false)
     return result
 end
@@ -589,9 +594,12 @@ end
 ---@param destroyedActors      table<string, boolean>
 ---@param preserveRootPosition boolean
 ---@return Engine.Actor | nil
-function SceneMapBuilder:generatePersistedActor(actorRecord, actorPositions, destroyedActors, preserveRootPosition)
+---@param loadTexture?         fun(path: string): sf.Texture
+function SceneMapBuilder:generatePersistedActor(
+    actorRecord, actorPositions, destroyedActors, preserveRootPosition, loadTexture
+)
     return MapBuilderWorldActors.GeneratePersistedActor(
-        self, actorRecord, actorPositions, destroyedActors, preserveRootPosition
+        self, actorRecord, actorPositions, destroyedActors, preserveRootPosition, loadTexture
     )
 end
 

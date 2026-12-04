@@ -81,6 +81,7 @@ end
 ---@param self Source.Scenes.SceneMap.Dialogue
 local function release(self)
     local released = { voice = self._voice, restore = self._restoreMovement }
+    self._pollVoice = nil
     self._voice = nil
     self._restoreMovement = nil
     self._localeSource = nil
@@ -159,10 +160,21 @@ end
 
 function Dialogue:showVoiceMessage(name, message, voiceFileName, refActor, minDistance, spatial, localVars)
     local operation = self:showMessage(name, message, refActor, nil, localVars)
-    if spatial then
-        self._voice = AudioManager.playVoice(voiceFileName, nil, refActor, minDistance)
-    else
-        self._voice = AudioManager.playVoice(voiceFileName)
+    AudioManager.stopVoice()
+    if AudioManager.getVoiceOn() then
+        local request = AudioManager.requestSound(voiceFileName)
+        self._pollVoice = function ()
+            if not request:isReady() then
+                return
+            end
+            self._pollVoice = nil
+            if spatial then
+                self._voice = AudioManager.playVoice(voiceFileName, nil, refActor, minDistance)
+            else
+                self._voice = AudioManager.playVoice(voiceFileName)
+            end
+        end
+        self._pollVoice()
     end
     return operation
 end
@@ -210,6 +222,9 @@ function Dialogue:isBlocking()
 end
 
 function Dialogue:update()
+    if self._pollVoice ~= nil then
+        self._pollVoice()
+    end
     if self._localeSource ~= nil and not self:isBlocking() then
         self._localeSource = nil
     end

@@ -49,7 +49,7 @@ struct MusicRecord {
 
 struct AudioImpl {
     std::unique_ptr<AudioDeviceLease> deviceLease;
-    std::unique_ptr<ResourceImpl> resources = std::make_unique<ResourceImpl>();
+    std::shared_ptr<ResourceImpl> resources = std::make_shared<ResourceImpl>();
     std::vector<SoundRecord> sounds;
     VoiceRecord voice;
     std::unordered_map<std::string, MusicRecord> musics;

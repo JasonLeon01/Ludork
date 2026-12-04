@@ -18,43 +18,61 @@ void SavePreviewReader::requestScan(const std::vector<std::string>& paths) {
     if (paths.size() > MaxScanSlots) {
         throw std::invalid_argument("Too many save slots");
     }
+    startScan(static_cast<int>(paths.size()), [paths](int slot) {
+        return paths[slot - 1];
+    });
+}
+
+void SavePreviewReader::requestSlotScan(const std::string& prefix,
+                                        const std::string& extension,
+                                        int count) {
+    startScan(count, [prefix, extension](int slot) {
+        return prefix + std::to_string(slot) + extension;
+    });
+}
+
+void SavePreviewReader::startScan(int count,
+                                  std::function<std::string(int)> pathAt) {
     const auto impl = impl_;
     const auto sequence = ++impl->scanSequence;
     {
         std::lock_guard lock(impl->mutex);
         impl->pendingScan.reset();
+        impl->scanning = true;
     }
-    ludork::engine::saveFileService().enqueuePreview([impl, sequence, paths] {
-        Impl::Scan result;
-        std::optional<std::filesystem::file_time_type> latest;
-        try {
-            for (std::size_t index = 0; index < paths.size(); ++index) {
-                ludork::standard::BackgroundTask::yield();
-                if (impl->scanSequence != sequence) {
-                    return;
-                }
-                const auto path = ludork::standard::pathFromUtf8(paths[index]);
-                if (!std::filesystem::exists(path)) {
-                    continue;
-                }
-                if (!std::filesystem::is_regular_file(path)) {
-                    throw std::runtime_error("Save path is not a file: " +
-                                             paths[index]);
-                }
-                const auto modified = std::filesystem::last_write_time(path);
-                if (!latest || modified > *latest) {
-                    latest = modified;
-                    result.latestSlot = static_cast<int>(index + 1);
-                }
+    ludork::engine::saveFileService().enqueuePreview(
+        [impl, sequence, count, pathAt = std::move(pathAt)] {
+            Impl::Scan result;
+            try {
+                result.slots =
+                    ludork::engine::SaveSlotScan::run(count, pathAt, [&] {
+                        return impl->scanSequence != sequence;
+                    });
+            } catch (const std::exception& error) {
+                result.error = error.what();
             }
-        } catch (const std::exception& error) {
-            result.error = error.what();
-        }
-        std::lock_guard lock(impl->mutex);
-        if (impl->scanSequence == sequence) {
-            impl->pendingScan = std::move(result);
-        }
+            std::lock_guard lock(impl->mutex);
+            if (impl->scanSequence == sequence) {
+                impl->pendingScan = std::move(result);
+                impl->scanning = false;
+                impl->scanned.notify_all();
+            }
+        });
+}
+
+void SavePreviewReader::waitScan() {
+    std::unique_lock lock(impl_->mutex);
+    ludork::standard::BackgroundTask::wait(impl_->scanned, lock, [this] {
+        return !impl_->scanning;
     });
+    if (impl_->pendingScan) {
+        impl_->scan = std::move(*impl_->pendingScan);
+        impl_->pendingScan.reset();
+    }
+}
+
+int SavePreviewReader::getNextSlot() const {
+    return impl_->scan.slots.nextSlot();
 }
 
 bool SavePreviewReader::pollScan() {
@@ -68,7 +86,7 @@ bool SavePreviewReader::pollScan() {
 }
 
 int SavePreviewReader::getLatestSlot() const {
-    return impl_->scan.latestSlot;
+    return impl_->scan.slots.latest;
 }
 
 std::string SavePreviewReader::getScanError() const {
@@ -142,6 +160,8 @@ void SavePreviewReader::cancel() {
     ++impl_->scanSequence;
     std::lock_guard lock(impl_->mutex);
     impl_->pendingScan.reset();
+    impl_->scanning = false;
+    impl_->scanned.notify_all();
 }
 
 void SavePreviewReader::invalidate(const std::string& path) {

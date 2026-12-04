@@ -4,6 +4,7 @@
 
 #include <DataFile.hpp>
 #include <ReadOnlyFileProvider.hpp>
+#include <StringUtils.hpp>
 #include <Utf8Path.hpp>
 
 #include <algorithm>
@@ -54,7 +55,9 @@ void appendExactFile(const FileBatchSpec& spec, ScanResult& result) {
     std::filesystem::path path = spec.root / spec.file;
     try {
         const std::string relativePath = pathToGenericUtf8(spec.file);
-        if (jsonSuffix(relativePath)) {
+        const bool json = lowercase(pathToUtf8(spec.file.extension())) ==
+                          ludork::generated::resources::DataExtension;
+        if (json) {
             path = resolveDataPath(path);
         }
         const ReadOnlyFileStatus status = readOnlyFileStatus(path);
@@ -76,11 +79,10 @@ void appendExactFile(const FileBatchSpec& spec, ScanResult& result) {
             return;
         }
         const bool encrypted =
-            path.extension() ==
+            lowercase(pathToUtf8(path.extension())) ==
             ludork::generated::resources::EncryptedDataExtension;
         result.entries.push_back({result.entries.size() + 1, spec.category,
-                                  path, relativePath, size,
-                                  jsonSuffix(relativePath) || encrypted,
+                                  path, relativePath, size, json || encrypted,
                                   spec.parseData, encrypted, spec.dataLayout});
     } catch (const std::exception& exception) {
         result.error = providerError("scan", spec, path, exception.what());

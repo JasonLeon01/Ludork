@@ -67,6 +67,8 @@
 ---@field cancel                 fun()
 ---@field geometryRevision       integer
 ---@field actorPhaseComplete     boolean
+---@field readyActorRootIndex?   integer
+---@field queuedRootLayers?      table<Engine.Actor[], { indices: table<Engine.Actor, integer>, length: integer }>
 ---@field readyActorRoots        { actorRoot: Engine.Actor, actorLayer: string }[]
 ---@field actorPublishQueue      Engine.Actor[] | nil
 ---@field actorPublishIndex      integer | nil
@@ -96,6 +98,7 @@
 ---@field forceActivate   boolean
 ---@field phase           Enums.WorldPublishPhase
 ---@field payload         Global.WorldGameMap.RegionPayload | nil
+---@field initialActors   table<string, Engine.Actor[]>
 ---@field layerNames      string[]
 ---@field layerIndex      integer
 ---@field rootIndex       integer

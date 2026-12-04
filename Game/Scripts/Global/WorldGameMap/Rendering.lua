@@ -70,6 +70,9 @@ function WorldGameMapRendering.PrepareWorldRegionRect(self, region, builder, req
     while not builder.isRectReady(requiredRect) do
         self:_pumpRegionBackgroundActors(region, builder, math.huge)
         local prepareStarted = perfCounter()
+        if builder.waitingForResources then
+            builder.resolvePendingResources()
+        end
         builder.prepareRect(requiredRect, math.huge)
         local prepareMilliseconds = (perfCounter() - prepareStarted) * 1000.0
         if prepareMilliseconds > self._worldPublishSlowStageMilliseconds then

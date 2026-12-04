@@ -8,7 +8,8 @@ function BlueprintActorOverrides.ApplyGeneration(actor) end
 ---@param actor          Engine.Actor
 ---@param changes        table<string, Global.Data.ClassVarValue>
 ---@param configResolver fun(configName: string, settingName: string): string
-function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver) end
+---@param loadTexture?   fun(path: string): sf.Texture
+function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver, loadTexture) end
 
 ---@param actorType      Class.ClassType<any>
 ---@param key            string

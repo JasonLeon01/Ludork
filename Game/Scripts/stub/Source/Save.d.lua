@@ -22,6 +22,36 @@ function Save.SaveGame(filePath, instance) end
 ---@return Source.GameInstance.GameInstance | nil
 function Save.LoadGame(filePath) end
 
+--- Start a complete read ordered after preceding save writes.
+---@param filePath string
+---@return Engine.SaveReadRequest
+function Save.BeginLoadGame(filePath) end
+
+--- Restore gameplay objects after polling completes. A missing or invalid save returns nil so the UI can accept another selection.
+---@param request  Engine.SaveReadRequest
+---@param filePath string
+---@return Source.GameInstance.GameInstance | nil
+function Save.FinishLoadGame(request, filePath) end
+
+---@param maxSlots integer
+---@return Engine.SavePreviewReader
+function Save.BeginSlotScan(maxSlots) end
+
+--- Return the latest automatic write whose outcome has not been acknowledged by the UI.
+---@return Engine.SaveWriteRequest | nil
+function Save.PeekAutoSave() end
+
+--- Release this receipt after its outcome has been delivered. A newer request retains its own receipt.
+---@param request Engine.SaveWriteRequest
+function Save.AcknowledgeAutoSave(request) end
+
+--- Snapshot state now and select the destination slot atomically with the write.
+---@param maxSlots    integer
+---@param instance    Source.GameInstance.GameInstance
+---@param screenImage sf.Image | nil
+---@return Engine.SaveWriteRequest
+function Save.BeginAutoSave(maxSlots, instance, screenImage) end
+
 ---@brief Get the platform-specific save file path.
 ---
 --- - @param slot Save slot number (1-based).

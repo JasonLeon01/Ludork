@@ -254,7 +254,10 @@ function SceneMapBuilder:pruneDestroyedActorTree(actor, destroyedActors) end
 ---@param destroyedActors      table<string, boolean>
 ---@param preserveRootPosition boolean
 ---@return Engine.Actor | nil
-function SceneMapBuilder:generatePersistedActor(actorRecord, actorPositions, destroyedActors, preserveRootPosition) end
+---@param loadTexture?         fun(path: string): sf.Texture
+function SceneMapBuilder:generatePersistedActor(
+    actorRecord, actorPositions, destroyedActors, preserveRootPosition, loadTexture
+) end
 
 ---@param actorsByTag table<string, Engine.Actor>
 ---@param root        Engine.Actor

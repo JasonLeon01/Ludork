@@ -98,6 +98,8 @@ function Controller:open(inst)
     self._lastMapKey = nil
     self:getCommandWindow().index = nil
     local currentMapPath = self:getGameInstance():getCurrentMapPath()
+    MapDisplayName.Cancel(self._nameRequest)
+    self._nameRequest = MapDisplayName.Begin(entries, currentMapPath or GameSystem.GetStartMap())
     local currentMapKey = currentMapPath ~= nil and MapPath.WithoutExtension(currentMapPath) or nil
     local selectedMapKey = nil
     for _, entry in ipairs(entries) do
@@ -121,6 +123,8 @@ function Controller:open(inst)
 end
 
 function Controller:close(onHidden)
+    MapDisplayName.Cancel(self._nameRequest)
+    self._nameRequest = nil
     self:getCommandWindow():setActive(false)
     self:getPreviewWindow():setActive(false)
     self.host:setActive(false)
@@ -138,12 +142,19 @@ function Controller:closeByCancel()
     self:close(self:bindCallback(Controller.notifyClosed))
 end
 
+function Controller:onTick(_)
+    if self._nameRequest ~= nil and MapDisplayName.Poll(self._nameRequest) then
+        self._nameRequest = nil
+        self:getCommandWindow():refreshMapNames()
+    end
+end
+
 function Controller:refreshLocale()
     if not self:getPreviewWindow():getVisible() then
         return
     end
     self._telepointEntriesCache = dict()
-    self:getCommandWindow():refreshMaps(self:getVisitedRegionEntries())
+    self:getCommandWindow():refreshMapNames()
     self:refreshPreview()
 end
 
@@ -260,6 +271,8 @@ function Controller:confirmTelepoint(mapKey, telepoint)
 end
 
 function Controller:hideImmediate()
+    MapDisplayName.Cancel(self._nameRequest)
+    self._nameRequest = nil
     self:getCommandWindow():setVisible(false)
     self:getCommandWindow():setActive(false)
     self:getPreviewWindow():setVisible(false)
@@ -325,7 +338,7 @@ function Controller:getVisitedMapNames()
 end
 
 function Controller:getMapDisplayName(mapKey)
-    return MapDisplayName.Resolve(mapKey, self:getGameInstance():getCurrentMapPath() or GameSystem.GetStartMap())
+    return MapDisplayName.GetCached(mapKey, self:getGameInstance():getCurrentMapPath() or GameSystem.GetStartMap())
 end
 
 function Controller:isBlocking()

@@ -9,7 +9,7 @@ local RuntimeProviders = Engine.RuntimeProviders
 
 ---@class (partial) Global.Data
 local Data = {
-    dataKinds = 7
+    dataKinds = 8
 }
 
 ---@type Global.Data.Cache
@@ -65,8 +65,8 @@ function Data.InitializeRuntime(options)
     dataBlueprints:installRuntimeProviders()
 end
 
-function Data.BeginInitialLoad()
-    return dataLoading:beginInitialLoad()
+function Data.BeginInitialLoad(includeBlueprints)
+    return dataLoading:beginInitialLoad(includeBlueprints)
 end
 
 function Data.ApplyInitialLoadItem(stage, item)
@@ -187,8 +187,9 @@ function Data.GenGraphFromData(data, parent, parentClass)
 end
 
 ---@param classVarChanges table<string, Global.Data.ClassVarValue> | nil
-function Data.GenActorFromClassPath(classPath, tag, classVarChanges)
-    return dataBlueprints:genActorFromClassPath(classPath, tag, classVarChanges)
+---@param loadTexture?    fun(path: string): sf.Texture
+function Data.GenActorFromClassPath(classPath, tag, classVarChanges, loadTexture)
+    return dataBlueprints:genActorFromClassPath(classPath, tag, classVarChanges, loadTexture)
 end
 
 function Data.GetActorPreviewData(classPath, classVarChanges)
@@ -204,8 +205,9 @@ function Data.GenActorFromClassName(className, tag)
 end
 
 ---@param classVarChanges table<string, Global.Data.ClassVarValue> | nil
-function Data.GenActorFromData(actorData, layerName, classVarChanges)
-    return dataBlueprints:genActorFromData(actorData, layerName, classVarChanges)
+---@param loadTexture?    fun(path: string): sf.Texture
+function Data.GenActorFromData(actorData, layerName, classVarChanges, loadTexture)
+    return dataBlueprints:genActorFromData(actorData, layerName, classVarChanges, loadTexture)
 end
 
 return Data

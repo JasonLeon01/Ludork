@@ -60,6 +60,16 @@ local function blueprintRelativePathToClassPath(relativePath)
     return "Data.Blueprints." .. classRelativePath:gsub("/", ".")
 end
 
+---@param value string | nil
+---@return string
+local function preloadSound(value)
+    local path = tostring(value or "")
+    if bool(path) then
+        GlobalCore.AudioManager.requestSound(path)
+    end
+    return path
+end
+
 function System.Init()
     local systemData = Engine.loadData("./Data/Configs/System.json")
     assert(Class.isInstance(systemData, "table"), "System configuration must be an object")
@@ -101,17 +111,17 @@ function System.Init()
     GameMap.DefaultCoverAlpha = coverOpaqueAlpha
     local audioData = Engine.loadData("./Data/Configs/Audio.json")
     systemState.audioConfigValues = extractConfigValues(audioData)
-    systemState.cursorSE = tostring(systemState.audioConfigValues.cursorSE or "")
-    systemState.decisionSE = tostring(systemState.audioConfigValues.decisionSE or "")
-    systemState.cancelSE = tostring(systemState.audioConfigValues.cancelSE or "")
-    systemState.buzzerSE = tostring(systemState.audioConfigValues.buzzerSE or "")
-    systemState.shopSE = tostring(systemState.audioConfigValues.shopSE or "")
-    systemState.saveSE = tostring(systemState.audioConfigValues.saveSE or "")
-    systemState.loadSE = tostring(systemState.audioConfigValues.loadSE or "")
-    systemState.gateSE = tostring(systemState.audioConfigValues.gateSE or "")
-    systemState.stairSE = tostring(systemState.audioConfigValues.stairSE or "")
-    systemState.getSE = tostring(systemState.audioConfigValues.getSE or "")
-    systemState.equipSE = tostring(systemState.audioConfigValues.equipSE or "")
+    systemState.cursorSE = preloadSound(systemState.audioConfigValues.cursorSE)
+    systemState.decisionSE = preloadSound(systemState.audioConfigValues.decisionSE)
+    systemState.cancelSE = preloadSound(systemState.audioConfigValues.cancelSE)
+    systemState.buzzerSE = preloadSound(systemState.audioConfigValues.buzzerSE)
+    systemState.shopSE = preloadSound(systemState.audioConfigValues.shopSE)
+    systemState.saveSE = preloadSound(systemState.audioConfigValues.saveSE)
+    systemState.loadSE = preloadSound(systemState.audioConfigValues.loadSE)
+    systemState.gateSE = preloadSound(systemState.audioConfigValues.gateSE)
+    systemState.stairSE = preloadSound(systemState.audioConfigValues.stairSE)
+    systemState.getSE = preloadSound(systemState.audioConfigValues.getSE)
+    systemState.equipSE = preloadSound(systemState.audioConfigValues.equipSE)
     systemState.titleBGM = tostring(systemState.audioConfigValues.titleBGM or "")
     GameplayConfig.Apply()
 end

@@ -590,13 +590,13 @@ function asyncio.await(operation) end
 ---@class FileBatchSpec
 ---@field category       string
 ---@field root           string
----@field file?          string         Exact relative file under root, in place of directory scan options.
+---@field file?          string                            Exact relative file under root, in place of directory scan options.
 ---@field suffix?        string
 ---@field excludeSuffix? string
 ---@field recursive?     boolean
 ---@field required?      boolean
----@field dataLayout?    "worldTerrain" Keep decoded world tile grids in typed Engine.WorldTerrainLayer objects.
----@field parseData?     boolean        Decode JSON or LDC data in the background; suffix must end with .json or .ldc.
+---@field dataLayout?    "worldTerrain" | "mapDisplayName" Publish typed world tile grids or just the raw map title.
+---@field parseData?     boolean                           Decode JSON or LDC data in the background; suffix must end with .json or .ldc.
 
 ---@class FileBatchItem
 ---@field index         integer
