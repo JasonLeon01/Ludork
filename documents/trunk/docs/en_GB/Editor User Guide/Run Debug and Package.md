@@ -111,7 +111,7 @@ Choose **File → Pack Project** and select a target from the list on the left.
 | **Windows** | Windows, [Linux](#linux) (C++ Source with WSL2), Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source) |
 | **macOS** | macOS, iOS (C++ Source), HarmonyOS (C++ Source with DevEco Studio), Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source) |
 
-**WebGL (browser)** appears immediately above [Standalone project conversion](#convert-source-to-a-standalone-project). The shared release, server, encryption and archive options below apply to game-package targets.
+**WebGL (browser)** appears immediately above [Standalone project conversion](#convert-source-to-a-standalone-project). Release version, server and Lua compilation options apply to all game-package targets, whereas encryption and `.ldpak` archive options apply to native targets only (see [WebGL](#webgl)).
 
 The right pane displays platform-specific options first, followed by shared settings and — when signing is enabled — a signing form below a horizontal divider. Switching targets keeps inputs entered in the current session, while **Confirm** applies only the selected target's settings and opens the build log window (showing an animated indicator until completion or failure, then enabling **Close**).
 
@@ -129,9 +129,9 @@ The right pane displays platform-specific options first, followed by shared sett
 
 ### Encryption, credentials and debug symbols
 
-**Encrypt game data** controls script compilation plus shader, JSON and save encryption, displaying an indeterminate state when only a subset is checked.
+For native game packages, **Encrypt game data** controls script compilation plus shader, JSON and save encryption, displaying an indeterminate state when only a subset is checked (WebGL exposes only **Compile scripts with luac**; see [WebGL](#webgl)).
 
-- **Save encryption:** **Encrypt save contents** sets the C++ Source runtime default; Standalone projects configure `SAVE_AS_LDC` in `Scripts/Entry.lua`. See [Saves](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#saves>).
+- **Save encryption:** **Encrypt save contents** sets the native C++ Source runtime default; Standalone projects configure `SAVE_AS_LDC` in `Scripts/Entry.lua`. See [Saves](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#save-format-encryption-and-ui-contract>).
 - **Data encryption:** Converts staged JSON to compressed, obfuscated binary `.ldc` while keeping source JSON editable. Rebuild packages containing the legacy compressed-JSON LDC format.
 - **Runtime settings:** Shader encryption covers authored `Assets/Shaders`; data encryption covers packaged Data. Packaging writes `Data/RuntimeSettings.json` (`encryptShaders`, `encryptData`) into staging (processed with Data encryption and `.ldpak` without touching source files) to govern generated material shaders and metadata. When absent (as in development projects), both default to `false`; an invalid file fails preparation. Templates and Standalone conversions omit this file (see [Runtime generation](<Materials.md#runtime-generation>)).
 
@@ -169,12 +169,13 @@ Linux packaging runs on Windows x64 for **C++ Source** projects using an install
 WebGL packaging requires a C++ Source project, Emscripten SDK **7.0.0**, CMake and Ninja. Point to the SDK via `EMSDK`, its compiler on `PATH`, or CLI `--emsdk <directory>`. The packer reports missing prerequisites without installing tools or replacing dependencies. Existing projects require Web-capable SFML and LuaSF sources (see [native build inputs](<../Native C++ Development/Build and Module Layout.md#build-the-project>)). Standalone projects cannot produce Web runtimes.
 
 - **Output:** `dist/<game-name>-<full-version>-webgl` (a custom output directory replaces `dist`), containing `index.html`, `Main.js`, `Main.wasm`, `Main.data` and available licence materials. Build and validation finish before publication, preserving the previous package on failure or cancellation.
-- **Included features:** Supports release/dev metadata, before-Pack hooks, Lua compilation, shader/data/save encryption, `.ldpak` and optional Ludork Server integration, with no signing settings. The shared resource finaliser prepares `Assets`, `Data` and `Scripts`, and Emscripten embeds that loose-or-packed layout inside `Main.data` rather than publishing separate download directories. FFmpeg-enabled projects support [local video playback](<../Lua and Blueprint Scripting/Default Gameplay/Resources Audio Video and Effects.md#video>).
+- **Resources:** Emscripten embeds the staged `Assets`, `Data` and runtime `Scripts` directory trees directly in `Main.data`, keeping JSON data and shader sources unencrypted. Select **Compile scripts with luac** (CLI `--compile-lua`) to precompile Lua scripts. `.ldpak` archiving and shader, data and save encryption are unavailable on WebGL.
+- **Package features:** Supports release/dev version metadata, before-Pack hooks and optional Ludork Server integration, with no signing settings. FFmpeg-enabled projects support [local video playback](<../Lua and Blueprint Scripting/Default Gameplay/Resources Audio Video and Effects.md#video>).
 - **Hosting and runtime constraints:**
   - Serve the full directory over HTTP or HTTPS (never open `index.html` via `file://`), serve WebAssembly as `application/wasm`, and keep generated filenames together.
   - Uses WebGL 2 on a single canvas with keyboard, mouse, touch and [supported browser gamepads and text entry](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Input and Services.md#web-input>).
   - Starts automatically after load (`SceneInit` → title screen). If autoplay audio is blocked, the game runs silently until the first normal click or tap unlocks audio.
-  - Browsers govern fullscreen, background throttling and storage; losing the graphics context requires reloading the page.
+  - Browsers govern fullscreen, background throttling and storage (standard [save slots](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#save-format-encryption-and-ui-contract>) use plain `.json` in IndexedDB); losing the graphics context requires reloading the page.
   - Geometry shaders, custom image cursors (uses system cursors), native embedded WebView windows, editor Console connections and Live Debug are unavailable; runtime output goes to the browser console.
 - **Command line:** Run `ludork-pack web-pack <project> [dist]` on Windows or macOS. Pass `--check` to validate prerequisites without building; CLI callers must run editor Export beforehand. See [browser user data](<Project Settings and Asset Layout.md#game-configuration>) and [server deployment](<../Simple Server/Deployment and Editor Settings.md#configure-a-packaged-client>).
 
@@ -208,11 +209,11 @@ The packer captures one UTC+8 build timestamp at startup and reuses it across al
 | iOS/macOS `CFBundleVersion` | `YYMM.DD.HH` | `2601.1.7` |
 
 - **Date and rebuild limits:** Build dates must fall within `2000–2099`, and platform limits are checked before replacing output. Rebuilding within the same hour produces the same build number; wait until the next hour when a store requires a higher build number. Output names use `<game-name>-<full-version>` before platform, architecture, variant and signing suffixes; repacking the same identifier replaces only that artefact.
-- **`Data/BuildInfo.json`:** Written into staging with `version`, `fullVersion`, `dev` and `builtAt` (ISO 8601 with `+08:00`). Both dev and release game packages process it through Data encryption and `.ldpak`; it is never written back to source `Data`. Application release versions are independent of the top-level [project compatibility version](<Project Settings and Asset Layout.md#mainproj>) and [save schema versions](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#saves>).
+- **`Data/BuildInfo.json`:** Written into staging for both dev and release game packages with `version`, `fullVersion`, `dev` and `builtAt` (ISO 8601 with `+08:00`), without modifying source `Data`. Native packages process it through the selected Data encryption and `.ldpak` options, whereas WebGL embeds the plain JSON directly in `Main.data`. Application release versions are independent of the top-level [project compatibility version](<Project Settings and Asset Layout.md#mainproj>) and [save schema versions](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#saves>).
 
 ### Loose and packed output
 
-Resources default to loose `Assets`, `Data` and runtime `Scripts` directories on every platform (WebGL embeds this layout in `Main.data`). The `.ldpak` archive option is clear by default; enabling it packs each complete directory into root `Assets.ldpak`, `Data.ldpak` and `Scripts.ldpak` while preserving relative paths and Lua module names.
+Native game packages default to loose `Assets`, `Data` and runtime `Scripts` directories (`.ldpak` archiving is clear by default). Enabling it packs each complete directory into root `Assets.ldpak`, `Data.ldpak` and `Scripts.ldpak` while preserving relative paths and Lua module names. For WebGL resource layout, see [WebGL](#webgl).
 
 Encryption and Lua compilation run before archiving; `.ldpak` itself does not encrypt contents. Mobile packages enforce the same contract, and Android and HarmonyOS do not recompress `.ldpak`. Packaging rejects symbolic links, case collisions, illegal paths, output conflicts, corrupt archives, missing roots, mixed loose/packed layouts and legacy per-group archives.
 

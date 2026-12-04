@@ -45,7 +45,7 @@ local ManagerFunctions = GlobalFunctions.Manager
 
 ### 脚本与数据存储边界
 
-- **脚本根目录布局**：游戏根目录仅允许存在一种脚本存储形态——开发阶段使用未归档目录 `Scripts/`，打包发行版使用根级 `Scripts.ldpak` 归档。混用、缺失或无效布局均会导致启动失败。`Entry` 调用 `Engine.setAppName` 后，用户数据目录中的未归档文件会按[运行时资源查找](<../编辑器用户指南/项目设置与资产布局.md#运行时资源查找>)规则覆盖上述任一布局。
+- **脚本根目录布局**：游戏根目录仅允许存在一种脚本存储形态：未归档的 `Scripts/` 目录，或原生发行包启用归档后生成的根级 `Scripts.ldpak`。混用、缺失或无效布局均会导致启动失败。`Entry` 调用 `Engine.setAppName` 后，用户数据目录中的未归档文件会按[运行时资源查找](<../编辑器用户指南/项目设置与资产布局.md#运行时资源查找>)规则覆盖上述任一布局。
 - **模块解析与 Lua 加载器**：每个 Lua 状态机均通过 `package.preload` 与动态搜索器暴露项目模块，不会遮蔽原生模块。用户目录中新增的模块会在首次 `require` 时加载；已缓存于 `package.loaded` 的模块不会仅因文件变更而重新执行。Script Mixin 每次执行时均重新加载，音频状态机也读取相同的有效脚本来源。`loadfile` 与 `dofile` 在支持普通物理路径的同时接受 `/Game/Scripts/...`，保留标准返回值、错误与环境语义。通用文件系统 API 不暴露脚本归档内容。
 - **数据查找**：未归档目录与归档中的 `Data` 均通过逻辑路径 `Data/...` 与 `/Game/Data/...` 解析。`Engine.loadData` 与 `Engine.dataExists` 会在各来源内将缺失的 `.json` 路径回退为二进制 `.ldc` 文件，且用户数据优先于根目录数据。JSON 平台 API 仅读取精确路径。此接口属于只读运行时边界，并非通用归档文件系统。
 
@@ -90,7 +90,7 @@ return StairDirection
 
 ## 原生模块与值
 
-`os.createDirectories`、`os.removeFile`、`zlib`、`base64` 等 Standard 全局函数由宿主注入，无需 `require`。宿主还会根据 `LUDORK_SAVE_AS_LDC` 设置 `SAVE_AS_LDC` 默认值，项目覆盖方式见[存档](<默认玩法/运行时数据、配置与存档.md#存档>)。`LudorkRuntime` 是原生库而非 Lua 模块——Core 绑定仅通过 `Engine`、`GlobalCore` 与 `GlobalFunctions` 加载，不提供 `Runtime` 或 `CoreSystem` 别名。
+`os.createDirectories`、`os.removeFile`、`zlib`、`base64` 等 Standard 全局函数由宿主注入，无需 `require`。宿主还会根据 `LUDORK_SAVE_AS_LDC` 设置 `SAVE_AS_LDC` 默认值，各平台的存档格式规则与项目覆盖方式见[存档](<默认玩法/运行时数据、配置与存档.md#存档格式加密与界面契约>)。`LudorkRuntime` 是原生库而非 Lua 模块——Core 绑定仅通过 `Engine`、`GlobalCore` 与 `GlobalFunctions` 加载，不提供 `Runtime` 或 `CoreSystem` 别名。
 
 LuaSF 注册全局命名空间 `sf`。当 API 期望 `sf.Vector2i`、`sf.Vector2f`、`sf.Color` 等类型时，必须传入精确的原生值（如 `sf.Vector2i.new(...)`、`sf.Vector2f.new(...)`、`sf.Color.new(...)`）；原生容器与普通 Lua 表不会隐式转换为 SFML 向量。
 

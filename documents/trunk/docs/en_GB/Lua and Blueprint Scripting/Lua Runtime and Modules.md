@@ -45,7 +45,7 @@ local ManagerFunctions = GlobalFunctions.Manager
 
 ### Script and Data storage boundaries
 
-- **Script root layout**: The game root uses one script storage form: loose `Scripts/` during development or a root `Scripts.ldpak` in a packed release. Mixed, missing or invalid layouts fail startup. Once `Entry` calls `Engine.setAppName`, loose files in the user data directory override either layout per [runtime resource lookup](<../Editor User Guide/Project Settings and Asset Layout.md#runtime-resource-lookup>).
+- **Script root layout**: The game root uses one script storage form: a loose `Scripts/` directory or, in native packages with archiving enabled, a root `Scripts.ldpak`. Mixed, missing or invalid layouts fail startup. Once `Entry` calls `Engine.setAppName`, loose files in the user data directory override either layout per [runtime resource lookup](<../Editor User Guide/Project Settings and Asset Layout.md#runtime-resource-lookup>).
 - **Module resolution and Lua loaders**: Every Lua state exposes project modules through `package.preload` and a dynamic searcher without shadowing native modules. New user-directory modules load on first `require`; modules already cached in `package.loaded` do not re-execute merely because their file changed. Script Mixins load fresh on every execution, and audio states use the same effective script sources. `loadfile` and `dofile` accept `/Game/Scripts/...` with standard return, error and environment semantics alongside ordinary physical paths. General filesystem APIs do not expose script archive contents.
 - **Data lookup**: Loose and packed `Data` resolve through logical `Data/...` and `/Game/Data/...` paths. `Engine.loadData` and `Engine.dataExists` fall back from a missing `.json` path to a binary `.ldc` alternative within each source, giving user data priority over root data. JSON platform APIs read only the exact path. This is a read-only runtime boundary, not a general archive filesystem.
 
@@ -90,7 +90,7 @@ Native builds generate `Enums.Engine.*`, `Enums.GlobalCore.*`, `Enums.GlobalFunc
 
 ## Native modules and values
 
-Standard globals such as `os.createDirectories`, `os.removeFile`, `zlib` and `base64` are host-installed and require no `require`. The host also sets the `SAVE_AS_LDC` default from `LUDORK_SAVE_AS_LDC`; see [Saves](<Default Gameplay/Runtime Data Configuration and Saves.md#saves>) for project overrides. `LudorkRuntime` is a native library rather than a Lua module — Core bindings load only through `Engine`, `GlobalCore` and `GlobalFunctions`, with no `Runtime` or `CoreSystem` alias.
+Standard globals such as `os.createDirectories`, `os.removeFile`, `zlib` and `base64` are host-installed and require no `require`. The host also sets the `SAVE_AS_LDC` default from `LUDORK_SAVE_AS_LDC`; see [Saves](<Default Gameplay/Runtime Data Configuration and Saves.md#save-format-encryption-and-ui-contract>) for platform format rules and project overrides. `LudorkRuntime` is a native library rather than a Lua module — Core bindings load only through `Engine`, `GlobalCore` and `GlobalFunctions`, with no `Runtime` or `CoreSystem` alias.
 
 LuaSF registers the global `sf`. Pass exact native values such as `sf.Vector2i.new(...)`, `sf.Vector2f.new(...)` and `sf.Color.new(...)` whenever an API expects them; native containers and plain Lua tables do not implicitly convert to SFML vectors.
 
