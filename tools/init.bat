@@ -21,5 +21,8 @@ if errorlevel 1 exit /b %errorlevel%
 "%CD%\.tools\Toolchain\ludork-build.exe" dependencies "%CPP_DIR%" --repository-root "%CD%"
 if errorlevel 1 exit /b %errorlevel%
 
+"%CD%\.venv\Scripts\python.exe" -B "%CD%\tools\luasf\initialize.py" "%CPP_DIR%"
+if errorlevel 1 exit /b %errorlevel%
+
 echo Toolchain and C++ dependencies are ready: %CPP_DIR%
 exit /b 0

@@ -14,6 +14,7 @@ ENVIRONMENT_INPUTS = (
     "tools/toolchain_entrypoints/*",
     "tools/setup_python.*",
     "tools/build_toolchain_bundle.py",
+    "tools/init.sh", "tools/init.bat", "tools/luasf/*",
     "tools/init_gnu_make.*",
     "tools/lua_compiler/*",
     "tools/common.sh",

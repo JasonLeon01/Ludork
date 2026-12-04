@@ -74,7 +74,7 @@ def _validate_project(project: pathlib.Path) -> bool:
                 raise PackError(f"Web package resources must not contain links: {path}", EXIT_PROJECT)
     luasf = (project / "Engine/ThirdParty/LuaSF/CMakeLists.txt").read_text(encoding="utf-8-sig")
     if "EMSCRIPTEN" not in luasf and "Emscripten" not in luasf:
-        raise PackError("The installed LuaSF source does not support Web. Import a current source archive explicitly.", EXIT_PROJECT)
+        raise PackError("The installed LuaSF source does not support Web. Regenerate the LuaSF and LuaGlue sources from the project's Web-capable SFML-ME headers before packaging.", EXIT_PROJECT)
     enabled = data.get("ffmpeg") is True
     if enabled:
         for relative in ("Engine/ThirdParty/ffmpeg/configure", "Engine/cmake/FFmpeg/build_web.sh"):

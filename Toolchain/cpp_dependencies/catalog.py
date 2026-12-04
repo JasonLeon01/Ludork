@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 
 
-DEPENDENCY_NAMES = ("luasf", "sfml", "lua", "lua_cjson", "zlib", "ixwebsocket", "ffmpeg")
+DEPENDENCY_NAMES = ("sfml", "lua", "lua_cjson", "zlib", "ixwebsocket", "ffmpeg")
 
 
 @dataclass(frozen=True)
@@ -36,19 +36,8 @@ def _value(values: dict[str, str], key: str, pattern: str = r"[A-Za-z0-9][A-Za-z
     return value
 
 
-def dependency(name: str, values: dict[str, str], *, windows: bool,
-               local_luasf_archive: pathlib.Path | None = None,
+def dependency(name: str, values: dict[str, str], *,
                local_sfml_archive: pathlib.Path | None = None) -> Dependency:
-    if name == "luasf":
-        version = _value(values, "LUASF_VERSION")
-        variant = values.get("LUASF_VARIANT", "")
-        if variant:
-            _value(values, "LUASF_VARIANT")
-        suffix = f"-{variant}" if variant else ""
-        archive = f"LuaSF-source{suffix}.{'zip' if windows else 'tar.gz'}"
-        return Dependency(name, "LuaSF", f"https://github.com/JasonLeon01/LuaSF-AutoGenerator/releases/download/{version}/{archive}",
-                          archive, tuple(DependencyTarget(part, part, ("CMakeLists.txt",)) for part in ("LuaSF", "LuaGlue")),
-                          version + suffix, local_archive=local_luasf_archive)
     if name == "sfml":
         repository = _value(values, "SFML_REPOSITORY", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
         tag = _value(values, "SFML_TAG")

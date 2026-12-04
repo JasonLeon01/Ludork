@@ -12,7 +12,8 @@ The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` crea
 | `python tools/create_vsc_workspace.py` | Create a local VS Code workspace for the project and the branch worktrees listed by the generator |
 | `tools/setup_python` | Create `.venv` and install build-time Python requirements |
 | `tools/build_toolchain_bundle.py` (with the repository `.venv` Python) | Build the executables in `.tools/Toolchain` |
-| `ludork-build dependencies <project> --repository-root .` | Prepare pinned C++ project dependencies |
+| `ludork-build dependencies <project> --repository-root .` | Prepare pinned C++ source dependencies |
+| `python tools/luasf/initialize.py <project>` (checkout Python 3.12) | [Generate LuaSF and prepare LuaGlue](#native-dependency-preparation) from the project's installed SFML-ME headers |
 | `dotnet run --project Ludork.csproj` | Start the editor |
 | `ludork-assets animation-mp4` | Export animation JSON files to H.264/AAC MP4 |
 | `ludork-build native-build <project> <Debug\|Release>` | Build a C++ project, preview and registry, and regenerate Core bindings, stubs and metadata |
@@ -329,11 +330,27 @@ Editor packaging calls the same launcher builder unless `--launcher` supplies a 
 
 ### Native dependency preparation
 
-After building Toolchain, run `ludork-build dependencies <project> --repository-root <repository>`. It reads `versions.conf` without executing it and prepares all seven source dependencies concurrently. Use repeated `--only` options to select `luasf`, `sfml`, `lua`, `lua_cjson`, `zlib`, `ixwebsocket` or `ffmpeg`; editor-only preparation selects `--only lua`. A successful full Windows invocation also runs the existing GNU Make preparation script; selected-dependency invocations do not.
+In a source checkout, `tools/init.sh` and `tools/init.bat` prepare the native dependencies first, then call `tools/luasf/initialize.py <project>` directly with Python 3.12. The Windows and macOS prepare jobs in the [templates workflow](../.github/workflows/build-templates.yml) run the same two steps. The LuaSF generator is a checkout script, not a Nuitka Toolchain command. Template builds and exported C++ Source projects use the prepared LuaSF and LuaGlue sources directly; they do not need the generator or LLVM 18 to build those bindings.
 
-Matching `.ludork-version` markers and required files reuse installed sources. Lua archives must match `LUA_SHA256`; LuaSF and LuaGlue are validated and replaced together; `LUASF_SOURCE_ARCHIVE` forces the [documented local source archive](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F01#build-the-project) even when markers match. `SFML_SOURCE_ARCHIVE` explicitly imports a local `.zip` or `.tar.gz` with a top-level `SFML/` directory; it does not change `versions.conf`. FFmpeg retains `ThirdPartySource/ffmpeg-<version>.tar.gz` for source distribution and re-extracts it on each invocation, checking the pinned commit's source root and the `RELEASE` value. Keep that archive with FFmpeg-enabled templates and distributions.
+To prepare dependencies separately after building Toolchain, run `ludork-build dependencies <project> --repository-root <repository>`. It reads `versions.conf` without executing it and prepares six dependencies concurrently. Repeat `--only` to select from `sfml`, `lua`, `lua_cjson`, `zlib`, `ixwebsocket` and `ffmpeg`; editor-only preparation selects `--only lua`. A successful full Windows invocation also prepares GNU Make; selected-dependency invocations do not.
+
+Matching `.ludork-version` markers and required files allow installed sources to be reused. Lua archives must match `LUA_SHA256`. Set `SFML_SOURCE_ARCHIVE` only to [import a local SFML source archive](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F01#third-party-source-dependencies): this replaces the project's SFML tree without changing `versions.conf`. FFmpeg retains `ThirdPartySource/ffmpeg-<version>.tar.gz` for source distribution and re-extracts it on each invocation, checking the pinned commit's source root and the `RELEASE` value. Keep that archive with FFmpeg-enabled templates and distributions.
 
 Downloads use curl 7.71 or newer on both platforms, with at most four attempts, a 15-second connection timeout, a five-minute limit per attempt and five seconds between retries. No new attempt starts after the 15-minute retry window. All curl transfer errors, including TLS connection resets, can retry; HTTP errors also use this bounded retry policy. Each retry replaces the partial archive written through curl's output-file option. Exhausted download failures and archive/hash validation failures stop preparation before publication. Sources are validated in staging before replacement. Failed replacement restores the previous dependency; failed rollback retains recovery files and reports their path. One dependency failure does not cancel independent preparations. Cancelling stops active download processes and cleans temporary files; overlapping preparation of the same project is rejected.
+
+To regenerate bindings for a local SFML-ME development tree already installed at `<project>/Engine/ThirdParty/SFML`, run **only** the generator from the checkout root. Use the Python 3.12 environment prepared by `tools/setup_python` (`Game` is the sample project):
+
+```sh
+.venv/bin/python tools/luasf/initialize.py Game
+```
+
+```bat
+.venv\Scripts\python.exe tools\luasf\initialize.py Game
+```
+
+The generator reads `SFML/include` without downloading or replacing SFML. It reuses the `LuaSF` and `LuaGlue` directories beside `SFML` when their files and markers match the host, generator and headers. Otherwise it validates both outputs before replacing the pair, including any local edits in them. The generator and LuaGlue sources come from [Jason Leon's LuaSF-AutoGenerator](https://github.com/JasonLeon01/LuaSF-AutoGenerator) (MIT).
+
+When generation is needed, the script prepares its private `.tools/luasf-python` environment and installs the Python binding pinned in [`tools/luasf/requirements.txt`](luasf/requirements.txt) (`clang==18.1.8`). Supply LLVM 18 and the host C++ headers separately: on macOS use `llvm@18` and a macOS SDK discoverable by `xcrun`; on Windows use LLVM 18 with the MSVC C++ headers and Windows SDK. For a non-standard LLVM installation, set `LIBCLANG_PATH` to the absolute filename of `libclang.dylib` or `libclang.dll`, not its containing directory.
 
 ### Packaging metadata
 
@@ -494,7 +511,7 @@ Android signing uses `--sign --keystore <absolute-path> --key-alias <alias>` and
 
 Run `ludork-pack web-pack <project> [dist]` on Windows or macOS. Use `--tools-directory <tools>` to override the checkout or installed tools directory. Emscripten embeds the staged `Assets`, `Data` and `Scripts` files directly in `Main.data`. The player uses plain save files. Choose `--release` or `--dev`, and optionally pass `--compile-lua` for Lua bytecode. Server settings use the existing process environment and Web targets accept HTTP or HTTPS. Use `--check` for prerequisite validation and `--emsdk <directory>` to select an installed SDK explicitly.
 
-Emscripten SDK 7.0.0 is discovered through the explicit argument, `EMSDK`, then `emcc` on `PATH`; CMake and Ninja must also be available. FFmpeg projects additionally require Bash and GNU Make (Git Bash on Windows). Nothing is installed automatically. The project must contain Web-capable SFML/LuaSF sources; explicit dependency imports remain separate operations.
+Emscripten SDK 7.0.0 is discovered through the explicit argument, `EMSDK`, then `emcc` on `PATH`; CMake and Ninja must also be available. FFmpeg projects additionally require Bash and GNU Make (Git Bash on Windows). Nothing is installed automatically. The project must contain Web-capable SFML sources and matching LuaSF bindings; the packer does not [import SFML or regenerate bindings](#native-dependency-preparation).
 
 The native preview supplies the UI registry. Resources reuse `prepare_runtime_resources` and the common finaliser in `build-web/resources`; Web native builds use `build-web/bin/Release`. The final `dist/<game-name>-<full-version>-webgl` directory is published transactionally only after `index.html`, `Main.js`, `Main.wasm` and `Main.data` exist, preserving an earlier package on failure. Available legal files and FFmpeg source/build materials accompany it. CLI callers must export beforehand. See [WebGL deployment and browser behaviour](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#webgl).
 

@@ -73,6 +73,15 @@ jobs:
         timeout-minutes: 20
         run: .tools\Toolchain\ludork-build.exe dependencies Game --repository-root .
 
+      - name: Generate LuaSF sources with LLVM 18
+        if: inputs.templates
+        shell: pwsh
+        run: |
+          choco upgrade llvm --version=18.1.8 --allow-downgrade --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:LIBCLANG_PATH = Join-Path $env:ProgramFiles 'LLVM\bin\libclang.dll'
+          .venv\Scripts\python.exe tools\luasf\initialize.py Game
+
       - name: Validate native build inputs
         if: inputs.templates
         shell: cmd
@@ -225,6 +234,17 @@ jobs:
         if: inputs.templates
         timeout-minutes: 25
         run: .tools/Toolchain/ludork-build dependencies Game --repository-root .
+
+      - name: Generate LuaSF sources with LLVM 18
+        if: inputs.templates
+        shell: bash
+        run: |
+          if ! llvm=$(brew --prefix --installed llvm@18); then
+            brew install llvm@18
+            llvm=$(brew --prefix --installed llvm@18)
+          fi
+          export LIBCLANG_PATH="$llvm/lib/libclang.dylib"
+          .venv/bin/python tools/luasf/initialize.py Game
 
       - name: Validate native build inputs
         if: inputs.templates
