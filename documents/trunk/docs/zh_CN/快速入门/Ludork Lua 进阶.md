@@ -250,10 +250,10 @@ end)
 - **批次规范**：每项规范需提供唯一的 `category` 与 `root`。扫描目录时指定 `suffix`（可选 `excludeSuffix` 或 `recursive = true`）；读取单个文件时将 `file` 设为 `root` 下的相对路径，并省略目录扫描选项。逻辑路径 `Data/...` 支持读取打包数据（包括 `.json` 对应的加密文件），其他根目录则读取物理文件系统。缺少必需输入会导致批次失败。
 - **轮询与取消**：`asyncio.poll_file_batch(job, maxItems?, waitForItem?)` 返回进度、按序交付的条目及结构化错误信息，默认每次取一项且不等待。传入正数 `maxItems` 与 `true` 可阻塞等待下一个有序条目或终态；传入 `0` 则仅查询进度而不提取条目。逐帧更新中应使用非阻塞轮询。调用 `asyncio.cancel_file_batch(job)` 可取消任务。
 - **任务状态**：将 `state` 与 `asyncio` 常量对比：`FILE_BATCH_SCANNING`（`"scanning"`）、`FILE_BATCH_RUNNING`（`"running"`）、`FILE_BATCH_COMPLETED`（`"completed"`）、`FILE_BATCH_CANCELLING`（`"cancelling"`）、`FILE_BATCH_CANCELLED`（`"cancelled"`）及 `FILE_BATCH_FAILED`（`"failed"`）。`completed`、`cancelled` 与 `failed` 属于批次任务终态；已交付的数据转换对象仍遵循下文的分步转换契约。
-- **工作线程解码（`parseData = true`）**：选定的文件名或后缀必须以 `.json` 或 `.ldc` 结尾。工作线程负责解码 JSON 或二进制 LDC（解码失败时报告 `operation = "parse"`），轮询结果返回 `FileBatchDataConversion`，其中 `contentBytes` 表示解码后、转换为 Lua 值前的载荷字节数。设置 `dataLayout = "worldTerrain"`（大地图默认构建器使用）可将格网保留在原生地形句柄中；设置 `dataLayout = "mapDisplayName"` 则仅返回地图或大地图的原始名称（未命名时为空字符串）。省略 `dataLayout` 时，增量转换返回完整数据。
+- **工作线程解码（`parseData`）**：将 `parseData` 设为 `true` 可解码全部匹配文件，或传入相对 `root` 的逻辑路径数组（使用 `/` 分隔，例如 `{ "spells/fire.anim.json" }`）以仅解码指定文件，其余匹配文件返回原始字节。选定的文件名或后缀仍须以 `.json` 或 `.ldc` 结尾；使用逻辑 `.json` 路径亦会匹配对应的加密 `.ldc` 文件。工作线程负责解码 JSON 或二进制 LDC（解码失败时报告 `operation = "parse"`），轮询结果返回 `FileBatchDataConversion`，其中 `contentBytes` 表示解码后、转换为 Lua 值前的载荷字节数。设置 `dataLayout = "worldTerrain"`（大地图默认构建器使用）可将格网保留在原生地形句柄中；设置 `dataLayout = "mapDisplayName"` 则仅返回地图或大地图的原始名称（未命名时为空字符串）。省略 `dataLayout` 时，增量转换返回完整数据。
 - **增量转换**：在 Lua 逻辑线程上调用 `asyncio.step_file_batch_data(conversion, maxNodes, maxMilliseconds)`（两个预算参数均须为正数）逐步推进 `FileBatchDataConversion`。该方法返回 `completed, processed, data`（`data` 仅在完成时交付一次）。转换语义与 `Engine.loadData` 一致：数组逻辑长度存于 `n`，根节点 `null` 转为 `nil`，数组 `null` 槽位省略键，对象 `null` 字段保留为 `cjson.null`。
 - **转换对象生命周期**：调用 `asyncio.clear_file_batch_data` 可幂等释放转换资源；取消任务、垃圾回收与运行时关闭同样会使其失效。转换对象不可跨 Lua 虚拟机或线程使用。
-- **原始字节（省略 `parseData` 或设为 `false`）**：`item.content` 保留原始文件字节（包含 LDC 文件头与编码载荷），按需传入 `Engine.decodeData` 解码（蓝图缓存即保留原始字节以延迟解码）。
+- **原始字节（未设置 `parseData`、设为 `false` 或未命中路径数组）**：`item.content` 保留原始文件字节（包含 LDC 文件头与编码载荷），按需传入 `Engine.decodeData` 解码（蓝图缓存即保留原始字节以延迟解码）。
 
 ## 计时与内存诊断
 

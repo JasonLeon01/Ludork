@@ -1,6 +1,6 @@
 # Engine: Animation Data and Graphics
 
-This page documents `Engine` graphics helpers (`BuildPixelGridVertices`, `compressAnimation`), animation data records (`AnimationKeyFrame` through `AnimationData`) and rendering primitives (`RectBase`, `TileLayerGraphics`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; free functions take no receiver.
+This page documents `Engine` graphics helpers (`BuildPixelGridVertices`, `compressAnimation`), incremental animation compression (`AnimationCompressionRequest`), animation data records (`AnimationKeyFrame` through `AnimationData`) and rendering primitives (`RectBase`, `TileLayerGraphics`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; free functions take no receiver.
 
 ## Module graphics functions
 
@@ -8,6 +8,19 @@ This page documents `Engine` graphics helpers (`BuildPixelGridVertices`, `compre
 |---|---|---|---|
 | `BuildPixelGridVertices` | `origin: sf.Vector2f`, `size: sf.Vector2u` | `sf.VertexArray` | Lua only (no Blueprint node). Builds six triangle vertices per pixel using that pixel's centre texture coordinate. Zero-sized input returns an empty triangle array; vertex-count overflow raises an error. |
 | `compressAnimation` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationData` | Renders the animation using the complete asset paths in `source.assets`, encoding and compressing frames in parallel on native platforms. A `nil` or empty `source` produces no frames; otherwise the returned sequence includes every frame through the end of the last visual or audio segment. |
+
+## AnimationCompressionRequest
+
+`Engine.AnimationCompressionRequest` compresses an `Engine.AnimationSourceData` incrementally across frames so loading screens stay responsive. It accepts the same inputs and defaults as `Engine.compressAnimation` and is Lua-only (`metadata = false`, no Blueprint nodes).
+
+| Method | Parameters | Returns | Notes |
+|---|---|---|---|
+| `new` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationCompressionRequest` | Static. Lua only. Starts a compression request with the same source and format semantics as `compressAnimation`. |
+| `step` | `milliseconds: number` | `bool` | Lua only. Call on the game thread with a positive, finite budget. Advances frame measurement, GPU capture and background encoding, returning `false` while work or encoded frames remain pending (a single GPU capture may exceed the budget) and `true` once ready. |
+| `takeResult` | — | `Engine.AnimationData` | Lua only. Consumes and returns the completed `AnimationData` once, closing the request. Raises an error if compression is incomplete or the request is already closed. |
+| `cancel` | — | — | Lua only. Cancels pending encoding tasks, discards any partial or completed result and closes the request (safe to call repeatedly). |
+
+Compression failures propagate from `step` or `takeResult`, and subsequent `step` calls on a closed request raise an error.
 
 ## AnimationKeyFrame
 
@@ -60,7 +73,7 @@ Marks a named timestamp on an animation timeline.
 
 ## AnimationSourceData
 
-Uncompressed authored animation record consumed by `Engine.compressAnimation`. Non-empty `assets` entries and the resulting `AnimationSoundEntry.asset` values use complete `/Game/Assets/...` paths with exact case.
+Uncompressed authored animation record consumed by `Engine.compressAnimation` and `Engine.AnimationCompressionRequest`. Non-empty `assets` entries and the resulting `AnimationSoundEntry.asset` values use complete `/Game/Assets/...` paths with exact case.
 
 ### Properties
 

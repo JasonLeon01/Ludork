@@ -18,7 +18,7 @@ This page documents asynchronous operations (`AsyncOperation`), pub/sub messagin
 Execution and cleanup semantics:
 
 - Multiple waiters can share one operation without consuming one another's stages. A completed operation can be awaited repeatedly; new Blueprint waiters receive only its final result.
-- `poll` callbacks run on the logic thread, must not yield and propagate errors to the host.
+- `poll` callbacks run on the logic thread, must not yield and propagate errors to the host. The runtime retains an operation with a `poll` callback until it completes or is cancelled; when creating one without a `poll` callback, keep a reference in the timer, event handler or other code responsible for completing it.
 - The operation's owner handles resource cleanup; cancellation alone does not undo business side effects. See [Lua task usage and cancellation](<../../../../Getting Started/Ludork Lua Advanced.md#cooperative-tasks-and-file-batches>) and [Blueprint cancellation](<../../../Blueprint Scripting/Execution Flow Events and Variables.md#cancelling-latent-execution>).
 
 ## EventBus
@@ -131,7 +131,7 @@ Use these functions for game resources and saves:
 | Function | Parameters | Returns | Notes |
 |---|---|---|---|
 | `Engine.loadData` | `path: string` | `any` | Reads JSON or binary LDC. Prefers the exact path; only a missing `.json` path falls back to the matching `.ldc`. Explicit `.ldc` paths never fall back to JSON. |
-| `Engine.saveData` | `path: string`, `value: any` | — | Waits for previously submitted `SaveWriteRequest` writes to finish, then synchronously writes JSON to `.json` or binary LDC to `.ldc`. Rejects other extensions and never renames the supplied path. |
+| `Engine.saveData` | `path: string`, `value: any` | — | Runs on the save service's ordered queue after earlier save writes and reads, synchronously writing JSON to `.json` or binary LDC to `.ldc` and invalidating any cached preview for `path`. Rejects other extensions and never renames the supplied path. |
 | `Engine.dataExists` | `path: string` | `bool` | Checks existence using the same path resolution as `loadData`. |
 | `Engine.decodeData` | `bytes: string` | `any` | Decodes complete JSON or LDC file bytes (including raw file-batch content). An `LDDC` header selects LDC exclusively; invalid LDC never falls back to JSON. |
 
@@ -152,11 +152,11 @@ These APIs share the JSON pure-data boundary and Lua array/null representation. 
 | `wait` | — | — | Lua only. Waits until the write finishes and rethrows any failure. |
 | `getScreenshot` | — | `int[] \| nil` | Lua only. Waits for completion (propagating any failure) and returns the encoded PNG byte array, or `nil` when no image was supplied. |
 
-Writes share the single-worker native save service with `SavePreviewReader` and `SaveReadRequest`: each write outputs to a temporary file beside its destination and atomically replaces the target on completion, preserving the previous file on failure and invalidating the path's cached preview automatically. Unsupported extensions fail the write rather than renaming the path. Accepted writes commit in submission order, continue to completion even after the request handle is released, and finish before engine shutdown joins the worker; on WebGL, a write succeeds only after IndexedDB synchronisation (restoring the previous browser file or removing a new file on failure). Default Gameplay selects paths and formats through its [slot APIs](<../../../Default Gameplay/Runtime Data Configuration and Saves.md#save-format-encryption-and-ui-contract>).
+Writes share the native save service's ordered worker with `SaveReadRequest` and `Engine.saveData` (while `SavePreviewReader` runs on a separate preview worker so slow previews do not block later commits): each write outputs to a temporary file beside its destination and atomically replaces the target on completion, preserving the previous file on failure and invalidating the path's cached preview automatically. Unsupported extensions fail the write rather than renaming the path. Accepted writes commit in submission order, continue to completion even after the request handle is released, and finish before engine shutdown joins the worker; on WebGL, a write succeeds only after IndexedDB synchronisation (restoring the previous browser file or removing a new file on failure). Default Gameplay selects paths and formats through its [slot APIs](<../../../Default Gameplay/Runtime Data Configuration and Saves.md#save-format-encryption-and-ui-contract>).
 
 ## SaveReadRequest
 
-`Engine.SaveReadRequest` provides background reading and incremental Lua-table conversion for exact `.json` and `.ldc` save paths, ordered after previously submitted writes on the shared save worker. All calls must run on the game thread. This API is Lua-only (`metadata = false`) and creates no Blueprint nodes.
+`Engine.SaveReadRequest` provides background reading and incremental Lua-table conversion for exact `.json` and `.ldc` save paths, ordered after previously submitted writes on the save service's ordered worker. All calls must run on the game thread. This API is Lua-only (`metadata = false`) and creates no Blueprint nodes.
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
@@ -187,8 +187,8 @@ Writes share the single-worker native save service with `SavePreviewReader` and 
 | `getError` | — | `string` | Lua only. Returns the published preview error text. |
 | `cancelPreview` | — | — | Lua only. Invalidates the pending preview without waiting for the worker. |
 | `cancel` | — | — | Lua only. Invalidates both scan and preview without waiting for the worker. |
-| `invalidate` | `path: string` | — | Static. Lua only. Invalidates a saved file's cached preview immediately after a successful write (automatic for `SaveWriteRequest`). |
+| `invalidate` | `path: string` | — | Static. Lua only. Invalidates a saved file's cached preview immediately after a successful write (automatic for `SaveWriteRequest` and `Engine.saveData`). |
 
 `Engine.SavePreviewState` exposes read-only state strings: `IDLE = "idle"`, `LOADING = "loading"`, `EMPTY = "empty"`, `READY = "ready"` and `FAILED = "failed"`.
 
-The native service caches up to eight thumbnails keyed by path, modification time, size and requested bounds. Cancel readers when their owner closes (destruction cancels automatically); engine shutdown discards queued preview reads and joins the worker before releasing resource stores.
+Scans and previews wait for earlier ordered save operations and then execute on a dedicated preview worker, so slow previews do not block subsequent saves or full reads. The native service caches up to eight thumbnails keyed by path, modification time, size and requested bounds. Cancel readers when their owner closes (destruction cancels automatically); engine shutdown discards queued preview reads and joins the save workers before releasing resource stores.

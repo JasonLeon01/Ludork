@@ -105,6 +105,7 @@ Root base class for all UI controls, providing visibility, hierarchy, bounds, tr
 | `getSize` | — | `sf.Vector2f` | Pure. |
 | `getLocalBounds` | — | `sf.FloatRect` | Pure. |
 | `getAbsoluteBounds` | — | `sf.FloatRect` | Pure. |
+| `localToScreenRect` | `bounds: sf.FloatRect` | `sf.FloatRect` | Lua only. Transforms a local layout rectangle into its axis-aligned bounds in screen coordinates, accounting for display scale, presentation transforms and ancestor scrolling. |
 | `getRenderStates` | — | `sf.RenderStates` | Pure. |
 | `setPosition` | `position: sf.Vector2f` | — | — |
 | `getPosition` | — | `sf.Vector2f` | Pure. |
