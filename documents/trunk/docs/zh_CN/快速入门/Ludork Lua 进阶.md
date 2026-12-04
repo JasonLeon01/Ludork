@@ -245,7 +245,7 @@ end)
 
 操作 API 详见 [AsyncOperation](<../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/事件与模块根.md#asyncoperation>)，自定义入口的初始化流程请参阅 [Lua 运行时与模块](<../Lua 与蓝图脚本/Lua 运行时与模块.md#异步操作更新>)。
 
-需要批量读取文件时，`asyncio.start_file_batch(specs)` 可并发读取多个独立文件并按清单顺序交付结果。`asyncio.file_worker_count()` 根据进程可用逻辑处理器数返回默认并发读取上限；每个批次使用的工作线程数不超过该上限，且不超过文件总数（WebGL 使用单个协作式工作单元）。
+需要批量读取文件时，`asyncio.start_file_batch(specs)` 可并发读取多个独立文件并按清单顺序交付结果。`asyncio.file_worker_count()` 根据进程可用逻辑处理器数返回默认并发读取上限；每个批次使用的工作线程数不超过该上限，且不超过文件总数（WebGL 使用单个协作式工作单元）。在原生平台上，归档解压、校验和数据解析使用[共享后台 CPU 预算](<../C++ 原生开发/构建与模块布局.md#system-组合线程与-cellsize>)。
 
 - **批次规范**：每项规范需提供唯一的 `category` 与 `root`。扫描目录时指定 `suffix`（可选 `excludeSuffix` 或 `recursive = true`）；读取单个文件时将 `file` 设为 `root` 下的相对路径，并省略目录扫描选项。逻辑路径 `Data/...` 支持读取打包数据（包括 `.json` 对应的加密文件），其他根目录则读取物理文件系统。缺少必需输入会导致批次失败。
 - **轮询与取消**：`asyncio.poll_file_batch(job, maxItems?, waitForItem?)` 返回进度、按序交付的条目及结构化错误信息，默认每次取一项且不等待。传入正数 `maxItems` 与 `true` 可阻塞等待下一个有序条目或终态；传入 `0` 则仅查询进度而不提取条目。逐帧更新中应使用非阻塞轮询。调用 `asyncio.cancel_file_batch(job)` 可取消任务。
