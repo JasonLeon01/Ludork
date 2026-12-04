@@ -1,4 +1,5 @@
 #include "FileBatchRuntimeImpl.hpp"
+#include <BatchWorkerPool.hpp>
 #include <FileWorkers.hpp>
 
 #include <algorithm>
@@ -118,6 +119,9 @@ bool FileBatchRuntime::Impl::cancel(const std::shared_ptr<FileBatchJob>& job) {
             }
         }
     }
+    if (cancelled) {
+        BatchWorkerPool::notifyBackgroundWaiters();
+    }
     dataRuntime_.deferDisposals(std::move(disposals));
     job->resultReady.notify_all();
     workReady_.notify_all();
@@ -134,12 +138,18 @@ FileBatchSnapshot FileBatchRuntime::Impl::poll(
     FileBatchSnapshot snapshot;
     bool refill = false;
     {
-        std::unique_lock<std::mutex> jobLock(job->mutex);
-        if (waitForItem && maximum != 0) {
-            BackgroundTask::wait(job->resultReady, jobLock, [&job] {
-                return isTerminal(job->state) ||
-                       job->results.contains(job->nextDeliveryIndex);
+        std::unique_lock jobLock(job->mutex);
+        const auto ready = [&] {
+            return isTerminal(job->state) ||
+                   job->results.contains(job->nextDeliveryIndex);
+        };
+        while (waitForItem && maximum != 0 && !ready()) {
+            jobLock.unlock();
+            BatchWorkerPool::withoutCpuSlot([&] {
+                std::unique_lock waitLock(job->mutex);
+                BackgroundTask::wait(job->resultReady, waitLock, ready);
             });
+            jobLock.lock();
         }
         snapshot.items.reserve(std::min(maximum, job->results.size()));
         while (snapshot.items.size() < maximum) {
@@ -180,6 +190,7 @@ void FileBatchRuntime::Impl::release(
         return;
     }
     job->cancellationRequested.store(true, std::memory_order_release);
+    BatchWorkerPool::notifyBackgroundWaiters();
     std::vector<FileBatchDataDisposal> disposals;
     {
         std::lock_guard<std::mutex> jobLock(job->mutex);
@@ -220,11 +231,14 @@ void FileBatchRuntime::Impl::shutdown() {
         job->resultReady.notify_all();
     }
     workReady_.notify_all();
-    for (ludork::standard::BackgroundTask& worker : workers_) {
-        if (worker.joinable()) {
-            worker.join();
+    BatchWorkerPool::notifyBackgroundWaiters();
+    BatchWorkerPool::withoutCpuSlot([&] {
+        for (ludork::standard::BackgroundTask& worker : workers_) {
+            if (worker.joinable()) {
+                worker.join();
+            }
         }
-    }
+    });
     workers_.clear();
     for (const std::shared_ptr<FileBatchJob>& job : jobs) {
         std::lock_guard<std::mutex> jobLock(job->mutex);
@@ -416,7 +430,8 @@ void FileBatchRuntime::Impl::handleRead(
         return;
     }
     ReadResult result = readFile(job, entry);
-    if (result.cancelled || stopping_.load(std::memory_order_acquire)) {
+    if (result.cancelled || stopping_.load(std::memory_order_acquire) ||
+        job->cancellationRequested.load(std::memory_order_acquire)) {
         finishCancelledWork(job);
         return;
     }
@@ -478,6 +493,7 @@ void FileBatchRuntime::Impl::finishFailure(
         --job->pendingWork;
     }
     job->resultReady.notify_all();
+    BatchWorkerPool::notifyBackgroundWaiters();
 }
 
 void FileBatchRuntime::Impl::removeQueuedWork(

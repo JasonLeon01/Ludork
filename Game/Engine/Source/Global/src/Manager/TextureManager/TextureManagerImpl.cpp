@@ -1,4 +1,5 @@
 #include "TextureManagerImpl.hpp"
+#include <BatchWorkerPool.hpp>
 #include <FileWorkers.hpp>
 
 #include <algorithm>
@@ -17,17 +18,24 @@ TextureManagerImpl::~TextureManagerImpl() {
 }
 
 void TextureManagerImpl::initialize() {
-    const std::lock_guard lifecycleLock(lifecycleMutex_);
-    const std::lock_guard lock(mutex_);
-    if (!stopping_) {
-        return;
-    }
-    stopping_ = false;
-    nextSequence_ = 0;
-    statistics_ = {};
+    ludork::standard::BatchWorkerPool::withoutCpuSlot([this] {
+        const std::lock_guard lifecycleLock(lifecycleMutex_);
+        const std::lock_guard lock(mutex_);
+        if (stopping_) {
+            stopping_ = false;
+            nextSequence_ = 0;
+            statistics_ = {};
+        }
+    });
 }
 
 void TextureManagerImpl::shutdown() noexcept {
+    ludork::standard::BatchWorkerPool::withoutCpuSlot([this] {
+        shutdownWorkers();
+    });
+}
+
+void TextureManagerImpl::shutdownWorkers() noexcept {
     const std::lock_guard lifecycleLock(lifecycleMutex_);
     std::unordered_map<std::string, std::shared_ptr<TextureEntry>> entries;
     std::vector<std::weak_ptr<RequestState>> requests;
@@ -58,7 +66,10 @@ void TextureManagerImpl::shutdown() noexcept {
         ready_.clear();
         hasReadyUploads_.store(false, std::memory_order_relaxed);
         readyBytes_ = 0;
+        lock.unlock();
         changed_.notify_all();
+        ludork::standard::BatchWorkerPool::notifyBackgroundWaiters();
+        lock.lock();
         ludork::standard::BackgroundTask::wait(changed_, lock, [this] {
             return activeDecodes_ == 0 && activeUploads_ == 0;
         });

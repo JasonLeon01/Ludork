@@ -1,4 +1,5 @@
 #include <BackgroundTask.hpp>
+#include <BatchWorkerPool.hpp>
 #include "FileBatchInternal.hpp"
 
 #include <DataFile.hpp>
@@ -8,12 +9,17 @@
 #include <array>
 #include <cerrno>
 #include <fstream>
+#include <utility>
 
 namespace ludork::standard {
 
 namespace {
 
 constexpr std::size_t READ_CHUNK_SIZE = 64 * 1024;
+
+#ifndef __EMSCRIPTEN__
+thread_local const std::atomic_bool* currentReadCancellation = nullptr;
+#endif
 
 FileBatchError ioError(std::string operation, const ManifestEntry& entry,
                        std::error_code error) {
@@ -42,8 +48,23 @@ FileBatchError parseError(const ManifestEntry& entry,
 
 }  // namespace
 
+#ifndef __EMSCRIPTEN__
+const std::atomic_bool* fileBatchReadCancellation() noexcept {
+    return currentReadCancellation;
+}
+#endif
+
 ReadResult readFile(const std::shared_ptr<FileBatchJob>& job,
                     const ManifestEntry& entry) {
+#ifndef __EMSCRIPTEN__
+    struct ReadScope {
+        const std::atomic_bool* previous;
+        ~ReadScope() {
+            currentReadCancellation = previous;
+        }
+    } readScope{
+        std::exchange(currentReadCancellation, &job->cancellationRequested)};
+#endif
     ReadResult result;
     if (entry.dataFile) {
         if (job->cancellationRequested.load(std::memory_order_relaxed)) {
@@ -60,16 +81,25 @@ ReadResult readFile(const std::shared_ptr<FileBatchJob>& job,
             std::size_t contentBytes = 0;
             if (entry.parseData) {
                 try {
-                    const bool binary =
-                        entry.encryptedData || isLdcData(content);
-                    if (binary) {
-                        content =
-                            decodeDataPayload(content, pathToUtf8(entry.path));
+                    if (!BatchWorkerPool::tryRunBackground(
+                            [&] {
+                                return job->cancellationRequested.load();
+                            },
+                            [&] {
+                                const bool binary =
+                                    entry.encryptedData || isLdcData(content);
+                                if (binary) {
+                                    content = decodeDataPayload(
+                                        content, pathToUtf8(entry.path));
+                                }
+                                contentBytes = content.size();
+                                parsedData = job->dataParser(
+                                    content, binary, entry.dataLayout,
+                                    job->cancellationRequested);
+                            })) {
+                        result.cancelled = true;
+                        return result;
                     }
-                    contentBytes = content.size();
-                    parsedData =
-                        job->dataParser(content, binary, entry.dataLayout,
-                                        job->cancellationRequested);
                 } catch (const std::exception& exception) {
                     result.error = parseError(entry, exception.what());
                     return result;

@@ -1,14 +1,32 @@
 #include "LdPakEntryReader.hpp"
+#include <BatchWorkerPool.hpp>
+#include <FileBatchData.hpp>
 #include <LudorkGenerated/LdPakFormatConstants.hpp>
 #include <zlib.h>
 
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 
 namespace format = ludork::generated::ldpak;
 
 namespace ludork::runtime::detail {
+
+namespace {
+template <class Work>
+void processBlock(const std::atomic_bool* cancelled, Work&& work) {
+    if (cancelled == nullptr) {
+        work();
+    } else if (!standard::BatchWorkerPool::tryRunBackground(
+                   [cancelled] {
+                       return cancelled->load();
+                   },
+                   work)) {
+        throw std::runtime_error("File batch read cancelled");
+    }
+}
+}  // namespace
 
 LdPakEntryReader::LdPakEntryReader(const std::filesystem::path& source,
                                    const LdPakEntry& entry)
@@ -18,7 +36,8 @@ LdPakEntryReader::LdPakEntryReader(const std::filesystem::path& source,
     }
 }
 
-void LdPakEntryReader::loadBlock(std::size_t index) {
+void LdPakEntryReader::loadBlock(std::size_t index,
+                                 const std::atomic_bool* cancelled) {
     if (cachedBlock_ == index) {
         return;
     }
@@ -39,6 +58,14 @@ void LdPakEntryReader::loadBlock(std::size_t index) {
     if (!stream_ || stream_.gcount() != block.storedSize) {
         throw std::runtime_error("Truncated LDPak block: " + entry_.path);
     }
+    processBlock(cancelled, [&] {
+        decodeBlock(index, size, std::move(stored));
+    });
+}
+
+void LdPakEntryReader::decodeBlock(std::size_t index, std::size_t size,
+                                   std::vector<std::uint8_t> stored) {
+    const auto& block = entry_.blocks[index];
     if (block.flags == format::BlockZlibFlag) {
         buffer_.resize(size);
         z_stream decoder{};
@@ -70,7 +97,8 @@ void LdPakEntryReader::loadBlock(std::size_t index) {
 }
 
 void LdPakEntryReader::read(std::uint64_t position, void* data,
-                            std::size_t size) {
+                            std::size_t size,
+                            const std::atomic_bool* cancelled) {
     if (position > entry_.size || size > entry_.size - position ||
         (data == nullptr && size != 0)) {
         throw std::runtime_error("Invalid LDPak read range: " + entry_.path);
@@ -86,16 +114,19 @@ void LdPakEntryReader::read(std::uint64_t position, void* data,
         checkedPosition = std::numeric_limits<std::uint64_t>::max();
     }
     while (size != 0) {
-        loadBlock(static_cast<std::size_t>(position / format::BlockSize));
+        loadBlock(static_cast<std::size_t>(position / format::BlockSize),
+                  cancelled);
         const std::size_t offset =
             static_cast<std::size_t>(position % format::BlockSize);
         const std::size_t count = std::min(size, buffer_.size() - offset);
-        std::memcpy(output, buffer_.data() + offset, count);
-        if (checkedPosition == position) {
-            checksum = static_cast<std::uint32_t>(
-                crc32(checksum, output, static_cast<uInt>(count)));
-            checkedPosition += count;
-        }
+        processBlock(cancelled, [&] {
+            std::memcpy(output, buffer_.data() + offset, count);
+            if (checkedPosition == position) {
+                checksum = static_cast<std::uint32_t>(
+                    crc32(checksum, output, static_cast<uInt>(count)));
+                checkedPosition += count;
+            }
+        });
         output += count;
         position += count;
         size -= count;
@@ -112,7 +143,8 @@ std::vector<std::uint8_t> LdPakEntryReader::readAll() {
         throw std::runtime_error("LDPak entry is too large: " + entry_.path);
     }
     std::vector<std::uint8_t> result(static_cast<std::size_t>(entry_.size));
-    read(0, result.data(), result.size());
+    read(0, result.data(), result.size(),
+         standard::fileBatchReadCancellation());
     return result;
 }
 

@@ -7,7 +7,6 @@
 #include <future>
 #include <atomic>
 #include <memory>
-#include <mutex>
 
 namespace ludork::standard {
 
@@ -31,7 +30,7 @@ public:
 #ifdef __EMSCRIPTEN__
         std::shared_ptr<BackgroundTask> fiber_;
 #else
-        std::once_flag started_;
+        std::atomic_bool started_{false};
 #endif
         std::packaged_task<void()> work_;
         std::shared_future<void> finished_;
@@ -47,6 +46,15 @@ public:
     void runRanges(
         std::size_t count, std::size_t minChunkSize,
         const std::function<void(std::size_t, std::size_t)>& work) const;
+    // Run on the caller using the shared CPU budget. The cancellation check
+    // must not block or acquire a service lock. False means work did not run.
+    static bool tryRunBackground(const std::function<bool()>& cancelled,
+                                 const std::function<void()>& work);
+    // Wake pending admissions after publishing a cancellation.
+    static void notifyBackgroundWaiters();
+    // Release participation across a dependency wait. The callback must
+    // release its service locks before returning to reacquire the CPU slot.
+    static void withoutCpuSlot(const std::function<void()>& wait);
 
 private:
     struct Impl;

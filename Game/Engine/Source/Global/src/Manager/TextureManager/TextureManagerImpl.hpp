@@ -59,7 +59,10 @@ private:
     static std::size_t nextUploadBytes(const TextureEntry& entry);
 
     void ensureWorkersLocked();
+    bool canDecodeLocked() const;
     void workerLoop();
+    void decodeNext();
+    void shutdownWorkers() noexcept;
     void decode(const std::shared_ptr<DecodeTicket>& ticket);
     void upload(const std::shared_ptr<TextureEntry>& entry,
                 std::unique_ptr<sf::Image> image, std::size_t bytes);
@@ -73,7 +76,7 @@ private:
     mutable std::mutex mutex_;
     std::mutex lifecycleMutex_;
     std::condition_variable changed_;
-    bool stopping_ = false;
+    std::atomic_bool stopping_{false};
     std::uint64_t generation_ = 1;
     std::uint64_t nextSequence_ = 0;
     std::size_t activeDecodes_ = 0;

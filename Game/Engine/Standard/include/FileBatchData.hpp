@@ -12,6 +12,16 @@ struct lua_State;
 
 namespace ludork::standard {
 
+#if LUDORK_WITH_LUA && !defined(__EMSCRIPTEN__)
+// Set only while a native FileBatch worker is reading a manifest entry.
+LUDORK_STANDARD_API const std::atomic_bool*
+fileBatchReadCancellation() noexcept;
+#else
+inline const std::atomic_bool* fileBatchReadCancellation() noexcept {
+    return nullptr;
+}
+#endif
+
 struct FileBatchDataStepResult {
     bool completed = false;
     std::size_t processedNodes = 0;

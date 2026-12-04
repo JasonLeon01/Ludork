@@ -1,5 +1,6 @@
 #include "TextureManagerImpl.hpp"
 
+#include <BatchWorkerPool.hpp>
 #include <EngineState.hpp>
 #include <Graphics/AutoTileAtlas.hpp>
 #include <Runtime/AssetInputStream.hpp>
@@ -41,40 +42,61 @@ void TextureManagerImpl::ensureWorkersLocked() {
     }
 }
 
+bool TextureManagerImpl::canDecodeLocked() const {
+    return !queued_.empty() && activeDecodes_ < workerLimit_ &&
+           (readyBytes_ < ReadyByteLimit ||
+            std::any_of(
+                queued_.begin(), queued_.end(),
+                [](const auto& ticket) {
+                    return ticket->resolveRequested;
+                }));
+}
+
 void TextureManagerImpl::workerLoop() {
     while (true) {
-        std::shared_ptr<DecodeTicket> ticket;
         {
             std::unique_lock lock(mutex_);
             ludork::standard::BackgroundTask::wait(changed_, lock, [this] {
-                return stopping_ ||
-                       (!queued_.empty() && activeDecodes_ < workerLimit_ &&
-                        (readyBytes_ < ReadyByteLimit ||
-                         std::any_of(
-                             queued_.begin(), queued_.end(),
-                             [](const auto& queued) {
-                                 return queued->resolveRequested;
-                             })));
+                return stopping_ || canDecodeLocked();
             });
             if (stopping_) {
                 return;
             }
-            const auto selected = std::min_element(
-                queued_.begin(), queued_.end(),
-                [](const auto& left, const auto& right) {
-                    if (left->resolveRequested != right->resolveRequested) {
-                        return left->resolveRequested;
-                    }
-                    return precedes(left, right);
-                });
-            ticket = *selected;
-            queued_.erase(selected);
-            ticket->stage = LoadStage::Decoding;
-            ++activeDecodes_;
         }
-        decode(ticket);
+        if (!ludork::standard::BatchWorkerPool::tryRunBackground(
+                [this] {
+                    return stopping_.load();
+                },
+                [this] {
+                    decodeNext();
+                })) {
+            return;
+        }
         ludork::standard::BackgroundTask::yield();
     }
+}
+
+void TextureManagerImpl::decodeNext() {
+    std::shared_ptr<DecodeTicket> ticket;
+    {
+        const std::lock_guard lock(mutex_);
+        if (stopping_ || !canDecodeLocked()) {
+            return;
+        }
+        const auto selected = std::min_element(
+            queued_.begin(), queued_.end(),
+            [](const auto& left, const auto& right) {
+                if (left->resolveRequested != right->resolveRequested) {
+                    return left->resolveRequested;
+                }
+                return precedes(left, right);
+            });
+        ticket = *selected;
+        queued_.erase(selected);
+        ticket->stage = LoadStage::Decoding;
+        ++activeDecodes_;
+    }
+    decode(ticket);
 }
 
 void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
@@ -174,13 +196,18 @@ std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(RequestState& state) {
                     ticket.resolveRequested = true;
                     changed_.notify_all();
                 }
-                ludork::standard::BackgroundTask::wait(
-                    changed_, lock, [this, &state, &ticket, waitingFor] {
-                        return state.cancelled || ticket.stage != waitingFor ||
-                               (waitingFor == LoadStage::Queued &&
-                                !ticket.autoTile &&
-                                activeDecodes_ < workerLimit_);
-                    });
+                lock.unlock();
+                ludork::standard::BatchWorkerPool::withoutCpuSlot([&] {
+                    std::unique_lock waitLock(mutex_);
+                    ludork::standard::BackgroundTask::wait(
+                        changed_, waitLock, [&] {
+                            return state.cancelled || state.entry == nullptr ||
+                                   state.entry->ticket->stage != waitingFor ||
+                                   (waitingFor == LoadStage::Queued &&
+                                    !state.entry->ticket->autoTile &&
+                                    activeDecodes_ < workerLimit_);
+                        });
+                });
             }
         }
         if (decodeTicket != nullptr) {
