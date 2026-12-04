@@ -392,9 +392,12 @@ sf::Vector2f TabView::toLocalPosition(
 }
 
 void TabView::rebuildVisuals() {
+    const sf::Vector2f selectionSize{ludork::engine::tab_view_impl::slotWidth(
+                                         size_.x, HintSize, items_.size()),
+                                     size_.y};
     selectionRect_ =
-        std::make_unique<Rect>(sf::IntRect({0, 0}, {1, 1}), windowSkin_,
-                               Rect::SelectionRectOpacityCurveKey);
+        std::make_unique<Rect>(sf::IntRect({0, 0}, sf::Vector2i(selectionSize)),
+                               windowSkin_, Rect::SelectionRectOpacityCurveKey);
     leftHintBackground_ =
         std::make_unique<SolidRect>(sf::Vector2f(HintSize, HintSize));
     rightHintBackground_ =

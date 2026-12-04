@@ -102,6 +102,10 @@
                                        TextWrapping="Wrap" />
                         </StackPanel>
                     </StackPanel>
+                    <CheckBox x:Name="WebLuacOption"
+                              IsVisible="False"
+                              Content="{Binding #LuacOption.Content}"
+                              IsChecked="{Binding #LuacOption.IsChecked, Mode=TwoWay}" />
                     <CheckBox x:Name="UseLdPakOption"
                               IsChecked="False" />
                     <Border x:Name="SigningSeparator" Height="1" IsVisible="False"

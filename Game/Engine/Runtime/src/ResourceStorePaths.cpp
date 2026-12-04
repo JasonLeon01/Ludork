@@ -108,6 +108,17 @@ std::optional<std::filesystem::directory_entry> findLooseResource(
             throw std::runtime_error("Resource ancestor is not a directory: " +
                                      ludork::standard::pathToUtf8(current));
         }
+#ifdef __EMSCRIPTEN__
+        // MEMFS and IDBFS look up names case-sensitively.
+        matched.emplace(current / segment, error);
+        if (error == std::errc::no_such_file_or_directory) {
+            return std::nullopt;
+        }
+        if (error) {
+            throw std::runtime_error("Failed to inspect resource: " +
+                                     error.message());
+        }
+#else
         std::filesystem::directory_iterator iterator(current, error);
         if (error) {
             throw std::runtime_error(
@@ -131,6 +142,7 @@ std::optional<std::filesystem::directory_entry> findLooseResource(
         if (!matched) {
             return std::nullopt;
         }
+#endif
         const std::filesystem::file_status status =
             matched->symlink_status(error);
         if (error) {

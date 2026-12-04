@@ -35,15 +35,18 @@ function Controller:init(loadOnly, getSaveSource, onClose, onLoaded)
     else
         self.ui.assets["TabsAsset"].root:setVisible(false)
     end
-    self._slotWindow = self:createChild("SlotAsset", WindowSaveSlot, self.host)
-    self._detailWindow = self:createChild("DetailAsset", WindowSaveDetail)
     if self._loadOnly then
         local tabHeight = self.ui.assets["TabsAsset"].root:getSize().y
         local size = self.ui.root:getSize()
         local bounds = UiLayout.GetCenteredRect(size.x, size.y - tabHeight)
+        local offset = sf.Vector2f.new(0, tabHeight)
         self.host:setPosition(sf.Vector2f.new(bounds.position.x, bounds.position.y))
-        self._slotWindow:setPosition(self._slotWindow:getPosition() - sf.Vector2f.new(0, tabHeight))
-        self._detailWindow:setPosition(self._detailWindow:getPosition() - sf.Vector2f.new(0, tabHeight))
+        self._slotPosition = self.ui.assets["SlotAsset"].root:getPosition() - offset
+        self._detailPosition = self.ui.assets["DetailAsset"].root:getPosition() - offset
+    end
+    if not self._loadOnly or PLATFORM ~= "web" then
+        self:getSlotWindow()
+        self:getDetailWindow()
     end
     self._lastSlotIndex = nil
     self._openClock = sf.Clock.new()
@@ -54,11 +57,34 @@ function Controller:getTabWindow()
     return self._tabWindow
 end
 
+---@generic T: Source.Windows.WindowSaveSlot | Source.Windows.WindowSaveDetail
+---@param controller Source.Windows.WindowSaveLoad.Controller
+---@param name       string
+---@param classType  T
+---@param position   sf.Vector2f | nil
+---@return T
+local function createPane(controller, name, classType, position, ...)
+    local visible = assert(
+        controller.ui.assets[name] --[[@as Internal.UIBase.UiView?]]
+    ).root:getVisible()
+    local window = controller:createChild(name, classType, ...)
+    if position ~= nil then
+        window:setPosition(position)
+    end
+    if controller._scan ~= nil then
+        window:setActive(false)
+    end
+    window:setVisible(visible)
+    return window
+end
+
 function Controller:getSlotWindow()
+    self._slotWindow = self._slotWindow or createPane(self, "SlotAsset", WindowSaveSlot, self._slotPosition, self.host)
     return self._slotWindow
 end
 
 function Controller:getDetailWindow()
+    self._detailWindow = self._detailWindow or createPane(self, "DetailAsset", WindowSaveDetail, self._detailPosition)
     return self._detailWindow
 end
 
@@ -71,8 +97,10 @@ function Controller:setVisible(visible)
     if self._tabWindow ~= nil then
         self._tabWindow:setVisible(visible)
     end
-    self._slotWindow:setVisible(visible)
-    self._detailWindow:setVisible(visible)
+    local slot = self._slotWindow or self.ui.assets["SlotAsset"].root
+    local detail = self._detailWindow or self.ui.assets["DetailAsset"].root
+    slot:setVisible(visible)
+    detail:setVisible(visible)
 end
 
 ---@param controller Source.Windows.WindowSaveLoad.Controller
@@ -80,6 +108,9 @@ end
 local function setInputActive(controller, active)
     if controller._tabWindow ~= nil then
         controller._tabWindow:setActive(active)
+    end
+    if controller._slotWindow == nil then
+        return
     end
     controller._slotWindow:setActive(active)
     if active then
@@ -107,9 +138,19 @@ function Controller:open(transitionProfile, initialMode, dockPosition)
     if self._tabWindow ~= nil then
         self.ui.assets["TabsAsset"].controls["Tabs"]:setSelectedIndex(mode == SaveLoadMode.SAVE and 1 or 0)
     end
-    self._slotWindow:resetSelection()
+    self._showFrameFirst = self._slotWindow == nil or self._detailWindow == nil
+    if self._slotWindow ~= nil then
+        self._slotWindow:resetSelection()
+    else
+        self.ui.assets["SlotAsset"].root:setPosition(assert(self._slotPosition))
+    end
+    if self._detailWindow ~= nil then
+        self._detailWindow:setPreviewEnabled(false)
+        self._detailWindow:setActive(false)
+    else
+        self.ui.assets["DetailAsset"].root:setPosition(assert(self._detailPosition))
+    end
     self._lastSlotIndex = nil
-    self._detailWindow:setPreviewEnabled(false)
     if not self._loadOnly then
         local size = self.ui.root:getSize()
         if self._transitionProfile == WindowTransitionProfile.MENU then
@@ -119,7 +160,6 @@ function Controller:open(transitionProfile, initialMode, dockPosition)
         end
     end
     setInputActive(self, false)
-    self._detailWindow:setActive(false)
     local fadeIn = WindowTransition.GetAnimationNames(self._transitionProfile)
     self._transition:show(fadeIn, function ()
         self.host:setActive(true)
@@ -137,9 +177,11 @@ function Controller:close(onHidden)
         self._scan:cancel()
         self._scan = nil
     end
-    self._detailWindow:setPreviewEnabled(false)
+    if self._detailWindow ~= nil then
+        self._detailWindow:setPreviewEnabled(false)
+        self._detailWindow:setActive(false)
+    end
     setInputActive(self, false)
-    self._detailWindow:setActive(false)
     local _, fadeOut = WindowTransition.GetAnimationNames(self._transitionProfile)
     self._transition:hide(fadeOut, onHidden)
 end
@@ -169,11 +211,11 @@ function Controller:onTabSelected(index)
         return
     end
     self._mode = mode
-    self._detailWindow:refresh()
+    self:getDetailWindow():refresh()
 end
 
 function Controller:notifySlotIndexMaybeChanged(index)
-    if index == self._lastSlotIndex then
+    if self._detailWindow == nil or index == self._lastSlotIndex then
         return
     end
     self._lastSlotIndex = index
@@ -212,7 +254,21 @@ function Controller:hasPendingOperation()
 end
 
 function Controller:onTick(_)
-    if self._scan ~= nil and self._scan:pollScan() then
+    if self._scan ~= nil then
+        if self._showFrameFirst then
+            self._showFrameFirst = false
+            return
+        end
+        if self._slotWindow == nil then
+            self:getSlotWindow()
+            return
+        end
+        if self._detailWindow == nil then
+            self:getDetailWindow()
+        end
+        if not self._scan:pollScan() then
+            return
+        end
         local scan = self._scan
         self._scan = nil
         local scanError = scan:getScanError()
@@ -222,8 +278,9 @@ function Controller:onTick(_)
         local index = math.max(1, scan:getLatestSlot()) - 1
         self._slotWindow:selectIndex(index, true)
         self._lastSlotIndex = index
-        self._detailWindow:setSlot(index)
-        self._detailWindow:setPreviewEnabled(true)
+        local detail = self:getDetailWindow()
+        detail:setSlot(index)
+        detail:setPreviewEnabled(true)
         setInputActive(self, self._openReady)
         Logging.info(
             "Save window %s open: %.2f ms until slot selection ready", self._openedBefore and "repeat" or "first",
@@ -262,7 +319,7 @@ function Controller:onTick(_)
         return
     end
     AudioManager.playSound(GameSystem.GetSaveSE())
-    self._detailWindow:refresh()
+    self:getDetailWindow():refresh()
     self:_closeWithReason(SaveLoadCloseReason.SAVED)
 end
 

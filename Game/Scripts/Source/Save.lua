@@ -6,7 +6,7 @@ local ResourceFileConstants = Engine.ResourceFileConstants
 local Save = {}
 ---@type Engine.SaveWriteRequest | nil
 local autoSave
-local SAVE_FILE_EXTENSION = bool(SAVE_AS_LDC) and ResourceFileConstants.ENCRYPTED_DATA_EXTENSION
+local SAVE_FILE_EXTENSION = PLATFORM ~= "web" and bool(SAVE_AS_LDC) and ResourceFileConstants.ENCRYPTED_DATA_EXTENSION
     or ResourceFileConstants.DATA_EXTENSION
 
 local function assertConfiguredSavePath(filePath)

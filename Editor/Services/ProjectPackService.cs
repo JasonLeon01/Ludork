@@ -376,6 +376,12 @@ public sealed class ProjectPackService
         string? serverError = options.Server.GetValidationError(options.Platform == ProjectPackPlatform.WebGL);
         if (serverError is not null)
             return ProjectPackResult.Failed(ProjectPackFailure.ServerConfigurationInvalid, LocaleService.Get(serverError));
+        if (options.Platform == ProjectPackPlatform.WebGL &&
+            (options.EncryptShaders || options.EncryptData || options.EncryptSaves || options.UseLdPak))
+        {
+            return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid,
+                "WebGL packages use loose resources and plain saves.");
+        }
         if (options.Kind == ProjectPackKind.Standalone)
         {
             if (isStandalone)

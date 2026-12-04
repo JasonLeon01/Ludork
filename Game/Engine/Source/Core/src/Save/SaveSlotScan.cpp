@@ -2,6 +2,7 @@
 #include <BackgroundTask.hpp>
 #include <Utf8Path.hpp>
 
+#include <chrono>
 #include <filesystem>
 #include <optional>
 
@@ -17,8 +18,17 @@ SaveSlotScan SaveSlotScan::run(int count,
     SaveSlotScan result;
     std::optional<std::filesystem::file_time_type> earliest;
     std::optional<std::filesystem::file_time_type> latest;
+#ifdef __EMSCRIPTEN__
+    auto sliceStart = std::chrono::steady_clock::now();
+#endif
     for (int index = 0; index < count; ++index) {
-        standard::BackgroundTask::yield();
+#ifdef __EMSCRIPTEN__
+        if (std::chrono::steady_clock::now() - sliceStart >=
+            std::chrono::milliseconds(2)) {
+            standard::BackgroundTask::yield();
+            sliceStart = std::chrono::steady_clock::now();
+        }
+#endif
         if (cancelled && cancelled()) {
             return {};
         }

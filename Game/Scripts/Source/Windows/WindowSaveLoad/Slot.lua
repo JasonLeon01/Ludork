@@ -18,23 +18,67 @@ Controller.windowOptions = { returnButton = true, hidden = true, list = "SlotLis
 Controller.MAX_SAVE_SLOTS = 100
 Controller.refreshEvents = { EventKey.LocaleChanged }
 
+---@param controller Source.Windows.WindowSaveSlot.Controller
+---@param refresh    boolean
+local function updateVisibleRows(controller, refresh)
+    local scroll = controller.ui.controls["SlotScrollBox"]
+    local height = controller.ui.controls["SlotList"]:getDefaultItemSize().y
+    local offset = scroll:getScrollOffset().y
+    local first = math.max(1, math.floor(offset / height))
+    local last = math.min(#controller._slots, math.ceil((offset + scroll:getSize().y) / height) + 1)
+    if not refresh and first == controller._firstSlot and last == controller._lastSlot then
+        return
+    end
+    controller._firstSlot = first
+    controller._lastSlot = last
+    local format = LOC("SAVEFILE")
+    local rows = controller._rows.items
+    local capacity = math.max(#rows, last - first + 1)
+    for index = 1, capacity do
+        local slot = first + (index - first) % capacity
+        local row = rows[index]
+        if slot > last then
+            if row ~= nil then
+                row:detachControl(row.root)
+                row.model.slot = nil
+            end
+        elseif row == nil or row.model.slot ~= slot or refresh then
+            local text = format:pformat(slot)
+            if row == nil then
+                row = controller._rows:add({ slot = slot, text = text })
+            else
+                row.model.slot = slot
+                row.model.text = text
+                row:prepare()
+            end
+            row.ui:attachPreparedTo(assert(controller._slots[slot]))
+        end
+    end
+end
+
 function Controller:init(owner)
     self._owner = owner
-    self._rows = self:createCollection(self.ui.controls["SlotList"], WindowSaveSlotRowController)
-    for slot = 0, self.host.MAX_SAVE_SLOTS - 1 do
-        self._rows:add({
-            text = LOC("SAVEFILE"):pformat(slot + 1),
-            callback = function (_obj, _kwargs)
-                self:confirmSlot(slot)
-            end
-        })
+    self._slots = {}
+    local list = self.ui.controls["SlotList"]
+    self._rows = self:createCollection(list, WindowSaveSlotRowController)
+    local size = self.ui.assets["SaveSlotPlaceholder1"].root:getSize()
+    local rect = Engine.ToIntRect(0, 0, size.x, size.y)
+    local confirm = self:bindCallback(Controller.confirmSlot)
+    for slot = 1, self.host.MAX_SAVE_SLOTS do
+        local holder = Engine.ListView.new(rect, size.y, true, 1)
+        holder:addConfirmCallback(function ()
+            confirm(slot - 1)
+        end)
+        list:addChild(holder)
+        self._slots[slot] = holder
     end
-    self._rows:layout()
+    list:applyPositions()
     self.host:resetSelection()
 end
 
 function Controller:onTick(deltaTime)
     WindowSelectable.onTick(self.host, deltaTime)
+    updateVisibleRows(self, false)
     self._owner:notifySlotIndexMaybeChanged(self.host.index)
 end
 
@@ -65,10 +109,7 @@ function Controller:confirmSlot(slot)
 end
 
 function Controller:refresh()
-    for slotIndex, rowUI in ipairs(self._rows.items) do
-        rowUI.model.text = LOC("SAVEFILE"):pformat(slotIndex)
-        rowUI:prepare()
-    end
+    updateVisibleRows(self, true)
 end
 
 return Ui.DefineWindow(View, Controller, WindowSelectable)

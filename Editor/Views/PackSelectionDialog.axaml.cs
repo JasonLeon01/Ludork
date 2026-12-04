@@ -190,6 +190,8 @@ public partial class PackSelectionDialog : Window
 
     private bool convertsToStandalone => selectedKind == ProjectPackKind.Standalone;
 
+    private bool supportsEncryptionAndArchives => !convertsToStandalone && selectedPlatform != ProjectPackPlatform.WebGL;
+
     private bool signsAndroidApk => selectedPlatform == ProjectPackPlatform.Android && AndroidSigningOption.IsChecked == true;
 
     private bool usesPersonalAndroidSigning => signsAndroidApk && TemporaryAndroidSigningOption.IsChecked != true;
@@ -465,10 +467,10 @@ public partial class PackSelectionDialog : Window
             ProjectPackOptions options = new(
                 platform,
                 !convertsToStandalone && LuacOption.IsChecked == true,
-                !convertsToStandalone && EncryptShadersOption.IsChecked == true,
-                !convertsToStandalone && EncryptDataOption.IsChecked == true,
-                !convertsToStandalone && EncryptSavesOption.IsChecked == true,
-                !convertsToStandalone && UseLdPakOption.IsChecked == true)
+                supportsEncryptionAndArchives && EncryptShadersOption.IsChecked == true,
+                supportsEncryptionAndArchives && EncryptDataOption.IsChecked == true,
+                supportsEncryptionAndArchives && EncryptSavesOption.IsChecked == true,
+                supportsEncryptionAndArchives && UseLdPakOption.IsChecked == true)
             {
                 Kind = selectedKind,
                 Version = VersionBox.Text ?? string.Empty,
@@ -568,8 +570,9 @@ public partial class PackSelectionDialog : Window
         CompilerSelection.IsVisible = !isStandalone && OperatingSystem.IsWindows()
             && platform == ProjectPackPlatform.Win32;
         ReleaseOptionsPanel.IsVisible = !convertsToStandalone;
-        GameEncryptionPanel.IsVisible = !convertsToStandalone;
-        UseLdPakOption.IsVisible = !convertsToStandalone;
+        GameEncryptionPanel.IsVisible = supportsEncryptionAndArchives;
+        UseLdPakOption.IsVisible = supportsEncryptionAndArchives;
+        WebLuacOption.IsVisible = platform == ProjectPackPlatform.WebGL;
         macOSSigning.SupportsNotarization = !convertsToStandalone;
         MacOSSigningOption.Content = LocaleService.Get(convertsToStandalone
             ? "PACK_MACOS_SIGN_STANDALONE" : "PACK_MACOS_SIGN_APP");

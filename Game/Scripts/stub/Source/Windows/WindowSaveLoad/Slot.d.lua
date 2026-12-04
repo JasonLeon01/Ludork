@@ -5,7 +5,10 @@
 ---@field host           Source.Windows.WindowSaveSlot
 ---@field MAX_SAVE_SLOTS integer
 ---@field ui             Internal.UI.Parts.WindowSaveLoad.WindowSaveSlot
+---@field _slots         Engine.ListView[]
 ---@field _rows          Internal.UIBase.UiCollection<Source.Windows.WindowSaveLoad.WindowSaveSlotRow.Controller>
+---@field _firstSlot     integer | nil
+---@field _lastSlot      integer | nil
 local Controller = {}
 
 ---@brief Construct the save slot list window.

@@ -30,8 +30,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tools-directory", type=pathlib.Path)
     parser.add_argument("--emsdk", type=pathlib.Path)
     parser.add_argument("--check", action="store_true")
-    for name in ("compile-lua", "encrypt-shaders", "encrypt-data", "encrypt-saves", "use-ldpak"):
-        parser.add_argument("--" + name, action="store_true")
+    parser.add_argument("--compile-lua", action="store_true")
     add_package_arguments(parser)
     return parser
 
@@ -116,8 +115,8 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
     _ordinary_path(build)
     resources = build / "resources"
     prepare_runtime_resources(project, resources, metadata=metadata, registry=registry, licenses=False,
-                              compile_lua=args.compile_lua, encrypt_shaders=args.encrypt_shaders,
-                              encrypt_data=args.encrypt_data, use_ldpak=args.use_ldpak)
+                              compile_lua=args.compile_lua, encrypt_shaders=False,
+                              encrypt_data=False, use_ldpak=False)
     output = build / "bin" / "Release"
     configure = [sdk.cmake, "-S", project, "-B", build, "-G", "Ninja",
                  "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_MAKE_PROGRAM={sdk.ninja.as_posix()}",
@@ -126,7 +125,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
                  "-DLUDORK_BUILD_PREVIEW_HOST=OFF", f"-DLUDORK_UI_REGISTRY_PATH={registry.as_posix()}",
                  f"-DLUDORK_WEB_RESOURCE_DIRECTORY={resources.as_posix()}",
                  f"-DLUDORK_RUNTIME_OUTPUT_DIRECTORY={(build / 'bin').as_posix()}",
-                 f"-DLUDORK_SAVE_AS_LDC={'ON' if args.encrypt_saves else 'OFF'}",
+                 "-DLUDORK_SAVE_AS_LDC=OFF",
                  f"-DLUDORK_WEB_APP_NAME={metadata.app_name}"]
     if native_tools:
         shell, make, host_cc = native_tools

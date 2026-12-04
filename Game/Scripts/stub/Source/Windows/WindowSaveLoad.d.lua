@@ -6,17 +6,22 @@
 --- instead of being referenced directly, so the same UI can serve the in-game
 --- menu, the title screen, or any other entry point.
 ---@class Source.Windows.WindowSaveLoad.Controller: Internal.UIBase.UiController
----@field host          Source.Windows.WindowSaveLoad
----@field _mode         Enums.SaveLoadMode
----@field _tabWindow    Source.Windows.WindowSaveTabs | nil
----@field ui            Internal.UI.WindowSaveLoad
----@field _openClock    sf.Clock
----@field _openedBefore boolean
----@field _scan         Engine.SavePreviewReader | nil
----@field _loadRead     Engine.SaveReadRequest | nil
----@field _loadPath     string
----@field _openReady    boolean
----@field _saveWrite    Engine.SaveWriteRequest | nil
+---@field host            Source.Windows.WindowSaveLoad
+---@field _mode           Enums.SaveLoadMode
+---@field _tabWindow      Source.Windows.WindowSaveTabs | nil
+---@field ui              Internal.UI.WindowSaveLoad
+---@field _slotWindow     Source.Windows.WindowSaveSlot | nil
+---@field _detailWindow   Source.Windows.WindowSaveDetail | nil
+---@field _slotPosition   sf.Vector2f | nil
+---@field _detailPosition sf.Vector2f | nil
+---@field _showFrameFirst boolean
+---@field _openClock      sf.Clock
+---@field _openedBefore   boolean
+---@field _scan           Engine.SavePreviewReader | nil
+---@field _loadRead       Engine.SaveReadRequest | nil
+---@field _loadPath       string
+---@field _openReady      boolean
+---@field _saveWrite      Engine.SaveWriteRequest | nil
 local Controller = {}
 
 ---@brief Construct the save/load UI coordinator and child windows.

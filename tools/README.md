@@ -429,8 +429,8 @@ Desktop game preferences and saves use `~/<APP_NAME>/` in editor Play, IDE launc
 | `--version <base-version>`, `--release` | Override project release settings for this invocation. |
 | `--dev` | Append the UTC+8 build hour; C++ Source only, still a Release native build. |
 | `--compile-lua` | Compile staged Lua with `luac -s` and rename to `.luac`. |
-| `--encrypt-saves` | Build a C++ Source runtime with `LUDORK_SAVE_AS_LDC=ON`; rejected for Standalone. |
-| `--use-ldpak` | Archive complete staged Assets/Data/pruned Scripts after encryption. |
+| `--encrypt-saves` | Build a native C++ Source player with `LUDORK_SAVE_AS_LDC=ON`; Standalone rejects this option. |
+| `--use-ldpak` | Archive complete staged Assets/Data/pruned Scripts after encryption for native player packages. |
 
 `ludork-assets validate-ldpak-source <runtime-root>` runs source preflight. Standalone save defaults use `SAVE_AS_LDC` before any `require` in Entry; see [Saves](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=03%2F05%2F06#saves). Retain matching unstripped native outputs and debug symbols for release diagnostics.
 
@@ -492,7 +492,7 @@ Android signing uses `--sign --keystore <absolute-path> --key-alias <alias>` and
 
 ## WebGL game packages
 
-Run `ludork-pack web-pack <project> [dist]` on Windows or macOS. Use `--tools-directory <tools>` to override the checkout or installed tools directory. It accepts the shared release/dev, Lua compilation, shader/data/save encryption and `.ldpak` options. Server settings use the existing process environment; Web targets accept HTTP or HTTPS. Use `--check` for prerequisite validation and `--emsdk <directory>` to select an installed SDK explicitly.
+Run `ludork-pack web-pack <project> [dist]` on Windows or macOS. Use `--tools-directory <tools>` to override the checkout or installed tools directory. Emscripten embeds the staged `Assets`, `Data` and `Scripts` files directly in `Main.data`. The player uses plain save files. Choose `--release` or `--dev`, and optionally pass `--compile-lua` for Lua bytecode. Server settings use the existing process environment and Web targets accept HTTP or HTTPS. Use `--check` for prerequisite validation and `--emsdk <directory>` to select an installed SDK explicitly.
 
 Emscripten SDK 7.0.0 is discovered through the explicit argument, `EMSDK`, then `emcc` on `PATH`; CMake and Ninja must also be available. FFmpeg projects additionally require Bash and GNU Make (Git Bash on Windows). Nothing is installed automatically. The project must contain Web-capable SFML/LuaSF sources; explicit dependency imports remain separate operations.
 

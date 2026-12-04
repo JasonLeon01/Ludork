@@ -138,9 +138,11 @@ MaterialProgramCache::Impl::Program& MaterialProgramCache::Impl::program(
     ShaderLogCaptureImpl diagnostics;
     try {
 #ifdef __EMSCRIPTEN__
-        // A material pass binds its full parameter and context state for each
-        // draw.
-        value.shader = ludork::runtime::graphics::ShaderCache::load(input);
+        // Share the compiled program, but keep scene texture bindings local.
+        const auto prepared =
+            ludork::runtime::graphics::ShaderCache::load(input);
+        value.shader = std::make_shared<sf::Shader>();
+        sf::rhi::setShader(*value.shader, sf::rhi::getShader(*prepared));
 #else
         value.shader =
             ludork::runtime::graphics::ShaderCache::instantiate(input);
