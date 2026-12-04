@@ -7,6 +7,7 @@
 #include <UI/UiControlAdapterRegistry.hpp>
 #include <Runtime/Json.hpp>
 #include <SFML/Graphics/GraphicsBackend.hpp>
+#include <SFML/Graphics/RHI/Device.hpp>
 #include <SFML/Window/Context.hpp>
 
 #include <iostream>
@@ -16,7 +17,7 @@
 
 namespace {
 
-int runPreviewHost(int argc, char** argv) {
+int runPreviewHost(int argc, char** argv, std::optional<sf::Context>& context) {
     if (argc != 2 || (std::string(argv[1]) != "--stdio" &&
                       std::string(argv[1]) != "--describe" &&
                       std::string(argv[1]) != "--build-info")) {
@@ -41,8 +42,8 @@ int runPreviewHost(int argc, char** argv) {
         }
         sf::ContextSettings settings;
         settings.backend = backend;
-        sf::Context context(settings, {1, 1});
-        if (!context.setActive(true)) {
+        context.emplace(settings, sf::Vector2u{1, 1});
+        if (!context->setActive(true)) {
             throw std::runtime_error(
                 "Preview requires an OpenGL 3.2 Core context");
         }
@@ -72,7 +73,9 @@ int runPreviewHost(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     ludork::standard::BatchWorkerPool hostWorkers;
-    const int result = runPreviewHost(argc, argv);
+    std::optional<sf::Context> context;
+    const int result = runPreviewHost(argc, argv, context);
     ludork::standard::BatchWorkerPool::shutdown();
+    sf::rhi::shutdownDevice();
     return result;
 }
