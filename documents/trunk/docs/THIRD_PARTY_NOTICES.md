@@ -54,7 +54,7 @@ Every release package records the Toolchain build mode and its exact CPython, Op
 
 | Component | Version or revision | Purpose and distribution | Licence | Complete text | Official source |
 | --- | --- | --- | --- | --- | --- |
-| LuaSF | v3.1.0.7 | SFML bindings in all project templates and the UI preview host | MIT | `Licenses/LuaSF/LICENSE.txt` | [JasonLeon01/LuaSF-AutoGenerator](https://github.com/JasonLeon01/LuaSF-AutoGenerator) |
+| LuaSF | Generated from the project's SFML-ME headers | SFML bindings in all project templates and the UI preview host | MIT | `Licenses/LuaSF/LICENSE.txt` | [JasonLeon01/LuaSF-AutoGenerator](https://github.com/JasonLeon01/LuaSF-AutoGenerator) |
 | LuaGlue | 1.0.0 | Lua binding runtime shared by LuaSF and the game runtime | MIT | `Licenses/LuaGlue/LICENSE` | [JasonLeon01/LuaSF-AutoGenerator](https://github.com/JasonLeon01/LuaSF-AutoGenerator) |
 | Lua | 5.5.0 | Game scripting runtime and `luac` | MIT | `Licenses/Lua/LICENSE.txt` | [Lua.org](https://www.lua.org/) |
 | SFML | SFML-ME `310-ME-OH-GLESVER` tag | Graphics, windowing, audio, system, and network runtime | Zlib/libpng | `Licenses/SFML/LICENSE.txt` | [JasonLeon01/SFML-ME](https://github.com/JasonLeon01/SFML-ME/releases/tag/310-ME-OH-GLESVER) |
