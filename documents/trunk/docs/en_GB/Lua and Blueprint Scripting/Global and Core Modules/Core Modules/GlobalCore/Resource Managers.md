@@ -1,6 +1,6 @@
 # GlobalCore: Resource Managers
 
-This page documents the static native resource managers under `GlobalCore` (`AudioManager`, `FontManager`, `ShaderManager` and `TextureManager`) and the Lua-only `TextureLoadRequest` handle. All manager methods are static and take no receiver; `TextureLoadRequest` methods are Lua-only instance methods.
+This page documents the static native resource managers under `GlobalCore` (`AudioManager`, `FontManager`, `ShaderManager` and `TextureManager`) and the Lua-only `SoundLoadRequest` and `TextureLoadRequest` handles. Manager methods are static and take no receiver; call methods on request handles with `:`.
 
 All generic managers require `/Game/Assets/...` paths with exact case and read transparently from both loose files and `.ldpak` archives, with [user-directory resources taking priority](<../../../../Editor User Guide/Project Settings and Asset Layout.md#runtime-resource-lookup>). Native absolute paths, `Assets/...` paths and category-relative paths are invalid.
 
@@ -10,13 +10,16 @@ Archive compression is transparent: seekable streams decode one block at a time,
 
 Controls audio playback, spatial references, filters, custom audio effects and persistent volume/mute switches for music, sound effects and voice. `set*` methods apply and save the value, whereas `save*` methods only persist it.
 
-`loadSound`, `playSound` and `playVoice` decode audio on demand. The first caller for a path reads and decodes the file synchronously. Other requests for the same path share that work. Sound effects and voices share an 8 MiB cache measured in bytes of decoded PCM audio. After playback ends or stops, the most recently used sounds remain available for replay. The cache evicts the least recently used buffers when it needs space and clears at the end of the runtime session. A sound larger than 8 MiB can still be reused while a playback source holds it. Music streams separately.
+`AudioManager.requestSound(filePath)` starts background decoding for later playback on the shared batch worker pool (or returns ready immediately on a cache hit). Poll `request:isReady()` on successive frames: it returns `false` while decoding, returns `true` once PCM audio is available, and raises the load error on failure. Retain the request handle until playback starts to keep the decoded audio resident, including files larger than the cache limit. Concurrent requests for the same path share one decode, while direct calls to `loadSound`, `playSound` and `playVoice` wait for any required decoding before returning.
+
+Sound effects and voices share an 8 MiB cache of decoded PCM. Overlapping sources use separate buffers that subsequent playbacks can reuse once released, and idle copies count against the same cache budget as original sounds. The cache evicts least recently used entries to admit new sounds and clears at the end of the runtime session; each active playback source also retains its audio for its own lifetime. Music streams separately.
 
 ### Functions and events
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
-| `loadSound` | `filePath: string` | `sf.SoundBuffer` | Returns a writable copy. Editing it affects only that copy. |
+| `loadSound` | `filePath: string` | `sf.SoundBuffer` | Static. Returns a writable copy; editing it affects only that copy. |
+| `requestSound` | `filePath: string` | `GlobalCore.SoundLoadRequest` | Static. Lua only (`metadata = false`). Preloads a sound effect or voice. |
 | `playSound` | `filePath: string`, `filter: Engine.SoundFilter = nil`, `parent: sf.Transformable = nil` | `sf.Sound` | Static. |
 | `setSoundParent` | `sound: sf.Sound`, `parent: sf.Transformable` | — | Static. |
 | `playVoice` | `filePath: string`, `filter: Engine.SoundFilter = nil`, `refActor: sf.Transformable = nil`, `minDistance: float = 64` | `sf.Sound` | Static. |
@@ -58,7 +61,7 @@ Controls audio playback, spatial references, filters, custom audio effects and p
 
 - **Callback contract:** Signature is `fun(source: sf.SoundSource, control: GlobalCore.AudioEffectControl, sampleRate: integer)` with non-`nil` `source` and `control`. It runs once per new source before playback starts using the playback device's current sample rate, and must install exactly one non-empty processor (missing or duplicate installation fails synchronously).
 - **Isolated Lua processor:** Call `control:attachLuaProcessor(source, moduleName, resolverName, effectName, sampleRate)` with three required project-supplied strings (the native layer defines no default module or resolver). Each attachment creates an isolated Lua state, loads `require(moduleName)`, calls `resolverName(effectName)`, and invokes the returned attacher as `(nil, control, sampleRate)` to produce an `sf.SoundSource.EffectProcessor`.
-- The mixer reuses the input and output sample tables. Once the isolated state's heap grows past its collection threshold, the mixer runs at most one incremental garbage collection step per successfully processed block, after copying the output. Reuse working buffers across blocks and keep `__gc` finalizers short because they can run on the mixer during that step.
+- **Mixer buffers and GC:** The mixer reuses the input and output sample tables. Once the isolated state's heap grows past its collection threshold, the mixer runs at most one incremental garbage-collection step per successfully processed block after copying the output; reuse working buffers across blocks and keep `__gc` finalizers short because they can run on the mixer thread during that step.
 - **Control and errors:** The isolated control exposes `isCancelled()`, `beginTail()` and `finishTail()` and cannot attach another processor. Module loading, resolver and processor-creation errors propagate synchronously without falling back to unprocessed audio; later audio-callback errors propagate during Manager updates.
 - **Search paths and isolation:** The isolated state inherits the module search path captured when `AudioManager` initialises, so configure extra search paths before loading `GlobalCore`. Main-state closures and objects do not transfer to the audio state. See [default gameplay audio](<../../../Default Gameplay/Resources Audio Video and Effects.md#audio>) for supplied presets, playback lifetime and cancellation rules.
 

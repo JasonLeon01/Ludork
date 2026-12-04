@@ -45,6 +45,8 @@ All runtime services below are static types under `GlobalCore`. The [game config
 
 `GlobalCore.System` owns configuration startup, the main loop, runtime lifecycle and language settings. `System.run()` enters the loop from Lua and is excluded from Blueprint metadata.
 
+`System`, `Display`, `Graphics` and `AudioManager` settings share one configuration file. Setters update the active runtime value immediately and queue a save, while `save*` methods update only the in-memory configuration for the next launch. After 250 ms without further changes, the runtime writes the latest settings together and atomically replaces the INI or macOS plist file (including IndexedDB synchronisation on WebGL). Normal shutdown and configuration reinitialisation flush pending changes; an abrupt exit can lose unwritten updates. Write failures log the file path and retry on the next change or final flush (reinitialisation propagates a flush failure).
+
 ### Functions and events
 
 | Method | Parameters | Returns | Notes |
@@ -165,10 +167,10 @@ For example, for a `640×480` game at configured scale `1.5` on a Retina 2× dis
 
 ## Transition
 
-`GlobalCore.Transition` owns transition requests and frozen backgrounds. `requestTransition` accepts an empty optional value or a complete `/Game/Assets/Transitions/...` logical path without adding a prefix.
+`GlobalCore.Transition` owns transition requests and frozen backgrounds. `requestTransition` accepts an empty optional value or a complete `/Game/Assets/Transitions/...` logical path without adding a prefix. For a named mask, reading and decoding start as soon as the request is submitted; the outgoing frame stays visible until the mask is ready, and the transition duration starts with its first composed frame.
 
 - **Completion timing:** `setTransition`, `freezeTransitionBackground` and `requestTransition` return an `Engine.AsyncOperation` completing with `true`. Freeze requests complete once the outgoing frame is captured; transitions complete after the final frame is submitted. For Blueprint `Frozen` / `Finished` branches, use the [Transition nodes](<../../../Node Functions/Transition.md>).
-- **Cancellation:** Starting a new request of the same kind cancels any previous unfinished operation. `cancelTransitionBackgroundFreeze()` cancels the freeze operation and clears the frozen state, whereas `cancelPendingTransition()` cancels only an unapplied request without stopping a running transition. Native `onCancelled` callbacks see the updated state and can submit a replacement. Each call returns its own operation, even if a callback has already replaced it. Reset and shutdown cancel outstanding transitions and freezes. During shutdown, a cancellation callback that submits a new request receives a cancelled operation.
+- **Cancellation:** Starting a new request of the same kind cancels any previous unfinished operation. `cancelTransitionBackgroundFreeze()` cancels a pending freeze and releases an explicit freeze, while a transition still waiting for its mask retains its captured outgoing frame. Calling `cancelPendingTransition()` cancels that unapplied request without stopping an already-running transition, which resumes from its previous progress. Native `onCancelled` callbacks see the updated state and can submit a replacement; each call returns its own operation, even if a callback has already replaced it. Reset and shutdown cancel outstanding transitions and freezes, and any replacement submitted by a cancellation callback during shutdown receives a cancelled operation.
 
 ### Functions and events
 

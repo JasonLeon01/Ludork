@@ -1,6 +1,6 @@
 # Engine: Events and Module Root
 
-This page documents asynchronous operations (`AsyncOperation`), pub/sub messaging (`EventBus`), the `Engine` module root queries and constants, resource-file constants, editor live debugging, native web views, typed/JSON/LDC data I/O, asynchronous save writes (`SaveWriteRequest`) and asynchronous save previews (`SavePreviewReader`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors, static methods and module-level functions take no receiver.
+This page documents asynchronous operations (`AsyncOperation`), pub/sub messaging (`EventBus`), the `Engine` module root queries and constants, resource-file constants, editor live debugging, native web views, typed/JSON/LDC data I/O, asynchronous save writes (`SaveWriteRequest`), asynchronous save reads (`SaveReadRequest`) and asynchronous save previews (`SavePreviewReader`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors, static methods and module-level functions take no receiver.
 
 ## AsyncOperation
 
@@ -144,13 +144,26 @@ These APIs share the JSON pure-data boundary and Lua array/null representation. 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `begin` | `path: string`, `data: table`, `image: sf.Image = nil` | `Engine.SaveWriteRequest` | Static. Lua only. Snapshots the root object table (non-object roots raise an error immediately) and optional `sf.Image`. The worker encodes `image` as PNG into the `screenshot` byte-array field, or removes any existing `screenshot` field when `image` is omitted. |
+| `beginAuto` | `prefix: string`, `extension: string`, `count: int`, `data: table`, `image: sf.Image = nil` | `Engine.SaveWriteRequest` | Static. Lua only. Requires a positive `count` and a root object table, snapshotting the same data as `begin`. The worker selects the first empty slot (or the oldest slot when full; modification-time ties pick the lowest slot) and commits `prefix .. slot .. extension` in one queued operation. |
+| `getSlot` | — | `int` | Lua only. Returns the 1-based slot selected by a successful automatic write, or `0` for an explicit path. Raises an error while pending or after a failed write. |
 | `write` | `path: string`, `data: any` | — | Static. Lua only. Submits a complete save value preserving any existing `screenshot` field and waits until committed, propagating any error. |
 | `getStatus` | — | `string` | Lua only. Returns `"pending"`, `"ready"` or `"failed"` without waiting. |
 | `getResult` | — | — | Lua only. Confirms completion without waiting; raises an error while pending or rethrows the write failure. |
 | `wait` | — | — | Lua only. Waits until the write finishes and rethrows any failure. |
 | `getScreenshot` | — | `int[] \| nil` | Lua only. Waits for completion (propagating any failure) and returns the encoded PNG byte array, or `nil` when no image was supplied. |
 
-Writes share the single-worker native save service with `SavePreviewReader`: each write outputs to a temporary file beside its destination and atomically replaces the target on completion, preserving the previous file on failure and invalidating the path's cached preview automatically. Unsupported extensions fail the write rather than renaming the path. Accepted writes commit in submission order, continue to completion even after the request handle is released, and finish before engine shutdown joins the worker; on WebGL, a write succeeds only after IndexedDB synchronisation (restoring the previous browser file or removing a new file on failure). Default Gameplay selects paths and formats through its [slot APIs](<../../../Default Gameplay/Runtime Data Configuration and Saves.md#save-format-encryption-and-ui-contract>).
+Writes share the single-worker native save service with `SavePreviewReader` and `SaveReadRequest`: each write outputs to a temporary file beside its destination and atomically replaces the target on completion, preserving the previous file on failure and invalidating the path's cached preview automatically. Unsupported extensions fail the write rather than renaming the path. Accepted writes commit in submission order, continue to completion even after the request handle is released, and finish before engine shutdown joins the worker; on WebGL, a write succeeds only after IndexedDB synchronisation (restoring the previous browser file or removing a new file on failure). Default Gameplay selects paths and formats through its [slot APIs](<../../../Default Gameplay/Runtime Data Configuration and Saves.md#save-format-encryption-and-ui-contract>).
+
+## SaveReadRequest
+
+`Engine.SaveReadRequest` provides background reading and incremental Lua-table conversion for exact `.json` and `.ldc` save paths, ordered after previously submitted writes on the shared save worker. All calls must run on the game thread. This API is Lua-only (`metadata = false`) and creates no Blueprint nodes.
+
+| Method | Parameters | Returns | Notes |
+|---|---|---|---|
+| `begin` | `path: string` | `Engine.SaveReadRequest` | Static. Lua only. Queues a complete read of the exact JSON or LDC path; non-object roots fail the read. |
+| `poll` | — | `bool` | Lua only. Call once per game tick; advances incremental conversion into Lua values and returns `true` once the result or error is ready. |
+| `getResult` | — | `table \| nil` | Lua only. Returns the decoded save table, `nil` for a missing file, or raises an error while pending or on read failure. |
+| `wait` | — | `table \| nil` | Lua only. Synchronously waits for the read and conversion to finish and returns the same result as `getResult`. |
 
 ## SavePreviewReader
 
@@ -160,6 +173,9 @@ Writes share the single-worker native save service with `SavePreviewReader`: eac
 |---|---|---|---|
 | `new` | — | `Engine.SavePreviewReader` | Static. Lua only. Creates an asynchronous save-preview reader. |
 | `requestScan` | `paths: string[]` | — | Lua only. Scans up to 10,000 paths in the background; supersedes any prior scan. |
+| `requestScan` | `prefix: string`, `extension: string`, `count: int` | — | Lua only. Scans numbered paths (`prefix .. slot .. extension`) from `1` to `count` on the worker; supersedes any prior scan. Modification-time ties select the lowest slot. |
+| `waitScan` | — | — | Lua only. Waits for the current scan to finish and publishes its results for the getters. |
+| `getNextSlot` | — | `int` | Lua only. Returns the 1-based first empty slot, or the oldest slot when all slots are full (ties select the lowest slot). |
 | `pollScan` | — | `bool` | Lua only. Returns `true` once per completed scan result. |
 | `getLatestSlot` | — | `int` | Lua only. Returns the 1-based latest slot from the completed scan, or `0` if absent. |
 | `getScanError` | — | `string` | Lua only. Returns the scan error string, or `""` on success. |

@@ -36,7 +36,7 @@ See [Windows, Menus, Input and Controls](<Windows Menus Input and Controls.md>) 
 
 `Source.SceneComponents.MapBuilder` owns project map assembly and supplies the world region factory, while shared map data types and the `Global.WorldGameMap.RegionBuildState` interface belong to `Global` (see [Map data and region builders](<../Global and Core Modules/Global APIs/GameMap.md#map-data-and-region-builders>)).
 
-Ordinary map loading and adjacent-floor passability previews call `MapBuilder:applyPersistentState(gameMap, inst, mapFile)`. It restores terrain edits, added Actors, recorded positions and destroyed-Actor removals in that order without invoking Actor `onCreate`; the live Scene starts surviving Actors after binding its map and player. See [SceneMap](<../Source Classes/SceneMap.md#scene>) for Scene and component ownership.
+Ordinary map loading and adjacent-floor passability previews call `MapBuilder:applyPersistentState(gameMap, inst, mapFile)`. It restores terrain edits, added Actors, recorded positions and destroyed-Actor removals in that order without invoking Actor `onCreate`; the live Scene starts surviving Actors after binding its map and player. For each affected terrain layer, saved static tiles, autotiles and cleared cells apply together before updating passability. See [SceneMap](<../Source Classes/SceneMap.md#scene>) for Scene and component ownership.
 
 ## Configure Continue
 
