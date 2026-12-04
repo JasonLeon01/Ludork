@@ -1,4 +1,5 @@
 #include <Standard.hpp>
+#include <BatchWorkerPool.hpp>
 #include <JsonRuntimeProtocol.hpp>
 #include <LudorkPlatform.hpp>
 #include <LuaError.hpp>
@@ -158,6 +159,10 @@ void shutdown(lua_State* state) noexcept {
             clearRuntimeRegistryReferences(state);
             LuaSF_shutdown_state(state);
         }
+    }
+    {
+        LuaExecutionPause pause;
+        BatchWorkerPool::shutdown();
     }
     releaseRuntimeSession(state);
 }

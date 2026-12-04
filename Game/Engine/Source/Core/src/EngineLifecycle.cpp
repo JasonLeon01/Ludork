@@ -3,7 +3,6 @@
 #include <Gameplay/ActorAudioService.hpp>
 
 #include <AnimSprite.hpp>
-#include <BatchWorkerPool.hpp>
 #include <EditorCommandServices.hpp>
 #include <FileBatchData.hpp>
 #include <Gameplay/Actor.hpp>
@@ -25,19 +24,7 @@
 
 #include "Utils/FileBatchDataConversion.hpp"
 
-#include <memory>
-#include <optional>
-
-namespace {
-
-std::optional<ludork::standard::BatchWorkerPool> runtimeBatchWorkerPool;
-
-}  // namespace
-
 void initializeEngineLifecycle(lua_State* state) {
-    if (!runtimeBatchWorkerPool.has_value()) {
-        runtimeBatchWorkerPool.emplace();
-    }
     ludork::standard::registerRuntimeCleanup(state, ludork::runtime::shutdown);
     ludork::standard::registerRuntimeCleanup(state, ludork::engine::shutdown);
     ludork::standard::configureFileBatchData(
@@ -80,7 +67,6 @@ void shutdown(lua_State* state) noexcept {
     shutdownActorResources();
     shutdownInner();
     resetEngineState();
-    runtimeBatchWorkerPool.reset();
 }
 
 }  // namespace ludork::engine

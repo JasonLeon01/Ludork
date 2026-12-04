@@ -1,6 +1,7 @@
 #pragma once
 
 #include <StandardApi.hpp>
+#include <BatchWorkerPool.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -29,6 +30,7 @@ struct RuntimeSessionState {
     explicit RuntimeSessionState(lua_State* value) : state(value) {}
 
     lua_State* state;
+    BatchWorkerPool batchWorkers;
     std::recursive_mutex luaMutex;
     std::atomic<RuntimeSessionPhase> phase{RuntimeSessionPhase::running};
     std::thread::id shutdownThread;

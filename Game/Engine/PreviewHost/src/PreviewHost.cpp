@@ -3,6 +3,7 @@
 #include "Protocol/PreviewProtocol.hpp"
 
 #include <Runtime/RuntimeData.hpp>
+#include <BatchWorkerPool.hpp>
 #include <UI/UiControlAdapterRegistry.hpp>
 #include <Runtime/Json.hpp>
 #include <SFML/Graphics/GraphicsBackend.hpp>
@@ -13,7 +14,9 @@
 #include <stdexcept>
 #include <string>
 
-int main(int argc, char** argv) {
+namespace {
+
+int runPreviewHost(int argc, char** argv) {
     if (argc != 2 || (std::string(argv[1]) != "--stdio" &&
                       std::string(argv[1]) != "--describe" &&
                       std::string(argv[1]) != "--build-info")) {
@@ -63,4 +66,13 @@ int main(int argc, char** argv) {
         std::cerr << exception.what() << '\n';
         return 1;
     }
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    ludork::standard::BatchWorkerPool hostWorkers;
+    const int result = runPreviewHost(argc, argv);
+    ludork::standard::BatchWorkerPool::shutdown();
+    return result;
 }

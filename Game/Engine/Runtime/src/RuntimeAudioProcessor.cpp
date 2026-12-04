@@ -128,8 +128,7 @@ AudioProcessor::Impl::Impl(AudioProcessorOptions options) {
             lua_sf::callback::InterleavedFloatTransformCodec>(
             processorObject,
             lua_sf::callback::CallbackOptions{
-                options.moduleName + "." + options.effectName, false});
-        lua_gc(state_, LUA_GCSTOP);
+                options.moduleName + "." + options.effectName, false, true});
     } catch (...) {
         processor_ = {};
         closeState(state_);

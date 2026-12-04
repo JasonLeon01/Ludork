@@ -3,12 +3,19 @@
 #include <FileWorkers.hpp>
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
+#include <stdexcept>
+#include <new>
 #include <utility>
 #include "BatchWorkerPoolImpl.hpp"
 #ifdef __EMSCRIPTEN__
 #include <BackgroundTask.hpp>
-#else
-#include <system_error>
+#endif
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 namespace ludork::standard {
@@ -27,15 +34,27 @@ std::size_t backgroundLimit() {
 }  // namespace
 #endif
 
-BatchWorkerPool::Task::Task(int priority, std::function<void()> work)
-    : priority_(priority),
-      work_([this, pending = std::move(work)]() mutable {
-          auto work = std::move(pending);
-          if (!cancelled_.load()) {
-              work();
-          }
-      }),
-      finished_(work_.get_future()) {}
+BatchWorkerPool::Task::Task(const std::shared_ptr<Impl>& pool, int priority,
+                            std::function<void()> work)
+    : pool_(pool),
+      priority_(priority),
+      work_(std::move(work)),
+      finished_(completion_.get_future()) {}
+
+void BatchWorkerPool::Task::complete() {
+    // A capture's destructor may retire the pool or wait on this task.
+    // Publish completion before destroying the callable.
+    auto work = std::move(work_);
+    try {
+        if (!cancelled_.load()) {
+            work();
+        }
+    } catch (...) {
+        completion_.set_exception(std::current_exception());
+        return;
+    }
+    completion_.set_value();
+}
 
 void BatchWorkerPool::Task::execute() {
 #ifdef __EMSCRIPTEN__
@@ -44,23 +63,20 @@ void BatchWorkerPool::Task::execute() {
     }
     if (!fiber_) {
         fiber_ = std::make_shared<BackgroundTask>([this] {
-            work_();
+            complete();
         });
     }
     auto fiber = fiber_;
     fiber->join();
     fiber_.reset();
 #else
-    if (!started_.exchange(true, std::memory_order_acq_rel)) {
-        struct Running {
-            bool previous = std::exchange(executingTask, true);
-            ~Running() {
-                executingTask = previous;
-            }
-        } running;
-        auto work = std::move(work_);
-        work();
-    }
+    struct Running {
+        bool previous = std::exchange(executingTask, true);
+        ~Running() {
+            executingTask = previous;
+        }
+    } running;
+    complete();
 #endif
 }
 
@@ -71,73 +87,161 @@ bool BatchWorkerPool::Task::ready() const {
 
 void BatchWorkerPool::Task::wait() {
     const auto finished = finished_;
-#ifdef __EMSCRIPTEN__
     if (!ready()) {
-        execute();
-    }
+        if (auto pool = pool_.lock()) {
+            pool->finishPending(*this, false);
+        }
+#ifdef __EMSCRIPTEN__
+        if (finished.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready) {
+            execute();
+        }
 #else
-    const auto pending = [&] {
-        return finished.wait_for(std::chrono::seconds(0)) !=
-               std::future_status::ready;
-    };
-    if ((holdsCpuSlot || foregroundActive) && pending()) {
-        execute();
-    }
-    if (pending()) {
-        withoutCpuSlot([&] {
-            finished.wait();
-        });
-    }
+        if (finished.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready) {
+            withoutCpuSlot([&] {
+                finished.wait();
+            });
+        }
 #endif
+    }
     finished.get();
 }
 
 void BatchWorkerPool::Task::prioritise(int priority) {
-    int current = priority_.load();
-    while (current < priority &&
-           !priority_.compare_exchange_weak(current, priority)) {}
+    if (priority <= priority_.load(std::memory_order_relaxed)) {
+        return;
+    }
+    if (auto pool = pool_.lock()) {
+        pool->prioritise(*this, priority);
+    }
 }
 
 void BatchWorkerPool::Task::cancel() {
+    if (ready()) {
+        return;
+    }
     cancelled_.store(true);
+    if (auto pool = pool_.lock()) {
+        pool->finishPending(*this, true);
+    }
 }
 
 std::shared_ptr<BatchWorkerPool::Task> BatchWorkerPool::submit(
     int priority, std::function<void()> work) const {
-    auto task = std::shared_ptr<Task>(new Task(priority, std::move(work)));
-    owner_->impl->submit(task);
+    const auto impl = owner_->impl;
+    auto task =
+        std::shared_ptr<Task>(new Task(impl, priority, std::move(work)));
+    impl->submit(task);
     return task;
 }
 
-std::shared_ptr<BatchWorkerPool::Task> BatchWorkerPool::Impl::takeTask() {
-    auto next = std::max_element(
-        tasks_.begin(), tasks_.end(), [](const auto& a, const auto& b) {
-            return a->priority_.load() < b->priority_.load();
-        });
-    auto task = std::move(*next);
-    tasks_.erase(next);
-    return task;
+void BatchWorkerPool::Impl::prioritise(Task& task, int priority) {
+#ifndef __EMSCRIPTEN__
+    std::lock_guard lock(shared_.mutex);
+#endif
+    const int previous = task.priority_.load(std::memory_order_relaxed);
+    if (priority <= previous) {
+        return;
+    }
+    auto entry = tasks_.extract({previous, task.sequence_});
+    if (!entry.empty()) {
+        task.priority_.store(priority, std::memory_order_relaxed);
+        entry.key().first = priority;
+        tasks_.insert(std::move(entry));
+    }
 }
-std::shared_ptr<BatchWorkerPool::Owner> BatchWorkerPool::Owner::acquire() {
-    static std::mutex mutex;
+
+void BatchWorkerPool::Impl::finishPending(Task& task, bool cancelled) {
+#ifndef __EMSCRIPTEN__
+    std::unique_lock lock(shared_.mutex);
+#endif
+    auto entry = tasks_.extract(
+        {task.priority_.load(std::memory_order_relaxed), task.sequence_});
+    if (entry.empty()) {
+        return;
+    }
+#ifndef __EMSCRIPTEN__
+    const bool foreground = !cancelled && !holdsCpuSlot && !foregroundActive;
+    enterCaller(foreground);
+    const bool wake = shared_.firstWaiter && tasks_.empty() && queued_.empty();
+    lock.unlock();
+    if (wake) {
+        shared_.admission.notify_all();
+    }
+#else
+    if (cancelled) {
+        entry.mapped()->complete();
+        return;
+    }
+#endif
+    entry.mapped()->execute();
+#ifndef __EMSCRIPTEN__
+    leaveCaller(foreground);
+#endif
+}
+
+bool BatchWorkerPool::Impl::Order::operator()(
+    const std::pair<int, std::uint64_t>& a,
+    const std::pair<int, std::uint64_t>& b) const {
+    return a.first == b.first ? a.second < b.second : a.first > b.first;
+}
+
+BatchWorkerPool::Impl::Queue::iterator BatchWorkerPool::Impl::enqueue(
+    const std::shared_ptr<Task>& task) {
+    task->sequence_ = nextSequence_++;
+    return tasks_
+        .emplace(std::pair{task->priority_.load(std::memory_order_relaxed),
+                           task->sequence_},
+                 task)
+        .first;
+}
+
+std::shared_ptr<BatchWorkerPool::Task> BatchWorkerPool::Impl::takeTask() {
+    return std::move(tasks_.extract(tasks_.begin()).mapped());
+}
+
+std::shared_ptr<BatchWorkerPool::Owner> BatchWorkerPool::Owner::acquire(
+    int (*registerExit)(void (*)())) {
+#ifdef __EMSCRIPTEN__
+    static_cast<void>(registerExit);
     static std::weak_ptr<Owner> current;
-    std::lock_guard lock(mutex);
+#else
+    auto& shared = Impl::Shared::get();
+    std::lock_guard lock(shared.mutex);
+    shared.registerExitDrain(registerExit);
+    auto& current = shared.current;
+#endif
     auto pool = current.lock();
     if (!pool) {
-        pool = std::make_shared<Owner>();
+#ifdef __EMSCRIPTEN__
+        pool = std::make_shared<Owner>(std::make_shared<Impl>());
+#else
+        auto impl = std::make_shared<Impl>(shared);
+        std::erase_if(shared.generations, [](const auto& pool) {
+            return pool.expired();
+        });
+        shared.generations.emplace_back(impl);
+        pool = std::make_shared<Owner>(std::move(impl));
+#endif
         current = pool;
     }
     return pool;
 }
 
+#ifdef _WIN32
+BatchWorkerPool::BatchWorkerPool(int (*registerExit)(void (*)()))
+    : owner_(Owner::acquire(registerExit)) {}
+#else
 BatchWorkerPool::BatchWorkerPool() : owner_(Owner::acquire()) {}
+#endif
 
 BatchWorkerPool::Owner::~Owner() {
     impl->shutdown();
 }
 
 #ifdef __EMSCRIPTEN__
-void BatchWorkerPool::Impl::submit(std::shared_ptr<Task> task) {
+void BatchWorkerPool::Impl::submit(const std::shared_ptr<Task>& task) {
     if (!dispatching_) {
         worker_ = BackgroundTask([state = shared_from_this()] {
             while (!state->tasks_.empty()) {
@@ -150,7 +254,7 @@ void BatchWorkerPool::Impl::submit(std::shared_ptr<Task> task) {
         });
         dispatching_ = true;
     }
-    tasks_.push_back(std::move(task));
+    enqueue(task);
 }
 
 void BatchWorkerPool::Impl::shutdown() {
@@ -176,94 +280,189 @@ void BatchWorkerPool::run(std::size_t count,
 }
 #else
 
-void BatchWorkerPool::run(std::size_t count,
-                          const std::function<void(std::size_t)>& work) const {
-    if (count == 0) {
-        return;
-    }
-    if (insideBatch && (holdsCpuSlot || foregroundActive)) {
-        for (std::size_t index = 0; index < count; ++index) {
-            work(index);
-        }
-        return;
-    }
-    // A callback can release the facade which submitted this synchronous batch.
-    const auto owner = owner_;
-    owner->impl->run(count, work);
-}
-
-std::mutex BatchWorkerPool::Impl::mutex_;
-std::condition_variable BatchWorkerPool::Impl::ready_;
-std::size_t BatchWorkerPool::Impl::busy_ = 0;
-std::size_t BatchWorkerPool::Impl::foregroundCallers_ = 0;
-std::atomic_size_t BatchWorkerPool::Impl::revision_{};
-BatchWorkerPool::Impl::Waiter* BatchWorkerPool::Impl::firstWaiter_ = nullptr;
-BatchWorkerPool::Impl::Waiter* BatchWorkerPool::Impl::lastWaiter_ = nullptr;
-bool BatchWorkerPool::Impl::preferForeground_ = true;
 thread_local BatchWorkerPool::Impl* BatchWorkerPool::Impl::workerPool_ =
     nullptr;
 
-// All admission links are protected by mutex_. The node lives on the waiting
-// thread's stack so restoring a slot after an exception never has to allocate a
-// ticket.
-BatchWorkerPool::Impl::Waiter::Waiter(Impl* pool)
-    : dispatcher(pool), previous(lastWaiter_) {
+BatchWorkerPool::Impl::Impl(Shared& state) : shared_(state) {}
+
+BatchWorkerPool::Impl::Shared& BatchWorkerPool::Impl::Shared::get() {
+    // A library static destructor may still submit work after an earlier exit
+    // handler drained the pool. Keep only this process-wide routing and CPU
+    // admission state alive, and rearm a drain when a new generation starts.
+    alignas(Shared) static std::byte storage[sizeof(Shared)];
+    static auto* const state = ::new (static_cast<void*>(storage)) Shared;
+    return *state;
+}
+
+void BatchWorkerPool::Impl::Shared::registerExitDrain(
+    int (*registerExit)(void (*)())) {
+    if (exitDrainRegistered) {
+        return;
+    }
+#ifdef _WIN32
+    if (!hostExit) {
+        MEMORY_BASIC_INFORMATION image{};
+        if (!registerExit ||
+            !VirtualQuery(reinterpret_cast<const void*>(registerExit), &image,
+                          sizeof(image)) ||
+            image.AllocationBase != GetModuleHandleW(nullptr)) {
+            return;
+        }
+        hostExit = registerExit;
+    }
+    registerExit = hostExit;
+#else
+    registerExit = std::atexit;
+#endif
+    if (registerExit([] {
+            Shared::get().drain(true);
+        }) != 0) {
+        throw std::runtime_error("Could not register batch worker shutdown");
+    }
+    exitDrainRegistered = true;
+}
+
+void BatchWorkerPool::Impl::Shared::retire(std::shared_ptr<Impl> pool) {
+    std::thread completed;
+    {
+        std::lock_guard lock(mutex);
+        pool->nextRetired_ = std::move(retired);
+        retired = std::move(pool);
+        if (reaping) {
+            return;
+        }
+        completed = std::move(reaper);
+        try {
+            reaper = std::thread([this] {
+                reap();
+            });
+            reaping = true;
+        } catch (const std::exception&) {
+            // The next retirement or explicit host drain can join this pool.
+        }
+    }
+    if (completed.joinable()) {
+        completed.join();
+    }
+}
+
+void BatchWorkerPool::Impl::Shared::reap() {
+    std::unique_lock lock(mutex);
+    while (retired) {
+        auto pool = std::move(retired);
+        retired = std::move(pool->nextRetired_);
+        lock.unlock();
+        pool->join();
+        pool.reset();
+        lock.lock();
+    }
+    reaping = false;
+}
+
+void BatchWorkerPool::Impl::Shared::drain(bool disarmExit) {
+    if (workerPool_ || executingTask || insideBatch || holdsCpuSlot ||
+        foregroundActive) {
+        throw std::logic_error(
+            "Batch worker shutdown requires a non-participating host thread");
+    }
+    std::lock_guard drainLock(drainMutex);
+    // A draining callback can create another generation before it returns.
+    for (;;) {
+        decltype(generations) pending;
+        std::thread joining;
+        std::shared_ptr<Impl> remaining;
+        {
+            std::lock_guard lock(mutex);
+            current.reset();
+            pending.swap(generations);
+            joining = std::move(reaper);
+            if (!reaping) {
+                remaining = std::move(retired);
+            }
+            if (pending.empty() && !joining.joinable() && !remaining) {
+#ifdef _WIN32
+                if (hostExit && exitDrainRegistered) {
+                    hostExit(nullptr);
+                    disarmExit = true;
+                }
+#endif
+                if (disarmExit) {
+                    exitDrainRegistered = false;
+                }
+                return;
+            }
+        }
+        for (const auto& weak : pending) {
+            if (auto pool = weak.lock()) {
+                pool->stop();
+                pool->join();
+            }
+        }
+        if (joining.joinable()) {
+            joining.join();
+        }
+        while (remaining) {
+            auto pool = std::move(remaining);
+            remaining = std::move(pool->nextRetired_);
+            pool->join();
+        }
+    }
+}
+
+BatchWorkerPool::Impl::Waiter::Waiter(Shared& shared, Impl* pool)
+    : state(shared), dispatcher(pool), previous(shared.lastWaiter) {
     if (previous) {
         previous->next = this;
     } else {
-        firstWaiter_ = this;
+        state.firstWaiter = this;
     }
-    lastWaiter_ = this;
-    revision_.fetch_add(1, std::memory_order_relaxed);
+    state.lastWaiter = this;
+    state.revision.fetch_add(1, std::memory_order_relaxed);
 }
 
 BatchWorkerPool::Impl::Waiter::~Waiter() {
     if (next) {
         next->previous = previous;
     } else {
-        lastWaiter_ = previous;
+        state.lastWaiter = previous;
     }
     if (previous) {
         previous->next = next;
     } else {
-        firstWaiter_ = next;
-    }
-    if (firstWaiter_) {
-        ready_.notify_all();
+        state.firstWaiter = next;
     }
 }
 
-BatchWorkerPool::Impl::Waiter* BatchWorkerPool::Impl::Waiter::nextAdmission() {
-    if (preferForeground_) {
-        for (auto* waiter = firstWaiter_; waiter; waiter = waiter->next) {
+BatchWorkerPool::Impl::Waiter* BatchWorkerPool::Impl::Shared::nextAdmission()
+    const {
+    if (preferForeground) {
+        for (auto* waiter = firstWaiter; waiter; waiter = waiter->next) {
             if (waiter->dispatcher && waiter->dispatcher->hasForegroundWork()) {
                 return waiter;
             }
         }
     }
-    return firstWaiter_;
+    return firstWaiter;
 }
 
-void BatchWorkerPool::Impl::setForegroundActive(bool active) {
+void BatchWorkerPool::Impl::Shared::setForegroundActive(bool active) {
     foregroundActive = active;
     if (active) {
-        ++foregroundCallers_;
+        ++foregroundCallers;
     } else {
-        --foregroundCallers_;
+        --foregroundCallers;
     }
-    revision_.fetch_add(1, std::memory_order_relaxed);
-    ready_.notify_all();
+    revision.fetch_add(1, std::memory_order_relaxed);
 }
 
-std::size_t BatchWorkerPool::Impl::availableBackgroundLimit() {
+std::size_t BatchWorkerPool::Impl::Shared::availableBackgroundLimit() const {
     const auto processors = fileWorkerCount();
     if (processors == 1) {
         return 1;
     }
     return processors -
-           std::clamp(foregroundCallers_, std::size_t{1}, processors);
+           std::clamp(foregroundCallers, std::size_t{1}, processors);
 }
-
 bool BatchWorkerPool::Impl::hasForegroundWork() const {
     for (const auto* batch : queued_) {
         if (!batch->foreground) {
@@ -277,39 +476,46 @@ bool BatchWorkerPool::Impl::hasForegroundWork() const {
     return false;
 }
 
-bool BatchWorkerPool::Impl::acquireSlot(std::unique_lock<std::mutex>& lock,
-                                        const std::function<bool()>& cancelled,
-                                        Impl* dispatcher) {
+bool BatchWorkerPool::Impl::Shared::acquireSlot(
+    std::unique_lock<std::mutex>& lock, const std::function<bool()>& cancelled,
+    Impl* dispatcher) {
     if (cancelled && cancelled()) {
         return false;
     }
-    if (busy_ >= availableBackgroundLimit() || firstWaiter_) {
-        Waiter waiter(dispatcher);
-        bool stopped = false;
-        ready_.wait(lock, [&] {
+    bool stopped = false;
+    const bool queued = busy >= availableBackgroundLimit() || firstWaiter;
+    if (queued) {
+        Waiter waiter(*this, dispatcher);
+        admission.wait(lock, [&] {
             stopped = cancelled && cancelled();
-            return stopped || (busy_ < availableBackgroundLimit() &&
-                               Waiter::nextAdmission() == &waiter);
+            return stopped || (busy < availableBackgroundLimit() &&
+                               nextAdmission() == &waiter);
         });
-        if (stopped) {
-            return false;
+        if (!stopped) {
+            // Alternate a preferred frame helper with an ordinary FIFO
+            // admission.
+            preferForeground = !(dispatcher && dispatcher->hasForegroundWork());
         }
-        // Alternate a preferred frame helper with an ordinary FIFO admission.
-        preferForeground_ = !(dispatcher && dispatcher->hasForegroundWork());
     }
-    ++busy_;
-    holdsCpuSlot = true;
-    return true;
+    if (!stopped) {
+        ++busy;
+        holdsCpuSlot = true;
+    }
+    if (queued && firstWaiter && busy < availableBackgroundLimit()) {
+        lock.unlock();
+        admission.notify_all();
+        lock.lock();
+    }
+    return !stopped;
 }
 
-void BatchWorkerPool::Impl::releaseSlot() {
+void BatchWorkerPool::Impl::Shared::releaseSlot() {
     holdsCpuSlot = false;
-    --busy_;
-    ready_.notify_all();
+    --busy;
 }
 
-bool BatchWorkerPool::Impl::tryRunBackground(
-    const std::function<bool()>& cancelled, const std::function<void()>& work) {
+bool BatchWorkerPool::tryRunBackground(const std::function<bool()>& cancelled,
+                                       const std::function<void()>& work) {
     if (holdsCpuSlot || foregroundActive) {
         if (cancelled && cancelled()) {
             return false;
@@ -317,30 +523,46 @@ bool BatchWorkerPool::Impl::tryRunBackground(
         work();
         return true;
     }
+    auto& state = Impl::Shared::get();
     {
-        std::unique_lock lock(mutex_);
-        if (!acquireSlot(lock, cancelled)) {
+        std::unique_lock lock(state.mutex);
+        if (!state.acquireSlot(lock, cancelled)) {
             return false;
         }
     }
     struct Release {
+        Impl::Shared& state;
         ~Release() {
-            std::lock_guard lock(mutex_);
-            releaseSlot();
+            bool wake;
+            {
+                std::lock_guard lock(state.mutex);
+                state.releaseSlot();
+                wake = state.firstWaiter != nullptr;
+            }
+            if (wake) {
+                state.admission.notify_all();
+            }
         }
-    } release;
+    } release{state};
     work();
     return true;
 }
 
-void BatchWorkerPool::Impl::notifyBackgroundWaiters() {
+void BatchWorkerPool::notifyBackgroundWaiters() {
     // Synchronize the external cancellation flag with the condition-variable
     // wait.
-    std::lock_guard lock(mutex_);
-    ready_.notify_all();
+    auto& state = Impl::Shared::get();
+    {
+        std::lock_guard lock(state.mutex);
+        if (!state.firstWaiter) {
+            return;
+        }
+    }
+    state.admission.notify_all();
 }
 
-void BatchWorkerPool::Impl::withoutCpuSlot(const std::function<void()>& wait) {
+void BatchWorkerPool::Impl::Shared::withoutCpuSlot(
+    const std::function<void()>& wait) {
     const bool foreground = foregroundActive;
     if (!holdsCpuSlot && !foreground) {
         wait();
@@ -351,7 +573,7 @@ void BatchWorkerPool::Impl::withoutCpuSlot(const std::function<void()>& wait) {
     // once.
     Impl* parked = workerParked ? nullptr : workerPool_;
     {
-        std::lock_guard lock(mutex_);
+        std::lock_guard lock(mutex);
         if (foreground) {
             setForegroundActive(false);
         } else {
@@ -366,7 +588,7 @@ void BatchWorkerPool::Impl::withoutCpuSlot(const std::function<void()>& wait) {
                 if (foreground) {
                     setForegroundActive(true);
                 } else {
-                    ++busy_;
+                    ++busy;
                     holdsCpuSlot = true;
                 }
                 throw;
@@ -374,70 +596,96 @@ void BatchWorkerPool::Impl::withoutCpuSlot(const std::function<void()>& wait) {
             workerParked = true;
         }
     }
+    admission.notify_all();
     struct Resume {
+        Shared& state;
         bool foreground;
         Impl* parked;
         ~Resume() {
-            std::unique_lock lock(mutex_);
+            std::unique_lock lock(state.mutex);
             if (foreground) {
-                setForegroundActive(true);
+                state.setForegroundActive(true);
             } else {
-                acquireSlot(lock, {});
+                state.acquireSlot(lock, {});
             }
             if (parked) {
                 --parked->parkedWorkers_;
                 workerParked = false;
             }
         }
-    } resume{foreground, parked};
+    } resume{*this, foreground, parked};
     wait();
 }
 
-void BatchWorkerPool::Impl::shutdown() {
+bool BatchWorkerPool::Impl::stop() {
     {
-        std::lock_guard lock(mutex_);
+        std::lock_guard lock(shared_.mutex);
+        if (stopping_) {
+            return false;
+        }
         stopping_ = true;
-        ready_.notify_all();
-        if (workerPool_ || executingTask) {
-            detached_ = true;
-            for (auto& worker : workers_) {
-                worker.detach();
-            }
-            return;
-        }
     }
-    withoutCpuSlot([this] {
+    dispatch_.notify_all();
+    shared_.admission.notify_all();
+    return true;
+}
+
+void BatchWorkerPool::Impl::join() {
+    std::call_once(joined_, [this] {
         {
-            std::unique_lock lock(mutex_);
-            ready_.wait(lock, [this] {
-                return tasks_.empty() && !busyWorkers_;
+            std::unique_lock lock(shared_.mutex);
+            drained_.wait(lock, [this] {
+                return !activeCallers_ && tasks_.empty() && !busyWorkers_;
             });
+            // Until this point a running callback can still submit a
+            // dependency.
+            sealed_ = true;
         }
+        dispatch_.notify_all();
+        shared_.admission.notify_all();
         for (auto& worker : workers_) {
             worker.join();
         }
     });
 }
 
-void BatchWorkerPool::Impl::submit(std::shared_ptr<Task> task) {
+void BatchWorkerPool::Impl::shutdown() {
+    const bool first = stop();
+    if (workerPool_ || executingTask || holdsCpuSlot || foregroundActive) {
+        if (first) {
+            shared_.retire(shared_from_this());
+        }
+    } else {
+        join();
+    }
+}
+
+void BatchWorkerPool::Impl::requireAdmission() const {
+    if (sealed_ || (stopping_ && !executingTask && !insideBatch)) {
+        throw std::logic_error("Batch worker pool is stopping");
+    }
+}
+
+void BatchWorkerPool::Impl::submit(const std::shared_ptr<Task>& task) {
     {
-        std::lock_guard lock(mutex_);
-        tasks_.push_back(std::move(task));
-        revision_.fetch_add(1, std::memory_order_relaxed);
+        std::lock_guard lock(shared_.mutex);
+        requireAdmission();
+        const auto entry = enqueue(task);
+        shared_.revision.fetch_add(1, std::memory_order_relaxed);
         try {
             ensureWorkers();
         } catch (...) {
-            tasks_.pop_back();
+            tasks_.erase(entry);
             throw;
         }
     }
-    ready_.notify_all();
+    dispatch_.notify_one();
 }
 
 void BatchWorkerPool::Impl::ensureWorkers() {
     const auto limit = backgroundLimit();
-    const auto helperLimit = availableBackgroundLimit();
-    const auto available = helperLimit - std::min(helperLimit, busy_);
+    const auto helperLimit = shared_.availableBackgroundLimit();
+    const auto available = helperLimit - std::min(helperLimit, shared_.busy);
     auto forBatches = busyWorkers_ + available;
     // A foreground batch entering behind external slot holders needs one
     // dispatcher to claim a slot when those holders yield.
@@ -457,18 +705,18 @@ void BatchWorkerPool::Impl::ensureWorkers() {
         }
     }
     while (workers_.size() < desired) {
+        auto state = shared_from_this();
         try {
-            workers_.emplace_back([state = shared_from_this()] {
+            workers_.emplace_back([state = std::move(state)] {
                 state->workerLoop();
             });
-        } catch (const std::system_error&) {
+        } catch (const std::exception&) {
+            // A synchronous caller or existing workers can finish the work
+            // when an optional helper's thread or storage is unavailable.
             if (workers_.empty() && !tasks_.empty()) {
                 throw;
             }
             break;
-        }
-        if (detached_) {
-            workers_.back().detach();
         }
     }
 }
@@ -478,27 +726,92 @@ void BatchWorkerPool::Impl::Batch::execute(std::size_t index) {
     try {
         work(index);
     } catch (...) {
-        std::lock_guard lock(mutex_);
-        if (!failure) {
+        if (!stop.exchange(true, std::memory_order_acq_rel)) {
             failure = std::current_exception();
         }
-        stop.store(true, std::memory_order_release);
     }
     insideBatch = nested;
+}
+
+void BatchWorkerPool::Impl::enterCaller(bool foreground) {
+    ++activeCallers_;
+    if (foreground) {
+        shared_.setForegroundActive(true);
+    }
+}
+
+void BatchWorkerPool::Impl::leaveCaller(bool foreground) {
+    bool wake;
+    bool drained;
+    {
+        std::lock_guard lock(shared_.mutex);
+        if (foreground) {
+            shared_.setForegroundActive(false);
+        }
+        wake = foreground && shared_.firstWaiter;
+        drained = !--activeCallers_ && stopping_;
+    }
+    if (wake) {
+        shared_.admission.notify_all();
+    }
+    if (drained) {
+        drained_.notify_all();
+    }
+}
+
+void BatchWorkerPool::Impl::runSerial(const std::function<void()>& work) {
+    if (insideBatch && (holdsCpuSlot || foregroundActive)) {
+        work();
+        return;
+    }
+    const bool foreground = !holdsCpuSlot && !foregroundActive;
+    {
+        std::lock_guard lock(shared_.mutex);
+        requireAdmission();
+        enterCaller(foreground);
+    }
+    struct Restore {
+        Impl& pool;
+        bool foreground;
+        bool nested = std::exchange(insideBatch, true);
+        ~Restore() {
+            insideBatch = nested;
+            pool.leaveCaller(foreground);
+        }
+    } restore{*this, foreground};
+    work();
+}
+
+void BatchWorkerPool::run(std::size_t count,
+                          const std::function<void(std::size_t)>& work) const {
+    if (count == 0) {
+        return;
+    }
+    const auto owner = owner_;
+    if (count == 1 || (insideBatch && (holdsCpuSlot || foregroundActive))) {
+        owner->impl->runSerial([&] {
+            for (std::size_t i = 0; i < count; ++i) {
+                work(i);
+            }
+        });
+        return;
+    }
+    owner->impl->run(count, work);
 }
 
 void BatchWorkerPool::Impl::run(std::size_t count,
                                 const std::function<void(std::size_t)>& work) {
     Batch batch{count, work, !holdsCpuSlot};
+    const bool foreground = batch.foreground && !foregroundActive;
     bool queued = false;
     {
-        std::lock_guard lock(mutex_);
-        if (batch.foreground) {
-            setForegroundActive(true);
-        }
+        std::unique_lock lock(shared_.mutex);
+        requireAdmission();
+        enterCaller(foreground);
         try {
-            if (count > 1 && fileWorkerCount() > 1 &&
-                (batch.foreground || busy_ < availableBackgroundLimit())) {
+            if (fileWorkerCount() > 1 &&
+                (batch.foreground ||
+                 shared_.busy < shared_.availableBackgroundLimit())) {
                 const auto position =
                     batch.foreground
                         ? std::find_if(queued_.begin(), queued_.end(),
@@ -509,20 +822,21 @@ void BatchWorkerPool::Impl::run(std::size_t count,
                 queued_.insert(position, &batch);
                 queued = true;
                 ensureWorkers();
-                ready_.notify_all();
             }
         } catch (...) {
             if (queued) {
                 std::erase(queued_, &batch);
             }
-            if (batch.foreground) {
-                setForegroundActive(false);
-            }
+            lock.unlock();
+            leaveCaller(foreground);
             throw;
         }
     }
-    // Index zero belongs to the synchronous caller even if all workers are
-    // occupied.
+    if (queued) {
+        dispatch_.notify_all();
+        shared_.admission.notify_all();
+    }
+    // The synchronous caller owns the first shard even under full load.
     batch.execute(0);
     while (!batch.stop.load(std::memory_order_acquire)) {
         const auto index = batch.next.fetch_add(1, std::memory_order_relaxed);
@@ -531,26 +845,28 @@ void BatchWorkerPool::Impl::run(std::size_t count,
         }
         batch.execute(index);
     }
-    bool waiting = false;
-    {
-        std::lock_guard lock(mutex_);
-        if (batch.foreground) {
-            setForegroundActive(false);
-        }
-        if (queued) {
+    if (queued) {
+        bool waiting;
+        bool wake;
+        {
+            std::lock_guard lock(shared_.mutex);
             std::erase(queued_, &batch);
             waiting = batch.active != 0;
-            ready_.notify_all();
+            wake = shared_.firstWaiter != nullptr;
+        }
+        if (wake) {
+            shared_.admission.notify_all();
+        }
+        if (waiting) {
+            shared_.withoutCpuSlot([&] {
+                std::unique_lock lock(shared_.mutex);
+                batch.finished.wait(lock, [&] {
+                    return !batch.active;
+                });
+            });
         }
     }
-    if (waiting) {
-        withoutCpuSlot([&] {
-            std::unique_lock lock(mutex_);
-            batch.finished.wait(lock, [&] {
-                return batch.active == 0;
-            });
-        });
-    }
+    leaveCaller(foreground);
     if (batch.failure) {
         std::rethrow_exception(batch.failure);
     }
@@ -558,18 +874,18 @@ void BatchWorkerPool::Impl::run(std::size_t count,
 
 void BatchWorkerPool::Impl::workerLoop() {
     workerPool_ = this;
-    std::unique_lock lock(mutex_);
+    std::unique_lock lock(shared_.mutex);
     const auto unavailable = [this] {
         return tasks_.empty() && queued_.empty();
     };
     for (;;) {
-        ready_.wait(lock, [&] {
-            return stopping_ || !unavailable();
+        dispatch_.wait(lock, [&] {
+            return sealed_ || !unavailable();
         });
-        if (stopping_ && tasks_.empty() && queued_.empty()) {
+        if (sealed_) {
             break;
         }
-        if (!acquireSlot(lock, unavailable, this)) {
+        if (!shared_.acquireSlot(lock, unavailable, this)) {
             continue;
         }
         while (!queued_.empty()) {
@@ -605,16 +921,18 @@ void BatchWorkerPool::Impl::workerLoop() {
                 // In the uncontended case claim further shards without touching
                 // the dispatcher mutex. New callers, queued tasks and admission
                 // waiters cause the helper to yield at the next shard boundary.
-                const auto revision = revision_.load(std::memory_order_relaxed);
-                const bool keepHelping =
-                    !firstWaiter_ && (batch.foreground || tasks_.empty());
+                const auto revision =
+                    shared_.revision.load(std::memory_order_relaxed);
+                const bool keepHelping = !shared_.firstWaiter &&
+                                         (batch.foreground || tasks_.empty());
                 lock.unlock();
                 auto current = index;
                 do {
                     batch.execute(current);
                     if (!keepHelping ||
                         batch.stop.load(std::memory_order_acquire) ||
-                        revision_.load(std::memory_order_relaxed) != revision) {
+                        shared_.revision.load(std::memory_order_relaxed) !=
+                            revision) {
                         break;
                     }
                     current =
@@ -627,36 +945,52 @@ void BatchWorkerPool::Impl::workerLoop() {
                 }
             }
         }
-        releaseSlot();
+        shared_.releaseSlot();
+        const bool wake = shared_.firstWaiter != nullptr;
+        const bool drained = stopping_ && !busyWorkers_ && tasks_.empty();
+        if (wake || drained) {
+            lock.unlock();
+            if (wake) {
+                shared_.admission.notify_all();
+            }
+            if (drained) {
+                drained_.notify_all();
+            }
+            lock.lock();
+        }
     }
     workerPool_ = nullptr;
 }
 #endif
 
+#ifdef __EMSCRIPTEN__
 bool BatchWorkerPool::tryRunBackground(const std::function<bool()>& cancelled,
                                        const std::function<void()>& work) {
-#ifdef __EMSCRIPTEN__
     if (cancelled && cancelled()) {
         return false;
     }
     work();
     return true;
-#else
-    return Impl::tryRunBackground(cancelled, work);
-#endif
 }
 
-void BatchWorkerPool::notifyBackgroundWaiters() {
-#ifndef __EMSCRIPTEN__
-    Impl::notifyBackgroundWaiters();
+void BatchWorkerPool::notifyBackgroundWaiters() {}
 #endif
-}
 
 void BatchWorkerPool::withoutCpuSlot(const std::function<void()>& wait) {
 #ifdef __EMSCRIPTEN__
     wait();
 #else
-    Impl::withoutCpuSlot(wait);
+    if (!holdsCpuSlot && !foregroundActive) {
+        wait();
+    } else {
+        Impl::Shared::get().withoutCpuSlot(wait);
+    }
+#endif
+}
+
+void BatchWorkerPool::shutdown() {
+#ifndef __EMSCRIPTEN__
+    BatchWorkerPool::Impl::Shared::get().drain();
 #endif
 }
 
@@ -668,27 +1002,25 @@ void BatchWorkerPool::runRanges(
     }
     const std::size_t chunkFloor = std::max<std::size_t>(1, minChunkSize);
     const std::size_t workers = fileWorkerCount();
-    if (workers <= 1 || count <= chunkFloor) {
-        run(1, [&](std::size_t) {
-            work(0, count);
-        });
-        return;
-    }
     const std::size_t targetChunks = std::min(count / chunkFloor, workers * 4);
-    if (targetChunks <= 1) {
+    if (workers == 1 || targetChunks <= 1) {
+#ifdef __EMSCRIPTEN__
         run(1, [&](std::size_t) {
             work(0, count);
         });
+#else
+        const auto owner = owner_;
+        owner->impl->runSerial([&] {
+            work(0, count);
+        });
+#endif
         return;
     }
-    const std::size_t chunkSize = (count + targetChunks - 1) / targetChunks;
-    const std::size_t chunkCount = (count + chunkSize - 1) / chunkSize;
+    const std::size_t chunkSize = 1 + (count - 1) / targetChunks;
+    const std::size_t chunkCount = 1 + (count - 1) / chunkSize;
     run(chunkCount, [&](std::size_t chunkIndex) {
         const std::size_t begin = chunkIndex * chunkSize;
-        const std::size_t end = std::min(count, begin + chunkSize);
-        if (begin < end) {
-            work(begin, end);
-        }
+        work(begin, begin + std::min(chunkSize, count - begin));
     });
 }
 

@@ -63,8 +63,6 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_link_libraries(GlobalCore PRIVATE "${UIKIT_FRAMEWORK}")
 elseif(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
-    target_include_directories(GlobalCore PRIVATE
-        "${LUDORK_SFML_SOURCE_DIR}/src")
     target_link_libraries(GlobalCore PRIVATE "${APPKIT_FRAMEWORK}")
 endif()
 ludork_configure_core_library(

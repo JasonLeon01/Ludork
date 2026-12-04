@@ -2,13 +2,14 @@
 #include <GlobalRuntimeApi.hpp>
 #include <Input/InputService.hpp>
 #include <SFML/Main/MainHarmony.hpp>
-#include <SFML/Window/Harmony/NativeAppImpl.hpp>
+#include <SFML/Window/HarmonyKeyboard.hpp>
 #include <SFML/Window/Keyboard.hpp>
 #include <System/NativeDisplayHost.hpp>
 #include <Input/InjectedInputEvent.hpp>
 #include "TextInputHostHarmony.hpp"
 #include "WebViewHostHarmony.hpp"
 
+#include <ace/xcomponent/native_interface_xcomponent.h>
 #include <array>
 #include <cstdint>
 #include <exception>
@@ -303,10 +304,9 @@ napi_value submitKeyEvent(napi_env env, napi_callback_info info) {
 
     const OH_NativeXComponent_KeyCode nativeKeyCode =
         static_cast<OH_NativeXComponent_KeyCode>(keyCode);
-    const sf::Keyboard::Key key =
-        sf::priv::Harmony::keyCodeToKey(nativeKeyCode);
+    const sf::Keyboard::Key key = sf::Harmony::keyCodeToKey(nativeKeyCode);
     const sf::Keyboard::Scancode scan =
-        sf::priv::Harmony::keyCodeToScancode(nativeKeyCode);
+        sf::Harmony::keyCodeToScancode(nativeKeyCode);
     if (nativeKeyCode == KEY_BACK ||
         (key == sf::Keyboard::Key::Unknown &&
          scan == sf::Keyboard::Scancode::Unknown)) {
@@ -338,7 +338,7 @@ napi_value submitSystemBack(napi_env env, napi_callback_info) {
 
 extern "C" napi_value initializeModule(napi_env env, napi_value exports) {
     napi_value initializedExports =
-        sf::priv::Harmony::initializeNativeApp(env, exports);
+        sf::Harmony::initializeNativeApp(env, exports);
     if (initializedExports == nullptr) {
         return nullptr;
     }
