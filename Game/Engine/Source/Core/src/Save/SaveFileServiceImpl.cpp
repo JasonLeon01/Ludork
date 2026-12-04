@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iostream>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -14,8 +15,6 @@
 namespace ludork::engine {
 
 namespace {
-
-std::unique_ptr<SaveFileServiceImpl> service;
 
 std::string cacheKey(const std::string& path) {
     return ludork::standard::pathToGenericUtf8(
@@ -79,68 +78,147 @@ std::shared_ptr<sf::Image> readImage(const RuntimeData& data,
 
 }  // namespace
 
-SaveFileServiceImpl::SaveFileServiceImpl()
-    : thread_([this] {
-          run();
-      }) {}
+SaveFileServiceImpl::SaveFileServiceImpl() = default;
 
 SaveFileServiceImpl::~SaveFileServiceImpl() {
+    shutdown();
+}
+
+void SaveFileServiceImpl::initialize() {
+    std::lock_guard lifecycleLock(lifecycleMutex_);
+    std::lock_guard lock(mutex_);
+    stopping_ = false;
+}
+
+void SaveFileServiceImpl::shutdown() {
+    std::lock_guard lifecycleLock(lifecycleMutex_);
+    std::deque<Work> cancelled;
     {
         std::lock_guard lock(mutex_);
+        if (stopping_) {
+            return;
+        }
         stopping_ = true;
-        std::erase_if(work_, [](const Work& item) {
-            return !item.write;
-        });
+        cancelled.swap(previews_.work);
     }
-    wake_.notify_one();
-    thread_.join();
-}
-
-void SaveFileServiceImpl::enqueuePreview(std::function<void()> work) {
-    enqueue({std::move(work), false});
-}
-
-void SaveFileServiceImpl::enqueueWrite(std::function<void()> work) {
-    enqueue({std::move(work), true});
-}
-
-void SaveFileServiceImpl::enqueue(Work work) {
-    {
-        std::lock_guard lock(mutex_);
-        work_.push_back(std::move(work));
-        if (work_.back().write) {
-            ++pendingWrites_;
+    previews_.ready.notify_all();
+    ordered_.ready.notify_all();
+    if (!cancelled.empty()) {
+        const auto failure = std::make_exception_ptr(
+            std::runtime_error("Save preview service is shutting down"));
+        for (auto& work : cancelled) {
+            if (work.failed) {
+                fail(work, failure);
+            }
         }
     }
-    wake_.notify_all();
+    previews_.worker.join();
+    ordered_.worker.join();
+    std::lock_guard lock(mutex_);
+    cache_.clear();
+    revisions_.clear();
 }
 
-void SaveFileServiceImpl::waitForWrites() {
-    std::unique_lock lock(mutex_);
-    ludork::standard::BackgroundTask::wait(wake_, lock, [this] {
-        return pendingWrites_ == 0;
+void SaveFileServiceImpl::enqueuePreview(std::function<void()> work,
+                                         Failure failed) {
+    enqueue(previews_, {std::move(work), std::move(failed)});
+}
+
+void SaveFileServiceImpl::enqueueOrdered(std::function<void()> work,
+                                         Failure failed) {
+    enqueue(ordered_, {std::move(work), std::move(failed)});
+}
+
+void SaveFileServiceImpl::enqueue(Queue& queue, Work work) {
+    {
+        std::lock_guard lock(mutex_);
+        if (stopping_) {
+            throw std::runtime_error("Save file service is shutting down");
+        }
+        if (!queue.worker.joinable()) {
+            queue.worker = ludork::standard::BackgroundTask([this, &queue] {
+                run(queue);
+            });
+        }
+        work.after = submitted_;
+        queue.work.push_back(std::move(work));
+        if (&queue == &ordered_) {
+            ++submitted_;
+        }
+    }
+    queue.ready.notify_one();
+}
+
+void SaveFileServiceImpl::runOrderedAndWait(std::function<void()> work) {
+    std::mutex mutex;
+    std::condition_variable completed;
+    bool done = false;
+    std::exception_ptr failure;
+    const auto finish = [&](std::exception_ptr error) {
+        std::lock_guard lock(mutex);
+        failure = error;
+        done = true;
+        completed.notify_one();
+    };
+    enqueueOrdered(
+        [&] {
+            work();
+            finish(nullptr);
+        },
+        finish);
+    std::unique_lock lock(mutex);
+    ludork::standard::BackgroundTask::wait(completed, lock, [&] {
+        return done;
     });
+    if (failure) {
+        std::rethrow_exception(failure);
+    }
 }
 
-void SaveFileServiceImpl::run() {
+void SaveFileServiceImpl::fail(Work& work, std::exception_ptr error) noexcept {
+    try {
+        if (work.failed) {
+            work.failed(error);
+        } else {
+            std::rethrow_exception(error);
+        }
+    } catch (const std::exception& failure) {
+        std::cerr << "Save file service: " << failure.what() << '\n';
+    } catch (...) {
+        std::cerr << "Save file service: unknown error\n";
+    }
+}
+
+void SaveFileServiceImpl::run(Queue& queue) {
     while (true) {
         Work work;
         {
             std::unique_lock lock(mutex_);
-            ludork::standard::BackgroundTask::wait(wake_, lock, [this] {
-                return stopping_ || !work_.empty();
+            ludork::standard::BackgroundTask::wait(queue.ready, lock, [&] {
+                return stopping_ || (!queue.work.empty() &&
+                                     queue.work.front().after <= finished_);
             });
-            if (work_.empty()) {
+            if (queue.work.empty()) {
                 return;
             }
-            work = std::move(work_.front());
-            work_.pop_front();
+            work = std::move(queue.work.front());
+            queue.work.pop_front();
         }
-        work.execute();
-        if (work.write) {
-            std::lock_guard lock(mutex_);
-            if (--pendingWrites_ == 0) {
-                wake_.notify_all();
+        try {
+            work.execute();
+        } catch (...) {
+            fail(work, std::current_exception());
+        }
+        if (&queue == &ordered_) {
+            bool previewReady;
+            {
+                std::lock_guard lock(mutex_);
+                ++finished_;
+                previewReady = !previews_.work.empty() &&
+                               previews_.work.front().after <= finished_;
+            }
+            if (previewReady) {
+                previews_.ready.notify_one();
             }
         }
         ludork::standard::BackgroundTask::yield();
@@ -230,20 +308,8 @@ void SaveFileServiceImpl::invalidate(const std::string& path) {
 }
 
 SaveFileServiceImpl& saveFileService() {
-    if (!service) {
-        service = std::make_unique<SaveFileServiceImpl>();
-    }
-    return *service;
-}
-
-void shutdownSaveFiles() noexcept {
-    service.reset();
-}
-
-void waitForSaveWrites() {
-    if (service) {
-        service->waitForWrites();
-    }
+    static SaveFileServiceImpl service;
+    return service;
 }
 
 }  // namespace ludork::engine

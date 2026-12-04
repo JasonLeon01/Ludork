@@ -13,6 +13,7 @@ from .cli.catalogue import COMMANDS
 from .tool_paths import TOOL_ROLES, executable_name
 
 
+MANIFEST_FORMAT_VERSION = 1
 BUILD_MODE = "standalone"
 BUNDLE_LAYOUT = "independent-entrypoints"
 MANIFEST_NAME = "runtime-files.json"
@@ -76,7 +77,7 @@ def _file_states(root: pathlib.Path) -> dict[str, dict[str, object]]:
 
 def write_manifest(directory: pathlib.Path) -> None:
     root = directory.resolve()
-    value = {"formatVersion": 2, "buildMode": BUILD_MODE, "layout": BUNDLE_LAYOUT, "files": _file_states(root)}
+    value = {"formatVersion": MANIFEST_FORMAT_VERSION, "buildMode": BUILD_MODE, "layout": BUNDLE_LAYOUT, "files": _file_states(root)}
     (root / MANIFEST_NAME).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
@@ -96,7 +97,8 @@ def validate_bundle(directory: pathlib.Path, expected_source_hash: str | None = 
     if expected_source_hash is not None and (root / SOURCE_STAMP_NAME).read_text(encoding="utf-8").strip() != expected_source_hash:
         raise ValueError("Runtime bundle was built from different inputs")
     value = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
-    if (not isinstance(value, dict) or value.get("formatVersion") != 2
+    if (not isinstance(value, dict) or type(value.get("formatVersion")) is not int
+            or value["formatVersion"] != MANIFEST_FORMAT_VERSION
             or value.get("buildMode") != BUILD_MODE or value.get("layout") != BUNDLE_LAYOUT):
         raise ValueError("Unsupported runtime bundle manifest")
     states = _file_states(root)

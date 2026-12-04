@@ -186,10 +186,12 @@ void FileBatchDataRuntime::clearAllConversions() noexcept {
     }
 }
 
-void FileBatchDataRuntime::deferDisposals(
-    std::vector<FileBatchDataDisposal> disposals) noexcept {
-    for (FileBatchDataDisposal& disposal : disposals) {
-        deferDisposal(std::move(disposal));
+void FileBatchDataRuntime::discardResults(
+    std::unique_ptr<FileBatchJob::Results> results) noexcept {
+    if (results) {
+        for (auto& [index, item] : *results) {
+            deferDisposal(std::move(item.parsedData));
+        }
     }
 }
 
@@ -280,16 +282,6 @@ FileBatchDataRuntime::liveConversions() {
     }
     pruneConversionsLocked();
     return result;
-}
-
-void takeParsedDataDisposals(std::map<std::size_t, FileBatchItem>& results,
-                             std::vector<FileBatchDataDisposal>& disposals) {
-    for (auto& [index, item] : results) {
-        static_cast<void>(index);
-        if (item.parsedData) {
-            disposals.push_back(std::move(item.parsedData));
-        }
-    }
 }
 
 }  // namespace ludork::standard

@@ -45,7 +45,8 @@ public:
         const std::shared_ptr<FileBatchJob>& job) noexcept;
     void clearAllConversions() noexcept;
 
-    void deferDisposals(std::vector<FileBatchDataDisposal> disposals) noexcept;
+    void discardResults(
+        std::unique_ptr<FileBatchJob::Results> results) noexcept;
 
 private:
     void startDisposalWorker();
@@ -68,8 +69,5 @@ private:
     ludork::standard::BackgroundTask disposalWorker_;
     bool disposalStopping_ = true;
 };
-
-void takeParsedDataDisposals(std::map<std::size_t, FileBatchItem>& results,
-                             std::vector<FileBatchDataDisposal>& disposals);
 
 }  // namespace ludork::standard

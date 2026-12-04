@@ -67,6 +67,7 @@ void TextureManagerImpl::shutdownWorkers() noexcept {
         hasReadyUploads_.store(false, std::memory_order_relaxed);
         readyBytes_ = 0;
         lock.unlock();
+        decodeReady_.notify_all();
         changed_.notify_all();
         ludork::standard::BatchWorkerPool::notifyBackgroundWaiters();
         lock.lock();
@@ -105,7 +106,7 @@ std::shared_ptr<TextureLoadRequest> TextureManagerImpl::request(
         std::make_shared<RequestState>();
     const std::shared_ptr<TextureLoadRequest> result(
         new TextureLoadRequest(shared_from_this(), state));
-    const std::lock_guard lock(mutex_);
+    std::unique_lock lock(mutex_);
     if (stopping_) {
         throw std::runtime_error("Texture loading is shutting down");
     }
@@ -122,7 +123,8 @@ std::shared_ptr<TextureLoadRequest> TextureManagerImpl::request(
             ++statistics_.mergedRequests;
         }
     }
-    if (entry == nullptr) {
+    const bool newDecode = entry == nullptr;
+    if (newDecode) {
         ensureWorkersLocked();
         entry = std::make_shared<TextureEntry>();
         entry->ticket = std::make_shared<DecodeTicket>();
@@ -149,7 +151,10 @@ std::shared_ptr<TextureLoadRequest> TextureManagerImpl::request(
     if (requestsSinceSweep_ >= SweepInterval) {
         pruneLocked();
     }
-    changed_.notify_all();
+    lock.unlock();
+    if (newDecode) {
+        decodeReady_.notify_one();
+    }
     return result;
 }
 
@@ -207,12 +212,12 @@ void TextureManagerImpl::setPriority(RequestState& state, int priority) {
     }
     state.priority = priority;
     refreshPriorityLocked(*state.entry);
-    changed_.notify_all();
 }
 
 void TextureManagerImpl::cancel(RequestState& state) noexcept {
     std::shared_ptr<sf::Texture> releasedTexture;
     std::shared_ptr<TextureEntry> releasedEntry;
+    bool capacityReleased = false;
     {
         const std::lock_guard lock(mutex_);
         if (state.cancelled) {
@@ -233,7 +238,10 @@ void TextureManagerImpl::cancel(RequestState& state) noexcept {
             ++statistics_.cancelledCount;
             if (entry.requests.empty()) {
                 removeQueuedLocked(entry.ticket);
+                const auto previousBytes = readyBytes_;
                 removeReadyLocked(entry.ticket);
+                capacityReleased = previousBytes >= ReadyByteLimit &&
+                                   readyBytes_ < ReadyByteLimit;
                 entry.ticket->stage = LoadStage::Cancelled;
                 const auto found = entries_.find(entry.ticket->key);
                 if (found != entries_.end() && found->second == releasedEntry) {
@@ -243,6 +251,9 @@ void TextureManagerImpl::cancel(RequestState& state) noexcept {
                 refreshPriorityLocked(entry);
             }
         }
+    }
+    if (capacityReleased) {
+        decodeReady_.notify_all();
     }
     changed_.notify_all();
 }

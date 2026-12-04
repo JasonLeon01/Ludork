@@ -320,14 +320,14 @@ end
 ---@param index integer
 ---@return sf.FloatRect
 function WindowSelectable:_getItemHitAbsoluteBounds(index)
-    local savedPos = self._rect:getPosition()
-    local savedSize = sf.Vector2f.new(self._rectWidth, self._rectHeight)
-    self._rect:setPosition(self:_getRectPositionForIndex(index))
-    self._rect:resize(self:getSelectionLayoutRect(index).size:componentWiseMul(assert(self._listView):getScale()))
-    local bounds = self._rect:getAbsoluteBounds()
-    self._rect:setPosition(savedPos)
-    self._rect:resize(savedSize)
-    return bounds
+    local list = assert(self._listView)
+    local bounds = self:getSelectionLayoutRect(index)
+    local scale = list:getScale()
+    bounds.position = list:getPosition() + (bounds.position - list:getOrigin()):componentWiseMul(scale)
+    local displayScale = Engine.GetScale()
+    local pixels = bounds.size:componentWiseMul(scale) * displayScale
+    bounds.size = sf.Vector2f.new(math.floor(math.max(0, pixels.x) + 0.5), math.floor(math.max(0, pixels.y) + 0.5)) / displayScale
+    return (self._scrollBox or self.content):localToScreenRect(bounds)
 end
 
 ---@return integer

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <string_view>
 #include <stdexcept>
 
@@ -133,6 +134,13 @@ SubtitleTrack SubtitleTrack::load(const std::string& dataPath) {
 
 const std::vector<std::string>* SubtitleTrack::linesAt(
     double time, const std::string& language) const {
+    double nextChange;
+    return linesAt(time, language, nextChange);
+}
+
+const std::vector<std::string>* SubtitleTrack::linesAt(
+    double time, const std::string& language, double& nextChange) const {
+    nextChange = std::numeric_limits<double>::infinity();
     if (!std::isfinite(time)) {
         return nullptr;
     }
@@ -140,6 +148,9 @@ const std::vector<std::string>* SubtitleTrack::linesAt(
                                   [](double value, const Section& section) {
                                       return value < section.startTime;
                                   });
+    if (found != sections_.end()) {
+        nextChange = found->startTime;
+    }
     if (found == sections_.begin()) {
         return nullptr;
     }
@@ -147,6 +158,7 @@ const std::vector<std::string>* SubtitleTrack::linesAt(
     if (time >= section.endTime) {
         return nullptr;
     }
+    nextChange = section.endTime;
     if (const auto* lines =
             std::get_if<std::vector<std::string>>(&section.content)) {
         return lines;

@@ -10,6 +10,7 @@
 #include <WebView2.h>
 #include <wrl/client.h>
 
+#include <array>
 #include <atomic>
 #include <deque>
 #include <mutex>
@@ -39,6 +40,10 @@ struct WindowsWebViewSessionImpl
     HWND status = nullptr;
     HWND closeButton = nullptr;
     HWND installButton = nullptr;
+    HWND parentRoot = nullptr;
+    std::array<HWINEVENTHOOK, 4> parentHooks{};
+    bool layoutDirty = false;
+    bool parentDestroyed = false;
     RECT lastFrame{};
     std::wstring url;
     Microsoft::WRL::ComPtr<ICoreWebView2Environment> environment;
@@ -55,13 +60,16 @@ struct WindowsWebViewSessionImpl
     void initializeWebView();
     void configureWebView();
     void close(bool notify);
-    void resize();
+    bool observeParent();
+    void resize(bool force = false);
+    static void CALLBACK parentEvent(HWINEVENTHOOK hook, DWORD event,
+                                     HWND source, LONG object, LONG child,
+                                     DWORD thread, DWORD time);
     void showError(const wchar_t* message, bool missingRuntime = false);
     static LRESULT CALLBACK windowProcedure(HWND window, UINT message,
                                             WPARAM word, LPARAM parameter);
 
 private:
-    static constexpr DWORD MessagePollMilliseconds = 33;
     static constexpr int InitialWindowSize = 100;
     static constexpr int HorizontalPadding = 12;
     static constexpr int CloseButtonTop = 6;

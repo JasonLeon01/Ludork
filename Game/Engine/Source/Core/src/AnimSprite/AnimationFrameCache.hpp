@@ -4,6 +4,7 @@
 #include <BatchWorkerPool.hpp>
 #endif
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <list>
@@ -33,6 +34,7 @@ public:
 
 private:
     static constexpr std::size_t ByteLimit = 16 * 1024 * 1024;
+    std::array<std::mutex, 32> lookupMutexes_;
     std::mutex mutex_;
     std::uint64_t generation_ = 0;
     std::unordered_multimap<std::size_t, std::weak_ptr<AnimationFrame>>

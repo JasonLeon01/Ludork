@@ -87,45 +87,38 @@ bool FileBatchRuntime::Impl::cancel(const std::shared_ptr<FileBatchJob>& job) {
         return false;
     }
     const bool clearedConversion = dataRuntime_.clearConversionsForJob(job);
-    std::vector<FileBatchDataDisposal> disposals;
-    std::size_t removed = 0;
+    return discardPending(job) || clearedConversion;
+}
+
+bool FileBatchRuntime::Impl::discardPending(
+    const std::shared_ptr<FileBatchJob>& job) {
+    decltype(job->results) discarded;
     bool cancelled = false;
-    bool discardedResults = false;
+    bool terminal = false;
     {
-        std::lock_guard<std::mutex> queueLock(queueMutex_);
-        std::lock_guard<std::mutex> jobLock(job->mutex);
-        discardedResults = !job->results.empty();
-        takeParsedDataDisposals(job->results, disposals);
-        job->results.clear();
+        std::lock_guard queueLock(queueMutex_);
+        std::lock_guard jobLock(job->mutex);
+        job->results.swap(discarded);
         job->unread.clear();
-        if (isTerminal(job->state) ||
-            job->state == FileBatchState::Cancelling) {
-        } else {
+        if (!isTerminal(job->state) &&
+            job->state != FileBatchState::Cancelling) {
             cancelled = true;
             job->cancellationRequested.store(true, std::memory_order_release);
-            job->state = FileBatchState::Cancelling;
-            for (auto iterator = work_.begin(); iterator != work_.end();) {
-                if (iterator->job == job) {
-                    iterator = work_.erase(iterator);
-                    ++removed;
-                } else {
-                    ++iterator;
-                }
-            }
-            job->pendingWork =
-                removed >= job->pendingWork ? 0 : job->pendingWork - removed;
-            if (job->pendingWork == 0) {
-                job->state = FileBatchState::Cancelled;
-            }
+            removeQueuedWorkLocked(job);
+            terminal = job->pendingWork == 0;
+            job->state = terminal ? FileBatchState::Cancelled
+                                  : FileBatchState::Cancelling;
         }
+    }
+    if (terminal) {
+        job->resultReady.notify_all();
     }
     if (cancelled) {
         BatchWorkerPool::notifyBackgroundWaiters();
     }
-    dataRuntime_.deferDisposals(std::move(disposals));
-    job->resultReady.notify_all();
-    workReady_.notify_all();
-    return cancelled || clearedConversion || discardedResults;
+    const bool hadResults = discarded && !discarded->empty();
+    dataRuntime_.discardResults(std::move(discarded));
+    return cancelled || hadResults;
 }
 
 FileBatchSnapshot FileBatchRuntime::Impl::poll(
@@ -141,7 +134,8 @@ FileBatchSnapshot FileBatchRuntime::Impl::poll(
         std::unique_lock jobLock(job->mutex);
         const auto ready = [&] {
             return isTerminal(job->state) ||
-                   job->results.contains(job->nextDeliveryIndex);
+                   (job->results &&
+                    job->results->contains(job->nextDeliveryIndex));
         };
         while (waitForItem && maximum != 0 && !ready()) {
             jobLock.unlock();
@@ -151,14 +145,16 @@ FileBatchSnapshot FileBatchRuntime::Impl::poll(
             });
             jobLock.lock();
         }
-        snapshot.items.reserve(std::min(maximum, job->results.size()));
-        while (snapshot.items.size() < maximum) {
-            const auto iterator = job->results.find(job->nextDeliveryIndex);
-            if (iterator == job->results.end()) {
+        const auto available =
+            job->results ? std::min(maximum, job->results->size()) : 0;
+        snapshot.items.reserve(available);
+        while (snapshot.items.size() < available) {
+            const auto iterator = job->results->find(job->nextDeliveryIndex);
+            if (iterator == job->results->end()) {
                 break;
             }
             snapshot.items.push_back(std::move(iterator->second));
-            job->results.erase(iterator);
+            job->results->erase(iterator);
             ++job->nextDeliveryIndex;
         }
         job->delivered += snapshot.items.size();
@@ -168,16 +164,23 @@ FileBatchSnapshot FileBatchRuntime::Impl::poll(
         snapshot.delivered = job->delivered;
         snapshot.error = job->error;
         snapshot.drained = isTerminal(job->state) && job->pendingWork == 0 &&
-                           job->results.empty();
+                           (!job->results || job->results->empty());
         refill = !snapshot.items.empty() && !job->unread.empty();
     }
     if (refill) {
-        std::lock_guard queueLock(queueMutex_);
-        std::lock_guard jobLock(job->mutex);
-        if (job->state == FileBatchState::Running &&
-            !stopping_.load(std::memory_order_acquire)) {
-            queueReadsLocked(job);
-            ensureWorkersLocked(work_.size());
+        bool queued = false;
+        {
+            std::lock_guard queueLock(queueMutex_);
+            std::lock_guard jobLock(job->mutex);
+            if (job->state == FileBatchState::Running &&
+                !stopping_.load(std::memory_order_acquire)) {
+                const auto previous = work_.size();
+                queueReadsLocked(job);
+                queued = work_.size() > previous;
+                ensureWorkersLocked(work_.size());
+            }
+        }
+        if (queued) {
             workReady_.notify_all();
         }
     }
@@ -189,17 +192,7 @@ void FileBatchRuntime::Impl::release(
     if (!job) {
         return;
     }
-    job->cancellationRequested.store(true, std::memory_order_release);
-    BatchWorkerPool::notifyBackgroundWaiters();
-    std::vector<FileBatchDataDisposal> disposals;
-    {
-        std::lock_guard<std::mutex> jobLock(job->mutex);
-        takeParsedDataDisposals(job->results, disposals);
-        job->results.clear();
-        job->unread.clear();
-    }
-    dataRuntime_.deferDisposals(std::move(disposals));
-    job->resultReady.notify_all();
+    discardPending(job);
 }
 
 void FileBatchRuntime::Impl::shutdown() {
@@ -217,15 +210,20 @@ void FileBatchRuntime::Impl::shutdown() {
                 jobs.push_back(std::move(job));
             }
         }
+        for (const auto& item : work_) {
+            std::lock_guard jobLock(item.job->mutex);
+            --item.job->pendingWork;
+        }
         work_.clear();
     }
-    for (const std::shared_ptr<FileBatchJob>& job : jobs) {
+    for (const auto& job : jobs) {
         {
-            std::lock_guard<std::mutex> jobLock(job->mutex);
+            std::lock_guard jobLock(job->mutex);
             job->cancellationRequested.store(true, std::memory_order_release);
             job->unread.clear();
             if (!isTerminal(job->state)) {
-                job->state = FileBatchState::Cancelling;
+                job->state = job->pendingWork == 0 ? FileBatchState::Cancelled
+                                                   : FileBatchState::Cancelling;
             }
         }
         job->resultReady.notify_all();
@@ -240,14 +238,6 @@ void FileBatchRuntime::Impl::shutdown() {
         }
     });
     workers_.clear();
-    for (const std::shared_ptr<FileBatchJob>& job : jobs) {
-        std::lock_guard<std::mutex> jobLock(job->mutex);
-        if (job->state == FileBatchState::Cancelling) {
-            job->pendingWork = 0;
-            job->state = FileBatchState::Cancelled;
-            job->resultReady.notify_all();
-        }
-    }
 }
 
 void FileBatchRuntime::Impl::configureData(FileBatchDataParser parser,
@@ -272,17 +262,18 @@ void FileBatchRuntime::Impl::clearData() noexcept {
         work_.clear();
     }
     dataRuntime_.clearAllConversions();
-    std::vector<FileBatchDataDisposal> disposals;
     for (const std::shared_ptr<FileBatchJob>& job : jobs) {
-        std::lock_guard<std::mutex> jobLock(job->mutex);
-        takeParsedDataDisposals(job->results, disposals);
-        job->results.clear();
-        job->dataParser = {};
-        job->dataBegin = {};
-        job->dataStep = {};
-        job->dataClear = {};
+        std::unique_ptr<FileBatchJob::Results> results;
+        {
+            std::lock_guard jobLock(job->mutex);
+            results = std::move(job->results);
+            job->dataParser = {};
+            job->dataBegin = {};
+            job->dataStep = {};
+            job->dataClear = {};
+        }
+        dataRuntime_.discardResults(std::move(results));
     }
-    dataRuntime_.deferDisposals(std::move(disposals));
     dataRuntime_.reset();
     stopping_.store(false, std::memory_order_release);
 }
@@ -381,6 +372,8 @@ void FileBatchRuntime::Impl::handleScan(
         return;
     }
 
+    bool queued = false;
+    bool terminal = false;
     {
         std::lock_guard<std::mutex> queueLock(queueMutex_);
         std::lock_guard<std::mutex> jobLock(job->mutex);
@@ -405,17 +398,23 @@ void FileBatchRuntime::Impl::handleScan(
                 job->unread = std::move(result.entries);
                 queueReadsLocked(job);
                 ensureWorkersLocked(work_.size() - 1);
+                queued = true;
             }
         }
+        terminal = isTerminal(job->state);
     }
-    job->resultReady.notify_all();
-    workReady_.notify_all();
+    if (terminal) {
+        job->resultReady.notify_all();
+    }
+    if (queued) {
+        workReady_.notify_all();
+    }
 }
 
 void FileBatchRuntime::Impl::queueReadsLocked(
     const std::shared_ptr<FileBatchJob>& job) {
     while (!job->unread.empty() &&
-           job->pendingWork + job->results.size() < job->resultCapacity) {
+           job->pendingWork + job->results->size() < job->resultCapacity) {
         work_.push_back({WorkKind::Read, job, std::move(job->unread.front())});
         job->unread.pop_front();
         ++job->pendingWork;
@@ -437,83 +436,78 @@ void FileBatchRuntime::Impl::handleRead(
     }
     if (result.error.has_value()) {
         finishFailure(job, std::move(*result.error));
-        removeQueuedWork(job);
         return;
     }
 
-    std::lock_guard jobLock(job->mutex);
-    if (stopping_.load(std::memory_order_acquire) ||
-        job->cancellationRequested.load(std::memory_order_acquire)) {
-        if (job->pendingWork > 0) {
-            --job->pendingWork;
-        }
-        if (job->state != FileBatchState::Failed) {
-            job->state = job->pendingWork == 0 ? FileBatchState::Cancelled
-                                               : FileBatchState::Cancelling;
-        }
-        job->resultReady.notify_all();
-        return;
-    }
-    job->results.emplace(result.item->index, std::move(*result.item));
-    ++job->completed;
-    if (job->pendingWork > 0) {
+    bool notify;
+    {
+        std::lock_guard jobLock(job->mutex);
         --job->pendingWork;
+        if (stopping_.load(std::memory_order_acquire) ||
+            job->cancellationRequested.load(std::memory_order_acquire)) {
+            if (job->state != FileBatchState::Failed) {
+                job->state = job->pendingWork == 0 ? FileBatchState::Cancelled
+                                                   : FileBatchState::Cancelling;
+            }
+            notify = job->pendingWork == 0;
+        } else {
+            notify = result.item->index == job->nextDeliveryIndex;
+            job->results->emplace(result.item->index, std::move(*result.item));
+            ++job->completed;
+            if (job->pendingWork == 0 && job->unread.empty()) {
+                job->state = FileBatchState::Completed;
+                notify = true;
+            }
+        }
     }
-    if (job->pendingWork == 0 && job->unread.empty()) {
-        job->state = FileBatchState::Completed;
+    if (notify) {
+        job->resultReady.notify_all();
     }
-    job->resultReady.notify_all();
 }
 
 void FileBatchRuntime::Impl::finishCancelledWork(
     const std::shared_ptr<FileBatchJob>& job) {
-    std::lock_guard<std::mutex> jobLock(job->mutex);
-    job->cancellationRequested.store(true, std::memory_order_release);
-    if (job->pendingWork > 0) {
-        --job->pendingWork;
+    bool finished;
+    {
+        std::lock_guard jobLock(job->mutex);
+        job->cancellationRequested.store(true, std::memory_order_release);
+        finished = --job->pendingWork == 0;
+        if (job->state != FileBatchState::Failed) {
+            job->state = finished ? FileBatchState::Cancelled
+                                  : FileBatchState::Cancelling;
+        }
     }
-    if (job->state != FileBatchState::Failed) {
-        job->state = job->pendingWork == 0 ? FileBatchState::Cancelled
-                                           : FileBatchState::Cancelling;
+    if (finished) {
+        job->resultReady.notify_all();
     }
-    job->resultReady.notify_all();
 }
 
 void FileBatchRuntime::Impl::finishFailure(
     const std::shared_ptr<FileBatchJob>& job, FileBatchError error) {
-    std::lock_guard<std::mutex> jobLock(job->mutex);
-    job->cancellationRequested.store(true, std::memory_order_release);
-    if (!job->error.has_value()) {
-        job->error = std::move(error);
-    }
-    job->state = FileBatchState::Failed;
-    job->results.clear();
-    job->unread.clear();
-    if (job->pendingWork > 0) {
+    decltype(job->results) discarded;
+    {
+        std::lock_guard queueLock(queueMutex_);
+        std::lock_guard jobLock(job->mutex);
+        job->cancellationRequested.store(true, std::memory_order_release);
+        if (!job->error) {
+            job->error = std::move(error);
+        }
+        job->state = FileBatchState::Failed;
+        discarded.swap(job->results);
+        job->unread.clear();
         --job->pendingWork;
+        removeQueuedWorkLocked(job);
     }
     job->resultReady.notify_all();
     BatchWorkerPool::notifyBackgroundWaiters();
+    dataRuntime_.discardResults(std::move(discarded));
 }
 
-void FileBatchRuntime::Impl::removeQueuedWork(
+void FileBatchRuntime::Impl::removeQueuedWorkLocked(
     const std::shared_ptr<FileBatchJob>& job) {
-    std::size_t removed = 0;
-    {
-        std::lock_guard<std::mutex> queueLock(queueMutex_);
-        for (auto iterator = work_.begin(); iterator != work_.end();) {
-            if (iterator->job == job) {
-                iterator = work_.erase(iterator);
-                ++removed;
-            } else {
-                ++iterator;
-            }
-        }
-        std::lock_guard<std::mutex> jobLock(job->mutex);
-        job->pendingWork =
-            removed >= job->pendingWork ? 0 : job->pendingWork - removed;
-    }
-    job->resultReady.notify_all();
+    job->pendingWork -= std::erase_if(work_, [&](const WorkItem& item) {
+        return item.job == job;
+    });
 }
 
 FileBatchRuntime::FileBatchRuntime() : impl_(std::make_unique<Impl>()) {}

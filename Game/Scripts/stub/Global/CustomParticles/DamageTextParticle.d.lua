@@ -33,6 +33,9 @@ function DamageTextParticle:init(particleSystem, text, position, textConfig, spe
 ---@brief Remove this damage text from its particle system.
 function DamageTextParticle:destroy() end
 
+---@param particleSystem Engine.ParticleSystem
+function DamageTextParticle.Clear(particleSystem) end
+
 ---@param countTime number
 function DamageTextParticle:update(countTime) end
 

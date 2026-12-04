@@ -25,6 +25,9 @@ public:
     static SubtitleTrack load(const std::string& dataPath);
     const std::vector<std::string>* linesAt(double time,
                                             const std::string& language) const;
+    const std::vector<std::string>* linesAt(double time,
+                                            const std::string& language,
+                                            double& nextChange) const;
     double duration() const noexcept;
 
 private:

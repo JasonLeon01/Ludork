@@ -34,8 +34,9 @@ end
 
 ---@param value Global.Data.JsonValue | userdata
 ---@param seen  table | nil
+---@param checkpoint? fun()
 ---@return Global.Data.JsonValue
-function DataLoading:normaliseJsonNull(value, seen)
+function DataLoading:normaliseJsonNull(value, seen, checkpoint)
     if value == cjson.null then
         return nil
     end
@@ -53,6 +54,9 @@ function DataLoading:normaliseJsonNull(value, seen)
     local hasLength = Class.isInstance(length, "number") and math.type(length) == "integer" and length >= 0
     local arrayValue = true
     for key in pairs(value) do
+        if checkpoint then
+            checkpoint()
+        end
         if not (hasLength and key == "n") then
             if not Class.isInstance(key, "number") or key < 1 or key % 1 ~= 0 or (hasLength and key > length) then
                 arrayValue = false
@@ -67,15 +71,21 @@ function DataLoading:normaliseJsonNull(value, seen)
             length = #value
         end
         for index = 1, length do
+            if checkpoint then
+                checkpoint()
+            end
             local item = value[index]
-            result[index] = (item == nil or item == cjson.null) and cjson.null or self:normaliseJsonNull(item, seen)
+            result[index] = (item == nil or item == cjson.null) and cjson.null or self:normaliseJsonNull(item, seen, checkpoint)
         end
         return result
     end
     for key, item in pairs(value) do
-        local normalised = self:normaliseJsonNull(item, seen)
+        if checkpoint then
+            checkpoint()
+        end
+        local normalised = self:normaliseJsonNull(item, seen, checkpoint)
         if normalised ~= nil then
-            result[self:normaliseJsonNull(key, seen)] = normalised
+            result[self:normaliseJsonNull(key, seen, checkpoint)] = normalised
         end
     end
     return result
@@ -154,7 +164,7 @@ function DataLoading:beginInitialLoad(includeBlueprints)
     }
 end
 
-function DataLoading:applyInitialLoadItem(stage, item)
+function DataLoading:applyInitialLoadItem(stage, item, remainingMilliseconds)
     assert(not stage.aborted, "Initial data stage is unavailable")
     assert(not stage.committed, "Initial data stage is already committed")
     local relativePath = item.relativePath
@@ -163,7 +173,24 @@ function DataLoading:applyInitialLoadItem(stage, item)
     if category == BlueprintFiles.SPEC.category then
         return BlueprintFiles.Collect(assert(stage.blueprintClassData), item)
     end
-    local payload = self:normaliseJsonNull(Engine.decodeData(item.content))
+    local decoded
+    if item.conversion ~= nil then
+        decoded = FileBatch.ReadData(item.conversion, remainingMilliseconds)
+    else
+        decoded = Engine.decodeData(assert(item.content))
+    end
+    local checkpoint
+    if remainingMilliseconds then
+        local nodes = 0
+        checkpoint = function ()
+            nodes = nodes + 1
+            if nodes == 256 then
+                nodes = 0
+                remainingMilliseconds()
+            end
+        end
+    end
+    local payload = self:normaliseJsonNull(decoded, nil, checkpoint)
     ---@cast payload table<string, Global.Data.JsonValue>
     local name = Path.NormaliseSeparators((os.path.splitext(relativePath)))
     if category == "animations" then

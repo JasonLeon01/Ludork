@@ -37,7 +37,7 @@ std::shared_ptr<AsyncOperation> Server::CheckConnectionAsync(
             if (!response &&
                 ludork::global::server_impl::PendingRequest::Clock::now() >=
                     pending->deadline) {
-                pending->cancelled.store(true);
+                pending->cancel();
                 response = ludork::global::server_impl::Response{
                     ServerErrorCode::Timeout, "The server request timed out."};
             }
@@ -50,12 +50,13 @@ std::shared_ptr<AsyncOperation> Server::CheckConnectionAsync(
                     response->code == ServerErrorCode::None
                         ? std::optional(response->roundTripMs)
                         : std::nullopt);
-            current.complete(
-                RuntimeValue(std::static_pointer_cast<RuntimeObject>(result)));
-            callback(result);
+            if (current.tryComplete(RuntimeValue(
+                    std::static_pointer_cast<RuntimeObject>(result)))) {
+                callback(result);
+            }
         });
     operation->onCancelled([pending] {
-        pending->cancelled.store(true);
+        pending->cancel();
     });
 #if defined(LUDORK_SERVER_AVAILABLE)
     ludork::global::server_impl::transport().enqueue(pending);

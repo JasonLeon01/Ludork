@@ -82,10 +82,11 @@ function Data.InitializeRuntime(options) end
 ---@return Global.Data.InitialLoadStage
 function Data.BeginInitialLoad(includeBlueprints) end
 
----@param stage Global.Data.InitialLoadStage
----@param item  FileBatchItem
+---@param stage                  Global.Data.InitialLoadStage
+---@param item                   FileBatchItem
+---@param remainingMilliseconds? fun(): number
 ---@return string
-function Data.ApplyInitialLoadItem(stage, item) end
+function Data.ApplyInitialLoadItem(stage, item, remainingMilliseconds) end
 
 ---@param stage Global.Data.InitialLoadStage
 function Data.CommitInitialLoad(stage) end

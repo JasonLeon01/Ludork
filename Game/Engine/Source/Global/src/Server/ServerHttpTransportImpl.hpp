@@ -3,7 +3,9 @@
 #include "ServerRequestData.hpp"
 
 #if !defined(__EMSCRIPTEN__)
+#include <SFML/Network/SocketSelector.hpp>
 #include <SFML/Network/TcpSocket.hpp>
+#include <SFML/Network/UdpSocket.hpp>
 #endif
 
 #include <chrono>
@@ -28,13 +30,12 @@ public:
                                    const std::string& body);
 
 #if !defined(__EMSCRIPTEN__)
-    explicit ServerHttpTransportImpl(const PendingRequest& pending);
+    explicit ServerHttpTransportImpl(PendingRequest& pending);
+    ~ServerHttpTransportImpl();
     Response perform();
 
 private:
     static constexpr std::chrono::milliseconds ConnectionAttemptInterval{250};
-    static constexpr std::chrono::milliseconds IoPollInterval{5};
-    static constexpr int SelectorPollMilliseconds = 10;
     static constexpr std::size_t ReadBufferSize = 8192;
 
     struct Headers {
@@ -46,11 +47,15 @@ private:
     static Headers parseHeaders(std::string_view text);
     static std::optional<std::string> decodeChunked(std::string_view text);
     bool stopped() const;
+    bool waitUntil(sf::SocketSelector& selector,
+                   PendingRequest::Clock::time_point deadline);
     bool connect(const Endpoint& endpoint);
     bool send(const std::string& bytes);
     std::optional<std::string> receive();
     Response failure(ServerErrorCode code, const std::string& message) const;
-    const PendingRequest& pending_;
+    PendingRequest& pending_;
+    sf::UdpSocket wakeReceiver_;
+    sf::UdpSocket wakeSender_;
     sf::TcpSocket socket_;
     int status_ = 0;
 #endif

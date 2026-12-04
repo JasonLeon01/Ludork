@@ -4,6 +4,11 @@ local GlobalCore = require("GlobalCore")
 local Canvas = Engine.Canvas
 local TextureManager = GlobalCore.TextureManager
 
+---@type sf.Texture | nil
+local cachedSkinTexture
+---@type sf.Image | nil
+local cachedSkinImage
+
 ---@class Internal.UIBase.WindowBase
 local WindowBase = {}
 
@@ -19,9 +24,12 @@ function WindowBase:init(rect)
     super(WindowBase, self).init(rect)
     local windowskinName = Engine.DefaultWindowskinName
     assert(windowskinName ~= nil, "Default windowskin path is unavailable")
-    self._windowSkin = assert
-        (TextureManager.load(windowskinName, false, nil, true), "Default windowskin texture is unavailable")
-        :copyToImage()
+    local texture = assert(TextureManager.load(windowskinName, false, nil, true), "Default windowskin texture is unavailable")
+    if cachedSkinImage == nil or texture ~= cachedSkinTexture then
+        cachedSkinImage = texture:copyToImage()
+        cachedSkinTexture = texture
+    end
+    self._windowSkin = cachedSkinImage
     self._repeated = false
     self._hasReturnBtn = false
     self._returnButtonSuppressed = false

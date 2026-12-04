@@ -35,6 +35,7 @@ public:
     int width() const noexcept;
     int height() const noexcept;
     double duration() const noexcept;
+    bool hasAudioTrack() const noexcept;
     double time() const noexcept;
     bool seek(double seconds);
 

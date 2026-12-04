@@ -8,4 +8,9 @@ local FileBatch = {}
 ---@return string
 function FileBatch.FormatError(errorData) end
 
+---@param conversion             FileBatchDataConversion
+---@param remainingMilliseconds? fun(): number
+---@return any
+function FileBatch.ReadData(conversion, remainingMilliseconds) end
+
 return FileBatch

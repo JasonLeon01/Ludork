@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -33,6 +34,21 @@ struct PendingRequest {
     std::atomic_bool cancelled = false;
     std::mutex mutex;
     std::optional<Response> response;
+#if !defined(__EMSCRIPTEN__)
+    std::function<void()> wakeTransport;
+#endif
+
+    void cancel() {
+        if (cancelled.exchange(true)) {
+            return;
+        }
+#if !defined(__EMSCRIPTEN__)
+        const std::lock_guard lock(mutex);
+        if (wakeTransport) {
+            wakeTransport();
+        }
+#endif
+    }
 };
 
 bool validIdentifier(const std::string& value);

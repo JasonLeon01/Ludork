@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -37,24 +38,17 @@ VideoPlaybackWindowScope::~VideoPlaybackWindowScope() {
 
 VideoPlayerImpl::VideoPlayerImpl(std::string path, bool mute, bool skipable,
                                  const std::string& subtitlePath)
-    : path_(std::move(path)),
-      mute_(mute),
-      skipable_(skipable),
+    : skipable_(skipable),
 #ifdef __EMSCRIPTEN__
-      decoder_(path_),
+      decoder_(path),
 #endif
       subtitles_(subtitlePath.empty() ? SubtitleTrack{}
                                       : SubtitleTrack::load(subtitlePath)) {
 #ifndef __EMSCRIPTEN__
-    auto decoder = std::make_unique<VideoDecoder>(path_);
-    decodeWorker_.emplace(std::move(decoder));
+    decodeWorker_.emplace(std::move(path), mute);
+#else
+    audioStream_ = VideoAudioStream::openForVideo(path, decoder_, mute);
 #endif
-    if (!mute_) {
-        audioStream_.emplace(path_);
-        if (!audioStream_->hasAudio()) {
-            audioStream_.reset();
-        }
-    }
 }
 
 VideoPlayerImpl::~VideoPlayerImpl() {
@@ -62,7 +56,7 @@ VideoPlayerImpl::~VideoPlayerImpl() {
 }
 
 void VideoPlayerImpl::stopPlayback() noexcept {
-    if (audioStream_.has_value()) {
+    if (audioStream_) {
         audioStream_->close();
     }
 #ifndef __EMSCRIPTEN__
@@ -79,11 +73,18 @@ void VideoPlayerImpl::play() {
     }
     VideoPlaybackWindowScope windowScope(*window);
 
-    bool usingAudioClock = audioStream_.has_value();
+    bool usingAudioClock = audioStream_ != nullptr;
     bool waitingForAudio = usingAudioClock;
+#ifndef __EMSCRIPTEN__
+    bool opening = true;
+#endif
+    std::weak_ptr<sf::RenderWindow> presentedWindow;
+    sf::Vector2u presentedSize{};
+    sf::View presentedView;
+    const std::vector<std::string>* presentedLines = nullptr;
 
     sf::Clock silentClock;
-    silentClock.restart();
+    silentClock.reset();
     sf::Time excludedSilentTime;
     double audioClockBase = 0.0;
     double lastElapsed = 0.0;
@@ -148,6 +149,7 @@ void VideoPlayerImpl::play() {
             }
             if (suspended) {
                 suspended = false;
+                presentedWindow.reset();
                 if (resumeClock) {
                     silentClock.start();
                 }
@@ -156,10 +158,21 @@ void VideoPlayerImpl::play() {
             if (skipable_ && inputService().consumeModalConfirm()) {
                 break;
             }
+#ifndef __EMSCRIPTEN__
+            if (opening) {
+                if (!decodeWorker_->takeAudioStream(audioStream_)) {
+                    decodeWorker_->waitForFrame(ModalInputInterval);
+                    continue;
+                }
+                opening = false;
+                usingAudioClock = audioStream_ != nullptr;
+                waitingForAudio = usingAudioClock;
+            }
+#endif
             if (usingAudioClock) {
                 audioStream_->pumpDecode();
                 audioStream_->rethrowError();
-                if (waitingForAudio && audioStream_->readyToPlay()) {
+                if (waitingForAudio && sprite_ && audioStream_->readyToPlay()) {
                     audioStream_->play();
                     waitingForAudio = false;
                 }
@@ -173,7 +186,7 @@ void VideoPlayerImpl::play() {
                     excludedSilentTime = sf::Time::Zero;
                 }
             }
-            window->clear(sf::Color::Transparent);
+            const auto sampleTime = std::chrono::steady_clock::now();
 #if defined(SFML_SYSTEM_EMSCRIPTEN)
             // Decoding and presentation can yield before focus loss is
             // consumed. Keep raw clock checkpoints for the existing pause-time
@@ -201,21 +214,67 @@ void VideoPlayerImpl::play() {
                                                   .asSeconds());
 #endif
             lastElapsed = std::max(lastElapsed, elapsed);
-            update(*window, lastElapsed);
+            const bool firstFrame = !sprite_;
+            const bool newFrame = update(lastElapsed);
             if (finished_ && !sprite_.has_value()) {
                 break;
             }
-            if (sprite_.has_value()) {
-                window->draw(*sprite_);
+            if (firstFrame && sprite_ && !usingAudioClock) {
+                silentClock.restart();
+                excludedSilentTime = sf::Time::Zero;
             }
-            subtitleRenderer_.draw(
-                *window, subtitles_.linesAt(static_cast<float>(lastElapsed),
-                                            System::getLanguage()));
-            Graphics::present();
+            double subtitleChange;
+            const auto* lines = subtitles_.linesAt(
+                lastElapsed, System::getLanguage(), subtitleChange);
+            const auto& view = window->getView();
+            if (sprite_ &&
+                (newFrame || inputService().isFocusGained() ||
+                 lines != presentedLines || presentedWindow.lock() != window ||
+                 window->getSize() != presentedSize ||
+                 view.getTransform() != presentedView.getTransform() ||
+                 view.getViewport() != presentedView.getViewport() ||
+                 view.getScissor() != presentedView.getScissor())) {
+                updateSpriteLayout(*window);
+                window->clear(sf::Color::Transparent);
+                window->draw(*sprite_);
+                subtitleRenderer_.draw(*window, lines);
+                Graphics::present();
+                presentedWindow = window;
+                presentedSize = window->getSize();
+                presentedView = view;
+                presentedLines = lines;
+            }
             window.reset();
             Graphics::completeFrame();
             if (finished_) {
                 break;
+            }
+            const double nextFrame = nextFrameTime_.value_or(
+                videoEof_ ? lastPresentedEnd_
+                          : std::numeric_limits<double>::infinity());
+            const double delay = std::clamp(
+                std::min(subtitleChange, nextFrame) - lastElapsed, 0.0,
+                std::chrono::duration<double>(ModalInputInterval).count());
+            const auto deadline =
+                sampleTime + std::chrono::duration<double>(delay);
+            const auto remaining = std::chrono::ceil<std::chrono::microseconds>(
+                deadline - std::chrono::steady_clock::now());
+            if (remaining > std::chrono::microseconds::zero()) {
+#ifdef __EMSCRIPTEN__
+                sf::sleep(
+                    sf::Time(nextFrameTime_ || videoEof_
+                                 ? remaining
+                                 : std::min(remaining,
+                                            std::chrono::microseconds(1000))));
+#else
+                if (!nextFrameTime_ && !videoEof_) {
+                    decodeWorker_->waitForFrame(remaining);
+                } else {
+                    sf::sleep(
+                        sf::Time(std::chrono::ceil<std::chrono::milliseconds>(
+                            remaining)));
+                }
+#endif
             }
         }
     } catch (...) {
@@ -225,11 +284,12 @@ void VideoPlayerImpl::play() {
     stopPlayback();
 }
 
-void VideoPlayerImpl::update(sf::RenderWindow& window, double elapsed) {
+bool VideoPlayerImpl::update(double elapsed) {
+    nextFrameTime_.reset();
+    bool selected = false;
 #ifdef __EMSCRIPTEN__
     const auto deadline =
         std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
-    bool selected = false;
     while (!videoEof_) {
         const auto result =
             decoder_.selectFrameAt(elapsed, !sprite_.has_value() && !selected);
@@ -238,6 +298,7 @@ void VideoPlayerImpl::update(sf::RenderWindow& window, double elapsed) {
             break;
         }
         if (result == VideoDecoder::Presentation::Future) {
+            nextFrameTime_ = decoder_.time();
             break;
         }
         if (result == VideoDecoder::Presentation::Selected) {
@@ -262,19 +323,18 @@ void VideoPlayerImpl::update(sf::RenderWindow& window, double elapsed) {
     decodeWorker_->updateClock(elapsed);
     std::optional<std::size_t> slot;
     const VideoDecodeWorkerImpl::Frame* frame = nullptr;
-    bool videoEof = false;
-    const bool waitForFirstFrame = !sprite_.has_value();
-    if (decodeWorker_->acquireLatestDueFrame(elapsed, waitForFirstFrame, slot,
-                                             frame, videoEof)) {
+    if (decodeWorker_->acquireLatestDueFrame(elapsed, !sprite_, slot, frame,
+                                             videoEof_, nextFrameTime_)) {
         uploadFrame(frame->rgba.data(), frame->width, frame->height);
         lastPresentedEnd_ = frame->end;
         decodeWorker_->releaseFrame(*slot);
+        selected = true;
     }
-    if (videoEof && (!sprite_.has_value() || elapsed >= lastPresentedEnd_)) {
+    if (videoEof_ && (!sprite_.has_value() || elapsed >= lastPresentedEnd_)) {
         finished_ = true;
     }
 #endif
-    updateSpriteLayout(window);
+    return selected;
 }
 
 void VideoPlayerImpl::uploadFrame(const std::uint8_t* rgba, unsigned int width,

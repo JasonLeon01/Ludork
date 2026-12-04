@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <chrono>
 #include <exception>
-#include <new>
 #include <stdexcept>
 #include <utility>
 #ifdef __EMSCRIPTEN__
@@ -26,20 +25,15 @@ BackgroundTask::Impl::tasks() {
     return value;
 }
 
-BackgroundTask::Impl::Impl(std::function<void()> function)
-    : work(std::move(function)), stack(CStackSize + 15), asyncifyStack(65536) {
-    void* cStack = stack.data();
-    std::size_t available = stack.size();
-    if (std::align(16, CStackSize, cStack, available) == nullptr) {
-        throw std::bad_alloc();
-    }
-    emscripten_fiber_init(&fiber, enter, this, cStack, CStackSize,
-                          asyncifyStack.data(), asyncifyStack.size());
-}
+std::unique_ptr<BackgroundTask::Impl::Stacks> BackgroundTask::Impl::spareStacks;
 
 void BackgroundTask::Impl::enter(void* value) {
     auto& task = *static_cast<Impl*>(value);
-    task.work();
+    try {
+        task.work();
+    } catch (...) {
+        task.failure = std::current_exception();
+    }
     task.work = {};
     task.finished = true;
     emscripten_fiber_swap(&task.fiber, task.caller);
@@ -54,6 +48,13 @@ void BackgroundTask::Impl::resume() {
     if (previous == this) {
         throw std::logic_error("A background task cannot wait for itself");
     }
+    if (!stacks) {
+        stacks = spareStacks ? std::move(spareStacks)
+                             : std::make_unique_for_overwrite<Stacks>();
+        emscripten_fiber_init(&fiber, enter, this, stacks->c.data(),
+                              stacks->c.size(), stacks->asyncify.data(),
+                              stacks->asyncify.size());
+    }
     if (previous == nullptr) {
         emscripten_fiber_init_from_current_context(&mainFiber, mainStack.data(),
                                                    mainStack.size());
@@ -65,6 +66,7 @@ void BackgroundTask::Impl::resume() {
     if (finished) {
         // Release only after swapping back: the fiber's stacks are owned by
         // Impl.
+        spareStacks = std::move(stacks);
         detached.reset();
     }
 }
@@ -75,29 +77,60 @@ void BackgroundTask::detach() noexcept {
     }
     impl_.reset();
 }
-#else
-BackgroundTask::Impl::Impl(std::function<void()> work)
-    : worker(runWithBatchWorkerScope, std::move(work)) {}
 #endif
 
 BackgroundTask::BackgroundTask() noexcept = default;
 BackgroundTask::BackgroundTask(std::function<void()> work)
-    : impl_(std::make_shared<Impl>(std::move(work))) {
+    : impl_(std::make_shared<Impl>()) {
 #ifdef __EMSCRIPTEN__
+    impl_->work = std::move(work);
     Impl::tasks().push_back(impl_);
+#else
+    impl_->worker = std::thread([task = impl_, work = std::move(work)] {
+        try {
+            runWithBatchWorkerScope(work);
+        } catch (...) {
+            task->failure = std::current_exception();
+        }
+    });
 #endif
 }
-BackgroundTask::~BackgroundTask() {
-    if (joinable()) {
-        join();
+
+void BackgroundTask::finish() noexcept {
+    if (!joinable()) {
+        return;
     }
+#ifdef __EMSCRIPTEN__
+    if (impl_.get() == Impl::active) {
+        detach();
+        return;
+    }
+#else
+    if (impl_->worker.get_id() == std::this_thread::get_id()) {
+        impl_->worker.detach();
+        return;
+    }
+#endif
+    try {
+        join();
+    } catch (...) {
+        if (joinable()) {
+#ifdef __EMSCRIPTEN__
+            detach();
+#else
+            impl_->worker.detach();
+#endif
+        }
+    }
+}
+
+BackgroundTask::~BackgroundTask() {
+    finish();
 }
 BackgroundTask::BackgroundTask(BackgroundTask&&) noexcept = default;
 BackgroundTask& BackgroundTask::operator=(BackgroundTask&& other) noexcept {
     if (this != &other) {
-        if (joinable()) {
-            join();
-        }
+        finish();
         impl_ = std::move(other.impl_);
     }
     return *this;
@@ -116,18 +149,29 @@ void BackgroundTask::join() {
         return;
     }
 #ifdef __EMSCRIPTEN__
-    while (!impl_->finished) {
-        impl_->resume();
-        if (!impl_->finished) {
+    const auto task = impl_;
+    while (!task->finished) {
+        task->resume();
+        if (!task->finished) {
             poll();
             yield();
         }
     }
-    impl_->joined = true;
+    task->joined = true;
 #else
-    impl_->worker.join();
+    const auto task = impl_;
+    task->worker.join();
 #endif
+    if (task->failure) {
+        std::rethrow_exception(task->failure);
+    }
 }
+
+#ifdef __EMSCRIPTEN__
+const void* BackgroundTask::currentFiber() noexcept {
+    return Impl::active;
+}
+#endif
 
 bool BackgroundTask::isInTask() noexcept {
 #ifdef __EMSCRIPTEN__

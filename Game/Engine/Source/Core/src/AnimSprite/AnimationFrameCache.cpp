@@ -20,17 +20,35 @@ AnimationFrameCache::~AnimationFrameCache() {
 std::shared_ptr<AnimationFrame> AnimationFrameCache::request(
     const std::string& encoded, bool base64, bool prefetch) {
     const auto hash = std::hash<std::string>{}(encoded);
-    const std::lock_guard lock(mutex_);
+    // Equal hashes share an insertion lock while comparing immutable frame
+    // bytes.
+    const std::lock_guard lookupLock(
+        lookupMutexes_[hash % lookupMutexes_.size()]);
+    std::unique_lock lock(mutex_);
+    std::vector<std::shared_ptr<AnimationFrame>> candidates;
     const auto [first, last] = entries_.equal_range(hash);
     for (auto it = first; it != last;) {
         if (auto frame = it->second.lock()) {
-            if (frame->base64_ == base64 && frame->encoded_ == encoded) {
-                return frame;
-            }
+            candidates.push_back(std::move(frame));
             ++it;
         } else {
             it = entries_.erase(it);
         }
+    }
+    const auto generation = generation_;
+    lock.unlock();
+    for (const auto& candidate : candidates) {
+        if (candidate->base64_ == base64 && candidate->encoded_ == encoded) {
+            return candidate;
+        }
+    }
+    auto frame = std::make_shared<AnimationFrame>(encoded, base64, generation);
+    candidates.clear();
+    lock.lock();
+    if (generation != generation_) {
+        // An overlapping clear invalidated the lookup. Leave this caller's
+        // frame uncached.
+        return frame;
     }
     if (++insertsSinceSweep_ >= 64) {
         std::erase_if(entries_, [](const auto& entry) {
@@ -38,7 +56,6 @@ std::shared_ptr<AnimationFrame> AnimationFrameCache::request(
         });
         insertsSinceSweep_ = 0;
     }
-    auto frame = std::make_shared<AnimationFrame>(encoded, base64, generation_);
     entries_.emplace(hash, frame);
 #ifndef __EMSCRIPTEN__
     if (prefetch) {
@@ -50,7 +67,7 @@ std::shared_ptr<AnimationFrame> AnimationFrameCache::request(
         });
         tasks_.reserve(tasks_.size() + 1);
         try {
-            tasks_.push_back(workers_->submit(0, [weak = std::weak_ptr(frame)] {
+            tasks_.push_back(workers_->submit(1, [weak = std::weak_ptr(frame)] {
                 if (const auto frame = weak.lock()) {
                     frame->prepare();
                 }

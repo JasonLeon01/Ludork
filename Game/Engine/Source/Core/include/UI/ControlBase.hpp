@@ -69,6 +69,11 @@ public:
     BIND_METHOD(Pure = true)
     virtual sf::FloatRect getAbsoluteBounds() const;
 
+    /// Transform a local layout rectangle to screen coordinates, including
+    /// presentation transforms, display scale and ancestor scrolling.
+    BIND_METHOD(metadata = false)
+    sf::FloatRect localToScreenRect(const sf::FloatRect& bounds) const;
+
     BIND_METHOD(Pure = true)
     virtual sf::FloatRect getContentBounds() const;
 

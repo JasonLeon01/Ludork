@@ -6,7 +6,8 @@ local DamageTextParticle = {}
 
 local MOVE_X = 32.0
 local DURATION = 0.5
-local active = {}
+---@type table<Engine.ParticleSystem, table<DamageTextParticle, boolean>>
+local activeBySystem = setmetatable({}, { __mode = "k" })
 
 function DamageTextParticle:init(particleSystem, text, position, textConfig, speedCurve, isVisible)
     assert(speedCurve ~= nil, "DamageTextParticle speed curve must not be nil")
@@ -36,7 +37,12 @@ function DamageTextParticle:init(particleSystem, text, position, textConfig, spe
     self._textParticle = textParticle
     self:_applyPosition(0.0)
     self._particleSystem:addText(textParticle)
-    active[#active + 1] = self
+    local active = activeBySystem[particleSystem]
+    if active == nil then
+        active = {}
+        activeBySystem[particleSystem] = active
+    end
+    active[self] = true
 end
 
 function DamageTextParticle:destroy()
@@ -52,9 +58,20 @@ function DamageTextParticle:destroy()
             parent:removeText(particleState.textParticle)
         end
     end
-    local index = table.index(active, self)
-    if index ~= nil then
-        table.remove(active, index)
+    self._isVisible = nil
+    local active = activeBySystem[self._particleSystem]
+    if active ~= nil then
+        active[self] = nil
+    end
+end
+
+function DamageTextParticle.Clear(particleSystem)
+    local active = activeBySystem[particleSystem]
+    if active ~= nil then
+        activeBySystem[particleSystem] = nil
+        for particle in pairs(active) do
+            particle:destroy()
+        end
     end
 end
 

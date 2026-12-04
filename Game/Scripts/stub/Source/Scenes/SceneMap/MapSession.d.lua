@@ -23,6 +23,7 @@
 ---@field private _gameMap                   GameMap | nil
 ---@field private _mapFile                   string | nil
 ---@field private _currentRegion             string | nil
+---@field private _previewPaths              { mapKey: string, currentMap: string, mapPath: string, currentPath: string } | nil
 ---@field private _pendingTeleporterTransfer Source.Scenes.SceneMap.MapSession.PendingTeleporterTransfer | nil
 ---@field private _pendingWorldTransfer      Source.Scenes.SceneMap.MapSession.PendingWorldTransfer | nil
 ---@field private _mapTransferInProgress     boolean

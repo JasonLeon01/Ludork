@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <filesystem>
 #include <functional>
 #include <list>
@@ -29,9 +30,12 @@ public:
 
     SaveFileServiceImpl();
     ~SaveFileServiceImpl();
-    void enqueuePreview(std::function<void()> work);
-    void enqueueWrite(std::function<void()> work);
-    void waitForWrites();
+    using Failure = std::function<void(std::exception_ptr)>;
+    void initialize();
+    void shutdown();
+    void enqueuePreview(std::function<void()> work, Failure failed = {});
+    void enqueueOrdered(std::function<void()> work, Failure failed);
+    void runOrderedAndWait(std::function<void()> work);
     Preview read(const std::string& path, unsigned int width,
                  unsigned int height);
     void invalidate(const std::string& path);
@@ -50,23 +54,30 @@ private:
 
     struct Work {
         std::function<void()> execute;
-        bool write;
+        Failure failed;
+        std::uint64_t after = 0;
     };
 
-    void enqueue(Work work);
-    void run();
+    struct Queue {
+        std::deque<Work> work;
+        std::condition_variable ready;
+        ludork::standard::BackgroundTask worker;
+    };
+
+    void enqueue(Queue& queue, Work work);
+    void run(Queue& queue);
+    static void fail(Work& work, std::exception_ptr error) noexcept;
+    std::mutex lifecycleMutex_;
     std::mutex mutex_;
-    std::condition_variable wake_;
     bool stopping_ = false;
-    std::size_t pendingWrites_ = 0;
-    std::deque<Work> work_;
+    std::uint64_t submitted_ = 0;
+    std::uint64_t finished_ = 0;
+    Queue ordered_;
+    Queue previews_;
     std::list<CacheEntry> cache_;
     std::unordered_map<std::string, std::uint64_t> revisions_;
-    ludork::standard::BackgroundTask thread_;
 };
 
 SaveFileServiceImpl& saveFileService();
-void waitForSaveWrites();
-void shutdownSaveFiles() noexcept;
 
 }  // namespace ludork::engine

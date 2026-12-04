@@ -6,6 +6,7 @@
 #include <Runtime/NodeGraph/Node.hpp>
 #include "NodeGraphRuntime/NodeGraphRuntimeInternal.hpp"
 #include <Runtime/RuntimeReflection.hpp>
+#include <Runtime/RuntimeSession.hpp>
 
 #include <algorithm>
 #include <iostream>
@@ -125,6 +126,7 @@ void LatentManager::add(const std::shared_ptr<Graph>& graph,
     if (operation == nullptr) {
         throw std::invalid_argument("Latent operation cannot be null");
     }
+    const ludork::runtime::RuntimeScope scope;
     graph->onLatentAdded(key);
     std::shared_ptr<Entry> entry = std::make_shared<Entry>();
     entry->graph = graph;
@@ -140,13 +142,19 @@ void LatentManager::add(const std::shared_ptr<Graph>& graph,
     entries_.push_back(entry);
     const std::weak_ptr<LatentManager> manager = weak_from_this();
     const std::weak_ptr<Entry> registration = entry;
-    entry->operation->onCancelled([manager, registration] {
-        const std::shared_ptr<LatentManager> activeManager = manager.lock();
-        const std::shared_ptr<Entry> activeEntry = registration.lock();
-        if (activeManager != nullptr && activeEntry != nullptr) {
-            activeManager->cancel(activeEntry->operation);
-        }
-    });
+    entry->operation->onCancelled(
+        [manager, registration, state = scope.state()] {
+            if (!ludork::standard::ownsRuntimeSessionExecution(state)) {
+                // A native producer can settle off-thread. The next update
+                // processes cancellation while owning the graph's Lua session.
+                return;
+            }
+            const std::shared_ptr<LatentManager> activeManager = manager.lock();
+            const std::shared_ptr<Entry> activeEntry = registration.lock();
+            if (activeManager != nullptr && activeEntry != nullptr) {
+                activeManager->cancel(activeEntry->operation);
+            }
+        });
 }
 
 void LatentManager::update() {
@@ -155,6 +163,7 @@ void LatentManager::update() {
     }
     const ludork::runtime::latent_detail::UpdateScope updateScope(updating_);
     AsyncOperation::updateAll();
+    const ludork::runtime::RuntimeScope scope;
     const std::vector<std::shared_ptr<Entry>> snapshot = entries_;
     for (const std::shared_ptr<Entry>& entry : snapshot) {
         const auto isPending = [this, &entry]() {
@@ -189,13 +198,14 @@ void LatentManager::update() {
         const NodeMemberMetadata& metadata =
             nodes[static_cast<std::size_t>(entry->index)]->getMemberMetadata();
         const std::size_t eventCount = entry->operation->eventCount();
-        while (entry->nextEvent < eventCount && isPending() &&
-               entry->operation->getStatus() !=
-                   ludork::standard::asyncio::operation_status::Cancelled) {
-            const RuntimeValue value =
-                entry->operation->eventAt(entry->nextEvent++);
+        while (entry->nextEvent < eventCount && isPending()) {
+            const auto value = entry->operation->tryReadEvent(entry->nextEvent);
+            if (!value) {
+                break;
+            }
+            ++entry->nextEvent;
             const std::vector<int> execIndexes =
-                latentExecIndexes(metadata, value);
+                latentExecIndexes(metadata, *value);
             ludork::runtime::latent_detail::LocalGraphScope localGraph(
                 *graph, entry->localRef, entry->key);
             const Graph::PinNexts& nexts =
@@ -247,6 +257,7 @@ void LatentManager::cancel(const std::shared_ptr<AsyncOperation>& operation) {
     if (operation == nullptr) {
         throw std::invalid_argument("Latent operation cannot be null");
     }
+    const ludork::runtime::RuntimeScope scope;
     if (operation->isPending()) {
         operation->cancel();
         return;

@@ -596,7 +596,7 @@ function asyncio.await(operation) end
 ---@field recursive?     boolean
 ---@field required?      boolean
 ---@field dataLayout?    "worldTerrain" | "mapDisplayName" Publish typed world tile grids or just the raw map title.
----@field parseData?     boolean                           Decode JSON or LDC data in the background; suffix must end with .json or .ldc.
+---@field parseData?     boolean | string[]                Decode all matched data files when true, or only the specified logical relative paths. Other files return raw content.
 
 ---@class FileBatchItem
 ---@field index         integer

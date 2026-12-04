@@ -13,8 +13,11 @@
 #include <utility>
 
 void saveRuntimeData(const std::string& path, const RuntimeData& value) {
-    ludork::engine::waitForSaveWrites();
-    saveData(path, value);
+    auto& service = ludork::engine::saveFileService();
+    service.runOrderedAndWait([&] {
+        saveData(path, value);
+        service.invalidate(path);
+    });
 }
 
 SaveWriteRequest::SaveWriteRequest() : impl_(std::make_unique<Impl>()) {}
@@ -55,14 +58,21 @@ std::shared_ptr<SaveWriteRequest> SaveWriteRequest::submit(
     const auto destination =
         std::filesystem::absolute(ludork::standard::pathFromUtf8(path));
     auto& service = ludork::engine::saveFileService();
-    service.enqueueWrite([request, destination,
-                          pathText = ludork::standard::pathToUtf8(destination),
-                          data = std::move(data), image = std::move(image),
-                          replaceScreenshot, extension, count,
-                          &service]() mutable {
+    const auto finish = [request](std::exception_ptr failure) {
         auto& impl = *request->impl_;
-        std::exception_ptr failure;
-        try {
+        {
+            std::lock_guard lock(impl.mutex);
+            impl.failure = failure;
+            impl.finished = true;
+        }
+        impl.completed.notify_all();
+    };
+    service.enqueueOrdered(
+        [request, destination,
+         pathText = ludork::standard::pathToUtf8(destination),
+         data = std::move(data), image = std::move(image), replaceScreenshot,
+         extension, count, finish, &service]() mutable {
+            auto& impl = *request->impl_;
             auto target = destination;
             if (count > 0) {
                 const auto pathAt = [&](int slot) {
@@ -95,21 +105,19 @@ std::shared_ptr<SaveWriteRequest> SaveWriteRequest::submit(
             }
             ludork::runtime::writeSaveFile(target, data);
             service.invalidate(pathText);
-        } catch (const std::exception& error) {
-            failure = std::current_exception();
-            std::cerr << "Failed to save " << pathText << ": " << error.what()
-                      << '\n';
-        } catch (...) {
-            failure = std::current_exception();
-            std::cerr << "Failed to save " << pathText << ": unknown error\n";
-        }
-        {
-            std::lock_guard lock(impl.mutex);
-            impl.failure = failure;
-            impl.finished = true;
-        }
-        impl.completed.notify_all();
-    });
+            finish(nullptr);
+        },
+        [finish, path](std::exception_ptr failure) {
+            finish(failure);
+            try {
+                std::rethrow_exception(failure);
+            } catch (const std::exception& error) {
+                std::cerr << "Failed to save " << path << ": " << error.what()
+                          << '\n';
+            } catch (...) {
+                std::cerr << "Failed to save " << path << ": unknown error\n";
+            }
+        });
     return request;
 }
 

@@ -5,24 +5,18 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <mutex>
 #include <stdexcept>
 #include <utility>
 
 namespace ludork::runtime::graphics {
-namespace {
+std::atomic<GpuEmitterBackend::Impl::Retirement*>
+    GpuEmitterBackend::Impl::Retirement::head{nullptr};
 
-std::atomic_bool hasRetiredEmitters{false};
-
-std::mutex& retirementMutex() {
-    static std::mutex mutex;
-    return mutex;
+void GpuEmitterBackend::Impl::Retirement::enqueue() noexcept {
+    next = head.load(std::memory_order_relaxed);
+    while (!head.compare_exchange_weak(next, this, std::memory_order_release,
+                                       std::memory_order_relaxed)) {}
 }
-std::vector<std::unique_ptr<GpuEmitterBackend>>& retiredEmitters() {
-    static auto* entries = new std::vector<std::unique_ptr<GpuEmitterBackend>>;
-    return *entries;
-}
-}  // namespace
 
 GpuEmitterBackend::GpuEmitterBackend() : impl_(std::make_unique<Impl>()) {}
 GpuEmitterBackend::~GpuEmitterBackend() {
@@ -172,6 +166,7 @@ EmitterStatistics GpuEmitterBackend::getStatistics() const {
 }
 void GpuEmitterBackend::Impl::prepare() {
     if (!resources) {
+        retirement = std::make_unique<Retirement>();
         resources = ludork::runtime::graphics::GpuResourcesImpl::acquire();
     }
     if (tracks.empty()) {
@@ -411,37 +406,37 @@ void GpuEmitterBackend::shutdown() noexcept {
     if (!impl_ || !impl_->resources) {
         return;
     }
-    auto retired = std::make_unique<GpuEmitterBackend>();
-    retired->impl_->resources = std::move(impl_->resources);
-    retired->impl_->tracks = std::move(impl_->tracks);
-    retired->impl_->statistics = std::move(impl_->statistics);
+    auto retired = std::move(impl_->retirement);
+    retired->resources = std::move(impl_->resources);
+    retired->tracks = std::move(impl_->tracks);
+    retired->statistics = std::move(impl_->statistics);
+    retired->queries = std::exchange(impl_->queries, {});
+    impl_->pendingQueries = 0;
     impl_->sample.reset();
-    retired->impl_->queries = std::exchange(impl_->queries, {});
-    retired->impl_->pendingQueries = std::exchange(impl_->pendingQueries, 0);
     impl_->reset = true;
     impl_->playing = false;
-    const std::lock_guard lock(retirementMutex());
-    retiredEmitters().push_back(std::move(retired));
-    hasRetiredEmitters.store(true, std::memory_order_relaxed);
+    retired.release()->enqueue();
 }
+
 bool GpuEmitterBackend::hasPendingGarbage() noexcept {
-    return hasRetiredEmitters.load(std::memory_order_relaxed);
+    return Impl::Retirement::head.load(std::memory_order_acquire) != nullptr;
 }
+
 void GpuEmitterBackend::collectGarbage() noexcept {
     if (!hasPendingGarbage()) {
         return;
     }
-    std::vector<std::unique_ptr<GpuEmitterBackend>> retired;
-    {
-        const std::lock_guard lock(retirementMutex());
-        retired.swap(retiredEmitters());
-        hasRetiredEmitters.store(false, std::memory_order_relaxed);
-    }
-    for (auto& emitter : retired) {
-        emitter->impl_->queries = {};
-        emitter->impl_->statistics.reset();
-        emitter->impl_->tracks.clear();
-        emitter->impl_->resources.reset();
+    auto* entry =
+        Impl::Retirement::head.exchange(nullptr, std::memory_order_acquire);
+    while (entry != nullptr) {
+        std::unique_ptr<Impl::Retirement> retired(entry);
+        entry = retired->next;
+        const auto backend = retired->resources->device->backend();
+        if ((backend == sf::GraphicsBackend::OpenGL ||
+             backend == sf::GraphicsBackend::OpenGLES) &&
+            sf::Context::getActiveContextId() == 0) {
+            retired.release()->enqueue();
+        }
     }
 }
 }  // namespace ludork::runtime::graphics

@@ -1,19 +1,19 @@
 #include "VideoDecodeWorkerImpl.hpp"
 
 #if LUDORK_HAS_FFMPEG && !defined(__EMSCRIPTEN__)
+#include "VideoDecoder.hpp"
 #include <chrono>
 #include <utility>
 
 namespace ludork::video {
 
-VideoDecodeWorkerImpl::VideoDecodeWorkerImpl(
-    std::unique_ptr<VideoDecoder> decoder)
-    : decoder_(std::move(decoder)), slots_(SlotCount) {
+VideoDecodeWorkerImpl::VideoDecodeWorkerImpl(std::string path, bool mute)
+    : slots_(SlotCount) {
     for (std::size_t index = 0; index < SlotCount; ++index) {
         freeSlots_.push_back(index);
     }
-    worker_ = std::thread([this]() {
-        workerLoop();
+    worker_ = std::thread([this, path = std::move(path), mute]() {
+        workerLoop(path, mute);
     });
 }
 
@@ -25,31 +25,43 @@ void VideoDecodeWorkerImpl::updateClock(double seconds) noexcept {
     playbackClockSeconds_.store(seconds, std::memory_order_release);
 }
 
+bool VideoDecodeWorkerImpl::takeAudioStream(
+    std::unique_ptr<VideoAudioStream>& audio) {
+    const std::lock_guard lock(mutex_);
+    if (failure_) {
+        std::rethrow_exception(failure_);
+    }
+    audio = std::move(audioStream_);
+    return initialized_;
+}
+
+void VideoDecodeWorkerImpl::waitForFrame(std::chrono::microseconds timeout) {
+    std::unique_lock lock(mutex_);
+    changed_.wait_for(lock, timeout, [this] {
+        return stopping_ || eof_ || failure_ || !readySlots_.empty();
+    });
+}
+
 bool VideoDecodeWorkerImpl::acquireLatestDueFrame(
-    double elapsed, bool waitForFirstFrame, std::optional<std::size_t>& outSlot,
-    const Frame*& outFrame, bool& outEof) {
+    double elapsed, bool firstFrame, std::optional<std::size_t>& outSlot,
+    const Frame*& outFrame, bool& outEof, std::optional<double>& nextTime) {
     outSlot.reset();
     outFrame = nullptr;
     outEof = false;
+    nextTime.reset();
 
     std::exception_ptr failure;
     bool recycled = false;
     {
         std::unique_lock<std::mutex> lock(mutex_);
-        if (waitForFirstFrame) {
-            changed_.wait_for(lock, std::chrono::milliseconds(5), [this]() {
-                return stopping_ || eof_ || failure_ != nullptr ||
-                       !readySlots_.empty();
-            });
-        }
         if (failure_ != nullptr) {
             failure = failure_;
         } else {
             while (!readySlots_.empty()) {
                 const std::size_t candidate = readySlots_.front();
-                const bool due =
-                    waitForFirstFrame || slots_[candidate].pts <= elapsed;
+                const bool due = firstFrame || slots_[candidate].pts <= elapsed;
                 if (!due) {
+                    nextTime = slots_[candidate].pts;
                     break;
                 }
                 readySlots_.pop_front();
@@ -58,7 +70,7 @@ bool VideoDecodeWorkerImpl::acquireLatestDueFrame(
                     recycled = true;
                 }
                 outSlot = candidate;
-                waitForFirstFrame = false;
+                firstFrame = false;
             }
             if (outSlot.has_value()) {
                 outFrame = &slots_[*outSlot];
@@ -94,10 +106,20 @@ void VideoDecodeWorkerImpl::stop() noexcept {
     }
 }
 
-void VideoDecodeWorkerImpl::workerLoop() {
+void VideoDecodeWorkerImpl::workerLoop(const std::string& path, bool mute) {
     bool selected = false;
     bool end = false;
     try {
+        VideoDecoder decoder(path);
+        std::unique_ptr<VideoAudioStream> audio;
+        if (!stopping_) {
+            audio = VideoAudioStream::openForVideo(path, decoder, mute);
+        }
+        {
+            const std::lock_guard lock(mutex_);
+            initialized_ = true;
+            audioStream_ = std::move(audio);
+        }
         while (!stopping_) {
             std::size_t slotIndex;
             {
@@ -112,7 +134,7 @@ void VideoDecodeWorkerImpl::workerLoop() {
                 freeSlots_.pop_front();
             }
             while (!end && !stopping_) {
-                const auto result = decoder_->selectFrameAt(
+                const auto result = decoder.selectFrameAt(
                     playbackClockSeconds_.load(std::memory_order_acquire),
                     !selected);
                 if (result == VideoDecoder::Presentation::End) {
@@ -131,10 +153,10 @@ void VideoDecodeWorkerImpl::workerLoop() {
             }
             if (selected) {
                 Frame& frame = slots_[slotIndex];
-                decoder_->convertSelectedFrame(frame.rgba, frame.width,
-                                               frame.height);
-                frame.pts = decoder_->selectedTime();
-                frame.end = decoder_->selectedEnd();
+                decoder.convertSelectedFrame(frame.rgba, frame.width,
+                                             frame.height);
+                frame.pts = decoder.selectedTime();
+                frame.end = decoder.selectedEnd();
             }
             {
                 const std::lock_guard lock(mutex_);

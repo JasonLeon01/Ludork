@@ -75,6 +75,7 @@ private:
 
     mutable std::mutex mutex_;
     std::mutex lifecycleMutex_;
+    std::condition_variable decodeReady_;
     std::condition_variable changed_;
     std::atomic_bool stopping_{false};
     std::uint64_t generation_ = 1;

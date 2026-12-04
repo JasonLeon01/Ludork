@@ -3,6 +3,7 @@
 #if LUDORK_HAS_FFMPEG
 #include "VideoAudioStreamImpl.hpp"
 #include "VideoAudio.hpp"
+#include "VideoDecoder.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -188,11 +189,12 @@ void VideoAudioStream::Impl::producerLoop() {
 }
 
 bool VideoAudioStream::Impl::popPlaybackChunk(sf::SoundStream::Chunk& data) {
-    const std::lock_guard lock(mutex);
+    std::unique_lock lock(mutex);
     if (stopping) {
         return false;
     }
     const auto count = std::min(ringSize, ChunkFrames * channelCount);
+    const bool resumeProducer = !eof && ringSize == ring.size() && count != 0;
     if (count == 0) {
         lastRealFrames = 0;
         if (eof) {
@@ -211,9 +213,12 @@ bool VideoAudioStream::Impl::popPlaybackChunk(sf::SoundStream::Chunk& data) {
         data.sampleCount = count;
         lastRealFrames = static_cast<std::int64_t>(count / channelCount);
         mediaEnd += lastRealFrames;
-        spaceAvailable.notify_one();
     }
     outputEnd += static_cast<std::int64_t>(data.sampleCount / channelCount);
+    lock.unlock();
+    if (resumeProducer) {
+        spaceAvailable.notify_one();
+    }
     return true;
 }
 
@@ -263,6 +268,18 @@ VideoAudioStream::VideoAudioStream(const std::string& path)
 
 VideoAudioStream::~VideoAudioStream() {
     close();
+}
+
+std::unique_ptr<VideoAudioStream> VideoAudioStream::openForVideo(
+    const std::string& path, const VideoDecoder& video, bool mute) {
+    if (mute || !video.hasAudioTrack()) {
+        return {};
+    }
+    auto audio = std::make_unique<VideoAudioStream>(path);
+    if (!audio->hasAudio()) {
+        return {};
+    }
+    return audio;
 }
 
 bool VideoAudioStream::hasAudio() const noexcept {

@@ -51,6 +51,11 @@ bool jsonSuffix(std::string_view suffix) {
     return suffixMatches(suffix, ludork::generated::resources::DataExtension);
 }
 
+bool shouldParse(const FileBatchSpec& spec, const std::string& path) {
+    return spec.parseData &&
+           (!spec.parsedFiles || spec.parsedFiles->contains(path));
+}
+
 void appendExactFile(const FileBatchSpec& spec, ScanResult& result) {
     std::filesystem::path path = spec.root / spec.file;
     try {
@@ -83,7 +88,8 @@ void appendExactFile(const FileBatchSpec& spec, ScanResult& result) {
             ludork::generated::resources::EncryptedDataExtension;
         result.entries.push_back({result.entries.size() + 1, spec.category,
                                   path, relativePath, size, json || encrypted,
-                                  spec.parseData, encrypted, spec.dataLayout});
+                                  shouldParse(spec, relativePath), encrypted,
+                                  spec.dataLayout});
     } catch (const std::exception& exception) {
         result.error = providerError("scan", spec, path, exception.what());
     }
@@ -152,7 +158,7 @@ bool appendDirectoryEntries(const FileBatchSpec& spec,
                      suffixMatches(
                          relativePath,
                          ludork::generated::resources::EncryptedDataExtension)),
-                    spec.parseData,
+                    shouldParse(spec, relativePath),
                     encryptedData,
                     spec.dataLayout,
                 });
@@ -252,7 +258,7 @@ bool appendReadOnlyDirectoryEntries(const FileBatchSpec& spec,
                      suffixMatches(
                          relativePath,
                          ludork::generated::resources::EncryptedDataExtension)),
-                    spec.parseData,
+                    shouldParse(spec, relativePath),
                     encryptedData,
                     spec.dataLayout,
                 });

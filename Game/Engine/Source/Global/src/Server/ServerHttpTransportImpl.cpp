@@ -11,11 +11,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <charconv>
 #include <cmath>
 #include <cctype>
 #include <stdexcept>
-#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -75,9 +75,28 @@ ServerErrorCode errorCode(const std::string& code) {
 }  // namespace
 
 #if !defined(__EMSCRIPTEN__)
-ServerHttpTransportImpl::ServerHttpTransportImpl(const PendingRequest& pending)
+ServerHttpTransportImpl::ServerHttpTransportImpl(PendingRequest& pending)
     : pending_(pending) {
     socket_.setBlocking(false);
+    wakeReceiver_.setBlocking(false);
+    wakeSender_.setBlocking(false);
+    if (wakeReceiver_.bind(sf::Socket::AnyPort, sf::IpAddress::LocalHost) !=
+        sf::Socket::Status::Done) {
+        throw std::runtime_error(
+            "Could not initialise the server request wake socket.");
+    }
+    const auto port = wakeReceiver_.getLocalPort();
+    const std::lock_guard lock(pending_.mutex);
+    pending_.wakeTransport = [this, port] {
+        const char wake = 1;
+        static_cast<void>(wakeSender_.send(&wake, sizeof(wake),
+                                           sf::IpAddress::LocalHost, port));
+    };
+}
+
+ServerHttpTransportImpl::~ServerHttpTransportImpl() {
+    const std::lock_guard lock(pending_.mutex);
+    pending_.wakeTransport = {};
 }
 #endif
 
@@ -267,6 +286,35 @@ bool ServerHttpTransportImpl::stopped() const {
            PendingRequest::Clock::now() >= pending_.deadline;
 }
 
+bool ServerHttpTransportImpl::waitUntil(
+    sf::SocketSelector& selector, PendingRequest::Clock::time_point deadline) {
+    while (!pending_.cancelled.load()) {
+        const auto remaining = deadline - PendingRequest::Clock::now();
+        if (remaining <= PendingRequest::Clock::duration::zero()) {
+            return false;
+        }
+        if (!selector.wait(sf::Time(
+                std::chrono::ceil<std::chrono::milliseconds>(remaining)))) {
+#if !defined(_WIN32)
+            if (errno == EINTR && PendingRequest::Clock::now() < deadline) {
+                continue;
+            }
+#endif
+            return false;
+        }
+        if (!selector.isReady(wakeReceiver_)) {
+            return !stopped();
+        }
+        char wake;
+        std::size_t received;
+        std::optional<sf::IpAddress> source;
+        unsigned short port;
+        static_cast<void>(
+            wakeReceiver_.receive(&wake, sizeof(wake), received, source, port));
+    }
+    return false;
+}
+
 bool ServerHttpTransportImpl::connect(const Endpoint& endpoint) {
     if (stopped()) {
         return false;
@@ -276,6 +324,9 @@ bool ServerHttpTransportImpl::connect(const Endpoint& endpoint) {
         return false;
     }
     sf::SocketSelector selector;
+    if (!selector.add(wakeReceiver_)) {
+        return false;
+    }
     std::vector<std::unique_ptr<sf::TcpSocket>> candidates;
     std::size_t nextAddress = 0;
     auto nextAttempt = PendingRequest::Clock::now();
@@ -300,8 +351,16 @@ bool ServerHttpTransportImpl::connect(const Endpoint& endpoint) {
                 candidates.push_back(std::move(candidate));
             }
         }
-        if (candidates.empty() ||
-            !selector.wait(sf::milliseconds(SelectorPollMilliseconds))) {
+        const auto deadline = nextAddress < addresses->size()
+                                  ? std::min(nextAttempt, pending_.deadline)
+                                  : pending_.deadline;
+        if (candidates.empty()) {
+            continue;
+        }
+        if (!waitUntil(selector, deadline)) {
+            if (PendingRequest::Clock::now() < deadline || stopped()) {
+                return false;
+            }
             continue;
         }
         for (auto candidate = candidates.begin();
@@ -324,6 +383,11 @@ bool ServerHttpTransportImpl::connect(const Endpoint& endpoint) {
 }
 
 bool ServerHttpTransportImpl::send(const std::string& bytes) {
+    sf::SocketSelector selector;
+    if (!selector.add(wakeReceiver_) ||
+        !selector.add(socket_, sf::SocketSelector::Send)) {
+        return false;
+    }
     std::size_t offset = 0;
     while (offset < bytes.size() && !stopped()) {
         std::size_t sent = 0;
@@ -334,14 +398,18 @@ bool ServerHttpTransportImpl::send(const std::string& bytes) {
             status == sf::Socket::Status::Disconnected) {
             return false;
         }
-        if (offset < bytes.size()) {
-            std::this_thread::sleep_for(IoPollInterval);
+        if (offset < bytes.size() && !waitUntil(selector, pending_.deadline)) {
+            return false;
         }
     }
     return offset == bytes.size();
 }
 
 std::optional<std::string> ServerHttpTransportImpl::receive() {
+    sf::SocketSelector selector;
+    if (!selector.add(wakeReceiver_) || !selector.add(socket_)) {
+        return {};
+    }
     std::string bytes;
     std::optional<Headers> headers;
     std::size_t bodyStart = 0;
@@ -391,8 +459,8 @@ std::optional<std::string> ServerHttpTransportImpl::receive() {
         } else if (status == sf::Socket::Status::Disconnected) {
             throw std::runtime_error("Missing HTTP response headers.");
         }
-        if (received == 0) {
-            std::this_thread::sleep_for(IoPollInterval);
+        if (received == 0 && !waitUntil(selector, pending_.deadline)) {
+            return {};
         }
     }
     return {};

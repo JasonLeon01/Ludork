@@ -21,6 +21,7 @@
 ---@field _loadStage                                   Global.Data.InitialLoadStage | nil
 ---@field _activeBatch                                 FileBatchJob | nil
 ---@field _cacheRequest                                Engine.GraphicsCachePlan | nil
+---@field _animationRequest                            Engine.AnimationCompressionRequest | nil
 ---@field _phases                                      string[]
 ---@field _phaseIndex                                  integer
 ---@field _preflightStart                              number

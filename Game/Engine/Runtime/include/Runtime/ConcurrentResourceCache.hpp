@@ -1,5 +1,9 @@
 #pragma once
 
+#ifdef __EMSCRIPTEN__
+#include <BackgroundTask.hpp>
+#include <chrono>
+#endif
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -25,13 +29,12 @@ public:
         std::shared_ptr<LoadState> pending;
         {
             std::shared_lock lock(mutex_);
-            const auto iterator = entries_.find(key);
-            if (iterator != entries_.end()) {
+            if (const Entry* entry = findLocked(key)) {
                 if (std::shared_ptr<Resource> resource =
-                        retainedResource(iterator->second)) {
+                        retainedResource(*entry)) {
                     return resource;
                 }
-                pending = iterator->second.pending;
+                pending = entry->pending;
             }
         }
         if (pending != nullptr) {
@@ -42,7 +45,10 @@ public:
         bool ownsLoad = false;
         {
             std::unique_lock lock(mutex_);
-            Entry& entry = entries_[key];
+            if (!entries_) {
+                entries_ = std::make_unique<Entries>();
+            }
+            Entry& entry = (*entries_)[key];
             if (std::shared_ptr<Resource> resource = retainedResource(entry)) {
                 return resource;
             }
@@ -71,14 +77,14 @@ public:
 
         {
             std::unique_lock lock(mutex_);
-            const auto iterator = entries_.find(key);
-            if (generation_ == generation && iterator != entries_.end() &&
-                iterator->second.pending == pending) {
-                iterator->second.weak = loaded;
+            Entry* entry = findLocked(key);
+            if (generation_ == generation && entry &&
+                entry->pending == pending) {
+                entry->weak = loaded;
                 if constexpr (RetainStrong) {
-                    iterator->second.strong = loaded;
+                    entry->strong = loaded;
                 }
-                iterator->second.pending.reset();
+                entry->pending.reset();
                 ++coldPublications_;
                 if constexpr (!RetainStrong) {
                     if (coldPublications_ >= SweepInterval) {
@@ -94,11 +100,14 @@ public:
 
     std::size_t entryCount() {
         std::unique_lock lock(mutex_);
+        if (!entries_) {
+            return 0;
+        }
         if constexpr (!RetainStrong) {
             removeExpiredLocked();
             coldPublications_ = 0;
         }
-        return entries_.size();
+        return entries_->size();
     }
 
     std::optional<std::string> findKey(
@@ -107,7 +116,10 @@ public:
             return std::nullopt;
         }
         const std::shared_lock lock(mutex_);
-        for (const auto& [key, entry] : entries_) {
+        if (!entries_) {
+            return std::nullopt;
+        }
+        for (const auto& [key, entry] : *entries_) {
             if (retainedResource(entry) == resource) {
                 return key;
             }
@@ -116,21 +128,25 @@ public:
     }
 
     void clear() noexcept {
-        std::unique_lock lock(mutex_);
-        ++generation_;
-        entries_.clear();
-        coldPublications_ = 0;
+        decltype(entries_) retired;
+        {
+            std::unique_lock lock(mutex_);
+            ++generation_;
+            entries_.swap(retired);
+            coldPublications_ = 0;
+        }
     }
 
 private:
     struct LoadState {
-        LoadState()
-            : future(promise.get_future().share()),
-              owner(std::this_thread::get_id()) {}
-
         std::promise<std::shared_ptr<Resource>> promise;
-        std::shared_future<std::shared_ptr<Resource>> future;
-        std::thread::id owner;
+        std::shared_future<std::shared_ptr<Resource>> future =
+            promise.get_future().share();
+#ifdef __EMSCRIPTEN__
+        const void* owner = ludork::standard::BackgroundTask::currentFiber();
+#else
+        std::thread::id owner = std::this_thread::get_id();
+#endif
     };
 
     struct Entry {
@@ -139,7 +155,16 @@ private:
         std::shared_ptr<LoadState> pending;
     };
 
+    using Entries = std::unordered_map<std::string, Entry>;
     static constexpr std::size_t SweepInterval = 64;
+
+    Entry* findLocked(const std::string& key) {
+        if (!entries_) {
+            return nullptr;
+        }
+        const auto found = entries_->find(key);
+        return found == entries_->end() ? nullptr : &found->second;
+    }
 
     static std::shared_ptr<Resource> retainedResource(const Entry& entry) {
         if constexpr (RetainStrong) {
@@ -149,27 +174,38 @@ private:
     }
 
     static std::shared_ptr<Resource> waitForLoad(LoadState& pending) {
+#ifdef __EMSCRIPTEN__
+        using ludork::standard::BackgroundTask;
+        if (pending.owner == BackgroundTask::currentFiber()) {
+            throw std::logic_error("Recursive load of the same resource");
+        }
+        while (pending.future.wait_for(std::chrono::seconds(0)) !=
+               std::future_status::ready) {
+            BackgroundTask::poll();
+            BackgroundTask::yield();
+        }
+#else
         if (pending.owner == std::this_thread::get_id()) {
             throw std::logic_error("Recursive load of the same resource");
         }
+#endif
         return pending.future.get();
     }
 
     void finishFailedLoad(const std::string& key, std::uint64_t generation,
                           const std::shared_ptr<LoadState>& pending) {
         std::unique_lock lock(mutex_);
-        const auto iterator = entries_.find(key);
-        if (generation_ == generation && iterator != entries_.end() &&
-            iterator->second.pending == pending) {
-            entries_.erase(iterator);
+        const Entry* entry = findLocked(key);
+        if (generation_ == generation && entry && entry->pending == pending) {
+            entries_->erase(key);
         }
     }
 
     void removeExpiredLocked() {
-        for (auto iterator = entries_.begin(); iterator != entries_.end();) {
+        for (auto iterator = entries_->begin(); iterator != entries_->end();) {
             if (iterator->second.pending == nullptr &&
                 iterator->second.weak.expired()) {
-                iterator = entries_.erase(iterator);
+                iterator = entries_->erase(iterator);
             } else {
                 ++iterator;
             }
@@ -177,7 +213,7 @@ private:
     }
 
     std::shared_mutex mutex_;
-    std::unordered_map<std::string, Entry> entries_;
+    std::unique_ptr<Entries> entries_;
     std::uint64_t generation_ = 0;
     std::size_t coldPublications_ = 0;
 };

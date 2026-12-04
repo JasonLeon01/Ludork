@@ -12,6 +12,8 @@ namespace Ludork.Services;
 
 public sealed partial class MapDataService
 {
+    private const int MapCatalogFormatVersion = 1;
+
     internal void loadMapCatalogCache()
     {
         loadedMapCatalogCache.Clear();
@@ -25,7 +27,7 @@ public sealed partial class MapDataService
         {
             if (JsonNode.Parse(File.ReadAllText(path)) is not JsonObject root
                 || root["version"] is not JsonValue versionNode
-                || !versionNode.TryGetValue(out int version) || version != 2
+                || !versionNode.TryGetValue(out int version) || version != MapCatalogFormatVersion
                 || root["entries"] is not JsonObject entries)
             {
                 return;
@@ -57,7 +59,7 @@ public sealed partial class MapDataService
                 entries[entry.Key] = entry.Value.DeepClone();
             JsonObject root = new()
             {
-                ["version"] = 2,
+                ["version"] = MapCatalogFormatVersion,
                 ["entries"] = entries,
             };
             File.WriteAllText(path, root.ToJsonString(ProjectDataStore.WriteOptions) + "\n");

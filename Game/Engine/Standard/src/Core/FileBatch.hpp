@@ -11,6 +11,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace ludork::standard {
@@ -34,6 +35,7 @@ struct FileBatchSpec {
     bool required = true;
     bool parseData = false;
     std::string dataLayout;
+    std::optional<std::unordered_set<std::string>> parsedFiles;
 };
 
 struct FileBatchError {

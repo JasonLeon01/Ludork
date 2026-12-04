@@ -199,13 +199,21 @@ function MapSession:buildFloorMapPreview(mapKey, telepoint, previewSize, preview
 end
 
 function MapSession:getFloorMapPreviewState(mapKey)
-    local mapPath = self._mapBuilder:resolveMapPath(mapKey, self:getCurrentRegionMap())
-    local currentPath = self._mapBuilder:resolveMapPath(self:getCurrentRegionMap(), nil)
-    local revision = mapPath == currentPath and self:getGameMap():getVisibilityRevision() or 0
-    return mapPath, revision, self._mapBuilder:getFloorMapPreviewConditionRevision(self._scene:getGameInstance())
+    local currentMap = self:getCurrentRegionMap()
+    if self._previewPaths == nil or self._previewPaths.mapKey ~= mapKey or self._previewPaths.currentMap ~= currentMap then
+        self._previewPaths = {
+            mapKey = mapKey,
+            currentMap = currentMap,
+            mapPath = self._mapBuilder:resolveMapPath(mapKey, currentMap),
+            currentPath = self._mapBuilder:resolveMapPath(currentMap, nil)
+        }
+    end
+    local revision = self._previewPaths.mapPath == self._previewPaths.currentPath and self:getGameMap():getVisibilityRevision() or 0
+    return self._previewPaths.mapPath, revision, self._mapBuilder:getFloorMapPreviewConditionRevision(self._scene:getGameInstance())
 end
 
 function MapSession:clearFloorMapPreviewCache()
+    self._previewPaths = nil
     self._mapBuilder:clearFloorMapPreviewCache()
 end
 

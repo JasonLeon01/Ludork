@@ -173,6 +173,16 @@ double VideoDecoder::time() const noexcept {
     return time_;
 }
 
+bool VideoDecoder::hasAudioTrack() const noexcept {
+    for (unsigned int index = 0; index < format_->nb_streams; ++index) {
+        if (format_->streams[index]->codecpar->codec_type ==
+            AVMEDIA_TYPE_AUDIO) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool VideoDecoder::seek(double seconds) {
     if (!std::isfinite(seconds) || seconds < 0) {
         throw std::invalid_argument(

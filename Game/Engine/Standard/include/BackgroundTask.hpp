@@ -23,6 +23,9 @@ public:
     bool joinable() const noexcept;
     void join();
     static bool isInTask() noexcept;
+#ifdef __EMSCRIPTEN__
+    static const void* currentFiber() noexcept;
+#endif
     static void poll(double milliseconds = 2.0);
     static void yield();
 
@@ -43,6 +46,7 @@ public:
     }
 
 private:
+    void finish() noexcept;
 #ifdef __EMSCRIPTEN__
     friend class BatchWorkerPool;
     void detach() noexcept;

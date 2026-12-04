@@ -13,6 +13,20 @@ local ResourceFileConstants = Engine.ResourceFileConstants
 local SceneBase = GlobalCore.SceneBase
 
 local SPLASH_HOLD_SECONDS = 0.20
+local LOAD_SLICE_SECONDS = 0.004
+
+local function createFrameBudget()
+    local deadline = perfCounter() + LOAD_SLICE_SECONDS
+    return function ()
+        local remaining = deadline - perfCounter()
+        if remaining <= 0 then
+            asyncio.sleep(0.0)
+            deadline = perfCounter() + LOAD_SLICE_SECONDS
+            remaining = LOAD_SLICE_SECONDS
+        end
+        return remaining * 1000
+    end
+end
 
 ---@class Source.Scenes.SceneInit.SceneInit
 local Scene = {
@@ -94,6 +108,10 @@ function Scene:onQuit()
         self._cacheRequest:cancel()
         self._cacheRequest = nil
     end
+    if self._animationRequest ~= nil then
+        self._animationRequest:cancel()
+        self._animationRequest = nil
+    end
     if self._activeBatch ~= nil then
         asyncio.cancel_file_batch(self._activeBatch)
         self._activeBatch = nil
@@ -118,12 +136,17 @@ function Scene:loadGameData()
     end
     self.progressTotal = 0
     self.processedCount = 0
+    local cacheFiles = {}
+    for key in pairs(self._animationSourceKeys) do
+        cacheFiles[#cacheFiles + 1] = key .. ResourceFileConstants.ANIMATION_CACHE_SUFFIX
+    end
     self._activeBatch = asyncio.start_file_batch({
         BlueprintFiles.SPEC,
         {
             category = "animations",
             root = Engine.getAnimationCacheRoot(),
             suffix = ResourceFileConstants.ANIMATION_CACHE_SUFFIX,
+            parseData = cacheFiles,
             recursive = true,
             required = true
         },
@@ -131,6 +154,7 @@ function Scene:loadGameData()
             category = "commonFunctions",
             root = os.path.join(".", "Data", "CommonFunctions"),
             suffix = ResourceFileConstants.DATA_EXTENSION,
+            parseData = true,
             recursive = false,
             required = true
         },
@@ -138,6 +162,7 @@ function Scene:loadGameData()
             category = "tilesets",
             root = os.path.join(".", "Data", "Tilesets"),
             suffix = ResourceFileConstants.DATA_EXTENSION,
+            parseData = true,
             recursive = false,
             required = true
         },
@@ -145,6 +170,7 @@ function Scene:loadGameData()
             category = "autoTiles",
             root = os.path.join(".", "Data", "AutoTiles"),
             suffix = ResourceFileConstants.DATA_EXTENSION,
+            parseData = true,
             recursive = false,
             required = false
         },
@@ -152,6 +178,7 @@ function Scene:loadGameData()
             category = "general",
             root = os.path.join(".", "Data", "General"),
             suffix = ResourceFileConstants.DATA_EXTENSION,
+            parseData = true,
             recursive = false,
             required = true
         },
@@ -159,6 +186,7 @@ function Scene:loadGameData()
             category = "curves",
             root = os.path.join(".", "Data", "Curves"),
             suffix = ResourceFileConstants.DATA_EXTENSION,
+            parseData = true,
             recursive = true,
             required = false
         },
@@ -166,6 +194,7 @@ function Scene:loadGameData()
             category = "textConfigs",
             root = os.path.join(".", "Data", "TextConfigs"),
             suffix = ResourceFileConstants.DATA_EXTENSION,
+            parseData = true,
             recursive = true,
             required = true
         }
@@ -331,7 +360,16 @@ function Scene:compressAnimations()
     for index, animation in ipairs(self._pendingAnimations) do
         os.createDirectories(os.path.dirname(animation.cachePath))
         Logging.debug("Compressing animation: %s", animation.relativePath)
-        local compressed = Engine.compressAnimation(animation.payload, "png")
+        local request = Engine.AnimationCompressionRequest.new(animation.payload, "png")
+        self._animationRequest = request
+        while not request:step(LOAD_SLICE_SECONDS * 1000) do
+            asyncio.sleep(0.0)
+            if self._loadCancelled then
+                return
+            end
+        end
+        local compressed = request:takeResult()
+        self._animationRequest = nil
         assert(Class.isInstance(compressed, "table"), "Compressed animation must be a data table")
         ---@cast compressed table<string, Engine.RuntimeDataValue>
         assert(
@@ -373,22 +411,11 @@ function Scene:_planAnimations()
         if snapshot.state == asyncio.FILE_BATCH_CANCELLED then
             error("Animation source file batch was cancelled")
         end
-        local deadline = perfCounter() + 0.004
+        local remainingMilliseconds = createFrameBudget()
         for _, item in ipairs(snapshot.items) do
             local conversion = assert(item.conversion, "Animation source data is missing: " .. item.relativePath)
-            while true do
-                local remaining = (deadline - perfCounter()) * 1000
-                if remaining <= 0 then
-                    asyncio.sleep(0.0)
-                    deadline = perfCounter() + 0.004
-                else
-                    local done, _, payload = asyncio.step_file_batch_data(conversion, 4096, remaining)
-                    if done then
-                        self:_planAnimationSource(item, payload, sourceRoot, cacheRoot)
-                        break
-                    end
-                end
-            end
+            local payload = FileBatch.ReadData(conversion, remainingMilliseconds)
+            self:_planAnimationSource(item, payload, sourceRoot, cacheRoot)
             self.processedCount = self.processedCount + 1
         end
         if snapshot.state == asyncio.FILE_BATCH_COMPLETED and snapshot.drained and self.processedCount == snapshot.total then
@@ -422,9 +449,9 @@ end
 function Scene:_pumpInitialLoad()
     ---@cast self._activeBatch FileBatchJob
     ---@cast self._loadStage Global.Data.InitialLoadStage
-    local deadline = perfCounter() + 0.004
+    local remainingMilliseconds = createFrameBudget()
     while not self._loadCancelled do
-        local snapshot = asyncio.poll_file_batch(self._activeBatch, 1)
+        local snapshot = asyncio.poll_file_batch(self._activeBatch, 32)
         self.progressTotal = snapshot.total
         if snapshot.state == asyncio.FILE_BATCH_FAILED then
             error(FileBatch.FormatError(snapshot.error))
@@ -432,10 +459,10 @@ function Scene:_pumpInitialLoad()
         if snapshot.state == asyncio.FILE_BATCH_CANCELLED then
             error("Initial data file batch was cancelled")
         end
-        local item = snapshot.items[1]
-        if item ~= nil then
+        for _, item in ipairs(snapshot.items) do
+            remainingMilliseconds()
             if not self:_removeOrphanedAnimation(item) then
-                Data.ApplyInitialLoadItem(self._loadStage, item)
+                Data.ApplyInitialLoadItem(self._loadStage, item, remainingMilliseconds)
             end
             self.processedCount = self.processedCount + 1
             self:_setPhaseProgress(self.processedCount / self.progressTotal)
@@ -448,9 +475,9 @@ function Scene:_pumpInitialLoad()
             self.progressDone = true
             return
         end
-        if item == nil or perfCounter() >= deadline then
+        if #snapshot.items == 0 then
             asyncio.sleep(0.0)
-            deadline = perfCounter() + 0.004
+            remainingMilliseconds = createFrameBudget()
         end
     end
 end

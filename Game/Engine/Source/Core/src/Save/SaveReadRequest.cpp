@@ -14,33 +14,37 @@ std::shared_ptr<SaveReadRequest> SaveReadRequest::begin(
     const std::string& path) {
     auto request = std::shared_ptr<SaveReadRequest>(new SaveReadRequest());
     auto file = std::filesystem::absolute(ludork::standard::pathFromUtf8(path));
-    ludork::engine::saveFileService().enqueuePreview(
-        [weak = std::weak_ptr(request->impl_->work), file = std::move(file)] {
-            auto work = weak.lock();
-            if (!work) {
+    const auto weak = std::weak_ptr(request->impl_->work);
+    const auto finish = [weak](ludork::standard::FileBatchParsedData document,
+                               std::exception_ptr failure) {
+        if (auto work = weak.lock()) {
+            {
+                std::lock_guard lock(work->mutex);
+                work->document = std::move(document);
+                work->failure = failure;
+                work->finished = true;
+            }
+            work->wake.notify_all();
+        }
+    };
+    ludork::engine::saveFileService().enqueueOrdered(
+        [weak, finish, file = std::move(file)] {
+            if (weak.expired()) {
                 return;
             }
             ludork::standard::FileBatchParsedData document;
-            std::exception_ptr failure;
-            try {
-                if (std::filesystem::is_regular_file(file)) {
-                    auto data = ludork::runtime::loadExactData(file);
-                    if (!data.getIf<RuntimeData::Map>()) {
-                        throw std::invalid_argument(
-                            "Save data must be an object");
-                    }
-                    document =
-                        std::make_shared<ludork::runtime::FileBatchDocument>(
-                            std::move(data));
+            if (std::filesystem::is_regular_file(file)) {
+                auto data = ludork::runtime::loadExactData(file);
+                if (!data.getIf<RuntimeData::Map>()) {
+                    throw std::invalid_argument("Save data must be an object");
                 }
-            } catch (...) {
-                failure = std::current_exception();
+                document = std::make_shared<ludork::runtime::FileBatchDocument>(
+                    std::move(data));
             }
-            std::lock_guard lock(work->mutex);
-            work->document = std::move(document);
-            work->failure = failure;
-            work->finished = true;
-            work->wake.notify_all();
+            finish(std::move(document), nullptr);
+        },
+        [finish](std::exception_ptr failure) {
+            finish({}, failure);
         });
     return request;
 }

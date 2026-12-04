@@ -69,8 +69,8 @@ function Data.BeginInitialLoad(includeBlueprints)
     return dataLoading:beginInitialLoad(includeBlueprints)
 end
 
-function Data.ApplyInitialLoadItem(stage, item)
-    return dataLoading:applyInitialLoadItem(stage, item)
+function Data.ApplyInitialLoadItem(stage, item, remainingMilliseconds)
+    return dataLoading:applyInitialLoadItem(stage, item, remainingMilliseconds)
 end
 
 function Data.CommitInitialLoad(stage)

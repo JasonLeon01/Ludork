@@ -159,8 +159,10 @@ function GameMap:updateAutoTileAnimation(deltaTime)
     self._tilemap:updateAutoTileAnimation(deltaTime)
 end
 
----@diagnostic disable-next-line: unused
 function GameMap:disposeStreaming()
+    if self._particleSystem ~= nil then
+        DamageTextParticle.Clear(self._particleSystem)
+    end
 end
 
 ---@diagnostic disable-next-line: unused

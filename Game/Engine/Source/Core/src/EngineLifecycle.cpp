@@ -25,6 +25,7 @@
 #include "Utils/FileBatchDataConversion.hpp"
 
 void initializeEngineLifecycle(lua_State* state) {
+    ludork::engine::saveFileService().initialize();
     ludork::standard::registerRuntimeCleanup(state, ludork::runtime::shutdown);
     ludork::standard::registerRuntimeCleanup(state, ludork::engine::shutdown);
     ludork::standard::configureFileBatchData(
@@ -47,7 +48,7 @@ void shutdown(lua_State* state) noexcept {
     if (!execution.active()) {
         return;
     }
-    shutdownSaveFiles();
+    saveFileService().shutdown();
     ludork::standard::clearFileBatchData(state);
     ludork::standard::unregisterEditorCommandModule(
         state, "Engine", ludork::standard::EditorCommandHandler::Input);

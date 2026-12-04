@@ -3,9 +3,10 @@
 #include "FFmpegSupport.hpp"
 
 #if LUDORK_HAS_FFMPEG && !defined(__EMSCRIPTEN__)
-#include "VideoDecoder.hpp"
+#include "VideoAudioStream.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -29,25 +31,29 @@ public:
         double end = 0.0;
     };
 
-    explicit VideoDecodeWorkerImpl(std::unique_ptr<VideoDecoder> decoder);
+    VideoDecodeWorkerImpl(std::string path, bool mute);
     ~VideoDecodeWorkerImpl();
 
     VideoDecodeWorkerImpl(const VideoDecodeWorkerImpl&) = delete;
     VideoDecodeWorkerImpl& operator=(const VideoDecodeWorkerImpl&) = delete;
 
     void updateClock(double seconds) noexcept;
-    bool acquireLatestDueFrame(double elapsed, bool waitForFirstFrame,
+    bool takeAudioStream(std::unique_ptr<VideoAudioStream>& audio);
+    void waitForFrame(std::chrono::microseconds timeout);
+    bool acquireLatestDueFrame(double elapsed, bool firstFrame,
                                std::optional<std::size_t>& outSlot,
-                               const Frame*& outFrame, bool& outEof);
+                               const Frame*& outFrame, bool& outEof,
+                               std::optional<double>& nextTime);
     void releaseFrame(std::size_t slot);
     void stop() noexcept;
 
 private:
     static constexpr std::size_t SlotCount = 3;
 
-    void workerLoop();
+    void workerLoop(const std::string& path, bool mute);
 
-    std::unique_ptr<VideoDecoder> decoder_;
+    std::unique_ptr<VideoAudioStream> audioStream_;
+    bool initialized_ = false;
     std::atomic<double> playbackClockSeconds_{0.0};
 
     std::mutex mutex_;

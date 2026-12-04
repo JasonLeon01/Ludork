@@ -8,6 +8,20 @@
 #include <filesystem>
 #include <stdexcept>
 
+namespace {
+
+std::string failureMessage(std::exception_ptr failure) {
+    try {
+        std::rethrow_exception(failure);
+    } catch (const std::exception& error) {
+        return error.what();
+    } catch (...) {
+        return "Unknown save preview error";
+    }
+}
+
+}  // namespace
+
 SavePreviewReader::SavePreviewReader() : impl_(std::make_shared<Impl>()) {}
 
 SavePreviewReader::~SavePreviewReader() {
@@ -34,30 +48,41 @@ void SavePreviewReader::requestSlotScan(const std::string& prefix,
 void SavePreviewReader::startScan(int count,
                                   std::function<std::string(int)> pathAt) {
     const auto impl = impl_;
-    const auto sequence = ++impl->scanSequence;
+    std::uint64_t sequence;
     {
         std::lock_guard lock(impl->mutex);
+        sequence = ++impl->scanSequence;
         impl->pendingScan.reset();
         impl->scanning = true;
     }
-    ludork::engine::saveFileService().enqueuePreview(
-        [impl, sequence, count, pathAt = std::move(pathAt)] {
-            Impl::Scan result;
-            try {
-                result.slots =
+    const auto finish = [impl, sequence](Impl::Scan result) {
+        {
+            std::lock_guard lock(impl->mutex);
+            if (impl->scanSequence != sequence) {
+                return;
+            }
+            impl->pendingScan = std::move(result);
+            impl->scanning = false;
+        }
+        impl->scanned.notify_all();
+    };
+    const auto failed = [finish](std::exception_ptr error) {
+        finish({{}, failureMessage(error)});
+    };
+    try {
+        ludork::engine::saveFileService().enqueuePreview(
+            [impl, sequence, count, pathAt = std::move(pathAt), finish] {
+                auto slots =
                     ludork::engine::SaveSlotScan::run(count, pathAt, [&] {
                         return impl->scanSequence != sequence;
                     });
-            } catch (const std::exception& error) {
-                result.error = error.what();
-            }
-            std::lock_guard lock(impl->mutex);
-            if (impl->scanSequence == sequence) {
-                impl->pendingScan = std::move(result);
-                impl->scanning = false;
-                impl->scanned.notify_all();
-            }
-        });
+                finish({slots, {}});
+            },
+            failed);
+    } catch (...) {
+        failed(std::current_exception());
+        throw;
+    }
 }
 
 void SavePreviewReader::waitScan() {
@@ -72,6 +97,7 @@ void SavePreviewReader::waitScan() {
 }
 
 int SavePreviewReader::getNextSlot() const {
+    std::lock_guard lock(impl_->mutex);
     return impl_->scan.slots.nextSlot();
 }
 
@@ -86,10 +112,12 @@ bool SavePreviewReader::pollScan() {
 }
 
 int SavePreviewReader::getLatestSlot() const {
+    std::lock_guard lock(impl_->mutex);
     return impl_->scan.slots.latest;
 }
 
 std::string SavePreviewReader::getScanError() const {
+    std::lock_guard lock(impl_->mutex);
     return impl_->scan.error;
 }
 
@@ -103,23 +131,39 @@ void SavePreviewReader::requestPreview(const std::string& path,
             std::to_string(MaxPreviewDimension));
     }
     const auto impl = impl_;
-    const auto sequence = ++impl->previewSequence;
+    std::uint64_t sequence;
     {
         std::lock_guard lock(impl->mutex);
+        sequence = ++impl->previewSequence;
         impl->pendingPreview.reset();
+        impl->preview.state = SavePreviewState::LOADING;
     }
-    impl->preview.state = SavePreviewState::LOADING;
-    auto* service = &ludork::engine::saveFileService();
-    service->enqueuePreview([impl, sequence, path, width, height, service] {
-        if (impl->previewSequence != sequence) {
-            return;
-        }
-        auto result = service->read(path, width, height);
-        std::lock_guard lock(impl->mutex);
-        if (impl->previewSequence == sequence) {
-            impl->pendingPreview = std::move(result);
-        }
-    });
+    const auto finish =
+        [impl, sequence](ludork::engine::SaveFileServiceImpl::Preview result) {
+            std::lock_guard lock(impl->mutex);
+            if (impl->previewSequence == sequence) {
+                impl->pendingPreview = std::move(result);
+            }
+        };
+    const auto failed = [finish](std::exception_ptr error) {
+        ludork::engine::SaveFileServiceImpl::Preview result;
+        result.state = SavePreviewState::FAILED;
+        result.error = failureMessage(error);
+        finish(std::move(result));
+    };
+    auto& service = ludork::engine::saveFileService();
+    try {
+        service.enqueuePreview(
+            [impl, sequence, path, width, height, &service, finish] {
+                if (impl->previewSequence == sequence) {
+                    finish(service.read(path, width, height));
+                }
+            },
+            failed);
+    } catch (...) {
+        failed(std::current_exception());
+        throw;
+    }
 }
 
 bool SavePreviewReader::pollPreview() {
@@ -133,34 +177,42 @@ bool SavePreviewReader::pollPreview() {
 }
 
 std::string SavePreviewReader::getState() const {
+    std::lock_guard lock(impl_->mutex);
     return impl_->preview.state;
 }
 
 double SavePreviewReader::getModificationTime() const {
+    std::lock_guard lock(impl_->mutex);
     return impl_->preview.modificationTime;
 }
 
 std::shared_ptr<sf::Image> SavePreviewReader::getImage() const {
+    std::lock_guard lock(impl_->mutex);
     return impl_->preview.image;
 }
 
 std::string SavePreviewReader::getError() const {
+    std::lock_guard lock(impl_->mutex);
     return impl_->preview.error;
 }
 
 void SavePreviewReader::cancelPreview() {
-    ++impl_->previewSequence;
     std::lock_guard lock(impl_->mutex);
+    ++impl_->previewSequence;
     impl_->pendingPreview.reset();
     impl_->preview = {};
 }
 
 void SavePreviewReader::cancel() {
-    cancelPreview();
-    ++impl_->scanSequence;
-    std::lock_guard lock(impl_->mutex);
-    impl_->pendingScan.reset();
-    impl_->scanning = false;
+    {
+        std::lock_guard lock(impl_->mutex);
+        ++impl_->previewSequence;
+        ++impl_->scanSequence;
+        impl_->pendingPreview.reset();
+        impl_->preview = {};
+        impl_->pendingScan.reset();
+        impl_->scanning = false;
+    }
     impl_->scanned.notify_all();
 }
 

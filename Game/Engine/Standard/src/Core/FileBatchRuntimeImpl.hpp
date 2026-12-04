@@ -55,7 +55,8 @@ private:
     void finishCancelledWork(const std::shared_ptr<FileBatchJob>& job);
     void finishFailure(const std::shared_ptr<FileBatchJob>& job,
                        FileBatchError error);
-    void removeQueuedWork(const std::shared_ptr<FileBatchJob>& job);
+    bool discardPending(const std::shared_ptr<FileBatchJob>& job);
+    void removeQueuedWorkLocked(const std::shared_ptr<FileBatchJob>& job);
 
     std::atomic_bool stopping_ = false;
     const std::size_t workerCount_;

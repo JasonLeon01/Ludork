@@ -17,6 +17,7 @@
 #include <SFML/Graphics/Texture.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 #endif
@@ -50,25 +51,25 @@ public:
 
 private:
     static constexpr std::chrono::milliseconds PausedVideoPollInterval{20};
+    static constexpr std::chrono::milliseconds ModalInputInterval{16};
 
-    void update(sf::RenderWindow& window, double elapsed);
+    bool update(double elapsed);
     void uploadFrame(const std::uint8_t* rgba, unsigned int width,
                      unsigned int height);
     void updateSpriteLayout(const sf::RenderWindow& window);
     void stopPlayback() noexcept;
 
-    std::string path_;
-    bool mute_ = false;
     bool skipable_ = false;
 #ifdef __EMSCRIPTEN__
     VideoDecoder decoder_;
     std::vector<std::uint8_t> rgbaScratch_;
-    bool videoEof_ = false;
 #else
     std::optional<VideoDecodeWorkerImpl> decodeWorker_;
 #endif
     double lastPresentedEnd_ = 0.0;
-    std::optional<VideoAudioStream> audioStream_;
+    bool videoEof_ = false;
+    std::optional<double> nextFrameTime_;
+    std::unique_ptr<VideoAudioStream> audioStream_;
     SubtitleTrack subtitles_;
     SubtitleRenderer subtitleRenderer_;
     std::optional<sf::Texture> texture_;

@@ -9,10 +9,13 @@
 #include <string>
 
 namespace ludork::video {
+class VideoDecoder;
 
 class VideoAudioStream : private sf::SoundStream {
 public:
     explicit VideoAudioStream(const std::string& path);
+    static std::unique_ptr<VideoAudioStream> openForVideo(
+        const std::string& path, const VideoDecoder& video, bool mute);
     ~VideoAudioStream() override;
 
     VideoAudioStream(const VideoAudioStream&) = delete;

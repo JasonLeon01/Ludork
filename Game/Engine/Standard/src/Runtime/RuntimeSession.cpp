@@ -278,14 +278,15 @@ bool LuaRegistryReference::push() const noexcept {
 }
 
 bool LuaRegistryReference::pushUnderExecutionScope() const noexcept {
-    return pushUnderExecutionScope(state());
+    return pushUnderExecutionScope(enteredSession.state);
 }
 
 bool LuaRegistryReference::pushUnderExecutionScope(
     lua_State* targetState) const noexcept {
-    if (reference_ == nullptr || reference_->reference < 0 ||
-        targetState == nullptr || enteredSession.depth == 0 ||
+    if (reference_ == nullptr || targetState == nullptr ||
+        enteredSession.depth == 0 ||
         enteredSession.session != reference_->session ||
+        reference_->reference < 0 ||
         reference_->session->state != reference_->state ||
         !sessionAllowsCurrentThread(*reference_->session) ||
         (targetState != reference_->state &&

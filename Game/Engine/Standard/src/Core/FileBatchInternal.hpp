@@ -49,7 +49,8 @@ public:
     std::condition_variable resultReady;
     std::vector<FileBatchSpec> specs;
     std::deque<ManifestEntry> unread;
-    std::map<std::size_t, FileBatchItem> results;
+    using Results = std::map<std::size_t, FileBatchItem>;
+    std::unique_ptr<Results> results = std::make_unique<Results>();
     std::optional<FileBatchError> error;
     std::atomic_bool cancellationRequested = false;
     FileBatchState state = FileBatchState::Scanning;

@@ -2,6 +2,7 @@
 
 #include <BackgroundTask.hpp>
 
+#include <exception>
 #include <vector>
 #ifdef __EMSCRIPTEN__
 #include <emscripten/fiber.h>
@@ -14,9 +15,9 @@
 namespace ludork::standard {
 
 struct BackgroundTask::Impl {
-    explicit Impl(std::function<void()> work);
-    void resume();
+    std::exception_ptr failure;
 #ifdef __EMSCRIPTEN__
+    void resume();
     static void enter(void* value);
     static std::vector<std::weak_ptr<Impl>>& tasks();
     static Impl* active;
@@ -24,8 +25,12 @@ struct BackgroundTask::Impl {
     alignas(16) static std::array<std::byte, 65536> mainStack;
     std::function<void()> work;
     static constexpr std::size_t CStackSize = 1024 * 1024;
-    std::vector<std::byte> stack;
-    std::vector<std::byte> asyncifyStack;
+    struct Stacks {
+        alignas(16) std::array<std::byte, CStackSize> c;
+        alignas(16) std::array<std::byte, 65536> asyncify;
+    };
+    static std::unique_ptr<Stacks> spareStacks;
+    std::unique_ptr<Stacks> stacks;
     emscripten_fiber_t fiber{};
     emscripten_fiber_t* caller = nullptr;
     std::shared_ptr<Impl> detached;

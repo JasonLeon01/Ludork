@@ -4,6 +4,7 @@
 #include "GpuTrackImpl.hpp"
 #include "GpuStatisticsImpl.hpp"
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <unordered_map>
@@ -24,6 +25,16 @@ public:
         std::uint64_t generation = 0;
         double time = 0;
     };
+    struct Retirement {
+        std::shared_ptr<GpuResourcesImpl> resources;
+        std::vector<std::unique_ptr<GpuTrackImpl>> tracks;
+        std::unique_ptr<GpuStatisticsImpl> statistics;
+        std::array<Query, MaximumPendingQueries> queries;
+        Retirement* next = nullptr;
+        static std::atomic<Retirement*> head;
+        void enqueue() noexcept;
+    };
+    std::unique_ptr<Retirement> retirement;
     GpuEmitterConfiguration data;
     std::shared_ptr<GpuResourcesImpl> resources;
     std::vector<std::unique_ptr<GpuTrackImpl>> tracks;

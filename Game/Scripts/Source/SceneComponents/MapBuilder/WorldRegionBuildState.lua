@@ -71,35 +71,39 @@ local function loadRequestedTexture(request)
     return request:getTexture()
 end
 
----@param tileLayer Engine.TileLayer
----@param chunks    Global.WorldGeometry.CellRect[]
----@param first     integer
----@param last      integer
----@param priority  integer
----@param stage     Source.SceneComponents.MapBuilder.WorldRegionBuildState.BuildStage
+---@param layers Source.SceneComponents.WorldLayerBuildState[]
+---@param chunks Global.WorldGeometry.CellRect[]
+---@param first integer
+---@param last integer
+---@param priority integer
+---@param stage Source.SceneComponents.MapBuilder.WorldRegionBuildState.BuildStage
 ---@param resources Source.SceneComponents.MapBuilder.WorldRegionBuildState.Resources
 ---@async
-local function buildWorldChunks(tileLayer, chunks, first, last, priority, stage, resources)
-    local nextRequest = first
+local function buildWorldChunks(layers, chunks, first, last, priority, stage, resources)
+    local count = last - first + 1
+    local total = count * #layers
     local workerCount = asyncio.file_worker_count()
-    for index = first, last do
-        local lastRequest = math.min(last, index + workerCount - 1)
-        while nextRequest <= lastRequest do
-            local chunk = assert(chunks[nextRequest])
-            local x = chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-            local y = chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-            if not tileLayer:isChunkBuilt(x, y) then
-                tileLayer:requestChunkBuild(x, y, priority)
+    local nextRequest = 0
+    ---@param index integer
+    local function location(index)
+        local chunk = assert(chunks[first + index % count])
+        return assert(layers[1 + index // count]).tileLayer, chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE,
+            chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+    end
+    for index = 0, total - 1 do
+        local limit = math.min(total, index + workerCount)
+        while nextRequest < limit do
+            local layer, x, y = location(nextRequest)
+            if not layer:isChunkBuilt(x, y) then
+                layer:requestChunkBuild(x, y, priority)
                 coroutine.yield(BuildStage.REQUEST_TILE_CHUNK)
             end
             nextRequest = nextRequest + 1
         end
-        local chunk = assert(chunks[index])
-        local x = chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-        local y = chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-        if not tileLayer:isChunkBuilt(x, y) then
-            while not tileLayer:publishChunkBuild(x, y, resources.waitForGeometry) do
-                tileLayer:requestChunkBuild(x, y, priority)
+        local layer, x, y = location(index)
+        if not layer:isChunkBuilt(x, y) then
+            while not layer:publishChunkBuild(x, y, resources.waitForGeometry) do
+                layer:requestChunkBuild(x, y, priority)
                 coroutine.yield(BuildStage.WAIT_TILE_CHUNK)
             end
             coroutine.yield(stage)
@@ -403,13 +407,13 @@ local function createWorldRegionBuildCoroutine(
                 builder:writeWorldLayerDataChunk(layerBuildState, assert(priorityChunks[chunkIndex]))
                 coroutine.yield(BuildStage.WRITE_TILE_BLOCK)
             end
-            buildWorldChunks(
-                tileLayer, nativeChunks, 1, priorityNativeChunkCount, 1, BuildStage.BUILD_PRIORITY_TILE_CHUNK, resources
-            )
             tilemap:addLayer(tileLayer)
             layerBuildStates[#layerBuildStates + 1] = layerBuildState
             coroutine.yield(BuildStage.CREATE_TILE_LAYER)
         end
+        buildWorldChunks(
+            layerBuildStates, nativeChunks, 1, priorityNativeChunkCount, 1, BuildStage.BUILD_PRIORITY_TILE_CHUNK, resources
+        )
         resources.requests = {}
 
         local terrain = RegionTerrain.new(tilemap, Data.GetAutoTile)
@@ -608,12 +612,10 @@ local function createWorldRegionBuildCoroutine(
                 coroutine.yield(BuildStage.WRITE_BACKGROUND_TILE_BLOCK)
             end
         end
-        for _, layerBuildState in ipairs(layerBuildStates) do
-            buildWorldChunks(
-                layerBuildState.tileLayer, nativeChunks, priorityNativeChunkCount + 1, #nativeChunks, 0,
-                BuildStage.BUILD_BACKGROUND_TILE_CHUNK, resources
-            )
-        end
+        buildWorldChunks(
+            layerBuildStates, nativeChunks, priorityNativeChunkCount + 1, #nativeChunks, 0,
+            BuildStage.BUILD_BACKGROUND_TILE_CHUNK, resources
+        )
         return BuildStage.COMPLETE, payload
     end)
 end
@@ -715,6 +717,20 @@ function WorldRegionBuildState.Create(
         until perfCounter() >= deadline
         return nil
     end
+    ---@param rect Global.WorldGeometry.CellRect
+    local function chunkRange(rect)
+        local left = math.max(0, rect.x - region.x)
+        local top = math.max(0, rect.y - region.y)
+        local right = math.min(data.width, rect.x + rect.width - region.x)
+        local bottom = math.min(data.height, rect.y + rect.height - region.y)
+        if left >= right or top >= bottom then
+            return 0, 0, 0, 0
+        end
+        local x = left // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+        local y = top // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+        return x, y, (right - 1) // WORLD_TILE_GRAPHICS_CHUNK_SIZE - x + 1,
+            (bottom - 1) // WORLD_TILE_GRAPHICS_CHUNK_SIZE - y + 1
+    end
     state = {
         completed = false,
         ready = false,
@@ -802,16 +818,13 @@ function WorldRegionBuildState.Create(
                 or bool(state.readyActorRoots) or state.actorPublishQueue ~= nil then
                 return false
             end
-            local chunks, priorityChunkCount = builder:createWorldTileGraphicsChunks(
-                region, data.width, data.height, rect
-            )
-            for _, layerBuildState in ipairs(state.layerBuildStates) do
-                for chunkIndex = 1, priorityChunkCount do
-                    local chunk = assert(chunks[chunkIndex])
-                    if not layerBuildState.tileLayer:isChunkBuilt(
-                        chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE, chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-                    ) then
-                        return false
+            local left, top, columns, rows = chunkRange(rect)
+            for _, layerState in ipairs(state.layerBuildStates) do
+                for y = top, top + rows - 1 do
+                    for x = left, left + columns - 1 do
+                        if not layerState.tileLayer:isChunkBuilt(x, y) then
+                            return false
+                        end
                     end
                 end
             end
@@ -827,44 +840,42 @@ function WorldRegionBuildState.Create(
                     return false
                 end
             end
-            local chunks, priorityChunkCount = builder:createWorldTileGraphicsChunks(
-                region, data.width, data.height, rect
-            )
-            for _, layerBuildState in ipairs(state.layerBuildStates) do
-                local index = 1
-                local workerCount = asyncio.file_worker_count()
-                while index <= priorityChunkCount do
-                    local last = math.min(priorityChunkCount, index + workerCount - 1)
-                    for i = index, last do
-                        local chunk = assert(chunks[i])
-                        local x = chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-                        local y = chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-                        if not layerBuildState.tileLayer:isChunkBuilt(x, y) then
-                            if perfCounter() >= deadline
-                                or not builder:prepareWorldLayerNativeChunk(layerBuildState, chunk, deadline) then
-                                return false
-                            end
-                            layerBuildState.tileLayer:requestChunkBuild(x, y, 2)
-                            if deadline ~= math.huge then
-                                if layerBuildState.tileLayer:publishChunkBuild(x, y, false) then
-                                    state.geometryRevision = state.geometryRevision + 1
-                                end
-                            end
+            local left, top, columns, rows = chunkRange(rect)
+            local count = rows * columns
+            local total = count * #state.layerBuildStates
+            local workerCount = asyncio.file_worker_count()
+            local nextRequest = 0
+            ---@param index integer
+            local function location(index)
+                local offset = index % count
+                return assert(state.layerBuildStates[1 + index // count]), left + offset % columns, top + offset // columns
+            end
+            for index = 0, total - 1 do
+                while nextRequest < math.min(total, index + workerCount) do
+                    local layerState, x, y = location(nextRequest)
+                    if not layerState.tileLayer:isChunkBuilt(x, y) then
+                        local cellX = x * WORLD_TILE_GRAPHICS_CHUNK_SIZE
+                        local cellY = y * WORLD_TILE_GRAPHICS_CHUNK_SIZE
+                        local chunk = {
+                            x = cellX, y = cellY,
+                            width = math.min(WORLD_TILE_GRAPHICS_CHUNK_SIZE, data.width - cellX),
+                            height = math.min(WORLD_TILE_GRAPHICS_CHUNK_SIZE, data.height - cellY)
+                        }
+                        if perfCounter() >= deadline
+                            or not builder:prepareWorldLayerNativeChunk(layerState, chunk, deadline) then
+                            return false
                         end
+                        layerState.tileLayer:requestChunkBuild(x, y, 2)
                     end
-                    for i = index, last do
-                        local chunk = assert(chunks[i])
-                        local x = chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-                        local y = chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-                        if not layerBuildState.tileLayer:isChunkBuilt(x, y) then
-                            if perfCounter() >= deadline
-                                or not layerBuildState.tileLayer:publishChunkBuild(x, y, deadline == math.huge) then
-                                return false
-                            end
-                            state.geometryRevision = state.geometryRevision + 1
-                        end
+                    nextRequest = nextRequest + 1
+                end
+                local layerState, x, y = location(index)
+                if not layerState.tileLayer:isChunkBuilt(x, y) then
+                    if perfCounter() >= deadline
+                        or not layerState.tileLayer:publishChunkBuild(x, y, deadline == math.huge) then
+                        return false
                     end
-                    index = last + 1
+                    state.geometryRevision = state.geometryRevision + 1
                 end
             end
             return true

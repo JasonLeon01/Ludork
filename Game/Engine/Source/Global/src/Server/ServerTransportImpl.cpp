@@ -50,10 +50,10 @@ ServerTransportImpl::~ServerTransportImpl() {
         std::lock_guard lock(mutex_);
         stopping_ = true;
         for (const auto& request : queue_) {
-            request->cancelled.store(true);
+            request->cancel();
         }
         for (const auto& request : active_) {
-            request->cancelled.store(true);
+            request->cancel();
         }
         queue_.clear();
     }

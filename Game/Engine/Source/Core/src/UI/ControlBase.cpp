@@ -114,7 +114,11 @@ sf::FloatRect ControlBase::getLocalBounds() const {
 }
 
 sf::FloatRect ControlBase::getAbsoluteBounds() const {
-    const sf::FloatRect bounds = getLocalBounds();
+    return localToScreenRect(getLocalBounds());
+}
+
+sf::FloatRect ControlBase::localToScreenRect(
+    const sf::FloatRect& bounds) const {
     const sf::FloatRect scaledBounds(bounds.position * engineState().getScale(),
                                      bounds.size * engineState().getScale());
     return _getScreenRenderTransform().transformRect(scaledBounds);

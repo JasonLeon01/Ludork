@@ -18,6 +18,8 @@ constexpr wchar_t installAddress[] =
 constexpr UINT closeButtonId = 1001;
 constexpr UINT installButtonId = 1002;
 constexpr std::size_t NativePathCapacity = 32768;
+thread_local ludork::runtime::webview::WindowsWebViewSessionImpl*
+    currentSession = nullptr;
 
 std::wstring nativeText(const std::string& value) {
     const int length =
@@ -90,6 +92,14 @@ bool WindowsWebViewSessionImpl::post(Command command) {
     if (stopping || wakeEvent == nullptr || completionEvent == nullptr) {
         return false;
     }
+    if (!thread.joinable()) {
+        if (command.url.empty()) {
+            return true;
+        }
+        thread = std::thread([state = shared_from_this()] {
+            state->run();
+        });
+    }
     commands.push_back(std::move(command));
     SetEvent(wakeEvent);
     return true;
@@ -116,6 +126,7 @@ void WindowsWebViewSessionImpl::stop() {
 }
 
 void WindowsWebViewSessionImpl::run() {
+    currentSession = this;
     const HRESULT initialized =
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     WNDCLASSEXW windowClass{};
@@ -128,9 +139,8 @@ void WindowsWebViewSessionImpl::run() {
     windowClass.lpszClassName = windowClassName;
     RegisterClassExW(&windowClass);
     while (!stopping) {
-        const DWORD result =
-            MsgWaitForMultipleObjectsEx(1, &wakeEvent, MessagePollMilliseconds,
-                                        QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        const DWORD result = MsgWaitForMultipleObjectsEx(
+            1, &wakeEvent, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         if (result == WAIT_FAILED) {
             break;
         }
@@ -152,8 +162,8 @@ void WindowsWebViewSessionImpl::run() {
                 DispatchMessageW(&message);
             }
         }
-        if (window != nullptr) {
-            if (!IsWindow(parent)) {
+        if (window != nullptr && std::exchange(layoutDirty, false)) {
+            if (parentDestroyed || !IsWindow(parent)) {
                 close(true);
             } else {
                 resize();
@@ -162,6 +172,7 @@ void WindowsWebViewSessionImpl::run() {
     }
     stopping = true;
     close(true);
+    currentSession = nullptr;
     if (SUCCEEDED(initialized)) {
         CoUninitialize();
     }
@@ -224,8 +235,11 @@ void WindowsWebViewSessionImpl::open(std::uint64_t sessionId,
         SendMessageW(status, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
         SendMessageW(installButton, WM_SETFONT, reinterpret_cast<WPARAM>(font),
                      TRUE);
-        resize();
-        ShowWindow(window, SW_SHOW);
+        if (!observeParent()) {
+            close(true);
+            return;
+        }
+        resize(true);
         SetForegroundWindow(window);
         SetFocus(closeButton);
     }
@@ -315,7 +329,7 @@ void WindowsWebViewSessionImpl::initializeWebView() {
                                 return S_OK;
                             }
                             state->configureWebView();
-                            state->resize();
+                            state->resize(true);
                             controller->put_IsVisible(TRUE);
                             controller->MoveFocus(
                                 COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
@@ -504,7 +518,60 @@ void WindowsWebViewSessionImpl::showError(const wchar_t* message,
     ShowWindow(installButton, missingRuntime ? SW_SHOW : SW_HIDE);
 }
 
-void WindowsWebViewSessionImpl::resize() {
+bool WindowsWebViewSessionImpl::observeParent() {
+    parentRoot = GetAncestor(parent, GA_ROOT);
+    DWORD parentProcess = 0;
+    DWORD rootProcess = 0;
+    GetWindowThreadProcessId(parent, &parentProcess);
+    GetWindowThreadProcessId(parentRoot, &rootProcess);
+    if (parentProcess == 0 || rootProcess == 0) {
+        return false;
+    }
+    std::size_t index = 0;
+    const auto observe = [&](DWORD process) {
+        for (const auto [first, last] :
+             {std::pair{EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE},
+              std::pair{EVENT_SYSTEM_MINIMIZESTART,
+                        EVENT_SYSTEM_MINIMIZEEND}}) {
+            const auto hook =
+                SetWinEventHook(first, last, nullptr, parentEvent, process, 0,
+                                WINEVENT_OUTOFCONTEXT);
+            if (hook == nullptr) {
+                return false;
+            }
+            parentHooks[index++] = hook;
+        }
+        return true;
+    };
+    return observe(parentProcess) &&
+           (rootProcess == parentProcess || observe(rootProcess));
+}
+
+void CALLBACK WindowsWebViewSessionImpl::parentEvent(HWINEVENTHOOK hook,
+                                                     DWORD event, HWND source,
+                                                     LONG object, LONG child,
+                                                     DWORD, DWORD) {
+    auto* state = currentSession;
+    if (state == nullptr || state->window == nullptr || source == nullptr ||
+        object != OBJID_WINDOW || child != CHILDID_SELF ||
+        (event != EVENT_OBJECT_LOCATIONCHANGE && event != EVENT_OBJECT_SHOW &&
+         event != EVENT_OBJECT_HIDE && event != EVENT_OBJECT_DESTROY &&
+         event != EVENT_SYSTEM_MINIMIZESTART &&
+         event != EVENT_SYSTEM_MINIMIZEEND) ||
+        std::find(state->parentHooks.begin(), state->parentHooks.end(), hook) ==
+            state->parentHooks.end() ||
+        (source != state->parent && source != state->parentRoot &&
+         !IsChild(source, state->parent))) {
+        return;
+    }
+    state->parentDestroyed |=
+        event == EVENT_OBJECT_DESTROY &&
+        (source == state->parent || source == state->parentRoot);
+    state->layoutDirty = true;
+    SetEvent(state->wakeEvent);
+}
+
+void WindowsWebViewSessionImpl::resize(bool force) {
     if (window == nullptr) {
         return;
     }
@@ -513,27 +580,37 @@ void WindowsWebViewSessionImpl::resize() {
         return;
     }
     POINT origin{client.left, client.top};
-    ClientToScreen(parent, &origin);
+    if (!ClientToScreen(parent, &origin)) {
+        return;
+    }
     const int width = client.right - client.left;
     const int height = client.bottom - client.top;
     const RECT frame{origin.x, origin.y, origin.x + width, origin.y + height};
-    if (!EqualRect(&frame, &lastFrame)) {
+    const bool moved =
+        frame.left != lastFrame.left || frame.top != lastFrame.top;
+    const bool resized = width != lastFrame.right - lastFrame.left ||
+                         height != lastFrame.bottom - lastFrame.top;
+    if (force || moved || resized) {
         SetWindowPos(window, nullptr, origin.x, origin.y, width, height,
                      SWP_NOZORDER | SWP_NOACTIVATE);
         lastFrame = frame;
     }
-    MoveWindow(closeButton,
-               std::max(0, width - CloseButtonWidth - HorizontalPadding),
-               CloseButtonTop, CloseButtonWidth, CloseButtonHeight, TRUE);
-    MoveWindow(status, HorizontalPadding, StatusTop,
-               std::max(0, width - StatusRightInset), StatusHeight, TRUE);
-    MoveWindow(installButton, HorizontalPadding, InstallButtonTop,
-               std::max(0, std::min(InstallButtonPreferredWidth,
-                                    width - HorizontalPadding * 2)),
-               InstallButtonHeight, TRUE);
-    if (controller != nullptr) {
-        RECT content{0, ContentTop, width, std::max(ContentTop, height)};
-        controller->put_Bounds(content);
+    if (force || resized) {
+        MoveWindow(closeButton,
+                   std::max(0, width - CloseButtonWidth - HorizontalPadding),
+                   CloseButtonTop, CloseButtonWidth, CloseButtonHeight, TRUE);
+        MoveWindow(status, HorizontalPadding, StatusTop,
+                   std::max(0, width - StatusRightInset), StatusHeight, TRUE);
+        MoveWindow(installButton, HorizontalPadding, InstallButtonTop,
+                   std::max(0, std::min(InstallButtonPreferredWidth,
+                                        width - HorizontalPadding * 2)),
+                   InstallButtonHeight, TRUE);
+        if (controller != nullptr) {
+            RECT content{0, ContentTop, width, std::max(ContentTop, height)};
+            controller->put_Bounds(content);
+        }
+    }
+    if (controller != nullptr && (force || moved)) {
         controller->NotifyParentWindowPositionChanged();
     }
     const bool visible =
@@ -544,6 +621,14 @@ void WindowsWebViewSessionImpl::resize() {
 }
 
 void WindowsWebViewSessionImpl::close(bool notify) {
+    for (auto& hook : parentHooks) {
+        if (hook != nullptr) {
+            UnhookWinEvent(std::exchange(hook, nullptr));
+        }
+    }
+    parentRoot = nullptr;
+    parentDestroyed = false;
+    layoutDirty = false;
     const std::uint64_t previous = std::exchange(id, 0);
     ++generation;
     initializing = false;
@@ -595,15 +680,7 @@ LRESULT CALLBACK WindowsWebViewSessionImpl::windowProcedure(HWND window,
 }
 
 WindowsWebViewHostImpl::WindowsWebViewHostImpl(sf::WindowHandle window)
-    : session_(std::make_shared<WindowsWebViewSessionImpl>(window)) {
-    const auto state = session_;
-    if (state->wakeEvent == nullptr || state->completionEvent == nullptr) {
-        return;
-    }
-    state->thread = std::thread([state]() {
-        state->run();
-    });
-}
+    : session_(std::make_shared<WindowsWebViewSessionImpl>(window)) {}
 
 WindowsWebViewHostImpl::~WindowsWebViewHostImpl() {
     session_->stop();

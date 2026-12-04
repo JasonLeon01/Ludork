@@ -147,8 +147,9 @@ void NetTransportImpl::completeSnapshot(Pending& pending,
         operation.cancel();
         throw;
     }
-    operation.complete(RuntimeValue(RuntimeHandle(transformed)));
-    pending.callback(transformed);
+    if (operation.tryComplete(RuntimeValue(RuntimeHandle(transformed)))) {
+        pending.callback(transformed);
+    }
 }
 
 std::shared_ptr<AsyncOperation> NetTransportImpl::rejected(
