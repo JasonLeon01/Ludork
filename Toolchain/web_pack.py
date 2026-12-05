@@ -27,6 +27,9 @@ from .ui_asset_generation import generate_assets
 from .ui_property_values import UiAssetError
 from .web_toolchain import ffmpeg_tools, resolve_web_toolchain
 
+_WEB_ASSETS_PATTERN = re.compile(r"/\*LUDORK_WEB_ASSETS\*/.*?/\*LUDORK_WEB_ASSETS\*/", re.DOTALL)
+_HASHED_RUNTIME_FILES = ("Main.js", "Main.wasm", "Main.data")
+
 
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ludork-pack web-pack")
@@ -72,6 +75,12 @@ def _validate_project(project: pathlib.Path) -> bool:
     for relative in required:
         if not (project / relative).is_file():
             raise PackError(f"Web project input is missing: {relative}. Update project sources and dependencies explicitly before packaging.", EXIT_PROJECT)
+    index_html = (project / "Engine/PlatformHosts/Web/index.html").read_text(encoding="utf-8-sig")
+    if len(_WEB_ASSETS_PATTERN.findall(index_html)) != 1:
+        raise PackError(
+            "Engine/PlatformHosts/Web/index.html is outdated and lacks the web asset placeholder. Update project sources before packaging.",
+            EXIT_PROJECT,
+        )
     for name in ("Assets", "Data", "Scripts"):
         root = project / name
         if not root.is_dir():
@@ -93,6 +102,27 @@ def _validate_project(project: pathlib.Path) -> bool:
             if not (project / relative).is_file():
                 raise PackError(f"FFmpeg Web build input is missing: {relative}", EXIT_PROJECT)
     return enabled
+
+
+def _file_content_hash(path: pathlib.Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()[:12]
+
+
+def _stage_web_runtime(output: pathlib.Path, staging: pathlib.Path) -> None:
+    asset_map: dict[str, str] = {}
+    for name in _HASHED_RUNTIME_FILES:
+        source = output / name
+        digest = _file_content_hash(source)
+        hashed_name = f"{source.stem}.{digest}{source.suffix}"
+        shutil.copy2(source, staging / hashed_name)
+        asset_map[name] = hashed_name
+    index_source = (output / "index.html").read_text(encoding="utf-8-sig")
+    replacement = json.dumps(asset_map, separators=(",", ":"))
+    index_text, count = _WEB_ASSETS_PATTERN.subn(lambda _: replacement, index_source)
+    if count != 1:
+        raise PackError("Engine/PlatformHosts/Web/index.html must contain exactly one web asset placeholder.", EXIT_PROJECT)
+    (staging / "index.html").write_text(index_text, encoding="utf-8")
 
 
 def _write_animation_inputs(resources: pathlib.Path) -> None:
@@ -196,8 +226,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
             raise PackError("The Web runtime output is not a WebAssembly module.")
         with package_staging(destination) as staging:
             staging.mkdir()
-            for name in required:
-                shutil.copy2(output / name, staging / name)
+            _stage_web_runtime(output, staging)
             copy_package_legal_files(project, staging, ffmpeg, repository)
     finally:
         server_config.cleanup(project)

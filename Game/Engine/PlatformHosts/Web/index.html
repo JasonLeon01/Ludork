@@ -33,6 +33,8 @@
     restart.textContent = text('Restart', '重新开始');
     restart.onclick = () => location.reload();
     const startupDownloads = new AbortController();
+    const assets = /*LUDORK_WEB_ASSETS*/{ 'Main.js': 'Main.js', 'Main.wasm': 'Main.wasm', 'Main.data': 'Main.data' }/*LUDORK_WEB_ASSETS*/;
+    const assetPath = path => assets[path] || path;
     let dataReady;
     function fileError(url, error) {
       return text(`Unable to load ${url}. `, `无法加载 ${url}。`) + (error?.message || String(error));
@@ -77,6 +79,9 @@
       canvas,
       print: line => console.log(line),
       printErr: line => console.error(line),
+      locateFile(path, prefix = '') {
+        return prefix + assetPath(path);
+      },
       getPreloadedPackage(url, size) {
         try {
           const data = new Uint8Array(size);
@@ -88,7 +93,7 @@
         }
       },
       instantiateWasm(imports, receive) {
-        const wasmReady = fetchResource('Main.wasm', async response => {
+        const wasmReady = fetchResource(assetPath('Main.wasm'), async response => {
           const mime = response.headers.get('Content-Type')?.trim().toLowerCase();
           if (mime === 'application/wasm' && typeof WebAssembly.instantiateStreaming === 'function') {
             return WebAssembly.instantiateStreaming(response, imports);
@@ -138,7 +143,7 @@
         '此游戏需要 WebAssembly JSPI。请使用 Chrome 或 Edge 137 及以上、Firefox 153 及以上，或 Safari 27 及以上版本。'));
     } else {
       const script = document.createElement('script');
-      script.src = 'Main.js';
+      script.src = assetPath('Main.js');
       script.onerror = () => Module.ludorkError(text('Unable to load the game.', '无法加载游戏文件。'));
       document.body.appendChild(script);
     }
