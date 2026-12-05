@@ -2,9 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Ludork.Views.IOSSigningInputs">
     <StackPanel Spacing="14">
-        <TextBlock x:Name="DescriptionText"
-                   Foreground="{DynamicResource Editor.TextMutedBrush}"
-                   TextWrapping="Wrap" />
         <CheckBox x:Name="EnvironmentSigningOption"
                   IsChecked="False" />
         <StackPanel x:Name="SigningPanel"

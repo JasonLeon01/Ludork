@@ -114,6 +114,7 @@ public sealed record ProjectPackOptions(
     public ProjectPackKind Kind { get; init; } = ProjectPackKind.Game;
     public string Version { get; init; } = "1.0.0";
     public bool Dev { get; init; }
+    public bool EnableVirtualJoystick { get; init; }
     public bool ExportToIPhone { get; init; }
     public bool ExportToHarmonyDevice { get; init; }
     public string? WslDistribution { get; init; }
@@ -123,6 +124,10 @@ public sealed record ProjectPackOptions(
     public MacOSSigningOptions? MacOSSigning { get; init; }
     public IOSSigningOptions? IOSSigning { get; init; }
     public LudorkServerSettings Server { get; init; } = LudorkServerSettings.Disabled;
+
+    internal static bool SupportsVirtualJoystick(ProjectPackKind kind, ProjectPackPlatform? platform) =>
+        kind == ProjectPackKind.Game && platform is ProjectPackPlatform.IOS or ProjectPackPlatform.HarmonyOS
+            or ProjectPackPlatform.Android or ProjectPackPlatform.WebGL;
 }
 
 public sealed record ProjectPackResult(
@@ -376,6 +381,9 @@ public sealed class ProjectPackService
         string? serverError = options.Server.GetValidationError(options.Platform == ProjectPackPlatform.WebGL);
         if (serverError is not null)
             return ProjectPackResult.Failed(ProjectPackFailure.ServerConfigurationInvalid, LocaleService.Get(serverError));
+        if (options.EnableVirtualJoystick && !ProjectPackOptions.SupportsVirtualJoystick(options.Kind, options.Platform))
+            return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid,
+                "The virtual joystick requires an Android, iOS, HarmonyOS or WebGL game package.");
         if (options.Platform == ProjectPackPlatform.WebGL &&
             (options.EncryptShaders || options.EncryptData || options.EncryptSaves || options.UseLdPak))
         {
@@ -663,6 +671,7 @@ public sealed class ProjectPackService
         string optionText = options.Kind == ProjectPackKind.Standalone ? string.Empty : " --version " + options.Version
             + (options.Dev ? " --dev" : " --release")
             + (options.UseLuac ? " --compile-lua" : string.Empty)
+            + (options.EnableVirtualJoystick ? " --enable-virtual-joystick" : string.Empty)
             + (options.EncryptShaders ? " --encrypt-shaders" : string.Empty)
             + (options.EncryptData ? " --encrypt-data" : string.Empty)
             + (options.EncryptSaves ? " --encrypt-saves" : string.Empty)
@@ -891,6 +900,8 @@ public sealed class ProjectPackService
         }
         if (options.UseLuac)
             startInfo.ArgumentList.Add("--compile-lua");
+        if (options.EnableVirtualJoystick)
+            startInfo.ArgumentList.Add("--enable-virtual-joystick");
         if (options.EncryptShaders)
             startInfo.ArgumentList.Add("--encrypt-shaders");
         if (options.EncryptData)

@@ -39,6 +39,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--emsdk", type=pathlib.Path)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--compile-lua", action="store_true")
+    parser.add_argument("--enable-virtual-joystick", action="store_true")
     parser.add_argument("--initial-heap-mib", type=int, metavar="MIB",
                         help="Set the initial dynamic Wasm heap in MiB. The heap can still grow.")
     add_package_arguments(parser)
@@ -202,6 +203,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
                  f"-DLUDORK_WEB_RESOURCE_DIRECTORY={resources.as_posix()}",
                  f"-DLUDORK_RUNTIME_OUTPUT_DIRECTORY={(build / 'bin').as_posix()}",
                  "-DLUDORK_SAVE_AS_LDC=OFF",
+                 f"-DLUDORK_ENABLE_VIRTUAL_JOYSTICK={'ON' if args.enable_virtual_joystick else 'OFF'}",
                  f"-DLUDORK_WEB_APP_NAME={metadata.app_name}"]
     if args.initial_heap_mib is None:
         configure.append("-ULUDORK_WEB_INITIAL_HEAP_MIB")

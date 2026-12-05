@@ -209,7 +209,7 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
     if load_release_version(build_info).dev != (channel == "dev"):
         raise PackError("Editor package channel does not match its build information.")
     validate_payload(package, build_info, content)
-    for name in ("Locale/en_GB", "Locale/zh_CN", "LICENSE.md", "README.md", "README_zh_CN.md"):
+    for name in ("Locale/en_GB", "Locale/zh_CN", "Locale/fr_FR", "LICENSE.md", "README.md", "README_zh_CN.md"):
         require_file(content / name)
     require_directory(content / "Licenses")
     for name in EDITOR_LICENSE_PATHS:
@@ -238,7 +238,7 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
     if platform == "windows" and "Avalonia.Metal" not in json.dumps(manifest):
         raise PackError("Required Avalonia.Metal dependency was not found in Ludork.deps.json.")
     reject_paths(content, (*SERVER_CONTENT, *PUBLIC_DOCUMENTATION, *USER_STATE,
-                           "Page", "Locale/locale.json", "Game", ".ludork-development", "requirements.txt",
+                           "Page", "Locale/en_GB.json", "Locale/zh_CN.json", "Locale/fr_FR.json", "Game", ".ludork-development", "requirements.txt",
                            "versions.conf", ".venv", ".tools",
                            "BuildTools/editor_launcher", "BuildTools/installer"))
     if platform == "macos":

@@ -145,6 +145,7 @@ class PackContext:
         artifact_name: str,
         bundle_identifier: str,
         use_luac: bool,
+        enable_virtual_joystick: bool,
         encrypt_shaders: bool,
         encrypt_data: bool,
         encrypt_saves: bool,
@@ -162,6 +163,7 @@ class PackContext:
         self.artifact_name = artifact_name
         self.bundle_identifier = bundle_identifier
         self.use_luac = use_luac
+        self.enable_virtual_joystick = enable_virtual_joystick
         self.encrypt_shaders = encrypt_shaders
         self.encrypt_data = encrypt_data
         self.encrypt_saves = encrypt_saves
@@ -180,6 +182,7 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     add_package_arguments(parser)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--compile-lua", action="store_true")
+    parser.add_argument("--enable-virtual-joystick", action="store_true")
     parser.add_argument("--encrypt-shaders", action="store_true")
     parser.add_argument("--encrypt-data", action="store_true")
     parser.add_argument("--encrypt-saves", action="store_true")
@@ -355,6 +358,7 @@ def create_context(
         name,
         identifier,
         arguments.compile_lua,
+        arguments.enable_virtual_joystick,
         arguments.encrypt_shaders,
         arguments.encrypt_data,
         arguments.encrypt_saves,
@@ -540,6 +544,7 @@ def configure_and_build(
         "-DLUASF_BUILD_SHARED_SFML=OFF",
         "-DLUASF_GENERATE_LUA_STUB=OFF",
         f"-DLUDORK_SAVE_AS_LDC={'ON' if context.encrypt_saves else 'OFF'}",
+        f"-DLUDORK_ENABLE_VIRTUAL_JOYSTICK={'ON' if context.enable_virtual_joystick else 'OFF'}",
         f"-DLUDORK_IOS_APP_NAME={context.artifact_name}",
         f"-DLUDORK_IOS_BUNDLE_IDENTIFIER={context.bundle_identifier}",
         f"-DLUDORK_IOS_DEVELOPMENT_TEAM={context.team_id}",

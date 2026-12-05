@@ -67,7 +67,7 @@ void InputImpl::setMouseButtonPressed(sf::Mouse::Button button,
     const int buttonCode = static_cast<int>(button);
     pointer_.mouseButtonPressed_ = true;
     pointer_.pendingMouseTriggerReleases_.erase(buttonCode);
-    pointer_.mousePressedEvents_[buttonCode] = true;
+    pointer_.mousePressedEvents_[buttonCode] = position;
     pointer_.mousePosition_ = position;
     InputTriggerEntry& entry = pointer_.mouseTriggers_[buttonCode];
     ++entry.count;
@@ -214,12 +214,24 @@ bool InputImpl::isMouseButtonReleased() const {
 }
 
 bool InputImpl::getMouseButtonPressed(sf::Mouse::Button button, bool handled) {
-    if (!isMouseButtonPressed()) {
+    if (!getMouseButtonPressedPosition(button).has_value()) {
         return false;
     }
-    return consumeInputEvent(pointer_.mousePressedEvents_,
-                             static_cast<int>(button), handled)
-        .value_or(false);
+    if (handled) {
+        pointer_.mousePressedEvents_.at(static_cast<int>(button)).reset();
+    }
+    return true;
+}
+
+std::optional<sf::Vector2i> InputImpl::getMouseButtonPressedPosition(
+    sf::Mouse::Button button) const {
+    if (!isMouseButtonPressed()) {
+        return std::nullopt;
+    }
+    const auto pressed =
+        pointer_.mousePressedEvents_.find(static_cast<int>(button));
+    return pressed == pointer_.mousePressedEvents_.end() ? std::nullopt
+                                                         : pressed->second;
 }
 
 bool InputImpl::getMouseButtonReleased(sf::Mouse::Button button, bool handled) {

@@ -31,7 +31,6 @@ public partial class IOSSigningInputs : UserControl
     public IOSSigningInputs()
     {
         InitializeComponent();
-        DescriptionText.Text = LocaleService.Get("PACK_IOS_SIGNING_DESCRIPTION");
         EnvironmentSigningOption.Content = LocaleService.Get("PACK_SIGNING_USE_ENVIRONMENT");
         TeamIdLabel.Text = LocaleService.Get("PACK_IOS_SIGNING_TEAM_ID");
         CertificateLabel.Text = LocaleService.Get("PACK_SIGNING_CERTIFICATE");

@@ -13,6 +13,7 @@
 ---@field private _environment                      Source.Scenes.SceneMap.Environment
 ---@field private _tutorials                        Source.SceneComponents.Tutorial
 ---@field private _playerHUD                        Source.Windows.PlayerAttrHUD
+---@field private _virtualJoystick                  Source.Scenes.SceneMap.VirtualJoystick.Controller | nil
 ---@field private _regionTitleUI                    Source.Scenes.SceneMap.RegionTitle.Controller
 ---@field private _localeChangedToken               integer | nil
 ---@field private _mapClickMoveBlockedUntilLateTick boolean
@@ -336,6 +337,9 @@ function Scene:_cancelPendingRequests() end
 ---@private
 ---@return boolean
 function Scene:_isMapClickMoveBlocked() end
+
+---@private
+function Scene:_hideVirtualJoystick() end
 
 ---@param name       string
 ---@param message    string

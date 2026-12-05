@@ -83,6 +83,12 @@ function Scene:onCreate()
     self._regionTitleUI = RegionTitleController.new(Display.getGameSize())
     self._regionTitleUI:prepare()
     self._playerHUD:mount(uiManager)
+    if LUDORK_ENABLE_VIRTUAL_JOYSTICK then
+        local VirtualJoystick = require("Source.Scenes.SceneMap.VirtualJoystick.Controller")
+
+        self._virtualJoystick = VirtualJoystick.new()
+        self._virtualJoystick:mount(uiManager)
+    end
     self._localeChangedToken = Engine.subscribe(EventKey.LocaleChanged, function ()
         local scene = sceneRef[1]
         if scene ~= nil then
@@ -100,6 +106,7 @@ function Scene:onEnter()
 end
 
 function Scene:_cancelInteractions()
+    self:_hideVirtualJoystick()
     self:cancelTimers()
     self._gameOverRequest = nil
     self._dialogue:cancel()
@@ -136,6 +143,9 @@ function Scene:onDestroy()
     self._windows:dispose()
     self._environment:dispose()
     self._playerHUD:dispose()
+    if self._virtualJoystick ~= nil then
+        self._virtualJoystick:dispose()
+    end
     self._regionTitleUI:dispose()
 end
 
@@ -183,9 +193,18 @@ function Scene:onTick(deltaTime)
     self._environment:updateAudio(deltaTime)
     self._dialogue:update()
     if self._maps:isTransferInProgress() then
+        self:_hideVirtualJoystick()
         return super(Scene, self).onTick(deltaTime)
     end
     self._mapClickMoveBlockedUntilLateTick = self:_isMapClickMoveBlocked()
+    if self._virtualJoystick ~= nil then
+        if self._mapClickMoveBlockedUntilLateTick or self:isInputBlocked() or not self.player:getMoveEnabled()
+            or self.player:getForbiddenMoving() or Transition.isTransitionPending() or Transition.isInTransition() then
+            self:_hideVirtualJoystick()
+        else
+            self.player:setVirtualJoystickMoveOffset(self._virtualJoystick:readMoveOffset())
+        end
+    end
     local gameMap = self:getGameMap()
     gameMap:onTick(deltaTime)
     gameMap:updateAutoTileAnimation(deltaTime)
@@ -276,6 +295,13 @@ end
 function Scene:_isMapClickMoveBlocked()
     return self:isTutorialBlocking() or self:isDialogueBlocking()
         or self._windows:isBlocking() or self._mapInputBlockFrames > 0
+end
+
+function Scene:_hideVirtualJoystick()
+    if self._virtualJoystick ~= nil then
+        self._virtualJoystick:hide()
+        self.player:setVirtualJoystickMoveOffset(nil)
+    end
 end
 
 function Scene:blockMapInput(frames)

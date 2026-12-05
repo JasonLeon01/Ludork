@@ -220,7 +220,11 @@ function Player:_getContinueMoveOffset()
     if self:getForbiddenMoving() or self:_isSceneInputBlocked() then
         return nil
     end
-    return getHeldKeyboardMoveOffset()
+    return getHeldKeyboardMoveOffset() or self._virtualJoystickMoveOffset
+end
+
+function Player:setVirtualJoystickMoveOffset(offset)
+    self._virtualJoystickMoveOffset = offset
 end
 
 ---@return sf.Vector2i | nil

@@ -18,7 +18,7 @@ build-verify/
 /Plugins/.data/
 /Plugins/__ProjectPlugins/
 /Locale/*
-!/Locale/locale.json
+!/Locale/*.json
 Templates/
 Game/Engine/ThirdParty/
 Game/ThirdPartySource/

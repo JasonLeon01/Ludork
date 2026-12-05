@@ -115,6 +115,7 @@ public partial class MainWindow : Window, IProjectOperationInteraction
         initializeInteraction();
         documentWindows = new DocumentWindowCoordinator(this, session, showHelp);
         DataContext = session.MainViewModel;
+        populateLanguageMenu(session.MainViewModel);
         externalChanges = new ExternalChangesCoordinator(this, session);
         Width = Math.Max(MinWidth, settings.Width);
         Height = Math.Max(MinHeight, settings.Height);
@@ -124,4 +125,38 @@ public partial class MainWindow : Window, IProjectOperationInteraction
         initializeTutorials();
     }
 
+    private void populateLanguageMenu(MainViewModel viewModel)
+    {
+        NativeMenu? languageMenu = findMenu(NativeMenu.GetMenu(this), viewModel.HelpLanguage);
+        if (languageMenu is null)
+            return;
+        foreach (string language in LocaleService.GetAvailableLanguages().Order(StringComparer.Ordinal))
+        {
+            NativeMenuItem item = new(language.Replace("_", "__", StringComparison.Ordinal))
+            {
+                ToggleType = MenuItemToggleType.Radio,
+                IsChecked = string.Equals(LocaleService.CurrentLanguage, language, StringComparison.Ordinal),
+                Command = viewModel.ChangeLanguageCommand,
+                CommandParameter = language,
+            };
+            languageMenu.Items.Add(item);
+        }
+    }
+
+    private static NativeMenu? findMenu(NativeMenu? menu, string header)
+    {
+        if (menu is null)
+            return null;
+        foreach (NativeMenuItemBase entry in menu.Items)
+        {
+            if (entry is not NativeMenuItem item)
+                continue;
+            if (item.Menu is not null && string.Equals(item.Header, header, StringComparison.Ordinal))
+                return item.Menu;
+            NativeMenu? nested = findMenu(item.Menu, header);
+            if (nested is not null)
+                return nested;
+        }
+        return null;
+    }
 }

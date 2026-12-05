@@ -65,6 +65,7 @@ public partial class PackSelectionDialog : Window
         androidSigning.StateChanged += (_, _) => updateConfirmState();
         VersionLabel.Text = LocaleService.Get("PACK_RELEASE_VERSION");
         DevOption.Content = LocaleService.Get("PACK_DEV");
+        VirtualJoystickOption.Content = LocaleService.Get("PACK_ENABLE_VIRTUAL_JOYSTICK");
         EditorInputs.ApplyEditable(VersionBox);
         VersionBox.Text = projectConfig?.PackagingVersion ?? "1.0.0";
         DevOption.IsVisible = !isStandalone;
@@ -96,15 +97,12 @@ public partial class PackSelectionDialog : Window
         };
         Closing += (_, args) => args.Cancel = confirming;
         Title = LocaleService.Get("PACK_PROJECT");
-        DescriptionText.Text = LocaleService.Get("PACK_MODE_DESC");
         MacOSSigningOption.Content = LocaleService.Get("PACK_MACOS_SIGN_APP");
         IosSigningOption.Content = LocaleService.Get("PACK_IOS_SIGN_APP");
-        IosStatusText.Text = LocaleService.Get("PACK_IOS_REQUIREMENTS");
         HarmonySigningOption.Content = LocaleService.Get("PACK_HARMONY_SIGN_HAP");
         ExportToHarmonyDeviceOption.Content = LocaleService.Get("PACK_EXPORT_TO_HARMONY_DEVICE");
         AndroidSigningOption.Content = LocaleService.Get("PACK_ANDROID_SIGN_APK");
         TemporaryAndroidSigningOption.Content = LocaleService.Get("PACK_ANDROID_TEMPORARY_SIGNING");
-        TemporaryAndroidSigningHint.Text = LocaleService.Get("PACK_ANDROID_TEMPORARY_SIGNING_HINT");
         ExportToIPhoneOption.Content = LocaleService.Get("PACK_EXPORT_TO_IPHONE");
         EncryptionOptionsTitle.Text = LocaleService.Get("PACK_ENCRYPT_GAME_DATA");
         LuacOption.Content = LocaleService.Get("PACK_USE_LUAC");
@@ -115,8 +113,6 @@ public partial class PackSelectionDialog : Window
         ConfirmButton.Content = LocaleService.Get("CONFIRM");
         CancelButton.Content = LocaleService.Get("CANCEL");
         EncryptSavesOption.IsEnabled = !isStandalone;
-        EncryptSavesHintText.Text = LocaleService.Get("PACK_ENCRYPT_SAVES_STANDALONE_HINT");
-        EncryptSavesHintText.IsVisible = isStandalone;
         PlatformList.SelectionChanged += (_, _) =>
         {
             updatePlatformOptions();
@@ -475,6 +471,7 @@ public partial class PackSelectionDialog : Window
                 Kind = selectedKind,
                 Version = VersionBox.Text ?? string.Empty,
                 Dev = !convertsToStandalone && !isStandalone && DevOption.IsChecked == true,
+                EnableVirtualJoystick = VirtualJoystickOption.IsVisible && VirtualJoystickOption.IsChecked == true,
                 ExportToIPhone = platform == ProjectPackPlatform.IOS && ExportToIPhoneOption.IsChecked == true,
                 WslDistribution = platform == ProjectPackPlatform.Linux ? wslDistribution : null,
                 ExportToHarmonyDevice = platform == ProjectPackPlatform.HarmonyOS
@@ -560,23 +557,19 @@ public partial class PackSelectionDialog : Window
     {
         ProjectPackPlatform? platform = selectedPlatform;
         ServerOptions.AllowHttps = platform == ProjectPackPlatform.WebGL;
-        PlatformHint.Text = platform switch
-        {
-            ProjectPackPlatform.WebGL => LocaleService.Get("PACK_WEB_HINT"),
-            ProjectPackPlatform.Linux => string.Format(LocaleService.Get("PACK_LINUX_HINT"), wslDistribution),
-            _ => null,
-        };
-        PlatformHint.IsVisible = PlatformHint.Text is not null;
         CompilerSelection.IsVisible = !isStandalone && OperatingSystem.IsWindows()
             && platform == ProjectPackPlatform.Win32;
         ReleaseOptionsPanel.IsVisible = !convertsToStandalone;
         GameEncryptionPanel.IsVisible = supportsEncryptionAndArchives;
         UseLdPakOption.IsVisible = supportsEncryptionAndArchives;
         WebLuacOption.IsVisible = platform == ProjectPackPlatform.WebGL;
+        VirtualJoystickOption.IsVisible = ProjectPackOptions.SupportsVirtualJoystick(selectedKind, platform);
         macOSSigning.SupportsNotarization = !convertsToStandalone;
         MacOSSigningOption.Content = LocaleService.Get(convertsToStandalone
             ? "PACK_MACOS_SIGN_STANDALONE" : "PACK_MACOS_SIGN_APP");
-        PlatformTitle.Text = (PlatformList.SelectedItem as ListBoxItem)?.Content as string;
+        string? platformName = (PlatformList.SelectedItem as ListBoxItem)?.Content as string;
+        PlatformTitle.Text = platform == ProjectPackPlatform.Linux && wslDistribution is not null
+            ? $"{platformName} ({wslDistribution})" : platformName;
         MacOSPanel.IsVisible = platform == ProjectPackPlatform.MacOS;
         IosPanel.IsVisible = platform == ProjectPackPlatform.IOS;
         HarmonyPanel.IsVisible = platform == ProjectPackPlatform.HarmonyOS;
@@ -588,10 +581,9 @@ public partial class PackSelectionDialog : Window
         IOSSigningHost.IsVisible = IosPanel.IsVisible && IosSigningOption.IsChecked == true;
         HarmonySigningHost.IsVisible = HarmonyPanel.IsVisible && HarmonySigningOption.IsChecked == true;
         AndroidSigningModePanel.IsVisible = signsAndroidApk;
-        TemporaryAndroidSigningHint.IsVisible = TemporaryAndroidSigningOption.IsChecked == true;
         AndroidSigningHost.IsVisible = usesPersonalAndroidSigning;
-        SigningSeparator.IsVisible = MacOSSigningHost.IsVisible || IOSSigningHost.IsVisible
-            || HarmonySigningHost.IsVisible || AndroidSigningModePanel.IsVisible;
+        SigningSeparator.IsVisible = MacOSPanel.IsVisible || IosPanel.IsVisible
+            || HarmonyPanel.IsVisible || AndroidPanel.IsVisible;
         updateConfirmState();
     }
 

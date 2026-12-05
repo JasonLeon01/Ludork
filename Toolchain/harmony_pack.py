@@ -133,6 +133,7 @@ class PackContext:
     artifact_name: str
     bundle_name: str
     use_luac: bool
+    enable_virtual_joystick: bool
     encrypt_shaders: bool
     encrypt_data: bool
     encrypt_saves: bool
@@ -310,6 +311,7 @@ def create_context(arguments: argparse.Namespace) -> PackContext:
         artifact_name=metadata.package_name,
         bundle_name=bundle_name,
         use_luac=arguments.compile_lua,
+        enable_virtual_joystick=arguments.enable_virtual_joystick,
         encrypt_shaders=arguments.encrypt_shaders,
         encrypt_data=arguments.encrypt_data,
         encrypt_saves=arguments.encrypt_saves,
@@ -599,6 +601,8 @@ def cmake_configuration(context: PackContext) -> str:
         f"{cmake_bracket_literal(str(context.registry))} CACHE FILEPATH \"\" FORCE)",
         "set(LUDORK_SAVE_AS_LDC "
         f"{'ON' if context.encrypt_saves else 'OFF'} CACHE BOOL \"\" FORCE)",
+        "set(LUDORK_ENABLE_VIRTUAL_JOYSTICK "
+        f"{'ON' if context.enable_virtual_joystick else 'OFF'} CACHE BOOL \"\" FORCE)",
     ]
     for name, source in cached_dependency_sources(context.project_dir).items():
         lines.append(
@@ -1484,6 +1488,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--profile", type=pathlib.Path)
     parser.add_argument("--key-alias")
     parser.add_argument("--compile-lua", action="store_true")
+    parser.add_argument("--enable-virtual-joystick", action="store_true")
     parser.add_argument("--encrypt-shaders", action="store_true")
     parser.add_argument("--encrypt-data", action="store_true")
     parser.add_argument("--encrypt-saves", action="store_true")

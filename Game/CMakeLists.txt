@@ -35,6 +35,10 @@ option(
     LUDORK_SAVE_AS_LDC
     "Encrypt standard save slots as LDC files"
     OFF)
+option(
+    LUDORK_ENABLE_VIRTUAL_JOYSTICK
+    "Enable the virtual joystick in mobile and Web players"
+    OFF)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkBuild.cmake")
 

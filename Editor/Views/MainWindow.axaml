@@ -94,18 +94,7 @@
                 <NativeMenu>
                     <NativeMenuItem Header="{Binding HelpExplanation}" Command="{Binding HelpCommand}" Gesture="F1" />
                     <NativeMenuItem Header="{Binding HelpLanguage}">
-                        <NativeMenu>
-                            <NativeMenuItem Header="en__GB"
-                                            ToggleType="Radio"
-                                            IsChecked="{Binding IsEnglishLanguage, Mode=OneWay}"
-                                            Command="{Binding ChangeLanguageCommand}"
-                                            CommandParameter="en_GB" />
-                            <NativeMenuItem Header="zh__CN"
-                                            ToggleType="Radio"
-                                            IsChecked="{Binding IsChineseLanguage, Mode=OneWay}"
-                                            Command="{Binding ChangeLanguageCommand}"
-                                            CommandParameter="zh_CN" />
-                        </NativeMenu>
+                        <NativeMenu />
                     </NativeMenuItem>
                     <NativeMenuItemSeparator />
                     <NativeMenuItem Header="{Binding About}"

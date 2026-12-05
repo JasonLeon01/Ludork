@@ -17,33 +17,22 @@ public static class LocaleService
     public static void Initialize(string requestedLanguage)
     {
         string localeDirectory = resolveLocaleDirectory(false);
-        string jsonPath = Path.Combine(localeDirectory, "locale.json");
+        string[] paths = Directory.GetFiles(localeDirectory, "*.json").Length > 0
+            ? Directory.GetFiles(localeDirectory, "*.json")
+            : Directory.GetFiles(localeDirectory).Where(path => !Path.HasExtension(path)).ToArray();
+        Dictionary<string, string>[] languages = EditorValidationBatch.RunFiles(paths,
+            path => Path.HasExtension(path) ? readJson(path) : LocaleBinarySerializer.Read(path));
         localeData.Clear();
-        if (File.Exists(jsonPath))
-        {
-            foreach (KeyValuePair<string, Dictionary<string, string>> pair in readJson(jsonPath))
-                localeData[pair.Key] = pair.Value;
-        }
-        else
-        {
-            string[] paths = Directory.GetFiles(localeDirectory).Where(path => !Path.HasExtension(path)).ToArray();
-            Dictionary<string, string>[] languages = EditorValidationBatch.RunFiles(paths, LocaleBinarySerializer.Read);
-            for (int index = 0; index < paths.Length; index++)
-                localeData[Path.GetFileName(paths[index])] = languages[index];
-        }
+        for (int index = 0; index < paths.Length; index++)
+            localeData[Path.GetFileNameWithoutExtension(paths[index])] = languages[index];
         CurrentLanguage = localeData.ContainsKey(requestedLanguage) ? requestedLanguage : "en_GB";
     }
 
     public static void Compile()
     {
         string localeDirectory = resolveLocaleDirectory(true);
-        Dictionary<string, Dictionary<string, string>> languages = readJson(Path.Combine(localeDirectory, "locale.json"));
-        EditorValidationBatch.ForEachFile(languages.GroupBy(pair => Path.GetFullPath(Path.Combine(localeDirectory, pair.Key)),
-            StringComparer.OrdinalIgnoreCase).ToArray(), group =>
-        {
-            foreach (KeyValuePair<string, Dictionary<string, string>> pair in group)
-                LocaleBinarySerializer.Write(Path.Combine(localeDirectory, pair.Key), pair.Value);
-        });
+        EditorValidationBatch.ForEachFile(Directory.GetFiles(localeDirectory, "*.json"),
+            path => LocaleBinarySerializer.Write(Path.ChangeExtension(path, null), readJson(path)));
     }
 
     public static string Get(string key)
@@ -88,39 +77,29 @@ public static class LocaleService
             ];
         foreach (string candidate in candidates)
         {
-            if (File.Exists(Path.Combine(candidate, "locale.json")))
+            if (!Directory.Exists(candidate))
+                continue;
+            if (Directory.EnumerateFiles(candidate, "*.json").Any())
                 return candidate;
-            if (!requireJson
-                && Directory.Exists(candidate)
-                && Directory.EnumerateFiles(candidate).Any(path => !Path.HasExtension(path)))
+            if (!requireJson && Directory.EnumerateFiles(candidate).Any(path => !Path.HasExtension(path)))
                 return candidate;
         }
         throw new DirectoryNotFoundException(
             requireJson
-                ? "Locale/locale.json was not found."
+                ? "Locale/<language>.json was not found."
                 : "Compiled Locale data was not found.");
     }
 
-    private static Dictionary<string, Dictionary<string, string>> readJson(string jsonPath)
+    private static Dictionary<string, string> readJson(string jsonPath)
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(jsonPath));
-        Dictionary<string, Dictionary<string, string>> languageBuckets = new(StringComparer.Ordinal);
+        Dictionary<string, string> values = new(StringComparer.Ordinal);
         foreach (JsonProperty entry in document.RootElement.EnumerateObject())
         {
-            if (entry.Value.ValueKind != JsonValueKind.Object)
-                continue;
-            foreach (JsonProperty locale in entry.Value.EnumerateObject())
-            {
-                if (!languageBuckets.TryGetValue(locale.Name, out Dictionary<string, string>? bucket))
-                {
-                    bucket = new Dictionary<string, string>(StringComparer.Ordinal);
-                    languageBuckets[locale.Name] = bucket;
-                }
-                bucket[entry.Name] = locale.Value.ValueKind == JsonValueKind.String
-                    ? locale.Value.GetString() ?? string.Empty
-                    : locale.Value.ToString();
-            }
+            values[entry.Name] = entry.Value.ValueKind == JsonValueKind.String
+                ? entry.Value.GetString() ?? string.Empty
+                : entry.Value.ToString();
         }
-        return languageBuckets;
+        return values;
     }
 }

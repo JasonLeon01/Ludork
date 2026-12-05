@@ -204,6 +204,12 @@ void InputImpl::setFocused(bool focused) {
     }
     abortTwoFingerCancel();
     cancelTouchGesture();
+    pointer_.mouseButtonPressed_ = false;
+    pointer_.mouseButtonReleased_ = false;
+    pointer_.mousePressedEvents_.clear();
+    pointer_.mouseReleasedEvents_.clear();
+    pointer_.mouseTriggers_.clear();
+    pointer_.pendingMouseTriggerReleases_.clear();
     pointer_.touchTravelDistance_ = 0.0f;
     pointer_.touchDragged_ = false;
     pointer_.touchGestureSuppressed_ = true;

@@ -148,8 +148,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public IRelayCommand RedoCommand { get; }
     public IRelayCommand<string> ChangeLanguageCommand { get; }
     public string SelectedLanguage => LocaleService.CurrentLanguage;
-    public bool IsEnglishLanguage => string.Equals(SelectedLanguage, "en_GB", StringComparison.Ordinal);
-    public bool IsChineseLanguage => string.Equals(SelectedLanguage, "zh_CN", StringComparison.Ordinal);
     public bool IndividualWindow
     {
         get => ProjectConfig.IndividualWindow;
@@ -458,8 +456,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private void onLanguageChanged(object? sender, EventArgs args)
     {
         OnPropertyChanged(nameof(SelectedLanguage));
-        OnPropertyChanged(nameof(IsEnglishLanguage));
-        OnPropertyChanged(nameof(IsChineseLanguage));
         MapWorkspace.refreshMaps();
     }
 

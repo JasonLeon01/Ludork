@@ -12,117 +12,102 @@
         FontFamily="{DynamicResource Editor.FontFamily}"
         Icon="/Editor/Assets/icon.ico">
     <Grid RowDefinitions="*,Auto">
-        <Grid Margin="24,20,24,16" RowDefinitions="Auto,*" RowSpacing="16">
-            <TextBlock x:Name="DescriptionText" TextWrapping="Wrap" Foreground="{DynamicResource Editor.TextMutedBrush}" />
-            <Grid x:Name="OptionsPanel" Grid.Row="1" ColumnDefinitions="170,*" ColumnSpacing="20">
-                <Border Classes="editor-panel">
-                    <ListBox x:Name="PlatformList" Background="Transparent" SelectionMode="Single" Padding="4" />
-                </Border>
-                <ScrollViewer x:Name="OptionsScroll" Grid.Column="1"
-                          HorizontalScrollBarVisibility="Disabled"
-                          VerticalScrollBarVisibility="Auto">
+        <Grid x:Name="OptionsPanel" Margin="24,20,24,16" ColumnDefinitions="170,*" ColumnSpacing="20">
+            <Border Classes="editor-panel">
+                <ListBox x:Name="PlatformList" Background="Transparent" SelectionMode="Single" Padding="4" />
+            </Border>
+            <ScrollViewer x:Name="OptionsScroll" Grid.Column="1"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                 <StackPanel Spacing="20" Margin="0,0,12,0">
                     <TextBlock x:Name="PlatformTitle" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock x:Name="PlatformHint" IsVisible="False" TextWrapping="Wrap" />
+                    <StackPanel x:Name="PackageOptionsSection" Spacing="12">
+                        <StackPanel x:Name="ReleaseOptionsPanel" Spacing="6">
+                            <TextBlock x:Name="VersionLabel" />
+                            <Grid ColumnDefinitions="140,*" ColumnSpacing="12">
+                                <TextBox x:Name="VersionBox" />
+                                <CheckBox x:Name="DevOption"
+                                          Grid.Column="1"
+                                          VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock x:Name="VersionErrorText"
+                                       IsVisible="False"
+                                       Foreground="{DynamicResource Editor.ErrorBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <utils:CompilerSelectionControl x:Name="CompilerSelection" IsVisible="False" ShowDownload="False" />
+                        <StackPanel x:Name="GameEncryptionPanel" Spacing="4">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <CheckBox x:Name="EncryptGameDataOption"
+                                          IsThreeState="True"
+                                          IsChecked="False"
+                                          VerticalAlignment="Center" />
+                                <Button x:Name="EncryptionOptionsToggle"
+                                        Grid.Column="1"
+                                        Classes="disclosure"
+                                        HorizontalAlignment="Left"
+                                        Click="onToggleEncryptionOptions">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Image x:Name="EncryptionOptionsChevron"
+                                               Width="12"
+                                               Height="12"
+                                               VerticalAlignment="Center"
+                                               Source="{StaticResource EditorImage.ChevronRight}">
+                                            <Image.RenderTransform>
+                                                <RotateTransform Angle="0" />
+                                            </Image.RenderTransform>
+                                        </Image>
+                                        <TextBlock x:Name="EncryptionOptionsTitle"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <StackPanel x:Name="EncryptionOptionsPanel"
+                                        Margin="28,0,0,0"
+                                        IsVisible="False"
+                                        Spacing="4">
+                                <CheckBox x:Name="LuacOption"
+                                          IsChecked="False" />
+                                <CheckBox x:Name="EncryptShadersOption"
+                                          IsChecked="False" />
+                                <CheckBox x:Name="EncryptDataOption"
+                                          IsChecked="False" />
+                                <CheckBox x:Name="EncryptSavesOption"
+                                          IsChecked="False" />
+                            </StackPanel>
+                        </StackPanel>
+                        <CheckBox x:Name="WebLuacOption"
+                                  IsVisible="False"
+                                  Content="{Binding #LuacOption.Content}"
+                                  IsChecked="{Binding #LuacOption.IsChecked, Mode=TwoWay}" />
+                        <CheckBox x:Name="UseLdPakOption"
+                                  IsChecked="False" />
+                        <utils:LudorkServerInputs x:Name="ServerOptions" IsVisible="False" />
+                        <CheckBox x:Name="VirtualJoystickOption" IsVisible="False" IsChecked="False" />
+                        <CheckBox x:Name="ExportToIPhoneOption" IsVisible="{Binding #IosPanel.IsVisible}" IsChecked="False" />
+                        <CheckBox x:Name="ExportToHarmonyDeviceOption" IsVisible="{Binding #HarmonyPanel.IsVisible}" IsChecked="False" />
+                    </StackPanel>
+                    <Border x:Name="SigningSeparator" Height="1" IsVisible="False" Background="{DynamicResource Editor.BorderBrush}" />
                     <StackPanel x:Name="MacOSPanel" IsVisible="False" Spacing="8">
                         <CheckBox x:Name="MacOSSigningOption" IsChecked="False" />
+                        <ContentControl x:Name="MacOSSigningHost" IsVisible="False" />
                     </StackPanel>
                     <StackPanel x:Name="IosPanel" IsVisible="False" Spacing="8">
-                        <TextBlock x:Name="IosStatusText"
-                                   Foreground="{DynamicResource Editor.TextMutedBrush}"
-                                   TextWrapping="Wrap" />
                         <CheckBox x:Name="IosSigningOption" IsChecked="False" />
-                        <CheckBox x:Name="ExportToIPhoneOption" IsChecked="False" />
+                        <ContentControl x:Name="IOSSigningHost" IsVisible="False" />
                     </StackPanel>
                     <StackPanel x:Name="HarmonyPanel" IsVisible="False" Spacing="8">
                         <CheckBox x:Name="HarmonySigningOption" IsChecked="False" />
-                        <CheckBox x:Name="ExportToHarmonyDeviceOption" IsChecked="False" />
+                        <ContentControl x:Name="HarmonySigningHost" IsVisible="False" />
                     </StackPanel>
                     <StackPanel x:Name="AndroidPanel" IsVisible="False" Spacing="8">
                         <CheckBox x:Name="AndroidSigningOption" IsChecked="False" />
-                    </StackPanel>
-                    <Border Height="1" Background="{DynamicResource Editor.BorderBrush}" />
-                    <StackPanel x:Name="ReleaseOptionsPanel" Spacing="6">
-                        <TextBlock x:Name="VersionLabel" />
-                        <Grid ColumnDefinitions="140,*" ColumnSpacing="12">
-                            <TextBox x:Name="VersionBox" />
-                            <CheckBox x:Name="DevOption"
-                                      Grid.Column="1"
-                                      VerticalAlignment="Center" />
-                        </Grid>
-                        <TextBlock x:Name="VersionErrorText"
-                                   IsVisible="False"
-                                   Foreground="{DynamicResource Editor.ErrorBrush}"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
-                    <utils:CompilerSelectionControl x:Name="CompilerSelection" IsVisible="False" ShowDownload="False" />
-                    <utils:LudorkServerInputs x:Name="ServerOptions" IsVisible="False" />
-                    <StackPanel x:Name="GameEncryptionPanel" Spacing="4">
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                            <CheckBox x:Name="EncryptGameDataOption"
-                                      IsThreeState="True"
-                                      IsChecked="False"
-                                      VerticalAlignment="Center" />
-                            <Button x:Name="EncryptionOptionsToggle"
-                                    Grid.Column="1"
-                                    Classes="disclosure"
-                                    HorizontalAlignment="Left"
-                                    Click="onToggleEncryptionOptions">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Image x:Name="EncryptionOptionsChevron"
-                                           Width="12"
-                                           Height="12"
-                                           VerticalAlignment="Center"
-                                           Source="{StaticResource EditorImage.ChevronRight}">
-                                        <Image.RenderTransform>
-                                            <RotateTransform Angle="0" />
-                                        </Image.RenderTransform>
-                                    </Image>
-                                    <TextBlock x:Name="EncryptionOptionsTitle"
-                                               VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                        </Grid>
-                        <StackPanel x:Name="EncryptionOptionsPanel"
-                                    Margin="28,0,0,0"
-                                    IsVisible="False"
-                                    Spacing="4">
-                            <CheckBox x:Name="LuacOption"
-                                      IsChecked="False" />
-                            <CheckBox x:Name="EncryptShadersOption"
-                                      IsChecked="False" />
-                            <CheckBox x:Name="EncryptDataOption"
-                                      IsChecked="False" />
-                            <CheckBox x:Name="EncryptSavesOption"
-                                      IsChecked="False" />
-                            <TextBlock x:Name="EncryptSavesHintText"
-                                       Margin="28,0,0,0"
-                                       Foreground="{DynamicResource Editor.TextMutedBrush}"
-                                       IsVisible="False"
-                                       TextWrapping="Wrap" />
+                        <StackPanel x:Name="AndroidSigningModePanel" IsVisible="False" Spacing="14">
+                            <CheckBox x:Name="TemporaryAndroidSigningOption" IsChecked="False" />
+                            <ContentControl x:Name="AndroidSigningHost" IsVisible="False" />
                         </StackPanel>
                     </StackPanel>
-                    <CheckBox x:Name="WebLuacOption"
-                              IsVisible="False"
-                              Content="{Binding #LuacOption.Content}"
-                              IsChecked="{Binding #LuacOption.IsChecked, Mode=TwoWay}" />
-                    <CheckBox x:Name="UseLdPakOption"
-                              IsChecked="False" />
-                    <Border x:Name="SigningSeparator" Height="1" IsVisible="False"
-                            Background="{DynamicResource Editor.BorderBrush}" />
-                    <ContentControl x:Name="MacOSSigningHost" IsVisible="False" />
-                    <ContentControl x:Name="IOSSigningHost" IsVisible="False" />
-                    <ContentControl x:Name="HarmonySigningHost" IsVisible="False" />
-                    <StackPanel x:Name="AndroidSigningModePanel" IsVisible="False" Spacing="14">
-                        <CheckBox x:Name="TemporaryAndroidSigningOption" IsChecked="False" />
-                        <TextBlock x:Name="TemporaryAndroidSigningHint" IsVisible="False"
-                                   Foreground="{DynamicResource Editor.TextMutedBrush}"
-                                   TextWrapping="Wrap" />
-                        <ContentControl x:Name="AndroidSigningHost" IsVisible="False" />
-                    </StackPanel>
                 </StackPanel>
-                </ScrollViewer>
-            </Grid>
+            </ScrollViewer>
         </Grid>
         <Border Grid.Row="1" Classes="editor-panel-footer" Padding="20,12">
             <StackPanel Orientation="Horizontal"

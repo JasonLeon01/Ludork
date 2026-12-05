@@ -31,7 +31,6 @@ public partial class HarmonySigningInputs : UserControl
     {
         this.projectPath = projectPath;
         InitializeComponent();
-        DescriptionText.Text = LocaleService.Get("PACK_HARMONY_SIGNING_DESCRIPTION");
         KeystoreLabel.Text = LocaleService.Get("PACK_HARMONY_KEYSTORE");
         CertificateLabel.Text = LocaleService.Get("PACK_HARMONY_CERTIFICATE");
         ProfileLabel.Text = LocaleService.Get("PACK_HARMONY_PROFILE");

@@ -70,7 +70,7 @@ def _preflight(repository: pathlib.Path, host: str, arguments: argparse.Namespac
     for key in ("EDITOR_VERSION", "FFMPEG_VERSION") + (("GNU_MAKE_VERSION",) if host == "windows" else ()):
         if not versions.get(key):
             raise PackError(f"{key} is not set in versions.conf.")
-    for name in ("Locale/locale.json", "LICENSE.md", "README.md", "README_zh_CN.md"):
+    for name in ("Locale/en_GB.json", "Locale/zh_CN.json", "Locale/fr_FR.json", "LICENSE.md", "README.md", "README_zh_CN.md"):
         require_file(repository / name)
     require_directory(repository / "Licenses")
     for source in BUILD_TOOL_SOURCES[host].values():
@@ -150,10 +150,12 @@ def _relocate_content(repository: pathlib.Path, package: pathlib.Path, binaries:
         legal_resources.copy_resources(repository, content, "editor")
         validate_layout(package, host, channel)
         run([package / "Ludork.exe", "--compile-locale"], cwd=package)
-        remove_path(content / "Locale/locale.json")
+        for path in (content / "Locale").glob("*.json"):
+            remove_path(path)
     else:
         run([binaries / "Ludork", "--compile-locale"], cwd=binaries)
-        remove_path(binaries / "Locale/locale.json")
+        for path in (binaries / "Locale").glob("*.json"):
+            remove_path(path)
         copy_directory(binaries / "Locale", content / "Locale")
         for name in ("Locale", "docs", "Page", "Licenses", "LICENSE.md", "README.md", "README_zh_CN.md",
                      "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES_zh_CN.md"):

@@ -138,6 +138,7 @@ class PackContext:
     artifact_name: str
     application_id: str
     use_luac: bool
+    enable_virtual_joystick: bool
     encrypt_shaders: bool
     encrypt_data: bool
     encrypt_saves: bool
@@ -634,6 +635,7 @@ def create_context(arguments: argparse.Namespace) -> PackContext:
         artifact_name=metadata.package_name,
         application_id=application_id(metadata.app_name),
         use_luac=arguments.compile_lua,
+        enable_virtual_joystick=arguments.enable_virtual_joystick,
         encrypt_shaders=arguments.encrypt_shaders,
         encrypt_data=arguments.encrypt_data,
         encrypt_saves=arguments.encrypt_saves,
@@ -847,6 +849,7 @@ def native_configure_command(
         "-DLUDORK_BUILD_PREVIEW_HOST=OFF",
         f"-DLUDORK_UI_REGISTRY_PATH={context.registry.as_posix()}",
         f"-DLUDORK_SAVE_AS_LDC={'ON' if context.encrypt_saves else 'OFF'}",
+        f"-DLUDORK_ENABLE_VIRTUAL_JOYSTICK={'ON' if context.enable_virtual_joystick else 'OFF'}",
     ]
     if context.ffmpeg_tools:
         bash, make, host_cc, _ = context.ffmpeg_tools
@@ -1761,6 +1764,7 @@ def create_parser() -> argparse.ArgumentParser:
     add_package_arguments(parser)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--compile-lua", action="store_true")
+    parser.add_argument("--enable-virtual-joystick", action="store_true")
     parser.add_argument("--encrypt-shaders", action="store_true")
     parser.add_argument("--encrypt-data", action="store_true")
     parser.add_argument("--encrypt-saves", action="store_true")

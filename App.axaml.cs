@@ -52,6 +52,7 @@ public partial class App : Application
             editorSettings.SaveFailed += (_, message) => showSettingsError(message);
             desktop.Exit += (_, _) => EditorLayoutService.Save();
             LocaleService.Initialize(editorSettings.Language);
+            editorSettings.Language = LocaleService.CurrentLanguage;
             Notifications = new EditorNotificationService(desktop);
             desktop.Exit += (_, _) => Notifications.Dispose();
             pluginWorkspace = new PluginWorkspace(LocaleService.CurrentLanguage);

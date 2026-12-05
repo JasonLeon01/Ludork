@@ -122,7 +122,7 @@ private:
     std::optional<sf::Vector2i> mouseWheelPosition_;
     bool mouseButtonPressed_ = false;
     bool mouseButtonReleased_ = false;
-    std::unordered_map<int, bool> mousePressedEvents_;
+    std::unordered_map<int, std::optional<sf::Vector2i>> mousePressedEvents_;
     std::unordered_map<int, bool> mouseReleasedEvents_;
     std::unordered_map<int, InputTriggerEntry> mouseTriggers_;
     std::unordered_set<int> pendingMouseTriggerReleases_;
@@ -249,6 +249,8 @@ public:
     bool isMouseButtonPressed() const;
     bool isMouseButtonReleased() const;
     bool getMouseButtonPressed(sf::Mouse::Button button, bool handled);
+    std::optional<sf::Vector2i> getMouseButtonPressedPosition(
+        sf::Mouse::Button button) const;
     bool getMouseButtonReleased(sf::Mouse::Button button, bool handled);
     bool isMouseMoved() const;
     sf::Vector2i getMousePosition() const;

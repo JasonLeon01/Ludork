@@ -446,6 +446,7 @@ Desktop game preferences and saves use `~/<APP_NAME>/` in editor Play, IDE launc
 | `--version <base-version>`, `--release` | Override project release settings for this invocation. |
 | `--dev` | Append the UTC+8 build hour; C++ Source only, still a Release native build. |
 | `--compile-lua` | Compile staged Lua with `luac -s` and rename to `.luac`. |
+| `--enable-virtual-joystick` | Enable the four-direction map joystick when building with `android-pack`, `ios-pack`, `harmony-pack` or `web-pack`. Defaults to off. HarmonyOS displays it on mobile devices. |
 | `--encrypt-saves` | Build a native C++ Source player with `LUDORK_SAVE_AS_LDC=ON`; Standalone rejects this option. |
 | `--use-ldpak` | Archive complete staged Assets/Data/pruned Scripts after encryption for native player packages. |
 

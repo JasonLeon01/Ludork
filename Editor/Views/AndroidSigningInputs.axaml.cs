@@ -25,7 +25,6 @@ public partial class AndroidSigningInputs : UserControl
     public AndroidSigningInputs()
     {
         InitializeComponent();
-        DescriptionText.Text = LocaleService.Get("PACK_ANDROID_SIGNING_DESCRIPTION");
         KeystoreLabel.Text = LocaleService.Get("PACK_ANDROID_KEYSTORE");
         KeyAliasLabel.Text = LocaleService.Get("PACK_ANDROID_KEY_ALIAS");
         KeystorePasswordLabel.Text = LocaleService.Get("PACK_ANDROID_KEYSTORE_PASSWORD");

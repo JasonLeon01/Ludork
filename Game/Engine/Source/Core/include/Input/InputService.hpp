@@ -112,6 +112,11 @@ public:
     BIND_METHOD()
     bool getMouseButtonPressed(sf::Mouse::Button button, bool handled) override;
 
+    /// Window-view position of the button's unhandled press this frame.
+    BIND_METHOD(Pure = true)
+    std::optional<sf::Vector2i> getMouseButtonPressedPosition(
+        sf::Mouse::Button button) const;
+
     BIND_METHOD()
     bool getMouseButtonReleased(sf::Mouse::Button button,
                                 bool handled) override;

@@ -368,7 +368,6 @@ public sealed class EditorSettings
 
     private static string getDefaultLanguage()
     {
-        string language = CultureInfo.CurrentCulture.Name.Replace('-', '_');
-        return language is "en_GB" or "zh_CN" ? language : "en_GB";
+        return CultureInfo.CurrentCulture.Name.Replace('-', '_');
     }
 }

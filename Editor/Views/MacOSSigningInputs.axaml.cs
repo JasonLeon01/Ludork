@@ -159,8 +159,6 @@ public partial class MacOSSigningInputs : UserControl
 
     private void updateNotarizationVisibility()
     {
-        DescriptionText.Text = LocaleService.Get(SupportsNotarization
-            ? "PACK_MACOS_SIGNING_DESCRIPTION" : "PACK_MACOS_STANDALONE_SIGNING_DESCRIPTION");
         NotarizeOption.IsVisible = SupportsNotarization;
         bool notarize = SupportsNotarization && EnvironmentSigningOption.IsChecked != true
             && NotarizeOption.IsChecked == true;

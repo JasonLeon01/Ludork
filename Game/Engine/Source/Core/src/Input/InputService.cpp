@@ -153,6 +153,12 @@ bool InputService::getMouseButtonPressed(sf::Mouse::Button button,
         button, handled);
 }
 
+std::optional<sf::Vector2i> InputService::getMouseButtonPressedPosition(
+    sf::Mouse::Button button) const {
+    return ludork::engine::input_impl::inputImpl()
+        .getMouseButtonPressedPosition(button);
+}
+
 bool InputService::getMouseButtonReleased(sf::Mouse::Button button,
                                           bool handled) {
     return ludork::engine::input_impl::inputImpl().getMouseButtonReleased(

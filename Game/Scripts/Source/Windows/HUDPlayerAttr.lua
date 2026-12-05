@@ -1,4 +1,5 @@
 local Engine = require("Engine")
+local GlobalCore = require("GlobalCore")
 local Item = require("Enums.GeneralData.Item")
 local State = require("Enums.GeneralData.State")
 local Data = require("Source.Data")
@@ -28,6 +29,49 @@ local SHORTCUTS = {
     { action = "enemyBook", items = { Item.EnemyBook } }, { action = "floorTeleporter", items = { Item.Teleport } },
     { action = "shopRecords", icon = "/Game/Assets/System/shop.png" }
 }
+
+local SHORTCUT_SIZE = 32
+local SHORTCUT_TOUCH_PADDING = 4
+local JOYSTICK_COMPACT_OFFSETS = {
+    HpBar = 8,
+    HpValue = 8,
+    AtkLabel = 10,
+    AtkValue = 10,
+    AtkDebuff = 10,
+    DefLabel = 20,
+    DefValue = 20,
+    DefDebuff = 20,
+    ExpLabel = 60,
+    ExpValue = 60,
+    GoldLabel = 72,
+    GoldValue = 72,
+    KeyIcon = 112,
+    ItemCounts = 112,
+    Shortcuts = 112
+}
+
+---@param controls Internal.UIBase.GeneratedControls.PlayerAttrHUD
+local function reserveJoystickSpace(controls)
+    local content = controls.HUDContent
+    -- Leave room for the 96px base, its 16px bottom inset and 4px of touch clearance.
+    local availableHeight = GlobalCore.Display.getGameSize().y - content:getPosition().y - 116
+    local shortcutBottom = controls.Shortcuts:getPosition().y + SHORTCUT_SIZE + SHORTCUT_TOUCH_PADDING
+    local overflow = shortcutBottom - availableHeight
+    if overflow <= 0 then
+        return
+    end
+    local maxShift = JOYSTICK_COMPACT_OFFSETS.Shortcuts
+    local fraction = math.min(1, overflow / maxShift)
+    for name, offset in pairs(JOYSTICK_COMPACT_OFFSETS) do
+        local control = controls[name]
+        local position = control:getPosition()
+        control:setPosition(sf.Vector2f.new(position.x, position.y - offset * fraction))
+    end
+    if overflow > maxShift then
+        local scale = math.max(0, availableHeight) / (shortcutBottom - maxShift)
+        content:setScale(content:getScale() * scale)
+    end
+end
 
 local function getStateSignature(states)
     ---@type string[]
@@ -165,9 +209,13 @@ function Controller:refreshShortcuts()
         button:setCanReceiveFocus(false)
         if LUDORK_MOBILE or PLATFORM == "web" then
             -- Template reflow fits each source texture to the authored 32px cell.
-            local touchScale = button:getLocalBounds().size / 32
+            local touchScale = button:getLocalBounds().size / SHORTCUT_SIZE
+            local touchSize = SHORTCUT_SIZE + 2 * SHORTCUT_TOUCH_PADDING
             button:setTouchHitBounds(
-                Engine.ToFloatRect(-4 * touchScale.x, -4 * touchScale.y, 40 * touchScale.x, 40 * touchScale.y)
+                Engine.ToFloatRect(
+                    -SHORTCUT_TOUCH_PADDING * touchScale.x, -SHORTCUT_TOUCH_PADDING * touchScale.y,
+                    touchSize * touchScale.x, touchSize * touchScale.y
+                )
             )
         end
         ---@param controller Source.Windows.PlayerAttrHUD.Controller
@@ -374,6 +422,9 @@ function Controller:refresh()
 end
 
 function Controller:_applyContentLayout()
+    if LUDORK_ENABLE_VIRTUAL_JOYSTICK then
+        reserveJoystickSpace(self.ui.controls)
+    end
     local hpPosition = self.ui.controls["HpValue"]:getPosition()
     for _, name in ipairs({ "HpLabel", "HpPoison" }) do
         local control = self.ui.controls[name]

@@ -9,6 +9,10 @@ LUDORK_MOBILE = LUDORK_MOBILE or false
 ---@type boolean
 LUDORK_DESKTOP = LUDORK_DESKTOP or false
 
+--- Whether the mobile or Web player was built with the virtual joystick enabled.
+---@type boolean
+LUDORK_ENABLE_VIRTUAL_JOYSTICK = LUDORK_ENABLE_VIRTUAL_JOYSTICK or false
+
 --- Whether standard save slots use encrypted LDC files instead of plain JSON.
 ---@type boolean
 SAVE_AS_LDC = SAVE_AS_LDC or false
