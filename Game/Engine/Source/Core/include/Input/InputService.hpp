@@ -10,6 +10,7 @@
 #include <Input/InjectedInputEvent.hpp>
 #include <Input/JoystickAxisEvent.hpp>
 #include <Input/InputProvider.hpp>
+#include <utility>
 
 class LUDORK_ENGINE_API InputService;
 LUDORK_ENGINE_API InputService& inputService();
@@ -45,6 +46,28 @@ public:
     void setUseInjectedMouseOnly(bool value);
 
     void setPointerViewport(std::optional<sf::IntRect> viewport);
+
+    void setVirtualJoystickLayout(sf::Vector2u surface, float density,
+                                  sf::IntRect viewport,
+                                  sf::Vector2u logicalSize);
+    std::pair<sf::FloatRect, sf::FloatRect> getVirtualJoystickScreenBounds()
+        const;
+    void resetVirtualJoystickMovement();
+
+    /// Bottom-left stick base in logical game coordinates, including portions
+    /// outside the game viewport.
+    BIND_METHOD(Pure = true)
+    std::optional<sf::FloatRect> getVirtualJoystickBounds() const;
+
+    /// Arm movement for the current scene. A change of state requires a fresh
+    /// press.
+    BIND_METHOD()
+    void setVirtualJoystickMovementEnabled(bool enabled);
+
+    /// Active cardinal movement as a unit cell offset, or nil while neutral or
+    /// blocked.
+    BIND_METHOD(Pure = true)
+    std::optional<sf::Vector2i> getVirtualJoystickMoveOffset() const;
 
     void onWindowRecreated(sf::RenderWindow& window);
 

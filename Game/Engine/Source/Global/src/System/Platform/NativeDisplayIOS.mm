@@ -6,6 +6,12 @@
 
 namespace ludork::global {
 
+float surfacePixelRatio(sf::WindowHandle windowHandle) noexcept {
+    UIWindow* window = (__bridge UIWindow*)windowHandle;
+    return static_cast<float>(
+        window.rootViewController.view.contentScaleFactor);
+}
+
 void attachIosWindowScene(sf::WindowHandle windowHandle) {
     UIWindow* window = (__bridge UIWindow*)windowHandle;
     if (window == nil || ![NSThread isMainThread]) {

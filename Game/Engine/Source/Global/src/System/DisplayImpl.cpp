@@ -16,6 +16,7 @@
 #include <EngineState.hpp>
 #include <GlobalRuntimeApi.hpp>
 #include <Input/InputService.hpp>
+#include <Manager/TextureManager.hpp>
 #include <LudorkPlatform.hpp>
 #ifdef SFML_SYSTEM_HARMONY
 #include <SFML/Graphics/GraphicsBackend.hpp>
@@ -36,6 +37,15 @@ namespace ludork::global::system_impl {
 namespace {
 
 constexpr std::chrono::milliseconds WindowResizeDebounce{150};
+
+void drawJoystickImage(sf::RenderWindow& window, const sf::Texture& texture,
+                       const sf::FloatRect& bounds) {
+    sf::Sprite image(texture);
+    image.setPosition(bounds.position);
+    image.setScale(
+        bounds.size.componentWiseDiv(sf::Vector2f(texture.getSize())));
+    window.draw(image);
+}
 
 unsigned int effectiveWindowFramerateLimit(bool mobileDisplay) {
     const int configuredRate = std::max(0, Display::getFrameRate());
@@ -116,6 +126,12 @@ void DisplayImpl::setGameSize(const sf::Vector2u& gameSize) {
 }
 
 void DisplayImpl::finishInitialization(const sf::Vector2u& renderSize) {
+    if (ludork::standard::isVirtualJoystickEnabled()) {
+        joystickBase_ =
+            TextureManager::load("/Game/Assets/System/VirtualJoystickBase.png");
+        joystickThumb_ = TextureManager::load(
+            "/Game/Assets/System/VirtualJoystickThumb.png");
+    }
     observedWindowSize_ = window_->getSize();
     observedWindowClientSize_ =
         desktopFullscreen_
@@ -413,6 +429,7 @@ void DisplayImpl::updateWindowViewport(const sf::Vector2u& renderSize) {
     const sf::Vector2u windowSize = window_->getSize();
     if (windowSize.x == 0 || windowSize.y == 0 || renderSize.x == 0 ||
         renderSize.y == 0) {
+        inputService().setVirtualJoystickLayout({}, 1.0f, {}, {});
         return;
     }
     const float fit = std::min(
@@ -431,6 +448,12 @@ void DisplayImpl::updateWindowViewport(const sf::Vector2u& renderSize) {
         {contentSize.x / windowSizeFloat.x,
          contentSize.y / windowSizeFloat.y}));
     window_->setView(view);
+    if (ludork::standard::isVirtualJoystickEnabled()) {
+        inputService().setVirtualJoystickLayout(
+            windowSize,
+            ludork::global::surfacePixelRatio(window_->getNativeHandle()),
+            window_->getViewport(view), getGameSize());
+    }
     const sf::Vector2i viewportPosition{
         static_cast<int>(std::ceil(offset.x)),
         static_cast<int>(std::ceil(offset.y)),
@@ -496,6 +519,8 @@ std::optional<float> DisplayImpl::observeWindowResize(
     }
     const sf::Vector2u size = window_->getSize();
     if (size.x == 0 || size.y == 0) {
+        observedWindowSize_ = size;
+        inputService().setVirtualJoystickLayout({}, 1.0f, {}, {});
         return std::nullopt;
     }
     const auto now = std::chrono::steady_clock::now();
@@ -582,6 +607,17 @@ DisplayImpl::Presentation DisplayImpl::present() {
         }
     }
 #endif
+    if (joystickBase_ && joystickThumb_ &&
+        inputService().getVirtualJoystickBounds()) {
+        const sf::View sceneView = window_->getView();
+        window_->setView(
+            sf::View(sf::FloatRect({}, sf::Vector2f(window_->getSize()))));
+        const auto [base, thumb] =
+            inputService().getVirtualJoystickScreenBounds();
+        drawJoystickImage(*window_, *joystickBase_, base);
+        drawJoystickImage(*window_, *joystickThumb_, thumb);
+        window_->setView(sceneView);
+    }
     if (PerformanceProfiler::isEnabled()) {
         const auto presentStart = std::chrono::steady_clock::now();
         window_->display();
@@ -675,6 +711,9 @@ void DisplayImpl::applyVerticalSync() {
 }
 
 void DisplayImpl::reset() {
+    inputService().setVirtualJoystickLayout({}, 1.0f, {}, {});
+    joystickBase_.reset();
+    joystickThumb_.reset();
     {
         const std::lock_guard<std::mutex> lock(pendingSettingsMutex_);
         pendingConfiguredScale_.reset();
@@ -698,6 +737,7 @@ void DisplayImpl::shutdown() noexcept {
         const std::lock_guard<std::mutex> lock(windowMutex_);
         previousWindow = std::move(window_);
     }
+    reset();
     previousWindow.reset();
     cursor_.reset();
     windowTitle_.clear();
@@ -705,7 +745,6 @@ void DisplayImpl::shutdown() noexcept {
     windowCursorPath_.clear();
     windowContextSettings_ = {};
     lastResizeTime_ = {};
-    reset();
 }
 
 DisplayImpl& displayImpl() {

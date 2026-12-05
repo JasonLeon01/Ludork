@@ -199,6 +199,7 @@ void InputImpl::setFocused(bool focused) {
         return;
     }
     eventPump_.focusLost_ = true;
+    virtualJoystick_.releasePointers();
     if (!ludork::engine::text_input::service().isModal()) {
         ludork::engine::text_input::service().close();
     }
@@ -254,10 +255,11 @@ void InputImpl::setPointerViewport(std::optional<sf::IntRect> viewport) {
 }
 
 void InputImpl::onWindowRecreated(sf::RenderWindow& window) {
+    virtualJoystick_.releasePointers();
 #if defined(__EMSCRIPTEN__)
     modal_.cancelNativeTouchGesture();
-    ludork::engine::platform_input::detachWebTouchCancellation();
-    ludork::engine::platform_input::attachWebTouchCancellation(window);
+    ludork::engine::platform_input::detachWebInput();
+    ludork::engine::platform_input::attachWebInput(window);
 #endif
     ludork::engine::text_input::service().close();
     resetFrameState();
@@ -275,7 +277,8 @@ void InputImpl::onWindowRecreated(sf::RenderWindow& window) {
     pointer_.touchCancelMouseReleasePending_.reset();
     pointer_.injectedPixel_.reset();
     pointer_.injectedTransitionPending_.reset();
-    eventPump_.focused_ = window.hasFocus();
+    eventPump_.focused_ =
+        ludork::engine::platform_input::hasWindowFocus(window);
     eventPump_.activeWindow_ = &window;
     pointer_.insideViewport_ =
         acceptsPointerPixel(sf::Mouse::getPosition(window));
@@ -298,7 +301,7 @@ void InputImpl::processPlatformScrollEvents(sf::RenderWindow& window) {
     pointer_.mouseWheelPrecise_ = false;
     pointer_.mouseWheelPosition_.reset();
     if (isInputCaptured() || eventPump_.useInjectedMouseOnly_ ||
-        !window.hasFocus()) {
+        !ludork::engine::platform_input::hasWindowFocus(window)) {
         return;
     }
     for (const ludork::engine::platform_input::ScrollEvent& event : events) {
@@ -495,12 +498,14 @@ bool InputImpl::processNativeEvent(sf::RenderWindow& window,
              std::abs(axis->position) >= DpadActivationThreshold)) {
         ludork::engine::joystick_device::activity(axis->joystickId);
     }
-    if (!eventPump_.useInjectedMouseOnly_ && event.is<sf::Event::FocusLost>()) {
-        setFocused(false);
-    }
     if (!eventPump_.useInjectedMouseOnly_ &&
-        event.is<sf::Event::FocusGained>()) {
-        setFocused(true);
+        (event.is<sf::Event::FocusLost>() ||
+         event.is<sf::Event::FocusGained>())) {
+#if defined(__EMSCRIPTEN__)
+        setFocused(ludork::engine::platform_input::hasWindowFocus(window));
+#else
+        setFocused(event.is<sf::Event::FocusGained>());
+#endif
     }
     std::optional<sf::Vector2i> touchPixel;
 #if defined(__EMSCRIPTEN__)
@@ -518,29 +523,44 @@ bool InputImpl::processNativeEvent(sf::RenderWindow& window,
     } else if (const auto* touch = event.getIf<sf::Event::TouchEnded>()) {
         touchPixel = touch->position;
     }
+    const bool stickPointer =
+        ludork::standard::isVirtualJoystickEnabled() &&
+        virtualJoystick_.consume(
+            event,
+            eventPump_.focused_ && !isInputCaptured() &&
+                !ludork::engine::text_input::service().blocksGameplay() &&
+                !(touchPixel ? pointer_.touchBlocked_
+                             : pointer_.mouseBlocked_));
     if (touchPixel.has_value()) {
         modal_.observeNativeTouch(
             event, pixelToWorld(window, *touchPixel),
-            eventPump_.focused_ && (!event.is<sf::Event::TouchBegan>() ||
-                                    acceptsPointerPixel(*touchPixel)),
+            !stickPointer && eventPump_.focused_ &&
+                (!event.is<sf::Event::TouchBegan>() ||
+                 acceptsPointerPixel(*touchPixel)),
             TouchDragThreshold * engineState().getScale());
     }
     const auto* mousePress = event.getIf<sf::Event::MouseButtonPressed>();
     if (!modal_.observeNativeEvent(
-            event, !eventPump_.useInjectedMouseOnly_ && window.hasFocus(),
+            event,
+            !eventPump_.useInjectedMouseOnly_ &&
+                ludork::engine::platform_input::hasWindowFocus(window),
             eventPump_.focused_,
-            mousePress == nullptr ||
-                acceptsPointerPixel(mousePress->position))) {
+            !stickPointer && (mousePress == nullptr ||
+                              acceptsPointerPixel(mousePress->position)))) {
         return true;
     }
-    if (isInputCaptured()) {
+    if (isInputCaptured() ||
+        (stickPointer &&
+         (!touchPixel ||
+          ludork::engine::text_input::service().blocksGameplay()))) {
         return true;
     }
-    if (!eventPump_.useInjectedMouseOnly_ &&
+    if (!stickPointer && !eventPump_.useInjectedMouseOnly_ &&
         ludork::engine::text_input::service().processEvent(event)) {
         return true;
     }
-    if (!eventPump_.useInjectedMouseOnly_ && !window.hasFocus()) {
+    if (!eventPump_.useInjectedMouseOnly_ &&
+        !ludork::engine::platform_input::hasWindowFocus(window)) {
         return false;
     }
 
@@ -593,15 +613,15 @@ bool InputImpl::processNativeEvent(sf::RenderWindow& window,
     if (!pointer_.touchBlocked_) {
         if (const sf::Event::TouchBegan* touchEvent =
                 event.getIf<sf::Event::TouchBegan>()) {
-            if (!acceptsPointerPixel(touchEvent->position)) {
+            if (!stickPointer && !acceptsPointerPixel(touchEvent->position)) {
                 return true;
             }
             const sf::Vector2i position =
                 pixelToWorld(window, touchEvent->position);
             const bool hadTrackedTouches = !pointer_.touchFingers_.empty();
             pointer_.touchFingers_[touchEvent->finger] = position;
-            if (!pointer_.touchBegan_ && !pointer_.touchEnded_ &&
-                !hadTrackedTouches &&
+            if (!stickPointer && !pointer_.touchBegan_ &&
+                !pointer_.touchEnded_ && !hadTrackedTouches &&
                 !pointer_.primaryTouchFinger_.has_value()) {
                 pointer_.primaryTouchFinger_ = touchEvent->finger;
                 pointer_.touchBegan_ = true;

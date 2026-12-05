@@ -72,6 +72,8 @@ private:
         const ludork::global::WindowedFramePlacement* placement);
 
     std::shared_ptr<sf::RenderWindow> window_;
+    std::shared_ptr<sf::Texture> joystickBase_;
+    std::shared_ptr<sf::Texture> joystickThumb_;
     mutable std::mutex windowMutex_;
     std::mutex pendingSettingsMutex_;
     std::unique_ptr<sf::Cursor> cursor_;

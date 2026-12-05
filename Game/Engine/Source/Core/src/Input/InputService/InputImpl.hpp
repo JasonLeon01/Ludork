@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ModalInputImpl.hpp"
+#include "VirtualJoystickImpl.hpp"
 #include <LudorkPlatform.hpp>
 
 #include <Input/InputAction.hpp>
@@ -213,6 +214,7 @@ private:
 
 class InputImpl {
 public:
+    VirtualJoystickImpl& virtualJoystick();
     void initializeNativePolling();
     void update(sf::RenderWindow& window, bool dispatchGameplay);
     bool consumeModalConfirm();
@@ -431,6 +433,7 @@ private:
     bool isKeyboardScanDown(sf::Keyboard::Scancode scan) const;
 
     ModalInputImpl modal_;
+    VirtualJoystickImpl virtualJoystick_;
     InputEventPumpImpl eventPump_;
     KeyboardInputImpl keyboard_;
     PointerInputImpl pointer_;

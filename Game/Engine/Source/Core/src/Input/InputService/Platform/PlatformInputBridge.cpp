@@ -17,7 +17,7 @@ void initialize() {}
 
 void shutdown() noexcept {
 #if defined(__EMSCRIPTEN__)
-    detachWebTouchCancellation();
+    detachWebInput();
 #endif
 }
 

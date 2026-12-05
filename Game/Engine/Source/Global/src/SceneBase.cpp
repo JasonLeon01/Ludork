@@ -23,6 +23,10 @@
 #include <VideoPlayback.hpp>
 #include <BackgroundTask.hpp>
 
+#ifdef SFML_SYSTEM_EMSCRIPTEN
+#include <emscripten/html5.h>
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <exception>
@@ -30,6 +34,22 @@
 #include <utility>
 
 using ludork::global::scene_base_impl::durationMilliseconds;
+
+#ifdef SFML_SYSTEM_EMSCRIPTEN
+namespace {
+
+bool canAdvanceWebScene(bool focused, bool gainedFocus) {
+    // A visible WebView can start the game before it grants the canvas input
+    // focus.
+    static bool hasReceivedFocus = false;
+    hasReceivedFocus = hasReceivedFocus || focused || gainedFocus;
+    EmscriptenVisibilityChangeEvent visibility{};
+    emscripten_get_visibility_status(&visibility);
+    return !visibility.hidden && (focused || !hasReceivedFocus);
+}
+
+}  // namespace
+#endif
 
 SceneBase::SceneBase()
     : uiManager_(std::make_shared<UIManager>()),
@@ -191,19 +211,32 @@ void SceneBase::systemMain() {
                 phaseStart = phaseEnd;
             }
             bool resumed = false;
+#ifdef SFML_SYSTEM_EMSCRIPTEN
+            bool dispatchSceneInput = false;
+#else
+            constexpr bool dispatchSceneInput = true;
+#endif
             if (const std::shared_ptr<sf::RenderWindow> window =
                     Display::getWindow();
                 window != nullptr) {
                 inputService().update(*window);
+#ifdef SFML_SYSTEM_EMSCRIPTEN
+                dispatchSceneInput = inputService().isFocused();
+#endif
             }
             if (shouldStopFrame()) {
                 break;
             }
 #if defined(SFML_SYSTEM_ANDROID) || defined(SFML_SYSTEM_IOS) || \
     defined(SFML_SYSTEM_HARMONY) || defined(SFML_SYSTEM_EMSCRIPTEN)
-            const bool focused = inputService().isFocused();
-            resumed = focused && (suspended || inputService().isFocusLost());
-            suspended = !focused;
+#ifdef SFML_SYSTEM_EMSCRIPTEN
+            const bool active = canAdvanceWebScene(
+                dispatchSceneInput, inputService().isFocusGained());
+#else
+            const bool active = inputService().isFocused();
+#endif
+            resumed = active && (suspended || inputService().isFocusLost());
+            suspended = !active;
             if (suspended) {
                 TimeManager::update();
                 sf::sleep(sf::milliseconds(10));
@@ -220,7 +253,9 @@ void SceneBase::systemMain() {
             if (uiManager_ != nullptr) {
                 uiManager_->refreshDisplayScale();
             }
-            systemInput();
+            if (dispatchSceneInput) {
+                systemInput();
+            }
             if (shouldStopFrame()) {
                 break;
             }
@@ -410,6 +445,7 @@ void SceneBase::systemEnter() {
         return;
     }
     lifecycleImpl_->markEntered();
+    inputService().resetVirtualJoystickMovement();
     fixedAccumulator_ = 0.0f;
     onEnter();
 }
@@ -420,6 +456,7 @@ void SceneBase::systemQuit() {
         return;
     }
     lifecycleImpl_->markExited();
+    inputService().resetVirtualJoystickMovement();
     cancelTimers();
     onQuit();
 }

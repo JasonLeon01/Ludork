@@ -15,7 +15,6 @@
 
 #include <array>
 #include <stdexcept>
-#include <string_view>
 
 namespace {
 
@@ -71,9 +70,7 @@ void initialize(lua_State* state, int cjsonIndex) {
     const bool mobile = isMobileDevice();
     lua["LUDORK_MOBILE"] = mobile;
     lua["LUDORK_DESKTOP"] = !mobile;
-    lua["LUDORK_ENABLE_VIRTUAL_JOYSTICK"] =
-        LUDORK_ENABLE_VIRTUAL_JOYSTICK != 0 &&
-        (mobile || std::string_view(LUDORK_PLATFORM) == "web");
+    lua["LUDORK_ENABLE_VIRTUAL_JOYSTICK"] = isVirtualJoystickEnabled();
     binding::registerClass(lua);
     binding::registerConfigParser(lua);
     binding::registerCodecs(lua);

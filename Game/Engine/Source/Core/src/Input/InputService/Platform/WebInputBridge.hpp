@@ -4,8 +4,9 @@
 
 namespace ludork::engine::platform_input {
 
-void attachWebTouchCancellation(sf::WindowBase& window);
-void detachWebTouchCancellation() noexcept;
+void attachWebInput(sf::WindowBase& window);
+void detachWebInput() noexcept;
+bool consumeWebFocusLoss();
 bool consumeWebTouchCancellation();
 
 }  // namespace ludork::engine::platform_input

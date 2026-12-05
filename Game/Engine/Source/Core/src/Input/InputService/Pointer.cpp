@@ -395,6 +395,7 @@ std::optional<sf::Vector2i> InputImpl::getTouchMovedDelta() const {
 }
 
 void InputImpl::cancelTouchGesture() noexcept {
+    virtualJoystick_.cancel();
     pointer_.touchGestureSuppressed_ = true;
     pointer_.touchLongPress_ = false;
     pointer_.touchLongPressPosition_.reset();
@@ -460,7 +461,8 @@ bool InputImpl::isMouseButtonTriggered(sf::Mouse::Button button, bool handled) {
 }
 
 bool InputImpl::isMouseButtonDown(sf::Mouse::Button button) const {
-    if (isMouseBlocked() || !modal_.allowsMouseButton(button)) {
+    if (isMouseBlocked() || !modal_.allowsMouseButton(button) ||
+        (button == sf::Mouse::Button::Left && virtualJoystick_.ownsMouse())) {
         return false;
     }
     const int buttonCode = static_cast<int>(button);
@@ -475,7 +477,9 @@ bool InputImpl::isMouseButtonDown(sf::Mouse::Button button) const {
     if (eventPump_.useInjectedMouseOnly_ ||
         eventPump_.activeWindow_ == nullptr ||
         !eventPump_.activeWindow_->isOpen() ||
-        !eventPump_.activeWindow_->hasFocus() || !pointer_.insideViewport_) {
+        !ludork::engine::platform_input::hasWindowFocus(
+            *eventPump_.activeWindow_) ||
+        !pointer_.insideViewport_) {
         return false;
     }
     return acceptsPointerPixel(
@@ -488,6 +492,9 @@ bool InputImpl::isMouseBlocked() const {
 }
 
 void InputImpl::blockMouse() {
+    if (virtualJoystick_.ownsMouse()) {
+        virtualJoystick_.cancel();
+    }
     pointer_.mouseBlocked_ = true;
 }
 

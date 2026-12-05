@@ -51,6 +51,46 @@ void InputService::setPointerViewport(std::optional<sf::IntRect> viewport) {
         std::move(viewport));
 }
 
+void InputService::setVirtualJoystickLayout(sf::Vector2u surface, float density,
+                                            sf::IntRect viewport,
+                                            sf::Vector2u logicalSize) {
+    ludork::engine::input_impl::inputImpl().virtualJoystick().setLayout(
+        surface, density, viewport, logicalSize);
+}
+
+std::pair<sf::FloatRect, sf::FloatRect>
+InputService::getVirtualJoystickScreenBounds() const {
+    const auto& stick =
+        ludork::engine::input_impl::inputImpl().virtualJoystick();
+    return {stick.baseBounds(), stick.thumbBounds()};
+}
+
+std::optional<sf::FloatRect> InputService::getVirtualJoystickBounds() const {
+    return ludork::engine::input_impl::inputImpl()
+        .virtualJoystick()
+        .logicalBounds();
+}
+
+void InputService::setVirtualJoystickMovementEnabled(bool enabled) {
+    ludork::engine::input_impl::inputImpl()
+        .virtualJoystick()
+        .setMovementEnabled(enabled);
+}
+
+void InputService::resetVirtualJoystickMovement() {
+    auto& stick = ludork::engine::input_impl::inputImpl().virtualJoystick();
+    stick.setMovementEnabled(false);
+    stick.cancel();
+}
+
+std::optional<sf::Vector2i> InputService::getVirtualJoystickMoveOffset() const {
+    auto& input = ludork::engine::input_impl::inputImpl();
+    if (input.isInputCaptured() || !input.isFocused()) {
+        return std::nullopt;
+    }
+    return input.virtualJoystick().moveOffset();
+}
+
 void InputService::onWindowRecreated(sf::RenderWindow& window) {
     ludork::engine::input_impl::inputImpl().onWindowRecreated(window);
 }

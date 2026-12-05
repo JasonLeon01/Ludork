@@ -8,6 +8,8 @@
 
 namespace ludork::global {
 
+float surfacePixelRatio(sf::WindowHandle windowHandle) noexcept;
+
 #if defined(SFML_SYSTEM_IOS)
 void attachIosWindowScene(sf::WindowHandle windowHandle);
 #endif

@@ -16,6 +16,10 @@
 
 namespace ludork::engine::input_impl {
 
+VirtualJoystickImpl& InputImpl::virtualJoystick() {
+    return virtualJoystick_;
+}
+
 bool InputImpl::isInputCaptured() const {
     return modalFrameFinished_ || modal_.captured();
 }
@@ -153,7 +157,7 @@ void InputImpl::updateInputType(sf::WindowBase& window) {
 void InputImpl::update(sf::RenderWindow& window, bool dispatchGameplay) {
     modalFrameFinished_ = false;
 #if defined(__EMSCRIPTEN__)
-    ludork::engine::platform_input::attachWebTouchCancellation(window);
+    ludork::engine::platform_input::attachWebInput(window);
 #endif
     eventPump_.activeWindow_ = &window;
     resetFrameState();
@@ -175,7 +179,12 @@ void InputImpl::update(sf::RenderWindow& window, bool dispatchGameplay) {
     synchronizeHintConnections();
     processInjectedEvents();
     if (!eventPump_.useInjectedMouseOnly_) {
-        setFocused(window.hasFocus());
+#if defined(__EMSCRIPTEN__)
+        if (ludork::engine::platform_input::consumeWebFocusLoss()) {
+            setFocused(false);
+        }
+#endif
+        setFocused(ludork::engine::platform_input::hasWindowFocus(window));
     }
 
     while (const std::optional<sf::Event> event = window.pollEvent()) {
@@ -194,8 +203,9 @@ void InputImpl::update(sf::RenderWindow& window, bool dispatchGameplay) {
     synchronizeHintConnections();
     resolveInputHintDevice();
 
-    if (!isInputCaptured() && !eventPump_.useInjectedMouseOnly_ &&
-        window.hasFocus()) {
+    if (!isInputCaptured() && !virtualJoystick_.ownsMouse() &&
+        !eventPump_.useInjectedMouseOnly_ &&
+        ludork::engine::platform_input::hasWindowFocus(window)) {
         const sf::Vector2i pixel = sf::Mouse::getPosition(window);
         updatePointerViewportState(pixel);
         const sf::Vector2i polled = pixelToWorld(window, pixel);
@@ -220,6 +230,7 @@ void InputImpl::update(sf::RenderWindow& window, bool dispatchGameplay) {
 
     ludork::engine::text_input::service().pump();
     if (ludork::engine::text_input::service().blocksGameplay()) {
+        virtualJoystick_.cancel();
         clearKeyboardState();
         keyboard_.enteredText_.clear();
         joystick_.buttonTriggers_.clear();
@@ -273,6 +284,7 @@ void InputImpl::setFrameCompletionCallback(std::function<void()> callback) {
 }
 
 void InputImpl::shutdown() noexcept {
+    virtualJoystick_ = {};
     modalFrameFinished_ = false;
     modal_.reset();
     ludork::engine::text_input::service().shutdown();

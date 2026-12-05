@@ -10,28 +10,29 @@
 ---
 --- Shows the player's avatar, current map name, level, states, HP bar with value, and stat values.
 ---@class Source.Windows.PlayerAttrHUD.Controller: Internal.UIBase.UiController
----@field host                   Source.Windows.PlayerAttrHUD
----@field _inst                  Source.GameInstance.GameInstance
----@field _player                Source.MapActors.Player.Player
----@field _shortcutCallbacks     table<Source.Windows.PlayerAttrHUD.ShortcutKey, fun(): boolean>
----@field _shortcutSignature     string | nil
----@field _openMenuCallback      function | nil
----@field ui                     Internal.UI.PlayerAttrHUD
----@field refreshEvents          string[]
----@field _stateSignature        tuple<string> | nil
----@field _stateDisplaySignature tuple<string> | nil
----@field _avatarTexture         sf.Texture | nil
----@field _avatarRect            sf.IntRect | nil
----@field _avatarOffset          number
----@field _language              string
----@field _headerSignature       tuple<any> | nil
----@field _combatSignature       tuple<any> | nil
----@field _hpSignature           tuple<any> | nil
----@field _statSignature         tuple<any> | nil
----@field _stackSignature        tuple<any> | nil
----@field _progressSignature     tuple<any> | nil
----@field _keySignature          tuple<any> | nil
----@field _states                Internal.UIBase.UiCollection<Source.Windows.HUDPlayerAttr.PlayerStateRow.Controller>
+---@field host                        Source.Windows.PlayerAttrHUD
+---@field _inst                       Source.GameInstance.GameInstance
+---@field _player                     Source.MapActors.Player.Player
+---@field _shortcutCallbacks          table<Source.Windows.PlayerAttrHUD.ShortcutKey, fun(): boolean>
+---@field _shortcutSignature          string | nil
+---@field private _virtualJoystickTop number | nil
+---@field _openMenuCallback           function | nil
+---@field ui                          Internal.UI.PlayerAttrHUD
+---@field refreshEvents               string[]
+---@field _stateSignature             tuple<string> | nil
+---@field _stateDisplaySignature      tuple<string> | nil
+---@field _avatarTexture              sf.Texture | nil
+---@field _avatarRect                 sf.IntRect | nil
+---@field _avatarOffset               number
+---@field _language                   string
+---@field _headerSignature            tuple<any> | nil
+---@field _combatSignature            tuple<any> | nil
+---@field _hpSignature                tuple<any> | nil
+---@field _statSignature              tuple<any> | nil
+---@field _stackSignature             tuple<any> | nil
+---@field _progressSignature          tuple<any> | nil
+---@field _keySignature               tuple<any> | nil
+---@field _states                     Internal.UIBase.UiCollection<Source.Windows.HUDPlayerAttr.PlayerStateRow.Controller>
 local Controller = {}
 
 --- Construct the player HUD and its optional shortcut actions.
@@ -74,6 +75,10 @@ function Controller:bind() end
 function Controller:refreshStates(language) end
 
 function Controller:refresh() end
+
+--- Keep the HUD clear of the screen joystick where it overlaps the shortcut column.
+---@param bounds sf.FloatRect | nil Joystick base in logical game coordinates.
+function Controller:setVirtualJoystickBounds(bounds) end
 
 ---@param logicalSize sf.Vector2u | nil
 ---@return Engine.Canvas

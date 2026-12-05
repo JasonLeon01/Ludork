@@ -1,5 +1,4 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local Item = require("Enums.GeneralData.Item")
 local State = require("Enums.GeneralData.State")
 local Data = require("Source.Data")
@@ -50,11 +49,11 @@ local JOYSTICK_COMPACT_OFFSETS = {
     Shortcuts = 112
 }
 
----@param controls Internal.UIBase.GeneratedControls.PlayerAttrHUD
-local function reserveJoystickSpace(controls)
+---@param controls    Internal.UIBase.GeneratedControls.PlayerAttrHUD
+---@param joystickTop number
+local function reserveJoystickSpace(controls, joystickTop)
     local content = controls.HUDContent
-    -- Leave room for the 96px base, its 16px bottom inset and 4px of touch clearance.
-    local availableHeight = GlobalCore.Display.getGameSize().y - content:getPosition().y - 116
+    local availableHeight = joystickTop - content:getPosition().y - SHORTCUT_TOUCH_PADDING
     local shortcutBottom = controls.Shortcuts:getPosition().y + SHORTCUT_SIZE + SHORTCUT_TOUCH_PADDING
     local overflow = shortcutBottom - availableHeight
     if overflow <= 0 then
@@ -422,8 +421,8 @@ function Controller:refresh()
 end
 
 function Controller:_applyContentLayout()
-    if LUDORK_ENABLE_VIRTUAL_JOYSTICK then
-        reserveJoystickSpace(self.ui.controls)
+    if self._virtualJoystickTop ~= nil then
+        reserveJoystickSpace(self.ui.controls, self._virtualJoystickTop)
     end
     local hpPosition = self.ui.controls["HpValue"]:getPosition()
     for _, name in ipairs({ "HpLabel", "HpPoison" }) do
@@ -440,6 +439,24 @@ function Controller:_applyContentLayout()
         local control = self.ui.controls[name]
         local position = control:getPosition()
         control:setPosition(sf.Vector2f.new(position.x, position.y + self._avatarOffset))
+    end
+end
+
+function Controller:setVirtualJoystickBounds(bounds)
+    local top
+    if bounds ~= nil then
+        local origin = self.host:getPosition()
+        local content = self.ui.controls.HUDContent
+        local left = origin.x + content:getPosition().x
+        if bounds.position.x + bounds.size.x > left - SHORTCUT_TOUCH_PADDING
+            and bounds.position.x < left + content:getSize().x + SHORTCUT_TOUCH_PADDING then
+            top = bounds.position.y - origin.y
+        end
+    end
+    if top ~= self._virtualJoystickTop then
+        self._virtualJoystickTop = top
+        self.view:reflow()
+        self:_applyContentLayout()
     end
 end
 

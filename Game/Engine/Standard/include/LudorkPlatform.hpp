@@ -1,5 +1,6 @@
 #pragma once
 
+#include <StandardApi.hpp>
 #include <SFML/Config.hpp>
 
 #if defined(LUDORK_MOBILE) || defined(LUDORK_DESKTOP)
@@ -39,5 +40,13 @@ inline bool isMobileDevice() {
     return false;
 #endif
 }
+
+#if LUDORK_WITH_LUA
+LUDORK_STANDARD_API bool isVirtualJoystickEnabled();
+#else
+inline bool isVirtualJoystickEnabled() {
+    return false;
+}
+#endif
 
 }  // namespace ludork::standard
