@@ -180,6 +180,8 @@ Standard adds these helpers to Lua's existing libraries:
 
 `PLATFORM` is the lowercase target name (`win32`, `darwin`, `ios`, `android`, `ohos`, `web` or the CMake system name). `LUDORK_MOBILE` and `LUDORK_DESKTOP` expose the runtime host category: on HarmonyOS, phones and tablets report mobile and 2-in-1 devices report desktop. Do not infer the platform from paths or environment variables.
 
+`LUDORK_ENABLE_VIRTUAL_JOYSTICK` is a boolean indicating whether the current player includes the virtual joystick (see [Application hosts and build options](<../Native C++ Development/Build and Module Layout.md#application-hosts-and-build-options>)).
+
 `configparser.ConfigParser()` provides `read`, `write`, `has_section`, `add_section`, `get`, `getfloat`, `getint`, `getboolean` and `set`. `read(path)` and `write(path)` select XML plist for a `.plist` extension (case-insensitive) on macOS only; all other paths, including explicit `.ini` files on macOS, use INI. Use [the game configuration path API](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#configuration>) for the platform's default game configuration file.
 
 Configuration plists contain one root dictionary whose keys name sections, and each section is a dictionary of keys and string values (including numbers and booleans written as text):

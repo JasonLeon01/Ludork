@@ -52,13 +52,13 @@ Pass `Enums.WindowTransitionProfile.DEFAULT` (`"Default"`) or `.MENU` (`"Menu"`)
 
 ### Player HUD shortcuts
 
-The player HUD mounts a native `WrapBox` `8` logical pixels below the keys, flowing available shortcut buttons left to right without empty slots and wrapping when width runs out:
+At full scale, the player HUD mounts its native `WrapBox` `8` logical pixels below the keys, flowing available shortcut buttons left to right without empty slots and wrapping when the row fills:
 
 1. **Enemy Book** (when the player owns `Item.EnemyBook`; uses the item's icon).
 2. **Floor Teleporter** (when the player owns `Item.Teleport`; uses the item's icon).
-3. **Visited shops** (when `GameInstance` has at least one shop record; uses `Assets/System/mting-495.png` and obeys [Visited shops](<#visited-shops>) opening rules, including Teleporter ownership).
+3. **Visited shops** (when `GameInstance` has at least one shop record; uses `Assets/System/shop.png` and obeys [Visited shops](<#visited-shops>) opening rules, including Teleporter ownership).
 
-Icons are `32 × 32` with an `8`-pixel gap; mobile and Web expand each button's hit area to `40 × 40` via the [touch-hit bounds API](<../Global and Core Modules/Core Modules/Engine/Runtime Values and Functional Controls.md#touch-capture>) without scaling the image. Buttons never take keyboard focus or replace hotkeys.
+At default HUD scale, icons measure `32 × 32` with an `8`-pixel gap; mobile and Web expand each button's [touch area](<../Global and Core Modules/Core Modules/Engine/Runtime Values and Functional Controls.md#touch-capture>) to `40 × 40`. Whenever the [virtual joystick](#virtual-joystick) would overlap the HUD, the status rows tighten and the keys and shortcuts shift upwards, scaling the HUD down as a unit if additional clearance is still needed. Overlap is re-evaluated on window resize; if the joystick fits entirely inside the left margin beside the game canvas, the HUD keeps its default layout. Activating a shortcut never takes keyboard focus or replaces hotkeys.
 
 - **Binding and event-driven refreshes**: `Source.Windows.HUDPlayerAttr.new(instance, openMenuCallback?, shortcutCallbacks?)` binds to `GameInstance` (with optional `enemyBook`, `floorTeleporter` and `shopRecords` callbacks wired by `SceneMap`). Call `setInstance(instance)` after loading or switching the primary player. Shortcuts rebuild only initially, on rebind, on `PlayerChanged` inventory events for the current player, and on [shop-record changes](<Runtime Data Configuration and Saves.md#saves>) for the current instance (never polled per frame).
 - **HUD event subscriptions**: Subscribes to `LocaleChanged`, `AbilitySystemChanged` and `PlayerChanged` (`Enums.EventKey`), ignores events whose `owner` is another battler, and updates only changed controls. Payloads use `Enums.AbilitySystemChangeKind` (`Attribute`, `State`) or `Enums.PlayerChangeKind` (`Inventory`, `Name`, `Map`) under `Source.Configs.EventChangePayload`. Owned subscriptions and callbacks release with the HUD.
@@ -97,9 +97,17 @@ Runtime input comes from the C++ input service rather than editor state (embedde
 
 - **Hotkeys**: `Source.Configs.HotKey` binds native keys to a `Scene`, a `Filter` and optional `FunctionWhenPressed` / `FunctionWhenReleased` callbacks receiving the scene instance.
 - **Keyboard and gamepad actions**: Physical **Enter** and **Space** map to Confirm and **Escape** maps to Cancel (press and release are edge events). Controllers use logical buttons `Engine.JoystickButton.getA()` through `getShare()`, where **A**/**Cross** is Confirm and **B**/**Circle** is Cancel (see [Engine: Input and Services](<../Global and Core Modules/Core Modules/Engine/Input and Services.md>)).
-- **Directional input**: Movement and menu navigation read only left-stick `X`/`Y` and D-pad `PovX`/`PovY` (right-stick and trigger axes cannot steal direction). Horizontal wins whenever `|X| >= |Y|` (exact 45-degree input resolves horizontally), and vertical wins otherwise, for both stepped navigation and held movement.
+- **Controller directions**: Map movement and menu navigation use the physical controller's left stick and D-pad. See [Default controller directions](<../Global and Core Modules/Core Modules/Engine/Input and Services.md#default-controller-directions>) for the axes, thresholds and diagonal tie-break.
 - **Mobile and HarmonyOS gestures**: On Android and HarmonyOS, the system Back button/gesture emits one Cancel/Escape pulse instead of closing or backgrounding the app — separate from HarmonyOS external-keyboard forwarding (which emits SFML scancode edges, resolvable logical-key edges and modifier state) and separate from two-finger touch (a right-click cancellation gesture). Both system Back and two-finger touch reach the focused window's `onReturn()`, though only two-finger touch emits right-mouse input.
 - **Window cancellation**: `WindowSelectable` owns default Cancel-key and right-click closing; derived windows pass unhandled input up to it so each edge triggers one `CancelSE` and one close transition.
+
+### Virtual joystick
+
+When packaged with [**Enable Virtual Joystick**](<../../Editor User Guide/Run Debug and Package.md#packaging>), the virtual joystick is displayed on the title screen, in menus and on the map; the default game uses it solely for map movement.
+
+- **Layout and assets**: Anchored to the lower-left corner of the full window or browser canvas, so its base may sit partly or wholly in the letterbox margin around the game. The base and thumb measure `96` and `36` density-independent units in diameter (CSS pixels on Web, points on iOS, dp on Android and vp on HarmonyOS), inset `16` units from the left and bottom edges; very small windows scale the joystick and its insets together to fit. Projects enabling the joystick must keep `/Game/Assets/System/VirtualJoystickBase.png` (base) and `/Game/Assets/System/VirtualJoystickThumb.png` (thumb).
+- **Map movement and priority**: While controlling the map, touch inside the base and drag (or left-drag with a mouse on Web) to walk one cell at a time. The thumb tracks the pointer up to the base rim and holds its direction if dragged further. Movement engages once horizontal or vertical displacement exceeds `10%` of maximum travel; the dominant axis selects up, down, left or right, resolving exact diagonals horizontally. Held keyboard or physical controller directions take priority. Releasing recentres the thumb and lets the current step finish.
+- **Gesture ownership and reset**: Taps and long presses starting inside the base belong to the joystick even if released over the map, whereas gestures starting elsewhere retain their normal map or UI behaviour when crossing it. The [two-finger Cancel gesture](<../Global and Core Modules/Core Modules/Engine/Input and Services.md#raw-touch-ownership>) continues to work normally. Opening a menu, entering a blocking dialogue or tutorial, transferring maps, cancelling the gesture or losing focus clears the held direction, requiring a fresh press once map control resumes.
 
 ## Focus and navigation
 

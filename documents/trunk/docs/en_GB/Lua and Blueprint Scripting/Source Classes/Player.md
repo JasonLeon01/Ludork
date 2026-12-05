@@ -58,6 +58,7 @@ Instance methods omit the implicit `self` receiver (`Source.MapActors.Player`); 
 | `asDict` | — | `SaveData` | Serialises stable state, excluding runtime Effect handles. |
 | `activateItem` | `itemID: string` | `GlobalCore.GameplayAbilityResult` | Activates `GeneralData.Item.<id>.onUse`. |
 | `consumeMovementSpecialPath` | — | `sf.Vector2i[]` | Takes and clears arrived map cells. |
+| `setVirtualJoystickMoveOffset` | `offset: sf.Vector2i?` | — | Sets a one-cell cardinal offset for held [virtual joystick](<../Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>) map movement, or clears it with `nil`. |
 | `getClassPath` | — | `string` | Returns the reconstructable Blueprint class path. |
 | `setClassPath` | `path: string` | — | Sets the reconstructable Blueprint class path. |
 | `getItems` | — | `table<string, int>` | Returns an independent Item count snapshot; use inventory commands to change the Player. |

@@ -58,6 +58,7 @@
 | `asDict` | — | `SaveData` | 序列化稳定状态，不包含运行时效果句柄。 |
 | `activateItem` | `itemID: string` | `GlobalCore.GameplayAbilityResult` | 激活 `GeneralData.Item.<id>.onUse`。 |
 | `consumeMovementSpecialPath` | — | `sf.Vector2i[]` | 取出并清空已到达的地图格路径。 |
+| `setVirtualJoystickMoveOffset` | `offset: sf.Vector2i?` | — | 设置[虚拟摇杆](<../默认玩法/窗口、菜单、输入与控件.md#虚拟摇杆>)持续移动的一格四向偏移量（由地图场景传入）；传入 `nil` 清除。 |
 | `getClassPath` | — | `string` | 返回可用于重建的蓝图类路径。 |
 | `setClassPath` | `path: string` | — | 设置可用于重建的蓝图类路径。 |
 | `getItems` | — | `table<string, int>` | 返回独立的物品数量快照；修改玩家背包请使用背包命令。 |

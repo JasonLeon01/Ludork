@@ -39,6 +39,7 @@ Controller mapping and UI hint details:
 
 A single WebGL package handles keyboard, mouse and touch on desktop and mobile browsers, reporting `PLATFORM == "web"`:
 
+- **Focus:** A trusted touch or mouse press grants the visible, active canvas game input focus even when WebKit reports no document keyboard focus. Pointer focus is released when a text field or other page control takes focus, the window or canvas loses focus, or the page becomes hidden, and is reclaimed on the next canvas press.
 - **Touch:** Uses standard capture, tap, drag, long-press and two-finger cancel rules mapped to the canvas drawing buffer and current scale. Browser touch cancellation, focus loss and page hiding release captures without confirming items or leaving held buttons, and touch does not emit duplicate compatibility mouse clicks. Input hints follow the most recently used device.
 - **Text input:** Text boxes open a modal browser input field with their configured title, prompt, placeholder and confirm/cancel labels (tap the field if the browser does not auto-focus the software keyboard). Composition and selection work for Chinese and emoji; Enter does not submit unfinished composition, Cancel or Escape restores the original text, hiding the page cancels the session, and keyboard input stays captured while the dialog is open.
 - **Gamepads:** Uses the browser's `standard` mapping and the tables above, clearing held and repeat states on disconnect. Unmapped controllers or browsers without Gamepad support report no device without blocking startup; browser- or system-reserved controls may not reach the game.
@@ -117,7 +118,7 @@ Read this value when resolving Tutorial text, help lists or other input prompts,
 
 ## Raw touch ownership
 
-- **Primary finger selection:** The service never assumes raw touch ID `0`. When no accepted touches are tracked, the first `TouchBegan` inside the pointer viewport becomes the primary finger and drives all single-touch state, tap, position and delta queries. If the primary finger ends while another finger stays down, the secondary finger is not promoted; a new primary begins only after every tracked finger ends and a later valid `TouchBegan` arrives.
+- **Primary finger selection:** The service never assumes raw touch ID `0`. When no accepted touches are tracked, the first `TouchBegan` inside the pointer viewport becomes the primary finger for single-touch state, tap, position and delta queries, unless it starts on the [virtual joystick](<../../../Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>). Touches starting on the joystick base (including in the window margin) belong to the joystick, though they still count towards two-finger cancellation. If the primary finger ends while another finger remains down, a new primary begins only after all tracked fingers end and a subsequent valid `TouchBegan` arrives.
 - **Two-finger cancel:** Starting a second accepted finger immediately cancels the active single-touch gesture and emits the synthetic right-mouse press and release used for menu cancellation. Secondary-finger movement or release cannot resume the cancelled gesture, become primary or emit a tap.
 - **Explicit teardown (`cancelTouchGesture`):** Cancels the primary gesture and suppresses its remaining began, moved, ended and tap state until every finger in the physical gesture is released, after which the next valid `TouchBegan` starts normally.
 - **Long press (`isTouchLongPressed`):** `isTouchLongPressed(handled = false)` fires once when a primary touch is held for at least `600` ms within the `8`-logical-pixel drag tolerance, and cannot fire again until a new physical gesture starts. `getTouchLongPressPosition()` returns the position in window-view coordinates (matching `getTouchTapPosition()`) or `nil` outside that frame.
@@ -139,7 +140,7 @@ On Android and HarmonyOS, the system Back button or gesture cancels any active t
 
 ## Default controller directions
 
-Default Up, Down, Left and Right actions read only left-stick `X`/`Y` (dead zone `10`) and D-pad `PovX`/`PovY` (threshold `50`). For both `isActionTriggered` and `isActionHeld`, `|X| >= |Y|` selects horizontal and `|Y| > |X|` selects vertical (an exact 45-degree diagonal resolves as horizontal). Right-stick and trigger axes do not compete for this dominant direction, while custom joystick-axis action mappings evaluate their configured axis independently.
+For physical controllers, the default Up, Down, Left and Right actions use left-stick `X`/`Y` (dead zone `10`) and D-pad `PovX`/`PovY` (threshold `50`). For both `isActionTriggered` and `isActionHeld`, `|X| >= |Y|` selects horizontal and `|Y| > |X|` selects vertical (an exact 45-degree diagonal resolves as horizontal). Right-stick and trigger axes do not compete for this dominant direction, while custom joystick-axis action mappings evaluate their configured axis independently.
 
 ## Text editing sessions
 
@@ -170,6 +171,9 @@ Manages per-frame polling, event injection, device blocking and action queries f
 | `update` | `window: sf.RenderWindow` | — | — |
 | `injectEvent` | `event: Engine.InjectedInputEvent` | — | — |
 | `setUseInjectedMouseOnly` | `value: bool` | — | — |
+| `getVirtualJoystickBounds` | — | `sf.FloatRect?` | Returns the virtual joystick base's bounding rectangle in logical game coordinates (may be negative or extend outside the game canvas when sitting in a window margin), or `nil` when disabled in the build or before window layout exists. |
+| `setVirtualJoystickMovementEnabled` | `enabled: bool` | — | Enables or disables directional movement from the visible virtual joystick (disabled by default when a scene starts). Toggling clears the current direction and requires a fresh press. |
+| `getVirtualJoystickMoveOffset` | — | `sf.Vector2i?` | Returns a one-cell cardinal offset (`(-1, 0)`, `(1, 0)`, `(0, -1)` or `(0, 1)`), or `nil` when neutral, movement is disabled, focus is lost or a modal holds input capture. |
 | `getInputHintDevice` | — | `Engine.InputHintDevice` | Pure. Blueprint enum: `Enums.Engine.InputHintDevice`. |
 | `isFocused` | — | `bool` | Pure. |
 | `isFocusLost` | — | `bool` | Pure. |
@@ -188,6 +192,7 @@ Manages per-frame polling, event injection, device blocking and action queries f
 | `isMouseButtonPressed` | — | `bool` | Pure. |
 | `isMouseButtonReleased` | — | `bool` | Pure. |
 | `getMouseButtonPressed` | `button: sf.Mouse.Button`, `handled: bool` | `bool` | — |
+| `getMouseButtonPressedPosition` | `button: sf.Mouse.Button` | `sf.Vector2i?` | Returns the window-view coordinates of the latest unhandled press for `button` in the current frame without consuming it (unaffected by subsequent pointer movement), or `nil` if none exists, mouse input is blocked, or `getMouseButtonPressed(button, true)` has already consumed it. |
 | `getMouseButtonReleased` | `button: sf.Mouse.Button`, `handled: bool` | `bool` | — |
 | `isMouseMoved` | — | `bool` | Pure. |
 | `getMousePosition` | — | `sf.Vector2i` | Pure. |
