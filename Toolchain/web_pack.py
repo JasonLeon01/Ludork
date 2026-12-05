@@ -36,6 +36,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--emsdk", type=pathlib.Path)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--compile-lua", action="store_true")
+    parser.add_argument("--initial-heap-mib", type=int, metavar="MIB",
+                        help="Set the initial dynamic Wasm heap in MiB. The heap can still grow.")
     add_package_arguments(parser)
     return parser
 
@@ -127,6 +129,8 @@ def _write_animation_inputs(resources: pathlib.Path) -> None:
 def pack(args: argparse.Namespace) -> pathlib.Path:
     if sys.platform not in ("win32", "darwin"):
         raise PackError("WebGL packaging supports Windows and macOS hosts.", EXIT_TOOLCHAIN)
+    if args.initial_heap_mib is not None and args.initial_heap_mib < 1:
+        raise PackError("--initial-heap-mib must be a positive integer.", EXIT_PROJECT)
     project = pathlib.Path(os.path.abspath(args.project.expanduser()))
     ffmpeg = _validate_project(project)
     metadata = read_package_metadata(project, args.version, args.dev)
@@ -169,6 +173,10 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
                  f"-DLUDORK_RUNTIME_OUTPUT_DIRECTORY={(build / 'bin').as_posix()}",
                  "-DLUDORK_SAVE_AS_LDC=OFF",
                  f"-DLUDORK_WEB_APP_NAME={metadata.app_name}"]
+    if args.initial_heap_mib is None:
+        configure.append("-ULUDORK_WEB_INITIAL_HEAP_MIB")
+    else:
+        configure.append(f"-DLUDORK_WEB_INITIAL_HEAP_MIB={args.initial_heap_mib}")
     if native_tools:
         shell, make, host_cc = native_tools
         configure.extend([f"-DLUDORK_WEB_SHELL={shell.as_posix()}",

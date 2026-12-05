@@ -509,7 +509,9 @@ Android signing uses `--sign --keystore <absolute-path> --key-alias <alias>` and
 
 ## WebGL game packages
 
-Run `ludork-pack web-pack <project> [dist]` on Windows or macOS. Use `--tools-directory <tools>` to override the checkout or installed tools directory. Emscripten embeds the staged `Assets`, `Data` and `Scripts` files directly in `Main.data`. The player uses plain save files. Choose `--release` or `--dev`, and optionally pass `--compile-lua` for Lua bytecode. Server settings use the existing process environment and Web targets accept HTTP or HTTPS. Use `--check` for prerequisite validation and `--emsdk <directory>` to select an installed SDK explicitly.
+Run `ludork-pack web-pack <project> [dist]` on Windows or macOS. Use `--tools-directory <tools>` to override the checkout or installed tools directory. Before entering Lua, the Web host downloads the complete `Main.data` containing the staged `Assets`, `Data` and `Scripts`, including videos. The player uses plain save files. Choose `--release` or `--dev`, and optionally pass `--compile-lua` for Lua bytecode. Server settings use the existing process environment and Web targets accept HTTP or HTTPS. Use `--check` for prerequisite validation and `--emsdk <directory>` to select an installed SDK explicitly.
+
+Use `--initial-heap-mib 64`, for example, to reserve a 64 MiB dynamic Wasm heap at startup. Omitting the option selects the SDK default on each build. Static data and the main stack are additional, and memory can grow in either configuration.
 
 The packer locates Emscripten SDK 7.0.0 through the explicit argument, `EMSDK`, then `emcc` on `PATH`. CMake and Ninja must also be available. FFmpeg projects additionally require Bash and GNU Make (Git Bash on Windows). Ludork enables `SFML_WEB_USE_JSPI` and uses native Wasm exceptions for C++ and Lua protected calls. Before packaging, [prepare a JSPI-capable SFML source tree and regenerate LuaSF and LuaGlue](#native-dependency-preparation). The prerequisite check identifies dependencies that need updating.
 

@@ -32,11 +32,77 @@
     const restart = document.getElementById('restart');
     restart.textContent = text('Restart', '重新开始');
     restart.onclick = () => location.reload();
+    const startupDownloads = new AbortController();
+    let dataReady;
+    function fileError(url, error) {
+      return text(`Unable to load ${url}. `, `无法加载 ${url}。`) + (error?.message || String(error));
+    }
+    async function fetchResource(url, read) {
+      try {
+        const response = await fetch(url, { signal: startupDownloads.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
+        return await read(response);
+      } catch (error) {
+        throw new Error(fileError(url, error), { cause: error });
+      }
+    }
+    async function fillDataPackage(response, data) {
+      let received = 0;
+      let lastPercent = -1;
+      const showProgress = () => {
+        const percent = data.length ? Math.floor(100 * received / data.length) : 100;
+        if (percent === lastPercent || Module.ludorkFailed) return;
+        lastPercent = percent;
+        status.textContent = text('Loading game data… ', '正在加载游戏资源… ') + percent + '%';
+        progress.max = 100;
+        progress.value = percent;
+      };
+      const wrongSize = count => new Error(text(
+        `Expected ${data.length} decoded bytes and received ${count}.`,
+        `资源解码后应有 ${data.length} 字节，实际收到 ${count} 字节。`
+      ));
+      showProgress();
+      if (response.body) {
+        for await (const chunk of response.body) {
+          const end = received + chunk.byteLength;
+          if (end > data.length) throw wrongSize(end);
+          data.set(chunk, received);
+          received = end;
+          showProgress();
+        }
+      }
+      if (received !== data.length) throw wrongSize(received);
+    }
     var Module = {
       canvas,
       print: line => console.log(line),
       printErr: line => console.error(line),
-      setStatus(message) { if (!Module.ludorkFailed) status.textContent = message; },
+      getPreloadedPackage(url, size) {
+        try {
+          const data = new Uint8Array(size);
+          dataReady = fetchResource(url, response => fillDataPackage(response, data));
+          return data.buffer;
+        } catch (error) {
+          Module.ludorkError(fileError(url, error));
+          throw error;
+        }
+      },
+      instantiateWasm(imports, receive) {
+        const wasmReady = fetchResource('Main.wasm', async response => {
+          const mime = response.headers.get('Content-Type')?.trim().toLowerCase();
+          if (mime === 'application/wasm' && typeof WebAssembly.instantiateStreaming === 'function') {
+            return WebAssembly.instantiateStreaming(response, imports);
+          }
+          return WebAssembly.instantiate(await response.arrayBuffer(), imports);
+        });
+        // The SDK mounts the returned data buffer in preRun, after receive.
+        Promise.all([wasmReady, dataReady]).then(([wasm]) => receive(wasm.instance, wasm.module))
+          .catch(error => Module.ludorkError(error.message));
+        return {};
+      },
+      setStatus(message) {
+        if (!Module.ludorkFailed && !overlay.hidden) status.textContent = message;
+      },
       monitorRunDependencies(remaining) {
         if (this.ludorkFailed) return;
         this.totalDependencies = Math.max(this.totalDependencies || 0, remaining);
@@ -44,10 +110,15 @@
         progress.max = this.totalDependencies || 1;
         progress.value = this.totalDependencies - remaining;
       },
-      ludorkStarted() { overlay.hidden = true; this.canvas.focus(); },
+      ludorkStarted() {
+        if (this.ludorkFailed) return;
+        overlay.hidden = true;
+        this.canvas.focus();
+      },
       ludorkError(message) {
         if (this.ludorkFailed) return;
         this.ludorkFailed = true;
+        startupDownloads.abort();
         overlay.hidden = false;
         progress.hidden = true;
         restart.hidden = false;

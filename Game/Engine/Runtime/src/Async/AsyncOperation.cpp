@@ -186,7 +186,7 @@ std::optional<RuntimeValue> AsyncOperation::tryReadEvent(
 }
 
 void AsyncOperation::updateAll() {
-    ludork::standard::BackgroundTask::poll();
+    ludork::standard::BackgroundTask::pollFrameTasks();
 #if LUDORK_WITH_LUA
     ludork::runtime::RuntimeScope scope;
     lua_State* state = scope.state();

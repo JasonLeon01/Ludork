@@ -161,7 +161,11 @@ void SceneBase::systemMain() {
         std::uint64_t logicVideoSequence = getVideoPlaybackCompletionSequence();
         bool suspended = false;
         while (!shouldStopFrame()) {
-            ludork::standard::BackgroundTask::poll();
+#ifdef __EMSCRIPTEN__
+            const ludork::standard::BackgroundTask::FrameBudget
+                backgroundBudget;
+#endif
+            ludork::standard::BackgroundTask::pollFrameTasks();
             PerformanceProfiler::beginMainFrame();
             const bool profile = PerformanceProfiler::isEnabled();
             MainFramePerformanceMeasurement measurement;

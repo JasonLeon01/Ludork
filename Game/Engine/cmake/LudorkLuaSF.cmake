@@ -96,6 +96,11 @@ function(ludork_add_external_sfml)
     set(SFML_BUILD_DOC OFF)
     set(SFML_BUILD_TEST_SUITE OFF)
     add_subdirectory("${LUDORK_SFML_SOURCE_DIR}" SFML)
+    if(EMSCRIPTEN)
+        # SFML compiles its PNG decoder and encoder in Image.cpp.
+        set_property(SOURCE "${LUDORK_SFML_SOURCE_DIR}/src/SFML/Graphics/Image.cpp"
+            TARGET_DIRECTORY sfml-graphics APPEND PROPERTY COMPILE_OPTIONS -msimd128)
+    endif()
 endfunction()
 ludork_add_external_sfml()
 

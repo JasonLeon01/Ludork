@@ -1,6 +1,7 @@
 set(LUDORK_WEB_RESOURCE_DIRECTORY "" CACHE PATH "Prepared Web game resources")
 set(LUDORK_WEB_APP_NAME "" CACHE STRING "Web game application identity")
 set(LUDORK_WEB_TITLE "Ludork" CACHE STRING "Web game display title")
+set(LUDORK_WEB_INITIAL_HEAP_MIB "" CACHE STRING "Initial dynamic Wasm heap in MiB (empty uses the Emscripten default)")
 if(NOT IS_DIRECTORY "${LUDORK_WEB_RESOURCE_DIRECTORY}" OR LUDORK_WEB_APP_NAME STREQUAL "")
     message(FATAL_ERROR "Web builds require prepared resources and LUDORK_WEB_APP_NAME; use ludork-pack web-pack.")
 endif()
@@ -16,6 +17,12 @@ target_include_directories(${LUDORK_APPLICATION_TARGET} PRIVATE "${CMAKE_CURRENT
 target_sources(${LUDORK_APPLICATION_TARGET} PRIVATE
     "${LUDORK_APPLICATION_ROOT}/src/Platform/Web/WebApplication.cpp")
 set_target_properties(${LUDORK_APPLICATION_TARGET} PROPERTIES SUFFIX ".js")
+if(NOT LUDORK_WEB_INITIAL_HEAP_MIB STREQUAL "")
+    if(NOT LUDORK_WEB_INITIAL_HEAP_MIB MATCHES "^[1-9][0-9]*$")
+        message(FATAL_ERROR "LUDORK_WEB_INITIAL_HEAP_MIB must be a positive integer")
+    endif()
+    target_link_options(${LUDORK_APPLICATION_TARGET} PRIVATE "-sINITIAL_HEAP=${LUDORK_WEB_INITIAL_HEAP_MIB}MB")
+endif()
 target_link_options(${LUDORK_APPLICATION_TARGET} PRIVATE
     --emit-symbol-map
     -lidbfs.js -sFORCE_FILESYSTEM=1 -sEXIT_RUNTIME=1 -sSTACK_SIZE=1048576

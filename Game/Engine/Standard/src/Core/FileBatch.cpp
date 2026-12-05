@@ -124,7 +124,7 @@ bool FileBatchRuntime::Impl::discardPending(
 FileBatchSnapshot FileBatchRuntime::Impl::poll(
     const std::shared_ptr<FileBatchJob>& job, std::size_t maximum,
     bool waitForItem) {
-    BackgroundTask::poll();
+    BackgroundTask::pollFrameTasks();
     if (!job) {
         throw std::invalid_argument("file batch job is invalid");
     }

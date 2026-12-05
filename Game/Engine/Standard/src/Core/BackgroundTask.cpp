@@ -31,6 +31,15 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ludorkBackgroundTaskEntry(
 namespace ludork::standard {
 
 #ifdef __EMSCRIPTEN__
+BackgroundTask::FrameBudget* BackgroundTask::FrameBudget::current_ = nullptr;
+
+BackgroundTask::FrameBudget::FrameBudget() noexcept
+    : previous_(std::exchange(current_, this)) {}
+
+BackgroundTask::FrameBudget::~FrameBudget() {
+    current_ = previous_;
+}
+
 BackgroundTask::Impl* BackgroundTask::Impl::active = nullptr;
 std::unique_ptr<BackgroundTask::Impl::Stack> BackgroundTask::Impl::spareStack;
 
@@ -213,13 +222,15 @@ void BackgroundTask::poll(double milliseconds) {
     }
     const auto started = std::chrono::steady_clock::now();
     const std::vector<std::weak_ptr<Impl>> snapshot(first, tasks.end());
+    double elapsed = 0;
     for (const auto& weak : snapshot) {
         if (const auto task = weak.lock(); task && !task->finished) {
             task->resume();
         }
-        if (std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - started)
-                .count() >= milliseconds) {
+        elapsed = std::chrono::duration<double, std::milli>(
+                      std::chrono::steady_clock::now() - started)
+                      .count();
+        if (elapsed >= milliseconds) {
             const auto position =
                 std::find_if(tasks.begin(), tasks.end(), [&](const auto& task) {
                     return !task.owner_before(weak) && !weak.owner_before(task);
@@ -230,8 +241,23 @@ void BackgroundTask::poll(double milliseconds) {
             break;
         }
     }
+    if (FrameBudget::current_) {
+        FrameBudget::current_->remainingMilliseconds_ -= elapsed;
+    }
 #else
     static_cast<void>(milliseconds);
+#endif
+}
+
+void BackgroundTask::pollFrameTasks() {
+#ifdef __EMSCRIPTEN__
+    const auto* budget = FrameBudget::current_;
+    const double slice = budget ? std::min(budget->remainingMilliseconds_,
+                                           DefaultPollMilliseconds)
+                                : DefaultPollMilliseconds;
+    if (slice > 0) {
+        poll(slice);
+    }
 #endif
 }
 

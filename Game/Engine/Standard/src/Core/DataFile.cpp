@@ -1,6 +1,8 @@
 #include <optional>
 #include <chrono>
-#include <PersistentStorage.hpp>
+#ifdef __EMSCRIPTEN__
+#include "BrowserStorageGuard.hpp"
+#endif
 #include <DataFile.hpp>
 #include <StringUtils.hpp>
 #include <LudorkGenerated/EncryptedPayloadConstants.hpp>
@@ -194,6 +196,7 @@ void replaceFileBytes(const std::filesystem::path& path,
 void replacePersistentFileBytes(const std::filesystem::path& path,
                                 std::string_view bytes) {
 #ifdef __EMSCRIPTEN__
+    const detail::BrowserStorageGuard storage;
     std::optional<std::string> previous;
     std::filesystem::file_time_type previousTime;
     if (std::filesystem::is_regular_file(path)) {
@@ -210,7 +213,7 @@ void replacePersistentFileBytes(const std::filesystem::path& path,
             std::filesystem::last_write_time(
                 path, previousTime + std::chrono::milliseconds(1));
         }
-        persistStorage(path);
+        storage.persistFile(path);
     } catch (...) {
         // IndexedDB rejected the transaction. Restore the visible MEMFS file.
         if (previous) {

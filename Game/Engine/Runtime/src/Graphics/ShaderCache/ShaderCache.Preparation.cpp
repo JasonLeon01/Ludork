@@ -758,9 +758,11 @@ void ShaderCache::Impl::prepare(
         !std::filesystem::is_regular_file(recordPath)) {
         outputs.push_back({recordPath, {}, record});
     }
-    if (!outputs.empty() || !obsolete.empty()) {
+    const bool cacheChanged = !outputs.empty() || !obsolete.empty();
+    if (cacheChanged) {
         publish(userDataRoot, outputs, obsolete, stop);
     }
+    ludork::standard::persistStorageIfChanged(userDataRoot, cacheChanged);
     {
         std::lock_guard lock(mutex);
         programs = std::move(prepared);
@@ -772,7 +774,6 @@ void ShaderCache::Impl::prepare(
             });
         encryptData = encryptMetadata;
     }
-    ludork::standard::persistStorage(userDataRoot);
     progress(1.0);
 }
 

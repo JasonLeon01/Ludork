@@ -13,8 +13,24 @@
 namespace ludork::standard {
 
 class LUDORK_STANDARD_API BackgroundTask {
+    static constexpr double DefaultPollMilliseconds = 2.0;
+
 public:
 #ifdef __EMSCRIPTEN__
+    class LUDORK_STANDARD_API FrameBudget {
+    public:
+        FrameBudget() noexcept;
+        ~FrameBudget();
+        FrameBudget(const FrameBudget&) = delete;
+        FrameBudget& operator=(const FrameBudget&) = delete;
+
+    private:
+        friend class BackgroundTask;
+        static FrameBudget* current_;
+        FrameBudget* previous_;
+        double remainingMilliseconds_ = 8.0;
+    };
+
     class Condition {
     public:
         Condition() noexcept = default;
@@ -49,7 +65,8 @@ public:
 #ifdef __EMSCRIPTEN__
     static const void* currentFiber() noexcept;
 #endif
-    static void poll(double milliseconds = 2.0);
+    static void poll(double milliseconds = DefaultPollMilliseconds);
+    static void pollFrameTasks();
     static void yield();
     static void waitUntil(Condition& condition,
                           std::unique_lock<std::mutex>& lock,
