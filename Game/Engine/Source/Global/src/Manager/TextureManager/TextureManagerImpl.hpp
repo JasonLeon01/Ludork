@@ -6,7 +6,6 @@
 #include <Manager/TextureLoadingStatistics.hpp>
 
 #include <atomic>
-#include <condition_variable>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -75,8 +74,8 @@ private:
 
     mutable std::mutex mutex_;
     std::mutex lifecycleMutex_;
-    std::condition_variable decodeReady_;
-    std::condition_variable changed_;
+    ludork::standard::BackgroundTask::Condition decodeReady_;
+    ludork::standard::BackgroundTask::Condition changed_;
     std::atomic_bool stopping_{false};
     std::uint64_t generation_ = 1;
     std::uint64_t nextSequence_ = 0;

@@ -234,6 +234,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         DEPENDEES patch DEPENDERS configure
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/build_linux.sh"
             "${LUDORK_FFMPEG_SOURCE_DIR}/configure" "${LUDORK_FFMPEG_SOURCE_DIR}/RELEASE")
+elseif(EMSCRIPTEN)
+    ExternalProject_Add_Step(LudorkFFmpegExternal web_build_inputs
+        DEPENDEES patch DEPENDERS configure
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/build_web.sh"
+            "${LUDORK_FFMPEG_SOURCE_DIR}/configure" "${LUDORK_FFMPEG_SOURCE_DIR}/RELEASE")
 endif()
 
 function(ludork_ffmpeg_import target library runtime)

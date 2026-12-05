@@ -1,6 +1,7 @@
 #include <Save/SavePreviewState.hpp>
 #include "SaveFileServiceImpl.hpp"
 
+#include <BackgroundTask.hpp>
 #include <Runtime/Data.hpp>
 #include <Utf8Path.hpp>
 
@@ -151,7 +152,7 @@ void SaveFileServiceImpl::enqueue(Queue& queue, Work work) {
 
 void SaveFileServiceImpl::runOrderedAndWait(std::function<void()> work) {
     std::mutex mutex;
-    std::condition_variable completed;
+    ludork::standard::BackgroundTask::Condition completed;
     bool done = false;
     std::exception_ptr failure;
     const auto finish = [&](std::exception_ptr error) {

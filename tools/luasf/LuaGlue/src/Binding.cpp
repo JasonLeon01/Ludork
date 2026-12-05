@@ -1,9 +1,11 @@
 #include "BindingImpl.hpp"
 #include "NativeImpl.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 namespace {
 
@@ -102,7 +104,8 @@ int dispatchImpl(lua_State* state, lua_glue::detail::OverloadSet& set) {
     }
     const int count = lua_gettop(state);
     lua_glue::detail::FunctionRecord* selected = nullptr;
-    int best = std::numeric_limits<int>::max();
+    std::pair<int, int> best{std::numeric_limits<int>::max(),
+                             std::numeric_limits<int>::max()};
     for (const auto& candidate : set.functions) {
         const int full = static_cast<int>(candidate->parameters.size());
         if (!acceptsArity(state, *candidate)) {
@@ -119,8 +122,9 @@ int dispatchImpl(lua_State* state, lua_glue::detail::OverloadSet& set) {
             }
             rank += parameter.rank(state, i + 1);
         }
-        if (matches && rank < best) {
-            best = rank;
+        const std::pair score{rank, std::max(full - count, 0)};
+        if (matches && score < best) {
+            best = score;
             selected = candidate.get();
         }
     }
@@ -143,7 +147,7 @@ int dispatchImpl(lua_State* state, lua_glue::detail::OverloadSet& set) {
     throw std::runtime_error(message);
 }
 
-int dispatch(lua_State* state) noexcept {
+int dispatch(lua_State* state) {
     char error[4096]{};
     try {
         auto* set = static_cast<lua_glue::detail::OverloadSet*>(

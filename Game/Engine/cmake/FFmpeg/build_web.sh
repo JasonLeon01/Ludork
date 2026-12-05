@@ -52,7 +52,8 @@ bash src/configure \
     --disable-hardcoded-tables --disable-iconv \
     --enable-small --enable-protocol=file --enable-demuxer=mov \
     --enable-decoder=h264,aac --enable-parser=h264,aac \
-    --enable-swscale --enable-swresample --extra-cflags=-O2
+    --enable-swscale --enable-swresample --extra-cflags="-O2 -sSUPPORT_LONGJMP=wasm" \
+    --extra-cxxflags=-fwasm-exceptions --extra-ldflags="-fwasm-exceptions -sSUPPORT_LONGJMP=wasm"
 
 MAKE_SHELL=$(command -v bash)
 if command -v cygpath >/dev/null 2>&1; then

@@ -6,6 +6,7 @@
 #include <Graphics/GraphicsCachePlan.hpp>
 #include <Graphics/Materials/MaterialCacheRequest.hpp>
 #include <Graphics/Shaders/ShaderCacheRequest.hpp>
+#include <vector>
 
 BIND_FUNCTION(name = "setAppName")
 void setAppName(const std::string& value);
@@ -53,6 +54,12 @@ std::string getAnimationSourceRoot();
 BIND_FUNCTION(name = "getAnimationCacheRoot")
 std::string getAnimationCacheRoot(
     const std::optional<std::string>& appNameOverride = std::nullopt);
+
+/// Hash an animation definition and the contents of its referenced frame
+/// images.
+BIND_FUNCTION(name = "getAnimationCacheFingerprint", metadata = false)
+std::string getAnimationCacheFingerprint(
+    const std::string& sourcePath, const std::vector<std::string>& frameAssets);
 
 BIND_FUNCTION(name = "assetExists", metadata = false)
 bool assetExists(const std::string& assetPath);

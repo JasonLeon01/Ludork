@@ -62,8 +62,11 @@ else()
 endif()
 
 if(EMSCRIPTEN)
-    add_compile_options(-fexceptions)
-    add_link_options(-fexceptions -sASYNCIFY -sALLOW_MEMORY_GROWTH=1)
+    set(SFML_WEB_USE_JSPI ON CACHE BOOL "Use browser-native WebAssembly suspension" FORCE)
+    add_compile_options(
+        "$<$<COMPILE_LANGUAGE:C>:-sSUPPORT_LONGJMP=wasm>"
+        "$<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions>")
+    add_link_options(-fwasm-exceptions -sSUPPORT_LONGJMP=wasm -sJSPI -sALLOW_MEMORY_GROWTH=1)
 endif()
 
 if(LUDORK_OPTIMIZE_DEBUG)

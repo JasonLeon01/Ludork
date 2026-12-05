@@ -4,7 +4,6 @@
 
 #include <SFML/Graphics/Image.hpp>
 
-#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <exception>
@@ -60,7 +59,7 @@ private:
 
     struct Queue {
         std::deque<Work> work;
-        std::condition_variable ready;
+        ludork::standard::BackgroundTask::Condition ready;
         ludork::standard::BackgroundTask worker;
     };
 

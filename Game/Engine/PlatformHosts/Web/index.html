@@ -36,8 +36,9 @@
       canvas,
       print: line => console.log(line),
       printErr: line => console.error(line),
-      setStatus(message) { status.textContent = message; },
+      setStatus(message) { if (!Module.ludorkFailed) status.textContent = message; },
       monitorRunDependencies(remaining) {
+        if (this.ludorkFailed) return;
         this.totalDependencies = Math.max(this.totalDependencies || 0, remaining);
         status.textContent = text('Loading game…', '正在加载游戏…');
         progress.max = this.totalDependencies || 1;
@@ -45,22 +46,25 @@
       },
       ludorkStarted() { overlay.hidden = true; this.canvas.focus(); },
       ludorkError(message) {
+        if (this.ludorkFailed) return;
         this.ludorkFailed = true;
         overlay.hidden = false;
         progress.hidden = true;
         restart.hidden = false;
         status.textContent = message;
       },
-      onAbort(reason) { this.ludorkError(text('Unable to run the game: ', '游戏运行失败：') + reason); },
+      onAbort(reason) { Module.ludorkError(text('Unable to run the game: ', '游戏运行失败：') + reason); },
       onExit(code) {
-        if (this.ludorkFailed) return;
-        this.ludorkError(code === 0 ? text('Game ended', '游戏已结束') : text('Game exited with an error: ', '游戏异常退出：') + code);
+        Module.ludorkError(code === 0 ? text('Game ended', '游戏已结束') : text('Game exited with an error: ', '游戏异常退出：') + code);
       }
     };
     if (location.protocol === 'file:') {
       Module.ludorkError(text('Serve this folder through HTTP or HTTPS to play.', '请通过 HTTP 或 HTTPS 访问此目录。'));
-    } else if (!window.WebAssembly) {
-      Module.ludorkError(text('This browser does not support WebAssembly.', '此浏览器不支持 WebAssembly。'));
+    } else if (typeof window.WebAssembly?.Suspending !== 'function' ||
+               typeof window.WebAssembly?.promising !== 'function') {
+      Module.ludorkError(text(
+        'This game needs WebAssembly JSPI. Use Chrome or Edge 137+, Firefox 153+, or Safari 27+.',
+        '此游戏需要 WebAssembly JSPI。请使用 Chrome 或 Edge 137 及以上、Firefox 153 及以上，或 Safari 27 及以上版本。'));
     } else {
       const script = document.createElement('script');
       script.src = 'Main.js';

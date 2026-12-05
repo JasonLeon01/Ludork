@@ -225,6 +225,7 @@ AssetStore::Impl::resolve(
             if (user || mode == AssetStoreMode::Loose) {
                 if (auto entry = findLooseEntry(
                         user ? userDataRoot : runtimeRoot, path)) {
+                    entry->fromUserData = user;
                     return std::make_pair(path.value, std::move(*entry));
                 }
             } else {
@@ -312,7 +313,8 @@ std::optional<AssetStore::AssetStat> AssetStore::stat(
         return std::nullopt;
     }
     const asset_store_impl::StoreEntry& entry = resolved->second;
-    return AssetStat{entry.directory, entry.size, entry.modificationTime};
+    return AssetStat{entry.directory, entry.size, entry.modificationTime,
+                     entry.fromUserData};
 }
 
 std::unique_ptr<AssetInputStream> AssetStore::open(

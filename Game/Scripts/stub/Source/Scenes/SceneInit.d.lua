@@ -5,6 +5,7 @@
 ---@field relativePath string
 ---@field sourcePath   string
 ---@field sourceTime   number
+---@field fingerprint? string
 
 ---@brief Initial loading scene that bootstraps game data.
 ---@class Source.Scenes.SceneInit.SceneInit: GlobalCore.SceneBase
@@ -22,6 +23,7 @@
 ---@field _activeBatch                                 FileBatchJob | nil
 ---@field _cacheRequest                                Engine.GraphicsCachePlan | nil
 ---@field _animationRequest                            Engine.AnimationCompressionRequest | nil
+---@field _webAnimationCache                           Source.Utils.WebAnimationCache | nil
 ---@field _phases                                      string[]
 ---@field _phaseIndex                                  integer
 ---@field _preflightStart                              number

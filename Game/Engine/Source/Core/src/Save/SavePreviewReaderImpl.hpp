@@ -4,6 +4,7 @@
 #include "SaveFileServiceImpl.hpp"
 #include "SaveSlotScan.hpp"
 
+#include <BackgroundTask.hpp>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -18,7 +19,7 @@ struct SavePreviewReader::Impl {
     std::atomic<std::uint64_t> scanSequence{0};
     std::atomic<std::uint64_t> previewSequence{0};
     std::mutex mutex;
-    std::condition_variable scanned;
+    ludork::standard::BackgroundTask::Condition scanned;
     bool scanning = false;
     std::optional<Scan> pendingScan;
     std::optional<ludork::engine::SaveFileServiceImpl::Preview> pendingPreview;

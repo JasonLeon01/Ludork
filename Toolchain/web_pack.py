@@ -1,20 +1,25 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 
 from . import server_config
 from .compile_lua import resolve_luac
+from .file_workers import process_worker_count
 from .pack_error import PackError
 from .package_process import run
 from .package_resources import copy_package_legal_files, prepare_runtime_resources
 from .package_staging import package_staging
 from .packaging_constants import EXIT_PROJECT, EXIT_TOOLCHAIN
 from .packaging_metadata import add_package_arguments, read_package_metadata
+from .resource_constants import ASSET_PATH_PREFIX
 from .preview import prepare_registry
 from .tool_paths import repository_for_tools, resolve_toolchain_directory, resolve_tools_directory
 from .tool_process import cancellation_signals
@@ -58,7 +63,7 @@ def _validate_project(project: pathlib.Path) -> bool:
         raise PackError("WebGL packaging requires a C++ Source project.", EXIT_PROJECT)
     required = ("CMakeLists.txt", "Scripts/Entry.lua", "Data/Configs/System.json",
                 "Engine/PlatformHosts/Web/index.html", "Engine/cmake/LudorkWebApplication.cmake",
-                "Engine/ThirdParty/SFML/src/SFML/Window/Emscripten/WindowImplWeb.cpp",
+                "Engine/ThirdParty/SFML/CMakeLists.txt", "Engine/ThirdParty/SFML/src/SFML/Window/Emscripten/WindowImplWeb.cpp",
                 "Engine/ThirdParty/LuaSF/CMakeLists.txt", "Engine/ThirdParty/LuaGlue/CMakeLists.txt",
                 "Engine/ThirdParty/Lua/src/lua.h", "Engine/ThirdParty/lua-cjson/lua_cjson.c",
                 "Engine/ThirdParty/zlib/CMakeLists.txt")
@@ -72,15 +77,51 @@ def _validate_project(project: pathlib.Path) -> bool:
         for path in (root, *root.rglob("*")):
             if path.is_symlink() or path.is_junction():
                 raise PackError(f"Web package resources must not contain links: {path}", EXIT_PROJECT)
-    luasf = (project / "Engine/ThirdParty/LuaSF/CMakeLists.txt").read_text(encoding="utf-8-sig")
-    if "EMSCRIPTEN" not in luasf and "Emscripten" not in luasf:
-        raise PackError("The installed LuaSF source does not support Web. Regenerate the LuaSF and LuaGlue sources from the project's Web-capable SFML-ME headers before packaging.", EXIT_PROJECT)
+    dependencies = project / "Engine/ThirdParty"
+    sfml = (dependencies / "SFML/CMakeLists.txt").read_text(encoding="utf-8-sig")
+    if not re.search(r"^\s*(?:sfml_set_option|option)\s*\(\s*SFML_WEB_USE_JSPI\b", sfml, re.MULTILINE):
+        raise PackError("The installed SFML-ME source does not support Web JSPI. Update or locally import SFML-ME, then regenerate LuaSF and LuaGlue before packaging.", EXIT_PROJECT)
+    for dependency in ("LuaSF", "LuaGlue"):
+        cmake = (dependencies / dependency / "CMakeLists.txt").read_text(encoding="utf-8-sig")
+        if not re.search(r"^\s*if\s*\([^#\n)]*\bSFML_WEB_USE_JSPI\b", cmake, re.MULTILINE):
+            raise PackError(f"The installed {dependency} source does not support Web JSPI. Regenerate LuaSF and LuaGlue with the updated generator and the project's Web JSPI-capable SFML-ME headers before packaging.", EXIT_PROJECT)
     enabled = data.get("ffmpeg") is True
     if enabled:
         for relative in ("Engine/ThirdParty/ffmpeg/configure", "Engine/cmake/FFmpeg/build_web.sh"):
             if not (project / relative).is_file():
                 raise PackError(f"FFmpeg Web build input is missing: {relative}", EXIT_PROJECT)
     return enabled
+
+
+def _write_animation_inputs(resources: pathlib.Path) -> None:
+    sources = sorted((resources / "Data/Animations").rglob("*.json"))
+    inputs: dict[str, str] = {}
+    declared: set[str] = set()
+
+    def read_source(path: pathlib.Path) -> tuple[str, str, list[str]]:
+        content = path.read_bytes()
+        document = json.loads(content)
+        assets = document.get("assets") if isinstance(document, dict) else None
+        names = [name for name in assets if isinstance(name, str)] if isinstance(assets, list) else []
+        return "/Game/" + path.relative_to(resources).as_posix(), hashlib.sha256(content).hexdigest(), names
+
+    if sources:
+        with ThreadPoolExecutor(max_workers=min(len(sources), process_worker_count())) as workers:
+            for name, digest, assets in workers.map(read_source, sources):
+                inputs[name] = digest
+                declared.update(assets)
+    paths = [path for path in (resources / "Assets").rglob("*")
+             if ASSET_PATH_PREFIX + path.relative_to(resources / "Assets").as_posix() in declared and path.is_file()]
+
+    def hash_asset(path: pathlib.Path) -> tuple[str, str]:
+        with path.open("rb") as stream:
+            return "/Game/" + path.relative_to(resources).as_posix(), hashlib.file_digest(stream, "sha256").hexdigest()
+
+    if paths:
+        with ThreadPoolExecutor(max_workers=min(len(paths), process_worker_count())) as workers:
+            inputs.update(workers.map(hash_asset, paths))
+    (resources / "WebAnimationInputs.json").write_text(
+        json.dumps(inputs, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
 def pack(args: argparse.Namespace) -> pathlib.Path:
@@ -117,6 +158,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
     prepare_runtime_resources(project, resources, metadata=metadata, registry=registry, licenses=False,
                               compile_lua=args.compile_lua, encrypt_shaders=False,
                               encrypt_data=False, use_ldpak=False)
+    _write_animation_inputs(resources)
     output = build / "bin" / "Release"
     configure = [sdk.cmake, "-S", project, "-B", build, "-G", "Ninja",
                  "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_MAKE_PROGRAM={sdk.ninja.as_posix()}",

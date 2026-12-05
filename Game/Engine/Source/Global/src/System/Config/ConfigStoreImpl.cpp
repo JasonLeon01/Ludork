@@ -102,14 +102,7 @@ void ConfigStoreImpl::writePending() {
             return;
         }
         if (!stopping_ && std::chrono::steady_clock::now() < deadline_) {
-#ifdef __EMSCRIPTEN__
-            lock.unlock();
-            ludork::standard::BackgroundTask::yield();
-            lock.lock();
-#else
-            const auto deadline = deadline_;
-            wake_.wait_until(lock, deadline);
-#endif
+            ludork::standard::BackgroundTask::waitUntil(wake_, lock, deadline_);
             continue;
         }
         const auto snapshot = snapshot_;

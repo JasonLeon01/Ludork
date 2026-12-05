@@ -2,7 +2,6 @@
 
 #include "FileBatchInternal.hpp"
 
-#include <condition_variable>
 #include <deque>
 #include <map>
 #include <memory>
@@ -64,7 +63,7 @@ private:
     FileBatchDataClear clear_;
     std::vector<std::weak_ptr<FileBatchDataConversionState>> conversions_;
     std::mutex disposalMutex_;
-    std::condition_variable disposalReady_;
+    BackgroundTask::Condition disposalReady_;
     std::deque<FileBatchDataDisposal> disposals_;
     ludork::standard::BackgroundTask disposalWorker_;
     bool disposalStopping_ = true;

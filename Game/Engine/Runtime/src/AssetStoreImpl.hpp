@@ -19,6 +19,7 @@ struct StoreEntry {
     bool directory = false;
     std::shared_ptr<const detail::LdPakArchive> archive;
     std::string archivePath;
+    bool fromUserData = false;
 };
 
 }  // namespace ludork::runtime::asset_store_impl

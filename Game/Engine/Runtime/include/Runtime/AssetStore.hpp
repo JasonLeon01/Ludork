@@ -25,6 +25,7 @@ public:
         bool directory = false;
         std::uint64_t size = 0;
         double modificationTime = 0.0;
+        bool fromUserData = false;
     };
 
     struct LUDORK_RUNTIME_API AssetContents {

@@ -2,7 +2,6 @@
 #include <Graphics/GraphicsCachePlan.hpp>
 #include <BackgroundTask.hpp>
 #include <atomic>
-#include <condition_variable>
 #include <exception>
 #include <mutex>
 
@@ -15,7 +14,7 @@ struct GraphicsCachePlan::Impl {
     void requirePlanned() const;
 
     mutable std::mutex mutex;
-    std::condition_variable changed;
+    ludork::standard::BackgroundTask::Condition changed;
     std::atomic<bool> stop = false;
     std::string status = "planning";
     bool materialExport = false;

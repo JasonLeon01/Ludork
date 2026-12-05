@@ -217,7 +217,7 @@ int typeIs(lua_State* state) {
 }
 
 template <lua_CFunction Function>
-int protectedEntry(lua_State* state) noexcept {
+int protectedEntry(lua_State* state) {
     char error[2048]{};
     try {
         return Function(state);

@@ -5,7 +5,6 @@
 #include <exception>
 #include <vector>
 #ifdef __EMSCRIPTEN__
-#include <emscripten/fiber.h>
 #include <array>
 #include <cstddef>
 #else
@@ -18,22 +17,20 @@ struct BackgroundTask::Impl {
     std::exception_ptr failure;
 #ifdef __EMSCRIPTEN__
     void resume();
-    static void enter(void* value);
+    bool runnable() const;
     static std::vector<std::weak_ptr<Impl>>& tasks();
     static Impl* active;
-    static emscripten_fiber_t mainFiber;
-    alignas(16) static std::array<std::byte, 65536> mainStack;
     std::function<void()> work;
-    static constexpr std::size_t CStackSize = 1024 * 1024;
-    struct Stacks {
-        alignas(16) std::array<std::byte, CStackSize> c;
-        alignas(16) std::array<std::byte, 65536> asyncify;
+    struct alignas(16) Stack {
+        std::array<std::byte, 1024 * 1024> bytes;
     };
-    static std::unique_ptr<Stacks> spareStacks;
-    std::unique_ptr<Stacks> stacks;
-    emscripten_fiber_t fiber{};
-    emscripten_fiber_t* caller = nullptr;
+    static std::unique_ptr<Stack> spareStack;
+    std::unique_ptr<Stack> stack;
+    const std::uint64_t* signal = nullptr;
+    std::uint64_t observed{};
+    std::chrono::steady_clock::time_point deadline;
     std::shared_ptr<Impl> detached;
+    bool running = false;
     bool finished = false;
     bool joined = false;
 #else

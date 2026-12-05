@@ -99,10 +99,6 @@ function(ludork_add_external_sfml)
 endfunction()
 ludork_add_external_sfml()
 
-if(EMSCRIPTEN)
-    set_property(TARGET sfml-audio PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
-endif()
-
 if(MINGW)
     # SFML keeps its DLL exports; later consumers use MinGW auto-import for inline data.
     add_compile_definitions(SFML_STATIC)

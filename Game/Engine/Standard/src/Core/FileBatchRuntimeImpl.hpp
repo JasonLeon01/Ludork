@@ -4,7 +4,6 @@
 #include "FileBatchDataRuntime.hpp"
 
 #include <atomic>
-#include <condition_variable>
 #include <cstddef>
 #include <deque>
 #include <memory>
@@ -62,7 +61,7 @@ private:
     const std::size_t workerCount_;
     std::size_t busyWorkers_ = 0;
     std::mutex queueMutex_;
-    std::condition_variable workReady_;
+    BackgroundTask::Condition workReady_;
     std::deque<WorkItem> work_;
     std::vector<ludork::standard::BackgroundTask> workers_;
     std::vector<std::weak_ptr<FileBatchJob>> jobs_;

@@ -16,13 +16,9 @@ target_include_directories(${LUDORK_APPLICATION_TARGET} PRIVATE "${CMAKE_CURRENT
 target_sources(${LUDORK_APPLICATION_TARGET} PRIVATE
     "${LUDORK_APPLICATION_ROOT}/src/Platform/Web/WebApplication.cpp")
 set_target_properties(${LUDORK_APPLICATION_TARGET} PROPERTIES SUFFIX ".js")
-# Shader translation is synchronous and never invokes game callbacks.
-# Keep its large compiler functions outside Asyncify; preparation yields between programs.
 target_link_options(${LUDORK_APPLICATION_TARGET} PRIVATE
     --emit-symbol-map
     -lidbfs.js -sFORCE_FILESYSTEM=1 -sEXIT_RUNTIME=1 -sSTACK_SIZE=1048576
-    -sASYNCIFY_STACK_SIZE=65536
-    "-sASYNCIFY_REMOVE=[\"*ShaderTranslator::translate*\",\"*glslang*\",\"*spirv_cross*\"]"
     "SHELL:--preload-file \"${LUDORK_WEB_RESOURCE_DIRECTORY}@/Game\"")
 file(GLOB_RECURSE ludork_web_resources CONFIGURE_DEPENDS "${LUDORK_WEB_RESOURCE_DIRECTORY}/*")
 set_property(TARGET ${LUDORK_APPLICATION_TARGET} APPEND PROPERTY LINK_DEPENDS ${ludork_web_resources})

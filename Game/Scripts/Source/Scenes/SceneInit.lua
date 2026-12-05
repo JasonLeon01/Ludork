@@ -5,6 +5,7 @@ local Logging = require("Global.Utils.Logging")
 local Data = require("Global.Data")
 local BlueprintFiles = require("Global.Data.BlueprintFiles")
 local AnimationCache = require("Source.Utils.AnimationCache")
+local WebAnimationCache = require("Source.Utils.WebAnimationCache")
 local SceneInitController = require("Source.Scenes.SceneInit.Controller")
 
 local Display = GlobalCore.Display
@@ -309,7 +310,15 @@ function Scene:_planAnimationSource(item, payload, sourceRoot, cacheRoot)
                 or ResourceFileConstants.ENCRYPTED_ANIMATION_CACHE_SUFFIX)
     )
     local frameAssets = AnimationCache.GetFrameAssets(payload, relativePath)
-    if AnimationCache.NeedsCompression(sourcePath, cachePath, frameAssets) then
+    local fingerprint
+    local needsCompression
+    if self._webAnimationCache ~= nil then
+        fingerprint = WebAnimationCache.Fingerprint(sourcePath, frameAssets)
+        needsCompression = not self._webAnimationCache:matches(relativePath, cachePath, fingerprint)
+    else
+        needsCompression = AnimationCache.NeedsCompression(sourcePath, cachePath, frameAssets)
+    end
+    if needsCompression then
         for _, asset in ipairs(frameAssets) do
             assert(
                 Engine.assetExists(asset.path),
@@ -323,7 +332,8 @@ function Scene:_planAnimationSource(item, payload, sourceRoot, cacheRoot)
             cachePath = cachePath,
             relativePath = relativePath,
             sourcePath = sourcePath,
-            sourceTime = os.path.getmtime(sourcePath)
+            sourceTime = os.path.getmtime(sourcePath),
+            fingerprint = fingerprint
         }
     end
     if os.path.isfile(alternateCachePath) then
@@ -360,7 +370,13 @@ function Scene:compressAnimations()
     for index, animation in ipairs(self._pendingAnimations) do
         os.createDirectories(os.path.dirname(animation.cachePath))
         Logging.debug("Compressing animation: %s", animation.relativePath)
-        local request = Engine.AnimationCompressionRequest.new(animation.payload, "png")
+        local source = animation.payload
+        if self._webAnimationCache ~= nil then
+            source = WebAnimationCache.LoadSource(
+                animation.relativePath, animation.sourcePath, assert(animation.fingerprint)
+            )
+        end
+        local request = Engine.AnimationCompressionRequest.new(source, "png")
         self._animationRequest = request
         while not request:step(LOAD_SLICE_SECONDS * 1000) do
             asyncio.sleep(0.0)
@@ -372,16 +388,29 @@ function Scene:compressAnimations()
         self._animationRequest = nil
         assert(Class.isInstance(compressed, "table"), "Compressed animation must be a data table")
         ---@cast compressed table<string, Engine.RuntimeDataValue>
-        assert(
-            os.path.getmtime(animation.sourcePath) == animation.sourceTime,
-            "Animation source changed during preparation: " .. animation.relativePath
-        )
-        Engine.saveData(animation.cachePath, compressed)
+        if self._webAnimationCache ~= nil then
+            local assets = AnimationCache.GetFrameAssets(source, animation.relativePath)
+            local fingerprint = assert(animation.fingerprint)
+            assert(
+                WebAnimationCache.Fingerprint(animation.sourcePath, assets) == fingerprint,
+                "Animation inputs changed during preparation: " .. animation.relativePath
+            )
+            self._webAnimationCache:store(animation.relativePath, animation.cachePath, compressed, fingerprint)
+        else
+            assert(
+                os.path.getmtime(animation.sourcePath) == animation.sourceTime,
+                "Animation source changed during preparation: " .. animation.relativePath
+            )
+            Engine.saveData(animation.cachePath, compressed)
+        end
         self:_setPhaseProgress(index / #self._pendingAnimations)
         asyncio.sleep(0.0)
         if self._loadCancelled then
             return
         end
+    end
+    if self._webAnimationCache ~= nil then
+        self._webAnimationCache:commit()
     end
     self._pendingAnimations = {}
 end
@@ -389,6 +418,9 @@ end
 function Scene:_planAnimations()
     local sourceRoot = Engine.getAnimationSourceRoot()
     local cacheRoot = Engine.getAnimationCacheRoot()
+    if PLATFORM == "web" then
+        self._webAnimationCache = WebAnimationCache.new(cacheRoot)
+    end
     self.progressTotal = 0
     self.processedCount = 0
     self._activeBatch = asyncio.start_file_batch({
@@ -420,6 +452,9 @@ function Scene:_planAnimations()
         end
         if snapshot.state == asyncio.FILE_BATCH_COMPLETED and snapshot.drained and self.processedCount == snapshot.total then
             self._activeBatch = nil
+            if self._webAnimationCache ~= nil then
+                self._webAnimationCache:invalidate()
+            end
             return
         end
         asyncio.sleep(0.0)

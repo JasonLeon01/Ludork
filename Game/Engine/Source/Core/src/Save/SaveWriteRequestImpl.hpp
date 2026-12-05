@@ -2,13 +2,13 @@
 
 #include <Save/SaveWriteRequest.hpp>
 
-#include <condition_variable>
+#include <BackgroundTask.hpp>
 #include <exception>
 #include <mutex>
 
 struct SaveWriteRequest::Impl {
     std::mutex mutex;
-    std::condition_variable completed;
+    ludork::standard::BackgroundTask::Condition completed;
     bool finished = false;
     int slot = 0;
     std::exception_ptr failure;

@@ -4,6 +4,11 @@ project(LudorkGlobal LANGUAGES CXX)
 
 file(GLOB_RECURSE LUDORK_GLOBAL_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+if(EMSCRIPTEN)
+    # Emscripten 7.0.0 ThinLTO loses the SoundStream::setEffectProcessor
+    # signature in this object, leaving an empty slot in the Web audio vtable.
+    set_property(SOURCE src/Manager/ManagedMusic.cpp APPEND PROPERTY COMPILE_OPTIONS -fno-lto)
+endif()
 if(APPLE)
     enable_language(OBJCXX)
 endif()

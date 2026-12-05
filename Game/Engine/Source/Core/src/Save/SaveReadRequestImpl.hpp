@@ -1,14 +1,14 @@
 #pragma once
 #include <Save/SaveReadRequest.hpp>
 #include <FileBatchData.hpp>
-#include <condition_variable>
+#include <BackgroundTask.hpp>
 #include <exception>
 #include <mutex>
 
 struct SaveReadRequest::Impl {
     struct Work {
         std::mutex mutex;
-        std::condition_variable wake;
+        ludork::standard::BackgroundTask::Condition wake;
         bool finished = false;
         std::exception_ptr failure;
         ludork::standard::FileBatchParsedData document;

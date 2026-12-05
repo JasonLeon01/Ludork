@@ -3,7 +3,7 @@
 #include "FileBatch.hpp"
 
 #include <atomic>
-#include <condition_variable>
+#include <BackgroundTask.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -46,7 +46,7 @@ public:
           dataClear(std::move(batchDataClear)) {}
 
     std::mutex mutex;
-    std::condition_variable resultReady;
+    BackgroundTask::Condition resultReady;
     std::vector<FileBatchSpec> specs;
     std::deque<ManifestEntry> unread;
     using Results = std::map<std::size_t, FileBatchItem>;

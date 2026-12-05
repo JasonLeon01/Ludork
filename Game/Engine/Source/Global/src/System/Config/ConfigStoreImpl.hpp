@@ -3,7 +3,6 @@
 #include <ConfigParser.hpp>
 #include <BackgroundTask.hpp>
 #include <chrono>
-#include <condition_variable>
 #include <exception>
 #include <mutex>
 #include <filesystem>
@@ -35,7 +34,7 @@ private:
     std::filesystem::path dataFilePath_;
     std::mutex lifecycleMutex_;
     std::mutex mutex_;
-    std::condition_variable wake_;
+    ludork::standard::BackgroundTask::Condition wake_;
     std::chrono::steady_clock::time_point deadline_;
     std::shared_ptr<const ludork::standard::ConfigParser> snapshot_;
     bool pending_ = false;
