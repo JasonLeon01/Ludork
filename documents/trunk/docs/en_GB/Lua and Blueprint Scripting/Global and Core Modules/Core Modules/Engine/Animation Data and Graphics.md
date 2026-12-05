@@ -1,6 +1,6 @@
 # Engine: Animation Data and Graphics
 
-This page documents `Engine` graphics helpers (`BuildPixelGridVertices`, `compressAnimation`), incremental animation compression (`AnimationCompressionRequest`), animation data records (`AnimationKeyFrame` through `AnimationData`) and rendering primitives (`RectBase`, `TileLayerGraphics`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; free functions take no receiver.
+This page documents `Engine` graphics helpers, incremental animation compression (`AnimationCompressionRequest`), animation data records (`AnimationKeyFrame` through `AnimationData`) and rendering primitives (`RectBase`, `TileLayerGraphics`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; free functions take no receiver.
 
 ## Module graphics functions
 
@@ -8,6 +8,7 @@ This page documents `Engine` graphics helpers (`BuildPixelGridVertices`, `compre
 |---|---|---|---|
 | `BuildPixelGridVertices` | `origin: sf.Vector2f`, `size: sf.Vector2u` | `sf.VertexArray` | Lua only (no Blueprint node). Builds six triangle vertices per pixel using that pixel's centre texture coordinate. Zero-sized input returns an empty triangle array; vertex-count overflow raises an error. |
 | `compressAnimation` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationData` | Renders the animation using the complete asset paths in `source.assets`, encoding and compressing frames in parallel on native platforms. A `nil` or empty `source` produces no frames; otherwise the returned sequence includes every frame through the end of the last visual or audio segment. |
+| `getAnimationCacheFingerprint` | `sourcePath: string`, `frameAssets: string[]` | `string` | Lua only (no Blueprint node). Returns a SHA-256 hex fingerprint over the resolved definition bytes, the default PNG/zlib cache format and the paths and effective contents of the supplied frame images. Pass the definition file path and full `/Game/Assets/...` image paths; path order and duplicates do not change the result. Input read errors propagate to the caller. |
 
 ## AnimationCompressionRequest
 

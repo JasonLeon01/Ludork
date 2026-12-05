@@ -94,6 +94,8 @@ return StairDirection
 
 LuaSF 注册全局命名空间 `sf`。当 API 期望 `sf.Vector2i`、`sf.Vector2f`、`sf.Color` 等类型时，必须传入精确的原生值（如 `sf.Vector2i.new(...)`、`sf.Vector2f.new(...)`、`sf.Color.new(...)`）；原生容器与普通 Lua 表不会隐式转换为 SFML 向量。
 
+调用存在多个重载的 LuaSF 函数时，绑定层首先按实际传入参数的类型匹配程度排序，匹配程度相同时优先选择省略参数最少的重载，仍相同时则按注册顺序选取最先注册的重载（例如 `sf.Music.new()` 会选中无参构造函数）。
+
 ## 异步操作更新
 
 默认的 `Scripts/Entry.lua` 会调用 `GlobalFunctions.NodeGraph.initLatent()` 驱动异步操作更新。自定义入口脚本同样必须调用该函数，即使项目仅使用纯脚本玩法。详见[协作任务与文件批次](<../快速入门/Ludork Lua 进阶.md#协作任务与文件批次>)与[执行流、事件与变量](<蓝图脚本/执行流、事件与变量.md>)。

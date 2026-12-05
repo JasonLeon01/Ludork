@@ -67,7 +67,7 @@ Open **Game → Game Config** (`F3`) to edit the game's language, display and au
 | Android, HarmonyOS | `<APP_NAME>` beneath the app-private user-data root |
 | WebGL | Virtual `/UserData/<APP_NAME>` persisted in IndexedDB per browser profile and site origin (scheme, host and port). |
 
-On WebGL, the host restores `/UserData/<APP_NAME>` before `Entry` runs, and built-in config/save writes synchronise IndexedDB so refreshes retain completed writes. Clearing site data, changing origin or using private browsing can remove or isolate storage; `APP_NAME` never grants cross-origin access.
+On WebGL, the host restores `/UserData/<APP_NAME>` before `Entry` runs. Built-in configuration and save writes wait for IndexedDB: an atomic replacement at a direct file path commits the file and its parent directories in a single transaction, so refreshes retain completed writes. Publishing a changed cache directory and normal engine exit synchronise all pending additions, changes and deletions across mounted user-data directories, including direct filesystem changes not committed by individual saves. Clearing site data, changing origin or using private browsing can remove or isolate storage; each origin has its own IndexedDB, and `APP_NAME` never grants cross-origin access.
 
 `APP_NAME` is configured during [project creation](<../Getting Started/Project Templates.md#template-reference>) and stored statically in `Scripts/Entry.lua`. Projects sharing an `APP_NAME` share configuration, saves and caches for the current user; changing it points to a new directory without migrating old files.
 

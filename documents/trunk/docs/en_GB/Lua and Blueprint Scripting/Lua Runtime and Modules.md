@@ -94,6 +94,8 @@ Standard globals such as `os.createDirectories`, `os.removeFile`, `zlib` and `ba
 
 LuaSF registers the global `sf`. Pass exact native values such as `sf.Vector2i.new(...)`, `sf.Vector2f.new(...)` and `sf.Color.new(...)` whenever an API expects them; native containers and plain Lua tables do not implicitly convert to SFML vectors.
 
+For overloaded LuaSF calls, dispatch ranks matching overloads first by how closely the supplied argument types match, then by the fewest omitted parameters, and finally by registration order (earliest first) — for example, `sf.Music.new()` selects the zero-argument constructor.
+
 ## Asynchronous operation updates
 
 The default `Scripts/Entry.lua` calls `GlobalFunctions.NodeGraph.initLatent()` to drive asynchronous operation updates. Custom entry scripts must also call it, even for script-only gameplay. See [Cooperative tasks and file batches](<../Getting Started/Ludork Lua Advanced.md#cooperative-tasks-and-file-batches>) and [Execution Flow, Events and Variables](<Blueprint Scripting/Execution Flow Events and Variables.md>).
