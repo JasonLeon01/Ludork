@@ -1,0 +1,269 @@
+# Engine : Temps, rendu et particules
+
+Cette page documente l’horloge d’images (`Clock`), les utilitaires d’états de rendu (`RenderStates`), les particules CPU de sprites et de texte (`Particle`, `ParticleInfo`, `ParticleBase`, `ParticleSystem`, `TextParticle`) et l’API de lecture et de configuration des particules GPU (`Emitter`, `EmitterConfiguration`, `EmitterTrack`, `EmitterCurves`, `EmitterBurst`, `EmitterStatistics`, `EmitterComponent`, `EmitterView`).
+
+Les tableaux de méthodes d’instance omettent le receveur implicite `self`, que les nœuds de Blueprint exposent comme première broche cible (le propriétaire du graphe par défaut lorsqu’elle n’est pas définie) ; les constructeurs et les méthodes statiques ne prennent pas de receveur.
+
+## Clock
+
+Horloge légère de temps écoulé renvoyant des secondes sous forme de `float`.
+
+### Fonctions et événements
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `v_reset` | — | `float` | — |
+| `v_restart` | — | `float` | — |
+
+## RenderStates
+
+Enveloppe des états de rendu SFML.
+
+### Fonctions et événements
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `Default` | — | `Engine.RenderStates` | Statique. Pure. |
+
+## Particle
+
+**Hérite de :** `Engine.ParticleBase`
+
+Particule de sprite CPU appartenant à un `Engine.ParticleSystem`.
+
+### Propriétés
+
+| Champ | Type | Valeur par défaut | Notes |
+|---|---|---|---|
+| `resourcePath` | `string` | — | — |
+| `info` | `Engine.ParticleInfo` | — | — |
+
+### Fonctions et événements
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `onTick` | `deltaTime: float` | — | — |
+| `onLateTick` | `deltaTime: float` | — | — |
+| `onFixedTick` | `fixedDelta: float` | — | — |
+| `destroy` | — | — | — |
+
+## ParticleInfo
+
+Enregistrement de transformation et de teinte par particule, stocké dans `Particle.info`.
+
+### Propriétés
+
+| Champ | Type | Valeur par défaut | Notes |
+|---|---|---|---|
+| `position` | `sf.Vector2f` | — | — |
+| `color` | `sf.Color` | — | — |
+| `rotation` | `sf.Angle` | — | — |
+| `scale` | `sf.Vector2f` | — | — |
+
+## ParticleBase
+
+Classe de base partagée par `Engine.Particle` et `Engine.TextParticle`.
+
+### Fonctions et événements
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `onTick` | `deltaTime: float` | — | — |
+| `onLateTick` | `deltaTime: float` | — | — |
+| `onFixedTick` | `fixedDelta: float` | — | — |
+| `getCountTime` | — | `float` | — |
+| `getParent` | — | `Engine.ParticleSystem` | — |
+
+## ParticleSystem
+
+Gère et regroupe en lots les instances CPU `Particle` et `TextParticle`.
+
+### Fonctions et événements
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `addParticle` | `particle: Engine.Particle` | — | — |
+| `addText` | `text: Engine.TextParticle` | — | — |
+| `clear` | — | — | — |
+| `removeParticle` | `particle: Engine.Particle` | — | — |
+| `removeText` | `text: Engine.TextParticle` | — | — |
+| `removeParticleAt` | `resourcePath: string`, `index: int` | — | — |
+| `addUpdateFlag` | `particle: Engine.Particle` | — | — |
+| `updateParticlesInfo` | — | — | — |
+| `onTick` | `deltaTime: float` | — | — |
+| `onLateTick` | `deltaTime: float` | — | — |
+| `onFixedTick` | `fixedDelta: float` | — | — |
+
+Un système charge chaque texture de sprite à sa première utilisation et la réutilise lorsque d’autres particules emploient le même chemin, même après la suppression de la dernière particule utilisant cette texture.
+
+`clear()` retire toutes les particules de sprites et de texte, détache les particules détenues et libère les caches de textures, de géométrie, d’UV et de mises à jour en attente ; le système accepte ensuite de nouvelles particules. Appeler `clear()` depuis un rappel de tick de particule est sûr (les particules détachées restantes de cet instantané de mise à jour sont ignorées).
+
+Pour les particules UI, utilisez [Canvas.getParticleSystem](<Valeurs du runtime et contrôles fonctionnels.md#particules-cpu-dans-un-canvas>) (le Canvas pilote les mises à jour et le rendu, tandis que les systèmes autonomes exigent un hôte explicite). Les ressources de particules communes GPU et `EmitterView` utilisent le pipeline de lecture GPU distinct décrit ci-dessous.
+
+## TextParticle
+
+**Hérite de :** `Engine.ParticleBase`
+
+Particule CPU de texte flottant construite avec `TextParticle.new(parent, moveFunction, countTime, text, config, logicalCoordinates = false)`. `moveFunction(deltaTime, countTime, particle)` reçoit la `Engine.TextParticle` et peut mettre à jour son texte ou sa transformation et la passer à `parent:removeText(particle)` même après le ramassage de l’enveloppe Lua d’origine par le ramasse-miettes, tant que le système de particules la détient.
+
+### Fonctions et événements
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `getConfig` | — | `Engine.PlainTextConfig` | Pure. |
+| `setString` | `text: string` | — | — |
+| `getString` | — | `string` | Pure. |
+| `setColour` | `colour: sf.Color` | — | — |
+| `getColour` | — | `sf.Color` | Pure. |
+| `getLocalBounds` | — | `sf.FloatRect` | Pure. |
+| `getGlobalBounds` | — | `sf.FloatRect` | Pure. |
+| `draw` | `target: sf.RenderTarget`, `states: sf.RenderStates` | — | — |
+
+## Emitter
+
+`Engine.Emitter` pilote la lecture de particules GPU d’une ressource [Particule commune](<../../../../Guide de l’éditeur/Particules communes.md>), indépendamment de `ParticleSystem`. Les composants d’acteur et les vues UI détiennent les instances ; construire un `Emitter` seul ne l’attache pas à une scène.
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `new` | `resourceKey: string = ""` | `Engine.Emitter` | Statique. Clé facultative sans extension sous `Data/Particles` ; une clé non vide charge la ressource et démarre immédiatement. |
+| `load` | `resourceKey: string` | — | Valide et remplace la ressource, efface l’état GPU précédent et redémarre. |
+| `setConfiguration` | `configuration: Engine.EmitterConfiguration` | — | Lua/natif uniquement (`metadata = false`). Valide les pistes et les courbes, précalcule les échantillons de courbe, remplace la configuration et redémarre la lecture. |
+| `getConfiguration` | — | `Engine.EmitterConfiguration` | Lua/natif uniquement (`metadata = false`). Renvoie un instantané indépendant (`EmitterConfiguration` par valeur en C++, table de champs en Lua) ; appliquez les modifications via `setConfiguration`. |
+| `play` | — | — | Démarre depuis le début à l’arrêt ou en pause ; laisse tourner une instance déjà en lecture. |
+| `pause` | — | — | Met la simulation en pause en préservant les particules vivantes. |
+| `resume` | — | — | Reprend la chronologie existante et réinitialise l’historique de déplacement de l’hôte. |
+| `restart` | — | — | Efface l’état de lecture, remet le temps à `0` et rejoue le préchauffage configuré. |
+| `stop` | `clear: bool = true` | — | Efface et arrête lorsque `true` ; `false` arrête toute nouvelle émission et tout recyclage tout en laissant les particules vivantes terminer leur vie si la lecture avance. |
+| `emit` | `trackName: string`, `count: int` | — | Met en file d’attente un nombre manuel non négatif sur une piste d’émission nommée et active la lecture. Les noms invalides et les pistes résidentes lèvent une erreur ; les nombres sont bornés à la capacité de la piste. |
+| `setSpeed` | `speed: float` | — | Définit un multiplicateur de lecture fini dans `[0, 100]` (`0` fige l’avancement de la chronologie). |
+| `getSpeed` | — | `float` | — |
+| `setColour` | `colour: sf.Color` | — | Multiplie le RGBA rendu par `colour` (`EmitterView` fournit la couleur de présentation UI au dessin). |
+| `getTime` | — | `float` | Renvoie les secondes simulées. |
+| `isPlaying` | — | `bool` | Renvoie l’indicateur de lecture (un hôte masqué peut conserver `true` alors que l’ordonnancement de la scène est figé). |
+| `getCapacity` | — | `int` | Renvoie la capacité totale des pistes activées (pas le nombre de particules vivantes). |
+| `setProfiling` | `enabled: bool` | — | Lua/natif uniquement. Active ou désactive le chronométrage GPU asynchrone. |
+| `getStatistics` | — | `Engine.EmitterStatistics` | Lua/natif uniquement. Renvoie un instantané de statistiques où les valeurs facultatives indisponibles valent `nil`, et non `0`. |
+
+Pour modifier un champ scalaire de la configuration d’un émetteur actif en Lua, lisez un instantané, modifiez-le et réécrivez-le :
+
+```lua
+local configuration = emitter:getConfiguration()
+configuration.seed = 42
+emitter:setConfiguration(configuration)
+```
+
+- **API hôte native :** les hôtes C++ utilisent `tick(float deltaTime)`, `draw(sf::RenderTarget&, sf::RenderStates = {})`, `setHostTransform(const sf::Transform&)`, `resetHostMotion()`, `shutdown() noexcept` et la méthode statique `collectGarbage() noexcept` (`deltaTime` doit être fini et non négatif).
+- **Ordonnancement de scène :** `EmitterScheduler` appelle `beginFrame()`, `registerEmitter(shared_ptr<Emitter>, transform)` pour les hôtes actifs (références faibles, dédupliquées ; une nouvelle inscription réinitialise l’historique de distance) et `advance(deltaTime)` une fois par image de scène. `shutdown()` arrête les instances connues et collecte les ressources graphiques retirées avec un contexte actif. Les scripts du runtime doivent contrôler les émetteurs via le Component ou la View qui les détient plutôt que d’appeler leur tick deux fois.
+
+## EmitterConfiguration
+
+Enregistrement de configuration copiable (`metadata = false`, omis des métadonnées Blueprint). Le C++ passe la structure par valeur (`setConfiguration(const EmitterConfiguration&)` / `getConfiguration() const`) ; les getters Lua renvoient des tables de champs ordinaires, et `setConfiguration` accepte une valeur native ou une table Lua.
+
+| Propriété | Type | Valeur par défaut | Description |
+|---|---|---|---|
+| `name` | `string` | `""` | Nom de configuration défini. |
+| `simulationRate` | `int` | `60` | Cadence de simulation entière dans `1–240`. |
+| `seed` | `int` | `1` | Graine entière du PRNG dans `0–16,777,215`. |
+| `tracks` | `Engine.EmitterTrack[]` | `{}` | Pistes ordonnées aux noms uniques. |
+
+Cette structure n’a pas de propriété `type` (`"type": "particle"` n’existe que dans le JSON de la ressource). Le chargement d’une ressource résout les clés de courbe en valeurs, si bien que `getConfiguration()` ne conserve jamais de clés de ressource de courbe non résolues.
+
+## EmitterTrack
+
+**Hérite de :** `Engine.EmitterTrackParameters`
+
+Étend `Engine.EmitterTrackParameters` (`ludork::runtime::graphics::EmitterTrackParameters` en C++) avec `curves: Engine.EmitterCurves`. Le minutage, les forces, les paramètres de feuille de textures et les transformations conservent les noms, unités et limites documentés dans [Particules communes](<../../../../Guide de l’éditeur/Particules communes.md#identité-de-la-ressource-et-schéma>), avec les différences de représentation typée suivantes :
+
+| JSON de ressource | Propriété typée |
+|---|---|
+| `mode: "emission"` / `"resident"` | `resident: false` / `true` |
+| `space: "local"` / `"world"` | `world: false` / `true` |
+| `blend: "alpha"` / `"add"` | `additive: false` / `true` |
+| `shape: "point"`, `"line"`, `"rectangle"`, `"disk"`, `"ring"` | `Engine.EmitterShape` : `Point = 0`, `Line = 1`, `Rectangle = 2`, `Disk = 3`, `Ring = 4` |
+| `scaleMode: "hierarchy"`, `"local"`, `"shape"` | `Engine.EmitterScaleMode` : `Hierarchy = 0`, `Local = 1`, `Shape = 2` |
+| `colourMin`, `colourMax` : quatre valeurs RGBA dans `[0, 255]` | Quatre flottants dans `[0, 1]` (chaque canal JSON divisé par `255`) ; les deux valent `{ 1, 1, 1, 1 }` par défaut. |
+| Vecteurs à deux composantes et plages min/max | `sf.Vector2f` (le minimum de la plage est `x`, le maximum est `y`). |
+| `textureRect: [x, y, width, height]` | `sf.IntRect` avec `position` et `size`. |
+| Tableau `bursts` | `Engine.EmitterBurst[]` |
+| Courbes intégrées ou clés de ressource de courbe | `Engine.EmitterCurves` résolu contenant huit valeurs `Engine.CurveData`. |
+
+Utilisez les membres d’énumération natifs (ou `Enums.Engine.EmitterShape` et `Enums.Engine.EmitterScaleMode`) en Lua. Les valeurs typées par défaut sont `resident = world = additive = false`, `shape = Engine.EmitterShape.Point`, `scaleMode = Engine.EmitterScaleMode.Hierarchy` et `count = 32`.
+
+Abaisser `capacity` sous `32` exige de définir explicitement un `count` valide ; le chargeur JSON applique par ailleurs à un `count` omis la valeur par défaut `min(32, capacity)`. La validation s’exécute lors de l’application de la configuration complète : les plages numériques doivent être finies et ordonnées, les couleurs normalisées et les entiers d’énumération valides.
+
+## EmitterCurves
+
+Contient huit propriétés `Engine.CurveData` (`Curve::CurveData` en C++) échantillonnées sur la durée de vie normalisée des particules `[0, 1]` :
+
+- **Canaux multiplicateurs (constante `1` par défaut) :** `speed`, `sizeX`, `sizeY`, `red`, `green`, `blue`, `alpha`.
+- **Rotation additive (constante `0` par défaut) :** `rotation` (ajoute des degrés).
+
+`setConfiguration` valide et applique les courbes, puis redémarre la lecture.
+
+## EmitterBurst
+
+Enregistrement de valeurs fixes définissant des émissions par salves programmées :
+
+| Propriété | Type | Valeur par défaut | Description |
+|---|---|---|---|
+| `time` | `float` | `0` | Instant de la première salve en secondes, dans `[0, duration)`. |
+| `count` | `int` | `0` | Particules par salve (`0–1,000,000`). |
+| `cycles` | `int` | `1` | Nombre de cycles de salve (`1–10,000`). |
+| `interval` | `float` | `0` | Secondes entre les cycles (doit être positif lorsque `cycles > 1`). |
+
+## EmitterStatistics
+
+Instantané renvoyé par `Emitter:getStatistics()` (`ludork::runtime::graphics::EmitterStatistics` par valeur en C++, table de champs ordinaire en Lua). Les champs de moteur de rendu, de comptage ou de chronométrage indisponibles restent `nil` plutôt que `""` ou `0`, et des interrogations répétées peuvent renvoyer le même échantillon terminé.
+
+| Propriété | Type (C++ / Lua) | Description |
+|---|---|---|
+| `capacity` | `int` / `integer` | Toujours présent ; capacité totale des pistes activées (pas le nombre de particules vivantes). |
+| `time` | `double` / `number` | Toujours présent ; temps de lecture en secondes. |
+| `renderer` | `std::optional<std::string>` / `string \| nil` | Identité du moteur de rendu lorsqu’elle est disponible. |
+| `aliveCount` | `std::optional<std::int64_t>` / `integer \| nil` | Nombre différé de particules vivantes GPU, à `sampledTime`. |
+| `sampledTime` | `std::optional<double>` / `number \| nil` | Temps de simulation de l’échantillon du nombre de particules vivantes. |
+| `gpuSimulationMs`, `gpuDrawMs` | `std::optional<double>` / `number \| nil` | Derniers chronométrages GPU asynchrones disponibles, en millisecondes. |
+| `simulationSample`, `drawSample` | `std::optional<std::int64_t>` / `integer \| nil` | ID des échantillons de chronométrage ; dédupliquez chaque canal et appariez les ID correspondants avant de sommer les temps de simulation et de dessin. |
+
+## EmitterComponent
+
+**Hérite de :** `Engine.Component`
+
+Attaché à `Actor.emitterComp` pour lire un effet de particules GPU ancré à un acteur (n’accepte qu’un propriétaire `Actor` via le protocole standard d’attachement des composants). Pour la configuration dans l’éditeur, voir [Composant Emitter](<../../../../Guide de l’éditeur/Composants d’acteur/Emitter.md>).
+
+| Propriété | Type | Valeur par défaut | Description |
+|---|---|---|---|
+| `resource` | `string` | `""` | `{ enum = "Enums.Particle", valueType = "string" }` ; clé sans extension sous `Data/Particles`, sélectionnée dans le catalogue du projet courant. Une valeur vide désactive l’effet. |
+| `anchor` | `sf.Vector2f` | `[0.5, 0.5]` | Point normalisé dans les limites locales de l’acteur. |
+| `offset` | `sf.Vector2f` | `[0, 0]` | Décalage local supplémentaire en pixels logiques. |
+| `rotation` | `float` | `0` | Rotation locale en degrés. |
+| `scale` | `sf.Vector2f` | `[1, 1]` | Échelle locale. |
+| `beforeActor` | `bool` | `false` | Dessine immédiatement avant l’acteur lorsque `true`, ou immédiatement après lorsque `false`. |
+
+Règles de propriété et de cycle de vie :
+
+- `getEmitter()` renvoie son `Engine.Emitter` à la demande ; changer ou vider `resource` libère l’instance précédente. L’état des particules au runtime n’est pas sérialisé.
+- Remplacer `actor.emitterComp` ou affecter `nil` efface immédiatement la lecture du composant précédent, même si l’acteur est en veille ou qu’une autre référence retient l’ancien composant ou émetteur. L’apparition normale sur la carte appelle `onAttach(actor)` ; les composants installés après l’apparition doivent aussi être attachés via le protocole des composants pour rejoindre la lecture de la scène.
+- Le rendu de la carte conserve l’ordre normal de la liste d’acteurs et des calques. Les acteurs invisibles ou en veille figent la lecture sans changer son indicateur de pause ; la destruction, l’éviction de région, le remplacement de carte et l’arrêt de la scène effacent et libèrent la lecture. Le composant détient une référence faible vers l’acteur et ne possède que son instance de lecture.
+
+## EmitterView
+
+**Hérite de :** `Engine.ControlBase`
+
+Contrôle UI visuel sans enfant pour lire un effet de particules GPU dans un `Canvas` ou une `ListView`, suivant la disposition Slot standard, l’ordre du parent et le découpage.
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `new` | `particle: string = ""`, `size: sf.Vector2f = sf.Vector2f.new(100, 100)`, `anchor: sf.Vector2f = sf.Vector2f.new(0.5, 0.5)`, `autoPlay: bool = true` | `Engine.EmitterView` | Statique. `size` définit les limites de disposition en pixels logiques UI ; `anchor` positionne l’émetteur à l’intérieur de celles-ci. |
+| `getEmitter` | — | `Engine.Emitter` | Renvoie l’objet de lecture `Emitter` partagé. |
+| `getParticle` | — | `string` | — |
+| `setParticle` | `key: string` | — | Change la clé de ressource de particule et efface l’effet précédent. |
+| `getSize` | — | `sf.Vector2f` | — |
+| `setSize` | `size: sf.Vector2f` | — | — |
+| `getAnchor` | — | `sf.Vector2f` | — |
+| `setAnchor` | `anchor: sf.Vector2f` | — | — |
+| `getAutoPlay` | — | `bool` | — |
+| `setAutoPlay` | `value: bool` | — | Définit la politique de lecture automatique appliquée au chargement de la ressource ou au changement de Canvas ; ne démarre ni ne met en pause immédiatement. |
+| `dispose` | — | — | Libère la lecture de manière idempotente et met fin à toute participation future. |
+
+Son domaine de particules `world` est l’espace logique du Canvas parent (distinct de la View de carte), et la composition UI applique l’échelle globale une seule fois. Le déplacement vers un autre Canvas réinitialise l’effet ; masquer ou démonter fige et conserve les particules tout en préservant la pause manuelle à la restauration. Les Views UI générées exposent les nœuds de particules définis via des références typées (par exemple `view.sparkNode:getEmitter():pause()`).

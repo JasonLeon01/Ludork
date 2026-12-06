@@ -1,0 +1,116 @@
+{
+  "items": [
+    {
+      "key": "02/01",
+      "path": "Page d’accueil, espace de travail et raccourcis.md"
+    },
+    {
+      "key": "02/02",
+      "path": "Paramètres du projet et organisation des ressources.md"
+    },
+    {
+      "key": "02/03",
+      "path": "Tilesets, AutoTiles et cartes.md"
+    },
+    {
+      "key": "02/14",
+      "path": "Matériaux.md"
+    },
+    {
+      "key": "02/04",
+      "path": "Blueprints, fonctions communes et acteurs.md"
+    },
+    {
+      "key": "02/13",
+      "path": "Composants d’acteur",
+      "children": [
+        {
+          "key": "02/13/00",
+          "path": "Vue d’ensemble.md"
+        },
+        {
+          "key": "02/13/01",
+          "path": "Billboard.md"
+        },
+        {
+          "key": "02/13/02",
+          "path": "Light.md"
+        },
+        {
+          "key": "02/13/03",
+          "path": "Emitter.md"
+        },
+        {
+          "key": "02/13/04",
+          "path": "ChildActor.md"
+        }
+      ]
+    },
+    {
+      "key": "02/05",
+      "path": "Données générales et configuration des textes.md"
+    },
+    {
+      "key": "02/06",
+      "path": "Animations et courbes.md"
+    },
+    {
+      "key": "02/07",
+      "path": "Éditeur de ressources UI.md"
+    },
+    {
+      "key": "02/08",
+      "path": "Contrôles UI de la palette.md"
+    },
+    {
+      "key": "02/09",
+      "path": "Particules communes.md"
+    },
+    {
+      "key": "02/10",
+      "path": "Sous-titres de vidéo.md"
+    },
+    {
+      "key": "02/11",
+      "path": "Exécution, débogage et empaquetage.md"
+    },
+    {
+      "key": "02/12",
+      "path": "Référence des données générales",
+      "children": [
+        {
+          "key": "02/12/00",
+          "path": "Vue d’ensemble.md"
+        },
+        {
+          "key": "02/12/01",
+          "path": "Class.md"
+        },
+        {
+          "key": "02/12/02",
+          "path": "Enemy.md"
+        },
+        {
+          "key": "02/12/03",
+          "path": "Equip.md"
+        },
+        {
+          "key": "02/12/04",
+          "path": "Item.md"
+        },
+        {
+          "key": "02/12/05",
+          "path": "Player.md"
+        },
+        {
+          "key": "02/12/06",
+          "path": "Special.md"
+        },
+        {
+          "key": "02/12/07",
+          "path": "State.md"
+        }
+      ]
+    }
+  ]
+}

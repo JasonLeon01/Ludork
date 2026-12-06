@@ -91,6 +91,7 @@ try {
         `${route}manifest.json`,
         `${route}search-index.en_GB.json`,
         `${route}search-index.zh_CN.json`,
+        `${route}search-index.fr_FR.json`,
       ]
     })]) {
     if (!existsSync(resolve(dist, path))) throw new Error(`Missing website output: ${path}`)

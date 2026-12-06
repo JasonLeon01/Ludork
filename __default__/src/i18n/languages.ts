@@ -12,6 +12,10 @@ export const LUDORK_LANGUAGES = {
     label: '简体中文',
     localeKeys: ['zh', 'zh_cn', 'zh_hans'],
   },
+  fr_FR: {
+    label: 'Français',
+    localeKeys: ['fr', 'fr_fr'],
+  },
 } as const satisfies Record<string, LudorkLanguageConfig>
 
 export type LanguageKey = keyof typeof LUDORK_LANGUAGES

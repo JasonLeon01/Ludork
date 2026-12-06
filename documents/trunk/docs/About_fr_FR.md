@@ -1,0 +1,5 @@
+Ludork est un éditeur de jeu et un framework de runtime conçus pour créer des RPG 2D.
+
+Il réunit un éditeur multiplateforme Avalonia/.NET, la création de gameplay en Lua et en Blueprint, et un runtime C++20 natif propulsé par LuaSF et SFML. Ludork rassemble cartes, ressources, données et logique de jeu dans un même flux de travail visuel, afin de concevoir et de faire évoluer vos jeux efficacement.
+
+Le logiciel Ludork est distribué sous licence Zlib ; les composants tiers relèvent de leurs propres licences. Les musiques du projet Game sont réservées à un usage personnel et non commercial et ne sont pas autorisées à la redistribution telle quelle dans un modèle ; les autres ressources du projet Game exigent elles aussi des droits de diffusion documentés. Consultez la page Licences Ludork et avis de tiers pour le détail.

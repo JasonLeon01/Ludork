@@ -1,0 +1,144 @@
+# GlobalCore : Carte et brouillard
+
+Cette page documente les services de carte natifs, les contrôleurs de brouillard et de panorama, les résultats de recherche de chemin, le rendu de carte partagé et d’aperçu statique, ainsi que l’état de streaming des mondes composites. Les tables de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche cible Blueprint ; les méthodes statiques et les constructeurs ne prennent pas de receveur.
+
+## FogController
+
+Construisez un `GlobalCore.FogController` par session de carte avec `GlobalCore.FogController.new()`. Le contrôleur possède la configuration du brouillard tandis que le moteur de rendu partagé possède les ressources GPU. Le projet Game attache un contrôleur distinct à chaque `GameMap`, de sorte que configurer une carte n’écrase jamais le brouillard d’une autre carte.
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `new` | — | `GlobalCore.FogController` | Statique. |
+| `applyFromMapData` | `settings: Engine.MapFogSettings` | — | Remplace la configuration de base en conservant les régions du monde existantes. |
+| `applyWorldFromMapData` | `settings: Engine.MapFogSettings` | — | Lua uniquement. Démarre une configuration du monde en effaçant les régions précédentes. |
+| `setWorldRegionFog` | `key: string`, `cellRect: sf.IntRect`, `settings: Engine.MapFogSettings` | — | Lua uniquement. Définit un brouillard régional rogné à `cellRect`. |
+| `removeWorldRegionFog` | `key: string` | — | Lua uniquement. |
+| `clearFog` | — | — | Efface la configuration du brouillard de base et des régions. |
+| `getSettings` | — | `Engine.MapFogSettings` | Renvoie une copie des paramètres de base. |
+| `getWorldRegionSettings` | `key: string` | `Engine.MapFogSettings \| nil` | Lua uniquement. Renvoie une copie des paramètres ou `nil`. |
+
+Le brouillard n’a pas d’appels globaux `update` ou `drawOverlay` :
+
+- **Rendu procédural :** la composition de la carte échantillonne le bruit procédural GPU en coordonnées du monde au temps absolu de l’image, après la composition des matériaux et des lumières et avant la météo et les particules au premier plan. Aucun chemin de texture de brouillard n’est requis.
+- **Superposition du monde :** le brouillard de base du monde se compose en premier, suivi du brouillard des enfants résidents, rogné à leur placement, dans un ordre de placement stable. Des paramètres et un temps identiques produisent un bruit continu entre placements voisins.
+- **Éclairage :** le brouillard éclairé échantillonne la lumière ambiante et directe de la scène ; le brouillard non éclairé affiche sa couleur configurée. Voir [Engine.MapFogSettings](<../Engine/Cartes et matériaux.md#mapfogsettings>) pour les champs et les valeurs par défaut.
+
+## PanoramaController
+
+Gère le panorama de fond rendu derrière la carte. Toutes les méthodes sont statiques.
+
+### Fonctions et événements
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `applyFromMapData` | `mapData: GlobalCore.MapPanoramaSettings` | — | Statique. |
+| `clear` | — | — | Statique. |
+| `isActive` | — | `bool` | Statique. Pure. |
+
+`MapPanoramaSettings` accepte une table Lua avec un champ de chaîne `panorama` :
+
+- Un `panorama` absent ou `nil` vaut `""` par défaut, ce qui désactive le fond.
+- Les champs de carte supplémentaires sont ignorés ; un type invalide lève une erreur.
+- `applyFromMapData` et `applyWorldFromMapData` partagent cette configuration. Un chemin non vide charge la texture immédiatement et propage les échecs de chargement.
+
+`getPath()` renvoie le chemin du panorama actuel. Le rendu du panorama passe par le compositeur partagé, avec une mise à l’échelle de couverture et un défilement dépendant de la caméra.
+
+## PathResult
+
+Contient le résultat de `GameMapBase.findPathExt`.
+
+### Propriétés
+
+| Champ | Type | Valeur par défaut | Notes |
+|---|---|---|---|
+| `offsets` | `sf.Vector2i[]` | — | — |
+| `points` | `sf.Vector2i[]` | — | — |
+| `route` | `sf.Vector2i[]` | — | — |
+
+## GameMapBase
+
+Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation par les acteurs, la recherche de chemin et la visibilité des régions déconnectées.
+
+- **Caches indépendants :** la praticabilité du terrain et l’occupation par les acteurs actifs sont mises en cache séparément. La création et la destruction d’acteurs, la synchronisation de la vue et l’endormissement ou le réveil du monde mettent à jour l’occupation sans reconstruire la grille du terrain.
+- **Synchronisation incrémentale :** la synchronisation retire les acteurs qui quittent la vue active et ne met à jour que les acteurs ajoutés ou les empreintes modifiées, en conservant l’occupation inchangée et l’ordre relatif des acteurs conservés. Les acteurs masqués restent enregistrés et appliquent leur visibilité actuelle lors des requêtes.
+- **Maintenance du cache :** `rebuildPassabilityCache(size)` reconstruit la praticabilité du terrain, actualise l’occupation par les acteurs et renvoie la grille booléenne du terrain (ou une grille vide pour un monde creux). `invalidatePassabilityCache()` marque la praticabilité du terrain et la visibilité des régions déconnectées pour actualisation sans effacer l’occupation par les acteurs ; les API d’édition de terrain du projet Game l’appellent automatiquement.
+- **Mises à jour manuelles de l’occupation :** après avoir modifié manuellement la position sur la carte ou les limites d’un acteur actif, appelez `updateActorOccupancy(actor)` pour actualiser ses cellules occupées. Cette méthode n’enregistre pas un acteur absent de la vue active (y compris un acteur de monde endormi). Les mises à jour de cycle de vie et par lots purgent l’occupation en attente avant les requêtes d’acteurs suivantes.
+
+### Fonctions et événements
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `generateDataFromMap` | `size: sf.Vector2u`, `materialMap: any[][]`, `smooth: bool` | `sf.Texture` | — |
+| `findPathExt` | `start: sf.Vector2i`, `goal: sf.Vector2i`, `size: sf.Vector2u`, `movingActor: Engine.Actor`, `excludedAnchors: sf.Vector2i[] = {}` | `GlobalCore.PathResult` | — |
+| `rebuildPassabilityCache` | `size: sf.Vector2u` | `bool[][]` | — |
+| `updateActorOccupancy` | `actor: Engine.Actor` | — | — |
+| `getActorsAt` | `x: int`, `y: int` | `Engine.Actor[]` | — |
+| `getActorsInRange` | `x: int`, `y: int`, `radius: int` | `Engine.Actor[]` | — |
+| `getCollisionAt` | `x: int`, `y: int`, `selfActor: Engine.Actor` | `Engine.Actor[]` | — |
+| `getOverlapsAt` | `x: int`, `y: int`, `selfActor: Engine.Actor` | `Engine.Actor[]` | — |
+| `setTilemap` | `tilemap: Engine.Tilemap` | — | — |
+| `syncActorsRef` | `actors: any` | — | — |
+| `setHideDisconnectedRegions` | `enabled: bool` | — | — |
+| `setVisibilityObserver` | `position: sf.Vector2i? = nil` | — | — |
+| `isCellVisible` | `position: sf.Vector2i` | `bool` | Pure. |
+| `isActorVisibleOnMap` | `actor: Engine.Actor` | `bool` | Pure. |
+| `getVisibilityRevision` | — | `int` | Pure. |
+
+Les méthodes réservées au runtime (`metadata = false`) couvrent l’état de préparation des régions creuses, `getSparseWorldRegionIndexAt(position)` indexé à partir de 1, ainsi que l’installation et le retrait des régions.
+
+### Visibilité des régions
+
+Pour les cartes ordinaires finies, les API de visibilité fonctionnent ainsi :
+
+- `setHideDisconnectedRegions(enabled)` active ou désactive le masquage des régions (`getHideDisconnectedRegions()` est un getter réservé au runtime).
+- `setVisibilityObserver(position)` accepte une cellule `sf.Vector2i` pour les aperçus ; passer `nil` reprend le suivi du joueur.
+- `isCellVisible(position)` interroge le masque d’affichage des tuiles (les cellules infranchissables restent visibles).
+- `isActorVisibleOnMap(actor)` vérifie l’acteur et chacun de ses ancêtres selon leurs indicateurs de visibilité et les règles de région : les ancres praticables utilisent leur région, tandis que les ancres infranchissables exigent que le rectangle d’image transformé chevauche une cellule praticable visible.
+- `getVisibilityRevision()` renvoie la révision actuelle pour les caches d’affichage et d’aperçu, en suivant les modifications de terrain même lorsque le masquage est désactivé. Les requêtes de visibilité purgent les mises à jour en attente avant de renvoyer leur résultat.
+
+Les modifications de terrain reconstruisent la connectivité et les sources de remplacement. Se déplacer au sein d’une même région réutilise le masque ; entrer dans une autre région ou basculer le masquage échange des calques d’affichage distincts sans modifier la carte de tuiles sous-jacente, en réutilisant les ressources du moteur de rendu et l’état d’occlusion des calques, de sorte que seules les lumières affectées par les cellules modifiées se redessinent. Pour les règles de sélection et les effets sur le gameplay, voir [Global.GameMap](<../../Global APIs/GameMap.md#régions-déconnectées>).
+
+## Rendu de carte partagé
+
+`GlobalCore.GameMapRenderer` adapte l’état vivant de la carte et des acteurs au `MapRenderer` de Core :
+
+- `renderFrame(ambientLight, time, applyPlayerCover, materialRevision, drawLayerEffects, drawOverlay)` rend les matériaux, l’éclairage, la réflexion, le panorama et le brouillard.
+- `drawLayerEffects(layerName, target, states)` s’exécute une fois par calque et par image ; lorsqu’une réflexion est nécessaire, le moteur de rendu capture et réutilise sa sortie. `drawOverlay()` s’exécute une fois par image pour les surcouches des composants. Les deux callbacks ne font que dessiner ; le gameplay avance lors des mises à jour normales.
+- `drawContent` préserve les états de rendu fournis pour le dessin hors écran.
+- `prewarm(ambientLight, time)` rend une image éclairée complète vers la cible hors écran du moteur de rendu lorsqu’elle est appelée explicitement (le rendu normal des cartes et des mondes ne l’appelle pas automatiquement) ; `setFogController(controller)` attache le contrôleur de brouillard de la carte et `setLayerOrder(names)` suit les changements de calques du monde.
+
+Pour le moteur de rendu partagé et le flux de données des aperçus de l’éditeur, voir [PreviewHost : architecture et flux de données](<../../../../PreviewHost/Architecture et flux de données.md>). Pour les options d’affichage de l’éditeur, voir [Aperçus de carte et de monde](<../../../../PreviewHost/Aperçus de carte et de monde.md>).
+
+## Rendu d’aperçu statique
+
+`GlobalCore.PreviewSprite` et `GlobalCore.GameMapRenderer` sont des API Lua réservées au runtime (`metadata = false`) et ne créent pas de nœuds Blueprint. `PreviewSprite.new(table)` accepte ces champs :
+
+| Champ | Type | Valeur par défaut | Description |
+|---|---|---|---|
+| `layer` | `string` | — | Nom du calque cible. |
+| `texture` | `sf.Texture \| nil` | `nil` | Texture conservée, ou `nil` pour ne rien dessiner tout en préservant la géométrie et le rôle de parent. |
+| `rect` | `sf.IntRect` | — | Rectangle source en pixels de texture. |
+| `position` | `sf.Vector2f` | — | Ancre en pixels, en coordonnées de carte. |
+| `mapPosition` | `sf.Vector2i` | — | Cellule utilisée pour les vérifications de visibilité de région. |
+| `translation` | `sf.Vector2f` | — | Décalage d’affichage en pixels. |
+| `rotation` | `float` | `0` | Rotation en degrés. |
+| `scale` | `sf.Vector2f` | `[1, 1]` | Facteurs d’échelle. |
+| `origin` | `sf.Vector2f` | — | Origine en pixels. |
+| `visible` | `bool` | `true` | Indicateur de visibilité propre à l’enregistrement. |
+| `parentIndex` | `int` | `-1` | Index à partir de zéro d’un enregistrement parent antérieur, ou `-1` pour une racine. |
+| `material` | `string` | `""` | Chemin de la ressource de matériau. |
+| `materialParameters` | `Dict[string, any]` | `{}` | Surcharges de paramètres de matériau par instance. |
+
+L’installation et les mises à jour des aperçus statiques suivent ces règles :
+
+- `renderer:setPreviewSprites(records)` exige un moteur de rendu créé avec `previewOnly = true`. Il conserve les ressources d’affichage et préserve l’ordre des enregistrements au sein de chaque calque configuré. Les parents doivent précéder les enfants ; des index de parent invalides font échouer l’appel sans remplacer les enregistrements installés. Passer un tableau vide ne dessine aucun sprite statique ; avant l’installation d’enregistrements, le moteur de rendu utilise son contrat ordinaire de rendu des acteurs.
+- `renderer:setPreviewVisibility(flags)` exige des enregistrements installés et un booléen par enregistrement, dans le même ordre. Il met à jour la visibilité propre de chaque enregistrement, tandis que la visibilité effective applique aussi les ancêtres et les règles de région de la carte. La géométrie est déjà résolue en coordonnées de carte ; `parentIndex` contrôle la visibilité, pas la composition des transformations.
+- Le dessin des matériaux statiques utilise l’image actuelle, les paramètres d’instance et le temps absolu fourni (`0` pour les aperçus d’étage), en combinant les transformations du sprite et de l’appelant, y compris les décalages du monde. Un matériau invalide lève une erreur. `GameMapBase::isSpriteVisibleOnMap(position, bounds, transform)`, réservé au natif, partage le test de visibilité géométrique avec les acteurs vivants et n’est pas lié à Lua.
+
+## WorldStreamingState
+
+Suit les files de demande, l’ordonnancement par caméra, la comptabilité du cache LRU, l’éviction et les statistiques de streaming des mondes composites, avec des index de région à partir de 1. Toutes les méthodes sont réservées au runtime (`metadata = false`) ; Blueprint utilise des nœuds contextuels de carte du monde.
+
+- **Énumérations :** `WorldRegionState` expose `Unloaded`, `Reading`, `Prepared`, `Active` et `Dormant`. `WorldRegionDemand` expose `None`, `Prepared` et `Active`.
+- **Ordonnancement par priorité :** l’ordonnancement par caméra place les régions Active d’abord, puis trie par distance au carré des centres, en départageant les égalités par index de région.
+- **Intégration à la boucle Lua :** Lua appelle `updateCameraCenter` et `updateDemand`, consomme `takeReadBatch` et `takePublishItem`, signale l’achèvement ou l’annulation des lectures et des publications, marque l’activation, la désactivation et l’éviction, et interroge `getEvictionList` et `getStats`. Les fichiers, les constructeurs et les charges utiles restent détenus par Lua.

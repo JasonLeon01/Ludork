@@ -1,0 +1,144 @@
+# Global.GameMap
+
+`Global.GameMap` déclare l’API du projet au niveau de la carte pour la recherche du joueur et des acteurs, la création et la destruction d’acteurs, la praticabilité, la liaison de la caméra, les cartes de tuiles, les tuiles de terrain et l’environnement de carte. Les tables de méthodes d’instance de cette page omettent le receveur implicite `self` (`Global.GameMap.GameMap`), que les nœuds Blueprint exposent comme première broche de cible.
+
+Source des métadonnées : `Scripts/Global/GameMap_meta.lua`
+
+## Données de carte et constructeurs de région
+
+Les déclarations partagées de données de carte appartiennent à `Global.GameMap.*` et `Global.WorldGameMap.*` dans leurs stubs respectifs. Ce sont des types d’annotation Lua ; ils n’ajoutent aucun constructeur et ne changent pas le format de fichier de carte.
+
+| Espace de noms | Types |
+|---|---|
+| `Global.GameMap` | `MapDataBase`, `SerializedMapData`, `MapData`, `MapLayerData`, `MapEnvironmentData`, `SerializedMapFogSettings` |
+| `Global.GameMap` | `SerializedTileCell`, `SerializedAutoTileCell`, `SerializedTileRow`, `SerializedAutoTileRow` |
+| `Global.WorldGameMap` | `WorldMapData`, `WorldRegionData`, `WorldRegionEnvironmentData` |
+
+`SerializedMapData` décrit les enregistrements de carte chargés, tandis que `MapData` décrit les données d’acteur normalisées et les valeurs d’environnement natives. Le module de projet `Source.SceneComponents.MapBuilder.MapDataParser` fournit des opérations d’analyse partagées pour les cartes ordinaires et les cartes enfants chargées en streaming :
+
+- `ValidateMapData(data)` vérifie un enregistrement `Global.GameMap.SerializedMapData` selon les [règles d’ordre des calques de carte](<../../../Guide de l’éditeur/Tilesets, AutoTiles et cartes.md#tilesets-et-autotiles>). Il lève une erreur pour des données invalides sans modifier l’enregistrement.
+- `NormaliseActorData(actorData)` renvoie un nouvel enregistrement `Global.Data.ActorData` qui préserve `bp` et `tag` et convertit `position` en coordonnées de cellule natives non signées (`sf.Vector2u`). Les positions ou coordonnées absentes valent zéro par défaut.
+
+`NormaliseMap` applique les deux opérations à une carte ordinaire. Une région en streaming valide ses données de carte au début de la construction, puis normalise chaque acteur placé de manière incrémentale plutôt qu’en une seule passe initiale.
+
+Le constructeur de monde par défaut lit le terrain JSON ou LDC dans des blocs natifs 8×8. Il applique les modifications de terrain sauvegardées actuelles avant de construire les chunks de géométrie 32×32 demandés. Les enregistrements d’acteurs et les autres métadonnées de carte sont livrés incrémentalement au thread logique Lua. Une fabrique de région personnalisée reçoit la table `SerializedMapData` complète.
+
+La façade du monde reçoit `WorldMapData` et une fabrique injectée correspondant à cette signature :
+
+```lua
+---@param region Global.WorldGameMap.WorldRegionData
+---@param data Global.GameMap.SerializedMapData
+---@param priorityRect Global.WorldGeometry.CellRect | nil
+---@return Global.WorldGameMap.RegionBuildState
+```
+
+`RegionBuildState` expose la progression de construction, la charge utile de région, ainsi que `step`, `prepareActors`, `prepareRect`, `areActorsReady`, `isCellReady` et `isRectReady`. `Global` consomme cette interface sans importer le constructeur du projet. `Source.SceneComponents.MapBuilder.WorldRegionBuildState.State` l’étend avec `layerBuildStates` (éléments de type `Source.SceneComponents.WorldLayerBuildState`). Les descripteurs d’acteurs du projet, les enregistrements de persistance, l’état de construction des calques et les caches d’aperçu d’étage restent dans `Source`.
+
+Les constructeurs de région implémentent aussi le contrat de durée de vie des ressources :
+
+| Membre | Contrat |
+|---|---|
+| `waitingForResources` | `true` lorsque la dernière étape de construction s’est terminée parce que des ressources demandées étaient en attente. Une étape ultérieure peut réessayer ; l’attente ne marque pas la région comme prête. |
+| `waitingForGeometry` | La dernière étape attend un chunk demandé. Le streaming en arrière-plan interroge à nouveau lors d’une mise à jour logique ultérieure. |
+| `setResourcePriority(priority)` | Met à jour les abonnements en attente actuels et la priorité des dépendances découvertes plus tard. Le monde fournit `1` pour les régions Active ou explicitement forcées et `0` pour les régions Prepared. |
+| `resolvePendingResources()` | Termine de manière synchrone les chargements de ressources en attente déjà découverts, pour un vidage explicite. N’avance ni la construction des calques, ni les acteurs, ni la publication ; ceux-ci progressent par les étapes normales du constructeur. |
+| `cancel()` | Libère les abonnements de ressources et ferme la coroutine de construction. Peut être appelé sans danger à plusieurs reprises lorsque la publication est annulée, que la région est évincée ou que le monde est détruit. Un constructeur annulé ne peut plus avancer. |
+
+Le chargement des textures pendant la construction des cartes et des régions suit ces règles :
+
+- **Cartes ordinaires :** la carte met en file les tilesets distincts via `TextureManager.request` et les AutoTiles via `TextureManager.requestAutoTile` sur tous les calques, avant de les résoudre pour la construction des calques.
+- **Régions en streaming :** demandent les tilesets via `TextureManager.request` et les AutoTiles via `TextureManager.requestAutoTile` au fur et à mesure que l’analyse des dépendances les découvre, y compris les AutoTiles introduits par les modifications de terrain sauvegardées (les modifications de terrain à l’exécution résolvent aussi les AutoTiles via `requestAutoTile`). Le constructeur par défaut rassemble les dépendances sur tous les calques avant de construire ces calques, réutilise les requêtes dupliquées et ne lit le nombre d’images des AutoTiles qu’une fois les textures prêtes. Les acteurs placés, ajoutés et déplacés utilisent la même file de requêtes pour la texture de leur classe Blueprint et toute surcharge de texture d’instance. [TextureManager](<../Core Modules/GlobalCore/Gestionnaires de ressources.md#texturemanager>) possède la sémantique des requêtes, de la préparation d’atlas, des erreurs et de la mémoire.
+- **Budgets du streaming en arrière-plan :** une attente de ressource met fin à l’étape de construction en cours, et une région en attente n’est tentée qu’une fois au maximum par mise à jour logique, afin que les autres régions conservent du budget. Les échecs de textures requises se propagent au lieu de produire un calque partiel.
+- **Vidages synchrones :** `ensureRegionLoadedAt` et la préparation explicite du viewport résolvent les ressources en attente en vidant le constructeur, tandis que la préparation en arrière-plan utilise son budget temps normal.
+
+## GameMap
+
+**Héritage :** `GlobalCore.GameMapBase`
+
+Une sortie de `getGameMap` se connecte aux paramètres déclarés comme `GlobalCore.GameMapBase`, y compris `Camera.setMap`. `setTerrainTile` et `setTerrainTiles` exposent des broches d’exécution Blueprint parce qu’elles modifient le terrain, et leurs broches de résultat rapportent les changements.
+
+### Propriétés
+
+| Champ | Type | Valeur par défaut | Notes |
+|---|---|---|---|
+| `HideDisconnectedRegions` | `bool` | `false` | — |
+| `DefaultCoverAlpha` | `int` | — | — |
+| `MapViewRect` | `sf.IntRect` | `[192, 32, 416, 416]` | — |
+
+### Façade de monde composite
+
+Pour les manifestes de monde, `WorldGameMap` expose des coordonnées du monde adossées à un index creux natif de régions qui fournit la praticabilité, le Dir4, les matériaux et le terrain des enfants placés. Les trous sont praticables, et les requêtes ne chargent pas les enfants distants. Si un script déplace un acteur directement vers une cellule d’enfant non préparée, l’acteur dort pendant le streaming de cet enfant et le rejoint une fois la cellule de destination prête ; le déplacement ordinaire avec collision exige toujours que les cellules de destination soient prêtes.
+
+- `getTilemap()` renvoie le stockage sous-jacent creux plutôt qu’un monde aplati.
+- `getActorByTag` n’effectue aucune E/S et recherche les racines résidentes Active ou précédemment activées.
+- `getGameplayCellRect()` renvoie une copie du rectangle de cellules sans charger de régions : les bornes complètes pour une carte ordinaire, ou les bornes Active pour une carte du monde (avec repli sur les bornes visibles tant que la zone Active n’existe pas).
+- `prepareViewportAt` met en file ensemble les cartes enfants froides du voisinage de caméra requis, réutilise les lectures déjà en cours, termine leurs acteurs et leur publication, et effectue le rendu de la destination avant de revenir. Les placements environnants continuent leur streaming de manière asynchrone ; les échecs d’un enfant, d’un acteur ou d’une publication requis se propagent.
+
+### Rendu et brouillard
+
+Les cartes ordinaires, les mondes composites et les aperçus d’étage délèguent le contenu de carte au `MapRenderer` natif partagé. L’adaptateur de jeu préserve les callbacks d’acteurs, les particules, les Billboards, les effets de calque et la couverture du joueur des cartes ordinaires. Les régions du monde se dessinent dans l’ordre global des calques, et les lumières d’acteurs et les bloqueurs de lumière des tuiles partagent les coordonnées du monde, si bien que l’éclairage traverse les frontières de placement.
+
+Les lumières de carte proviennent de `Actor.lightComp`, tandis que la lumière ambiante utilise `getAmbientLight` et `setAmbientLight`.
+
+Chaque `GameMap` possède un contrôleur de brouillard distinct. Les méthodes Lua runtime `getFogSettings()` et `setFogSettings(settings)` lisent une copie de ses `Engine.MapFogSettings` ou les remplacent. `getRegionFogSettings(path)` renvoie les paramètres d’un enfant du monde, ou `nil` lorsqu’il n’a pas de configuration résidente.
+
+> **Remarque :** modifier une valeur de paramètres renvoyée par `getFogSettings()` ne modifie pas la carte. Passez la valeur mise à jour à `setFogSettings(settings)`.
+
+### Visibilité des acteurs
+
+`getAllActors` et les recherches par tag incluent les instances masquées. Les requêtes par position et par rayon, la collision, le chevauchement et la recherche de chemin excluent les acteurs masqués par leur propre indicateur `visible` ou par celui d’un ancêtre. Le rendu exclut aussi leurs lumières attachées et leur blocage de lumière.
+
+Le projet Game filtre les acteurs masqués des listes d’ennemis et des dangers de déplacement. Les changements de visibilité actualisent le danger mis en cache avant la prochaine requête, sans attendre de Tick.
+
+### Régions déconnectées
+
+`GameMap.HideDisconnectedRegions` active le masquage natif des régions pour les cartes ordinaires finies. Configurez sa valeur de démarrage avec [`hideDisconnectedRegions` dans Gameplay](<../../Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#configuration-gameplay-partagée>), définissez la valeur par défaut du module avant de construire des cartes, ou appelez `setHideDisconnectedRegions(enabled)` sur une carte existante. `GameMap` ignore cette valeur par défaut pour `sparseWorldConfig` ; appeler le setter natif avec `true` sur un monde creux lève une erreur.
+
+La connectivité et le remplacement des tuiles suivent ces règles :
+
+- **Connectivité :** les régions utilisent une connectivité à quatre directions fondée uniquement sur la praticabilité des tuiles, déterminée par le calque visible le plus haut qui contient des tuiles dans chaque cellule. Les bords de carte limitent la connectivité ; les portes et les autres acteurs ne divisent pas les régions.
+- **Remplacement des cellules masquées :** la région du joueur reste visible, tandis que les autres cellules praticables affichent les calques de tuiles de la cellule impraticable la plus proche selon la distance de Manhattan (les égalités se départagent de haut en bas, puis de gauche à droite), en préservant la texture, la forme d’AutoTile et l’animation de la cellule source. Les cellules impraticables conservent leur propre affichage.
+- **Observateur absent :** sans observateur valide (pas de joueur, position hors limites ou cellule d’observateur impraticable), toutes les cellules praticables et tous les acteurs sont masqués tandis que les murs restent visibles. Les aperçus fournissent une cellule d’observateur explicite.
+
+La visibilité des acteurs suit ces règles géométriques :
+
+- **Ancrages praticables :** les acteurs ancrés sur des cellules praticables suivent la région de leur cellule d’ancrage.
+- **Ancrages impraticables :** le rectangle d’image local de l’acteur est transformé par sa position, sa translation, son origine, sa rotation et son échelle ; le quadrilatère résultant doit chevaucher une cellule praticable visible avec une aire positive (toucher un bord ne suffit pas). Les images entièrement à l’intérieur des murs ou d’aire nulle restent masquées. Cela permet aux torches fixées aux murs de suivre la pièce où pénètrent leurs graphismes.
+- **Hiérarchie et étendue :** le test est géométrique plutôt que fondé sur l’alpha par pixel, et une image couvrant plusieurs régions se dessine en entier dès qu’elle chevauche la région visible. Chaque ancêtre doit indépendamment satisfaire la règle et son propre indicateur `visible` ; un parent masqué masque tous ses descendants.
+
+Entrer dans une région la révèle et la quitter la masque à nouveau, sans stocker d’état d’exploration dans les sauvegardes. Le rendu supprime les acteurs des régions masquées, leurs descendants, les particules et lumières attachées, ainsi que le texte de dégâts dans les cellules masquées, sans modifier les indicateurs `visible` des acteurs, les données de terrain, la collision, la recherche de chemin ni les événements. Le manuel des monstres filtre via `isActorVisibleOnMap(actor)` avant de regrouper les ennemis.
+
+Les requêtes de visibilité s’actualisent après les modifications de terrain ou le déplacement de l’observateur, sans attendre le dessin. Pour les API natives d’observateur et de visibilité, voir [GameMapBase](<../Core Modules/GlobalCore/Carte et brouillard.md#gamemapbase>).
+
+### Fonctions et événements
+
+| Méthode | Paramètres | Retour | Notes |
+|---|---|---|---|
+| `getPlayer` | — | `player: Engine.Actor` | Pure. |
+| `setPlayer` | `player: Engine.Actor` | — | Exécution (`default`). |
+| `getAllActors` | — | `actors: Engine.Actor[]` | Pure. |
+| `getActorsByPosition` | `position: sf.Vector2i` | `actors: Engine.Actor[]` | Pure. |
+| `getActorByLayerAndPosition` | `layer: string`, `position: sf.Vector2i` | `actor: Engine.Actor` | Pure. |
+| `getActorsByRange` | `position: sf.Vector2i`, `radius: int` | `actors: Engine.Actor[]` | Pure. |
+| `getActorByTag` | `tag: string` | `actor: Engine.Actor` | Pure. |
+| `isPassable` | `actor: Engine.Actor`, `targetPosition: sf.Vector2i` | `passable: bool` | Pure. |
+| `spawnActor` | `actor: Engine.Actor`, `layer: string`, `emitCreateEvent: bool = true` | — | Exécution (`default`). |
+| `createActor` | `actorClass: Engine.Actor`, `layer: string`, `kwargs: any`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | Exécution (`default`). |
+| `destroyActor` | `actor: Engine.Actor` | — | Exécution (`default`). |
+| `getCamera` | — | `camera: GlobalCore.Camera` | Pure. |
+| `setCamera` | `camera: GlobalCore.Camera` | — | Exécution (`default`). |
+| `getTilemap` | — | `tilemap: Engine.Tilemap` | Pure. |
+| `getTerrainTile` | `layerName: string`, `position: sf.Vector2i` | `tileID: any` | Pure. |
+| `getTerrainTilePositions` | `layerName: string`, `tileID: any` | `positions: sf.Vector2i[]` | Pure. |
+| `setTerrainTile` | `layerName: string`, `position: sf.Vector2i`, `tileID: any` | `success: bool` | Exécution (`default`). |
+| `setTerrainTiles` | `layerName: string`, `positions: sf.Vector2i[]`, `tileID: any` | `positions: sf.Vector2i[]` | Exécution (`default`). |
+| `getAmbientLight` | — | `ambientLight: sf.Color` | Pure. |
+| `setAmbientLight` | `ambientLight: sf.Color` | — | Exécution (`default`). |
+| `getSize` | — | `size: sf.Vector2u` | Pure. |
+| `getTopMaterial` | `pos: sf.Vector2i` | `topMaterial: string?` | Pure. |
+| `findPath` | `start: sf.Vector2i`, `goal: sf.Vector2i`, `actor: Engine.Actor`, `excludedAnchors: sf.Vector2i[] = {}` | `path: sf.Vector2i[]` | Pure. |
+| `isPathfindingPassable` | `actor: Engine.Actor`, `targetPosition: sf.Vector2i` | `passable: bool` | Pure. |
+| `hasPathBlockingOverlapActor` | `actor: Engine.Actor`, `targetPosition: sf.Vector2i` | `hasActor: bool` | Pure. |
+| `getScene` | — | `scene: GlobalCore.SceneBase` | Pure. |
+| `addCommonTip` | `text: string` | — | Exécution (`default`). |
+| `addDamageText` | `text: string`, `position: sf.Vector2f` | — | Exécution (`default`). |

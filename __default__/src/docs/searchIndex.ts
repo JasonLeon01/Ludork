@@ -99,10 +99,14 @@ function stripInlineMarkdown(text: string): string {
     .join('')
 }
 
+// rehype-slug slugs the heading's text as written, so non-breaking spaces are dropped
+// rather than turned into separators. Collapsing them first would produce different ids.
+function headingSlugSource(rawHeading: string): string {
+  return stripInlineMarkdown(rawHeading.replace(/\s+#+\s*$/, '')).trim()
+}
+
 function cleanHeadingText(rawHeading: string): string {
-  return stripInlineMarkdown(rawHeading.replace(/\s+#+\s*$/, ''))
-    .replace(/\s+/g, ' ')
-    .trim()
+  return headingSlugSource(rawHeading).replace(/\s+/g, ' ')
 }
 
 function stripMarkdownLine(line: string): string {
@@ -151,7 +155,7 @@ function extractDocumentHeadings(content: string): PreparedHeading[] {
     const level = match[1].length
     const text = cleanHeadingText(match[2])
     if (!text) continue
-    const id = slug(text)
+    const id = slug(headingSlugSource(match[2]))
     if (level >= 2) {
       headings.push({ text, textLower: text.toLocaleLowerCase(), id })
     }
@@ -208,7 +212,7 @@ function buildSnippetAndHeading(
         const level = headingMatch[1].length
         const text = cleanHeadingText(headingMatch[2])
         if (text) {
-          const id = slug(text)
+          const id = slug(headingSlugSource(headingMatch[2]))
           if (level >= 2) {
             const lower = text.toLocaleLowerCase()
             let hits = 0

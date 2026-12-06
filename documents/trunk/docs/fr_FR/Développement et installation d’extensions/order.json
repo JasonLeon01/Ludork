@@ -1,0 +1,62 @@
+{
+  "items": [
+    {
+      "key": "05/01",
+      "path": "Installer et gérer les extensions.md"
+    },
+    {
+      "key": "05/02",
+      "path": "Manifeste et extension minimale.md"
+    },
+    {
+      "key": "05/03",
+      "path": "UI Avalonia, secrets et localisation.md"
+    },
+    {
+      "key": "05/04",
+      "path": "Distribution.md"
+    },
+    {
+      "key": "05/05",
+      "path": "Référence des inscriptions et des hooks.md"
+    },
+    {
+      "key": "05/06",
+      "path": "Extensions officielles",
+      "children": [
+        {
+          "key": "05/06/00",
+          "path": "Vue d’ensemble.md"
+        },
+        {
+          "key": "05/06/01",
+          "path": "Locale Tools.md"
+        },
+        {
+          "key": "05/06/02",
+          "path": "Processus de localisation du jeu.md"
+        },
+        {
+          "key": "05/06/03",
+          "path": "Random Map.md"
+        },
+        {
+          "key": "05/06/06",
+          "path": "Mota Map Fill.md"
+        },
+        {
+          "key": "05/06/04",
+          "path": "Blueprint AI.md"
+        },
+        {
+          "key": "05/06/05",
+          "path": "Resource Cleanup.md"
+        },
+        {
+          "key": "05/06/07",
+          "path": "General Data Blueprint Export.md"
+        }
+      ]
+    }
+  ]
+}

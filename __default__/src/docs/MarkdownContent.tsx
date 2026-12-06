@@ -97,16 +97,16 @@ function extractText(node: ReactNode): string {
 
 function detectCalloutKind(children: ReactNode): CalloutKind | undefined {
   const text = extractText(children).trimStart()
-  if (/^(?:\[!WARNING\]|\[!CAUTION\]|warning\s*[:：]|caution\s*[:：]|警告\s*[:：]|小心\s*[:：])/i.test(text)) {
+  if (/^(?:\[!WARNING\]|\[!CAUTION\]|warning\s*[:：]|caution\s*[:：]|avertissement\s*[:：]|attention\s*[:：]|警告\s*[:：]|小心\s*[:：])/i.test(text)) {
     return 'warning'
   }
   if (/^(?:\[!IMPORTANT\]|important\s*[:：]|重要\s*[:：])/i.test(text)) {
     return 'important'
   }
-  if (/^(?:\[!TIP\]|tip\s*[:：]|提示\s*[:：])/i.test(text)) {
+  if (/^(?:\[!TIP\]|tip\s*[:：]|astuce\s*[:：]|conseil\s*[:：]|提示\s*[:：])/i.test(text)) {
     return 'tip'
   }
-  if (/^(?:\[!NOTE\]|note\s*[:：]|注意\s*[:：])/i.test(text)) {
+  if (/^(?:\[!NOTE\]|note\s*[:：]|remarque\s*[:：]|注意\s*[:：])/i.test(text)) {
     return 'note'
   }
   return undefined

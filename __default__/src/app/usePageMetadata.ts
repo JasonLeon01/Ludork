@@ -6,7 +6,7 @@ import { LUDORK_SITE_MESSAGES } from '../i18n/messages'
 export default function usePageMetadata(page: SitePage, language: LanguageKey, pageTitle?: string) {
   useEffect(() => {
     const messages = LUDORK_SITE_MESSAGES[language]
-    document.documentElement.lang = language === 'zh_CN' ? 'zh-CN' : 'en-GB'
+    document.documentElement.lang = language.replace('_', '-')
     document.title = page === 'home'
       ? `Ludork — ${messages.footer.description}`
       : pageTitle

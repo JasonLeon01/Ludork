@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "key": "04/01",
+      "path": "Compilation et organisation des modules.md"
+    },
+    {
+      "key": "04/02",
+      "path": "Lier une classe.md"
+    },
+    {
+      "key": "04/03",
+      "path": "Fonctions, événements et exécution.md"
+    },
+    {
+      "key": "04/04",
+      "path": "Modèles de liaison avancés.md"
+    },
+    {
+      "key": "04/05",
+      "path": "Adapters UI natifs.md"
+    },
+    {
+      "key": "04/06",
+      "path": "Référence des macros.md"
+    },
+    {
+      "key": "04/07",
+      "path": "Métadonnées générées et stubs.md"
+    },
+    {
+      "key": "04/08",
+      "path": "Frontières des valeurs du runtime.md"
+    },
+    {
+      "key": "04/09",
+      "path": "Dépannage des liaisons C++.md"
+    }
+  ]
+}

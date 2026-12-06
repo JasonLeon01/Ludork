@@ -1,0 +1,40 @@
+{
+  "home": {
+    "key": "00",
+    "path": "Documentation Ludork.md"
+  },
+  "faq": {
+    "key": "faq",
+    "path": "FAQ"
+  },
+  "sections": [
+    {
+      "key": "01",
+      "path": "Premiers pas"
+    },
+    {
+      "key": "02",
+      "path": "Guide de l’éditeur"
+    },
+    {
+      "key": "03",
+      "path": "Scripts Lua et Blueprint"
+    },
+    {
+      "key": "04",
+      "path": "Développement C++ natif"
+    },
+    {
+      "key": "06",
+      "path": "Serveur simple"
+    },
+    {
+      "key": "07",
+      "path": "PreviewHost"
+    },
+    {
+      "key": "05",
+      "path": "Développement et installation d’extensions"
+    }
+  ]
+}

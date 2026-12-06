@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "key": "faq/projects",
+      "path": "Projets et mises à niveau.md"
+    },
+    {
+      "key": "faq/gameplay",
+      "path": "Gameplay et scripts.md"
+    },
+    {
+      "key": "faq/assets",
+      "path": "Ressources et localisation.md"
+    },
+    {
+      "key": "faq/running",
+      "path": "Exécution, débogage et publication.md"
+    },
+    {
+      "key": "faq/saves",
+      "path": "Sauvegardes et serveur.md"
+    }
+  ]
+}

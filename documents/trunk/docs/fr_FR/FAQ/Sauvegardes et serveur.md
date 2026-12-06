@@ -1,0 +1,9 @@
+# Sauvegardes et serveur
+
+## Pourquoi la modification des valeurs par défaut des variables de jeu n’affecte-t-elle pas une sauvegarde existante ?
+
+Les déclarations de variables enregistrées fournissent les valeurs initiales des nouvelles parties. Le chargement d’un emplacement de sauvegarde remplace la table de variables de la nouvelle instance par la table enregistrée, sans fusionner les déclarations nouvellement ajoutées ni migrer les valeurs existantes. Appliquez les changements de valeurs par défaut dans une nouvelle partie ou implémentez une migration de sauvegarde personnalisée. Voir [Variables de jeu](<../Scripts Lua et Blueprint/Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#variables-de-jeu>).
+
+## Ai-je besoin de Ludork Server, et fournit-il du multijoueur ou des sauvegardes dans le cloud ?
+
+Ludork Server est un service Node.js facultatif avec une logique Lua côté serveur, des proxys d’instantanés explicites, des RPC sans valeur de retour et des événements en ligne. Le code de gameplay décide quand récupérer ou actualiser les données et quelles actions métier envoyer ; le service ne synchronise pas automatiquement l’état multijoueur et ne téléverse, ne télécharge ni ne remplace les sauvegardes locales. La configuration de l’intégration client nécessite un projet **C++ Source**. Voir [Serveur simple](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#serveur-simple-déploiement-et-paramètres-de-léditeur>) et [Configuration](<../Scripts Lua et Blueprint/Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#configuration>).
