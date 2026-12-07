@@ -6,17 +6,17 @@ A **C++ Source** project can include its own editable server for local Play and 
 
 ## Obtain the server package
 
-For a project created with [Include Server](<../Getting Started/Project Templates.md#template-targets>), open **File → Pack Project → Server**. Confirm the **Release Version** and **Project Name** (which defaults to the project directory name and must be a valid directory name within the constraints below; **Access path** previews the resulting URL-encoded path), then enter a non-empty **Key** and **Management password**. The editor uses Node.js 24 and npm to build the server from the project's `Server/` directory; the first build requires access to the locked npm packages.
+For a project created with [Include Server](<../Getting Started/Project Templates.md#template-targets>), open **File → Pack Project → Server**. Confirm the **Release Version** and **Project Name** (which defaults to the project directory name and must be a valid directory name within the constraints below; **Access path** previews the resulting URL-encoded path), then enter a non-empty **Key** and **Management password**. The editor uses Node.js 24 or newer and npm to build the server from the project's `Server/` directory; the first build requires access to the locked npm packages.
 
 For `MyGame` version `1.0.0`, the output is `dist/MyGame-Server-1.0.0.tar.gz`. It contains the compiled backend, management website, project Lua scripts, credential hashes in `config/projects.json`, locked production dependency manifests, notices and startup scripts. The editor never writes credentials to `Main.proj` and replaces an existing archive of the same name only after packaging succeeds. Use the same project name and key when [configuring the client](#configure-a-packaged-client).
 
-[GitHub Releases](https://github.com/JasonLeon01/Ludork/releases) distributes the **source template** as `LudorkServer-<editor-version>.tar.gz` (temporary CI archives use the repository commit SHA in place of the version). To build manually, extract the template and enter `LudorkServer/` — or work directly in the repository's [Server directory](https://github.com/JasonLeon01/Ludork/blob/main/Server/README.md) — then run `npm ci` and `npm run build` with Node.js 24 to compile the backend and bundle the management website with Vite. Copy `dist/LudorkServer/` to a separate deployment directory and initialise a project with the deploy script below.
+[GitHub Releases](https://github.com/JasonLeon01/Ludork/releases) distributes the **source template** as `LudorkServer-<editor-version>.tar.gz` (temporary CI archives use the repository commit SHA in place of the version). To build manually, extract the template and enter `LudorkServer/` — or work directly in the repository's [Server directory](https://github.com/JasonLeon01/Ludork/blob/main/Server/README.md) — then run `npm ci` and `npm run build` with Node.js 24 or newer to compile the backend and bundle the management website with Vite. Copy `dist/LudorkServer/` to a separate deployment directory and initialise a project with the deploy script below.
 
 > **Important:** Deploy and start scripts refuse to run inside a source checkout, and rebuilding refuses to overwrite output containing `config/`, `data/`, `projects/` or `logs/`. Always keep deployed instances outside `dist/LudorkServer`.
 
 ## Deploy and start
 
-Install **Node.js 24 with npm** on the deployment host. Because an editor-built archive is already configured, extract it into a separate directory, enter `LudorkServer/` and run `npm ci --omit=dev` followed by `sh start.sh` (or `start.bat` on Windows).
+Install **Node.js 24 or newer with npm** on the deployment host. Because an editor-built archive is already configured, extract it into a separate directory, enter `LudorkServer/` and run `npm ci --omit=dev` followed by `sh start.sh` (or `start.bat` on Windows).
 
 For a manual build, run the following commands to initialise a project and start the service; the same deploy script also adds a project or rotates credentials on a stopped instance.
 
