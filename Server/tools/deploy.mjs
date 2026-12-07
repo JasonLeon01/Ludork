@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const [project, key, password, ...extra] = process.argv.slice(2);
 
 try {
-  if (Number(process.versions.node.split('.')[0]) !== 24) throw new Error('Node.js 24 is required.');
+  if (!(Number(process.versions.node.split('.')[0]) >= 24)) throw new Error('Node.js 24 or newer is required.');
   try { await access(join(root, 'backend/main.js')); await access(join(root, 'frontend/index.html')); }
   catch { throw new Error('Deploy the built package: run npm ci and npm run build in the source checkout, then copy dist/LudorkServer to a separate deployment directory and run deploy there.'); }
   const { encodeName, projectIdentifier } = await import('../backend/identity.js');
@@ -29,7 +29,7 @@ try {
   const install = spawnSync(process.platform === 'win32' ? process.env.ComSpec ?? 'cmd.exe' : 'npm', process.platform === 'win32' ? ['/d', '/s', '/c', 'npm ci --omit=dev'] : ['ci', '--omit=dev'], {
     cwd: root, stdio: 'inherit', windowsHide: true
   });
-  if (install.error || install.status !== 0) throw new Error('npm ci --omit=dev failed. Check Node.js 24, npm, and network access.');
+  if (install.error || install.status !== 0) throw new Error('npm ci --omit=dev failed. Check Node.js 24 or newer, npm, and network access.');
 
   Object.defineProperty(config.projects, project, { value: settings, enumerable: true, configurable: true, writable: true });
   await mkdir(configDirectory, { recursive: true, mode: 0o700 });

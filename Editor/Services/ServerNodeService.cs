@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -11,6 +12,8 @@ namespace Ludork.Services;
 
 internal static class ServerNodeService
 {
+    private const int MinimumNodeMajorVersion = 24;
+
     public static async Task<bool> IsAvailableAsync(CancellationToken cancellationToken) =>
         await detectAsync(cancellationToken) is not null;
 
@@ -51,7 +54,7 @@ internal static class ServerNodeService
         {
             TimeSpan timeout = TimeSpan.FromSeconds(10);
             ToolProcessResult version = await ToolProcessRunner.CaptureAsync(nodeInfo, cancellationToken, timeout).ConfigureAwait(false);
-            if (version.ExitCode != 0 || !version.StandardOutput.Trim().StartsWith("v24.", StringComparison.Ordinal))
+            if (version.ExitCode != 0 || !isSupportedNodeVersion(version.StandardOutput))
                 return null;
             ToolProcessResult result = await ToolProcessRunner.CaptureAsync(npmInfo, cancellationToken, timeout).ConfigureAwait(false);
             return result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.StandardOutput) ? nodeInfo : null;
@@ -60,5 +63,20 @@ internal static class ServerNodeService
         {
             return null;
         }
+    }
+
+    private static bool isSupportedNodeVersion(string output)
+    {
+        string text = output.Trim();
+        if (!text.StartsWith('v'))
+            return false;
+        int suffix = text.IndexOfAny(['-', '+']);
+        string core = suffix < 0 ? text[1..] : text[1..suffix];
+        string[] parts = core.Split('.');
+        return parts.Length == 3
+            && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int major)
+            && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int _)
+            && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int _)
+            && major >= MinimumNodeMajorVersion;
     }
 }

@@ -53,7 +53,7 @@ Read the matching English documentation before changing behaviour within the doc
 
 ## Project server
 
-- Maintain the Node.js 24 service, management website and server-side Lua under `Server/`. Use npm with the committed lockfile. The backend owns connections, credentials and storage. Server Lua uses its own `Server/.emmyrc.json` and `lua/stub/` declarations, without client engine globals. Follow [Server/README.md](Server/README.md) and the English Simple Server pages for server changes.
+- Maintain the Node.js 24+ service, management website and server-side Lua under `Server/`. Use npm with the committed lockfile. The backend owns connections, credentials and storage. Server Lua uses its own `Server/.emmyrc.json` and `lua/stub/` declarations, without client engine globals. Follow [Server/README.md](Server/README.md) and the English Simple Server pages for server changes.
 - Keep the [Server template manifest](Toolchain/server_template.py) aligned with tracked sources. The local sample's ignored `Game/Server` may link to `../Server`. New C++ Source projects receive independent files. Keep the server outside client templates, player packages and Standalone conversions.
 - Local Play uses loopback only. Keep deployment credentials outside source files, logs and `Main.proj`. Treat `node_modules/` and `dist/` as generated. Preserve deployed configuration, project code, logs and data. Use a separate directory for deployment and isolated verification.
 

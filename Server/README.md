@@ -1,16 +1,16 @@
 # Ludork Server
 
-Ludork's optional Node.js 24 server runs project logic in Lua 5.4 through the pinned Wasmoon runtime. Node owns connections, credentials, storage and process supervision. Lua modules own snapshots, RPC handlers and online notifications. Each project has a separate Lua process.
+Ludork's optional Node.js 24+ server runs project logic in Lua 5.4 through the pinned Wasmoon runtime. Node owns connections, credentials, storage and process supervision. Lua modules own snapshots, RPC handlers and online notifications. Each project has a separate Lua process.
 
 ## Run a project locally
 
-Install Node.js 24 with npm and select **Include Server** when creating a C++ Source project. Write server gameplay logic in `Server/lua/templates/Main.lua` and place project modules beside it. With **Run Local Server** checked, Play installs locked dependencies on first use or when they change, rebuilds modified server sources and waits until the Lua entry, backend and management website are ready before launching the game (the first install requires access to the locked npm packages). Stopping Play stops the local server; restart Play to load script changes.
+Install Node.js 24 or newer with npm and select **Include Server** when creating a C++ Source project. Write server gameplay logic in `Server/lua/templates/Main.lua` and place project modules beside it. With **Run Local Server** checked, Play installs locked dependencies on first use or when they change, rebuilds modified server sources and waits until the Lua entry, backend and management website are ready before launching the game (the first install requires access to the locked npm packages). Stopping Play stops the local server; restart Play to load script changes.
 
 The editor runs `node tools/project.mjs local MyGame` inside `Server/`, substituting the project directory name for `MyGame`. The command writes `LUDORK_SERVER_READY` to standard output once both services are listening, and closing standard input stops the session. Local mode binds only to `127.0.0.1` and stores test data under `Server/data/`: open `http://127.0.0.1:3333/MyGame/` and submit both fields empty, while the native client connects to port `6666` with an empty key. Because other local processes can reach this test instance, never use production data here.
 
 ## Deploy
 
-Choose the **Server** packaging target in the editor. The project name determines both the access path and the archive filename; supply a non-empty project key and management password. The resulting archive contains the compiled service, current project Lua modules and credential hashes. Extract it into a separate deployment directory on a host with **Node.js 24 and npm**. For a project named `MyGame` at version `1.0.0`, run:
+Choose the **Server** packaging target in the editor. The project name determines both the access path and the archive filename; supply a non-empty project key and management password. The resulting archive contains the compiled service, current project Lua modules and credential hashes. Extract it into a separate deployment directory on a host with **Node.js 24 or newer and npm**. For a project named `MyGame` at version `1.0.0`, run:
 
 ```sh
 tar -xzf MyGame-Server-1.0.0.tar.gz

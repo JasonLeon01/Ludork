@@ -30,7 +30,7 @@ async function ensureBuildDestination() {
 }
 
 try {
-  if (Number(process.versions.node.split('.')[0]) !== 24) throw new Error('Node.js 24 is required.');
+  if (!(Number(process.versions.node.split('.')[0]) >= 24)) throw new Error('Node.js 24 or newer is required.');
   await ensureBuildDestination();
   await mkdir(distribution, { recursive: true });
   await checkDirectory(distribution, join(resolvedRoot, 'dist'));

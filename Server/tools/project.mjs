@@ -142,7 +142,7 @@ async function pack(destination) {
 }
 
 try {
-  if (Number(process.versions.node.split('.')[0]) !== 24) throw new Error('Node.js 24 is required.');
+  if (!(Number(process.versions.node.split('.')[0]) >= 24)) throw new Error('Node.js 24 or newer is required.');
   if (extra.length || !argument || !['local', 'pack'].includes(operation)) throw new Error('Usage: project.mjs local <project> | pack <directory>');
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

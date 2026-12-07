@@ -57,7 +57,7 @@
   "NEW_PROJECT_INCLUDE_SERVER": "Inclure le serveur",
   "RUN_LOCAL_SERVER": "Exécuter le serveur local",
   "CONSTRUCT_OPTIONS": "Options de compilation",
-  "LUDORK_SERVER_NODE_REQUIRED": "Node.js 24 et npm sont nécessaires.",
+  "LUDORK_SERVER_NODE_REQUIRED": "Node.js 24 ou ultérieur et npm sont nécessaires.",
   "LUDORK_SERVER_MISSING": "Le code source du serveur est absent ou incomplet.",
   "LUDORK_SERVER_START_FAILED": "Le serveur local n’a pas pu démarrer. Consultez le journal de sortie.",
   "LUDORK_SERVER_ENABLE": "Activer le serveur Ludork",

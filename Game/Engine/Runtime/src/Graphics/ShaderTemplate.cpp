@@ -30,7 +30,10 @@ std::string expandShader(
             position = source.find(marker, position + marker.size());
         } while (position != std::string_view::npos);
     }
-    std::ranges::sort(edits, {}, &Edit::offset);
+    std::sort(edits.begin(), edits.end(),
+              [](const Edit& left, const Edit& right) {
+                  return left.offset < right.offset;
+              });
     std::string result;
     result.reserve(size);
     std::size_t cursor = 0;
