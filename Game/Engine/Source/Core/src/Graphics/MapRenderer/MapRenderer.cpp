@@ -2,11 +2,8 @@
 #include "MapRendererImpl.hpp"
 
 #include <EngineState.hpp>
-#include <Utils/ShaderLoader.hpp>
 #include <Utils/Render.hpp>
-#ifdef __EMSCRIPTEN__
 #include <Runtime/Graphics/ShaderCache.hpp>
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -66,27 +63,19 @@ sf::RenderTexture& MapRenderer::Impl::target(
     return *value;
 }
 
-std::shared_ptr<sf::Shader> MapRenderer::Impl::shader(const std::string& path) {
-    const auto found = shaders_.find(path);
+std::shared_ptr<sf::Shader> MapRenderer::Impl::shader(ShaderKind kind) {
+    const auto found = shaders_.find(kind);
     if (found != shaders_.end()) {
         return found->second;
     }
+    const auto& program =
+        ludork::runtime::graphics::BuiltinShaders::program(kind);
 #ifdef __EMSCRIPTEN__
-    ludork::runtime::graphics::ShaderCache::Program program;
-    program.source.stages.push_back(
-        {ludork::runtime::graphics::ShaderTranslator::Stage::Fragment,
-         {},
-         path});
     auto shader = ludork::runtime::graphics::ShaderCache::load(program);
 #else
-    ShaderLoadResult result =
-        ShaderLoader::load(path, sf::Shader::Type::Fragment);
-    if (!result) {
-        throw std::runtime_error(result.error);
-    }
-    auto shader = std::move(result.shader);
+    auto shader = ludork::runtime::graphics::ShaderCache::instantiate(program);
 #endif
-    return shaders_.emplace(path, std::move(shader)).first->second;
+    return shaders_.emplace(kind, std::move(shader)).first->second;
 }
 
 sf::View MapRenderer::Impl::nativeView(const View& view) {

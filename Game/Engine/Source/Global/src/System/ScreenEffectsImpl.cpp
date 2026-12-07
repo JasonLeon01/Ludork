@@ -1,6 +1,6 @@
 #include "ScreenEffectsImpl.hpp"
 #include "GraphicsShaderSink.hpp"
-#include <Manager/ShaderManager.hpp>
+#include <BuiltinShaderCache.hpp>
 #include <Utils/Inner.hpp>
 #include <Utils/Render.hpp>
 #include <algorithm>
@@ -80,8 +80,8 @@ void ScreenEffectsImpl::flashScreen(std::optional<sf::Color> color,
     }
     if (flashShader_ == nullptr) {
         try {
-            flashShader_ =
-                ShaderManager::load("/Game/Assets/Shaders/Global/Flash.frag");
+            flashShader_ = loadBuiltinShader(
+                runtime::graphics::BuiltinShaders::Kind::Flash);
         } catch (const std::exception&) {
             flashShader_.reset();
             std::cerr << "FLASH_SHADER_LOAD_FAILED\n";
@@ -252,7 +252,7 @@ bool ScreenEffectsImpl::ensureToneShader() {
     }
     try {
         toneShader_ =
-            ShaderManager::load("/Game/Assets/Shaders/Global/Tone.frag");
+            loadBuiltinShader(runtime::graphics::BuiltinShaders::Kind::Tone);
     } catch (const std::exception&) {
         toneShader_.reset();
         std::cerr << "TONE_SHADER_LOAD_FAILED\n";

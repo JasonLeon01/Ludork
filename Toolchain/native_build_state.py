@@ -51,7 +51,9 @@ def _source_paths(project: pathlib.Path) -> list[pathlib.Path]:
         ]
         for name in names:
             path = pathlib.Path(directory) / name
-            if name == "CMakeLists.txt" or path.suffix.lower() in SOURCE_EXTENSIONS:
+            if (name == "CMakeLists.txt" or path.suffix.lower() in SOURCE_EXTENSIONS
+                    or (path.suffix.lower() in {".vert", ".frag"}
+                        and path.is_relative_to(project / "Engine/Shaders/Private"))):
                 paths.append(path)
     if sys.platform == "win32":
         icon = project / "Assets" / "System" / "icon.ico"

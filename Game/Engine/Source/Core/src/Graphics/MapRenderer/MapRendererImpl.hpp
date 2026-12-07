@@ -3,6 +3,7 @@
 #include <Graphics/MapRenderer.hpp>
 #include <Gameplay/TileLayer.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
+#include <Runtime/Graphics/BuiltinShaders.hpp>
 
 #include <map>
 #include <tuple>
@@ -108,7 +109,8 @@ public:
                  const sf::FloatRect& bounds,
                  const sf::Transform& clipTransform, const View& view,
                  const Options& options);
-    std::shared_ptr<sf::Shader> shader(const std::string& path);
+    using ShaderKind = ludork::runtime::graphics::BuiltinShaders::Kind;
+    std::shared_ptr<sf::Shader> shader(ShaderKind kind);
     sf::RenderTexture& target(std::unique_ptr<sf::RenderTexture>& value,
                               sf::Vector2u size);
     std::vector<std::size_t> prepareLightCaches(
@@ -153,7 +155,7 @@ public:
     std::vector<sf::Vertex> spriteBatchVertices_;
     std::unordered_map<std::string, std::unique_ptr<sf::RenderTexture>>
         layerCallbackBuffers_;
-    std::unordered_map<std::string, std::shared_ptr<sf::Shader>> shaders_;
+    std::unordered_map<ShaderKind, std::shared_ptr<sf::Shader>> shaders_;
     ludork::engine::materials::MaterialProgramCache materialPrograms_;
     ludork::engine::materials::MaterialProgramCache::Context materialContext_;
     ludork::engine::materials::MaterialCompiler::Pass materialPass_ =

@@ -10,6 +10,17 @@ set(LUDORK_RUNTIME_CONSTANTS_DIRECTORY
 set(LUDORK_SERVER_CONFIG_DIRECTORY
     "${LUDORK_INTERMEDIATE_DIRECTORY}/ServerConfig/$<CONFIG>")
 ludork_get_toolchain_dependencies(runtime_constants_dependencies)
+set(LUDORK_PRIVATE_SHADERS "${LUDORK_PROJECT_SOURCE_DIR}/Engine/Shaders/Private")
+file(GLOB_RECURSE private_shader_sources CONFIGURE_DEPENDS
+    "${LUDORK_PRIVATE_SHADERS}/*.vert" "${LUDORK_PRIVATE_SHADERS}/*.frag")
+set(private_shader_headers)
+foreach(source IN LISTS private_shader_sources)
+    file(RELATIVE_PATH relative "${LUDORK_PRIVATE_SHADERS}" "${source}")
+    string(REGEX MATCH "^[^/]+" module "${relative}")
+    list(APPEND private_shader_headers
+        "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/Shaders/${module}.hpp")
+endforeach()
+list(REMOVE_DUPLICATES private_shader_headers)
 set(ludork_server_target_arguments)
 if(EMSCRIPTEN)
     list(APPEND ludork_server_target_arguments --target web)
@@ -20,14 +31,14 @@ add_custom_target(RuntimeConstantsGenerate
     COMMAND "${LUDORK_TOOL_PACK}" server-config generate
         "${LUDORK_SERVER_CONFIG_DIRECTORY}" "$<CONFIG>" --project "${LUDORK_PROJECT_SOURCE_DIR}" ${ludork_server_target_arguments}
     BYPRODUCTS
+        ${private_shader_headers}
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/BinaryDataFormatConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/LdPakFormatConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/EncryptedPayloadConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/ResourceFileConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/LightingConstants.hpp"
         "${LUDORK_SERVER_CONFIG_DIRECTORY}/LudorkGenerated/ServerConfig.hpp"
-    DEPENDS ${runtime_constants_dependencies}
-        "${LUDORK_PROJECT_SOURCE_DIR}/Assets/Shaders/Global/UnoccludedLightPass.frag"
+    DEPENDS ${runtime_constants_dependencies} ${private_shader_sources}
     VERBATIM)
 add_library(LudorkRuntimeConstants INTERFACE)
 add_library(Ludork::RuntimeConstants ALIAS LudorkRuntimeConstants)

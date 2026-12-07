@@ -1,5 +1,6 @@
 #include "Actor/ActorBatchRendererImpl.hpp"
 #include <Graphics/Materials/MaterialResource.hpp>
+#include <LudorkGenerated/Shaders/Preview.hpp>
 #include <Runtime/AssetInputStream.hpp>
 
 #include "Protocol/FrameFiles.hpp"
@@ -383,21 +384,10 @@ ActorBatchRenderer::Impl::loadTexture(const std::string& path) {
 
 sf::Shader& ActorBatchRenderer::Impl::requireErrorShader() {
     if (errorShader_ == nullptr) {
-        constexpr const char* source = R"(
-#version 150 core
-out vec4 fragmentColor;
-in vec4 sf_FrontColor;
-in vec4 sf_TexCoord0;
-vec4 sampleTexture(sampler2D image, vec2 uv) { return texture(image, uv); }
-uniform sampler2D texture;
-void main()
-{
-    vec4 source = sampleTexture(texture, sf_TexCoord0.xy);
-    fragmentColor = vec4(source.r, 0.0, source.b, source.a) * sf_FrontColor;
-}
-)";
         errorShader_ = std::make_shared<sf::Shader>();
-        if (!errorShader_->loadFromMemory(source, sf::Shader::Type::Fragment)) {
+        if (!errorShader_->loadFromMemory(
+                generated::shaders::Preview::ActorMaterialErrorFragment,
+                sf::Shader::Type::Fragment)) {
             errorShader_.reset();
             throw std::runtime_error(
                 "Failed to compile actor material error renderer");

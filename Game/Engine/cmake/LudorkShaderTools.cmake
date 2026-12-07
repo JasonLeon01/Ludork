@@ -39,6 +39,8 @@ function(ludork_shader_tools_fingerprint translator_output compiler_output)
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Runtime" ABSOLUTE)
     set(shader_inputs "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LudorkShaderTools.cmake")
     file(GLOB shader_sources CONFIGURE_DEPENDS
+        "${LUDORK_PRIVATE_SHADERS}/Translator/*.vert"
+        "${LUDORK_PRIVATE_SHADERS}/Translator/*.frag"
         "${shader_runtime_directory}/src/Graphics/Shaders/*.cpp"
         "${shader_runtime_directory}/src/Graphics/Shaders/*.hpp"
         "${shader_runtime_directory}/include/Runtime/Graphics/ShaderTranslator.hpp")

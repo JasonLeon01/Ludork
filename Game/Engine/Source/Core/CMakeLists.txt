@@ -23,6 +23,8 @@ ludork_generate_lua_bindings(
 add_library(Engine ${LUDORK_RUNTIME_LIBRARY_TYPE}
     ${LUDORK_ENGINE_SOURCES})
 file(GLOB_RECURSE LUDORK_MATERIAL_CACHE_INPUTS CONFIGURE_DEPENDS
+    "${LUDORK_PRIVATE_SHADERS}/Material/*.vert"
+    "${LUDORK_PRIVATE_SHADERS}/Material/*.frag"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graphics/Materials/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graphics/Materials/*.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Graphics/Materials/*.hpp")

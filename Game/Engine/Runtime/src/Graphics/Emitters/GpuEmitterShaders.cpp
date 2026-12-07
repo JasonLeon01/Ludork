@@ -2,72 +2,13 @@
 #include "GpuParticleLayout.hpp"
 #include "GpuShaders.hpp"
 
+#include <LudorkGenerated/Shaders/Emitter.hpp>
+
 #include <string>
 #include <utility>
 
 namespace ludork::runtime::graphics {
 namespace {
-
-std::string shaderPrefix(bool vertex) {
-    return std::string("#version 150 core\n") +
-           (vertex ? "#define INPUT in\n#define VARYING out\n"
-                   : "#define VARYING in\n#define SAMPLE texture\n"
-                     "out vec4 outputColour;\n#define OUTPUT outputColour\n");
-}
-
-std::string maskVertex() {
-    return shaderPrefix(true) + R"(
-INPUT float a0;
-INPUT float corner;
-uniform float side;
-uniform vec2 baseSlot;
-VARYING float alive;
-void main() {
-    float x = mod(corner, side) + baseSlot.x;
-    float y = floor(corner / side) + baseSlot.y + floor(x / side);
-    vec2 pixel = vec2(mod(x, side), y) + vec2(0.5);
-    gl_Position = vec4(pixel * (2.0 / side) - vec2(1.0), 0.0, 1.0);
-    gl_PointSize = 1.0;
-    alive = step(0.0, a0);
-}
-)";
-}
-
-std::string maskFragment() {
-    return shaderPrefix(false) + R"(
-VARYING float alive;
-void main() { OUTPUT = vec4(alive / 255.0, 0.0, 0.0, 0.0); }
-)";
-}
-
-std::string reductionVertex() {
-    return shaderPrefix(true) + R"(
-INPUT vec2 a0;
-void main() { gl_Position = vec4(a0 * 2.0, 0.0, 1.0); }
-)";
-}
-
-std::string reductionFragment() {
-    return shaderPrefix(false) + R"(
-uniform sampler2D source;
-uniform float side;
-vec4 countAt(vec2 pixel) {
-    return floor(SAMPLE(source, pixel / side) * 255.0 + vec4(0.5));
-}
-void main() {
-    vec2 pixel = floor(gl_FragCoord.xy) * 2.0 + vec2(0.5);
-    vec4 value = countAt(pixel) + countAt(pixel + vec2(1.0, 0.0))
-               + countAt(pixel + vec2(0.0, 1.0)) + countAt(pixel + vec2(1.0));
-    value.y += floor(value.x / 256.0);
-    value.x = mod(value.x, 256.0);
-    value.z += floor(value.y / 256.0);
-    value.y = mod(value.y, 256.0);
-    value.w += floor(value.z / 256.0);
-    value.z = mod(value.z, 256.0);
-    OUTPUT = value / 255.0;
-}
-)";
-}
 
 ShaderCache::Program program(const std::string& name, std::string vertex,
                              std::string fragment,
@@ -89,7 +30,6 @@ ShaderCache::Program program(const std::string& name, std::string vertex,
         result.source.capturedOutputs.push_back(output.name);
     }
     result.options = std::move(options);
-    result.generated = true;
     return result;
 }
 
@@ -144,10 +84,12 @@ std::vector<ShaderCache::Program> GpuEmitterShaders::programs() {
                              emitterFragmentShader(true),
                              particleOptions(true)));
     result.back().blendModes = {blendMode(false), blendMode(true)};
-    result.push_back(
-        program("Mask", maskVertex(), maskFragment(), std::move(mask)));
-    result.push_back(program("Reduction", reductionVertex(),
-                             reductionFragment(), std::move(reduction)));
+    result.push_back(program("Mask", generated::shaders::Emitter::MaskVertex,
+                             generated::shaders::Emitter::MaskFragment,
+                             std::move(mask)));
+    result.push_back(program(
+        "Reduction", generated::shaders::Emitter::ReductionVertex,
+        generated::shaders::Emitter::ReductionFragment, std::move(reduction)));
     return result;
 }
 

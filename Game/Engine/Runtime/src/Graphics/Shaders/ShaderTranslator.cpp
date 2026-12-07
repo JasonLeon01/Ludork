@@ -3,6 +3,9 @@
 #include "ShaderSourceTransform.hpp"
 #include "ShaderHlslInterface.hpp"
 
+#include <LudorkGenerated/Shaders/Default.hpp>
+#include <LudorkGenerated/Shaders/Translator.hpp>
+
 #include <glslang/Public/ResourceLimits.h>
 #include <glslang/Public/ShaderLang.h>
 #include <SPIRV/GlslangToSpv.h>
@@ -121,26 +124,11 @@ std::string normalize(const ShaderTranslator::Source& source,
         if (insertion == std::string::npos) {
             throw std::invalid_argument(source.name + ": empty shader");
         }
-        std::string declarations = R"GLSL(
-layout(std140, binding = 0) uniform SFMLDraw {
-    mat4 sf_ModelViewProjectionMatrix;
-    vec4 sf_TextureTransform;
-    mat4 sf_ModelViewMatrix;
-    mat4 sf_ProjectionMatrix;
-    vec4 sf_TargetSize;
-};
-#define sf_TextureMatrix mat4(vec4(sf_TextureTransform.x,0.0,0.0,0.0),vec4(0.0,sf_TextureTransform.y,0.0,0.0),vec4(0.0,0.0,1.0,0.0),vec4(sf_TextureTransform.zw,0.0,1.0))
-)GLSL";
+        std::string declarations =
+            generated::shaders::Translator::SfmlDrawVertex;
         if (source.stage == ShaderTranslator::Stage::Fragment) {
-            declarations += R"GLSL(
-vec4 ludorkFragmentCoordinate() {
-    return vec4(gl_FragCoord.x, sf_TargetSize.y - gl_FragCoord.y, gl_FragCoord.zw);
-}
-float ludorkDerivativeY(float value) { return -dFdy(value); }
-vec2 ludorkDerivativeY(vec2 value) { return -dFdy(value); }
-vec3 ludorkDerivativeY(vec3 value) { return -dFdy(value); }
-vec4 ludorkDerivativeY(vec4 value) { return -dFdy(value); }
-)GLSL";
+            declarations +=
+                generated::shaders::Translator::FragmentCoordinatesFragment;
         }
         result.insert(insertion + 1, declarations);
     }
@@ -298,34 +286,12 @@ std::string ShaderTranslator::fingerprint() {
 }
 
 ShaderTranslator::Source ShaderTranslator::defaultVertex() {
-    return {Stage::Vertex, R"GLSL(#version 150 core
-in vec4 sf_Vertex;
-in vec4 sf_Color;
-in vec4 sf_MultiTexCoord0;
-uniform mat4 sf_ModelViewProjectionMatrix;
-uniform mat4 sf_TextureMatrix;
-out vec4 sf_FrontColor;
-out vec4 sf_TexCoord0;
-void main() {
-    gl_Position = sf_ModelViewProjectionMatrix * sf_Vertex;
-    sf_FrontColor = sf_Color;
-    sf_TexCoord0 = sf_TextureMatrix * sf_MultiTexCoord0;
-}
-)GLSL",
+    return {Stage::Vertex, generated::shaders::Default::SfmlDefaultVertex,
             "/Game/Assets/Shaders/Builtin/Runtime/SfmlDefault.vert"};
 }
 
 ShaderTranslator::Source ShaderTranslator::defaultFragment() {
-    return {Stage::Fragment, R"GLSL(#version 150 core
-in vec4 sf_FrontColor;
-in vec4 sf_TexCoord0;
-uniform sampler2D sf_Texture;
-uniform bool sf_TextureEnabled;
-out vec4 fragmentColor;
-void main() {
-    fragmentColor = sf_TextureEnabled ? texture(sf_Texture, sf_TexCoord0.xy) * sf_FrontColor : sf_FrontColor;
-}
-)GLSL",
+    return {Stage::Fragment, generated::shaders::Default::SfmlDefaultFragment,
             "/Game/Assets/Shaders/Builtin/Runtime/SfmlDefault.frag"};
 }
 

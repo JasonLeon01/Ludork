@@ -365,8 +365,7 @@ void MapRenderer::Impl::drawPanorama(sf::RenderTarget& destination,
              scroll(view.worldRect.position.y, mapSize.y, logicalSize.y) *
              pixelScale.y});
     sf::RenderStates states;
-    const std::shared_ptr<sf::Shader> effect =
-        shader("/Game/Assets/Shaders/Global/MapPanorama.frag");
+    const std::shared_ptr<sf::Shader> effect = shader(ShaderKind::MapPanorama);
     effect->setUniform("texture", sf::Shader::CurrentTexture);
     effect->setUniform("ambientLight", ambientTexture());
     effect->setUniform("pixelSize", sf::Vector2f(view.pixelSize));
@@ -426,8 +425,7 @@ void MapRenderer::Impl::drawFog(sf::RenderTarget& destination,
             ? sf::Vector2u{std::max(1u, (view.pixelSize.x + 1u) / 2u),
                            std::max(1u, (view.pixelSize.y + 1u) / 2u)}
             : view.pixelSize;
-    const std::shared_ptr<sf::Shader> fog =
-        shader("/Game/Assets/Shaders/Global/MapFog.frag");
+    const std::shared_ptr<sf::Shader> fog = shader(ShaderKind::MapFog);
     fog->setUniform("screenSize", view.worldRect.size);
     fog->setUniform("viewPos", view.worldRect.position);
     const float angle = view.rotation.asRadians();

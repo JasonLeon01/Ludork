@@ -2,7 +2,7 @@
 #include <Weather/WeatherController.hpp>
 
 #include <Camera.hpp>
-#include <Manager/ShaderManager.hpp>
+#include <BuiltinShaderCache.hpp>
 
 #include <algorithm>
 #include <array>
@@ -123,8 +123,8 @@ void WeatherController::ensureShader() {
     if (weatherShader_ != nullptr) {
         return;
     }
-    weatherShader_ =
-        ShaderManager::load("/Game/Assets/Shaders/Global/Weather.frag");
+    weatherShader_ = ludork::global::loadBuiltinShader(
+        ludork::runtime::graphics::BuiltinShaders::Kind::Weather);
 }
 
 float WeatherController::randomUnit() {

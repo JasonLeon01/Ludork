@@ -1,6 +1,9 @@
 #include <Runtime/Graphics/SceneLighting.hpp>
 #include <Runtime/Graphics/ScopedSceneLighting.hpp>
 
+#include <LudorkGenerated/Shaders/Lighting.hpp>
+#include <Runtime/Graphics/ShaderTemplate.hpp>
+
 #include <stdexcept>
 
 namespace ludork::runtime::graphics {
@@ -31,20 +34,9 @@ const SceneLightingContext* currentSceneLighting() {
 }
 
 std::string sceneLightingGlsl(const std::string& textureFunction) {
-    return R"GLSL(
-uniform sampler2D sceneAmbientLight;
-uniform sampler2D sceneDirectLight;
-uniform vec2 sceneTargetSize;
-uniform float sceneLightingEnabled;
-vec3 applySceneLighting(vec3 color) {
-    if (sceneLightingEnabled < 0.5) return color;
-    vec2 sceneUv = gl_FragCoord.xy / sceneTargetSize;
-    vec3 light = clamp()GLSL" +
-           textureFunction + R"GLSL((sceneAmbientLight, sceneUv).rgb + )GLSL" +
-           textureFunction + R"GLSL((sceneDirectLight, sceneUv).rgb, 0.0, 1.0);
-    return color * light;
-}
-)GLSL";
+    return expandShader(
+        generated::shaders::Lighting::SceneLightingCommonFragment,
+        {{"LUDORK_SAMPLE_TEXTURE", textureFunction}});
 }
 
 void bindSceneLighting(sf::Shader& shader) {
@@ -62,20 +54,11 @@ void bindSceneLighting(sf::Shader& shader) {
 
 ShaderCache::Program sceneLightingProgram() {
     ShaderCache::Program program;
-    program.generated = true;
     program.source.stages.push_back(
-        {ShaderTranslator::Stage::Fragment, std::string(R"GLSL(#version 150 core
-in vec4 sf_FrontColor;
-in vec4 sf_TexCoord0;
-out vec4 fragmentColor;
-vec4 sampleTexture(sampler2D image, vec2 uv) { return texture(image, uv); }
-uniform sampler2D texture;
-)GLSL") + sceneLightingGlsl("sampleTexture") + R"GLSL(
-void main() {
-    vec4 pixel = sampleTexture(texture, sf_TexCoord0.xy) * sf_FrontColor;
-    fragmentColor = vec4(applySceneLighting(pixel.rgb), pixel.a);
-}
-)GLSL",
+        {ShaderTranslator::Stage::Fragment,
+         expandShader(generated::shaders::Lighting::SceneLightingFragment,
+                      {{"// LUDORK_SCENE_LIGHTING",
+                        sceneLightingGlsl("sampleTexture")}}),
          "/Game/Assets/Shaders/Builtin/Runtime/SceneLighting.frag"});
     return program;
 }

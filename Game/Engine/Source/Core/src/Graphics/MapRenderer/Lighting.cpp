@@ -107,8 +107,7 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
         occluders.push_back({&sprite, prepared.worldBounds});
     }
     updateOcclusion(scene, options.time);
-    const std::shared_ptr<sf::Shader> pass =
-        shader("/Game/Assets/Shaders/Global/LightPass.frag");
+    const std::shared_ptr<sf::Shader> pass = shader(ShaderKind::LightPass);
     const float cell = static_cast<float>(EngineState::CellSize);
     const float pixelDensity =
         std::min(

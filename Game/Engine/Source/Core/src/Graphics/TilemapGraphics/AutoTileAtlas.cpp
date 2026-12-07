@@ -1,5 +1,5 @@
 #include <Graphics/AutoTileAtlas.hpp>
-#include <CoreShared/AutoTileAtlasShader.hpp>
+#include <Runtime/Graphics/BuiltinShaders.hpp>
 #include <BatchWorkerPool.hpp>
 #include "AutoTileAtlasImpl.hpp"
 #include "ChunkBuilder.hpp"
@@ -198,8 +198,10 @@ std::shared_ptr<const sf::Texture> AutoTileAtlas::Impl::renderPixels(
     states.texture = source.get();
     if (source->isSrgb()) {
         if (!srgbShader) {
-            srgbShader = runtime::graphics::ShaderCache::load(
-                shaders::autoTileAtlasSrgbProgram());
+            using runtime::graphics::BuiltinShaders;
+            srgbShader =
+                runtime::graphics::ShaderCache::load(BuiltinShaders::program(
+                    BuiltinShaders::Kind::AutoTileAtlasSrgb));
         }
         states.shader = srgbShader.get();
     }

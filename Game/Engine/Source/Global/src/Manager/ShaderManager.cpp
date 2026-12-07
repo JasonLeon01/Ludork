@@ -1,4 +1,5 @@
 #include "ShaderManagerImpl.hpp"
+#include <BuiltinShaderCache.hpp>
 #include <Manager/ShaderManager.hpp>
 
 #include <Runtime/ConcurrentResourceCache.hpp>
@@ -14,6 +15,15 @@ ShaderManager::Impl& shaderManagerImpl() {
 }
 
 }  // namespace
+
+std::shared_ptr<sf::Shader> ludork::global::loadBuiltinShader(
+    runtime::graphics::BuiltinShaders::Kind kind) {
+    const auto& program = runtime::graphics::BuiltinShaders::program(kind);
+    return shaderManagerImpl().shaders.getOrLoad(
+        program.source.stages.front().name, [&]() {
+            return runtime::graphics::ShaderCache::instantiate(program);
+        });
+}
 
 std::shared_ptr<sf::Shader> ShaderManager::load(
     const std::string& shaderPath, std::optional<sf::Shader::Type> shaderType) {

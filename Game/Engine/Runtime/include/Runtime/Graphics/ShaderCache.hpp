@@ -25,7 +25,6 @@ public:
         std::set<ShaderTranslator::Stage> encryptedStages;
         std::map<std::string, std::string> inputHashes;
         std::vector<sf::BlendMode> blendModes;
-        bool generated = false;
     };
 
     struct MaterialProjection {

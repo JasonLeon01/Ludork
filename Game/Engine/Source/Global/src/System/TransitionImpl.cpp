@@ -1,6 +1,6 @@
 #include "TransitionImpl.hpp"
 #include "LifecycleImpl.hpp"
-#include <Manager/ShaderManager.hpp>
+#include <BuiltinShaderCache.hpp>
 #include <Utils/Inner.hpp>
 #include <Utils/Render.hpp>
 #include <Manager/TextureManager.hpp>
@@ -439,9 +439,8 @@ void TransitionImpl::completeFrame(bool hasTargets) {
 
 void TransitionImpl::initializeGraphics() {
     if (sf::Shader::isAvailable()) {
-        transitionShader_ =
-            ShaderManager::load("/Game/Assets/Shaders/Global/Transition.frag",
-                                sf::Shader::Type::Fragment);
+        transitionShader_ = loadBuiltinShader(
+            runtime::graphics::BuiltinShaders::Kind::Transition);
     } else {
         transitionShader_.reset();
         warnOnce("Transition.transitionShader",

@@ -10,6 +10,8 @@
 #include <iomanip>
 #include <locale>
 #include <sstream>
+#include <LudorkGenerated/Shaders/Material.hpp>
+#include <Runtime/Graphics/ShaderTemplate.hpp>
 #include <Runtime/Json.hpp>
 
 namespace ludork::engine::materials {
@@ -212,202 +214,54 @@ std::string declarations(
     return result;
 }
 
-const char* commonDeclarations() {
-    return R"GLSL(
-uniform float u_time;
-uniform vec2 u_textureSize;
-uniform vec4 u_textureRect;
-uniform float u_tile;
-uniform float u_cellSize;
-struct MaterialSurface {
-    vec3 BaseColor;
-    float Alpha;
-    vec3 Emission;
-    float LightingWeight;
-    float LightBlock;
-    float ReflectionStrength;
-    vec2 VertexOffset;
-};
-vec3 hueShift(vec3 color, float degrees) {
-    if (abs(degrees) < 0.0001) return color;
-    vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);
-    vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));
-    vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));
-    float d = q.x - min(q.w, q.y);
-    vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 0.0000001)), d / (q.x + 0.0000001), q.x);
-    hsv.x = fract(hsv.x + degrees / 360.0);
-    vec3 rgb = abs(fract(hsv.xxx + vec3(0.0, 0.6666666667, 0.3333333333)) * 6.0 - 3.0);
-    return hsv.z * mix(vec3(1.0), clamp(rgb - 1.0, 0.0, 1.0), hsv.y);
-}
-)GLSL";
-}
+namespace materialShaders = ludork::generated::shaders::Material;
 
 std::string varyings(bool vertex) {
-    const std::string qualifier = vertex ? "out " : "in ";
-    return qualifier + "vec2 v_texCoord;\n" + qualifier + "vec4 v_tint;\n" +
-           qualifier + "vec2 v_localPosition;\n" + qualifier +
-           "vec2 v_worldPosition;\n" + qualifier + "vec4 v_tileSample;\n";
+    return ludork::runtime::graphics::expandShader(
+        materialShaders::VaryingsVertex,
+        {{"LUDORK_QUALIFIER", vertex ? "out" : "in"}});
 }
 
 std::string vertexSource(const MaterialCompiledStage& stage) {
-    return std::string(R"GLSL(#version 150 core
-in vec4 sf_Vertex;
-in vec4 sf_Color;
-in vec4 sf_MultiTexCoord0;
-uniform mat4 sf_ModelViewProjectionMatrix;
-uniform mat4 sf_TextureMatrix;
-uniform mat4 u_worldTransform;
-)GLSL") + varyings(true) +
-           commonDeclarations() + declarations(stage.uniforms) + R"GLSL(
-void main() {
-    v_texCoord = (sf_TextureMatrix * sf_MultiTexCoord0).xy;
-    v_tileSample = vec4(sf_MultiTexCoord0.xy, sf_TextureMatrix[0][0], sf_TextureMatrix[1][1]);
-    v_tint = sf_Color;
-    v_localPosition = sf_Vertex.xy;
-    v_worldPosition = (u_worldTransform * sf_Vertex).xy;
-    MaterialSurface surface;
-    surface.VertexOffset = vec2(0.0);
-)GLSL" + stage.body +
-           R"GLSL(
-    vec4 position = sf_Vertex;
-    position.xy += surface.VertexOffset;
-    gl_Position = sf_ModelViewProjectionMatrix * position;
-    v_worldPosition = (u_worldTransform * position).xy;
-}
-)GLSL";
+    return ludork::runtime::graphics::expandShader(
+        materialShaders::MaterialVertex,
+        {{"// LUDORK_VARYINGS\n", varyings(true)},
+         {"// LUDORK_COMMON\n", materialShaders::CommonVertex},
+         {"// LUDORK_UNIFORMS\n", declarations(stage.uniforms)},
+         {"// LUDORK_BODY\n", stage.body}});
 }
 
-const char* fragmentHelpers() {
-    return R"GLSL(
-uniform sampler2D u_texture;
-uniform vec4 u_tint;
-uniform float u_premultipliedSource;
-vec2 materialFrameSize() {
-    return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);
-}
-vec2 materialFrameOrigin() {
-    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : u_textureRect.xy;
-}
-vec2 materialFrameExtent() {
-    return u_tile > 0.5 ? vec2(u_cellSize) : u_textureRect.zw;
-}
-vec2 materialUV() {
-    vec2 pixel = u_tile > 0.5 ? v_tileSample.xy : v_texCoord * u_textureSize;
-    return (pixel - materialFrameOrigin()) / materialFrameExtent();
-}
-vec4 sampleOriginalSprite() {
-    vec4 sampled = texture(u_texture, v_texCoord);
-    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;
-    return sampled;
-}
-vec4 sampleSprite(vec2 uv) {
-    vec2 size = materialFrameSize();
-    vec2 halfPixel = vec2(0.5) / size;
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
-    uv = clamp(uv, halfPixel, vec2(1.0) - halfPixel);
-    vec2 pixel = materialFrameOrigin() + uv * materialFrameExtent();
-    vec2 coord = u_tile > 0.5 ? v_texCoord + (pixel - v_tileSample.xy) * v_tileSample.zw : pixel / u_textureSize;
-    vec4 sampled = texture(u_texture, coord);
-    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;
-    return sampled;
-}
-uniform sampler2D u_ambientLight;
-uniform sampler2D u_directLight;
-uniform sampler2D u_reflectionSource;
-uniform sampler2D u_surfaceMask;
-uniform vec3 u_uniformAmbient;
-uniform float u_useAmbientTexture;
-uniform vec2 u_targetSize;
-uniform vec4 u_worldView;
-uniform vec2 u_viewSinCos;
-uniform float u_lighting;
-uniform float u_reflection;
-vec2 worldToScreen(vec2 world) {
-    vec2 delta = world - (u_worldView.xy + u_worldView.zw * 0.5);
-    vec2 unrotated = vec2(delta.x * u_viewSinCos.y + delta.y * u_viewSinCos.x,
-                         -delta.x * u_viewSinCos.x + delta.y * u_viewSinCos.y);
-    vec2 topLeft = unrotated / u_worldView.zw + vec2(0.5);
-    return vec2(topLeft.x, 1.0 - topLeft.y);
-}
-vec4 materialReflection(float strength) {
-    if (u_reflection < 0.5 || strength <= 0.0) return vec4(0.0);
-    vec2 cell = floor(v_worldPosition / u_cellSize);
-    if (cell.y <= 0.0) return vec4(0.0);
-    vec2 local = fract(v_worldPosition / u_cellSize);
-    vec2 sourceWorld = (cell + vec2(0.0, -1.0) + vec2(local.x, 1.0-local.y)) * u_cellSize;
-    vec2 uv = worldToScreen(sourceWorld);
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
-    vec4 source = texture(u_reflectionSource, uv);
-    vec4 mask = texture(u_surfaceMask, uv);
-    float block = mask.a > 0.0 ? clamp(mask.r / mask.a, 0.0, 1.0) : 0.0;
-    if (source.a > 0.0) source.rgb /= source.a;
-    return vec4(source.rgb, clamp(strength * block * source.a, 0.0, 1.0));
-}
-)GLSL";
+std::string fragmentPass(const MaterialCompiledStage& stage,
+                         MaterialCompiler::Pass pass) {
+    if (pass == MaterialCompiler::Pass::Transmission) {
+        return materialShaders::Passes::TransmissionFragment;
+    }
+    if (pass == MaterialCompiler::Pass::Surface) {
+        return materialShaders::Passes::SurfaceFragment;
+    }
+    if (pass == MaterialCompiler::Pass::Source) {
+        return materialShaders::Passes::SourceFragment;
+    }
+    const bool mayReflect = !stage
+                                 .surface[surfaceFieldIndex(
+                                     MaterialSurfaceField::ReflectionStrength)]
+                                 .zero;
+    return ludork::runtime::graphics::expandShader(
+        materialShaders::Passes::ColorFragment,
+        {{"// LUDORK_REFLECTION\n",
+          mayReflect ? materialShaders::Passes::ReflectionFragment : ""}});
 }
 
 std::string fragmentSource(const MaterialCompiledStage& stage,
                            MaterialCompiler::Pass pass) {
-    std::string source =
-        std::string("#version 150 core\nout vec4 fragmentColor;\n") +
-        varyings(false) + commonDeclarations() + declarations(stage.uniforms) +
-        fragmentHelpers() + R"GLSL(
-void main() {
-    vec4 original = sampleOriginalSprite();
-    MaterialSurface surface;
-    surface.BaseColor = original.rgb;
-    surface.Alpha = original.a;
-    surface.Emission = vec3(0.0);
-    surface.LightingWeight = 1.0;
-    surface.LightBlock = 0.0;
-    surface.ReflectionStrength = 0.0;
-    surface.VertexOffset = vec2(0.0);
-)GLSL" + stage.body +
-        R"GLSL(
-    vec4 tint = v_tint * u_tint;
-    float alpha = clamp(surface.Alpha * tint.a, 0.0, 1.0);
-    float block = clamp(surface.LightBlock, 0.0, 1.0);
-    float weight = clamp(surface.LightingWeight, 0.0, 1.0);
-    float reflection = clamp(surface.ReflectionStrength, 0.0, 1.0);
-)GLSL";
-    if (pass == MaterialCompiler::Pass::Transmission) {
-        source += "    fragmentColor = vec4(vec3(1.0 - alpha * block), 1.0);\n";
-    } else if (pass == MaterialCompiler::Pass::Surface) {
-        source +=
-            "    fragmentColor = vec4(block, 0.0, 0.0, "
-            "alpha);\n";
-    } else if (pass == MaterialCompiler::Pass::Source) {
-        source +=
-            "    fragmentColor = vec4(clamp((surface.BaseColor + "
-            "surface.Emission) * tint.rgb, 0.0, 1.0), alpha);\n";
-    } else {
-        const bool mayReflect =
-            !stage
-                 .surface[surfaceFieldIndex(
-                     MaterialSurfaceField::ReflectionStrength)]
-                 .zero;
-        source += R"GLSL(
-    vec3 light = vec3(1.0);
-    if (u_lighting > 0.5) {
-        vec2 uv = gl_FragCoord.xy / u_targetSize;
-        vec3 ambient = u_useAmbientTexture > 0.5 ? texture(u_ambientLight, uv).rgb : u_uniformAmbient;
-        light = clamp(ambient + texture(u_directLight, uv).rgb, 0.0, 1.0);
-    }
-    vec3 color = surface.BaseColor * mix(vec3(1.0), light, weight);
-)GLSL";
-        if (mayReflect) {
-            source += R"GLSL(
-    if (u_reflection > 0.5 && reflection > 0.0 && weight > 0.0) {
-        vec4 reflected = materialReflection(reflection * weight);
-        color = mix(color, reflected.rgb, reflected.a);
-    }
-)GLSL";
-        }
-        source +=
-            "    fragmentColor = vec4(clamp((color + surface.Emission) * "
-            "tint.rgb, 0.0, 1.0), alpha);\n";
-    }
-    return source + "}\n";
+    return ludork::runtime::graphics::expandShader(
+        materialShaders::MaterialFragment,
+        {{"// LUDORK_VARYINGS\n", varyings(false)},
+         {"// LUDORK_COMMON\n", materialShaders::CommonVertex},
+         {"// LUDORK_UNIFORMS\n", declarations(stage.uniforms)},
+         {"// LUDORK_HELPERS\n", materialShaders::HelpersFragment},
+         {"// LUDORK_BODY\n", stage.body},
+         {"// LUDORK_PASS\n", fragmentPass(stage, pass)}});
 }
 
 MaterialCompiler::Analysis analysisOf(const MaterialCompiledStage& fragment,

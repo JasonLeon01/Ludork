@@ -379,7 +379,6 @@ void ShaderCache::Impl::prepare(
     std::map<std::filesystem::path, std::string> changed;
     std::map<std::string, StoredProgram> prepared;
     std::map<std::string, CachedFile> files;
-    std::map<std::string, std::string> generatedSources;
     const auto readFile = [&](const std::string& logical) {
         CachedFile value;
         if (projectedMaterials &&
@@ -525,7 +524,7 @@ void ShaderCache::Impl::prepare(
             const bool variant = input.source.stages.size() > 1 || builtin ||
                                  !input.source.sfmlVertexLayout;
             stage.encrypted = input.encryptedStages.contains(source.stage) ||
-                              ((input.generated || builtin) && encryptSources);
+                              (builtin && encryptSources);
             stage.target = targetPath(source.name, stage.encrypted, extension,
                                       programKey, variant);
             const auto* savedEncrypted =
@@ -584,26 +583,6 @@ void ShaderCache::Impl::prepare(
                         }
                     } catch (const std::exception&) {
                         needsTranslation = true;
-                    }
-                }
-            }
-            if (input.generated || builtin) {
-                const std::string sourceName =
-                    source.name + (stage.encrypted ? "c" : "");
-                const auto [position, inserted] =
-                    generatedSources.emplace(sourceName, stage.sourceHash);
-                if (!inserted && position->second != stage.sourceHash) {
-                    throw std::runtime_error(
-                        "Generated shader source collision: " + sourceName);
-                }
-                if (inserted) {
-                    const auto* original = verified(
-                        sourceName,
-                        textField(field(previous, "outputs"), sourceName));
-                    if (original && metadataValid) {
-                        retain(sourceName, *original);
-                    } else {
-                        encodeOutput(sourceName, source.text, stage.encrypted);
                     }
                 }
             }

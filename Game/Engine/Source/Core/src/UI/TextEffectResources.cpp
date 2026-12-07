@@ -1,27 +1,19 @@
 #include <UI/TextEffectResources.hpp>
 
 #include <Runtime/ConcurrentResourceCache.hpp>
-#include <Utils/ShaderLoader.hpp>
+#include <Runtime/Graphics/BuiltinShaders.hpp>
 
 #include <SFML/Graphics/Shader.hpp>
 
 #include <cstdint>
 #include <iostream>
 #include <mutex>
-#include <stdexcept>
+#include <exception>
 #include <unordered_set>
 
 namespace ludork::engine::text_effects {
 
 namespace {
-
-constexpr const char* DefaultTextEffectsShader =
-    "/Game/Assets/Shaders/Global/TextEffects.frag";
-
-class TextShaderLoadError final : public std::runtime_error {
-public:
-    using std::runtime_error::runtime_error;
-};
 
 struct TextEffectResourceState {
     ludork::runtime::ConcurrentResourceCache<sf::Shader> shaders;
@@ -52,12 +44,15 @@ void warnOnce(const std::string& key, const std::string& message) {
 
 std::shared_ptr<sf::Shader> loadShader() {
     TextEffectResourceState& state = resourceState();
-    const std::string path = DefaultTextEffectsShader;
     if (!sf::Shader::isAvailable()) {
         warnOnce("Text.shaderUnavailable",
                  "Text effects are disabled because shaders are unavailable");
         return nullptr;
     }
+    using runtime::graphics::BuiltinShaders;
+    const auto& program =
+        BuiltinShaders::program(BuiltinShaders::Kind::TextEffects);
+    const auto& path = program.source.stages.front().name;
     std::uint64_t generation;
     {
         const std::lock_guard<std::mutex> lock(state.mutex);
@@ -68,14 +63,9 @@ std::shared_ptr<sf::Shader> loadShader() {
     }
     try {
         return state.shaders.getOrLoad(path, [&]() {
-            ShaderLoadResult loaded =
-                ShaderLoader::load(path, sf::Shader::Type::Fragment);
-            if (!loaded) {
-                throw TextShaderLoadError(loaded.error);
-            }
-            return loaded.shader;
+            return runtime::graphics::ShaderCache::instantiate(program);
         });
-    } catch (const TextShaderLoadError& error) {
+    } catch (const std::exception& error) {
         bool activeGeneration;
         {
             const std::lock_guard<std::mutex> lock(state.mutex);
