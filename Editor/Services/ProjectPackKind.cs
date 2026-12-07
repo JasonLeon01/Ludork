@@ -4,4 +4,5 @@ public enum ProjectPackKind
 {
     Game,
     Standalone,
+    Server,
 }

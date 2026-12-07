@@ -52,7 +52,8 @@ public sealed record ProjectRunOptions(
     bool IsStandaloneProject,
     ProjectWindowMode WindowMode,
     nint WindowHandle,
-    bool LiveDebug = false);
+    bool LiveDebug = false,
+    bool RunLocalServer = false);
 
 public sealed record RuntimeInputEvent(
     string Type,
@@ -180,6 +181,11 @@ public sealed partial class ProjectRunnerService : IDisposable
             if (cancellation.IsCancellationRequested)
                 return ProjectRunResult.CancelledResult();
 
+            await using LocalServerSession? server = !options.IsStandaloneProject && options.RunLocalServer
+                ? new LocalServerSession(writeOutput) : null;
+            if (server is not null)
+                await server.StartAsync(projectPath, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
             int commandPort = reserveCommandPort();
             setState(ProjectRunState.Running);
             writeOutput($"> {executablePath}");
@@ -201,7 +207,8 @@ public sealed partial class ProjectRunnerService : IDisposable
         {
             return ProjectRunResult.Failed(ProjectRunFailure.LaunchFailed, exception.Message);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or ProjectStateCheckException)
+        catch (Exception exception) when (exception is InvalidOperationException or ProjectStateCheckException
+            or IOException or UnauthorizedAccessException or TimeoutException)
         {
             return ProjectRunResult.Failed(ProjectRunFailure.LaunchFailed, exception.Message);
         }
@@ -237,7 +244,6 @@ public sealed partial class ProjectRunnerService : IDisposable
                 return ProjectRunResult.Failed(ProjectRunFailure.BuildToolMissing, "ludork-build");
             ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(
                 buildTool, ["native-build", projectPath, "Debug"], projectPath);
-            LudorkServerConfiguration.ApplyTestEnvironment(startInfo, projectPath);
             writeOutput($"> {buildTool} native-build \"{projectPath}\" Debug");
             int exitCode = await runProcessAsync(startInfo, cancellation.Token);
             if (cancellation.IsCancellationRequested)

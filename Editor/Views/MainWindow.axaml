@@ -59,9 +59,6 @@
                 <NativeMenu>
                     <NativeMenuItem Header="{Binding GameConfigLabel}" Command="{Binding GameConfigCommand}" Gesture="F3" />
                     <NativeMenuItem Header="{Binding MaterialCombinationsLabel}" Command="{Binding MaterialCombinationsCommand}" />
-                    <NativeMenuItem Header="{Binding TestServerSettingsLabel}"
-                                    IsVisible="{Binding IsSourceProject}"
-                                    Click="onTestServerSettings" />
                     <NativeMenuItemSeparator />
                     <NativeMenuItem Header="{Binding NewBlueprint}" Command="{Binding NewBlueprintCommand}" />
                     <NativeMenuItem Header="{Binding NewAnimation}" Command="{Binding NewAnimationCommand}" />
@@ -335,7 +332,7 @@
                                         <Button x:Name="ConstructButton" Classes="toolbar" IsVisible="False" Click="onConstructClick">
                                             <Image Width="16" Height="16" Source="{StaticResource EditorImage.Construct}" />
                                         </Button>
-                                        <Button x:Name="CompilerMenuButton" Classes="toolbar" IsVisible="False"
+                                        <Button x:Name="ConstructMenuButton" Classes="toolbar" IsVisible="False"
                                                 MinWidth="16" Width="18" Padding="2">
                                             <Viewbox Width="10" Height="10">
                                                 <Path Data="{StaticResource EditorIcon.ChevronDown}"
@@ -347,6 +344,8 @@
                                             <Button.Flyout>
                                                 <MenuFlyout>
                                                     <MenuItem x:Name="ChangeCompilerMenuItem" Click="onChangeCompilerClick" />
+                                                    <MenuItem x:Name="RunLocalServerMenuItem" ToggleType="CheckBox"
+                                                              Click="onRunLocalServerClick" />
                                                 </MenuFlyout>
                                             </Button.Flyout>
                                         </Button>

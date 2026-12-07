@@ -11,6 +11,7 @@ on:
       - '.github/**'
       - 'Toolchain/**'
       - 'tools/**'
+      - 'Server/**'
       - '!Toolchain/**/*.md'
       - '!tools/**/*.md'
 
@@ -29,7 +30,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should_build: ${{ steps.decision.outputs.should_build }}
-      server_sha: ${{ steps.decision.outputs.server_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,17 +39,14 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            const { shouldRun, resolveServerCommit } = require('./.github/scripts/package_control.cjs');
-            const serverSha = await resolveServerCommit({ github, context, core });
-            await shouldRun({ github, context, core }, 'export-editor.yml', 'Record successful editor', serverSha);
+            const { shouldRun } = require('./.github/scripts/package_control.cjs');
+            await shouldRun({ github, context, core }, 'export-editor.yml', 'Record successful editor');
 
   server:
-    name: Server package
+    name: Server source template
     needs: package_decision
     if: needs.package_decision.outputs.should_build == 'true'
     uses: ./.github/workflows/export-server.yml
-    with:
-      source_commit: ${{ needs.package_decision.outputs.server_sha }}
 
   windows:
     name: Windows x64
@@ -69,7 +66,7 @@ jobs:
     secrets: inherit
 
   package_complete:
-    name: Record successful editor (${{ needs.package_decision.outputs.server_sha }})
+    name: Record successful editor (${{ github.sha }})
     needs: [package_decision, windows, macos, server]
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
@@ -77,5 +74,4 @@ jobs:
       - name: Record the packaged commit
         env:
           PACKAGE_SHA: ${{ github.sha }}
-          SERVER_SHA: ${{ needs.package_decision.outputs.server_sha }}
-        run: echo "Both template-free editors completed for $PACKAGE_SHA; server package $SERVER_SHA" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Both template-free editors completed for $PACKAGE_SHA" >> "$GITHUB_STEP_SUMMARY"

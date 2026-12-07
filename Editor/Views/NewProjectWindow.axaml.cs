@@ -44,6 +44,7 @@ public partial class NewProjectWindow : Window
         ProjectLocationBox.Text = EditorPaths.ProjectsDirectory;
         ProjectNameBox.TextChanged += (_, _) => updateValidation();
         AppNameBox.TextChanged += (_, _) => updateValidation();
+        IncludeServerCheckBox.IsCheckedChanged += (_, _) => updateValidation();
         FfmpegToggle.IsCheckedChanged += (_, _) => onFfmpegChanged();
         CompilerSelection.StateChanged += (_, _) => updateValidation();
         Opened += async (_, _) =>
@@ -52,6 +53,7 @@ public partial class NewProjectWindow : Window
                 return;
             opened = true;
             ProjectNameBox.Focus();
+            _ = detectNodeAsync();
             if (OperatingSystem.IsWindows())
                 await CompilerSelection.RefreshAsync(selectDefault: true);
             else if (OperatingSystem.IsMacOS())
@@ -98,6 +100,8 @@ public partial class NewProjectWindow : Window
         LocationLabel.Text = LocaleService.Get("NEW_PROJECT_LOCATION");
         NameLabel.Text = LocaleService.Get("NEW_PROJECT_NAME");
         AppNameLabel.Text = LocaleService.Get("NEW_PROJECT_APP_NAME");
+        IncludeServerCheckBox.Content = LocaleService.Get("NEW_PROJECT_INCLUDE_SERVER");
+        ServerRequirement.Text = LocaleService.Get("LUDORK_SERVER_NODE_REQUIRED");
         FfmpegTitle.Text = LocaleService.Get("NEW_PROJECT_FFMPEG");
         FfmpegSummary.Text = LocaleService.Get("NEW_PROJECT_FFMPEG_SUMMARY");
         FinalPathCaption.Text = LocaleService.Get("NEW_PROJECT_FINAL_PATH");
@@ -116,6 +120,9 @@ public partial class NewProjectWindow : Window
         CppTemplateButton.IsChecked = !standalone;
         StandaloneHeroIcon.IsVisible = standalone;
         CppHeroIcon.IsVisible = !standalone;
+        ServerPanel.IsVisible = !standalone;
+        if (standalone)
+            IncludeServerCheckBox.IsChecked = false;
         CompilerSelection.IsVisible = !standalone && OperatingSystem.IsWindows();
 
         string prefix = standalone ? "NEW_PROJECT_STANDALONE" : "NEW_PROJECT_CPP";
@@ -296,6 +303,8 @@ public partial class NewProjectWindow : Window
             return LocaleService.Get("ENTER_PROJECT_NAME");
         if (!ProjectNameValidation.IsValidDirectoryName(name))
             return LocaleService.Get("NEW_PROJECT_NAME_INVALID");
+        if (IncludeServerCheckBox.IsChecked == true && !ProjectNameValidation.IsValidServerProjectName(name))
+            return LocaleService.Get("LUDORK_SERVER_PROJECT_NAME_INVALID");
         if (Directory.Exists(Path.Combine(location, name)) || File.Exists(Path.Combine(location, name)))
             return LocaleService.Get("PROJECT_EXISTS");
         string? appNameError = ProjectNameValidation.GetAppNameError(AppNameBox.Text ?? string.Empty);
@@ -307,6 +316,22 @@ public partial class NewProjectWindow : Window
             && EditorRuntimePaths.FindDirectory(Path.Combine("Templates", templateName)) is null)
             return LocaleService.Get("PROJECT_TEMPLATE_MISSING");
         return null;
+    }
+
+    private async Task detectNodeAsync()
+    {
+        try
+        {
+            bool available = await ServerNodeService.IsAvailableAsync(lifetimeCancellation.Token);
+            if (!closed)
+            {
+                IncludeServerCheckBox.IsEnabled = available;
+                ServerRequirement.IsVisible = !available;
+            }
+        }
+        catch (OperationCanceledException) when (closed)
+        {
+        }
     }
 
     private async Task detectXcodeAsync()
@@ -389,7 +414,8 @@ public partial class NewProjectWindow : Window
             Progress<ProjectTemplateProgress> progress = new(updateProgress);
             string projectFilePath = await service.CreateAsync(targetPath, AppNameBox.Text ?? string.Empty, standalone,
                 FfmpegToggle.IsChecked == true, progress, cancellation.Token,
-                !standalone && OperatingSystem.IsWindows() ? CompilerSelection.SelectedCompilerPath : null);
+                !standalone && OperatingSystem.IsWindows() ? CompilerSelection.SelectedCompilerPath : null,
+                IncludeServerCheckBox.IsChecked == true);
             creating = false;
             Close(projectFilePath);
         }
@@ -401,6 +427,8 @@ public partial class NewProjectWindow : Window
         catch (Exception exception) when (
             exception is IOException
                 or InvalidDataException
+                or InvalidOperationException
+                or System.ComponentModel.Win32Exception
                 or UnauthorizedAccessException
                 or ArgumentException
                 or NotSupportedException

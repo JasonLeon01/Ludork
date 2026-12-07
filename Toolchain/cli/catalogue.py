@@ -44,6 +44,7 @@ COMMANDS = {
         "macos-sign": "macos_sign",
         "legal-resources": "legal_resources",
         "server-config": "server_config",
+        "server-template": "server_template",
         "content": "package_content_cli",
         "metadata": "package_metadata_cli",
         "output": "package_output_cli",

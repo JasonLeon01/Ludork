@@ -48,9 +48,14 @@ public sealed record LudorkServerSettings(bool Enabled, string Url, string Key)
                     return urlError;
             }
         }
-        if (string.IsNullOrEmpty(Key) || Key.Length > 4096)
+        return GetKeyValidationError(Key);
+    }
+
+    internal static string? GetKeyValidationError(string key)
+    {
+        if (string.IsNullOrEmpty(key) || key.Length > 4096)
             return "LUDORK_SERVER_KEY_REQUIRED";
-        foreach (char character in Key)
+        foreach (char character in key)
         {
             if (character is < '!' or > '~')
                 return "LUDORK_SERVER_KEY_REQUIRED";

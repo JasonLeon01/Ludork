@@ -249,13 +249,17 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
     if platform == "macos":
         forbidden += ("*.bat", ".DS_Store")
     for path in package.rglob("*"):
+        if templates and path == content / "Templates/Server/deploy.bat":
+            continue
         if any(fnmatchcase(path.name, pattern) for pattern in forbidden):
             raise PackError(f"Forbidden package entry was found: {path}")
         if (platform == "windows" and path.suffix == ".sh" and path.is_relative_to(tools)
                 and path.relative_to(tools).as_posix() not in BUILD_TOOL_SOURCES[platform]):
             raise PackError(f"Non-Windows tool was found: {path}")
     if templates:
+        from .server_template import validate_source
         from .template_contents import validate_templates
+        validate_source(content / "Templates/Server", exact=True)
         validate_templates(content / "Templates", platform="win32" if platform == "windows" else "darwin",
                            ffmpeg_version=ffmpeg_version, verify_native=verify_native)
     else:

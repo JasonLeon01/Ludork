@@ -17,6 +17,7 @@ Ludork is a 2D RPG engine with an Avalonia/.NET 9 editor, a native C++ runtime a
 |---|---|
 | Editor | `Editor/Views/`, `Editor/ViewModels/`, `Editor/Models/`, `Editor/Controls/`, `Editor/Services/`, `Plugins/`, `Ludork.csproj` |
 | Game application host | `Game/Application/` |
+| Optional project server | [Server/README.md](Server/README.md), `Server/backend/`, `Server/frontend/`, `Server/lua/`, `Server/tools/` |
 | Native runtime and bindings | `Game/Engine/Runtime/`, `Game/Engine/Standard/`, `Game/Engine/Source/Core/` |
 | Lua implementation, public declarations, editor metadata | `Game/Scripts/**/*.lua`, mirrored `Game/Scripts/stub/**/*.d.lua`, sibling `*_meta.lua` |
 | Game data and UI | `Game/Data/`; declarative assets under `Game/Data/UI/` |
@@ -46,9 +47,15 @@ Read the matching English documentation before changing behaviour within the doc
 - Assume introductory C knowledge, but no Lua, object-oriented programming or Ludork experience. Explain relevant differences and engine concepts; omit general programming lessons, obvious UI actions and generic advice.
 - Search `trunk` for the topic before writing. Keep its complete explanation in one owning section, updating obsolete wording in place. Other pages retain task-specific information, a brief summary and a direct section link; do not duplicate rules, field lists or examples across guides, recipes and API pages.
 - Prefer existing paragraphs and sections. Add a heading or page only for a distinct task or reference topic the current structure cannot accommodate. Avoid fixed Goal/Prerequisites/Steps/Limitations/Related pages templates, repeated goals, captions that restate screenshots and closing lists of body links. Each minimal example should demonstrate a different mechanism.
-- Unless explicitly requested, omit verification, testing, acceptance, regression and smoke-test sections, checklists and follow-up test steps. Required checks still run and are reported in the task response. Preserve normal documentation of product features such as input validation, hit testing and test-server configuration.
+- Unless explicitly requested, omit verification, testing, acceptance, regression and smoke-test sections, checklists and follow-up test steps. Required checks still run and are reported in the task response. Preserve normal documentation of product features such as input validation, hit testing and local server configuration.
 - Preserve parameters, defaults, return values, execution order, ownership, failure behaviour, platform restrictions and data-loss risks in their owning sections. Resolve contradictions against the source of truth. Document settled usage, not implementation history, task reports or agent instructions.
 - Before finishing, search changed topics and review overlapping sections and linked pages for duplication and lost unique information. Check locale coverage, links and images after moves or deletions; finish this review within the task.
+
+## Project server
+
+- Maintain the Node.js 24 service, management website and server-side Lua under `Server/`. Use npm with the committed lockfile. The backend owns connections, credentials and storage. Server Lua uses its own `Server/.emmyrc.json` and `lua/stub/` declarations, without client engine globals. Follow [Server/README.md](Server/README.md) and the English Simple Server pages for server changes.
+- Keep the [Server template manifest](Toolchain/server_template.py) aligned with tracked sources. The local sample's ignored `Game/Server` may link to `../Server`. New C++ Source projects receive independent files. Keep the server outside client templates, player packages and Standalone conversions.
+- Local Play uses loopback only. Keep deployment credentials outside source files, logs and `Main.proj`. Treat `node_modules/` and `dist/` as generated. Preserve deployed configuration, project code, logs and data. Use a separate directory for deployment and isolated verification.
 
 ## Editing conventions
 

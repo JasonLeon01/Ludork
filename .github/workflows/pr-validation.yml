@@ -35,6 +35,7 @@ jobs:
       editor: ${{ steps.changes.outputs.editor }}
       scripts: ${{ steps.changes.outputs.scripts }}
       installer: ${{ steps.changes.outputs.installer }}
+      server: ${{ steps.changes.outputs.server }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -103,6 +104,39 @@ jobs:
       - name: Compile macOS editor and referenced projects
         if: runner.os == 'macOS'
         run: dotnet build Ludork.csproj --configuration Release
+
+  server:
+    name: Server source template
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read Server tool versions
+        id: toolchain
+        run: python3 tools/build_toolchain.py export server
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ steps.toolchain.outputs.SERVER_NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ steps.toolchain.outputs.SERVER_PYTHON_VERSION }}
+      - name: Check source template and toolchain
+        run: |
+          python3 tools/build_toolchain.py verify server
+          python3 tools/pack_server.py build --output obj/server.tar.gz --revision "$GITHUB_SHA"
+          tar -xzf obj/server.tar.gz -C obj
+      - name: Validate extracted Server sources
+        working-directory: obj/LudorkServer
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm run build
 
   installer:
     name: Windows installer definitions and native actions
@@ -175,7 +209,7 @@ jobs:
 
   validation:
     name: PR Validation
-    needs: [global_functions, changes, templates, editor, scripts, installer]
+    needs: [global_functions, changes, templates, editor, scripts, installer, server]
     if: always()
     runs-on: ubuntu-latest
     steps:

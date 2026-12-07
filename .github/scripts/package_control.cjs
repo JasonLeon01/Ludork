@@ -3,7 +3,6 @@ const path = require('node:path');
 
 const templateAssets = ['source', 'source-ffmpeg', 'standalone', 'standalone-ffmpeg']
   .flatMap(name => [`game-${name}.zip`, `game-${name}.tar.gz`]);
-const serverAssetPattern = /^LudorkServer-[0-9a-f]{40}\.tar\.gz$/;
 
 function validateReleaseTag(context) {
   const configuration = fs.readFileSync(path.join(__dirname, '../../versions.conf'), 'utf8');
@@ -15,17 +14,7 @@ function validateReleaseTag(context) {
   return { version, tag: release.tag, prerelease: release.rc !== undefined };
 }
 
-async function resolveServerCommit({ github, context, core }) {
-  const { data } = await github.rest.repos.getCommit({ ...context.repo, ref: 'Server' });
-  if (!/^[0-9a-f]{40}$/.test(data.sha)) throw new Error('Server did not resolve to a commit.');
-  core.setOutput('server_sha', data.sha);
-  return data.sha;
-}
-
-async function shouldRun({ github, context, core }, workflow, markerName, serverSha) {
-  if (!/^[0-9a-f]{40}$/.test(serverSha)) {
-    throw new Error('A resolved Server commit SHA is required for package decisions.');
-  }
+async function shouldRun({ github, context, core }, workflow, markerName) {
   if (context.eventName !== 'schedule') {
     core.setOutput('should_build', true);
     return true;
@@ -60,10 +49,7 @@ async function shouldRun({ github, context, core }, workflow, markerName, server
           per_page: 100,
           page: jobPage,
         });
-        marker = jobs.jobs.find(job => job.name.startsWith(`${markerName} (`)
-          && job.name.endsWith(')')
-          && /^[0-9a-f]{40}$/.test(job.name.slice(markerName.length + 2, -1))
-          && job.conclusion === 'success');
+        marker = jobs.jobs.find(job => job.name === `${markerName} (${run.head_sha})` && job.conclusion === 'success');
         if (marker || jobs.jobs.length < 100) break;
       }
       if (!marker) continue;
@@ -73,8 +59,7 @@ async function shouldRun({ github, context, core }, workflow, markerName, server
       }
       if (!latestPackage || completedAt > latestPackage.completedAt
           || (completedAt === latestPackage.completedAt && run.id > latestPackage.run.id)) {
-        latestPackage = { run, completedAt,
-          serverSha: marker.name.slice(markerName.length + 2, -1) };
+        latestPackage = { run, completedAt };
       }
     }
     if (data.workflow_runs.length < 100) break;
@@ -82,8 +67,8 @@ async function shouldRun({ github, context, core }, workflow, markerName, server
 
   if (latestPackage) {
     const { run } = latestPackage;
-    const build = run.head_sha !== context.sha || latestPackage.serverSha !== serverSha;
-    core.info(`Latest successful default-branch package: ${run.head_sha}, Server ${latestPackage.serverSha} (run ${run.id}).`);
+    const build = run.head_sha !== context.sha;
+    core.info(`Latest successful default-branch package: ${run.head_sha} (run ${run.id}).`);
     core.setOutput('should_build', build);
     return build;
   }
@@ -103,13 +88,12 @@ async function publishRelease({ github, context, core }, assetDirectory) {
   const buildToolsAssets = new Map(['windows-x64', 'macos-arm64'].map(platform => [
     `Ludork-BuildTools-${platform}-${context.sha}.tar.gz`, `Ludork-BuildTools-${version}-${platform}.tar.gz`,
   ]));
+  const serverAsset = `LudorkServer-${context.sha}.tar.gz`;
   const expected = new Set([
     `Ludork-${version}-windows-x64.msi`, `Ludork-${version}-windows-x64.exe`,
-    `Ludork-${version}-macos-arm64.dmg`, ...templateAssets, ...buildToolsAssets.keys(),
+    `Ludork-${version}-macos-arm64.dmg`, ...templateAssets, ...buildToolsAssets.keys(), serverAsset,
   ]);
-  if (entries.length !== expected.size + 1 || entries.some(entry => !entry.isFile())
-      || entries.filter(entry => serverAssetPattern.test(entry.name)).length !== 1
-      || entries.some(entry => !expected.has(entry.name) && !serverAssetPattern.test(entry.name))) {
+  if (entries.length !== expected.size || entries.some(entry => !entry.isFile() || !expected.has(entry.name))) {
     throw new Error('Release assets must contain the matching Windows MSI and EXE, macOS DMG, Server tar.gz, eight project templates and both BuildTools archives.');
   }
   const assets = entries.map(entry => {
@@ -117,7 +101,7 @@ async function publishRelease({ github, context, core }, assetDirectory) {
     const size = fs.statSync(filename).size;
     if (size === 0) throw new Error(`Release asset is empty: ${entry.name}`);
     fs.accessSync(filename, fs.constants.R_OK);
-    const name = serverAssetPattern.test(entry.name) ? `LudorkServer-${version}.tar.gz` : (buildToolsAssets.get(entry.name) ?? entry.name);
+    const name = entry.name === serverAsset ? `LudorkServer-${version}.tar.gz` : (buildToolsAssets.get(entry.name) ?? entry.name);
     return { name, filename, size };
   });
 
@@ -183,4 +167,4 @@ async function publishRelease({ github, context, core }, assetDirectory) {
   core.info(`Draft release ready: ${release.html_url}`);
 }
 
-module.exports = { shouldRun, publishRelease, resolveServerCommit, validateReleaseTag };
+module.exports = { shouldRun, publishRelease, validateReleaseTag };

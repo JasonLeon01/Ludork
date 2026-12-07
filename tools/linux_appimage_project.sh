@@ -28,7 +28,7 @@ rsync -rlt --delete --safe-links \
     --exclude='/.vs/' --exclude='/.idea/' --exclude='/.git/' --exclude='/build/' \
     --exclude='/build-web/' --exclude='/Intermediate/' --exclude='/bin/' --exclude='/dist/' \
     --exclude='/Binaries/' --exclude='/EditorCache/' --exclude='/Cache/' --exclude='/Save/' \
-    --exclude='/Log/' --exclude='/.localserver/' --exclude='/ThirdPartySource/' \
+    --exclude='/Log/' --exclude='/Server' --exclude='/ThirdPartySource/' \
     --exclude='/Engine/ThirdParty/SFML/test/' \
     "$project/" "$src/"
 if [[ -f "$src/Engine/cmake/FFmpeg/build_linux.sh" ]]; then

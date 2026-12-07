@@ -70,7 +70,21 @@ public partial class PackSelectionDialog : Window
         VersionBox.Text = projectConfig?.PackagingVersion ?? "1.0.0";
         DevOption.IsVisible = !isStandalone;
         DevOption.IsChecked = !isStandalone && projectConfig?.PackagingDev == true;
-        ServerOptions.IsVisible = !isStandalone;
+        if (projectConfig?.IncludeServer == true && projectPath is not null)
+        {
+            ServerProjectLabel.Text = LocaleService.Get("NEW_PROJECT_NAME");
+            ServerPathLabel.Text = LocaleService.Get("PACK_SERVER_PATH");
+            ServerKeyLabel.Text = LocaleService.Get("LUDORK_SERVER_KEY");
+            ServerPasswordLabel.Text = LocaleService.Get("PACK_SERVER_PASSWORD");
+            EditorInputs.ApplyEditable(ServerProjectBox);
+            EditorInputs.ApplyReadOnly(ServerPathBox);
+            EditorInputs.ApplyEditable(ServerKeyBox);
+            EditorInputs.ApplyEditable(ServerPasswordBox);
+            ServerProjectBox.Text = Path.GetFileName(Path.TrimEndingDirectorySeparator(projectPath));
+            ServerProjectBox.TextChanged += (_, _) => updateConfirmState();
+            ServerKeyBox.TextChanged += (_, _) => updateConfirmState();
+            ServerPasswordBox.TextChanged += (_, _) => updateConfirmState();
+        }
         VersionBox.TextChanged += async (_, _) => await validateVersionAsync();
         DevOption.IsCheckedChanged += async (_, _) => await validateVersionAsync();
         Closed += (_, _) =>
@@ -147,8 +161,10 @@ public partial class PackSelectionDialog : Window
             if (AndroidStudioInstallation.FindPath() is not null)
                 addPlatform(ProjectPackPlatform.Android, "PACK_PLATFORM_ANDROID");
             addPlatform(ProjectPackPlatform.WebGL, "PACK_PLATFORM_WEBGL");
-            addPlatform(OperatingSystem.IsWindows() ? ProjectPackPlatform.Win32 : ProjectPackPlatform.MacOS,
-                "PACK_KIND_STANDALONE", ProjectPackKind.Standalone);
+            ProjectPackPlatform host = OperatingSystem.IsWindows() ? ProjectPackPlatform.Win32 : ProjectPackPlatform.MacOS;
+            addPlatform(host, "PACK_KIND_STANDALONE", ProjectPackKind.Standalone);
+            if (projectConfig?.IncludeServer == true && projectPath is not null)
+                addPlatform(host, "PACK_KIND_SERVER", ProjectPackKind.Server);
         }
         PlatformList.SelectedIndex = PlatformList.ItemCount > 0 ? 0 : -1;
         updatePlatformOptions();
@@ -186,13 +202,18 @@ public partial class PackSelectionDialog : Window
 
     private bool convertsToStandalone => selectedKind == ProjectPackKind.Standalone;
 
-    private bool supportsEncryptionAndArchives => !convertsToStandalone && selectedPlatform != ProjectPackPlatform.WebGL;
+    private bool packsServer => selectedKind == ProjectPackKind.Server;
+
+    private ServerPackSettings serverPackage => new(ServerProjectBox.Text?.Trim() ?? string.Empty,
+        ServerKeyBox.Text ?? string.Empty, ServerPasswordBox.Text ?? string.Empty);
+
+    private bool supportsEncryptionAndArchives => selectedKind == ProjectPackKind.Game && selectedPlatform != ProjectPackPlatform.WebGL;
 
     private bool signsAndroidApk => selectedPlatform == ProjectPackPlatform.Android && AndroidSigningOption.IsChecked == true;
 
     private bool usesPersonalAndroidSigning => signsAndroidApk && TemporaryAndroidSigningOption.IsChecked != true;
 
-    private bool requiresXcode => OperatingSystem.IsMacOS() && !isStandalone
+    private bool requiresXcode => OperatingSystem.IsMacOS() && !isStandalone && !packsServer
         && selectedPlatform is ProjectPackPlatform.MacOS or ProjectPackPlatform.IOS;
 
     private async Task detectXcodeAsync()
@@ -298,7 +319,7 @@ public partial class PackSelectionDialog : Window
                 await Task.Delay(200, cancellation.Token);
             ProjectPackageMetadataResult result = await ProjectPackageMetadataService.ExecuteAsync(
                 "release-version", null, VersionBox.Text ?? string.Empty,
-                !isStandalone && DevOption.IsChecked == true, cancellation.Token);
+                !isStandalone && !packsServer && DevOption.IsChecked == true, cancellation.Token);
             if (closed || generation != validationGeneration)
                 return false;
             if (result.ExitCode != 0)
@@ -382,6 +403,20 @@ public partial class PackSelectionDialog : Window
             return;
         }
         ConfirmButton.Content = LocaleService.Get("CONFIRM");
+        if (packsServer)
+        {
+            ServerPackSettings settings = serverPackage;
+            string? error = settings.GetValidationError();
+            ServerPathBox.Text = error == "LUDORK_SERVER_PROJECT_NAME_INVALID"
+                ? string.Empty : "/" + Uri.EscapeDataString(settings.Project);
+            ServerPackageError.Text = error is null ? string.Empty : LocaleService.Get(error);
+            ServerPackageError.IsVisible = error is not null
+                && !(error == "LUDORK_SERVER_KEY_REQUIRED" && settings.Key.Length == 0)
+                && !(error == "PACK_SERVER_PASSWORD_INVALID" && settings.Password.Length == 0);
+            ConfirmButton.IsEnabled = !closed && !confirming && versionValid && error is null;
+            ToolTip.SetTip(ConfirmButtonHint, ServerPackageError.Text);
+            return;
+        }
         bool signingValid = selectedPlatform switch
         {
             ProjectPackPlatform.MacOS => MacOSSigningOption.IsChecked != true || macOSSigning.CanConfirm,
@@ -426,6 +461,19 @@ public partial class PackSelectionDialog : Window
         updateConfirmState();
         try
         {
+            if (packsServer)
+            {
+                if (!await validateVersionAsync(true) || closed || serverPackage.GetValidationError() is not null)
+                    return;
+                confirming = false;
+                Close(new ProjectPackOptions(platform, false, false, false, false, false)
+                {
+                    Kind = ProjectPackKind.Server,
+                    Version = VersionBox.Text ?? string.Empty,
+                    ServerPackage = serverPackage,
+                });
+                return;
+            }
             if ((!convertsToStandalone && (!await validateAppNameAsync() || !await validateVersionAsync(true))) || closed)
                 return;
             LudorkServerSettings serverSettings = LudorkServerSettings.Disabled;
@@ -557,7 +605,10 @@ public partial class PackSelectionDialog : Window
     {
         ProjectPackPlatform? platform = selectedPlatform;
         ServerOptions.AllowHttps = platform == ProjectPackPlatform.WebGL;
-        CompilerSelection.IsVisible = !isStandalone && OperatingSystem.IsWindows()
+        ServerOptions.IsVisible = !isStandalone && !packsServer;
+        ServerPackagePanel.IsVisible = packsServer;
+        DevOption.IsVisible = !isStandalone && !packsServer;
+        CompilerSelection.IsVisible = !isStandalone && !packsServer && OperatingSystem.IsWindows()
             && platform == ProjectPackPlatform.Win32;
         ReleaseOptionsPanel.IsVisible = !convertsToStandalone;
         GameEncryptionPanel.IsVisible = supportsEncryptionAndArchives;
@@ -570,7 +621,7 @@ public partial class PackSelectionDialog : Window
         string? platformName = (PlatformList.SelectedItem as ListBoxItem)?.Content as string;
         PlatformTitle.Text = platform == ProjectPackPlatform.Linux && wslDistribution is not null
             ? $"{platformName} ({wslDistribution})" : platformName;
-        MacOSPanel.IsVisible = platform == ProjectPackPlatform.MacOS;
+        MacOSPanel.IsVisible = !packsServer && platform == ProjectPackPlatform.MacOS;
         IosPanel.IsVisible = platform == ProjectPackPlatform.IOS;
         HarmonyPanel.IsVisible = platform == ProjectPackPlatform.HarmonyOS;
         AndroidPanel.IsVisible = platform == ProjectPackPlatform.Android;

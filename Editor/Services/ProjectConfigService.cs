@@ -74,6 +74,23 @@ public sealed class ProjectConfigService
         }
     }
 
+    public bool IncludeServer => !IsStandalone && data["IncludeServer"] is JsonValue value
+        && value.TryGetValue(out bool enabled) && enabled;
+
+    public bool RunLocalServer
+    {
+        get => IncludeServer && data["RunLocalServer"] is JsonValue value
+            && value.TryGetValue(out bool enabled) && enabled;
+        set
+        {
+            if (!IncludeServer || RunLocalServer == value)
+                return;
+            JsonObject updated = (JsonObject)data.DeepClone();
+            updated["RunLocalServer"] = value;
+            save(updated);
+        }
+    }
+
     public bool FfmpegEnabled
     {
         get

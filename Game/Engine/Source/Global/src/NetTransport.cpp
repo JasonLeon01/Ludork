@@ -11,8 +11,8 @@ bool NetTransport::CheckAvailable() {
     return true;
 #else
     std::cerr
-        << "Ludork Server is disabled for this project. Enable and configure "
-           "the server in Test Server Settings or Pack Options.\n";
+        << "Ludork Server is disabled. Enable Run Local Server and rebuild "
+           "Debug, or configure the server in Pack Project for Release.\n";
     return false;
 #endif
 }

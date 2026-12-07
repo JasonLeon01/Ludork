@@ -39,18 +39,19 @@ internal sealed class ProjectPackCoordinator(Window owner, EditorProjectSession 
             await AlertDialog.ShowAsync(owner, LocaleService.Get("PACK_TITLE"), LocaleService.Get("PACK_ENTRY_MISSING"));
             return;
         }
-        if (!await EditorSaveWorkflow.TrySaveAsync(
-                owner,
-                session.ProjectSave,
-                beforeNativeBuild: !session.ProjectConfig.IsStandalone))
-        {
+        bool offersServer = session.ProjectConfig.IncludeServer;
+        Task<bool> saveClientAsync() => EditorSaveWorkflow.TrySaveAsync(owner, session.ProjectSave,
+            beforeNativeBuild: !session.ProjectConfig.IsStandalone);
+        if (!offersServer && !await saveClientAsync())
             return;
-        }
         PackSelectionDialog selectionDialog = new(session.ProjectConfig, session.ProjectPath, compiler.ApplyAsync);
         packSelectionDialog = selectionDialog;
         ProjectPackOptions? options = await selectionDialog.ShowDialog<ProjectPackOptions?>(owner);
         packSelectionDialog = null;
         if (options is null)
+            return;
+        bool packsServer = options.Kind == ProjectPackKind.Server;
+        if (offersServer && !packsServer && !await saveClientAsync())
             return;
         if (!ProjectPackService.IsPackToolAvailable(options))
         {
@@ -61,9 +62,9 @@ internal sealed class ProjectPackCoordinator(Window owner, EditorProjectSession 
         Task? closed = null;
         await operations.PackAsync(async token =>
         {
-            if (options.Platform != ProjectPackPlatform.Linux && !await compiler.EnsureAsync(token))
+            if (!packsServer && options.Platform != ProjectPackPlatform.Linux && !await compiler.EnsureAsync(token))
                 return;
-            await using System.IAsyncDisposable? suspension = System.OperatingSystem.IsWindows()
+            await using System.IAsyncDisposable? suspension = !packsServer && System.OperatingSystem.IsWindows()
                 ? await session.PreviewService.Runtime.SuspendAsync() : null;
             PackLogDialog logDialog = new();
             ProjectPackService packService = new(session.ProjectPath,

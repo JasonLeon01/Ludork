@@ -13,6 +13,7 @@ on:
       - '.github/**'
       - 'Toolchain/**'
       - 'tools/**'
+      - 'Server/**'
       - '!Toolchain/**/*.md'
       - '!tools/**/*.md'
 
@@ -31,7 +32,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should_build: ${{ steps.decision.outputs.should_build }}
-      server_sha: ${{ steps.decision.outputs.server_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,18 +41,15 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            const { shouldRun, resolveServerCommit, validateReleaseTag } = require('./.github/scripts/package_control.cjs');
+            const { shouldRun, validateReleaseTag } = require('./.github/scripts/package_control.cjs');
             if (context.eventName === 'push' && context.ref.startsWith('refs/tags/v')) validateReleaseTag(context);
-            const serverSha = await resolveServerCommit({ github, context, core });
-            await shouldRun({ github, context, core }, 'export-package.yml', 'Record successful package', serverSha);
+            await shouldRun({ github, context, core }, 'export-package.yml', 'Record successful package');
 
   server:
-    name: Server package
+    name: Server source template
     needs: package_decision
     if: needs.package_decision.outputs.should_build == 'true'
     uses: ./.github/workflows/export-server.yml
-    with:
-      source_commit: ${{ needs.package_decision.outputs.server_sha }}
 
   windows:
     name: Windows x64
@@ -74,7 +71,7 @@ jobs:
     secrets: inherit
 
   package_complete:
-    name: Record successful package (${{ needs.package_decision.outputs.server_sha }})
+    name: Record successful package (${{ github.sha }})
     needs: [package_decision, windows, macos, server]
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
@@ -82,8 +79,7 @@ jobs:
       - name: Record the packaged commit
         env:
           PACKAGE_SHA: ${{ github.sha }}
-          SERVER_SHA: ${{ needs.package_decision.outputs.server_sha }}
-        run: echo "Both platform packages completed for $PACKAGE_SHA; server package $SERVER_SHA" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Both platform packages completed for $PACKAGE_SHA" >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Update draft release

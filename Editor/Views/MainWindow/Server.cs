@@ -1,3 +1,4 @@
+using Avalonia.Interactivity;
 using Ludork.Services;
 using Ludork.Views.Utils;
 using System;
@@ -8,30 +9,18 @@ namespace Ludork.Views;
 
 public partial class MainWindow
 {
-    private TestServerDialog? testServerDialog;
-
-    private async void onTestServerSettings(object? sender, EventArgs args)
+    private async void onRunLocalServerClick(object? sender, RoutedEventArgs args)
     {
-        if (viewModel?.CanEdit != true || !viewModel.IsSourceProject)
+        if (viewModel?.CanEdit != true || !viewModel.ProjectConfig.IncludeServer)
             return;
-        if (testServerDialog is not null)
-        {
-            testServerDialog.Activate();
-            return;
-        }
-        LudorkServerSettings settings;
         try
         {
-            settings = LudorkServerConfiguration.ReadTestSettings(ProjectPath);
+            viewModel.ProjectConfig.RunLocalServer = RunLocalServerMenuItem.IsChecked;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            await AlertDialog.ShowAsync(this, LocaleService.Get("LUDORK_SERVER_TEST_SETTINGS"),
-                LocaleService.Get("LUDORK_SERVER_TEST_LOAD_FAILED"));
-            return;
+            updateRunButtons();
+            await AlertDialog.ShowAsync(this, LocaleService.Get("RUN_LOCAL_SERVER"), exception.Message);
         }
-        testServerDialog = new TestServerDialog(ProjectPath, settings);
-        await testServerDialog.ShowDialog(this);
-        testServerDialog = null;
     }
 }

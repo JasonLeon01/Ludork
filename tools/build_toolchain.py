@@ -61,7 +61,7 @@ def verify_server(versions: dict[str, str]) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Prepare editor SDK configuration or verify the independent Server toolchain.")
+    parser = argparse.ArgumentParser(description="Prepare editor SDK configuration or verify the Server toolchain.")
     operations = parser.add_subparsers(dest="operation", required=True)
     operations.add_parser("editor-sdk", help="Generate the ignored global.json from versions.conf")
     for operation in ("export", "verify"):

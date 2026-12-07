@@ -240,6 +240,11 @@
                                       VerticalAlignment="Center" IsChecked="False" />
                     </Grid>
                 </Border>
+                <Grid x:Name="ServerPanel" IsVisible="False" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <CheckBox x:Name="IncludeServerCheckBox" IsEnabled="False" />
+                    <TextBlock x:Name="ServerRequirement" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Editor.TextMutedBrush}" />
+                </Grid>
                 <TextBlock x:Name="ValidationText" MinHeight="18"
                            Foreground="{DynamicResource Editor.ErrorBrush}" TextWrapping="Wrap" />
             </StackPanel>

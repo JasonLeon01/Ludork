@@ -111,6 +111,8 @@ def prepare_project(project: pathlib.Path, destination: pathlib.Path) -> None:
         remove_tree(generated_materials)
     config = read_object(project / "Main.proj")
     config["Cpp"] = False
+    config["IncludeServer"] = False
+    config["RunLocalServer"] = False
     config.pop("compiler", None)
     config.setdefault("packaging", {})["dev"] = False
     write_object(destination / "Main.proj", config)
@@ -160,7 +162,8 @@ def run_builder(builder: pathlib.Path, project: pathlib.Path, destination: pathl
 
 def validate_output(destination: pathlib.Path) -> None:
     config = read_object(destination / "Main.proj")
-    if config.get("Cpp") is not False or config.get("packaging", {}).get("dev") is not False:
+    if (any(config.get(key) is not False for key in ("Cpp", "IncludeServer", "RunLocalServer"))
+            or config.get("packaging", {}).get("dev") is not False):
         raise PackError("Standalone project configuration is invalid.")
     required = ["Assets", "Data", "Scripts/stub", "Binaries"]
     for name in required:
@@ -171,9 +174,9 @@ def validate_output(destination: pathlib.Path) -> None:
         if not (destination / name).is_file():
             raise PackError(f"Standalone output is missing {name}.")
     for name in (*RUNTIME_SETTINGS_FILES, "Assets/Shaders/MaterialGenerated",
-                 "Engine", "Application", "build", "bin", "Intermediate", "Cache", "Save", "Log", ".git",
+                 "Engine", "Application", "Server", "build", "bin", "Intermediate", "Cache", "Save", "Log", ".git",
                  "Assets.ldpak", "Data.ldpak", "Scripts.ldpak", "EditorCache/ProjectExport.json"):
-        if (destination / name).exists():
+        if os.path.lexists(destination / name):
             raise PackError(f"Unexpected development or packed content in Standalone: {name}")
     validate_exports(destination)
     load_preview(destination)

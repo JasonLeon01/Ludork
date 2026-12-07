@@ -24,7 +24,7 @@ EXCLUDED_DIRECTORIES = {
 }
 EXCLUDED_ROOT_DIRECTORIES = {
     "assets", "data", "scripts", "intermediate", EDITOR_CACHE_DIRECTORY.casefold(), "cache",
-    "log", "save", "binaries",
+    "log", "save", "binaries", "server",
 }
 
 
@@ -83,7 +83,7 @@ def _inputs(project: pathlib.Path, build_configuration: str) -> dict:
     digest.update(b"ffmpeg:1" if configuration.get("ffmpeg") is True else b"ffmpeg:0")
     if sys.platform == "win32":
         digest.update(b"compiler:" + project_compiler(project).encode("utf-8"))
-    digest.update(b"server:" + server_config.fingerprint(build_configuration).encode("ascii"))
+    digest.update(b"server:" + server_config.fingerprint(build_configuration, project=project).encode("ascii"))
     return {
         "digest": digest.hexdigest(),
         "files": states,

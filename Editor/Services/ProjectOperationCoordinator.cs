@@ -143,7 +143,7 @@ public sealed class ProjectOperationCoordinator : IDisposable
                     return;
                 }
                 result = await runner.StartAsync(new ProjectRunOptions(
-                    config.IsStandalone, mode, handle, interaction.LiveDebugRequested), token);
+                    config.IsStandalone, mode, handle, interaction.LiveDebugRequested, config.RunLocalServer), token);
                 token.ThrowIfCancellationRequested();
                 if (result.Failure is not (ProjectRunFailure.BuildRequired or ProjectRunFailure.ExportRequired))
                     return;

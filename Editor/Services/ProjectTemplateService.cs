@@ -37,18 +37,28 @@ public sealed class ProjectTemplateService
     }
 
     public Task<string> CreateAsync(string targetPath, string appName, bool standalone, bool ffmpeg,
-        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, string? compiler = null)
+        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, string? compiler = null,
+        bool includeServer = false)
     {
         return Task.Run(() => createAsync(Path.GetFullPath(targetPath), appName.Trim(), standalone, ffmpeg,
-            new ThrottledProgress(progress), cancellationToken, compiler), cancellationToken);
+            new ThrottledProgress(progress), cancellationToken, compiler, includeServer), cancellationToken);
     }
 
     private async Task<string> createAsync(string targetPath, string appName, bool standalone, bool ffmpeg,
-        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, string? compiler)
+        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, string? compiler, bool includeServer)
     {
         string? appNameError = ProjectNameValidation.GetAppNameError(appName);
         if (appNameError is not null)
             throw new ArgumentException(LocaleService.Get(appNameError), nameof(appName));
+        if (includeServer)
+        {
+            if (standalone)
+                throw new InvalidOperationException(LocaleService.Get("LUDORK_SERVER_SOURCE_REQUIRED"));
+            if (!ProjectNameValidation.IsValidServerProjectName(Path.GetFileName(targetPath)))
+                throw new ArgumentException(LocaleService.Get("LUDORK_SERVER_PROJECT_NAME_INVALID"));
+            if (!await ServerNodeService.IsAvailableAsync(cancellationToken))
+                throw new InvalidOperationException(LocaleService.Get("LUDORK_SERVER_NODE_REQUIRED"));
+        }
         if (OperatingSystem.IsWindows() && !standalone)
             await WindowsCompilerService.ValidateAsync(compiler, cancellationToken);
         if (Path.Exists(targetPath))
@@ -69,6 +79,8 @@ public sealed class ProjectTemplateService
             {
                 await extractReleaseAsync(stagingPath, standalone, ffmpeg, progress, cancellationToken);
             }
+            if (includeServer)
+                await createServerAsync(stagingPath, progress, cancellationToken);
             string entryTemplate = await readEntryTemplateAsync(stagingPath, cancellationToken);
             await File.WriteAllTextAsync(Path.Combine(stagingPath, "Scripts", "Entry.lua"),
                 entryTemplate.Replace(appNamePlaceholder, LuaStringLiteral.Quote(appName), StringComparison.Ordinal),
@@ -78,6 +90,8 @@ public sealed class ProjectTemplateService
             {
                 ["version"] = gameVersion,
                 ["Cpp"] = !standalone,
+                ["IncludeServer"] = includeServer,
+                ["RunLocalServer"] = includeServer,
                 ["packaging"] = new JsonObject { ["version"] = "1.0.0", ["dev"] = false },
             };
             if (ffmpeg)
@@ -110,13 +124,52 @@ public sealed class ProjectTemplateService
         if (ffmpeg)
             name += "-ffmpeg";
         string archiveName = name + (OperatingSystem.IsWindows() ? ".zip" : ".tar.gz");
+        await useArchiveAsync(archiveName, stagingPath, path => extractAndValidateAsync(path, stagingPath,
+            standalone, ffmpeg, progress, cancellationToken), progress, cancellationToken);
+    }
+
+    private async Task createServerAsync(string stagingPath, IProgress<ProjectTemplateProgress> progress,
+        CancellationToken cancellationToken)
+    {
+        string destination = Path.Combine(stagingPath, "Server");
+        async Task copyAsync(string source)
+        {
+            progress.Report(new(ProjectTemplateStage.Copying, 0, null));
+            ToolProcessResult result = await ToolProcessRunner.CaptureAsync(ToolchainProcess.CreateStartInfo(
+                ToolchainTool.Pack, ["server-template", source, destination]), cancellationToken);
+            if (result.ExitCode != 0)
+                throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID") + " " + result.StandardError.Trim());
+        }
+
+        if (development)
+        {
+            string source = Path.Combine(EditorRuntimePaths.DevelopmentRoot, "Server");
+            string? local = Directory.Exists(source) ? source : EditorRuntimePaths.FindDirectory(Path.Combine("Templates", "Server"));
+            if (local is not null)
+            {
+                await copyAsync(local);
+                return;
+            }
+        }
+        string extraction = Path.Combine(stagingPath, $".server-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(extraction);
+        await useArchiveAsync($"LudorkServer-{baseVersion}.tar.gz", extraction, async archive =>
+        {
+            await ProjectTemplateArchive.ExtractAsync(archive, extraction, false, progress, cancellationToken);
+            await copyAsync(Path.Combine(extraction, "LudorkServer"));
+        }, progress, cancellationToken);
+        Directory.Delete(extraction, true);
+    }
+
+    private async Task useArchiveAsync(string archiveName, string stagingPath, Func<string, Task> extractAsync,
+        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken)
+    {
         string archivePath = Path.Combine(cacheDirectory, archiveName);
         if (File.Exists(archivePath))
         {
             try
             {
-                await extractAndValidateAsync(archivePath, stagingPath, standalone, ffmpeg,
-                    progress, cancellationToken);
+                await extractAsync(archivePath);
                 return;
             }
             catch (InvalidDataException)
@@ -131,8 +184,7 @@ public sealed class ProjectTemplateService
         try
         {
             await downloadAsync(archiveName, downloadPath, progress, cancellationToken);
-            await extractAndValidateAsync(downloadPath, stagingPath, standalone, ffmpeg,
-                progress, cancellationToken);
+            await extractAsync(downloadPath);
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(downloadPath, archivePath, true);
         }

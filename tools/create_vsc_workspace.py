@@ -12,7 +12,6 @@ import tempfile
 
 WORKSPACE_BRANCHES = [
     "gh-pages",
-    "Server",
 ]
 
 

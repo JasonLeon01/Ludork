@@ -44,6 +44,8 @@ def archive_template(root: pathlib.Path, destination: pathlib.Path, platform: st
     if root.is_symlink() or not root.is_dir() or not (root / "Main.proj").is_file():
         raise ValueError(f"Project template was not found: {root}")
     root = root.resolve()
+    if os.path.lexists(root / "Server"):
+        raise ValueError(f"Game templates must exclude Server: {root}")
     if (root / ENTRY_SCRIPT).exists() or (root / "Scripts/Entry.luac").exists():
         raise ValueError(f"Project template must not contain an initialised entry: {root}")
     read_entry_template(root)

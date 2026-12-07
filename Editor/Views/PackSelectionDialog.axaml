@@ -82,6 +82,18 @@
                         <CheckBox x:Name="UseLdPakOption"
                                   IsChecked="False" />
                         <utils:LudorkServerInputs x:Name="ServerOptions" IsVisible="False" />
+                        <StackPanel x:Name="ServerPackagePanel" Spacing="6" IsVisible="False">
+                            <TextBlock x:Name="ServerProjectLabel" />
+                            <TextBox x:Name="ServerProjectBox" />
+                            <TextBlock x:Name="ServerPathLabel" Margin="0,6,0,0" />
+                            <TextBox x:Name="ServerPathBox" />
+                            <TextBlock x:Name="ServerKeyLabel" Margin="0,6,0,0" />
+                            <TextBox x:Name="ServerKeyBox" PasswordChar="●" />
+                            <TextBlock x:Name="ServerPasswordLabel" Margin="0,6,0,0" />
+                            <TextBox x:Name="ServerPasswordBox" PasswordChar="●" />
+                            <TextBlock x:Name="ServerPackageError" IsVisible="False"
+                                       Foreground="{DynamicResource Editor.ErrorBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
                         <CheckBox x:Name="VirtualJoystickOption" IsVisible="False" IsChecked="False" />
                         <CheckBox x:Name="ExportToIPhoneOption" IsVisible="{Binding #IosPanel.IsVisible}" IsChecked="False" />
                         <CheckBox x:Name="ExportToHarmonyDeviceOption" IsVisible="{Binding #HarmonyPanel.IsVisible}" IsChecked="False" />

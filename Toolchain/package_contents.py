@@ -29,6 +29,7 @@ EXCLUDED_NAMES = (
 EXCLUDED_PATHS = (
     *PACKAGE_CACHE_DIRECTORIES,
     "Intermediate",
+    "Server",
     "Log",
     "Scripts/stub",
     "Scripts/Entry.lua.in",

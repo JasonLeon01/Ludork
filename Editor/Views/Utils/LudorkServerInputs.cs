@@ -53,13 +53,6 @@ public sealed class LudorkServerInputs : StackPanel
         fields.IsVisible = false;
     }
 
-    public void SetSettings(LudorkServerSettings settings)
-    {
-        url.Text = settings.Url;
-        key.Text = settings.Key;
-        enabled.IsChecked = settings.Enabled;
-    }
-
     public bool TryGetSettings(out LudorkServerSettings settings)
     {
         settings = new(enabled.IsChecked == true, url.Text ?? string.Empty, key.Text ?? string.Empty);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
 namespace Ludork.Services;
 
@@ -21,6 +22,16 @@ internal static class ProjectNameValidation
             return true;
         string stem = name.Split('.')[0].TrimEnd(' ');
         return !name.EndsWith('.') && !name.EndsWith(' ') && !reservedNames.Contains(stem);
+    }
+
+    public static bool IsValidServerProjectName(string name)
+    {
+        if (!IsValidDirectoryName(name) || Encoding.UTF8.GetByteCount(name) > 64 || name.IndexOfAny(['/', '\\']) >= 0)
+            return false;
+        foreach (char character in name)
+            if (character < 32 || character == 127)
+                return false;
+        return true;
     }
 
     public static string? GetAppNameError(string value)

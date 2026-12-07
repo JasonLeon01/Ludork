@@ -18,7 +18,7 @@ add_custom_target(RuntimeConstantsGenerate
     COMMAND "${LUDORK_TOOL_CODEGEN}" runtime-constants cpp
         "${LUDORK_PROJECT_SOURCE_DIR}" "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}"
     COMMAND "${LUDORK_TOOL_PACK}" server-config generate
-        "${LUDORK_SERVER_CONFIG_DIRECTORY}" "$<CONFIG>" ${ludork_server_target_arguments}
+        "${LUDORK_SERVER_CONFIG_DIRECTORY}" "$<CONFIG>" --project "${LUDORK_PROJECT_SOURCE_DIR}" ${ludork_server_target_arguments}
     BYPRODUCTS
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/BinaryDataFormatConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/LdPakFormatConstants.hpp"

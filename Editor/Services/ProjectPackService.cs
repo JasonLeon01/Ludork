@@ -124,6 +124,7 @@ public sealed record ProjectPackOptions(
     public MacOSSigningOptions? MacOSSigning { get; init; }
     public IOSSigningOptions? IOSSigning { get; init; }
     public LudorkServerSettings Server { get; init; } = LudorkServerSettings.Disabled;
+    internal ServerPackSettings? ServerPackage { get; init; }
 
     internal static bool SupportsVirtualJoystick(ProjectPackKind kind, ProjectPackPlatform? platform) =>
         kind == ProjectPackKind.Game && platform is ProjectPackPlatform.IOS or ProjectPackPlatform.HarmonyOS
@@ -162,7 +163,9 @@ public sealed class ProjectPackService
     public event EventHandler<string>? OutputReceived;
 
     internal static bool IsPackToolAvailable(ProjectPackOptions options) =>
-        getPackCommand(options)?.FindTool() is not null;
+        options.Kind == ProjectPackKind.Server
+            ? EditorRuntimePaths.FindToolchainTool(ToolchainTool.Pack) is not null
+            : getPackCommand(options)?.FindTool() is not null;
 
     internal static async Task<string?> DetectWslDistributionAsync(CancellationToken cancellationToken)
     {
@@ -209,6 +212,17 @@ public sealed class ProjectPackService
         ProjectPackOptions options,
         CancellationToken cancellationToken = default)
     {
+        if (options.Kind == ProjectPackKind.Server)
+        {
+            ProjectPackResult? failure = inspectProject(Path.Combine(projectPath, "Main.proj"),
+                out bool standalone, out bool includeServer);
+            if (failure is not null)
+                return failure;
+            if (standalone || !includeServer || options.ServerPackage is null)
+                return ProjectPackResult.Failed(ProjectPackFailure.ServerProjectUnsupported, string.Empty);
+            return await ServerPackService.PackAsync(projectPath, options.ServerPackage, options.Version,
+                writeOutput, cancellationToken);
+        }
         ProjectPackResult result;
         string? cleanupError;
         string? signingCleanupError;
@@ -375,7 +389,7 @@ public sealed class ProjectPackService
 
         ProjectPackResult? projectFailure = inspectProject(
             projectFilePath,
-            out bool isStandalone);
+            out bool isStandalone, out _);
         if (projectFailure is not null)
             return projectFailure;
         string? serverError = options.Server.GetValidationError(options.Platform == ProjectPackPlatform.WebGL);
@@ -610,9 +624,11 @@ public sealed class ProjectPackService
 
     private static ProjectPackResult? inspectProject(
         string projectFilePath,
-        out bool isStandalone)
+        out bool isStandalone,
+        out bool includeServer)
     {
         isStandalone = true;
+        includeServer = false;
         try
         {
             using JsonDocument document = JsonDocument.Parse(
@@ -627,6 +643,8 @@ public sealed class ProjectPackService
                 "Cpp",
                 out JsonElement cppElement)
             || cppElement.ValueKind != JsonValueKind.True;
+            includeServer = document.RootElement.TryGetProperty("IncludeServer", out JsonElement server)
+                && server.ValueKind == JsonValueKind.True;
             return null;
         }
         catch (IOException exception)
@@ -996,9 +1014,11 @@ public sealed class ProjectPackService
     }
 
     private static string redactSensitiveValues(string text, PackSigning signing, LudorkServerSettings server)
+        => RedactSensitiveValues(text, signing.SensitiveValues().Append(server.Key));
+
+    internal static string RedactSensitiveValues(string text, IEnumerable<string> values)
     {
-        foreach (string value in signing.SensitiveValues()
-            .Append(server.Key)
+        foreach (string value in values
             .Where(value => value.Length != 0)
             .Distinct(StringComparer.Ordinal)
             .OrderByDescending(value => value.Length))

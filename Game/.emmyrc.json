@@ -5,6 +5,7 @@
     },
     "workspace": {
         "ignoreDir": [
+            "Server",
             "Binaries",
             "bin",
             "build",

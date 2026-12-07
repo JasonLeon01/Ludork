@@ -239,6 +239,9 @@ def package(arguments: argparse.Namespace) -> pathlib.Path:
             editor_macos_metadata.generate(build_info, package_root / "Contents/Info.plist")
             disk_image.create_icons()
         clean_package(package_root, host, templates=include_templates)
+        if include_templates:
+            from .server_template import copy_template
+            copy_template(repository / "Server", content / "Templates/Server")
 
         def validate(root: pathlib.Path) -> None:
             validate_package(root, platform=host, channel=arguments.channel, templates=include_templates,

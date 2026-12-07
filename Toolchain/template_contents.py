@@ -103,6 +103,8 @@ def is_source_entry_excluded(
 ) -> bool:
     path = relative.as_posix()
     name = relative.name
+    if _matches(path, "Server", platform):
+        return True
     if platform != "win32" and name == ".DS_Store":
         return True
     if any(_matches(path, excluded, platform) for excluded in RUNTIME_SETTINGS_FILES):
@@ -266,10 +268,12 @@ def copy_prebuilt_templates(source: pathlib.Path, destination: pathlib.Path, *, 
     target = destination.resolve()
     if source == target or source.is_relative_to(target) or target.is_relative_to(source):
         raise ValueError("Prepared template source and destination must not overlap")
-    copy_tree(
-        source, destination, platform=platform, dirs_exist_ok=True,
-        ignore=shutil.ignore_patterns(".DS_Store") if platform != "win32" else None,
-    )
+    for name in TEMPLATE_NAMES:
+        _require_absent(source / name / "Server")
+        copy_tree(
+            source / name, destination / name, platform=platform, dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns(".DS_Store") if platform != "win32" else None,
+        )
 
 
 def purge_template_runtime_state(
@@ -349,6 +353,7 @@ def validate_templates(
             raise ValueError(f"Unknown project template: {name}")
         template = templates / name
         _require_file(template / "Main.proj")
+        _require_absent(template / "Server")
         _require_absent(template / ENTRY_SCRIPT)
         _require_absent(template / "Scripts/Entry.luac")
         read_entry_template(template)

@@ -20,6 +20,8 @@ build-verify/
 /Locale/*
 !/Locale/*.json
 Templates/
+!/Server/lua/templates/
+/Game/Server
 Game/Engine/ThirdParty/
 Game/ThirdPartySource/
 /Game/Scripts/Entry.lua

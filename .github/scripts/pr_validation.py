@@ -80,6 +80,8 @@ def classify(paths: list[str]) -> dict[str, bool]:
         "editor": common or any(matches(path, MANAGED_INPUTS + ("Editor/*", "Locale/*", "plugins.json")) for path in paths),
         "scripts": common or any(matches(path, SCRIPT_INPUTS) for path in paths),
         "installer": common or any(matches(path, INSTALLER_INPUTS) for path in paths),
+        "server": common or any(matches(path, ("Server/*", "tools/pack_server.py", "tools/build_toolchain.py",
+                                               "versions.conf")) for path in paths),
     }
 
 
@@ -95,13 +97,14 @@ def validate_results(needs: dict) -> None:
     if needs["changes"]["result"] != "success":
         raise ValueError("Change detection did not succeed")
     flags = needs["changes"]["outputs"]
-    if any(flags.get(name) not in ("true", "false") for name in ("engine", "editor", "scripts", "installer")):
+    if any(flags.get(name) not in ("true", "false") for name in ("engine", "editor", "scripts", "installer", "server")):
         raise ValueError("Change detection outputs are missing or invalid")
     expected = {
         "templates": flags["engine"] == "true" or flags["scripts"] == "true",
         "editor": flags["editor"] == "true",
         "scripts": flags["scripts"] == "true",
         "installer": flags["installer"] == "true",
+        "server": flags["server"] == "true",
     }
     for job, required in expected.items():
         result = needs[job]["result"]
