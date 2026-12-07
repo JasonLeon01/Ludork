@@ -16,6 +16,15 @@ interface Job {
   timer: ReturnType<typeof setTimeout>;
 }
 
+export interface LuaProjectStatus {
+  state: 'ready' | 'starting' | 'unavailable';
+  entry: string;
+  restarts: number;
+  activeInvocation: boolean;
+  queuedInvocations: number;
+  queuedBytes: number;
+}
+
 export class LuaProject {
   private child: ChildProcess | undefined;
   private readonly project: string;
@@ -26,6 +35,7 @@ export class LuaProject {
   private ready = false;
   private starting = false;
   private stopping = false;
+  private restarts = 0;
   private nextId = 0;
   private queue: Job[] = [];
   private active: Job | undefined;
@@ -111,13 +121,27 @@ export class LuaProject {
     if (index >= 0) { this.queue.splice(index, 1); this.queuedBytes -= job.bytes; job.reject(error); }
   }
 
+  status(): LuaProjectStatus {
+    return {
+      state: this.ready ? 'ready' : this.starting ? 'starting' : 'unavailable',
+      entry: luaEntry(this.config.luaEntry),
+      restarts: this.restarts,
+      activeInvocation: Boolean(this.active),
+      queuedInvocations: this.queue.length,
+      queuedBytes: this.queuedBytes
+    };
+  }
+
   private reset(error: ApiError): void {
     const child = this.child;
     this.child = undefined; this.ready = false; this.starting = false;
     child?.kill();
     this.rejectAll(error);
     setTimeout(() => this.onReset(), 0);
-    if (!this.stopping) void this.start().catch(() => { this.ready = false; });
+    if (!this.stopping) {
+      ++this.restarts;
+      void this.start().catch(() => { this.ready = false; });
+    }
   }
 
   private rejectAll(error: ApiError): void {

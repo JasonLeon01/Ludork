@@ -8,6 +8,7 @@ import { ApiError } from './errors.ts';
 import { identifier } from './identity.ts';
 import { jsonObject, parseJson } from './json.ts';
 import { Storage } from './storage.ts';
+import type { WireValue } from './wire.ts';
 import { WriteRateLimiter } from './write-rate-limiter.ts';
 import { LuaServices } from './lua-services.ts';
 import { NetServer } from './net-server.ts';
@@ -71,12 +72,66 @@ export async function createApplication(config: ServerConfig, dataDirectory: str
     response.clearCookie(auth.cookieName(project), { httpOnly: true, sameSite: 'strict', path: auth.cookieOptions(project).path });
     send(response, {});
   });
-  router.get('/admin/accounts', async (request, response) => send(response, { accounts: await storage.accounts(projectName(request)) }));
+  router.get('/admin/status', async (request, response) => {
+    const project = projectName(request);
+    const projectConfig = config.projects[project];
+    const runtime = net.projectStatus(project);
+    const summary = await storage.summarizeProject(project);
+    send(response, {
+      project,
+      localMode: Boolean(localProject),
+      uptimeSeconds: runtime.uptimeSeconds,
+      lua: runtime.lua,
+      network: { onlineSessions: runtime.onlineSessions },
+      policy: { ipWriteIntervalSeconds: projectConfig.ipWriteIntervalSeconds ?? 180, hosts: projectConfig.hosts ?? [] },
+      storage: summary
+    });
+  });
+  router.get('/admin/accounts', async (request, response) => {
+    const project = projectName(request);
+    const categoryQuery = typeof request.query.category === 'string' && request.query.category.length > 0
+      ? identifier(request.query.category, 'Category')
+      : undefined;
+    const accounts = categoryQuery === undefined
+      ? await storage.accounts(project)
+      : await storage.listAccounts(project, categoryQuery, 0n);
+    send(response, { accounts });
+  });
   router.get('/admin/accounts/:account/categories', async (request, response) => send(response, { categories: await storage.categories(projectName(request), accountName(request)) }));
   router.get('/admin/accounts/:account/categories/:category', async (request, response) => {
-    const value = await storage.readCategory(projectName(request), accountName(request), categoryName(request));
-    if (value === null) throw new ApiError(404, 'InvalidArgument', 'The category does not exist.');
-    send(response, { value });
+    const document = await storage.readCategory(projectName(request), accountName(request), categoryName(request));
+    if (document === null) throw new ApiError(404, 'InvalidArgument', 'The category does not exist.');
+    send(response, document);
+  });
+  router.get('/admin/search', async (request, response) => {
+    const project = projectName(request);
+    const textParam = (name: string, maxLength: number): string | undefined => {
+      const raw = request.query[name];
+      if (raw === undefined || raw === '') return undefined;
+      if (typeof raw !== 'string' || raw.length > maxLength) throw new ApiError(400, 'InvalidArgument', `The ${name} query parameter is invalid.`);
+      return raw;
+    };
+    const typeParam = textParam('type', 16);
+    const allowedTypes = new Set<WireValue[0]>(['nil', 'bool', 'int', 'float', 'string', 'table']);
+    if (typeParam !== undefined && !allowedTypes.has(typeParam as WireValue[0])) {
+      throw new ApiError(400, 'InvalidArgument', 'The value type filter is invalid.');
+    }
+    const rawLimit = textParam('limit', 8);
+    let limit = 50;
+    if (rawLimit !== undefined) {
+      if (!/^[1-9]\d*$/.test(rawLimit)) throw new ApiError(400, 'InvalidArgument', 'The limit parameter must be a positive integer.');
+      limit = Number(rawLimit);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new ApiError(400, 'InvalidArgument', 'The limit parameter must be between 1 and 200.');
+    }
+    const result = await storage.search(project, {
+      query: textParam('q', 128),
+      account: textParam('account', 64),
+      category: textParam('category', 64),
+      field: textParam('field', 128),
+      valueType: typeParam as WireValue[0] | undefined,
+      limit
+    });
+    send(response, result);
   });
 
   app.use(() => { throw new ApiError(404, 'InvalidArgument', 'The endpoint does not exist.'); });

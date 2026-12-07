@@ -4,13 +4,13 @@ Ludork's optional Node.js 24 server runs project logic in Lua 5.4 through the pi
 
 ## Run a project locally
 
-Install Node.js 24 with npm and include the server when creating a C++ Source project. Edit `Server/lua/templates/Main.lua` and put project modules beside it. With **Run Local Server** checked, Play installs locked dependencies on first use or when they change, builds changed server sources and waits for the Lua entry, backend and management site to start. The first install requires access to the npm packages. Stopping Play also stops the server. Restart Play to load changed scripts.
+Install Node.js 24 with npm and select **Include Server** when creating a C++ Source project. Write server gameplay logic in `Server/lua/templates/Main.lua` and place project modules beside it. With **Run Local Server** checked, Play installs locked dependencies on first use or when they change, rebuilds modified server sources and waits until the Lua entry, backend and management website are ready before launching the game (the first install requires access to the locked npm packages). Stopping Play stops the local server; restart Play to load script changes.
 
-The editor runs `node tools/project.mjs local MyGame` inside `Server/`, using the project directory name in place of `MyGame`. The command writes `LUDORK_SERVER_READY` to standard output when both services are ready. Closing standard input stops the session. Local mode binds only to `127.0.0.1` and keeps test data under `Server/data/`. At `http://127.0.0.1:3333/MyGame/` submit both fields empty. The native client connects to port 6666 with an empty key. Other local processes can also access this test instance. Never use production data here.
+The editor runs `node tools/project.mjs local MyGame` inside `Server/`, substituting the project directory name for `MyGame`. The command writes `LUDORK_SERVER_READY` to standard output once both services are listening, and closing standard input stops the session. Local mode binds only to `127.0.0.1` and stores test data under `Server/data/`: open `http://127.0.0.1:3333/MyGame/` and submit both fields empty, while the native client connects to port `6666` with an empty key. Because other local processes can reach this test instance, never use production data here.
 
 ## Deploy
 
-Choose the server packaging target in the editor. The project name determines the access path and archive name. Supply a nonempty project key and management password. The project archive contains the compiled service, current project Lua modules and credential hashes. Extract it to a separate deployment directory on a machine with **Node.js 24 and npm**. For a project named MyGame at version 1.0.0, run:
+Choose the **Server** packaging target in the editor. The project name determines both the access path and the archive filename; supply a non-empty project key and management password. The resulting archive contains the compiled service, current project Lua modules and credential hashes. Extract it into a separate deployment directory on a host with **Node.js 24 and npm**. For a project named `MyGame` at version `1.0.0`, run:
 
 ```sh
 tar -xzf MyGame-Server-1.0.0.tar.gz
@@ -28,7 +28,7 @@ start.bat
 
 For an unconfigured build from source, or to add a project or rotate credentials, run `sh deploy.sh MyGame 'project-key' 'management-password'` or `deploy.bat MyGame "project-key" "management-password"` before starting. Quote arguments for your shell, particularly `$`, `%`, `!`, `&` and quote characters. Deployment arguments can remain in shell history and process listings. Do not put production credentials in source-controlled scripts.
 
-The deploy script runs `npm ci --omit=dev`, saves credential hashes in `config/projects.json` and creates a project Lua entry. The package already contains compiled backend JavaScript, built frontend assets and `start.sh` / `start.bat`. Wasmoon ships its Lua VM as WebAssembly. The start script supervises the backend and production management server together. Ctrl+C stops both. A failed service process stops the other service. Occupied ports cause startup to fail.
+The deploy script runs `npm ci --omit=dev`, saves credential hashes in `config/projects.json` and creates a project Lua entry. The package already contains compiled backend JavaScript, built frontend assets and `start.sh` / `start.bat`, and Wasmoon ships its Lua VM as WebAssembly (no system Lua installation or native compiler is required). The start script supervises the backend and production management server together: `Ctrl+C` stops both, a failed service process stops the other, and occupied ports cause startup to fail.
 
 | Purpose | Address |
 | --- | --- |
@@ -170,7 +170,7 @@ failure:  {type:"result", id:"2", ok:false, code:"InvalidArgument", message:"...
 event:    {type:"event", module:"Profile", event:"NameChanged", args:[WireValue,...]}
 ```
 
-IDs must be unique among pending requests on a connection. A rate failure also includes `retryAfterSeconds`. RPC acknowledgments report transport/execution success without a function return value. The only unauthenticated client HTTP endpoint is `GET /<project>/api/v1/health`, returning `{"service":"LudorkServer","project":"..."}`. In production that response permits cross-origin requests with `Access-Control-Allow-Origin: *`. Browser clients omit credentials. Local mode restricts browser requests to the local service. Management endpoints do not enable cross-origin access.
+IDs must be unique among pending requests on a connection. A rate failure also includes `retryAfterSeconds`. RPC acknowledgements report transport/execution success without a function return value. The only unauthenticated client HTTP endpoint is `GET /<project>/api/v1/health`, returning `{"service":"LudorkServer","project":"..."}`. In production, that response permits cross-origin requests with `Access-Control-Allow-Origin: *` (browser clients omit credentials); local mode omits CORS and restricts browser requests to the local service. Management endpoints do not enable cross-origin access.
 
 `WireValue` is one of:
 
@@ -193,7 +193,7 @@ Stable server failures include `InvalidArgument`, `AuthenticationFailed`, `RateL
 
 Open `http://host:3333/<project>/` and supply the project key and management password. Password hashes use scrypt with a per-project random salt. The project-specific HttpOnly, SameSite=Strict cookie lasts eight hours; restarting invalidates sessions. Login/logout require a custom header, and the server does not enable CORS.
 
-The viewer lists accounts and `.ldata` categories and displays typed Lua values, including exact integers and escaped byte strings. It has no editing or deletion UI. The production management server serves only the built page and frontend assets, and proxies project API requests to the backend. Project logic, data, configuration and backend files are not served. Management data endpoints require the project's session.
+The viewer provides a project runtime overview (Lua worker state, uptime, online WebSocket sessions, queue depth, write-rate policy and discovered categories), an account/category inspector with category filtering, in-file key/value/type filters, formatted read-only Lua export and `.ldata` size/timestamp metadata, plus a bounded cross-account query workbench. It displays typed Lua values, including exact integers and escaped byte strings, and has no editing or deletion UI. The production management server serves only the built page and frontend assets, and proxies project API requests to the backend. Project logic, data, configuration and backend files are not served. Management data endpoints require the project's session.
 
 This service retains shared project-key authentication. Account IDs are storage namespaces, not authenticated identities. An extracted client key can access that project's registered network modules. The service itself listens over HTTP/WebSocket; use the intended network boundary or a separately managed TLS proxy. A WebGL client accepts an HTTP or HTTPS server URL and derives the corresponding WS or WSS endpoint. Games served over HTTPS require HTTPS/WSS endpoints; configure the proxy to forward WebSocket upgrades and the health route. Native clients currently use HTTP/WS. This service does not configure TLS infrastructure.
 
@@ -210,6 +210,6 @@ start.sh / start.bat       Packaged service launchers
 
 Back up private project logic, configuration and data through your operational process. Restrict filesystem access to the service administrator. The instance lock detects a live recorded PID without killing it; an exited process's stale lock can be recovered. For malformed locks or reused PIDs, confirm no backend is running before manually removing the lock.
 
-Project archives contain project Lua source and credential hashes. Keep them private. They exclude local test data and installed dependencies. Their runtime package and lockfile install only the required production dependencies.
+Project archives contain project Lua source and credential hashes, so keep them private. They exclude local test data and installed dependencies, and their runtime package manifest and lockfile install only the required production dependencies.
 
 Copyright and licence texts for Wasmoon, its embedded Lua runtime, ws and the bundled React components are included in [Third-party notices](third-party/README.md).

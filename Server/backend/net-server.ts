@@ -12,6 +12,13 @@ import type { Authentication } from './authentication.ts';
 import type { LuaServices } from './lua-services.ts';
 import type { NetEvent, NetRequest } from './net-protocol.ts';
 import { LuaProject } from './lua-project.ts';
+import type { LuaProjectStatus } from './lua-project.ts';
+
+export interface ProjectRuntimeStatus {
+  uptimeSeconds: number;
+  onlineSessions: number;
+  lua: LuaProjectStatus;
+}
 
 interface Session { socket: WebSocket; project: string; peer: string | undefined; pending: Set<string>; bytes: number; alive: boolean }
 
@@ -23,6 +30,7 @@ export class NetServer {
   private readonly sessions = new Map<string, Session>();
   private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: maxFrameBytes, perMessageDeflate: false });
   private readonly heartbeat: ReturnType<typeof setInterval>;
+  private readonly startedAt = Date.now();
 
   constructor(config: ServerConfig, auth: Authentication, services: LuaServices, projectsDirectory: string) {
     this.config = config; this.auth = auth; this.hostProjects = projectHosts(config);
@@ -132,6 +140,16 @@ export class NetServer {
     for (const [id, session] of this.sessions) {
       if (session.project === project && (!event.target || event.target === id)) this.send(session, { type: 'event', module: event.module, event: event.event, args: event.args });
     }
+  }
+
+  projectStatus(project: string): ProjectRuntimeStatus {
+    let onlineSessions = 0;
+    for (const session of this.sessions.values()) if (session.project === project) ++onlineSessions;
+    return {
+      uptimeSeconds: Math.max(0, Math.floor((Date.now() - this.startedAt) / 1000)),
+      onlineSessions,
+      lua: this.projects.get(project)!.status()
+    };
   }
 
   async close(): Promise<void> {

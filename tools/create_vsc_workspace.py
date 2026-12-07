@@ -14,6 +14,10 @@ WORKSPACE_BRANCHES = [
     "gh-pages",
 ]
 
+WORKSPACE_SUBFOLDERS = [
+    "Server",
+]
+
 
 def main() -> None:
     if sys.version_info.major != 3:
@@ -27,14 +31,18 @@ def main() -> None:
         raise RuntimeError("The tools directory must belong to the Git project root.")
     for branch_name in branches:
         validate_branch_name(root, branch_name)
+    subfolders = resolve_subfolders(root, WORKSPACE_SUBFOLDERS)
 
     worktrees_by_branch = read_worktrees(root)
     plans = [resolve_branch(root, worktrees_by_branch, branch_name) for branch_name in branches]
-    if all(plan["current"] for plan in plans):
+    if not subfolders and all(plan["current"] for plan in plans):
         raise RuntimeError(
             f"{plans[0]['branch']} is checked out in the project directory; another folder is required."
         )
     seen_directories: dict[str, str] = {}
+    for subfolder in subfolders:
+        directory_key = os.path.normcase(str(subfolder))
+        seen_directories[directory_key] = workspace_folder(root, subfolder)
     for plan in plans:
         if plan["current"]:
             continue
@@ -42,7 +50,7 @@ def main() -> None:
         previous = seen_directories.get(directory_key)
         if previous is not None:
             raise RuntimeError(
-                f"Branches {previous} and {plan['branch']} use the same worktree directory: {plan['target']}"
+                f"Workspace folders {previous} and {plan['branch']} use the same directory: {plan['target']}"
             )
         seen_directories[directory_key] = plan["branch"]
 
@@ -60,6 +68,10 @@ def main() -> None:
             temporary_path = Path(output.name)
             folders = [{"path": "."}]
             folders.extend(
+                {"path": workspace_folder(root, subfolder)}
+                for subfolder in subfolders
+            )
+            folders.extend(
                 {"path": workspace_folder(root, plan["target"])}
                 for plan in plans
                 if not plan["current"]
@@ -74,8 +86,30 @@ def main() -> None:
         if temporary_path is not None and temporary_path.exists():
             temporary_path.unlink()
     print(f"Created workspace: {workspace}")
+    for subfolder in subfolders:
+        print(f"Subfolder: {subfolder}")
     for plan in plans:
         print(f"{plan['branch']} worktree: {plan['target']}")
+
+
+def resolve_subfolders(root: Path, subfolders: list[str]) -> list[Path]:
+    resolved_root = root.resolve()
+    resolved: list[Path] = []
+    seen: set[str] = set()
+    for entry in subfolders:
+        relative = Path(entry)
+        if not entry or relative.is_absolute():
+            raise RuntimeError(f"Workspace subfolder must be a relative path: {entry}")
+        target = (resolved_root / relative).resolve()
+        if same_path(target, resolved_root) or not target.is_relative_to(resolved_root):
+            raise RuntimeError(f"Workspace subfolder must stay inside the project root: {entry}")
+        if not target.is_dir():
+            raise RuntimeError(f"Workspace subfolder was not found: {target}")
+        key = os.path.normcase(str(target))
+        if key not in seen:
+            seen.add(key)
+            resolved.append(target)
+    return resolved
 
 
 def unique_branches(branches: list[str]) -> list[str]:
