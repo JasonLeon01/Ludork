@@ -128,6 +128,7 @@ private:
 struct BatchWorkerPool::Owner {
     static std::shared_ptr<Owner> acquire(
         int (*registerExit)(void (*)()) = nullptr);
+    explicit Owner(std::shared_ptr<Impl> pool) noexcept;
     ~Owner();
     std::shared_ptr<Impl> impl;
 };

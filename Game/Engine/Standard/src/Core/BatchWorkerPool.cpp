@@ -236,6 +236,9 @@ BatchWorkerPool::BatchWorkerPool(int (*registerExit)(void (*)()))
 BatchWorkerPool::BatchWorkerPool() : owner_(Owner::acquire()) {}
 #endif
 
+BatchWorkerPool::Owner::Owner(std::shared_ptr<Impl> pool) noexcept
+    : impl(std::move(pool)) {}
+
 BatchWorkerPool::Owner::~Owner() {
     impl->shutdown();
 }
