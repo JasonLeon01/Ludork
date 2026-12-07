@@ -164,13 +164,15 @@ En lancement local, envoyez `{"key":"","password":""}` avec l’en-tête `X-Ludo
 | `POST /login` | JSON `{"key":"...","password":"..."}` et `X-Ludork-Admin: 1` | `{"project":"MyGame"}`, plus un cookie de session. |
 | `GET /session` | Cookie de session | `{"project":"MyGame"}` |
 | `POST /logout` | Cookie de session et `X-Ludork-Admin: 1` | `{}`, efface le cookie. |
-| `GET /accounts` | Cookie de session | `{"accounts":["player-1"]}` |
+| `GET /status` | Cookie de session | Vue d’ensemble de l’exécution du projet (`project`, `localMode`, `uptimeSeconds`, `lua`, `network`, `policy` et résumé `storage`). |
+| `GET /accounts` | Cookie de session ; `?category=<name>` facultatif | `{"accounts":["player-1"]}` (filtré sur les comptes contenant `<name>.ldata` lorsque `category` est fourni). |
 | `GET /accounts/:account/categories` | Cookie de session | `{"categories":["profile"]}` |
-| `GET /accounts/:account/categories/:category` | Cookie de session | `{value:WireValue}` pour la table de la catégorie. |
+| `GET /accounts/:account/categories/:category` | Cookie de session | `{value:WireValue, sizeBytes:number, updatedAt:string}` pour la table de la catégorie et les métadonnées du fichier. |
+| `GET /search` | Cookie de session ; `q`, `account`, `category`, `field`, `type` et `limit` (`1–200`, `50` par défaut) facultatifs | Correspondances bornées multi-comptes (`matches`, `scannedAccounts`, `scannedFiles`, `skippedFiles`, `truncated`) ; limité à 500 fichiers et 1,5 seconde par requête. |
 
 Encodez chaque paramètre de chemin comme un seul segment d’URL. Les sessions sont liées au projet, expirent au bout de huit heures et sont invalidées par la déconnexion ou le redémarrage du backend ; les cookies sont `HttpOnly`, `SameSite=Strict` et limités à l’API de gestion du projet.
 
-Les réponses définissent `Cache-Control: no-store`, et le frontend ne stocke jamais d’identifiants dans le stockage du navigateur. Il n’existe aucune API de gestion d’écriture ou de suppression ; la visionneuse affiche les entiers exacts, les clés typées et les chaînes d’octets échappées.
+Les réponses définissent `Cache-Control: no-store`, et le frontend ne stocke jamais d’identifiants dans le stockage du navigateur (uniquement des préférences d’interface non sensibles comme le thème). Il n’existe aucune API de gestion d’écriture ou de suppression ; la visionneuse affiche les entiers exacts, les clés typées et les chaînes d’octets échappées.
 
 Les réponses HTTP non 2xx incluent `code`, `message` et `retryAfterSeconds` facultatif. Les statuts courants sont `400` (`InvalidArgument`), `401`/`403` (`AuthenticationFailed`), `404` (`InvalidArgument` pour les ressources manquantes), `429` (`RateLimited`, qui définit aussi `Retry-After`) et `500` (`StorageFailure` ou `ServerFailure`). Les échecs d’invocation WebSocket utilisent des trames de résultat plutôt que des codes de statut HTTP.
 

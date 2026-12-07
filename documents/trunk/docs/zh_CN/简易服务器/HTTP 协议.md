@@ -164,13 +164,15 @@ HTTP API 基地址为 `http://主机:6666/<项目名>/api/v1`（已绑定项目�
 | `POST /login` | JSON `{"key":"...","password":"..."}` 与 `X-Ludork-Admin: 1` | `{"project":"MyGame"}`，并设置会话 Cookie。 |
 | `GET /session` | 会话 Cookie | `{"project":"MyGame"}` |
 | `POST /logout` | 会话 Cookie 与 `X-Ludork-Admin: 1` | `{}`，清除会话 Cookie。 |
-| `GET /accounts` | 会话 Cookie | `{"accounts":["player-1"]}` |
+| `GET /status` | 会话 Cookie | 项目运行态概览（`project`、`localMode`、`uptimeSeconds`、`lua`、`network`、`policy` 与 `storage` 摘要）。 |
+| `GET /accounts` | 会话 Cookie；可选 `?category=<分类名>` | `{"accounts":["player-1"]}`（传入 `category` 时仅返回包含 `<分类名>.ldata` 的账号）。 |
 | `GET /accounts/:account/categories` | 会话 Cookie | `{"categories":["profile"]}` |
-| `GET /accounts/:account/categories/:category` | 会话 Cookie | 分类 table 的 `{value:WireValue}`。 |
+| `GET /accounts/:account/categories/:category` | 会话 Cookie | 分类 table 与文件元数据的 `{value:WireValue, sizeBytes:number, updatedAt:string}`。 |
+| `GET /search` | 会话 Cookie；可选 `q`、`account`、`category`、`field`、`type` 与 `limit`（`1–200`，默认 `50`） | 有界跨账号查询结果（`matches`、`scannedAccounts`、`scannedFiles`、`skippedFiles`、`truncated`）；单次扫描上限为 500 个文件与 1.5 秒。 |
 
 每个路径参数须单独编码为一个 URL 路径段。会话与项目绑定，有效期为 8 小时，在退出登录或后端重启后立即失效；Cookie 设置为 `HttpOnly` 与 `SameSite=Strict`，作用域限定于该项目的管理 API。
 
-所有管理响应均设置 `Cache-Control: no-store`，前端不在浏览器存储中保存任何凭据。管理接口不提供写入或删除操作；数据查看器会完整渲染精确整数、带类型的键以及转义字节字符串。
+所有管理响应均设置 `Cache-Control: no-store`，前端不在浏览器存储中保存任何凭据（仅保存主题等非敏感界面偏好）。管理接口不提供写入或删除操作；数据查看器会完整渲染精确整数、带类型的键以及转义字节字符串。
 
 非 2xx HTTP 响应均包含 `code`、`message` 及可选 `retryAfterSeconds`。常见状态码包括 `400`（`InvalidArgument`）、`401`/`403`（`AuthenticationFailed`）、`404`（资源缺失时的 `InvalidArgument`）、`429`（`RateLimited`，同时设置 `Retry-After` 响应头）与 `500`（`StorageFailure` 或 `ServerFailure`）。WebSocket 调用失败通过结果帧返回，不使用 HTTP 状态码。
 

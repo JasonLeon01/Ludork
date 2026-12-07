@@ -131,7 +131,7 @@ Un build avec intégration activée définit `LUDORK_SERVER_AVAILABLE` et intèg
 
 ## Gestion et limites opérationnelles
 
-Pour un service déployé, ouvrez le site web de gestion et connectez-vous avec la clé de projet et le mot de passe de gestion. Il prend en charge le filtrage des comptes, la sélection de catégorie, l’inspection des valeurs Lua typées (y compris les entiers exacts et les chaînes d’octets échappées), l’actualisation et la déconnexion. Consultez [Gestion en lecture seule](<Protocole HTTP.md#santé-http-et-gestion-en-lecture-seule>) pour la portée des cookies et l’expiration des sessions.
+Pour un service déployé, ouvrez le site web de gestion et connectez-vous avec la clé de projet et le mot de passe de gestion. Il fournit une vue d’ensemble de l’exécution du projet, le filtrage par compte et par catégorie, la recherche en lecture seule multi-comptes, l’inspection en arbre Lua typé et en Lua formaté (entiers exacts, chaînes d’octets échappées et métadonnées `.ldata`), l’actualisation automatique, le changement de thème clair/sombre et la déconnexion. Consultez [Gestion en lecture seule](<Protocole HTTP.md#santé-http-et-gestion-en-lecture-seule>) pour les points d’accès de gestion, la portée des cookies et l’expiration des sessions.
 
 Les modèles source et les paquets clients excluent tout état privé du serveur ; une archive de déploiement produite par l’éditeur inclut le fichier initial `config/projects.json` et le code Lua du projet, tout en excluant les dépendances installées, les journaux et les données utilisateur. Avant de remplacer un déploiement existant, sauvegardez `config/`, `projects/` et `data/` et restreignez l’accès à ces répertoires.
 

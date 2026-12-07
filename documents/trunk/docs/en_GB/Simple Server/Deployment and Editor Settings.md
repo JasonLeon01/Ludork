@@ -131,7 +131,7 @@ An enabled build defines `LUDORK_SERVER_AVAILABLE` and embeds the transport, URL
 
 ## Management and operational limits
 
-For a deployed service, open the management website and sign in with both the project key and management password. It supports account filtering, category selection, typed Lua value inspection (including exact integers and escaped byte strings), refresh and logout. See [read-only management](<HTTP Protocol.md#http-health-and-read-only-management>) for cookie scope and session expiry.
+For a deployed service, open the management website and sign in with both the project key and management password. It provides a project runtime overview, account and category filtering, cross-account read-only search, typed Lua tree and formatted Lua views (including exact integers, escaped byte strings and `.ldata` file metadata), auto-refresh, light/dark theme switching and logout. See [read-only management](<HTTP Protocol.md#http-health-and-read-only-management>) for management endpoints, cookie scope and session expiry.
 
 Source templates and client packages omit private server state; an editor-built deployment archive includes the initial `config/projects.json` and project Lua code, while omitting installed dependencies, logs and user data. Back up `config/`, `projects/` and `data/` before replacing an existing deployment, and restrict filesystem access to these directories.
 

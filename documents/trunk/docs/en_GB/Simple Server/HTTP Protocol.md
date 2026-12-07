@@ -164,13 +164,15 @@ During local Play, submit `{"key":"","password":""}` with `X-Ludork-Admin: 1` an
 | `POST /login` | JSON `{"key":"...","password":"..."}` and `X-Ludork-Admin: 1` | `{"project":"MyGame"}`, plus session cookie. |
 | `GET /session` | Session cookie | `{"project":"MyGame"}` |
 | `POST /logout` | Session cookie and `X-Ludork-Admin: 1` | `{}`, clears the cookie. |
-| `GET /accounts` | Session cookie | `{"accounts":["player-1"]}` |
+| `GET /status` | Session cookie | Project runtime overview (`project`, `localMode`, `uptimeSeconds`, `lua`, `network`, `policy` and `storage` summary). |
+| `GET /accounts` | Session cookie; optional `?category=<name>` | `{"accounts":["player-1"]}` (filtered to accounts containing `<name>.ldata` when `category` is supplied). |
 | `GET /accounts/:account/categories` | Session cookie | `{"categories":["profile"]}` |
-| `GET /accounts/:account/categories/:category` | Session cookie | `{value:WireValue}` for the category table. |
+| `GET /accounts/:account/categories/:category` | Session cookie | `{value:WireValue, sizeBytes:number, updatedAt:string}` for the category table and file metadata. |
+| `GET /search` | Session cookie; optional `q`, `account`, `category`, `field`, `type` and `limit` (`1–200`, default `50`) | Bounded cross-account matches (`matches`, `scannedAccounts`, `scannedFiles`, `skippedFiles`, `truncated`); caps scans at 500 files and 1.5 seconds. |
 
 Encode each path parameter as one URL segment. Sessions are project-bound, expire after eight hours and are invalidated by logout or backend restart; cookies are `HttpOnly`, `SameSite=Strict` and scoped to the project's management API.
 
-Responses set `Cache-Control: no-store`, and the frontend never stores credentials in browser storage. There is no management write or delete API; the viewer renders exact integers, typed keys and escaped byte strings.
+Responses set `Cache-Control: no-store`, and the frontend never stores credentials in browser storage (only non-sensitive UI preferences such as theme mode). There is no management write or delete API; the viewer renders exact integers, typed keys and escaped byte strings.
 
 Non-2xx HTTP responses include `code`, `message` and optional `retryAfterSeconds`. Common statuses are `400` (`InvalidArgument`), `401`/`403` (`AuthenticationFailed`), `404` (`InvalidArgument` for missing resources), `429` (`RateLimited`, also setting `Retry-After`) and `500` (`StorageFailure` or `ServerFailure`). WebSocket invocation failures use result frames rather than HTTP status codes.
 
