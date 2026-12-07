@@ -122,7 +122,7 @@ Each output is published only after FFmpeg succeeds. Batch export continues afte
 | `begin <project> <Debug\|Release>` | Starts the build record operation. |
 | `complete <project> <Debug\|Release>` | Completes it; exits 1 if inputs changed during compilation. |
 
-Checks compare first-party native sources (including private shaders under `Engine/Shaders/Private`), CMake/resources, the `Main.proj` FFmpeg switch, Windows icon and executable/library identity. Lua, UI, locale, generated files and third-party trees are excluded. Records are specific to configuration, platform and architecture; editor Play requires Debug. Run `ludork-build native-build` after third-party or external CMake changes, or after a direct `cmake --build`, to publish the result for Play. Restoring unchanged source contents can reuse a successful record when no build is pending.
+Checks compare first-party native sources (including built-in shaders under `Engine/Shaders`), CMake/resources, the `Main.proj` FFmpeg switch, Windows icon and executable/library identity. Lua, UI, locale, generated files and third-party trees are excluded. Records are specific to configuration, platform and architecture; editor Play requires Debug. Run `ludork-build native-build` after third-party or external CMake changes, or after a direct `cmake --build`, to publish the result for Play. Restoring unchanged source contents can reuse a successful record when no build is pending.
 
 `ludork-build project-state-worker <project>` provides read-only JSON Lines requests over stdin/stdout. Each request has `version:1`, integer `id`, and `operation`: `ready`, `native-check` (with `configuration:Debug` or `Release`), or `ui-manifest`. Responses echo `id` with `result` or `error`; diagnostics use stderr. It reads current files on every request and writes no build/export records. The editor serialises requests and restarts the worker after bundle changes or process exit, stopping it on cancellation or project close.
 
@@ -389,9 +389,9 @@ Additional Toolchain commands:
 | `ludork-codegen engine-constants <EngineState.hpp> <output.cs>` | Generate editor constants during .NET builds; C++ owns the cell size. |
 | `ludork-codegen runtime-constants cpp <project-root> <output-directory>` | Generate neutral headers under `LudorkGenerated`. |
 
-`runtime_formats.py` owns archive/encrypted-format values. Runtime constants also read the single decimal `LUDORK_MAX_SHADER_LIGHTS` definition (1–256) in `Engine/Shaders/Private/Lighting/UnoccludedLightPass.frag`. CMake generates headers for game, preview and no-Lua builds under Intermediate, without rewriting identical output. Rebuild Toolchain and native code after changing Python definitions. Rebuild native code after changing private shaders or the light limit.
+`runtime_formats.py` owns archive/encrypted-format values. Runtime constants also read the single decimal `LUDORK_MAX_SHADER_LIGHTS` definition (1–256) in `Engine/Shaders/Lighting/UnoccludedLightPass.frag`. CMake generates headers for game, preview and no-Lua builds under Intermediate, without rewriting identical output. Rebuild Toolchain and native code after changing Python definitions. Rebuild native code after changing built-in shaders or the light limit.
 
-The same command embeds GLSL from `Engine/Shaders/Private/<Module>/` into `LudorkGenerated/Shaders/<Module>.hpp`. Use PascalCase directory and file names. A `.vert` or `.frag` file becomes a `Vertex` or `Fragment` symbol in the module namespace. Nested directories add namespaces. Register complete programs explicitly and use shared fragments only when assembling their consumers. Project shaders under `Assets/Shaders` remain runtime assets.
+The same command embeds GLSL from `Engine/Shaders/<Module>/` into `LudorkGenerated/Shaders/<Module>.hpp`. Use PascalCase directory and file names. A `.vert` or `.frag` file becomes a `Vertex` or `Fragment` symbol in the module namespace. Nested directories add namespaces. Register complete programs explicitly and use shared fragments only when assembling their consumers. Project shaders under `Assets/Shaders` remain runtime assets.
 
 ### UI generation and previews
 

@@ -50,7 +50,7 @@ def _layout(
 def _shader_headers(root: pathlib.Path) -> dict[str, str]:
     paths = sorted(path for path in root.rglob("*") if path.suffix in _SHADER_STAGES and path.is_file())
     if not paths:
-        raise ValueError(f"No private shaders in {root}")
+        raise ValueError(f"No built-in shaders in {root}")
     modules: dict[str, list[str]] = {}
     seen: set[str] = set()
     with ThreadPoolExecutor(max_workers=min(len(paths), process_worker_count())) as workers:
@@ -61,12 +61,12 @@ def _shader_headers(root: pathlib.Path) -> dict[str, str]:
             ):
                 raise ValueError(f"Expected a module and PascalCase shader name: {path}")
             if relative.as_posix().casefold() in seen:
-                raise ValueError(f"Duplicate private shader: {path}")
+                raise ValueError(f"Duplicate built-in shader: {path}")
             seen.add(relative.as_posix().casefold())
             module, *nested = relative.parent.parts
             symbol = path.stem + _SHADER_STAGES[path.suffix]
             if not source.strip() or "\x00" in source or ')GLSL"' in source:
-                raise ValueError(f"Invalid private shader or raw string delimiter collision: {path}")
+                raise ValueError(f"Invalid built-in shader or raw string delimiter collision: {path}")
             declaration = f'inline constexpr char {symbol}[] = R"GLSL({source})GLSL";'
             if nested:
                 declaration = f"namespace {'::'.join(nested)} {{\n{declaration}\n}}"
@@ -87,9 +87,9 @@ def _lighting_limit(path: pathlib.Path) -> int:
 
 
 def generate(project: pathlib.Path, output: pathlib.Path) -> None:
-    private = project / "Engine/Shaders/Private"
-    lighting_limit = _lighting_limit(private / "Lighting/UnoccludedLightPass.frag")
-    shaders = _shader_headers(private)
+    shader_root = project / "Engine/Shaders"
+    lighting_limit = _lighting_limit(shader_root / "Lighting/UnoccludedLightPass.frag")
+    shaders = _shader_headers(shader_root)
     archive = [
         _magic("Magic", formats.LDPK_MAGIC),
         _integer("std::uint16_t", "Version", formats.LDPK_VERSION),
