@@ -99,7 +99,6 @@ L’éditeur protège les répertoires de projet suivants — y compris tous les
 | Répertoire | Contenu |
 |---|---|
 | `Data/Configs` | Configuration du jeu (paramètres de démarrage, audio et gameplay) |
-| `Assets/Shaders/Global` | Shaders de rendu intégrés |
 | `Data/Curves/Global` | Courbes d’animation et d’effet partagées |
 | `Data/Materials/Global` | Matériaux partagés tels que `Standard.json` |
 | `Data/TextConfigs/Global` | Styles de texte partagés |
@@ -115,6 +114,8 @@ Les fichiers de création résident dans le répertoire physique `Assets`. Les r
 La résolution des ressources rejette les liens symboliques, les liens brisés, les points de réanalyse et les chemins inaccessibles, où qu’ils se trouvent entre la cible et sa racine de ressources. La conversion de chemins et les racines de sélecteur peuvent désigner des fichiers ou répertoires pas encore créés, à condition que les ancêtres existants passent ces vérifications.
 
 Conservez les sous-répertoires de premier niveau conventionnels pour que les sélecteurs filtrent correctement : `Tilesets`, `Autotiles`, `Characters`, `Animations`, `Particles`, `Icons`, `Fonts`, `Musics`, `Sounds`, `Voices`, `Shaders`, `Panoramas`, `Transitions`, `System` et `Videos`. L’empaquetage avec `.ldpak` archive l’arborescence `Assets` entière dans `Assets.ldpak` (y compris les fichiers directement dans `Assets`) sans changer les chemins logiques.
+
+Placez les shaders du projet et les exemples modifiables comme `GrayScale.frag` et `Vague.frag` dans `Assets/Shaders`. Le moteur charge ses shaders intégrés depuis le binaire. Un fichier du projet portant le même nom ne peut pas les remplacer.
 
 Renommez ou déplacez les fichiers et dossiers dans `Assets` via l’éditeur pour que les références reconnues se mettent à jour automatiquement ; les renommages externes, les chaînes écrites à la main dans le source et les chemins dynamiques exigent des mises à jour manuelles. Voir [Modification et enregistrement](<Page d’accueil, espace de travail et raccourcis.md#édition-et-enregistrement>).
 

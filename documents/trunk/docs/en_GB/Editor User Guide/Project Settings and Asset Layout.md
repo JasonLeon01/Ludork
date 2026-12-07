@@ -99,7 +99,6 @@ The editor protects the following project directories — including all files an
 | Directory | Contents |
 |---|---|
 | `Data/Configs` | Game configuration (startup, audio and gameplay settings) |
-| `Assets/Shaders/Global` | Built-in rendering shaders |
 | `Data/Curves/Global` | Shared animation and effect curves |
 | `Data/Materials/Global` | Shared materials such as `Standard.json` |
 | `Data/TextConfigs/Global` | Shared text styles |
@@ -115,6 +114,8 @@ Authoring files live in the physical `Assets` directory. Stored references must 
 Resource resolution rejects symbolic links, broken links, reparse points and inaccessible paths anywhere from the target up to its resource root. Path conversion and picker roots may name files or directories not yet created, provided existing ancestors pass those checks.
 
 Keep conventional top-level subdirectories so pickers filter accurately: `Tilesets`, `Autotiles`, `Characters`, `Animations`, `Particles`, `Icons`, `Fonts`, `Musics`, `Sounds`, `Voices`, `Shaders`, `Panoramas`, `Transitions`, `System` and `Videos`. Packaging with `.ldpak` archives the entire `Assets` tree into `Assets.ldpak` (including files directly in `Assets`) without changing logical paths.
+
+Keep project shaders and editable examples such as `GrayScale.frag` and `Vague.frag` in `Assets/Shaders`. The engine loads its built-in shaders from the binary. A project file with the same name cannot override one.
 
 Rename or move files and folders inside `Assets` through the editor so recognised references update automatically; external renames, handwritten source strings and dynamic paths require manual updates. See [Editing and saving](<Start Page Workspace and Shortcuts.md#editing-and-saving>).
 
