@@ -2,28 +2,23 @@
 
 Ludork Server est un service Node.js facultatif doté d’une couche logique Lua qui fournit des instantanés de données explicites, des RPC sans valeur de retour et des événements en ligne via WebSocket. Les données de compte sont stockées dans des fichiers de catégorie `.ldata` contenant uniquement des données et consultées via un site web de gestion en lecture seule ; le code de gameplay décide quoi récupérer, actualiser ou écrire, et le service ne synchronise pas automatiquement l’état multijoueur et ne remplace pas les sauvegardes locales.
 
-Déployez le backend et le frontend de gestion sur un serveur ou une instance de test distincte ; les clients de jeu n’ont besoin que d’une URL de serveur et d’une clé de projet, sans installation locale de Node.js. La configuration de l’intégration côté client nécessite un projet **C++ Source**. Un projet **Standalone** converti peut utiliser des paramètres serveur compilés dans son runtime, tout en masquant les deux menus de configuration du serveur.
+Un projet **C++ Source** peut inclure son propre serveur modifiable pour le lancement local et la création d’une archive de déploiement, ou se connecter à un service déployé séparément ; les joueurs n’ont jamais besoin d’installer Node.js. Un projet **Standalone** issu d’une conversion conserve toute connexion serveur Release compilée dans son runtime.
 
 ## Obtenir le paquet du serveur
 
-Ouvrez [Ludork Releases](https://github.com/JasonLeon01/Ludork/releases) et téléchargez `LudorkServer-<version>.tar.gz` dans les **Assets** de la release. Sa version correspond à celle des paquets de l’éditeur de la même release (par exemple, l’éditeur en version `1.0.0` utilise `LudorkServer-1.0.0.tar.gz`). Les artefacts CI temporaires utilisent `LudorkServer-<SHA-du-commit-Server-sur-40-caractères>.tar.gz`.
+Pour un projet créé avec [Inclure le serveur](<../Premiers pas/Modèles de projet.md#cibles-des-modèles>), ouvrez **Fichier → Empaqueter le projet → Serveur**. Vérifiez la **Version de publication** et le **Nom du projet** (qui reprend par défaut le nom du dossier du projet et doit être un nom de répertoire valide respectant les contraintes ci-dessous ; **Chemin d’accès** prévisualise le chemin encodé pour l’URL), puis saisissez une **Clé** et un **Mot de passe d’administration** non vides. L’éditeur utilise Node.js 24 et npm pour compiler le serveur depuis le dossier `Server/` du projet ; la première compilation requiert l’accès aux paquets npm verrouillés.
 
-Le serveur est distribué indépendamment. Les paquets de l’éditeur, de développement comme de release, ne contiennent aucun répertoire Server ni archive ; téléchargez l’archive séparément et extrayez-la dans un emplacement de déploiement dédié. Installer ou exécuter l’éditeur ne démarre pas le serveur.
+Pour `MyGame` en version `1.0.0`, l’archive produite est `dist/MyGame-Server-1.0.0.tar.gz`. Elle contient le backend compilé, le site web de gestion, les scripts Lua du projet, les hachages des identifiants dans `config/projects.json`, les manifestes de dépendances de production verrouillés, les avis et les scripts de démarrage. L’éditeur n’écrit jamais d’identifiants dans `Main.proj` et ne remplace une archive de même nom qu’après réussite de l’empaquetage. Utilisez le même nom de projet et la même clé pour [configurer le client](#configurer-un-client-empaqueté).
 
-L’archive contient le backend JavaScript compilé, le site web de gestion de production, les modules et déclarations Lua, les scripts de déploiement et de démarrage, ainsi que les manifestes de dépendances de production verrouillés, sous `LudorkServer/`. Elle ne contient ni `node_modules` installés, ni identifiants de projet, ni données utilisateur. Sur Linux, extrayez l’archive et entrez dans le répertoire :
-
-```sh
-tar -xzf LudorkServer-1.0.0.tar.gz
-cd LudorkServer
-```
-
-Pour compiler vous-même depuis la branche `Server`, installez Node.js 24, exécutez `npm ci` et `npm run build` dans ce checkout, puis copiez `dist/LudorkServer` vers un répertoire de déploiement distinct. La compilation produit le backend et assemble le site web de gestion avec Vite. Consultez le [README du serveur](https://github.com/JasonLeon01/Ludork/blob/Server/README.md) pour le développement depuis les sources.
+[GitHub Releases](https://github.com/JasonLeon01/Ludork/releases) distribue le **modèle source** sous le nom `LudorkServer-<version-de-l’éditeur>.tar.gz` (les archives CI temporaires utilisent le SHA du commit du dépôt à la place de la version). Pour compiler manuellement, extrayez le modèle et entrez dans `LudorkServer/` — ou travaillez directement dans le [dossier Server du dépôt](https://github.com/JasonLeon01/Ludork/blob/main/Server/README.md) — puis exécutez `npm ci` et `npm run build` avec Node.js 24 afin de compiler le backend et d’assembler le site web de gestion avec Vite. Copiez `dist/LudorkServer/` dans un répertoire de déploiement distinct et initialisez un projet à l’aide du script de déploiement ci-dessous.
 
 > **Important :** Les scripts de déploiement et de démarrage refusent de s’exécuter dans un checkout de sources, et une nouvelle compilation refuse d’écraser une sortie contenant `config/`, `data/`, `projects/` ou `logs/`. Gardez toujours les instances déployées en dehors de `dist/LudorkServer`.
 
 ## Déployer et démarrer
 
-Installez **Node.js 24 avec npm** sur le serveur. Dans le répertoire extrait, exécutez :
+Installez **Node.js 24 avec npm** sur la machine de déploiement. Une archive produite par l’éditeur étant déjà configurée, extrayez-la dans un répertoire distinct, ouvrez `LudorkServer/`, puis exécutez `npm ci --omit=dev` suivi de `sh start.sh` (ou `start.bat` sous Windows).
+
+Après une compilation manuelle, exécutez les commandes suivantes pour initialiser un projet et démarrer le service ; le même script de déploiement permet également d’ajouter un projet ou de renouveler les identifiants sur une instance arrêtée.
 
 ```sh
 sh deploy.sh MyGame 'project-key' 'management-password'
@@ -62,7 +57,9 @@ Les adresses IP, `localhost` et ses sous-domaines fonctionnent directement, ains
 
 ## Entrée Lua du projet
 
-Le déploiement crée `projects/<nom-du-projet-en-hexadécimal>/Main.lua`, qui enregistre initialement `Modules.Storage`. Le nom du répertoire est l’encodage hexadécimal en minuscules des octets UTF-8 du projet (affiché pendant le déploiement). Placez-y les modules Lua appartenant au projet : le serveur charge les modules du framework depuis `lua/` et les modules du projet depuis ce répertoire privé, et n’envoie jamais les sources du projet aux clients de jeu ni ne les sert depuis le site web de gestion.
+Dans un projet modifiable, écrivez la logique du serveur dans `Server/lua/templates/Main.lua` et placez les modules du projet à ses côtés ; le lancement local charge directement ce point d’entrée, tandis que la cible **Serveur** de l’éditeur copie ces scripts dans le répertoire privé du projet déployé.
+
+Le script de déploiement crée `projects/<nom-du-projet-en-hexadécimal>/Main.lua`, qui enregistre initialement `Modules.Storage`. Le nom du répertoire est l’encodage hexadécimal en minuscules des octets UTF-8 du projet (affiché pendant le déploiement). Placez-y les modules Lua appartenant au projet : le serveur charge les modules du framework depuis `lua/` et les modules du projet depuis ce répertoire privé, et n’envoie jamais les sources du projet aux clients de jeu ni ne les sert depuis le site web de gestion.
 
 Chaque objet de projet dans `config/projects.json` peut définir `luaEntry` (`Main.lua` par défaut) vers un chemin `.lua` relatif à l’intérieur du répertoire de ce projet, avec des séparateurs `/`. Les chemins absolus, les segments vides, `.` ou `..`, les barres obliques inverses, les deux-points, les caractères de contrôle et les chemins de plus de 512 octets UTF-8 sont rejetés. Un redéploiement préserve à la fois `luaEntry` et le fichier d’entrée existant. Redémarrez le serveur après avoir modifié les sources ou `luaEntry`.
 
@@ -98,25 +95,15 @@ Le site web de gestion accepte les noms d’hôte liés à `http://mygame.exampl
 
 ## Configurer le client de développement
 
-Dans un projet **C++ Source**, ouvrez **Jeu → Paramètres du serveur de test**, activez le serveur Ludork et saisissez l’URL et la clé de test. L’URL par défaut est `http://localhost:6666/<nom-du-répertoire-du-projet>`, avec le nom du répertoire encodé pour l’URL. Sélectionnez **Confirmer** pour enregistrer ou **Annuler** pour abandonner les modifications. Cette boîte de dialogue ne configure que le client ; déployez et démarrez vous-même le serveur de test.
+Dans un projet doté d’un serveur, cliquez sur la flèche à côté de **Compiler** pour cocher ou décocher **Exécuter le serveur local** ; l’éditeur enregistre immédiatement ce choix dans [Main.proj](<../Guide de l’éditeur/Paramètres du projet et organisation des ressources.md#mainproj>). Modifier cette option ou renommer le dossier du projet met à jour la connexion Debug et exige une recompilation via **Compiler** ou **Compiler et lancer**. Lorsque l’option est désactivée, l’intégration serveur est désactivée en Debug et **Lancer** démarre uniquement le client.
 
-Les paramètres sont stockés localement dans `~/Ludork/.localserver/<nom-du-répertoire-du-projet>/test.json` sous Windows et macOS, y compris lors de l’exécution depuis un checkout du dépôt (`~` est le répertoire personnel de l’utilisateur actuel) :
+Une fois les vérifications de compilation et d’exportation réussies, **Lancer** prépare le serveur dans `Server/` : il installe les dépendances npm verrouillées lors de la première utilisation ou si nécessaire, recompile les sources modifiées et attend que l’entrée Lua du projet, le backend et le site web de gestion soient prêts avant de lancer le jeu. Si le démarrage échoue (par exemple parce que le port `6666` ou `3333` est déjà occupé), le jeu ne démarre pas. **Arrêter**, l’annulation et la fermeture du jeu arrêtent le serveur démarré pour cette session ; relancez le jeu pour charger les scripts modifiés. **Compiler** et **Exporter** seuls ne démarrent jamais le serveur.
 
-```json
-{
-  "enabled": true,
-  "url": "http://localhost:6666/MyGame",
-  "key": "test-project-key"
-}
-```
-
-Ces paramètres locaux (y compris la clé de test en clair) sont ignorés par Git et ne sont jamais écrits dans `Main.proj` ni dans Lua. Les projets qui partagent le même nom de répertoire partagent ce fichier ; un fichier absent ou `"enabled": false` désactive l’intégration.
-
-**Compiler** produit la version Debug et **Lancer** exécute la version Debug. Modifier les paramètres effectifs nécessite une nouvelle compilation native : relancez donc **Compiler** ou sélectionnez **Compiler et lancer**. Les builds Debug lisent le fichier local via `LUDORK_SERVER_CONFIG_FILE`.
+Les services locaux écoutent uniquement sur `127.0.0.1`. Le client Debug se connecte à `http://127.0.0.1:6666/<projet>` (où `<projet>` est le nom du dossier du projet encodé pour l’URL) avec une clé vide. Pour ouvrir le site web de gestion local sur `http://127.0.0.1:3333/<projet>/`, laissez les deux champs de connexion vides et validez le formulaire. Les données de test persistent dans `Server/data/` d’une exécution à l’autre ; les autres processus locaux pouvant accéder à ce service, conservez les données de production à part.
 
 ## Configurer un client empaqueté
 
-Dans **Fichier → Empaqueter le projet**, activez **Activer le serveur Ludork** et saisissez l’URL et la clé de production. Chaque fenêtre Empaqueter nouvellement ouverte démarre désactivée avec des champs vides ; les paramètres de production ne sont jamais mis en cache ni copiés depuis les paramètres de test.
+Pour une cible de jeu **C++ Source** dans **Fichier → Empaqueter le projet**, cochez **Activer le serveur Ludork** et saisissez l’URL et la clé de production ; cela fonctionne avec tout service déjà déployé, même si le projet ne contient pas de dossier `Server/`. À chaque nouvelle ouverture, la fenêtre repart décochée avec les champs vides. L’archive du serveur et le paquet du client se produisent séparément.
 
 Utilisez `http://host:6666/project` (ou `http://host:6666` lorsque `host` est [lié au projet](#lier-un-domaine-à-un-projet)), sans `/api/v1`, identifiants, paramètres de requête ni fragment. Les clients natifs utilisent HTTP/WS ; la cible WebGL accepte aussi HTTPS et en déduit WSS.
 
@@ -126,7 +113,7 @@ Les vérifications de santé du navigateur sont des requêtes publiques sans ide
 
 La [conversion en projet Standalone](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#convertir-un-projet-source-en-projet-standalone>) offre la même configuration Release à activer explicitement. Le projet modifiable converti utilise cette connexion compilée, qui ne peut pas être changée sans une autre compilation **C++ Source**.
 
-Empaqueter compile toujours en **Release** (y compris les paquets de test internes marqués dev) et ignore `LUDORK_SERVER_CONFIG_FILE`. Pour l’empaquetage en CLI ou en CI, fournissez `LUDORK_SERVER_ENABLED=1`, `LUDORK_SERVER_URL` et `LUDORK_SERVER_KEY` dans l’environnement du processus ; omettez `LUDORK_SERVER_ENABLED` ou fixez-le à `0` pour désactiver l’intégration. Récupérez les valeurs de production depuis un magasin de secrets plutôt que d’intégrer des littéraux dans des commandes versionnées.
+L’empaquetage du client utilise toujours **Release**, y compris pour les paquets internes marqués dev. Pour l’empaquetage en CLI ou en CI, fournissez `LUDORK_SERVER_ENABLED=1`, `LUDORK_SERVER_URL` et `LUDORK_SERVER_KEY` dans l’environnement du processus ; omettez `LUDORK_SERVER_ENABLED` ou fixez-le à `0` pour désactiver l’intégration. Récupérez les valeurs de production depuis un magasin de secrets plutôt que d’intégrer des littéraux dans des commandes versionnées.
 
 Par exemple, transmettez ces variables d’environnement à une étape d’empaquetage GitHub Actions sous Windows en utilisant les secrets du dépôt (n’affichez jamais les valeurs des secrets) :
 
@@ -144,9 +131,9 @@ Un build avec intégration activée définit `LUDORK_SERVER_AVAILABLE` et intèg
 
 ## Gestion et limites opérationnelles
 
-Ouvrez le site web de gestion et connectez-vous avec la clé de projet et le mot de passe de gestion. Il prend en charge le filtrage des comptes, la sélection de catégorie, l’inspection des valeurs Lua typées (y compris les entiers exacts et les chaînes d’octets échappées), l’actualisation et la déconnexion. Consultez [Gestion en lecture seule](<Protocole HTTP.md#santé-http-et-gestion-en-lecture-seule>) pour la portée des cookies et l’expiration des sessions.
+Pour un service déployé, ouvrez le site web de gestion et connectez-vous avec la clé de projet et le mot de passe de gestion. Il prend en charge le filtrage des comptes, la sélection de catégorie, l’inspection des valeurs Lua typées (y compris les entiers exacts et les chaînes d’octets échappées), l’actualisation et la déconnexion. Consultez [Gestion en lecture seule](<Protocole HTTP.md#santé-http-et-gestion-en-lecture-seule>) pour la portée des cookies et l’expiration des sessions.
 
-Le répertoire `config/` généré, les sources Lua privées de `projects/`, les données utilisateur de `data/`, les journaux et les dépendances installées sont exclus du paquet de serveur distribué. Sauvegardez vous-même `config/`, `projects/` et `data/`, et restreignez-y l’accès local.
+Les modèles source et les paquets clients excluent tout état privé du serveur ; une archive de déploiement produite par l’éditeur inclut le fichier initial `config/projects.json` et le code Lua du projet, tout en excluant les dépendances installées, les journaux et les données utilisateur. Avant de remplacer un déploiement existant, sauvegardez `config/`, `projects/` et `data/` et restreignez l’accès à ces répertoires.
 
 Le backend détient un verrou d’instance sur le répertoire de données. Un verrou obsolète laissé par un processus terminé est récupéré automatiquement ; pour un verrou incomplet ou un PID réutilisé, confirmez qu’aucune instance n’est en cours d’exécution avant de supprimer `data/.server.lock` manuellement.
 

@@ -13,6 +13,8 @@ Tous les JSON de projet écrits par l’éditeur (`Main.proj`, documents `Data` 
   "version": "v1.0",
   "Cpp": true,
   "ffmpeg": true,
+  "IncludeServer": true,
+  "RunLocalServer": true,
   "IndividualWindow": true,
   "packaging": {
     "version": "1.0.0",
@@ -39,6 +41,7 @@ Tous les JSON de projet écrits par l’éditeur (`Main.proj`, documents `Data` 
 |---|---|
 | `version` | Version de compatibilité du moteur requise (`v<major>.<minor>`, par ex. `"v1.0"` pour l’éditeur `1.0.7`). Cette édition prend en charge `v1.0` ; une valeur absente, mal formée ou non prise en charge bloque l’ouverture. Ouvrir un projet plus ancien pris en charge ne migre pas le contenu et ne réécrit pas `version`. |
 | `Cpp`, `ffmpeg` | Activent le mode C++ Source et la prise en charge de FFmpeg ; correspondent au modèle choisi à la création du projet. |
+| `IncludeServer`, `RunLocalServer` | Identifient respectivement un projet C++ Source doté de son propre dossier `Server/` et l’activation du [serveur local au lancement](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#configurer-le-client-de-développement>) (effectif uniquement lorsque `IncludeServer` vaut `true`). Cocher **Inclure le serveur** à la création définit les deux à `true` ; tout champ absent vaut `false`, et la conversion Standalone remet les deux à `false`. |
 | `compiler` | Sélecteur facultatif du compilateur C++ Source sous Windows. Absent, MSVC est utilisé ; MinGW enregistre le chemin absolu de `g++.exe` (par ex. `"C:\\Tools\\mingw64\\bin\\g++.exe"`) ; LLVM Clang enregistre le chemin absolu de `clang-cl.exe` (par ex. `"C:\\Program Files\\LLVM\\bin\\clang-cl.exe"`). Sélectionner MSVC supprime ce champ. |
 | `packaging.version`, `packaging.dev` | Enregistrent la version de publication de base du jeu (par défaut `"1.0.0"`) et l’indicateur interne de paquet dev (par défaut `false`), indépendamment de la `version` racine. Gérés via les options d’empaquetage ou remplacés à chaque exécution CLI ; voir [Version de publication et paquets internes](<Exécution, débogage et empaquetage.md#version-de-publication-et-paquets-internes>). |
 | `editor.fileExplorer` | Enregistre `tabs` (entrées ordonnées avec `number`, `path` relatif, `iconView`, `zoom` `50–200` et `sourcesExpanded`) et `activeTabNumber`. L’onglet 1 existe toujours et ne peut pas être fermé. Par défaut `Assets`, avec les [préférences d’affichage initiales globales](<Page d’accueil, espace de travail et raccourcis.md#préférences-globales-de-léditeur>). |

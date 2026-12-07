@@ -31,7 +31,7 @@ Windows Release builds use reproducible compilation and linking across Ludork, S
 
 ### Optional server integration
 
-Enable the optional [`Global.Net` snapshot/RPC APIs and health probe](<../Simple Server/Native Client API.md>) through the [server build settings](<../Simple Server/Deployment and Editor Settings.md>). Changing the development URL or key requires a Debug rebuild. Disabled builds keep the APIs, but server interactions print a diagnostic and return; see [Disabled server integration](<../Simple Server/Native Client API.md#disabled-server-integration>).
+Enable the optional [`Global.Net` snapshot/RPC APIs and health probe](<../Simple Server/Native Client API.md>) through the [server build settings](<../Simple Server/Deployment and Editor Settings.md>). Toggling **Run Local Server** or renaming the project directory requires a Debug rebuild. Disabled builds keep the APIs, but server interactions print a diagnostic and return; see [Disabled server integration](<../Simple Server/Native Client API.md#disabled-server-integration>).
 
 ## Module architecture
 

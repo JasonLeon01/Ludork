@@ -1,6 +1,6 @@
 # API client native
 
-Configurez l’URL du serveur et la clé de projet via [Déploiement et paramètres de l’éditeur](<Déploiement et paramètres de l’éditeur.md>). Le code de jeu utilise `Global.Net` pour les instantanés de données explicites, les RPC sans valeur de retour et les événements serveur nommés, tandis que le C++ gère la connexion WebSocket, l’encodage réseau et la livraison sur le thread logique, si bien que Lua ne fournit jamais d’identifiants. `GlobalCore.Server.CheckConnectionAsync` fournit une sonde de santé HTTP distincte.
+Configurez le lancement local ou l’URL du serveur et la clé de projet du client empaqueté via [Déploiement et paramètres de l’éditeur](<Déploiement et paramètres de l’éditeur.md>). Le code de jeu utilise `Global.Net` pour les instantanés de données explicites, les RPC sans valeur de retour et les événements serveur nommés, tandis que le C++ gère la connexion WebSocket, l’encodage réseau et la livraison sur le thread logique, si bien que Lua ne fournit jamais d’identifiants. `GlobalCore.Server.CheckConnectionAsync` fournit une sonde de santé HTTP distincte.
 
 ## Intégration serveur désactivée
 

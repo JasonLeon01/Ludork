@@ -1,6 +1,6 @@
 # Native Client API
 
-Configure the server URL and project key through [Deployment and Editor Settings](<Deployment and Editor Settings.md>). Game code uses `Global.Net` for explicit data snapshots, void RPCs and named server events, while C++ owns the WebSocket connection, wire encoding and logic-thread delivery so Lua never supplies credentials. `GlobalCore.Server.CheckConnectionAsync` provides a separate HTTP health probe.
+Configure local Play or a packaged client's server URL and project key through [Deployment and Editor Settings](<Deployment and Editor Settings.md>). Game code uses `Global.Net` for explicit data snapshots, void RPCs and named server events, while C++ owns the WebSocket connection, wire encoding and logic-thread delivery so Lua never supplies credentials. `GlobalCore.Server.CheckConnectionAsync` provides a separate HTTP health probe.
 
 ## Disabled server integration
 

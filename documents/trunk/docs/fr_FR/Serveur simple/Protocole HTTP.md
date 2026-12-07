@@ -131,6 +131,8 @@ Connectez-vous à `ws://host:6666/<URL-encoded-project>/api/v1/net`, ou `ws://ho
 
 Envoyez `{"type":"auth","key":"<project-key>"}` comme premier message ; le serveur répond `{"type":"ready","version":1}` avant toute trame d’application. L’authentification a une échéance de 10 secondes : un échec ferme la connexion avec le code `4401`, et le client cesse de se reconnecter pour cette session.
 
+Seul le [serveur local de l’éditeur](<Déploiement et paramètres de l’éditeur.md#configurer-le-client-de-développement>) attend `{"type":"auth","key":""}` (la trame d’authentification et le champ `key` vide restent obligatoires) ; les services déployés refusent les clés vides.
+
 ```text
 instantané : {type:"snapshot", id:"1", module:"Profile", params:WireValue}
 RPC :        {type:"rpc", id:"2", module:"Profile", name:"SetName", args:[WireValue,...]}
@@ -151,9 +153,11 @@ La base de l’API HTTP est `http://host:6666/<project>/api/v1` (ou `http://host
 
 Les requêtes et les écritures de données utilisent les API de modules WebSocket ; il n’existe aucun point d’accès REST de compte ou de champ ni de jeton d’écriture.
 
-`GET /health` autorise les requêtes cross-origin du navigateur via `Access-Control-Allow-Origin: *`, et les clients navigateur omettent les identifiants. Cette permission ne s’applique qu’à la route publique de santé.
+Dans les services déployés, `GET /health` autorise les requêtes cross-origin du navigateur via `Access-Control-Allow-Origin: *` (les clients navigateur omettent les identifiants) ; le mode local omet CORS et restreint les requêtes navigateur au service local. Cette permission cross-origin ne s’applique qu’à la route publique de santé.
 
 Les routes de gestion se trouvent sous `/admin`. Le service Node.js de production sur le port `3333` sert le site web construit et relaie les requêtes API de même origine vers le port `6666` ; le backend impose l’authentification et n’active pas CORS pour la gestion.
+
+En lancement local, envoyez `{"key":"","password":""}` avec l’en-tête `X-Ludork-Admin: 1` et conservez le cookie de session ; un service déployé exige deux identifiants non vides.
 
 | Méthode et chemin sous `/admin` | Exigence | Corps en cas de succès |
 | --- | --- | --- |

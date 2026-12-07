@@ -131,6 +131,8 @@ Connect to `ws://host:6666/<URL-encoded-project>/api/v1/net`, or `ws://host:6666
 
 Send `{"type":"auth","key":"<project-key>"}` as the first message; the server replies with `{"type":"ready","version":1}` before any application frames. Authentication has a 10-second deadline—failure closes the connection with code `4401`, and the client stops reconnecting for that session.
 
+Only the editor's [local server](<Deployment and Editor Settings.md#configure-the-development-client>) expects `{"type":"auth","key":""}` (the auth frame and empty `key` string are still mandatory); deployed services reject empty keys.
+
 ```text
 snapshot: {type:"snapshot", id:"1", module:"Profile", params:WireValue}
 RPC:      {type:"rpc", id:"2", module:"Profile", name:"SetName", args:[WireValue,...]}
@@ -151,9 +153,11 @@ The HTTP API base is `http://host:6666/<project>/api/v1` (or `http://host:6666/a
 
 Data queries and writes use WebSocket module APIs; there are no account/field REST or write-token endpoints.
 
-`GET /health` permits cross-origin browser requests via `Access-Control-Allow-Origin: *`, and browser clients omit credentials. This permission applies only to the public health route.
+In deployed services, `GET /health` permits cross-origin browser requests via `Access-Control-Allow-Origin: *` (browser clients omit credentials); local mode omits CORS and restricts browser requests to the local service. This cross-origin permission applies only to the public health route.
 
 Management routes live under `/admin`. The production Node.js service on port `3333` serves the built website and proxies same-origin API requests to port `6666`; the backend enforces authentication and does not enable CORS for management.
+
+During local Play, submit `{"key":"","password":""}` with `X-Ludork-Admin: 1` and retain the session cookie; a deployed service requires non-empty values for both credentials.
 
 | Method and path below `/admin` | Requirement | Success body |
 | --- | --- | --- |

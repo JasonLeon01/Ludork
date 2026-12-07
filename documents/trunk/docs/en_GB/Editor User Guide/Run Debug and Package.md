@@ -12,7 +12,7 @@ The main toolbar orders its workflow actions as **Construct → Export → Play*
 | **Export** | Saves the project, runs Export plug-in hooks and generates UI Views, Lua declarations and locale files. | Before the first Play, and whenever UI assets, localisation workbooks, generated outputs or tool identity change. |
 | **Play** / **Stop** | Launches the game after validation. Becomes **Stop** while preparing or running to cancel preparation or terminate the game. | After the first successful Export (and Debug build for C++ Source). |
 
-A bare CMake build does not enable **Play**; build Debug through **Construct** or `ludork-build native-build`. A failed or cancelled Export does not count as a successful export, and any export failure blocks **Play** and **Pack** until the first validation, hook or generation error is resolved.
+A bare CMake build does not enable **Play**; build Debug through **Construct** or `ludork-build native-build`. A failed or cancelled Export does not count as a successful export, and any export failure blocks **Play**, game packaging and Standalone conversion until the first validation, hook or generation error is resolved.
 
 - **Outside Export:** Variables and General Data take effect on Save; their generated Lua files live under version control outside Export. Ordinary Save, Construct, direct run and template creation do not generate UI files.
 - **Standalone CLI generator:** `ui-assets generate` outputs UI files only; it does not run Export hooks or write a complete editor export record.
@@ -69,7 +69,7 @@ Compiler identity is part of the build state: when the configured compiler disag
 
 ## Server connections
 
-For a C++ Source project, configure the local development server via **Game → Test Server Settings**, then rebuild Debug. **Pack Project → Enable Ludork Server** configures a separate Release connection and starts blank on every run (dev packages also use Release). Standalone projects hide both options. See [Simple Server](<../Simple Server/Deployment and Editor Settings.md>).
+In a C++ Source project created with **Include Server**, click the arrow beside **Construct** to toggle [Run Local Server](<../Simple Server/Deployment and Editor Settings.md#configure-the-development-client>) (checked by default; rebuild Debug after changing it). For game packages and Standalone conversions, [Enable Ludork Server](<../Simple Server/Deployment and Editor Settings.md#configure-a-packaged-client>) configures the Release client connection independently.
 
 ## Live Debug
 
@@ -108,10 +108,12 @@ Choose **File → Pack Project** and select a target from the list on the left.
 
 | Host OS | Available targets |
 |---|---|
-| **Windows** | Windows, [Linux](#linux) (C++ Source with WSL2), Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source) |
-| **macOS** | macOS, iOS (C++ Source), HarmonyOS (C++ Source with DevEco Studio), Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source) |
+| **Windows** | Windows, [Linux](#linux) (C++ Source with WSL2), Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source), Server (C++ Source with **Include Server**) |
+| **macOS** | macOS, iOS (C++ Source), HarmonyOS (C++ Source with DevEco Studio), Android (C++ Source with Android Studio), WebGL (browser; C++ Source), Standalone project (C++ Source), Server (C++ Source with **Include Server**) |
 
 **WebGL (browser)** appears immediately above [Standalone project conversion](#convert-source-to-a-standalone-project). Game packages provide release version and Lua compilation settings, C++ Source projects add optional server integration, and native game targets support encryption and `.ldpak` archiving.
+
+Choose [Server](<../Simple Server/Deployment and Editor Settings.md#obtain-the-server-package>) to build a deployment archive from the project's saved server sources. This target skips client Save, Export and before-Pack hooks, uses Node.js 24 and npm, and needs no client compiler or signing configuration; its release version applies only to the server archive and leaves the game's packaging preferences unchanged.
 
 In the right pane, the upper section lists the options applicable to the selected target in order: **Release Version**, **Encrypt game data**, `.ldpak` archiving, **Enable Ludork Server**, **Enable Virtual Joystick** and device export ([WebGL](#webgl) displays **Compile scripts with luac** directly below the version, and targets requiring a Windows compiler show its selector alongside the release settings). Where supported, platform signing sits in a separate section below and expands when checked. Switching targets retains inputs entered during the current session, while **Confirm** applies only the selected target's settings and opens the build log window (showing an animated indicator until completion or failure, then enabling **Close**).
 
@@ -123,7 +125,7 @@ In the right pane, the upper section lists the options applicable to the selecte
 - **`APP_NAME` validation:** Game packages require a valid entry script and compatible template. `Scripts/Entry.lua` (initialised by [New Project](<../Getting Started/Project Templates.md#template-reference>)) must contain one top-level `local APP_NAME` as a non-empty static string literal with no reassignment, decoding per Lua rules into valid UTF-8 and a single directory name (not `.` or `..`, and without `/`, `\`, `:` or control characters).
   - Syntax errors (malformed strings, long comments or numeric literals) report file, line and column. Pack Project checks on open and focus; missing, invalid or computed values disable **Confirm** (hover for the reason).
 - **Display name vs. identity:** Linux, macOS and mobile display names use the raw `title.value` from `Data/Configs/System.json` (non-empty, no control characters; localisation keys are not resolved). `APP_NAME` supplies stable application/bundle identifiers and the sanitised `<game-name>` filename prefix. Changing title or version preserves installation identity; changing `APP_NAME` can require new signing or provisioning setup.
-- **Export and hooks:** Each editor Pack runs one complete Export (including Export hooks and UI generation). Game packaging then runs before-Pack hooks (Standalone conversion skips them; Official Locale Tools uses its before-Pack hook solely to exclude `Data/Locale/Locale.xlsx`). Command-line run and pack consume existing UI and locale exports without running Export. Material programs generate during game initialisation and require no exported files or preflight.
+- **Export and hooks:** Game packaging and Standalone conversion each run one complete Export (including Export hooks and UI generation). Game packaging then runs before-Pack hooks (Standalone conversion skips them; Official Locale Tools uses its before-Pack hook solely to exclude `Data/Locale/Locale.xlsx`). Command-line run and pack consume existing UI and locale exports without running Export. Material programs generate during game initialisation and require no exported files or preflight.
 - **Staging:** Game packaging operates on a staging copy without altering project sources. Preview registry rules are in [PreviewHost packaging rules](<../PreviewHost/Build Publish and Troubleshooting.md#editable-templates-and-final-packages>).
 - **Mobile resource replacement:** Android, HarmonyOS and iOS replace prepared build resources only after conversion and validation succeed. Failure or cancellation beforehand keeps prior resources; failure during replacement that cannot restore them reports the retained recovery directory; cancellation or cleanup failure afterwards keeps the new resources (no rollback) and reports any leftover recovery or staging directory.
 
@@ -188,16 +190,16 @@ With a C++ Source project open on Windows or macOS, select **Standalone project*
 
 - **Export and content:** Saves and runs a complete Export (including Export hooks), skipping before-Pack hooks. Preserves editable `Assets`, `Data`, `Scripts`, UI/locale outputs, material graphs, `Data/MaterialCombinations.json`, UI design data, Lua declarations, localisation workbook, licences, third-party source, `.emmyrc.json` and VS Code Lua/EmmyLua settings.
   - Excludes native sources, build directories, Git, saves, logs and local caches; `EditorCache` holds published preview metadata only.
-- **`Main.proj` updates:** Copies `Main.proj`, sets `Cpp=false` and `packaging.dev=false`, removes `compiler`, and preserves project version, FFmpeg flag, release version and other keys without modifying the source project's release/dev preferences (a confirmed Windows compiler switch updates the source project per [Windows project compiler](#windows-project-compiler)).
+- **`Main.proj` updates:** Copies `Main.proj`, sets `Cpp`, `IncludeServer`, `RunLocalServer` and `packaging.dev` to `false`, removes `compiler`, and preserves project version, FFmpeg flag, release version and other keys without modifying the source project's release/dev preferences (a confirmed Windows compiler switch updates the source project per [Windows project compiler](#windows-project-compiler)).
   - Release-version, dev, encryption, Lua compilation and `.ldpak` controls are hidden. Existing exports allow direct launch, but `EditorCache/ProjectExport.json` is neither copied nor fabricated, so the first editor Play can require Export.
-- **Ludork Server:** **Enable Ludork Server** defaults to off. When enabled, the Release URL and key compile into the runtime and cannot be changed inside the resulting Standalone project ([server configuration](<../Simple Server/Deployment and Editor Settings.md#configure-a-packaged-client>)).
+- **Ludork Server:** **Enable Ludork Server** defaults to off. When enabled, the Release URL and key compile into the runtime and cannot be changed inside the resulting Standalone project ([server configuration](<../Simple Server/Deployment and Editor Settings.md#configure-a-packaged-client>)). The conversion excludes the project's `Server/` directory.
 - **macOS signing:** Uses the same signing identity, certificate, password, environment and local credential storage as game packaging (ad-hoc when unconfigured). Signs runtime libraries, preview components and root `Main`, applies entitlements only to `Main`, and verifies the signed preview. The output stays an editable directory (not wrapped in an `.app` or directory-signed); notarisation is unavailable and saved notarisation settings are ignored.
 - **Command line:** Run `ludork-pack standalone-pack <source-project> [standalone-directory]` on Windows or macOS. Supply the full output path to choose a destination and add `--check` to check prerequisites. For other settings, see [tool options](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md).
   - CLI checks existing UI exports (requiring editor Export if missing or outdated; no headless Export). Staging and validation finish before replacing the destination, preserving prior output on failure or cancellation; outputs cannot replace the source or its inputs, and linked paths are rejected.
 
 ### Release version and internal packages
 
-Set **Release version** (`packaging.version`, default `"1.0.0"`) and — for C++ Source projects — **Internal test package (dev)** (`packaging.dev`, default `false`) in Pack Options. Confirming valid options saves both settings to `Main.proj`; cancelling writes nothing. Standalone projects always save `packaging.dev=false`, even when an older project had `true`.
+For game packages, set **Release Version** (`packaging.version`, default `"1.0.0"`) and — for C++ Source projects — **Internal test package (dev)** (`packaging.dev`, default `false`) in Pack Options. Confirming valid options saves both settings to `Main.proj`; cancelling writes nothing. Standalone projects always save `packaging.dev=false`, even when an older project had `true`.
 
 The base version must be three non-negative decimal components (such as `1.0.0` or `0.1.0`), up to 127 bytes, with no `v` prefix, leading zeros, date suffix or prerelease suffix. Version metadata is not defined in `Scripts/Entry.lua`.
 

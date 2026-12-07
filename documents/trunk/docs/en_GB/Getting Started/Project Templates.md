@@ -24,9 +24,9 @@ Before the first Play, run **Construct** and then **Export** for **C++ Source**;
 
 ## Obtaining templates
 
-Development editor packages bundle local templates. If one is missing, **New Project** reports an error without downloading a replacement.
+Development editors use local game templates; if the selected game template is missing, **New Project** reports an error. For the optional server, a development editor checks the repository's `Server/` directory first and then the bundled `Templates/Server/`; if neither exists, it falls back to the same cache and GitHub Release download as a release editor.
 
-Release editors download templates from the matching GitHub Release. Windows x64 uses ZIP archives; macOS ARM64 uses `tar.gz` archives. Each release publishes eight template assets:
+Release editors obtain game templates from the matching GitHub Release. The eight game template assets use ZIP on Windows x64 and `tar.gz` on macOS ARM64. The optional [Server source template](<../Simple Server/Deployment and Editor Settings.md#obtain-the-server-package>) uses `tar.gz` on both platforms and shares the versioned cache below.
 
 | Template | Windows x64 | macOS ARM64 |
 |---|---|---|
@@ -37,7 +37,7 @@ Release editors download templates from the matching GitHub Release. Windows x64
 
 Templates match the editor's complete version, including its patch number. If the matching release or template has not been published, **New Project** reports that it is unavailable.
 
-All four downloaded variants are cached under `~/Ludork/Templates/v<base-version>/` for validation and offline reuse on Windows and macOS, independently of the installation directory (see [User data directory](<../Editor User Guide/Start Page Workspace and Shortcuts.md#user-data-directory>) for the native path). Bundled development templates are read-only inputs.
+Downloaded game and server templates are cached under `~/Ludork/Templates/v<base-version>/` for validation and offline reuse on Windows and macOS, independently of the installation directory (see [User data directory](<../Editor User Guide/Start Page Workspace and Shortcuts.md#user-data-directory>) for the native path). Bundled development templates are read-only inputs.
 
 **New Project** displays download or copy progress and extraction progress. Selecting **Cancel** or closing the window during creation cancels the operation and deletes the unfinished project and download files; completed, valid cache entries stay cached for later use.
 
@@ -51,7 +51,7 @@ Windows, Linux and macOS use shared FFmpeg libraries, whereas iOS, HarmonyOS, An
 
 ## Template targets
 
-- **Ludork Server:** Configuring [Ludork Server](<../Simple Server/Deployment and Editor Settings.md>) requires **C++ Source**; its Game test-server menu and Pack configuration are hidden in **Standalone**. All templates start with the server disabled and contain no test or production credentials. Converting an existing **C++ Source** project can embed explicitly enabled Release server settings in the resulting **Standalone** runtime.
+- **Include Server:** Available only for **C++ Source** and unchecked by default (install Node.js 24 and npm to enable the checkbox). The project directory name must be a valid directory name of up to 64 UTF-8 bytes without slashes, backslashes or control characters. Creation copies independent server sources into `Server/` and enables [Run Local Server](<../Simple Server/Deployment and Editor Settings.md#configure-the-development-client>) for the project.
 - **Packaging options:** Script compilation, shader encryption, data encryption, save encryption and **Archive Assets, Data and Scripts (.ldpak)** are packaging options rather than template types. See [Run, Debug and Package](<../Editor User Guide/Run Debug and Package.md>) for complete option behaviour.
 - **Excluded generated outputs:** Templates omit UI/locale export outputs (`Scripts/Internal/UI/`, `Scripts/stub/Internal/UI/`, `Scripts/stub/Internal/UIWindows/`, generated locale Lua files and `EditorCache/ProjectExport.json`, all in `.gitignore`), material caches and release `Data/RuntimeSettings.json`/`.ldc`. **C++ Source** also omits `build-web` and `dist`. Run **Export** for UI/locale files; the game [prepares materials at initialisation](<../Editor User Guide/Materials.md#runtime-generation>).
 - **Included authored sources:** Templates include UI JSON, authored material graphs under `Data/Materials`, handwritten Controllers and declarations, `Scripts/Source/Locale/Core.lua`, General Data and variable Lua with declarations, native binding declarations and optional `Data/MaterialCombinations.json` for [additional material combinations](<../Editor User Guide/Materials.md#material-combinations>) (combined at initialisation with map combinations).

@@ -4,7 +4,7 @@ Ludork lui-même est distribué sous licence Zlib, dans [`LICENSE.md`](https://g
 
 Le présent avis couvre les paquets d’éditeur autonomes Windows x64 et macOS Apple Silicon, les modèles de projet livrés avec Ludork 1.0.0, ainsi que les éléments de runtime et de ressources Ludork, non modifiés, que ces modèles intègrent au paquet de jeu généré. Le code et les ressources propres à un projet nécessitent leurs propres avis. Les textes complets des licences sont répertoriés dans l’[index des `Licences`](https://github.com/JasonLeon01/Ludork/blob/main/Licenses/README.md). Les modèles C++ Source conservent en outre les avis incorporés dans leurs arborescences de sources tierces.
 
-L’archive de serveur déployable, facultative, est distribuée indépendamment de l’éditeur. Ses avis de composants et ses textes de licence sont conservés à l’intérieur de l’archive, à l’emplacement décrit dans [`LudorkServer/third-party/README.md`](https://github.com/JasonLeon01/Ludork/blob/Server/third-party/README.md) ; les dépendances de serveur installées conservent les licences de leur propre paquet.
+Le modèle source du serveur facultatif et les paquets de déploiement du serveur de projet incluent les avis de composants et les textes de licence répertoriés dans [`LudorkServer/third-party/README.md`](https://github.com/JasonLeon01/Ludork/blob/main/Server/third-party/README.md) ; les dépendances de serveur installées conservent les licences de leur propre paquet.
 
 ## Éditeur et runtime managé
 

@@ -56,15 +56,14 @@ Les éditeurs Windows et macOS stockent les données persistantes sous `~/Ludork
 |---|---|
 | Préférences, projets récents et dispositions de fenêtres | `Ludork.plist` (macOS) ou `Ludork.ini` (autres plateformes) |
 | Extensions globales et de projet, enregistrements et données conservées | `Plugins/` et `plugins.json` |
-| Modèles de projet téléchargés (les quatre variantes) | `Templates/v<base-version>/` |
+| Modèles de jeu et de serveur téléchargés | `Templates/v<base-version>/` |
 | Index des profils de signature | `macos-signing.json`, `ios-signing.json`, `harmony-signing.json`, `android-signing.json` |
-| Paramètres de test du serveur local | `.localserver/<project-directory-name>/test.json` |
 | Journaux Console du projet | `Log/<project-key>/Ludork.log` |
 | Données du navigateur intégré de Windows | `WebView2/` |
 
 La découverte des extensions lit également le registre et les sources du répertoire de travail : les identifiants du répertoire de travail ont priorité sur les copies utilisateur, tandis que les données conservées des extensions restent dans `~/Ludork` (voir [Stockage global et par projet](<../Développement et installation d’extensions/Installer et gérer les extensions.md#stockage-global-et-par-projet>)).
 
-Les fichiers du projet, les sorties de compilation et `EditorCache` restent dans chaque projet ; les configurations du runtime de jeu et les sauvegardes conservent leurs propres répertoires ; les mots de passe résident dans le stockage d’identifiants du système d’exploitation ; macOS gère son cache WebKit séparément.
+Les fichiers du projet, les sorties de compilation et `EditorCache` restent dans chaque projet (pour un projet incluant un serveur, sauvegardez également `Main.proj`, les sources `Server/` et les éventuelles données de test locales de `Server/data/`) ; les configurations du runtime de jeu et les sauvegardes conservent leurs propres répertoires, les mots de passe de signature résident dans le stockage d’identifiants du système d’exploitation, et macOS gère son cache WebKit séparément.
 
 > **Avertissement :** sur Windows, les désinstallateurs MSI et EXE cochent **Supprimer les données utilisateur** par défaut, ce qui supprime l’intégralité du répertoire `~/Ludork` de l’utilisateur initiateur dont l’identité a été vérifiée — y compris toutes les extensions, les enregistrements, les préférences, les journaux, les caches de modèles, les données du navigateur et les index de signature.
 >
@@ -83,7 +82,7 @@ Hormis l’analyse des extensions du répertoire de travail, les anciens emplace
 
 1. Quittez Ludork et sauvegardez les fichiers nécessaires **avant de désinstaller une ancienne version**.
 2. Installez la nouvelle version. Pour conserver les extensions existantes, décochez l’option **Installer les extensions officielles** de l’installateur EXE ou passez `INSTALL_OFFICIAL_PLUGINS=0` au MSI (restaurer les extensions avant une installation avec cette option activée les écrase).
-3. Restaurez les préférences au [format actuel de la plateforme](#préférences-globales-de-léditeur), les index de signature, les caches de modèles et les paramètres du serveur local dans `~/Ludork`, en sauvegardant d’abord les fichiers de destination existants. Restaurez `Plugins` et `plugins.json` ensemble depuis la même sauvegarde.
+3. Restaurez les préférences au [format actuel de la plateforme](#préférences-globales-de-léditeur), les index de signature et les caches de modèles dans `~/Ludork`, en sauvegardant d’abord les fichiers de destination existants. Restaurez `Plugins` et `plugins.json` ensemble depuis la même sauvegarde.
 
 Les entrées du stockage d’identifiants du système et les fichiers du projet n’ont pas besoin d’être déplacés.
 
@@ -121,7 +120,7 @@ Les valeurs par défaut affichées dans les champs ne sont écrites que lorsqu�
 
 ### Enregistrement et verrous de progression
 
-- **Enregistrement global :** les modifications des ressources gérées et les renommages ou déplacements de ressources restent en mémoire jusqu’à l’enregistrement (**Ne pas enregistrer** restaure les chemins enregistrés). Chaque bouton Enregistrer et `Ctrl/Command+S` écrit tous les documents modifiés (y compris ceux qui ne sont pas ouverts) ; Compiler, Exporter, Lancer et Empaqueter invoquent le même flux d’enregistrement. Un enregistrement réussi n’affiche aucune boîte de dialogue ; les échecs ne signalent que les éléments en échec et leurs erreurs. L’enregistrement normal valide les Blueprints modifiés, tandis que l’enregistrement forcé peut conserver des graphes inachevés. [Configuration du jeu](<Paramètres du projet et organisation des ressources.md#configuration-du-jeu>) est écrite immédiatement à la confirmation.
+- **Enregistrement global :** les modifications des ressources gérées et les renommages ou déplacements de ressources restent en mémoire jusqu’à l’enregistrement (**Ne pas enregistrer** restaure les chemins enregistrés). Chaque bouton Enregistrer et `Ctrl/Command+S` écrit tous les documents modifiés (y compris ceux qui ne sont pas ouverts) ; Compiler, Exporter, Lancer, l’empaquetage du jeu et la conversion Standalone invoquent le même flux d’enregistrement. Un enregistrement réussi n’affiche aucune boîte de dialogue ; les échecs ne signalent que les éléments en échec et leurs erreurs. L’enregistrement normal valide les Blueprints modifiés, tandis que l’enregistrement forcé peut conserver des graphes inachevés. [Configuration du jeu](<Paramètres du projet et organisation des ressources.md#configuration-du-jeu>) est écrite immédiatement à la confirmation.
 - **Verrous d’opération :** l’enregistrement, la suppression, les transferts de fichiers, les renommages, Annuler et Rétablir désactivent temporairement l’édition, le changement de projet et la fermeture des fenêtres. Les opérations longues (y compris les vérifications de références avant suppression) affichent une boîte de dialogue de progression animée non annulable indiquant l’étape, le fichier en cours et le nombre d’éléments terminés, et cèdent la place à toute invite de confirmation. Si des fichiers du projet ou des fichiers externes changent pendant la validation, l’éditeur vous demande de réessayer.
 - **Marqueurs de modifications non enregistrées :** les documents modifiés affichent `*` dans l’Explorateur de fichiers, les titres de fenêtre et les sélecteurs de ressource. Fermer une fenêtre de ressource conserve les modifications non enregistrées jusqu’à la fermeture du projet. Fermer ou remplacer un projet liste les fichiers non enregistrés avec **Enregistrer**, **Ne pas enregistrer** et **Annuler** ; un échec d’enregistrement conserve les marqueurs de modification et empêche la fermeture.
 

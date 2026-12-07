@@ -1,6 +1,6 @@
 # 原生客户端 API
 
-请先按[部署与编辑器设置](<部署与编辑器设置.md>)配置服务器 URL 与项目密钥。游戏代码通过 `Global.Net` 获取显式数据快照、调用无返回值 RPC 并接收服务端命名事件；C++ 层负责维护 WebSocket 连接、传输编码及逻辑线程交付，Lua 层不直接传递连接凭据。`GlobalCore.Server.CheckConnectionAsync` 提供独立的 HTTP 健康探针。
+请先按[部署与编辑器设置](<部署与编辑器设置.md>)配置本地运行或发行客户端的服务器 URL 与项目密钥。游戏代码通过 `Global.Net` 获取显式数据快照、调用无返回值 RPC 并接收服务端命名事件；C++ 层负责维护 WebSocket 连接、传输编码及逻辑线程交付，Lua 层不直接传递连接凭据。`GlobalCore.Server.CheckConnectionAsync` 提供独立的 HTTP 健康探针。
 
 ## 禁用服务器集成
 

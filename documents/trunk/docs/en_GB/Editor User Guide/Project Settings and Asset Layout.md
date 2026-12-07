@@ -13,6 +13,8 @@ All editor-written project JSON (`Main.proj`, `Data` documents and export record
   "version": "v1.0",
   "Cpp": true,
   "ffmpeg": true,
+  "IncludeServer": true,
+  "RunLocalServer": true,
   "IndividualWindow": true,
   "packaging": {
     "version": "1.0.0",
@@ -39,6 +41,7 @@ All editor-written project JSON (`Main.proj`, `Data` documents and export record
 |---|---|
 | `version` | Required engine compatibility version (`v<major>.<minor>`, e.g. `"v1.0"` from editor `1.0.7`). This edition supports `v1.0`; missing, malformed or unsupported values block opening. Opening a supported older project neither migrates contents nor rewrites `version`. |
 | `Cpp`, `ffmpeg` | Enable C++ Source mode and FFmpeg support; match the template selected at project creation. |
+| `IncludeServer`, `RunLocalServer` | Respectively mark a C++ Source project with its own `Server/` directory and enable the [local server during Play](<../Simple Server/Deployment and Editor Settings.md#configure-the-development-client>) (effective only when `IncludeServer` is `true`). Selecting **Include Server** at project creation sets both to `true`; missing fields default to `false`, and Standalone conversion resets both to `false`. |
 | `compiler` | Optional Windows C++ Source compiler selector. Absent means MSVC; MinGW stores the absolute path to `g++.exe` (e.g. `"C:\\Tools\\mingw64\\bin\\g++.exe"`); LLVM Clang stores the absolute path to `clang-cl.exe` (e.g. `"C:\\Program Files\\LLVM\\bin\\clang-cl.exe"`). Selecting MSVC removes this field. |
 | `packaging.version`, `packaging.dev` | Store the game's base release version (default `"1.0.0"`) and internal dev-package flag (default `false`), independent of top-level `version`. Managed via Pack Options or overridden per CLI run; see [Release version and internal packages](<Run Debug and Package.md#release-version-and-internal-packages>). |
 | `editor.fileExplorer` | Saves `tabs` (ordered entries with `number`, relative `path`, `iconView`, `zoom` `50–200` and `sourcesExpanded`) and `activeTabNumber`. Tab 1 always exists and cannot close. Defaults to `Assets` with [global initial display preferences](<Start Page Workspace and Shortcuts.md#global-editor-preferences>). |

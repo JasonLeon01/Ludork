@@ -31,7 +31,7 @@ Les compilations Release Windows utilisent une compilation et une édition de li
 
 ### Intégration serveur optionnelle
 
-Activez les [API `Global.Net` de snapshot/RPC et la sonde d’état](<../Serveur simple/API client native.md>) optionnelles via les [paramètres de compilation du serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md>). Changer l’URL ou la clé de développement exige une recompilation Debug. Les compilations avec intégration désactivée conservent les API, mais les interactions serveur affichent un diagnostic et retournent ; voir [Intégration serveur désactivée](<../Serveur simple/API client native.md#intégration-serveur-désactivée>).
+Activez les [API `Global.Net` de snapshot/RPC et la sonde d’état](<../Serveur simple/API client native.md>) optionnelles via les [paramètres de compilation du serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md>). Modifier **Exécuter le serveur local** ou renommer le dossier du projet exige une recompilation Debug. Les compilations avec intégration désactivée conservent les API, mais les interactions serveur affichent un diagnostic et retournent ; voir [Intégration serveur désactivée](<../Serveur simple/API client native.md#intégration-serveur-désactivée>).
 
 ## Architecture des modules
 

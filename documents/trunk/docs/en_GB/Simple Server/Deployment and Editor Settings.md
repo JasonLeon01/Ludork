@@ -2,28 +2,23 @@
 
 Ludork Server is an optional Node.js service with a Lua logic layer providing explicit data snapshots, void RPCs and online events over WebSocket. Account data is stored in data-only `.ldata` category files and viewed through a read-only management website; gameplay code decides what to fetch, refresh or write, and the service neither synchronises multiplayer state automatically nor replaces local saves.
 
-Deploy the backend and management frontend on a server or separate test instance; game clients require only a server URL and project key, with no local Node.js installation. Configuring client integration requires a **C++ Source** project. A converted **Standalone** project can use server settings compiled into its runtime, while hiding both server configuration menus.
+A **C++ Source** project can include its own editable server for local Play and for building a deployment archive, or connect to a separately deployed service; players never need Node.js installed locally. A converted **Standalone** project retains any Release server connection compiled into its runtime.
 
 ## Obtain the server package
 
-Open [Ludork Releases](https://github.com/JasonLeon01/Ludork/releases) and download `LudorkServer-<version>.tar.gz` from the release's **Assets**. Its version matches the editor packages in the same release (for example, editor version `1.0.0` uses `LudorkServer-1.0.0.tar.gz`). Temporary CI artefacts use `LudorkServer-<40-character-Server-commit-SHA>.tar.gz`.
+For a project created with [Include Server](<../Getting Started/Project Templates.md#template-targets>), open **File → Pack Project → Server**. Confirm the **Release Version** and **Project Name** (which defaults to the project directory name and must be a valid directory name within the constraints below; **Access path** previews the resulting URL-encoded path), then enter a non-empty **Key** and **Management password**. The editor uses Node.js 24 and npm to build the server from the project's `Server/` directory; the first build requires access to the locked npm packages.
 
-The server is distributed independently. Development and release editor packages contain no Server directory or archive; download the archive separately and extract it to a dedicated deployment location. Installing or running the editor does not start the server.
+For `MyGame` version `1.0.0`, the output is `dist/MyGame-Server-1.0.0.tar.gz`. It contains the compiled backend, management website, project Lua scripts, credential hashes in `config/projects.json`, locked production dependency manifests, notices and startup scripts. The editor never writes credentials to `Main.proj` and replaces an existing archive of the same name only after packaging succeeds. Use the same project name and key when [configuring the client](#configure-a-packaged-client).
 
-The archive contains compiled backend JavaScript, the production management website, Lua modules and declarations, deployment/start scripts and locked production dependency manifests under `LudorkServer/`. It contains no installed `node_modules`, project credentials or user data. On Linux, extract and enter the directory:
-
-```sh
-tar -xzf LudorkServer-1.0.0.tar.gz
-cd LudorkServer
-```
-
-To build from the `Server` branch yourself, install Node.js 24, run `npm ci` and `npm run build` in that checkout, then copy `dist/LudorkServer` to a separate deployment directory. The build compiles the backend and bundles the management website with Vite. See the [Server README](https://github.com/JasonLeon01/Ludork/blob/Server/README.md) for source development.
+[GitHub Releases](https://github.com/JasonLeon01/Ludork/releases) distributes the **source template** as `LudorkServer-<editor-version>.tar.gz` (temporary CI archives use the repository commit SHA in place of the version). To build manually, extract the template and enter `LudorkServer/` — or work directly in the repository's [Server directory](https://github.com/JasonLeon01/Ludork/blob/main/Server/README.md) — then run `npm ci` and `npm run build` with Node.js 24 to compile the backend and bundle the management website with Vite. Copy `dist/LudorkServer/` to a separate deployment directory and initialise a project with the deploy script below.
 
 > **Important:** Deploy and start scripts refuse to run inside a source checkout, and rebuilding refuses to overwrite output containing `config/`, `data/`, `projects/` or `logs/`. Always keep deployed instances outside `dist/LudorkServer`.
 
 ## Deploy and start
 
-Install **Node.js 24 with npm** on the server. In the extracted directory, run:
+Install **Node.js 24 with npm** on the deployment host. Because an editor-built archive is already configured, extract it into a separate directory, enter `LudorkServer/` and run `npm ci --omit=dev` followed by `sh start.sh` (or `start.bat` on Windows).
+
+For a manual build, run the following commands to initialise a project and start the service; the same deploy script also adds a project or rotates credentials on a stopped instance.
 
 ```sh
 sh deploy.sh MyGame 'project-key' 'management-password'
@@ -62,7 +57,9 @@ IP addresses, `localhost` and its subdomains work directly, alongside any [bound
 
 ## Project Lua entry
 
-Deployment creates `projects/<hex-project-name>/Main.lua`, initially registering `Modules.Storage`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes (printed during deployment). Place project-owned Lua modules there: the server loads framework modules from `lua/` and project modules from this private directory, and never sends project source to game clients or serves it from the management website.
+In an editable project, write server gameplay logic in `Server/lua/templates/Main.lua` and place project modules alongside it; local Play loads this entry directly, while the editor's **Server** packaging target copies these scripts into the deployment's private project directory.
+
+The deploy script creates `projects/<hex-project-name>/Main.lua`, initially registering `Modules.Storage`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes (printed during deployment). Place project-owned Lua modules there: the server loads framework modules from `lua/` and project modules from this private directory, and never sends project source to game clients or serves it from the management website.
 
 Each project object in `config/projects.json` may set `luaEntry` (defaulting to `Main.lua`) to a relative `.lua` path within that project's directory using `/` separators. Absolute paths, empty segments, `.` or `..`, backslashes, colons, control characters and paths over 512 UTF-8 bytes are rejected. Redeployment preserves both `luaEntry` and any existing entry file. Restart the server after changing source or `luaEntry`.
 
@@ -98,25 +95,15 @@ The management website accepts bound hostnames at `http://mygame.example.com:333
 
 ## Configure the development client
 
-In a **C++ Source** project, open **Game → Test Server Settings**, enable Ludork Server and enter the test URL and key. The default URL is `http://localhost:6666/<project-directory-name>` with the directory name URL-encoded. Select **Confirm** to save or **Cancel** to discard changes. This dialog configures the client only; deploy and start the test server yourself.
+In a project with a server, click the arrow beside **Construct** to toggle **Run Local Server**. The editor saves the choice immediately in [Main.proj](<../Editor User Guide/Project Settings and Asset Layout.md#mainproj>). Changing this toggle or renaming the project directory updates the Debug connection and requires a rebuild via **Construct** or **Build and Play**. With the option off, Debug server integration is disabled and Play launches only the client.
 
-Settings are stored locally at `~/Ludork/.localserver/<project-directory-name>/test.json` on Windows and macOS, including when running from a repository checkout (`~` is the current user's home directory):
+After build and Export checks succeed, **Play** prepares the server in `Server/`: it installs locked npm dependencies on first use or when required, rebuilds modified sources and waits until the project Lua entry, backend and management website are ready before launching the game. If startup fails (for example, because port `6666` or `3333` is already in use), the game does not launch. **Stop**, cancellation and game exit stop the server started for that session; restart Play to load script changes. Construct and Export alone never start the server.
 
-```json
-{
-  "enabled": true,
-  "url": "http://localhost:6666/MyGame",
-  "key": "test-project-key"
-}
-```
-
-These local settings (including the plaintext test key) are ignored by Git and never written to `Main.proj` or Lua. Projects sharing the same directory name share this file; a missing file or `"enabled": false` disables integration.
-
-**Construct** builds Debug and **Play** runs Debug. Changing effective settings requires a new native build, so run **Construct** again or select **Build and Play**. Debug builds read the local file through `LUDORK_SERVER_CONFIG_FILE`.
+Local services listen only on `127.0.0.1`. The Debug client connects to `http://127.0.0.1:6666/<project>` (where `<project>` is the URL-encoded project directory name) with an empty key. To open the local management website at `http://127.0.0.1:3333/<project>/`, leave both login fields empty and submit the form. Test data persists in `Server/data/` across runs; because other local processes can reach this service, keep production data separate.
 
 ## Configure a packaged client
 
-In **File → Pack Project**, enable **Enable Ludork Server** and enter the production URL and key. Each newly opened Pack window starts disabled with empty fields; production settings are never cached or copied from test settings.
+For a **C++ Source** game target in **File → Pack Project**, select **Enable Ludork Server** and enter the production URL and key; this connects to any deployed service even if the project has no `Server/` directory. Each newly opened dialog starts with this option unchecked and both fields empty. Server archives and client packages are built separately.
 
 Use `http://host:6666/project` (or `http://host:6666` when `host` is [bound to the project](#bind-a-project-domain)) without `/api/v1`, credentials, query parameters or a fragment. Native clients use HTTP/WS; the WebGL target also accepts HTTPS and derives WSS.
 
@@ -126,7 +113,7 @@ Browser health checks are public requests without credentials and allow cross-or
 
 [Standalone project conversion](<../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>) offers the same opt-in Release configuration. The converted editable project uses that compiled connection, which cannot be changed without another **C++ Source** build.
 
-Pack always builds **Release** (including internal test packages marked dev) and ignores `LUDORK_SERVER_CONFIG_FILE`. For CLI or CI packaging, supply `LUDORK_SERVER_ENABLED=1`, `LUDORK_SERVER_URL` and `LUDORK_SERVER_KEY` in the process environment; omit `LUDORK_SERVER_ENABLED` or set it to `0` to disable integration. Fetch production values from a secret store rather than embedding literals in version-controlled commands.
+Client packaging always builds **Release**, including internal dev packages. For CLI or CI packaging, supply `LUDORK_SERVER_ENABLED=1`, `LUDORK_SERVER_URL` and `LUDORK_SERVER_KEY` in the process environment; omit `LUDORK_SERVER_ENABLED` or set it to `0` to disable integration. Fetch production values from a secret store rather than embedding literals in version-controlled commands.
 
 For example, pass these environment variables to a GitHub Actions packaging step on Windows using repository secrets (never echo secret values):
 
@@ -144,9 +131,9 @@ An enabled build defines `LUDORK_SERVER_AVAILABLE` and embeds the transport, URL
 
 ## Management and operational limits
 
-Open the management website and sign in with both the project key and management password. It supports account filtering, category selection, typed Lua value inspection (including exact integers and escaped byte strings), refresh and logout. See [read-only management](<HTTP Protocol.md#http-health-and-read-only-management>) for cookie scope and session expiry.
+For a deployed service, open the management website and sign in with both the project key and management password. It supports account filtering, category selection, typed Lua value inspection (including exact integers and escaped byte strings), refresh and logout. See [read-only management](<HTTP Protocol.md#http-health-and-read-only-management>) for cookie scope and session expiry.
 
-Generated `config/`, private `projects/` Lua source, user `data/`, logs and installed dependencies are excluded from the distributed server package. Back up `config/`, `projects/` and `data/` yourself and restrict local access to them.
+Source templates and client packages omit private server state; an editor-built deployment archive includes the initial `config/projects.json` and project Lua code, while omitting installed dependencies, logs and user data. Back up `config/`, `projects/` and `data/` before replacing an existing deployment, and restrict filesystem access to these directories.
 
 The backend holds a data-directory instance lock. A stale lock from an exited process recovers automatically; for an incomplete lock or reused PID, confirm no instance is running before removing `data/.server.lock` manually.
 

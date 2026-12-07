@@ -56,15 +56,14 @@ Windows and macOS editors store persistent data under `~/Ludork` (`C:\Users\<use
 |---|---|
 | Preferences, recent projects and window layouts | `Ludork.plist` (macOS) or `Ludork.ini` (other platforms) |
 | Global and project plug-ins, registrations and retained data | `Plugins/` and `plugins.json` |
-| Downloaded project templates (all four variants) | `Templates/v<base-version>/` |
+| Downloaded game and server templates | `Templates/v<base-version>/` |
 | Signing profile indexes | `macos-signing.json`, `ios-signing.json`, `harmony-signing.json`, `android-signing.json` |
-| Local server test settings | `.localserver/<project-directory-name>/test.json` |
 | Project Console logs | `Log/<project-key>/Ludork.log` |
 | Windows embedded-browser data | `WebView2/` |
 
 Plug-in discovery also reads the working directory's registry and sources, giving working-directory IDs priority over user copies while keeping retained plug-in data in `~/Ludork` (see [Global and project storage](<../Plug-in Development and Installation/Installing and Managing Plug-ins.md#global-and-project-storage>)).
 
-Project files, build outputs and `EditorCache` stay inside each project, game runtime configs and saves keep their own directories, passwords live in the OS credential store, and macOS manages its WebKit cache separately.
+Project files, build outputs and `EditorCache` stay inside each project (for projects with a server, back up `Main.proj`, the `Server/` sources and any local test data in `Server/data/` alongside the project); game runtime configs and saves keep their own directories, signing passwords live in the OS credential store, and macOS manages its WebKit cache separately.
 
 > **Warning:** On Windows, MSI and EXE uninstallers select **Delete user data** by default, deleting the verified initiating user's entire `~/Ludork` directory — including all plug-ins, registrations, preferences, logs, template caches, browser data and signing indexes.
 >
@@ -83,7 +82,7 @@ Apart from the working-directory plug-in scan, legacy storage locations are not 
 
 1. Quit Ludork and back up needed files **before uninstalling an older version**.
 2. Install the new version. To keep existing plug-ins, clear the EXE installer's **Install Official Plug-ins** option or pass `INSTALL_OFFICIAL_PLUGINS=0` to MSI (restoring plug-ins before an install with that option enabled overwrites them).
-3. Restore preferences in the [current platform format](#global-editor-preferences), signing indexes, template caches and local server settings into `~/Ludork`, backing up any existing destination files first. Restore `Plugins` and `plugins.json` together from the same backup.
+3. Restore preferences in the [current platform format](#global-editor-preferences), signing indexes and template caches into `~/Ludork`, backing up any existing destination files first. Restore `Plugins` and `plugins.json` together from the same backup.
 
 System credential-store entries and project files do not need to move.
 
@@ -121,7 +120,7 @@ Displayed field defaults are written only when edited. Clearable file fields lis
 
 ### Saving and progress locks
 
-- **Global Save:** Managed edits and asset renames or moves stay in memory until Save (**Discard** restores saved paths). Every Save button and `Ctrl/Command+S` writes all modified documents (including unopened ones); Construct, Export, Play and Pack invoke the same save flow. Successful saves show no dialog; failures report only failed items and their errors. Normal Save validates changed Blueprints, whereas forced save can retain unfinished graphs. [Game Config](<Project Settings and Asset Layout.md#game-configuration>) writes immediately on confirmation.
+- **Global Save:** Managed edits and asset renames or moves stay in memory until Save (**Discard** restores saved paths). Every Save button and `Ctrl/Command+S` writes all modified documents (including unopened ones); Construct, Export, Play, game packaging and Standalone conversion invoke the same save flow. Successful saves show no dialog; failures report only failed items and their errors. Normal Save validates changed Blueprints, whereas forced save can retain unfinished graphs. [Game Config](<Project Settings and Asset Layout.md#game-configuration>) writes immediately on confirmation.
 - **Operation locks:** Save, deletion, file transfers, renames, Undo and Redo temporarily disable editing, project switching and window closing. Longer operations (including pre-deletion reference checks) display a non-cancellable animated progress dialog showing stage, current file and completed count, yielding to any confirmation prompt. If project or external files change during validation, the editor asks you to retry.
 - **Unsaved markers:** Modified documents show `*` in File Explorer, window titles and resource selectors. Closing a resource window preserves unsaved changes until the project closes. Closing or replacing a project lists unsaved files with **Save**, **Discard** and **Cancel**; a save failure keeps modified markers and prevents closing.
 

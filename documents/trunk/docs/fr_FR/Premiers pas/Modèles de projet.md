@@ -24,9 +24,9 @@ Avant le premier lancement, exécutez **Compiler** puis **Exporter** pour **C++ 
 
 ## Obtenir les modèles
 
-Les paquets d’éditeur de développement embarquent des modèles locaux. Si l’un d’eux manque, **Nouveau projet** signale une erreur sans télécharger de remplacement.
+En développement, l’éditeur utilise les modèles de jeu locaux ; si le modèle de jeu choisi manque, **Nouveau projet** signale une erreur. Pour le serveur facultatif, l’éditeur cherche d’abord `Server/` dans le dépôt, puis `Templates/Server/` dans le paquet ; en leur absence, il utilise le même cache et le même téléchargement GitHub Release qu’un éditeur de version stable.
 
-Les éditeurs de version stable téléchargent les modèles depuis la GitHub Release correspondante. Windows x64 utilise des archives ZIP ; macOS ARM64 utilise des archives `tar.gz`. Chaque version publie huit ressources de modèle :
+Les éditeurs de version stable obtiennent les modèles de jeu depuis la GitHub Release correspondante. Les huit archives de jeu utilisent ZIP sous Windows x64 et `tar.gz` sous macOS ARM64. Le [modèle source du serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#obtenir-le-paquet-du-serveur>) utilise `tar.gz` sur les deux plateformes et partage le cache de version décrit ci-dessous.
 
 | Modèle | Windows x64 | macOS ARM64 |
 |---|---|---|
@@ -37,7 +37,7 @@ Les éditeurs de version stable téléchargent les modèles depuis la GitHub Rel
 
 Les modèles correspondent à la version complète de l’éditeur, y compris son numéro de correctif. Si la release ou le modèle correspondant n’a pas été publié, **Nouveau projet** signale que le modèle est indisponible.
 
-Les quatre variantes téléchargées sont mises en cache sous `~/Ludork/Templates/v<base-version>/` pour la validation et la réutilisation hors ligne, sous Windows comme sous macOS, indépendamment du répertoire d’installation (consultez [Répertoire de données utilisateur](<../Guide de l’éditeur/Page d’accueil, espace de travail et raccourcis.md#répertoire-de-données-utilisateur>) pour le chemin natif). Les modèles de développement embarqués sont des entrées en lecture seule.
+Les modèles de jeu et de serveur téléchargés sont mis en cache sous `~/Ludork/Templates/v<base-version>/` pour la validation et la réutilisation hors ligne, sous Windows comme sous macOS, indépendamment du répertoire d’installation (consultez [Répertoire de données utilisateur](<../Guide de l’éditeur/Page d’accueil, espace de travail et raccourcis.md#répertoire-de-données-utilisateur>) pour le chemin natif). Les modèles de développement embarqués sont des entrées en lecture seule.
 
 **Nouveau projet** affiche la progression du téléchargement ou de la copie, ainsi que la progression de l’extraction. Sélectionner **Annuler** ou fermer la fenêtre pendant la création annule l’opération et supprime le projet inachevé et les fichiers de téléchargement ; les entrées de cache terminées et valides restent en cache pour une utilisation ultérieure.
 
@@ -51,7 +51,7 @@ Windows, Linux et macOS utilisent des bibliothèques FFmpeg partagées, tandis q
 
 ## Cibles des modèles
 
-- **Serveur Ludork :** Configurer [Serveur Ludork](<../Serveur simple/Déploiement et paramètres de l’éditeur.md>) nécessite **C++ Source** ; son menu de serveur de test côté Game et sa configuration d’empaquetage sont masqués dans **Standalone**. Tous les modèles démarrent avec le serveur désactivé et ne contiennent aucun identifiant de test ou de production. La conversion d’un projet **C++ Source** existant peut intégrer les paramètres de serveur Release explicitement activés dans le runtime **Standalone** résultant.
+- **Inclure le serveur :** Réservé aux projets **C++ Source** et décoché par défaut (installez Node.js 24 et npm pour activer la case). Le nom du dossier du projet doit être un nom de répertoire valide de 64 octets UTF-8 au maximum, sans barre oblique, barre oblique inverse ni caractère de contrôle. La création copie des sources indépendantes dans `Server/` et active [Exécuter le serveur local](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#configurer-le-client-de-développement>) pour le projet.
 - **Options d’empaquetage :** La compilation des scripts, le chiffrement des shaders, le chiffrement des données, le chiffrement des sauvegardes et **Archiver Assets, Data et Scripts (.ldpak)** sont des options d’empaquetage, et non des types de modèles. Consultez [Exécution, débogage et empaquetage](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md>) pour le comportement complet de ces options.
 - **Sorties générées exclues :** Les modèles omettent les sorties d’exportation UI et de locale (`Scripts/Internal/UI/`, `Scripts/stub/Internal/UI/`, `Scripts/stub/Internal/UIWindows/`, les fichiers Lua de locale générés et `EditorCache/ProjectExport.json`, tous listés dans `.gitignore`), les caches de matériaux et les fichiers `Data/RuntimeSettings.json`/`.ldc` de distribution. **C++ Source** omet également `build-web` et `dist`. Exécutez **Exporter** pour les fichiers UI et de locale ; le jeu [prépare les matériaux à l’initialisation](<../Guide de l’éditeur/Matériaux.md#génération-à-lexécution>).
 - **Sources créées incluses :** Les modèles incluent les JSON UI, les graphes de matériaux créés sous `Data/Materials`, les Controllers et déclarations écrits à la main, `Scripts/Source/Locale/Core.lua`, les données générales et les fichiers Lua de variables avec leurs déclarations, les déclarations de liaisons natives et le fichier optionnel `Data/MaterialCombinations.json` pour les [combinaisons de matériaux supplémentaires](<../Guide de l’éditeur/Matériaux.md#combinaisons-de-matériaux>) (combinées à l’initialisation avec les combinaisons des cartes).

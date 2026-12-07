@@ -131,6 +131,8 @@ Context 方法均使用 `:` 调用。事件会附带当前模块名，并在处�
 
 连接建立后首条消息必须发送 `{"type":"auth","key":"<项目密钥>"}`，服务器在接收任何应用帧之前返回 `{"type":"ready","version":1}`。认证超时为 10 秒：认证失败时服务器以状态码 `4401` 关闭连接，客户端在该会话内停止自动重连。
 
+仅编辑器启动的[本地服务器](<部署与编辑器设置.md#配置开发环境客户端>)要求发送 `{"type":"auth","key":""}`（认证帧与空字符串 `key` 字段仍不可省略）；正式部署的服务会拒绝空密钥。
+
 ```text
 snapshot: {type:"snapshot", id:"1", module:"Profile", params:WireValue}
 RPC:      {type:"rpc", id:"2", module:"Profile", name:"SetName", args:[WireValue,...]}
@@ -151,9 +153,11 @@ HTTP API 基地址为 `http://主机:6666/<项目名>/api/v1`（已绑定项目�
 
 数据查询与写入均通过 WebSocket 模块 API 完成，不提供账号或字段的 REST 接口或写入令牌接口。
 
-`GET /health` 通过 `Access-Control-Allow-Origin: *` 允许无凭据的浏览器跨域请求。该跨域许可仅限公开健康检测路由。
+在正式部署的服务中，`GET /health` 通过 `Access-Control-Allow-Origin: *` 允许无凭据的浏览器跨域请求；本地模式不启用 CORS，且将浏览器请求限制在本地服务范围内。该跨域许可仅限公开健康检测路由。
 
 管理路由位于 `/admin` 下。3333 端口的生产 Node.js 服务托管构建后的管理网页，并将同源 API 请求代理至 6666 端口；后端负责执行认证，且不为管理接口启用 CORS。
+
+本地运行时，请携带 `X-Ludork-Admin: 1` 请求头并提交 `{"key":"","password":""}`，随后保留会话 Cookie；正式部署的服务要求两项凭据均非空。
 
 | `/admin` 下的方法与路径 | 要求 | 成功响应 |
 | --- | --- | --- |
