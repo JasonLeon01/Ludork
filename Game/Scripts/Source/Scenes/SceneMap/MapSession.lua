@@ -15,6 +15,7 @@ local Transition = GlobalCore.Transition
 
 local MAP_TRANSITION_NAME = ""
 local MAP_TRANSITION_TIME = 0.5
+local MAP_TRANSFER_WORK_SECONDS = 0.004
 
 ---@type table<Engine.Actor, Engine.BillboardItem[]>
 local billboardSourceItems = setmetatable({}, { __mode = "k" })
@@ -87,7 +88,7 @@ function MapSession:replaceMap(mapPath, initialPosition)
     local gameMap
     if prepared ~= nil and prepared.file == mapPath then
         mapFile, mapData = prepared.file, prepared.data
-        gameMap = self._mapBuilder:generateGameMap(mapData, nil, false, nil, nil, prepared.actors)
+        gameMap = self._mapBuilder:generateGameMap(mapData, nil, false, nil, prepared.tilemap, prepared.actors)
     else
         mapFile, mapData = self._mapBuilder:loadMapData(mapPath, self:getCurrentRegionMap())
         if mapData.type == MapConstants.WORLD_MAP_TYPE then
@@ -161,7 +162,8 @@ function MapSession:cancelPendingTransfers()
 end
 
 function MapSession:freezeTeleporterDepartureFrame()
-    if self._pendingTeleporterTransfer ~= nil then
+    if self._pendingTeleporterTransfer ~= nil and not Transition.isTransitionBackgroundFrozen()
+        and not Transition.isTransitionBackgroundFreezePending() then
         Transition.freezeTransitionBackground()
     end
 end
@@ -171,6 +173,10 @@ function MapSession:processPendingTransfers()
         return
     end
     if self._pendingTeleporterTransfer ~= nil then
+        if self._pendingTeleporterTransfer.preparation ~= nil then
+            self._mapTransferInProgress = true
+            return
+        end
         self:_processTeleporterTransfer(self._pendingTeleporterTransfer)
     end
     if self._pendingWorldTransfer ~= nil and Transition.isTransitionBackgroundFrozen() then
@@ -208,8 +214,11 @@ function MapSession:getFloorMapPreviewState(mapKey)
             currentPath = self._mapBuilder:resolveMapPath(currentMap, nil)
         }
     end
-    local revision = self._previewPaths.mapPath == self._previewPaths.currentPath and self:getGameMap():getVisibilityRevision() or 0
-    return self._previewPaths.mapPath, revision, self._mapBuilder:getFloorMapPreviewConditionRevision(self._scene:getGameInstance())
+    local revision = self._previewPaths.mapPath == self._previewPaths.currentPath
+        and self:getGameMap():getVisibilityRevision()
+        or 0
+    return self._previewPaths.mapPath, revision,
+        self._mapBuilder:getFloorMapPreviewConditionRevision(self._scene:getGameInstance())
 end
 
 function MapSession:clearFloorMapPreviewCache()
@@ -311,7 +320,8 @@ function MapSession:requestTeleporterTransfer(
         return false
     end
     local savedPosition = targetPosition:copy()
-    self._pendingTeleporterTransfer = {
+    ---@type Source.Scenes.SceneMap.MapSession.PendingTeleporterTransfer
+    local pending = {
         player = self._scene:getPlayer(),
         targetMap = targetMap,
         targetPosition = savedPosition,
@@ -320,6 +330,16 @@ function MapSession:requestTeleporterTransfer(
         record = record,
         targetStairDirection = targetStairDirection
     }
+    self._pendingTeleporterTransfer = pending
+    if PLATFORM == "web" and targetMap ~= self._mapFile
+        and os.path.basename(targetMap) ~= MapConstants.WORLD_MANIFEST_FILE then
+        ---@async
+        local function prepareTransfer()
+            pending.prepared = self._mapBuilder:prepareInitialMap(targetMap, MAP_TRANSFER_WORK_SECONDS)
+            pending.preparation = nil
+        end
+        pending.preparation = asyncio.create_required_task(prepareTransfer)
+    end
     return true
 end
 
@@ -329,6 +349,10 @@ function MapSession:_processTeleporterTransfer(transferData)
     local targetMap = transferData.targetMap
     local targetPos = transferData.targetPosition
     local moveEnabled = bool(transferData.moveEnabled)
+    if self._mapFile ~= targetMap then
+        self._preparedEntry = transferData.prepared
+    end
+    transferData.prepared = nil
     self:gotoMapAndPos(targetMap, targetPos, true)
     local targetGameMap = self:getGameMap()
     local targetPlayer = targetGameMap:getPlayer()
@@ -362,6 +386,12 @@ function MapSession:_processTeleporterTransfer(transferData)
 end
 
 function MapSession:_cancelTeleporterTransfer(player, moveEnabled)
+    if self._pendingTeleporterTransfer ~= nil then
+        if self._pendingTeleporterTransfer.preparation ~= nil then
+            asyncio.cancel_task(self._pendingTeleporterTransfer.preparation)
+        end
+        self._pendingTeleporterTransfer.prepared = nil
+    end
     self._pendingTeleporterTransfer = nil
     self._pendingWorldTransfer = nil
     self._mapTransferInProgress = false

@@ -153,8 +153,7 @@ bool pushScriptLookup(lua_State* state, int classIndex, int keyIndex,
     const int ownersIndex = lua_absindex(state, -1);
     lua_pushcfunction(state, scanLookupThunk);
     lua_pushvalue(state, ownersIndex);
-    getMro(lua_glue::StateView(state), lua_glue::Table(state, classIndex))
-        .push(state);
+    pushClassLookupMro(state, classIndex);
     lua_pushvalue(state, keyIndex);
     lua_pushlightuserdata(state, const_cast<char*>(category));
     lua_pushboolean(state, accessor);
@@ -231,6 +230,10 @@ void pushClassLookupMro(lua_State* state, int classIndex) {
     lua_pop(state, 1);
     getMro(lua_glue::StateView(state), lua_glue::Table(state, classIndex))
         .push(state);
+}
+
+void pushScriptMember(lua_State* state, int classIndex, int keyIndex) {
+    pushScriptLookup(state, classIndex, keyIndex, "scriptMembers", false);
 }
 
 void pushClassGetter(lua_State* state, int classIndex, int keyIndex) {

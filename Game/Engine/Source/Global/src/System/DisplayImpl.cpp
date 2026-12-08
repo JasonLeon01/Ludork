@@ -10,6 +10,7 @@
 #include "Platform/TextInputHostIOS.hpp"
 #elif defined(__EMSCRIPTEN__)
 #include "Platform/WebTextInputHost.hpp"
+#include <emscripten.h>
 #endif
 #include <Input/TextInputService.hpp>
 #include "Diagnostics/PerformanceProfiler.hpp"
@@ -49,6 +50,14 @@ void drawJoystickImage(sf::RenderWindow& window, const sf::Texture& texture,
 
 unsigned int effectiveWindowFramerateLimit(bool mobileDisplay) {
     const int configuredRate = std::max(0, Display::getFrameRate());
+#if defined(__EMSCRIPTEN__)
+    // On touch displays the browser already paces presentation through
+    // requestAnimationFrame. A second timer delays input for the next frame.
+    mobileDisplay = EM_ASM_INT({
+                        return navigator.maxTouchPoints > 0 &&
+                               window.matchMedia("(pointer: coarse)").matches;
+                    }) != 0;
+#endif
     if (mobileDisplay && Display::getVerticalSync() &&
         (configuredRate == 0 || configuredRate >= 60)) {
         return 0;

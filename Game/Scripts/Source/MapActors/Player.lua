@@ -17,6 +17,10 @@ local GameplayEffectSpec = GlobalCore.GameplayEffectSpec
 local GameplayEventData = GlobalCore.GameplayEventData
 local Character = Engine.Character
 local Input = Engine.Input
+local UP_KEYS = Input.getUpKeys()
+local DOWN_KEYS = Input.getDownKeys()
+local LEFT_KEYS = Input.getLeftKeys()
+local RIGHT_KEYS = Input.getRightKeys()
 
 ---@param player Source.MapActors.Player.Player
 ---@param kind   string
@@ -229,22 +233,22 @@ end
 
 ---@return sf.Vector2i | nil
 function getHeldKeyboardMoveOffset()
-    if Input.isActionHeld(Input.getUpKeys()) then
+    if Input.isActionHeld(UP_KEYS) then
         local offset = sf.Vector2i.new(0, -1)
         ---@cast offset sf.Vector2i
         return offset
     end
-    if Input.isActionHeld(Input.getDownKeys()) then
+    if Input.isActionHeld(DOWN_KEYS) then
         local offset = sf.Vector2i.new(0, 1)
         ---@cast offset sf.Vector2i
         return offset
     end
-    if Input.isActionHeld(Input.getLeftKeys()) then
+    if Input.isActionHeld(LEFT_KEYS) then
         local offset = sf.Vector2i.new(-1, 0)
         ---@cast offset sf.Vector2i
         return offset
     end
-    if Input.isActionHeld(Input.getRightKeys()) then
+    if Input.isActionHeld(RIGHT_KEYS) then
         local offset = sf.Vector2i.new(1, 0)
         ---@cast offset sf.Vector2i
         return offset

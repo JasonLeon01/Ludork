@@ -1,6 +1,8 @@
 ---@meta Source.Scenes.SceneMap.MapSession
 
 ---@class Source.Scenes.SceneMap.MapSession.PendingTeleporterTransfer
+---@field preparation?         AsyncioTask
+---@field prepared?            Source.SceneComponents.SceneMapBuilder.PreparedEntry
 ---@field player               Source.MapActors.Player.Player
 ---@field targetMap            string
 ---@field targetPosition       sf.Vector2i

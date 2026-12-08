@@ -155,7 +155,7 @@ function Scene:onFixedTick(fixedDelta)
 end
 
 function Scene:onInput()
-    if self:isInputBlocked() then
+    if not (Input.isKeyPressed() or Input.isKeyReleased()) or self._maps:isTransferInProgress() or self:isInputBlocked() then
         return
     end
     local HotKey = require("Source.Configs.HotKey")

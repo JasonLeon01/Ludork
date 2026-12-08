@@ -148,15 +148,17 @@ function SceneMapBuilder.GenerateTilemap(data, layerOrder, width, height) end
 function SceneMapBuilder.GenerateActors(data, checkpoint) end
 
 ---@class Source.SceneComponents.SceneMapBuilder.PreparedEntry
----@field file   string
----@field data   Global.GameMap.MapData
----@field actors table<string, Engine.Actor[]>
+---@field file    string
+---@field data    Global.GameMap.MapData
+---@field actors  table<string, Engine.Actor[]>
+---@field tilemap Engine.Tilemap
 
---- Build detached Actors in cooperative slices for a standalone scene entry.
+--- Prepare terrain and detached Actors in cooperative slices for entry or transfer to an ordinary map.
 ---@async
----@param mapPath string
+---@param mapPath      string
+---@param workSeconds? number
 ---@return Source.SceneComponents.SceneMapBuilder.PreparedEntry | nil
-function SceneMapBuilder:prepareInitialMap(mapPath) end
+function SceneMapBuilder:prepareInitialMap(mapPath, workSeconds) end
 
 ---@brief Generate a game map from serialised map data.
 ---

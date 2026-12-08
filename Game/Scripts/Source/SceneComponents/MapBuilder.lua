@@ -283,23 +283,29 @@ function SceneMapBuilder.GenerateActors(data, checkpoint)
 end
 
 ---@async
-function SceneMapBuilder:prepareInitialMap(mapPath)
+function SceneMapBuilder:prepareInitialMap(mapPath, workSeconds)
     local resolved = self:resolveMapPath(mapPath, mapPath)
     if worldManifestForPath(resolved) ~= nil then
         return nil
     end
 
+    local budget = workSeconds or MAP_ENTRY_WORK_SECONDS
+    local deadline = perfCounter() + budget
+    local function checkpoint()
+        if perfCounter() >= deadline then
+            asyncio.sleep(0.0)
+            deadline = perfCounter() + budget
+        end
+    end
+
     local file, data = self:loadMapData(resolved, mapPath)
     assert(data.type ~= MapConstants.WORLD_MAP_TYPE)
     ---@cast data Global.GameMap.MapData
-    local deadline = perfCounter() + MAP_ENTRY_WORK_SECONDS
-    local actors = SceneMapBuilder.GenerateActors(data, function ()
-        if perfCounter() >= deadline then
-            asyncio.sleep(0.0)
-            deadline = perfCounter() + MAP_ENTRY_WORK_SECONDS
-        end
-    end)
-    return { file = file, data = data, actors = actors }
+    checkpoint()
+    local tilemap = SceneMapBuilder.GenerateTilemap(data.layers, data.layerOrder, data.width, data.height)
+    local actors = SceneMapBuilder.GenerateActors(data, checkpoint)
+    checkpoint()
+    return { file = file, data = data, actors = actors, tilemap = tilemap }
 end
 
 ---@param gameMap GameMap

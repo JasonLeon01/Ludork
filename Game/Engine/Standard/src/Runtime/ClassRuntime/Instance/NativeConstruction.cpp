@@ -57,16 +57,15 @@ int nativeCallback(lua_State* state) {
         const lua_glue::Object instance =
             lua_glue::Read<lua_glue::Object>(state, -1);
         const lua_glue::Object rawClass = actualClassOf(lua, instance);
-        const lua_glue::Object callback =
-            rawClass.is<lua_glue::Table>()
-                ? findScriptMember(lua, rawClass.as<lua_glue::Table>(),
-                                   lua_glue::MakeObject(lua, methodName))
-                : nilObject(lua);
-        if (!callback.is<lua_glue::Function>()) {
+        if (rawClass.is<lua_glue::Table>()) {
+            rawClass.push(state);
+            pushScriptMember(state, -1, lua_upvalueindex(2));
+            lua_remove(state, -2);
+        }
+        if (!lua_isfunction(state, -1)) {
             throw std::runtime_error(std::string("Native callback method '") +
                                      methodName + "' is not defined");
         }
-        callback.push(state);
         lua_insert(state, 1);
         lua_insert(state, 2);
         return 0;
@@ -99,26 +98,39 @@ lua_glue::Table nativeCallbacks(lua_glue::StateView lua,
     if (!rawNames.is<lua_glue::Table>()) {
         return result;
     }
-    const lua_glue::Table names = rawNames.as<lua_glue::Table>();
     const lua_glue::Object rawClass = actualClassOf(lua, instance);
-    for (std::size_t index = 1; index <= names.size(); ++index) {
-        const lua_glue::Object rawName = names[index];
-        if (!rawName.is<std::string>()) {
-            continue;
+    if (!rawClass.is<lua_glue::Table>()) {
+        return result;
+    }
+    lua_State* state = lua.lua_state();
+    lua_glue::StackGuard stack(state);
+    if (!lua_checkstack(state, 16)) {
+        throw std::runtime_error("Native callback stack cannot grow");
+    }
+    rawNames.push(state);
+    const int names = lua_absindex(state, -1);
+    rawClass.push(state);
+    const int type = lua_absindex(state, -1);
+    holder.push(state);
+    const int owner = lua_absindex(state, -1);
+    result.push(state);
+    const int callbacks = lua_absindex(state, -1);
+    const std::size_t count = lua_rawlen(state, names);
+    for (std::size_t index = 1; index <= count; ++index) {
+        lua_rawgeti(state, names, static_cast<lua_Integer>(index));
+        if (lua_type(state, -1) == LUA_TSTRING) {
+            pushScriptMember(state, type, -1);
+            const bool overridden = lua_isfunction(state, -1);
+            lua_pop(state, 1);
+            if (overridden) {
+                lua_pushvalue(state, owner);
+                lua_pushvalue(state, -2);
+                lua_pushcclosure(state, nativeCallback, 2);
+                lua_rawset(state, callbacks);
+                continue;
+            }
         }
-        const std::string name = rawName.as<std::string>();
-        if (!rawClass.is<lua_glue::Table>() ||
-            !findScriptMember(lua, rawClass.as<lua_glue::Table>(), rawName)
-                 .is<lua_glue::Function>()) {
-            continue;
-        }
-        holder.push(lua.lua_state());
-        lua_pushlstring(lua.lua_state(), name.c_str(), name.size());
-        lua_pushcclosure(lua.lua_state(), nativeCallback, 2);
-        lua_glue::Object callback =
-            lua_glue::Read<lua_glue::Object>(lua.lua_state(), -1);
-        lua_pop(lua.lua_state(), 1);
-        result.raw_set(name, callback);
+        lua_pop(state, 1);
     }
     return result;
 }
