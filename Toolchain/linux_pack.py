@@ -81,9 +81,10 @@ def _prepare_icon(project: pathlib.Path, scratch: pathlib.Path) -> pathlib.Path:
 
 @contextmanager
 def _guest_staging(wsl: WslDistribution):
-    result = wsl.run(["mktemp", "-d", "/tmp/ludork-appimage.XXXXXXXXXX"], capture=True)
+    result = wsl.run(["sh", "-ec", 'base="${XDG_CACHE_HOME:-$HOME/.cache}/ludork/linux-staging"; mkdir -p -- "$base"; '
+                      'mktemp -d "$base/appimage.XXXXXXXXXX"'], capture=True)
     directory = result.stdout.decode("utf-8").strip()
-    if not re.fullmatch(r"/tmp/ludork-appimage\.[A-Za-z0-9]{10}", directory):
+    if not re.fullmatch(r"/.+/ludork/linux-staging/appimage\.[A-Za-z0-9]{10}", directory):
         raise PackError(f"Unexpected WSL staging path: {directory}")
     try:
         yield directory

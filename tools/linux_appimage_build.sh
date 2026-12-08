@@ -27,7 +27,8 @@ cmake -S "$project" -B "$build" -G Ninja \
     -DLUDORK_SAVE_AS_LDC="$encrypt_saves" "$@"
 cmake --build "$build" --config Release --target Main --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
 
-mkdir "$app_dir"
+rm -rf -- "$app_dir"
+mkdir -p -- "$app_dir"
 cmake --install "$build" --config Release --prefix "$app_dir" --component LudorkLinuxPlayer --strip
 game="$app_dir/usr/game"
 cp -R "$resources/." "$game/"
