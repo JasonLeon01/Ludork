@@ -79,7 +79,7 @@ Anti-aliasing defaults to `8`; an invalid value falls back to the SFML default. 
 
 ### Frame rate semantics
 
-`getFrameRate()` returns the configured target (default `60`). `setFrameRate` applies and saves the value; `saveFrameRate` only saves it. Unlimited (`0`) removes the software cap on presentation, though Vertical Sync can still limit the presentation rate. On mobile displays with Vertical Sync enabled and a target of `60` or higher, Vertical Sync alone paces presentation.
+`getFrameRate()` returns the configured target (default `60`). `setFrameRate` applies and saves the value; `saveFrameRate` only saves it. Unlimited (`0`) removes the software cap on presentation, though Vertical Sync can still limit the presentation rate. With Vertical Sync enabled and a target of `60` or higher, mobile displays use Vertical Sync alone to pace presentation. WebGL follows this rule when the browser reports touch support and a coarse primary pointer. The browser’s refresh rate can then differ from the configured target.
 
 Each complete scene frame calls `onTick` once, so a slow frame also delays the next `onTick`. Fixed updates (`onFixedTick`) consume accumulated game time at up to `5` steps per frame, using a step of `1/framerate` second for a positive target or `1/60` second in Unlimited mode.
 

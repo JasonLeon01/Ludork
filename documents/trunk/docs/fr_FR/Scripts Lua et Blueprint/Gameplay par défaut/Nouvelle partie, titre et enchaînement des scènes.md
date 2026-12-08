@@ -36,6 +36,8 @@ Voir [Fenêtres, menus, entrées et contrôles](<Fenêtres, menus, entrées et c
 
 `Source.SceneComponents.MapBuilder` possède l’assemblage des cartes du projet et fournit la fabrique de régions du monde, tandis que les types de données de carte partagés et l’interface `Global.WorldGameMap.RegionBuildState` appartiennent à `Global` (voir [Données de carte et constructeurs de régions](<../Modules globaux et Core/Global APIs/GameMap.md#données-de-carte-et-constructeurs-de-région>)).
 
+En WebGL, lors d’une téléportation vers une autre carte ordinaire, le moteur prépare le terrain et les acteurs sur plusieurs images avant de les rattacher à la carte. La scène conserve l’image de départ jusqu’à la fin de la préparation. Une annulation de la téléportation libère les objets préparés.
+
 Le chargement des cartes ordinaires et les aperçus de passabilité des étages adjacents appellent `MapBuilder:applyPersistentState(gameMap, inst, mapFile)`. Il restaure, dans cet ordre, les modifications de terrain, les acteurs ajoutés, les positions enregistrées et les retraits d’acteurs détruits, sans invoquer l’`onCreate` des acteurs ; la scène en cours d’exécution démarre les acteurs survivants après avoir lié sa carte et son joueur. Pour chaque calque de terrain concerné, les tuiles statiques, les AutoTiles et les cellules effacées sauvegardés s’appliquent ensemble avant la mise à jour de la passabilité. Voir [SceneMap](<../Classes Source/SceneMap.md#scene>) pour la propriété de la scène et des composants.
 
 ## Configurer Continue

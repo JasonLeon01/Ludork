@@ -79,7 +79,7 @@ L’anticrénelage vaut `8` par défaut ; une valeur invalide retombe sur la v
 
 ### Sémantique de la fréquence d’images
 
-`getFrameRate()` renvoie la cible configurée (`60` par défaut). `setFrameRate` applique et enregistre la valeur ; `saveFrameRate` ne fait que l’enregistrer. Illimité (`0`) supprime le plafond logiciel de la présentation, bien que la Synchronisation verticale puisse encore limiter la cadence de présentation. Sur les affichages mobiles avec la Synchronisation verticale activée et une cible de `60` ou plus, la Synchronisation verticale seule rythme la présentation.
+`getFrameRate()` renvoie la cible configurée (`60` par défaut). `setFrameRate` applique et enregistre la valeur ; `saveFrameRate` ne fait que l’enregistrer. Illimité (`0`) supprime le plafond logiciel de la présentation, bien que la Synchronisation verticale puisse encore limiter la cadence de présentation. Sur les écrans mobiles, lorsque la synchronisation verticale est activée et que la cible atteint au moins `60`, elle seule détermine la cadence de présentation. WebGL applique la même règle si le navigateur prend en charge le tactile et signale un pointeur principal peu précis (`pointer: coarse`). La fréquence de rafraîchissement du navigateur peut alors différer de la cible configurée.
 
 Chaque image de scène complète appelle `onTick` une fois, de sorte qu’une image lente retarde aussi le `onTick` suivant. Les mises à jour fixes (`onFixedTick`) consomment le temps de jeu accumulé à raison de `5` étapes au plus par image, avec un pas de `1/framerate` seconde pour une cible positive ou de `1/60` de seconde en mode Illimité.
 
