@@ -10,6 +10,8 @@ Saisissez un nom de projet pour le nouveau répertoire et, séparément, un **AP
 
 Lors de la création du projet, `APP_NAME` est substitué dans le fichier `Scripts/Entry.lua.in` du modèle, ce qui produit un fichier `Scripts/Entry.lua` ordinaire et modifiable, sans le modèle `.in`. Les modifications ultérieures du nom de l’application se font dans la déclaration statique `local APP_NAME` de `Scripts/Entry.lua`.
 
+Pour développer les modèles dans le dépôt du moteur, modifiez `Game/Scripts/Entry.lua.in`. Le fichier local `Game/Scripts/Entry.lua`, ignoré par Git, utilise le nom d’application `LudorkSample`. La commande `python tools/create_game_templates_local.py` génère dans `.GameTemplatesLocal/` les projets des modèles Vide et Tour magique, avec les noms `LudorkSample_EMPTY` et `LudorkSample_MOTA`. Chacun dispose ainsi de son propre répertoire de réglages et de sauvegardes.
+
 | Modèle | Source native | Compilateur natif requis | Cas d’utilisation |
 |---|---|---|---|
 | Standalone | Non | Non | Créer du Lua, des Blueprint, des données et des ressources avec le runtime précompilé. |

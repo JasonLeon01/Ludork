@@ -10,6 +10,8 @@ Enter a project name for the new directory and a separate, required **APP_NAME**
 
 Project creation substitutes `APP_NAME` into the template's `Scripts/Entry.lua.in` and writes an ordinary, editable `Scripts/Entry.lua` without the `.in` template. Later changes to the application name belong in the static `local APP_NAME` declaration in `Scripts/Entry.lua`.
 
+When developing the templates in the engine repository, edit `Game/Scripts/Entry.lua.in`. The local `Game/Scripts/Entry.lua` uses `LudorkSample` and is ignored by Git. Running `python tools/create_game_templates_local.py` gives the projects in `.GameTemplatesLocal/` their own entries with `LudorkSample_EMPTY` and `LudorkSample_MOTA`, so each sample has its own settings and save directory.
+
 | Template | Native source | Native compiler required | Use when |
 |---|---|---|---|
 | Standalone | No | No | Authoring Lua, Blueprint, data and assets with the prebuilt runtime. |
