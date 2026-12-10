@@ -74,9 +74,6 @@ end
 local function normaliseTriggeredTutorials(triggeredTutorials)
     ---@type list<string>
     local result = list()
-    if triggeredTutorials == nil then
-        return result
-    end
     assert(Class.isInstance(triggeredTutorials, "table"), "triggeredTutorials must be an array")
     local count = 0
     for index in pairs(triggeredTutorials) do

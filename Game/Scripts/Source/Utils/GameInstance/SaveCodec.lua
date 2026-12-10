@@ -2,7 +2,6 @@ local cjson = require("cjson")
 local Data = require("Global.Data")
 local Records = require("Source.Utils.GameInstance.Records")
 local MapPath = require("Global.Utils.MapPath")
-local MapConstants = require("Source.Configs.MapConstants")
 
 local SaveCodec = {}
 local SAVE_VERSION = 1
@@ -237,15 +236,6 @@ local function normaliseTerrainDestructions(terrainDestructions)
     return result
 end
 
-local function containsWorldManifest(maps)
-    for _, mapPath in pairs(maps) do
-        if os.path.basename(mapPath) == MapConstants.WORLD_MANIFEST_FILE then
-            return true
-        end
-    end
-    return false
-end
-
 local function serialisePlayerMaps(playerKeys, currentMaps)
     assert(Class.isInstance(currentMaps, "table"), "Cannot serialise a GameInstance before its current map is set")
     local maps = {}
@@ -291,25 +281,20 @@ function SaveCodec.Encode(state)
     for playerKey in pairs(state.players) do
         assert(players[playerKey] ~= nil, "Player key is missing from playerKeys: " .. playerKey)
     end
-    local maps = serialisePlayerMaps(state.playerKeys, state.currentMaps)
-    local worldMovedActors = serialiseWorldMovedActors(state.worldMovedActors)
-    local saveData = {
+    return {
         version = SAVE_VERSION,
         region = state.currentRegion,
         playerKeys = copy(state.playerKeys),
         players = players,
         variables = deepcopy(state.variables),
-        map = maps,
+        map = serialisePlayerMaps(state.playerKeys, state.currentMaps),
         addedActors = serialiseAddedActors(state.addedActors),
         actorPositions = serialiseActorPositions(state.actorPositions),
+        worldMovedActors = serialiseWorldMovedActors(state.worldMovedActors),
         destroyedActors = deepcopy(state.destroyedActors),
         destroyedTerrain = serialiseTerrainDestructions(state.terrainDestructions),
-        screenshot = deepcopy(state.screenshot)
+        screenshot = deepcopy(state.screenshot),
     }
-    if bool(worldMovedActors) or containsWorldManifest(maps) then
-        saveData.worldMovedActors = worldMovedActors
-    end
-    return saveData
 end
 
 function SaveCodec.Decode(data)
@@ -338,12 +323,7 @@ function SaveCodec.Decode(data)
     state.currentMaps = normalisePlayerMaps(data.map, state.playerKeys)
     state.addedActors = normaliseAddedActors(data.addedActors)
     state.actorPositions = normaliseActorPositions(data.actorPositions)
-    if data.worldMovedActors == nil then
-        assert(not containsWorldManifest(state.currentMaps), "worldMovedActors must be an object for a world save")
-        state.worldMovedActors = {}
-    else
-        state.worldMovedActors = normaliseWorldMovedActors(data.worldMovedActors)
-    end
+    state.worldMovedActors = normaliseWorldMovedActors(data.worldMovedActors)
     state.destroyedActors = normaliseDestroyedActors(data.destroyedActors)
     state.terrainDestructions = normaliseTerrainDestructions(data.destroyedTerrain)
     if data.screenshot ~= cjson.null then

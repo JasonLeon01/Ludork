@@ -71,9 +71,6 @@ end
 
 function Shops.Decode(shops)
     local result = {}
-    if shops == nil then
-        return result
-    end
     local count = requireArrayLength(shops, "shops")
     for index = 1, count do
         local record = shops[index]

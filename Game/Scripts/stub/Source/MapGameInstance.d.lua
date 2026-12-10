@@ -41,7 +41,7 @@
 ---@field map                table<string, string>
 ---@field addedActors        table<string, Source.GameInstance.SavedAddedActorRecord[]>
 ---@field actorPositions     table<string, table<string, integer[]>>
----@field worldMovedActors   table<string, Source.GameInstance.SavedWorldMovedActorRecord[]> | nil        Required when any stored player map is a world manifest or the save retains moved-world state.
+---@field worldMovedActors table<string, Source.GameInstance.SavedWorldMovedActorRecord[]>
 ---@field destroyedActors    table<string, string[]>
 ---@field destroyedTerrain   table<string, table<string, Source.GameInstance.SavedTerrainChangeRecord[]>>
 ---@field screenshot         integer[] | nil

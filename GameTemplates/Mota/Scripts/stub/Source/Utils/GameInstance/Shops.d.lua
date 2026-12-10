@@ -15,7 +15,7 @@ function Shops.Append(shops, mapPath, mapTag) end
 ---@return boolean removed
 function Shops.Remove(shops, mapPath, mapTag) end
 
----@param shops Source.GameInstance.ShopRecord[] | nil
+---@param shops Source.GameInstance.ShopRecord[]
 ---@return Source.GameInstance.ShopRecord[]
 function Shops.Decode(shops) end
 

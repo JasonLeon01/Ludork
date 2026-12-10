@@ -14,8 +14,8 @@
 ---@class Source.GameInstance.SaveData: Source.MapGameInstance.SaveData
 ---@field obtainedItems      table<string, boolean>
 ---@field telepoints         table<string, Source.GameInstance.SavedTelepointRecord[]>
----@field shops              Source.GameInstance.ShopRecord[] | nil                                       Ordered visited shops, missing in older v1 saves.
----@field triggeredTutorials string[] | nil                                                               Ordered tutorial keys, missing in older v1 saves.
+---@field shops              Source.GameInstance.ShopRecord[]                          Ordered visited shops.
+---@field triggeredTutorials string[]                                                  Ordered tutorial keys.
 
 ---@class Source.GameInstance.GameInstance: Source.MapGameInstance
 ---@field EnableShopRecord            boolean                                                                                                                                                                                                           Defaults to true. Disabling stops new records and the shop-list shortcut without clearing saved records.

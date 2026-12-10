@@ -317,15 +317,19 @@ function Player:restoreFromData(data)
             "Saved player customName must be trimmed and contain at most %d graphemes", Player.MAX_NAME_GRAPHEMES
         )
     )
+    local abilitySystem = self:getAbilitySystemComponent()
+    for name in pairs(abilitySystem:getNumericAttributeBases()) do
+        assert(Class.hasOwnField(data.attr, name), "Saved player is missing numeric attribute Base: " .. name)
+    end
     self._customName = data.customName
     self.tag = data.tag
     PlayerBlueprint.RestorePosition(self, data.position)
     self._loading = true
     self:_clearEquipmentEffects()
     Effects.ClearStates(self)
-    self:getAbilitySystemComponent():setNumericAttributeBases(data.attr)
+    abilitySystem:setNumericAttributeBases(data.attr)
     for itemID in pairs(self._items) do
-        self:getAbilitySystemComponent():removeAbilitiesBySource("Item." .. itemID)
+        abilitySystem:removeAbilitiesBySource("Item." .. itemID)
     end
     self._items = deepcopy(data.items)
     self._equips = deepcopy(data.equips)

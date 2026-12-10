@@ -109,7 +109,7 @@ def write_state(path: Path, values: dict[str, str], entry_hash: str) -> None:
 def entry_bytes(template: str, name: str) -> bytes:
     if template.count(APP_NAME_TOKEN) != 1:
         raise ValueError(f"{ENTRY_TEMPLATE} must contain exactly one {APP_NAME_TOKEN}.")
-    return template.replace(APP_NAME_TOKEN, json.dumps("LudorkLocal" + name)).encode("utf-8")
+    return template.replace(APP_NAME_TOKEN, json.dumps("LudorkSample_" + name.upper())).encode("utf-8")
 
 
 def copy_support(game: Path, project: Path) -> None:
