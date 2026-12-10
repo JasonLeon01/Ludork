@@ -1,6 +1,6 @@
 # Source.MapActors.Player
 
-`Player` is the playable Character and Battler Actor. It declares Character defaults alongside Blueprint and Lua APIs for player naming, inventory, equipment, attributes and persistence.
+In Empty, `Source.MapActors.Player` derives from `Engine.Actor`. Its Blueprint identifies and places a stationary player and restores its position when loading a save. Magic Tower supplies the following playable Character and Battler implementation with movement, names, inventory, equipment and attributes.
 
 **Metadata source:** `Scripts/Source/MapActors/Player_meta.lua`
 

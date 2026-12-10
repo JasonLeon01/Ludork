@@ -63,7 +63,7 @@ A `getGameMap` output connects to parameters declared as `GlobalCore.GameMapBase
 |---|---|---|---|
 | `HideDisconnectedRegions` | `bool` | `false` | — |
 | `DefaultCoverAlpha` | `int` | — | — |
-| `MapViewRect` | `sf.IntRect` | `[192, 32, 416, 416]` | — |
+| `MapViewRect` | `sf.IntRect` | `nil` | Full logical screen when unset. |
 
 ### Composite-world facade
 

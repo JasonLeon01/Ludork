@@ -1,6 +1,6 @@
 # GlobalFunctions.Utils
 
-`GlobalFunctions.Utils` provides general-purpose Blueprint nodes for flow control, local and game variables, party management, attributes, animations, the event bus and common functions.
+`GlobalFunctions.Utils` provides general-purpose Blueprint nodes for flow control, local and game variables, attributes, animations, the event bus and common functions.
 
 **Metadata source:** `Scripts/GlobalFunctions/Utils_meta.lua`
 
@@ -21,9 +21,6 @@
 | `SetGameVariable` | `valueName: string`, `value: any` | — | `InstVar` selector on `valueName`; `InstVarValue` adapts `value` to `valueName`'s type. |
 | `GetGameVariable` | `valueName: string`, `default: any` | `value: any` | Pure. `InstVar` selector on `valueName`; `InstVarValue` adapts `default` to `valueName`'s type. |
 | `GetGameVariableRef` | `valueName: string`, `default: any` | `value: any` | Pure. Returns a mutable reference to a game variable. `InstVar` on `valueName`; `InstVarValue` binds `default` to `valueName`. |
-| `AddPlayerByClass` | `playerClass: string = ""`, `mapPath: string = ""`, `position: sf.Vector2i` | — | Blueprint class picker on `playerClass` (`BlueprintClassVars`); `Transfer` links `position` to `mapPath`. |
-| `SetPlayerByClass` | `playerClass: string = ""` | — | Blueprint class picker on `playerClass` (`BlueprintClassVars`). Switches the primary Player. |
-| `RemovePlayerByClass` | `playerClass: string = ""` | — | Blueprint class picker on `playerClass` (`BlueprintClassVars`). Removes a party member. |
 | `AddAnim` | `animName: string`, `position: sf.Vector2f = sf.Vector2f(0, 0)`, `rotation: float = 0`, `scale: sf.Vector2f = sf.Vector2f(1, 1)` | — | `Enums.Animation` selector. Spawns an animation at `position`. |
 | `AddAnimOn` | `animName: string`, `actorTag: string`, `rotation: float = 0`, `scale: sf.Vector2f = sf.Vector2f(1, 1)` | — | `Enums.Animation` selector. Spawns an animation centred on the Actor matching `actorTag`. |
 | `GetAnimLength` | `animName: string` | `value: float` | Pure. `Enums.Animation` selector. Returns the animation duration. |
@@ -50,7 +47,5 @@
 | `SetSelfAttr` | `attrName: string`, `value: any` | — | Writes a component field or attribute on the current graph owner. |
 | `IfPlayerOverlaps` | — | `value: bool` | Pure. Returns whether the Player overlaps the current Actor. |
 | `IfGameVar` | `varName: string = ""`, `op: string = "=="`, `value: any` | `bool` | Execution branches: `TRUE` (`true`), `FALSE` (`false`). `op` drop-down: `==`, `!=`, `<`, `<=`, `>`, `>=`. `InstVar` on `varName`; `InstVarValue` binds `value` to `varName`. |
-
-`AddPlayerByClass` stores the new member's map and cell without changing the primary player. `SetPlayerByClass` moves that class to `playerKeys[1]`, rebinds Scene UI and loads the stored map.
 
 `GetAttr` and a read through `GetAttrRef` both return the component field value when it is non-nil; otherwise they read the object's attribute. Both preserve `false`, `0` and empty strings, and both raise an error when no non-nil value exists. Reading an Actor's `tag` returns its string value, which can connect directly to the `refActorTag` input of dialogue nodes.

@@ -1,10 +1,10 @@
 # Modèles de projet
 
-Les projets Ludork démarrent à partir du modèle **Standalone** ou **C++ Source**, chacun avec une variante FFmpeg optionnelle pour la lecture vidéo. Ce guide vous aide à choisir un modèle, à vérifier les prérequis de chaque plateforme et à comprendre le téléchargement et l’organisation des modèles.
+Choisissez le type de projet adapté à votre plateforme, puis le contenu initial du jeu. Les deux modèles prennent en charge les projets Standalone et C++ Source, avec ou sans FFmpeg.
 
 ## Référence des modèles
 
-**Nouveau projet** présente deux cartes de modèle, **Standalone** et **C++ Source**, ainsi qu’un interrupteur indépendant **Activer la lecture vidéo (FFmpeg)**.
+Sous **Type de projet**, sélectionnez **Standalone** ou **C++ Source**. La liste horizontale **Modèle de jeu** permet de choisir séparément le contenu de départ. **Vide** est sélectionné par défaut. Il comprend un écran titre avec nouvelle partie, chargement et paramètres, des fenêtres de sauvegarde et de chargement et une carte vide en plein écran où se tient un Blueprint de joueur immobile. **Tour magique** fournit la tour jouable, les déplacements, les combats, l’inventaire, les boutiques et l’interface de carte.
 
 Saisissez un nom de projet pour le nouveau répertoire et, séparément, un **APP_NAME** obligatoire pour le jeu. `APP_NAME` identifie le [répertoire de données utilisateur](<../Guide de l’éditeur/Paramètres du projet et organisation des ressources.md#configuration-du-jeu>) et l’[application empaquetée](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage>) du jeu ; choisissez un nom réservé à ce jeu. Une valeur vide ou invalide maintient **Créer** désactivé, et renommer le répertoire du projet ne change pas `APP_NAME`.
 
@@ -24,9 +24,11 @@ Avant le premier lancement, exécutez **Compiler** puis **Exporter** pour **C++ 
 
 ## Obtenir les modèles
 
-En développement, l’éditeur utilise les modèles de jeu locaux ; si le modèle de jeu choisi manque, **Nouveau projet** signale une erreur. Pour le serveur facultatif, l’éditeur cherche d’abord `Server/` dans le dépôt, puis `Templates/Server/` dans le paquet ; en leur absence, il utilise le même cache et le même téléchargement GitHub Release qu’un éditeur de version stable.
+L’éditeur cherche d’abord le projet de base dans `Templates/` et le contenu choisi dans `GameTemplates/`. Pour chaque élément manquant, il consulte le cache de version puis la publication GitHub correspondante. **Vide** n’utilise que la base. Pour **Tour magique**, l’éditeur applique les fichiers de `GameTemplates/Mota/` ou de `game-template-mota.zip` à cette base. Chaque fichier de même chemin relatif est remplacé dans son intégralité, y compris `Data/Maps/Map_01.json`.
 
-Les éditeurs de version stable obtiennent les modèles de jeu depuis la GitHub Release correspondante. Les huit archives de jeu utilisent ZIP sous Windows x64 et `tar.gz` sous macOS ARM64. Le [modèle source du serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#obtenir-le-paquet-du-serveur>) utilise `tar.gz` sur les deux plateformes et partage le cache de version décrit ci-dessous.
+Pour le serveur facultatif, l’éditeur cherche d’abord `Server/` dans le dépôt, puis `Templates/Server/` dans le paquet ; en leur absence, il utilise le même cache et le même téléchargement GitHub Release qu’un éditeur de version stable.
+
+Les quatre combinaisons de type de projet et d’option FFmpeg disposent chacune d’une archive de base pour Windows x64 et macOS ARM64. Les deux plateformes utilisent la même archive ZIP pour Tour magique. Le [modèle source du serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#obtenir-le-paquet-du-serveur>) utilise `tar.gz` sur les deux plateformes et partage le cache de version décrit ci-dessous.
 
 | Modèle | Windows x64 | macOS ARM64 |
 |---|---|---|

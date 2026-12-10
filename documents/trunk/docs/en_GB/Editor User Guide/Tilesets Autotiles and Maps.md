@@ -32,6 +32,8 @@ In an ordinary tileset, `Shift+left-drag` copies the pressed source tile's prope
 
 Map JSON requires a `layerOrder` string array defining the authoritative draw and Actor-processing sequence, while `layers` and `actors` are dictionaries keyed by those names and kept in sync by the editor. Loading ordinary maps and streamed child maps rejects missing or duplicate layer references, layers absent from `layerOrder`, and Actor groups whose layer is absent from `layerOrder`. Loading never infers order from JSON key order.
 
+A project with no tilesets can create an ordinary map, a world child map or an empty layer. New layers have an empty `layerTileset` and can already hold Actors. Assign a tileset to paint ordinary tiles.
+
 ![Map editor with layer tabs above the canvas and a tile palette on the right](../../../images/editor/tile-layers.webp)
 
 *Select a layer tab above the canvas to paint from the tile palette; eye icons toggle layer visibility.*

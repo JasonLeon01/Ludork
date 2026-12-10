@@ -63,7 +63,7 @@
 |---|---|---|---|
 | `HideDisconnectedRegions` | `bool` | `false` | — |
 | `DefaultCoverAlpha` | `int` | — | — |
-| `MapViewRect` | `sf.IntRect` | `[192, 32, 416, 416]` | — |
+| `MapViewRect` | `sf.IntRect` | `nil` | 未设置时使用整个逻辑屏幕。 |
 
 ### 组合式大地图门面
 

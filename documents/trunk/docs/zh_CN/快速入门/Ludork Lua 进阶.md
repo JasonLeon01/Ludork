@@ -231,15 +231,16 @@ Standard 在 Lua 标准库基础上扩展了以下辅助函数：
 
 对于必须成功才能继续运行游戏的关键流程，应使用 `asyncio.create_required_task(callback, ...)`。其参数与返回值句柄类型相同，但未处理的 Lua 错误会直接结束游戏会话。
 
-例如，在活动的 `SceneMap` 中按顺序播放已配置的教程：
+在魔塔模板的 `SceneMap` 场景中，可以依次运行已配置的引导和对话。
 
 ```lua
-local Scene = require("GlobalFunctions.Scene")
+local Dialogue = require("GlobalFunctions.Dialogue")
+local Mota = require("GlobalFunctions.Mota")
 
 local task = asyncio.create_task(function ()
-    asyncio.await(Scene.ShowTutorial("Map01Menu"))
-    asyncio.await(Scene.ShowTutorial("Map01Dialogue"))
-    asyncio.await(Scene.ShowMessage("向导", "可以继续了。"))
+    asyncio.await(Mota.ShowTutorial("Map01Menu"))
+    asyncio.await(Mota.ShowTutorial("Map01Dialogue"))
+    asyncio.await(Dialogue.ShowMessage("向导", "可以继续了。"))
 end)
 ```
 

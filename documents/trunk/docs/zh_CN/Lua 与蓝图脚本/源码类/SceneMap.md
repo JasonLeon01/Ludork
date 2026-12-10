@@ -1,20 +1,20 @@
 # Source.Scenes.SceneMap
 
-`SceneMap` 是默认玩法的地图场景控制器与公开玩法入口，负责管理当前地图、主玩家、对话与菜单窗口、环境配置以及持久化记录。
+`Source.Scenes.SceneMap` 是两种模板的地图场景。空模板继承 `Source.Scenes.MapSceneBase`，加载当前地图和玩家，并提供存读档窗口。魔塔模板在此基础上加入移动、对话、商店、引导和 HUD。下文中这些附加方法与窗口由魔塔提供。
 
 **元数据来源**：`Scripts/Source/Scenes/SceneMap_meta.lua`
 
 ## Scene
 
-**继承**：`Source.Gameplay.GameplayScene`（详见 [GameplayScene 契约](<Gameplay.md#gameplayscene>)）。
+**继承**：`Source.Gameplay.GameplayScene` → `Source.Scenes.MapSceneBase`（详见 [GameplayScene 契约](<Gameplay.md#gameplayscene>)）。
 
 `SceneMap` 作为公开玩法入口持有当前的 `inst` 与 `player`，可通过 `getGameInstance()`、`getPlayer()` 和 `getGameMap()` 读取当前对象。场景负责协调生命周期与每帧执行顺序、地图输入阻塞、Game Over 请求、新手引导及本地化刷新，并直接创建 HUD 与区域标题（Region Title）；其余可选窗口的规则见[窗口、菜单、输入与控件](<../默认玩法/窗口、菜单、输入与控件.md>)。
 
-每个 `SceneMap` 实例分别持有 `Source.Scenes.SceneMap` 下以下四个模块的独立实例：
+魔塔地图场景持有以下服务。它的地图会话在共用的地图生命周期上增加楼层传送和预览。
 
 | 模块 | 状态与职责 |
 |---|---|
-| `MapSession` | 管理已加载地图、地图路径、区域、构建器及待执行传送；负责地图替换、目的地解析、楼层预览与持久化命令。 |
+| `Source.Mota.MapSession` | 管理已加载地图、地图路径、区域、构建器及待执行传送；负责地图替换、目的地解析、楼层预览与持久化命令。 |
 | `Dialogue` | 管理消息窗口、当前操作、语音播放、移动恢复状态及对话本地化快照。 |
 | `Windows` | 管理其余可选窗口、焦点组、窗口操作、移动恢复状态及延后执行的菜单与保存请求。 |
 | `Environment` | 管理地图音频与远景配置、返回场景时的环境恢复以及大地图环境光过渡。 |
@@ -46,7 +46,7 @@
 
 `showShopRecords()` 按照与按键 `V` 相同的条件打开[已访问商店列表](<../默认玩法/窗口、菜单、输入与控件.md#已访问商店>)，并向 Lua 返回表示是否成功打开的布尔值。`openShop(buyItemIDs, canSell, actor?)` 接受可选的商店 Actor 参数用于记录访问；直接调用场景方法时需显式传入该 Actor。
 
-`showMessage`、`showSelection`、`openPlayerName`、`openShop` 和 `openAttrShop` 均返回 `Engine.AsyncOperation`。完成结果与窗口替换规则与 [Scene 节点](<../节点函数/Scene.md#lua-等待与结果>)一致。
+`showMessage` 与 `showSelection` 的操作结果见 [Dialogue](<../节点函数/Dialogue.md#lua-等待与结果>)；`openPlayerName`、`openShop`、`openAttrShop` 的改名和商店操作见 [Mota](<../节点函数/Mota.md>).
 
 Lua 还可调用 `showVoiceMessage(name, message, voiceFileName, refActor, minDistance, spatial)`。当 `spatial = true` 时，语音以 `refActor` 为声源位置并将 `minDistance` 传给音频管理器；为 `false` 时播放非空间语音。无论是否启用空间音频，`refActor` 均用于定位消息窗口。
 

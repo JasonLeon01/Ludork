@@ -1,20 +1,20 @@
 # Source.Scenes.SceneMap
 
-`SceneMap` est le contrôleur de scène de carte et le point d’entrée public du gameplay pour le Gameplay par défaut. Elle gère la carte active, le joueur principal, les fenêtres de dialogue et de menu, l’état de l’environnement et les enregistrements de persistance.
+`Source.Scenes.SceneMap` est la scène de carte des deux modèles. Dans Vide, elle hérite de `Source.Scenes.MapSceneBase`, charge la carte et le joueur et propose les fenêtres de sauvegarde et de chargement. Son implémentation dans Tour magique ajoute les déplacements, dialogues, boutiques, tutoriels et l’interface de carte. Les méthodes et fenêtres supplémentaires ci-dessous appartiennent à Tour magique.
 
 **Source des métadonnées :** `Scripts/Source/Scenes/SceneMap_meta.lua`
 
 ## Scene
 
-**Héritage :** `Source.Gameplay.GameplayScene` (voir le [contrat GameplayScene](<Gameplay.md#gameplayscene>)).
+**Héritage :** `Source.Gameplay.GameplayScene` → `Source.Scenes.MapSceneBase` (voir le [contrat GameplayScene](<Gameplay.md#gameplayscene>)).
 
 `SceneMap` est le point d’entrée public du gameplay et possède les `inst` et `player` actuels. `getGameInstance()`, `getPlayer()` et `getGameMap()` lisent les objets actuels. La scène coordonne le cycle de vie et l’ordre d’exécution par image, le blocage des entrées de la carte, les requêtes de Game Over, les tutoriels et l’actualisation de la langue. Elle crée directement le HUD et le titre de région (Region Title) ; les fenêtres facultatives suivent [Fenêtres, menus, entrées et contrôles](<../Gameplay par défaut/Fenêtres, menus, entrées et contrôles.md>).
 
-Chaque scène possède des instances distinctes de ces modules sous `Source.Scenes.SceneMap` :
+La scène de Tour magique utilise les services suivants. Sa session de carte étend le cycle de vie commun pour gérer les déplacements entre étages et leurs aperçus.
 
 | Module | État et responsabilité |
 |---|---|
-| `MapSession` | Carte chargée, chemin de carte, région, constructeur de carte et transferts en attente ; remplacement de carte, résolution de destination, aperçus d’étage et commandes de persistance. |
+| `Source.Mota.MapSession` | Carte chargée, chemin de carte, région, constructeur de carte et transferts en attente ; remplacement de carte, résolution de destination, aperçus d’étage et commandes de persistance. |
 | `Dialogue` | Fenêtre de message, opération active, voix, restauration du déplacement et instantanés de langue des dialogues. |
 | `Windows` | Autres fenêtres facultatives, groupes de focus, opérations de fenêtre, restauration du déplacement et requêtes différées de menu et de sauvegarde. |
 | `Environment` | Paramètres audio et panorama de la carte, restauration au retour dans la scène et transitions de lumière ambiante du monde. |
@@ -46,7 +46,7 @@ Les méthodes d’instance omettent le receveur implicite `self` (`Source.Scenes
 
 `showShopRecords()` ouvre la [liste des boutiques visitées](<../Gameplay par défaut/Fenêtres, menus, entrées et contrôles.md#boutiques-visitées>) dans les mêmes conditions que `V` et renvoie un booléen Lua indiquant si elle s’est ouverte. `openShop(buyItemIDs, canSell, actor?)` accepte un acteur de boutique facultatif pour l’enregistrement ; les appels directs à la scène fournissent cet acteur explicitement.
 
-`showMessage`, `showSelection`, `openPlayerName`, `openShop` et `openAttrShop` renvoient un `Engine.AsyncOperation`. Les résultats et les règles de remplacement de fenêtre correspondent aux [nœuds Scene](<../Fonctions de nœud/Scene.md#attente-et-résultats-en-lua>).
+Les opérations renvoyées par `showMessage` et `showSelection` sont décrites dans [Dialogue](<../Fonctions de nœud/Dialogue.md#attente-et-résultats-en-lua>). Les opérations de renommage et de boutique (`openPlayerName`, `openShop` et `openAttrShop`) suivent [Mota](<../Fonctions de nœud/Mota.md>).
 
 `showVoiceMessage(name, message, voiceFileName, refActor, minDistance, spatial)` est aussi disponible en Lua. Avec `spatial = true`, elle positionne la voix sur `refActor` et passe `minDistance` au gestionnaire audio ; avec `false`, la voix n’est pas spatialisée. Même avec `spatial = false`, `refActor` positionne la fenêtre de message.
 

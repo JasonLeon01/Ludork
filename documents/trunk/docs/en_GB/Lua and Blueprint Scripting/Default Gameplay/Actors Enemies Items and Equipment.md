@@ -41,7 +41,7 @@ Scripted [movement and pathfinding](<../Node Functions/Movement.md>) and [door a
 
 ### Map viewport (`GameMap.MapViewRect`)
 
-`GameMap.MapViewRect` defines the logical map canvas (default `sf.IntRect.new(192, 32, 416, 416)`), setting both the clipped drawing area and Camera viewport size. Map axes smaller than the canvas centre automatically; larger axes clamp to scrollable bounds. Map rendering, pointer conversion, world/UI positioning, animations, lighting, fog, panorama and weather share this rectangle, and pointer input outside it is ignored.
+`GameMap.MapViewRect` defines the logical map canvas (the full logical screen in Empty, or `sf.IntRect.new(192, 32, 416, 416)` as set by `Source.Configs.Gameplay` in Magic Tower), setting both the clipped drawing area and Camera viewport size. Map axes smaller than the canvas centre automatically; larger axes clamp to scrollable bounds. Map rendering, pointer conversion, world/UI positioning, animations, lighting, fog, panorama and weather share this rectangle, and pointer input outside it is ignored.
 
 ### Movement hazards (`Domain`, `Flank`, `Blockade`)
 
@@ -74,7 +74,7 @@ An Enemy Blueprint references an Enemy General Data member. `GeneralDataTypes.Cr
 
 ## Items
 
-- **Member graphs (`onUse` and `onDrop`)**: Run as explicitly activated `GeneralDataGraphAbility` graphs rather than Actor events. `onUse` targets the Player (place Player State nodes here; `EnemyBook` opens the monster handbook via [`GlobalFunctions.Scene.ShowEnemyBook`](<../Node Functions/Scene.md#showenemybook>)), while `onDrop` targets the spawned Item Actor. Because the graph owner is `GameplayEventData` (including inside Common Functions), connect `GameplayEventData.target` to the visible `self` pin when invoking Player or Item methods.
+- **Member graphs (`onUse` and `onDrop`)**: Run as explicitly activated `GeneralDataGraphAbility` graphs rather than Actor events. `onUse` targets the Player (place Player State nodes here; `EnemyBook` opens the monster handbook via [`GlobalFunctions.Mota.OpenMonsterBook`](<../Node Functions/Mota.md#openmonsterbook>)), while `onDrop` targets the spawned Item Actor. Because the graph owner is `GameplayEventData` (including inside Common Functions), connect `GameplayEventData.target` to the visible `self` pin when invoking Player or Item methods.
 - **Stacked item collection**: Collision callbacks on the highest occupied tile layer execute from visually topmost to bottommost Actor (later entries on a layer draw and trigger first). A blocked step into stacked collectible items picks up the topmost item and halts that collision pass; subsequent steps (or holding a direction across fixed updates) collect remaining items one by one.
 - **Reusable teleport item nodes**: `GlobalFunctions.Mota.CenterSymmetricTeleport`, `GoUpstairsSamePos` and `GoDownstairsSamePos` back `CenterSymmetricTeleport`, `UpstairsTransportation` and `DownstairsTransportation`. Adjacent-floor nodes follow the current region's map order and validate the persisted target map at the player's zero-based cell before transferring; centre-symmetric teleport targets `(width - 1 - x, height - 1 - y)` on the current map. Each node exposes `Success` and `Failed` outputs; failure shows localised `FLY_FAIL` as a common tip without consuming the item — wire `GlobalFunctions.Player.RemoveItem` to `Success` only.
 

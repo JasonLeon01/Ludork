@@ -32,6 +32,8 @@ Dans un tileset ordinaire, `Shift+glisser gauche` copie la propriété de la tui
 
 Le JSON de carte exige un tableau de chaînes `layerOrder` définissant la séquence de référence pour le dessin et le traitement des acteurs, tandis que `layers` et `actors` sont des dictionnaires indexés par ces noms et maintenus synchronisés par l’éditeur. Le chargement des cartes ordinaires et des cartes enfants chargées en streaming rejette les références de calque absentes ou dupliquées, les calques absents de `layerOrder` et les groupes d’acteurs dont le calque est absent de `layerOrder`. Le chargement ne déduit jamais l’ordre des calques de l’ordre des clés JSON.
 
+Un projet sans tileset peut créer une carte ordinaire, une carte enfant de monde ou une couche vide. Ces couches ont un champ `layerTileset` vide et peuvent déjà recevoir des acteurs. Assignez un tileset pour y peindre des tuiles ordinaires.
+
 ![Éditeur de carte avec les onglets de calque au-dessus du canevas et une palette de tuiles à droite](../../../images/editor/tile-layers.webp)
 
 *Sélectionnez un onglet de calque au-dessus du canevas pour peindre depuis la palette de tuiles ; les icônes en forme d’œil basculent la visibilité des calques.*

@@ -6,7 +6,7 @@ Choisissez **Standalone** pour construire le gameplay avec Lua, Blueprint, des d
 
 ## Pourquoi un modèle de projet est-il indisponible, et peut-on créer des projets hors ligne ?
 
-Les éditeurs de versions publiées téléchargent les modèles correspondant à leur version complète, y compris le numéro de correctif ; si cette version ou ce modèle n’a pas été publié, la création de projet le signale comme indisponible. Un cache de modèles complet et valide peut être réutilisé hors ligne. Les éditeurs de développement utilisent les modèles fournis et signalent les fichiers manquants sans télécharger de remplacement. Voir [Obtenir les modèles](<../Premiers pas/Modèles de projet.md#obtenir-les-modèles>).
+La création hors ligne est possible lorsque la base et le contenu choisis sont présents localement ou dans le cache de version. Sinon, l’éditeur télécharge les archives manquantes depuis la publication GitHub correspondant à sa version complète. Voir [Obtenir les modèles](<../Premiers pas/Modèles de projet.md#obtenir-les-modèles>).
 
 ## La mise à jour de Ludork met-elle automatiquement à jour un projet existant ?
 

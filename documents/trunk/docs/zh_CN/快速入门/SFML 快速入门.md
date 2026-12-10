@@ -157,7 +157,7 @@ local bounds = cell:getGlobalBounds()
 
 ```lua
 local Engine = require("Engine")
-local Player = require("GlobalFunctions.Player")
+local MapNodes = require("GlobalFunctions.GameMap")
 
 local CELL_SIZE = Engine.GetCellSize()
 
@@ -165,7 +165,7 @@ local function cellToWorld(cellX, cellY)
     return sf.Vector2f.new(cellX * CELL_SIZE, cellY * CELL_SIZE)
 end
 
-local player = Player.GetPlayer()
+local player = MapNodes.GetPlayer()
 if player ~= nil then
     local position = player:getPosition()
     local cell = sf.Vector2i.new(

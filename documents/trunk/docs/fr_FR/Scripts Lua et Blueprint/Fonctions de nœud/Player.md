@@ -1,6 +1,6 @@
 # GlobalFunctions.Player
 
-`GlobalFunctions.Player` fournit des nœuds Blueprint pour interroger l’acteur Player principal et modifier son inventaire, son équipement et ses attributs.
+`GlobalFunctions.Player` fournit les nœuds de Tour magique pour l’équipe, l’inventaire, l’équipement et les attributs.
 
 **Source des métadonnées :** `Scripts/GlobalFunctions/Player_meta.lua`
 
@@ -10,7 +10,6 @@
 
 | Fonction | Paramètres | Retour | Notes |
 |---|---|---|---|
-| `GetPlayer` | — | `player: Source.MapActors.Player` | Pure. Renvoie l’acteur Player principal. |
 | `GetPlayerFrontPosition` | — | `position: sf.Vector2i` | Pure. Renvoie la tuile de carte directement devant le joueur. |
 | `AddItem` | `itemID: string`, `count: int = 1` | — | Sélecteur `Enums.GeneralData.Item`. Ajoute des objets à l’inventaire du joueur. |
 | `RemoveItem` | `itemID: string`, `count: int = 1` | `int` | Branches d’exécution : `Success` (`0`), `Failed` (`1`). Sélecteur `Enums.GeneralData.Item`. |
@@ -33,5 +32,10 @@
 | `AddDEF` | `amount: int = 1` | — | Applique au joueur un effet `Instant` sur la DEF. |
 | `AddEXP` | `amount: int = 1` | — | Applique au joueur un effet `Instant` sur l’EXP. |
 | `MeetPlayer` | `actors: Engine.Actor[]` | `playerInfo: Union[Source.MapActors.Player, nil]` | Pure. Renvoie le joueur principal s’il est présent dans `actors`, sinon `nil`. |
+| `AddPlayerByClass` | `playerClass: string = ""`, `mapPath: string = ""`, `position: sf.Vector2i` | — | Sélecteur de classe Blueprint sur `playerClass` (`BlueprintClassVars`) ; `Transfer` relie `position` à `mapPath`. |
+| `SetPlayerByClass` | `playerClass: string = ""` | — | Sélecteur de classe Blueprint sur `playerClass` (`BlueprintClassVars`). Change le joueur principal. |
+| `RemovePlayerByClass` | `playerClass: string = ""` | — | Sélecteur de classe Blueprint sur `playerClass` (`BlueprintClassVars`). Retire un membre de l’équipe. |
 
 Les helpers d’attribut utilisent en priorité les attributs Player générés. Les setters numériques écrivent les valeurs Base. Les nœuds de soin, de dégâts et d’ajout de statistiques appliquent des effets `Instant`. Les nœuds d’état se trouvent dans [GlobalFunctions.Gameplay](<Gameplay.md>).
+
+`AddPlayerByClass` mémorise la carte et la cellule du nouveau membre sans changer le joueur principal. `SetPlayerByClass` déplace cette classe vers `playerKeys[1]`, réassocie l’UI de la scène et charge la carte mémorisée.

@@ -1,6 +1,6 @@
 # Vue d’ensemble du modèle par défaut
 
-Le projet Game fournit un Gameplay par défaut jouable et sert de source aux modèles de nouveaux projets. Utilisez-le comme point de départ pour des règles de jeu, des interfaces et des ressources personnalisées.
+Ce chapitre décrit le modèle jouable Tour magique, avec son équipe, ses combats, ses étages et son interface de carte. Le modèle Vide fournit les fondations communes du démarrage, du titre, des paramètres, des sauvegardes et de la scène de carte. Le contenu initial se choisit dans [Modèles de projet](<../../Premiers pas/Modèles de projet.md>).
 
 ## Entrée et modules
 

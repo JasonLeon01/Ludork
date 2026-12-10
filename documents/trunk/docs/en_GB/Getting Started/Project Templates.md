@@ -1,10 +1,10 @@
 # Project Templates
 
-Ludork projects start from either the **Standalone** or **C++ Source** template, each with an optional FFmpeg video-playback variant. Use this guide to choose a template, verify platform prerequisites and understand template downloads and layout.
+Choose the project type for your platform, then choose the game content to start with. Both game templates support Standalone and C++ Source projects and the optional FFmpeg runtime.
 
 ## Template reference
 
-**New Project** presents two template cards, **Standalone** and **C++ Source**, together with an independent **Enable video playback (FFmpeg)** switch.
+Under **Project type**, select **Standalone** or **C++ Source**. The horizontal **Game template** list selects the initial content independently. **Empty** is selected by default. It includes a title screen with New Game, Load and Settings, save and load windows, and an empty fullscreen map with a stationary Player Blueprint. **Magic Tower** adds the playable tower, movement, battles, inventory, shops and map HUD.
 
 Enter a project name for the new directory and a separate, required **APP_NAME** for the game. `APP_NAME` identifies the game's [user data directory](<../Editor User Guide/Project Settings and Asset Layout.md#game-configuration>) and [packaged application](<../Editor User Guide/Run Debug and Package.md#packaging>); choose a name dedicated to this game. An empty or invalid value keeps **Create** disabled, and renaming the project directory does not change `APP_NAME`.
 
@@ -24,9 +24,11 @@ Before the first Play, run **Construct** and then **Export** for **C++ Source**;
 
 ## Obtaining templates
 
-Development editors use local game templates; if the selected game template is missing, **New Project** reports an error. For the optional server, a development editor checks the repository's `Server/` directory first and then the bundled `Templates/Server/`; if neither exists, it falls back to the same cache and GitHub Release download as a release editor.
+The editor first looks for the chosen base under `Templates/` and the selected game content under `GameTemplates/`. It uses the versioned cache and matching GitHub Release for each missing component. **Empty** needs only the base. For **Magic Tower**, the editor applies the files from `GameTemplates/Mota/` or `game-template-mota.zip` to the base. Files at the same relative path are replaced in full, including maps such as `Data/Maps/Map_01.json`.
 
-Release editors obtain game templates from the matching GitHub Release. The eight game template assets use ZIP on Windows x64 and `tar.gz` on macOS ARM64. The optional [Server source template](<../Simple Server/Deployment and Editor Settings.md#obtain-the-server-package>) uses `tar.gz` on both platforms and shares the versioned cache below.
+For the optional server, a development editor checks the repository's `Server/` directory first and then the bundled `Templates/Server/`; if neither exists, it falls back to the same cache and GitHub Release download as a release editor.
+
+The four project type and FFmpeg combinations each have a base archive for Windows x64 and macOS ARM64. Both platforms use the same Magic Tower ZIP archive. The optional [Server source template](<../Simple Server/Deployment and Editor Settings.md#obtain-the-server-package>) uses `tar.gz` on both platforms and shares the versioned cache below.
 
 | Template | Windows x64 | macOS ARM64 |
 |---|---|---|

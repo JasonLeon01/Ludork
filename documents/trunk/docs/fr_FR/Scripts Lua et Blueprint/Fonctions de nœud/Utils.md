@@ -1,6 +1,6 @@
 # GlobalFunctions.Utils
 
-`GlobalFunctions.Utils` fournit des nœuds de Blueprint polyvalents pour le contrôle de flux, les variables locales et les variables de jeu, la gestion de l’équipe, les attributs, les animations, le bus d’événements et les fonctions communes.
+`GlobalFunctions.Utils` fournit des nœuds de Blueprint polyvalents pour le contrôle de flux, les variables locales et les variables de jeu, les attributs, les animations, le bus d’événements et les fonctions communes.
 
 **Source des métadonnées :** `Scripts/GlobalFunctions/Utils_meta.lua`
 
@@ -21,9 +21,6 @@
 | `SetGameVariable` | `valueName: string`, `value: any` | — | Sélecteur `InstVar` sur `valueName` ; `InstVarValue` adapte `value` au type de `valueName`. |
 | `GetGameVariable` | `valueName: string`, `default: any` | `value: any` | Pure. Sélecteur `InstVar` sur `valueName` ; `InstVarValue` adapte `default` au type de `valueName`. |
 | `GetGameVariableRef` | `valueName: string`, `default: any` | `value: any` | Pure. Renvoie une référence modifiable vers une variable de jeu. `InstVar` sur `valueName` ; `InstVarValue` lie `default` à `valueName`. |
-| `AddPlayerByClass` | `playerClass: string = ""`, `mapPath: string = ""`, `position: sf.Vector2i` | — | Sélecteur de classe Blueprint sur `playerClass` (`BlueprintClassVars`) ; `Transfer` relie `position` à `mapPath`. |
-| `SetPlayerByClass` | `playerClass: string = ""` | — | Sélecteur de classe Blueprint sur `playerClass` (`BlueprintClassVars`). Change le joueur principal. |
-| `RemovePlayerByClass` | `playerClass: string = ""` | — | Sélecteur de classe Blueprint sur `playerClass` (`BlueprintClassVars`). Retire un membre de l’équipe. |
 | `AddAnim` | `animName: string`, `position: sf.Vector2f = sf.Vector2f(0, 0)`, `rotation: float = 0`, `scale: sf.Vector2f = sf.Vector2f(1, 1)` | — | Sélecteur `Enums.Animation`. Crée une animation à `position`. |
 | `AddAnimOn` | `animName: string`, `actorTag: string`, `rotation: float = 0`, `scale: sf.Vector2f = sf.Vector2f(1, 1)` | — | Sélecteur `Enums.Animation`. Crée une animation centrée sur l’acteur correspondant à `actorTag`. |
 | `GetAnimLength` | `animName: string` | `value: float` | Pure. Sélecteur `Enums.Animation`. Renvoie la durée de l’animation. |
@@ -50,7 +47,5 @@
 | `SetSelfAttr` | `attrName: string`, `value: any` | — | Écrit un champ de composant ou un attribut sur le propriétaire du graphe actuel. |
 | `IfPlayerOverlaps` | — | `value: bool` | Pure. Indique si le joueur chevauche l’acteur actuel. |
 | `IfGameVar` | `varName: string = ""`, `op: string = "=="`, `value: any` | `bool` | Branches d’exécution : `TRUE` (`true`), `FALSE` (`false`). Liste déroulante `op` : `==`, `!=`, `<`, `<=`, `>`, `>=`. `InstVar` sur `varName` ; `InstVarValue` lie `value` à `varName`. |
-
-`AddPlayerByClass` mémorise la carte et la cellule du nouveau membre sans changer le joueur principal. `SetPlayerByClass` déplace cette classe vers `playerKeys[1]`, réassocie l’UI de la scène et charge la carte mémorisée.
 
 `GetAttr` et une lecture via `GetAttrRef` renvoient tous deux la valeur du champ de composant lorsqu’elle n’est pas `nil` ; sinon, ils lisent l’attribut de l’objet. Tous deux préservent `false`, `0` et les chaînes vides, et tous deux lèvent une erreur lorsqu’aucune valeur non `nil` n’existe. Lire le `tag` d’un acteur renvoie sa valeur de chaîne, qui peut se connecter directement à l’entrée `refActorTag` des nœuds de dialogue.

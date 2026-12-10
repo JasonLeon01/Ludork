@@ -6,7 +6,7 @@ Choose **Standalone** to build gameplay with Lua, Blueprint, data and assets usi
 
 ## Why is a project template unavailable, and can I create projects offline?
 
-Release editors download templates matching their complete version, including the patch number; if that release or template has not been published, project creation reports it as unavailable. A completed, valid template cache can be reused offline. Development editors use bundled templates and report missing files without downloading replacements. See [Obtaining templates](<../Getting Started/Project Templates.md#obtaining-templates>).
+A project can be created offline when the selected base and game content are available locally or in the versioned cache. Otherwise the editor downloads the missing archives from the GitHub Release matching its full version. See [Obtaining templates](<../Getting Started/Project Templates.md#obtaining-templates>).
 
 ## Will updating Ludork automatically update an existing project?
 

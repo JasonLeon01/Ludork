@@ -1,6 +1,6 @@
 # GlobalFunctions.GameMap
 
-`GlobalFunctions.GameMap` fournit des nœuds Blueprint purs pour rechercher des acteurs sur la carte active.
+`GlobalFunctions.GameMap` fournit des nœuds purs pour rechercher des acteurs et le joueur principal sur la carte active.
 
 **Source des métadonnées :** `Scripts/GlobalFunctions/GameMap_meta.lua`
 
@@ -12,3 +12,4 @@
 |---|---|---|---|
 | `GetActorByTag` | `tag: string` | `actor: Engine.Actor` | Pure. Renvoie l’acteur correspondant à `tag` sur la carte active. |
 | `GetAllActors` | — | `actors: Engine.Actor[]` | Pure. Renvoie tous les acteurs de la carte active. |
+| `GetPlayer` | — | `player: Source.MapActors.Player` | Pure. Renvoie l’acteur Player principal. |

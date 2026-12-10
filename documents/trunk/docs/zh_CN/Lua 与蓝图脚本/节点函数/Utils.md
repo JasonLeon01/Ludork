@@ -1,6 +1,6 @@
 # GlobalFunctions.Utils
 
-`GlobalFunctions.Utils` 提供通用蓝图节点，涵盖流程控制、局部变量与游戏变量、队伍成员管理、属性读写、动画辅助、事件总线与公共函数调用。
+`GlobalFunctions.Utils` 提供通用蓝图节点，涵盖流程控制、局部变量与游戏变量、属性读写、动画辅助、事件总线与公共函数调用。
 
 **元数据来源**：`Scripts/GlobalFunctions/Utils_meta.lua`
 
@@ -21,9 +21,6 @@
 | `SetGameVariable` | `valueName: string`, `value: any` | — | `valueName` 使用 `InstVar` 选择器；`InstVarValue` 按 `valueName` 的类型适配 `value`。 |
 | `GetGameVariable` | `valueName: string`, `default: any` | `value: any` | 纯函数（Pure）。`valueName` 使用 `InstVar` 选择器；`InstVarValue` 按 `valueName` 的类型适配 `default`。 |
 | `GetGameVariableRef` | `valueName: string`, `default: any` | `value: any` | 纯函数（Pure）。返回游戏变量的可变引用。`valueName` 使用 `InstVar` 选择器；`InstVarValue` 将 `default` 绑定至 `valueName`。 |
-| `AddPlayerByClass` | `playerClass: string = ""`, `mapPath: string = ""`, `position: sf.Vector2i` | — | `playerClass` 启用蓝图类选择器（`BlueprintClassVars`）；`Transfer` 元数据将 `position` 与 `mapPath` 关联。 |
-| `SetPlayerByClass` | `playerClass: string = ""` | — | `playerClass` 启用蓝图类选择器（`BlueprintClassVars`）。切换当前主玩家。 |
-| `RemovePlayerByClass` | `playerClass: string = ""` | — | `playerClass` 启用蓝图类选择器（`BlueprintClassVars`）。移除一名队伍成员。 |
 | `AddAnim` | `animName: string`, `position: sf.Vector2f = sf.Vector2f(0, 0)`, `rotation: float = 0`, `scale: sf.Vector2f = sf.Vector2f(1, 1)` | — | `Enums.Animation` 选择器。在 `position` 处播放动画。 |
 | `AddAnimOn` | `animName: string`, `actorTag: string`, `rotation: float = 0`, `scale: sf.Vector2f = sf.Vector2f(1, 1)` | — | `Enums.Animation` 选择器。以与 `actorTag` 匹配的 Actor 为中心播放动画。 |
 | `GetAnimLength` | `animName: string` | `value: float` | 纯函数（Pure）。`Enums.Animation` 选择器。返回动画总时长。 |
@@ -50,7 +47,5 @@
 | `SetSelfAttr` | `attrName: string`, `value: any` | — | 写入当前蓝图所属对象的组件字段或属性。 |
 | `IfPlayerOverlaps` | — | `value: bool` | 纯函数（Pure）。返回玩家是否与当前 Actor 重叠。 |
 | `IfGameVar` | `varName: string = ""`, `op: string = "=="`, `value: any` | `bool` | 执行分支：`TRUE`（`true`）、`FALSE`（`false`）。`op` 下拉选项：`==`、`!=`、`<`、`<=`、`>`、`>=`。`varName` 使用 `InstVar` 选择器；`InstVarValue` 将 `value` 绑定至 `varName`。 |
-
-`AddPlayerByClass` 会记录新成员的所在地图与格子坐标，但不切换当前主玩家。`SetPlayerByClass` 会将该玩家类移至 `playerKeys[1]`，重新绑定场景 UI，并加载该成员记录的地图。
 
 `GetAttr` 与经由 `GetAttrRef` 的读取在组件字段非 `nil` 时返回该字段值，否则读取对象自身属性。两者均会保留 `false`、`0` 与空字符串；若不存在任何非 `nil` 值则会抛出错误。读取 Actor 的 `tag` 会得到字符串值，可直接连接至对话节点的 `refActorTag` 输入引脚。

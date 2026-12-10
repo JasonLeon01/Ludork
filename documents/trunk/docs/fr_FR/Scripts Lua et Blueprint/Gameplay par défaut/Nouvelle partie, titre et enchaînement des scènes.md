@@ -1,6 +1,6 @@
 # Nouvelle partie, titre et enchaînement des scènes
 
-Cette page décrit comment le Gameplay par défaut passe du démarrage (`SceneInit`) à l’écran de titre, puis aux cartes ordinaires et aux mondes composites.
+Les deux modèles passent par `SceneInit` puis par le titre avant d’ouvrir la carte active. Vide démarre sur `Map_01.json` avec un joueur immobile. Sur cette carte, `S` ouvre la sauvegarde et `L` le chargement. Les commandes supplémentaires, l’équipe et les mécanismes d’étage décrits ci-dessous concernent Tour magique.
 
 L’entrée par défaut crée `Source.Scenes.SceneInit` et confie le contrôle à la boucle System native. `SceneInit` prépare les données partagées et les caches avec une barre de chargement, puis passe à l’écran de titre. La fenêtre de commandes du titre s’ajuste à ses options visibles : **Start Game** (nouvelle partie), **Continue** (continuer) et **Config** (configuration) sur les appareils mobiles et [WebGL](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#webgl>), plus **Exit Game** (quitter le jeu) sur les plateformes de bureau natives. Ses fenêtres Save/Load et Config se construisent à la première utilisation et sont réutilisées jusqu’à la destruction de la scène de titre.
 

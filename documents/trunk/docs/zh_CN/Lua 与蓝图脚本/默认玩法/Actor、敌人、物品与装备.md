@@ -41,7 +41,7 @@
 
 ### 地图视口（`GameMap.MapViewRect`）
 
-`GameMap.MapViewRect` 定义逻辑地图画布（默认 `sf.IntRect.new(192, 32, 416, 416)`），同时决定裁剪绘制区与摄像机视口尺寸。小于画布的地图轴自动居中，大于画布的轴限制在可滚动范围内。地图渲染、指针坐标换算、世界/UI 定位、动画、光照、雾效、远景与天气共用该矩形，矩形外的指针输入会被忽略。
+`GameMap.MapViewRect` 定义逻辑地图画布（空模板使用整个逻辑屏幕；魔塔模板在 `Source.Configs.Gameplay` 中设为 `sf.IntRect.new(192, 32, 416, 416)`），同时决定裁剪绘制区与摄像机视口尺寸。小于画布的地图轴自动居中，大于画布的轴限制在可滚动范围内。地图渲染、指针坐标换算、世界/UI 定位、动画、光照、雾效、远景与天气共用该矩形，矩形外的指针输入会被忽略。
 
 ### 移动危险（`Domain`、`Flank`、`Blockade`）
 
@@ -74,7 +74,7 @@ Enemy 蓝图引用一个 Enemy 通用数据成员。`GeneralDataTypes.Create` �
 
 ## 物品
 
-- **成员图（`onUse` 与 `onDrop`）**：作为显式激活的 `GeneralDataGraphAbility` 图运行，而非 Actor 事件。`onUse` 以玩家为目标（玩家状态节点应置于此处；`EnemyBook` 通过 [`GlobalFunctions.Scene.ShowEnemyBook`](<../节点函数/Scene.md#showenemybook>) 打开怪物手册），`onDrop` 以生成的 Item Actor 为目标。由于图所属对象为 `GameplayEventData`（公共函数中亦然），调用 Player 或 Item 方法时请将 `GameplayEventData.target` 连至可见的 `self` 引脚。
+- **成员图（`onUse` 与 `onDrop`）**：作为显式激活的 `GeneralDataGraphAbility` 图运行，而非 Actor 事件。`onUse` 以玩家为目标（玩家状态节点应置于此处；`EnemyBook` 通过 [`GlobalFunctions.Mota.OpenMonsterBook`](<../节点函数/Mota.md#openmonsterbook>) 打开怪物手册），`onDrop` 以生成的 Item Actor 为目标。由于图所属对象为 `GameplayEventData`（公共函数中亦然），调用 Player 或 Item 方法时请将 `GameplayEventData.target` 连至可见的 `self` 引脚。
 - **重叠物品拾取**：最高占用图块图层上的碰撞回调按视觉从上到下的顺序执行（图层中排在后面的条目先绘制、先触发）。撞向重叠可拾取物品的受阻步进会拾取最上方物品并中止本次碰撞派发；后续步进（或跨固定更新持续按住方向键）会逐一拾取剩余物品。
 - **可复用传送道具节点**：`GlobalFunctions.Mota.CenterSymmetricTeleport`、`GoUpstairsSamePos` 与 `GoDownstairsSamePos` 分别支撑 `CenterSymmetricTeleport`、`UpstairsTransportation` 与 `DownstairsTransportation`。相邻楼层节点遵循当前区域地图顺序，在传送前按玩家零起始格坐标校验持久化的目标地图；中心对称传送以当前地图的 `(width - 1 - x, height - 1 - y)` 为目标。每个节点暴露 `Success` 与 `Failed` 分支；失败时以通用提示显示本地化 `FLY_FAIL` 且不消耗物品——请仅将 `GlobalFunctions.Player.RemoveItem` 连到 `Success` 分支。
 

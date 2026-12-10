@@ -1,6 +1,6 @@
 # Source.MapActors.Player
 
-`Player` est le Character jouable et un acteur Battler. Il déclare les valeurs par défaut du Character ainsi que des API Blueprint et Lua pour le nom du joueur, l’inventaire, l’équipement, les attributs et la persistance.
+Dans Vide, `Source.MapActors.Player` dérive de `Engine.Actor`. Son Blueprint identifie et place un joueur immobile dont la position est restaurée au chargement. Tour magique fournit l’implémentation Character et Battler décrite ci-dessous, avec déplacements, nom, inventaire, équipement et attributs.
 
 **Source des métadonnées :** `Scripts/Source/MapActors/Player_meta.lua`
 

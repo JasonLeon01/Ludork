@@ -1,6 +1,6 @@
 # Source.MapActors.Player
 
-`Player` 是可操控的 Character 与战斗 Actor，声明了 Character 默认属性，并提供面向蓝图与 Lua 的玩家命名、背包、装备、属性与持久化 API。
+空模板的 `Source.MapActors.Player` 继承 `Engine.Actor`。其蓝图标识并放置静止的玩家，读取存档时恢复位置。下文是魔塔模板提供的 Character 与 Battler 实现，支持移动、改名、背包、装备与属性。
 
 **元数据来源**：`Scripts/Source/MapActors/Player_meta.lua`
 

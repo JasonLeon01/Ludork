@@ -1,6 +1,6 @@
 # GlobalFunctions.Player
 
-`GlobalFunctions.Player` 提供用于查询主玩家 Actor 以及修改其背包、装备和属性的蓝图节点。
+`GlobalFunctions.Player` 提供魔塔的队伍、背包、装备与属性节点。
 
 **元数据来源**：`Scripts/GlobalFunctions/Player_meta.lua`
 
@@ -10,7 +10,6 @@
 
 | 函数 | 参数 | 返回值 | 说明 |
 |---|---|---|---|
-| `GetPlayer` | — | `player: Source.MapActors.Player` | 纯函数（Pure）。返回主玩家 Actor。 |
 | `GetPlayerFrontPosition` | — | `position: sf.Vector2i` | 纯函数（Pure）。返回玩家正前方的地图格坐标。 |
 | `AddItem` | `itemID: string`, `count: int = 1` | — | `Enums.GeneralData.Item` 选择器。向玩家背包添加物品。 |
 | `RemoveItem` | `itemID: string`, `count: int = 1` | `int` | 执行分支：`Success`（`0`）、`Failed`（`1`）。`Enums.GeneralData.Item` 选择器。 |
@@ -33,5 +32,10 @@
 | `AddDEF` | `amount: int = 1` | — | 对玩家应用即时防御力（DEF）增减效果。 |
 | `AddEXP` | `amount: int = 1` | — | 对玩家应用即时经验值（EXP）增减效果。 |
 | `MeetPlayer` | `actors: Engine.Actor[]` | `playerInfo: Union[Source.MapActors.Player, nil]` | 纯函数（Pure）。若 `actors` 包含主玩家则返回该玩家实例，否则返回 `nil`。 |
+| `AddPlayerByClass` | `playerClass: string = ""`, `mapPath: string = ""`, `position: sf.Vector2i` | — | `playerClass` 启用蓝图类选择器（`BlueprintClassVars`）；`Transfer` 元数据将 `position` 与 `mapPath` 关联。 |
+| `SetPlayerByClass` | `playerClass: string = ""` | — | `playerClass` 启用蓝图类选择器（`BlueprintClassVars`）。切换当前主玩家。 |
+| `RemovePlayerByClass` | `playerClass: string = ""` | — | `playerClass` 启用蓝图类选择器（`BlueprintClassVars`）。移除一名队伍成员。 |
 
 属性辅助节点优先访问生成的玩家属性；数值写入节点直接修改 Base 值。治疗、伤害与各项属性增减节点均应用即时（Instant）效果。状态（State）相关节点见 [GlobalFunctions.Gameplay](<Gameplay.md>)。
+
+`AddPlayerByClass` 会记录新成员的所在地图与格子坐标，但不切换当前主玩家。`SetPlayerByClass` 会将该玩家类移至 `playerKeys[1]`，重新绑定场景 UI，并加载该成员记录的地图。

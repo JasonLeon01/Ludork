@@ -1,20 +1,20 @@
 # Source.Scenes.SceneMap
 
-`SceneMap` is the map Scene controller and public gameplay entry point for Default Gameplay. It manages the active map, primary Player, dialogue and menu windows, environment state and persistence records.
+`Source.Scenes.SceneMap` is the map scene in both game templates. In Empty it inherits `Source.Scenes.MapSceneBase`, loads the current map and Player, and provides save and load windows. Its Magic Tower implementation adds movement, dialogue, shops, tutorials and a HUD. The additional methods and windows below belong to Magic Tower.
 
 **Metadata source:** `Scripts/Source/Scenes/SceneMap_meta.lua`
 
 ## Scene
 
-**Inherits:** `Source.Gameplay.GameplayScene` (see the [GameplayScene contract](<Gameplay.md#gameplayscene>)).
+**Inherits:** `Source.Gameplay.GameplayScene` → `Source.Scenes.MapSceneBase` (see the [GameplayScene contract](<Gameplay.md#gameplayscene>)).
 
 `SceneMap` is the public gameplay entry point and owns the current `inst` and `player`. `getGameInstance()`, `getPlayer()` and `getGameMap()` read the current objects. The Scene coordinates lifecycle and frame order, map input blocking, Game Over requests, tutorials and locale refresh. It creates HUD and Region Title directly; optional windows follow [Windows, Menus, Input and Controls](<../Default Gameplay/Windows Menus Input and Controls.md>).
 
-Each Scene owns separate instances of these modules under `Source.Scenes.SceneMap`:
+The Magic Tower scene owns these services. The map session extends the shared map lifecycle to handle floor travel and previews.
 
 | Module | State and responsibility |
 |---|---|
-| `MapSession` | Loaded map, map path, region, builder and pending transfers; map replacement, destination resolution, floor previews and persistence commands. |
+| `Source.Mota.MapSession` | Loaded map, map path, region, builder and pending transfers; map replacement, destination resolution, floor previews and persistence commands. |
 | `Dialogue` | Message window, active operation, voice, movement restoration and dialogue locale snapshots. |
 | `Windows` | Other optional windows, focus groups, window operations, movement restoration and deferred menu/save requests. |
 | `Environment` | Map audio and panorama settings, return-to-scene restoration and world ambient-light transitions. |
@@ -46,7 +46,7 @@ Instance methods omit the implicit `self` receiver (`Source.Scenes.SceneMap`, me
 
 `showShopRecords()` opens the [visited-shop list](<../Default Gameplay/Windows Menus Input and Controls.md#visited-shops>) under the same conditions as `V` and returns a Lua boolean indicating whether it opened. `openShop(buyItemIDs, canSell, actor?)` accepts an optional shop Actor for recording; direct Scene calls supply that Actor explicitly.
 
-`showMessage`, `showSelection`, `openPlayerName`, `openShop` and `openAttrShop` return `Engine.AsyncOperation`. Results and window replacement rules match the [Scene nodes](<../Node Functions/Scene.md#lua-waiting-and-results>).
+`showMessage` and `showSelection` return the operations described in [Dialogue](<../Node Functions/Dialogue.md#lua-waiting-and-results>). The rename and shop operations (`openPlayerName`, `openShop` and `openAttrShop`) follow [Mota](<../Node Functions/Mota.md>).
 
 `showVoiceMessage(name, message, voiceFileName, refActor, minDistance, spatial)` is also available to Lua. With `spatial = true`, it positions the voice at `refActor` and passes `minDistance` to the audio manager; with `false`, the voice is non-spatial. Even with `spatial = false`, `refActor` positions the message window.
 

@@ -1,6 +1,6 @@
 # Default Template Overview
 
-The Game project provides playable Default Gameplay and serves as the source for new project templates. Use it as a starting point for custom game rules, interfaces and assets.
+This chapter describes the playable Magic Tower template, including its party, combat, tower maps and HUD. The Empty template supplies the shared startup, title, settings, save and map scene foundations. Select the starting content in [Project Templates](<../../Getting Started/Project Templates.md>).
 
 ## Entry and modules
 

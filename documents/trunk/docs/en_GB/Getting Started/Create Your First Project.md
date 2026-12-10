@@ -8,7 +8,7 @@ Create a Standalone project from a template, open its initial map, export its as
 
 ![Ludork Start page with recent-project and project-creation actions](../../../images/getting-started/start-page.webp)
 
-2. Select **Standalone**.
+2. Select **Standalone** and leave **Empty** selected under **Game template**.
 3. Leave **Enable video playback (FFmpeg)** disabled unless the game must play video.
 4. Choose an existing destination directory, enter a new project name and fill in the required **APP_NAME** field. Their separate roles are described in [Project Templates](<Project Templates.md#template-reference>).
 5. Confirm the destination path and select **Create**. Ludork opens `Main.proj` when creation finishes.

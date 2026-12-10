@@ -1,19 +1,20 @@
 # Node Functions Overview
 
-This chapter lists the Lua Blueprint node libraries under `Scripts/GlobalFunctions/`, with their inputs, outputs, execution semantics and editor metadata.
+This chapter lists the Lua Blueprint node libraries under `Scripts/GlobalFunctions/`, with their inputs, outputs, execution semantics and editor metadata. The Magic Tower template adds the `Dialogue`, `Gameplay`, `Mota`, `Movement` and `Player` libraries.
 
 ## Modules
 
 | Module | Responsibility | Page |
 |---|---|---|
 | `GlobalFunctions.Container` | Loop constructs and dictionary and list operations available as Blueprint nodes. | [Container.md](<Container.md>) |
+| `GlobalFunctions.Dialogue` | Messages, voice and choices. | [Dialogue.md](<Dialogue.md>) |
 | `GlobalFunctions.GameMap` | Actor lookup nodes. | [GameMap.md](<GameMap.md>) |
 | `GlobalFunctions.Math` | Scalar, vector, rectangle, angle, random and operator nodes. | [Math.md](<Math.md>) |
 | `GlobalFunctions.Mota` | Monster handbook, region and floor-transport nodes. | [Mota.md](<Mota.md>) |
 | `GlobalFunctions.Movement` | Nodes that toggle movement, assign a movement route and start automatic pathing. | [Movement.md](<Movement.md>) |
 | `GlobalFunctions.Player` | Nodes that read and change Player state, inventory and equipment. | [Player.md](<Player.md>) |
 | `GlobalFunctions.Save` | Save, load and save-path nodes. | [Save.md](<Save.md>) |
-| `GlobalFunctions.Scene` | Map transfer, dialogue, window, camera, terrain and persistence-record nodes. | [Scene.md](<Scene.md>) |
+| `GlobalFunctions.Scene` | Map transfers, timers, cameras, terrain and Actor records. | [Scene.md](<Scene.md>) |
 | `GlobalFunctions.Gameplay` | Nodes that read a gameplay event context and apply attributes, States and events. | [Gameplay.md](<Gameplay.md>) |
 | `GlobalFunctions.String` | Conversion, search, case and substring nodes for string values. | [String.md](<String.md>) |
 | `GlobalFunctions.Audio` | Nodes editing the shared `SoundFilter` and `MusicFilter` and playing audio; playback applies filters only when `applyFilter` is `true`. | [Audio.md](<Audio.md>) |

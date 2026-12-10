@@ -31,22 +31,22 @@ This page documents Default Gameplay's configuration files, data-service bootstr
 | `tutorialShrinkDuration` | finite positive number (seconds) | `0.25` | Sets `WindowTutorial.SHRINK_DURATION`, the tutorial mask contraction time. |
 
 - **JSON override schema**: Fields use string `type` values (`"int"`, `"float"`, `"bool"`), `nullable: true` to permit script defaults, and `enum: "Enums.DamageHintLevel"` for enum choices. Overrides store under `value` with no separate `useDefault` flag; new Gameplay files default every override to `null`.
-- **`null` vs. concrete overrides**: `null` selects **Use default** (leaving the script default active without assigning `nil`), whereas explicit `false` and `0` are concrete overrides (`0` selects `NONE` for damage hints, but fails validation for positive numeric fields). Actor and map defaults (such as movement speed or `GameMap.MapViewRect`) stay on their class or Blueprint properties.
+- **`null` vs. concrete overrides**: `null` selects **Use default** (leaving the script default active without assigning `nil`), whereas explicit `false` and `0` are concrete overrides (`0` selects `NONE` for damage hints, but fails validation for positive numeric fields). The script configures the Magic Tower map viewport in `Source.Configs.Gameplay.Apply()`.
 - **`scriptDefault` source reference**: Every nullable field requires `scriptDefault: { module, field }` pointing to a Lua file under `Scripts` and a `table.field` assignment (such as `Controller.MAX_SAVE_SLOTS`). The editor parses one unconditional top-level assignment of scalar literals, imported enum members or simple scalar arithmetic without executing Lua; missing files or unsupported expressions keep **Use default** selected and report an error.
 - **Startup application and runtime overrides**: `Source.System.Init()` calls `Source.Configs.Gameplay.Apply()`, which validates every value and fails startup on invalid types, enum values or ranges. JSON edits take effect after saving and restarting (not via Lua hot reload). Scripts can toggle `GameInstance.EnableShopRecord` directly at runtime without erasing recorded shops.
 
 ## Data services
 
-`Global.Data` owns shared data loading, resource queries, Blueprint classes and graphs, Actor construction and static previews; require it directly. `Source.Data` owns project startup, default General Data queries (such as `GetGeneralPlayerData` and `GetGeneralItemData`) and `CreateGeneralAttributeSet(typeName, memberID)`.
+`Global.Data` owns shared data loading, resource queries, Blueprint classes and graphs, Actor construction and static previews; require it directly. In Magic Tower, `Source.Data` owns project startup, default General Data queries (such as `GetGeneralPlayerData` and `GetGeneralItemData`) and `CreateGeneralAttributeSet(typeName, memberID)`. Empty initialises the runtime without General Data definitions. The `Data/Tilesets`, `Data/General` and `Data/TextConfigs` collections may be empty or absent. Looking up a missing named resource retains the relevant query’s normal error behaviour.
 
-`Source.Data.InitializeRuntime()` invokes `Global.Data.InitializeRuntime(options)` once per Lua session (a second call raises an error; requiring either module never initialises it). Custom projects must pass all four `Global.Data.RuntimeOptions` fields from startup:
+`Source.Data.InitializeRuntime()` installs the shared providers by calling `Global.Data.InitializeRuntime(options)` once per Lua session. A second call raises an error. Requiring either module leaves initialisation to the caller. Supply both function options. Each preview base class is optional and may be omitted independently.
 
-| Required option | Type and purpose |
+| Option | Type and purpose |
 |---|---|
 | `configResolver` | `(configName: string, settingName: string) -> string`; resolves config references for empty string overrides. |
 | `nodeModuleCandidates` | `(prefix: string) -> string[]`; extra node module paths in search order (the unprefixed path is tried first). |
-| `conditionalActorBase` | `Class.ClassType<Engine.Actor>`; Actor base whose subclasses expose `conditionVariable`, `conditionOperator` and `conditionValue` in previews. |
-| `childActorComponentBase` | `Class.ClassType<Engine.Component>`; component base whose subclasses supply `className` and `relativePosition` through `childActorComp` in previews. |
+| `conditionalActorBase` | `Class.ClassType<Engine.Actor>` (optional); Actor base whose subclasses expose `conditionVariable`, `conditionOperator` and `conditionValue` in previews. |
+| `childActorComponentBase` | `Class.ClassType<Engine.Component>` (optional); component base whose subclasses supply `className` and `relativePosition` through `childActorComp` in previews. |
 
 Pass finalised class objects (not module-name strings or instances) satisfying `Class.isSubclass` against `Engine.Actor` and `Engine.Component`. Default Gameplay supplies `Source.System.GetConfigValue`, the ordered `Source.` and `Global.` node candidates, `Source.MapActors.ConditionalActor` and `Source.Components.ChildActorComponent`, keeping `Global` independent of `Source`. Configuration provider registration is handled separately by `Source.System.InstallRuntimeProviders()`.
 

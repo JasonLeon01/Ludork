@@ -231,15 +231,16 @@ Binary-safe codec globals:
 
 Use `asyncio.create_required_task(callback, ...)` for work that must succeed for the game to run. It takes the same arguments and returns the same handle type, but an unhandled Lua error in a required task ends the game session.
 
-For example, while a `SceneMap` is active, these configured tutorials run in sequence:
+In Magic Tower, configured tutorials and dialogue can run sequentially while a `SceneMap` is active.
 
 ```lua
-local Scene = require("GlobalFunctions.Scene")
+local Dialogue = require("GlobalFunctions.Dialogue")
+local Mota = require("GlobalFunctions.Mota")
 
 local task = asyncio.create_task(function ()
-    asyncio.await(Scene.ShowTutorial("Map01Menu"))
-    asyncio.await(Scene.ShowTutorial("Map01Dialogue"))
-    asyncio.await(Scene.ShowMessage("Guide", "Ready to continue."))
+    asyncio.await(Mota.ShowTutorial("Map01Menu"))
+    asyncio.await(Mota.ShowTutorial("Map01Dialogue"))
+    asyncio.await(Dialogue.ShowMessage("Guide", "Ready to continue."))
 end)
 ```
 

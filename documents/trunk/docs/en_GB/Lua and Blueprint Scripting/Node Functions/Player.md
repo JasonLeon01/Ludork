@@ -1,6 +1,6 @@
 # GlobalFunctions.Player
 
-`GlobalFunctions.Player` provides Blueprint nodes for querying the primary Player Actor and modifying its inventory, equipment and attributes.
+`GlobalFunctions.Player` provides Magic Tower’s party, inventory, equipment and attribute nodes.
 
 **Metadata source:** `Scripts/GlobalFunctions/Player_meta.lua`
 
@@ -10,7 +10,6 @@
 
 | Function | Parameters | Returns | Notes |
 |---|---|---|---|
-| `GetPlayer` | — | `player: Source.MapActors.Player` | Pure. Returns the primary Player Actor. |
 | `GetPlayerFrontPosition` | — | `position: sf.Vector2i` | Pure. Returns the map tile directly in front of the Player. |
 | `AddItem` | `itemID: string`, `count: int = 1` | — | `Enums.GeneralData.Item` selector. Adds Items to the Player's inventory. |
 | `RemoveItem` | `itemID: string`, `count: int = 1` | `int` | Execution branches: `Success` (`0`), `Failed` (`1`). `Enums.GeneralData.Item` selector. |
@@ -33,5 +32,10 @@
 | `AddDEF` | `amount: int = 1` | — | Applies an Instant DEF Effect to the Player. |
 | `AddEXP` | `amount: int = 1` | — | Applies an Instant EXP Effect to the Player. |
 | `MeetPlayer` | `actors: Engine.Actor[]` | `playerInfo: Union[Source.MapActors.Player, nil]` | Pure. Returns the primary Player if present in `actors`, otherwise `nil`. |
+| `AddPlayerByClass` | `playerClass: string = ""`, `mapPath: string = ""`, `position: sf.Vector2i` | — | Blueprint class picker on `playerClass` (`BlueprintClassVars`); `Transfer` links `position` to `mapPath`. |
+| `SetPlayerByClass` | `playerClass: string = ""` | — | Blueprint class picker on `playerClass` (`BlueprintClassVars`). Switches the primary Player. |
+| `RemovePlayerByClass` | `playerClass: string = ""` | — | Blueprint class picker on `playerClass` (`BlueprintClassVars`). Removes a party member. |
 
 Attribute helpers prefer the generated Player attributes. Numeric setters write Base values. The Heal, Damage and Add-stat nodes apply Instant Effects. The State nodes are in [GlobalFunctions.Gameplay](<Gameplay.md>).
+
+`AddPlayerByClass` stores the new member's map and cell without changing the primary player. `SetPlayerByClass` moves that class to `playerKeys[1]`, rebinds Scene UI and loads the stored map.

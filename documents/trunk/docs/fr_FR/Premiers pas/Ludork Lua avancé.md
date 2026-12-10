@@ -231,15 +231,16 @@ Fonctions globales de codec préservant les données binaires :
 
 Utilisez `asyncio.create_required_task(callback, ...)` pour les opérations qui doivent réussir afin que le jeu fonctionne. Cette fonction accepte les mêmes arguments et renvoie le même type de descripteur, mais une erreur Lua non gérée dans une tâche requise met fin à la session de jeu.
 
-Par exemple, lorsqu’une `SceneMap` est active, ces tutoriels configurés s’exécutent en séquence :
+Dans Tour magique, les tutoriels configurés et les dialogues peuvent se succéder lorsque `SceneMap` est active.
 
 ```lua
-local Scene = require("GlobalFunctions.Scene")
+local Dialogue = require("GlobalFunctions.Dialogue")
+local Mota = require("GlobalFunctions.Mota")
 
 local task = asyncio.create_task(function ()
-    asyncio.await(Scene.ShowTutorial("Map01Menu"))
-    asyncio.await(Scene.ShowTutorial("Map01Dialogue"))
-    asyncio.await(Scene.ShowMessage("Guide", "Ready to continue."))
+    asyncio.await(Mota.ShowTutorial("Map01Menu"))
+    asyncio.await(Mota.ShowTutorial("Map01Dialogue"))
+    asyncio.await(Dialogue.ShowMessage("Guide", "Ready to continue."))
 end)
 ```
 

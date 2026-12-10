@@ -63,7 +63,7 @@ Une sortie de `getGameMap` se connecte aux paramètres déclarés comme `GlobalC
 |---|---|---|---|
 | `HideDisconnectedRegions` | `bool` | `false` | — |
 | `DefaultCoverAlpha` | `int` | — | — |
-| `MapViewRect` | `sf.IntRect` | `[192, 32, 416, 416]` | — |
+| `MapViewRect` | `sf.IntRect` | `nil` | Écran logique entier si non défini. |
 
 ### Façade de monde composite
 
