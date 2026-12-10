@@ -35,7 +35,7 @@ function Teleporter:goToMap(mapPath, position, record)
 end
 
 function Teleporter:getTeleportPosition()
-    local position = self:getMapPosition()
+    local position = self:getStepOriginCell()
     return sf.Vector2i.new(position.x + self.Offset.x, position.y + self.Offset.y)
 end
 
@@ -65,7 +65,7 @@ function Teleporter.FindNearestTeleporter(actors, position, stairDirection)
         if Class.isInstance(actor, Teleporter) and not actor:isDestroyed() and actor:isVisibleInHierarchy() then
             ---@cast actor Source.MapActors.Teleporter.Teleporter
             if stairDirection == nil or actor.stairDirection == stairDirection then
-                local actorPosition = actor:getMapPosition()
+                local actorPosition = actor:getStepOriginCell()
                 local dx = actorPosition.x - position.x
                 local dy = actorPosition.y - position.y
                 local distance = dx * dx + dy * dy
@@ -84,7 +84,7 @@ function Teleporter.IsAsideOrOverlapping(actors, position)
     if nearest == nil then
         return false
     end
-    local actorPosition = nearest:getMapPosition()
+    local actorPosition = nearest:getStepOriginCell()
     return Engine.ManhattanDistance(actorPosition, position) <= 1
 end
 

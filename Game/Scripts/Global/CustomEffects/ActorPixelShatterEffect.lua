@@ -10,7 +10,7 @@ function ActorPixelShatterEffect:init(actor, shader, seed)
     self._sourcePositions = {}
     local source = actor
     while source ~= nil do
-        self._sourcePositions[#self._sourcePositions + 1] = source:getMapPosition()
+        self._sourcePositions[#self._sourcePositions + 1] = source:getMapCell()
         source = source:getParent()
     end
     self._shader = shader

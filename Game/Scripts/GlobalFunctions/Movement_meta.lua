@@ -24,8 +24,8 @@ local _METADATA = {
                 "actor",
                 "route",
                 actor = {
-                    "Engine",
-                    "Actor"
+                    "Source.MapActors.MotaActor",
+                    "MotaActor"
                 },
                 route = "sf.Vector2i[]"
             },
@@ -59,10 +59,10 @@ local _METADATA = {
                 "actor",
                 "destination",
                 actor = {
-                    "Engine",
-                    "Actor"
+                    "Source.MapActors.MotaActor",
+                    "MotaActor"
                 },
-                destination = "sf.Vector2i"
+                destination = "sf.Vector2f"
             },
             default = {
                 [2] = {
@@ -92,7 +92,7 @@ local _METADATA = {
                 "tag",
                 "destination",
                 tag = "string",
-                destination = "sf.Vector2i"
+                destination = "sf.Vector2f"
             },
             default = {
                 [2] = {

@@ -44,8 +44,10 @@ public:
     BIND_METHOD(outpins(default = nil))
     void setTextureRect(const sf::IntRect& rectangle) override;
 
-    BIND_METHOD(outpins(success = true, fail = false))
-    bool MapMove(const sf::Vector2i& offset) override;
+    BIND_METHOD(metadata = false, defaults = {nil, nil})
+    void setMovementPresentation(
+        bool moving,
+        const std::optional<sf::Vector2f>& facingVelocity = std::nullopt);
 
     BIND_METHOD()
     void update(float deltaTime) override;
@@ -71,4 +73,5 @@ private:
     int frameX_ = 0;
     int frameY_ = 0;
     float frameTimer_ = 0.0f;
+    bool walking_ = false;
 };

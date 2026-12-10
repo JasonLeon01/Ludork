@@ -34,7 +34,7 @@ bool GameMapRendererImpl::preparePlayerCover(int layerIndex,
         resetTransparentTiles();
         return false;
     }
-    playerPosition = player->getMapPosition();
+    playerPosition = player->getMapCell();
     bool reusable = coverPlayerPosition == playerPosition &&
                     coverPlayerLayerIndex == layerIndex &&
                     coverMaterialRevision == materialRevision &&

@@ -37,7 +37,7 @@ function ShopRecords.CreateActor(mapPath, tag)
         ---@cast child Global.GameMap.MapData
         local actor = createMapActor(child, tag)
         if actor ~= nil then
-            actor:setMapPosition(actor:getMapPosition() + sf.Vector2i.new(region.x, region.y))
+            actor:setMapPosition(actor:getMapPosition() + sf.Vector2f.new(region.x, region.y))
             return actor
         end
     end

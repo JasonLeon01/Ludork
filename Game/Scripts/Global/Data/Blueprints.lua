@@ -208,7 +208,7 @@ function DataBlueprints:genActorFromData(actorData, layerName, classVarChanges, 
     if actor == nil then
         return nil
     end
-    actor:setMapPosition(position)
+    actor:setMapPosition(sf.Vector2f.new(position.x, position.y))
     return actor
 end
 

@@ -12,6 +12,7 @@ local EventKey = require("Enums.EventKey")
 local GameplayConstants = require("Source.Configs.GameplayConstants")
 local GeneralDataKey = require("Enums.GeneralDataKey")
 local PlayerNameValidationError = require("Enums.PlayerNameValidationError")
+local MotaActor = require("Source.MapActors.MotaActor")
 
 local GameplayEffectSpec = GlobalCore.GameplayEffectSpec
 local GameplayEventData = GlobalCore.GameplayEventData
@@ -156,8 +157,23 @@ function Player:applyInitialEquipment()
 end
 
 function Player:_onArrivedAtMapCell()
-    local position = self:getMapPosition()
-    self._movementSpecialPath[#self._movementSpecialPath + 1] = position:copy()
+    self._movementSpecialPath[#self._movementSpecialPath + 1] = self:getMapCell()
+end
+
+function Player:MapMove(offset)
+    if not self:getMoveEnabled() then
+        return false
+    end
+    local moved = MotaActor.MapMove(self, offset)
+    if not moved then
+        self:setMovementPresentation(self:isMoving(), sf.Vector2f.new(offset.x, offset.y))
+    end
+    return moved
+end
+
+function Player:update(delta)
+    self:setMovementPresentation(self:isMoving(), self:getVelocity())
+    super(Player, self).update(delta)
 end
 
 function Player:consumeMovementSpecialPath()
@@ -218,13 +234,14 @@ end
 
 ---@return sf.Vector2i | nil
 function Player:_getContinueMoveOffset()
-    if self:isInRoute() then
+    if self:isInRoute() or self:getForbiddenMoving() then
         return nil
     end
-    if self:getForbiddenMoving() or self:_isSceneInputBlocked() then
+    local offset = getHeldKeyboardMoveOffset() or self._virtualJoystickMoveOffset
+    if offset == nil or self:_isSceneInputBlocked() then
         return nil
     end
-    return getHeldKeyboardMoveOffset() or self._virtualJoystickMoveOffset
+    return offset
 end
 
 function Player:setVirtualJoystickMoveOffset(offset)
@@ -257,7 +274,7 @@ function getHeldKeyboardMoveOffset()
 end
 
 function Player:asDict()
-    local position = self:getMapPosition()
+    local position = self:getStepOriginCell()
     local bases = self:getAbilitySystemComponent():getNumericAttributeBases()
     return {
         playerClass = self._classPath,
@@ -308,8 +325,8 @@ function Player:restoreFromData(data)
     local positionY = data.position[2]
     ---@cast positionX integer
     ---@cast positionY integer
-    local position = sf.Vector2u.new(positionX, positionY)
-    ---@cast position sf.Vector2u
+    local position = sf.Vector2f.new(positionX, positionY)
+    ---@cast position sf.Vector2f
     self:setMapPosition(position)
     self._loading = true
     self:_clearEquipmentEffects()
@@ -520,4 +537,4 @@ function Player:_isSceneInputBlocked()
     return scene ~= nil and scene:isInputBlocked()
 end
 
-return class(Player, Character, Battler)
+return class(Player, MotaActor, Character, Battler)

@@ -393,6 +393,20 @@ function GameMap:getMapViewRect() end
 ---@return string | nil
 function GameMap:getTopMaterial(pos) end
 
+---@class ActorPathResult
+---@field offsets sf.Vector2i[] Per-step offsets.
+---@field points  sf.Vector2i[] Absolute cells after the start.
+---@field route   sf.Vector2i[] Absolute cells including the start, empty when unreachable.
+
+---@class Global.GameMap.PathfindingActor: Engine.Actor
+---@field findPathResult? fun(self: Global.GameMap.PathfindingActor, start: sf.Vector2i, goal: sf.Vector2i, excludedAnchors: sf.Vector2i[] | nil, map: GameMap): ActorPathResult
+
+---@param actor Engine.Actor
+---@param start sf.Vector2i
+---@param goal  sf.Vector2i
+---@return (fun(fromX: integer, fromY: integer, toX: integer, toY: integer): boolean) | nil
+function GameMap:preparePathTransitionQuery(actor, start, goal) end
+
 ---@brief Find a path from start to goal using pathfinding.
 ---
 --- - @param start The starting position.
@@ -404,7 +418,7 @@ function GameMap:getTopMaterial(pos) end
 ---@param goal             sf.Vector2i
 ---@param actor            Engine.Actor
 ---@param excludedAnchors? sf.Vector2i[]
----@return GlobalCore.PathResult
+---@return ActorPathResult
 function GameMap:findPathResult(start, goal, actor, excludedAnchors) end
 
 ---@brief Find a path from start to goal using pathfinding.

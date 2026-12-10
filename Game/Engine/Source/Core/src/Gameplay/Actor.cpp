@@ -1,12 +1,10 @@
 #include <Gameplay/Actor.hpp>
-#include <EngineRuntimeServices.hpp>
 #include <Filters/SoundFilter.hpp>
 #include <Gameplay/ActorMapService.hpp>
 #include <Gameplay/AutoSoundParams.hpp>
 
 #include "Actor/ActorImpl.hpp"
 #include "Actor/AudioImpl.hpp"
-#include "Actor/MovementImpl.hpp"
 #include "Actor/SpatialImpl.hpp"
 #include "Actor/VisualImpl.hpp"
 #include <CoreShared/SpriteVisuals.hpp>
@@ -82,14 +80,6 @@ void Actor::setCollisionEnabled(bool enabled) {
     collisionEnabled = enabled;
 }
 
-bool Actor::getPathfindingBlocks() const {
-    return pathfindingBlocks_;
-}
-
-void Actor::setPathfindingBlocks(bool blocks) {
-    pathfindingBlocks_ = blocks;
-}
-
 bool Actor::isDestroyed() const {
     return destroyed_;
 }
@@ -104,7 +94,6 @@ void Actor::markDestroyed(bool destroyed) {
     destroyed_ = destroyed;
     if (destroyed_) {
         cancelAsyncOperations();
-        impl_.get().movement.stop();
         releaseEmitter();
         releaseBillboard();
     }
@@ -365,112 +354,22 @@ SoundFilter Actor::buildAutoSoundFilter() const {
 }
 
 void Actor::fixedUpdate(float fixedDelta) {
-    ludork::engine::actor_impl::MovementImpl& impl = impl_.get().movement;
-    const sf::Vector2f start = getPosition();
-    float remaining = fixedDelta;
-    while (remaining > 0.0f) {
-        if (!impl.moving) {
-            tryStartNextRouteStep();
-        }
-        if (!impl.moving) {
-            const std::optional<sf::Vector2i> offset = _getContinueMoveOffset();
-            if (offset.has_value()) {
-                MapMove(*offset);
-            }
-        }
-        if (!impl.moving) {
-            break;
-        }
-        remaining = processMoving(remaining);
-    }
-    const float distance = (getPosition() - start).length();
-    impl.recordRealSpeed(distance, fixedDelta);
+    static_cast<void>(fixedDelta);
 }
 
-bool Actor::MapMove(const sf::Vector2i& requestedOffset) {
-    ludork::engine::actor_impl::MovementImpl& impl = impl_.get().movement;
-    const std::shared_ptr<ActorMapService> map = getMap();
-    if (!impl.moveEnabled || !map || impl.moving) {
-        return false;
-    }
-    const sf::Vector2i offset =
-        ludork::engine::actor_impl::normaliseDirection(requestedOffset);
-    if (offset.x == 0 && offset.y == 0) {
-        return false;
-    }
-    const sf::Vector2i target = getMapPosition() + offset;
-    const sf::Vector2u mapSize = map->getSize();
-    if (target.x < 0 || target.y < 0 ||
-        static_cast<unsigned int>(target.x) >= mapSize.x ||
-        static_cast<unsigned int>(target.y) >= mapSize.y) {
-        return false;
-    }
-    if (!map->isPassable(*this, target)) {
-        const std::vector<Actor*> collisions = map->getCollision(*this, target);
-        if (!collisions.empty()) {
-            dispatchActorCollision(*this, collisions);
-            if (isDestroyed() || !isVisibleInHierarchy()) {
-                return false;
-            }
-            const std::vector<Actor*> self{this};
-            for (Actor* collision : collisions) {
-                if (collision == nullptr || collision->isDestroyed() ||
-                    !collision->isVisibleInHierarchy()) {
-                    continue;
-                }
-                dispatchActorCollision(*collision, self);
-                if (isDestroyed() || !isVisibleInHierarchy() ||
-                    collision->isDestroyed() ||
-                    !collision->isVisibleInHierarchy()) {
-                    break;
-                }
-            }
-        }
-        return false;
-    }
-    impl.moving = true;
-    impl.moveOriginMapPosition = getMapPosition();
-    impl.departure = getPosition();
-    impl.setDestination(offset, EngineState::CellSize);
-    return true;
+sf::Vector2f Actor::getMapPosition() const {
+    return getPosition() / static_cast<float>(EngineState::CellSize);
 }
 
-bool Actor::isMoving() const {
-    return impl_.get().movement.isMoving();
-}
-
-sf::Vector2i Actor::getMapPosition() const {
-    const ludork::engine::actor_impl::MovementImpl& impl = impl_.get().movement;
-    syncMapCache();
-    if (impl.moving && impl.moveOriginMapPosition.has_value()) {
-        return *impl.moveOriginMapPosition;
-    }
-    return impl_.get().spatial.mapPosition;
-}
-
-bool Actor::isInRoute() const {
-    return impl_.get().movement.inRoute;
-}
-
-std::shared_ptr<AsyncOperation> Actor::setRoute(
-    const std::optional<std::vector<sf::Vector2i>>& route) {
-    const std::shared_ptr<AsyncOperation> operation =
-        impl_.get().movement.setRoute(route);
-    if (isDestroyed()) {
-        operation->cancel();
-    }
-    return operation;
+sf::Vector2i Actor::getMapCell() const {
+    return ludork::engine::actor_impl::mapCell(getMapPosition());
 }
 
 void Actor::cancelAsyncOperations() {
-    if (impl_.get().movement.operation != nullptr) {
-        impl_.get().movement.operation->cancel();
-    }
-    for (const std::shared_ptr<AsyncOperation>& operation :
-         impl_.get().asyncOperations) {
+    const auto operations = std::exchange(impl_.get().asyncOperations, {});
+    for (const std::shared_ptr<AsyncOperation>& operation : operations) {
         operation->cancel();
     }
-    impl_.get().asyncOperations.clear();
 }
 
 void Actor::trackAsyncOperation(
@@ -488,146 +387,12 @@ void Actor::trackAsyncOperation(
     impl_.get().asyncOperations.push_back(operation);
 }
 
-std::optional<std::vector<sf::Vector2i>> Actor::getRoute() const {
-    return impl_.get().movement.route;
-}
-
-bool Actor::getMoveEnabled() const {
-    return impl_.get().movement.moveEnabled;
-}
-
-void Actor::setMoveEnabled(bool enabled) {
-    impl_.get().movement.moveEnabled = enabled;
-    if (!impl_.get().movement.moveEnabled) {
-        stop();
-    }
-}
-
-void Actor::stop() {
-    ludork::engine::actor_impl::MovementImpl& movement = impl_.get().movement;
-    const std::optional<sf::Vector2i> origin =
-        movement.moving ? movement.moveOriginMapPosition : std::nullopt;
-    const std::shared_ptr<ActorMapService> map = getMap();
-    const sf::Vector2u cell = ludork::engine::actor_impl::snappedMapPosition(
-        getPosition(), EngineState::CellSize);
-    const sf::Vector2f position =
-        sf::Vector2f(cell) * static_cast<float>(EngineState::CellSize);
-    const std::shared_ptr<AsyncOperation> operation =
-        std::exchange(movement.operation, nullptr);
-    movement.stop();
-    autoFixMapPosition(position);
-    if (operation != nullptr) {
-        operation->cancel();
-    }
-    if (origin.has_value() && sf::Vector2i(cell) != *origin) {
-        dispatchMapCellArrival(map, position);
-    }
-}
-
-std::optional<sf::Vector2f> Actor::getVelocity() const {
-    const std::shared_ptr<ActorMapService> map = getMap();
-    if (!map) {
-        return std::nullopt;
-    }
-    const ludork::engine::actor_impl::MovementImpl& impl = impl_.get().movement;
-    return impl.velocity(speed);
-}
-
-std::optional<sf::Vector2i> Actor::_getContinueMoveOffset() {
-    return std::nullopt;
-}
-
-void Actor::_onArrivedAtMapCell() {}
-
-float Actor::processMoving(float deltaTime) {
-    ludork::engine::actor_impl::MovementImpl& impl = impl_.get().movement;
-    const std::optional<sf::Vector2f> velocity = getVelocity();
-    const std::shared_ptr<ActorMapService> map = getMap();
-    if (!velocity.has_value() || !impl.destination.has_value() ||
-        !impl.departure.has_value() || !map) {
-        return 0.0f;
-    }
-    const ludork::engine::actor_impl::MovementAdvance advance =
-        ludork::engine::actor_impl::advanceMovement(
-            getPosition(), *impl.destination, *velocity, deltaTime);
-    if (!advance.completed) {
-        move(advance.position - getPosition());
-        return 0.0f;
-    }
-    impl.arrive();
-    const sf::Vector2f position = autoFixMapPosition(advance.position);
-    return dispatchMapCellArrival(map, position) ? advance.remainingTime : 0.0f;
-}
-
-bool Actor::dispatchMapCellArrival(const std::shared_ptr<ActorMapService>& map,
-                                   const sf::Vector2f& position) {
-    const auto stillAtArrival = [&]() {
-        return map != nullptr && !isDestroyed() && isVisibleInHierarchy() &&
-               getMap() == map && getPosition() == position;
-    };
-    if (!stillAtArrival()) {
-        return false;
-    }
-    const std::vector<Actor*> overlaps = map->getOverlaps(*this);
-    // Keep contacts alive when a preceding callback removes them from the map.
-    std::vector<std::shared_ptr<RuntimeObject>> overlapOwners;
-    overlapOwners.reserve(overlaps.size());
-    for (Actor* overlap : overlaps) {
-        if (overlap != nullptr) {
-            std::shared_ptr<RuntimeObject> owner = overlap->runtimeOwner();
-            overlapOwners.push_back(owner != nullptr
-                                        ? std::move(owner)
-                                        : overlap->weak_from_this().lock());
-        }
-    }
-    if (!overlaps.empty()) {
-        dispatchActorOverlap(*this, overlaps);
-        const std::vector<Actor*> self{this};
-        for (Actor* overlap : overlaps) {
-            if (!stillAtArrival()) {
-                return false;
-            }
-            if (overlap != nullptr && !overlap->isDestroyed() &&
-                overlap->isVisibleInHierarchy() && overlap->getMap() == map) {
-                dispatchActorOverlap(*overlap, self);
-            }
-        }
-    }
-    if (!stillAtArrival()) {
-        return false;
-    }
-    _onArrivedAtMapCell();
-    return stillAtArrival();
-}
-
-void Actor::tryStartNextRouteStep() {
-    ludork::engine::actor_impl::MovementImpl& impl = impl_.get().movement;
-    const std::optional<sf::Vector2i> step = impl.takeNextRouteStep();
-    if (step.has_value() && !MapMove(*step)) {
-        impl.cancelRoute();
-    }
-}
-
-sf::Vector2f Actor::autoFixMapPosition(const sf::Vector2f& position) {
-    const sf::Vector2u cell = ludork::engine::actor_impl::snappedMapPosition(
-        position, EngineState::CellSize);
-    const sf::Vector2f fixedPosition =
-        sf::Vector2f(cell) * static_cast<float>(EngineState::CellSize);
-    impl_.get().movement.moveOriginMapPosition.reset();
-    setPosition(fixedPosition);
-    const std::shared_ptr<ActorMapService> map = getMap();
-    if (map) {
-        map->updateActorOccupancy(*this);
-    }
-    return fixedPosition;
-}
-
 sf::Vector2f Actor::getPosition() const {
     return sf::Sprite::getPosition() - translation_;
 }
 
 sf::Vector2f Actor::getRelativePosition() const {
-    return relativePosition_;
+    return getParent() ? relativePosition_ : getPosition();
 }
 
 std::vector<sf::Vector2i> Actor::getOccupiedMapCells(
@@ -636,13 +401,9 @@ std::vector<sf::Vector2i> Actor::getOccupiedMapCells(
     if (!worldPosition.has_value()) {
         return impl_.get().spatial.occupiedCells;
     }
-    const sf::Vector2f delta = *worldPosition - getPosition();
-    const sf::Vector2i mapDelta(
-        ludork::engine::actor_impl::roundHalfToEven(
-            delta.x / static_cast<float>(EngineState::CellSize)),
-        ludork::engine::actor_impl::roundHalfToEven(
-            delta.y / static_cast<float>(EngineState::CellSize)));
-    return getOccupiedMapCellsAtMapPosition(getMapPosition() + mapDelta);
+    const sf::Vector2i cell = ludork::engine::actor_impl::mapCell(
+        *worldPosition / static_cast<float>(EngineState::CellSize));
+    return getOccupiedMapCellsAtMapPosition(cell);
 }
 
 std::vector<sf::Vector2i> Actor::getOccupiedMapCellsAtMapPosition(
@@ -652,11 +413,8 @@ std::vector<sf::Vector2i> Actor::getOccupiedMapCellsAtMapPosition(
         mapPosition, EngineState::CellSize);
 }
 
-sf::Vector2i Actor::getRelativeMapPosition() const {
-    return {static_cast<int>(relativePosition_.x /
-                             static_cast<float>(EngineState::CellSize)),
-            static_cast<int>(relativePosition_.y /
-                             static_cast<float>(EngineState::CellSize))};
+sf::Vector2f Actor::getRelativeMapPosition() const {
+    return getRelativePosition() / static_cast<float>(EngineState::CellSize);
 }
 
 sf::FloatRect Actor::getLocalBounds() const {
@@ -688,27 +446,12 @@ void Actor::setRelativePosition(const sf::Vector2f& position) {
     setPosition(parentPosition + position);
 }
 
-void Actor::setMapPosition(const sf::Vector2u& position) {
-    setPosition({static_cast<float>(position.x * EngineState::CellSize),
-                 static_cast<float>(position.y * EngineState::CellSize)});
+void Actor::setMapPosition(const sf::Vector2f& position) {
+    setPosition(position * static_cast<float>(EngineState::CellSize));
 }
 
-void Actor::setMapPosition(const sf::Vector2i& position) {
-    if (position.x < 0 || position.y < 0) {
-        throw std::invalid_argument("Map position must be non-negative");
-    }
-    setMapPosition(sf::Vector2u(static_cast<unsigned int>(position.x),
-                                static_cast<unsigned int>(position.y)));
-}
-
-void Actor::setMapPositionSigned(const sf::Vector2i& position) {
-    setMapPosition(position);
-}
-
-void Actor::setRelativeMapPosition(const sf::Vector2u& position) {
-    setRelativePosition(
-        {static_cast<float>(position.x * EngineState::CellSize),
-         static_cast<float>(position.y * EngineState::CellSize)});
+void Actor::setRelativeMapPosition(const sf::Vector2f& position) {
+    setRelativePosition(position * static_cast<float>(EngineState::CellSize));
 }
 
 void Actor::move(const sf::Vector2f& offset) {
@@ -841,7 +584,6 @@ void Actor::setMap(const std::shared_ptr<ActorMapService>& inMap) {
     if (const std::shared_ptr<ActorMapService> previous = map_.lock();
         previous != nullptr && previous != inMap) {
         cancelAsyncOperations();
-        impl_.get().movement.stop();
         releaseEmitter();
         releaseBillboard();
     }
@@ -916,12 +658,8 @@ void Actor::removeChild(const std::shared_ptr<Actor>& child) {
 
 void Actor::syncMapCache() const {
     ludork::engine::actor_impl::SpatialImpl& spatial = impl_.get().spatial;
-    spatial.position = getPosition();
-    spatial.syncBounds(sf::Sprite::getGlobalBounds(), EngineState::CellSize);
-}
-
-void Actor::_superMove(const sf::Vector2f& offset) {
-    sf::Sprite::move(offset);
+    spatial.syncBounds(getPosition(), sf::Sprite::getGlobalBounds(),
+                       EngineState::CellSize);
 }
 
 void Actor::_updatePositionFromParent() {
@@ -989,11 +727,6 @@ void Actor::refreshDescendantCache() {
 
 const std::unordered_set<Actor*>& Actor::getDescendantActors() const {
     return descendantActors_;
-}
-
-bool Actor::blocksPassability() const {
-    return isVisibleInHierarchy() &&
-           (getCollisionEnabled() || getPathfindingBlocks());
 }
 
 const sf::Texture& Actor::textureOrBlank(

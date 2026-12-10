@@ -30,7 +30,7 @@ function GameInstanceWorldPersistence.RecordActorPosition(self, mapPath, actor, 
         return
     end
     if actorPosition == nil then
-        actorPosition = actor:getMapPosition()
+        actorPosition = actor:getMapCell()
     end
     self._cachedActorPositions[mapPath] = self._cachedActorPositions[mapPath] or {}
     self._cachedActorPositions[mapPath][actorTag] = actorPosition:copy()
@@ -60,7 +60,7 @@ function GameInstanceWorldPersistence.RecordWorldMovedActor(
         return
     end
     if actorPosition == nil then
-        actorPosition = actor:getMapPosition()
+        actorPosition = actor:getMapCell()
     end
     local records = self._cachedWorldMovedActors[worldPath] or {}
     self._cachedWorldMovedActors[worldPath] = records

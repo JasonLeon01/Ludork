@@ -44,19 +44,6 @@ local function isActorPositionReady(world, actor, position)
     return true
 end
 
----@param world Global.WorldGameMap.WorldGameMap
----@param actor Engine.Actor
----@return GlobalCore.PathResult
-local function createEmptyPathResult(world, actor)
-    local invalidStart = sf.Vector2i.new(0, 0)
-    local invalidGoal = sf.Vector2i.new(1, 0)
-    local emptySize = sf.Vector2u.new(0, 0)
-    ---@cast invalidStart sf.Vector2i
-    ---@cast invalidGoal sf.Vector2i
-    ---@cast emptySize sf.Vector2u
-    return world:findPathExt(invalidStart, invalidGoal, emptySize, actor, {})
-end
-
 ---@param config          Global.WorldGameMap.WorldMapData
 ---@param regionFactory   fun(region: Global.WorldGameMap.WorldRegionData, data: Global.GameMap.SerializedMapData, priorityRect: Global.WorldGeometry.CellRect | nil): Global.WorldGameMap.RegionBuildState
 ---@param reservedTags    string[] | nil
@@ -311,16 +298,11 @@ function WorldGameMap:isPassable(actor, targetPosition)
     return ActorMapService.isPassable(self, actor, targetPosition)
 end
 
-function WorldGameMap:findPathResult(start, goal, actor, excludedAnchors)
-    self:_syncActorsForPathfinding()
-    local result
-    if isActorPositionReady(self, actor, start) and isActorPositionReady(self, actor, goal) then
-        result = self:findPathExt(start, goal, self:getSize(), actor, excludedAnchors or {})
-    else
-        result = createEmptyPathResult(self, actor)
+function WorldGameMap:preparePathTransitionQuery(actor, start, goal)
+    if not isActorPositionReady(self, actor, start) or not isActorPositionReady(self, actor, goal) then
+        return nil
     end
-    self:_clearActorsPathfindingBlocks()
-    return result
+    return GameMap.preparePathTransitionQuery(self, actor, start, goal)
 end
 
 function WorldGameMap:getTopMaterial(position)

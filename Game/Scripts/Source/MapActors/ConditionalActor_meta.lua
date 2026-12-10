@@ -7,7 +7,7 @@ local _METADATA = {
             "conditionValue"
         },
         bases = {
-            { "Engine", "Actor" }
+            { "Source.MapActors.MotaActor", "MotaActor" }
         },
         conditionVariable = {
             type = "string",

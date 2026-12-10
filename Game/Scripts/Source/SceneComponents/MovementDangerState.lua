@@ -76,7 +76,7 @@ function MovementDangerState:onTick(_deltaTime)
             if Class.isInstance(actor, Enemy) and not actor:isDestroyed()
                 and MovementDangerGrid.HasMovementSpecial(actor) then
                 ---@cast actor Source.MapActors.Enemy
-                local position = actor:getMapPosition()
+                local position = actor:getMapCell()
                 local abilityRevision = actor:getAbilitySystemComponent():getRevision()
                 local visible = actor:isVisibleInHierarchy()
                 if self._enemySnapshots[actor] == nil then

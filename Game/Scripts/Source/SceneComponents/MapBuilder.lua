@@ -369,7 +369,7 @@ function SceneMapBuilder:applyAddedActors(gameMap, addedActors, emitCreateEvents
         if actorsByTag[actorRecord.tag] == nil then
             local actor = Data.GenActorFromClassPath(actorRecord.bp, actorRecord.tag, actorRecord.classVarChanges)
             if actor ~= nil then
-                actor:setMapPosition(actorRecord.position)
+                actor:setMapPosition(sf.Vector2f.new(actorRecord.position:unpack()))
                 gameMap:spawnActor(actor, actorRecord.layer, false)
                 self:indexActorTreeByTag(actorsByTag, actor)
                 addedAny = true
@@ -562,7 +562,7 @@ function SceneMapBuilder:buildFloorMapPreview(
         local observer = sf.Vector2i.new(telepoint.x, telepoint.y)
         ---@cast observer sf.Vector2i
         if isCurrentMap then
-            observer = inst:getPlayer():getMapPosition()
+            observer = inst:getPlayer():getMapCell()
         end
         preview.content:setVisibilityObserver(observer)
         self:applyFloorMapPreviewConditions(preview.content, inst)

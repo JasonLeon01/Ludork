@@ -412,7 +412,7 @@ function WorldGameMapActors.IndexRegionActor(self, payload, layerName, actor, re
         return false
     end
     if not bool(actor:getMapTag()) then
-        actor:setMapTag(self:_allocateRuntimeTag(actor:getMapPosition()))
+        actor:setMapTag(self:_allocateRuntimeTag(actor:getMapCell()))
     end
     local tag = actor:getMapTag()
     self:_trackRuntimeTag(tag)
@@ -461,7 +461,7 @@ function WorldGameMapActors.RegisterWorldActorTree(self, actor, layer)
     self:_ensureWorldLayer(layer)
     for _, listed in ipairs(actor:collectTree()) do
         if not bool(listed:getMapTag()) then
-            listed:setMapTag(self:_allocateRuntimeTag(listed:getMapPosition()))
+            listed:setMapTag(self:_allocateRuntimeTag(listed:getMapCell()))
         end
         local tag = listed:getMapTag()
         self:_trackRuntimeTag(tag)
@@ -527,14 +527,14 @@ function WorldGameMapActors.SpawnActor(self, actor, layer, emitCreateEvent)
         return
     end
     if actor ~= self._player and not bool(actor:getMapTag()) then
-        actor:setMapTag(self:_allocateRuntimeTag(actor:getMapPosition()))
+        actor:setMapTag(self:_allocateRuntimeTag(actor:getMapCell()))
     end
     self:_registerWorldActorTree(actor, layer)
     if self._player ~= nil and actor == self._player then
         self._worldRootStates[actor] = WorldActorState.ACTIVE
         return GameMap.spawnActor(self, actor, layer, emitCreateEvent)
     end
-    local regionIndex = self:getSparseWorldRegionIndexAt(actor:getMapPosition())
+    local regionIndex = self:getSparseWorldRegionIndexAt(actor:getMapCell())
     local region = regionIndex ~= nil and self._worldRegions[regionIndex] or nil
     if region == nil then
         appendActorOnce(self._worldLooseRoots, actor)
@@ -555,7 +555,7 @@ end
 ---@param self             WorldGameMapImplState
 function WorldGameMapActors.SpawnPersistedWorldActor(self, actor, layer, definitionRegion, emitCreateEvent)
     assert(bool(definitionRegion), "Persisted world Actor definition region must be a non-empty map path")
-    local regionIndex = self:getSparseWorldRegionIndexAt(actor:getMapPosition())
+    local regionIndex = self:getSparseWorldRegionIndexAt(actor:getMapCell())
     local region = regionIndex ~= nil and self._worldRegions[regionIndex] or nil
     assert(region == nil or region.payload ~= nil, "Cannot restore Actor into unloaded world region")
     assert(self._worldActorDefinitionRegions[actor] == nil, "World Actor definition region is already registered")
@@ -635,7 +635,7 @@ end
 ---@param position sf.Vector2i | nil
 ---@param self     WorldGameMapImplState
 function WorldGameMapActors.RecordWorldActorPosition(self, actor, position)
-    position = position or actor:getMapPosition()
+    position = position or actor:getMapCell()
     local root = self._worldActorRoots[actor] or actor
     local regionIndex = self:getSparseWorldRegionIndexAt(position)
     local currentRegion = regionIndex ~= nil and self._worldRegions[regionIndex] or nil
@@ -665,7 +665,7 @@ end
 ---@param position sf.Vector2i | nil
 ---@param self     WorldGameMapImplState
 function WorldGameMapActors.RememberWorldRootPosition(self, root, position)
-    position = position or root:getMapPosition()
+    position = position or root:getMapCell()
     local observed = self._worldObservedRootPositions[root]
     if observed == nil then
         observed = { x = position.x, y = position.y }
@@ -680,7 +680,7 @@ end
 ---@return sf.Vector2i | nil
 ---@param self WorldGameMapImplState
 function WorldGameMapActors.GetChangedWorldRootPosition(self, root)
-    local position = root:getMapPosition()
+    local position = root:getMapCell()
     local observed = self._worldObservedRootPositions[root]
     if observed == nil then
         self:_rememberWorldRootPosition(root, position)
@@ -702,7 +702,7 @@ function WorldGameMapActors.IsWorldActorLayerVisible(self, actor, layerName, vis
     ---@type Global.WorldGameMap.WorldRegionData | nil
     local region = self._worldActorRegions[root]
     if region == nil and actor == self._player then
-        local regionIndex = self:getSparseWorldRegionIndexAt(actor:getMapPosition())
+        local regionIndex = self:getSparseWorldRegionIndexAt(actor:getMapCell())
         region = regionIndex ~= nil and self._worldRegions[regionIndex] or nil
     end
     if region ~= nil and region.payload ~= nil then

@@ -10,7 +10,7 @@
 ---@field equipInfo   table<string, string>
 ---@field states      table<string, integer>
 
----@class Source.MapActors.Player.Player: Engine.Character, Source.Battler.Battler
+---@class Source.MapActors.Player.Player: Source.MapActors.MotaActor, Engine.Character, Source.Battler.Battler
 ---@field attributes                         Source.Configs.GeneralDataTypes.PlayerAttributeSet
 ---@field _loading                           boolean
 ---@field _items                             table<string, integer>

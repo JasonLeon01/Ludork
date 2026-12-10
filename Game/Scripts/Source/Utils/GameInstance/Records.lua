@@ -117,7 +117,7 @@ function Records.BuildAddedActorRecord(actor, layerName)
     if not bool(actorTag) then
         return nil
     end
-    local actorPosition = actor:getMapPosition()
+    local actorPosition = actor:getMapCell()
     local blueprintPath = resolveActorClassPath(actor)
     if not bool(blueprintPath) then
         return nil

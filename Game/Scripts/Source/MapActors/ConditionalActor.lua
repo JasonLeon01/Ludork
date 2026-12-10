@@ -1,8 +1,6 @@
-local Engine = require("Engine")
+local MotaActor = require("Source.MapActors.MotaActor")
 local GameplayScene = require("Source.Gameplay.GameplayScene")
 local ActorVisibility = require("Source.Utils.ActorVisibility")
-
-local Actor = Engine.Actor
 
 ---@type table<GameMap, table<Source.MapActors.ConditionalActor, boolean>>
 local monitoredActors = setmetatable({}, { __mode = "k" })
@@ -116,4 +114,4 @@ function ConditionalActor:onWorldWake(elapsedSeconds)
     self:_registerConditionMonitor()
 end
 
-return class(ConditionalActor, Actor)
+return class(ConditionalActor, MotaActor)

@@ -19,53 +19,13 @@ bool boundsIntersectCell(const sf::Vector2f& boundsPosition,
            boundsPosition.y < cellBottom && boundsBottom > cellY;
 }
 
-}  // namespace
-
-void SpatialImpl::syncBounds(const sf::FloatRect& bounds, int cellSize) {
-    globalBounds = bounds;
-    mapPosition = ludork::engine::actor_impl::mapPosition(position, cellSize);
-    occupiedCells = computeOccupiedCells(globalBounds, cellSize);
-}
-
-std::vector<sf::Vector2i> SpatialImpl::occupiedCellsAtMapPosition(
-    const sf::Vector2i& target, int cellSize) const {
-    const sf::Vector2f worldPosition(static_cast<float>(target.x * cellSize),
-                                     static_cast<float>(target.y * cellSize));
-    sf::FloatRect bounds = globalBounds;
-    bounds.position += worldPosition - position;
-    return ludork::engine::actor_impl::occupiedCells(bounds, target, cellSize);
-}
-
-std::vector<sf::Vector2i> SpatialImpl::computeOccupiedCells(
-    const sf::FloatRect& bounds, int cellSize) const {
-    return ludork::engine::actor_impl::occupiedCells(bounds, mapPosition,
-                                                     cellSize);
-}
-
-int roundHalfToEven(float value) {
-    const float lower = std::floor(value);
-    const float fraction = value - lower;
-    if (fraction < 0.5f) {
-        return static_cast<int>(lower);
-    }
-    if (fraction > 0.5f) {
-        return static_cast<int>(lower + 1.0f);
-    }
-    const int lowerInteger = static_cast<int>(lower);
-    return lowerInteger % 2 == 0 ? lowerInteger : lowerInteger + 1;
-}
-
-sf::Vector2i mapPosition(const sf::Vector2f& position, int cellSize) {
-    const float size = static_cast<float>(cellSize);
-    return {static_cast<int>(position.x / size + 0.5f),
-            static_cast<int>(position.y / size + 0.5f)};
-}
-
-std::vector<sf::Vector2i> occupiedCells(const sf::FloatRect& bounds,
-                                        const sf::Vector2i& fallback,
-                                        int cellSize) {
+void fillOccupiedCells(std::vector<sf::Vector2i>& cells,
+                       const sf::FloatRect& bounds,
+                       const sf::Vector2i& fallback, int cellSize) {
+    cells.clear();
     if (bounds.size.x <= 0.0f || bounds.size.y <= 0.0f) {
-        return {fallback};
+        cells.push_back(fallback);
+        return;
     }
     const float size = static_cast<float>(cellSize);
     const int minX = static_cast<int>(std::floor(bounds.position.x / size));
@@ -76,7 +36,6 @@ std::vector<sf::Vector2i> occupiedCells(const sf::FloatRect& bounds,
     const int maxY = static_cast<int>(std::floor(
         (bounds.position.y + bounds.size.y - OccupiedCellBoundaryInset) /
         size));
-    std::vector<sf::Vector2i> cells;
     for (int cellY = minY; cellY <= maxY; ++cellY) {
         for (int cellX = minX; cellX <= maxX; ++cellX) {
             if (boundsIntersectCell(bounds.position, bounds.size,
@@ -86,7 +45,40 @@ std::vector<sf::Vector2i> occupiedCells(const sf::FloatRect& bounds,
             }
         }
     }
-    return cells.empty() ? std::vector<sf::Vector2i>{fallback} : cells;
+    if (cells.empty()) {
+        cells.push_back(fallback);
+    }
+}
+
+}  // namespace
+
+void SpatialImpl::syncBounds(const sf::Vector2f& worldPosition,
+                             const sf::FloatRect& bounds, int cellSize) {
+    if (cachedCellSize_ == cellSize && position == worldPosition &&
+        globalBounds == bounds) {
+        return;
+    }
+    position = worldPosition;
+    globalBounds = bounds;
+    cachedCellSize_ = cellSize;
+    fillOccupiedCells(occupiedCells, bounds,
+                      mapCell(position / static_cast<float>(cellSize)),
+                      cellSize);
+}
+
+std::vector<sf::Vector2i> SpatialImpl::occupiedCellsAtMapPosition(
+    const sf::Vector2i& target, int cellSize) const {
+    sf::FloatRect bounds = globalBounds;
+    bounds.position +=
+        sf::Vector2f(target) * static_cast<float>(cellSize) - position;
+    std::vector<sf::Vector2i> cells;
+    fillOccupiedCells(cells, bounds, target, cellSize);
+    return cells;
+}
+
+sf::Vector2i mapCell(const sf::Vector2f& mapPosition) {
+    return {static_cast<int>(std::floor(mapPosition.x)),
+            static_cast<int>(std::floor(mapPosition.y))};
 }
 
 }  // namespace ludork::engine::actor_impl

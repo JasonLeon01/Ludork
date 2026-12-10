@@ -6,6 +6,10 @@ local function loadPlayer()
     return Player
 end
 
+local function loadMotaActor()
+    return require("Source.MapActors.MotaActor")
+end
+
 local Context
 local function loadContext()
     if Context == nil then
@@ -24,33 +28,9 @@ end
 
 local Movement = {}
 
----@param actor       Engine.Actor
----@param destination sf.Vector2i
----@return sf.Vector2i[]
-local function buildRouteToDestination(actor, destination)
-    local gameMap = actor:getMap()
-    if gameMap == nil then
-        return {}
-    end
-    ---@cast gameMap GameMap
-    local start = actor:getMapPosition()
-    local goal = destination
-    if start == goal then
-        return {}
-    end
-    local pathResult = gameMap:findPathResult(start, goal, actor)
-    if not bool(pathResult.route) or pathResult.route[#pathResult.route] ~= goal then
-        return {}
-    end
-    return pathResult.offsets
-end
-
----@param actor Engine.Actor | nil
+---@param actor Source.MapActors.MotaActor
 ---@return boolean
 local function isMovementBlocked(actor)
-    if actor == nil then
-        return true
-    end
     if Class.isInstance(actor, loadPlayer()) then
         ---@cast actor Source.MapActors.Player.Player
         if actor:getForbiddenMoving() then
@@ -80,35 +60,43 @@ function Movement.SetMoveEnabledByTag(tag, enabled)
     enabled = enabled == nil and true or enabled
     local scene = loadContext().RequireSceneMap()
     local actor = scene:getGameMap():getActorByTag(tag)
-    if actor ~= nil then
+    if Class.isInstance(actor, loadMotaActor()) then
+        ---@cast actor Source.MapActors.MotaActor
         actor:setMoveEnabled(enabled)
     end
 end
 
 function Movement.SetMoveRoute(actor, route)
     route = route or {}
-    if actor ~= nil and not isMovementBlocked(actor) then
+    if Class.isInstance(actor, loadMotaActor()) and not isMovementBlocked(actor) then
+        ---@cast actor Source.MapActors.MotaActor
         return actor:setRoute(route)
     end
     return skippedMovement()
 end
 
 function Movement.SetAutoPathToDestination(actor, destination)
-    destination = destination or sf.Vector2i.new(0, 0)
-    if actor ~= nil and not isMovementBlocked(actor) then
-        return actor:setRoute(buildRouteToDestination(actor, destination))
+    destination = destination or sf.Vector2f.new(0, 0)
+    if Class.isInstance(actor, loadMotaActor()) and not isMovementBlocked(actor) then
+        ---@cast actor Source.MapActors.MotaActor
+        local operation = actor:setRouteTo(destination)
+        return operation
     end
     return skippedMovement()
 end
 
 function Movement.SetAutoPathToDestinationByTag(tag, destination)
-    destination = destination or sf.Vector2i.new(0, 0)
+    destination = destination or sf.Vector2f.new(0, 0)
     local actor = nil
     local scene = loadContext().RequireSceneMap()
     if bool(tag) then
         actor = scene:getGameMap():getActorByTag(tag)
     end
-    return Movement.SetAutoPathToDestination(actor, destination)
+    if Class.isInstance(actor, loadMotaActor()) then
+        ---@cast actor Source.MapActors.MotaActor
+        return Movement.SetAutoPathToDestination(actor, destination)
+    end
+    return skippedMovement()
 end
 
 return Movement

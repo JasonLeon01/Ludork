@@ -44,24 +44,17 @@ void Character::setTextureRect(const sf::IntRect& rectangle) {
     Actor::setTextureRect(rectangle);
 }
 
-bool Character::MapMove(const sf::Vector2i& offset) {
-    if (!getMoveEnabled()) {
-        return false;
+void Character::setMovementPresentation(
+    bool moving, const std::optional<sf::Vector2f>& facingVelocity) {
+    walking_ = moving;
+    if (!directionFix && facingVelocity.has_value() &&
+        *facingVelocity != sf::Vector2f{}) {
+        _applyDirection(facingVelocity->x, facingVelocity->y);
     }
-    const bool result = Actor::MapMove(offset);
-    if (!result) {
-        _applyDirection(static_cast<float>(offset.x),
-                        static_cast<float>(offset.y));
-    }
-    return result;
 }
 
 void Character::update(float deltaTime) {
     if (!directionFix) {
-        const std::optional<sf::Vector2f> velocity = getVelocity();
-        if (velocity.has_value()) {
-            _applyDirection(velocity->x, velocity->y);
-        }
         frameY_ = direction * rectSize_.y;
     }
     Actor::update(deltaTime);
@@ -87,7 +80,7 @@ void Character::_animate(float deltaTime) {
     if (!texture) {
         return;
     }
-    if (isMoving() || animateWithoutMoving) {
+    if (walking_ || animateWithoutMoving) {
         frameTimer_ += deltaTime;
         if (switchInterval > 0.0f) {
             while (frameTimer_ >= switchInterval) {

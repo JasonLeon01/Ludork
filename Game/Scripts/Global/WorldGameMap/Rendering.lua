@@ -97,7 +97,7 @@ function WorldGameMapRendering.PrepareViewportAt(self, position)
         "World viewport destination is outside world bounds"
     )
     local player = assert(self._player, "World viewport preparation requires a player")
-    local playerPosition = player:getMapPosition()
+    local playerPosition = player:getMapCell()
     assert(
         playerPosition.x == position.x and playerPosition.y == position.y,
         "World viewport destination must match the player position"

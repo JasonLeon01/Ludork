@@ -40,7 +40,7 @@ local function collectDesiredRoots(world, roots, active, region, pendingRehomes,
     local lastX = firstX + chunkWidth - 1
     local lastY = firstY + chunkHeight - 1
     for _, root in ipairs(roots) do
-        local position = root:getMapPosition()
+        local position = root:getMapCell()
         local chunkX = math.floor(position.x / WorldMapConstants.SPATIAL_CHUNK_SIZE)
         local chunkY = math.floor(position.y / WorldMapConstants.SPATIAL_CHUNK_SIZE)
         if chunkX >= firstX and chunkX <= lastX and chunkY >= firstY and chunkY <= lastY then
@@ -273,7 +273,7 @@ function WorldGameMapActorStreaming.EvictRegion(self, region)
     for _, layerRoots in pairs(payload.actors) do
         for _, root in ipairs(layerRoots) do
             allRoots[#allRoots + 1] = root
-            self:_recordWorldRootPosition(root, region.path, root:getMapPosition())
+            self:_recordWorldRootPosition(root, region.path, root:getMapCell())
             if self._worldRootStates[root] == WorldActorState.DORMANT then
                 region.wakeTags[root:getMapTag()] = self._worldRootSleepTimes[root] or region.sleepTime or perfCounter()
             end
@@ -319,9 +319,9 @@ function WorldGameMapActorStreaming.RefreshActorRegionDemands(self)
         if root:isDestroyed() then
             self._worldPendingRehomes[root] = nil
         else
-            local regionIndex = self:getSparseWorldRegionIndexAt(root:getMapPosition())
+            local regionIndex = self:getSparseWorldRegionIndexAt(root:getMapCell())
             local region = regionIndex ~= nil and self._worldRegions[regionIndex] or nil
-            if region ~= nil and not self:isSparseWorldCellReady(root:getMapPosition()) and not demanded[region.index] then
+            if region ~= nil and not self:isSparseWorldCellReady(root:getMapCell()) and not demanded[region.index] then
                 demanded[region.index] = true
                 demands[#demands + 1] = region.index
             end
@@ -427,7 +427,7 @@ function WorldGameMapActorStreaming.AdvancePendingWorldActorRehomes(self, touche
         if self._worldPendingRehomes[root] ~= nil and root:isDestroyed() then
             self._worldPendingRehomes[root] = nil
         elseif self._worldPendingRehomes[root] ~= nil then
-            local position = root:getMapPosition()
+            local position = root:getMapCell()
             local regionIndex = self:getSparseWorldRegionIndexAt(position)
             local destinationRegion = regionIndex ~= nil and self._worldRegions[regionIndex] or nil
             if destinationRegion == nil or self:isSparseWorldCellReady(position) then

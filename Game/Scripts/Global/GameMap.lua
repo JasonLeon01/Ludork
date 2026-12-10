@@ -362,10 +362,6 @@ function GameMap:show()
     Graphics.setWindowDefaultView()
 end
 
-function GameMap:_syncActorsForPathfinding()
-    return GameMapActors.SyncActorsForPathfinding(self)
-end
-
 function GameMap:_checkDir4Between(fromPosition, toPosition, direction)
     return GameMapActors.CheckDir4Between(self, fromPosition, toPosition, direction)
 end
@@ -434,16 +430,26 @@ function GameMap:playActorPixelShatterEffect(actor)
     return GameMapActors.PlayActorPixelShatterEffect(self, actor)
 end
 
-function GameMap:findPathResult(start, goal, actor, excludedAnchors)
-    return GameMapActors.FindPathResult(self, start, goal, actor, excludedAnchors)
+function GameMap:preparePathTransitionQuery(actor, start, goal)
+    local blockers = {}
+    for _, other in ipairs(self:getAllActors()) do
+        if not other:getCollisionEnabled() and Actor.HasBlueprintEvent(other, "onOverlap") then
+            blockers[#blockers + 1] = other
+        end
+    end
+    return self:_createPathTransitionQuery(actor, start, goal, blockers)
 end
 
-function GameMap:_clearActorsPathfindingBlocks()
-    return GameMapActors.ClearActorsPathfindingBlocks(self)
+function GameMap:findPathResult(start, goal, actor, excludedAnchors)
+    ---@cast actor Global.GameMap.PathfindingActor
+    if actor.findPathResult == nil then
+        return { offsets = {}, points = {}, route = {} }
+    end
+    return actor:findPathResult(start, goal, excludedAnchors, self)
 end
 
 function GameMap:findPath(start, goal, actor, excludedAnchors)
-    return GameMapActors.FindPath(self, start, goal, actor, excludedAnchors)
+    return self:findPathResult(start, goal, actor, excludedAnchors).offsets
 end
 
 function GameMap:isPathfindingPassable(actor, targetPosition)

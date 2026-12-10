@@ -1,6 +1,6 @@
 ---@meta Source.MapActors.ConditionalActor
 
----@class Source.MapActors.ConditionalActor: Engine.Actor
+---@class Source.MapActors.ConditionalActor: Source.MapActors.MotaActor
 ---@field conditionVariable            string
 ---@field conditionOperator            "==" | "~=" | ">" | ">=" | "<" | "<="
 ---@field conditionValue               number | boolean | string

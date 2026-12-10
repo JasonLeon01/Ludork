@@ -1,6 +1,7 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local Data = require("Global.Data")
+local BaseActor = require("Global.BaseActor")
 local Snapshot = require("Internal.LiveDebug.Snapshot")
 local TileUpdates = require("Internal.LiveDebug.Tiles")
 local Values = require("Internal.LiveDebug.Values")
@@ -45,7 +46,7 @@ local function resolveView()
     local x, y, width, height = 0, 0, size.x, size.y
     if gameMap:isWorldMap() then
         ---@cast gameMap Global.WorldGameMap.WorldGameMap
-        region = gameMap:getRegionPosition(player:getMapPosition())
+        region = gameMap:getRegionPosition(player:getMapCell())
         if region == nil then
             return nil, "world_hole", gameMap, ""
         end
@@ -148,9 +149,11 @@ local function moveActor(actor, view, position)
     if actor == view.player then
         MapClickAutoPath.CancelForMap(view.gameMap)
     end
-    actor:setRoute(nil)
-    actor:stop()
-    actor:setMapPosition(position)
+    if Class.isInstance(actor, BaseActor) then
+        ---@cast actor Global.BaseActor
+        actor:stop()
+    end
+    actor:setMapPosition(sf.Vector2f.new(position:unpack()))
     view.gameMap:markPassabilityDirty()
 end
 
@@ -257,8 +260,10 @@ local function handle(request)
         if actor == view.player then
             MapClickAutoPath.CancelForMap(view.gameMap)
         end
-        actor:setRoute(nil)
-        actor:stop()
+        if Class.isInstance(actor, BaseActor) then
+            ---@cast actor Global.BaseActor
+            actor:stop()
+        end
         actor:destroy()
     elseif request.action == "setVariable" then
         Values.Write(actor, assert(request.name, "Variable name is required"), request.value)

@@ -17,13 +17,6 @@ local function initialiseActorComponents(actor)
     ComponentsFunctions.attachInstanceComponents(actor)
 end
 
----@param self GameMapImplState
-function GameMapActors.SyncActorsForPathfinding(self)
-    for _, actor in ipairs(self:getAllActors()) do
-        actor:setPathfindingBlocks(Actor.HasBlueprintEvent(actor, "onOverlap") and not actor:getCollisionEnabled())
-    end
-end
-
 ---@param fromPosition sf.Vector2i
 ---@param toPosition   sf.Vector2i
 ---@param direction    integer
@@ -182,7 +175,7 @@ function GameMapActors.ApplyActorPositions(self, actorPositions)
     for actorTag, position in pairs(actorPositions) do
         local actor = actorsByTag[actorTag]
         if actor ~= nil then
-            actor:setMapPosition(position)
+            actor:setMapPosition(sf.Vector2f.new(position.x, position.y))
             movedAny = true
         end
     end
@@ -275,26 +268,6 @@ function GameMapActors.PlayActorPixelShatterEffect(self, actor)
     self._actorPixelShatterByActor[actor] = effect
     self:_setActorEffectHidden(actor, true)
     return true
-end
-
----@param self GameMapImplState
-function GameMapActors.FindPathResult(self, start, goal, actor, excludedAnchors)
-    self:_syncActorsForPathfinding()
-    local result = self:findPathExt(start, goal, self._tilemap:getSize(), actor, excludedAnchors or {})
-    self:_clearActorsPathfindingBlocks()
-    return result
-end
-
----@param self GameMapImplState
-function GameMapActors.ClearActorsPathfindingBlocks(self)
-    for _, actor in ipairs(self:getAllActors()) do
-        actor:setPathfindingBlocks(false)
-    end
-end
-
----@param self GameMapImplState
-function GameMapActors.FindPath(self, start, goal, actor, excludedAnchors)
-    return self:findPathResult(start, goal, actor, excludedAnchors).offsets
 end
 
 ---@param self GameMapImplState

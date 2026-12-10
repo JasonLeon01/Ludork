@@ -24,7 +24,7 @@ end
 ---@param playerPosition sf.Vector2i
 ---@param scene          Source.Gameplay.GameplayScene
 local function doBlockadeRetreat(enemy, playerPosition, scene)
-    local enemyPosition = enemy:getMapPosition()
+    local enemyPosition = enemy:getMapCell()
     local offset = sf.Vector2i.new(
         math.sign(enemyPosition.x - playerPosition.x), math.sign(enemyPosition.y - playerPosition.y)
     )
@@ -45,7 +45,7 @@ local function queryEnemy(enemy, player, playerPosition, previewContext)
     if enemy:isDestroyed() or not enemy:isVisibleInHierarchy() then
         return {}
     end
-    local enemyPosition = enemy:getMapPosition()
+    local enemyPosition = enemy:getMapCell()
     local damage
     if previewContext == nil then
         damage = MotaBattleAbility.CalculateDamagePerRound(enemy, player)
@@ -141,7 +141,7 @@ function MovementSpecials.Preview(enemies, player, playerPosition, ignoredEnemie
     ---@type dict<tuple<integer>, { enemy: Source.MapActors.Enemy, damage: integer }>
     local positionMap = dict()
     for _, candidate in ipairs(flankEnemies) do
-        local enemyPosition = candidate.enemy:getMapPosition()
+        local enemyPosition = candidate.enemy:getMapCell()
         local offsetX = enemyPosition.x - playerPosition.x
         local offsetY = enemyPosition.y - playerPosition.y
         ---@cast offsetX integer
@@ -261,7 +261,7 @@ end
 
 function MovementSpecials.NotifyPlayerMovementFinished(player, pathPositions)
     if not bool(pathPositions) then
-        pathPositions = { player:getMapPosition() }
+        pathPositions = { player:getMapCell() }
     end
     return MovementSpecials.Commit(player, pathPositions)
 end

@@ -26,32 +26,17 @@ function PathPreviewComponent:init(gameMap, routeState)
     self._rectangle:setFillColor(self._fillColour)
     self._rectangle:setOutlineColor(self._outlineColour)
     self._rectangle:setOutlineThickness(PathPreviewComponent._OUTLINE_THICKNESS)
-    self._cachedRouteRevision = -1
-    ---@type sf.Vector2i[]
-    self._cachedRoute = {}
 end
 
 function PathPreviewComponent:onRender(camera)
-    local routeRevision = self._routeState:getRevision()
-    if routeRevision ~= self._cachedRouteRevision then
-        self._cachedRoute = self._routeState:getRoute()
-        self._cachedRouteRevision = routeRevision
-    end
-    if not bool(self._cachedRoute) then
+    if not self._routeState:hasRoute() then
         return
     end
     local cellSize = Engine.GetCellSize()
-    ---@diagnostic disable: need-check-nil
-    local position = Pool.Get("sf.Vector2f", sf.Vector2f, {
-        x = self._cachedRoute[1].x * cellSize + self._padding,
-        y = self._cachedRoute[1].y * cellSize + self._padding
-    })
-    ---@diagnostic enable: need-check-nil
-    for index, cell in ipairs(self._cachedRoute) do
-        if index > 1 then
-            position.x = cell.x * cellSize + self._padding
-            position.y = cell.y * cellSize + self._padding
-        end
+    local position = Pool.Get("sf.Vector2f", sf.Vector2f)
+    for x, y in self._routeState:cells() do
+        position.x = x * cellSize + self._padding
+        position.y = y * cellSize + self._padding
         self._rectangle:setPosition(position)
         camera:render(self._rectangle)
     end

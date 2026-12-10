@@ -16,7 +16,7 @@ local function collectCandidates(enemies, areaX, areaY, areaWidth, areaHeight, p
     local rows = {}
     for _, enemy in ipairs(enemies) do
         local radius = previewContext.radiusByEnemy[enemy]
-        local position = enemy:getMapPosition()
+        local position = enemy:getMapCell()
         local left = position.x - math.min(radius, position.x - areaX)
         local top = position.y - math.min(radius, position.y - areaY)
         local right = position.x + math.min(radius, areaX + areaWidth - 1 - position.x)

@@ -34,26 +34,6 @@ void dispatchActorTimeEvent(Actor& actor, const char* eventName,
     }
 }
 
-void dispatchActorContactEvent(Actor& actor, const char* eventName,
-                               const std::vector<Actor*>& others) {
-    const std::shared_ptr<RuntimeObject> owner = actorOwner(actor);
-    if (owner == nullptr) {
-        return;
-    }
-    RuntimeValue::Array values;
-    values.reserve(others.size());
-    for (Actor* other : others) {
-        if (other != nullptr) {
-            if (std::shared_ptr<RuntimeObject> otherOwner =
-                    actorOwner(*other)) {
-                values.emplace_back(std::move(otherOwner));
-            }
-        }
-    }
-    blueprintRuntime().dispatchEventArguments(
-        owner, eventName, {{"other", RuntimeValue(std::move(values))}});
-}
-
 }  // namespace
 
 void initializeEngineRuntimeServices(lua_State* state) {
@@ -124,12 +104,4 @@ void dispatchActorLateTick(Actor& actor, float deltaTime) {
 
 void dispatchActorFixedTick(Actor& actor, float fixedDelta) {
     dispatchActorTimeEvent(actor, "onFixedTick", "fixedDelta", fixedDelta);
-}
-
-void dispatchActorCollision(Actor& actor, const std::vector<Actor*>& others) {
-    dispatchActorContactEvent(actor, "onCollision", others);
-}
-
-void dispatchActorOverlap(Actor& actor, const std::vector<Actor*>& others) {
-    dispatchActorContactEvent(actor, "onOverlap", others);
 }

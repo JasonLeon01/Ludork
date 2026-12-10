@@ -1,11 +1,8 @@
 -- @general-data-blueprint {"type":"Item","parent":"Source.MapActors.Item","memberField":"ID"}
-local Engine = require("Engine")
 local ConditionalActor = require("Source.MapActors.ConditionalActor")
 local Data = require("Source.Data")
 local Pickup = require("Source.Utils.Pickup")
 local GeneralDataKey = require("Enums.GeneralDataKey")
-
-local Actor = Engine.Actor
 
 local Item = {}
 
@@ -15,7 +12,7 @@ Item.getSE = ""
 
 function Item:init(texture, rect, tag)
     ---@cast self Source.MapActors.Item
-    Actor.init(self, texture, rect, tag)
+    super(Item, self).init(texture, rect, tag)
     self.attributes = Data.CreateGeneralAttributeSet(GeneralDataKey.Item, self.ID)
 end
 

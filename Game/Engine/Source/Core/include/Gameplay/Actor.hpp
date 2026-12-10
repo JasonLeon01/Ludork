@@ -79,12 +79,6 @@ public:
     virtual void setCollisionEnabled(bool enabled);
 
     BIND_METHOD(Pure = true)
-    virtual bool getPathfindingBlocks() const;
-
-    BIND_METHOD()
-    virtual void setPathfindingBlocks(bool blocks);
-
-    BIND_METHOD(Pure = true)
     virtual bool isDestroyed() const;
 
     BIND_METHOD()
@@ -106,7 +100,10 @@ public:
     virtual sf::Vector2f getRelativePosition() const;
 
     BIND_METHOD(Pure = true, returns = "pos")
-    virtual sf::Vector2i getMapPosition() const;
+    virtual sf::Vector2f getMapPosition() const;
+
+    BIND_METHOD(Pure = true, returns = "cell")
+    sf::Vector2i getMapCell() const;
 
     BIND_METHOD(Pure = true, defaults = {nil}, returns = "cells")
     virtual std::vector<sf::Vector2i> getOccupiedMapCells(
@@ -117,7 +114,7 @@ public:
         const sf::Vector2i& mapPosition) const;
 
     BIND_METHOD(Pure = true, returns = "pos")
-    virtual sf::Vector2i getRelativeMapPosition() const;
+    virtual sf::Vector2f getRelativeMapPosition() const;
 
     BIND_METHOD(Pure = true)
     virtual sf::FloatRect getLocalBounds() const;
@@ -132,15 +129,10 @@ public:
     virtual void setRelativePosition(const sf::Vector2f& position);
 
     BIND_METHOD(outpins(default = nil))
-    virtual void setMapPosition(const sf::Vector2u& position);
-
-    void setMapPosition(const sf::Vector2i& position);
-
-    BIND_METHOD(name = "setMapPosition", metadata = false)
-    void setMapPositionSigned(const sf::Vector2i& position);
+    virtual void setMapPosition(const sf::Vector2f& position);
 
     BIND_METHOD(outpins(default = nil))
-    virtual void setRelativeMapPosition(const sf::Vector2u& position);
+    virtual void setRelativeMapPosition(const sf::Vector2f& position);
 
     BIND_METHOD(outpins(default = nil))
     virtual void move(const sf::Vector2f& offset);
@@ -427,9 +419,6 @@ public:
     BIND_METHOD(outpins(default = nil))
     virtual void destroy();
 
-    BIND_METHOD(outpins(success = true, fail = false))
-    virtual bool MapMove(const sf::Vector2i& offset);
-
     BIND_METHOD(Pure = true, returns = "tickable")
     bool getTickable() const;
 
@@ -439,44 +428,11 @@ public:
     BIND_METHOD(Pure = true, returns = "intersects")
     bool intersects(const Actor& other) const;
 
-    BIND_METHOD(Pure = true, returns = "isMoving")
-    bool isMoving() const;
-
-    BIND_METHOD(Pure = true, returns = "isInRoute")
-    bool isInRoute() const;
-
-    BIND_METHOD(nonnull_return = true, defaults = {{}},
-                meta(MoveRouteVars = {"route"}), outpins(default = nil))
-    std::shared_ptr<AsyncOperation> setRoute(
-        const std::optional<std::vector<sf::Vector2i>>& route =
-            std::vector<sf::Vector2i>{});
-
-    BIND_METHOD(Pure = true, returns = "route")
-    std::optional<std::vector<sf::Vector2i>> getRoute() const;
-
     BIND_METHOD(metadata = false)
     void cancelAsyncOperations();
 
     BIND_METHOD(metadata = false)
     void trackAsyncOperation(const std::shared_ptr<AsyncOperation>& operation);
-
-    BIND_METHOD(Pure = true, returns = "moveEnabled")
-    bool getMoveEnabled() const;
-
-    BIND_METHOD(outpins(default = nil))
-    void setMoveEnabled(bool enabled);
-
-    /// \brief Cancel movement and snap to the nearest map cell.
-    ///
-    /// An interrupted step that enters a new cell dispatches overlap and
-    /// arrival callbacks once, after movement is cleared and occupancy is
-    /// updated. Stopping without entering a new cell does not dispatch arrival
-    /// callbacks.
-    BIND_METHOD(outpins(default = nil))
-    void stop();
-
-    BIND_METHOD(Pure = true, returns = "velocity")
-    std::optional<sf::Vector2f> getVelocity() const;
 
     BIND_METHOD(defaults = {nil, nil})
     static void BlueprintEvent(
@@ -505,12 +461,7 @@ public:
 
     const std::unordered_set<Actor*>& getDescendantActors() const;
 
-    bool blocksPassability() const;
-
 protected:
-    BIND_METHOD(metadata = false)
-    virtual void _superMove(const sf::Vector2f& offset);
-
     BIND_METHOD(metadata = false)
     virtual void _updatePositionFromParent();
 
@@ -523,17 +474,6 @@ protected:
     BIND_METHOD(metadata = false)
     virtual void _animate(float deltaTime);
 
-    BIND_METHOD(metadata = false)
-    virtual std::optional<sf::Vector2i> _getContinueMoveOffset();
-
-    BIND_METHOD(metadata = false)
-    virtual void _onArrivedAtMapCell();
-
-    float processMoving(float deltaTime);
-    bool dispatchMapCellArrival(const std::shared_ptr<ActorMapService>& map,
-                                const sf::Vector2f& position);
-    void tryStartNextRouteStep();
-    sf::Vector2f autoFixMapPosition(const sf::Vector2f& position);
     float autoSoundListenerDistance() const;
     void updateAutoSound(float deltaTime);
     void playAutoSound();
@@ -569,7 +509,6 @@ private:
     std::weak_ptr<ActorMapService> map_;
     std::shared_ptr<EmitterComponent> emitterComp_;
     std::shared_ptr<BillboardComponent> billboardComp_;
-    bool pathfindingBlocks_ = false;
     std::unordered_set<Actor*> descendantActors_;
     std::weak_ptr<Actor> parent_;
     std::vector<std::shared_ptr<Actor>> children_;

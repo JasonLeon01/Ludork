@@ -91,9 +91,9 @@ function Environment:updateWorld(gameMap, player, deltaTime, force)
         return
     end
     ---@cast gameMap Global.WorldGameMap.WorldGameMap
-    local region = gameMap:getRegionPosition(player:getMapPosition())
+    local region = gameMap:getRegionPosition(player:getMapCell())
     local regionPath = region ~= nil and region.path or ""
-    local mapData = gameMap:getEnvironmentDataAt(player:getMapPosition())
+    local mapData = gameMap:getEnvironmentDataAt(player:getMapCell())
     local environmentKey = regionPath .. ":"
         .. (mapData ~= nil and Environment._ENVIRONMENT_AVAILABILITY.LOADED
             or Environment._ENVIRONMENT_AVAILABILITY.EMPTY)

@@ -49,7 +49,7 @@ function Player.GetPlayerFrontPosition()
     if player == nil then
         return nil
     end
-    local position = player:getMapPosition()
+    local position = player:getMapCell()
     local direction = player.direction
     local x = position.x
     local y = position.y

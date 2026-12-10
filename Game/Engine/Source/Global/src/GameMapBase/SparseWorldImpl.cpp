@@ -308,7 +308,7 @@ std::optional<std::string> SparseWorldImpl::getSparseWorldTopMaterial(
             for (const std::shared_ptr<Actor>& actor : actorLayerIt->second) {
                 if (actor && actor.get() != actors.playerActor().get() &&
                     !actor->isDestroyed() && actor->isVisibleInHierarchy() &&
-                    actor->getMapPosition() == position) {
+                    actor->getMapCell() == position) {
                     return actor->getMaterial();
                 }
             }

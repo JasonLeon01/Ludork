@@ -530,11 +530,11 @@ local function createWorldRegionBuildCoroutine(
                         normalised.position.x + region.x, normalised.position.y + region.y
                     )
                     ---@cast worldPosition sf.Vector2i
-                    actor:setMapPosition(worldPosition)
+                    actor:setMapPosition(sf.Vector2f.new(worldPosition:unpack()))
                     for _, listed in ipairs(actor:collectTree()) do
                         local savedPosition = actorPositions[listed:getMapTag()]
                         if savedPosition ~= nil then
-                            listed:setMapPosition(savedPosition)
+                            listed:setMapPosition(sf.Vector2f.new(savedPosition:unpack()))
                         end
                     end
                     definitionRegions[actor] = region.path

@@ -53,12 +53,12 @@ function MapBuilderWorldActors.GeneratePersistedActor(
     if actor == nil or not self:pruneDestroyedActorTree(actor, destroyedActors) then
         return nil
     end
-    actor:setMapPosition(actorRecord.position)
+    actor:setMapPosition(sf.Vector2f.new(actorRecord.position:unpack()))
     for _, listed in ipairs(actor:collectTree()) do
         if listed ~= actor or not preserveRootPosition then
             local savedPosition = actorPositions[listed:getMapTag()]
             if savedPosition ~= nil then
-                listed:setMapPosition(savedPosition)
+                listed:setMapPosition(sf.Vector2f.new(savedPosition:unpack()))
             end
         end
     end

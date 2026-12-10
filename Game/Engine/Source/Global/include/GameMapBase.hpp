@@ -32,33 +32,7 @@ class GameMapBase : public ActorMapService {
 public:
     LUDORK_CAST_DERIVED(GameMapBase, ActorMapService)
 
-    ////////////////////////////////////////////////////////////
-    /// \brief Pathfinding result in all runtime path formats
-    ///
-    ////////////////////////////////////////////////////////////
-    BIND_CLASS(copyable = true)
-    struct PathResult {
-        ////////////////////////////////////////////////////////////
-        /// \brief Per-step movement offsets
-        ///
-        ////////////////////////////////////////////////////////////
-        BIND_PROPERTY()
-        std::vector<sf::Vector2i> offsets;
-
-        ////////////////////////////////////////////////////////////
-        /// \brief Absolute path points excluding the start position
-        ///
-        ////////////////////////////////////////////////////////////
-        BIND_PROPERTY()
-        std::vector<sf::Vector2i> points;
-
-        ////////////////////////////////////////////////////////////
-        /// \brief Absolute route including the start position
-        ///
-        ////////////////////////////////////////////////////////////
-        BIND_PROPERTY()
-        std::vector<sf::Vector2i> route;
-    };
+    using PathTransitionQuery = std::function<bool(int, int, int, int)>;
 
     BIND_INIT()
     GameMapBase();
@@ -92,23 +66,13 @@ public:
         const std::vector<std::vector<std::variant<bool, float>>>& materialMap,
         bool smooth = false);
 
-    ////////////////////////////////////////////////////////////
-    /// \brief Find path data between two grid positions using A*
-    ///
-    /// - \param start Start position
-    /// - \param goal Goal position
-    /// - \param size Grid dimensions
-    /// - \param movingActor Actor whose footprint and occupancy are evaluated
-    /// - \param excludedAnchors Anchor cells that A* must not enter
-    ///
-    /// - \return Pathfinding result containing offsets, points, and route
-    ///
-    ////////////////////////////////////////////////////////////
-    BIND_METHOD(defaults = {nil, nil, nil, nil, {}})
-    GameMapBase::PathResult findPathExt(
-        const sf::Vector2i& start, const sf::Vector2i& goal,
-        const sf::Vector2u& size, Actor& movingActor,
-        const std::vector<sf::Vector2i>& excludedAnchors = {});
+    /// Build a synchronous adjacent-cell query using this map's terrain and
+    /// occupancy.
+    BIND_METHOD(name = "_createPathTransitionQuery", metadata = false)
+    PathTransitionQuery createPathTransitionQuery(
+        std::shared_ptr<Actor> actor, const sf::Vector2i& start,
+        const sf::Vector2i& goal,
+        const std::vector<std::shared_ptr<Actor>>& additionalBlockers);
 
     ////////////////////////////////////////////////////////////
     /// \brief Recompute tile passability and actor occupancy caches
@@ -347,37 +311,26 @@ public:
     const ActorPtr& getPlayerActorForRenderer() const;
 
 private:
-    bool passableForActor(int x, int y, int sx, int sy, int gx, int gy,
-                          const Actor* excludedActor,
-                          const std::vector<std::string>& layerNames);
+    using PathBlockers =
+        std::unordered_map<const Actor*, std::shared_ptr<Actor>>;
+
+    std::shared_ptr<GameMapBase> sharedMapOwner();
+    bool passableForActor(const sf::Vector2i& cell, const sf::Vector2i& start,
+                          const sf::Vector2i& goal, const Actor* excludedActor,
+                          const std::vector<std::string>& layerNames,
+                          const PathBlockers& additionalBlockers);
 
     std::vector<Actor*> getActorsInRangeImpl(int x, int y, int radius,
                                              const Actor* excludedActor);
 
-    ////////////////////////////////////////////////////////////
-    /// \brief Check whether a pathfinding transition is passable for a moving
-    /// actor
-    ///
-    /// - \param fromX Source anchor X coordinate
-    /// - \param fromY Source anchor Y coordinate
-    /// - \param x Node anchor X coordinate
-    /// - \param y Node anchor Y coordinate
-    /// - \param sx Start anchor X coordinate
-    /// - \param sy Start anchor Y coordinate
-    /// - \param gx Goal anchor X coordinate
-    /// - \param gy Goal anchor Y coordinate
-    /// - \param width Search grid width
-    /// - \param height Search grid height
-    /// - \param movingActor Moving actor used for footprint checks
-    ///
-    /// - \return `true` when the node and directional transition are passable
-    ///
-    ////////////////////////////////////////////////////////////
-    bool transitionPassableForActor(int fromX, int fromY, int x, int y, int sx,
-                                    int sy, int gx, int gy, unsigned int width,
-                                    unsigned int height,
+    bool transitionPassableForActor(const sf::Vector2i& from,
+                                    const sf::Vector2i& to,
+                                    const sf::Vector2i& start,
+                                    const sf::Vector2i& goal,
+                                    const sf::Vector2u& size,
                                     const Actor& movingActor,
-                                    const std::vector<std::string>& layerNames);
+                                    const std::vector<std::string>& layerNames,
+                                    const PathBlockers& additionalBlockers);
 
     bool directionPassableForActor(const sf::Vector2i& fromPosition,
                                    const sf::Vector2i& toPosition,

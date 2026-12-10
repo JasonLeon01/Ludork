@@ -62,7 +62,7 @@ Enemy.animateWithoutMoving = true
 Enemy.afterBattleVarChanges = {}
 
 function Enemy:init(texture, rect, tag)
-    Actor.init(self, texture, rect, tag)
+    super(Enemy, self).init(texture, rect, tag)
     self:_normaliseChildActorComp()
     local attributes = Data.CreateGeneralAttributeSet(GeneralDataKey.Enemy, self.ID)
     Battler.init(self, attributes)

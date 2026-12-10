@@ -295,6 +295,7 @@ function MapSession:_startTeleporterTransfer(
 )
     local player = self:getGameMap():getPlayer()
     assert(player ~= nil, "Teleporter transfer requires a player")
+    ---@cast player Source.MapActors.Player.Player
     local moveEnabled = player:getMoveEnabled()
     player:setMoveEnabled(false)
     if not self:requestTeleporterTransfer(
@@ -365,7 +366,7 @@ function MapSession:_processTeleporterTransfer(transferData)
     local targetTag = ""
     if transferData.findNearest then
         local targetTeleporter = Teleporter.FindNearestTeleporter(
-            targetGameMap:getAllActors(), targetPlayer:getMapPosition(), transferData.targetStairDirection
+            targetGameMap:getAllActors(), targetPlayer:getMapCell(), transferData.targetStairDirection
         )
         if targetTeleporter == nil then
             self:_cancelTeleporterTransfer(transferData.player, moveEnabled)
@@ -381,6 +382,7 @@ function MapSession:_processTeleporterTransfer(transferData)
         ---@cast savedTelepoint sf.Vector2u
         self._scene:getGameInstance():recordTelepoint(self._mapFile, savedTelepoint, targetTag)
     end
+    ---@cast targetPlayer Source.MapActors.Player.Player
     targetPlayer:setMoveEnabled(moveEnabled)
     self._mapTransferInProgress = false
 end
@@ -404,7 +406,7 @@ end
 
 function MapSession:_applyMapDestination(targetMap, targetPosition, blockTransition)
     if bool(targetMap) and self._mapFile ~= targetMap then
-        targetMap = self._scene:loadMap(targetMap, targetPosition or self._scene:getPlayer():getMapPosition())
+        targetMap = self._scene:loadMap(targetMap, targetPosition or self._scene:getPlayer():getMapCell())
         self._mapFile = targetMap
     end
     self._scene:getGameInstance():applyMapInfo(targetMap, targetPosition)
@@ -451,7 +453,7 @@ function MapSession:gotoMapAndPos(mapPath, pos, blockTransition)
         )
         if targetPosition == nil and bool(isChildEntry) and self._gameMap ~= nil and self._gameMap:isWorldMap()
             and self._mapFile == targetMap then
-            targetPosition = self._scene:getPlayer():getMapPosition()
+            targetPosition = self._scene:getPlayer():getMapCell()
             local worldSize = self._gameMap:getSize()
             assert(targetPosition.x >= 0 and targetPosition.y >= 0
                     and targetPosition.x < worldSize.x and targetPosition.y < worldSize.y,
@@ -459,7 +461,7 @@ function MapSession:gotoMapAndPos(mapPath, pos, blockTransition)
         elseif targetPosition == nil
             and (bool(isChildEntry) or os.path.basename(targetMap) == MapConstants.WORLD_MANIFEST_FILE) then
             targetMap, targetPosition = self._mapBuilder:resolveMapDestination(
-                mapPath, self:getCurrentRegionMap(), self._scene:getPlayer():getMapPosition()
+                mapPath, self:getCurrentRegionMap(), self._scene:getPlayer():getMapCell()
             )
         end
     end
@@ -480,13 +482,13 @@ function MapSession:tryCenterSymmetricTeleport()
         return false
     end
     local size = gameMap:getSize()
-    local position = player:getMapPosition()
+    local position = player:getMapCell()
     local targetPosition = sf.Vector2i.new(size.x - 1 - position.x, size.y - 1 - position.y)
     ---@cast targetPosition sf.Vector2i
     if not gameMap:isPassable(player, targetPosition) then
         return false
     end
-    player:setMapPosition(targetPosition)
+    player:setMapPosition(sf.Vector2f.new(targetPosition:unpack()))
     gameMap:updateActorOccupancy(player)
     return true
 end
@@ -514,7 +516,7 @@ function MapSession:tryAdjacentFloorSamePos(step)
 
     local targetMapKey = assert(regionMaps[targetIndex], "Adjacent region map index is unavailable")
     local targetMap = self:resolveRegionMapPath(targetMapKey)
-    local sourcePosition = player:getMapPosition()
+    local sourcePosition = player:getMapCell()
     local targetPosition = sf.Vector2i.new(sourcePosition.x, sourcePosition.y)
     ---@cast targetPosition sf.Vector2i
     if not self:_isMapPositionPassable(targetMap, player, targetPosition) then

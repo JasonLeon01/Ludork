@@ -9,6 +9,7 @@ local _METADATA = {
             "speed"
         },
         bases = {
+            { "Source.MapActors.MotaActor", "MotaActor" },
             { "Engine", "Character" },
             { "Source.Battler", "Battler" }
         },

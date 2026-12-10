@@ -217,7 +217,7 @@ function Scene.CreateActorFromBPPath(bpPath, layerName, position, tag, emitCreat
         return nil
     end
     if position ~= nil then
-        actor:setMapPosition(position)
+        actor:setMapPosition(sf.Vector2f.new(position.x, position.y))
     end
     gameMap:spawnActor(actor, layerName, emitCreateEvent)
     return actor
@@ -240,7 +240,7 @@ function Scene.CreateActorFromBPPathWithDefaults(bpPath, defaults, layerName, po
         return nil
     end
     if position ~= nil then
-        actor:setMapPosition(position)
+        actor:setMapPosition(sf.Vector2f.new(position.x, position.y))
     end
     gameMap:spawnActor(actor, layerName, emitCreateEvent)
     return actor

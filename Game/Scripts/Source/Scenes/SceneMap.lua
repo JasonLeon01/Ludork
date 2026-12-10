@@ -325,7 +325,7 @@ function Scene:applyLoadedGame(inst)
     self._windows:rebindPlayer()
     self._playerHUD:setInstance(self.inst)
     self._maps:invalidateLoadedMap()
-    self:gotoMapAndPos(inst:getCurrentMapPath() or GameSystem.GetStartMap(), self.player:getMapPosition())
+    self:gotoMapAndPos(inst:getCurrentMapPath() or GameSystem.GetStartMap(), self.player:getMapCell())
 end
 
 function Scene:applyPrimaryPlayer()
@@ -336,7 +336,7 @@ function Scene:applyPrimaryPlayer()
     self._playerHUD:setInstance(self.inst)
     self._maps:invalidateLoadedMap()
     local mapPath = assert(self.inst:getCurrentMapPath(), "Primary player has no stored map")
-    self:gotoMapAndPos(mapPath, self.player:getMapPosition())
+    self:gotoMapAndPos(mapPath, self.player:getMapCell())
 end
 
 function Scene:requestGameOver(player, delay)
