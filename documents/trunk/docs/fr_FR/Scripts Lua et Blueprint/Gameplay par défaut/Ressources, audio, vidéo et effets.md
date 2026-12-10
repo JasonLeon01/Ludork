@@ -22,7 +22,7 @@ La [compression des animations](<../Modules globaux et Core/Core Modules/Engine/
 
 La musique, les effets sonores et les voix ont chacun leur propre activation et leur propre volume dans la [configuration du jeu](<../../Guide de l’éditeur/Paramètres du projet et organisation des ressources.md#configuration-du-jeu>). Jouez l’audio de gameplay via les [fonctions utilitaires Manager de GlobalFunctions](<../Modules globaux et Core/Core Modules/GlobalFunctions.md#manager>).
 
-Au démarrage, le Gameplay par défaut précharge de manière asynchrone les effets sonores système configurés dans `Audio.json` (sons de menu, de sauvegarde/chargement, d’interaction, de ramassage et d’équipement) via `AudioManager.requestSound`.
+Au démarrage, `AudioManager.requestSound` précharge chaque son référencé dans `Audio.json` par un champ de type `file` dont la base est `Sounds` et le chemin est renseigné. Le modèle Tour magique fournit les sons de boutique, de porte, d’escalier, de ramassage et d’équipement.
 
 ### BGM et BGS de carte (`Global.Audio.MapAudio`)
 

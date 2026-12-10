@@ -40,7 +40,7 @@ local ManagerFunctions = GlobalFunctions.Manager
 - **Ni agrégateurs, ni imports paresseux improvisés** : Chargez les modules du projet par leur chemin pointé complet et n’ajoutez pas d’agrégateurs `init.lua` au niveau des répertoires. En dehors des bibliothèques de fonctions Blueprint, utilisez des appels `require` directs au niveau supérieur ; ne différez un `require` que pour casser un véritable cycle de dépendances, ou à une frontière explicite de première utilisation (comme la fabrique d’une fenêtre facultative) dont le cycle de vie appartient à la scène ou à la fonctionnalité englobante.
 - **Sens des dépendances entre couches** : Les dépendances statiques vont des modules natifs racines (y compris `GlobalFunctions` natif) vers `Scripts/Global`, et de `Scripts/Global` vers `Scripts/Source`. Les implémentations et les déclarations de `Scripts/Global` ne doivent dépendre ni des modules ni des types de `Scripts/Internal` ou de `Scripts/Source`, y compris indirectement par l’intermédiaire des bibliothèques de fonctions Blueprint Lua. `Scripts/Internal` et `Scripts/GlobalFunctions` peuvent tous deux dépendre de `Source`.
 - **Injection du comportement du projet dans Global** : Une infrastructure générique peut résoudre des noms de modules opaques fournis par les données, mais ne doit pas coder en dur des modules métier de couches supérieures. Injectez les callbacks et les objets de classe du projet au démarrage via [`Global.Data.InitializeRuntime(options)`](<Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#services-de-données>).
-- **Constantes partagées** : Les suffixes de ressources natifs sont exposés par `Engine.ResourceFileConstants` ; les identifiants de carte et les tags de Gameplay se trouvent dans `Source.Configs.MapConstants` et `Source.Configs.GameplayConstants`. Les énumérations publiques se trouvent dans `Enums.*`.
+- **Constantes partagées** : `Engine.ResourceFileConstants` expose les suffixes des ressources natives. `Source.Configs.MapConstants` définit les identifiants des cartes. Le modèle Tour magique définit ses tags de gameplay dans `Source.Configs.GameplayConstants`. Les énumérations publiques se trouvent dans `Enums.*`.
 - **Classes et encapsulation** : Gardez chaque classe réutilisable dans son propre module, qui renvoie la classe. Un module de fenêtre peut définir un Controller privé et exporter l’UI via `Ui.DefineWindow` (voir [Processus de création de l’UI déclarative](<UI déclarative/Processus de création.md>)) ; les modules utilitaires peuvent regrouper des aides apparentées. N’accédez aux membres privés que via `self` ou un appel `super(..., self)` portant sur la même instance — pour tous les autres objets, y compris en accès chaîné ou dynamique, passez par les getters publics, les commandes ou les données.
 
 ### Frontières de stockage des scripts et des données
@@ -75,7 +75,8 @@ Chargez une énumération avec `local StairDirection = require("Enums.StairDirec
 | `Enums.DamageHintLevel` | `NONE = 0`, `BATTLE = 1`, `MAP = 2` |
 | `Enums.WindowTransitionProfile` | `DEFAULT = "Default"`, `MENU = "Menu"` |
 | `Enums.ShopMode` | `BUY = "buy"`, `SELL = "sell"` |
-| `Enums.EventKey` | Noms d’événements `LocaleChanged`, `AbilitySystemChanged`, `PlayerChanged` |
+| `Enums.EventKey` | `LocaleChanged` |
+| `Enums.MotaEventKey` | `AbilitySystemChanged`, `PlayerChanged`, `ShopRecordsChanged` |
 | `Enums.AbilitySystemChangeKind` | Types de charge utile `Attribute`, `State` |
 | `Enums.PlayerChangeKind` | Types de charge utile `Inventory`, `Name`, `Map` |
 | `Enums.MovementLatentOutput` | Indices de sortie d’exécution `STARTED = 0`, `FINISHED = 1` |
@@ -139,9 +140,9 @@ Les fichiers Lua se répartissent selon leur responsabilité :
 - **Déclarations `Scripts/stub/**/*.d.lua`** : Contiennent le reste de la documentation publique et les déclarations LuaLS, sans effet de bord à l’exécution ni appel `require`. Les déclarations purement typées, sans implémentation d’exécution, vivent ici même lorsqu’elles sont courtes. Les types d’énumération des API natives vivent dans leurs déclarations propriétaires, telles que `Engine.d.lua` et `LuaSF.d.lua`.
 - **Métadonnées `*_meta.lua`** : Contiennent des métadonnées d’éditeur pures et ne s’exécutent jamais comme scripts de gameplay.
 
-Une déclaration importable par `require` reflète le chemin de son module d’exécution et commence par `---@meta <module.path>` (par exemple, `Global/Pool.d.lua` déclare `---@meta Global.Pool`). Les déclarations uniquement globales (`Standard.d.lua`, `Class.d.lua`, `LuaSF.d.lua`) et `Scripts/stub/Source/Configs/EventChangePayload.d.lua`, qui n’existe que comme déclaration, utilisent un `---@meta` nu. Les déclarations appartenant à Source omettent `---@meta`. Le serveur de langage lit les déclarations directement dans l’espace de travail, sans `require` au runtime.
+Une déclaration importable par `require` reflète le chemin de son module d’exécution et commence par `---@meta <module.path>` (par exemple, `Global/Pool.d.lua` déclare `---@meta Global.Pool`). Les déclarations uniquement globales (`Standard.d.lua`, `Class.d.lua`, `LuaSF.d.lua`) et le stub `Scripts/stub/Source/Configs/EventChangePayload.d.lua` du modèle Tour magique, qui n’existe que comme déclaration, utilisent un `---@meta` nu. Les déclarations appartenant à Source omettent `---@meta`. Le serveur de langage lit les déclarations directement dans l’espace de travail, sans `require` au runtime.
 
-L’espace de travail EmmyLua configure `Scripts/stub` comme racine d’espace de travail et comme bibliothèque. Dans `.emmyrc.json`, `workspace.moduleMap` fait correspondre les modules `Scripts/Enums` à `Enums.*` et fait correspondre les modules exacts appartenant à Source (`Global.WorldMapConstants`, `Source.Configs.HotKey`, `Source.Configs.Tutorial`, `Source.Configs.MapConstants` et `Source.Configs.GameplayConstants`) directement à leurs chemins d’import d’exécution, tandis que tous les autres imports publics se résolvent vers leurs déclarations stub :
+EmmyLua utilise `Scripts/stub` comme racine des déclarations et comme bibliothèque. Le modèle Vide utilise les entrées `workspace.moduleMap` ci-dessous pour les modules dont les déclarations figurent dans le code source. Tour magique y ajoute `Source.Configs.Tutorial`, `Source.Configs.GameplayConstants` et `Source.Configs.RegionDict`. Les autres modules publics sont résolus via leurs stubs correspondants.
 
 ```json
 "moduleMap": [
@@ -150,7 +151,7 @@ L’espace de travail EmmyLua configure `Scripts/stub` comme racine d’espace d
         "replace": "Enums.$1"
     },
     {
-        "pattern": "^Scripts[.](Global[.]WorldMapConstants|Source[.]Configs[.](HotKey|Tutorial|MapConstants|GameplayConstants))$",
+        "pattern": "^Scripts[.](Global[.]WorldMapConstants|Global[.]Data[.]LoadSpecs|Source[.]Configs[.](BlueprintTypes|HotKey|MapConstants))$",
         "replace": "$1"
     }
 ]

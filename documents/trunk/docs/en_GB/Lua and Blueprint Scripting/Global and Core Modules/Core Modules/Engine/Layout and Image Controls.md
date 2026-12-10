@@ -145,7 +145,7 @@ Indicators scale with global UI `Scale`, use nearest-neighbour sampling, draw ab
 
 **Inherits:** `Engine.SpriteBase`
 
-Window-skin-styled selection or highlight rectangle with adjustable opacity multiplier. If the default `UI/SelectionRectOpacity` curve is absent, the selection rectangle uses its built-in fade. A missing custom curve raises a runtime error that includes its key.
+Window-skin-styled selection or highlight rectangle with adjustable opacity multiplier. The selection rectangle uses its built-in fade until `UI/SelectionRectOpacity` becomes available, then adopts the curve on its next update. A missing custom curve raises a runtime error that includes its key.
 
 ### Functions and events
 

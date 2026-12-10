@@ -32,7 +32,7 @@ In an ordinary tileset, `Shift+left-drag` copies the pressed source tile's prope
 
 Map JSON requires a `layerOrder` string array defining the authoritative draw and Actor-processing sequence, while `layers` and `actors` are dictionaries keyed by those names and kept in sync by the editor. Loading ordinary maps and streamed child maps rejects missing or duplicate layer references, layers absent from `layerOrder`, and Actor groups whose layer is absent from `layerOrder`. Loading never infers order from JSON key order.
 
-A project with no tilesets can create an ordinary map, a world child map or an empty layer. New layers have an empty `layerTileset` and can already hold Actors. Assign a tileset to paint ordinary tiles.
+A project with no tilesets can create ordinary maps, world child maps and layers. A layer with an empty `layerTileset` can hold Actors and AutoTiles.
 
 ![Map editor with layer tabs above the canvas and a tile palette on the right](../../../images/editor/tile-layers.webp)
 
@@ -92,7 +92,7 @@ See [Viewport options](<../PreviewHost/Map and World Previews.md#viewport-option
 
 ## Layers and painting
 
-Tile mode supports creating, renaming, reordering, copying, pasting and deleting layers, and assigning a [layer material](<Materials.md#create-and-assign>). Selecting a tileset tab immediately switches the active layer's tileset, reinterpreting existing tile indices against it.
+Tile mode supports creating, renaming, reordering, copying, pasting and deleting layers, and assigning a [layer material](<Materials.md#create-and-assign>). Clicking a tileset tab binds it to the active layer, even when it is the only tab. The first ordinary tile stroke or fill on an unbound layer also binds the brush’s tileset. Undoing that edit restores the previous cells and leaves the layer unbound. Switching the tileset of an already bound layer reinterprets its existing tile indices.
 
 - **Visibility:** Each layer tab shows its name on the left and a visibility toggle on the right. Visibility is saved map data; hidden layers do not render and are read-only. **Overview** displays all visible layers at full brightness; selecting a single layer dims the others without altering draw order.
 - **Brush selection:** Select a tile, multi-tile region or autotile in the palette. Clicking a single selected ordinary tile again clears selection; with nothing selected, the brush erases. Zooming and panning never modify map data.

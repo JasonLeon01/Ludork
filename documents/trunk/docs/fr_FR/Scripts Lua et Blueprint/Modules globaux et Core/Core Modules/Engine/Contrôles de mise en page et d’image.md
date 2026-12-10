@@ -145,7 +145,7 @@ Les indicateurs suivent l’`Scale` UI globale, utilisent un échantillonnage au
 
 **Hérite de :** `Engine.SpriteBase`
 
-Rectangle de sélection ou de surbrillance habillé par l’apparence de fenêtre, avec multiplicateur d’opacité réglable. Si la courbe par défaut `UI/SelectionRectOpacity` est absente, le rectangle de sélection utilise son fondu intégré. Si une courbe personnalisée est introuvable, le jeu signale une erreur qui précise sa clé.
+Rectangle de sélection ou de surbrillance habillé par l’apparence de fenêtre, avec multiplicateur d’opacité réglable. Le rectangle de sélection utilise son fondu intégré tant que `UI/SelectionRectOpacity` est indisponible, puis applique la courbe dès la mise à jour suivante. Si une courbe personnalisée est introuvable, le jeu signale une erreur qui précise sa clé.
 
 ### Fonctions et événements
 

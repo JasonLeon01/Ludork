@@ -32,7 +32,7 @@ Dans un tileset ordinaire, `Shift+glisser gauche` copie la propriété de la tui
 
 Le JSON de carte exige un tableau de chaînes `layerOrder` définissant la séquence de référence pour le dessin et le traitement des acteurs, tandis que `layers` et `actors` sont des dictionnaires indexés par ces noms et maintenus synchronisés par l’éditeur. Le chargement des cartes ordinaires et des cartes enfants chargées en streaming rejette les références de calque absentes ou dupliquées, les calques absents de `layerOrder` et les groupes d’acteurs dont le calque est absent de `layerOrder`. Le chargement ne déduit jamais l’ordre des calques de l’ordre des clés JSON.
 
-Un projet sans tileset peut créer une carte ordinaire, une carte enfant de monde ou une couche vide. Ces couches ont un champ `layerTileset` vide et peuvent déjà recevoir des acteurs. Assignez un tileset pour y peindre des tuiles ordinaires.
+Un projet sans tileset peut créer des cartes ordinaires, des cartes enfants de monde et des calques. Un calque dont le champ `layerTileset` est vide peut accueillir des acteurs et des AutoTiles.
 
 ![Éditeur de carte avec les onglets de calque au-dessus du canevas et une palette de tuiles à droite](../../../images/editor/tile-layers.webp)
 
@@ -92,7 +92,7 @@ Voir [Options de la fenêtre d’affichage](<../PreviewHost/Aperçus de carte et
 
 ## Calques et peinture
 
-Le mode tuile permet de créer, renommer, réordonner, copier, coller et supprimer des calques, et d’assigner un [matériau de calque](<Matériaux.md#créer-et-affecter>). Sélectionner un onglet de tileset change immédiatement le tileset du calque actif, en réinterprétant les indices de tuiles existants selon celui-ci.
+Le mode tuile permet de créer, renommer, réordonner, copier, coller et supprimer des calques, et d’assigner un [matériau de calque](<Matériaux.md#créer-et-affecter>). Cliquer sur un onglet de tileset associe celui-ci au calque actif, même si cet onglet est le seul. Sur un calque sans tileset, le premier tracé ou remplissage de tuiles ordinaires associe aussi le tileset du pinceau. Annuler cette opération rétablit les cellules précédentes et retire cette association. Changer le tileset d’un calque réinterprète ses indices de tuiles existants.
 
 - **Visibilité :** chaque onglet de calque affiche son nom à gauche et un interrupteur de visibilité à droite. La visibilité fait partie des données de carte enregistrées ; les calques masqués ne sont pas dessinés et sont en lecture seule. **Vue d’ensemble** affiche tous les calques visibles à pleine luminosité ; sélectionner un seul calque atténue les autres sans changer l’ordre de dessin.
 - **Sélection du pinceau :** sélectionnez une tuile, une région de plusieurs tuiles ou un AutoTile dans la palette. Cliquer à nouveau sur une tuile ordinaire sélectionnée seule efface la sélection ; sans sélection, le pinceau efface. Le zoom et le déplacement ne modifient jamais les données de carte.

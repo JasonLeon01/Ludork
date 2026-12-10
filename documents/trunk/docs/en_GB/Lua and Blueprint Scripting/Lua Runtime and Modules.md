@@ -40,7 +40,7 @@ local ManagerFunctions = GlobalFunctions.Manager
 - **No aggregators or ad-hoc lazy imports**: Load project modules by their full dotted path and do not add directory-level `init.lua` aggregators. Outside Blueprint function libraries, use direct top-level `require` calls; defer a `require` only to break a genuine dependency cycle or at an explicit first-use boundary (such as an optional window's factory) whose lifecycle is owned by the enclosing scene or feature.
 - **Layer dependency direction**: Static dependencies flow from root native modules (including native `GlobalFunctions`) to `Scripts/Global`, and from `Scripts/Global` to `Scripts/Source`. `Scripts/Global` implementations and declarations must not depend on `Scripts/Internal` or `Scripts/Source` modules or types, including indirectly through Lua Blueprint function libraries. Both `Scripts/Internal` and `Scripts/GlobalFunctions` may depend on `Source`.
 - **Injecting project behaviour into Global**: Generic infrastructure may resolve opaque module names supplied by data, but must not hard-code higher-layer business modules. Inject project callbacks and class objects at startup via [`Global.Data.InitializeRuntime(options)`](<Default Gameplay/Runtime Data Configuration and Saves.md#data-services>).
-- **Shared constants**: Native resource suffixes are exposed through `Engine.ResourceFileConstants`; map identities and Gameplay tags live in `Source.Configs.MapConstants` and `Source.Configs.GameplayConstants`. Public enums live in `Enums.*`.
+- **Shared constants**: Native resource suffixes are exposed through `Engine.ResourceFileConstants`. Map identifiers live in `Source.Configs.MapConstants`. Magic Tower defines its gameplay tags in `Source.Configs.GameplayConstants`. Public enums live in `Enums.*`.
 - **Classes and encapsulation**: Keep each reusable class in its own module that returns the class. A window module may define a private Controller and export the UI through `Ui.DefineWindow` (see [Declarative UI Authoring Workflow](<Declarative UI/Authoring Workflow.md>)); utility modules may group related helpers. Access private members only through `self` or same-instance `super(..., self)` dispatch — use public getters, commands or data for all other objects, including chained and dynamic access.
 
 ### Script and Data storage boundaries
@@ -75,7 +75,8 @@ Load an enum with `local StairDirection = require("Enums.StairDirection")` and r
 | `Enums.DamageHintLevel` | `NONE = 0`, `BATTLE = 1`, `MAP = 2` |
 | `Enums.WindowTransitionProfile` | `DEFAULT = "Default"`, `MENU = "Menu"` |
 | `Enums.ShopMode` | `BUY = "buy"`, `SELL = "sell"` |
-| `Enums.EventKey` | `LocaleChanged`, `AbilitySystemChanged`, `PlayerChanged` event names |
+| `Enums.EventKey` | `LocaleChanged` |
+| `Enums.MotaEventKey` | `AbilitySystemChanged`, `PlayerChanged`, `ShopRecordsChanged` |
 | `Enums.AbilitySystemChangeKind` | `Attribute`, `State` payload kinds |
 | `Enums.PlayerChangeKind` | `Inventory`, `Name`, `Map` payload kinds |
 | `Enums.MovementLatentOutput` | `STARTED = 0`, `FINISHED = 1` execution output indices |
@@ -139,9 +140,9 @@ Lua files are divided by ownership:
 - **`Scripts/stub/**/*.d.lua` declarations**: Contain all other public documentation and LuaLS declarations, with no runtime side effects or `require` calls. Type-only declarations with no runtime implementation live here even when short. Native API enum types live in their owning declarations, such as `Engine.d.lua` and `LuaSF.d.lua`.
 - **`*_meta.lua` metadata**: Contain pure editor metadata and never execute as gameplay scripts.
 
-A requireable declaration mirrors its runtime module's path and begins with `---@meta <module.path>` (for example, `Global/Pool.d.lua` declares `---@meta Global.Pool`). Global-only declarations (`Standard.d.lua`, `Class.d.lua`, `LuaSF.d.lua`) and declaration-only `Scripts/stub/Source/Configs/EventChangePayload.d.lua` use a bare `---@meta`. Source-owned declarations omit `---@meta`. The language server reads declarations directly from the workspace without runtime `require`.
+A requireable declaration mirrors its runtime module's path and begins with `---@meta <module.path>` (for example, `Global/Pool.d.lua` declares `---@meta Global.Pool`). Global-only declarations (`Standard.d.lua`, `Class.d.lua`, `LuaSF.d.lua`) and the Magic Tower stub `Scripts/stub/Source/Configs/EventChangePayload.d.lua` use a bare `---@meta`. Source-owned declarations omit `---@meta`. The language server reads declarations directly from the workspace without runtime `require`.
 
-The EmmyLua workspace configures `Scripts/stub` as its workspace root and library. In `.emmyrc.json`, `workspace.moduleMap` maps `Scripts/Enums` modules to `Enums.*` and maps the exact source-owned modules (`Global.WorldMapConstants`, `Source.Configs.HotKey`, `Source.Configs.Tutorial`, `Source.Configs.MapConstants` and `Source.Configs.GameplayConstants`) directly to their runtime import paths, while all other public imports resolve to their stub declarations:
+The EmmyLua workspace uses `Scripts/stub` as its declaration root and library. The Empty template uses the `workspace.moduleMap` entries below for modules with declarations in their sources. Magic Tower adds `Source.Configs.Tutorial`, `Source.Configs.GameplayConstants` and `Source.Configs.RegionDict` to the same mapping. Other public imports resolve through their mirrored stubs.
 
 ```json
 "moduleMap": [
@@ -150,7 +151,7 @@ The EmmyLua workspace configures `Scripts/stub` as its workspace root and librar
         "replace": "Enums.$1"
     },
     {
-        "pattern": "^Scripts[.](Global[.]WorldMapConstants|Source[.]Configs[.](HotKey|Tutorial|MapConstants|GameplayConstants))$",
+        "pattern": "^Scripts[.](Global[.]WorldMapConstants|Global[.]Data[.]LoadSpecs|Source[.]Configs[.](BlueprintTypes|HotKey|MapConstants))$",
         "replace": "$1"
     }
 ]

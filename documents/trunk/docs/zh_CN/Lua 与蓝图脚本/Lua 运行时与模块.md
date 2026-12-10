@@ -40,7 +40,7 @@ local ManagerFunctions = GlobalFunctions.Manager
 - **禁止聚合入口与随意延迟加载**：项目模块一律按完整点分路径加载，不要添加目录级 `init.lua` 聚合模块。除蓝图函数库外，常规依赖应直接在模块顶层 `require`；仅在打破真实循环依赖，或在明确的首次使用边界（例如可选窗口工厂）处延迟 `require`，且其生命周期必须由所属场景或功能显式管理。
 - **层级依赖方向**：静态依赖自原生根模块（含原生 `GlobalFunctions`）流向 `Scripts/Global`，再流向 `Scripts/Source`。`Scripts/Global` 的实现与声明不得依赖 `Scripts/Internal` 或 `Scripts/Source` 中的模块或类型，也不得通过 Lua 蓝图函数库间接引入此类依赖。`Scripts/Internal` 与 `Scripts/GlobalFunctions` 均可依赖 `Source`。
 - **向 `Global` 注入项目行为**：通用基础设施可按数据提供的不透明模块名动态加载模块，但不得硬编码上层业务模块。请在启动时通过 [`Global.Data.InitializeRuntime(options)`](<默认玩法/运行时数据、配置与存档.md#数据服务>) 注入项目回调与类对象。
-- **共享常量**：原生资源后缀由 `Engine.ResourceFileConstants` 暴露，地图标识与玩法标签分别定义在 `Source.Configs.MapConstants` 与 `Source.Configs.GameplayConstants` 中，公开枚举位于 `Enums.*`。
+- **共享常量**：原生资源后缀由 `Engine.ResourceFileConstants` 提供，地图标识定义在 `Source.Configs.MapConstants` 中。魔塔模板的玩法标签位于 `Source.Configs.GameplayConstants`，公开枚举位于 `Enums.*`。
 - **类与封装**：每个可复用类应独占一个模块并直接返回该类。窗口模块可定义私有 Controller 并通过 `Ui.DefineWindow` 导出 UI（参见[声明式 UI 编写工作流](<声明式 UI/编写工作流.md>)）；工具模块可归拢相关辅助函数。私有成员仅允许通过 `self` 或同实例的 `super(..., self)` 分派访问；访问其他对象时必须使用公开的读取方法、命令或数据，链式访问与动态索引同样遵守该约束。
 
 ### 脚本与数据存储边界
@@ -75,7 +75,8 @@ return StairDirection
 | `Enums.DamageHintLevel` | `NONE = 0`、`BATTLE = 1`、`MAP = 2` |
 | `Enums.WindowTransitionProfile` | `DEFAULT = "Default"`、`MENU = "Menu"` |
 | `Enums.ShopMode` | `BUY = "buy"`、`SELL = "sell"` |
-| `Enums.EventKey` | `LocaleChanged`、`AbilitySystemChanged`、`PlayerChanged` 事件名 |
+| `Enums.EventKey` | `LocaleChanged` |
+| `Enums.MotaEventKey` | `AbilitySystemChanged`、`PlayerChanged`、`ShopRecordsChanged` |
 | `Enums.AbilitySystemChangeKind` | `Attribute`、`State` 载荷类型 |
 | `Enums.PlayerChangeKind` | `Inventory`、`Name`、`Map` 载荷类型 |
 | `Enums.MovementLatentOutput` | `STARTED = 0`、`FINISHED = 1` 执行输出引脚索引 |
@@ -139,9 +140,9 @@ Lua 文件按职责划分为三类：
 - **`Scripts/stub/**/*.d.lua` 声明文件**：承载其余全部公开文档与 LuaLS 类型声明，不得包含运行时副作用或 `require` 调用。无运行时实现的纯类型声明即使很短也存放于此。原生 API 枚举类型归属各自声明文件（如 `Engine.d.lua`、`LuaSF.d.lua`）。
 - **`*_meta.lua` 元数据文件**：仅保存编辑器元数据，绝不作为玩法脚本执行。
 
-可 `require` 的声明文件沿用对应运行时模块的镜像路径，并在文件头声明 `---@meta <module.path>`（例如 `Global/Pool.d.lua` 声明 `---@meta Global.Pool`）。全局声明文件（`Standard.d.lua`、`Class.d.lua`、`LuaSF.d.lua`）与纯声明文件 `Scripts/stub/Source/Configs/EventChangePayload.d.lua` 使用不带模块名的 `---@meta`。源码内自维护的声明省略 `---@meta`。语言服务器直接从工作区读取声明，无需运行时 `require`。
+可 `require` 的声明文件沿用对应运行时模块的镜像路径，并在文件头声明 `---@meta <module.path>`（例如 `Global/Pool.d.lua` 声明 `---@meta Global.Pool`）。全局声明文件（`Standard.d.lua`、`Class.d.lua`、`LuaSF.d.lua`）与魔塔模板中的纯声明文件 `Scripts/stub/Source/Configs/EventChangePayload.d.lua` 使用不带模块名的 `---@meta`。源码内自维护的声明省略 `---@meta`。语言服务器直接从工作区读取声明，无需运行时 `require`。
 
-EmmyLua 工作区将 `Scripts/stub` 配置为模块根与库目录。`.emmyrc.json` 中的 `workspace.moduleMap` 将 `Scripts/Enums` 模块映射为 `Enums.*`，并将五个源码自维护模块（`Global.WorldMapConstants`、`Source.Configs.HotKey`、`Source.Configs.Tutorial`、`Source.Configs.MapConstants` 与 `Source.Configs.GameplayConstants`）精确映射至运行时导入路径，其余公开导入均解析到 Stub 声明：
+EmmyLua 使用 `Scripts/stub` 作为声明根目录和库路径。空模板用下列 `workspace.moduleMap` 条目映射直接在源码中声明的模块。魔塔模板额外映射 `Source.Configs.Tutorial`、`Source.Configs.GameplayConstants` 和 `Source.Configs.RegionDict`。其余公开模块通过镜像 stub 解析。
 
 ```json
 "moduleMap": [
@@ -150,7 +151,7 @@ EmmyLua 工作区将 `Scripts/stub` 配置为模块根与库目录。`.emmyrc.js
         "replace": "Enums.$1"
     },
     {
-        "pattern": "^Scripts[.](Global[.]WorldMapConstants|Source[.]Configs[.](HotKey|Tutorial|MapConstants|GameplayConstants))$",
+        "pattern": "^Scripts[.](Global[.]WorldMapConstants|Global[.]Data[.]LoadSpecs|Source[.]Configs[.](BlueprintTypes|HotKey|MapConstants))$",
         "replace": "$1"
     }
 ]

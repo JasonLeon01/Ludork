@@ -22,7 +22,7 @@ Native builds detect staleness by comparing the cache timestamp against the defi
 
 Music, sound effects and voices each have separate enable switches and volumes in the [game configuration](<../../Editor User Guide/Project Settings and Asset Layout.md#game-configuration>). Play gameplay audio through the [GlobalFunctions Manager helpers](<../Global and Core Modules/Core Modules/GlobalFunctions.md#manager>).
 
-During startup, Default Gameplay asynchronously preloads the system sound effects configured in `Audio.json` (menu, save/load, interaction, pickup and equipment cues) through `AudioManager.requestSound`.
+At startup, `AudioManager.requestSound` preloads each sound referenced by an `Audio.json` setting with `type = "file"`, `base = "Sounds"` and a non-empty path. Magic Tower supplies the shop, door, stair, pickup and equipment cues.
 
 ### Map BGM and BGS (`Global.Audio.MapAudio`)
 
