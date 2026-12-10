@@ -108,6 +108,8 @@ Le thread principal et toutes les coroutines d’une même VM Lua partagent une 
 
 Le Débogage en direct modifie l’état des acteurs dans un jeu lancé depuis l’éditeur, y compris les acteurs créés au runtime. Les modifications sont transitoires : elles ne sont ni enregistrées dans les données du projet, ni réappliquées lorsque les instances sont reconstruites. Voir [Débogage en direct](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#débogage-en-direct>) pour les contrôles de l’éditeur.
 
+Lors de la liaison d’une scène de carte avec `LiveDebug.BindScene(scene, cancelPath, variableChanged)`, les deux fonctions de rappel sont facultatives. Avant de déplacer ou de supprimer le joueur, le débogueur appelle `cancelPath(gameMap)`, puis arrête le joueur. Après avoir écrit un champ d’acteur, il appelle `variableChanged(actor, name, previous)` avec l’ancienne valeur du champ. La scène de carte par défaut utilise ce rappel pour actualiser l’abonnement d’un acteur conditionnel. Si la nouvelle condition échoue, l’acteur rétablit la valeur et l’abonnement précédents et signale l’erreur.
+
 ## Rechargement à chaud de Lua
 
 Dans un jeu Debug ou Release lancé depuis l’éditeur et exécuté à partir de sources `Scripts/` non archivées, enregistrez vos modifications puis saisissez `$r` dans la Console. À la mise à jour suivante de la Console (entre deux callbacks de gameplay), le runtime met à jour les modules du projet chargés et les Mixins de script utilisés, tout en conservant intacts la scène active, les objets vivants et la VM Lua. Les scripts empaquetés ou uniquement compilés ne prennent pas en charge le rechargement à chaud.

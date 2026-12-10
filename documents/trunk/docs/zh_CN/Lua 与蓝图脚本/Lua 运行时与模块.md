@@ -108,6 +108,8 @@ LuaSF 注册全局命名空间 `sf`。当 API 期望 `sf.Vector2i`、`sf.Vector2
 
 实时调试允许在编辑器启动的游戏中直接修改 Actor 状态（包括运行时动态生成的 Actor）。这些修改均为临时生效，既不会写回项目数据，也不会在实例重建后重新应用。编辑器操作说明见[实时调试](<../编辑器用户指南/运行、调试与打包.md#实时调试>)。
 
+地图场景通过 `LiveDebug.BindScene(scene, cancelPath, variableChanged)` 绑定实时调试，两个回调均可省略。移动或删除玩家时，实时调试会在停止玩家移动前调用 `cancelPath(gameMap)`。写入 Actor 字段后，实时调试会调用 `variableChanged(actor, name, previous)`，其中 `previous` 是字段的旧值。默认地图场景通过这个回调刷新条件 Actor 的订阅。新条件求值失败时，Actor 会恢复旧值和原订阅，并返回错误。
+
 ## Lua 热重载
 
 当游戏从编辑器以 Debug 或 Release 模式启动，且直接从未归档目录 `Scripts/` 运行 Lua 源码时，保存修改后在控制台输入 `$r` 即可触发热重载。运行时会在下一次控制台更新时（玩法回调间隙）更新已加载的项目模块与已使用的 Script Mixin，同时保持当前场景、存活对象与 Lua VM 不变。已打包或仅含编译产物的脚本不支持热重载。
