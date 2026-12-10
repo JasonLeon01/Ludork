@@ -157,7 +157,7 @@ jobs:
         run: ./tools/installer/build_installer.ps1 -Format msi -ValidateOnly
 
   scripts:
-    name: EmmyLua
+    name: Game template validation
     needs: [changes, templates]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.scripts == 'true' }}
     runs-on: windows-2022
@@ -220,7 +220,12 @@ jobs:
       - name: Check composed game workspaces
         shell: pwsh
         run: |
+          $registry = "obj/pr-inputs/Templates/Standalone/EditorCache/UiPreview.registry.json"
           foreach ($project in Get-ChildItem .GameTemplatesLocal -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'Main.proj') }) {
+            ./.tools/Toolchain/ludork-assets.exe ui-assets validate $project.FullName --registry $registry
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            ./.tools/Toolchain/ludork-check.exe impl-boundary-check $project.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
             emmylua_check $project.FullName --warnings-as-errors --output-format json --output "emmylua-diagnostics-$($project.Name).json"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

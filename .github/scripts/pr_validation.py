@@ -60,7 +60,7 @@ COMMON_INPUTS = (
     "tools/toolchain_entrypoints/*", "tools/common.sh",
 )
 SCRIPT_INPUTS = (
-    "GameTemplates/*", "tools/create_game_templates_local.py",
+    "GameTemplates/*", "Editor/Assets/GameTemplates/*", "tools/create_game_templates_local.py",
     "Game/Scripts/*", "Game/.emmyrc.json", "Game/.emmyrc.lua", "Game/.luarc.json",
     "Game/Data/UI/*", "Game/Data/Locale/*", "Plugins/OfficialLocaleTools/*",
     "Game/Data/General/*", "Game/Data/Animations/*", "Game/Data/Particles/*",
