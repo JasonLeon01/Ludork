@@ -19,8 +19,9 @@ Ludork is a 2D RPG engine with an Avalonia/.NET 9 editor, a native C++ runtime a
 | Game application host | `Game/Application/` |
 | Optional project server | [Server/README.md](Server/README.md), `Server/backend/`, `Server/frontend/`, `Server/lua/`, `Server/tools/` |
 | Native runtime and bindings | `Game/Engine/Runtime/`, `Game/Engine/Standard/`, `Game/Engine/Source/Core/` |
-| Lua implementation, public declarations, editor metadata | `Game/Scripts/**/*.lua`, mirrored `Game/Scripts/stub/**/*.d.lua`, sibling `*_meta.lua` |
-| Game data and UI | `Game/Data/`; declarative assets under `Game/Data/UI/` |
+| Empty game and authored gameplay templates | `Game/` owns the runnable base. `GameTemplates/<name>/` owns gameplay-specific files at the same project-relative paths. |
+| Lua implementation, public declarations, editor metadata | `Scripts/**/*.lua`, mirrored `Scripts/stub/**/*.d.lua` and sibling `*_meta.lua` in the owning template |
+| Game data and UI | `Data/` in the owning template, with declarative UI assets under `Data/UI/` |
 | Generators and build/pack entry points | `Toolchain/`, [tools/README.md](tools/README.md) |
 | Architecture and runtime behaviour | `documents/trunk/docs/en_GB/` in the local `gh-pages` worktree |
 
@@ -32,6 +33,14 @@ Read the matching English documentation before changing behaviour within the doc
 | Core bindings, bindgen, Blueprint metadata or execution | [ludork-bindings](.agents/skills/ludork-bindings/SKILL.md) |
 | Avalonia form inputs, declarative UI assets/controllers or native UI adapters | [ludork-ui](.agents/skills/ludork-ui/SKILL.md) |
 | Choosing/running checks, build tools or CI changes | [ludork-verify](.agents/skills/ludork-verify/SKILL.md) |
+
+## Game templates
+
+- Keep `Game/` runnable with Init, title commands, settings, save/load and a fullscreen `SceneMap` containing one stationary Player. Empty gameplay databases and zero tilesets are valid. Put tower movement, combat, HUD, map menus, dialogue, sample data and their assets in `GameTemplates/Mota/`. Extend the shared scene and put gameplay-specific Blueprint nodes in separate modules.
+- Build Standalone and C++ Source both with and without FFmpeg from `Game/`. New Project defaults to `EMPTY`. Other game templates add files and replace matching relative paths **as whole files**, including JSON maps. The horizontal selector shows each 96×96 PNG from `Editor/Assets/GameTemplates/` above its localized name, using the filename stem as the locale key. Development packages bundle gameplay directories. Missing local templates come from the matching release, with one cross-platform archive per gameplay template.
+- Edit the sources in `Game/` or `GameTemplates/<name>/`. Use [create_game_templates_local.py](tools/create_game_templates_local.py) to refresh the Git-ignored Source projects in `.GameTemplatesLocal/`, or use `--write-back <name>` to bring authored edits back from a composed project. Keep this script outside the packaged Toolchain. Export and verify changes in the affected composed projects.
+- In the repository, track `Game/Scripts/Entry.lua.in` and keep the generated `Game/Scripts/Entry.lua` local. The base uses `LudorkSample`. Composed projects generate their own entries with `LudorkSample_<UPPERCASE_TEMPLATE_KEY>` so their settings and saves stay separate. New Project expands the same input with the user's chosen application name.
+- Keep save writers, readers and declarations on the current schema. Migrate affected development saves once when the schema changes.
 
 ## Documentation workflow
 
@@ -59,7 +68,7 @@ Read the matching English documentation before changing behaviour within the doc
 
 ## Editing conventions
 
-- Game asset layout: keep item/equipment icons in `Game/Assets/Icons` and static system UI images (including HUD utility icons) in `Game/Assets/System`. Reuse the icons declared by General Data for item/equipment actions. Declarative assets and Controllers must share the same image path instead of duplicating a system UI image under `Assets/Icons`.
+- Within the owning template, keep item/equipment icons in `Assets/Icons` and static system UI images (including HUD utility icons) in `Assets/System`. Reuse the icons declared by General Data for item/equipment actions. Declarative assets and Controllers must share the same image path instead of duplicating a system UI image under `Assets/Icons`.
 - Editor interaction: prefer context menus for contextual actions such as adding, deleting and copying objects in lists, trees and node canvases, rather than persistent standalone buttons. Context actions must target the clicked object and retain applicable keyboard shortcuts. Primary actions such as Save and Run, and dialog confirmation/cancellation buttons, are exempt.
 - File organisation: keep each independent business class, component class and bound type in its own file or Lua module. Use class-named C#/C++ files and preserve existing partial file layouts. A Lua window module such as `WindowItem.lua` may contain its private Controller and export the native UI class composed with it through `Ui.DefineWindow`; independent row and Scene Controllers retain their own `Controller.lua` modules. The generated View, native UI and Controller remain separate objects. `Ui.DefineWindow` owns host/View construction before optional business `init`, then preparation and `ready`; use `createChild` for authored child Views. Handwrite only the Controller declaration in the matching window stub; public UI declarations under `Scripts/stub/Internal/UIWindows` are generated by `ui-assets generate`. Split C++ declarations and out-of-line member definitions together. Pure-data record/struct collections, interface collections, host-private helpers and genuine utils may stay together; independent `BIND_CLASS` structs follow the bound-type rule; owner-specific nested types stay with their owner. Judge utils by responsibility, not directory name.
 - C++ implementation naming: use an `Impl` suffix for host-private implementation files and types, including components that own part of the host's state and behaviour. Use `HostImpl.hpp` for a companion defining `Host::Impl`, and `Impl`/`impl` names for implementation wrappers, accessors and members. Preserve existing partial source names, public APIs, true runtime-service names, and descriptive names for data records, resource leases, guards and independent tools.

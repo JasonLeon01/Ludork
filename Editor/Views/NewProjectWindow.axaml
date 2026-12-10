@@ -203,9 +203,9 @@
                         </ListBox.ItemsPanel>
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:GameTemplateOption">
-                                <StackPanel Orientation="Horizontal" Spacing="10" MinWidth="145">
-                                    <Image Width="56" Height="56" Source="{Binding Preview}" />
-                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                <StackPanel Spacing="4" MinWidth="96">
+                                    <Image Width="56" Height="56" HorizontalAlignment="Center" Source="{Binding Preview}" />
+                                    <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontWeight="SemiBold" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
