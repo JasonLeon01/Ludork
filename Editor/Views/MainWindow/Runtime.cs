@@ -63,7 +63,8 @@ public partial class MainWindow
         }
         if (args.Tiles is { } tiles)
         {
-            tileSelect.selectTiles(tiles.OriginTileNumber, tiles.Width, tiles.Height);
+            tileSelect.setCurrentTilesetKey(tiles.TilesetKey);
+            tileSelect.setTiles(tiles.OriginTileNumber, tiles.Width, tiles.Height);
             return;
         }
         tileSelect.ClearSelection();

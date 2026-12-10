@@ -71,7 +71,7 @@
                 <ScrollViewer Classes="no-auto-hide"
                               HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Disabled">
-                    <TabStrip Classes="tilesetTabs"
+                    <TabStrip x:Name="TilesetTabs" Classes="tilesetTabs"
                               Background="Transparent"
                               Height="{DynamicResource Editor.TabHeight}"
                               HorizontalAlignment="Left"

@@ -15,7 +15,6 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
     private AutoTileItemViewModel? selectedAutoTile;
     private TileSelection? selectedTiles;
     private bool isLayerSelected;
-    private bool syncingTilesetSelection;
     private bool disposed;
 
     public TileSelectViewModel(ProjectDataStore gameData)
@@ -40,8 +39,6 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
             if (!SetProperty(ref selectedTileset, value))
                 return;
             clearTileSelection();
-            if (!syncingTilesetSelection && value is not null)
-                TilesetSelected?.Invoke(this, value.Key);
         }
     }
 
@@ -88,20 +85,22 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
 
     public void setCurrentTilesetKey(string? key)
     {
-        syncingTilesetSelection = true;
         SelectedTileset = Tilesets.FirstOrDefault(item => item.Key == key) ?? Tilesets.FirstOrDefault();
-        syncingTilesetSelection = false;
+    }
+
+    public void CommitTilesetSelection()
+    {
+        if (IsLayerSelected && SelectedTileset is { } tileset)
+            TilesetSelected?.Invoke(this, tileset.Key);
     }
 
     public void RefreshData()
     {
         string? tilesetKey = SelectedTileset?.Key;
         string? autoTileKey = SelectedAutoTile?.Key;
-        syncingTilesetSelection = true;
         syncTilesets();
         syncAutoTiles();
         SelectedTileset = Tilesets.FirstOrDefault(item => item.Key == tilesetKey) ?? Tilesets.FirstOrDefault();
-        syncingTilesetSelection = false;
         SelectedAutoTile = AutoTiles.FirstOrDefault(item => item.Key == autoTileKey);
     }
 
@@ -139,7 +138,7 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
             ClearSelection();
             return;
         }
-        TileSelection next = new TileSelection(originTileNumber, Math.Max(1, width), Math.Max(1, height));
+        TileSelection next = new TileSelection(SelectedTileset.Key, originTileNumber, Math.Max(1, width), Math.Max(1, height));
         SelectedTiles = SelectedTiles == next && width == 1 && height == 1 ? null : next;
     }
 
@@ -150,7 +149,7 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
             ClearSelection();
             return;
         }
-        SelectedTiles = new TileSelection(originTileNumber, Math.Max(1, width), Math.Max(1, height));
+        SelectedTiles = new TileSelection(SelectedTileset.Key, originTileNumber, Math.Max(1, width), Math.Max(1, height));
     }
 
     public void ClearSelection()
@@ -251,4 +250,4 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
 
 public sealed record TilesetTabViewModel(string Key, string Name, string AssetPath);
 
-public sealed record TileSelection(int OriginTileNumber, int Width, int Height);
+public sealed record TileSelection(string TilesetKey, int OriginTileNumber, int Width, int Height);

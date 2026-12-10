@@ -117,7 +117,6 @@ internal sealed class TilesetEditorTab : Grid
                     LocaleService.Get("TILESET_RENAME_FAILED"));
                 return;
             }
-            tileSelect.setCurrentTilesetKey(nextKey);
             refreshAll(nextKey);
             return;
         }

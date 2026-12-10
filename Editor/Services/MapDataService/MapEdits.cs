@@ -8,7 +8,7 @@ namespace Ludork.Services;
 
 public sealed partial class MapDataService
 {
-    public bool PaintMapCells(string mapKey, string layerName, IReadOnlyList<MapTileEdit> cells)
+    public bool PaintMapCells(string mapKey, string layerName, IReadOnlyList<MapTileEdit> cells, string? tilesetKey = null)
     {
         if (getMap(mapKey) is not JsonObject map || map["layers"]?[layerName] is not JsonObject layer
             || !(layer["visible"]?.GetValue<bool?>() ?? true))
@@ -22,6 +22,15 @@ public sealed partial class MapDataService
                 values[(cell.X, cell.Y)] = cell;
         }
         List<JsonDataEdit> edits = [];
+        if (values.Values.Any(cell => cell.TileNumber.HasValue))
+        {
+            string boundTileset = layer["layerTileset"]?.GetValue<string>() ?? string.Empty;
+            string brushTileset = tilesetKey ?? boundTileset;
+            if (!store.Assets.TilesetData.ContainsKey(brushTileset) || boundTileset.Length != 0 && boundTileset != brushTileset)
+                return false;
+            if (boundTileset.Length == 0)
+                edits.Add(new(JsonDataEdit.Operation.Set, ["layers", layerName, "layerTileset"], JsonValue.Create(brushTileset)));
+        }
         Dictionary<string, JsonArray?> expandedGrids = new(StringComparer.Ordinal);
         foreach (MapTileEdit cell in values.Values)
         {

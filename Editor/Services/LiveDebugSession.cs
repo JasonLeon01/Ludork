@@ -77,7 +77,7 @@ public sealed class LiveDebugSession : IMapEditingContext, IDisposable
             enqueue(new JsonObject { ["action"] = "info", ["actorId"] = actorId });
     }
 
-    public bool PaintMapCells(string mapKey, string layerName, IReadOnlyList<MapTileEdit> cells)
+    public bool PaintMapCells(string mapKey, string layerName, IReadOnlyList<MapTileEdit> cells, string? tilesetKey = null)
     {
         if (!canEdit(mapKey) || cells.Count == 0
             || snapshot?["layers"]?[layerName] is not JsonObject layer
@@ -87,6 +87,10 @@ public sealed class LiveDebugSession : IMapEditingContext, IDisposable
         int height = snapshot["height"]!.GetValue<int>();
         MapTileEdit[] validCells = cells.Where(cell => cell.X >= 0 && cell.Y >= 0
             && cell.X < width && cell.Y < height).ToArray();
+        string? boundTileset = layer["layerTileset"]?.GetValue<string>();
+        if (validCells.Any(cell => cell.TileNumber.HasValue)
+            && (string.IsNullOrEmpty(boundTileset) || tilesetKey is not null && tilesetKey != boundTileset))
+            return false;
         foreach (MapTileEdit[] batch in validCells.Chunk(128))
         {
             JsonArray values = [];

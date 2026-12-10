@@ -92,10 +92,9 @@ public sealed partial class MapPanel
     private void writeTileRectangle((int X, int Y) start, (int X, int Y) end)
     {
         if (!canEditMap || selectedLayerName is null || editingContext is null || CurrentMapKey is null
-            || getLayer(selectedLayerName) is not MapLayerSnapshot layer)
+            || getLayer(selectedLayerName) is not MapLayerSnapshot layer || !tryGetBrushColumns(layer, out int columns))
             return;
         List<MapTileEdit> cells = [];
-        int columns = getTilesetColumnCount(layer);
         int minX = Math.Min(start.X, end.X);
         int minY = Math.Min(start.Y, end.Y);
         int maxX = Math.Max(start.X, end.X);
@@ -112,7 +111,7 @@ public sealed partial class MapPanel
             else
                 cells.Add(new MapTileEdit(x, y, null, selectedAutoTileKey));
         }
-        if (editingContext.PaintMapCells(CurrentMapKey, selectedLayerName, cells) && tilePaintPointer is not null)
+        if (editingContext.PaintMapCells(CurrentMapKey, selectedLayerName, cells, selectedTiles?.TilesetKey) && tilePaintPointer is not null)
             tilePaintChanged = true;
     }
 
@@ -129,7 +128,9 @@ public sealed partial class MapPanel
         }
         else if (layer.TileAt(grid.X, grid.Y) is int tile)
         {
-            selectedTiles = new TileSelection(tile, 1, 1);
+            if (getTileset(layer.Tileset) is null)
+                return;
+            selectedTiles = new TileSelection(layer.Tileset, tile, 1, 1);
             selectedAutoTileKey = null;
         }
         else
@@ -144,14 +145,13 @@ public sealed partial class MapPanel
     private void fillTileRegion((int X, int Y) start)
     {
         if (!canEditMap || selectedLayerName is null || editingContext is null || CurrentMapKey is null
-            || getLayer(selectedLayerName) is not MapLayerSnapshot layer
+            || getLayer(selectedLayerName) is not MapLayerSnapshot layer || !tryGetBrushColumns(layer, out int columns)
             || !tryGetMapSize(out int width, out int height)
             || start.X < 0 || start.Y < 0 || start.X >= width || start.Y >= height)
             return;
         bool[,] visited = new bool[height, width];
         Queue<(int X, int Y)> pending = new();
         List<MapTileEdit> cells = [];
-        int columns = getTilesetColumnCount(layer);
         pending.Enqueue(start);
         while (pending.TryDequeue(out (int X, int Y) cell))
         {
@@ -173,7 +173,7 @@ public sealed partial class MapPanel
             pending.Enqueue((cell.X, cell.Y - 1));
             pending.Enqueue((cell.X, cell.Y + 1));
         }
-        if (editingContext.PaintMapCells(CurrentMapKey, selectedLayerName, cells) && tilePaintPointer is not null)
+        if (editingContext.PaintMapCells(CurrentMapKey, selectedLayerName, cells, selectedTiles?.TilesetKey) && tilePaintPointer is not null)
             tilePaintChanged = true;
     }
 

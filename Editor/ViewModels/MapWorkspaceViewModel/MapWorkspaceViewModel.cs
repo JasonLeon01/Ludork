@@ -398,7 +398,7 @@ public sealed partial class MapWorkspaceViewModel : ViewModelBase, IDisposable
 
     private void onTilesetSelected(object? sender, string tilesetKey)
     {
-        if (!CanEdit)
+        if (!CanEdit || liveDebugSession is not null)
         {
             restoreRuntimeTileset();
             return;

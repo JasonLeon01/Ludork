@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -20,6 +21,8 @@ public partial class TileSelectPanel : UserControl
     public TileSelectPanel()
     {
         InitializeComponent();
+        TilesetTabs.AddHandler(PointerReleasedEvent, onTilesetTabReleased, RoutingStrategies.Bubble, true);
+        TilesetTabs.AddHandler(KeyUpEvent, onTilesetTabKeyUp, RoutingStrategies.Bubble, true);
         TileGrid.SelectionCommitted += (_, _) => SelectionCommitted?.Invoke(this, EventArgs.Empty);
         AutoTileList.AddHandler(PointerPressedEvent, onAutoTilePressed, RoutingStrategies.Bubble, true);
         AutoTileList.AddHandler(PointerReleasedEvent, onAutoTileReleased, RoutingStrategies.Bubble, true);
@@ -27,6 +30,21 @@ public partial class TileSelectPanel : UserControl
         AutoTileList.LostFocus += (_, _) => { autoTileKeyPressed = false; autoTileBeforeKey = null; };
         AutoTileList.AddHandler(KeyDownEvent, onAutoTileKeyDown, RoutingStrategies.Tunnel);
         AutoTileList.AddHandler(KeyUpEvent, onAutoTileKeyUp, RoutingStrategies.Bubble, true);
+    }
+
+    private void onTilesetTabReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        if (args.InitialPressMouseButton == MouseButton.Left && args.Source is Visual source
+            && source.FindAncestorOfType<TabStripItem>(includeSelf: true) is { IsSelected: true }
+            && DataContext is TileSelectViewModel model)
+            model.CommitTilesetSelection();
+    }
+
+    private void onTilesetTabKeyUp(object? sender, KeyEventArgs args)
+    {
+        if (args.Key is Key.Left or Key.Right or Key.Home or Key.End or Key.Space or Key.Enter
+            && DataContext is TileSelectViewModel model)
+            model.CommitTilesetSelection();
     }
 
     internal Rect? GetSelectedTileBounds(Visual relativeTo)

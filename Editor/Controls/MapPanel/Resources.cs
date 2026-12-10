@@ -15,6 +15,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 
 namespace Ludork.Controls;
@@ -31,7 +32,15 @@ public sealed partial class MapPanel
                 ? data.FileName : null;
             tilesetPaths[key] = fileName;
         }
-        return loadBitmap(fileName);
+        try
+        {
+            return loadBitmap(fileName);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException or ExternalException)
+        {
+            return null;
+        }
     }
 
     private Bitmap? getActorBitmap(string? assetPath)
@@ -127,10 +136,19 @@ public sealed partial class MapPanel
         return CurrentMapDocument?.Actors.GetValueOrDefault(layerName);
     }
 
-    private int getTilesetColumnCount(MapLayerSnapshot layer)
+    private bool tryGetBrushColumns(MapLayerSnapshot layer, out int columns)
     {
-        Bitmap? tileset = getTileset(layer.Tileset);
-        return tileset is null ? 1 : Math.Max(1, tileset.PixelSize.Width / SourceTileSize);
+        columns = 0;
+        if (selectedTiles is not { } brush)
+            return true;
+        if ((layer.Tileset.Length != 0 || IsRuntimeEditing) && brush.TilesetKey != layer.Tileset
+            || getTileset(brush.TilesetKey) is not Bitmap tileset)
+            return false;
+        columns = tileset.PixelSize.Width / SourceTileSize;
+        int rows = tileset.PixelSize.Height / SourceTileSize;
+        return columns > 0 && brush.OriginTileNumber >= 0 && brush.Width > 0 && brush.Height > 0
+            && brush.Width <= columns - brush.OriginTileNumber % columns
+            && brush.Height <= rows - brush.OriginTileNumber / columns;
     }
 
     private bool tryGetMapSize(out int width, out int height)
@@ -351,9 +369,9 @@ public sealed partial class MapPanel
                 if (IsRuntimeEditing)
                     reconcileRuntimeActorSelection();
             }
+            tilesetPaths.Clear();
             disposeMapRenderCaches();
             invalidateActorRenderStates();
-            tilesetPaths.Clear();
             if (args.ReloadData)
             {
                 if (IsRuntimeEditing)

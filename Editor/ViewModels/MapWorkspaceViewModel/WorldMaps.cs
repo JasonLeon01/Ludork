@@ -40,6 +40,10 @@ public sealed partial class MapWorkspaceViewModel
     {
         if (!args.ReloadData || args.MapKey is not null && !string.Equals(args.MapKey, SelectedMap?.Key, StringComparison.Ordinal))
             return;
+        if (liveDebugSession is null && args.MapKey is { } mapKey && SelectedLayerTab is { IsOverview: false } layer
+            && args.Edit?.Edits.Any(edit => edit.Path.Count == 3 && edit.Path[0] is "layers"
+                && Equals(edit.Path[1], layer.Name) && edit.Path[2] is "layerTileset") == true)
+            TileSelect.setCurrentTilesetKey(GameData.Maps.getLayerTilesetKey(mapKey, layer.Name));
         if (liveDebugSession is null && args.Edit is not null && selectedMapDocument is not null
             && string.Equals(selectedDocumentKey, args.MapKey, StringComparison.Ordinal))
         {

@@ -18,8 +18,8 @@ public sealed class ProjectMapEditingContext(ProjectDataStore gameData) : IMapEd
     public JsonObject? ReadMapSnapshot(string mapKey) => gameData.Maps.ReadMapSnapshot(mapKey);
     public MapDocumentSnapshot? ReadMapDocument(string mapKey) => gameData.Maps.ReadMapDocument(mapKey);
 
-    public bool PaintMapCells(string mapKey, string layerName, IReadOnlyList<MapTileEdit> cells)
-        => gameData.Maps.PaintMapCells(mapKey, layerName, cells);
+    public bool PaintMapCells(string mapKey, string layerName, IReadOnlyList<MapTileEdit> cells, string? tilesetKey = null)
+        => gameData.Maps.PaintMapCells(mapKey, layerName, cells, tilesetKey);
 
     public bool MoveActor(string mapKey, string layerName, string actorId, int x, int y)
         => findActor(mapKey, layerName, actorId) is int index

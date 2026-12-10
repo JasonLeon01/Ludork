@@ -155,6 +155,9 @@ void collectMapPrograms(const RuntimeData& document, const std::string& path,
                 }
                 const std::string key = reader::requireString(
                     required(layer, "layerTileset", location), location);
+                if (key.empty()) {
+                    return;
+                }
                 const std::string tilesetPath =
                     "Data/Tilesets/" + key + ".json";
                 const auto found = documents.find(tilesetPath);
