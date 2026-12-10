@@ -15,7 +15,7 @@ Les erreurs d’enregistrement signalent des parents, cycles d’héritage, nœu
 Inspectez la Console en partant de la première erreur signalée :
 
 - **Ordre de compilation et d’exportation :** **Lancer** exécute **Compiler** (si nécessaire) avant **Exporter**. Les échecs de validation de l’exportation, les erreurs d’extensions et les échecs des hooks d’avant-exécution bloquent tous le lancement.
-- **Scripts et modules :** vérifiez les fichiers UI et de locale générés, les modules natifs, le [script de démarrage](<../Runtime Lua et modules.md#entrée-et-ordre-des-modules>), l’ordre de chargement des modules Core et les diagnostics de protocole du runtime.
+- **Scripts et modules :** vérifiez les fichiers Lua produits par **Exporter**, les modules natifs, le [script de démarrage](<../Runtime Lua et modules.md#entrée-et-ordre-des-modules>), l’ordre de chargement des modules Core et les diagnostics de protocole du runtime.
 - **Échecs du cache de matériaux :** si `SceneInit` s’arrête pendant la préparation des matériaux, inspectez sa première erreur de génération ou de cache. Le cache d’exécution réside sous le répertoire de données utilisateur du jeu ; voir [Génération à l’exécution](<../../Guide de l’éditeur/Matériaux.md#génération-à-lexécution>).
 
 ## Un nœud est manquant

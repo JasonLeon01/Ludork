@@ -86,7 +86,7 @@ return StairDirection
 | `Enums.WorldActorState` | 世界 Actor 生命周期标记：`NEVER_ACTIVE = "NeverActive"`、`ACTIVE = "Active"`、`DORMANT = "Dormant"` |
 | `Enums.WorldPublishPhase` | 区域发布阶段标记：`CONVERT = "convert"`、`BUILD = "build"`、`INDEX = "index"`、`FINALISE = "finalise"` |
 
-原生构建会生成 `Enums.Engine.*`、`Enums.GlobalCore.*`、`Enums.GlobalFunctions.*` 与 `Enums.sf.*`。保存项目数据时会生成 `Enums.GeneralDataKey`、每个数据类型对应的 `Enums.GeneralData.<TypeName>`，以及 `Enums.Animation` 与 `Enums.Particle`。编辑器直接从当前项目目录解析这些受管字符串枚举（含未保存的修改），运行时 `require` 则加载生成模块。请以所属原生声明或数据库记录为唯一数据源，修改源定义后重新生成，切勿直接编辑生成的枚举文件。
+原生构建会生成 `Enums.Engine.*`、`Enums.GlobalCore.*`、`Enums.GlobalFunctions.*` 与 `Enums.sf.*`。导出已保存的项目数据时会生成 `Enums.GeneralDataKey`、每个数据类型对应的 `Enums.GeneralData.<TypeName>`，以及 `Enums.Animation` 与 `Enums.Particle`。编辑器直接从当前项目目录解析这些受管字符串枚举（含未保存的修改），运行时 `require` 则加载生成模块。请以所属原生声明或数据库记录为唯一数据源，修改源定义后重新生成，切勿直接编辑生成的枚举文件。
 
 ## 原生模块与值
 

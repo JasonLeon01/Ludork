@@ -6,7 +6,7 @@ L’éditeur fonctionne sur Windows x64 et macOS Apple Silicon. Les deux peuvent
 
 ## Pourquoi Lancer est-il indisponible, et quand utiliser Compiler ou Exporter ?
 
-Avant le premier **Lancer**, effectuez une opération **Exporter** réussie. Les projets **C++ Source** exigent en outre une compilation Debug réussie via **Compiler** ou `ludork-build native-build`. **Compiler** compile le code natif, **Exporter** génère les fichiers runtime UI et de localisation, et `SceneInit` prépare les matériaux ; les modifications de Lua, du JSON UI, des données de jeu et de la localisation ne nécessitent pas de compilation native. En cas d’échec de la préparation, examinez la première erreur signalée. Voir [Compiler, Exporter et Lancer](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>).
+Avant le premier **Lancer**, effectuez une opération **Exporter** réussie. Les projets **C++ Source** exigent en outre une compilation Debug réussie via **Compiler** ou `ludork-build native-build`. **Compiler** compile le code natif, **Exporter** génère les modules Lua à partir des données du projet, et `SceneInit` prépare les matériaux ; les modifications de Lua, du JSON UI, des données de jeu et de la localisation ne nécessitent pas de compilation native. En cas d’échec de la préparation, examinez la première erreur signalée. Voir [Compiler, Exporter et Lancer](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>).
 
 ## Le Débogage en direct enregistre-t-il les modifications dans mon projet ?
 

@@ -55,7 +55,7 @@ Fournissez des objets de classe finalisés (ni des chaînes de nom de module ni 
 Conservez les définitions statiques dans les fichiers Blueprint, Config et de données générales, et l’état de session mutable sur `GameInstance`, les acteurs et les composants — évitez de réécrire l’état transitoire dans le JSON source.
 
 - `Global.Data.GetClassData(path)` renvoie la définition de session partagée ; voir [Définitions de classe et durée de vie de session](<../Scripts Blueprint/Flux d’exécution, événements et variables.md#définitions-de-classes-et-durée-de-vie-de-session>).
-- Construisez les ensembles d’attributs de données générales avec `Source.Configs.GeneralDataTypes.Create`, en utilisant les clés de type de `Enums.GeneralDataKey` et les clés de membre de `Enums.GeneralData.<TypeName>` (par exemple `Enums.GeneralData.Item`). L’éditeur les résout à partir des données actives et régénère leurs modules Lua en même temps que `Enums.Animation` et `Enums.Particle` à l’enregistrement ; voir [Données générales et configuration des textes](<../../Guide de l’éditeur/Données générales et configuration des textes.md>).
+- Construisez les ensembles d’attributs de données générales avec `Source.Configs.GeneralDataTypes.Create`, en utilisant les clés de type de `Enums.GeneralDataKey` et les clés de membre de `Enums.GeneralData.<TypeName>` (par exemple `Enums.GeneralData.Item`). L’éditeur les résout à partir des données actives et régénère leurs modules Lua en même temps que `Enums.Animation` et `Enums.Particle` lors de l’exportation. Voir [Données générales et configuration des textes](<../../Guide de l’éditeur/Données générales et configuration des textes.md>).
 
 ### Données d’affichage statiques des acteurs
 

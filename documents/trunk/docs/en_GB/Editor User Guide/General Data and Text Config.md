@@ -38,7 +38,7 @@ New and edited fields write complete recursive `type` objects — such as `{ "li
 5. Manage events from the type tab's context menu, then open member graphs via **Edit Ability Graph**. Renaming or deleting an event updates all member graphs.
 6. Inspect references before renaming or deleting types or members, then save.
 
-- **Generated Lua modules:** Saving generates `Enums.GeneralDataKey`, each `Enums.GeneralData.<TypeName>` (e.g. `require("Enums.GeneralData.Item")` exposes `Item.EnemyBook`), `Enums.Animation`, `Enums.Particle` and `Source.Configs.GeneralDataTypes` (with its LuaLS declaration). Do not edit these generated files by hand; type renames and deletions update generated modules while preserving handwritten files. Use `GeneralDataTypes.Create(typeName, memberID, memberData)` to restore a typed member record.
+- **Generated Lua modules:** **Save** writes the source JSON. **Export** reads the saved General Data, animation and particle assets and generates `Enums.GeneralDataKey`, each `Enums.GeneralData.<TypeName>` (e.g. `require("Enums.GeneralData.Item")` exposes `Item.EnemyBook`), `Enums.Animation`, `Enums.Particle` and `Source.Configs.GeneralDataTypes` (with its LuaLS declaration). Keep the source JSON in Git. On the next export, type renames and deletions remove only obsolete modules marked as generated. Git ignores these generated Lua files. Use `GeneralDataTypes.Create(typeName, memberID, memberData)` to restore a typed member record.
 - **Schema edits:** Renaming a field preserves member values; changing only the default leaves existing members unchanged. Changing a field's type or a container's item/key/value type asks for confirmation and resets every existing member's field to the new default. Removing a field does not automatically update scripts that read it.
 - **Member graphs:** Support only declared type events and synchronous nodes, with no inheritance, Parent or `self` node; use global nodes and `GameplayEventData`. Runtime code activates member graphs explicitly (see [General Data event execution](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#events>)).
 
@@ -65,7 +65,7 @@ Open **Database → Game Variables** (`F9`) to declare mutable runtime variables
 | `list` | `any[]` | Ordinary Lua table (not Standard native `list`) |
 | `dict` | `Dict[string, any]` | Ordinary Lua table (not Standard native `dict`) |
 
-Changing an existing variable's type clears its initial value and resets it to the new type's empty default. Saving generates `Scripts/Source/Configs/GameVariables.lua` (initial values) and `GameVariables_meta.lua` (declarations) together; edit declarations through the manager only (opening the window alone writes nothing).
+Changing an existing variable's type clears its initial value and resets it to the new type's empty default. The manager saves initial values directly to `Scripts/Source/Configs/GameVariables.lua` and declarations to `GameVariables_meta.lua` as a pair. Keep both files in version control and edit them through the manager. Opening the manager alone writes neither file.
 
 Blueprint fields and node pins marked with `InstVar` display a searchable variable selector (type-filtered selectors, such as conditional doors in the Game project, show compatible variables only), and paired `InstVarValue` fields automatically adapt their editor to the selected variable's type.
 

@@ -86,7 +86,7 @@ Load an enum with `local StairDirection = require("Enums.StairDirection")` and r
 | `Enums.WorldActorState` | World Actor lifecycle labels: `NEVER_ACTIVE = "NeverActive"`, `ACTIVE = "Active"`, `DORMANT = "Dormant"` |
 | `Enums.WorldPublishPhase` | Region publication labels: `CONVERT = "convert"`, `BUILD = "build"`, `INDEX = "index"`, `FINALISE = "finalise"` |
 
-Native builds generate `Enums.Engine.*`, `Enums.GlobalCore.*`, `Enums.GlobalFunctions.*` and `Enums.sf.*`. Saving project data generates `Enums.GeneralDataKey`, one `Enums.GeneralData.<TypeName>` module per data type, `Enums.Animation` and `Enums.Particle`. The editor resolves these project-managed string enums directly from the current catalogue (including unsaved edits), while runtime `require` loads the generated modules. Treat the owning native declarations or database records as the source of truth: edit those sources and regenerate rather than editing generated enum files directly.
+Native builds generate `Enums.Engine.*`, `Enums.GlobalCore.*`, `Enums.GlobalFunctions.*` and `Enums.sf.*`. Exporting the saved project data generates `Enums.GeneralDataKey`, one `Enums.GeneralData.<TypeName>` module per data type, `Enums.Animation` and `Enums.Particle`. The editor resolves these project-managed string enums directly from the current catalogue (including unsaved edits), while runtime `require` loads the generated modules. Treat the owning native declarations or database records as the source of truth: edit those sources and regenerate rather than editing generated enum files directly.
 
 ## Native modules and values
 
