@@ -96,6 +96,8 @@
 ---@field height  integer
 ---@field mapKey  string
 
+---@alias Internal.LiveDebug.VariableChangedCallback fun(actor: Engine.Actor, name: string, previous: any)
+
 ---@class Internal.LiveDebug.Module
 local LiveDebug = {}
 
@@ -105,8 +107,10 @@ function LiveDebug.Install() end
 --- Release the request handler and scene references when the game host exits.
 function LiveDebug.Uninstall() end
 
----@param scene Source.Scenes.SceneMap.SceneMap
-function LiveDebug.BindScene(scene) end
+---@param scene            Source.Scenes.SceneMap.SceneMap
+---@param cancelPath?      fun(gameMap: GameMap)
+---@param variableChanged? Internal.LiveDebug.VariableChangedCallback
+function LiveDebug.BindScene(scene, cancelPath, variableChanged) end
 
 ---@param scene Source.Scenes.SceneMap.SceneMap
 function LiveDebug.UnbindScene(scene) end

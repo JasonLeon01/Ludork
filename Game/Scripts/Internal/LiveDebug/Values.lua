@@ -1,7 +1,6 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local GlobalFunctions = require("GlobalFunctions")
-local ConditionalActor = require("Source.MapActors.ConditionalActor")
 local cjson = require("cjson")
 
 local MAXIMUM_VALUE_DEPTH = 16
@@ -482,7 +481,7 @@ function Values.Read(actor, actorId)
     return { actorId = actorId, values = values, schema = schema }
 end
 
-function Values.Write(actor, name, value)
+function Values.Write(actor, name, value, onVariableChanged)
     assert(Class.isInstance(name, "string"), "Variable name must be a string")
     local descriptor = assert(getDescriptors(actor)[name], "Variable is not editable: " .. name)
     local metadata = descriptor.metadata or {}
@@ -533,15 +532,8 @@ function Values.Write(actor, name, value)
     elseif name == "autoSoundParams" then
         actor:normaliseAutoSoundParams()
     end
-    if Class.isInstance(actor, ConditionalActor)
-        and (name == "conditionVariable" or name == "conditionOperator" or name == "conditionValue") then
-        ---@cast actor Source.MapActors.ConditionalActor
-        local succeeded, failure = pcall(actor.refreshConditionMonitor, actor)
-        if not succeeded then
-            Engine.setRuntimeTypedAttribute(actor, name, previous)
-            actor:refreshConditionMonitor()
-            error(failure, 0)
-        end
+    if onVariableChanged ~= nil then
+        onVariableChanged(actor, name, previous)
     end
     local gameMap = actor:getMap()
     if gameMap ~= nil then

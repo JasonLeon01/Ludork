@@ -10,11 +10,12 @@ local Values = {}
 ---@return Internal.LiveDebug.Info
 function Values.Read(actor, actorId) end
 
---- Apply a validated live typed field, refreshing its runtime presentation or condition subscription.
+--- Apply a validated live typed field, refresh its runtime presentation and notify the bound scene.
 --- Both the existing value and replacement must fit the same bounded data-value surface; runtime object graphs are never traversed.
----@param actor Engine.Actor
----@param name  string
----@param value any
-function Values.Write(actor, name, value) end
+---@param actor              Engine.Actor
+---@param name               string
+---@param value              any
+---@param onVariableChanged? Internal.LiveDebug.VariableChangedCallback
+function Values.Write(actor, name, value, onVariableChanged) end
 
 return Values
