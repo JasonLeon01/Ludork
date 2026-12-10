@@ -277,7 +277,6 @@ end
 
 function Scene:_bindPlayer()
     self.player = self.inst:getPlayer()
-    self._windows:rebindPlayer()
     self._maps:invalidateLoadedMap()
 end
 

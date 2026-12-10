@@ -221,6 +221,12 @@ def package(arguments: argparse.Namespace) -> pathlib.Path:
             shutil.copy2(launcher, stage / "Ludork.exe")
         _publish_editor(repository, binaries, host, arguments, release.version, build_info)
         _relocate_content(repository, package_root, binaries, content, host, arguments.channel)
+        if arguments.channel == "dev":
+            from .game_template import apply, discover
+            for source in discover(repository).values():
+                destination_template = content / "GameTemplates" / source.name
+                destination_template.mkdir(parents=True)
+                apply(source, destination_template)
         if include_templates:
             from . import create_templates
             from .template_contents import copy_prebuilt_templates

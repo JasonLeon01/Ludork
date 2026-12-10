@@ -89,12 +89,20 @@ async function publishRelease({ github, context, core }, assetDirectory) {
     `Ludork-BuildTools-${platform}-${context.sha}.tar.gz`, `Ludork-BuildTools-${version}-${platform}.tar.gz`,
   ]));
   const serverAsset = `LudorkServer-${context.sha}.tar.gz`;
+  const previews = fs.readdirSync(path.join(__dirname, '../../Editor/Assets/GameTemplates'), { withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.toLowerCase().endsWith('.png'))
+    .map(entry => path.parse(entry.name).name);
+  if (!previews.includes('EMPTY') || previews.some(name => !/^[a-z0-9_-]+$/i.test(name))
+      || new Set(previews.map(name => name.toLowerCase())).size !== previews.length) {
+    throw new Error('Game template preview identifiers must be unique and include EMPTY.');
+  }
   const expected = new Set([
+    ...previews.filter(name => name !== 'EMPTY').map(name => 'game-template-' + name.toLowerCase() + '.zip'),
     `Ludork-${version}-windows-x64.msi`, `Ludork-${version}-windows-x64.exe`,
     `Ludork-${version}-macos-arm64.dmg`, ...templateAssets, ...buildToolsAssets.keys(), serverAsset,
   ]);
   if (entries.length !== expected.size || entries.some(entry => !entry.isFile() || !expected.has(entry.name))) {
-    throw new Error('Release assets must contain the matching Windows MSI and EXE, macOS DMG, Server tar.gz, eight project templates and both BuildTools archives.');
+    throw new Error('Release assets must contain the installers, Server, eight project bases, all game template overlays and both BuildTools archives.');
   }
   const assets = entries.map(entry => {
     const filename = path.join(assetDirectory, entry.name);
@@ -140,6 +148,7 @@ async function publishRelease({ github, context, core }, assetDirectory) {
   });
   for (const asset of previousAssets) {
     if (!assets.some(current => current.name === asset.name)
+        && !/^game-template-[a-z0-9_-]+\.zip$/.test(asset.name)
         && !/^Ludork-.+-(windows-x64\.(?:msi|exe)|macos-arm64\.dmg)$/.test(asset.name)
         && !/^Ludork-BuildTools-\d+\.\d+\.\d+-(?:windows-x64|macos-arm64)\.tar\.gz$/.test(asset.name)
         && !/^LudorkServer-(?:[0-9a-f]{40}|\d+\.\d+\.\d+)\.tar\.gz$/.test(asset.name)

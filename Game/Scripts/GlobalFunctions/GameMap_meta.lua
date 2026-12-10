@@ -40,15 +40,6 @@ local _METADATA = {
             },
             Pure = true,
         },
-        GetPlayerFrontPosition = {
-            type = "function",
-            parameters = {},
-            ["return"] = {
-                "position",
-                position = "sf.Vector2i",
-            },
-            Pure = true,
-        },
     },
 }
 

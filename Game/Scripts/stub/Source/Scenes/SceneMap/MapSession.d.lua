@@ -1,8 +1,6 @@
 ---@meta Source.Scenes.SceneMap.MapSession
 
 ---@class Source.Scenes.SceneMap.MapSession.PendingWorldTransfer
----@field player         Source.MapActors.Player.Player
----@field moveEnabled    boolean
 ---@field targetMap      string
 ---@field targetPosition sf.Vector2i
 

@@ -164,6 +164,11 @@ internal sealed class GeneralEnumService
 
     private static string renderTypesRuntime(IReadOnlyList<GeneralEnumType> types)
     {
+        if (types.Count == 0)
+            return GeneratedMarker + "\n\nlocal GeneralDataTypes = { Types = {} }\n\n"
+                + "function GeneralDataTypes.Create(typeName, _memberId, _memberData)\n"
+                + "    error(\"General Data type not found: \" .. tostring(typeName))\n"
+                + "end\n\nreturn GeneralDataTypes\n";
         StringBuilder builder = new();
         builder.Append(GeneratedMarker)
             .Append("\nlocal AttributeSet = require(")
@@ -191,8 +196,7 @@ internal sealed class GeneralEnumService
             builder.Append("\n    [").Append(LuaStringLiteral.Quote(type.SourceKey))
                 .Append("] = ").Append(type.AttributeSetName).Append(',');
         }
-        if (types.Count != 0)
-            builder.Append('\n');
+        builder.Append('\n');
         builder.Append("}\n\nlocal GeneralDataTypes = {\n    Types = Types,\n");
         foreach (GeneralEnumType type in types)
             builder.Append("    ").Append(type.AttributeSetName).Append(" = ").Append(type.AttributeSetName).Append(",\n");

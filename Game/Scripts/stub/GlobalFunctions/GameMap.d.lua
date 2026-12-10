@@ -20,10 +20,4 @@ function GameMap.GetAllActors() end
 ---@return Source.MapActors.Player.Player | nil
 function GameMap.GetPlayer() end
 
----@brief Get the tile position in front of the player.
----
---- - @return The tile position in front of the player, or nil if no active player exists.
----@return sf.Vector2i | nil
-function GameMap.GetPlayerFrontPosition() end
-
 return GameMap

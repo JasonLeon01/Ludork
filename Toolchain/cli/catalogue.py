@@ -39,6 +39,7 @@ COMMANDS = {
         "web-pack": "web_pack",
         "configure-project-template": "configure_project_template",
         "template-archive": "template_archive",
+        "game-template": "game_template",
         "finalize-package": "finalize_package",
         "macos-bundle": "macos_bundle",
         "macos-sign": "macos_sign",

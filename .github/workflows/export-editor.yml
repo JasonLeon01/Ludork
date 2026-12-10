@@ -12,6 +12,8 @@ on:
       - 'Toolchain/**'
       - 'tools/**'
       - 'Server/**'
+      - 'GameTemplates/**'
+      - 'Editor/Assets/GameTemplates/**'
       - '!Toolchain/**/*.md'
       - '!tools/**/*.md'
 

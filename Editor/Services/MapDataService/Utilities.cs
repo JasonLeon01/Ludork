@@ -50,7 +50,7 @@ public sealed partial class MapDataService
         return -1;
     }
 
-    internal static JsonObject createEmptyLayer(string layerName, string tilesetKey, int width, int height)
+    private JsonObject createEmptyLayer(string layerName, int width, int height)
     {
         JsonArray tiles = new JsonArray();
         JsonArray autoTiles = new JsonArray();
@@ -69,7 +69,7 @@ public sealed partial class MapDataService
         return new JsonObject
         {
             ["layerName"] = layerName,
-            ["layerTileset"] = tilesetKey,
+            ["layerTileset"] = store.Assets.TilesetData.Keys.FirstOrDefault() ?? string.Empty,
             ["tiles"] = tiles,
             ["autoTiles"] = autoTiles,
             ["material"] = string.Empty,

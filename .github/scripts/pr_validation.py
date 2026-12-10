@@ -60,6 +60,7 @@ COMMON_INPUTS = (
     "tools/toolchain_entrypoints/*", "tools/common.sh",
 )
 SCRIPT_INPUTS = (
+    "GameTemplates/*", "tools/create_game_templates_local.py",
     "Game/Scripts/*", "Game/.emmyrc.json", "Game/.emmyrc.lua", "Game/.luarc.json",
     "Game/Data/UI/*", "Game/Data/Locale/*", "Plugins/OfficialLocaleTools/*",
     "Game/Data/General/*", "Game/Data/Animations/*", "Game/Data/Particles/*",
@@ -125,6 +126,12 @@ def prepare_scripts(root: Path, templates: Path) -> None:
         destination = root / "Game/Scripts" / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(templates / "Cpp/Scripts" / name, destination)
+    directories = subprocess.check_output(
+        [str(toolchain / "ludork-pack.exe"), "content", "list", "native-enum-directories"], text=True,
+    ).splitlines()
+    for name in directories:
+        shutil.copytree(templates / "Cpp/Scripts" / name, root / "Game/Scripts" / name, dirs_exist_ok=True)
+    subprocess.run([sys.executable, str(root / "tools/create_game_templates_local.py")], cwd=root, check=True)
 
 
 def main() -> None:

@@ -32,9 +32,6 @@ Ludork 软件本体适用 [`LICENSE.md`](LICENSE.md) 中的 Zlib 许可证。该
 | --- | --- | --- | --- | --- | --- |
 | FFmpeg | 8.1.2 | Game 项目与启用 FFmpeg 的模板；Windows/macOS 使用精简动态库，iOS、HarmonyOS 与 Android C++ Source 构建使用静态库，并随附完整源码包、补丁和构建配置 | Ludork 当前配置适用 LGPL 2.1 或更高版本；完整源码包还保留 FFmpeg 的 GPL/LGPL 许可证族，分发静态链接的 iOS、HarmonyOS 或 Android 应用还必须提供许可证要求的重新链接材料 | `Licenses/FFmpeg/README.md`、`Licenses/FFmpeg/UPSTREAM-LICENSE.md`、`Licenses/FFmpeg/COPYING.LGPLv2.1.txt`、`Licenses/FFmpeg/COPYING.LGPLv3.txt`、`Licenses/FFmpeg/COPYING.GPLv2.txt`、`Licenses/FFmpeg/COPYING.GPLv3.txt` | [FFmpeg](https://ffmpeg.org/) |
 | HarmonyOS Sans SC | 字体版权为 Copyright 2021 Huawei Device Co., Ltd. | Game 和工程模板中的 `Assets/Fonts/HarmonyOS_SansSC_Medium.ttf` | HarmonyOS Sans Fonts License Agreement | `Assets/Fonts/LICENSE.txt` | [HarmonyOS 设计资源](https://developer.huawei.com/consumer/en/design/resource/) |
-| “To Walk the Unseen Path” | Game 资产 | Game 项目中当前存在的 MP3 音乐 | Suno Free/Basic 条款将使用限制为个人非商业用途；没有可核验的原始模板再分发授权 | `Assets/Musics/LICENSE.md` | [Suno 服务条款](https://suno.com/terms/) |
-
-Game 音乐的限制只适用于该音乐资产，Ludork 软件仍使用 Zlib 许可证。当前 Suno 条款不能证明可在编辑器或工程模板中再分发原始曲目，即使发行本身不商用也一样。发布包含该曲目的任何包前，必须移除或替换曲目，或取得明确的再分发权。
 
 ## 来源与商标
 

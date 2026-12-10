@@ -15,11 +15,6 @@ function Records.AppendPlayer(players, playerKeys, player) end
 ---@param record  Source.GameInstance.AddedActorRecord
 function Records.UpsertTaggedRecord(records, record) end
 
----@param points   Source.GameInstance.TelepointRecord[]
----@param position sf.Vector2u
----@param tag      string
-function Records.AppendUniqueTelepoint(points, position, tag) end
-
 ---@param changes table<string, Global.Data.ClassVarValue> | nil
 ---@return table<string, Source.GameInstance.RecordValue>
 function Records.NormaliseClassVarChanges(changes) end

@@ -57,6 +57,9 @@ function Data.InitializeRuntime(options)
     dataTextConfigs = DataTextConfigs.new(dataState)
     dataBlueprints = DataBlueprints.new(dataState, dataLoading, classDict, options)
     RuntimeProviders.installData(function (name)
+        if dataState.curveTypes[name] == nil then
+            return nil
+        end
         return Data.GetCurve(name)
     end,
         function (name)

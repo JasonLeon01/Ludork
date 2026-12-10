@@ -29,15 +29,6 @@ local _METADATA = {
                 },
             },
         },
-        GameOver = {
-            type = "function",
-            parameters = {},
-            ["return"] = {},
-            ExecSplit = {
-                "default",
-                default = "nil",
-            },
-        },
         AddTimer = {
             type = "function",
             parameters = {

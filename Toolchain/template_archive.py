@@ -10,6 +10,7 @@ import sys
 import tarfile
 import zipfile
 
+from .configure_project_template import require_empty_template
 from .packaging_constants import CPP_TEMPLATE_NAMES, RUNTIME_SETTINGS_FILES, TEMPLATE_NAMES
 from .project_entry import ENTRY_SCRIPT, read_entry_template
 
@@ -44,6 +45,7 @@ def archive_template(root: pathlib.Path, destination: pathlib.Path, platform: st
     if root.is_symlink() or not root.is_dir() or not (root / "Main.proj").is_file():
         raise ValueError(f"Project template was not found: {root}")
     root = root.resolve()
+    require_empty_template(root / "Main.proj")
     if os.path.lexists(root / "Server"):
         raise ValueError(f"Game templates must exclude Server: {root}")
     if (root / ENTRY_SCRIPT).exists() or (root / "Scripts/Entry.luac").exists():
@@ -52,6 +54,11 @@ def archive_template(root: pathlib.Path, destination: pathlib.Path, platform: st
     if destination.resolve().is_relative_to(root):
         raise ValueError("Template archives must be outside their input template.")
     entries = _entries(root, platform)
+    write_archive(root, destination, entries, platform)
+    print(destination, flush=True)
+
+
+def write_archive(root: pathlib.Path, destination: pathlib.Path, entries: list[pathlib.Path], platform: str) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     if platform == "windows":
         with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as package:
@@ -100,7 +107,6 @@ def archive_template(root: pathlib.Path, destination: pathlib.Path, platform: st
                     with package.extractfile(entry) as stream:
                         while stream.read(1024 * 1024):
                             pass
-    print(destination, flush=True)
 
 
 def main(arguments: list[str] | None = None) -> int:

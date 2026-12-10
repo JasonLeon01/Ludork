@@ -60,7 +60,7 @@ EDITOR_LICENSE_PATHS = (
     "NativeDependencies/FLAC-COPYING.Xiph.txt", "NativeDependencies/MbedTLS-LICENSE.txt",
     "NativeDependencies/libssh2-COPYING.txt", "NativeDependencies/SFML-THIRD-PARTY.md",
     "NativeDependencies/glslang-LICENSE.txt", "NativeDependencies/SPIRV-Cross-LICENSE.txt",
-    "HarmonyOSSans/LICENSE.txt", "SampleMusic/NOTICE.md",
+    "HarmonyOSSans/LICENSE.txt",
     "Toolchain/Nuitka-4.1.3-AGPL-3.0.txt", "Toolchain/Nuitka-4.1.3-NOTICE.txt",
     "Toolchain/Nuitka-4.1.3-RUNTIME-EXCEPTION.txt",
     "Toolchain/Python-3.12-LICENSES-AND-ACKNOWLEDGEMENTS.rst.txt",
@@ -193,7 +193,7 @@ def validate_layout(package: pathlib.Path, platform: str, channel: str) -> None:
             if path.name.casefold() != "ludork.exe":
                 raise PackError(f"Unexpected executable at the editor package root: {path}")
         reject_paths(binaries, (*SERVER_CONTENT, *PUBLIC_DOCUMENTATION, *USER_STATE,
-                                "Locale", "Templates", "tools", "BuildTools", "Plugins", "plugins.json",
+                                "Locale", "Templates", "GameTemplates", "tools", "BuildTools", "Plugins", "plugins.json",
                                 "Licenses", "LICENSE.md", "README*.md", ".ludork-development"))
     else:
         require_file(binaries / "Ludork", executable=True)
@@ -244,7 +244,7 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
     if platform == "macos":
         reject_paths(binaries, (*SERVER_CONTENT, *PUBLIC_DOCUMENTATION, *USER_STATE,
                                 "Game", ".ludork-development", "requirements.txt", "versions.conf", ".venv", ".tools",
-                                "LICENSE.md", "README.md", "README_zh_CN.md", "Locale", "Templates", "Page", "Licenses", "tools"))
+                                "LICENSE.md", "README.md", "README_zh_CN.md", "Locale", "Templates", "GameTemplates", "Page", "Licenses", "tools"))
     forbidden = ("__pycache__", "*.py", "*.pyc", "*.pyo", "*.pdb", "*.resources.dll")
     if platform == "macos":
         forbidden += ("*.bat", ".DS_Store")
@@ -256,6 +256,13 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
         if (platform == "windows" and path.suffix == ".sh" and path.is_relative_to(tools)
                 and path.relative_to(tools).as_posix() not in BUILD_TOOL_SOURCES[platform]):
             raise PackError(f"Non-Windows tool was found: {path}")
+    if channel == "dev":
+        from .game_template import content_files
+        require_directory(content / "GameTemplates")
+        for source in (content / "GameTemplates").iterdir():
+            content_files(source)
+    elif (content / "GameTemplates").exists() and any((content / "GameTemplates").iterdir()):
+        raise PackError("Release editors must download game template content.")
     if templates:
         from .server_template import validate_source
         from .template_contents import validate_templates

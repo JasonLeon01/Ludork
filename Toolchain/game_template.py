@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+import argparse
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import zipfile
+
+from .file_workers import process_worker_count
+from .packaging_constants import NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, RUNTIME_SETTINGS_FILES
+from .template_archive import write_archive
+from .template_contents import EXPORT_DIRECTORIES, EXPORT_FILES, GENERAL_DATA_ENUM_DIRECTORY, validate_asset_notices
+
+
+CONTENT_DIRECTORIES = {"Assets", "Data", "Scripts"}
+CONTENT_FILES = {".emmyrc.json", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES_zh_CN.md"}
+GENERATED_DIRECTORIES = (
+    *EXPORT_DIRECTORIES, GENERAL_DATA_ENUM_DIRECTORY, "Assets/Shaders/MaterialGenerated",
+    *("Scripts/" + name for name in NATIVE_ENUM_DIRECTORIES),
+)
+GENERATED_FILES = {
+    *EXPORT_FILES, *RUNTIME_SETTINGS_FILES, "Scripts/Entry.lua", "Scripts/Entry.luac",
+    "Data/BuildInfo.json", *("Scripts/" + name for name in NATIVE_LUA_FILES),
+}
+
+
+def is_content_file(relative: Path) -> bool:
+    if relative.as_posix() in GENERATED_FILES or any(relative.is_relative_to(name) for name in GENERATED_DIRECTORIES):
+        return False
+    if relative.is_relative_to("Scripts/Source/Locale") and relative.as_posix() != "Scripts/Source/Locale/Core.lua":
+        return False
+    if relative.name.startswith(("~$", ".")) and relative.as_posix() not in CONTENT_FILES:
+        return False
+    if relative.name.endswith((".anim.json", ".luac", ".pyc", ".log")):
+        return False
+    return relative.parts[0] in CONTENT_DIRECTORIES or relative.as_posix() in CONTENT_FILES
+
+
+def link(path: Path) -> bool:
+    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
+def content_files(source: Path) -> dict[str, Path]:
+    if link(source) or not source.is_dir():
+        raise ValueError(f"Game template directory was not found: {source}")
+    files = {}
+    spellings = set()
+    for parent, directories, names in os.walk(source, onerror=raise_error):
+        directory = Path(parent)
+        for name in [*directories, *names]:
+            item = directory / name
+            if link(item):
+                raise ValueError(f"Game template contains a link: {item}")
+            spelling = item.relative_to(source).as_posix().casefold()
+            if spelling in spellings:
+                raise ValueError(f"Case-insensitive game template path collision: {item}")
+            spellings.add(spelling)
+        for name in names:
+            if name == ".DS_Store" or name.startswith("~$"):
+                continue
+            item = directory / name
+            relative = item.relative_to(source)
+            if not is_content_file(relative) or not item.is_file():
+                raise ValueError(f"Unexpected game template file: {item}")
+            files[relative.as_posix()] = item
+    if not files:
+        raise ValueError(f"Game template is empty: {source}")
+    validate_asset_notices(source)
+    return files
+
+
+def raise_error(error: OSError) -> None:
+    raise error
+
+
+def discover(repository: Path) -> dict[str, Path]:
+    cards = {}
+    for path in sorted((repository / "Editor/Assets/GameTemplates").iterdir()):
+        if not path.is_file() or path.suffix.lower() != ".png":
+            continue
+        key = path.stem.upper()
+        if key in cards or not re.fullmatch(r"[A-Za-z0-9_-]+", path.stem):
+            raise ValueError(f"Invalid or duplicate game template preview: {path}")
+        cards[key] = path.stem
+    if cards.get("EMPTY") != "EMPTY":
+        raise ValueError("Game template previews require EMPTY.png.")
+    sources = {}
+    for folder in sorted((repository / "GameTemplates").iterdir()):
+        if folder.name == ".DS_Store":
+            continue
+        key = folder.name.upper()
+        if not folder.is_dir() or link(folder) or key == "EMPTY" or key in sources:
+            raise ValueError(f"Invalid game template source: {folder}")
+        sources[key] = folder
+    expected = set(cards) - {"EMPTY"}
+    if expected != set(sources):
+        raise ValueError(f"Game template previews and sources differ: {sorted(expected ^ set(sources))}")
+    return sources
+
+
+def apply(source: Path, project: Path) -> None:
+    if link(project) or not project.is_dir():
+        raise ValueError(f"Missing destination project directory: {project}")
+    root = project.resolve()
+    if root.is_relative_to(source.resolve()) or source.resolve().is_relative_to(root):
+        raise ValueError("The game template and destination must not overlap.")
+    entries = content_files(source)
+    for name in entries:
+        target = root / name
+        if target.resolve() != target or link(target) or target.is_dir():
+            raise ValueError(f"Game template file conflicts with a directory or link: {target}")
+        for parent in target.parents:
+            if parent == root:
+                break
+            if parent.exists() and not parent.is_dir():
+                raise ValueError(f"Game template directory conflicts with a file: {parent}")
+
+    def copy(entry: tuple[str, Path]) -> None:
+        name, item = entry
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(item, target)
+
+    with ThreadPoolExecutor(max_workers=min(len(entries), process_worker_count())) as workers:
+        list(workers.map(copy, entries.items()))
+
+
+def archive(repository: Path, destination: Path) -> None:
+    destination.mkdir(parents=True, exist_ok=True)
+    for key, source in discover(repository).items():
+        if destination.resolve().is_relative_to(source.resolve()):
+            raise ValueError("Game template archives must be outside the source.")
+        entries = sorted(content_files(source).values(), key=lambda item: item.relative_to(source).as_posix())
+        target = destination / f"game-template-{key.lower()}.zip"
+        with tempfile.TemporaryDirectory(dir=destination) as temporary:
+            staged = Path(temporary) / target.name
+            write_archive(source, staged, entries, "windows")
+            staged.replace(target)
+        print(target, flush=True)
+
+
+def main(arguments: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="ludork-pack game-template")
+    commands = parser.add_subparsers(dest="command", required=True)
+    apply_parser = commands.add_parser("apply", help="Replace project files with authored game template files")
+    apply_parser.add_argument("source", type=Path)
+    apply_parser.add_argument("project", type=Path)
+    validation = commands.add_parser("validate", help="Validate an extracted game template")
+    validation.add_argument("source", type=Path)
+    archive_parser = commands.add_parser("archive", help="Archive the game templates listed by the editor previews")
+    archive_parser.add_argument("repository", type=Path)
+    archive_parser.add_argument("destination", type=Path)
+    options = parser.parse_args(arguments)
+    try:
+        if options.command == "apply":
+            apply(options.source, options.project)
+        elif options.command == "validate":
+            content_files(options.source)
+        else:
+            archive(options.repository, options.destination)
+    except (ValueError, OSError, zipfile.BadZipFile) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0

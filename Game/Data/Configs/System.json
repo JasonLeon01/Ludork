@@ -1,7 +1,7 @@
 {
   "title": {
     "type": "string",
-    "value": "LudorkSample"
+    "value": "Ludork"
   },
   "gameSize": {
     "type": "int[2]",
@@ -69,17 +69,13 @@
     "ext": [
       ".json"
     ],
-    "value": "Players/BP_Bravor.json"
-  },
-  "startRegion": {
-    "type": "string",
-    "value": "Mota"
+    "value": "Players/BP_Player.json"
   },
   "startPos": {
     "type": "int[2]",
     "value": [
-      6,
-      12
+      10,
+      7
     ]
   },
   "type": "system"

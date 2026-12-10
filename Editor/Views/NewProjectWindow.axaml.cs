@@ -3,10 +3,12 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Ludork.Services;
+using Ludork.ViewModels;
 using Ludork.Views.Utils;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,6 +42,8 @@ public partial class NewProjectWindow : Window
         EditorInputs.ApplyEditable(ProjectNameBox);
         EditorInputs.ApplyEditable(AppNameBox);
         applyLocale();
+        GameTemplateList.ItemsSource = GameTemplateOption.All;
+        GameTemplateList.SelectedItem = GameTemplateOption.All.FirstOrDefault(option => option.Key == ProjectTemplateService.EmptyGameTemplate);
 
         ProjectLocationBox.Text = EditorPaths.ProjectsDirectory;
         ProjectNameBox.TextChanged += (_, _) => updateValidation();
@@ -83,17 +87,12 @@ public partial class NewProjectWindow : Window
     private void applyLocale()
     {
         HeaderSubtitle.Text = LocaleService.Get("NEW_PROJECT_SUBTITLE");
+        GameTemplatesTitle.Text = LocaleService.Get("NEW_PROJECT_GAME_TEMPLATE");
         ChooseTemplateText.Text = LocaleService.Get("NEW_PROJECT_CHOOSE_TEMPLATE");
         StandaloneTitle.Text = LocaleService.Get("NEW_PROJECT_STANDALONE");
         StandaloneSummary.Text = LocaleService.Get("NEW_PROJECT_STANDALONE_SUMMARY");
-        StandaloneBadge.Text = LocaleService.Get("NEW_PROJECT_RECOMMENDED");
-        StandaloneNoCompilerBadge.Text = LocaleService.Get("NEW_PROJECT_NO_COMPILER");
-        StandaloneReadyBadge.Text = LocaleService.Get("NEW_PROJECT_READY_TO_RUN");
         CppTitle.Text = LocaleService.Get("NEW_PROJECT_CPP");
         CppSummary.Text = LocaleService.Get("NEW_PROJECT_CPP_SUMMARY");
-        CppBadge.Text = LocaleService.Get("NEW_PROJECT_ADVANCED");
-        CppSourceBadge.Text = LocaleService.Get("NEW_PROJECT_FULL_SOURCE");
-        CppDebugBadge.Text = LocaleService.Get("NEW_PROJECT_NATIVE_DEBUG");
         FeaturesTitle.Text = LocaleService.Get("NEW_PROJECT_FEATURES");
         RequirementsTitle.Text = LocaleService.Get("NEW_PROJECT_REQUIREMENTS");
         ProjectSettingsTitle.Text = LocaleService.Get("NEW_PROJECT_SETTINGS");
@@ -157,11 +156,6 @@ public partial class NewProjectWindow : Window
         CompatibilityText.Text = visible
             ? LocaleService.Get("NEW_PROJECT_FFMPEG_APPLE_HINT")
             : string.Empty;
-    }
-
-    private string getTemplateName()
-    {
-        return ProjectTemplateService.GetLocalTemplateName(standalone, FfmpegToggle.IsChecked == true);
     }
 
     private void onStandaloneTemplateClick(object? sender, RoutedEventArgs args)
@@ -283,6 +277,10 @@ public partial class NewProjectWindow : Window
 
     private string? getValidationMessage()
     {
+        if (GameTemplateOption.ConflictingKeys is string keys)
+            return string.Format(LocaleService.Get("NEW_PROJECT_GAME_TEMPLATE_CONFLICT"), keys);
+        if (GameTemplateList.SelectedItem is null)
+            return LocaleService.Get("PROJECT_TEMPLATE_MISSING");
         if (!standalone && OperatingSystem.IsMacOS() && xcodeInstalled != true)
             return LocaleService.Get(xcodeInstalled is null ? "XCODE_DETECTING" : "XCODE_NOT_FOUND");
         if (!standalone && OperatingSystem.IsWindows())
@@ -311,10 +309,6 @@ public partial class NewProjectWindow : Window
         if (appNameError is not null)
             return LocaleService.Get(appNameError);
 
-        string templateName = getTemplateName();
-        if (EditorVersionService.IsDevelopment
-            && EditorRuntimePaths.FindDirectory(Path.Combine("Templates", templateName)) is null)
-            return LocaleService.Get("PROJECT_TEMPLATE_MISSING");
         return null;
     }
 
@@ -378,6 +372,7 @@ public partial class NewProjectWindow : Window
     {
         creating = value;
         TemplateAndDetails.IsEnabled = !value;
+        GameTemplateList.IsEnabled = !value;
         ProjectSettingsPanel.IsEnabled = !value;
         CopyProgress.IsVisible = value;
         ProgressText.IsVisible = value;
@@ -415,7 +410,7 @@ public partial class NewProjectWindow : Window
             string projectFilePath = await service.CreateAsync(targetPath, AppNameBox.Text ?? string.Empty, standalone,
                 FfmpegToggle.IsChecked == true, progress, cancellation.Token,
                 !standalone && OperatingSystem.IsWindows() ? CompilerSelection.SelectedCompilerPath : null,
-                IncludeServerCheckBox.IsChecked == true);
+                IncludeServerCheckBox.IsChecked == true, ((GameTemplateOption)GameTemplateList.SelectedItem!).Key);
             creating = false;
             Close(projectFilePath);
         }

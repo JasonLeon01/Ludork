@@ -264,13 +264,12 @@ public sealed partial class WorldDataService
         string childName = MapDataService.normaliseMapKey(info.FileName);
         if (!isValidMapChildName(childName)
             || !store.canCreateDocument("Maps", worldKey + "/" + childName)
-            || !MapDataService.isValidMapSize(info.Width, info.Height)
-            || store.Assets.TilesetData.Keys.FirstOrDefault() is not { } tilesetKey)
+            || !MapDataService.isValidMapSize(info.Width, info.Height))
         {
             return false;
         }
         string key = worldKey + "/" + childName;
-        JsonObject map = MapDataService.createMapData(info, tilesetKey);
+        JsonObject map = store.Maps.createMapData(info);
         store.Maps.CreateChildMapDocument(key, worldKey, map);
         return true;
     }

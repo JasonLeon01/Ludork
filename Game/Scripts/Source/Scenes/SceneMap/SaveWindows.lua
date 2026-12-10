@@ -37,7 +37,6 @@ end
 function Windows:init(scene, saveGroup)
     self._scene = scene
     self._pendingSaveLoadOpen = nil
-    self._saveLoadMovement = nil
     local manager = assert(scene:getUIManager(), "Scene map UI manager is unavailable")
     if saveGroup == nil then
         saveGroup = GlobalCore.FocusGroup.new("save-slot")
@@ -96,29 +95,21 @@ function Windows:afterRender()
         Windows.CaptureScreenSnapshot()
         local pending = { mode = self._pendingSaveLoadOpen }
         self._pendingSaveLoadOpen = nil
-        local player = self._scene:getPlayer()
-        self._saveLoadMovement = { player = player, enabled = player:getMoveEnabled() }
-        player:setMoveEnabled(false)
-        self._windowSaveLoad:get():open(WindowTransitionProfile.DEFAULT, pending.mode)
-        self._scene:blockMapInput(2)
+        self:showSaveLoad(pending.mode)
     end
 end
 
+function Windows:showSaveLoad(mode)
+    self._windowSaveLoad:get():open(WindowTransitionProfile.DEFAULT, mode)
+    self._scene:blockMapInput(2)
+end
+
 function Windows:onSaveLoadClose(_reason)
-    local movement = self._saveLoadMovement
-    self._saveLoadMovement = nil
-    if movement ~= nil and movement.player == self._scene:getPlayer() and not movement.player:isDestroyed() then
-        movement.player:setMoveEnabled(movement.enabled)
-        self._scene:blockMapInput(1)
-    end
+    self._scene:blockMapInput(1)
 end
 
 function Windows:cancelPendingRequests()
     self._pendingSaveLoadOpen = nil
-end
-
-function Windows:rebindPlayer()
-    self._saveLoadMovement = nil
 end
 
 function Windows:dispose()

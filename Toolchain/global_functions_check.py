@@ -88,11 +88,13 @@ def _lua_exports(tokens: list[LuaToken], module: tuple[str, ...]) -> set[tuple[s
 def check(root: Path) -> list[str]:
     native = _native_exports(root)
     messages: list[str] = []
-    for path in sorted((root / LUA_MODULES).rglob("*.lua")):
+    directories = [root / LUA_MODULES, *sorted((root / "GameTemplates").glob("*/Scripts/GlobalFunctions"))]
+    files = [(directory, path) for directory in directories for path in sorted(directory.rglob("*.lua"))]
+    for directory, path in files:
         if path.name.endswith(("_meta.lua", ".d.lua")):
             continue
         relative = path.relative_to(root)
-        module = path.relative_to(root / LUA_MODULES).with_suffix("").parts
+        module = path.relative_to(directory).with_suffix("").parts
         if any(not is_identifier(part) for part in module):
             messages.append(f"{relative}: module path contains an invalid Lua identifier")
             continue
@@ -118,7 +120,8 @@ def check(root: Path) -> list[str]:
 
 def _staged_snapshot(repository: Path, destination: Path) -> None:
     paths = tool_process.run(
-        ["git", "ls-files", "--cached", "-z", "--", NATIVE_HEADERS.as_posix(), LUA_MODULES.as_posix()],
+        ["git", "ls-files", "--cached", "-z", "--", NATIVE_HEADERS.as_posix(), LUA_MODULES.as_posix(),
+         ":(glob)GameTemplates/*/Scripts/GlobalFunctions/**/*.lua"],
         cwd=repository, stdout=subprocess.PIPE, check=True,
     ).stdout.split(b"\0")
     for raw in paths:

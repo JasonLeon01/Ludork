@@ -14,6 +14,8 @@ on:
       - 'Toolchain/**'
       - 'tools/**'
       - 'Server/**'
+      - 'GameTemplates/**'
+      - 'Editor/Assets/GameTemplates/**'
       - '!Toolchain/**/*.md'
       - '!tools/**/*.md'
 
@@ -51,6 +53,26 @@ jobs:
     if: needs.package_decision.outputs.should_build == 'true'
     uses: ./.github/workflows/export-server.yml
 
+  gameplay:
+    name: Archive game template content
+    needs: package_decision
+    if: needs.package_decision.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m Toolchain.cli.pack game-template archive . obj/game-templates
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gameplay-templates
+          path: obj/game-templates/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
   windows:
     name: Windows x64
     needs: package_decision
@@ -72,7 +94,7 @@ jobs:
 
   package_complete:
     name: Record successful package (${{ github.sha }})
-    needs: [package_decision, windows, macos, server]
+    needs: [package_decision, windows, macos, server, gameplay]
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     steps:
@@ -83,7 +105,7 @@ jobs:
 
   release:
     name: Update draft release
-    needs: [windows, macos, server]
+    needs: [windows, macos, server, gameplay]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -128,6 +150,12 @@ jobs:
           path: obj/release/assets
           merge-multiple: true
           skip-decompress: true
+      - name: Download game template content
+        uses: actions/download-artifact@v8
+        with:
+          name: gameplay-templates
+          path: obj/release/assets
+
       - name: Create or update the draft
         uses: actions/github-script@v8
         with:

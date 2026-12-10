@@ -1,6 +1,5 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
-local DamageTextParticle = require("Global.CustomParticles.DamageTextParticle")
 local GameMapActors = require("Global.GameMap.Actors")
 local GameMapTerrain = require("Global.GameMap.Terrain")
 local GameMapLighting = require("Global.GameMap.Lighting")
@@ -16,6 +15,9 @@ local Actor = Engine.Actor
 local Camera = GlobalCore.Camera
 local GameMapBase = GlobalCore.GameMapBase
 local GameMapRenderer = GlobalCore.GameMapRenderer
+
+---@type DamageTextParticle | nil
+local damageTextParticle
 
 ---@class (partial) GameMap
 local GameMap = {}
@@ -158,8 +160,8 @@ function GameMap:updateAutoTileAnimation(deltaTime)
 end
 
 function GameMap:disposeStreaming()
-    if self._particleSystem ~= nil then
-        DamageTextParticle.Clear(self._particleSystem)
+    if damageTextParticle ~= nil and self._particleSystem ~= nil then
+        damageTextParticle.Clear(self._particleSystem)
     end
 end
 
@@ -246,16 +248,10 @@ function GameMap:addDamageText(text, position, sourceActor)
         return
     end
     local drawPosition = self:worldToMapViewPosition(position)
-    DamageTextParticle.new(
-        self._particleSystem,
-        text,
-        drawPosition,
-        self._damageTextConfig,
-        self._damageTextSpeedCurve,
-        function ()
-            return self:isActorVisibleOnMap(sourceActor)
-        end
-    )
+    damageTextParticle = damageTextParticle or require("Global.CustomParticles.DamageTextParticle")
+    damageTextParticle.new(self._particleSystem, text, drawPosition, self._damageTextConfig, self._damageTextSpeedCurve, function ()
+        return self:isActorVisibleOnMap(sourceActor)
+    end)
 end
 
 function GameMap:onTick(deltaTime)

@@ -32,9 +32,6 @@ This notice covers the Game project and the unchanged runtime/assets in Ludork 1
 | --- | --- | --- | --- | --- | --- |
 | FFmpeg | 8.1.2 | The Game project and FFmpeg-enabled templates; trimmed shared libraries on Windows/macOS, static libraries for iOS, HarmonyOS and Android C++ Source builds, complete source archive, patch, and build configuration | LGPL 2.1 or later for Ludork's configured build; the full source archive also retains FFmpeg's GPL/LGPL licence family, and a distributor of a statically linked iOS, HarmonyOS or Android application must supply the applicable relinking materials | `Licenses/FFmpeg/README.md`, `Licenses/FFmpeg/UPSTREAM-LICENSE.md`, `Licenses/FFmpeg/COPYING.LGPLv2.1.txt`, `Licenses/FFmpeg/COPYING.LGPLv3.txt`, `Licenses/FFmpeg/COPYING.GPLv2.txt`, `Licenses/FFmpeg/COPYING.GPLv3.txt` | [FFmpeg](https://ffmpeg.org/) |
 | HarmonyOS Sans SC | Font copyright 2021 Huawei Device Co., Ltd. | `Assets/Fonts/HarmonyOS_SansSC_Medium.ttf` in the Game project and project templates | HarmonyOS Sans Fonts License Agreement | `Assets/Fonts/LICENSE.txt` | [HarmonyOS design resources](https://developer.huawei.com/consumer/en/design/resource/) |
-| “To Walk the Unseen Path” | Game project asset | MP3 music currently present in the Game project | Suno Free/Basic terms restrict use to personal, non-commercial purposes; no verified raw-template redistribution grant | `Assets/Musics/LICENSE.md` | [Suno Terms of Service](https://suno.com/terms/) |
-
-The Game project music restriction applies only to that music asset; Ludork software remains available under the Zlib License. The current Suno terms do not establish permission to redistribute the raw track in an editor or project template, even for a non-commercial release. Remove or replace the track, or obtain express redistribution rights, before publishing a package that contains it.
 
 ## Source and trademarks
 

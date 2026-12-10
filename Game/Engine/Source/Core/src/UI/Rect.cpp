@@ -125,9 +125,8 @@ std::shared_ptr<Curve> Rect::resolveOpacityCurve(const std::string& key) {
         loadUiCurveResource(key);
 #else
         EngineDataProviders::curve(key);
-    if (curve == nullptr) {
-        throw std::runtime_error(
-            "Runtime curve provider must return a non-nil Curve");
+    if (curve == nullptr && key != SelectionRectOpacityCurveKey) {
+        throw std::runtime_error("Selection opacity curve not found: " + key);
     }
 #endif
     opacityCurves_.emplace(key, curve);

@@ -42,6 +42,21 @@ public static class EditorRuntimePaths
         return null;
     }
 
+    internal static string? FindTemplateDirectory(string key)
+    {
+        foreach (string root in getRoots())
+        {
+            string parent = Path.Combine(root, "GameTemplates");
+            if (!Directory.Exists(parent))
+                continue;
+            string? directory = Directory.EnumerateDirectories(parent).SingleOrDefault(
+                path => string.Equals(Path.GetFileName(path), key, StringComparison.OrdinalIgnoreCase));
+            if (directory is not null)
+                return directory;
+        }
+        return null;
+    }
+
     public static string? FindFile(params string[] parts)
     {
         string relativePath = Path.Combine(parts);

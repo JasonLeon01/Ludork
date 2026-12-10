@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -13,6 +15,7 @@ namespace Ludork.Services;
 
 public sealed class ProjectTemplateService
 {
+    internal const string EmptyGameTemplate = "EMPTY";
     private const string appNamePlaceholder = "@LUDORK_APP_NAME@";
     private static readonly HttpClient downloadClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly HttpClient client;
@@ -38,18 +41,21 @@ public sealed class ProjectTemplateService
 
     public Task<string> CreateAsync(string targetPath, string appName, bool standalone, bool ffmpeg,
         IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, string? compiler = null,
-        bool includeServer = false)
+        bool includeServer = false, string gameTemplate = EmptyGameTemplate)
     {
         return Task.Run(() => createAsync(Path.GetFullPath(targetPath), appName.Trim(), standalone, ffmpeg,
-            new ThrottledProgress(progress), cancellationToken, compiler, includeServer), cancellationToken);
+            new ThrottledProgress(progress), cancellationToken, compiler, includeServer, gameTemplate), cancellationToken);
     }
 
     private async Task<string> createAsync(string targetPath, string appName, bool standalone, bool ffmpeg,
-        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, string? compiler, bool includeServer)
+        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, string? compiler, bool includeServer,
+        string gameTemplate)
     {
         string? appNameError = ProjectNameValidation.GetAppNameError(appName);
         if (appNameError is not null)
             throw new ArgumentException(LocaleService.Get(appNameError), nameof(appName));
+        if (string.IsNullOrEmpty(gameTemplate) || !gameTemplate.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            throw new ArgumentException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"), nameof(gameTemplate));
         if (includeServer)
         {
             if (standalone)
@@ -68,17 +74,25 @@ public sealed class ProjectTemplateService
         Directory.CreateDirectory(stagingPath);
         try
         {
-            if (development)
+            string templateName = GetLocalTemplateName(standalone, ffmpeg);
+            string? sourcePath = EditorRuntimePaths.FindDirectory(Path.Combine("Templates", templateName));
+            if (sourcePath is not null)
             {
-                string templateName = GetLocalTemplateName(standalone, ffmpeg);
-                string sourcePath = EditorRuntimePaths.FindDirectory(Path.Combine("Templates", templateName))
-                    ?? throw new DirectoryNotFoundException(LocaleService.Get("PROJECT_TEMPLATE_MISSING"));
+                try
+                {
+                    await validateBaseAsync(sourcePath, standalone, ffmpeg, cancellationToken);
+                }
+                catch (InvalidDataException)
+                {
+                    sourcePath = null;
+                }
+            }
+            if (sourcePath is not null)
                 await ProjectTemplateArchive.CopyDirectoryAsync(sourcePath, stagingPath, progress, cancellationToken);
-            }
             else
-            {
                 await extractReleaseAsync(stagingPath, standalone, ffmpeg, progress, cancellationToken);
-            }
+            if (gameTemplate != EmptyGameTemplate)
+                await applyGameTemplateAsync(stagingPath, gameTemplate, progress, cancellationToken);
             if (includeServer)
                 await createServerAsync(stagingPath, progress, cancellationToken);
             string entryTemplate = await readEntryTemplateAsync(stagingPath, cancellationToken);
@@ -128,6 +142,46 @@ public sealed class ProjectTemplateService
             standalone, ffmpeg, progress, cancellationToken), progress, cancellationToken);
     }
 
+    private async Task applyGameTemplateAsync(string stagingPath, string key, IProgress<ProjectTemplateProgress> progress,
+        CancellationToken cancellationToken)
+    {
+        async Task applyAsync(string source)
+        {
+            progress.Report(new(ProjectTemplateStage.Copying, 0, null));
+            await runPackAsync(["game-template", "apply", source, stagingPath], cancellationToken);
+        }
+
+        string? local = EditorRuntimePaths.FindTemplateDirectory(key);
+        if (local is not null)
+        {
+            await applyAsync(local);
+            return;
+        }
+        string extraction = stagingPath + ".game-template";
+        Directory.CreateDirectory(extraction);
+        try
+        {
+            await useArchiveAsync($"game-template-{key.ToLowerInvariant()}.zip", extraction, async archive =>
+            {
+                await ProjectTemplateArchive.ExtractAsync(archive, extraction, true, progress, cancellationToken);
+                await runPackAsync(["game-template", "validate", extraction], cancellationToken);
+            }, progress, cancellationToken);
+            await applyAsync(extraction);
+        }
+        finally
+        {
+            Directory.Delete(extraction, true);
+        }
+    }
+
+    private static async Task runPackAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        ToolProcessResult result = await ToolProcessRunner.CaptureAsync(
+            ToolchainProcess.CreateStartInfo(ToolchainTool.Pack, arguments), cancellationToken);
+        if (result.ExitCode != 0)
+            throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID") + " " + result.StandardError.Trim());
+    }
+
     private async Task createServerAsync(string stagingPath, IProgress<ProjectTemplateProgress> progress,
         CancellationToken cancellationToken)
     {
@@ -135,10 +189,7 @@ public sealed class ProjectTemplateService
         async Task copyAsync(string source)
         {
             progress.Report(new(ProjectTemplateStage.Copying, 0, null));
-            ToolProcessResult result = await ToolProcessRunner.CaptureAsync(ToolchainProcess.CreateStartInfo(
-                ToolchainTool.Pack, ["server-template", source, destination]), cancellationToken);
-            if (result.ExitCode != 0)
-                throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID") + " " + result.StandardError.Trim());
+            await runPackAsync(["server-template", source, destination], cancellationToken);
         }
 
         if (development)
@@ -216,8 +267,13 @@ public sealed class ProjectTemplateService
     {
         await ProjectTemplateArchive.ExtractAsync(archivePath, stagingPath,
             OperatingSystem.IsWindows(), progress, cancellationToken);
-        await readEntryTemplateAsync(stagingPath, cancellationToken);
-        string projectFile = Path.Combine(stagingPath, "Main.proj");
+        await validateBaseAsync(stagingPath, standalone, ffmpeg, cancellationToken);
+    }
+
+    private async Task validateBaseAsync(string root, bool standalone, bool ffmpeg, CancellationToken cancellationToken)
+    {
+        await readEntryTemplateAsync(root, cancellationToken);
+        string projectFile = Path.Combine(root, "Main.proj");
         if (!File.Exists(projectFile))
             throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
         try
@@ -226,6 +282,8 @@ public sealed class ProjectTemplateService
             using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             JsonElement config = document.RootElement;
             if (config.ValueKind != JsonValueKind.Object
+                || !config.TryGetProperty("gameTemplate", out JsonElement gameTemplate)
+                || gameTemplate.ValueKind != JsonValueKind.String || gameTemplate.GetString() != EmptyGameTemplate
                 || !config.TryGetProperty("version", out JsonElement version)
                 || version.ValueKind != JsonValueKind.String || version.GetString() != gameVersion
                 || !config.TryGetProperty("Cpp", out JsonElement cpp)

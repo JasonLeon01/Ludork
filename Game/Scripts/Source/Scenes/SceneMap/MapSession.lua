@@ -131,11 +131,7 @@ end
 
 function MapSession:cancelPendingTransfers()
     if self._pendingWorldTransfer ~= nil then
-        local pending = self._pendingWorldTransfer
         self._pendingWorldTransfer = nil
-        if not pending.player:isDestroyed() then
-            pending.player:setMoveEnabled(pending.moveEnabled)
-        end
         Transition.cancelTransitionBackgroundFreeze()
         Transition.cancelPendingTransition()
     end
@@ -180,12 +176,9 @@ end
 
 function MapSession:_queueWorldTransfer(targetMap, targetPosition)
     assert(self:canQueueTransfer(), "A map transfer is already pending")
-    local player = self._scene:getPlayer()
     self._pendingWorldTransfer = {
         targetMap = targetMap,
         targetPosition = targetPosition:copy(),
-        player = player,
-        moveEnabled = player:getMoveEnabled(),
     }
     self._mapTransferInProgress = true
     Transition.freezeTransitionBackground()

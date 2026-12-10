@@ -10,9 +10,6 @@
 ---@param position        sf.Vector2i | nil
 function Scene.GotoMap(mapPath, blockTransition, position) end
 
----@brief Switch to the game over scene.
-function Scene.GameOver() end
-
 ---@brief Add a timer on the current scene.
 ---
 --- - @param interval Time in seconds before the timer fires.

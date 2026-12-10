@@ -46,7 +46,7 @@ public sealed partial class MapDataService
             target[item.Key] = item.Value?.DeepClone();
     }
 
-    internal static JsonObject createMapData(MapInfo info, string tilesetKey)
+    internal JsonObject createMapData(MapInfo info)
     {
         return new JsonObject
         {
@@ -65,8 +65,8 @@ public sealed partial class MapDataService
             ["layerOrder"] = new JsonArray("floor", "default"),
             ["layers"] = new JsonObject
             {
-                ["floor"] = createEmptyLayer("floor", tilesetKey, info.Width, info.Height),
-                ["default"] = createEmptyLayer("default", tilesetKey, info.Width, info.Height),
+                ["floor"] = createEmptyLayer("floor", info.Width, info.Height),
+                ["default"] = createEmptyLayer("default", info.Width, info.Height),
             },
             ["actors"] = new JsonObject
             {

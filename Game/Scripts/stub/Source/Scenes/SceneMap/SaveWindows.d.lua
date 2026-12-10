@@ -5,7 +5,6 @@
 ---@field protected _scene               Source.Scenes.MapSceneBase
 ---@field protected _windowSaveLoad      Internal.UIBase.LazyWindow<Source.Windows.WindowSaveLoad>
 ---@field protected _pendingSaveLoadOpen Enums.SaveLoadMode | nil
----@field protected _saveLoadMovement    { player: Source.MapActors.Player.Player, enabled: boolean } | nil
 local Windows = {}
 
 ---@param scene      Source.Scenes.MapSceneBase
@@ -26,8 +25,8 @@ function Windows:onSaveLoadClose(reason) end
 --- Discard scene-local feedback and requests that have not yet captured a frame.
 function Windows:cancelPendingRequests() end
 
---- Bind existing player-dependent windows to the host's current player without creating unused windows.
-function Windows:rebindPlayer() end
+---@param mode Enums.SaveLoadMode
+function Windows:showSaveLoad(mode) end
 
 --- Cancel sessions, release existing windows and discard unused factories.
 function Windows:dispose() end

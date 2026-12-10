@@ -2,9 +2,6 @@
 
 ---@alias Source.GameInstance.RecordValue nil | boolean | number | string | lightuserdata | table
 
---- A two-element array containing the normalised map path and raw map-placement tag.
----@alias Source.GameInstance.ShopRecord [string, string]
-
 ---@class Source.GameInstance.AddedActorRecord
 ---@field bp              string
 ---@field layer           string
@@ -19,14 +16,6 @@
 ---@class Source.GameInstance.TerrainChangeRecord
 ---@field position sf.Vector2i
 ---@field tileID   Global.GameMap.TerrainTileID
-
----@class Source.GameInstance.TelepointRecord
----@field position sf.Vector2u
----@field tag      string      Raw map-placement tag or locale source, resolved only for display.
-
----@class Source.GameInstance.SavedTelepointRecord
----@field position integer[]
----@field tag      string
 
 ---@class Source.GameInstance.SavedAddedActorRecord
 ---@field bp              string

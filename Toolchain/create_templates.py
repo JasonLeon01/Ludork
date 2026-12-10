@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from .cli_arguments import parse_platform_arguments
 
-from .configure_project_template import main as configure_project_template
+from .configure_project_template import configure_project
 from .editor_versions import read_editor_versions
 from .file_replace import remove_tree
 from .pack_error import PackError
@@ -35,6 +35,7 @@ from .template_contents import (
 )
 from .tool_paths import resolve_toolchain_directory
 from .versions import read_versions
+from .windows_toolchain import read_state, record_owned_files, scan_native_files, validate_compiler
 
 
 @dataclass(frozen=True)
@@ -124,6 +125,11 @@ def _validate_native_cache(build: TemplateBuild, entry: pathlib.Path) -> None:
 def _copy_native_outputs(build: TemplateBuild, source: pathlib.Path, destination: pathlib.Path) -> None:
     directories = [pathlib.Path("bin") / build.configuration]
     if build.platform == "win32":
+        toolchain = validate_compiler("")
+        source_identity = read_state(source)
+        if any(source_identity.get(key) != value for key, value in toolchain.identity().items()):
+            raise ValueError(f"Windows template binaries require a matching MSVC build record. Rebuild the native cache: {source}")
+        existing = scan_native_files(destination)
         directories.append(pathlib.Path("build/launcher") / build.configuration)
     for relative in directories:
         copy_tree(source / relative, destination / relative, platform=build.platform, dirs_exist_ok=True)
@@ -136,14 +142,14 @@ def _copy_native_outputs(build: TemplateBuild, source: pathlib.Path, destination
         if target.exists():
             remove_tree(target)
         copy_tree(source / "Scripts" / relative, target, platform=build.platform)
+    if build.platform == "win32":
+        record_owned_files(destination, toolchain, existing)
     copy_preview(source, destination, runtime_directory=f"bin/{build.configuration}")
 
 
 def _configure(build: TemplateBuild, project: pathlib.Path, *, cpp: bool, ffmpeg: bool) -> None:
-    configure_project_template([
-        str(project / "Main.proj"), str(cpp).lower(), str(ffmpeg).lower(),
-        "--versions-config", str(build.repository / "versions.conf"), "--version", build.version,
-    ])
+    configure_project(project / "Main.proj", build.repository / "versions.conf", cpp=cpp,
+                      ffmpeg=ffmpeg, template=True, version=build.version)
 
 
 def _prepare_pair(build: TemplateBuild, pair: TemplatePair) -> None:

@@ -2,16 +2,7 @@
 
 local _METADATA = {
     GameVariables = {
-        attrs = {
-            "MTExample",
-            "ShopPrice",
-        },
-        ["MTExample"] = {
-            type = "int",
-        },
-        ["ShopPrice"] = {
-            type = "int",
-        },
+        attrs = {},
     },
 }
 

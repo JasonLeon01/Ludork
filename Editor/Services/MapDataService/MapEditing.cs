@@ -119,14 +119,13 @@ public sealed partial class MapDataService
             return false;
         string key = normaliseMapKey(info.FileName);
         if (!WorldDataService.isValidMapChildName(key) || !store.canCreateDocument("Maps", key) || store.Worlds.WorldMapData.ContainsKey(key)
-            || !isValidMapSize(info.Width, info.Height)
-            || store.Assets.TilesetData.Keys.FirstOrDefault() is not { } tilesetKey)
+            || !isValidMapSize(info.Width, info.Height))
             return false;
         string mapPath = getMapDataPath(key);
         if (Directory.Exists(Path.ChangeExtension(mapPath, null)))
             return false;
         mapDocuments.RecordChange(key);
-        JsonObject map = createMapData(info, tilesetKey);
+        JsonObject map = createMapData(info);
         mapDocuments[key] = map;
         updateLoadedMapMetadata(key, map);
         setMapCatalogEntry(createMapCatalogEntry(
@@ -368,14 +367,13 @@ public sealed partial class MapDataService
         JsonObject? map = getMap(mapKey);
         JsonObject? layers = map?["layers"] as JsonObject;
         if (layers is null || string.IsNullOrWhiteSpace(layerName)
-            || layers.ContainsKey(layerName)
-            || store.Assets.TilesetData.Keys.FirstOrDefault() is not { } tilesetKey)
+            || layers.ContainsKey(layerName))
             return false;
         int width = map?["width"]?.GetValue<int?>() ?? 0;
         int height = map?["height"]?.GetValue<int?>() ?? 0;
         if (width <= 0 || height <= 0)
             return false;
-        return insertLayer(mapKey, layerName, createEmptyLayer(layerName, tilesetKey, width, height), insertAfterLayer);
+        return insertLayer(mapKey, layerName, createEmptyLayer(layerName, width, height), insertAfterLayer);
     }
 
     public bool pasteLayer(string mapKey, string layerName, JsonObject layer, string? insertAfterLayer)

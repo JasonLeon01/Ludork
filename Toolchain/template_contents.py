@@ -6,6 +6,7 @@ import pathlib
 import shutil
 from collections.abc import Callable
 
+from .configure_project_template import require_empty_template
 from .file_replace import remove_file, remove_tree
 from .legal_resources import copy_resources
 from .ldpak import validate_ldpak_source
@@ -303,6 +304,17 @@ def _require_absent(path: pathlib.Path) -> None:
         raise ValueError(f"Forbidden template entry was found: {path}")
 
 
+def validate_asset_notices(project: pathlib.Path) -> None:
+    for asset, notice in (
+        ("Assets/Fonts/HarmonyOS_SansSC_Medium.ttf", "Assets/Fonts/LICENSE.txt"),
+        ("Assets/Musics/To Walk the Unseen Path.mp3", "Assets/Musics/LICENSE.md"),
+    ):
+        if (project / asset).is_file():
+            path = project / notice
+            if not path.is_file() or path.stat().st_size == 0:
+                raise ValueError(f"Game asset {asset} requires its notice: {path}")
+
+
 def _runtime_library(path: pathlib.Path) -> bool:
     return path.suffix.lower() in (".dll", ".so", ".dylib") or ".so." in path.name
 
@@ -360,7 +372,7 @@ def validate_templates(
         if name not in TEMPLATE_NAMES:
             raise ValueError(f"Unknown project template: {name}")
         template = templates / name
-        _require_file(template / "Main.proj")
+        require_empty_template(template / "Main.proj")
         _require_file(template / ".luafmt.toml")
         _require_absent(template / "Server")
         _require_absent(template / ENTRY_SCRIPT)
@@ -371,8 +383,7 @@ def validate_templates(
             _require_file(template / relative)
         for relative in RUNTIME_LICENSE_FILES:
             _require_file(template / "Licenses" / relative)
-        for relative in ("Assets/Fonts/LICENSE.txt", "Assets/Musics/LICENSE.md"):
-            _require_file(template / relative)
+        validate_asset_notices(template)
         for directory in NON_RUNTIME_LICENSE_DIRECTORIES:
             _require_absent(template / "Licenses" / directory)
         for relative in (*RUNTIME_STATE_PATHS, *EXPORT_DIRECTORIES, *EXPORT_FILES, *RUNTIME_SETTINGS_FILES,

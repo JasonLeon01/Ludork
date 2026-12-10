@@ -202,10 +202,12 @@ jobs:
         working-directory: obj/pr-inputs/editor
         shell: pwsh
         run: |
-          dotnet Ludork.dll --export-project "$env:GITHUB_WORKSPACE/Game"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $record = Get-Content "$env:GITHUB_WORKSPACE/Game/EditorCache/ProjectExport.json" -Raw | ConvertFrom-Json -AsHashtable
-          if (-not $record.snapshot.inputs.Contains('Data/Locale/Locale.xlsx')) { throw 'Official Locale Tools did not participate in Export.' }
+          foreach ($project in Get-ChildItem "$env:GITHUB_WORKSPACE/.GameTemplatesLocal" -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'Main.proj') }) {
+            dotnet Ludork.dll --export-project $project.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $record = Get-Content (Join-Path $project.FullName 'EditorCache/ProjectExport.json') -Raw | ConvertFrom-Json -AsHashtable
+            if ((Test-Path (Join-Path $project.FullName 'Data/Locale/Locale.xlsx')) -and -not $record.snapshot.inputs.Contains('Data/Locale/Locale.xlsx')) { throw "Official Locale Tools did not export $project." }
+          }
       - name: Install pinned EmmyLua checker
         shell: pwsh
         run: |
@@ -215,14 +217,19 @@ jobs:
           $destination = Join-Path $env:RUNNER_TEMP 'emmylua-check-0.25.1'
           Expand-Archive -LiteralPath $archive -DestinationPath $destination
           $destination >> $env:GITHUB_PATH
-      - name: Check full Game workspace
-        run: emmylua_check Game --warnings-as-errors --output-format json --output emmylua-diagnostics.json
+      - name: Check composed game workspaces
+        shell: pwsh
+        run: |
+          foreach ($project in Get-ChildItem .GameTemplatesLocal -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'Main.proj') }) {
+            emmylua_check $project.FullName --warnings-as-errors --output-format json --output "emmylua-diagnostics-$($project.Name).json"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: emmylua-diagnostics
-          path: emmylua-diagnostics.json
+          path: emmylua-diagnostics-*.json
           if-no-files-found: warn
           retention-days: 7
 
