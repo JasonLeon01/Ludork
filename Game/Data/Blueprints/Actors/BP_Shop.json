@@ -24,7 +24,7 @@
       "onCollision": {
         "nodes": [
           {
-            "nodeFunction": "GlobalFunctions.Scene.OpenAttrShop",
+            "nodeFunction": "GlobalFunctions.Mota.OpenAttrShop",
             "params": [
               null,
               "{SHOP_NAME}",

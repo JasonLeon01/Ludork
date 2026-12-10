@@ -1,5 +1,4 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local WindowTransitionProfile = require("Enums.WindowTransitionProfile")
 local GameSystem = require("Source.System")
 local Save = require("Source.Save")
@@ -14,7 +13,6 @@ local WindowSaveTabs = require("Source.Windows.WindowSaveLoad.Tabs")
 local SaveLoadMode = require("Enums.SaveLoadMode")
 local SaveLoadCloseReason = require("Enums.SaveLoadCloseReason")
 
-local AudioManager = GlobalCore.AudioManager
 local Canvas = Engine.Canvas
 
 ---@class Source.Windows.WindowSaveLoad.Controller
@@ -190,7 +188,7 @@ function Controller:closeByCancel()
     if self:hasPendingOperation() then
         return
     end
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:_closeWithReason(SaveLoadCloseReason.CANCEL)
 end
 
@@ -237,12 +235,12 @@ end
 ---@param slotNumber integer
 function Controller:_handleSave(slotNumber)
     if self._getSaveSource == nil then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         return
     end
     local instance = self._getSaveSource()
     if instance == nil then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         return
     end
     self._saveWrite = Save.BeginSaveSlot(slotNumber, instance, GameSystem.GetSavedScreenImage())
@@ -293,11 +291,11 @@ function Controller:onTick(_)
         self._loadRead = nil
         local instance = Save.FinishLoadGame(request, self._loadPath)
         if instance == nil then
-            AudioManager.playSound(GameSystem.GetBuzzerSE())
+            GameSystem.PlaySE(GameSystem.GetBuzzerSE())
             setInputActive(self, true)
             return
         end
-        local cue = AudioManager.playSound(GameSystem.GetLoadSE())
+        local cue = GameSystem.PlaySE(GameSystem.GetLoadSE())
         self:_closeWithReason(SaveLoadCloseReason.LOADED, function ()
             if self._onLoadedCallback ~= nil then
                 self._onLoadedCallback(instance, cue)
@@ -314,11 +312,11 @@ function Controller:onTick(_)
     end
     self._saveWrite = nil
     if status == "failed" then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         setInputActive(self, true)
         return
     end
-    AudioManager.playSound(GameSystem.GetSaveSE())
+    GameSystem.PlaySE(GameSystem.GetSaveSE())
     self:getDetailWindow():refresh()
     self:_closeWithReason(SaveLoadCloseReason.SAVED)
 end

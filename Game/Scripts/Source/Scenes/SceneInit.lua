@@ -2,6 +2,7 @@ local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local FileBatch = require("Global.Utils.FileBatch")
 local Logging = require("Global.Utils.Logging")
+local LoadSpecs = require("Global.Data.LoadSpecs")
 local Data = require("Global.Data")
 local BlueprintFiles = require("Global.Data.BlueprintFiles")
 local AnimationCache = require("Source.Utils.AnimationCache")
@@ -149,56 +150,14 @@ function Scene:loadGameData()
             suffix = ResourceFileConstants.ANIMATION_CACHE_SUFFIX,
             parseData = cacheFiles,
             recursive = true,
-            required = true
-        },
-        {
-            category = "commonFunctions",
-            root = os.path.join(".", "Data", "CommonFunctions"),
-            suffix = ResourceFileConstants.DATA_EXTENSION,
-            parseData = true,
-            recursive = false,
-            required = true
-        },
-        {
-            category = "tilesets",
-            root = os.path.join(".", "Data", "Tilesets"),
-            suffix = ResourceFileConstants.DATA_EXTENSION,
-            parseData = true,
-            recursive = false,
-            required = true
-        },
-        {
-            category = "autoTiles",
-            root = os.path.join(".", "Data", "AutoTiles"),
-            suffix = ResourceFileConstants.DATA_EXTENSION,
-            parseData = true,
-            recursive = false,
             required = false
         },
-        {
-            category = "general",
-            root = os.path.join(".", "Data", "General"),
-            suffix = ResourceFileConstants.DATA_EXTENSION,
-            parseData = true,
-            recursive = false,
-            required = true
-        },
-        {
-            category = "curves",
-            root = os.path.join(".", "Data", "Curves"),
-            suffix = ResourceFileConstants.DATA_EXTENSION,
-            parseData = true,
-            recursive = true,
-            required = false
-        },
-        {
-            category = "textConfigs",
-            root = os.path.join(".", "Data", "TextConfigs"),
-            suffix = ResourceFileConstants.DATA_EXTENSION,
-            parseData = true,
-            recursive = true,
-            required = true
-        }
+        LoadSpecs.commonFunctions,
+        LoadSpecs.tilesets,
+        LoadSpecs.autoTiles,
+        LoadSpecs.general,
+        LoadSpecs.curves,
+        LoadSpecs.textConfigs
     })
     self:_pumpInitialLoad()
 end
@@ -431,7 +390,7 @@ function Scene:_planAnimations()
             excludeSuffix = ResourceFileConstants.ANIMATION_CACHE_SUFFIX,
             recursive = true,
             parseData = true,
-            required = true
+            required = false
         }
     })
     while not self._loadCancelled do

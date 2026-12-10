@@ -17,7 +17,6 @@ local GameplayConstants = require("Source.Configs.GameplayConstants")
 ---@type fun(value: string): string
 local LOC = Locale.ApplyStringLocaleFormat
 local GameplayEventData = GlobalCore.GameplayEventData
-local AudioManager = GlobalCore.AudioManager
 
 ---@class Source.Windows.WindowEnemyBook.Controller
 local Controller = {
@@ -241,7 +240,7 @@ function Controller:getSelectionLayoutRect(index)
 end
 
 function Controller:onReturn()
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:close(function ()
         if self._onCloseCallback ~= nil then
             self._onCloseCallback()
@@ -250,7 +249,7 @@ function Controller:onReturn()
 end
 
 function Controller:confirmEnemy(entry)
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     self:close()
     if self._onConfirmCallback ~= nil then
         self._onConfirmCallback(entry)

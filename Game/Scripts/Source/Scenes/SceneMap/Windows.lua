@@ -2,21 +2,19 @@ local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local Item = require("Enums.GeneralData.Item")
 local WindowTransitionProfile = require("Enums.WindowTransitionProfile")
+local SaveWindows = require("Source.Scenes.SceneMap.SaveWindows")
 local Logging = require("Global.Utils.Logging")
 local LazyWindow = require("Internal.UIBase.LazyWindow")
 local GameSystem = require("Source.System")
 local GameInstance = require("Source.GameInstance")
 local Save = require("Source.Save")
 local WindowSaveSlot = require("Source.Windows.WindowSaveLoad.Slot")
-local SaveLoadMode = require("Enums.SaveLoadMode")
 local SaveLoadCloseReason = require("Enums.SaveLoadCloseReason")
 
 local Direction = Engine.FocusDirection
 local FocusGroup = GlobalCore.FocusGroup
 local FocusNeighbor = GlobalCore.FocusNeighbor
 local FocusTransition = GlobalCore.FocusTransition
-local AudioManager = GlobalCore.AudioManager
-local Graphics = GlobalCore.Graphics
 
 local MENU_Z_ORDER = 1
 local MAP_INPUT_BLOCK_FRAMES = 2
@@ -34,10 +32,8 @@ local Windows = {
         FLOOR_COMMAND = "floor-command",
         FLOOR_PREVIEW = "floor-preview",
         SAVE_SLOT = "save-slot",
-        PLAYER_NAME = "player-name"
+        PLAYER_NAME = "player-name",
     },
-    _SAVE_PREVIEW_MAX_WIDTH = 224,
-    _SAVE_PREVIEW_MAX_HEIGHT = 168
 }
 
 ---@param manager GlobalCore.UIManager
@@ -54,7 +50,7 @@ local function createFocusGroups(manager)
         Windows._FOCUS_GROUP_NAME.FLOOR_COMMAND,
         Windows._FOCUS_GROUP_NAME.FLOOR_PREVIEW,
         Windows._FOCUS_GROUP_NAME.SAVE_SLOT,
-        Windows._FOCUS_GROUP_NAME.PLAYER_NAME
+        Windows._FOCUS_GROUP_NAME.PLAYER_NAME,
     }) do
         local group = FocusGroup.new(name)
         groups[name] = group
@@ -147,36 +143,9 @@ local function releaseRemoteShop(self)
     end
 end
 
-local function captureScreenSnapshot()
-    local clock = sf.Clock.new()
-    local canvas = Graphics.getCanvas()
-    local sourceTexture = canvas:getTexture()
-    local sourceSize = sourceTexture:getSize()
-    if sourceSize.x == 0 or sourceSize.y == 0 then
-        GameSystem.SetSavedScreenImage(nil)
-        return
-    end
-    local scale = math.min(
-        Windows._SAVE_PREVIEW_MAX_WIDTH / sourceSize.x, Windows._SAVE_PREVIEW_MAX_HEIGHT / sourceSize.y, 1
-    )
-    local previewSize = sf.Vector2u.new(
-        math.max(1, math.floor(sourceSize.x * scale)), math.max(1, math.floor(sourceSize.y * scale))
-    )
-    ---@cast previewSize sf.Vector2u
-    local scaled = sf.RenderTexture.new(previewSize)
-    scaled:clear(sf.Color.Black)
-    local sprite = sf.Sprite.new(sourceTexture)
-    sprite:setScale(sf.Vector2f.new(previewSize.x / sourceSize.x, previewSize.y / sourceSize.y))
-    scaled:draw(sprite)
-    scaled:display()
-    GameSystem.SetSavedScreenImage(scaled:getTexture():copyToImage())
-    Logging.info("Save screenshot capture: %.2f ms", clock:getElapsedTime():asMicroseconds() / 1000)
-end
-
 function Windows:init(scene)
     self._scene = scene
     self._pendingMenuOpen = false
-    self._pendingSaveLoadOpen = nil
     self._quickSave = nil
     self._shopSession = nil
     self._attrShopSession = nil
@@ -190,6 +159,7 @@ function Windows:init(scene)
     self._remoteShopActor = nil
     local manager = assert(scene:getUIManager(), "Scene map UI manager is unavailable")
     local groups = createFocusGroups(manager)
+    SaveWindows.init(self, scene, groups[Windows._FOCUS_GROUP_NAME.SAVE_SLOT])
     self._windowPlayerName = LazyWindow.new(function ()
         local WindowPlayerName = require("Source.Windows.WindowPlayerName")
 
@@ -316,28 +286,6 @@ function Windows:init(scene)
         window:mount(manager)
         return window
     end)
-    self._windowSaveLoad = LazyWindow.new(function ()
-        local constructionClock = sf.Clock.new()
-        local WindowSaveLoad = require("Source.Windows.WindowSaveLoad")
-
-        local window = WindowSaveLoad.new(
-            false,
-            function ()
-                return self._scene:getGameInstance()
-            end,
-            function (reason)
-                self:onSaveLoadClose(reason)
-            end,
-            function (inst)
-                self._scene:applyLoadedGame(inst)
-            end
-        )
-        window:setZOrder(MENU_Z_ORDER)
-        bindFocusControl(groups[Windows._FOCUS_GROUP_NAME.SAVE_SLOT], window:getSlotWindow())
-        window:mount(manager)
-        Logging.info("Save window construction: %.2f ms", constructionClock:getElapsedTime():asMicroseconds() / 1000)
-        return window
-    end)
     self._configWindow = LazyWindow.new(function ()
         local ConfigWindow = require("Source.Windows.ConfigWindow")
 
@@ -357,7 +305,7 @@ function Windows:init(scene)
                 item = self._windowItem,
                 equip = self._windowEquip,
                 saveLoad = self._windowSaveLoad,
-                config = self._configWindow
+                config = self._configWindow,
             },
             function ()
                 local SceneTitle = require("Source.Scenes.SceneTitle")
@@ -374,9 +322,17 @@ function Windows:init(scene)
         return window
     end)
     self._blockingWindows = {
-        self._windowShop, self._windowAttrShop, self._windowEnemyBook, self._windowEnemyEncyclopedia,
-        self._windowFloorTeleporter, self._windowPlayerName, self._windowItem, self._windowEquip, self._windowSaveLoad,
-        self._configWindow, self._windowShopRecords
+        self._windowShop,
+        self._windowAttrShop,
+        self._windowEnemyBook,
+        self._windowEnemyEncyclopedia,
+        self._windowFloorTeleporter,
+        self._windowPlayerName,
+        self._windowItem,
+        self._windowEquip,
+        self._windowSaveLoad,
+        self._configWindow,
+        self._windowShopRecords,
     }
 end
 
@@ -420,28 +376,11 @@ function Windows:openMenu()
     return true
 end
 
-function Windows:openSaveLoadUI(mode)
-    if not self:canOpenMenu() then
-        return false
-    end
-    AudioManager.playSound(GameSystem.GetDecisionSE())
-    self._pendingSaveLoadOpen = mode
-    return true
-end
-
-function Windows:openSaveUI()
-    return self:openSaveLoadUI(SaveLoadMode.SAVE)
-end
-
-function Windows:openLoadUI()
-    return self:openSaveLoadUI(SaveLoadMode.LOAD)
-end
-
 function Windows:openItemUI()
     if not self:canOpenMenu() then
         return false
     end
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     local player = self._scene:getPlayer()
     self._itemMovement = createMovement(player, true)
     player:setMoveEnabled(false)
@@ -454,7 +393,7 @@ function Windows:openEquipUI()
     if not self:canOpenMenu() then
         return false
     end
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     local player = self._scene:getPlayer()
     self._equipMovement = createMovement(player, true)
     player:setMoveEnabled(false)
@@ -483,7 +422,7 @@ function Windows:quickLoad()
     self._quickSave = {
         loadAfterCommit = true,
         request = write,
-        scan = write == nil and Save.BeginSlotScan(WindowSaveSlot.MAX_SAVE_SLOTS) or nil
+        scan = write == nil and Save.BeginSlotScan(WindowSaveSlot.MAX_SAVE_SLOTS) or nil,
     }
     return true
 end
@@ -498,10 +437,10 @@ local function updateQuickSave(windows, save)
         windows._quickSave = nil
         local instance = Save.FinishLoadGame(save.read, assert(save.path))
         if instance == nil then
-            AudioManager.playSound(GameSystem.GetBuzzerSE())
+            GameSystem.PlaySE(GameSystem.GetBuzzerSE())
             return
         end
-        AudioManager.playSound(GameSystem.GetLoadSE())
+        GameSystem.PlaySE(GameSystem.GetLoadSE())
         windows._scene:applyLoadedGame(instance)
         return
     end
@@ -518,7 +457,7 @@ local function updateQuickSave(windows, save)
                 Logging.warning("Save slot scan failed: %s", scanError)
             end
             windows._quickSave = nil
-            AudioManager.playSound(GameSystem.GetBuzzerSE())
+            GameSystem.PlaySE(GameSystem.GetBuzzerSE())
             return
         end
     elseif save.request ~= nil then
@@ -529,19 +468,19 @@ local function updateQuickSave(windows, save)
         Save.AcknowledgeAutoSave(save.request)
         if status == "failed" then
             windows._quickSave = nil
-            AudioManager.playSound(GameSystem.GetBuzzerSE())
+            GameSystem.PlaySE(GameSystem.GetBuzzerSE())
             return
         end
         slot = save.request:getSlot()
         save.request = nil
-        AudioManager.playSound(GameSystem.GetSaveSE())
+        GameSystem.PlaySE(GameSystem.GetSaveSE())
         if not save.loadAfterCommit then
             windows._quickSave = nil
             windows._scene:showMessage("", "{QUICK_SAVE}", nil, { slot = slot })
             return
         end
     else
-        captureScreenSnapshot()
+        SaveWindows.CaptureScreenSnapshot()
         save.request = Save.BeginAutoSave(
             WindowSaveSlot.MAX_SAVE_SLOTS, windows._scene:getGameInstance(), GameSystem.GetSavedScreenImage()
         )
@@ -554,7 +493,7 @@ end
 function Windows:afterRender()
     if self._pendingMenuOpen then
         self._pendingMenuOpen = false
-        captureScreenSnapshot()
+        SaveWindows.CaptureScreenSnapshot()
         self._windowMenu:get():open()
         return
     end
@@ -562,16 +501,7 @@ function Windows:afterRender()
         updateQuickSave(self, self._quickSave)
         return
     end
-    if self._pendingSaveLoadOpen ~= nil then
-        captureScreenSnapshot()
-        local pending = { mode = self._pendingSaveLoadOpen }
-        self._pendingSaveLoadOpen = nil
-        local player = self._scene:getPlayer()
-        self._saveLoadMovement = createMovement(player, player:getMoveEnabled())
-        player:setMoveEnabled(false)
-        self._windowSaveLoad:get():open(WindowTransitionProfile.DEFAULT, pending.mode)
-        self._scene:blockMapInput(MAP_INPUT_BLOCK_FRAMES)
-    end
+    SaveWindows.afterRender(self)
 end
 
 function Windows:showEnemyBook()
@@ -637,7 +567,7 @@ end
 function Windows:onShopRecordConfirm(mapPath, tag)
     if not GameInstance.EnableShopRecord or self._remoteShopActor ~= nil
         or not self._scene:getPlayer():hasItem(Item.Teleport) then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         return
     end
     local found = false
@@ -648,28 +578,34 @@ function Windows:onShopRecordConfirm(mapPath, tag)
         end
     end
     if not found then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         return
     end
     local ShopRecords = require("Source.Utils.ShopRecords")
 
     local actor = ShopRecords.CreateActor(mapPath, tag)
     if actor == nil then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         return
     end
     self._remoteShopActor = actor
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     self._windowShopRecords:get():close(function ()
         if self._remoteShopActor ~= actor then
             return
         end
         self:onShopRecordsClose()
-        Engine.Actor.BlueprintEvent(actor, Engine.Actor, "onCollision", { other = { self._scene:getPlayer() } }, function ()
-            if self._remoteShopActor == actor then
-                releaseRemoteShop(self)
+        Engine.Actor.BlueprintEvent(
+            actor,
+            Engine.Actor,
+            "onCollision",
+            { other = { self._scene:getPlayer() } },
+            function ()
+                if self._remoteShopActor == actor then
+                    releaseRemoteShop(self)
+                end
             end
-        end)
+        )
     end)
 end
 
@@ -812,8 +748,7 @@ function Windows:onSaveLoadClose(reason)
         menu:close()
         return
     end
-    restoreMovement(self, self._saveLoadMovement, WINDOW_CLOSE_INPUT_BLOCK_FRAMES)
-    self._saveLoadMovement = nil
+    SaveWindows.onSaveLoadClose(self, reason)
 end
 
 function Windows:onConfigClose()
@@ -827,7 +762,7 @@ function Windows:cancelAsyncOperations()
     local released = {
         shop = self._shopSession,
         attrShop = self._attrShopSession,
-        playerName = self._playerNameSession
+        playerName = self._playerNameSession,
     }
     self._shopSession = nil
     self._attrShopSession = nil
@@ -845,7 +780,7 @@ end
 
 function Windows:cancelPendingRequests()
     self._pendingMenuOpen = false
-    self._pendingSaveLoadOpen = nil
+    SaveWindows.cancelPendingRequests(self)
     if self._quickSave ~= nil and self._quickSave.scan ~= nil then
         self._quickSave.scan:cancel()
     end
@@ -860,8 +795,13 @@ function Windows:rebindPlayer()
     self._floorTeleporterMovement = nil
     self._shopRecordsMovement = nil
     local windows = {
-        self._windowItem, self._windowEquip, self._windowMenu, self._windowShop, self._windowAttrShop,
-        self._windowEnemyBook, self._windowPlayerName
+        self._windowItem,
+        self._windowEquip,
+        self._windowMenu,
+        self._windowShop,
+        self._windowAttrShop,
+        self._windowEnemyBook,
+        self._windowPlayerName,
     }
     for _, handle in ipairs(windows) do
         local window = handle:peek()
@@ -877,8 +817,15 @@ function Windows:refreshLocale()
         menu:refreshRows()
     end
     local windows = {
-        self._windowItem, self._windowEquip, self._windowShop, self._windowAttrShop, self._windowEnemyBook,
-        self._windowEnemyEncyclopedia, self._windowFloorTeleporter, self._windowPlayerName, self._windowShopRecords
+        self._windowItem,
+        self._windowEquip,
+        self._windowShop,
+        self._windowAttrShop,
+        self._windowEnemyBook,
+        self._windowEnemyEncyclopedia,
+        self._windowFloorTeleporter,
+        self._windowPlayerName,
+        self._windowShopRecords,
     }
     for _, handle in ipairs(windows) do
         local window = handle:peek()
@@ -892,13 +839,22 @@ function Windows:dispose()
     self:cancelAsyncOperations()
     self:cancelPendingRequests()
     local windows = {
-        self._windowMenu, self._windowItem, self._windowEquip, self._windowAttrShop, self._windowEnemyBook,
-        self._windowEnemyEncyclopedia, self._windowSaveLoad, self._windowShop, self._windowFloorTeleporter,
-        self._configWindow, self._windowPlayerName, self._windowShopRecords
+        self._windowMenu,
+        self._windowItem,
+        self._windowEquip,
+        self._windowAttrShop,
+        self._windowEnemyBook,
+        self._windowEnemyEncyclopedia,
+        self._windowSaveLoad,
+        self._windowShop,
+        self._windowFloorTeleporter,
+        self._configWindow,
+        self._windowPlayerName,
+        self._windowShopRecords,
     }
     for _, window in ipairs(windows) do
         window:dispose()
     end
 end
 
-return class(Windows)
+return class(Windows, SaveWindows)

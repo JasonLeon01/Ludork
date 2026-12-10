@@ -2,7 +2,7 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local PlayerChangeKind = require("Enums.PlayerChangeKind")
-local GlobalData = require("Global.Data")
+local PlayerBlueprint = require("Source.PlayerBlueprint")
 local Data = require("Source.Data")
 local Battler = require("Source.Battler")
 local Effects = require("Source.Gameplay.Effects")
@@ -290,9 +290,7 @@ function Player:asDict()
 end
 
 function Player.InitPlayer(playerPath, applyInitialEquipment)
-    local actor = assert(GlobalData.GenActorFromClassPath(playerPath, "PLAYER"), "Player blueprint class is missing")
-    ---@cast actor Source.MapActors.Player.Player
-    actor:setClassPath(playerPath)
+    local actor = PlayerBlueprint.Create(playerPath)
     actor:setAnimatable(true, true)
     actor:setCollisionEnabled(true)
     assert(actor:hasGraph(), "Player blueprint graph is missing")
@@ -321,13 +319,7 @@ function Player:restoreFromData(data)
     )
     self._customName = data.customName
     self.tag = data.tag
-    local positionX = data.position[1]
-    local positionY = data.position[2]
-    ---@cast positionX integer
-    ---@cast positionY integer
-    local position = sf.Vector2f.new(positionX, positionY)
-    ---@cast position sf.Vector2f
-    self:setMapPosition(position)
+    PlayerBlueprint.RestorePosition(self, data.position)
     self._loading = true
     self:_clearEquipmentEffects()
     Effects.ClearStates(self)

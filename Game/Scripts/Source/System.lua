@@ -91,9 +91,9 @@ function System.Init()
     systemState.coverOpaqueAlpha = coverOpaqueAlpha
     systemState.startMap = systemData.startMap.value
     systemState.startPlayerClassPath = blueprintRelativePathToClassPath(systemData.startPlayerBlueprint.value)
-    systemState.startRegion = systemData.startRegion.value
+    systemState.startRegion = systemData.startRegion and systemData.startRegion.value or ""
     assert(
-        Class.isInstance(systemState.startRegion, "string") and bool(systemState.startRegion),
+        systemData.startRegion == nil or Class.isInstance(systemState.startRegion, "string") and bool(systemState.startRegion),
         "Start region must be a non-empty string"
     )
     local startPos = systemData.startPos.value
@@ -150,6 +150,13 @@ function System.InstallRuntimeProviders()
         local value = System.GetConfigValue(configName, settingName)
         return Class.isInstance(value, "string") and value or tostring(value)
     end)
+end
+
+function System.PlaySE(path)
+    if bool(path) then
+        return GlobalCore.AudioManager.playSound(path)
+    end
+    return nil
 end
 
 function System.GetTitle()

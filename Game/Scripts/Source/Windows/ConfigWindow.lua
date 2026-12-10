@@ -274,7 +274,7 @@ function Controller:dispose()
 end
 
 function Controller:_closeByCancel()
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:close()
 end
 

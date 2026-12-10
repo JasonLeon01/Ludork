@@ -257,23 +257,6 @@ function Utils.GetGameVariableRef(valueName, default)
     return Utils.CreateLocalRef(loadContext().RequireGameInstance():getVariables(), valueName, default)
 end
 
-function Utils.AddPlayerByClass(playerClass, mapPath, position)
-    playerClass = playerClass == nil and "" or playerClass
-    mapPath = mapPath == nil and "" or mapPath
-    loadContext().RequireGameInstance():addPlayerByClass(playerClass, mapPath, position)
-end
-
-function Utils.SetPlayerByClass(playerClass)
-    playerClass = playerClass == nil and "" or playerClass
-    loadContext().RequireGameInstance():setPlayerByClass(playerClass)
-    loadContext().RequireSceneMap():applyPrimaryPlayer()
-end
-
-function Utils.RemovePlayerByClass(playerClass)
-    playerClass = playerClass == nil and "" or playerClass
-    loadContext().RequireGameInstance():removePlayerByClass(playerClass)
-end
-
 ---@param animName string
 ---@param position sf.Vector2f
 ---@param rotation number

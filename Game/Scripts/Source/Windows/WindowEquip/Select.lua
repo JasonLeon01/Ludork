@@ -1,4 +1,3 @@
-local GlobalCore = require("GlobalCore")
 local Data = require("Source.Data")
 local GameSystem = require("Source.System")
 local IconTexture = require("Internal.UIBase.IconTexture")
@@ -7,7 +6,6 @@ local Ui = require("Internal.UIBase.Ui")
 local View = require("Internal.UI.Parts.WindowEquip.WindowEquipSelect")
 local WindowSelectable = require("Internal.UIBase.WindowSelectable")
 
-local AudioManager = GlobalCore.AudioManager
 
 ---@class Source.Windows.WindowEquipSelect.Controller
 local Controller = {}
@@ -103,7 +101,7 @@ function Controller:returnToSlotWindow(playSE)
         playSE = true
     end
     if playSE then
-        AudioManager.playSound(GameSystem.GetCancelSE())
+        GameSystem.PlaySE(GameSystem.GetCancelSE())
     end
     self.host:setActive(false)
     self.host:setVisible(true)
@@ -136,7 +134,7 @@ function Controller:onConfirmAction()
     end
     local equipID = assert(self._equipList[self.host.index + 1])
     local currentEquipped = self._player:getEquipInfo(self._slotKey)
-    AudioManager.playSound(GameSystem.GetEquipSE())
+    GameSystem.PlaySE(GameSystem.GetEquipSE())
     if equipID == self.UNEQUIP or equipID == currentEquipped then
         if bool(currentEquipped) then
             self._player:unequip(self._slotKey)

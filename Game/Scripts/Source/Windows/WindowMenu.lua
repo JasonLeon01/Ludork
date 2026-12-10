@@ -1,5 +1,4 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local WindowTransitionProfile = require("Enums.WindowTransitionProfile")
 local GameSystem = require("Source.System")
 local CommandRowController = require("Internal.UIBase.CommandRow.Controller")
@@ -10,7 +9,6 @@ local WindowSelectable = require("Internal.UIBase.WindowSelectable")
 
 local Input = Engine.Input
 local Direction = Engine.FocusDirection
-local AudioManager = GlobalCore.AudioManager
 
 ---@param window Internal.UIBase.Ui.Window | nil
 ---@return boolean
@@ -72,7 +70,7 @@ function Controller:onDirectionalKey(direction)
 end
 
 function Controller:open()
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     self:getPlayer():setMoveEnabled(false)
     self.host:resetSelection()
     self:_syncReturnButtonSuppression()
@@ -121,7 +119,7 @@ local function switchSubMenu(controller, name)
     if saveBusy(controller) then
         return false
     end
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     controller:_closeSubMenus(name)
     return true
 end
@@ -276,7 +274,7 @@ function Controller:_closeByCancel()
     if saveBusy(self) then
         return
     end
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:close()
 end
 
@@ -288,7 +286,7 @@ function Controller:handleCancel()
         return
     end
     if self:_closeSubMenus() then
-        AudioManager.playSound(GameSystem.GetCancelSE())
+        GameSystem.PlaySE(GameSystem.GetCancelSE())
         return
     end
     self:_closeByCancel()

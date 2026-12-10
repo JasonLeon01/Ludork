@@ -2,59 +2,18 @@
 
 ---@class Source.Scenes.SceneMap.SceneMap: Source.Gameplay.GameplayScene
 ---@field new                                       fun(): Source.Scenes.SceneMap.SceneMap
----@field inst                                      Source.GameInstance.GameInstance
----@field player                                    Source.MapActors.Player.Player
----@field private _gameplayRequestsActive           boolean
 ---@field private _gameOverRequest                  { player: Source.MapActors.Player.Player, gameMap: GameMap } | nil
----@field private _maps                             Source.Scenes.SceneMap.MapSession
----@field private _preparedEntry                    Source.SceneComponents.SceneMapBuilder.PreparedEntry | nil
+---@field protected _maps                           Source.Mota.MapSession
 ---@field private _dialogue                         Source.Scenes.SceneMap.Dialogue
----@field private _windows                          Source.Scenes.SceneMap.Windows
----@field private _environment                      Source.Scenes.SceneMap.Environment
+---@field protected _windows                        Source.Scenes.SceneMap.Windows
 ---@field private _tutorials                        Source.SceneComponents.Tutorial
 ---@field private _playerHUD                        Source.Windows.PlayerAttrHUD
 ---@field private _regionTitleUI                    Source.Scenes.SceneMap.RegionTitle.Controller
----@field private _localeChangedToken               integer | nil
 ---@field private _mapClickMoveBlockedUntilLateTick boolean
----@field private _mapInputBlockFrames              integer
 local Scene = {}
 
 ---@return Engine.AsyncOperation
 function Scene:openPlayerName() end
-
----@brief Restore map-configured BGM/BGS and panorama after a scene-stack return, then start a transition.
----
---- Returning clears temporary weather and restarts music from the configured offset.
---- Initial entry preserves the environment prepared while creating the map.
-function Scene:onEnter() end
-
----@brief Set the game instance for this scene.
----
---- - @param inst The GameInstance to use.
----@param inst Source.GameInstance.GameInstance
-function Scene:setInst(inst) end
-
---- Prepare the initial standalone map's detached Actors before activating the scene.
----@async
-function Scene:prepareInitialMap() end
-
----@brief Create the player HUD and popup factories, then load the starting map.
-function Scene:onCreate() end
-
----@brief Stop map BGM/BGS, clear weather and panorama, and mark the environment for restoration on return.
-function Scene:onQuit() end
-
----@brief Ensure map BGM/BGS are stopped when scene is destroyed.
-function Scene:onDestroy() end
-
----@brief Forward fixed timestep updates to the game map.
----
---- - @param fixedDelta Fixed timestep in seconds.
----@param fixedDelta number
-function Scene:onFixedTick(fixedDelta) end
-
----@brief Handle map hotkeys on the window thread.
-function Scene:onInput() end
 
 ---@brief Forward per-frame updates to the game map and handle menu open trigger.
 ---
@@ -76,12 +35,6 @@ function Scene:onLateTick(deltaTime) end
 ---@param initialPosition sf.Vector2i | nil
 ---@return string
 function Scene:loadMap(mapPath, initialPosition) end
-
----@return GameMap
-function Scene:getGameMap() end
-
----@return Source.GameInstance.GameInstance
-function Scene:getGameInstance() end
 
 function Scene:refreshLocale() end
 
@@ -134,12 +87,6 @@ function Scene:showVoiceMessage(name, message, voiceFileName, refActor, minDista
 ---@return Engine.AsyncOperation
 function Scene:showSelection(name, options, refActor, allowCancel, localeArgs) end
 
----@brief Apply a loaded game instance and force-reload the cached map.
----
---- - @param inst The restored game instance from a save file.
----@param inst Source.GameInstance.GameInstance
-function Scene:applyLoadedGame(inst) end
-
 ---@brief Bind the primary player, rebind UI, and load that player's stored map.
 function Scene:applyPrimaryPlayer() end
 
@@ -160,14 +107,6 @@ function Scene:showShopRecords() end
 ---@brief Request the in-game menu to open on the next render pass.
 ---@return boolean
 function Scene:openMenu() end
-
----@brief Open the save/load UI on the Save tab without the menu.
----@return boolean
-function Scene:openSaveUI() end
-
----@brief Open the save/load UI on the Load tab without the menu.
----@return boolean
-function Scene:openLoadUI() end
 
 ---@brief Open the item window without the menu.
 ---@return boolean
@@ -227,16 +166,6 @@ function Scene:requestTeleporterTransfer(
     targetMap, targetPosition, moveEnabled, findNearest, record, targetStairDirection
 ) end
 
----@brief Transition to a map and set the player position.
----
---- - @param mapPath Path to the map data file.
---- - @param pos The position to place the player.
---- - @param blockTransition Whether to skip the map transition effect.
----@param mapPath          string
----@param pos              sf.Vector2i | nil
----@param blockTransition? boolean
-function Scene:gotoMapAndPos(mapPath, pos, blockTransition) end
-
 ---@brief Teleport the player to the centre-symmetric tile on the current map when passable.
 ---
 --- - @return True when the teleport succeeds.
@@ -251,72 +180,9 @@ function Scene:tryCenterSymmetricTeleport() end
 ---@return boolean
 function Scene:tryAdjacentFloorSamePos(step) end
 
----@brief Record an added actor for persistence.
----
---- - @param actor The added actor.
----@param actor Engine.Actor
-function Scene:recordAddedActor(actor) end
-
----@brief Record an actor position change for persistence, including an authored root's world-region ownership.
----
---- - @param actor The moved actor.
----@param actor    Engine.Actor
----@param position sf.Vector2i | nil
-function Scene:recordActorPosition(actor, position) end
-
----@brief Record a destroyed actor for persistence.
----
---- - @param actor The destroyed actor.
----@param actor Engine.Actor
-function Scene:recordDestroyedActor(actor) end
-
----@brief Record a destroyed Actor by map-placement tag and remove its resident world instance when present.
----
---- The lookup never loads an Unloaded world child. A missing resident Actor still leaves the tag recorded.
----@param actorTag string
-function Scene:recordDestroyedActorTag(actorTag) end
-
----@brief Persist terrain changes already applied to the current map.
----
---- - @param layerName The changed tile layer.
---- - @param positions The positions successfully changed by GameMap.
----@param layerName string
----@param positions sf.Vector2i[]
-function Scene:recordTerrainDestructions(layerName, positions) end
-
----@brief Replace the current map BGM.
----
---- - @param bgm Canonical music asset path under /Game/Assets/Musics.
---- - @param bgmFilter Optional music filter to apply.
----@param bgm       string
----@param bgmFilter Engine.MusicFilter | nil
-function Scene:playBgm(bgm, bgmFilter) end
-
----@brief Set a filter attribute on the current BGM music.
----
---- - @param attr The filter attribute name.
---- - @param value The filter attribute value.
----@param attr  string
----@param value Global.Audio.MusicFilterValue
-function Scene:setBgmFilter(attr, value) end
-
----@brief Set a filter attribute on the current BGS music.
----
---- - @param attr The filter attribute name.
---- - @param value The filter attribute value.
----@param attr  string
----@param value Global.Audio.MusicFilterValue
-function Scene:setBgsFilter(attr, value) end
-
 ---@param mapKey string
 ---@return string
 function Scene:resolveRegionMapPath(mapKey) end
-
----@return Source.MapActors.Player.Player
-function Scene:getPlayer() end
-
----@param frames? integer
-function Scene:blockMapInput(frames) end
 
 ---@return boolean
 function Scene:isTutorialBlocking() end
@@ -324,14 +190,8 @@ function Scene:isTutorialBlocking() end
 ---@return boolean
 function Scene:isDialogueBlocking() end
 
----@return boolean
-function Scene:isGameplayRequestActive() end
-
 ---@private
 function Scene:_cancelInteractions() end
-
----@private
-function Scene:_cancelPendingRequests() end
 
 ---@private
 ---@return boolean

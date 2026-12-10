@@ -1,7 +1,6 @@
 local cjson = require("cjson")
 local Data = require("Global.Data")
 local Records = require("Source.Utils.GameInstance.Records")
-local Shops = require("Source.Utils.GameInstance.Shops")
 local MapPath = require("Global.Utils.MapPath")
 local MapConstants = require("Source.Configs.MapConstants")
 
@@ -19,16 +18,6 @@ local function savedVector2i(position)
     ---@cast y integer
     local result = sf.Vector2i.new(x, y)
     ---@cast result sf.Vector2i
-    return result
-end
-
-local function savedVector2u(position)
-    local x = position[1]
-    local y = position[2]
-    ---@cast x integer
-    ---@cast y integer
-    local result = sf.Vector2u.new(x, y)
-    ---@cast result sf.Vector2u
     return result
 end
 
@@ -194,32 +183,6 @@ local function normaliseDestroyedActors(destroyedActors)
     return result
 end
 
-local function normaliseTelepoints(telepoints)
-    local result = {}
-    for mapPath, points in pairs(telepoints) do
-        local bucket = {}
-        result[MapPath.Normalise(mapPath)] = bucket
-        for _, point in ipairs(points) do
-            Records.AppendUniqueTelepoint(bucket, savedVector2u(point.position), point.tag)
-        end
-    end
-    return result
-end
-
-local function serialiseTelepoints(telepoints)
-    local result = {}
-    for mapPath, points in pairs(telepoints) do
-        local serialisedPoints = {}
-        for _, point in ipairs(points) do
-            serialisedPoints[#serialisedPoints + 1] = { position = vectorArray(point.position), tag = point.tag }
-        end
-        if bool(serialisedPoints) then
-            result[mapPath] = serialisedPoints
-        end
-    end
-    return result
-end
-
 local function serialiseTerrainDestructions(terrainDestructions)
     local result = {}
     for mapPath, layerChanges in pairs(terrainDestructions) do
@@ -269,50 +232,6 @@ local function normaliseTerrainDestructions(terrainDestructions)
                 end
                 Records.StoreTerrainChange(result, normalisedPath, layerName, savedVector2i(change.position), tileID)
             end
-        end
-    end
-    return result
-end
-
-local function normaliseObtainedItems(obtainedItems)
-    local result = {}
-    for itemID, obtained in pairs(obtainedItems) do
-        if obtained then
-            result[itemID] = true
-        end
-    end
-    return result
-end
-
-local function normaliseTriggeredTutorials(triggeredTutorials)
-    ---@type list<string>
-    local result = list()
-    if triggeredTutorials == nil then
-        return result
-    end
-    assert(Class.isInstance(triggeredTutorials, "table"), "triggeredTutorials must be an array")
-    local count = 0
-    for index in pairs(triggeredTutorials) do
-        if index ~= "n" then
-            assert(
-                Class.isInstance(index, "number") and math.type(index) == "integer" and index >= 1,
-                "triggeredTutorials must be an array"
-            )
-            count = count + 1
-        end
-    end
-    local length = rawget(triggeredTutorials, "n")
-    if length ~= nil then
-        assert(
-            Class.isInstance(length, "number") and math.type(length) == "integer" and length == count,
-            "triggeredTutorials must be a dense array"
-        )
-    end
-    for index = 1, count do
-        local key = triggeredTutorials[index]
-        assert(Class.isInstance(key, "string") and bool(key), "Tutorial key must be a non-empty string")
-        if not result:contains(key) then
-            result:append(key)
         end
     end
     return result
@@ -381,14 +300,10 @@ function SaveCodec.Encode(state)
         players = players,
         variables = deepcopy(state.variables),
         map = maps,
-        obtainedItems = deepcopy(state.obtainedItems),
         addedActors = serialiseAddedActors(state.addedActors),
         actorPositions = serialiseActorPositions(state.actorPositions),
         destroyedActors = deepcopy(state.destroyedActors),
         destroyedTerrain = serialiseTerrainDestructions(state.terrainDestructions),
-        telepoints = serialiseTelepoints(state.telepoints),
-        shops = list(deepcopy(state.shops)):toTable(),
-        triggeredTutorials = state.triggeredTutorials:toTable(),
         screenshot = deepcopy(state.screenshot)
     }
     if bool(worldMovedActors) or containsWorldManifest(maps) then
@@ -431,10 +346,6 @@ function SaveCodec.Decode(data)
     end
     state.destroyedActors = normaliseDestroyedActors(data.destroyedActors)
     state.terrainDestructions = normaliseTerrainDestructions(data.destroyedTerrain)
-    state.obtainedItems = normaliseObtainedItems(data.obtainedItems)
-    state.telepoints = normaliseTelepoints(data.telepoints)
-    state.shops = Shops.Decode(data.shops)
-    state.triggeredTutorials = normaliseTriggeredTutorials(data.triggeredTutorials)
     if data.screenshot ~= cjson.null then
         state.screenshot = data.screenshot
     end

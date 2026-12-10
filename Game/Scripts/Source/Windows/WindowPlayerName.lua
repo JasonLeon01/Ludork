@@ -1,5 +1,4 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local WindowBase = require("Internal.UIBase.WindowBase")
 local LocaleCore = require("Source.Locale.Core")
 local Ui = require("Internal.UIBase.Ui")
@@ -11,7 +10,6 @@ local PlayerNameValidationError = require("Enums.PlayerNameValidationError")
 ---@type fun(value: string): string
 local LOC = LocaleCore.ApplyStringLocaleFormat
 local Input = Engine.Input
-local AudioManager = GlobalCore.AudioManager
 
 ---@class Source.Windows.WindowPlayerName.Controller
 local Controller = {
@@ -215,7 +213,7 @@ function Controller:confirm()
         return
     end
     assert(self:getPlayer():setName(draft), "Validated player name was rejected")
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     self:close()
 end
 
@@ -223,7 +221,7 @@ function Controller:cancel()
     if not self.host:getActive() then
         return
     end
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:close()
 end
 

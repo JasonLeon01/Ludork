@@ -18,7 +18,7 @@
 ---@field request?        Engine.SaveWriteRequest
 
 --- Owns optional map windows and their active sessions without caching the current game instance or player.
----@class Source.Scenes.SceneMap.Windows
+---@class Source.Scenes.SceneMap.Windows: Source.Scenes.SceneMap.SaveWindows
 ---@field new                              fun(scene: Source.Scenes.SceneMap.SceneMap): Source.Scenes.SceneMap.Windows
 ---@field _scene                           Source.Scenes.SceneMap.SceneMap
 ---@field _windowPlayerName                Internal.UIBase.LazyWindow<Source.Windows.WindowPlayerName>
@@ -63,7 +63,7 @@ Windows._FOCUS_GROUP_NAME = {
     FLOOR_COMMAND = "floor-command",
     FLOOR_PREVIEW = "floor-preview",
     SAVE_SLOT = "save-slot",
-    PLAYER_NAME = "player-name"
+    PLAYER_NAME = "player-name",
 }
 
 --- Register lazy factories and focus groups without constructing windows.
@@ -91,17 +91,6 @@ function Windows:isBlocking() end
 
 ---@return boolean
 function Windows:openMenu() end
-
----@private
----@param mode Enums.SaveLoadMode
----@return boolean
-function Windows:openSaveLoadUI(mode) end
-
----@return boolean
-function Windows:openSaveUI() end
-
----@return boolean
-function Windows:openLoadUI() end
 
 ---@return boolean
 function Windows:openItemUI() end

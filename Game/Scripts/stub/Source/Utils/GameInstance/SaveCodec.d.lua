@@ -11,19 +11,15 @@
 ---@field worldMovedActors    table<string, Source.GameInstance.WorldMovedActorRecord[]>
 ---@field destroyedActors     table<string, string[]>
 ---@field terrainDestructions table<string, table<string, table<string, Source.GameInstance.TerrainChangeRecord>>>
----@field obtainedItems       table<string, boolean>
----@field telepoints          table<string, Source.GameInstance.TelepointRecord[]>
----@field shops               Source.GameInstance.ShopRecord[]
----@field triggeredTutorials  list<string>
 ---@field screenshot          integer[] | nil
 
 local SaveCodec = {}
 
 ---@param state Source.GameInstance.SaveState
----@return Source.GameInstance.SaveData
+---@return Source.MapGameInstance.SaveData
 function SaveCodec.Encode(state) end
 
----@param data Source.GameInstance.SaveData
+---@param data Source.MapGameInstance.SaveData
 ---@return Source.GameInstance.SaveState
 function SaveCodec.Decode(data) end
 

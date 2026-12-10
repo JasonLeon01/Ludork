@@ -12,7 +12,7 @@
 ---@field coverOpaqueAlpha     { value: integer }
 ---@field startMap             { value: string }
 ---@field startPlayerBlueprint { value: string }
----@field startRegion          { value: string }
+---@field startRegion          { value: string } | nil
 ---@field startPos             { value: { [1]: integer, [2]: integer } }
 
 ---@brief Game system bootstrap that initialises engine subsystems.
@@ -64,6 +64,10 @@ function System.InstallRuntimeProviders() end
 ---@param settingName string
 ---@return string
 function System.GetConfigValue(configName, settingName) end
+
+---@param path string
+---@return sf.Sound | nil
+function System.PlaySE(path) end
 
 ---@brief Get the game window title.
 ---

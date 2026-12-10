@@ -9,7 +9,7 @@ local RuntimeProviders = Engine.RuntimeProviders
 
 ---@class (partial) Global.Data
 local Data = {
-    dataKinds = 8
+    dataKinds = 8,
 }
 
 ---@type Global.Data.Cache
@@ -26,7 +26,7 @@ local dataState = {
     generalData = {},
     blueprintClassPaths = nil,
     blueprintClassPathIndex = nil,
-    blueprintClassData = {}
+    blueprintClassData = {},
 }
 
 ---@type Engine.ClassDict | nil
@@ -45,11 +45,11 @@ function Data.InitializeRuntime(options)
     assert(Class.isInstance(options.configResolver, "function"), "Data configResolver must be a function")
     assert(Class.isInstance(options.nodeModuleCandidates, "function"), "Data nodeModuleCandidates must be a function")
     assert(
-        Class.isSubclass(options.conditionalActorBase, Engine.Actor),
+        options.conditionalActorBase == nil or Class.isSubclass(options.conditionalActorBase, Engine.Actor),
         "Data conditionalActorBase must derive from Engine.Actor"
     )
     assert(
-        Class.isSubclass(options.childActorComponentBase, Engine.Component),
+        options.childActorComponentBase == nil or Class.isSubclass(options.childActorComponentBase, Engine.Component),
         "Data childActorComponentBase must derive from Engine.Component"
     )
     classDict = Engine.ClassDict.new()

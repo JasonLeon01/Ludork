@@ -1,23 +1,7 @@
 ---@meta Source.Gameplay.GameplayScene
 
----@class Source.Gameplay.GameplayScene: GlobalCore.SceneBase
+---@class Source.Gameplay.GameplayScene: Source.Scenes.MapSceneBase
 local GameplayScene = {}
-
----@return GameMap
-function GameplayScene:getGameMap() end
-
----@return Source.GameInstance.GameInstance
-function GameplayScene:getGameInstance() end
-
----@param actor Engine.Actor
-function GameplayScene:recordAddedActor(actor) end
-
----@param actor Engine.Actor
-function GameplayScene:recordDestroyedActor(actor) end
-
----@param actor    Engine.Actor
----@param position sf.Vector2i
-function GameplayScene:recordActorPosition(actor, position) end
 
 --- Synchronously accept one adjacent-floor request from an Actor on this scene's map.
 --- A rejected request leaves the player's movement state unchanged.
@@ -31,7 +15,7 @@ function GameplayScene:requestFloorStep(teleporter, step) end
 ---@param teleporter Source.MapActors.Teleporter.Teleporter
 ---@param mapPath    string
 ---@param position   sf.Vector2i
----@param record?    boolean                      Defaults to true; records each endpoint on its own map.
+---@param record?    boolean                                Defaults to true; records each endpoint on its own map.
 ---@return boolean
 function GameplayScene:requestMapTransfer(teleporter, mapPath, position, record) end
 

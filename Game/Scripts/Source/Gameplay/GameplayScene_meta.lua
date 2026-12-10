@@ -3,9 +3,9 @@ local _METADATA = {
         moduleReturn = true,
         attrs = {},
         bases = {
-            { "GlobalCore", "SceneBase" }
-        }
-    }
+            { "Source.Scenes.MapSceneBase", "MapSceneBase" },
+        },
+    },
 }
 
 return _METADATA

@@ -1,5 +1,4 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local WindowTransitionProfile = require("Enums.WindowTransitionProfile")
 local GameSystem = require("Source.System")
 local Data = require("Source.Data")
@@ -12,7 +11,6 @@ local View = require("Internal.UI.WindowItem")
 local ItemRowController = require("Source.Windows.WindowItem.ItemRow.Controller")
 local WindowSelectable = require("Internal.UIBase.WindowSelectable")
 
-local AudioManager = GlobalCore.AudioManager
 local TextLayout = Engine.TextLayout
 ---@type fun(value: string): string
 local LOC = LocaleCore.ApplyStringLocaleFormat
@@ -176,7 +174,7 @@ function Controller:useSelectedItem()
     if not usable then
         return
     end
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     local itemID = assert(self._itemList[self.host.index + 1])[1]
     local result = self:getPlayer():activateItem(itemID)
     assert(result.ok, "Item Ability failed: " .. tostring(result.code))
@@ -184,7 +182,7 @@ function Controller:useSelectedItem()
 end
 
 function Controller:closeByCancel()
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:close(self:bindCallback(Controller.notifyClosed))
 end
 

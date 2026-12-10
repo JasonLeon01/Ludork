@@ -100,7 +100,7 @@ function Scene:startGame()
 end
 
 function Scene:openLoad()
-    AudioManager.playSound(SourceSystem.GetDecisionSE())
+    SourceSystem.PlaySE(SourceSystem.GetDecisionSE())
     self._windowCommand:setActive(false)
     self._windowSaveLoad:get():open()
 end
@@ -134,7 +134,7 @@ function Scene:_startMapEntry(inst)
     if self._mapEntryTask ~= nil then
         return
     end
-    local cue = inst == nil and AudioManager.playSound(SourceSystem.GetDecisionSE()) or nil
+    local cue = inst == nil and SourceSystem.PlaySE(SourceSystem.GetDecisionSE()) or nil
     self:_stopTitleMusic()
     if PLATFORM ~= "web" then
         SceneManager.setScene(createMapScene(inst))
@@ -166,7 +166,7 @@ function Scene:_cancelMapEntry()
 end
 
 function Scene:toggleConfig()
-    AudioManager.playSound(SourceSystem.GetDecisionSE())
+    SourceSystem.PlaySE(SourceSystem.GetDecisionSE())
     local window = self._configWindow:peek()
     if window ~= nil and window:isOpen() then
         window:close()
@@ -183,7 +183,7 @@ end
 
 ---@diagnostic disable-next-line: unused
 function Scene:exitGame()
-    AudioManager.playSound(SourceSystem.GetDecisionSE())
+    SourceSystem.PlaySE(SourceSystem.GetDecisionSE())
     GlobalSystem.exit()
 end
 

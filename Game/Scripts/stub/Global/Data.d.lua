@@ -67,8 +67,8 @@
 ---@class Global.Data.RuntimeOptions
 ---@field configResolver          fun(configName: string, settingName: string): string
 ---@field nodeModuleCandidates    fun(prefix: string): string[]
----@field conditionalActorBase    Class.ClassType<Engine.Actor>
----@field childActorComponentBase Class.ClassType<Engine.Component>
+---@field conditionalActorBase    Class.ClassType<Engine.Actor> | nil
+---@field childActorComponentBase Class.ClassType<Engine.Component> | nil
 
 ---@class (partial) Global.Data
 ---@field dataKinds integer

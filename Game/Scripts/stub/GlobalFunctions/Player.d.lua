@@ -1,17 +1,5 @@
 ---@meta GlobalFunctions.Player
 
----@brief Get the primary player from the current scene.
----
---- - @return The primary Player instance, or nil if no active game scene.
----@return Source.MapActors.Player.Player | nil
-function Player.GetPlayer() end
-
----@brief Get the tile position in front of the player.
----
---- - @return The tile position in front of the player, or nil if no active player exists.
----@return sf.Vector2i | nil
-function Player.GetPlayerFrontPosition() end
-
 ---@brief Add item(s) to the player's inventory.
 ---
 --- - @param itemID Item identifier.
@@ -164,5 +152,27 @@ function Player.AddEXP(amount) end
 ---@param actors Engine.Actor[]
 ---@return Source.MapActors.Player.Player | nil
 function Player.MeetPlayer(actors) end
+
+---@brief Add a new player by class path at a stored map and position.
+---
+--- - @param playerClass The class path for the player blueprint.
+--- - @param mapPath The map path stored for this player.
+--- - @param position The map cell stored for this player.
+---@param playerClass string
+---@param mapPath     string
+---@param position    sf.Vector2i
+function Player.AddPlayerByClass(playerClass, mapPath, position) end
+
+---@brief Make an existing party member the primary player and load that player's stored map.
+---
+--- - @param playerClass The class path of the party member to make primary.
+---@param playerClass string
+function Player.SetPlayerByClass(playerClass) end
+
+---@brief Remove a player by class path.
+---
+--- - @param playerClass The class path to remove.
+---@param playerClass string
+function Player.RemovePlayerByClass(playerClass) end
 
 return Player

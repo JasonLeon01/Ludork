@@ -65,7 +65,7 @@
 ---@class (partial) GameMap: GlobalCore.GameMapBase
 ---@field DefaultCoverAlpha         integer
 ---@field HideDisconnectedRegions   boolean                                                                                                                                                         Hide tile-disconnected areas outside the player or preview observer region; defaults to false.
----@field MapViewRect               sf.IntRect                                                                                                                                                      Logical-screen rectangle occupied by the map canvas; defaults to `(192, 32, 416, 416)`.
+---@field MapViewRect               sf.IntRect | nil                                                                                                                                                Logical-screen rectangle occupied by the map canvas. An unset value uses the full logical game size.
 ---@field _tilemap                  Engine.Tilemap
 ---@field _camera                   GlobalCore.Camera | nil
 ---@field _mapViewRect              sf.IntRect

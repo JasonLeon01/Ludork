@@ -107,12 +107,12 @@ function LiveDebug.Install() end
 --- Release the request handler and scene references when the game host exits.
 function LiveDebug.Uninstall() end
 
----@param scene            Source.Scenes.SceneMap.SceneMap
+---@param scene            Source.Scenes.MapSceneBase
 ---@param cancelPath?      fun(gameMap: GameMap)
 ---@param variableChanged? Internal.LiveDebug.VariableChangedCallback
 function LiveDebug.BindScene(scene, cancelPath, variableChanged) end
 
----@param scene Source.Scenes.SceneMap.SceneMap
+---@param scene Source.Scenes.MapSceneBase
 function LiveDebug.UnbindScene(scene) end
 
 return LiveDebug

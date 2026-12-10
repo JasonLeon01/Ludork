@@ -24,7 +24,7 @@
       "onCollision": {
         "nodes": [
           {
-            "nodeFunction": "GlobalFunctions.Scene.OpenPlayerName",
+            "nodeFunction": "GlobalFunctions.Mota.OpenPlayerName",
             "params": [],
             "pos": [
               0,

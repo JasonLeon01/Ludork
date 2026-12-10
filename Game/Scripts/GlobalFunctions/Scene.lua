@@ -16,14 +16,6 @@ end
 
 local Scene = {}
 
----@param nodeFunction function
----@return table<string, any>
-local function captureDialogueLocalVars(nodeFunction)
-    local Dialogue = require("Source.Scenes.SceneMap.Dialogue")
-
-    return Dialogue.CaptureLocalVars(nodeFunction)
-end
-
 ---@return GlobalCore.Camera | nil
 local function getSceneCamera()
     local gameMap = loadContext().RequireSceneMap():getGameMap()
@@ -31,16 +23,6 @@ local function getSceneCamera()
         return nil
     end
     return gameMap:getCamera()
-end
-
----@param scene       Source.Scenes.SceneMap.SceneMap
----@param refActorTag string
----@return Engine.Actor | nil
-local function getActorByTag(scene, refActorTag)
-    if not bool(refActorTag) then
-        return nil
-    end
-    return scene:getGameMap():getActorByTag(refActorTag)
 end
 
 ---@param camera GlobalCore.Camera
@@ -86,74 +68,6 @@ function Scene.AddTimer(interval, blocking)
     return operation
 end
 
-function Scene.ShowEnemyBook()
-    loadContext().RequireSceneMap():showEnemyBook()
-end
-
-function Scene.ShowTutorial(key)
-    local Tutorial = require("Global.Tutorial")
-
-    return Tutorial.Show(key)
-end
-
-function Scene.ShowMessageByTag(name, message, refActorTag)
-    refActorTag = refActorTag == nil and "" or refActorTag
-    local scene = loadContext().RequireSceneMap()
-    return scene:showMessageWithContext(
-        name, message, getActorByTag(scene, refActorTag), nil, captureDialogueLocalVars(Scene.ShowMessageByTag)
-    )
-end
-
-function Scene.ShowMessage(name, message, actor)
-    return loadContext()
-        .RequireSceneMap()
-        :showMessageWithContext(name, message, actor, nil, captureDialogueLocalVars(Scene.ShowMessage))
-end
-
-function Scene.ShowVoiceMessageByTag(name, message, voiceFileName, refActorTag)
-    refActorTag = refActorTag == nil and "" or refActorTag
-    local scene = loadContext().RequireSceneMap()
-    return scene:showVoiceMessageWithContext(
-        name, message, voiceFileName, getActorByTag(scene, refActorTag), nil, false,
-        captureDialogueLocalVars(Scene.ShowVoiceMessageByTag)
-    )
-end
-
-function Scene.ShowVoiceMessage(name, message, voiceFileName, refActor, minDistance)
-    minDistance = minDistance == nil and 64.0 or minDistance
-    local scene = loadContext().RequireSceneMap()
-    return scene:showVoiceMessageWithContext(
-        name, message, voiceFileName, refActor, minDistance, true, captureDialogueLocalVars(Scene.ShowVoiceMessage)
-    )
-end
-
-function Scene.ShowSelection(name, options, refActorTag, allowCancel)
-    name = name == nil and "" or name
-    options = options or {}
-    refActorTag = refActorTag == nil and "" or refActorTag
-    if allowCancel == nil then
-        allowCancel = true
-    end
-    local scene = loadContext().RequireSceneMap()
-    return scene:showSelectionWithContext(
-        name, options, getActorByTag(scene, refActorTag), allowCancel, nil,
-        captureDialogueLocalVars(Scene.ShowSelection)
-    )
-end
-
-function Scene.ShowRefSelection(name, options, refActor, allowCancel)
-    name = name == nil and "" or name
-    options = options or {}
-    if allowCancel == nil then
-        allowCancel = true
-    end
-    return loadContext()
-        .RequireSceneMap()
-        :showSelectionWithContext(name, options, refActor, allowCancel, nil, captureDialogueLocalVars(
-            Scene.ShowRefSelection
-        ))
-end
-
 function Scene.LockCamera()
     local gameMap = loadContext().RequireSceneMap():getGameMap()
     if gameMap ~= nil then
@@ -191,14 +105,6 @@ function Scene.MoveCamera(delta)
     end
     camera:moveView(delta)
     camera:fixViewPosition()
-end
-
-function Scene.RecordTelepoint(mapPath, x, y, tag)
-    mapPath = mapPath == nil and "" or mapPath
-    x = x == nil and 0 or x
-    y = y == nil and 0 or y
-    tag = tag == nil and "" or tag
-    loadContext().RequireGameInstance():recordTelepoint(mapPath, sf.Vector2u.new(x, y), tag)
 end
 
 function Scene.CreateActorFromBPPath(bpPath, layerName, position, tag, emitCreateEvent)
@@ -323,58 +229,6 @@ function Scene.SelfRecordAndDestroy()
         loadContext().RequireSceneMap():recordDestroyedActor(actor)
         actor:destroy()
     end
-end
-
-function Scene.OpenPlayerName()
-    return loadContext().RequireSceneMap():openPlayerName()
-end
-
-function Scene.OpenShop(items, canSell, actor)
-    items = copy(items or {})
-    if canSell == nil then
-        canSell = true
-    end
-    if actor == nil then
-        local Engine = require("Engine")
-
-        local owner = loadContext().GetGraphOwner(Scene.OpenShop)
-        if Class.isInstance(owner, Engine.Actor) then
-            ---@cast owner Engine.Actor
-            actor = owner
-        end
-    end
-    return loadContext().RequireSceneMap():openShop(items, canSell, actor)
-end
-
-function Scene.OpenAttrShop(actor, shopName, shopDescription, abilities, price, priceIncrement, moneyName)
-    shopName = shopName == nil and "" or shopName
-    shopDescription = shopDescription == nil and "" or shopDescription
-    abilities = copy(abilities or {})
-    price = price == nil and 0 or price
-    priceIncrement = priceIncrement == nil and 1 or priceIncrement
-    moneyName = moneyName == nil and "GOLD" or moneyName
-    local scene = loadContext().RequireSceneMap()
-    local Utils = require("GlobalFunctions.Utils")
-
-    local priceRef
-    if Utils.IsNodeReference(price) then
-        priceRef = price
-    elseif Class.isInstance(price, "string") and bool(price) then
-        priceRef = Utils.GetGameVariableRef(price, 0)
-    else
-        local priceValue = not bool(price) and 0 or price
-        priceRef = Utils.CreateLocalRef({
-            price = priceValue
-        }, "price", priceValue)
-    end
-    return scene:openAttrShop(actor, shopName, shopDescription, abilities, priceRef, priceIncrement, moneyName)
-end
-
-function Scene.OpenAttrShopByTag(actorTag, shopName, shopDescription, abilities, price, priceIncrement, moneyName)
-    actorTag = actorTag == nil and "" or actorTag
-    local scene = loadContext().RequireSceneMap()
-    local actor = bool(actorTag) and scene:getGameMap():getActorByTag(actorTag) or nil
-    return Scene.OpenAttrShop(actor, shopName, shopDescription, abilities, price, priceIncrement, moneyName)
 end
 
 return Scene

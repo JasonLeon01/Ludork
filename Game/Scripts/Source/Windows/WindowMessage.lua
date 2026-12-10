@@ -11,7 +11,6 @@ local View = require("Internal.UI.WindowMessage")
 local Display = GlobalCore.Display
 local TextLayout = Engine.TextLayout
 local Input = Engine.Input
-local AudioManager = GlobalCore.AudioManager
 
 local ContentMode = { MESSAGE = 0, SELECTION = 1 }
 
@@ -252,11 +251,11 @@ function Controller:_setupSelectionList(options)
     self:showSelectionList(
         limitedOptions,
         function (optionIndex)
-            AudioManager.playSound(System.GetDecisionSE())
+            System.PlaySE(System.GetDecisionSE())
             self:_resolveSelection(optionIndex)
         end,
         function ()
-            AudioManager.playSound(System.GetCancelSE())
+            System.PlaySE(System.GetCancelSE())
             self:_resolveSelection(-1)
         end
     )

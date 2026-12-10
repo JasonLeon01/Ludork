@@ -50,7 +50,7 @@
       "onCollision": {
         "nodes": [
           {
-            "nodeFunction": "GlobalFunctions.Scene.ShowVoiceMessage",
+            "nodeFunction": "GlobalFunctions.Dialogue.ShowVoiceMessage",
             "params": [
               "{TV_NAME}",
               "{TV_1}",
@@ -72,7 +72,7 @@
             ]
           },
           {
-            "nodeFunction": "GlobalFunctions.Scene.ShowVoiceMessage",
+            "nodeFunction": "GlobalFunctions.Dialogue.ShowVoiceMessage",
             "params": [
               "{TV_NAME}",
               "{TV_2}",
@@ -108,7 +108,7 @@
             ]
           },
           {
-            "nodeFunction": "GlobalFunctions.Scene.ShowVoiceMessage",
+            "nodeFunction": "GlobalFunctions.Dialogue.ShowVoiceMessage",
             "params": [
               "{TV_NAME}",
               "{TV_3}",
@@ -133,7 +133,7 @@
             ]
           },
           {
-            "nodeFunction": "GlobalFunctions.Scene.ShowVoiceMessage",
+            "nodeFunction": "GlobalFunctions.Dialogue.ShowVoiceMessage",
             "params": [
               "{TV_NAME}",
               "{TV_4}",

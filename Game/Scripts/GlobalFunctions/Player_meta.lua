@@ -1,43 +1,22 @@
 local _METADATA = {
     Player = {
         attrs = {},
-        GetPlayer = {
-            type = "function",
-            parameters = {},
-            ["return"] = {
-                "player",
-                player = {
-                    "Source.MapActors.Player",
-                    "Player"
-                }
-            },
-            Pure = true
-        },
-        GetPlayerFrontPosition = {
-            type = "function",
-            parameters = {},
-            ["return"] = {
-                "position",
-                position = "sf.Vector2i"
-            },
-            Pure = true
-        },
         AddItem = {
             type = "function",
             parameters = {
                 "itemID",
                 "count",
                 itemID = { enum = "Enums.GeneralData.Item", valueType = "string" },
-                count = "int"
+                count = "int",
             },
             default = {
-                [2] = 1
+                [2] = 1,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         RemoveItem = {
             type = "function",
@@ -45,49 +24,49 @@ local _METADATA = {
                 "itemID",
                 "count",
                 itemID = { enum = "Enums.GeneralData.Item", valueType = "string" },
-                count = "int"
+                count = "int",
             },
             default = {
-                [2] = 1
+                [2] = 1,
             },
             ["return"] = {
                 "return",
-                ["return"] = "int"
+                ["return"] = "int",
             },
             ExecSplit = {
                 "Success",
                 "Failed",
                 Success = {
-                    0
+                    0,
                 },
                 Failed = {
-                    1
-                }
-            }
+                    1,
+                },
+            },
         },
         HasItem = {
             type = "function",
             parameters = {
                 "itemID",
-                itemID = { enum = "Enums.GeneralData.Item", valueType = "string" }
+                itemID = { enum = "Enums.GeneralData.Item", valueType = "string" },
             },
             ["return"] = {
                 "value",
-                value = "bool"
+                value = "bool",
             },
-            Pure = true
+            Pure = true,
         },
         GetItemCount = {
             type = "function",
             parameters = {
                 "itemID",
-                itemID = { enum = "Enums.GeneralData.Item", valueType = "string" }
+                itemID = { enum = "Enums.GeneralData.Item", valueType = "string" },
             },
             ["return"] = {
                 "count",
-                count = "int"
+                count = "int",
             },
-            Pure = true
+            Pure = true,
         },
         AddEquip = {
             type = "function",
@@ -95,16 +74,16 @@ local _METADATA = {
                 "equipID",
                 "count",
                 equipID = { enum = "Enums.GeneralData.Equip", valueType = "string" },
-                count = "int"
+                count = "int",
             },
             default = {
-                [2] = 1
+                [2] = 1,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         RemoveEquip = {
             type = "function",
@@ -112,85 +91,85 @@ local _METADATA = {
                 "equipID",
                 "count",
                 equipID = { enum = "Enums.GeneralData.Equip", valueType = "string" },
-                count = "int"
+                count = "int",
             },
             default = {
-                [2] = 1
+                [2] = 1,
             },
             ["return"] = {
                 "return",
-                ["return"] = "int"
+                ["return"] = "int",
             },
             ExecSplit = {
                 "Success",
                 "Failed",
                 Success = {
-                    0
+                    0,
                 },
                 Failed = {
-                    1
-                }
-            }
+                    1,
+                },
+            },
         },
         HasEquip = {
             type = "function",
             parameters = {
                 "equipID",
-                equipID = { enum = "Enums.GeneralData.Equip", valueType = "string" }
+                equipID = { enum = "Enums.GeneralData.Equip", valueType = "string" },
             },
             ["return"] = {
                 "value",
-                value = "bool"
+                value = "bool",
             },
-            Pure = true
+            Pure = true,
         },
         EquipItem = {
             type = "function",
             parameters = {
                 "equipID",
-                equipID = { enum = "Enums.GeneralData.Equip", valueType = "string" }
+                equipID = { enum = "Enums.GeneralData.Equip", valueType = "string" },
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         UnequipSlot = {
             type = "function",
             parameters = {
                 "slotID",
-                slotID = "string"
+                slotID = "string",
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         GetEquipInSlot = {
             type = "function",
             parameters = {
                 "slotID",
-                slotID = "string"
+                slotID = "string",
             },
             ["return"] = {
                 "equipID",
-                equipID = "string"
+                equipID = "string",
             },
-            Pure = true
+            Pure = true,
         },
         GetPlayerAttr = {
             type = "function",
             parameters = {
                 "attrName",
-                attrName = "string"
+                attrName = "string",
             },
             ["return"] = {
                 "value",
-                value = "any"
+                value = "any",
             },
-            Pure = true
+            Pure = true,
         },
         SetPlayerAttr = {
             type = "function",
@@ -198,130 +177,130 @@ local _METADATA = {
                 "attrName",
                 "value",
                 attrName = "string",
-                value = "any"
+                value = "any",
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         GetPlayerAttrRef = {
             type = "function",
             parameters = {
                 "attrName",
-                attrName = "string"
+                attrName = "string",
             },
             ["return"] = {
                 "value",
-                value = "any"
+                value = "any",
             },
-            Pure = true
+            Pure = true,
         },
         HealPlayer = {
             type = "function",
             parameters = {
                 "amount",
-                amount = "int"
+                amount = "int",
             },
             default = {
-                [1] = 1
+                [1] = 1,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         DamagePlayer = {
             type = "function",
             parameters = {
                 "amount",
-                amount = "int"
+                amount = "int",
             },
             default = {
-                [1] = 1
+                [1] = 1,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         AddHP = {
             type = "function",
             parameters = {
                 "amount",
-                amount = "int"
+                amount = "int",
             },
             default = {
-                [1] = 1
+                [1] = 1,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         AddGold = {
             type = "function",
             parameters = {
                 "amount",
-                amount = "int"
+                amount = "int",
             },
             default = {
-                [1] = 1
+                [1] = 1,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         AddATK = {
             type = "function",
             parameters = {
                 "amount",
-                amount = "int"
+                amount = "int",
             },
             default = {
-                [1] = 1
+                [1] = 1,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         AddDEF = {
             type = "function",
             parameters = {
                 "amount",
-                amount = "int"
+                amount = "int",
             },
             default = {
-                [1] = 1
+                [1] = 1,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         AddEXP = {
             type = "function",
             parameters = {
                 "amount",
-                amount = "int"
+                amount = "int",
             },
             default = {
-                [1] = 1
+                [1] = 1,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         MeetPlayer = {
             type = "function",
@@ -329,21 +308,92 @@ local _METADATA = {
                 "actors",
                 actors = {
                     "Engine",
-                    "Actor[]"
-                }
+                    "Actor[]",
+                },
             },
             ["return"] = {
                 "playerInfo",
                 playerInfo = {
                     union = {
                         { "Source.MapActors.Player", "Player" },
-                        "nil"
-                    }
-                }
+                        "nil",
+                    },
+                },
             },
-            Pure = true
-        }
-    }
+            Pure = true,
+        },
+        AddPlayerByClass = {
+            type = "function",
+            parameters = {
+                "playerClass",
+                "mapPath",
+                "position",
+                playerClass = "string",
+                mapPath = "string",
+                position = "sf.Vector2i",
+            },
+            default = {
+                [1] = "",
+                [2] = "",
+            },
+            ["return"] = {},
+            ExecSplit = {
+                "default",
+                default = "nil",
+            },
+            Meta = {
+                BlueprintClassVars = {
+                    "playerClass",
+                },
+                Transfer = {
+                    {
+                        "position",
+                        "mapPath",
+                    },
+                },
+            },
+        },
+        SetPlayerByClass = {
+            type = "function",
+            parameters = {
+                "playerClass",
+                playerClass = "string",
+            },
+            default = {
+                [1] = "",
+            },
+            ["return"] = {},
+            ExecSplit = {
+                "default",
+                default = "nil",
+            },
+            Meta = {
+                BlueprintClassVars = {
+                    "playerClass",
+                },
+            },
+        },
+        RemovePlayerByClass = {
+            type = "function",
+            parameters = {
+                "playerClass",
+                playerClass = "string",
+            },
+            default = {
+                [1] = "",
+            },
+            ["return"] = {},
+            ExecSplit = {
+                "default",
+                default = "nil",
+            },
+            Meta = {
+                BlueprintClassVars = {
+                    "playerClass",
+                },
+            },
+        },
+    },
 }
 
 return _METADATA

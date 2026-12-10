@@ -47,6 +47,11 @@ local function readPositiveNumber(data, name, integer)
 end
 
 function GameplayConfig.Apply()
+    local GameMap = require("Global.GameMap")
+
+    local rect = sf.IntRect.new(192, 32, 416, 416)
+    ---@cast rect sf.IntRect
+    GameMap.MapViewRect = rect
     local data = Engine.loadData("./Data/Configs/Gameplay.json")
     assert(Class.isInstance(data, "table"), "Gameplay configuration must be an object")
     ---@cast data table<string, Engine.RuntimeDataValue>
@@ -81,8 +86,6 @@ function GameplayConfig.Apply()
         Enemy.DefeatShatterEffectEnabled = defeatShatterEffectEnabled
     end
     if hideDisconnectedRegions ~= nil then
-        local GameMap = require("Global.GameMap")
-
         GameMap.HideDisconnectedRegions = hideDisconnectedRegions
     end
     if enableShopRecord ~= nil then

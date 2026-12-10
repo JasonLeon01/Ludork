@@ -99,7 +99,7 @@
             ]
           },
           {
-            "nodeFunction": "GlobalFunctions.Scene.ShowTutorial",
+            "nodeFunction": "GlobalFunctions.Mota.ShowTutorial",
             "params": [
               ""
             ],

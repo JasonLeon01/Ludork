@@ -1,12 +1,10 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local GameSystem = require("Source.System")
 local WindowBase = require("Internal.UIBase.WindowBase")
 
 local Input = Engine.Input
 local FunctionalBase = Engine.FunctionalBase
 local Direction = Engine.FocusDirection
-local AudioManager = GlobalCore.AudioManager
 
 local _INACTIVE_SELECTION_RECT_OPACITY_MULTIPLIER = 0.35
 local _REPEAT_DELAY = 0.4
@@ -165,7 +163,7 @@ function WindowSelectable:onTick(deltaTime)
     end
     if self.index ~= self._oldIndex then
         self._oldIndex = self.index
-        AudioManager.playSound(GameSystem.GetCursorSE())
+        GameSystem.PlaySE(GameSystem.GetCursorSE())
     end
     super(WindowSelectable, self).onTick(deltaTime)
 end

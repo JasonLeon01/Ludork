@@ -11,7 +11,7 @@ local MAXIMUM_TILE_REQUEST_CELLS = 128
 
 local LiveDebug = {}
 
----@type table<integer, Source.Scenes.SceneMap.SceneMap>
+---@type table<integer, Source.Scenes.MapSceneBase>
 local sceneRef = setmetatable({}, { __mode = "v" })
 ---@type (fun(gameMap: GameMap))?
 local cancelPlayerPath

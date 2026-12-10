@@ -5,6 +5,7 @@ local RegionTerrain = require("Global.GameMap.RegionTerrain")
 local WorldGeometry = require("Global.WorldGeometry")
 local WorldMapConstants = require("Global.WorldMapConstants")
 local Data = require("Global.Data")
+local LayerTileset = require("Source.SceneComponents.MapBuilder.LayerTileset")
 local MapDataParser = require("Source.SceneComponents.MapBuilder.MapDataParser")
 local MapConstants = require("Source.Configs.MapConstants")
 
@@ -14,7 +15,7 @@ local TILE_CHUNK_INDEX_YIELD_INTERVAL = 32
 local ActorDescriptorKind = {
     AUTHORED = "authored",
     ADDED = "added",
-    MOVED = "moved"
+    MOVED = "moved",
 }
 
 ---@enum Source.SceneComponents.MapBuilder.WorldRegionBuildState.BuildStage
@@ -47,7 +48,7 @@ local BuildStage = {
     ACTOR_PHASE_COMPLETE = "actorPhaseComplete",
     WRITE_BACKGROUND_TILE_BLOCK = "writeBackgroundTileBlock",
     BUILD_BACKGROUND_TILE_CHUNK = "buildBackgroundTileChunk",
-    COMPLETE = "complete"
+    COMPLETE = "complete",
 }
 
 local TextureLoadRequest = GlobalCore.TextureLoadRequest
@@ -71,12 +72,12 @@ local function loadRequestedTexture(request)
     return request:getTexture()
 end
 
----@param layers Source.SceneComponents.WorldLayerBuildState[]
----@param chunks Global.WorldGeometry.CellRect[]
----@param first integer
----@param last integer
----@param priority integer
----@param stage Source.SceneComponents.MapBuilder.WorldRegionBuildState.BuildStage
+---@param layers    Source.SceneComponents.WorldLayerBuildState[]
+---@param chunks    Global.WorldGeometry.CellRect[]
+---@param first     integer
+---@param last      integer
+---@param priority  integer
+---@param stage     Source.SceneComponents.MapBuilder.WorldRegionBuildState.BuildStage
 ---@param resources Source.SceneComponents.MapBuilder.WorldRegionBuildState.Resources
 ---@async
 local function buildWorldChunks(layers, chunks, first, last, priority, stage, resources)
@@ -87,8 +88,8 @@ local function buildWorldChunks(layers, chunks, first, last, priority, stage, re
     ---@param index integer
     local function location(index)
         local chunk = assert(chunks[first + index % count])
-        return assert(layers[1 + index // count]).tileLayer, chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE,
-            chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
+        return assert(layers[1 + index // count]).tileLayer,
+            chunk.x // WORLD_TILE_GRAPHICS_CHUNK_SIZE, chunk.y // WORLD_TILE_GRAPHICS_CHUNK_SIZE
     end
     for index = 0, total - 1 do
         local limit = math.min(total, index + workerCount)
@@ -251,8 +252,7 @@ local function createWorldRegionBuildCoroutine(
         local layerResources = {}
         for _, layerKey in ipairs(data.layerOrder) do
             local layerData = data.layers[layerKey]
-            local layerTileset = Data.GetTileset(layerData.layerTileset)
-            AutoTileRuntime.RequestLayerTexture(resources.requests, layerTileset.fileName, false, resources.priority)
+            local layerTileset = LayerTileset.Request(resources.requests, layerData.layerTileset, resources.priority)
             local rawAutoTiles = layerData.autoTiles
             local layerTerrainOverrides = terrainOverrides[layerKey] or {}
             local autoTilePool = {}
@@ -336,7 +336,7 @@ local function createWorldRegionBuildCoroutine(
                 tileLayerData = tileLayerData,
                 layerTerrainOverrides = layerTerrainOverrides,
                 autoTilePool = autoTilePool,
-                autoTileIndexByKey = autoTileIndexByKey
+                autoTileIndexByKey = autoTileIndexByKey,
             }
             coroutine.yield(BuildStage.CREATE_TILE_LAYER_DATA)
         end
@@ -355,7 +355,8 @@ local function createWorldRegionBuildCoroutine(
                 autoTileFrameCounts[index] = AutoTileRuntime.GetFrameCount(texture)
                 coroutine.yield(BuildStage.LOAD_AUTOTILE_TEXTURE)
             end
-            local tilesetTexture = loadRequestedTexture(resources.requests[tileLayerData.layerTileset.fileName])
+            local tilesetTexture = tileLayerData.layerTilesetKey == "" and LayerTileset.GetEmptyTexture()
+                or loadRequestedTexture(resources.requests[tileLayerData.layerTileset.fileName])
             coroutine.yield(BuildStage.LOAD_TILESET_TEXTURE)
             local tileLayer
             if layerResource.nativeTerrain ~= nil then
@@ -401,7 +402,7 @@ local function createWorldRegionBuildCoroutine(
                 dataChunksByKey = dataChunksByKey,
                 writtenDataChunks = {},
                 width = data.width,
-                height = data.height
+                height = data.height,
             }
             for chunkIndex = 1, priorityDataChunkCount do
                 builder:writeWorldLayerDataChunk(layerBuildState, assert(priorityChunks[chunkIndex]))
@@ -412,7 +413,8 @@ local function createWorldRegionBuildCoroutine(
             coroutine.yield(BuildStage.CREATE_TILE_LAYER)
         end
         buildWorldChunks(
-            layerBuildStates, nativeChunks, 1, priorityNativeChunkCount, 1, BuildStage.BUILD_PRIORITY_TILE_CHUNK, resources
+            layerBuildStates, nativeChunks, 1, priorityNativeChunkCount, 1, BuildStage.BUILD_PRIORITY_TILE_CHUNK,
+            resources
         )
         resources.requests = {}
 
@@ -475,7 +477,7 @@ local function createWorldRegionBuildCoroutine(
                         kind = ActorDescriptorKind.AUTHORED,
                         layer = layerName,
                         normalised = normalised,
-                        position = actorPositions[rootTag] or worldPosition
+                        position = actorPositions[rootTag] or worldPosition,
                     })
                 end
                 coroutine.yield(BuildStage.PREPARE_AUTHORED_ACTOR)
@@ -496,7 +498,7 @@ local function createWorldRegionBuildCoroutine(
                 kind = ActorDescriptorKind.ADDED,
                 layer = actorRecord.layer,
                 record = actorRecord,
-                position = actorRecord.position
+                position = actorRecord.position,
             })
         end
         for _, actorRecord in ipairs(builder:selectWorldMovedActors(movedActors, region)) do
@@ -504,7 +506,7 @@ local function createWorldRegionBuildCoroutine(
                 kind = ActorDescriptorKind.MOVED,
                 layer = actorRecord.layer,
                 record = actorRecord,
-                position = actorRecord.position
+                position = actorRecord.position,
             })
         end
         ---@param path string
@@ -584,7 +586,7 @@ local function createWorldRegionBuildCoroutine(
             bgs = data.bgs,
             bgmFilter = data.bgmFilter,
             bgsFilter = data.bgsFilter,
-            fog = MapDataParser.BuildFog(data.fog)
+            fog = MapDataParser.BuildFog(data.fog),
         }
         ---@type Global.WorldGameMap.RegionPayload
         local payload = {
@@ -598,7 +600,7 @@ local function createWorldRegionBuildCoroutine(
             activeRoots = {},
             estimatedRuntimeBytes = WORLD_REGION_FIXED_CACHE_BYTES + data.width * data.height
                     * #data.layerOrder * WORLD_REGION_LAYER_CELL_CACHE_BYTES
-                + (#priorityActorDescriptors + #backgroundActorDescriptors) * WORLD_REGION_ACTOR_CACHE_BYTES
+                + (#priorityActorDescriptors + #backgroundActorDescriptors) * WORLD_REGION_ACTOR_CACHE_BYTES,
         }
         coroutine.yield(BuildStage.READY_PAYLOAD, payload, layerBuildStates)
         for _, descriptor in ipairs(backgroundActorDescriptors) do
@@ -701,7 +703,7 @@ function WorldRegionBuildState.Create(
                 ---@cast eventMetadata string
                 state.readyActorRoots[#state.readyActorRoots + 1] = {
                     actorRoot = eventValue,
-                    actorLayer = eventMetadata
+                    actorLayer = eventMetadata,
                 }
                 return nil
             end
@@ -728,7 +730,8 @@ function WorldRegionBuildState.Create(
         end
         local x = left // WORLD_TILE_GRAPHICS_CHUNK_SIZE
         local y = top // WORLD_TILE_GRAPHICS_CHUNK_SIZE
-        return x, y, (right - 1) // WORLD_TILE_GRAPHICS_CHUNK_SIZE - x + 1,
+        return x,
+            y, (right - 1) // WORLD_TILE_GRAPHICS_CHUNK_SIZE - x + 1,
             (bottom - 1) // WORLD_TILE_GRAPHICS_CHUNK_SIZE - y + 1
     end
     state = {
@@ -848,7 +851,8 @@ function WorldRegionBuildState.Create(
             ---@param index integer
             local function location(index)
                 local offset = index % count
-                return assert(state.layerBuildStates[1 + index // count]), left + offset % columns, top + offset // columns
+                return assert(state.layerBuildStates[1 + index // count]),
+                    left + offset % columns, top + offset // columns
             end
             for index = 0, total - 1 do
                 while nextRequest < math.min(total, index + workerCount) do
@@ -857,9 +861,10 @@ function WorldRegionBuildState.Create(
                         local cellX = x * WORLD_TILE_GRAPHICS_CHUNK_SIZE
                         local cellY = y * WORLD_TILE_GRAPHICS_CHUNK_SIZE
                         local chunk = {
-                            x = cellX, y = cellY,
+                            x = cellX,
+                            y = cellY,
                             width = math.min(WORLD_TILE_GRAPHICS_CHUNK_SIZE, data.width - cellX),
-                            height = math.min(WORLD_TILE_GRAPHICS_CHUNK_SIZE, data.height - cellY)
+                            height = math.min(WORLD_TILE_GRAPHICS_CHUNK_SIZE, data.height - cellY),
                         }
                         if perfCounter() >= deadline
                             or not builder:prepareWorldLayerNativeChunk(layerState, chunk, deadline) then
@@ -882,7 +887,7 @@ function WorldRegionBuildState.Create(
         end,
         step = function (deadline)
             return advance(deadline, false)
-        end
+        end,
     }
     return state
 end

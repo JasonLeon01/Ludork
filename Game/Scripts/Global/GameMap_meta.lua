@@ -4,41 +4,38 @@ local _METADATA = {
         attrs = {
             "DefaultCoverAlpha",
             "MapViewRect",
-            "HideDisconnectedRegions"
+            "HideDisconnectedRegions",
         },
         bases = {
-            { "GlobalCore", "GameMapBase" }
+            { "GlobalCore", "GameMapBase" },
         },
         DefaultCoverAlpha = {
-            type = "int"
+            type = "int",
         },
         HideDisconnectedRegions = {
             type = "bool",
-            default = false
+            default = false,
         },
         MapViewRect = {
             type = "sf.IntRect",
-            default = {
-                { 192, 32, 416, 416 }
-            }
         },
         getPlayer = {
             type = "function",
             parameters = {
                 "self",
-                self = { "Global.GameMap", "GameMap" }
+                self = { "Global.GameMap", "GameMap" },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "player",
                 player = {
                     "Engine",
-                    "Actor"
-                }
+                    "Actor",
+                },
             },
-            Pure = true
+            Pure = true,
         },
         setPlayer = {
             type = "function",
@@ -48,35 +45,35 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 player = {
                     "Engine",
-                    "Actor"
-                }
+                    "Actor",
+                },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         getAllActors = {
             type = "function",
             parameters = {
                 "self",
-                self = { "Global.GameMap", "GameMap" }
+                self = { "Global.GameMap", "GameMap" },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "actors",
                 actors = {
                     "Engine",
-                    "Actor[]"
-                }
+                    "Actor[]",
+                },
             },
-            Pure = true
+            Pure = true,
         },
         getActorsByPosition = {
             type = "function",
@@ -84,19 +81,19 @@ local _METADATA = {
                 "self",
                 "position",
                 self = { "Global.GameMap", "GameMap" },
-                position = "sf.Vector2i"
+                position = "sf.Vector2i",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "actors",
                 actors = {
                     "Engine",
-                    "Actor[]"
-                }
+                    "Actor[]",
+                },
             },
-            Pure = true
+            Pure = true,
         },
         getActorByLayerAndPosition = {
             type = "function",
@@ -106,19 +103,19 @@ local _METADATA = {
                 "position",
                 self = { "Global.GameMap", "GameMap" },
                 layer = "string",
-                position = "sf.Vector2i"
+                position = "sf.Vector2i",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "actor",
                 actor = {
                     "Engine",
-                    "Actor"
-                }
+                    "Actor",
+                },
             },
-            Pure = true
+            Pure = true,
         },
         getActorsByRange = {
             type = "function",
@@ -128,19 +125,19 @@ local _METADATA = {
                 "radius",
                 self = { "Global.GameMap", "GameMap" },
                 position = "sf.Vector2i",
-                radius = "int"
+                radius = "int",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "actors",
                 actors = {
                     "Engine",
-                    "Actor[]"
-                }
+                    "Actor[]",
+                },
             },
-            Pure = true
+            Pure = true,
         },
         getActorByTag = {
             type = "function",
@@ -148,19 +145,19 @@ local _METADATA = {
                 "self",
                 "tag",
                 self = { "Global.GameMap", "GameMap" },
-                tag = "string"
+                tag = "string",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "actor",
                 actor = {
                     "Engine",
-                    "Actor"
-                }
+                    "Actor",
+                },
             },
-            Pure = true
+            Pure = true,
         },
         isPassable = {
             type = "function",
@@ -171,18 +168,18 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 actor = {
                     "Engine",
-                    "Actor"
+                    "Actor",
                 },
-                targetPosition = "sf.Vector2i"
+                targetPosition = "sf.Vector2i",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "passable",
-                passable = "bool"
+                passable = "bool",
             },
-            Pure = true
+            Pure = true,
         },
         spawnActor = {
             type = "function",
@@ -194,20 +191,20 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 actor = {
                     "Engine",
-                    "Actor"
+                    "Actor",
                 },
                 layer = "string",
-                emitCreateEvent = "bool"
+                emitCreateEvent = "bool",
             },
             default = {
                 [1] = "self",
-                [4] = true
+                [4] = true,
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         createActor = {
             type = "function",
@@ -220,27 +217,27 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 actorClass = {
                     "Engine",
-                    "Actor"
+                    "Actor",
                 },
                 layer = "string",
                 kwargs = "any",
-                emitCreateEvent = "bool"
+                emitCreateEvent = "bool",
             },
             default = {
                 [1] = "self",
-                [5] = true
+                [5] = true,
             },
             ["return"] = {
                 "actor",
                 actor = {
                     "Engine",
-                    "Actor"
-                }
+                    "Actor",
+                },
             },
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         destroyActor = {
             type = "function",
@@ -250,32 +247,32 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 actor = {
                     "Engine",
-                    "Actor"
-                }
+                    "Actor",
+                },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         getCamera = {
             type = "function",
             parameters = {
                 "self",
-                self = { "Global.GameMap", "GameMap" }
+                self = { "Global.GameMap", "GameMap" },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "camera",
-                camera = { "GlobalCore", "Camera" }
+                camera = { "GlobalCore", "Camera" },
             },
-            Pure = true
+            Pure = true,
         },
         setCamera = {
             type = "function",
@@ -283,31 +280,31 @@ local _METADATA = {
                 "self",
                 "camera",
                 self = { "Global.GameMap", "GameMap" },
-                camera = { "GlobalCore", "Camera" }
+                camera = { "GlobalCore", "Camera" },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         getTilemap = {
             type = "function",
             parameters = {
                 "self",
-                self = { "Global.GameMap", "GameMap" }
+                self = { "Global.GameMap", "GameMap" },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "tilemap",
-                tilemap = { "Engine", "Tilemap" }
+                tilemap = { "Engine", "Tilemap" },
             },
-            Pure = true
+            Pure = true,
         },
         getTerrainTile = {
             type = "function",
@@ -317,16 +314,16 @@ local _METADATA = {
                 "position",
                 self = { "Global.GameMap", "GameMap" },
                 layerName = "string",
-                position = "sf.Vector2i"
+                position = "sf.Vector2i",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "tileID",
-                tileID = "any"
+                tileID = "any",
             },
-            Pure = true
+            Pure = true,
         },
         getTerrainTilePositions = {
             type = "function",
@@ -336,16 +333,16 @@ local _METADATA = {
                 "tileID",
                 self = { "Global.GameMap", "GameMap" },
                 layerName = "string",
-                tileID = "any"
+                tileID = "any",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "positions",
-                positions = "sf.Vector2i[]"
+                positions = "sf.Vector2i[]",
             },
-            Pure = true
+            Pure = true,
         },
         setTerrainTile = {
             type = "function",
@@ -357,19 +354,19 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 layerName = "string",
                 position = "sf.Vector2i",
-                tileID = "any"
+                tileID = "any",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "success",
-                success = "bool"
+                success = "bool",
             },
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         setTerrainTiles = {
             type = "function",
@@ -381,34 +378,34 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 layerName = "string",
                 positions = "sf.Vector2i[]",
-                tileID = "any"
+                tileID = "any",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "positions",
-                positions = "sf.Vector2i[]"
+                positions = "sf.Vector2i[]",
             },
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         getAmbientLight = {
             type = "function",
             parameters = {
                 "self",
-                self = { "Global.GameMap", "GameMap" }
+                self = { "Global.GameMap", "GameMap" },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "ambientLight",
-                ambientLight = "sf.Color"
+                ambientLight = "sf.Color",
             },
-            Pure = true
+            Pure = true,
         },
         setAmbientLight = {
             type = "function",
@@ -416,31 +413,31 @@ local _METADATA = {
                 "self",
                 "ambientLight",
                 self = { "Global.GameMap", "GameMap" },
-                ambientLight = "sf.Color"
+                ambientLight = "sf.Color",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         getSize = {
             type = "function",
             parameters = {
                 "self",
-                self = { "Global.GameMap", "GameMap" }
+                self = { "Global.GameMap", "GameMap" },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "size",
-                size = "sf.Vector2u"
+                size = "sf.Vector2u",
             },
-            Pure = true
+            Pure = true,
         },
         getTopMaterial = {
             type = "function",
@@ -448,19 +445,19 @@ local _METADATA = {
                 "self",
                 "pos",
                 self = { "Global.GameMap", "GameMap" },
-                pos = "sf.Vector2i"
+                pos = "sf.Vector2i",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "topMaterial",
                 topMaterial = {
                     "Engine",
-                    "Material"
-                }
+                    "Material",
+                },
             },
-            Pure = true
+            Pure = true,
         },
         findPath = {
             type = "function",
@@ -475,19 +472,19 @@ local _METADATA = {
                 goal = "sf.Vector2i",
                 actor = {
                     "Engine",
-                    "Actor"
+                    "Actor",
                 },
-                excludedAnchors = "sf.Vector2i[]"
+                excludedAnchors = "sf.Vector2i[]",
             },
             default = {
                 [1] = "self",
-                [5] = {}
+                [5] = {},
             },
             ["return"] = {
                 "path",
-                path = "sf.Vector2i[]"
+                path = "sf.Vector2i[]",
             },
-            Pure = true
+            Pure = true,
         },
         isPathfindingPassable = {
             type = "function",
@@ -498,18 +495,18 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 actor = {
                     "Engine",
-                    "Actor"
+                    "Actor",
                 },
-                targetPosition = "sf.Vector2i"
+                targetPosition = "sf.Vector2i",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "passable",
-                passable = "bool"
+                passable = "bool",
             },
-            Pure = true
+            Pure = true,
         },
         hasPathBlockingOverlapActor = {
             type = "function",
@@ -520,33 +517,33 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 actor = {
                     "Engine",
-                    "Actor"
+                    "Actor",
                 },
-                targetPosition = "sf.Vector2i"
+                targetPosition = "sf.Vector2i",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "hasActor",
-                hasActor = "bool"
+                hasActor = "bool",
             },
-            Pure = true
+            Pure = true,
         },
         getScene = {
             type = "function",
             parameters = {
                 "self",
-                self = { "Global.GameMap", "GameMap" }
+                self = { "Global.GameMap", "GameMap" },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {
                 "scene",
-                scene = { "GlobalCore", "SceneBase" }
+                scene = { "GlobalCore", "SceneBase" },
             },
-            Pure = true
+            Pure = true,
         },
         addCommonTip = {
             type = "function",
@@ -554,16 +551,16 @@ local _METADATA = {
                 "self",
                 "text",
                 self = { "Global.GameMap", "GameMap" },
-                text = "string"
+                text = "string",
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
+                default = "nil",
+            },
         },
         addDamageText = {
             type = "function",
@@ -575,18 +572,18 @@ local _METADATA = {
                 self = { "Global.GameMap", "GameMap" },
                 text = "string",
                 position = "sf.Vector2f",
-                sourceActor = { "Engine", "Actor" }
+                sourceActor = { "Engine", "Actor" },
             },
             default = {
-                [1] = "self"
+                [1] = "self",
             },
             ["return"] = {},
             ExecSplit = {
                 "default",
-                default = "nil"
-            }
-        }
-    }
+                default = "nil",
+            },
+        },
+    },
 }
 
 return _METADATA

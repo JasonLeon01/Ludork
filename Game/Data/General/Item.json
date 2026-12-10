@@ -102,7 +102,7 @@
           "onUse": {
             "nodes": [
               {
-                "nodeFunction": "GlobalFunctions.Scene.ShowEnemyBook",
+                "nodeFunction": "GlobalFunctions.Mota.OpenMonsterBook",
                 "params": [],
                 "pos": [
                   0,
@@ -358,7 +358,7 @@
                 ]
               },
               {
-                "nodeFunction": "GlobalFunctions.Player.GetPlayerFrontPosition",
+                "nodeFunction": "GlobalFunctions.GameMap.GetPlayerFrontPosition",
                 "params": [],
                 "pos": [
                   -2160,
@@ -654,7 +654,7 @@
           "onUse": {
             "nodes": [
               {
-                "nodeFunction": "GlobalFunctions.Player.GetPlayerFrontPosition",
+                "nodeFunction": "GlobalFunctions.GameMap.GetPlayerFrontPosition",
                 "params": [],
                 "pos": [
                   -2160,
@@ -794,7 +794,7 @@
           "onUse": {
             "nodes": [
               {
-                "nodeFunction": "GlobalFunctions.Player.GetPlayerFrontPosition",
+                "nodeFunction": "GlobalFunctions.GameMap.GetPlayerFrontPosition",
                 "params": [],
                 "pos": [
                   -2160,

@@ -1,5 +1,4 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local GameSystem = require("Source.System")
 local WindowBase = require("Internal.UIBase.WindowBase")
 local EnemyText = require("Source.Utils.EnemyText")
@@ -19,7 +18,6 @@ local EnemyEncyclopediaSpecialRowController = require(
 local LOC = Locale.ApplyStringLocaleFormat
 local TextLayout = Engine.TextLayout
 local Input = Engine.Input
-local AudioManager = GlobalCore.AudioManager
 local ToShortNumber = NumberFormat.ToShortNumber
 
 local _DESC_MAX_LINES = 2
@@ -224,7 +222,7 @@ function Controller:onMouseButtonDown(_kwargs)
 end
 
 function Controller:onReturn()
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:close()
 end
 

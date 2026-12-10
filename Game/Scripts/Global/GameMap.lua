@@ -22,17 +22,15 @@ local GameMap = {}
 
 ---@alias GameMapImplState GameMap
 
-local defaultMapViewRect = sf.IntRect.new(192, 32, 416, 416)
----@cast defaultMapViewRect sf.IntRect
-GameMap.MapViewRect = defaultMapViewRect
 GameMap.HideDisconnectedRegions = false
 
 ---@param gameMap GameMap
 ---@return sf.IntRect
 local function validateMapViewRect(gameMap)
-    local rect = gameMap.MapViewRect:copy()
-    ---@cast rect sf.IntRect
     local gameSize = Display.getGameSize()
+    local configured = gameMap.MapViewRect
+    local rect = configured ~= nil and configured:copy() or sf.IntRect.new(0, 0, gameSize.x, gameSize.y)
+    ---@cast rect sf.IntRect
     assert(rect.position.x >= 0 and rect.position.y >= 0, "MapViewRect position must not be negative")
     assert(rect.size.x > 0 and rect.size.y > 0, "MapViewRect size must be positive")
     assert(
@@ -83,7 +81,7 @@ function GameMap:init(mapName, tilemap, camera, previewOnly, sparseWorldConfig)
     self._actorsOnDestroy = {}
     self._actorPixelShatterEffects = {}
     self._actorPixelShatterByActor = setmetatable({}, {
-        __mode = "k"
+        __mode = "k",
     })
     self._actorPixelShatterSeed = 0
     self._camera = nil
@@ -112,7 +110,7 @@ function GameMap:init(mapName, tilemap, camera, previewOnly, sparseWorldConfig)
     self._renderer:setFogController(self._fogController)
     ---@type GameMap[]
     local selfRef = setmetatable({ self }, {
-        __mode = "v"
+        __mode = "v",
     })
     self._renderEffectTarget = nil
     self._drawLayerEffects = function (layerName, target, _states)
@@ -248,9 +246,16 @@ function GameMap:addDamageText(text, position, sourceActor)
         return
     end
     local drawPosition = self:worldToMapViewPosition(position)
-    DamageTextParticle.new(self._particleSystem, text, drawPosition, self._damageTextConfig, self._damageTextSpeedCurve, function ()
-        return self:isActorVisibleOnMap(sourceActor)
-    end)
+    DamageTextParticle.new(
+        self._particleSystem,
+        text,
+        drawPosition,
+        self._damageTextConfig,
+        self._damageTextSpeedCurve,
+        function ()
+            return self:isActorVisibleOnMap(sourceActor)
+        end
+    )
 end
 
 function GameMap:onTick(deltaTime)
@@ -344,9 +349,9 @@ function GameMap:show()
             self:_prepareActorPixelShatterEffects()
             local layerEffects = next(self._actorPixelShatterEffects) ~= nil and self._drawLayerEffects or nil
             local overlayCallback = #self._components > 0 and self._drawOverlay or nil
-            assert(self._renderer):renderFrame(
-                self._ambientLight, self._shaderTime, true, self._materialRevision, layerEffects, overlayCallback
-            )
+            assert
+                (self._renderer)
+                :renderFrame(self._ambientLight, self._shaderTime, true, self._materialRevision, layerEffects, overlayCallback)
         else
             self:_resetTransparentTiles()
         end

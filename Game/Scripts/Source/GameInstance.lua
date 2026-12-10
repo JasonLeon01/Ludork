@@ -1,273 +1,125 @@
 local Engine = require("Engine")
 local EventKey = require("Enums.EventKey")
-local GameVariables = require("Source.Configs.GameVariables")
-local GameInstanceRecords = require("Source.Utils.GameInstance.Records")
-local GameInstanceSaveCodec = require("Source.Utils.GameInstance.SaveCodec")
+local MapGameInstance = require("Source.MapGameInstance")
 local GameInstanceShops = require("Source.Utils.GameInstance.Shops")
-local GameInstanceWorldPersistence = require("Source.Utils.GameInstance.WorldPersistence")
+local GameInstanceRecords = require("Source.Utils.GameInstance.Records")
 local MapPath = require("Global.Utils.MapPath")
----@class (partial) Source.GameInstance.GameInstance
-local GameInstance = {}
 
-GameInstance.EnableShopRecord = true
+---@class (partial) Source.GameInstance.GameInstance
+local GameInstance = { EnableShopRecord = true }
 
 function GameInstance:init(skipDefaultPlayer)
-    self._playerKeys = {}
-    self._players = {}
-    self._currentRegion = ""
-    ---@type table<string, Source.GameInstance.RecordValue>
-    self._variables = deepcopy(GameVariables)
-    self._cachedMaps = {}
+    MapGameInstance.init(self, skipDefaultPlayer)
     self._cachedNewItem = {}
-    self._cachedAddedActors = {}
-    self._cachedActorPositions = {}
-    self._cachedWorldMovedActors = {}
-    self._cachedDestroyedActors = {}
-    self._cachedTerrainDestructions = {}
     self._cachedTelepoints = {}
     self._shops = {}
     self._triggeredTutorials = list()
-    self._screenshot = nil
-    if skipDefaultPlayer then
-        return
-    end
-    local Player = require("Source.MapActors.Player")
-    local GameSystem = require("Source.System")
+end
 
-    self._currentRegion = GameSystem.GetStartRegion()
-    local firstPlayer = Player.InitPlayer(GameSystem.GetStartPlayerClassPath())
-    firstPlayer:setMapPosition(sf.Vector2f.new(GameSystem.GetStartPos():unpack()))
-    GameInstanceRecords.AppendPlayer(self._players, self._playerKeys, firstPlayer)
-    self._cachedMaps[GameInstanceRecords.RequirePlayerKey(firstPlayer)] = MapPath.Normalise(GameSystem.GetStartMap())
+local function savedVector2u(position)
+    local x = position[1]
+    local y = position[2]
+    ---@cast x integer
+    ---@cast y integer
+    local result = sf.Vector2u.new(x, y)
+    ---@cast result sf.Vector2u
+    return result
+end
+
+local function normaliseTelepoints(telepoints)
+    local result = {}
+    for mapPath, points in pairs(telepoints) do
+        local bucket = {}
+        result[MapPath.Normalise(mapPath)] = bucket
+        for _, point in ipairs(points) do
+            GameInstanceRecords.AppendUniqueTelepoint(bucket, savedVector2u(point.position), point.tag)
+        end
+    end
+    return result
+end
+
+local function serialiseTelepoints(telepoints)
+    local result = {}
+    for mapPath, points in pairs(telepoints) do
+        local serialisedPoints = {}
+        for _, point in ipairs(points) do
+            serialisedPoints[#serialisedPoints + 1] = { position = { point.position.x, point.position.y }, tag = point.tag }
+        end
+        if bool(serialisedPoints) then
+            result[mapPath] = serialisedPoints
+        end
+    end
+    return result
+end
+
+local function normaliseObtainedItems(obtainedItems)
+    local result = {}
+    for itemID, obtained in pairs(obtainedItems) do
+        if obtained then
+            result[itemID] = true
+        end
+    end
+    return result
+end
+
+local function normaliseTriggeredTutorials(triggeredTutorials)
+    ---@type list<string>
+    local result = list()
+    if triggeredTutorials == nil then
+        return result
+    end
+    assert(Class.isInstance(triggeredTutorials, "table"), "triggeredTutorials must be an array")
+    local count = 0
+    for index in pairs(triggeredTutorials) do
+        if index ~= "n" then
+            assert(
+                Class.isInstance(index, "number") and math.type(index) == "integer" and index >= 1,
+                "triggeredTutorials must be an array"
+            )
+            count = count + 1
+        end
+    end
+    local length = rawget(triggeredTutorials, "n")
+    if length ~= nil then
+        assert(
+            Class.isInstance(length, "number") and math.type(length) == "integer" and length == count,
+            "triggeredTutorials must be a dense array"
+        )
+    end
+    for index = 1, count do
+        local key = triggeredTutorials[index]
+        assert(Class.isInstance(key, "string") and bool(key), "Tutorial key must be a non-empty string")
+        if not result:contains(key) then
+            result:append(key)
+        end
+    end
+    return result
 end
 
 function GameInstance:asDict(includeScreenshot)
-    local screenshot
-    if includeScreenshot ~= false then
-        screenshot = self:getScreenshot()
-    end
-    return GameInstanceSaveCodec.Encode({
-        playerKeys = self._playerKeys,
-        players = self._players,
-        currentRegion = self._currentRegion,
-        variables = self._variables,
-        currentMaps = self._cachedMaps,
-        addedActors = self._cachedAddedActors,
-        actorPositions = self._cachedActorPositions,
-        worldMovedActors = self._cachedWorldMovedActors,
-        destroyedActors = self._cachedDestroyedActors,
-        terrainDestructions = self._cachedTerrainDestructions,
-        obtainedItems = self._cachedNewItem,
-        telepoints = self._cachedTelepoints,
-        shops = self._shops,
-        triggeredTutorials = self._triggeredTutorials,
-        screenshot = screenshot
-    })
-end
-
-function GameInstance.FromDict(data)
-    local instance = GameInstance.new(true)
-    instance:restoreFromData(data)
-    return instance
+    local data = MapGameInstance.asDict(self, includeScreenshot)
+    ---@cast data Source.GameInstance.SaveData
+    data.obtainedItems = deepcopy(self._cachedNewItem)
+    data.telepoints = serialiseTelepoints(self._cachedTelepoints)
+    local shops = list(deepcopy(self._shops)):toTable()
+    ---@cast shops Source.GameInstance.ShopRecord[]
+    data.shops = shops
+    local tutorials = self._triggeredTutorials:toTable()
+    ---@cast tutorials string[]
+    data.triggeredTutorials = tutorials
+    return data
 end
 
 function GameInstance:restoreFromData(data)
-    local state = GameInstanceSaveCodec.Decode(data)
-    GameInstanceWorldPersistence.ValidateWorldActorRecordTags(state.addedActors, state.worldMovedActors)
-    self._playerKeys = state.playerKeys
-    self._players = state.players
-    self._currentRegion = state.currentRegion
-    self._variables = state.variables
-    self._cachedMaps = state.currentMaps
-    self._cachedAddedActors = state.addedActors
-    self._cachedActorPositions = state.actorPositions
-    self._cachedWorldMovedActors = state.worldMovedActors
-    self._cachedDestroyedActors = state.destroyedActors
-    self._cachedTerrainDestructions = state.terrainDestructions
-    self._cachedNewItem = state.obtainedItems
-    self._cachedTelepoints = state.telepoints
-    self._shops = state.shops
-    self._triggeredTutorials = state.triggeredTutorials
-    self:setScreenshot(state.screenshot)
-end
-
-function GameInstance:getCurrentMapPath()
-    return self._cachedMaps[self._playerKeys[1]]
+    MapGameInstance.restoreFromData(self, data)
+    self._cachedNewItem = normaliseObtainedItems(data.obtainedItems)
+    self._cachedTelepoints = normaliseTelepoints(data.telepoints)
+    self._shops = GameInstanceShops.Decode(data.shops)
+    self._triggeredTutorials = normaliseTriggeredTutorials(data.triggeredTutorials)
 end
 
 function GameInstance:getVisitedMapPaths()
     return table.orderedStringKeys(self._cachedTelepoints)
-end
-
-function GameInstance:getCurrentRegion()
-    return self._currentRegion
-end
-
-function GameInstance:setCurrentRegion(region)
-    self._currentRegion = region
-end
-
-function GameInstance:setScreenshot(screenshot)
-    self._screenshotWrites = nil
-    self._committedScreenshot = nil
-    self._screenshot = screenshot
-end
-
----@param instance Source.GameInstance.GameInstance
-local function collectScreenshotWrites(instance)
-    if instance._screenshotWrites == nil then
-        return
-    end
-    for index = #instance._screenshotWrites, 1, -1 do
-        local request = instance._screenshotWrites[index]
-        local status = request:getStatus()
-        if status == "ready" then
-            instance._committedScreenshot = request
-            instance._screenshot = nil
-            local remaining = {}
-            for pending = index + 1, #instance._screenshotWrites do
-                table.insert(remaining, instance._screenshotWrites[pending])
-            end
-            instance._screenshotWrites = remaining
-            break
-        elseif status == "failed" then
-            table.remove(instance._screenshotWrites, index)
-        end
-    end
-end
-
-function GameInstance:trackSaveScreenshot(request)
-    collectScreenshotWrites(self)
-    self._screenshotWrites = self._screenshotWrites or {}
-    table.insert(self._screenshotWrites, request)
-end
-
-function GameInstance:getScreenshot()
-    collectScreenshotWrites(self)
-    if self._committedScreenshot ~= nil then
-        self._screenshot = self._committedScreenshot:getScreenshot()
-        self._committedScreenshot = nil
-    end
-    return self._screenshot
-end
-
-function GameInstance:getVariables()
-    return self._variables
-end
-
-function GameInstance:getVariable(name)
-    return self._variables[name]
-end
-
-function GameInstance:setVariable(name, value)
-    self._variables[name] = value
-end
-
-function GameInstance:getPlayer()
-    return self._players[self._playerKeys[1]]
-end
-
-function GameInstance:setPlayer(playerKey)
-    assert(self._players[playerKey] ~= nil, "Player does not exist: " .. tostring(playerKey))
-    local index = table.index(self._playerKeys, playerKey)
-    if index ~= nil then
-        if index > 1 then
-            table.remove(self._playerKeys, index)
-            table.insert(self._playerKeys, 1, playerKey)
-        end
-        return
-    end
-    error("Player key is missing from playerKeys: " .. playerKey)
-end
-
-function GameInstance:setPlayerByClass(playerClass)
-    for index, playerKey in ipairs(self._playerKeys) do
-        local player = self:getPlayerByIndex(index - 1)
-        if player:getClassPath() == playerClass then
-            self:setPlayer(playerKey)
-            return
-        end
-    end
-    error("Player class is not in the party: " .. tostring(playerClass))
-end
-
-function GameInstance:getPlayers()
-    return self._players
-end
-
-function GameInstance:getPlayerKeys()
-    return self._playerKeys
-end
-
-function GameInstance:getPlayerByIndex(index)
-    ---@diagnostic disable-next-line: return-type-mismatch, need-check-nil
-    return self._players[self._playerKeys[index + 1]]
-end
-
-function GameInstance:getPlayerByTag(tag)
-    for index in ipairs(self._playerKeys) do
-        local player = self:getPlayerByIndex(index - 1)
-        if player.tag == tag then
-            return player
-        end
-    end
-    return nil
-end
-
-function GameInstance:addPlayerByClass(playerClass, mapPath, position)
-    assert(Class.isInstance(mapPath, "string") and bool(mapPath), "Added player map path must be a non-empty string")
-    assert(position ~= nil, "Added player position is required")
-    local Player = require("Source.MapActors.Player")
-    local player = Player.InitPlayer(playerClass)
-    player:setMapPosition(sf.Vector2f.new(position:unpack()))
-    GameInstanceRecords.AppendPlayer(self._players, self._playerKeys, player)
-    self._cachedMaps[GameInstanceRecords.RequirePlayerKey(player)] = MapPath.Normalise(mapPath)
-end
-
-function GameInstance:removePlayerByClass(playerClass)
-    if #self._playerKeys <= 1 then
-        return
-    end
-    for index, playerKey in ipairs(self._playerKeys) do
-        local player = self:getPlayerByIndex(index - 1)
-        if player:getClassPath() == playerClass then
-            table.remove(self._playerKeys, index)
-            self._players[playerKey] = nil
-            self._cachedMaps[playerKey] = nil
-            return
-        end
-    end
-end
-
-function GameInstance:applyMapInfo(mapPath, position)
-    if bool(mapPath) then
-        self._cachedMaps[self._playerKeys[1]] = MapPath.Normalise(mapPath)
-    end
-    if position ~= nil then
-        self:getPlayer():setMapPosition(sf.Vector2f.new(position:unpack()))
-    end
-end
-
-function GameInstance:recordAddedActor(mapPath, actor, layerName)
-    local actorRecord = GameInstanceRecords.BuildAddedActorRecord(actor, layerName)
-    if actorRecord == nil then
-        return
-    end
-    mapPath = MapPath.Normalise(mapPath)
-    local records = self._cachedAddedActors[mapPath] or {}
-    self._cachedAddedActors[mapPath] = records
-    GameInstanceRecords.UpsertTaggedRecord(records, actorRecord)
-end
-
-function GameInstance:recordTerrainDestruction(mapPath, layerName, position, tileID)
-    GameInstanceRecords.StoreTerrainChange(
-        self._cachedTerrainDestructions, MapPath.Normalise(mapPath), layerName, position, tileID
-    )
-end
-
-function GameInstance:getTerrainDestructions(mapPath)
-    mapPath = MapPath.Normalise(mapPath)
-    return self._cachedTerrainDestructions[mapPath] or {}
 end
 
 function GameInstance:recordTelepoint(mapPath, position, tag)
@@ -314,19 +166,6 @@ function GameInstance:removeShop(mapPath, mapTag)
     return changed
 end
 
----@param actor            Engine.Actor
----@param definitionRegion string
----@param currentRegion    string
----@param layerName        string
----@param actorPosition    sf.Vector2i
----@return Source.GameInstance.WorldMovedActorRecord | nil
----@diagnostic disable-next-line: unused
-function GameInstance:_buildWorldMovedActorRecord(actor, definitionRegion, currentRegion, layerName, actorPosition)
-    return GameInstanceRecords.BuildWorldMovedActorRecord(
-        actor, definitionRegion, currentRegion, layerName, actorPosition
-    )
-end
-
 function GameInstance:getCachedNewItem(itemID)
     return self._cachedNewItem[itemID] == true
 end
@@ -346,52 +185,4 @@ function GameInstance:recordTriggeredTutorial(key)
     end
 end
 
-function GameInstance:getAddedActors(mapPath)
-    return GameInstanceWorldPersistence.GetAddedActors(self, mapPath)
-end
-
-function GameInstance:recordAddedActorPosition(mapPath, actor, actorPosition)
-    return GameInstanceWorldPersistence.RecordAddedActorPosition(self, mapPath, actor, actorPosition)
-end
-
-function GameInstance:recordActorPosition(mapPath, actor, actorPosition)
-    return GameInstanceWorldPersistence.RecordActorPosition(self, mapPath, actor, actorPosition)
-end
-
-function GameInstance:getActorPositions(mapPath)
-    return GameInstanceWorldPersistence.GetActorPositions(self, mapPath)
-end
-
-function GameInstance:recordWorldMovedActor(worldPath, actor, definitionRegion, currentRegion, layerName, actorPosition)
-    return GameInstanceWorldPersistence.RecordWorldMovedActor(
-        self, worldPath, actor, definitionRegion, currentRegion, layerName, actorPosition
-    )
-end
-
-function GameInstance:removeWorldMovedActor(worldPath, actorTag)
-    return GameInstanceWorldPersistence.RemoveWorldMovedActor(self, worldPath, actorTag)
-end
-
-function GameInstance:getWorldMovedActors(worldPath)
-    return GameInstanceWorldPersistence.GetWorldMovedActors(self, worldPath)
-end
-
-function GameInstance:_validateWorldActorRecordTags()
-    return GameInstanceWorldPersistence.ValidateWorldActorRecordTags(
-        self._cachedAddedActors, self._cachedWorldMovedActors
-    )
-end
-
-function GameInstance:recordDestroyedActorTag(mapPath, actorTag)
-    return GameInstanceWorldPersistence.RecordDestroyedActorTag(self, mapPath, actorTag)
-end
-
-function GameInstance:recordDestroyedActor(mapPath, actor)
-    return GameInstanceWorldPersistence.RecordDestroyedActor(self, mapPath, actor)
-end
-
-function GameInstance:getDestroyedActors(mapPath)
-    return GameInstanceWorldPersistence.GetDestroyedActors(self, mapPath)
-end
-
-return class(GameInstance)
+return class(GameInstance, MapGameInstance)

@@ -1,5 +1,4 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local RegionDict = require("Source.Configs.RegionDict")
 local LocaleCore = require("Source.Locale.Core")
 local MapPath = require("Global.Utils.MapPath")
@@ -11,7 +10,6 @@ local View = require("Internal.UI.WindowFloorTeleporter")
 local WindowFloorMapCommand = require("Source.Windows.WindowFloorTeleporter.Command")
 local WindowFloorMapPreview = require("Source.Windows.WindowFloorTeleporter.Preview")
 
-local AudioManager = GlobalCore.AudioManager
 ---@type fun(value: string): string
 local LOC = LocaleCore.ApplyStringLocaleFormat
 
@@ -80,7 +78,7 @@ function Controller:open(inst)
     end
     local entries = self:getVisitedRegionEntries()
     if not bool(entries) then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         return false
     end
     self._skipMapSelection = #entries == 1
@@ -138,7 +136,7 @@ function Controller:close(onHidden)
 end
 
 function Controller:closeByCancel()
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:close(self:bindCallback(Controller.notifyClosed))
 end
 
@@ -161,10 +159,10 @@ end
 function Controller:activateTelepointSelector()
     local mapKey = self:getCommandWindow():getCurrentMapKey()
     if mapKey == nil or not bool(mapKey) or not bool(self:getTelepointsForMap(mapKey)) then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         return
     end
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     self:getCommandWindow():setActive(false)
     self:getCommandWindow():setVisible(false)
     self:getPreviewWindow():setActive(true)
@@ -177,7 +175,7 @@ function Controller:activateMapList(playCancelSE)
         return
     end
     if bool(playCancelSE) then
-        AudioManager.playSound(GameSystem.GetCancelSE())
+        GameSystem.PlaySE(GameSystem.GetCancelSE())
     end
     self:getPreviewWindow():setActive(false)
     self.host:setVisible(true)
@@ -190,10 +188,10 @@ function Controller:confirmSelectedTelepoint()
     local mapKey = self:getCommandWindow():getCurrentMapKey()
     local telepoint = self:getCurrentTelepoint()
     if mapKey == nil or telepoint == nil then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         return
     end
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     self:close(function ()
         self:confirmTelepoint(mapKey, telepoint)
     end)

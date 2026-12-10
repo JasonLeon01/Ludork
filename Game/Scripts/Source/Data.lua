@@ -1,35 +1,13 @@
-local Engine = require("Engine")
 local GeneralDataKey = require("Enums.GeneralDataKey")
+local BlueprintRuntime = require("Source.BlueprintRuntime")
 local GlobalData = require("Global.Data")
 local Validation = require("Global.Data.Validation")
 local GeneralDataTypes = require("Source.Configs.GeneralDataTypes")
-local ConditionalActor = require("Source.MapActors.ConditionalActor")
-local ChildActorComponent = require("Source.Components.ChildActorComponent")
-local SourceSystem = require("Source.System")
 
 local requireNamedValue = Validation.RequireNamedValue
 
 ---@class (partial) Source.Data
-local Data = {}
-
-function Data.InitializeRuntime()
-    assert(Class.isSubclass(ConditionalActor, Engine.Actor), "ConditionalActor must derive from Engine.Actor")
-    assert(
-        Class.isSubclass(ChildActorComponent, Engine.Component), "ChildActorComponent must derive from Engine.Component"
-    )
-    ---@diagnostic disable-next-line: cast-type-mismatch, imported declarations describe instance fields rather than the validated class object
-    ---@cast ConditionalActor Class.ClassType<Engine.Actor>
-    ---@diagnostic disable-next-line: cast-type-mismatch, imported declarations describe instance fields rather than the validated class object
-    ---@cast ChildActorComponent Class.ClassType<Engine.Component>
-    GlobalData.InitializeRuntime({
-        configResolver = SourceSystem.GetConfigValue,
-        nodeModuleCandidates = function (prefix)
-            return { "Source." .. prefix, "Global." .. prefix }
-        end,
-        conditionalActorBase = ConditionalActor,
-        childActorComponentBase = ChildActorComponent
-    })
-end
+local Data = { InitializeRuntime = BlueprintRuntime.Initialize }
 
 ---@param name string
 ---@return table<string, table<string, Global.Data.GeneralValue>>

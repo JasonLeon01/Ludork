@@ -1,4 +1,3 @@
-local GlobalCore = require("GlobalCore")
 local Data = require("Source.Data")
 local GameSystem = require("Source.System")
 local LocaleCore = require("Source.Locale.Core")
@@ -8,7 +7,6 @@ local Ui = require("Internal.UIBase.Ui")
 local View = require("Internal.UI.Parts.WindowEquip.WindowEquipSlot")
 local WindowSelectable = require("Internal.UIBase.WindowSelectable")
 
-local AudioManager = GlobalCore.AudioManager
 ---@type fun(value: string): string
 local LOC = LocaleCore.ApplyStringLocaleFormat
 
@@ -151,7 +149,7 @@ function Controller:focusSelectWindow()
     if self._windowEquipSelect == nil then
         return
     end
-    AudioManager.playSound(GameSystem.GetDecisionSE())
+    GameSystem.PlaySE(GameSystem.GetDecisionSE())
     local slotKey = self:getCurrentSlotKey()
     if slotKey ~= nil then
         self._windowEquipSelect:refreshForSlot(slotKey)
@@ -203,7 +201,7 @@ function Controller:close()
 end
 
 function Controller:onReturn()
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     if self._onCloseCallback ~= nil then
         self._onCloseCallback()
     else

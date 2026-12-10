@@ -1,5 +1,4 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local GameSystem = require("Source.System")
 local LocaleCore = require("Source.Locale.Core")
 local AttrShopRowController = require("Source.Windows.WindowAttrShop.AttrShopRow.Controller")
@@ -7,7 +6,6 @@ local Ui = require("Internal.UIBase.Ui")
 local View = require("Internal.UI.WindowAttrShop")
 local WindowSelectable = require("Internal.UIBase.WindowSelectable")
 
-local AudioManager = GlobalCore.AudioManager
 ---@type fun(value: string): string
 local LOC = LocaleCore.ApplyStringLocaleFormat
 
@@ -155,7 +153,7 @@ function Controller:closeByCancel()
     if self:isClosed() then
         return
     end
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:close(true)
 end
 
@@ -166,11 +164,11 @@ function Controller:confirmItem()
         return
     end
     if not self:purchaseAttribute(abilityKey) then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         self:refreshItems()
         return
     end
-    AudioManager.playSound(GameSystem.GetShopSE())
+    GameSystem.PlaySE(GameSystem.GetShopSE())
     self:refreshPriceText()
     self:refreshItems()
 end

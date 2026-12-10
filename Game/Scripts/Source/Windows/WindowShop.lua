@@ -1,5 +1,4 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
 local ShopMode = require("Enums.ShopMode")
 local Data = require("Source.Data")
 local GameSystem = require("Source.System")
@@ -10,7 +9,6 @@ local WindowShopDetail = require("Source.Windows.WindowShopDetail")
 local WindowShopItem = require("Source.Windows.WindowShopItem")
 local WindowShopTabs = require("Source.Windows.WindowShopTabs")
 
-local AudioManager = GlobalCore.AudioManager
 local Canvas = Engine.Canvas
 
 ---@class Source.Windows.WindowShop.Controller
@@ -131,7 +129,7 @@ function Controller:dismiss()
 end
 
 function Controller:closeByCancel()
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:_closeAndNotify()
 end
 
@@ -176,7 +174,7 @@ end
 function Controller:confirmItem()
     local itemID = self._itemWindow:getCurrentItemID()
     if itemID == nil then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         return
     end
     if self._mode == ShopMode.BUY then
@@ -270,13 +268,13 @@ end
 function Controller:_buyItem(itemID)
     local price = Controller.GetItemPrice(itemID)
     if not self._itemWindow:isCurrentAvailable() or self._player.attributes.GOLD < price then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         self:_refreshItems()
         return
     end
     self._player:addAttr("GOLD", -price)
     self._player:addItem(itemID, 1)
-    AudioManager.playSound(GameSystem.GetShopSE())
+    GameSystem.PlaySE(GameSystem.GetShopSE())
     self:_refreshItems()
 end
 
@@ -284,12 +282,12 @@ end
 function Controller:_sellItem(itemID)
     local price = Controller.GetSellPrice(itemID)
     if price <= 0 or not self._player:removeItem(itemID, 1) then
-        AudioManager.playSound(GameSystem.GetBuzzerSE())
+        GameSystem.PlaySE(GameSystem.GetBuzzerSE())
         self:_refreshItems()
         return
     end
     self._player:addAttr("GOLD", price)
-    AudioManager.playSound(GameSystem.GetShopSE())
+    GameSystem.PlaySE(GameSystem.GetShopSE())
     self:_refreshItems()
 end
 

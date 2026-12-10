@@ -14,4 +14,16 @@ function GameMap.GetActorByTag(tag) end
 ---@return Engine.Actor[]
 function GameMap.GetAllActors() end
 
+---@brief Get the primary player from the current scene.
+---
+--- - @return The primary Player instance, or nil if no active game scene.
+---@return Source.MapActors.Player.Player | nil
+function GameMap.GetPlayer() end
+
+---@brief Get the tile position in front of the player.
+---
+--- - @return The tile position in front of the player, or nil if no active player exists.
+---@return sf.Vector2i | nil
+function GameMap.GetPlayerFrontPosition() end
+
 return GameMap

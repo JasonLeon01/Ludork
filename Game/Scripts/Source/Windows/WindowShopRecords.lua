@@ -1,4 +1,3 @@
-local GlobalCore = require("GlobalCore")
 local Ui = require("Internal.UIBase.Ui")
 local WindowSelectable = require("Internal.UIBase.WindowSelectable")
 local View = require("Internal.UI.WindowShopRecords")
@@ -7,7 +6,6 @@ local LocaleCore = require("Source.Locale.Core")
 local MapDisplayName = require("Source.Utils.MapDisplayName")
 local SelectableTextRowController = require("Source.Windows.Shared.SelectableTextRow.Controller")
 
-local AudioManager = GlobalCore.AudioManager
 
 ---@class Source.Windows.WindowShopRecords.Controller
 local Controller = {}
@@ -100,7 +98,7 @@ function Controller:dismiss()
 end
 
 function Controller:onReturn()
-    AudioManager.playSound(GameSystem.GetCancelSE())
+    GameSystem.PlaySE(GameSystem.GetCancelSE())
     self:close(self._onCloseCallback)
 end
 

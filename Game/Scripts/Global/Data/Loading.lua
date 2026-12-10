@@ -3,6 +3,7 @@ local cjson = require("cjson")
 local FileBatch = require("Global.Utils.FileBatch")
 local Logging = require("Global.Utils.Logging")
 local Path = require("Global.Utils.Path")
+local LoadSpecs = require("Global.Data.LoadSpecs")
 local BlueprintFiles = require("Global.Data.BlueprintFiles")
 local GeneralDataSchema = require("Global.Data.GeneralDataSchema")
 
@@ -19,12 +20,12 @@ local categoryFields = {
     autoTiles = "autoTileData",
     general = "generalData",
     curves = "curveData",
-    textConfigs = "textConfigData"
+    textConfigs = "textConfigData",
 }
 
 ---@class Global.Data.Loading
 local DataLoading = {
-    _FILE_BATCH_POLL_LIMIT = 64
+    _FILE_BATCH_POLL_LIMIT = 64,
 }
 
 ---@param data Global.Data.Cache
@@ -32,8 +33,8 @@ function DataLoading:init(data)
     self._state = data
 end
 
----@param value Global.Data.JsonValue | userdata
----@param seen  table | nil
+---@param value       Global.Data.JsonValue | userdata
+---@param seen        table | nil
 ---@param checkpoint? fun()
 ---@return Global.Data.JsonValue
 function DataLoading:normaliseJsonNull(value, seen, checkpoint)
@@ -75,7 +76,8 @@ function DataLoading:normaliseJsonNull(value, seen, checkpoint)
                 checkpoint()
             end
             local item = value[index]
-            result[index] = (item == nil or item == cjson.null) and cjson.null or self:normaliseJsonNull(item, seen, checkpoint)
+            result[index] = (item == nil or item == cjson.null) and cjson.null
+                or self:normaliseJsonNull(item, seen, checkpoint)
         end
         return result
     end
@@ -160,7 +162,7 @@ function DataLoading:beginInitialLoad(includeBlueprints)
         autoTileData = {},
         generalData = {},
         aborted = false,
-        committed = false
+        committed = false,
     }
 end
 
@@ -290,8 +292,8 @@ function DataLoading:countLoadableFiles(dataRoot, needExt, recursive)
             root = dataRoot,
             suffix = suffix,
             recursive = recursive == true,
-            required = false
-        }
+            required = false,
+        },
     },
         function ()
             total = total + 1
@@ -305,68 +307,32 @@ function DataLoading:loadAnimations(onFileLoaded)
         root = Engine.getAnimationCacheRoot(),
         suffix = ResourceFileConstants.ANIMATION_CACHE_SUFFIX,
         recursive = true,
-        required = false
+        required = false,
     }, onFileLoaded)
 end
 
 function DataLoading:loadCommonFunctions(onFileLoaded)
-    self:_loadOneCategory({
-        category = "commonFunctions",
-        root = "./Data/CommonFunctions",
-        suffix = ResourceFileConstants.DATA_EXTENSION,
-        recursive = true,
-        required = false
-    }, onFileLoaded)
+    self:_loadOneCategory(LoadSpecs.commonFunctions, onFileLoaded)
 end
 
 function DataLoading:loadTilesets(onFileLoaded)
-    self:_loadOneCategory({
-        category = "tilesets",
-        root = "./Data/Tilesets",
-        suffix = ResourceFileConstants.DATA_EXTENSION,
-        recursive = false,
-        required = true
-    }, onFileLoaded)
+    self:_loadOneCategory(LoadSpecs.tilesets, onFileLoaded)
 end
 
 function DataLoading:loadAutoTiles(onFileLoaded)
-    self:_loadOneCategory({
-        category = "autoTiles",
-        root = "./Data/AutoTiles",
-        suffix = ResourceFileConstants.DATA_EXTENSION,
-        recursive = true,
-        required = false
-    }, onFileLoaded)
+    self:_loadOneCategory(LoadSpecs.autoTiles, onFileLoaded)
 end
 
 function DataLoading:loadGeneralData(onFileLoaded)
-    self:_loadOneCategory({
-        category = "general",
-        root = "./Data/General",
-        suffix = ResourceFileConstants.DATA_EXTENSION,
-        recursive = false,
-        required = true
-    }, onFileLoaded)
+    self:_loadOneCategory(LoadSpecs.general, onFileLoaded)
 end
 
 function DataLoading:loadCurves(onFileLoaded)
-    self:_loadOneCategory({
-        category = "curves",
-        root = "./Data/Curves",
-        suffix = ResourceFileConstants.DATA_EXTENSION,
-        recursive = true,
-        required = false
-    }, onFileLoaded)
+    self:_loadOneCategory(LoadSpecs.curves, onFileLoaded)
 end
 
 function DataLoading:loadTextConfigs(onFileLoaded)
-    self:_loadOneCategory({
-        category = "textConfigs",
-        root = "./Data/TextConfigs",
-        suffix = ResourceFileConstants.DATA_EXTENSION,
-        recursive = true,
-        required = true
-    }, onFileLoaded)
+    self:_loadOneCategory(LoadSpecs.textConfigs, onFileLoaded)
 end
 
 return class(DataLoading)
