@@ -49,10 +49,13 @@ public static class EditorRuntimePaths
             string parent = Path.Combine(root, "GameTemplates");
             if (!Directory.Exists(parent))
                 continue;
-            string? directory = Directory.EnumerateDirectories(parent).SingleOrDefault(
-                path => string.Equals(Path.GetFileName(path), key, StringComparison.OrdinalIgnoreCase));
-            if (directory is not null)
-                return directory;
+            string[] matches = Directory.EnumerateDirectories(parent)
+                .Where(path => string.Equals(Path.GetFileName(path), key, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (matches.Length > 1)
+                throw new InvalidDataException($"Duplicate game template directories match '{key}' under '{parent}'.");
+            if (matches.Length == 1)
+                return matches[0];
         }
         return null;
     }

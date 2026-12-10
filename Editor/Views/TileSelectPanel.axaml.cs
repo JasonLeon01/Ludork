@@ -42,8 +42,7 @@ public partial class TileSelectPanel : UserControl
 
     private void onTilesetTabKeyUp(object? sender, KeyEventArgs args)
     {
-        if (args.Key is Key.Left or Key.Right or Key.Home or Key.End or Key.Space or Key.Enter
-            && DataContext is TileSelectViewModel model)
+        if (args.Key is Key.Space or Key.Enter && DataContext is TileSelectViewModel model)
             model.CommitTilesetSelection();
     }
 

@@ -48,6 +48,7 @@ public partial class NewProjectWindow : Window
         ProjectLocationBox.Text = EditorPaths.ProjectsDirectory;
         ProjectNameBox.TextChanged += (_, _) => updateValidation();
         AppNameBox.TextChanged += (_, _) => updateValidation();
+        GameTemplateList.SelectionChanged += (_, _) => updateValidation();
         IncludeServerCheckBox.IsCheckedChanged += (_, _) => updateValidation();
         FfmpegToggle.IsCheckedChanged += (_, _) => onFfmpegChanged();
         CompilerSelection.StateChanged += (_, _) => updateValidation();

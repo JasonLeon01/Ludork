@@ -25,6 +25,7 @@ EXCLUDED_NAMES = (
     ".emmyrc.json",
     ".luafmt.toml",
     ".gitignore",
+    ".gitkeep",
     "*" + ANIMATION_CACHE_SUFFIX,
 )
 EXCLUDED_PATHS = (

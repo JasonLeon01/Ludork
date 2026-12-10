@@ -91,7 +91,7 @@ public sealed class ProjectTemplateService
                 await ProjectTemplateArchive.CopyDirectoryAsync(sourcePath, stagingPath, progress, cancellationToken);
             else
                 await extractReleaseAsync(stagingPath, standalone, ffmpeg, progress, cancellationToken);
-            if (gameTemplate != EmptyGameTemplate)
+            if (!string.Equals(gameTemplate, EmptyGameTemplate, StringComparison.OrdinalIgnoreCase))
                 await applyGameTemplateAsync(stagingPath, gameTemplate, progress, cancellationToken);
             if (includeServer)
                 await createServerAsync(stagingPath, progress, cancellationToken);
@@ -170,7 +170,8 @@ public sealed class ProjectTemplateService
         }
         finally
         {
-            Directory.Delete(extraction, true);
+            if (Directory.Exists(extraction))
+                Directory.Delete(extraction, true);
         }
     }
 
