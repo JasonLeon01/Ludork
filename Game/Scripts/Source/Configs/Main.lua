@@ -10,10 +10,18 @@ local DISPLAY_SCALE_EPSILON = 0.0001
 local DISPLAY_SCALE_PRESETS = { 0.0, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0 }
 local MAXIMUM_RENDER_SCALE_PRESETS = { 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 0.0 }
 local DEFAULT_MAIN_ITEMS = {
-    { "language", Locale.DEFAULT_LANGUAGE }, { "framerate", "60" }, { "maxrenderscale", "2.0" },
-    { "antialiasinglevel", "8" }, { "lightingrenderscale", "1.0" }, { "verticalsync", "true" }, { "musicon", "true" },
-    { "soundon", "true" }, { "voiceon", "true" }, { "musicvolume", "100.00" }, { "soundvolume", "100.00" },
-    { "voicevolume", "100.00" }
+    { "language", Locale.DEFAULT_LANGUAGE },
+    { "framerate", "60" },
+    { "maxrenderscale", "2.0" },
+    { "antialiasinglevel", "8" },
+    { "lightingrenderscale", "1.0" },
+    { "verticalsync", "true" },
+    { "musicon", "true" },
+    { "soundon", "true" },
+    { "voiceon", "true" },
+    { "musicvolume", "100.00" },
+    { "soundvolume", "100.00" },
+    { "voicevolume", "100.00" },
 }
 
 MainConfig.SupportedLanguages = { Locale.DEFAULT_LANGUAGE, "zh_CN" }

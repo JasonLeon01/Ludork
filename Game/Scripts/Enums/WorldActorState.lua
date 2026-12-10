@@ -2,7 +2,7 @@
 local WorldActorState = {
     NEVER_ACTIVE = "NeverActive",
     ACTIVE = "Active",
-    DORMANT = "Dormant"
+    DORMANT = "Dormant",
 }
 
 return WorldActorState

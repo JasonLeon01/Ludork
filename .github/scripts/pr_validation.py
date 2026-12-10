@@ -62,6 +62,9 @@ COMMON_INPUTS = (
 SCRIPT_INPUTS = (
     "Game/Scripts/*", "Game/.emmyrc.json", "Game/.emmyrc.lua", "Game/.luarc.json",
     "Game/Data/UI/*", "Game/Data/Locale/*", "Plugins/OfficialLocaleTools/*",
+    "Game/Data/General/*", "Game/Data/Animations/*", "Game/Data/Particles/*",
+    "Editor/Services/GeneralEnumService.cs", "Editor/Services/GeneralDataExport.cs",
+    "Editor/Services/ProjectEnumCatalog.cs", "Editor/Services/ProjectExportService.cs", "Program.cs",
 )
 INSTALLER_INPUTS = (
     "tools/installer/*",
@@ -122,7 +125,6 @@ def prepare_scripts(root: Path, templates: Path) -> None:
         destination = root / "Game/Scripts" / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(templates / "Cpp/Scripts" / name, destination)
-    subprocess.run([str(toolchain / "ludork-assets.exe"), "ui-assets", "generate", str(root / "Game")], check=True)
 
 
 def main() -> None:

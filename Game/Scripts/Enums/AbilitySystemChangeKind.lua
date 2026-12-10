@@ -1,7 +1,7 @@
 ---@enum Enums.AbilitySystemChangeKind
 local AbilitySystemChangeKind = {
     Attribute = "Attribute",
-    State = "State"
+    State = "State",
 }
 
 return AbilitySystemChangeKind

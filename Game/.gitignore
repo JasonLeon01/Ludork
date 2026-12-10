@@ -11,6 +11,12 @@
 /Cache/
 /Binaries/
 /EditorCache/
+/Scripts/Enums/GeneralData/*.lua
+/Scripts/Enums/GeneralDataKey.lua
+/Scripts/Enums/Animation.lua
+/Scripts/Enums/Particle.lua
+/Scripts/Source/Configs/GeneralDataTypes.lua
+/Scripts/stub/Source/Configs/GeneralDataTypes.d.lua
 /Scripts/Internal/UI/
 /Scripts/stub/Internal/UI/
 /Scripts/stub/Internal/UIWindows/

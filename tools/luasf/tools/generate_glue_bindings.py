@@ -428,9 +428,9 @@ def callback_value_lua_type(cpp_type: str) -> str:
     element = optional_element(base)
     if element:
         element_lua_type = callback_value_lua_type(element)
-        if element_lua_type.endswith("|nil"):
+        if element_lua_type.endswith(" | nil"):
             return element_lua_type
-        return f"{element_lua_type}|nil"
+        return f"{element_lua_type} | nil"
     if base in {"std::wstring", "wstring"}:
         return "string"
     if base == "std::byte":
@@ -848,7 +848,7 @@ def std_function_lua_type(
         raise ValueError(f"cannot parse std::function type {type_ref.cpp!r}")
     callback_codec = resolve_callback_codec(type_ref, qualified_function, parameter_name)
     if callback_codec:
-        suffix = "|nil" if callback_codec.allow_nil else ""
+        suffix = " | nil" if callback_codec.allow_nil else ""
         return callback_codec.lua_type + suffix
 
     issue = generic_callback_issue(type_ref)
@@ -1208,7 +1208,7 @@ def cpp_type_to_lua_type(value: str) -> str:
     if not base or base in {"void", "std::monostate"}:
         return "nil"
     if is_template(base, "std::variant"):
-        return "|".join(dict.fromkeys(
+        return " | ".join(dict.fromkeys(
             cpp_type_to_lua_type(element) for element in split_template_args(base)
         ))
     if is_template(base, "lua_sf::LuaIntegral"):
@@ -1242,7 +1242,7 @@ def cpp_type_to_lua_type(value: str) -> str:
 
     opt_elem = optional_element(base)
     if opt_elem:
-        return f"{cpp_type_to_lua_type(opt_elem)}|nil"
+        return f"{cpp_type_to_lua_type(opt_elem)} | nil"
 
     if base.startswith("sf::"):
         return lua_path_for_type(base)
@@ -1310,7 +1310,13 @@ def stub_signature_for_item(
 
 
 def format_overload(signature: StubSignature) -> str:
-    params = ", ".join(f"{param.name}: {param.lua_type}" for param in signature.params)
+    parameters = []
+    for index, param in enumerate(signature.params):
+        lua_type = param.lua_type
+        if lua_type.startswith("fun(") and index + 1 < len(signature.params):
+            lua_type = f"({lua_type})"
+        parameters.append(f"{param.name}: {lua_type}")
+    params = ", ".join(parameters)
     if signature.returns:
         return f"fun({params}): {', '.join(signature.returns)}"
     return f"fun({params})"

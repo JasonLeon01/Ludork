@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <set>
@@ -18,6 +19,17 @@ inline std::ofstream& output() {
 inline std::string& pending_class() {
     static std::string name;
     return name;
+}
+
+struct ClassField {
+    std::string name;
+    std::string type;
+    std::string doc;
+};
+
+inline std::vector<ClassField>& pending_fields() {
+    static std::vector<ClassField> fields;
+    return fields;
 }
 
 inline std::string& pending_doc() {
@@ -131,13 +143,31 @@ inline void write_doc(const std::string& text) {
         const std::string normalized = normalize_doc_line(line);
         output() << "---";
         if (!normalized.empty()) {
-            output() << " " << normalized;
+            const auto first = normalized.find_first_not_of(" \t");
+            output() << (first != std::string::npos && normalized[first] == '@'
+                             ? " - "
+                             : " ")
+                     << normalized;
         }
         output() << "\n";
     }
 }
 
-inline void write_pending_doc() {
+inline bool& needs_annotation_break() {
+    static bool pending = false;
+    return pending;
+}
+
+inline void write_declaration_doc(const std::string& text,
+                                  bool separate = false) {
+    if (needs_annotation_break() || (separate && text.empty())) {
+        output() << '\n';
+    }
+    needs_annotation_break() = false;
+    write_doc(text);
+}
+
+inline void write_pending_doc(bool separate = false) {
     auto& text = pending_doc();
     if (text.empty()) {
         return;
@@ -145,7 +175,7 @@ inline void write_pending_doc() {
 
     const std::string current = std::move(text);
     text.clear();
-    write_doc(current);
+    write_declaration_doc(current, separate);
 }
 
 inline std::string trim(const std::string& value) {
@@ -307,33 +337,72 @@ inline void flush_pending_function() {
 
     close_pending_class();
     declare_table(current.owner);
-    write_doc(current.doc);
+    write_declaration_doc(current.doc);
     if (!current.overloads.empty()) {
         const FunctionType function_type = parse_function_type(current.type);
         if (function_type.valid) {
             for (const auto& overload : current.overloads) {
                 output() << "---@overload " << overload << "\n";
             }
+            std::size_t parameter_width = 0;
+            for (const auto& parameter : function_type.parameters) {
+                if (parameter.name != "...") {
+                    parameter_width =
+                        std::max(parameter_width,
+                                 parameter.name.size() + parameter.optional);
+                }
+            }
             for (const auto& parameter : function_type.parameters) {
                 if (parameter.name == "...") {
                     output() << "---@vararg " << parameter.type << "\n";
                 } else {
-                    output() << "---@param " << parameter.name
-                             << (parameter.optional ? "? " : " ")
-                             << parameter.type << "\n";
+                    const std::string name =
+                        parameter.name + (parameter.optional ? "?" : "");
+                    output()
+                        << "---@param " << name
+                        << std::string(parameter_width - name.size() + 1, ' ')
+                        << parameter.type << "\n";
                 }
             }
             for (const auto& return_type : function_type.returns) {
                 output() << "---@return " << return_type << "\n";
             }
-            output() << "function " << current.owner << "." << current.name
-                     << "(";
-            for (std::size_t index = 0; index < function_type.parameters.size();
-                 ++index) {
-                if (index != 0) {
-                    output() << ", ";
+            const std::string prefix =
+                "function " + current.owner + "." + current.name + "(";
+            std::string parameters;
+            for (const auto& parameter : function_type.parameters) {
+                if (!parameters.empty()) {
+                    parameters += ", ";
                 }
-                output() << function_type.parameters[index].name;
+                parameters += parameter.name;
+            }
+            constexpr std::size_t line_width = 120;
+            output() << prefix;
+            if (prefix.size() + parameters.size() +
+                    std::string_view(") end").size() <=
+                line_width) {
+                output() << parameters;
+            } else {
+                std::size_t column = 0;
+                for (std::size_t i = 0; i < function_type.parameters.size();
+                     ++i) {
+                    const auto& name = function_type.parameters[i].name;
+                    const bool comma = i + 1 < function_type.parameters.size();
+                    if (column == 0 ||
+                        column + 1 + name.size() + comma > line_width) {
+                        output() << "\n    ";
+                        column = 4;
+                    } else {
+                        output() << ' ';
+                        ++column;
+                    }
+                    output() << name;
+                    if (comma) {
+                        output() << ',';
+                    }
+                    column += name.size() + comma;
+                }
+                output() << '\n';
             }
             output() << ") end\n";
             return;
@@ -343,7 +412,7 @@ inline void flush_pending_function() {
     for (const auto& ol : current.overloads) {
         output() << "---@overload " << ol << "\n";
     }
-    output() << current.owner << "." << current.name << " = function() end\n";
+    output() << current.owner << "." << current.name << " = function () end\n";
 }
 
 inline void close_pending_class() {
@@ -352,6 +421,18 @@ inline void close_pending_class() {
         return;
     }
 
+    auto& fields = pending_fields();
+    std::size_t width = 0;
+    for (const auto& field : fields) {
+        width = std::max(width, field.name.size());
+    }
+    for (const auto& field : fields) {
+        write_doc(field.doc);
+        output() << "---@field " << field.name
+                 << std::string(width - field.name.size() + 1, ' ')
+                 << field.type << "\n";
+    }
+    fields.clear();
     declare_table(pending_class());
     pending_class().clear();
 }
@@ -364,6 +445,7 @@ inline bool begin(const char* path) {
 
     declared_tables().clear();
     pending_doc().clear();
+    needs_annotation_break() = false;
     output() << "---@meta\n\n";
     output() << "sf = sf or {}\n";
     declared_tables().insert("sf");
@@ -387,12 +469,11 @@ inline void class_(const char* name, const char* bases = "") {
 
     flush_pending_function();
     close_pending_class();
-    const bool documented = !pending_doc().empty();
-    write_pending_doc();
+    write_pending_doc(true);
     pending_class() = name;
-    output() << (documented ? "---@class " : "\n---@class ") << name;
+    output() << "---@class " << name;
     if (bases != nullptr && bases[0] != '\0') {
-        output() << " : " << bases;
+        output() << ": " << bases;
     }
     output() << "\n";
 }
@@ -406,6 +487,7 @@ inline void alias_(const char* name, const char* target) {
     close_pending_class();
     write_pending_doc();
     output() << "---@alias " << name << " " << target << "\n";
+    needs_annotation_break() = true;
 }
 
 inline void doc(std::string_view text) {
@@ -426,8 +508,8 @@ inline void field(const char* name, const char* type) {
     }
 
     if (!pending_class().empty()) {
-        write_pending_doc();
-        output() << "---@field " << name << " " << type << "\n";
+        pending_fields().push_back({name, type, std::move(pending_doc())});
+        pending_doc().clear();
         return;
     }
 
@@ -478,10 +560,10 @@ inline void operator_(const char* owner, const char* annotation) {
 
     flush_pending_function();
     close_pending_class();
-    const bool documented = !pending_doc().empty();
-    write_pending_doc();
-    output() << (documented ? "---@class " : "\n---@class ") << owner << "\n";
+    write_pending_doc(true);
+    output() << "---@class " << owner << "\n";
     output() << "---@operator " << annotation << "\n";
+    needs_annotation_break() = declared_tables().contains(owner);
     declare_table(owner);
 }
 
@@ -493,10 +575,10 @@ inline void indexed_field(const char* owner, const char* key_type,
 
     flush_pending_function();
     close_pending_class();
-    const bool documented = !pending_doc().empty();
-    write_pending_doc();
-    output() << (documented ? "---@class " : "\n---@class ") << owner << "\n";
+    write_pending_doc(true);
+    output() << "---@class " << owner << "\n";
     output() << "---@field [" << key_type << "] " << value_type << "\n";
+    needs_annotation_break() = declared_tables().contains(owner);
     declare_table(owner);
 }
 

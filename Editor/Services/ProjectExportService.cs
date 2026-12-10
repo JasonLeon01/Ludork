@@ -22,6 +22,7 @@ public sealed class ProjectExportService : IDisposable
     private readonly string projectPath;
     private readonly string recordPath;
     private readonly ProjectStateWorker stateWorker;
+    private readonly GeneralEnumService generalEnums;
     private readonly IEditorPluginRuntime? pluginRuntime;
     private readonly ProjectOperationPipeline pipeline;
     private readonly SemaphoreSlim operationLock = new(1, 1);
@@ -34,6 +35,7 @@ public sealed class ProjectExportService : IDisposable
         this.projectPath = Path.GetFullPath(projectPath);
         recordPath = Path.Combine(this.projectPath, ProjectToolConstants.EditorCacheDirectory, "ProjectExport.json");
         this.stateWorker = stateWorker;
+        generalEnums = new GeneralEnumService(this.projectPath);
         this.pluginRuntime = pluginRuntime ?? TextHintService.Runtime;
         pipeline = new ProjectOperationPipeline(this.projectPath, this.pluginRuntime);
         watcher = new FileSystemWatcher(this.projectPath)
@@ -102,8 +104,8 @@ public sealed class ProjectExportService : IDisposable
             ExportRecord? record = readRecord();
             if (record is null || !record.Complete)
                 return setResult(false, "Export the project before playing.");
-            ExportSnapshot snapshot = await captureSnapshotAsync(cancellation.Token);
-            bool current = record.Snapshot is not null && sameInputs(record.Snapshot, snapshot)
+            (ExportSnapshot snapshot, GeneralDataExport general) = await captureSnapshotAsync(cancellation.Token);
+            bool current = general.ObsoletePaths.Length == 0 && record.Snapshot is not null && sameInputs(record.Snapshot, snapshot)
                 && equalHashes(record.Snapshot.Outputs, snapshot.Outputs);
             return setResult(current, current ? string.Empty : "Export inputs or generated files have changed.");
         }
@@ -129,17 +131,23 @@ public sealed class ProjectExportService : IDisposable
             ExportRecord? previous = readRecord();
             if (previous is not null)
                 await writeRecordAsync(previous with { Complete = false }, cancellation.Token);
-            ExportSnapshot before = await captureSnapshotAsync(cancellation.Token, includeOutputs: false);
+            (ExportSnapshot before, GeneralDataExport general) = await captureSnapshotAsync(cancellation.Token, includeOutputs: false);
             PluginResult hooks = await pipeline.ExecuteAsync(ProjectOperationKind.Export, writeOutput, cancellation.Token);
             if (!hooks.Success)
                 return ProjectExportResult.Failed(hooks.Error);
-            SaveResult generation = await UiAssetGenerationService.ExecuteAsync(
+            SaveResult generation = await Task.Run(() => generalEnums.Generate(general, cancellation.Token), cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (!generation.Success)
+                return ProjectExportResult.Failed(generation.Details);
+            generation = await UiAssetGenerationService.ExecuteAsync(
                 projectPath, "generate", writeOutput, cancellation.Token);
             if (!generation.Success)
                 return ProjectExportResult.Failed(generation.Details);
-            ExportSnapshot after = await captureSnapshotAsync(cancellation.Token);
+            (ExportSnapshot after, GeneralDataExport exported) = await captureSnapshotAsync(cancellation.Token);
             if (!sameInputs(before, after))
                 return ProjectExportResult.Failed("Export inputs changed during export. Export the project again.");
+            if (exported.ObsoletePaths.Length != 0)
+                return ProjectExportResult.Failed("Obsolete General Data outputs remain: " + string.Join(", ", exported.ObsoletePaths));
             string[] missing = after.Outputs.Where(pair => pair.Value == "missing").Select(pair => pair.Key).ToArray();
             if (missing.Length != 0)
                 return ProjectExportResult.Failed("Export outputs are missing: " + string.Join(", ", missing));
@@ -164,7 +172,7 @@ public sealed class ProjectExportService : IDisposable
         }
     }
 
-    private Task<ExportSnapshot> captureSnapshotAsync(CancellationToken cancellationToken, bool includeOutputs = true)
+    private Task<(ExportSnapshot, GeneralDataExport)> captureSnapshotAsync(CancellationToken cancellationToken, bool includeOutputs = true)
     {
         return inspectDeclaredFilesAsync(files =>
         {
@@ -175,7 +183,7 @@ public sealed class ProjectExportService : IDisposable
             else
                 EditorValidationBatch.ForEachFile(files.OutputFiles,
                     path => resolveDeclaredFile(path, cancellationToken), cancellationToken);
-            return new ExportSnapshot(files.GeneratorIdentity, files.Participants, files.Inputs, outputs);
+            return (new ExportSnapshot(files.GeneratorIdentity, files.Participants, files.Inputs, outputs), files.General);
         }, cancellationToken);
     }
 
@@ -185,7 +193,8 @@ public sealed class ProjectExportService : IDisposable
         (JsonElement manifest, string toolIdentity) = await stateWorker.ExecuteAsync("ui-manifest", cancellationToken);
         return await Task.Run(() =>
         {
-            SortedDictionary<string, string> inputs = new(StringComparer.Ordinal);
+            GeneralDataExport general = new(projectPath, generalEnums, cancellationToken);
+            SortedDictionary<string, string> inputs = new(general.Inputs, StringComparer.Ordinal);
             foreach (JsonProperty property in manifest.GetProperty("inputs").EnumerateObject())
             {
                 inputs[property.Name] = property.Value.GetString() ?? throw new InvalidDataException(property.Name);
@@ -196,9 +205,10 @@ public sealed class ProjectExportService : IDisposable
             HashSet<string> pluginInputFiles = new(StringComparer.Ordinal);
             List<string> outputFiles = [];
             HashSet<string> outputOwners = new(StringComparer.OrdinalIgnoreCase);
-            foreach (JsonElement value in manifest.GetProperty("outputPaths").EnumerateArray())
+            IEnumerable<string> uiOutputs = manifest.GetProperty("outputPaths").EnumerateArray()
+                .Select(value => value.GetString() ?? throw new InvalidDataException("Invalid UI output path"));
+            foreach (string path in uiOutputs.Concat(general.OutputPaths))
             {
-                string path = value.GetString() ?? throw new InvalidDataException("Invalid UI output path");
                 if (!outputOwners.Add(path))
                     throw new InvalidDataException("Export outputs conflict on case-insensitive filesystems: " + path);
                 outputFiles.Add(path);
@@ -222,7 +232,7 @@ public sealed class ProjectExportService : IDisposable
             string generatorIdentity = typeof(ProjectExportService).Module.ModuleVersionId + ":" + toolIdentity;
             cancellationToken.ThrowIfCancellationRequested();
             return inspect(new ExportFiles(generatorIdentity, participants.Select(value => value.Identity).ToArray(),
-                inputs, pluginInputFiles.ToArray(), outputFiles.ToArray()));
+                inputs, pluginInputFiles.ToArray(), outputFiles.ToArray(), general));
         }, cancellationToken);
     }
 
@@ -334,7 +344,7 @@ public sealed class ProjectExportService : IDisposable
     private sealed record ExportRecord(int FormatVersion, bool Complete, ExportSnapshot Snapshot);
 
     private sealed record ExportFiles(string GeneratorIdentity, string[] Participants,
-        SortedDictionary<string, string> Inputs, string[] PluginInputFiles, string[] OutputFiles);
+        SortedDictionary<string, string> Inputs, string[] PluginInputFiles, string[] OutputFiles, GeneralDataExport General);
 
     private sealed record ExportSnapshot(
         string GeneratorIdentity,

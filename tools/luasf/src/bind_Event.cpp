@@ -520,86 +520,89 @@ void bind_Event(lua_glue::StateView lua) {
     event.set_function("isSensorChanged", &event_is<sf::Event::SensorChanged>);
 
     LUASF_STUB_FUNCTION("sf.Event", "getIfClosed",
-                        "fun(self: sf.Event): sf.Event_Closed|nil");
+                        "fun(self: sf.Event): sf.Event_Closed | nil");
     bind_event_get_if<sf::Event::Closed>(event, lua, "getIfClosed");
     LUASF_STUB_FUNCTION("sf.Event", "getIfResized",
-                        "fun(self: sf.Event): sf.Event_Resized|nil");
+                        "fun(self: sf.Event): sf.Event_Resized | nil");
     bind_event_get_if<sf::Event::Resized>(event, lua, "getIfResized");
     LUASF_STUB_FUNCTION("sf.Event", "getIfFocusLost",
-                        "fun(self: sf.Event): sf.Event_FocusLost|nil");
+                        "fun(self: sf.Event): sf.Event_FocusLost | nil");
     bind_event_get_if<sf::Event::FocusLost>(event, lua, "getIfFocusLost");
     LUASF_STUB_FUNCTION("sf.Event", "getIfFocusGained",
-                        "fun(self: sf.Event): sf.Event_FocusGained|nil");
+                        "fun(self: sf.Event): sf.Event_FocusGained | nil");
     bind_event_get_if<sf::Event::FocusGained>(event, lua, "getIfFocusGained");
     LUASF_STUB_FUNCTION("sf.Event", "getIfTextEntered",
-                        "fun(self: sf.Event): sf.Event_TextEntered|nil");
+                        "fun(self: sf.Event): sf.Event_TextEntered | nil");
     bind_event_get_if<sf::Event::TextEntered>(event, lua, "getIfTextEntered");
     LUASF_STUB_FUNCTION("sf.Event", "getIfKeyPressed",
-                        "fun(self: sf.Event): sf.Event_KeyPressed|nil");
+                        "fun(self: sf.Event): sf.Event_KeyPressed | nil");
     bind_event_get_if<sf::Event::KeyPressed>(event, lua, "getIfKeyPressed");
     LUASF_STUB_FUNCTION("sf.Event", "getIfKeyReleased",
-                        "fun(self: sf.Event): sf.Event_KeyReleased|nil");
+                        "fun(self: sf.Event): sf.Event_KeyReleased | nil");
     bind_event_get_if<sf::Event::KeyReleased>(event, lua, "getIfKeyReleased");
-    LUASF_STUB_FUNCTION("sf.Event", "getIfMouseWheelScrolled",
-                        "fun(self: sf.Event): sf.Event_MouseWheelScrolled|nil");
+    LUASF_STUB_FUNCTION(
+        "sf.Event", "getIfMouseWheelScrolled",
+        "fun(self: sf.Event): sf.Event_MouseWheelScrolled | nil");
     bind_event_get_if<sf::Event::MouseWheelScrolled>(event, lua,
                                                      "getIfMouseWheelScrolled");
-    LUASF_STUB_FUNCTION("sf.Event", "getIfMouseButtonPressed",
-                        "fun(self: sf.Event): sf.Event_MouseButtonPressed|nil");
+    LUASF_STUB_FUNCTION(
+        "sf.Event", "getIfMouseButtonPressed",
+        "fun(self: sf.Event): sf.Event_MouseButtonPressed | nil");
     bind_event_get_if<sf::Event::MouseButtonPressed>(event, lua,
                                                      "getIfMouseButtonPressed");
     LUASF_STUB_FUNCTION(
         "sf.Event", "getIfMouseButtonReleased",
-        "fun(self: sf.Event): sf.Event_MouseButtonReleased|nil");
+        "fun(self: sf.Event): sf.Event_MouseButtonReleased | nil");
     bind_event_get_if<sf::Event::MouseButtonReleased>(
         event, lua, "getIfMouseButtonReleased");
     LUASF_STUB_FUNCTION("sf.Event", "getIfMouseMoved",
-                        "fun(self: sf.Event): sf.Event_MouseMoved|nil");
+                        "fun(self: sf.Event): sf.Event_MouseMoved | nil");
     bind_event_get_if<sf::Event::MouseMoved>(event, lua, "getIfMouseMoved");
     LUASF_STUB_FUNCTION("sf.Event", "getIfMouseMovedRaw",
-                        "fun(self: sf.Event): sf.Event_MouseMovedRaw|nil");
+                        "fun(self: sf.Event): sf.Event_MouseMovedRaw | nil");
     bind_event_get_if<sf::Event::MouseMovedRaw>(event, lua,
                                                 "getIfMouseMovedRaw");
     LUASF_STUB_FUNCTION("sf.Event", "getIfMouseEntered",
-                        "fun(self: sf.Event): sf.Event_MouseEntered|nil");
+                        "fun(self: sf.Event): sf.Event_MouseEntered | nil");
     bind_event_get_if<sf::Event::MouseEntered>(event, lua, "getIfMouseEntered");
     LUASF_STUB_FUNCTION("sf.Event", "getIfMouseLeft",
-                        "fun(self: sf.Event): sf.Event_MouseLeft|nil");
+                        "fun(self: sf.Event): sf.Event_MouseLeft | nil");
     bind_event_get_if<sf::Event::MouseLeft>(event, lua, "getIfMouseLeft");
     LUASF_STUB_FUNCTION(
         "sf.Event", "getIfJoystickButtonPressed",
-        "fun(self: sf.Event): sf.Event_JoystickButtonPressed|nil");
+        "fun(self: sf.Event): sf.Event_JoystickButtonPressed | nil");
     bind_event_get_if<sf::Event::JoystickButtonPressed>(
         event, lua, "getIfJoystickButtonPressed");
     LUASF_STUB_FUNCTION(
         "sf.Event", "getIfJoystickButtonReleased",
-        "fun(self: sf.Event): sf.Event_JoystickButtonReleased|nil");
+        "fun(self: sf.Event): sf.Event_JoystickButtonReleased | nil");
     bind_event_get_if<sf::Event::JoystickButtonReleased>(
         event, lua, "getIfJoystickButtonReleased");
     LUASF_STUB_FUNCTION("sf.Event", "getIfJoystickMoved",
-                        "fun(self: sf.Event): sf.Event_JoystickMoved|nil");
+                        "fun(self: sf.Event): sf.Event_JoystickMoved | nil");
     bind_event_get_if<sf::Event::JoystickMoved>(event, lua,
                                                 "getIfJoystickMoved");
-    LUASF_STUB_FUNCTION("sf.Event", "getIfJoystickConnected",
-                        "fun(self: sf.Event): sf.Event_JoystickConnected|nil");
+    LUASF_STUB_FUNCTION(
+        "sf.Event", "getIfJoystickConnected",
+        "fun(self: sf.Event): sf.Event_JoystickConnected | nil");
     bind_event_get_if<sf::Event::JoystickConnected>(event, lua,
                                                     "getIfJoystickConnected");
     LUASF_STUB_FUNCTION(
         "sf.Event", "getIfJoystickDisconnected",
-        "fun(self: sf.Event): sf.Event_JoystickDisconnected|nil");
+        "fun(self: sf.Event): sf.Event_JoystickDisconnected | nil");
     bind_event_get_if<sf::Event::JoystickDisconnected>(
         event, lua, "getIfJoystickDisconnected");
     LUASF_STUB_FUNCTION("sf.Event", "getIfTouchBegan",
-                        "fun(self: sf.Event): sf.Event_TouchBegan|nil");
+                        "fun(self: sf.Event): sf.Event_TouchBegan | nil");
     bind_event_get_if<sf::Event::TouchBegan>(event, lua, "getIfTouchBegan");
     LUASF_STUB_FUNCTION("sf.Event", "getIfTouchMoved",
-                        "fun(self: sf.Event): sf.Event_TouchMoved|nil");
+                        "fun(self: sf.Event): sf.Event_TouchMoved | nil");
     bind_event_get_if<sf::Event::TouchMoved>(event, lua, "getIfTouchMoved");
     LUASF_STUB_FUNCTION("sf.Event", "getIfTouchEnded",
-                        "fun(self: sf.Event): sf.Event_TouchEnded|nil");
+                        "fun(self: sf.Event): sf.Event_TouchEnded | nil");
     bind_event_get_if<sf::Event::TouchEnded>(event, lua, "getIfTouchEnded");
     LUASF_STUB_FUNCTION("sf.Event", "getIfSensorChanged",
-                        "fun(self: sf.Event): sf.Event_SensorChanged|nil");
+                        "fun(self: sf.Event): sf.Event_SensorChanged | nil");
     bind_event_get_if<sf::Event::SensorChanged>(event, lua,
                                                 "getIfSensorChanged");
 }

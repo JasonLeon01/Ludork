@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
+from Toolchain.lua_syntax.formatting import format_annotations, format_empty_function
 from .constants import GENERATED_FILE_MARKER
 from .context import GeneratorContext
 from .model import (
@@ -23,6 +24,7 @@ from .cpp_types import (
     split_return_type,
     stub_return_annotation,
     stub_return_lines,
+    stub_type_alias,
 )
 from .annotations import (
     cast_bases,
@@ -66,6 +68,20 @@ DOXYGEN_COMMANDS = frozenset(
 DOXYGEN_COMMAND_PATTERN = re.compile(
     r"(?<![\w:/\\])\\([A-Za-z]+)\b"
 )
+TYPE_SPACING = re.compile(
+    r"""(?P<literal>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(?P<union>[ \t]*\|[ \t]*)|[ \t]+:(?=[ \t])"""
+)
+
+
+def format_type_annotation(line: str) -> str:
+    if not line.startswith(("---@alias ", "---@param ", "---@field ", "---@return ", "---@type ", "---@overload ")):
+        return line
+    def spacing(token: re.Match[str]) -> str:
+        if token.lastgroup == "literal":
+            return token.group()
+        return " | " if token.lastgroup == "union" else ":"
+
+    return TYPE_SPACING.sub(spacing, line)
 
 
 def normalize_documentation(text: str) -> str:
@@ -80,10 +96,15 @@ def normalize_documentation(text: str) -> str:
 
 
 def stub_doc_lines(doc: str) -> list[str]:
-    return [
-        "---" + (f" {line}" if line else "")
-        for line in normalize_documentation(doc).split("\n")
-    ]
+    lines = []
+    for line in normalize_documentation(doc).split("\n"):
+        if line.startswith("@brief "):
+            lines.append("---" + line)
+        elif line.startswith("@"):
+            lines.append("--- - " + line)
+        else:
+            lines.append("--- " + line if line else "---")
+    return lines
 
 
 def optional_parameter_names(
@@ -108,11 +129,12 @@ def optional_parameter_names(
 
 def stub_callable_type(context: GeneratorContext, member: Member) -> str:
     optional_names = optional_parameter_names(context, member)
-    parameters = ", ".join(
-        f"{name}{'?' if name in optional_names else ''}: {type_name}"
-        for name, type_name in lua_parameters(context, member)
-    )
-    return f"fun({parameters}): {stub_return_annotation(context, member)}"
+    parameters = []
+    for name, type_name in lua_parameters(context, member):
+        if type_name.startswith("fun("):
+            type_name = stub_type_alias(context, type_name, "Callback")
+        parameters.append(f"{name}{'?' if name in optional_names else ''}: {type_name}")
+    return f"fun({', '.join(parameters)}): {stub_return_annotation(context, member)}"
 
 
 def helper_callable_type(kind: str) -> str:
@@ -176,7 +198,7 @@ def generate_stub(
     enums: list[EnumInfo],
     functions: list[Member],
 ) -> str:
-    context = replace(context, stub_alias_namespace=module, stub_array_aliases={})
+    context = replace(context, stub_alias_namespace=module, stub_aliases={})
     output = [GENERATED_FILE_MARKER, f"---@meta {module}", ""]
     cast_base_aliases: dict[str, list[str]] = {}
     for info in types:
@@ -248,7 +270,7 @@ def generate_stub(
             output.append(f"---@param {name}{suffix} {type_name}")
         output.extend(stub_return_lines(context, function))
         output.append(
-            f"function {function_target}.{exposed_name}({', '.join(names)}) end"
+            format_empty_function(f"function {function_target}.{exposed_name}", names)
         )
         output.append("")
     for prop in [member for member in functions if member.kind == "MODULE_PROPERTY"]:
@@ -273,7 +295,7 @@ def generate_stub(
             output.append(f"---@param {name} {type_name}")
         output.append(f"---@return {return_type}")
         output.append(
-            f"function {helper_target}.{helper_parts[-1]}({', '.join(names)}) end"
+            format_empty_function(f"function {helper_target}.{helper_parts[-1]}", names)
         )
         output.append("")
     for info in types:
@@ -285,7 +307,7 @@ def generate_stub(
             output.extend([f"---@alias {alias} nil|boolean|integer|number|string|{alias}[]|table<string, {alias}>", ""])
             continue
         bases = stub_bases(context, info)
-        inheritance = f" : {', '.join(bases)}" if bases else ""
+        inheritance = f": {', '.join(bases)}" if bases else ""
         output.append(f"---@class {module}.{public_name}{inheritance}")
         indexer = indexer_method(context, info)
         if indexer is not None:
@@ -331,7 +353,7 @@ def generate_stub(
                 suffix = "?" if name in optional_names else ""
                 output.append(f"---@param {name}{suffix} {type_name}")
             output.append("---@return " + module + "." + public_name)
-            output.append(f"function {public_name}.new({', '.join(names)}) end")
+            output.append(format_empty_function(f"function {public_name}.new", names))
         public_methods = [
             member for member in info.methods if member.access == "public"
         ]
@@ -352,8 +374,7 @@ def generate_stub(
                 for name, type_name in parameters:
                     suffix = "?" if name in optional_names else ""
                     output.append(f"---@param {name}{suffix} {type_name}")
-                arguments = ", ".join(["self", *names])
-                output.append(f"function {public_name}.init({arguments}) end")
+                output.append(format_empty_function(f"function {public_name}.init", ["self", *names]))
         for method in public_methods:
             if method.doc:
                 output.extend(stub_doc_lines(method.doc))
@@ -367,7 +388,7 @@ def generate_stub(
             separator = "." if is_static_method(method) else ":"
             exposed_method_name = method.options.get("name", method.name)
             output.append(
-                f"function {public_name}{separator}{exposed_method_name}({', '.join(names)}) end"
+                format_empty_function(f"function {public_name}{separator}{exposed_method_name}", names)
             )
         output.append(f"{module}.{public_name} = {public_name}")
         output.append("")
@@ -392,15 +413,15 @@ def generate_stub(
                 singleton_lines.extend(stub_return_lines(context, method))
                 method_name = method.options.get("name", method.name)
                 singleton_lines.append(
-                    f"function {current}.{method_name}({', '.join(names)}) end"
+                    format_empty_function(f"function {current}.{method_name}", names)
                 )
             singleton_lines.append("")
     output.extend(singleton_lines)
     output.append("return " + module)
     output.append("")
-    if context.stub_array_aliases:
+    if context.stub_aliases:
         output[3:3] = [
-            *(f"---@alias {alias} {item}" for item, alias in sorted(context.stub_array_aliases.items())),
+            *(f"---@alias {alias} {item}" for alias, item in sorted(context.stub_aliases.items(), key=lambda entry: entry[1])),
             "",
         ]
-    return "\n".join(output)
+    return format_annotations([format_type_annotation(line) for line in output])

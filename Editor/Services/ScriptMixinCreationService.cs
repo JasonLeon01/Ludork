@@ -49,15 +49,17 @@ public sealed class ScriptMixinCreationService
         script.Append("local ").Append(name).Append(" = {}\n");
         foreach (LuaNodeMemberMetadata member in events)
         {
-            string parameters = string.Join(", ", member.Parameters.Select(parameter => parameter.Name));
-            script.Append("\n---@diagnostic disable-next-line: unused\nfunction ").Append(name).Append(':').Append(member.Name)
-                .Append('(').Append(parameters).Append(")\n    ");
-            if (member.Returns.Count != 0)
-                script.Append("return ");
-            script.Append(parentCall).Append("().").Append(member.Name).Append('(').Append(parameters).Append(")\nend\n");
+            string[] names = member.Parameters.Select(parameter => parameter.Name).ToArray();
+            string signature = LuaArgumentLayout.Format($"function {name}:{member.Name}", names);
+            string parent = "    " + (member.Returns.Count == 0 ? string.Empty : "return ") + parentCall + "()";
+            string call = $".{member.Name}({string.Join(", ", names)})";
+            script.Append("\n---@diagnostic disable-next-line: unused\n").Append(signature).Append('\n').Append(parent);
+            if (parent.Length + call.Length > LuaArgumentLayout.LineWidth)
+                script.Append("\n        ");
+            script.Append(call).Append("\nend\n");
         }
         script.Append("\nreturn ").Append(name).Append('\n');
-        string metadataText = "local _METADATA = {\n    " + name + " = {\n        attrs = {}\n    }\n}\n\nreturn _METADATA\n";
+        string metadataText = "local _METADATA = {\n    " + name + " = {\n        attrs = {},\n    },\n}\n\nreturn _METADATA\n";
 
         bool scriptCreated = false;
         bool metadataCreated = false;

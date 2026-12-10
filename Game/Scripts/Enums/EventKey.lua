@@ -3,7 +3,7 @@ local EventKey = {
     LocaleChanged = "LocaleChanged",
     AbilitySystemChanged = "AbilitySystemChanged",
     PlayerChanged = "PlayerChanged",
-    ShopRecordsChanged = "ShopRecordsChanged"
+    ShopRecordsChanged = "ShopRecordsChanged",
 }
 
 return EventKey

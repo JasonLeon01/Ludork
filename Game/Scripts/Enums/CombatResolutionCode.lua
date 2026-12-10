@@ -5,7 +5,7 @@ local CombatResolutionCode = {
     HIT_COUNT = "HitCountResolved",
     DAMAGE = "DamageResolved",
     INCOMING_DAMAGE = "IncomingDamageResolved",
-    BATTLE_RULES = "BattleRulesResolved"
+    BATTLE_RULES = "BattleRulesResolved",
 }
 
 return CombatResolutionCode

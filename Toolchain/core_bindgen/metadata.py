@@ -7,6 +7,7 @@ import math
 import re
 
 from Toolchain.lua_syntax.identifiers import lua_key
+from Toolchain.lua_syntax.formatting import fits_line
 from Toolchain.lua_syntax.literals import lua_string
 
 from .constants import GENERATED_FILE_MARKER
@@ -543,10 +544,6 @@ def property_has_value_initializer(member: Member) -> bool:
     return "default" not in member.options and re.search(r"=\s*\{\s*\}\s*;\s*$", member.declaration) is not None
 
 
-def lua_metadata_type(context: GeneratorContext, value: str, type_modules: dict[str, str]) -> str:
-    return lua_data_value(metadata_schema(context, value, type_modules), "            ")
-
-
 def metadata_properties(info: TypeInfo) -> list[Member]:
     return [
         member
@@ -620,11 +617,11 @@ def metadata_bases(
     info: TypeInfo,
     type_modules: dict[str, str],
     metadata_types: set[str],
-) -> list[str]:
+) -> list[object]:
     if info.options.get("bind_bases", "true").lower() == "false":
         return []
     return [
-        lua_metadata_type(context, base, type_modules)
+        metadata_schema(context, base, type_modules)
         for base in info.bases
         if base in type_modules
         and base in metadata_types
@@ -643,35 +640,31 @@ def parameter_metadata(
     receiver: tuple[str, str] | None = None,
 ) -> str:
     parameters = exposed_parameters(member)
-    names = [name for name, _ in parameters]
-    overrides = metadata_signature_overrides(member, "metadata_parameters", names)
-    schemas = [
-        f"{lua_key(name)} = {lua_data_value(overrides[name], '            ') if name in overrides else lua_metadata_type(context, type_name, type_modules)}"
-        for name, type_name in parameters
-    ]
+    schemas = signature_schemas(context, member, parameters, type_modules, "metadata_parameters")
     if receiver is not None:
-        names.insert(0, "self")
-        schemas.insert(0, f"self = {lua_data_value(list(receiver), '            ')}")
-    entries = ", ".join([lua_string(name) for name in names] + schemas)
-    return "{ " + entries + " }" if entries else "{}"
+        schemas.insert(0, ("self", list(receiver)))
+    return signature_table(schemas, "parameters")
 
 
-def return_metadata_lines(
-    context: GeneratorContext, member: Member, type_modules: dict[str, str]
-) -> list[str]:
-    outputs = return_outputs(context, member)
-    overrides = metadata_signature_overrides(member, "metadata_returns", [name for name, _ in outputs])
-    if not outputs:
-        return ['            ["return"] = {},']
-    lines = ['            ["return"] = {']
-    lines.extend(f"                {lua_string(name)}," for name, _ in outputs)
-    lines.extend(
-        f"                {lua_key(name)} = "
-        f"{lua_data_value(overrides[name], '                ') if name in overrides else lua_metadata_type(context, type_name, type_modules)},"
-        for name, type_name in outputs
-    )
-    lines.append("            },")
-    return lines
+def return_metadata(context: GeneratorContext, member: Member, type_modules: dict[str, str]) -> str:
+    schemas = signature_schemas(context, member, return_outputs(context, member), type_modules, "metadata_returns")
+    return signature_table(schemas, '["return"]')
+
+
+def signature_schemas(
+    context: GeneratorContext, member: Member, pins: list[tuple[str, str]], type_modules: dict[str, str], option: str
+) -> list[tuple[str, object]]:
+    overrides = metadata_signature_overrides(member, option, [name for name, _ in pins])
+    return [
+        (name, overrides[name] if name in overrides else metadata_schema(context, type_name, type_modules))
+        for name, type_name in pins
+    ]
+
+
+def signature_table(schemas: list[tuple[str, object]], field: str) -> str:
+    entries = [lua_string(name) for name, _ in schemas]
+    entries.extend(data_field(lua_key(name), value, "                ") for name, value in schemas)
+    return lua_table(entries, "            ", field)
 
 
 def metadata_signature_overrides(member: Member, option: str, names: list[str]) -> dict[str, object]:
@@ -788,7 +781,21 @@ def property_default(member: Member) -> object:
     return cpp_literal_default(match.group(1))
 
 
-def lua_data_value(value: object, indent: str) -> str:
+def lua_table(entries: list[str], indent: str, field: str) -> str:
+    if not entries:
+        return "{}"
+    compact = "{ " + ", ".join(entries) + " }"
+    prefix = field + " = " if field else ""
+    if "\n" not in compact and fits_line(indent + prefix + compact + ","):
+        return compact
+    return "{\n" + "".join(indent + "    " + entry + ",\n" for entry in entries) + indent + "}"
+
+
+def data_field(key: str, value: object, indent: str) -> str:
+    return key + " = " + lua_data_value(value, indent, key)
+
+
+def lua_data_value(value: object, indent: str, field: str = "") -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int):
@@ -800,33 +807,10 @@ def lua_data_value(value: object, indent: str) -> str:
     if isinstance(value, str):
         return lua_string(value)
     if isinstance(value, list):
-        if not value:
-            return "{}"
-        if all(isinstance(item, (bool, int, float, str)) for item in value):
-            return (
-                "{ " + ", ".join(lua_data_value(item, indent) for item in value) + " }"
-            )
-        child_indent = indent + "    "
-        lines = ["{"]
-        for item in value:
-            lines.append(child_indent + lua_data_value(item, child_indent) + ",")
-        lines.append(indent + "}")
-        return "\n".join(lines)
+        return lua_table([lua_data_value(item, indent + "    ") for item in value], indent, field)
     if isinstance(value, dict):
-        if not value:
-            return "{}"
-        child_indent = indent + "    "
-        lines = ["{"]
-        for key, item in value.items():
-            lines.append(
-                child_indent
-                + lua_key(str(key))
-                + " = "
-                + lua_data_value(item, child_indent)
-                + ","
-            )
-        lines.append(indent + "}")
-        return "\n".join(lines)
+        entries = [data_field(lua_key(str(key)), item, indent + "    ") for key, item in value.items()]
+        return lua_table(entries, indent, field)
     raise ValueError(f"unsupported metadata default value: {value!r}")
 
 
@@ -856,8 +840,9 @@ def member_defaults(
                 default = PureDataParser(value, "parameter default").parse()
             else:
                 default = value.strip()
-        output.append(f"[{index}] = " + lua_data_value(tag_declared_default(context, default, type_name, type_modules, value.strip() == "{}"), "            "))
-    return "{ " + ", ".join(output) + " }"
+        default = tag_declared_default(context, default, type_name, type_modules, value.strip() == "{}")
+        output.append(data_field(f"[{index}]", default, "                "))
+    return lua_table(output, "            ", "default")
 
 
 def member_unset_defaults(member: Member) -> list[str]:
@@ -870,7 +855,7 @@ def member_unset_defaults(member: Member) -> list[str]:
     return [parameters[offset + index][0] for index, value in enumerate(defaults) if lua_default_value(value) == "nil"]
 
 
-def lua_decorator_value(value: str, indent: str, label: str) -> str:
+def decorator_value(value: str, label: str) -> object:
     stripped = value.strip()
     if isinstance(value, QuotedAnnotationValue):
         if stripped.startswith(("{", "[")):
@@ -882,14 +867,14 @@ def lua_decorator_value(value: str, indent: str, label: str) -> str:
                 if isinstance(decoded, (dict, list)) and is_metadata_default_data(
                     decoded
                 ):
-                    return lua_data_value(decoded, indent)
-        return lua_string(str(value))
+                    return decoded
+        return str(value)
     if stripped.startswith(("{", "[")):
         decoded = PureDataParser(stripped, label).parse(structured_only=True)
-        return lua_data_value(decoded, indent)
+        return decoded
     if stripped in {"true", "false"}:
-        return stripped
-    return lua_string(value)
+        return stripped == "true"
+    return value
 
 
 def decorator_lines(
@@ -899,61 +884,22 @@ def decorator_lines(
     for kind, options in decorators:
         if kind == "REGISTER_EVENT":
             continue
-        if kind == "LATENT":
-            values = ", ".join(
-                [lua_string(key) for key in options]
-                + [
-                    f"{lua_key(key)} = "
-                    f"{lua_decorator_value(value, indent + '    ', f'{kind}.{key}')}"
-                    for key, value in options.items()
-                ]
-            )
-            lines.append(f"{indent}LatentStates = {{ {values} }},")
-            continue
         if kind == "LOOP_NODE":
-            lines.append(
-                f"{indent}LoopNode = {lua_string(options['value'])},"
-            )
+            lines.append(f"{indent}LoopNode = {lua_string(options['value'])},")
             continue
-        decorator_name = (
-            "ExecSplit"
-            if kind == "EXECSPLIT"
-            else "Latent"
-            if kind == "LATENT"
-            else "Meta"
-            if kind == "META"
-            else "InvalidVars"
-            if kind == "INVALID_VARS"
-            else "RectRangeVars"
-            if kind == "RECT_RANGE_VARS"
-            else "LoopNode"
-        )
+        name = {
+            "EXECSPLIT": "ExecSplit", "LATENT": "LatentStates", "META": "Meta",
+            "INVALID_VARS": "InvalidVars", "RECT_RANGE_VARS": "RectRangeVars",
+        }.get(kind, "LoopNode")
         if kind == "INVALID_VARS":
-            names = [
-                item.strip()
-                for item in options.get("vars", "").split(",")
-                if item.strip()
-            ]
-            lines.append(
-                f"{indent}{decorator_name} = {{ {', '.join(lua_string(name) for name in names)} }},"
-            )
-        elif kind == "META":
-            values = ", ".join(
-                f"{lua_key(key)} = "
-                f"{lua_decorator_value(value, indent + '    ', f'{kind}.{key}')}"
+            entries = [lua_string(item.strip()) for item in options.get("vars", "").split(",") if item.strip()]
+        else:
+            entries = [] if kind == "META" else [lua_string(key) for key in options]
+            entries.extend(
+                data_field(lua_key(key), decorator_value(value, f"{kind}.{key}"), indent + "    ")
                 for key, value in options.items()
             )
-            lines.append(f"{indent}{decorator_name} = {{ {values} }},")
-        else:
-            values = ", ".join(
-                [lua_string(key) for key in options]
-                + [
-                    f"{lua_key(key)} = "
-                    f"{lua_decorator_value(value, indent + '    ', f'{kind}.{key}')}"
-                    for key, value in options.items()
-                ]
-            )
-            lines.append(f"{indent}{decorator_name} = {{ {values} }},")
+        lines.append(f"{indent}{name} = {lua_table(entries, indent, name)},")
     return lines
 
 
@@ -978,10 +924,7 @@ def generate_metadata(
     type_modules: dict[str, str],
     metadata_types: set[str],
 ) -> str:
-    output = [
-        GENERATED_FILE_MARKER,
-        "local _METADATA = {",
-    ]
+    output: list[str] = []
     for info in types:
         if info.cpp_name not in metadata_types:
             continue
@@ -991,11 +934,9 @@ def generate_metadata(
         bases = metadata_bases(context, info, type_modules, metadata_types)
         output.append(f"    {lua_key(public_name)} = {{")
         if bases:
-            output.append(f"        bases = {{ {', '.join(bases)} }},")
-        attrs = ", ".join(lua_string(member.name) for member in exposed_properties)
-        output.append(
-            f"        attrs = {{ {attrs} }}," if attrs else "        attrs = {},"
-        )
+            output.append("        " + data_field("bases", bases, "        ") + ",")
+        attrs = [member.name for member in exposed_properties]
+        output.append("        " + data_field("attrs", attrs, "        ") + ",")
         output.extend(decorator_lines(info.decorators, "        "))
         for member in exposed_properties:
             property_type_name = member.options.get(
@@ -1007,13 +948,13 @@ def generate_metadata(
             )
             output.append(f"        {lua_key(member.name)} = {{")
             output.append(
-                f"            type = {lua_metadata_type(context, property_type_name, type_modules)},"
+                "            " + data_field("type", metadata_schema(context, property_type_name, type_modules), "            ") + ","
             )
             default = property_default(member)
             if default is not _NO_DEFAULT:
                 default = tag_declared_default(context, default, property_type_name, type_modules, property_has_value_initializer(member))
                 output.append(
-                    f"            default = {lua_data_value(default, '            ')},"
+                    f"            default = {lua_data_value(default, '            ', 'default')},"
                 )
             if member.options.get("component", "false").lower() == "true":
                 output.append("            component = true,")
@@ -1035,8 +976,8 @@ def generate_metadata(
                 output.append(f"            default = {defaults},")
             unset_defaults = member_unset_defaults(member)
             if unset_defaults:
-                output.append(f"            defaultUnset = {lua_data_value(unset_defaults, '            ')},")
-            output.extend(return_metadata_lines(context, member, type_modules))
+                output.append(f"            defaultUnset = {lua_data_value(unset_defaults, '            ', 'defaultUnset')},")
+            output.append('            ["return"] = ' + return_metadata(context, member, type_modules) + ",")
             if is_pure(member):
                 output.append("            Pure = true,")
             if has_decorator(member, "LATENT"):
@@ -1080,25 +1021,23 @@ def generate_metadata(
         function_groups.setdefault(module, [])
     for function_group, grouped_functions in function_groups.items():
         output.append(f"    {lua_key(function_group)} = {{")
-        attrs = ", ".join(
-            lua_string(member.options.get("name", member.name))
+        attrs = [
+            member.options.get("name", member.name)
             for member in module_properties
             if function_group == module
-        )
-        output.append(
-            f"        attrs = {{ {attrs} }}," if attrs else "        attrs = {},"
-        )
+        ]
+        output.append("        " + data_field("attrs", attrs, "        ") + ",")
         for member in module_properties if function_group == module else []:
             exposed_name = member.options.get("name", member.name)
             output.append(f"        {lua_key(exposed_name)} = {{")
             output.append(
-                f"            type = {lua_metadata_type(context, module_property_type(context, member), type_modules)},"
+                "            " + data_field("type", metadata_schema(context, module_property_type(context, member), type_modules), "            ") + ","
             )
             default = property_default(member)
             if default is not _NO_DEFAULT:
                 default = tag_declared_default(context, default, module_property_type(context, member), type_modules, property_has_value_initializer(member))
                 output.append(
-                    f"            default = {lua_data_value(default, '            ')},"
+                    f"            default = {lua_data_value(default, '            ', 'default')},"
                 )
             output.append("        },")
         for member in grouped_functions:
@@ -1116,8 +1055,8 @@ def generate_metadata(
                 output.append(f"            default = {defaults},")
             unset_defaults = member_unset_defaults(member)
             if unset_defaults:
-                output.append(f"            defaultUnset = {lua_data_value(unset_defaults, '            ')},")
-            output.extend(return_metadata_lines(context, member, type_modules))
+                output.append(f"            defaultUnset = {lua_data_value(unset_defaults, '            ', 'defaultUnset')},")
+            output.append('            ["return"] = ' + return_metadata(context, member, type_modules) + ",")
             if is_pure(member):
                 output.append("            Pure = true,")
             if has_decorator(member, "LATENT"):
@@ -1131,5 +1070,5 @@ def generate_metadata(
             output.extend(decorator_lines(member.decorators, "            "))
             output.append("        },")
         output.append("    },")
-    output.extend(["}", "", "return _METADATA", ""])
-    return "\n".join(output)
+    table = "\n".join(["{", *output, "}"]) if output else "{}"
+    return f"{GENERATED_FILE_MARKER}\nlocal _METADATA = {table}\n\nreturn _METADATA\n"

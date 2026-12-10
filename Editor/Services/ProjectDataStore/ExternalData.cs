@@ -48,8 +48,7 @@ public sealed partial class ProjectDataStore
         Worlds.loadMapsAndWorldMaps();
         MapOrder.load();
         originData = cloneAllData();
-        projectEnumGenerationPending = generalEnums.NeedsGeneration(GetProjectEnumCatalog());
-        isModified = projectEnumGenerationPending;
+        isModified = false;
         InitializeDocuments();
         UndoRedoStateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -60,12 +59,17 @@ public sealed partial class ProjectDataStore
         string key = Path.ChangeExtension(Path.GetRelativePath(root, file.Path), null)!.Replace('\\', '/');
         if (section == "UI" && !hasDataFileExtension(section, file.Path))
             return (key, null, string.Empty);
+        return ParseSectionFile(section, key, sections[section], file.ReadContent());
+    }
+
+    internal static (string Key, JsonObject? Data, string? Error) ParseSectionFile(string section, string key,
+        EditorDocumentCollection collection, byte[] content)
+    {
         bool reportTypeError = section is "TextConfigs" or "UI" or "Subtitles" or "Blueprints" or "Materials";
         try
         {
-            if (ProjectLoadFile.ParseObject(file.ReadContent()) is not JsonObject data)
+            if (ProjectLoadFile.ParseObject(content) is not JsonObject data)
                 return (key, null, reportTypeError ? "Data must be a JSON object" : null);
-            EditorDocumentCollection collection = sections[section];
             string? type = data["type"] is JsonValue value && value.TryGetValue(out string? parsedType)
                 ? parsedType : null;
             if (!collection.AcceptsType(type))

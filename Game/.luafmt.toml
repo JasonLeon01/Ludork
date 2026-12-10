@@ -1,0 +1,5 @@
+[layout]
+prefer_table_layout_from_source = true
+
+[output]
+trailing_table_separator = "Multiline"

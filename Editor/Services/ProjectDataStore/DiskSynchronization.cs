@@ -171,7 +171,7 @@ public sealed partial class ProjectDataStore
             await batch.YieldIfNeededAsync(token);
         }
         return new ProjectOperationSnapshot(ProjectPath, Documents.Revision, documents, Maps.MapCatalog.ToArray(), moves,
-            InvalidLoadPaths, InvalidLoadErrors, deletedDocumentPaths.ToArray(), projectEnumGenerationPending, RenamedReferences,
+            InvalidLoadPaths, InvalidLoadErrors, deletedDocumentPaths.ToArray(), RenamedReferences,
             MapOrder.Capture());
     }
 

@@ -84,18 +84,6 @@ public sealed partial class ProjectDataStore
                     batch.Delete(savedPath);
             }
         }
-        bool generateProjectEnums = projectEnumGenerationPending || modified.Any(document => document.Section is "General" or "Animations" or "Particles");
-        if (generateProjectEnums)
-        {
-            try
-            {
-                generalEnums.AddToSaveBatch(batch, sections["General"], GetProjectEnumCatalog());
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                return new SaveResult(false, exception.Message);
-            }
-        }
         MapOrder.AddToSaveBatch(batch);
         SaveResult result = batch.Execute(progress, canWrite: () =>
         {
@@ -117,8 +105,6 @@ public sealed partial class ProjectDataStore
         }
         foreach (EditorDocument document in movedAssets)
             Documents.MarkSaved(document);
-        if (generateProjectEnums)
-            projectEnumGenerationPending = false;
         originData["MapCatalog"] = sections["MapCatalog"].ToDictionary(
             pair => pair.Key, pair => (JsonObject)pair.Value.DeepClone(), StringComparer.Ordinal);
         Worlds.ClearPendingDirectoryMoves();
@@ -137,9 +123,6 @@ public sealed partial class ProjectDataStore
     {
         Dictionary<Guid, EditorDocumentState> states = savedStore.Documents.All
             .ToDictionary(document => document.Id, document => document.SavedState);
-        bool unchanged = Documents.All.Where(document => sections.ContainsKey(document.Section)).All(document =>
-            states.TryGetValue(document.Id, out EditorDocumentState? state)
-                && ReferenceEquals(document.CaptureState(), state));
         using EditorDocumentNotificationBatch notifications = Documents.BeginNotificationBatch();
         foreach (EditorDocument document in savedDocuments)
             if (document.Section != ProjectAssetPaths.Section)
@@ -159,8 +142,6 @@ public sealed partial class ProjectDataStore
             await batch.YieldIfNeededAsync();
         }
         originData["MapCatalog"] = savedStore.originData["MapCatalog"];
-        if (unchanged)
-            projectEnumGenerationPending = savedStore.projectEnumGenerationPending;
         Worlds.ClearPendingDirectoryMoves();
         foreach (EditorDocument world in Documents.All.Where(document => document.Section == "WorldMaps"))
             if (world.SavedState.InternalData is not null && world.SavedPath != world.Path)

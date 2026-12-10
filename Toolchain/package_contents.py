@@ -23,6 +23,7 @@ EXCLUDED_NAMES = (
     ".idea",
     ".vscode",
     ".emmyrc.json",
+    ".luafmt.toml",
     ".gitignore",
     "*" + ANIMATION_CACHE_SUFFIX,
 )

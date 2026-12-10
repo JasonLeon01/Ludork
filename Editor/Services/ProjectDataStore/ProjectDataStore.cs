@@ -30,7 +30,9 @@ public sealed partial class ProjectDataStore : IDisposable
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
     };
 
-    private readonly Dictionary<string, EditorDocumentCollection> sections = new(StringComparer.Ordinal)
+    private readonly Dictionary<string, EditorDocumentCollection> sections = CreateDocumentSections();
+
+    internal static Dictionary<string, EditorDocumentCollection> CreateDocumentSections() => new(StringComparer.Ordinal)
     {
         ["Configs"] = new("system", true),
         ["Tilesets"] = new("tileset", true),
@@ -54,8 +56,6 @@ public sealed partial class ProjectDataStore : IDisposable
 
     private readonly List<string> invalidLoadPaths = [];
 
-    private readonly GeneralEnumService generalEnums;
-
     private readonly bool cacheMapCatalog;
     internal bool CacheMapCatalog => cacheMapCatalog;
 
@@ -64,8 +64,6 @@ public sealed partial class ProjectDataStore : IDisposable
     private readonly Action<string>? loadProgress;
 
     private bool isModified;
-
-    private bool projectEnumGenerationPending;
 
     private bool disposed;
     internal bool IsDisposed => disposed;
@@ -90,7 +88,6 @@ public sealed partial class ProjectDataStore : IDisposable
         if (load)
             Directory.CreateDirectory(Path.Combine(ProjectPath, "Data", "Subtitles"));
         Enums = new LuaEnumService(ProjectPath, GetProjectEnumCatalog);
-        generalEnums = new GeneralEnumService(ProjectPath);
 
         foreach ((string sectionName, EditorDocumentCollection collection) in sections)
             collection.BindHistory((key, description, marker) => RecordDocumentSnapshot(sectionName, key, description, marker));

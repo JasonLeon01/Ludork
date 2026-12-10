@@ -2,7 +2,7 @@
 local PlayerChangeKind = {
     Inventory = "Inventory",
     Name = "Name",
-    Map = "Map"
+    Map = "Map",
 }
 
 return PlayerChangeKind

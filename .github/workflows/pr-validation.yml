@@ -177,7 +177,12 @@ jobs:
         with:
           name: windows-templates-plain.tar
           path: obj/pr-inputs
-      - name: Restore generated declarations and UI
+      - name: Generate editor SDK configuration
+        run: python tools/build_toolchain.py editor-sdk
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Restore native declarations and prepare the sample entry
         shell: pwsh
         run: |
           python -X utf8 -m tarfile -e obj/pr-inputs/windows-native-environment.tar . --filter data
@@ -187,6 +192,20 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python .github/scripts/pr_validation.py prepare-scripts obj/pr-inputs/Templates
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Prepare editor and official Export plug-ins
+        shell: pwsh
+        run: |
+          dotnet build Ludork.csproj --configuration Release -r win-x64 -p:RestoreLockedMode=true --output obj/pr-inputs/editor
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./.tools/Toolchain/ludork-editor.exe editor-official-plugins prepare Plugins obj/pr-inputs/editor
+      - name: Export project data, UI and locale
+        working-directory: obj/pr-inputs/editor
+        shell: pwsh
+        run: |
+          dotnet Ludork.dll --export-project "$env:GITHUB_WORKSPACE/Game"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $record = Get-Content "$env:GITHUB_WORKSPACE/Game/EditorCache/ProjectExport.json" -Raw | ConvertFrom-Json -AsHashtable
+          if (-not $record.snapshot.inputs.Contains('Data/Locale/Locale.xlsx')) { throw 'Official Locale Tools did not participate in Export.' }
       - name: Install pinned EmmyLua checker
         shell: pwsh
         run: |

@@ -2,8 +2,11 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Threading;
 using Ludork.Services;
+using Ludork.Services.Plugins;
 
 namespace Ludork;
 
@@ -14,6 +17,17 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--export-project")
+        {
+            if (args.Length != 2)
+            {
+                Console.Error.WriteLine("Usage: Ludork --export-project <project-directory>");
+                Environment.ExitCode = 1;
+                return;
+            }
+            Environment.ExitCode = exportProjectAsync(Path.GetFullPath(args[1])).GetAwaiter().GetResult();
+            return;
+        }
         if (args.Length > 0 && string.Equals(args[0], "--check-build-info", StringComparison.Ordinal))
         {
             try
@@ -47,6 +61,44 @@ sealed class Program
             return;
         launches = instance;
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(projectPath is null ? [] : [projectPath]);
+    }
+
+    private static async Task<int> exportProjectAsync(string projectPath)
+    {
+        if (!Directory.Exists(Path.Combine(projectPath, "Data")) || !Directory.Exists(Path.Combine(projectPath, "Scripts")))
+        {
+            Console.Error.WriteLine($"Project Data and Scripts directories are required: {projectPath}");
+            return 1;
+        }
+        using CancellationTokenSource cancellation = new();
+        void cancel(object? sender, ConsoleCancelEventArgs args)
+        {
+            args.Cancel = true;
+            cancellation.Cancel();
+        }
+        Console.CancelKeyPress += cancel;
+        try
+        {
+            LocaleService.Initialize(EditorSettings.Load().Language);
+            using PluginWorkspace plugins = new(LocaleService.CurrentLanguage);
+            await plugins.InitializeProjectAsync(projectPath, cancellation.Token);
+            using ProjectStateWorker worker = new(projectPath);
+            using ProjectExportService export = new(projectPath, worker, plugins);
+            ProjectExportResult result = await export.ExportAsync(Console.WriteLine, cancellation.Token);
+            if (result.Success)
+                return 0;
+            Console.Error.WriteLine(result.Cancelled ? "Export cancelled." : result.Detail);
+            return 1;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            Console.Error.WriteLine("Export cancelled.");
+            return 1;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancel;
+        }
     }
 
     internal static void ListenForLaunches(Func<string?, bool> activate)

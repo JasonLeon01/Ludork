@@ -13,7 +13,6 @@ internal sealed record ProjectOperationSnapshot(
     IReadOnlyList<string> InvalidPaths,
     IReadOnlyDictionary<string, string> InvalidErrors,
     IReadOnlyList<string> DeletedPaths,
-    bool GenerateEnums,
     RenamedReferenceState RenamedReferences,
     MapOrderState MapOrder)
 {

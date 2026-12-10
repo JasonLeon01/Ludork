@@ -171,16 +171,18 @@ internal static class LocaleExporter
     private static string BuildLuaTable(IReadOnlyDictionary<string, string> mapping)
     {
         StringBuilder builder = new StringBuilder();
-        builder.Append(GeneratedMarker).Append("\n\nreturn {\n");
+        builder.Append(GeneratedMarker).Append("\n\nreturn {");
         foreach (KeyValuePair<string, string> entry in
                  mapping.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
-            builder.Append("    [");
+            builder.Append("\n    [");
             LuaStringLiteral.Append(builder, entry.Key);
             builder.Append("] = ");
             LuaStringLiteral.Append(builder, entry.Value);
-            builder.Append(",\n");
+            builder.Append(',');
         }
+        if (mapping.Count != 0)
+            builder.Append('\n');
         builder.Append("}\n");
         return builder.ToString();
     }

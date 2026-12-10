@@ -1,7 +1,7 @@
 ---@enum Enums.SaveLoadMode
 local SaveLoadMode = {
     LOAD = "load",
-    SAVE = "save"
+    SAVE = "save",
 }
 
 return SaveLoadMode

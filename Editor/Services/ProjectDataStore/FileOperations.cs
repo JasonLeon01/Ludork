@@ -25,8 +25,6 @@ public sealed partial class ProjectDataStore
     {
         IEnumerable<string> paths = Documents.ModifiedDocuments.Select(document => document.Path)
             .Concat(MapOrder.GetModifiedPaths());
-        if (projectEnumGenerationPending)
-            paths = paths.Concat(generalEnums.GetOutputPaths(GetProjectEnumCatalog()));
         return paths.Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToArray();
     }
 
@@ -244,16 +242,6 @@ public sealed partial class ProjectDataStore
         foreach (string savedPath in savedPaths)
             if (deletedDirectory is null || !isDocumentInsidePath(savedPath, deletedDirectory))
                 batch.Recycle(savedPath);
-        if (section is "General" or "Animations" or "Particles")
-        {
-            Dictionary<string, JsonObject> savedGeneral = originData["General"]
-                .Where(pair => section != "General" || pair.Key != document.SavedState.Key)
-                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-            ProjectEnumCatalog catalog = new(savedGeneral,
-                originData["Animations"].Keys.Where(value => section != "Animations" || value != document.SavedState.Key),
-                originData["Particles"].Keys.Where(value => section != "Particles" || value != document.SavedState.Key));
-            generalEnums.AddToSaveBatch(batch, savedGeneral, catalog);
-        }
         return new PreparedResourceDeletion(section, targets.Select(target => new PreparedResourceDeletion.Target(
             target.Section, target.Key, target.Path, target.SavedState.Key, target.SavedPath)).ToArray(), savedPaths, batch);
     }

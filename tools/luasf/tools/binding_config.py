@@ -1195,10 +1195,10 @@ CALLBACK_CODEC_REGISTRY: tuple[CallbackCodec, ...] = (
         codec="lua_sf::callback::InterleavedFloatTransformCodec",
         lua_type="sf.SoundSource.EffectProcessor",
         lua_signature=(
-            "fun(inputFrames: number[]|nil, inputFrameCount: integer, "
+            "fun(inputFrames: number[] | nil, inputFrameCount: integer, "
             "outputFrames: number[], outputFrameCount: integer, "
-            "frameChannelCount: integer): {inputFrameCount: integer, "
-            "outputFrameCount: integer, outputFrames: number[]?}"
+            "frameChannelCount: integer): { inputFrameCount: integer, "
+            "outputFrameCount: integer, outputFrames: number[]? }"
         ),
         allow_nil=True,
         thread_policy="nativeTryEnter",
@@ -1229,7 +1229,7 @@ CALLBACK_CODEC_REGISTRY: tuple[CallbackCodec, ...] = (
         lua_signature=(
             "fun(shapedGlyph: sf.Text.ShapedGlyph, style: integer, fillColor: sf.Color, "
             "outlineColor: sf.Color, outlineThickness: number): "
-            "{style: integer?, fillColor: sf.Color?, outlineColor: sf.Color?, outlineThickness: number?}|nil"
+            "{ style: integer?, fillColor: sf.Color?, outlineColor: sf.Color?, outlineThickness: number? } | nil"
         ),
         allow_nil=True,
         parameters=(
@@ -1270,12 +1270,12 @@ CALLBACK_CODEC_REGISTRY: tuple[CallbackCodec, ...] = (
         native_callable="std::function<bool(void*, std::size_t&)>",
         codec="lua_sf::callback::SftpUploadBufferCodec",
         lua_type=(
-            "fun(capacity: integer): string|integer[]|"
-            "{keepGoing: boolean?, data: string|integer[]?}|boolean|nil"
+            "fun(capacity: integer): string | integer[] | "
+            "{ keepGoing: boolean?, data: string | integer[]? } | boolean | nil"
         ),
         lua_signature=(
-            "fun(capacity: integer): string|integer[]|"
-            "{keepGoing: boolean?, data: string|integer[]?}|boolean|nil"
+            "fun(capacity: integer): string | integer[] | "
+            "{ keepGoing: boolean?, data: string | integer[]? } | boolean | nil"
         ),
         parameters=(
             CallbackParameter("capacity", "outputCapacity", "read", unit="byte"),

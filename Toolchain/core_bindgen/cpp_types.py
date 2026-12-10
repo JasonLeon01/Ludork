@@ -851,9 +851,20 @@ def lua_parameters(context: GeneratorContext, member: Member) -> list[tuple[str,
 
 
 def nullable_lua_type(value: str) -> str:
+    if value.startswith("(fun(") and value.endswith(")") and not has_top_level_union(value):
+        value = value[1:-1]
     if value.startswith("fun("):
-        return f"({value})|nil"
+        return "nil|" + value
     return value if "nil" in value.split("|") else value + "|nil"
+
+
+def stub_type_alias(context: GeneratorContext, value: str, kind: str) -> str:
+    if context.stub_alias_namespace is None:
+        return f"({value})"
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+    alias = f"{context.stub_alias_namespace}.__{kind}_{digest}"
+    context.stub_aliases[alias] = value
+    return alias
 
 
 def has_top_level_union(value: str) -> bool:
@@ -901,14 +912,7 @@ def lua_type(context: GeneratorContext, cpp: str) -> str:
     if parsed.name in SEQUENCE_TYPES and parsed.arguments:
         item = lua_type_name(context, parsed.arguments[0])
         if has_top_level_union(item):
-            if context.stub_alias_namespace is not None:
-                # Named elements preserve array compatibility without the
-                # parenthesized unions that Emmy formatting can corrupt.
-                digest = hashlib.sha256(item.encode("utf-8")).hexdigest()[:12]
-                alias = f"{context.stub_alias_namespace}.__ArrayElement_{digest}"
-                item = context.stub_array_aliases.setdefault(item, alias)
-            else:
-                item = f"({item})"
+            item = stub_type_alias(context, item, "ArrayElement")
         return item + "[]"
     if parsed.name in MAP_TYPES:
         return (f"table<{lua_type_name(context, parsed.arguments[0])}, {lua_type_name(context, parsed.arguments[1])}>" if len(parsed.arguments) >= 2 else "table")
@@ -919,7 +923,7 @@ def lua_type(context: GeneratorContext, cpp: str) -> str:
         for argument in parsed.arguments:
             item = lua_type_name(context, argument)
             if item.startswith("fun("):
-                item = f"({item})"
+                item = stub_type_alias(context, item, "Callback")
             if item not in values:
                 values.append(item)
         return "|".join(values) if values else "any"

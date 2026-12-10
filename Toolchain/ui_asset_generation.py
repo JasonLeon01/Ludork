@@ -4,6 +4,7 @@ import hashlib
 import pathlib
 import tempfile
 
+from Toolchain.lua_syntax.formatting import fits_line, format_annotations
 from Toolchain.lua_syntax.identifiers import is_identifier, lua_key
 from Toolchain.lua_syntax.literals import lua_string
 
@@ -56,29 +57,26 @@ def _root_type(asset_key: str, assets: dict[str, dict[str, object]]) -> str:
     return control_id
 
 
-def _map_lines(name: str, entries: list[tuple[str, str]], record: str) -> list[str]:
-    if len(entries) == 1:
-        node_name, expression = entries[0]
-        lines = [
-            f"    local {name} = {{ {lua_key(node_name)} = {expression} }}"
-        ]
-    elif entries:
+def _call(prefix: str, functions: tuple[str, ...], argument: str, suffix: str = "") -> str:
+    expression = "".join(f"{name}(" for name in functions) + argument + ")" * len(functions)
+    if not functions or fits_line(prefix + expression):
+        return prefix + expression + suffix
+    indent = prefix[:len(prefix) - len(prefix.lstrip())]
+    inner = _call(indent + "    ", functions[1:], argument)
+    return f"{prefix}{functions[0]}(\n{inner}\n{indent}){suffix}"
+
+
+def _map_lines(name: str, entries: list[tuple[str, tuple[str, ...]]], record: str) -> list[str]:
+    if entries:
         lines = [f"    local {name} = {{"]
-        for index, (node_name, expression) in enumerate(entries):
-            comma = "," if index + 1 < len(entries) else ""
-            lines.append(
-                f"        {lua_key(node_name)} = {expression}{comma}"
-            )
+        for node_name, functions in entries:
+            prefix = f"        {lua_key(node_name)} = "
+            lines.append(_call(prefix, functions, lua_string(node_name), ","))
         lines.append("    }")
     else:
         lines = [f"    local {name} = {{}}"]
     lines.extend([f"    ---@cast {name} {record}", f"    self.{name} = {name}"])
     return lines
-
-
-def _field_lines(fields: list[tuple[str, str]]) -> list[str]:
-    width = max((len(name) for name, _ in fields), default=0)
-    return [f"---@field {name.ljust(width)} {type_name}" for name, type_name in fields]
 
 
 def _render(asset_key: str, assets: dict[str, dict[str, object]]) -> tuple[str, str]:
@@ -101,11 +99,11 @@ def _render(asset_key: str, assets: dict[str, dict[str, object]]) -> tuple[str, 
         for index, key in enumerate(sorted({key for _, key in nested_assets}), start=1)
     }
     control_values = [
-        (name, f"assert(self.instance:requireControl({lua_string(name)}))")
+        (name, ("assert", "self.instance:requireControl"))
         for name, _ in controls
     ]
     asset_values = [
-        (name, f"self:own({child_modules[key]}.new(assert(self.instance:requireAsset({lua_string(name)}))))")
+        (name, ("self:own", f"{child_modules[key]}.new", "assert", "self.instance:requireAsset"))
         for name, key in nested_assets
     ]
     design_size = value["designSize"]
@@ -113,7 +111,7 @@ def _render(asset_key: str, assets: dict[str, dict[str, object]]) -> tuple[str, 
         GENERATED_MARKER,
         'local UiView = require("Internal.UIBase.UiView")',
         *[
-            f"local {alias} = require({lua_string('Internal.UI.' + key.replace('/', '.'))})"
+            _call(f"local {alias} = ", ("require",), lua_string("Internal.UI." + key.replace("/", ".")))
             for key, alias in child_modules.items()
         ],
         "",
@@ -137,18 +135,16 @@ def _render(asset_key: str, assets: dict[str, dict[str, object]]) -> tuple[str, 
         "---@meta " + meta,
         "",
         f"---@class {controls_type}",
-        *_field_lines([(lua_key(name), type_name) for name, type_name in controls]),
+        *(f"---@field {lua_key(name)} {type_name}" for name, type_name in controls),
         "",
         f"---@class {assets_type}",
-        *_field_lines([(lua_key(name), "Internal.UI." + _type_key(key)) for name, key in nested_assets]),
+        *(f"---@field {lua_key(name)} Internal.UI.{_type_key(key)}" for name, key in nested_assets),
         "",
         f"---@class {view_type}: Internal.UIBase.UiView",
-        *_field_lines([
-            ("root", _root_type(asset_key, assets)),
-            ("controls", controls_type),
-            ("assets", assets_type),
-            ("new", f"fun(instance?: Engine.AssetInstance): {view_type}"),
-        ]),
+        f"---@field root {_root_type(asset_key, assets)}",
+        f"---@field controls {controls_type}",
+        f"---@field assets {assets_type}",
+        f"---@field new fun(instance?: Engine.AssetInstance): {view_type}",
         "local View = {}",
         "",
         "---@param instance Engine.AssetInstance | nil",
@@ -157,7 +153,7 @@ def _render(asset_key: str, assets: dict[str, dict[str, object]]) -> tuple[str, 
         "return View",
         "",
     ]
-    return "\n".join(runtime), "\n".join(stub)
+    return "\n".join(runtime), format_annotations(stub)
 
 
 def _check_path(root: pathlib.Path, relative: pathlib.Path) -> None:

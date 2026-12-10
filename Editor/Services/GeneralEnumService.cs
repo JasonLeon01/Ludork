@@ -5,9 +5,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Threading;
 
 namespace Ludork.Services;
 
@@ -34,7 +34,7 @@ internal sealed class GeneralEnumService
     public string TypesRuntimePath { get; }
     public string TypesStubPath { get; }
 
-    internal IReadOnlyDictionary<string, byte[]> PrepareOutputs(IReadOnlyDictionary<string, JsonObject> generalData,
+    private IReadOnlyDictionary<string, byte[]> prepareOutputs(IReadOnlyDictionary<string, JsonObject> generalData,
         ProjectEnumCatalog catalog)
     {
         IReadOnlyList<GeneralEnumType> types = buildTypes(generalData, catalog);
@@ -44,41 +44,41 @@ internal sealed class GeneralEnumService
             [TypesStubPath] = utf8.GetBytes(renderTypesStub(types)),
         };
         foreach (LuaEnumDefinition definition in catalog.Definitions.Values)
-        {
-            string name = definition.ModuleName.Split('.').Last();
-            outputs[getEnumPath(definition.ModuleName)] = utf8.GetBytes(renderRuntime(definition.ModuleName, name,
-                definition.Options.Select(option => new GeneralEnumMember(option.Value!.GetValue<string>(), option.Label))));
-        }
+            outputs[getEnumPath(definition.ModuleName)] = utf8.GetBytes(renderRuntime(definition));
         return outputs;
     }
 
-    internal void AddToSaveBatch(EditorFileSaveBatch batch, IReadOnlyDictionary<string, JsonObject> generalData,
-        ProjectEnumCatalog catalog)
+    internal SaveResult Generate(GeneralDataExport inputs, CancellationToken token)
     {
-        IReadOnlyDictionary<string, byte[]> outputs = PrepareOutputs(generalData, catalog);
-        foreach (KeyValuePair<string, byte[]> output in outputs)
-            batch.Write(output.Key, output.Value);
-        foreach (string path in getObsoletePaths(outputs.Keys))
-            batch.Delete(path);
+        EditorFileSaveBatch batch = new();
+        IReadOnlyDictionary<string, byte[]> outputs = prepareOutputs(inputs.General, inputs.Catalog);
+        foreach ((string path, byte[] content) in outputs)
+            batch.Write(requireSafePath(path), content);
+        Dictionary<string, string> outputNames = outputs.Keys.ToDictionary(path => path, StringComparer.OrdinalIgnoreCase);
+        bool[] owned = EditorValidationBatch.RunFiles(inputs.ObsoletePaths, hasGeneratedMarker, token);
+        foreach (string path in inputs.ObsoletePaths.Where((_, index) => owned[index]))
+        {
+            if (outputNames.TryGetValue(path, out string? renamed) && FileSystemPathIdentity.RefersToSameEntry(path, renamed))
+                batch.MoveFile(path, renamed);
+            else
+                batch.Delete(path);
+        }
+        return batch.Execute(cancellationToken: token);
     }
 
-    internal IReadOnlyList<string> GetOutputPaths(ProjectEnumCatalog catalog)
-    {
-        return catalog.Definitions.Keys.Select(getEnumPath).Concat([TypesRuntimePath, TypesStubPath]).ToArray();
-    }
+    internal string[] GetOutputPaths(ProjectEnumCatalog catalog) =>
+        catalog.Definitions.Keys.Select(getEnumPath).Concat([TypesRuntimePath, TypesStubPath]).ToArray();
 
-    internal bool NeedsGeneration(ProjectEnumCatalog catalog)
-    {
-        IReadOnlyList<string> paths = GetOutputPaths(catalog);
-        return EditorValidationBatch.RunFiles(paths, File.Exists).Any(exists => !exists) || getObsoletePaths(paths).Any();
-    }
+    private string requireSafePath(string path) =>
+        EditorPathSandbox.TryResolve(projectPath, path, out string full, allowMissing: true)
+            ? full : throw new InvalidDataException("Invalid General Data export path: " + path);
 
     private string getEnumPath(string module)
     {
         return Path.Combine(projectPath, "Scripts", module.Replace('.', Path.DirectorySeparatorChar) + ".lua");
     }
 
-    private IEnumerable<string> getObsoletePaths(IEnumerable<string> outputPaths)
+    internal string[] GetObsoletePaths(IEnumerable<string> outputPaths, CancellationToken token)
     {
         HashSet<string> expected = new(outputPaths, StringComparer.Ordinal);
         List<string> candidates =
@@ -94,30 +94,17 @@ internal sealed class GeneralEnumService
         ];
         foreach (string directory in directories)
         {
-            if (Directory.Exists(directory))
+            if (Directory.Exists(requireSafePath(directory)))
                 candidates.AddRange(Directory.EnumerateFiles(directory, "*.lua", SearchOption.TopDirectoryOnly));
         }
         string[] paths = candidates.Where(path => !expected.Contains(path)).ToArray();
-        (bool Generated, ExceptionDispatchInfo? Error)[] markers = EditorValidationBatch.RunFiles(paths, path =>
-        {
-            try
-            {
-                bool generated = File.Exists(path) && File.ReadLines(path).Take(2).Any(line => line.Contains(
-                    "AUTO-GENERATED by Ludork General Data. DO NOT EDIT.", StringComparison.Ordinal));
-                return (generated, (ExceptionDispatchInfo?)null);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                return (false, ExceptionDispatchInfo.Capture(exception));
-            }
-        });
-        for (int index = 0; index < paths.Length; index++)
-        {
-            markers[index].Error?.Throw();
-            if (markers[index].Generated)
-                yield return paths[index];
-        }
+        bool[] generated = EditorValidationBatch.RunFiles(paths, hasGeneratedMarker, token);
+        return paths.Where((_, index) => generated[index]).ToArray();
     }
+
+    private bool hasGeneratedMarker(string path) =>
+        File.Exists(requireSafePath(path)) && File.ReadLines(path).Take(2).Any(line =>
+            line.Contains(GeneratedMarker, StringComparison.Ordinal));
 
     private static IReadOnlyList<GeneralEnumType> buildTypes(IReadOnlyDictionary<string, JsonObject> generalData,
         ProjectEnumCatalog catalog)
@@ -157,13 +144,20 @@ internal sealed class GeneralEnumService
         return result;
     }
 
-    private static string renderRuntime(string moduleName, string typeName, IEnumerable<GeneralEnumMember> entries)
+    private static string renderRuntime(LuaEnumDefinition definition)
     {
+        string typeName = definition.ModuleName.Split('.').Last();
         StringBuilder builder = new();
         builder.Append(GeneratedMarker).Append("\n\n")
-            .Append("---@enum ").Append(moduleName).Append("\n")
-            .Append("local ").Append(typeName).Append(" = {\n");
-        appendEntries(builder, entries);
+            .Append("---@enum ").Append(definition.ModuleName).Append("\n")
+            .Append("local ").Append(typeName).Append(" = {");
+        foreach (BlueprintVariableOption option in definition.Options)
+        {
+            builder.Append("\n    ").Append(option.Label).Append(" = ")
+                .Append(LuaStringLiteral.Quote(option.Value!.GetValue<string>())).Append(',');
+        }
+        if (definition.Options.Count != 0)
+            builder.Append('\n');
         builder.Append("}\n\nreturn ").Append(typeName).Append("\n");
         return builder.ToString();
     }
@@ -175,7 +169,7 @@ internal sealed class GeneralEnumService
             .Append("\nlocal AttributeSet = require(")
             .Append(LuaStringLiteral.Quote(AttributeSetModule))
             .Append(").AttributeSet\n\n")
-            .Append("---@param self GlobalCore.AttributeSet\n")
+            .Append("---@param self    GlobalCore.AttributeSet\n")
             .Append("---@param values? table<string, any>\n")
             .Append("---@param stored? boolean\n")
             .Append("local function initAttributeSet(self, values, stored)\n")
@@ -191,31 +185,17 @@ internal sealed class GeneralEnumService
             builder.Append('\n');
             appendAttributeSetRuntime(builder, type);
         }
-        builder.Append("\nlocal Types = {\n");
-        for (int index = 0; index < types.Count; index++)
+        builder.Append("\nlocal Types = {");
+        foreach (GeneralEnumType type in types)
         {
-            GeneralEnumType type = types[index];
-            builder.Append("    [")
-                .Append(LuaStringLiteral.Quote(type.SourceKey))
-                .Append("] = ")
-                .Append(type.AttributeSetName);
-            if (index != types.Count - 1)
-                builder.Append(',');
-            builder.Append('\n');
+            builder.Append("\n    [").Append(LuaStringLiteral.Quote(type.SourceKey))
+                .Append("] = ").Append(type.AttributeSetName).Append(',');
         }
-        builder.Append("}\n\nlocal GeneralDataTypes = {\n")
-            .Append("    Types = Types,\n");
-        for (int index = 0; index < types.Count; index++)
-        {
-            GeneralEnumType type = types[index];
-            builder.Append("    ")
-                .Append(type.AttributeSetName)
-                .Append(" = ")
-                .Append(type.AttributeSetName);
-            if (index != types.Count - 1)
-                builder.Append(',');
+        if (types.Count != 0)
             builder.Append('\n');
-        }
+        builder.Append("}\n\nlocal GeneralDataTypes = {\n    Types = Types,\n");
+        foreach (GeneralEnumType type in types)
+            builder.Append("    ").Append(type.AttributeSetName).Append(" = ").Append(type.AttributeSetName).Append(",\n");
         builder.Append("}\n\n")
             .Append("function GeneralDataTypes.Create(typeName, memberId, memberData)\n")
             .Append("    assert(rawget(Types, typeName) ~= nil, \"General Data type not found: \" .. tostring(typeName))\n")
@@ -239,62 +219,37 @@ internal sealed class GeneralEnumService
     private static void appendAttributeSetRuntime(StringBuilder builder, GeneralEnumType type)
     {
         builder.Append("local ").Append(type.AttributeSetName).Append(" = {}\n");
-        if (type.Attributes.Count == 0)
-        {
-            builder.Append(type.AttributeSetName).Append(".ATTRIBUTE_NAMES = {}\n");
-        }
-        else
-        {
-            string names = string.Join(", ", type.Attributes.Select(attribute => LuaStringLiteral.Quote(attribute.Name)));
-            string singleLine = type.AttributeSetName + ".ATTRIBUTE_NAMES = { " + names + " }";
-            if (singleLine.Length <= 120)
-            {
-                builder.Append(singleLine).Append('\n');
-            }
-            else
-            {
-                builder.Append(type.AttributeSetName)
-                    .Append(".ATTRIBUTE_NAMES = {\n    ")
-                    .Append(names)
-                    .Append("\n}\n");
-            }
-        }
-        builder.Append(type.AttributeSetName).Append(".SCHEMA = {");
-        if (type.Attributes.Count == 0)
-        {
-            builder.Append("}\n");
-        }
-        else
-        {
+        builder.Append(type.AttributeSetName).Append(".ATTRIBUTE_NAMES = {");
+        foreach (GeneralDataAttribute attribute in type.Attributes)
+            builder.Append("\n    ").Append(LuaStringLiteral.Quote(attribute.Name)).Append(',');
+        if (type.Attributes.Count != 0)
             builder.Append('\n');
-            for (int index = 0; index < type.Attributes.Count; index++)
+        builder.Append("}\n").Append(type.AttributeSetName).Append(".SCHEMA = {");
+        foreach (GeneralDataAttribute attribute in type.Attributes)
+        {
+            JsonNode typeSchema = attribute.Type switch
             {
-                GeneralDataAttribute attribute = type.Attributes[index];
-                builder.Append("    ");
-                appendLuaTableKey(builder, attribute.Name);
-                builder.Append(" = { type = ");
-                JsonNode typeSchema = attribute.Type switch
-                {
-                    "list" => new JsonObject { ["list"] = LuaMetadataType.Parse(attribute.ItemType ?? "any").ToSchema() },
-                    "dict" => new JsonObject { ["dict"] = LuaMetadataType.Parse(attribute.ValueType ?? "any").ToSchema() },
-                    _ => LuaMetadataType.Parse(attribute.Type).ToSchema(),
-                };
-                appendLuaValue(builder, typeSchema);
-                builder.Append(", default = ");
-                appendLuaValue(builder, attribute.DefaultValue);
-                builder.Append(" }");
-                if (index != type.Attributes.Count - 1)
-                    builder.Append(',');
-                builder.Append('\n');
-            }
-            builder.Append("}\n");
+                "list" => new JsonObject { ["list"] = LuaMetadataType.Parse(attribute.ItemType ?? "any").ToSchema() },
+                "dict" => new JsonObject { ["dict"] = LuaMetadataType.Parse(attribute.ValueType ?? "any").ToSchema() },
+                _ => LuaMetadataType.Parse(attribute.Type).ToSchema(),
+            };
+            string key = luaTableKey(attribute.Name);
+            StringBuilder typeValue = new();
+            appendLuaValue(typeValue, typeSchema, 2);
+            StringBuilder defaultValue = new();
+            appendLuaValue(defaultValue, attribute.DefaultValue, 2);
+            string record = $"    {key} = {{ type = {typeValue}, default = {defaultValue} }},";
+            if (utf8.GetByteCount(record) <= LuaArgumentLayout.LineWidth && !record.Contains('\n'))
+                builder.Append('\n').Append(record);
+            else
+                builder.Append("\n    ").Append(key).Append(" = {\n        type = ").Append(typeValue)
+                    .Append(",\n        default = ").Append(defaultValue).Append(",\n    },");
         }
-        builder.Append(type.AttributeSetName)
-            .Append(".init = initAttributeSet\n")
-            .Append(type.AttributeSetName)
-            .Append(" = class(")
-            .Append(type.AttributeSetName)
-            .Append(", AttributeSet)\n");
+        if (type.Attributes.Count != 0)
+            builder.Append('\n');
+        builder.Append("}\n").Append(type.AttributeSetName).Append(".init = initAttributeSet\n");
+        builder.Append(LuaArgumentLayout.Format(type.AttributeSetName + " = class", [type.AttributeSetName, "AttributeSet"]))
+            .Append('\n');
     }
 
     private static string renderTypesStub(IReadOnlyList<GeneralEnumType> types)
@@ -310,10 +265,10 @@ internal sealed class GeneralEnumService
             [
                 new LuaDocField("ID", "string"),
                 new LuaDocField("ATTRIBUTE_NAMES", "string[]"),
-                new LuaDocField("SCHEMA", "table<string, { type: string|table, default: any }>"),
+                new LuaDocField("SCHEMA", "table<string, { type: string | table, default: any }>"),
             ];
             foreach (GeneralDataAttribute attribute in type.Attributes)
-                fields.Add(new LuaDocField(luaDocFieldName(attribute.Name), luaDocType(attribute)));
+                fields.Add(new LuaDocField(luaTableKey(attribute.Name), luaDocType(attribute)));
             appendAlignedLuaDocFields(builder, fields);
             builder.Append("---@type ")
                 .Append(qualifiedName)
@@ -354,12 +309,12 @@ internal sealed class GeneralEnumService
 
     private static void appendAlignedLuaDocFields(StringBuilder builder, IReadOnlyList<LuaDocField> fields)
     {
-        int width = fields.Max(field => field.Name.Length);
+        int width = fields.Max(field => utf8.GetByteCount(field.Name));
         foreach (LuaDocField field in fields)
         {
             builder.Append("---@field ")
-                .Append(field.Name.PadRight(width))
-                .Append(' ')
+                .Append(field.Name)
+                .Append(' ', width - utf8.GetByteCount(field.Name) + 1)
                 .Append(field.Type)
                 .Append('\n');
         }
@@ -408,7 +363,7 @@ internal sealed class GeneralEnumService
     {
         return type.Kind switch
         {
-            LuaMetadataTypeKind.Union => string.Join("|", type.Arguments.Select(luaDocSchema)),
+            LuaMetadataTypeKind.Union => string.Join(" | ", type.Arguments.Select(luaDocSchema)),
             LuaMetadataTypeKind.List => (type.Arguments[0].Kind == LuaMetadataTypeKind.Union
                 ? "(" + luaDocSchema(type.Arguments[0]) + ")" : luaDocSchema(type.Arguments[0])) + "[]",
             LuaMetadataTypeKind.Dictionary => "table<" + luaDocSchema(type.Arguments[0]) + ", " + luaDocSchema(type.Arguments[1]) + ">",
@@ -424,51 +379,41 @@ internal sealed class GeneralEnumService
         };
     }
 
-    private static string luaDocFieldName(string name)
-    {
-        return LuaIdentifier.IsValid(name) ? name : "[" + LuaStringLiteral.Quote(name) + "]";
-    }
+    private static string luaTableKey(string name) =>
+        LuaIdentifier.IsValid(name) ? name : "[" + LuaStringLiteral.Quote(name) + "]";
 
-    private static void appendLuaTableKey(StringBuilder builder, string key)
-    {
-        if (LuaIdentifier.IsValid(key))
-            builder.Append(key);
-        else
-            builder.Append('[').Append(LuaStringLiteral.Quote(key)).Append(']');
-    }
-
-    private static void appendLuaValue(StringBuilder builder, JsonNode? value)
+    private static void appendLuaValue(StringBuilder builder, JsonNode? value, int indent)
     {
         if (value is null)
         {
             builder.Append("nil");
             return;
         }
-        if (value is JsonArray array)
+        if (value is JsonArray or JsonObject)
         {
             builder.Append('{');
-            for (int index = 0; index < array.Count; index++)
+            if (value is JsonArray array)
             {
-                if (index != 0)
-                    builder.Append(", ");
-                appendLuaValue(builder, array[index]);
+                foreach (JsonNode? item in array)
+                {
+                    builder.Append('\n').Append(' ', (indent + 1) * 4);
+                    appendLuaValue(builder, item, indent + 1);
+                    builder.Append(',');
+                }
             }
-            builder.Append('}');
-            return;
-        }
-        if (value is JsonObject obj)
-        {
-            builder.Append('{');
-            int index = 0;
-            foreach (KeyValuePair<string, JsonNode?> entry in obj)
+            else
             {
-                if (index != 0)
-                    builder.Append(", ");
-                appendLuaTableKey(builder, entry.Key);
-                builder.Append(" = ");
-                appendLuaValue(builder, entry.Value);
-                index++;
+                foreach ((string key, JsonNode? item) in (JsonObject)value)
+                {
+                    builder.Append('\n').Append(' ', (indent + 1) * 4);
+                    builder.Append(luaTableKey(key));
+                    builder.Append(" = ");
+                    appendLuaValue(builder, item, indent + 1);
+                    builder.Append(',');
+                }
             }
+            if (value is JsonArray { Count: > 0 } or JsonObject { Count: > 0 })
+                builder.Append('\n').Append(' ', indent * 4);
             builder.Append('}');
             return;
         }
@@ -485,24 +430,10 @@ internal sealed class GeneralEnumService
             throw new InvalidDataException("Unsupported General Data default value");
     }
 
-    private static void appendEntries(StringBuilder builder, IEnumerable<GeneralEnumMember> entries)
-    {
-        foreach (GeneralEnumMember entry in entries)
-        {
-            builder.Append("    ")
-                .Append(entry.Identifier)
-                .Append(" = ")
-                .Append(LuaStringLiteral.Quote(entry.SourceKey))
-                .Append(",\n");
-        }
-    }
-
     private sealed record GeneralEnumType(
         string SourceKey,
         string AttributeSetName,
         IReadOnlyList<GeneralDataAttribute> Attributes);
-
-    private sealed record GeneralEnumMember(string SourceKey, string Identifier);
 
     private sealed record GeneralDataAttribute(
         string Name,

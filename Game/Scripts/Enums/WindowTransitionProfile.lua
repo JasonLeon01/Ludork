@@ -1,7 +1,7 @@
 ---@enum Enums.WindowTransitionProfile
 local WindowTransitionProfile = {
     DEFAULT = "Default",
-    MENU = "Menu"
+    MENU = "Menu",
 }
 
 return WindowTransitionProfile

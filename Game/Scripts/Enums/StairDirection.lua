@@ -2,7 +2,7 @@
 local StairDirection = {
     None = "None",
     Up = "Up",
-    Down = "Down"
+    Down = "Down",
 }
 
 return StairDirection

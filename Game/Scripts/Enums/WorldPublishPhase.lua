@@ -3,7 +3,7 @@ local WorldPublishPhase = {
     CONVERT = "convert",
     BUILD = "build",
     INDEX = "index",
-    FINALISE = "finalise"
+    FINALISE = "finalise",
 }
 
 return WorldPublishPhase

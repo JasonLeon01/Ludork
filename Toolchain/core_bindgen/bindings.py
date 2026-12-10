@@ -760,10 +760,10 @@ def generate_stub_binding(
             continue
         public_name = exposed_type_name(info)
         copy_stub = (
-            f"\n---@return {module}.{public_name}\n"
+            f"---@return {module}.{public_name}\n"
             f"function {module}.{public_name}:copy() end\n"
             f"---@return {module}.{public_name}\n"
-            f"function {module}.{public_name}:deepcopy() end\n"
+            f"function {module}.{public_name}:deepcopy() end\n\n"
         )
         output.append(f"    if constexpr (lua_glue::StructTraits<{info.cpp_name}>::enabled) {{")
         for chunk in raw_string_chunks(copy_stub, "COPYSTUB"):

@@ -2,7 +2,7 @@
 local SaveLoadCloseReason = {
     CANCEL = "cancel",
     SAVED = "saved",
-    LOADED = "loaded"
+    LOADED = "loaded",
 }
 
 return SaveLoadCloseReason

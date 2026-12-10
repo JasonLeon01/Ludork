@@ -341,10 +341,10 @@ internal static class GameVariableLuaCodec
         }
     }
 
-    public static string RenderRuntime(IEnumerable<GameVariableDefinition> variables)
+    public static string RenderRuntime(IReadOnlyList<GameVariableDefinition> variables)
     {
         StringBuilder builder = new();
-        builder.Append(GameVariableService.GeneratedMarker).Append("\n\nreturn {\n");
+        builder.Append(GameVariableService.GeneratedMarker).Append("\n\nreturn {");
         foreach (GameVariableDefinition definition in variables.OrderBy(
             value => value.Name,
             StringComparer.Ordinal))
@@ -352,29 +352,30 @@ internal static class GameVariableLuaCodec
             JsonNode? initialValue = definition.InitialValue;
             if (initialValue is null)
                 throw new InvalidDataException($"Initial value for {definition.Name} is required");
-            builder.Append("    [").Append(LuaStringLiteral.Quote(definition.Name)).Append("] = ");
+            builder.Append("\n    [").Append(LuaStringLiteral.Quote(definition.Name)).Append("] = ");
             appendInitialValue(builder, initialValue, definition.Type);
-            builder.Append(",\n");
+            builder.Append(',');
         }
+        if (variables.Count != 0)
+            builder.Append('\n');
         builder.Append("}\n");
         return builder.ToString();
     }
 
     public static string RenderMetadata(IEnumerable<GameVariableDefinition> variables)
     {
+        GameVariableDefinition[] ordered = variables.OrderBy(value => value.Name, StringComparer.Ordinal).ToArray();
         StringBuilder builder = new();
         builder.Append(GameVariableService.GeneratedMarker)
             .Append("\n\nlocal _METADATA = {\n")
             .Append("    GameVariables = {\n")
-            .Append("        attrs = {\n");
-        foreach (GameVariableDefinition definition in variables.OrderBy(
-            value => value.Name,
-            StringComparer.Ordinal))
-            builder.Append("            ").Append(LuaStringLiteral.Quote(definition.Name)).Append(",\n");
-        builder.Append("        },\n");
-        foreach (GameVariableDefinition definition in variables.OrderBy(
-            value => value.Name,
-            StringComparer.Ordinal))
+            .Append("        attrs = {");
+        foreach (GameVariableDefinition definition in ordered)
+            builder.Append("\n            ").Append(LuaStringLiteral.Quote(definition.Name)).Append(',');
+        if (ordered.Length != 0)
+            builder.Append("\n        ");
+        builder.Append("},\n");
+        foreach (GameVariableDefinition definition in ordered)
         {
             builder.Append("        [")
                 .Append(LuaStringLiteral.Quote(definition.Name))

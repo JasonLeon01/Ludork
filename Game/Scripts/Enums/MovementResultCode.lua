@@ -3,7 +3,7 @@ local MovementResultCode = {
     HAZARD_BOUNDS = "MovementHazardBounds",
     HAZARD = "MovementHazard",
     NO_HAZARD = "NoMovementHazard",
-    HAZARD_COMMITTED = "MovementHazardCommitted"
+    HAZARD_COMMITTED = "MovementHazardCommitted",
 }
 
 return MovementResultCode

@@ -57,6 +57,11 @@ EXPORT_DIRECTORIES = (
     "Scripts/Internal/UI", "Scripts/stub/Internal/UI", "Scripts/stub/Internal/UIWindows",
     "Scripts/stub/Enums",
 )
+EXPORT_FILES = (
+    "Scripts/Enums/Animation.lua", "Scripts/Enums/Particle.lua", "Scripts/Enums/GeneralDataKey.lua",
+    "Scripts/Source/Configs/GeneralDataTypes.lua", "Scripts/stub/Source/Configs/GeneralDataTypes.d.lua",
+)
+GENERAL_DATA_ENUM_DIRECTORY = "Scripts/Enums/GeneralData"
 ANDROID_WRAPPER_FILES = (
     "gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
     "gradle/wrapper/LICENSE.txt", "gradle/wrapper/NOTICE.md",
@@ -107,7 +112,9 @@ def is_source_entry_excluded(
         return True
     if platform != "win32" and name == ".DS_Store":
         return True
-    if any(_matches(path, excluded, platform) for excluded in RUNTIME_SETTINGS_FILES):
+    if any(_matches(path, excluded, platform) for excluded in (*RUNTIME_SETTINGS_FILES, *EXPORT_FILES)):
+        return True
+    if _matches(relative.parent.as_posix(), GENERAL_DATA_ENUM_DIRECTORY, platform) and _matches(name, "*.lua", platform):
         return True
     if any(_matches(path, entry, platform) for entry in (ENTRY_SCRIPT, "Scripts/Entry.luac")):
         return True
@@ -257,6 +264,7 @@ def copy_standalone_files(
         (original_source / ".vscode/standalone-launch.json", ".vscode/launch.json"),
         (original_source / ".vscode/standalone-extensions.json", ".vscode/extensions.json"),
         (source_template / ".emmyrc.json", ".emmyrc.json"),
+        (source_template / ".luafmt.toml", ".luafmt.toml"),
         (source_template / ".gitignore", ".gitignore"),
     )
     for source, name in files:
@@ -353,6 +361,7 @@ def validate_templates(
             raise ValueError(f"Unknown project template: {name}")
         template = templates / name
         _require_file(template / "Main.proj")
+        _require_file(template / ".luafmt.toml")
         _require_absent(template / "Server")
         _require_absent(template / ENTRY_SCRIPT)
         _require_absent(template / "Scripts/Entry.luac")
@@ -366,7 +375,7 @@ def validate_templates(
             _require_file(template / relative)
         for directory in NON_RUNTIME_LICENSE_DIRECTORIES:
             _require_absent(template / "Licenses" / directory)
-        for relative in (*RUNTIME_STATE_PATHS, *EXPORT_DIRECTORIES, *RUNTIME_SETTINGS_FILES,
+        for relative in (*RUNTIME_STATE_PATHS, *EXPORT_DIRECTORIES, *EXPORT_FILES, *RUNTIME_SETTINGS_FILES,
                          "Assets/Shaders/MaterialGenerated", "Cache", "BuildInfo.json", "Data/BuildInfo.json"):
             _require_absent(template / relative)
         locale = template / "Scripts/Source/Locale"
@@ -374,9 +383,10 @@ def validate_templates(
             for path in locale.iterdir():
                 if path.name != "Core.lua":
                     raise ValueError(f"Generated locale output was found in a template: {path}")
-        for relative in NATIVE_LUA_FILES:
+        for path in (template / GENERAL_DATA_ENUM_DIRECTORY).glob("*.lua"):
+            _require_absent(path)
+        for relative in (*NATIVE_LUA_FILES, "Source/Configs/GameVariables.lua", "Source/Configs/GameVariables_meta.lua"):
             _require_file(template / "Scripts" / relative)
-        _require_file(template / "Scripts/stub/Source/Configs/GeneralDataTypes.d.lua")
         for relative in NATIVE_ENUM_DIRECTORIES:
             if not (template / "Scripts" / relative).is_dir():
                 raise ValueError(f"Native enum directory was not found: {template / 'Scripts' / relative}")

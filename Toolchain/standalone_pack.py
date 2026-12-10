@@ -91,7 +91,7 @@ def validate_source(project: pathlib.Path) -> None:
         for path in root.rglob("*"):
             if path.is_symlink() or path.is_junction():
                 raise PackError(f"Editable project resources must not contain links: {path}", EXIT_PROJECT)
-    for name in ("Main.proj", ".emmyrc.json", ".vscode", "Licenses", "ThirdPartySource"):
+    for name in ("Main.proj", ".emmyrc.json", ".luafmt.toml", ".vscode", "Licenses", "ThirdPartySource"):
         require_unlinked(project / name)
     validate_exports(project)
     server_config.load("Release")
@@ -116,9 +116,10 @@ def prepare_project(project: pathlib.Path, destination: pathlib.Path) -> None:
     config.pop("compiler", None)
     config.setdefault("packaging", {})["dev"] = False
     write_object(destination / "Main.proj", config)
-    emmy = project / ".emmyrc.json"
-    if emmy.is_file():
-        shutil.copy2(emmy, destination / emmy.name)
+    for name in (".emmyrc.json", ".luafmt.toml"):
+        config_file = project / name
+        if config_file.is_file():
+            shutil.copy2(config_file, destination / name)
     vscode = project / ".vscode"
     for name in ("settings.json", "launch.json", "extensions.json"):
         path = vscode / name

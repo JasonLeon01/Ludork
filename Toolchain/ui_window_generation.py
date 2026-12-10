@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 
 from .lua_syntax.constants import LUA_NAME_PATTERN
+from .lua_syntax.formatting import format_annotations, format_empty_function
 from .lua_syntax.identifiers import is_identifier
 from .lua_syntax.lexer import tokenize
 from .lua_syntax.literals import NEWLINE
@@ -164,27 +165,14 @@ def _constant_types(path: pathlib.Path, tokens: list[LuaToken], owner: str, head
 def _declaration(method: Method, owner: str, *, name: str | None = None,
                  separator: str | None = None, arguments: str | None = None,
                  extra: list[str] | None = None) -> list[str]:
+    parameters = method.arguments if arguments is None else arguments
     return [
         *([method.docs] if method.docs else []),
         *(extra or []),
-        f"function {owner}{separator or method.separator}{name or method.name}"
-        f"({method.arguments if arguments is None else arguments}) end",
+        format_empty_function(f"function {owner}{separator or method.separator}{name or method.name}",
+                              parameters.split(", ") if parameters else []),
         "",
     ]
-
-
-def _format_annotations(lines: list[str]) -> str:
-    text = "\n".join(lines)
-    for tag in ("param", "field"):
-        pattern = re.compile(rf"(?:^---@{tag}[ \t]+[^\n]+\n)+", re.MULTILINE)
-
-        def align(match: re.Match[str]) -> str:
-            entries = [line.split(None, 2) for line in match[0].splitlines()]
-            width = max(len(entry[1]) for entry in entries)
-            return "".join(f"{entry[0]} {entry[1].ljust(width)} {entry[2]}\n" for entry in entries)
-
-        text = pattern.sub(align, text)
-    return text
 
 
 def _render(path: pathlib.Path, text: str, relative: pathlib.Path,
@@ -254,7 +242,7 @@ def _render(path: pathlib.Path, text: str, relative: pathlib.Path,
             continue
         lines.extend(_declaration(method, "Window"))
     lines.extend(["return Window", ""])
-    return _format_annotations(lines)
+    return format_annotations(lines)
 
 
 def window_outputs(
