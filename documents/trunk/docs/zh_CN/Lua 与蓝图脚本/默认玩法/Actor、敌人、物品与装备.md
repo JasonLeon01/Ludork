@@ -4,7 +4,7 @@
 
 ## Actor 与 Character
 
-`Actor` 提供地图归属、网格/像素坐标、生命周期钩子与碰撞行为；Character 子类在此基础上增加移动与朝向。公开的类默认值应直接定义在 Lua 类表上，`init` 仅用于构造参数与私有运行时状态。
+原生 [`Engine.Actor`](<../全局与 Core 模块/Core Modules/Engine/玩法类型.md#actor>) 负责地图位置、占格查询、生命周期钩子与碰撞设置，`Engine.Character` 在此基础上提供四方向四帧精灵动画。[`Global.BaseActor`](<../全局与 Core 模块/Global APIs/BaseActor.md>) 提供连续移动，默认玩法的 [`Source.MapActors.MotaActor`](<../源码类/MotaActor.md>) 负责格子步进、脚本路线与四方向 A* 寻路。公开的类默认值应直接定义在 Lua 类表上，`init` 仅用于构造参数与私有运行时状态。
 
 - **材质**：通过 `material` 引用 `Data/Materials/...json`，通过 `materialParameters` 保存按实例独立的参数覆盖（允许多个 Actor 共享同一材质资产并使用不同参数）。请先设置 `material` 再设置参数；运行时修改若需跨存档保留，须显式记录状态。材质不会改变移动速度。参见[材质资源](<../全局与 Core 模块/Core Modules/Engine/地图与材质.md#材质资源>)。
 - **可见性（`Actor.visible`）**：默认为 `true`。直接赋值仅更新当前 Actor（`getVisible()` 读取该值）；`setVisible(value, applyToChildren = true)` 可向子代传播。自身或祖先隐藏的 Actor 不会渲染、遮挡光线、碰撞、触发重叠（overlap）、占用寻路格或响应地图点击交互，隐藏的敌人也不贡献移动危险或进入怪物手册列表。修改可见性会刷新受影响的缓存，同时保留实例、维持 `Tick` 活跃，并保持碰撞与动画设置不变。

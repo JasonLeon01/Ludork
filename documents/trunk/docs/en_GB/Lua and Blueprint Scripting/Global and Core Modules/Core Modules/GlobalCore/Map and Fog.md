@@ -1,6 +1,6 @@
 # GlobalCore: Map and Fog
 
-This page documents native map services, fog and panorama controllers, pathfinding results, shared and static-preview map rendering, and composite-world streaming state. Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; static methods and constructors take no receiver.
+This page documents native map services, fog and panorama controllers, shared and static-preview map rendering, and composite-world streaming state. Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; static methods and constructors take no receiver.
 
 ## FogController
 
@@ -43,21 +43,9 @@ Manages the panorama background underlay rendered behind the map. All methods ar
 
 `getPath()` returns the current panorama path. Panorama rendering runs through the shared compositor with Cover scaling and Camera-dependent scrolling.
 
-## PathResult
-
-Holds the output of `GameMapBase.findPathExt`.
-
-### Properties
-
-| Field | Type | Default | Notes |
-|---|---|---|---|
-| `offsets` | `sf.Vector2i[]` | — | — |
-| `points` | `sf.Vector2i[]` | — | — |
-| `route` | `sf.Vector2i[]` | — | — |
-
 ## GameMapBase
 
-Provides native passability caching, Actor occupancy tracking, pathfinding and disconnected-region visibility for maps.
+Provides native passability caching, Actor occupancy tracking, directional edge queries and disconnected-region visibility for maps.
 
 - **Independent caches:** Terrain passability and active Actor occupancy are cached separately. Actor creation, destruction, view synchronisation and world sleep or wake update occupancy without rebuilding the terrain grid.
 - **Incremental sync:** Synchronisation removes Actors leaving the active view and updates only added Actors or changed footprints, keeping unchanged occupancy and the relative order of retained Actors. Hidden Actors stay registered and apply their current visibility during queries.
@@ -69,7 +57,6 @@ Provides native passability caching, Actor occupancy tracking, pathfinding and d
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `generateDataFromMap` | `size: sf.Vector2u`, `materialMap: any[][]`, `smooth: bool` | `sf.Texture` | — |
-| `findPathExt` | `start: sf.Vector2i`, `goal: sf.Vector2i`, `size: sf.Vector2u`, `movingActor: Engine.Actor`, `excludedAnchors: sf.Vector2i[] = {}` | `GlobalCore.PathResult` | — |
 | `rebuildPassabilityCache` | `size: sf.Vector2u` | `bool[][]` | — |
 | `updateActorOccupancy` | `actor: Engine.Actor` | — | — |
 | `getActorsAt` | `x: int`, `y: int` | `Engine.Actor[]` | — |
@@ -84,7 +71,7 @@ Provides native passability caching, Actor occupancy tracking, pathfinding and d
 | `isActorVisibleOnMap` | `actor: Engine.Actor` | `bool` | Pure. |
 | `getVisibilityRevision` | — | `int` | Pure. |
 
-Runtime-only methods (`metadata = false`) cover sparse-region readiness, the 1-based `getSparseWorldRegionIndexAt(position)`, and region installation and removal.
+Runtime-only methods (`metadata = false`) cover synchronous path-transition queries (`_createPathTransitionQuery`), sparse-region readiness, the 1-based `getSparseWorldRegionIndexAt(position)`, and region installation and removal.
 
 ### Region visibility
 

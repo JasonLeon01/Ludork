@@ -148,7 +148,7 @@ function ludorkDocsPlugin(): Plugin {
           this.emitFile({
             type: 'asset',
             fileName: `${getDocsRoute(index.version)}search-index.${index.language}.json`,
-            source: `${JSON.stringify(index)}\n`,
+            source: `${JSON.stringify(index, null, 2)}\n`,
           })
         }
       },
@@ -231,7 +231,7 @@ function ludorkDocsPlugin(): Plugin {
               .find((entry) => entry.language === searchMatch[2])
             if (found) {
               res.setHeader('Content-Type', 'application/json; charset=utf-8')
-              res.end(`${JSON.stringify(found)}\n`)
+              res.end(`${JSON.stringify(found, null, 2)}\n`)
               return
             }
           }

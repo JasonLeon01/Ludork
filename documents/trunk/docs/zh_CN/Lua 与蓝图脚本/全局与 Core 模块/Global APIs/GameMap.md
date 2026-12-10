@@ -112,6 +112,8 @@ Actor 可见性遵循以下几何规则：
 
 ### 函数与事件
 
+地图将 `findPath(start, goal, actor, excludedAnchors?)` 委托给 Actor 的 Lua 方法 `findPathResult(start, goal, excludedAnchors, self)`，并返回其每步偏移量。Lua 可使用 `map:findPathResult(start, goal, actor, excludedAnchors?)` 获取完整结果；未提供 `findPathResult` 的 Actor 返回空路径。自定义 Lua 寻路器可调用 `map:preparePathTransitionQuery(actor, start, goal)` 获取同步相邻格通行谓词 `(fromX, fromY, toX, toY) -> boolean`，该谓词综合地形通行性、方向通行边界、Actor 占用与无碰撞的 `onOverlap` 途经阻挡（在 `WorldGameMap` 中，起点或终点未就绪时返回 `nil`）。
+
 | 方法 | 参数 | 返回值 | 说明 |
 |---|---|---|---|
 | `getPlayer` | — | `player: Engine.Actor` | 纯函数（Pure）。 |

@@ -4,30 +4,24 @@ This page documents core gameplay object types under `Engine`: `Actor`, `BPBase`
 
 ## Actor
 
-Base map entity owning a transform, sprite, material, movement route, hierarchy, Blueprint graph and attached components.
+Map entity owning the sprite, transform, material, hierarchy, Blueprint graph and components.
+
+A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosition()` return floating-point coordinates, and `setMapPosition()` and `setRelativeMapPosition()` accept fractional tiles. For tile queries, `getMapCell()` rounds each coordinate down, so `(-0.2, 1.75)` occupies cell `(-1, 1)`. `getPosition()`, `setPosition()` and the immediate transform offset `move()` use logical pixels. For motion over time, see [Global.BaseActor](<../../Global APIs/BaseActor.md>).
 
 - **Materials:** `material` references a formal 2D material resource and `materialParameters` stores per-Actor overrides. Switching to another material clears old overrides, and parameter writes validate against the selected resource; see [Material resources](<Maps and Materials.md#material-resources>) for paths, defaults, lighting and masking.
 - **Material bounds:** The Lua-only `getMaterialBounds()` (`metadata = false`) returns world-space visual bounds including the material's declared maximum vertex displacement and the Actor transform. Capture effects use these bounds to avoid clipping displaced pixels without altering collision bounds or occupied map cells.
 - **Hierarchy and Blueprint graph:** `collectTree()` (`metadata = false`) returns a root-first BFS snapshot preserving child order and ownership, raising an error on duplicates or cycles. `setGraph` stores an `Engine.Graph` instance (returned by `getGraph`), and passing `nil` clears it.
 - **Visibility:** `visible` defaults to `true` (`getVisible()` reads it; `isVisibleInHierarchy()` also checks every ancestor). An invisible Actor keeps its instance, lifecycle and Tick behaviour but skips drawing, attached lights and light blocking, collision, overlap and pathfinding obstruction.
 - **Hierarchy visibility writes:** `setVisible(value, applyToChildren = true)` updates descendants' own flags by default; pass `false` to preserve them while still gating the subtree by the parent's visibility. Direct assignment updates only the Actor's own flag.
-- **Footprint queries:** `getOccupiedMapCellsAtMapPosition(mapPosition)` computes the Actor footprint placed at `mapPosition * CellSize`, keeping current origin, translation, rotation and scale while excluding in-cell movement offset (empty bounds return the requested cell). `getOccupiedMapCells()` with no argument reports the live footprint including cells crossed mid-step.
+- **Footprint queries:** `getOccupiedMapCellsAtMapPosition(mapPosition)` computes the Actor footprint placed at `mapPosition * CellSize`, keeping current origin, translation, rotation and scale while excluding fractional in-cell offset (empty bounds return the requested cell). `getOccupiedMapCells(worldPosition)` floors `worldPosition / CellSize` to a cell and queries that footprint; omitting `worldPosition` reports the live footprint including cells crossed during motion.
 - **Texture path in editor:** `texturePath` stores a `/Game/Assets/...` path, opening `Assets/Characters` by default. The **From Tileset** checkbox tracks whether the path sits under `/Game/Assets/Tilesets`: checking it rewrites `/Game/Assets/Characters/...` to the matching relative path under `/Game/Assets/Tilesets`, clearing it restores `/Game/Assets/Characters`, and reopening the Actor restores the checkbox from the stored path.
 
-### Routes and operation lifetime
-
-`actor:setRoute(route)` returns an `Engine.AsyncOperation` that emits `0` on start and completes with `1` when the route and current movement finish. The native `setRoute` Blueprint node continues through `default` immediately; use [Movement nodes](<../../../Node Functions/Movement.md>) for `Started` / `Finished` branches.
-
-- **Cancellation triggers:** Starting a new route, calling `stop()`, disabling movement, destroying the Actor or changing its map cancels any unfinished route operation.
-- **Interrupted steps:** `stop()` and `setMoveEnabled(false)` snap to the nearest map cell. If an interrupted step lands in a different cell from departure, movement clears and occupancy updates before the arrival sequence runs once: the moving Actor's `onOverlap`, each remaining valid contact's `onOverlap`, then `_onArrivedAtMapCell()`. Stopping in the departure cell, stopping an unstarted route or repeating `stop()` emits no arrival notification.
-- **Re-entrant callbacks:** Normal and interrupted arrivals stop dispatching old-cell notifications if a callback destroys or hides the moving Actor, changes its map or moves it away from the arrival cell (normal movement also discards remaining frame time). `stop()` clears the old movement before cancellation callbacks run, so a new route started from a callback is preserved.
-
-These Lua-only methods manage additional Actor-scoped operations (such as door animations):
+### Actor-scoped operations
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `trackAsyncOperation` | `operation: Engine.AsyncOperation` | — | Lua only. Registers an operation to cancel when the Actor is destroyed, released or changes map; cancels immediately if the Actor is already destroyed. |
-| `cancelAsyncOperations` | — | — | Lua only. Cancels route and registered operations without stopping their underlying animations. |
+| `cancelAsyncOperations` | — | — | Lua only. Cancels registered operations without stopping their underlying animations. |
 
 ### Properties
 
@@ -43,7 +37,7 @@ These Lua-only methods manage additional Actor-scoped operations (such as door a
 | `materialParameters` | `Dict[string, any]` | `{}` | — |
 | `collisionEnabled` | `bool` | `false` | — |
 | `tickable` | `bool` | `false` | — |
-| `speed` | `float` | `64` | — |
+| `speed` | `float` | `64` | Logical pixels per second; used by movement subclasses. |
 | `autoSound` | `string` | `""` | Path under `/Game/Assets/Sounds`. |
 | `autoSoundInterval` | `float` | `0` | Active when `autoSound ~= ""`. |
 | `autoSoundParams` | `Engine.AutoSoundParams` | `{ volume = 100, minDistance = 64, attenuation = 1, loop = false, maxDistance = 0 }` | Active when `autoSound ~= ""`. |
@@ -63,8 +57,6 @@ These Lua-only methods manage additional Actor-scoped operations (such as door a
 |---|---|---|---|
 | `getCollisionEnabled` | — | `bool` | Pure. |
 | `setCollisionEnabled` | `enabled: bool` | — | Exec (`default`). |
-| `getPathfindingBlocks` | — | `bool` | Pure. |
-| `setPathfindingBlocks` | `blocks: bool` | — | — |
 | `isDestroyed` | — | `bool` | Pure. |
 | `markDestroyed` | `destroyed: bool` | — | — |
 | `update` | `deltaTime: float` | — | — |
@@ -72,16 +64,17 @@ These Lua-only methods manage additional Actor-scoped operations (such as door a
 | `fixedUpdate` | `fixedDelta: float` | — | — |
 | `getPosition` | — | `pos: sf.Vector2f` | Pure. |
 | `getRelativePosition` | — | `pos: sf.Vector2f` | Pure. |
-| `getMapPosition` | — | `pos: sf.Vector2i` | Pure. |
+| `getMapPosition` | — | `pos: sf.Vector2f` | Pure. |
+| `getMapCell` | — | `cell: sf.Vector2i` | Pure. |
 | `getOccupiedMapCells` | `worldPosition: sf.Vector2f = nil` | `cells: sf.Vector2i[]` | Pure. |
 | `getOccupiedMapCellsAtMapPosition` | `mapPosition: sf.Vector2i` | `cells: sf.Vector2i[]` | Pure. |
-| `getRelativeMapPosition` | — | `pos: sf.Vector2i` | Pure. |
+| `getRelativeMapPosition` | — | `pos: sf.Vector2f` | Pure. |
 | `getLocalBounds` | — | `sf.FloatRect` | Pure. |
 | `getGlobalBounds` | — | `sf.FloatRect` | Pure. |
 | `setPosition` | `position: sf.Vector2f` | — | Exec (`default`). |
 | `setRelativePosition` | `position: sf.Vector2f` | — | Exec (`default`). |
-| `setMapPosition` | `position: sf.Vector2u` | — | Exec (`default`). |
-| `setRelativeMapPosition` | `position: sf.Vector2u` | — | Exec (`default`). |
+| `setMapPosition` | `position: sf.Vector2f` | — | Exec (`default`). |
+| `setRelativeMapPosition` | `position: sf.Vector2f` | — | Exec (`default`). |
 | `move` | `offset: sf.Vector2f` | — | Exec (`default`). |
 | `getRotation` | — | `angle: sf.Angle` | Pure. |
 | `getRelativeRotation` | — | `angle: sf.Angle` | Pure. |
@@ -137,18 +130,9 @@ These Lua-only methods manage additional Actor-scoped operations (such as door a
 | `onCollision` | `other: Engine.Actor[]` | — | Event. Exec (`default`). |
 | `onOverlap` | `other: Engine.Actor[]` | — | Event. Exec (`default`). |
 | `destroy` | — | — | Exec (`default`). |
-| `MapMove` | `offset: sf.Vector2i` | `bool` | Exec branches: `success` (`true`), `fail` (`false`). |
 | `getTickable` | — | `tickable: bool` | Pure. |
 | `setTickable` | `tickable: bool = nil`, `applyToChildren: bool = true` | — | Exec (`default`). |
 | `intersects` | `other: Engine.Actor` | `intersects: bool` | Pure. |
-| `isMoving` | — | `isMoving: bool` | Pure. |
-| `isInRoute` | — | `isInRoute: bool` | Pure. |
-| `setRoute` | `route: sf.Vector2i[] = {}` | `Engine.AsyncOperation` | Exec (`default`). Editor metadata: `MoveRouteVars = { "route" }`. |
-| `getRoute` | — | `route: sf.Vector2i[]` | Pure. |
-| `getMoveEnabled` | — | `moveEnabled: bool` | Pure. |
-| `setMoveEnabled` | `enabled: bool` | — | Exec (`default`). |
-| `stop` | — | — | Exec (`default`). |
-| `getVelocity` | — | `velocity: sf.Vector2f` | Pure. |
 | `BlueprintEvent` | `object: any`, `objectType: any`, `eventName: string`, `keywordArguments: any = nil`, `onComplete: any = nil` | — | Static. |
 | `HasBlueprintEvent` | `object: any`, `eventName: string` | `bool` | Static. |
 | `IsBlueprintEventEmpty` | `object: any`, `eventName: string` | `bool` | Static. |
@@ -180,6 +164,8 @@ Directional four-frame animated Actor (`defaultRect` is excluded from editable B
 
 The read-only class constants `Engine.Character.SPRITE_FRAME_COLUMNS` and `SPRITE_DIRECTION_ROWS` are both `4`, counting animation columns and directional rows respectively. The default frame rectangle divides texture width and height by these constants; custom frame rectangles remain supported.
 
+The Lua-only `setMovementPresentation(moving, facingVelocity?)` (`metadata = false`) updates animation presentation before `update(deltaTime)` runs: `moving` selects walk-cycle or idle frames (resetting to column `0` when `false` and `animateWithoutMoving` is `false`), and a non-zero `facingVelocity` (`sf.Vector2f`) updates `direction` along the dominant axis (vertical wins ties) unless `directionFix` is active.
+
 ### Properties
 
 | Field | Type | Default | Notes |
@@ -195,7 +181,6 @@ The read-only class constants `Engine.Character.SPRITE_FRAME_COLUMNS` and `SPRIT
 | `setSpriteTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exec (`default`). |
 | `setTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exec (`default`). |
 | `setTextureRect` | `rectangle: sf.IntRect` | — | Exec (`default`). |
-| `MapMove` | `offset: sf.Vector2i` | `bool` | Exec branches: `success` (`true`), `fail` (`false`). |
 | `update` | `deltaTime: float` | — | — |
 | `GenActor` | `actorModel: any`, `texture: any = nil`, `textureRect: any = nil`, `tag: string = nil` | `any` | Static. |
 

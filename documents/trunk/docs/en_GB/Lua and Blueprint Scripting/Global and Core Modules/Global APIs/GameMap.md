@@ -112,6 +112,8 @@ Visibility queries refresh after terrain edits or observer movement without wait
 
 ### Functions and events
 
+The map delegates `findPath(start, goal, actor, excludedAnchors?)` to the Actor's Lua `findPathResult(start, goal, excludedAnchors, self)` implementation and returns its step offsets. Lua can request the full result with `map:findPathResult(start, goal, actor, excludedAnchors?)`; Actors without `findPathResult` return empty paths. Custom Lua pathfinders can call `map:preparePathTransitionQuery(actor, start, goal)` to obtain a synchronous adjacent-cell predicate `(fromX, fromY, toX, toY) -> boolean` reflecting terrain passability, directional edges, Actor occupancy and non-colliding `onOverlap` transit blockers (returning `nil` on a `WorldGameMap` when `start` or `goal` is not yet ready).
+
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `getPlayer` | — | `player: Engine.Actor` | Pure. |

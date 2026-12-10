@@ -112,6 +112,8 @@ Les requêtes de visibilité s’actualisent après les modifications de terrain
 
 ### Fonctions et événements
 
+La carte délègue `findPath(start, goal, actor, excludedAnchors?)` à la méthode Lua `findPathResult(start, goal, excludedAnchors, self)` de l’acteur et renvoie ses décalages successifs. Lua peut obtenir le résultat complet avec `map:findPathResult(start, goal, actor, excludedAnchors?)` ; les acteurs dépourvus de `findPathResult` renvoient un chemin vide. Les algorithmes de recherche Lua personnalisés peuvent appeler `map:preparePathTransitionQuery(actor, start, goal)` pour obtenir un prédicat synchrone de transition entre cases adjacentes `(fromX, fromY, toX, toY) -> boolean` reflétant la praticabilité du terrain, les règles directionnelles, l’occupation des acteurs et les bloqueurs de transit `onOverlap` sans collision (renvoie `nil` sur une `WorldGameMap` lorsque `start` ou `goal` n’est pas encore prêt).
+
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
 | `getPlayer` | — | `player: Engine.Actor` | Pure. |

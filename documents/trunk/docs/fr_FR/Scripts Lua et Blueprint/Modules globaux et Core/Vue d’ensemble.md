@@ -7,7 +7,7 @@ Cette section documente les trois modules Lua natifs (`Engine`, `GlobalCore` et 
 | `Engine` | Acteurs, composants, entrées, graphismes, données et contrôles UI. |
 | `GlobalCore` | Scènes, cartes, caméras, gestionnaires de ressources et système de capacités. |
 | `GlobalFunctions` | Helpers Lua natifs regroupés en `Components`, `Manager`, `NodeGraph` et `UI`. |
-| `Global.*` | Modules partagés du projet Game, tels que `Global.GameMap`. |
+| `Global.*` | Modules partagés du projet Game, tels que `Global.BaseActor` et `Global.GameMap`. |
 
 Chargez les modules natifs par leur nom racine (`require("Engine")`) et les modules du projet par leur chemin pointé complet (`require("Global.GameMap")`). Les [bibliothèques de nœuds Lua](<../Fonctions de nœud/Vue d’ensemble.md>) telles que `GlobalFunctions.Math` se chargent comme des modules distincts et ne sont pas membres de la table racine native `GlobalFunctions`. Voir [Runtime Lua et modules](<../Runtime Lua et modules.md>) pour l’ordre de chargement au démarrage.
 
@@ -19,7 +19,8 @@ Chargez les modules natifs par leur nom racine (`require("Engine")`) et les modu
 | Courbes, données d’animation et lecture d’animations | [Engine : courbes scalaires](<Core Modules/Engine/Courbes scalaires.md>), [Engine : courbes vectorielles](<Core Modules/Engine/Courbes vectorielles.md>), [Engine : données d’animation et graphismes](<Core Modules/Engine/Données d’animation et graphismes.md>) et [GlobalCore : animation et lumière](<Core Modules/GlobalCore/Animation et lumière.md>) |
 | Acteurs, personnages et composants | [Engine : types de gameplay](<Core Modules/Engine/Types de gameplay.md>) |
 | Calques de tuiles, cartes de tuiles, AutoTiles, tilesets et matériaux | [Engine : cartes et matériaux](<Core Modules/Engine/Cartes et matériaux.md>) |
-| Services de carte, brouillard, panorama, résultats de chemin et streaming du monde | [GlobalCore : carte et brouillard](<Core Modules/GlobalCore/Carte et brouillard.md>) |
+| Services de carte, brouillard, panorama, rendu partagé/d’aperçu et streaming du monde | [GlobalCore : carte et brouillard](<Core Modules/GlobalCore/Carte et brouillard.md>) |
+| Déplacement continu des acteurs en coordonnées de carte | [Global.BaseActor](<Global APIs/BaseActor.md>) |
 | Classe de carte du projet (requêtes d’acteurs, modifications de terrain et lumières de carte) | [Global.GameMap](<Global APIs/GameMap.md>) |
 | Filtres audio (`SoundFilter`, `MusicFilter`), lecture Manager (`playSE`, `playVoice`, `playMusic`) et nœuds audio | [Engine : filtres audio](<Core Modules/Engine/Filtres audio.md>), [API Lua GlobalFunctions](<Core Modules/GlobalFunctions.md>) et [Vue d’ensemble des fonctions de nœud](<../Fonctions de nœud/Vue d’ensemble.md>) |
 | Clavier, souris, tactile, joystick et capture des entrées | [Engine : entrées et services](<Core Modules/Engine/Entrées et services.md>) |

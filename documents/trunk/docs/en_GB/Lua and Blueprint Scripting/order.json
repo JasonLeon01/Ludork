@@ -255,6 +255,10 @@
         {
           "key": "03/07/12",
           "path": "ConditionalActor.md"
+        },
+        {
+          "key": "03/07/13",
+          "path": "MotaActor.md"
         }
       ]
     },
@@ -277,6 +281,10 @@
             {
               "key": "03/08/01/02",
               "path": "Gameplay.md"
+            },
+            {
+              "key": "03/08/01/03",
+              "path": "BaseActor.md"
             }
           ]
         },

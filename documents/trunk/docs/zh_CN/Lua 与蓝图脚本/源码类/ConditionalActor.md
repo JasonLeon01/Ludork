@@ -4,7 +4,7 @@
 
 **元数据来源**：`Scripts/Source/MapActors/ConditionalActor_meta.lua`
 
-**继承**：`Engine.Actor`
+**继承**：[`Source.MapActors.MotaActor`](<MotaActor.md>)
 
 ## 属性
 

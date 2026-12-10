@@ -7,7 +7,7 @@ This section documents the three native Lua modules (`Engine`, `GlobalCore` and 
 | `Engine` | Actors, components, input, graphics, data and UI controls. |
 | `GlobalCore` | Scenes, maps, cameras, resource managers and the ability system. |
 | `GlobalFunctions` | Native Lua helpers grouped into `Components`, `Manager`, `NodeGraph` and `UI`. |
-| `Global.*` | Shared Game project modules, such as `Global.GameMap`. |
+| `Global.*` | Shared Game project modules, such as `Global.BaseActor` and `Global.GameMap`. |
 
 Load native modules by root name (`require("Engine")`) and project modules by their full dotted path (`require("Global.GameMap")`). [Lua node libraries](<../Node Functions/Overview.md>) such as `GlobalFunctions.Math` load as separate modules and are not members of the native `GlobalFunctions` root table. See [Lua Runtime and Modules](<../Lua Runtime and Modules.md>) for startup loading order.
 
@@ -19,7 +19,8 @@ Load native modules by root name (`require("Engine")`) and project modules by th
 | Curves, animation data and animation playback | [Engine: Scalar Curves](<Core Modules/Engine/Scalar Curves.md>), [Engine: Vector Curves](<Core Modules/Engine/Vector Curves.md>), [Engine: Animation Data and Graphics](<Core Modules/Engine/Animation Data and Graphics.md>) and [GlobalCore: Animation and Light](<Core Modules/GlobalCore/Animation and Light.md>) |
 | Actors, characters and components | [Engine: Gameplay Types](<Core Modules/Engine/Gameplay Types.md>) |
 | Tile layers, tilemaps, autotiles, tilesets and materials | [Engine: Maps and Materials](<Core Modules/Engine/Maps and Materials.md>) |
-| Map services, fog, panorama, path results and world streaming | [GlobalCore: Map and Fog](<Core Modules/GlobalCore/Map and Fog.md>) |
+| Map services, fog, panorama, shared/preview rendering and world streaming | [GlobalCore: Map and Fog](<Core Modules/GlobalCore/Map and Fog.md>) |
+| Continuous Actor movement in map coordinates | [Global.BaseActor](<Global APIs/BaseActor.md>) |
 | Project map class (Actor queries, terrain edits and map lights) | [Global.GameMap](<Global APIs/GameMap.md>) |
 | Audio filters (`SoundFilter`, `MusicFilter`), Manager playback (`playSE`, `playVoice`, `playMusic`) and audio nodes | [Engine: Audio Filters](<Core Modules/Engine/Audio Filters.md>), [GlobalFunctions Lua API](<Core Modules/GlobalFunctions.md>) and [Node Functions Overview](<../Node Functions/Overview.md>) |
 | Keyboard, mouse, touch, joystick and input capture | [Engine: Input and Services](<Core Modules/Engine/Input and Services.md>) |

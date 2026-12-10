@@ -4,7 +4,7 @@
 
 **Metadata source:** `Scripts/Source/MapActors/Player_meta.lua`
 
-**Inherits:** `Engine.Character`, `Source.Battler`
+**Inherits:** [`Source.MapActors.MotaActor`](<MotaActor.md>), `Engine.Character`, `Source.Battler`
 
 The editor shows a read-only generated `PlayerAttributeSet` preview. The preview is not serialised into the Blueprint JSON.
 
@@ -66,7 +66,7 @@ Instance methods omit the implicit `self` receiver (`Source.MapActors.Player`); 
 | `restoreFromData` | `data: table` | — | Restores saved state into a Player of the same Blueprint class without replaying member graphs. |
 | `MeetPlayer` | `actors: Engine.Actor[]`, `player: Source.MapActors.Player` | `Source.MapActors.Player?` | Static. Returns the specified player only when present in the Actor array. |
 
-A runtime equip or unequip changes the Infinite Effect before the corresponding graph runs. Movement completion sends `Event.Movement.Step`.
+A runtime equip or unequip changes the Infinite Effect before the corresponding graph runs. Each frame, `Player` synchronises `Engine.Character` animation and facing from `MotaActor` movement, and a blocked `MapMove` still turns to face the requested direction unless `directionFix` is active. Movement completion sends `Event.Movement.Step`.
 
 HP Current is constrained to `0..MAXHP`. Permanent MAXHP and LEVEL growth uses Base deltas. Effect and Constraint changes never alter progression Bases.
 

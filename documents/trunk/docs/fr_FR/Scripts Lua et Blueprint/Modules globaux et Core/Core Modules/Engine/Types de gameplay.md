@@ -4,30 +4,24 @@ Cette page documente les types d’objets de gameplay principaux sous `Engine` 
 
 ## Actor
 
-Entité de carte de base possédant une transformation, un sprite, un matériau, un itinéraire de déplacement, une hiérarchie, un graphe Blueprint et des composants attachés.
+Entité de carte qui possède le sprite, la transformation, le matériau, la hiérarchie, le graphe Blueprint et les composants.
+
+Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRelativeMapPosition()` renvoient des coordonnées décimales, et `setMapPosition()` ainsi que `setRelativeMapPosition()` acceptent les fractions de case. Pour interroger une tuile, `getMapCell()` arrondit chaque composante vers le bas, donc `(-0.2, 1.75)` correspond à la case `(-1, 1)`. `getPosition()`, `setPosition()` et la translation immédiate `move()` utilisent des pixels logiques. Pour un déplacement progressif, voir [Global.BaseActor](<../../Global APIs/BaseActor.md>).
 
 - **Matériaux :** `material` référence une ressource de matériau 2D formelle et `materialParameters` stocke les remplacements propres à chaque acteur. Changer de matériau efface les anciens remplacements, et les écritures de paramètres sont validées contre la ressource sélectionnée ; voir [Ressources de matériau](<Cartes et matériaux.md#ressources-de-matériau>) pour les chemins, les valeurs par défaut, l’éclairage et le masquage.
 - **Limites du matériau :** `getMaterialBounds()`, réservé à Lua (`metadata = false`), renvoie les limites visuelles en espace monde, incluant le déplacement maximal de sommets déclaré par le matériau et la transformation de l’acteur. Les effets de capture utilisent ces limites pour éviter de rogner les pixels déplacés, sans modifier les limites de collision ni les cellules de carte occupées.
 - **Hiérarchie et graphe Blueprint :** `collectTree()` (`metadata = false`) renvoie un instantané en parcours en largeur, racine en premier, qui préserve l’ordre des enfants et leur propriété, et lève une erreur en cas de doublons ou de cycles. `setGraph` stocke une instance d’`Engine.Graph` (renvoyée par `getGraph`) ; passer `nil` l’efface.
 - **Visibilité :** `visible` vaut `true` par défaut (`getVisible()` le lit ; `isVisibleInHierarchy()` vérifie aussi chaque ancêtre). Un acteur invisible conserve son instance, son cycle de vie et son comportement de Tick, mais ignore le dessin, les lumières attachées et le blocage de lumière, la collision, le chevauchement et l’obstruction à la recherche de chemin.
 - **Écritures de visibilité hiérarchique :** `setVisible(value, applyToChildren = true)` met à jour par défaut les indicateurs propres des descendants ; passez `false` pour les préserver tout en soumettant le sous-arbre à la visibilité du parent. L’affectation directe ne met à jour que l’indicateur propre de l’acteur.
-- **Requêtes d’emprise :** `getOccupiedMapCellsAtMapPosition(mapPosition)` calcule l’emprise de l’acteur placée à `mapPosition * CellSize`, en conservant l’origine, la translation, la rotation et l’échelle actuelles, mais en excluant le décalage de déplacement à l’intérieur de la cellule (des limites vides renvoient la cellule demandée). `getOccupiedMapCells()` sans argument renvoie l’emprise réelle, y compris les cellules traversées en cours de pas.
+- **Requêtes d’emprise :** `getOccupiedMapCellsAtMapPosition(mapPosition)` calcule l’emprise de l’acteur placée à `mapPosition * CellSize`, en conservant l’origine, la translation, la rotation et l’échelle actuelles, mais en excluant le décalage décimal à l’intérieur de la cellule (des limites vides renvoient la cellule demandée). `getOccupiedMapCells(worldPosition)` arrondit `worldPosition / CellSize` vers le bas à une case et interroge cette emprise ; omettre `worldPosition` renvoie l’emprise réelle, y compris les cellules traversées pendant le déplacement.
 - **Chemin de texture dans l’éditeur :** `texturePath` stocke un chemin `/Game/Assets/...`, en ouvrant `Assets/Characters` par défaut. La case à cocher **Depuis le tileset** indique si le chemin se trouve sous `/Game/Assets/Tilesets` : la cocher réécrit `/Game/Assets/Characters/...` vers le chemin relatif correspondant sous `/Game/Assets/Tilesets`, la décocher restaure `/Game/Assets/Characters`, et la réouverture de l’acteur restaure la case à cocher d’après le chemin stocké.
 
-### Itinéraires et durée de vie des opérations
-
-`actor:setRoute(route)` renvoie une `Engine.AsyncOperation` qui émet `0` au démarrage et se termine avec `1` lorsque l’itinéraire et le déplacement en cours sont terminés. Le nœud Blueprint natif `setRoute` poursuit immédiatement par `default` ; utilisez les [nœuds Movement](<../../../Fonctions de nœud/Movement.md>) pour les branches `Started` / `Finished`.
-
-- **Déclencheurs d’annulation :** démarrer un nouvel itinéraire, appeler `stop()`, désactiver le déplacement, détruire l’acteur ou changer sa carte annule toute opération d’itinéraire inachevée.
-- **Pas interrompus :** `stop()` et `setMoveEnabled(false)` calent l’acteur sur la cellule de carte la plus proche. Si un pas interrompu aboutit dans une cellule différente de la cellule de départ, le déplacement est effacé et l’occupation mise à jour avant que la séquence d’arrivée ne s’exécute une seule fois : l’`onOverlap` de l’acteur en déplacement, l’`onOverlap` de chaque contact valide restant, puis `_onArrivedAtMapCell()`. S’arrêter dans la cellule de départ, arrêter un itinéraire non démarré ou répéter `stop()` n’émet aucune notification d’arrivée.
-- **Callbacks réentrants :** les arrivées normales et interrompues cessent de distribuer les notifications de l’ancienne cellule si un callback détruit ou masque l’acteur en déplacement, change sa carte ou l’éloigne de la cellule d’arrivée (le déplacement normal jette aussi le temps d’image restant). `stop()` efface l’ancien déplacement avant l’exécution des callbacks d’annulation, de sorte qu’un nouvel itinéraire démarré depuis un callback est préservé.
-
-Ces méthodes réservées à Lua gèrent des opérations supplémentaires liées à l’acteur (comme des animations de porte) :
+### Opérations liées à l’acteur
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
 | `trackAsyncOperation` | `operation: Engine.AsyncOperation` | — | Lua uniquement. Enregistre une opération à annuler lorsque l’acteur est détruit, libéré ou change de carte ; annule immédiatement si l’acteur est déjà détruit. |
-| `cancelAsyncOperations` | — | — | Lua uniquement. Annule les opérations d’itinéraire et enregistrées sans arrêter leurs animations sous-jacentes. |
+| `cancelAsyncOperations` | — | — | Lua uniquement. Annule les opérations enregistrées sans arrêter leurs animations sous-jacentes. |
 
 ### Propriétés
 
@@ -43,7 +37,7 @@ Ces méthodes réservées à Lua gèrent des opérations supplémentaires liées
 | `materialParameters` | `Dict[string, any]` | `{}` | — |
 | `collisionEnabled` | `bool` | `false` | — |
 | `tickable` | `bool` | `false` | — |
-| `speed` | `float` | `64` | — |
+| `speed` | `float` | `64` | Pixels logiques par seconde ; utilisé par les sous-classes de déplacement. |
 | `autoSound` | `string` | `""` | Chemin sous `/Game/Assets/Sounds`. |
 | `autoSoundInterval` | `float` | `0` | Actif lorsque `autoSound ~= ""`. |
 | `autoSoundParams` | `Engine.AutoSoundParams` | `{ volume = 100, minDistance = 64, attenuation = 1, loop = false, maxDistance = 0 }` | Actif lorsque `autoSound ~= ""`. |
@@ -63,8 +57,6 @@ Ces méthodes réservées à Lua gèrent des opérations supplémentaires liées
 |---|---|---|---|
 | `getCollisionEnabled` | — | `bool` | Pure. |
 | `setCollisionEnabled` | `enabled: bool` | — | Exécution (`default`). |
-| `getPathfindingBlocks` | — | `bool` | Pure. |
-| `setPathfindingBlocks` | `blocks: bool` | — | — |
 | `isDestroyed` | — | `bool` | Pure. |
 | `markDestroyed` | `destroyed: bool` | — | — |
 | `update` | `deltaTime: float` | — | — |
@@ -72,16 +64,17 @@ Ces méthodes réservées à Lua gèrent des opérations supplémentaires liées
 | `fixedUpdate` | `fixedDelta: float` | — | — |
 | `getPosition` | — | `pos: sf.Vector2f` | Pure. |
 | `getRelativePosition` | — | `pos: sf.Vector2f` | Pure. |
-| `getMapPosition` | — | `pos: sf.Vector2i` | Pure. |
+| `getMapPosition` | — | `pos: sf.Vector2f` | Pure. |
+| `getMapCell` | — | `cell: sf.Vector2i` | Pure. |
 | `getOccupiedMapCells` | `worldPosition: sf.Vector2f = nil` | `cells: sf.Vector2i[]` | Pure. |
 | `getOccupiedMapCellsAtMapPosition` | `mapPosition: sf.Vector2i` | `cells: sf.Vector2i[]` | Pure. |
-| `getRelativeMapPosition` | — | `pos: sf.Vector2i` | Pure. |
+| `getRelativeMapPosition` | — | `pos: sf.Vector2f` | Pure. |
 | `getLocalBounds` | — | `sf.FloatRect` | Pure. |
 | `getGlobalBounds` | — | `sf.FloatRect` | Pure. |
 | `setPosition` | `position: sf.Vector2f` | — | Exécution (`default`). |
 | `setRelativePosition` | `position: sf.Vector2f` | — | Exécution (`default`). |
-| `setMapPosition` | `position: sf.Vector2u` | — | Exécution (`default`). |
-| `setRelativeMapPosition` | `position: sf.Vector2u` | — | Exécution (`default`). |
+| `setMapPosition` | `position: sf.Vector2f` | — | Exécution (`default`). |
+| `setRelativeMapPosition` | `position: sf.Vector2f` | — | Exécution (`default`). |
 | `move` | `offset: sf.Vector2f` | — | Exécution (`default`). |
 | `getRotation` | — | `angle: sf.Angle` | Pure. |
 | `getRelativeRotation` | — | `angle: sf.Angle` | Pure. |
@@ -137,18 +130,9 @@ Ces méthodes réservées à Lua gèrent des opérations supplémentaires liées
 | `onCollision` | `other: Engine.Actor[]` | — | Événement. Exécution (`default`). |
 | `onOverlap` | `other: Engine.Actor[]` | — | Événement. Exécution (`default`). |
 | `destroy` | — | — | Exécution (`default`). |
-| `MapMove` | `offset: sf.Vector2i` | `bool` | Branches d’exécution : `success` (`true`), `fail` (`false`). |
 | `getTickable` | — | `tickable: bool` | Pure. |
 | `setTickable` | `tickable: bool = nil`, `applyToChildren: bool = true` | — | Exécution (`default`). |
 | `intersects` | `other: Engine.Actor` | `intersects: bool` | Pure. |
-| `isMoving` | — | `isMoving: bool` | Pure. |
-| `isInRoute` | — | `isInRoute: bool` | Pure. |
-| `setRoute` | `route: sf.Vector2i[] = {}` | `Engine.AsyncOperation` | Exécution (`default`). Métadonnées de l’éditeur : `MoveRouteVars = { "route" }`. |
-| `getRoute` | — | `route: sf.Vector2i[]` | Pure. |
-| `getMoveEnabled` | — | `moveEnabled: bool` | Pure. |
-| `setMoveEnabled` | `enabled: bool` | — | Exécution (`default`). |
-| `stop` | — | — | Exécution (`default`). |
-| `getVelocity` | — | `velocity: sf.Vector2f` | Pure. |
 | `BlueprintEvent` | `object: any`, `objectType: any`, `eventName: string`, `keywordArguments: any = nil`, `onComplete: any = nil` | — | Statique. |
 | `HasBlueprintEvent` | `object: any`, `eventName: string` | `bool` | Statique. |
 | `IsBlueprintEventEmpty` | `object: any`, `eventName: string` | `bool` | Statique. |
@@ -180,6 +164,8 @@ Acteur animé directionnel à quatre images (`defaultRect` est exclu des propri�
 
 Les constantes de classe en lecture seule `Engine.Character.SPRITE_FRAME_COLUMNS` et `SPRITE_DIRECTION_ROWS` valent toutes deux `4` et comptent respectivement les colonnes d’animation et les rangées directionnelles. Le rectangle d’image par défaut divise la largeur et la hauteur de la texture par ces constantes ; les rectangles d’image personnalisés restent pris en charge.
 
+La méthode réservée à Lua `setMovementPresentation(moving, facingVelocity?)` (`metadata = false`) met à jour la présentation d’animation avant l’exécution de `update(deltaTime)` : `moving` sélectionne le cycle de marche ou la pose au repos (réinitialisée à la colonne `0` lorsqu’il vaut `false` et que `animateWithoutMoving` vaut `false`), et un vecteur `facingVelocity` (`sf.Vector2f`) non nul met à jour `direction` selon l’axe dominant (la verticale l’emporte en cas d’égalité), sauf lorsque `directionFix` est actif.
+
 ### Propriétés
 
 | Champ | Type | Valeur par défaut | Notes |
@@ -195,7 +181,6 @@ Les constantes de classe en lecture seule `Engine.Character.SPRITE_FRAME_COLUMNS
 | `setSpriteTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exécution (`default`). |
 | `setTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exécution (`default`). |
 | `setTextureRect` | `rectangle: sf.IntRect` | — | Exécution (`default`). |
-| `MapMove` | `offset: sf.Vector2i` | `bool` | Branches d’exécution : `success` (`true`), `fail` (`false`). |
 | `update` | `deltaTime: float` | — | — |
 | `GenActor` | `actorModel: any`, `texture: any = nil`, `textureRect: any = nil`, `tag: string = nil` | `any` | Statique. |
 

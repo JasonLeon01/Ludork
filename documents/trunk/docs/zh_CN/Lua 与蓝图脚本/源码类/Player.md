@@ -4,7 +4,7 @@
 
 **元数据来源**：`Scripts/Source/MapActors/Player_meta.lua`
 
-**继承**：`Engine.Character`、`Source.Battler`
+**继承**：[`Source.MapActors.MotaActor`](<MotaActor.md>)、`Engine.Character`、`Source.Battler`
 
 编辑器会显示只读的生成 `PlayerAttributeSet` 预览，该预览不会序列化到蓝图 JSON 中。
 
@@ -66,7 +66,7 @@
 | `restoreFromData` | `data: table` | — | 将存档状态恢复到同一蓝图类的 Player 实例中，不重放成员图。 |
 | `MeetPlayer` | `actors: Engine.Actor[]`, `player: Source.MapActors.Player` | `Source.MapActors.Player?` | 静态方法。仅当 Actor 数组中包含指定玩家时返回该 Player 实例。 |
 
-在运行时穿戴或卸下装备时，系统先更新对应的无限持续效果，再执行相应成员图。玩家移动完成后会派发 `Event.Movement.Step`。
+在运行时穿戴或卸下装备时，系统先更新对应的无限持续效果，再执行相应成员图。`Player` 每帧根据 `MotaActor` 的移动状态同步 `Engine.Character` 的步行动画与朝向；即便 `MapMove` 受阻，只要未启用 `directionFix`，仍会转向请求方向。玩家移动完成后会派发 `Event.Movement.Step`。
 
 HP 当前值限制在 `0..MAXHP` 范围内。永久的 MAXHP 与 LEVEL 成长通过修改 Base 增量实现，效果与约束（Constraint）的变化不会改写成长基础值。
 

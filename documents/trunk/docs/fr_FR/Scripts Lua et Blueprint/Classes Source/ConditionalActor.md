@@ -4,7 +4,7 @@
 
 **Source des métadonnées :** `Scripts/Source/MapActors/ConditionalActor_meta.lua`
 
-**Hérite de :** `Engine.Actor`
+**Hérite de :** [`Source.MapActors.MotaActor`](<MotaActor.md>)
 
 ## Propriétés
 

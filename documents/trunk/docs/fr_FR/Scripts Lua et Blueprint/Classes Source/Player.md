@@ -4,7 +4,7 @@
 
 **Source des métadonnées :** `Scripts/Source/MapActors/Player_meta.lua`
 
-**Hérite de :** `Engine.Character`, `Source.Battler`
+**Hérite de :** [`Source.MapActors.MotaActor`](<MotaActor.md>), `Engine.Character`, `Source.Battler`
 
 L’éditeur affiche un aperçu en lecture seule du `PlayerAttributeSet` généré. L’aperçu n’est pas sérialisé dans le JSON du Blueprint.
 
@@ -66,7 +66,7 @@ Les méthodes d’instance omettent le receveur implicite `self` (`Source.MapAct
 | `restoreFromData` | `data: table` | — | Restaure l’état enregistré dans un Player de la même classe Blueprint sans rejouer les graphes de membre. |
 | `MeetPlayer` | `actors: Engine.Actor[]`, `player: Source.MapActors.Player` | `Source.MapActors.Player?` | Statique. Retourne le joueur spécifié uniquement s’il est présent dans le tableau d’acteurs. |
 
-Équiper ou déséquiper au runtime change l’effet infini avant que le graphe correspondant ne s’exécute. La fin d’un mouvement envoie `Event.Movement.Step`.
+Équiper ou déséquiper au runtime change l’effet infini avant que le graphe correspondant ne s’exécute. À chaque image, `Player` synchronise l’animation et l’orientation d’`Engine.Character` d’après le déplacement de `MotaActor`, et un `MapMove` bloqué oriente tout de même le personnage dans la direction demandée sauf si `directionFix` est actif. La fin d’un mouvement envoie `Event.Movement.Step`.
 
 La valeur courante de HP est contrainte entre `0` et `MAXHP`. La croissance permanente de MAXHP et de LEVEL utilise des deltas de valeur de base. Les changements d’effets et de contraintes ne modifient jamais les valeurs de base de progression.
 

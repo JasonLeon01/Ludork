@@ -1,6 +1,6 @@
 # GlobalCore : Carte et brouillard
 
-Cette page documente les services de carte natifs, les contrôleurs de brouillard et de panorama, les résultats de recherche de chemin, le rendu de carte partagé et d’aperçu statique, ainsi que l’état de streaming des mondes composites. Les tables de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche cible Blueprint ; les méthodes statiques et les constructeurs ne prennent pas de receveur.
+Cette page documente les services de carte natifs, les contrôleurs de brouillard et de panorama, le rendu de carte partagé et d’aperçu statique, ainsi que l’état de streaming des mondes composites. Les tables de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche cible Blueprint ; les méthodes statiques et les constructeurs ne prennent pas de receveur.
 
 ## FogController
 
@@ -43,21 +43,9 @@ Gère le panorama de fond rendu derrière la carte. Toutes les méthodes sont st
 
 `getPath()` renvoie le chemin du panorama actuel. Le rendu du panorama passe par le compositeur partagé, avec une mise à l’échelle de couverture et un défilement dépendant de la caméra.
 
-## PathResult
-
-Contient le résultat de `GameMapBase.findPathExt`.
-
-### Propriétés
-
-| Champ | Type | Valeur par défaut | Notes |
-|---|---|---|---|
-| `offsets` | `sf.Vector2i[]` | — | — |
-| `points` | `sf.Vector2i[]` | — | — |
-| `route` | `sf.Vector2i[]` | — | — |
-
 ## GameMapBase
 
-Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation par les acteurs, la recherche de chemin et la visibilité des régions déconnectées.
+Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation par les acteurs, les requêtes de franchissement entre cases et la visibilité des régions déconnectées.
 
 - **Caches indépendants :** la praticabilité du terrain et l’occupation par les acteurs actifs sont mises en cache séparément. La création et la destruction d’acteurs, la synchronisation de la vue et l’endormissement ou le réveil du monde mettent à jour l’occupation sans reconstruire la grille du terrain.
 - **Synchronisation incrémentale :** la synchronisation retire les acteurs qui quittent la vue active et ne met à jour que les acteurs ajoutés ou les empreintes modifiées, en conservant l’occupation inchangée et l’ordre relatif des acteurs conservés. Les acteurs masqués restent enregistrés et appliquent leur visibilité actuelle lors des requêtes.
@@ -69,7 +57,6 @@ Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
 | `generateDataFromMap` | `size: sf.Vector2u`, `materialMap: any[][]`, `smooth: bool` | `sf.Texture` | — |
-| `findPathExt` | `start: sf.Vector2i`, `goal: sf.Vector2i`, `size: sf.Vector2u`, `movingActor: Engine.Actor`, `excludedAnchors: sf.Vector2i[] = {}` | `GlobalCore.PathResult` | — |
 | `rebuildPassabilityCache` | `size: sf.Vector2u` | `bool[][]` | — |
 | `updateActorOccupancy` | `actor: Engine.Actor` | — | — |
 | `getActorsAt` | `x: int`, `y: int` | `Engine.Actor[]` | — |
@@ -84,7 +71,7 @@ Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation 
 | `isActorVisibleOnMap` | `actor: Engine.Actor` | `bool` | Pure. |
 | `getVisibilityRevision` | — | `int` | Pure. |
 
-Les méthodes réservées au runtime (`metadata = false`) couvrent l’état de préparation des régions creuses, `getSparseWorldRegionIndexAt(position)` indexé à partir de 1, ainsi que l’installation et le retrait des régions.
+Les méthodes réservées au runtime (`metadata = false`) couvrent les requêtes synchrones de transition de chemin (`_createPathTransitionQuery`), l’état de préparation des régions creuses, `getSparseWorldRegionIndexAt(position)` indexé à partir de 1, ainsi que l’installation et le retrait des régions.
 
 ### Visibilité des régions
 
