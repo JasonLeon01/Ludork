@@ -1,0 +1,178 @@
+{
+  "items": [
+    {
+      "key": "08/00",
+      "path": "概述.md"
+    },
+    {
+      "key": "08/01",
+      "path": "魔塔",
+      "children": [
+        {
+          "key": "08/01/00",
+          "path": "概述.md"
+        },
+        {
+          "key": "03/05/03",
+          "path": "Actor、敌人、物品与装备.md"
+        },
+        {
+          "key": "08/01/02",
+          "path": "窗口、HUD 与商店.md"
+        },
+        {
+          "key": "08/01/03",
+          "path": "玩法配置与存档.md"
+        },
+        {
+          "key": "03/05/09",
+          "path": "常见用法",
+          "children": [
+            {
+              "key": "03/05/09/01",
+              "path": "消耗品.md"
+            },
+            {
+              "key": "03/05/09/02",
+              "path": "门.md"
+            },
+            {
+              "key": "03/05/09/03",
+              "path": "敌人.md"
+            },
+            {
+              "key": "03/05/09/04",
+              "path": "装备与物品.md"
+            }
+          ]
+        },
+        {
+          "key": "03/02/03",
+          "path": "Game Mixins.md"
+        },
+        {
+          "key": "02/12",
+          "path": "通用数据参考",
+          "children": [
+            {
+              "key": "02/12/00",
+              "path": "概述.md"
+            },
+            {
+              "key": "02/12/01",
+              "path": "Class.md"
+            },
+            {
+              "key": "02/12/02",
+              "path": "Enemy.md"
+            },
+            {
+              "key": "02/12/03",
+              "path": "Equip.md"
+            },
+            {
+              "key": "02/12/04",
+              "path": "Item.md"
+            },
+            {
+              "key": "02/12/05",
+              "path": "Player.md"
+            },
+            {
+              "key": "02/12/06",
+              "path": "Special.md"
+            },
+            {
+              "key": "02/12/07",
+              "path": "State.md"
+            }
+          ]
+        },
+        {
+          "key": "08/01/04",
+          "path": "节点函数",
+          "children": [
+            {
+              "key": "03/06/17",
+              "path": "Dialogue.md"
+            },
+            {
+              "key": "03/06/09",
+              "path": "Gameplay.md"
+            },
+            {
+              "key": "03/06/04",
+              "path": "Mota.md"
+            },
+            {
+              "key": "03/06/05",
+              "path": "Movement.md"
+            },
+            {
+              "key": "03/06/06",
+              "path": "Player.md"
+            }
+          ]
+        },
+        {
+          "key": "08/01/05",
+          "path": "源码类",
+          "children": [
+            {
+              "key": "03/07/01",
+              "path": "Battler.md"
+            },
+            {
+              "key": "03/07/02",
+              "path": "ChildActorComponent.md"
+            },
+            {
+              "key": "03/07/03",
+              "path": "DoorBase.md"
+            },
+            {
+              "key": "03/07/04",
+              "path": "Enemy.md"
+            },
+            {
+              "key": "03/07/05",
+              "path": "EnemyDamageText.md"
+            },
+            {
+              "key": "03/07/06",
+              "path": "Equip.md"
+            },
+            {
+              "key": "03/07/07",
+              "path": "Gameplay.md"
+            },
+            {
+              "key": "03/07/08",
+              "path": "Item.md"
+            },
+            {
+              "key": "03/07/09",
+              "path": "Player.md"
+            },
+            {
+              "key": "03/07/10",
+              "path": "SceneMap.md"
+            },
+            {
+              "key": "03/07/11",
+              "path": "Teleporter.md"
+            },
+            {
+              "key": "03/07/12",
+              "path": "ConditionalActor.md"
+            },
+            {
+              "key": "03/07/13",
+              "path": "MotaActor.md"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

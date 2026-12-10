@@ -1,6 +1,6 @@
 # New Game, Title and Scene Flow
 
-Both templates start in `SceneInit` and pass through the title screen to the active map. Empty starts on `Map_01.json` with a stationary Player. On that map, `S` opens Save and `L` opens Load. The additional map controls, party and floor mechanics below describe Magic Tower.
+Both templates start in `SceneInit` and pass through the title screen to the active map. Empty starts on `Map_01.json` with a stationary Player, where `S` opens Save and `L` opens Load. For Magic Tower's additional movement, HUD, shops and floor mechanics, see [Magic Tower](<../../Game Templates/Magic Tower/Overview.md>).
 
 The default entry creates `Source.Scenes.SceneInit` and hands control to the native System loop. `SceneInit` prepares shared data and caches with a loading bar, then transitions to the title screen. The title command window fits its visible options: **Start Game**, **Continue** and **Config** on mobile devices and [WebGL](<../../Editor User Guide/Run Debug and Package.md#webgl>), plus **Exit Game** on native desktop platforms. Its Save/Load and Config windows construct on first use and are reused until the title scene is destroyed.
 
@@ -30,7 +30,7 @@ See [Windows, Menus, Input and Controls](<Windows Menus Input and Controls.md>) 
 - **Child lifecycle**: Streamed children progress through `Unloaded`, `Reading`, `Prepared`, `Active` and `Dormant`. Streaming prioritises the Camera neighbourhood, cancels obsolete reads, and prepares tilesets and autotiles through the [region builder's asynchronous resource requests](<../Global and Core Modules/Global APIs/GameMap.md#map-data-and-region-builders>).
 - **Simulation and readiness**: Only `Active` Actors simulate (including `Active` Actors outside the Camera view, which simulate without rendering). Until all visible placements and tile chunks are ready, the Camera holds its last complete frame and colliding movement cannot enter the unprepared region.
 - **Entry transitions**: With transitions enabled, world entry freezes the outgoing frame until the target viewport and its required Actors, lights and tile chunks are ready; required-data errors propagate before releasing the freeze. Setting `blockTransition = true` skips the transition mask while keeping the readiness barrier. Surrounding streaming runs asynchronously.
-- **Floor transfer data**: `RegionDict` defines floor-transfer order only; it does not describe composite-world layout or streaming.
+- **Floor transfer data**: In [Magic Tower](<../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#magic-tower-data-services-and-variables>), `RegionDict` defines floor-transfer order only; it does not describe composite-world layout or streaming.
 
 ### Map assembly and persistent state
 
@@ -38,7 +38,7 @@ See [Windows, Menus, Input and Controls](<Windows Menus Input and Controls.md>) 
 
 On WebGL, a teleporter leading to a different ordinary map prepares the terrain and detached Actors over successive frames. The scene keeps the departure frame frozen until preparation finishes. Cancelling the transfer discards the prepared objects.
 
-Ordinary map loading and adjacent-floor passability previews call `MapBuilder:applyPersistentState(gameMap, inst, mapFile)`. It restores terrain edits, added Actors, recorded positions and destroyed-Actor removals in that order without invoking Actor `onCreate`; the live Scene starts surviving Actors after binding its map and player. For each affected terrain layer, saved static tiles, autotiles and cleared cells apply together before updating passability. See [SceneMap](<../Source Classes/SceneMap.md#scene>) for Scene and component ownership.
+Ordinary map loading calls `MapBuilder:applyPersistentState(gameMap, inst, mapFile)` (Magic Tower's adjacent-floor passability previews reuse the same helper). It restores terrain edits, added Actors, recorded positions and destroyed-Actor removals in that order without invoking Actor `onCreate`; the live Scene starts surviving Actors after binding its map and player. For each affected terrain layer, saved static tiles, autotiles and cleared cells apply together before updating passability. See [Base SceneMap](<../Source Classes/SceneMap.md>) and [Magic Tower SceneMap](<../../Game Templates/Magic Tower/Source Classes/SceneMap.md#scene>) for Scene and component ownership.
 
 ## Configure Continue
 

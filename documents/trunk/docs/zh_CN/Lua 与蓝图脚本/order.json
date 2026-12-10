@@ -21,10 +21,6 @@
           "path": "运行时契约.md"
         },
         {
-          "key": "03/02/03",
-          "path": "Game Mixins.md"
-        },
-        {
           "key": "03/02/04",
           "path": "元数据.md"
         }
@@ -79,10 +75,6 @@
           "path": "新游戏、标题与场景流程.md"
         },
         {
-          "key": "03/05/03",
-          "path": "Actor、敌人、物品与装备.md"
-        },
-        {
           "key": "03/05/04",
           "path": "窗口、菜单、输入与控件.md"
         },
@@ -101,28 +93,6 @@
         {
           "key": "03/05/08",
           "path": "故障排除.md"
-        },
-        {
-          "key": "03/05/09",
-          "path": "常见用法",
-          "children": [
-            {
-              "key": "03/05/09/01",
-              "path": "消耗品.md"
-            },
-            {
-              "key": "03/05/09/02",
-              "path": "门.md"
-            },
-            {
-              "key": "03/05/09/03",
-              "path": "敌人.md"
-            },
-            {
-              "key": "03/05/09/04",
-              "path": "装备与物品.md"
-            }
-          ]
         }
       ]
     },
@@ -139,10 +109,6 @@
           "path": "Container.md"
         },
         {
-          "key": "03/06/17",
-          "path": "Dialogue.md"
-        },
-        {
           "key": "03/06/02",
           "path": "GameMap.md"
         },
@@ -151,28 +117,12 @@
           "path": "Math.md"
         },
         {
-          "key": "03/06/04",
-          "path": "Mota.md"
-        },
-        {
-          "key": "03/06/05",
-          "path": "Movement.md"
-        },
-        {
-          "key": "03/06/06",
-          "path": "Player.md"
-        },
-        {
           "key": "03/06/07",
           "path": "Save.md"
         },
         {
           "key": "03/06/08",
           "path": "Scene.md"
-        },
-        {
-          "key": "03/06/09",
-          "path": "Gameplay.md"
         },
         {
           "key": "03/06/10",
@@ -213,56 +163,12 @@
           "path": "概述.md"
         },
         {
-          "key": "03/07/01",
-          "path": "Battler.md"
-        },
-        {
-          "key": "03/07/02",
-          "path": "ChildActorComponent.md"
-        },
-        {
-          "key": "03/07/03",
-          "path": "DoorBase.md"
-        },
-        {
-          "key": "03/07/04",
-          "path": "Enemy.md"
-        },
-        {
-          "key": "03/07/05",
-          "path": "EnemyDamageText.md"
-        },
-        {
-          "key": "03/07/06",
-          "path": "Equip.md"
-        },
-        {
-          "key": "03/07/07",
-          "path": "Gameplay.md"
-        },
-        {
-          "key": "03/07/08",
-          "path": "Item.md"
-        },
-        {
-          "key": "03/07/09",
+          "key": "03/07/14",
           "path": "Player.md"
         },
         {
-          "key": "03/07/10",
+          "key": "03/07/15",
           "path": "SceneMap.md"
-        },
-        {
-          "key": "03/07/11",
-          "path": "Teleporter.md"
-        },
-        {
-          "key": "03/07/12",
-          "path": "ConditionalActor.md"
-        },
-        {
-          "key": "03/07/13",
-          "path": "MotaActor.md"
         }
       ]
     },

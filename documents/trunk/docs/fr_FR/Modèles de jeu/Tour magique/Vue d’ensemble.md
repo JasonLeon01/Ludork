@@ -1,0 +1,32 @@
+# Vue d’ensemble de Tour magique
+
+Le modèle de jeu **Tour magique** (`GameTemplates/Mota/` ou `game-template-mota.zip`) construit un RPG de tour complet en vue de dessus par-dessus la base de projet Vide. Sélectionnez **Tour magique** sous **Modèle de jeu** lors de la [création d’un projet](<../../Premiers pas/Modèles de projet.md>).
+
+## Ce qu’ajoute Tour magique
+
+- **Déplacement et combat** : [`Source.MapActors.MotaActor`](<Classes Source/MotaActor.md>) ajoute le déplacement cellule par cellule, les itinéraires scriptés et le pathfinding A* à quatre directions ; [`Source.Battler`](<Classes Source/Battler.md>) et [`Source.Gameplay`](<Classes Source/Gameplay.md>) ajoutent le combat au tour par tour, les capacités spéciales de combat, les dangers de déplacement (`Domain`, `Flank`, `Blockade`) et les effets d’état. Voir [Acteurs, ennemis, objets et équipements](<Acteurs, ennemis, objets et équipements.md>).
+- **Fenêtres, HUD et dialogues** : ajoute le HUD latéral (`HUDPlayerAttr`), le menu en jeu, les fenêtres d’inventaire et d’équipement, les boutiques d’objets et d’attributs, le raccourci des boutiques visitées, Enemy Book et Encyclopedia, le téléporteur d’étage avec aperçus statiques, les dialogues (`WindowMessage`), la fenêtre de nom du joueur (`WindowPlayerName`) et les tutoriels par projecteur (`WindowTutorial`). Voir [Fenêtres, HUD et boutiques](<Fenêtres, HUD et boutiques.md>).
+- **Configuration, données générales et sauvegardes** : ajoute les surcharges `Data/Configs/Gameplay.json`, les sept [schémas de données générales](<Référence des données générales/Vue d’ensemble.md>) (`Class`, `Enemy`, `Equip`, `Item`, `Player`, `Special`, `State`), les requêtes `Source.Data` de Tour magique et `CreateGeneralAttributeSet`, la persistance du groupe/inventaire/équipement/états, ainsi que les collections de sauvegarde `telepoints`, `triggeredTutorials` et `shops`. Voir [Configuration de gameplay et sauvegardes](<Configuration de gameplay et sauvegardes.md>).
+- **Bibliothèques Blueprint et Mixins de script** : ajoute cinq modules de nœuds Blueprint sous `Scripts/GlobalFunctions/` ([Dialogue](<Fonctions de nœud/Dialogue.md>), [Gameplay](<Fonctions de nœud/Gameplay.md>), [Mota](<Fonctions de nœud/Mota.md>), [Movement](<Fonctions de nœud/Movement.md>) et [Player](<Fonctions de nœud/Player.md>)), cinq [Mixins de script](<Game Mixins.md>) directement attachables (`Bottle`, `Gem`, `Door`, `KeyDoor`, `ConditionDoor`) et des [Recettes](<Recettes/Consommables.md>) étape par étape.
+- **Points d’entrée de base étendus** : remplace intégralement `Source.MapActors.Player`, `Source.GameInstance`, `Source.Scenes.SceneMap`, `Source.Data`, `Source.Configs.Gameplay`, `Source.BlueprintRuntime`, `Data/Configs/System.json`, `Data/Configs/Audio.json`, `Data/Locale/Locale.xlsx`, `Data/Maps/Map_01.json` et `.emmyrc.json`. Voir [Classes Source](<Classes Source/SceneMap.md>) pour les contrats étendus de scène et d’acteur.
+- **Viewport de carte et effets sonores** : `Source.Configs.Gameplay.Apply()` définit `GameMap.MapViewRect` sur `sf.IntRect.new(192, 32, 416, 416)` pour laisser la place au HUD gauche, et `Data/Configs/Audio.json` fournit les effets sonores de boutique, porte, escalier, ramassage et équipement.
+- **Prise en charge des extensions officielles** : [Official Mota Map Fill](<../../Développement et installation d’extensions/Extensions officielles/Mota Map Fill.md>) requiert les contrats `Player`, `Enemy`, `DoorBase`, `Teleporter` et `MotaBattleAbility` de Tour magique.
+
+## Modules d’énumération de Tour magique
+
+Tour magique ajoute les modules d’énumération manuscrits ci-dessous sous `Scripts/Enums/` (en plus des énumérations de base listées dans [Modules d’énumération](<../../Scripts Lua et Blueprint/Runtime Lua et modules.md#modules-dénumération>)) :
+
+| Module d’énumération | Valeurs ou rôle |
+|---|---|
+| `Enums.StairDirection` | `None`, `Up`, `Down` (stockées sous forme des mêmes chaînes) |
+| `Enums.BattleResultCode` | `WIN = 1`, `CANNOT_DAMAGE = 2`, `LETHAL_COUNTER_DAMAGE = 3` |
+| `Enums.CriticalResultCode` | `VALUE = 1`, `NOT_NEEDED = 2`, `UNKNOWN = 3` |
+| `Enums.DamageHintLevel` | `NONE = 0`, `BATTLE = 1`, `MAP = 2` |
+| `Enums.ShopMode` | `BUY = "buy"`, `SELL = "sell"` |
+| `Enums.MotaEventKey` | `AbilitySystemChanged`, `PlayerChanged`, `ShopRecordsChanged` |
+| `Enums.AbilitySystemChangeKind` | Types de charge utile `Attribute`, `State` |
+| `Enums.PlayerChangeKind` | Types de charge utile `Inventory`, `Name`, `Map` |
+| `Enums.MovementLatentOutput` | Indices de sortie d’exécution `STARTED = 0`, `FINISHED = 1` |
+| `Enums.CombatResolutionCode` | [Résultats intermédiaires de résolution de combat](<Classes Source/Gameplay.md#motabattleability>) |
+| `Enums.MovementResultCode` | [Résultats d’interrogation et de validation des dangers de déplacement](<Classes Source/Gameplay.md#movementspecials-et-danger-de-déplacement>) |
+| `Enums.PlayerNameValidationError` | [Erreurs de validation du nom du joueur](<Classes Source/Player.md#api-runtime-lua>) |

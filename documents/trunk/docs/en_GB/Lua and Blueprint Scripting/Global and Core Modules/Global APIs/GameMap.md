@@ -92,7 +92,7 @@ The Game project filters hidden Actors from enemy lists and movement hazards. Vi
 
 ### Disconnected regions
 
-`GameMap.HideDisconnectedRegions` enables native region hiding for ordinary finite maps. Configure its startup value with [`hideDisconnectedRegions` in Gameplay](<../../Default Gameplay/Runtime Data Configuration and Saves.md#shared-gameplay-configuration>), set the module default before constructing maps, or call `setHideDisconnectedRegions(enabled)` on an existing map. `GameMap` skips this default for `sparseWorldConfig`; calling the native setter with `true` on a sparse world raises an error.
+`GameMap.HideDisconnectedRegions` enables native region hiding for ordinary finite maps. Configure its startup value with [`hideDisconnectedRegions` in Magic Tower Gameplay](<../../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#shared-gameplay-configuration>), set the module default before constructing maps, or call `setHideDisconnectedRegions(enabled)` on an existing map. `GameMap` skips this default for `sparseWorldConfig`; calling the native setter with `true` on a sparse world raises an error.
 
 Tile connectivity and replacement follow these rules:
 

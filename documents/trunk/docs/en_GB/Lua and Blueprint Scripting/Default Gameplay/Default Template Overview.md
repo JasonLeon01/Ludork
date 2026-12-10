@@ -1,6 +1,6 @@
 # Default Template Overview
 
-This chapter describes the playable Magic Tower template, including its party, combat, tower maps and HUD. The Empty template supplies the shared startup, title, settings, save and map scene foundations. Select the starting content in [Project Templates](<../../Getting Started/Project Templates.md>).
+This section describes the shared startup, scene, window, resource, configuration and save foundations shipped in the **Empty** base project. Specialised gameplay templates layer their own systems on top of this base — see [Magic Tower](<../../Game Templates/Magic Tower/Overview.md>) for tower movement, combat, HUD, shops, dialogue and sample data, or [Project Templates](<../../Getting Started/Project Templates.md>) to choose starting content.
 
 ## Entry and modules
 
@@ -15,7 +15,7 @@ Startup calls the functions below explicitly — requiring their modules does no
 | `Source.Configs.Main.LoadOrCreate()` | Reads the [platform game configuration](<Runtime Data Configuration and Saves.md#configuration>), creating defaults if absent. |
 | `Source.Data.InitializeRuntime()` | Passes project callbacks and preview base classes to `Global.Data.InitializeRuntime(options)`, creating shared data services and registering data and Blueprint providers before the first scene. |
 | `Source.System.InstallRuntimeProviders()` | Registers the configuration provider before the first scene. |
-| `Source.System.Init()` | Applies game, audio and [shared Gameplay configuration](<Runtime Data Configuration and Saves.md#shared-gameplay-configuration>), and prepares display resources via `GlobalCore.Display` before entering the native loop. |
+| `Source.System.Init()` | Applies `System.json`, `Audio.json` and `Source.Configs.Gameplay.Apply()` (used by templates such as [Magic Tower](<../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#shared-gameplay-configuration>)), and prepares display resources via `GlobalCore.Display` before entering the native loop. |
 
 `Entry` also initialises latent graphs and the native System before creating `SceneInit`. Register providers once per session; [Lua hot reload](<../Lua Runtime and Modules.md#lua-hot-reload>) does not rerun startup. See [Runtime Data, Configuration and Saves](<Runtime Data Configuration and Saves.md>) for configuration and save paths.
 

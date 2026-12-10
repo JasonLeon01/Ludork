@@ -6,5 +6,5 @@ Un Mixin de script attache un comportement Lua directement à une classe Bluepri
 |---|---|
 | [Processus de création](<Processus de création.md>) | Créer la paire script et métadonnées, l’attacher à un Blueprint et configurer l’héritage. |
 | [Contrat du runtime](<Contrat du runtime.md>) | Règles de la table et des membres, valeurs par défaut, appels au parent et rechargement à chaud. |
-| [Exemples de jeu](<Game Mixins.md>) | Mixins de consommables et de portes fournis dans le Gameplay par défaut. |
+| [Exemples de jeu](<../../Modèles de jeu/Tour magique/Game Mixins.md>) | Mixins de consommables et de portes fournis dans le Gameplay par défaut. |
 | [Métadonnées](<Métadonnées.md>) | Déclarer des champs Blueprint modifiables pour un Mixin de script. |

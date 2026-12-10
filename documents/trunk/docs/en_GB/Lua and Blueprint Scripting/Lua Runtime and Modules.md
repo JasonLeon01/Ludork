@@ -67,25 +67,15 @@ return StairDirection
 
 Load an enum with `local StairDirection = require("Enums.StairDirection")` and read `StairDirection.Up`. Blueprint metadata references it via `type = { enum = "Enums.StairDirection" }`; see [Enum schemas](<Blueprint Scripting/Metadata Schema and Decorators.md#enum-schemas>).
 
-| Game enum module | Values or purpose |
+| Base enum module | Values or purpose |
 |---|---|
-| `Enums.StairDirection` | `None`, `Up`, `Down` (stored as the same strings) |
-| `Enums.BattleResultCode` | `WIN = 1`, `CANNOT_DAMAGE = 2`, `LETHAL_COUNTER_DAMAGE = 3` |
-| `Enums.CriticalResultCode` | `VALUE = 1`, `NOT_NEEDED = 2`, `UNKNOWN = 3` |
-| `Enums.DamageHintLevel` | `NONE = 0`, `BATTLE = 1`, `MAP = 2` |
 | `Enums.WindowTransitionProfile` | `DEFAULT = "Default"`, `MENU = "Menu"` |
-| `Enums.ShopMode` | `BUY = "buy"`, `SELL = "sell"` |
 | `Enums.EventKey` | `LocaleChanged` |
-| `Enums.MotaEventKey` | `AbilitySystemChanged`, `PlayerChanged`, `ShopRecordsChanged` |
-| `Enums.AbilitySystemChangeKind` | `Attribute`, `State` payload kinds |
-| `Enums.PlayerChangeKind` | `Inventory`, `Name`, `Map` payload kinds |
-| `Enums.MovementLatentOutput` | `STARTED = 0`, `FINISHED = 1` execution output indices |
-| `Enums.CombatResolutionCode` | Intermediate [combat resolution results](<Source Classes/Gameplay.md#motabattleability>) |
-| `Enums.MovementResultCode` | [Movement-hazard query and commit results](<Source Classes/Gameplay.md#movementspecials-and-movement-danger>) |
-| `Enums.PlayerNameValidationError` | [Player name validation errors](<Source Classes/Player.md#lua-runtime-api>) |
 | `Enums.SaveLoadMode`, `Enums.SaveLoadCloseReason` | [Save/load window mode and close reason](<Default Gameplay/Runtime Data Configuration and Saves.md#saves>) |
 | `Enums.WorldActorState` | World Actor lifecycle labels: `NEVER_ACTIVE = "NeverActive"`, `ACTIVE = "Active"`, `DORMANT = "Dormant"` |
 | `Enums.WorldPublishPhase` | Region publication labels: `CONVERT = "convert"`, `BUILD = "build"`, `INDEX = "index"`, `FINALISE = "finalise"` |
+
+Specialised gameplay templates add their own enum modules under `Scripts/Enums/` — see [Magic Tower enum modules](<../Game Templates/Magic Tower/Overview.md#magic-tower-enum-modules>).
 
 Native builds generate `Enums.Engine.*`, `Enums.GlobalCore.*`, `Enums.GlobalFunctions.*` and `Enums.sf.*`. Exporting the saved project data generates `Enums.GeneralDataKey`, one `Enums.GeneralData.<TypeName>` module per data type, `Enums.Animation` and `Enums.Particle`. The editor resolves these project-managed string enums directly from the current catalogue (including unsaved edits), while runtime `require` loads the generated modules. Treat the owning native declarations or database records as the source of truth: edit those sources and regenerate rather than editing generated enum files directly.
 

@@ -1,6 +1,6 @@
 # Vue d’ensemble du modèle par défaut
 
-Ce chapitre décrit le modèle jouable Tour magique, avec son équipe, ses combats, ses étages et son interface de carte. Le modèle Vide fournit les fondations communes du démarrage, du titre, des paramètres, des sauvegardes et de la scène de carte. Le contenu initial se choisit dans [Modèles de projet](<../../Premiers pas/Modèles de projet.md>).
+Cette section décrit les fondations communes du démarrage, des scènes, des fenêtres, des ressources, de la configuration et des sauvegardes livrées dans le projet de base **Vide**. Les modèles de jeu spécialisés superposent leurs propres systèmes à cette base — voir [Tour magique](<../../Modèles de jeu/Tour magique/Vue d’ensemble.md>) pour les déplacements dans la tour, les combats, le HUD, les boutiques, les dialogues et les données d’exemple, ou [Modèles de projet](<../../Premiers pas/Modèles de projet.md>) pour choisir le contenu initial.
 
 ## Entrée et modules
 
@@ -15,7 +15,7 @@ Le démarrage appelle explicitement les fonctions ci-dessous — charger leurs m
 | `Source.Configs.Main.LoadOrCreate()` | Lit la [configuration de jeu de la plateforme](<Données d’exécution, configuration et sauvegardes.md#configuration>), en créant les valeurs par défaut si elle est absente. |
 | `Source.Data.InitializeRuntime()` | Transmet les callbacks du projet et les classes de base d’aperçu à `Global.Data.InitializeRuntime(options)`, ce qui crée les services de données partagés et enregistre les fournisseurs de données et de Blueprint avant la première scène. |
 | `Source.System.InstallRuntimeProviders()` | Enregistre le fournisseur de configuration avant la première scène. |
-| `Source.System.Init()` | Applique la configuration du jeu, la configuration audio et la [configuration de gameplay partagée](<Données d’exécution, configuration et sauvegardes.md#configuration-gameplay-partagée>), et prépare les ressources d’affichage via `GlobalCore.Display` avant d’entrer dans la boucle native. |
+| `Source.System.Init()` | Applique `System.json`, `Audio.json` et `Source.Configs.Gameplay.Apply()` (utilisé par des modèles tels que [Tour magique](<../../Modèles de jeu/Tour magique/Configuration de gameplay et sauvegardes.md#configuration-gameplay-partagée>)), et prépare les ressources d’affichage via `GlobalCore.Display` avant d’entrer dans la boucle native. |
 
 `Entry` initialise aussi les graphes latents et le System natif avant de créer `SceneInit`. Enregistrez les fournisseurs une seule fois par session ; le [rechargement à chaud de Lua](<../Runtime Lua et modules.md#rechargement-à-chaud-de-lua>) ne réexécute pas le démarrage. Voir [Données d’exécution, configuration et sauvegardes](<Données d’exécution, configuration et sauvegardes.md>) pour les chemins de configuration et de sauvegarde.
 

@@ -2,7 +2,7 @@
 
 Official Mota Map Fill (`Plugins/OfficialMotaMapFill`) populates an existing map region with doors, enemies and rewards by analysing current terrain connectivity and ranking enemy battle damage against a saved player state. Install it via [Official release plug-ins](<../Installing and Managing Plug-ins.md#official-release-plug-ins>).
 
-The project must keep the Default Gameplay `Player`, `Enemy`, `DoorBase`, `Teleporter` and `MotaBattleAbility` contracts. The plug-in launches the project's game executable to restore the player, prepares the project's user material cache automatically (reporting any errors in the status area) and computes battle damage. Save Blueprint, script and other non-map edits before opening a reference save — C++ Source projects also require an up-to-date **Construct**. The plug-in does not save those documents.
+The project must keep the [Magic Tower](<../../Game Templates/Magic Tower/Overview.md>) `Player`, `Enemy`, `DoorBase`, `Teleporter` and `MotaBattleAbility` contracts. The plug-in launches the project's game executable to restore the player, prepares the project's user material cache automatically (reporting any errors in the status area) and computes battle damage. Save Blueprint, script and other non-map edits before opening a reference save — C++ Source projects also require an up-to-date **Construct**. The plug-in does not save those documents.
 
 ## Choose the region and reference player
 

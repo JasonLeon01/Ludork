@@ -90,7 +90,7 @@ Open **Database → System Config** (`F4`) to edit JSON configuration files unde
 - **Disabled:** Reads the saved Lua source (save script edits first) to populate the current script default and create an override. Existing overrides do not track later script changes; toggle **Use default** on and off to re-read. If the default cannot be read, the row stays on **Use default** and shows the reason.
 - **Field inputs:** Enums use drop-downs, text/numbers accept typed input, and booleans use checkboxes. Clearing a numeric input restores **Use default**, whereas an empty string, `false` and numeric `0` are explicit values (enter positive values for save-slot count and tutorial shrink duration).
 
-See the [shared Gameplay configuration reference](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#shared-gameplay-configuration>) for supported keys and defaults. Save and restart the game to apply changes. Switching entries preserves unsaved edits (marked with `*` in the list and title). Global Save (`Ctrl/Command+S`) writes changes; Undo/Redo applies per selected configuration.
+See the [shared Gameplay configuration reference](<../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#shared-gameplay-configuration>) for Magic Tower's supported keys and defaults. Save and restart the game to apply changes. Switching entries preserves unsaved edits (marked with `*` in the list and title). Global Save (`Ctrl/Command+S`) writes changes; Undo/Redo applies per selected configuration.
 
 ## Fixed resource directories
 

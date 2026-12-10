@@ -17,6 +17,7 @@ Les téléchargements et les informations sur le projet sont disponibles sur le 
 | Ajouter des sous-titres synchronisés aux vidéos | [Sous-titres de vidéo](<Guide de l’éditeur/Sous-titres de vidéo.md>) |
 | Apprendre Lua | [Bases du Lua](<Premiers pas/Bases du Lua.md>) |
 | Écrire le gameplay en Lua ou en Blueprint | [Runtime Lua et modules](<Scripts Lua et Blueprint/Runtime Lua et modules.md>) |
+| Explorer les modèles de jeu intégrés (comme Tour magique) | [Modèles de jeu](<Modèles de jeu/Vue d’ensemble.md>) |
 | Ajouter ou modifier des API du runtime natif | [Compilation et organisation des modules](<Développement C++ natif/Compilation et organisation des modules.md>) |
 | Déployer le stockage distant facultatif des comptes | [Serveur simple](<Serveur simple/Déploiement et paramètres de l’éditeur.md>) |
 | Prévisualiser les cartes et les ressources ou préparer l’hôte d’aperçu natif | [PreviewHost](<PreviewHost/Vue d’ensemble.md>) |

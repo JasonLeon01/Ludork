@@ -4,7 +4,7 @@ Choisissez le type de projet adapté à votre plateforme, puis le contenu initia
 
 ## Référence des modèles
 
-Sous **Type de projet**, sélectionnez **Standalone** ou **C++ Source**. La liste horizontale **Modèle de jeu** permet de choisir séparément le contenu de départ. **Vide** est sélectionné par défaut. Il comprend un écran titre avec nouvelle partie, chargement et paramètres, des fenêtres de sauvegarde et de chargement et une carte vide en plein écran où se tient un Blueprint de joueur immobile. **Tour magique** fournit la tour jouable, les déplacements, les combats, l’inventaire, les boutiques et l’interface de carte.
+Sous **Type de projet**, sélectionnez **Standalone** ou **C++ Source**. La liste horizontale **Modèle de jeu** permet de choisir séparément le contenu de départ. **Vide** est sélectionné par défaut. Il comprend un écran titre avec nouvelle partie, chargement et paramètres, des fenêtres de sauvegarde et de chargement et une carte vide en plein écran où se tient un Blueprint de joueur immobile. [**Tour magique**](<../Modèles de jeu/Tour magique/Vue d’ensemble.md>) fournit la tour jouable, les déplacements, les combats, l’inventaire, les boutiques et l’interface de carte.
 
 Saisissez un nom de projet pour le nouveau répertoire et, séparément, un **APP_NAME** obligatoire pour le jeu. `APP_NAME` identifie le [répertoire de données utilisateur](<../Guide de l’éditeur/Paramètres du projet et organisation des ressources.md#configuration-du-jeu>) et l’[application empaquetée](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage>) du jeu ; choisissez un nom réservé à ce jeu. Une valeur vide ou invalide maintient **Créer** désactivé, et renommer le répertoire du projet ne change pas `APP_NAME`.
 

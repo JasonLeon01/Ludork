@@ -1,6 +1,6 @@
 # Runtime Data, Configuration and Saves
 
-This page documents Default Gameplay's configuration files, data-service bootstrap contract, runtime state and persistence model, composite-world save records and `.json`/`.ldc` save formats.
+This page documents the base project's configuration files, data-service bootstrap contract, runtime state and persistence model, composite-world save records and `.json`/`.ldc` save formats. For Magic Tower's `Gameplay.json` overrides, party/inventory persistence and `telepoints`/`triggeredTutorials`/`shops` save collections, see [Magic Tower: Gameplay Configuration and Saves](<../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md>).
 
 ## Configuration
 
@@ -17,27 +17,9 @@ This page documents Default Gameplay's configuration files, data-service bootstr
 - **Loading user config**: `Source.Configs.Main.LoadOrCreate()` returns the user configuration path and `ConfigParser`, creating platform defaults if absent and raising an error on unreadable or malformed plist files rather than overwriting them. Entry script selection is independent of user preferences (see [Entry and module order](<../Lua Runtime and Modules.md#entry-and-module-order>)).
 - **Android paths**: Android mirrors immutable runtime assets into `filesDir/ludork/runtime/<runtime-hash>` before native startup and writes mutable configuration and saves to `filesDir/ludork/user-data/<APP_NAME>` without modifying the runtime directory or requiring external-storage permission.
 
-### Shared Gameplay configuration
-
-`Data/Configs/Gameplay.json` stores project-wide overrides for shared script defaults. Edit them in [Database → System Config → Gameplay](<../../Editor User Guide/Project Settings and Asset Layout.md#system-config>).
-
-| Key | Type | Script default | Effect |
-|---|---|---|---|
-| `enemyDamageHintLevel` | `Enums.DamageHintLevel` | `BATTLE` (`1`) | Sets `EnemyDamageText.EnemyDamageHintLevel`: `NONE` (`0`) hides expected-damage hints, `BATTLE` shows enemy readouts, and `MAP` (`2`) also shows movement-danger cell totals. Owning the required Item gates hints; actual damage particles are unaffected. |
-| `enemyDefeatShatterEffectEnabled` | boolean | `true` | Sets `Enemy.DefeatShatterEffectEnabled`, toggling the [enemy-defeat shatter effect](<Resources Audio Video and Effects.md#shaders-fog-and-transitions>). |
-| `hideDisconnectedRegions` | boolean | `false` | Sets `GameMap.HideDisconnectedRegions`, enabling the [tile mask for disconnected regions](<../Global and Core Modules/Global APIs/GameMap.md#disconnected-regions>) on newly constructed ordinary maps. |
-| `enableShopRecord` | boolean | `true` | Sets `GameInstance.EnableShopRecord`. Disabling stops new shop records and the [visited-shop shortcut](<Windows Menus Input and Controls.md#visited-shops>) without deleting saved records. |
-| `maxSaveSlots` | positive integer | `100` | Sets `WindowSaveSlot.MAX_SAVE_SLOTS` for the slot list and quick-save, quick-load and latest-slot queries. Lowering it hides higher slots without deleting their files. |
-| `tutorialShrinkDuration` | finite positive number (seconds) | `0.25` | Sets `WindowTutorial.SHRINK_DURATION`, the tutorial mask contraction time. |
-
-- **JSON override schema**: Fields use string `type` values (`"int"`, `"float"`, `"bool"`), `nullable: true` to permit script defaults, and `enum: "Enums.DamageHintLevel"` for enum choices. Overrides store under `value` with no separate `useDefault` flag; new Gameplay files default every override to `null`.
-- **`null` vs. concrete overrides**: `null` selects **Use default** (leaving the script default active without assigning `nil`), whereas explicit `false` and `0` are concrete overrides (`0` selects `NONE` for damage hints, but fails validation for positive numeric fields). The script configures the Magic Tower map viewport in `Source.Configs.Gameplay.Apply()`.
-- **`scriptDefault` source reference**: Every nullable field requires `scriptDefault: { module, field }` pointing to a Lua file under `Scripts` and a `table.field` assignment (such as `Controller.MAX_SAVE_SLOTS`). The editor parses one unconditional top-level assignment of scalar literals, imported enum members or simple scalar arithmetic without executing Lua; missing files or unsupported expressions keep **Use default** selected and report an error.
-- **Startup application and runtime overrides**: `Source.System.Init()` calls `Source.Configs.Gameplay.Apply()`, which validates every value and fails startup on invalid types, enum values or ranges. JSON edits take effect after saving and restarting (not via Lua hot reload). Scripts can toggle `GameInstance.EnableShopRecord` directly at runtime without erasing recorded shops.
-
 ## Data services
 
-`Global.Data` owns shared data loading, resource queries, Blueprint classes and graphs, Actor construction and static previews; require it directly. In Magic Tower, `Source.Data` owns project startup, default General Data queries (such as `GetGeneralPlayerData` and `GetGeneralItemData`) and `CreateGeneralAttributeSet(typeName, memberID)`. Empty initialises the runtime without General Data definitions. The `Data/Tilesets`, `Data/General` and `Data/TextConfigs` collections may be empty or absent. Looking up a missing named resource retains the relevant query’s normal error behaviour.
+`Global.Data` owns shared data loading, resource queries, Blueprint classes and graphs, Actor construction and static previews; require it directly. Empty initialises the runtime without General Data definitions; templates such as [Magic Tower](<../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#magic-tower-data-services-and-variables>) add typed `Source.Data` queries and `CreateGeneralAttributeSet(typeName, memberID)`. The `Data/Tilesets`, `Data/General` and `Data/TextConfigs` collections may be empty or absent. Looking up a missing named resource retains the relevant query’s normal error behaviour.
 
 `Source.Data.InitializeRuntime()` installs the shared providers by calling `Global.Data.InitializeRuntime(options)` once per Lua session. A second call raises an error. Requiring either module leaves initialisation to the caller. Supply both function options. Each preview base class is optional and may be omitted independently.
 
@@ -67,17 +49,14 @@ Keep static definitions in Blueprint, Config and General Data files, and mutable
 
 ### Players
 
-- **Party storage and order**: `GameInstance` keeps ordered keys in `_playerKeys` and objects in `_players`, keyed by the non-empty, unique Player General Data key (`Player.ID`). `getPlayers()` returns the live dictionary; `getPlayerKeys()` returns the live order (its first key is the primary player returned by `getPlayer()`). `getPlayerByIndex()` resolves 0-based indices; `setPlayer(playerKey)` and `setPlayerByClass(playerClass)` promote an existing member to primary; `addPlayerByClass(playerClass, mapPath, position)` appends a member with its required map/cell; `removePlayerByClass` also removes that key's stored map.
-- **Player serialisation**: Saves mirror `playerKeys` and `players` (every key must match exactly one entry with the same restored `Player.ID`), plus a required `customName` string alongside `attr` (`""` selects the localised General Data default; non-empty values must be pre-trimmed and satisfy [Source.MapActors.Player](<../Source Classes/Player.md>)).
-- **Persisted attributes and inventory**: Each Magic Tower Player saves inventory and equipment counts, equipped IDs and State stacks. Its `attr` object comes from `getNumericAttributeBases()` and must include a finite Base value for every numeric attribute in the Player’s current Attribute Sets, matching the generated `int`/`float` schema. Loading rebuilds non-numeric fields from Player General Data and recalculates derived Current values.
-- **Load rebuild order**: Loading restores Base values first, then Item abilities, equipment Effects and State Effects without running initial-equipment or member graphs. Handles, derived Current values, transient Effects, ability specs and tags are not saved — custom persistent additions require their own record and rebuild logic.
+`Source.MapGameInstance` stores ordered player keys in `_playerKeys` and objects in `_players`, with the first key as the primary player returned by `getPlayer()`. In Empty, each player serialises `{ playerClass, tag, position }` via [`Source.MapActors.Player`](<../Source Classes/Player.md>). For Magic Tower's multi-member party helpers, attributes, inventory, equipment and State persistence, see [Players and party persistence](<../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#players-and-party-persistence>).
 
 ### Game variables
 
 Initial game variables load from generated `Scripts/Source/Configs/GameVariables.lua` (save edits in the [Game Variable Manager](<../../Editor User Guide/General Data and Text Config.md#game-variable-manager>) before launching). List and dictionary initial values are ordinary Lua tables rather than Standard containers, and empty tables round-tripped through JSON may not preserve array-vs-object shape.
 
-- **New game vs. save load**: `GameInstance:init` deep-copies the generated map so each new game starts independently (Default Gameplay declares `MTExample = 0` and `ShopPrice = 20`; runtime code can add dynamic keys, though only editor-declared keys appear in `InstVar` selectors). Loading a save replaces the variable table wholesale — generated initial values apply to new games only, and adding, removing or retyping a declaration does not migrate existing saves (retyping resets only the project initial value).
-- **Monitored fields**: Snapshots capture logical values while `deepcopy` strips monitor proxies and subscriptions so `ConditionalActor` listeners stay local to the live session. On load, `onCreate` resubscribes and recomputes visibility without extra save fields.
+- **New game vs. save load**: `GameInstance:init` deep-copies the generated map so each new game starts independently (runtime code can add dynamic keys, though only editor-declared keys appear in `InstVar` selectors). Loading a save replaces the variable table wholesale — generated initial values apply to new games only, and adding, removing or retyping a declaration does not migrate existing saves (retyping resets only the project initial value).
+- **Monitored fields**: Snapshots capture logical values while `deepcopy` strips monitor proxies and subscriptions so listeners (such as Magic Tower's `ConditionalActor`) stay local to the live session. On load, `onCreate` resubscribes and recomputes visibility without extra save fields.
 
 ### Map Actor identity
 
@@ -101,11 +80,8 @@ The Default Gameplay save schema is version `1` (numeric `1`). `SaveCodec` accep
 
 ### Save data collections
 
-- **`telepoints`**: Maps normalised map paths (manifest paths + world coordinates for worlds) to ordered `{ position = {x, y}, tag = "raw tag" }` records (`sf.Vector2u` at runtime; unlocalised string tags). `GameInstance:recordTelepoint(mapPath, position, tag)` preserves the first entry per `(map, position)`; `getTelepoints(mapPath)` returns records, `getVisitedMapPaths()` returns sorted paths (copy), and `getTelepointsForMap(key)` matches ignoring extensions (copy).
-- **`triggeredTutorials`**: Magic Tower saves require this array of unique tutorial keys in display-start order (`list<string>` at runtime, `[]` in a save with no entries). Loading validates the native reader's `n` count against array elements and rejects holes or invalid keys. `hasTriggeredTutorial(key)` queries history and `recordTriggeredTutorial(key)` appends once when mask contraction starts (not while queued).
-- **`shops` record format**: Magic Tower saves require a shared array of `[mapPath, mapTag]` pairs using normalised map/manifest paths and `Actor:getMapTag()`. Entries are unique by full pair in first-visit order, with `[]` for an empty list.
-- **`shops` API and events**: `GameInstance:getShops()` returns a copy; `recordShop(mapPath, tag)` adds a pair while `GameInstance.EnableShopRecord` is enabled (successful shop open records without requiring a purchase; see [Visited shops](<Windows Menus Input and Controls.md#visited-shops>)); `removeShop(mapPath, tag)` removes even when recording is disabled. Both return whether the list changed, publishing `Enums.MotaEventKey.ShopRecordsChanged` (`Source.Configs.ShopRecordsChangePayload`, `{ instance = self }`) only on real changes so subscribers can match `instance`. Revisiting a removed shop can record it again.
 - **`map`**: Object keyed by `playerKeys` where every member has one non-empty normalised map path (extra keys fail loading). `GameInstance:getCurrentMapPath()` returns the primary player's map or `nil`; `applyMapInfo` writes it; `restoreFromData(data)` applies a validated save.
+- **Template extensions**: Gameplay templates add their own save fields on top of this schema; see [Magic Tower save data collections](<../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#save-data-collections>) for `telepoints`, `triggeredTutorials` and `shops`.
 
 ### Save format, encryption and UI contract
 

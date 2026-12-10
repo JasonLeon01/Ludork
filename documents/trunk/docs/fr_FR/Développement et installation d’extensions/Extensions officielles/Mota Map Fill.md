@@ -2,7 +2,7 @@
 
 L’extension officielle Mota Map Fill (`Plugins/OfficialMotaMapFill`) remplit une région de carte existante avec des portes, des ennemis et des récompenses en analysant la connectivité actuelle du terrain et en classant les dégâts de combat des ennemis par rapport à l’état d’un joueur sauvegardé. Installez-la via [Extensions officielles de la version publiée](<../Installer et gérer les extensions.md#extensions-officielles-des-versions-publiées>).
 
-Le projet doit conserver les contrats `Player`, `Enemy`, `DoorBase`, `Teleporter` et `MotaBattleAbility` du Gameplay par défaut. L’extension lance l’exécutable du jeu du projet pour restaurer le joueur, prépare automatiquement le cache de matériaux utilisateur du projet (en signalant toute erreur dans la zone d’état) et calcule les dégâts de combat. Enregistrez les Blueprints, les scripts et les autres modifications hors carte avant d’ouvrir une sauvegarde de référence — les projets C++ Source exigent en outre une compilation à jour via **Compiler**. L’extension n’enregistre pas ces documents.
+Le projet doit conserver les contrats `Player`, `Enemy`, `DoorBase`, `Teleporter` et `MotaBattleAbility` du modèle [Tour magique](<../../Modèles de jeu/Tour magique/Vue d’ensemble.md>). L’extension lance l’exécutable du jeu du projet pour restaurer le joueur, prépare automatiquement le cache de matériaux utilisateur du projet (en signalant toute erreur dans la zone d’état) et calcule les dégâts de combat. Enregistrez les Blueprints, les scripts et les autres modifications hors carte avant d’ouvrir une sauvegarde de référence — les projets C++ Source exigent en outre une compilation à jour via **Compiler**. L’extension n’enregistre pas ces documents.
 
 ## Choisir la région et le joueur de référence
 

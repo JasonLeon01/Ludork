@@ -67,25 +67,15 @@ return StairDirection
 
 通过 `local StairDirection = require("Enums.StairDirection")` 加载枚举并读取 `StairDirection.Up`。蓝图元数据通过 `type = { enum = "Enums.StairDirection" }` 引用枚举模块，参见[枚举 Schema](<蓝图脚本/元数据结构与 Decorator.md#枚举-schema>)。
 
-| Game 项目枚举模块 | 值或用途 |
+| 基础枚举模块 | 值或用途 |
 |---|---|
-| `Enums.StairDirection` | `None`、`Up`、`Down`（以同名字符串存储） |
-| `Enums.BattleResultCode` | `WIN = 1`、`CANNOT_DAMAGE = 2`、`LETHAL_COUNTER_DAMAGE = 3` |
-| `Enums.CriticalResultCode` | `VALUE = 1`、`NOT_NEEDED = 2`、`UNKNOWN = 3` |
-| `Enums.DamageHintLevel` | `NONE = 0`、`BATTLE = 1`、`MAP = 2` |
 | `Enums.WindowTransitionProfile` | `DEFAULT = "Default"`、`MENU = "Menu"` |
-| `Enums.ShopMode` | `BUY = "buy"`、`SELL = "sell"` |
 | `Enums.EventKey` | `LocaleChanged` |
-| `Enums.MotaEventKey` | `AbilitySystemChanged`、`PlayerChanged`、`ShopRecordsChanged` |
-| `Enums.AbilitySystemChangeKind` | `Attribute`、`State` 载荷类型 |
-| `Enums.PlayerChangeKind` | `Inventory`、`Name`、`Map` 载荷类型 |
-| `Enums.MovementLatentOutput` | `STARTED = 0`、`FINISHED = 1` 执行输出引脚索引 |
-| `Enums.CombatResolutionCode` | [战斗计算的中间结果](<源码类/Gameplay.md#motabattleability>) |
-| `Enums.MovementResultCode` | [移动危险查询与提交结果](<源码类/Gameplay.md#movementspecials-与移动危险>) |
-| `Enums.PlayerNameValidationError` | [玩家名称校验错误](<源码类/Player.md#lua-运行时-api>) |
 | `Enums.SaveLoadMode`、`Enums.SaveLoadCloseReason` | [存读档窗口模式与关闭原因](<默认玩法/运行时数据、配置与存档.md#存档>) |
 | `Enums.WorldActorState` | 世界 Actor 生命周期标记：`NEVER_ACTIVE = "NeverActive"`、`ACTIVE = "Active"`、`DORMANT = "Dormant"` |
 | `Enums.WorldPublishPhase` | 区域发布阶段标记：`CONVERT = "convert"`、`BUILD = "build"`、`INDEX = "index"`、`FINALISE = "finalise"` |
+
+特殊游戏模板会在 `Scripts/Enums/` 下追加各自专属的枚举模块，参见[魔塔枚举模块](<../游戏模板/魔塔/概述.md#魔塔枚举模块>)。
 
 原生构建会生成 `Enums.Engine.*`、`Enums.GlobalCore.*`、`Enums.GlobalFunctions.*` 与 `Enums.sf.*`。导出已保存的项目数据时会生成 `Enums.GeneralDataKey`、每个数据类型对应的 `Enums.GeneralData.<TypeName>`，以及 `Enums.Animation` 与 `Enums.Particle`。编辑器直接从当前项目目录解析这些受管字符串枚举（含未保存的修改），运行时 `require` 则加载生成模块。请以所属原生声明或数据库记录为唯一数据源，修改源定义后重新生成，切勿直接编辑生成的枚举文件。
 

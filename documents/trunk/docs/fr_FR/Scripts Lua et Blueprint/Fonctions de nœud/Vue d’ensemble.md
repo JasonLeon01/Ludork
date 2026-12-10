@@ -1,21 +1,16 @@
 # Vue d’ensemble des fonctions de nœud
 
-Ce chapitre répertorie les bibliothèques de nœuds Blueprint Lua sous `Scripts/GlobalFunctions/`, avec leurs entrées, leurs sorties, leur sémantique d’exécution et leurs métadonnées d’éditeur. Le modèle Tour magique ajoute les bibliothèques `Dialogue`, `Gameplay`, `Mota`, `Movement` et `Player`.
+Ce chapitre répertorie les bibliothèques de base de nœuds Blueprint Lua sous `Scripts/GlobalFunctions/`, avec leurs entrées, leurs sorties, leur sémantique d’exécution et leurs métadonnées d’éditeur. Les modèles de jeu peuvent ajouter des bibliothèques supplémentaires — pour les bibliothèques [Dialogue](<../../Modèles de jeu/Tour magique/Fonctions de nœud/Dialogue.md>), [Gameplay](<../../Modèles de jeu/Tour magique/Fonctions de nœud/Gameplay.md>), [Mota](<../../Modèles de jeu/Tour magique/Fonctions de nœud/Mota.md>), [Movement](<../../Modèles de jeu/Tour magique/Fonctions de nœud/Movement.md>) et [Player](<../../Modèles de jeu/Tour magique/Fonctions de nœud/Player.md>) de Tour magique, voir [Modèles de jeu](<../../Modèles de jeu/Vue d’ensemble.md>).
 
 ## Modules
 
 | Module | Responsabilité | Page |
 |---|---|---|
 | `GlobalFunctions.Container` | Structures de boucle et opérations sur les dictionnaires et les listes disponibles sous forme de nœuds Blueprint. | [Container.md](<Container.md>) |
-| `GlobalFunctions.Dialogue` | Messages, voix et choix. | [Dialogue.md](<Dialogue.md>) |
 | `GlobalFunctions.GameMap` | Nœuds de recherche d’acteurs. | [GameMap.md](<GameMap.md>) |
 | `GlobalFunctions.Math` | Nœuds scalaires, vectoriels, de rectangle, d’angle, aléatoires et d’opérateur. | [Math.md](<Math.md>) |
-| `GlobalFunctions.Mota` | Nœuds de manuel des monstres, de région et de transport entre étages. | [Mota.md](<Mota.md>) |
-| `GlobalFunctions.Movement` | Nœuds qui activent ou désactivent le déplacement, attribuent une route de déplacement et lancent la recherche de chemin automatique. | [Movement.md](<Movement.md>) |
-| `GlobalFunctions.Player` | Nœuds qui lisent et modifient l’état, l’inventaire et l’équipement du joueur. | [Player.md](<Player.md>) |
 | `GlobalFunctions.Save` | Nœuds de sauvegarde, de chargement et de chemin de sauvegarde. | [Save.md](<Save.md>) |
 | `GlobalFunctions.Scene` | Transferts de carte, minuteries, caméras, terrain et enregistrements des acteurs. | [Scene.md](<Scene.md>) |
-| `GlobalFunctions.Gameplay` | Nœuds qui lisent un contexte d’événement de gameplay et appliquent des attributs, des états et des événements. | [Gameplay.md](<Gameplay.md>) |
 | `GlobalFunctions.String` | Nœuds de conversion, de recherche, de casse et de sous-chaîne pour les valeurs de chaîne. | [String.md](<String.md>) |
 | `GlobalFunctions.Audio` | Nœuds modifiant les `SoundFilter` et `MusicFilter` partagés et lisant de l’audio ; la lecture n’applique les filtres que lorsque `applyFilter` vaut `true`. | [Audio.md](<Audio.md>) |
 | `GlobalFunctions.Utils` | Nœuds généraux de contrôle de flux, de variables locales et de jeu, d’attributs, d’aide à l’animation, de bus d’événements et de fonctions courantes. | [Utils.md](<Utils.md>) |

@@ -77,4 +77,4 @@ Mettez en forme le texte UI ordinaire directement sur son nœud UI ; utilisez 
 
 ![Éditeur de configuration de texte](../../../images/editor/text-config.webp)
 
-Les clés d’affichage localisées telles que `{ITEM_NAME}` sont résolues au moment de la présentation et non du chargement ; voir [Workflow de localisation du jeu](<../Développement et installation d’extensions/Extensions officielles/Processus de localisation du jeu.md>). Pour les schémas de base de données intégrés du projet Game, voir [Référence des données générales](<Référence des données générales/Vue d’ensemble.md>).
+Les clés d’affichage localisées telles que `{ITEM_NAME}` sont résolues au moment de la présentation et non du chargement ; voir [Workflow de localisation du jeu](<../Développement et installation d’extensions/Extensions officielles/Processus de localisation du jeu.md>). Pour les schémas de base de données intégrés du projet Game, voir [Référence des données générales](<../Modèles de jeu/Tour magique/Référence des données générales/Vue d’ensemble.md>).

@@ -67,25 +67,15 @@ return StairDirection
 
 Chargez une énumération avec `local StairDirection = require("Enums.StairDirection")` et lisez `StairDirection.Up`. Les métadonnées de Blueprint y font référence via `type = { enum = "Enums.StairDirection" }` ; voir [Schémas d’énumération](<Scripts Blueprint/Schéma des métadonnées et décorateurs.md#schémas-dénumération>).
 
-| Module d’énumération du jeu | Valeurs ou rôle |
+| Module d’énumération de base | Valeurs ou rôle |
 |---|---|
-| `Enums.StairDirection` | `None`, `Up`, `Down` (stockées sous forme des mêmes chaînes) |
-| `Enums.BattleResultCode` | `WIN = 1`, `CANNOT_DAMAGE = 2`, `LETHAL_COUNTER_DAMAGE = 3` |
-| `Enums.CriticalResultCode` | `VALUE = 1`, `NOT_NEEDED = 2`, `UNKNOWN = 3` |
-| `Enums.DamageHintLevel` | `NONE = 0`, `BATTLE = 1`, `MAP = 2` |
 | `Enums.WindowTransitionProfile` | `DEFAULT = "Default"`, `MENU = "Menu"` |
-| `Enums.ShopMode` | `BUY = "buy"`, `SELL = "sell"` |
 | `Enums.EventKey` | `LocaleChanged` |
-| `Enums.MotaEventKey` | `AbilitySystemChanged`, `PlayerChanged`, `ShopRecordsChanged` |
-| `Enums.AbilitySystemChangeKind` | Types de charge utile `Attribute`, `State` |
-| `Enums.PlayerChangeKind` | Types de charge utile `Inventory`, `Name`, `Map` |
-| `Enums.MovementLatentOutput` | Indices de sortie d’exécution `STARTED = 0`, `FINISHED = 1` |
-| `Enums.CombatResolutionCode` | [Résultats intermédiaires de résolution de combat](<Classes Source/Gameplay.md#motabattleability>) |
-| `Enums.MovementResultCode` | [Résultats d’interrogation et de validation des dangers de déplacement](<Classes Source/Gameplay.md#movementspecials-et-danger-de-déplacement>) |
-| `Enums.PlayerNameValidationError` | [Erreurs de validation du nom du joueur](<Classes Source/Player.md#api-runtime-lua>) |
 | `Enums.SaveLoadMode`, `Enums.SaveLoadCloseReason` | [Mode et motif de fermeture de la fenêtre de sauvegarde/chargement](<Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#sauvegardes>) |
 | `Enums.WorldActorState` | Libellés du cycle de vie des acteurs du monde : `NEVER_ACTIVE = "NeverActive"`, `ACTIVE = "Active"`, `DORMANT = "Dormant"` |
 | `Enums.WorldPublishPhase` | Libellés de publication des régions : `CONVERT = "convert"`, `BUILD = "build"`, `INDEX = "index"`, `FINALISE = "finalise"` |
+
+Les modèles de jeu spécialisés ajoutent leurs propres modules d’énumération sous `Scripts/Enums/` — voir [Modules d’énumération de Tour magique](<../Modèles de jeu/Tour magique/Vue d’ensemble.md#modules-dénumération-de-tour-magique>).
 
 Les compilations natives génèrent `Enums.Engine.*`, `Enums.GlobalCore.*`, `Enums.GlobalFunctions.*` et `Enums.sf.*`. L’exportation des données enregistrées du projet génère `Enums.GeneralDataKey`, un module `Enums.GeneralData.<TypeName>` par type de données, `Enums.Animation` et `Enums.Particle`. L’éditeur résout ces énumérations de chaînes gérées par le projet directement à partir du catalogue courant (y compris les modifications non enregistrées), tandis que le `require` du runtime charge les modules générés. Considérez les déclarations natives ou les enregistrements de base de données qui en sont propriétaires comme la source de vérité : modifiez ces sources et régénérez, plutôt que de modifier directement les fichiers d’énumération générés.
 

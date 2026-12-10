@@ -17,6 +17,7 @@ Downloads and project information are available on the [Ludork website](https://
 | Add timed subtitles to videos | [Video Subtitles](<Editor User Guide/Video Subtitles.md>) |
 | Learn Lua | [Lua Basics](<Getting Started/Lua Basics.md>) |
 | Write gameplay in Lua or Blueprint | [Lua Runtime and Modules](<Lua and Blueprint Scripting/Lua Runtime and Modules.md>) |
+| Explore built-in gameplay templates (such as Magic Tower) | [Game Templates](<Game Templates/Overview.md>) |
 | Add or change native runtime APIs | [Build and Module Layout](<Native C++ Development/Build and Module Layout.md>) |
 | Deploy optional remote account storage | [Simple Server](<Simple Server/Deployment and Editor Settings.md>) |
 | Preview maps and assets or prepare the native preview host | [PreviewHost](<PreviewHost/Overview.md>) |

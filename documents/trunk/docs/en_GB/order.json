@@ -21,6 +21,10 @@
       "path": "Lua and Blueprint Scripting"
     },
     {
+      "key": "08",
+      "path": "Game Templates"
+    },
+    {
       "key": "04",
       "path": "Native C++ Development"
     },

@@ -92,7 +92,7 @@ Game 项目会将隐藏 Actor 从敌人列表与移动危险判定中过滤掉�
 
 ### 非连通区域隐藏
 
-`GameMap.HideDisconnectedRegions` 为普通有限地图启用原生区域隐藏。可通过 [Gameplay 中的 `hideDisconnectedRegions`](<../../默认玩法/运行时数据、配置与存档.md#共享玩法配置>) 配置启动默认值，或在构造地图前设置此模块默认值；已有地图可调用 `setHideDisconnectedRegions(enabled)` 控制。`GameMap` 对 `sparseWorldConfig` 跳过该默认开关；若直接对稀疏大地图调用原生设置方法并传入 `true`，将抛出错误。
+`GameMap.HideDisconnectedRegions` 为普通有限地图启用原生区域隐藏。可通过[魔塔玩法配置中的 `hideDisconnectedRegions`](<../../../游戏模板/魔塔/玩法配置与存档.md#共享玩法配置>) 配置启动默认值，或在构造地图前设置此模块默认值；已有地图可调用 `setHideDisconnectedRegions(enabled)` 控制。`GameMap` 对 `sparseWorldConfig` 跳过该默认开关；若直接对稀疏大地图调用原生设置方法并传入 `true`，将抛出错误。
 
 图块连通性与替换遵循以下规则：
 

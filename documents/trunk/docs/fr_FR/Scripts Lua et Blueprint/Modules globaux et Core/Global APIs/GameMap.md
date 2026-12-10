@@ -92,7 +92,7 @@ Le projet Game filtre les acteurs masqués des listes d’ennemis et des dangers
 
 ### Régions déconnectées
 
-`GameMap.HideDisconnectedRegions` active le masquage natif des régions pour les cartes ordinaires finies. Configurez sa valeur de démarrage avec [`hideDisconnectedRegions` dans Gameplay](<../../Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#configuration-gameplay-partagée>), définissez la valeur par défaut du module avant de construire des cartes, ou appelez `setHideDisconnectedRegions(enabled)` sur une carte existante. `GameMap` ignore cette valeur par défaut pour `sparseWorldConfig` ; appeler le setter natif avec `true` sur un monde creux lève une erreur.
+`GameMap.HideDisconnectedRegions` active le masquage natif des régions pour les cartes ordinaires finies. Configurez sa valeur de démarrage avec [`hideDisconnectedRegions` dans Tour magique](<../../../Modèles de jeu/Tour magique/Configuration de gameplay et sauvegardes.md#configuration-gameplay-partagée>), définissez la valeur par défaut du module avant de construire des cartes, ou appelez `setHideDisconnectedRegions(enabled)` sur une carte existante. `GameMap` ignore cette valeur par défaut pour `sparseWorldConfig` ; appeler le setter natif avec `true` sur un monde creux lève une erreur.
 
 La connectivité et le remplacement des tuiles suivent ces règles :
 

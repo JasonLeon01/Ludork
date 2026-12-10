@@ -1,6 +1,6 @@
 # ChildActor Component
 
-Spawn a child Actor from a class reference and position it relative to its owning Actor. Default Gameplay uses this component to display the enemy damage readout.
+Spawn a child Actor from a class reference and position it relative to its owning Actor. The [Magic Tower](<../../Game Templates/Magic Tower/Overview.md>) template provides this component to display the enemy damage readout.
 
 `Source.MapActors.Enemy` declares `childActorComp` (`Source.Components.ChildActorComponent`), making it available to Enemy Blueprints and their descendants; native `Engine.Actor` does not declare this field.
 
@@ -11,4 +11,4 @@ Spawn a child Actor from a class reference and position it relative to its ownin
 3. Set `relativePosition` to the child's local offset from the owner (default `[0, 0]`).
 4. Save the Blueprint or map.
 
-**API references:** [ChildActorComponent](<../../Lua and Blueprint Scripting/Source Classes/ChildActorComponent.md>) · [Enemy](<../../Lua and Blueprint Scripting/Source Classes/Enemy.md>) · [EnemyDamageText](<../../Lua and Blueprint Scripting/Source Classes/EnemyDamageText.md>)
+**API references:** [ChildActorComponent](<../../Game Templates/Magic Tower/Source Classes/ChildActorComponent.md>) · [Enemy](<../../Game Templates/Magic Tower/Source Classes/Enemy.md>) · [EnemyDamageText](<../../Game Templates/Magic Tower/Source Classes/EnemyDamageText.md>)

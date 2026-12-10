@@ -77,4 +77,4 @@ Style ordinary UI text directly on its UI node; use **Game → New Text Config**
 
 ![Text Config editor](../../../images/editor/text-config.webp)
 
-Localised display keys such as `{ITEM_NAME}` resolve at presentation time rather than load time; see [Game Localisation Workflow](<../Plug-in Development and Installation/Official Plug-ins/Game Localisation Workflow.md>). For the Game project's built-in database schemas, see [General Data Reference](<General Data Reference/Overview.md>).
+Localised display keys such as `{ITEM_NAME}` resolve at presentation time rather than load time; see [Game Localisation Workflow](<../Plug-in Development and Installation/Official Plug-ins/Game Localisation Workflow.md>). For the Game project's built-in database schemas, see [General Data Reference](<../Game Templates/Magic Tower/General Data Reference/Overview.md>).
