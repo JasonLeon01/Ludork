@@ -46,7 +46,7 @@ FFMPEG_LICENSE_FILES = (
 )
 NON_RUNTIME_LICENSE_DIRECTORIES = (
     "Avalonia", "DotNet", "DotNetPackages", "EditorPackages", "GNUMake",
-    "HarmonyOSSans", "MicrosoftVisualCppRuntime", "SampleMusic", "Toolchain",
+    "HarmonyOSSans", "MicrosoftVisualCppRuntime", "Toolchain",
 )
 RUNTIME_STATE_PATHS = (
     "Log", "Save", "Main.ini", "Main.plist", "Ludork.ini", "Ludork.plist",
@@ -109,7 +109,7 @@ def is_source_entry_excluded(
 ) -> bool:
     path = relative.as_posix()
     name = relative.name
-    if _matches(path, "Server", platform):
+    if _matches(path, "Server", platform) or _matches(path, "Main.proj", platform):
         return True
     if platform != "win32" and name == ".DS_Store":
         return True
@@ -305,14 +305,10 @@ def _require_absent(path: pathlib.Path) -> None:
 
 
 def validate_asset_notices(project: pathlib.Path) -> None:
-    for asset, notice in (
-        ("Assets/Fonts/HarmonyOS_SansSC_Medium.ttf", "Assets/Fonts/LICENSE.txt"),
-        ("Assets/Musics/To Walk the Unseen Path.mp3", "Assets/Musics/LICENSE.md"),
-    ):
-        if (project / asset).is_file():
-            path = project / notice
-            if not path.is_file() or path.stat().st_size == 0:
-                raise ValueError(f"Game asset {asset} requires its notice: {path}")
+    font = project / "Assets/Fonts/HarmonyOS_SansSC_Medium.ttf"
+    notice = font.with_name("LICENSE.txt")
+    if font.is_file() and (not notice.is_file() or notice.stat().st_size == 0):
+        raise ValueError(f"Game asset {font} requires its notice: {notice}")
 
 
 def _runtime_library(path: pathlib.Path) -> bool:

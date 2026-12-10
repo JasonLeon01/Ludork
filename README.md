@@ -80,4 +80,4 @@ See the [tool reference](https://github.com/JasonLeon01/Ludork/blob/main/tools/R
 
 Ludork uses the [Zlib License](LICENSE.md), including commercial use. Dependencies and assets retain their own terms; see [Third-Party Notices](https://jasonleon01.github.io/Ludork/notices/?lang=en_GB&version=1.0) and the [licence-text index](Licenses/README.md). Preserve applicable notices and licence texts when distributing your game; packaging does not verify their legal completeness.
 
-The Game project's sample music is restricted to personal, non-commercial use under its supplied Suno Free Tier terms, which do not establish raw-track redistribution rights. Remove or replace it, or obtain express redistribution rights, before publishing a package containing it. The bundled font retains its supplied terms.
+The bundled font retains its supplied terms.

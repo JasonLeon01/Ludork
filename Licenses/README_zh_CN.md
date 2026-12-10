@@ -13,7 +13,7 @@ Ludork 使用 [Zlib 许可证](../LICENSE.md)；第三方组件和资产适用�
 | `Lua`、`LuaSF`、`SFML`、`LuaGlue`、`lua-cjson`、`zlib`、`IXWebSocket`、`NativeDependencies` | 模板公共运行时声明 |
 | `FFmpeg` | 可选视频运行时声明 |
 | `GNUMake`、`MicrosoftVisualCppRuntime` | 编辑器及外部再分发条款，不进入模板 |
-| `HarmonyOSSans`、`SampleMusic` | 资产声明；模板副本留在资产旁 |
+| `HarmonyOSSans` | 字体许可证，工程模板在字体旁附带副本 |
 
 C++ Source 模板在 `Engine/PlatformHosts/Android/gradle/wrapper` 下随 Android Gradle wrapper 保留完整许可证与中英文来源说明。
 

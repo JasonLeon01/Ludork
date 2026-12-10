@@ -21,10 +21,21 @@ sys.path.insert(0, str(ROOT))
 from Toolchain.configure_project_template import configure_project
 from Toolchain.cpp_dependencies.session import project_lock
 from Toolchain.file_workers import process_worker_count
-from Toolchain.game_template import CONTENT_DIRECTORIES, content_files, discover, is_content_file, link
-from Toolchain.packaging_constants import NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES
+from Toolchain.game_template import CONTENT_DIRECTORIES, check_placeholder, content_files, discover, is_content_file, link
+from Toolchain.packaging_constants import NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, PACKAGE_CACHE_DIRECTORIES
 from Toolchain.project_entry import APP_NAME_TOKEN, ENTRY_SCRIPT, ENTRY_TEMPLATE, read_entry_template
-from Toolchain.template_contents import copy_tree
+from Toolchain.resource_constants import RESOURCE_PACKAGES
+from Toolchain.template_contents import GENERATED_IDE_PATHS, RUNTIME_STATE_PATHS, copy_tree
+
+
+_CONTENT_ROOTS = {name.casefold() for name in CONTENT_DIRECTORIES}
+_LOCAL_STATE = {name.casefold() for name in (
+    *RUNTIME_STATE_PATHS, *PACKAGE_CACHE_DIRECTORIES, *GENERATED_IDE_PATHS, *RESOURCE_PACKAGES,
+    "Main.proj", "Main.sln", "Binaries", "Intermediate", "build", "build-web", "bin", "obj",
+    "dist", "dist-luac", "ThirdPartySource", "Server",
+)}
+_BUILD_DIRS = {"thirdparty", "__pycache__", "build", "bin", "obj"}
+_PROJECT_DOTFILES = {".clang-format", ".clang-tidy", ".emmyrc.json", ".gitignore", ".luafmt.toml"}
 
 
 def digest(path: Path) -> str | None:
@@ -51,49 +62,62 @@ def safe_path(root: Path, name: str) -> Path:
     return target
 
 
-def authored_base(game: Path) -> dict[str, Path]:
+def export_outputs(project: Path) -> set[str]:
+    record = safe_path(project, "EditorCache/ProjectExport.json")
+    if not record.is_file():
+        return set()
+    try:
+        outputs = json.loads(record.read_text(encoding="utf-8-sig"))["snapshot"]["outputs"]
+        return {name.casefold() for name in outputs}
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"Cannot identify generated files from {record}: {error}") from error
+
+
+def is_authored_file(relative: Path, exported: set[str]) -> bool:
+    root = relative.parts[0].casefold()
+    if root in _LOCAL_STATE or relative.as_posix().casefold() in exported:
+        return False
+    if root in _CONTENT_ROOTS:
+        return is_content_file(relative)
+    if relative.as_posix() in _PROJECT_DOTFILES:
+        return True
+    parts = relative.parts[1:] if relative.parts[0] == ".vscode" else relative.parts
+    if any(part.startswith((".", "~$")) for part in parts):
+        return False
+    if any(part.casefold() in _BUILD_DIRS for part in relative.parts[:-1]):
+        return False
+    return not relative.name.casefold().endswith((".o", ".obj", ".pdb", ".pyc", ".log"))
+
+
+def authored_base(game: Path, exported: set[str]) -> dict[str, Path]:
     output = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."], cwd=game)
     result = {}
     for name in output.decode("utf-8").split("\0"):
-        if not name or name == "Main.proj":
-            continue
-        relative = Path(name)
-        if relative.parts[0] in CONTENT_DIRECTORIES and not is_content_file(relative):
-            continue
-        path = safe_path(game, name)
-        if path.is_file():
-            result[name] = path
+        if name and is_authored_file(Path(name), exported):
+            path = safe_path(game, name)
+            if path.is_file():
+                check_placeholder(Path(name), path)
+                result[name] = path
     return result
 
 
-def local_files(project: Path, known: set[str]) -> dict[str, Path]:
+def local_files(project: Path, known: set[str], exported: set[str]) -> dict[str, Path]:
     files = {name: path for name in known if (path := safe_path(project, name)).is_file()}
-    record = safe_path(project, "EditorCache/ProjectExport.json")
-    exported = set()
-    if record.is_file():
-        try:
-            exported.update(json.loads(record.read_text(encoding="utf-8-sig"))["snapshot"]["outputs"])
-        except (KeyError, TypeError, ValueError) as error:
-            raise ValueError(f"Cannot identify generated files from {record}: {error}") from error
     roots = [*sorted(CONTENT_DIRECTORIES), "Application", "Engine"]
     for name in roots:
         directory = safe_path(project, name)
         for folder, directories, names in os.walk(directory):
             parent = Path(folder)
             # Build products and prepared native dependencies are outside authored sources.
-            directories[:] = [part for part in directories if part not in {
-                "ThirdParty", "__pycache__", "build", "bin", "obj", ".git", ".vs",
-            } and not part.startswith(".") and not link(parent / part)]
+            directories[:] = [part for part in directories if part.casefold() not in _BUILD_DIRS
+                              and not part.startswith(".") and not link(parent / part)]
             for filename in names:
                 relative = (parent / filename).relative_to(project)
-                if relative.parts[0] in CONTENT_DIRECTORIES:
-                    if not is_content_file(relative):
-                        continue
-                elif filename.startswith(".") or filename.endswith((".o", ".obj", ".pdb", ".log")):
-                    continue
-                key = relative.as_posix()
-                if key not in exported:
-                    files[key] = safe_path(project, key)
+                if is_authored_file(relative, exported):
+                    key = relative.as_posix()
+                    path = safe_path(project, key)
+                    check_placeholder(relative, path)
+                    files[key] = path
     return files
 
 
@@ -202,10 +226,10 @@ def publish(changes: list[Change], state: Path, values: dict[str, str], entry_ha
 
 
 def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: Path, overlay: Path | None,
-           state: Path, write_back: bool) -> None:
+           state: Path, write_back: bool, exported: set[str]) -> None:
     record = json.loads(state.read_text(encoding="utf-8"))
-    previous = record["files"]
-    files = local_files(project, set(previous) | set(inputs))
+    previous = {name: value for name, value in record["files"].items() if is_authored_file(Path(name), exported)}
+    files = local_files(project, set(previous) | set(inputs), exported)
     upstream = hashes(inputs)
     local = hashes(files)
     changes = []
@@ -256,7 +280,7 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
             prepared = Path(temporary) / "Entry.lua"
             prepared.write_bytes(entry_content)
             changes.append(Change(entry, current_entry, prepared, entry_hash))
-        if changes or values != previous or record["generatedEntry"] != entry_hash:
+        if changes or values != record["files"] or record["generatedEntry"] != entry_hash:
             publish(changes, state, values, entry_hash)
     print(f"{project.name}: {len(changes)} file change(s) applied.")
 
@@ -275,16 +299,19 @@ def run(repository: Path, selection: str | None = None, *, write_back: bool = Fa
     states = safe_path(output, ".state")
     states.mkdir(parents=True, exist_ok=True)
     with project_lock(output):
-        base = authored_base(game)
+        base_exports = export_outputs(game)
+        base = authored_base(game, base_exports)
         for source in choices.values():
             project = safe_path(output, source.name if source else "Empty")
             state = safe_path(states, project.name + ".json")
-            inputs = base | (content_files(source) if source else {})
+            exported = base_exports | export_outputs(project)
+            inputs = {name: path for name, path in (base | (content_files(source) if source else {})).items()
+                      if name.casefold() not in exported}
             if not project.exists() and not state.exists() and not write_back:
                 create(repository, project, inputs, state)
                 print(f"Created {project / 'Main.proj'}")
             elif state.is_file() and project.is_dir():
-                update(project, base, inputs, game, source, state, write_back)
+                update(project, base, inputs, game, source, state, write_back, exported)
             else:
                 raise ValueError(f"Project and synchronization record must exist together: {project} and {state}")
 

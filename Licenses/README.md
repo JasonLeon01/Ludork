@@ -13,7 +13,7 @@ The editor package includes this canonical tree in full. The independently distr
 | `Lua`, `LuaSF`, `SFML`, `LuaGlue`, `lua-cjson`, `zlib`, `IXWebSocket`, `NativeDependencies` | Common template runtime notices |
 | `FFmpeg` | Optional video-runtime notices |
 | `GNUMake`, `MicrosoftVisualCppRuntime` | Editor/external redistribution terms; excluded from templates |
-| `HarmonyOSSans`, `SampleMusic` | Asset notices; template copies stay beside the assets |
+| `HarmonyOSSans` | Font licence, also included beside the font in project templates |
 
 C++ Source templates retain the Android Gradle wrapper's complete licence and bilingual source notice beside it in `Engine/PlatformHosts/Android/gradle/wrapper`.
 

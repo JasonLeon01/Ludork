@@ -4,7 +4,7 @@ import argparse
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import sys
 import tempfile
@@ -18,30 +18,40 @@ from .template_contents import EXPORT_DIRECTORIES, EXPORT_FILES, GENERAL_DATA_EN
 
 CONTENT_DIRECTORIES = {"Assets", "Data", "Scripts"}
 CONTENT_FILES = {".emmyrc.json", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES_zh_CN.md"}
-GENERATED_DIRECTORIES = (
+_GENERATED_DIRECTORIES = tuple(PurePosixPath(name.casefold()) for name in (
     *EXPORT_DIRECTORIES, GENERAL_DATA_ENUM_DIRECTORY, "Assets/Shaders/MaterialGenerated",
     *("Scripts/" + name for name in NATIVE_ENUM_DIRECTORIES),
-)
-GENERATED_FILES = {
+))
+_GENERATED_FILES = {name.casefold() for name in (
     *EXPORT_FILES, *RUNTIME_SETTINGS_FILES, "Scripts/Entry.lua", "Scripts/Entry.luac",
     "Data/BuildInfo.json", *("Scripts/" + name for name in NATIVE_LUA_FILES),
-}
+)}
+MUSIC_PLACEHOLDER = "Assets/Musics/.gitkeep"
 
 
 def is_content_file(relative: Path) -> bool:
-    if relative.as_posix() in GENERATED_FILES or any(relative.is_relative_to(name) for name in GENERATED_DIRECTORIES):
+    spelling = relative.as_posix()
+    folded = PurePosixPath(spelling.casefold())
+    if spelling in CONTENT_FILES or spelling == MUSIC_PLACEHOLDER:
+        return True
+    if not relative.parts or relative.parts[0] not in CONTENT_DIRECTORIES:
         return False
-    if relative.is_relative_to("Scripts/Source/Locale") and relative.as_posix() != "Scripts/Source/Locale/Core.lua":
+    if any(part.startswith((".", "~$")) for part in relative.parts):
         return False
-    if relative.name.startswith(("~$", ".")) and relative.as_posix() not in CONTENT_FILES:
+    if folded.as_posix() in _GENERATED_FILES or any(folded.is_relative_to(path) for path in _GENERATED_DIRECTORIES):
         return False
-    if relative.name.endswith((".anim.json", ".luac", ".pyc", ".log")):
-        return False
-    return relative.parts[0] in CONTENT_DIRECTORIES or relative.as_posix() in CONTENT_FILES
+    if folded.is_relative_to("scripts/source/locale"):
+        return spelling == "Scripts/Source/Locale/Core.lua"
+    return not folded.name.endswith((".anim.json", ".luac", ".pyc", ".log"))
 
 
 def link(path: Path) -> bool:
     return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
+def check_placeholder(relative: Path, source: Path) -> None:
+    if relative.as_posix() == MUSIC_PLACEHOLDER and source.stat().st_size:
+        raise ValueError(f"Game template directory placeholder must be empty: {source}")
 
 
 def content_files(source: Path) -> dict[str, Path]:
@@ -51,6 +61,9 @@ def content_files(source: Path) -> dict[str, Path]:
     spellings = set()
     for parent, directories, names in os.walk(source, onerror=raise_error):
         directory = Path(parent)
+        for name in directories:
+            if name.startswith((".", "~$")):
+                raise ValueError(f"Unexpected game template directory: {directory / name}")
         for name in [*directories, *names]:
             item = directory / name
             if link(item):
@@ -60,12 +73,13 @@ def content_files(source: Path) -> dict[str, Path]:
                 raise ValueError(f"Case-insensitive game template path collision: {item}")
             spellings.add(spelling)
         for name in names:
-            if name == ".DS_Store" or name.startswith("~$"):
+            if name.casefold() == ".ds_store" or name.startswith("~$"):
                 continue
             item = directory / name
             relative = item.relative_to(source)
             if not is_content_file(relative) or not item.is_file():
                 raise ValueError(f"Unexpected game template file: {item}")
+            check_placeholder(relative, item)
             files[relative.as_posix()] = item
     if not files:
         raise ValueError(f"Game template is empty: {source}")

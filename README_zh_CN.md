@@ -80,4 +80,4 @@ dotnet run --project Ludork.csproj
 
 Ludork 使用 [Zlib 许可证](LICENSE.md)，允许商业使用。依赖和资产各自适用其条款，详见[第三方声明](https://jasonleon01.github.io/Ludork/notices/?lang=zh_CN&version=1.0)及[许可证正文索引](Licenses/README_zh_CN.md)。分发游戏时应保留适用声明和许可证正文；打包流程不校验法律材料的完整性。
 
-Game 项目的示例音乐按随附 Suno Free Tier 条款仅限个人非商业使用，该条款未授予原始曲目的再分发权。发布包含该曲目的发行包前，请移除或替换曲目，或取得明确的再分发权。随附字体适用其原有条款。
+随附字体适用其原有条款。
