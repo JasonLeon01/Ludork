@@ -12,7 +12,6 @@
 ---@field targetStairDirection Enums.StairDirection | nil
 
 ---@class Source.Mota.MapSession: Source.Scenes.SceneMap.MapSession
----@field private _worldTransferMovement     { player: Source.MapActors.Player.Player, enabled: boolean } | nil
 ---@field private _currentRegion             string | nil
 ---@field private _previewPaths              { mapKey: string, currentMap: string, mapPath: string, currentPath: string } | nil
 ---@field private _pendingTeleporterTransfer Source.Mota.MapSession.PendingTeleporterTransfer | nil

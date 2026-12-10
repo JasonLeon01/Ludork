@@ -1,7 +1,7 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local PlayerChangeKind = require("Enums.PlayerChangeKind")
-local EventKey = require("Enums.EventKey")
+local MotaEventKey = require("Enums.MotaEventKey")
 local MapSceneBase = require("Source.Scenes.MapSceneBase")
 local GameplayScene = require("Source.Gameplay.GameplayScene")
 local ConditionalActor = require("Source.MapActors.ConditionalActor")
@@ -135,7 +135,7 @@ function Scene:loadMap(mapPath, initialPosition)
     if region ~= nil then
         Scene.ShowRegionTitle(region)
     end
-    Engine.publish(EventKey.PlayerChanged, { owner = self.player, kind = PlayerChangeKind.Map })
+    Engine.publish(MotaEventKey.PlayerChanged, { owner = self.player, kind = PlayerChangeKind.Map })
     return mapFile
 end
 

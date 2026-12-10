@@ -274,7 +274,7 @@ function Controller:_buyItem(itemID)
     end
     self._player:addAttr("GOLD", -price)
     self._player:addItem(itemID, 1)
-    GameSystem.PlaySE(GameSystem.GetShopSE())
+    GameSystem.PlaySE(GameSystem.GetConfigValue("Audio", "shopSE"))
     self:_refreshItems()
 end
 
@@ -287,7 +287,7 @@ function Controller:_sellItem(itemID)
         return
     end
     self._player:addAttr("GOLD", price)
-    GameSystem.PlaySE(GameSystem.GetShopSE())
+    GameSystem.PlaySE(GameSystem.GetConfigValue("Audio", "shopSE"))
     self:_refreshItems()
 end
 

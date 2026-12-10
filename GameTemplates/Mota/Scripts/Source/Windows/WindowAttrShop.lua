@@ -168,7 +168,7 @@ function Controller:confirmItem()
         self:refreshItems()
         return
     end
-    GameSystem.PlaySE(GameSystem.GetShopSE())
+    GameSystem.PlaySE(GameSystem.GetConfigValue("Audio", "shopSE"))
     self:refreshPriceText()
     self:refreshItems()
 end

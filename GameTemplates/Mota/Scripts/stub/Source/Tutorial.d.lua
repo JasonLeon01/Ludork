@@ -1,6 +1,6 @@
----@meta Global.Tutorial
+---@meta Source.Tutorial
 
----@class Global.Tutorial.Handler
+---@class Source.Tutorial.Handler
 ---@field show fun(key: string): Engine.AsyncOperation
 
 local Tutorial = {}

@@ -1,0 +1,38 @@
+{
+    "$schema": "https://raw.githubusercontent.com/EmmyLuaLs/emmylua-analyzer-rust/refs/heads/main/crates/emmylua_code_analysis/resources/schema.json",
+    "runtime": {
+        "version": "Lua5.4"
+    },
+    "workspace": {
+        "ignoreDir": [
+            "Server",
+            "Binaries",
+            "bin",
+            "build",
+            "build-web",
+            "dist",
+            "Log",
+            "obj",
+            "EditorCache",
+            "ThirdPartySource",
+            "Engine/ThirdParty",
+            "Intermediate"
+        ],
+        "workspaceRoots": [
+            "./Scripts/stub"
+        ],
+        "moduleMap": [
+            {
+                "pattern": "^Scripts[.]Enums[.](.*)$",
+                "replace": "Enums.$1"
+            },
+            {
+                "pattern": "^Scripts[.](Global[.]WorldMapConstants|Global[.]Data[.]LoadSpecs|Source[.]Configs[.](BlueprintTypes|HotKey|MapConstants|Tutorial|GameplayConstants|RegionDict))$",
+                "replace": "$1"
+            }
+        ],
+        "library": [
+            "./Scripts/stub"
+        ]
+    }
+}

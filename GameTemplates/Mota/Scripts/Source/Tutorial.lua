@@ -1,7 +1,7 @@
 local GlobalCore = require("GlobalCore")
 
 local Tutorial = {}
----@type table<GlobalCore.SceneBase, Global.Tutorial.Handler | nil>
+---@type table<GlobalCore.SceneBase, Source.Tutorial.Handler | nil>
 local handlers = setmetatable({}, { __mode = "k" })
 
 function Tutorial.Register(scene, show)
@@ -15,7 +15,7 @@ function Tutorial.Register(scene, show)
     end
 end
 
----@return Global.Tutorial.Handler
+---@return Source.Tutorial.Handler
 local function currentHandler()
     local scene = assert(GlobalCore.SceneManager.getScene(), "Tutorial requires an active scene")
     local handler = handlers[scene]

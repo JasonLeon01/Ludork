@@ -3,6 +3,7 @@ local Item = require("Enums.GeneralData.Item")
 local State = require("Enums.GeneralData.State")
 local Data = require("Source.Data")
 local EventKey = require("Enums.EventKey")
+local MotaEventKey = require("Enums.MotaEventKey")
 local PlayerChangeKind = require("Enums.PlayerChangeKind")
 local GeneralDataTypes = require("Source.Configs.GeneralDataTypes")
 local Effects = require("Source.Gameplay.Effects")
@@ -100,7 +101,7 @@ end
 ---@class Source.Windows.PlayerAttrHUD.Controller
 local Controller = {}
 
-Controller.refreshEvents = { EventKey.LocaleChanged, EventKey.AbilitySystemChanged, EventKey.PlayerChanged }
+Controller.refreshEvents = { EventKey.LocaleChanged, MotaEventKey.AbilitySystemChanged, MotaEventKey.PlayerChanged }
 
 function Controller:init(inst, openMenuCallback, shortcutCallbacks)
     self._inst = inst
@@ -251,7 +252,7 @@ function Controller:_initialiseAvatar(player)
 end
 
 function Controller:bind()
-    self:subscribe(EventKey.ShopRecordsChanged, self:bindCallback(Controller._onShopRecordsChanged))
+    self:subscribe(MotaEventKey.ShopRecordsChanged, self:bindCallback(Controller._onShopRecordsChanged))
     self:refreshShortcuts()
     if self._avatarTexture == nil then
         self:setProperty("Avatar", "visible", false)

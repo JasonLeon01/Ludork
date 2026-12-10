@@ -18,11 +18,12 @@
 ---@field triggeredTutorials string[]                                                  Ordered tutorial keys.
 
 ---@class Source.GameInstance.GameInstance: Source.MapGameInstance
----@field EnableShopRecord            boolean                                                                                                                                                                                                           Defaults to true. Disabling stops new records and the shop-list shortcut without clearing saved records.
----@field _cachedTelepoints           table<string, Source.GameInstance.TelepointRecord[]>
----@field _shops                      Source.GameInstance.ShopRecord[]
----@field _triggeredTutorials         list<string>
----@field recordTelepoint             fun(self: Source.GameInstance.GameInstance, mapPath: string, position: sf.Vector2u, tag: string)
+---@field EnableShopRecord    boolean                                                                                          Defaults to true. Disabling stops new records and the shop-list shortcut without clearing saved records.
+---@field _cachedNewItem      table<string, boolean>
+---@field _cachedTelepoints   table<string, Source.GameInstance.TelepointRecord[]>
+---@field _shops              Source.GameInstance.ShopRecord[]
+---@field _triggeredTutorials list<string>
+---@field recordTelepoint     fun(self: Source.GameInstance.GameInstance, mapPath: string, position: sf.Vector2u, tag: string)
 local GameInstance = {}
 
 ---@param includeScreenshot? boolean

@@ -9,8 +9,6 @@ local ResourceFileConstants = Engine.ResourceFileConstants
 local FontManager = GlobalCore.FontManager
 local RuntimeProviders = Engine.RuntimeProviders
 
----@type function
-local extractConfigValues
 local System = {}
 
 local systemState = {
@@ -24,18 +22,6 @@ local systemState = {
     startPlayerClassPath = "",
     startRegion = "",
     startPos = sf.Vector2u.new(0, 0),
-    cursorSE = "",
-    decisionSE = "",
-    cancelSE = "",
-    buzzerSE = "",
-    shopSE = "",
-    saveSE = "",
-    loadSE = "",
-    gateSE = "",
-    stairSE = "",
-    getSE = "",
-    equipSE = "",
-    titleBGM = "",
     audioConfigValues = {},
     savedScreenImage = nil
 }
@@ -60,14 +46,20 @@ local function blueprintRelativePathToClassPath(relativePath)
     return "Data.Blueprints." .. classRelativePath:gsub("/", ".")
 end
 
----@param value string | nil
----@return string
-local function preloadSound(value)
-    local path = tostring(value or "")
-    if bool(path) then
-        GlobalCore.AudioManager.requestSound(path)
+local function loadAudioConfig()
+    local data = Engine.loadData("./Data/Configs/Audio.json")
+    assert(Class.isInstance(data, "table"), "Audio configuration must be an object")
+    ---@cast data table<string, string | { type: string, base: string, value: string }>
+    local values = {}
+    for key, setting in pairs(data) do
+        if Class.isInstance(setting, "table") and setting.value ~= nil then
+            values[key] = setting.value
+            if setting.type == "file" and setting.base == "Sounds" and bool(setting.value) then
+                GlobalCore.AudioManager.requestSound(setting.value)
+            end
+        end
     end
-    return path
+    return values
 end
 
 function System.Init()
@@ -109,33 +101,8 @@ function System.Init()
     Engine.DefaultFontSize = systemState.fontSize
     Engine.DefaultWindowskinName = systemState.windowskinName
     GameMap.DefaultCoverAlpha = coverOpaqueAlpha
-    local audioData = Engine.loadData("./Data/Configs/Audio.json")
-    systemState.audioConfigValues = extractConfigValues(audioData)
-    systemState.cursorSE = preloadSound(systemState.audioConfigValues.cursorSE)
-    systemState.decisionSE = preloadSound(systemState.audioConfigValues.decisionSE)
-    systemState.cancelSE = preloadSound(systemState.audioConfigValues.cancelSE)
-    systemState.buzzerSE = preloadSound(systemState.audioConfigValues.buzzerSE)
-    systemState.shopSE = preloadSound(systemState.audioConfigValues.shopSE)
-    systemState.saveSE = preloadSound(systemState.audioConfigValues.saveSE)
-    systemState.loadSE = preloadSound(systemState.audioConfigValues.loadSE)
-    systemState.gateSE = preloadSound(systemState.audioConfigValues.gateSE)
-    systemState.stairSE = preloadSound(systemState.audioConfigValues.stairSE)
-    systemState.getSE = preloadSound(systemState.audioConfigValues.getSE)
-    systemState.equipSE = preloadSound(systemState.audioConfigValues.equipSE)
-    systemState.titleBGM = tostring(systemState.audioConfigValues.titleBGM or "")
+    systemState.audioConfigValues = loadAudioConfig()
     GameplayConfig.Apply()
-end
-
----@param configData table<string, string | { value: string }>
----@return table<string, string>
-function extractConfigValues(configData)
-    local result = {}
-    for key, setting in pairs(configData) do
-        if Class.isInstance(key, "string") and Class.isInstance(setting, "table") and setting.value ~= nil then
-            result[key] = setting.value
-        end
-    end
-    return result
 end
 
 function System.GetConfigValue(configName, settingName)
@@ -200,51 +167,31 @@ function System.GetStartPos()
 end
 
 function System.GetCursorSE()
-    return systemState.cursorSE
+    return System.GetConfigValue("Audio", "cursorSE")
 end
 
 function System.GetDecisionSE()
-    return systemState.decisionSE
+    return System.GetConfigValue("Audio", "decisionSE")
 end
 
 function System.GetCancelSE()
-    return systemState.cancelSE
+    return System.GetConfigValue("Audio", "cancelSE")
 end
 
 function System.GetBuzzerSE()
-    return systemState.buzzerSE
-end
-
-function System.GetShopSE()
-    return systemState.shopSE
+    return System.GetConfigValue("Audio", "buzzerSE")
 end
 
 function System.GetSaveSE()
-    return systemState.saveSE
+    return System.GetConfigValue("Audio", "saveSE")
 end
 
 function System.GetLoadSE()
-    return systemState.loadSE
-end
-
-function System.GetGateSE()
-    return systemState.gateSE
-end
-
-function System.GetStairSE()
-    return systemState.stairSE
-end
-
-function System.GetGetSE()
-    return systemState.getSE
-end
-
-function System.GetEquipSE()
-    return systemState.equipSE
+    return System.GetConfigValue("Audio", "loadSE")
 end
 
 function System.GetTitleBGM()
-    return systemState.titleBGM
+    return System.GetConfigValue("Audio", "titleBGM")
 end
 
 function System.GetSavedScreenImage()

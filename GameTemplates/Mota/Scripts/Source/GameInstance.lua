@@ -1,5 +1,5 @@
 local Engine = require("Engine")
-local EventKey = require("Enums.EventKey")
+local MotaEventKey = require("Enums.MotaEventKey")
 local MapGameInstance = require("Source.MapGameInstance")
 local GameInstanceShops = require("Source.Utils.GameInstance.Shops")
 local MapPath = require("Global.Utils.MapPath")
@@ -159,7 +159,7 @@ function GameInstance:recordShop(mapPath, mapTag)
     end
     local changed = GameInstanceShops.Append(self._shops, mapPath, mapTag)
     if changed then
-        Engine.publish(EventKey.ShopRecordsChanged, { instance = self })
+        Engine.publish(MotaEventKey.ShopRecordsChanged, { instance = self })
     end
     return changed
 end
@@ -167,7 +167,7 @@ end
 function GameInstance:removeShop(mapPath, mapTag)
     local changed = GameInstanceShops.Remove(self._shops, mapPath, mapTag)
     if changed then
-        Engine.publish(EventKey.ShopRecordsChanged, { instance = self })
+        Engine.publish(MotaEventKey.ShopRecordsChanged, { instance = self })
     end
     return changed
 end

@@ -134,7 +134,7 @@ function Controller:onConfirmAction()
     end
     local equipID = assert(self._equipList[self.host.index + 1])
     local currentEquipped = self._player:getEquipInfo(self._slotKey)
-    GameSystem.PlaySE(GameSystem.GetEquipSE())
+    GameSystem.PlaySE(GameSystem.GetConfigValue("Audio", "equipSE"))
     if equipID == self.UNEQUIP or equipID == currentEquipped then
         if bool(currentEquipped) then
             self._player:unequip(self._slotKey)

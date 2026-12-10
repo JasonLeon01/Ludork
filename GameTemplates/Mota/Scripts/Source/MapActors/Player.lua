@@ -8,7 +8,7 @@ local Battler = require("Source.Battler")
 local Effects = require("Source.Gameplay.Effects")
 local GeneralDataGraphAbility = require("Source.Gameplay.GeneralDataGraphAbility")
 local LocaleCore = require("Source.Locale.Core")
-local EventKey = require("Enums.EventKey")
+local MotaEventKey = require("Enums.MotaEventKey")
 local GameplayConstants = require("Source.Configs.GameplayConstants")
 local GeneralDataKey = require("Enums.GeneralDataKey")
 local PlayerNameValidationError = require("Enums.PlayerNameValidationError")
@@ -30,7 +30,7 @@ local function publishPlayerChanged(player, kind, name)
     if player:getLoading() then
         return
     end
-    Engine.publish(EventKey.PlayerChanged, {
+    Engine.publish(MotaEventKey.PlayerChanged, {
         owner = player,
         kind = kind,
         name = name

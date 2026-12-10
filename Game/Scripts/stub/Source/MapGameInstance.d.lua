@@ -54,6 +54,12 @@
 ---@class Source.MapGameInstance
 ---@field _playerKeys                 string[]
 ---@field _players                    table<string, Source.MapActors.Player.Player>
+---@field _currentRegion              string
+---@field _variables                  table<string, Source.GameInstance.RecordValue>
+---@field _cachedAddedActors          table<string, Source.GameInstance.AddedActorRecord[]>
+---@field _cachedActorPositions       table<string, table<string, sf.Vector2i>>
+---@field _cachedDestroyedActors      table<string, string[]>
+---@field _cachedTerrainDestructions  table<string, table<string, table<string, Source.GameInstance.TerrainChangeRecord>>>
 ---@field _cachedMaps                 table<string, string>
 ---@field _cachedWorldMovedActors     table<string, Source.GameInstance.WorldMovedActorRecord[]>
 ---@field _screenshot                 integer[] | nil

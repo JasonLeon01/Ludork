@@ -2,7 +2,7 @@ local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local AbilitySystemChangeKind = require("Enums.AbilitySystemChangeKind")
 local Data = require("Global.Data")
-local EventKey = require("Enums.EventKey")
+local MotaEventKey = require("Enums.MotaEventKey")
 
 local AbilitySystemComponent = GlobalCore.AbilitySystemComponent
 local AttributeSet = GlobalCore.AttributeSet
@@ -25,7 +25,7 @@ local function onNumericAttributeChanged(oldValue, newValue, _change, battler, n
     if oldValue == newValue then
         return
     end
-    Engine.publish(EventKey.AbilitySystemChanged, {
+    Engine.publish(MotaEventKey.AbilitySystemChanged, {
         owner = battler,
         kind = AbilitySystemChangeKind.Attribute,
         name = name

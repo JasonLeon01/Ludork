@@ -4,7 +4,7 @@ local AbilitySystemChangeKind = require("Enums.AbilitySystemChangeKind")
 local GeneralDataGraphAbility = require("Source.Gameplay.GeneralDataGraphAbility")
 local SpecialAbilities = require("Source.Gameplay.SpecialAbilities")
 local Data = require("Source.Data")
-local EventKey = require("Enums.EventKey")
+local MotaEventKey = require("Enums.MotaEventKey")
 local GameplayConstants = require("Source.Configs.GameplayConstants")
 local GeneralDataKey = require("Enums.GeneralDataKey")
 local State = require("Enums.GeneralData.State")
@@ -23,7 +23,7 @@ local function publishStateChanged(target, stateID)
             return
         end
     end
-    Engine.publish(EventKey.AbilitySystemChanged, {
+    Engine.publish(MotaEventKey.AbilitySystemChanged, {
         owner = target,
         kind = AbilitySystemChangeKind.State,
         name = stateID

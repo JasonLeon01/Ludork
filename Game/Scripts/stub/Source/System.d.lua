@@ -29,13 +29,8 @@
 ---@field GetCancelSE             fun(): string
 ---@field GetBuzzerSE             fun(): string
 ---@field GetCursorSE             fun(): string
----@field GetShopSE               fun(): string
 ---@field GetSaveSE               fun(): string
 ---@field GetLoadSE               fun(): string
----@field GetGateSE               fun(): string
----@field GetStairSE              fun(): string
----@field GetGetSE                fun(): string
----@field GetEquipSE              fun(): string
 ---@field GetTitleBGM             fun(): string
 ---@field GetTitleBackgroundFile  fun(): string
 ---@field GetStartMap             fun(): string
@@ -48,8 +43,8 @@ local System = {}
 
 ---@brief Initialise the game system from configuration files.
 ---
---- Loads System.json, Audio.json and Gameplay.json, sets up the window, fonts,
---- cursor and global settings, then applies shared Gameplay overrides before gameplay starts.
+--- Loads System.json and Audio.json, sets up the display, preloads configured sound effects,
+--- and applies the project gameplay configuration.
 function System.Init() end
 
 ---@brief Install the session configuration provider once before the first scene.
@@ -153,12 +148,6 @@ function System.GetCancelSE() end
 ---@return string
 function System.GetBuzzerSE() end
 
----@brief Get the shop sound effect resource path.
----
---- - @return The canonical shop SE path under `/Game/Assets/Sounds`.
----@return string
-function System.GetShopSE() end
-
 ---@brief Get the save sound effect resource path.
 ---
 --- - @return The canonical save SE path under `/Game/Assets/Sounds`.
@@ -170,30 +159,6 @@ function System.GetSaveSE() end
 --- - @return The canonical load SE path under `/Game/Assets/Sounds`.
 ---@return string
 function System.GetLoadSE() end
-
----@brief Get the gate sound effect resource path.
----
---- - @return The canonical gate SE path under `/Game/Assets/Sounds`.
----@return string
-function System.GetGateSE() end
-
----@brief Get the stair sound effect resource path.
----
---- - @return The canonical stair SE path under `/Game/Assets/Sounds`.
----@return string
-function System.GetStairSE() end
-
----@brief Get the item get sound effect resource path.
----
---- - @return The canonical get SE path under `/Game/Assets/Sounds`.
----@return string
-function System.GetGetSE() end
-
----@brief Get the equip sound effect resource path.
----
---- - @return The canonical equip SE path under `/Game/Assets/Sounds`.
----@return string
-function System.GetEquipSE() end
 
 ---@brief Get the title screen BGM resource path.
 ---

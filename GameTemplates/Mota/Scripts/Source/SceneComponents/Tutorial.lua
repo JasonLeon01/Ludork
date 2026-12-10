@@ -1,6 +1,6 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
-local Tutorial = require("Global.Tutorial")
+local Tutorial = require("Source.Tutorial")
 local Config = require("Source.Configs.Tutorial")
 local Locale = require("Source.Locale.Core")
 local LazyWindow = require("Internal.UIBase.LazyWindow")

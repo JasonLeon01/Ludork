@@ -18,8 +18,9 @@ local MapSession = {}
 ---@param scene          Source.Scenes.MapSceneBase
 ---@param environment    Source.Scenes.SceneMap.Environment
 ---@param preparedEntry? Source.SceneComponents.SceneMapBuilder.PreparedEntry
+---@param builder?       Source.SceneComponents.SceneMapBuilder
 ---@return Source.Scenes.SceneMap.MapSession
-function MapSession.new(scene, environment, preparedEntry) end
+function MapSession.new(scene, environment, preparedEntry, builder) end
 
 ---@param scene          Source.Scenes.MapSceneBase
 ---@param environment    Source.Scenes.SceneMap.Environment
@@ -54,7 +55,7 @@ function MapSession:cancelActorOperations() end
 ---@return boolean
 function MapSession:isTransferInProgress() end
 
---- Cancel a queued transfer and restore the player captured when it was requested.
+--- Cancel a queued transfer and release the frozen transition.
 function MapSession:cancelPendingTransfers() end
 
 --- Apply queued destinations after the outgoing frame has been frozen.

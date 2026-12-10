@@ -19,23 +19,11 @@ function MapSession:init(scene, environment, preparedEntry)
     Base.init(self, scene, environment, preparedEntry, MapBuilder.new())
     self._pendingTeleporterTransfer = nil
     self._currentRegion = nil
-    self._worldTransferMovement = nil
 end
 
 function MapSession:invalidateLoadedMap()
     Base.invalidateLoadedMap(self)
     self._currentRegion = nil
-end
-
-function MapSession:_queueWorldTransfer(targetMap, targetPosition)
-    Base._queueWorldTransfer(self, targetMap, targetPosition)
-    local player = self._scene:getPlayer()
-    self._worldTransferMovement = { player = player, enabled = player:getMoveEnabled() }
-end
-
-function MapSession:_processWorldTransfer(transferData)
-    self._worldTransferMovement = nil
-    Base._processWorldTransfer(self, transferData)
 end
 
 function MapSession:cancelPendingTransfers()
@@ -44,11 +32,6 @@ function MapSession:cancelPendingTransfers()
             self._pendingTeleporterTransfer.player, self._pendingTeleporterTransfer.moveEnabled
         )
     else
-        local movement = self._worldTransferMovement
-        self._worldTransferMovement = nil
-        if movement ~= nil and not movement.player:isDestroyed() then
-            movement.player:setMoveEnabled(movement.enabled)
-        end
         Base.cancelPendingTransfers(self)
     end
 end
@@ -355,10 +338,9 @@ end
 
 function MapSession:_isMapPositionPassable(mapPath, actor, position)
     local mapFile, mapData = self._mapBuilder:loadMapData(mapPath, self:getCurrentRegionMap())
-    assert(
-        mapData.type ~= MapConstants.WORLD_MAP_TYPE,
-        "Floor passability preview does not support world manifests: " .. mapFile
-    )
+    if mapData.type == MapConstants.WORLD_MAP_TYPE then
+        return false
+    end
     ---@cast mapData Global.GameMap.MapData
     local gameMap = self._mapBuilder:generateGameMap(mapData, nil, false, true)
     self._mapBuilder:applyPersistentState(gameMap, self._scene:getGameInstance(), mapFile)

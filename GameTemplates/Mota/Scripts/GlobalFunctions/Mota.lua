@@ -116,7 +116,7 @@ function Mota.OpenAttrShopByTag(actorTag, shopName, shopDescription, abilities, 
 end
 
 function Mota.ShowTutorial(key)
-    local Tutorial = require("Global.Tutorial")
+    local Tutorial = require("Source.Tutorial")
 
     return Tutorial.Show(key)
 end
