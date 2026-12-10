@@ -129,7 +129,9 @@ std::shared_ptr<Curve> Rect::resolveOpacityCurve(const std::string& key) {
         throw std::runtime_error("Selection opacity curve not found: " + key);
     }
 #endif
-    opacityCurves_.emplace(key, curve);
+    if (curve != nullptr) {
+        opacityCurves_.emplace(key, curve);
+    }
     return curve;
 }
 
