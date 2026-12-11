@@ -15,11 +15,12 @@ public sealed class BlueprintNodePickerIndex
 
     public BlueprintNodePickerIndex(
         IReadOnlyList<BlueprintGraphNodeDefinition> definitions,
-        LuaMetadataTypeSnapshot types)
+        LuaMetadataTypeSnapshot types,
+        string? projectPath = null)
     {
         this.types = types;
         entries = definitions.Distinct()
-            .Select(definition => new BlueprintNodePickerEntry(definition))
+            .Select(definition => new BlueprintNodePickerEntry(definition, projectPath))
             .OrderBy(entry => entry.Title, StringComparer.Ordinal)
             .ThenBy(entry => entry.Definition.RuntimePath, StringComparer.Ordinal)
             .ToArray();
@@ -45,7 +46,7 @@ public sealed class BlueprintNodePickerIndex
                 inputs.Add(new InputPin(entryIndex, port.PinIndex));
             }
         }
-        All = new BlueprintNodePickerCandidates(entries);
+        All = new BlueprintNodePickerCandidates(entries, projectPath);
         executionCandidates = All.Filter(executionInputs, executionCount);
     }
 

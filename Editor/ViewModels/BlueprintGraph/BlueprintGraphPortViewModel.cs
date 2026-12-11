@@ -59,8 +59,12 @@ public sealed class BlueprintGraphPortViewModel : ConnectorViewModelBase, IDispo
     public event EventHandler? DependenciesChanged;
     public event EventHandler? Disposed;
 
+    public string DisplayKey => Model.Name;
+    public string DisplayTitleSuffix => Model.Kind == BlueprintGraphPortKind.Params
+        ? $" ({displayTypeName})" + ((textDraft?.Error ?? Model.ValueDiagnostic) is string diagnostic ? Environment.NewLine + diagnostic : string.Empty)
+        : string.Empty;
     public string DisplayTitle => Model.Kind == BlueprintGraphPortKind.Params
-        ? $"{Title} ({displayTypeName})" + ((textDraft?.Error ?? Model.ValueDiagnostic) is string diagnostic ? Environment.NewLine + diagnostic : string.Empty)
+        ? $"{Title}{DisplayTitleSuffix}"
         : Title;
     public bool IsEditorVisible => Model.IsEditorVisible || HasInputError;
     public bool IsExecution => Model.Kind == BlueprintGraphPortKind.Exec;
@@ -143,6 +147,7 @@ public sealed class BlueprintGraphPortViewModel : ConnectorViewModelBase, IDispo
     private void notifyInputDraftProperties()
     {
         OnPropertyChanged(nameof(DisplayTitle));
+        OnPropertyChanged(nameof(DisplayTitleSuffix));
         OnPropertyChanged(nameof(IsEditorVisible));
         OnPropertyChanged(nameof(Brush));
         OnPropertyChanged(nameof(ConnectorFill));

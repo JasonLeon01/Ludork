@@ -37,6 +37,7 @@ public sealed class BlueprintNodeSearchService : IDisposable
         refreshTimer.Tick += onRefresh;
     }
 
+    public string ProjectPath => gameData.ProjectPath;
     public LuaMetadataTypeSnapshot? Types { get; private set; }
     public string? Error { get; private set; }
     public bool IsCurrent { get; private set; }

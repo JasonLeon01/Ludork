@@ -21,14 +21,21 @@ public interface IPluginRegistrar
     void RegisterMenuCommand(PluginMenuCommand command);
     void RegisterMapContextMenuCommand(PluginMapContextMenuCommand command);
     void RegisterTextHintProvider(ITextHintProvider provider);
+    void RegisterDisplayNameProvider(IDisplayNameProvider provider);
     void RegisterBeforeRunHook(IProjectOperationHook hook);
     void RegisterBeforePackHook(IProjectOperationHook hook);
     void RegisterBeforeExportHook(IProjectExportHook hook);
+    void RegisterTemplateMergeHook(IProjectTemplateMergeHook hook);
 }
 
 public interface ITextHintProvider
 {
     string? Resolve(TextHintContext context);
+}
+
+public interface IDisplayNameProvider
+{
+    string? Resolve(DisplayNameContext context);
 }
 
 public interface IProjectOperationHook
@@ -41,6 +48,12 @@ public interface IProjectExportHook : IProjectOperationHook
     ProjectExportFiles GetFiles(string projectPath);
 }
 
+public interface IProjectTemplateMergeHook
+{
+    IReadOnlyList<string> GetManagedFiles(ProjectTemplateMergeContext context);
+    Task<PluginResult> MergeAsync(ProjectTemplateMergeContext context);
+}
+
 public sealed record ProjectExportFiles(
     IReadOnlyList<string> InputPaths,
     IReadOnlyList<string> OutputPaths);
@@ -51,6 +64,7 @@ public interface IProjectPackaging
     bool UseLdPak { get; }
     void CompileLuaDirectory(string relativePath);
     void ExcludeFile(string relativePath);
+    void ExcludeDirectory(string relativePath);
 }
 
 public interface IPluginOutput
@@ -250,6 +264,19 @@ public sealed record TextHintContext(
     string EditorLanguage,
     string Text);
 
+public enum DisplayNameKind
+{
+    BlueprintNode,
+    Label,
+}
+
+public sealed record DisplayNameContext(
+    string ProjectPath,
+    string EditorLanguage,
+    DisplayNameKind Kind,
+    string Key,
+    string? ExplicitName);
+
 public sealed record ProjectOperationContext(
     string ProjectPath,
     string EditorLanguage,
@@ -257,6 +284,13 @@ public sealed record ProjectOperationContext(
     IProjectPackaging? Packaging,
     IPluginOutput Output,
     ITextHintRefresh TextHints,
+    CancellationToken CancellationToken);
+
+public sealed record ProjectTemplateMergeContext(
+    string BaseProjectPath,
+    string GameTemplatePath,
+    string GameTemplateKey,
+    string EditorLanguage,
     CancellationToken CancellationToken);
 
 public sealed record PluginMenuContext(

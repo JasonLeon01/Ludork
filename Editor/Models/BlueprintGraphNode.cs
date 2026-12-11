@@ -50,6 +50,7 @@ public sealed class BlueprintGraphNode : INotifyPropertyChanged
     public bool IsResolved { get; }
     public bool IsVirtual { get; }
     public bool IsEntry { get; init; }
+    public string? ExplicitDisplayName { get; init; }
     public string? ExternalKey { get; }
     public JsonObject RawData { get; }
     public JsonArray Parameters { get; }

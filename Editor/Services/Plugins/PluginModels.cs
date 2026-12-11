@@ -54,10 +54,20 @@ public sealed record RegisteredTextHintProvider(
     string PluginName,
     ITextHintProvider Provider);
 
+public sealed record RegisteredDisplayNameProvider(
+    string PluginId,
+    string PluginName,
+    IDisplayNameProvider Provider);
+
 public sealed record RegisteredProjectOperationHook(
     string PluginId,
     string PluginName,
     IProjectOperationHook Hook);
+
+public sealed record RegisteredProjectTemplateMergeHook(
+    string PluginId,
+    string PluginName,
+    IProjectTemplateMergeHook Hook);
 
 public sealed record PluginManagementItem(
     string Id,

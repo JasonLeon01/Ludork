@@ -42,11 +42,15 @@ internal sealed class PluginRuntimeEntry : IDisposable
 
     public IReadOnlyList<ITextHintProvider> TextHintProviders { get; set; } = [];
 
+    public IReadOnlyList<IDisplayNameProvider> DisplayNameProviders { get; set; } = [];
+
     public IReadOnlyList<IProjectOperationHook> BeforeRunHooks { get; set; } = [];
 
     public IReadOnlyList<IProjectOperationHook> BeforePackHooks { get; set; } = [];
 
     public IReadOnlyList<IProjectExportHook> BeforeExportHooks { get; set; } = [];
+
+    public IReadOnlyList<IProjectTemplateMergeHook> TemplateMergeHooks { get; set; } = [];
 
     public string Diagnostic
     {
@@ -86,9 +90,11 @@ internal sealed class PluginRuntimeEntry : IDisposable
         MenuCommands = [];
         MapContextMenuCommands = [];
         TextHintProviders = [];
+        DisplayNameProviders = [];
         BeforeRunHooks = [];
         BeforePackHooks = [];
         BeforeExportHooks = [];
+        TemplateMergeHooks = [];
         LoadContext?.Unload();
         LoadContext = null;
     }

@@ -559,7 +559,17 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
     {
         Dictionary<string, BlueprintVariableField> choices = [];
         foreach (BlueprintVariableField field in args.Fields)
-            choices[$"{EditorDisplayName.Format(field.Name)} ({field.Type})"] = field;
+        {
+            string display = DisplayNameService.Resolve(
+                Ludork.Plugin.Abstractions.DisplayNameKind.Label,
+                field.Name,
+                gameData.ProjectPath,
+                field.DisplayName);
+            string label = $"{display} ({field.Type})";
+            if (choices.ContainsKey(label))
+                label = $"{display} [{field.Name}] ({field.Type})";
+            choices[label] = field;
+        }
         if (choices.Count == 0)
             return;
         string? selected = await ItemSelectorDialog.ShowAsync(

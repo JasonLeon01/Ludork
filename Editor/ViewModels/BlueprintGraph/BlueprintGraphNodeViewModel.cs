@@ -24,6 +24,15 @@ public sealed class BlueprintGraphNodeViewModel : NodeViewModelBase, IDisposable
         this.document = document;
         this.isReadOnly = isReadOnly;
         Title = model.Title;
+        if (!model.IsVirtual)
+        {
+            (string key, string prefix, string? explicitName) = BlueprintNodeDisplayText.GetGraphParts(
+                model.NodeFunction,
+                model.ExplicitDisplayName);
+            DisplayKey = key;
+            DisplayPrefix = prefix;
+            ExplicitDisplayName = explicitName;
+        }
         Location = new Point(model.X, model.Y);
         PropertyChanged += onViewModelPropertyChanged;
         if (model.IsEntry)
@@ -31,6 +40,9 @@ public sealed class BlueprintGraphNodeViewModel : NodeViewModelBase, IDisposable
     }
 
     public BlueprintGraphNode Model { get; }
+    public string? DisplayKey { get; }
+    public string? DisplayPrefix { get; }
+    public string? ExplicitDisplayName { get; }
     public bool UsePlainTextInputs { get; internal set; }
     public bool IsInactiveEntry => Model.IsEntry && !document.HasEntryConnection;
     public double NodeOpacity => IsInactiveEntry ? 0.5 : 1;

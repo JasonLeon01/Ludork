@@ -12,10 +12,146 @@ using System.Xml.Linq;
 
 namespace Ludork.Plugins.OfficialLocaleTools;
 
+internal sealed record LocaleWorksheetRow(
+    string Id,
+    Dictionary<string, string> Values);
+
+internal sealed record LocaleWorksheetData(
+    string Name,
+    IReadOnlyList<string> Languages,
+    IReadOnlyList<LocaleWorksheetRow> Rows);
+
 internal static class XlsxLocaleWorkbookReader
 {
     private sealed record WorkbookRelationship(string Type, string Target, bool External);
     private sealed record SheetRow(int Number, IReadOnlyDictionary<int, string?> Cells);
+
+    public static IReadOnlyList<LocaleWorksheetData> ReadStructured(
+        string workbookPath,
+        PluginLocalizer localizer,
+        CancellationToken cancellationToken)
+    {
+        using FileStream workbookStream = new FileStream(
+            workbookPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+        using ZipArchive archive = new ZipArchive(workbookStream, ZipArchiveMode.Read, false);
+
+        XDocument workbookDocument = LoadRequiredXml(archive, "xl/workbook.xml");
+        XDocument relationshipDocument = LoadRequiredXml(
+            archive,
+            "xl/_rels/workbook.xml.rels");
+        IReadOnlyDictionary<string, WorkbookRelationship> relationships =
+            ReadRelationships(relationshipDocument);
+        IReadOnlyList<string> sharedStrings = ReadSharedStrings(archive, relationships);
+
+        List<LocaleWorksheetData> worksheets = new List<LocaleWorksheetData>();
+        IEnumerable<XElement> sheets = workbookDocument
+            .Descendants()
+            .Where(element => element.Name.LocalName == "sheet");
+        foreach (XElement sheet in sheets)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string sheetName = AttributeValue(sheet, "name") ?? string.Empty;
+            string relationshipId = RelationshipId(sheet);
+            if (!relationships.TryGetValue(
+                    relationshipId,
+                    out WorkbookRelationship? relationship))
+            {
+                throw new InvalidDataException(
+                    "Worksheet relationship was not found for sheet: " + sheetName);
+            }
+            if (relationship.External ||
+                !relationship.Type.EndsWith("/worksheet", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string worksheetPath = ResolveArchivePath("xl/workbook.xml", relationship.Target);
+            ZipArchiveEntry worksheetEntry = archive.GetEntry(worksheetPath)
+                ?? throw new InvalidDataException(
+                    "Worksheet XML was not found for sheet: " + sheetName);
+            XDocument worksheetDocument = LoadXml(worksheetEntry);
+            worksheets.Add(ReadStructuredWorksheet(
+                sheetName,
+                worksheetDocument,
+                sharedStrings,
+                localizer,
+                cancellationToken));
+        }
+
+        if (worksheets.Count == 0)
+        {
+            throw new InvalidDataException("The locale workbook contains no worksheets.");
+        }
+        return worksheets;
+    }
+
+    private static LocaleWorksheetData ReadStructuredWorksheet(
+        string sheetName,
+        XDocument worksheetDocument,
+        IReadOnlyList<string> sharedStrings,
+        PluginLocalizer localizer,
+        CancellationToken cancellationToken)
+    {
+        List<SheetRow> rows = ReadRows(
+            worksheetDocument,
+            sharedStrings,
+            cancellationToken);
+        SheetRow? headerRow = rows.FirstOrDefault(row => row.Number == 1);
+        if (headerRow is null ||
+            !headerRow.Cells.TryGetValue(1, out string? firstHeader) ||
+            !string.Equals(firstHeader?.Trim(), "ID", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException(localizer.Format("LOCALE_SHEET_ID_HEADER_REQUIRED", sheetName));
+        }
+
+        SortedDictionary<int, string> languages = new SortedDictionary<int, string>();
+        List<string> orderedLanguages = new List<string>();
+        HashSet<string> seenLanguages = new HashSet<string>(StringComparer.Ordinal);
+        foreach (KeyValuePair<int, string?> headerCell in headerRow.Cells)
+        {
+            if (headerCell.Key < 2 || string.IsNullOrWhiteSpace(headerCell.Value))
+            {
+                continue;
+            }
+            string language = headerCell.Value.Trim();
+            languages[headerCell.Key] = language;
+            if (seenLanguages.Add(language))
+            {
+                orderedLanguages.Add(language);
+            }
+        }
+        if (languages.Count == 0)
+        {
+            throw new InvalidDataException(localizer.Format("LOCALE_SHEET_LANGUAGE_HEADER_REQUIRED", sheetName));
+        }
+
+        List<LocaleWorksheetRow> structuredRows = new List<LocaleWorksheetRow>();
+        foreach (SheetRow row in rows.Where(row => row.Number > 1))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!row.Cells.TryGetValue(1, out string? rawId) ||
+                string.IsNullOrWhiteSpace(rawId))
+            {
+                continue;
+            }
+
+            string id = rawId.Trim();
+            Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (KeyValuePair<int, string> language in languages)
+            {
+                if (row.Cells.TryGetValue(language.Key, out string? value) &&
+                    value is not null)
+                {
+                    values[language.Value] = value;
+                }
+            }
+            structuredRows.Add(new LocaleWorksheetRow(id, values));
+        }
+        return new LocaleWorksheetData(sheetName, orderedLanguages, structuredRows);
+    }
 
     public static LocaleWorkbookData Read(
         string workbookPath,

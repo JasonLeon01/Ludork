@@ -148,7 +148,27 @@ public sealed class ProjectTemplateService
         async Task applyAsync(string source)
         {
             progress.Report(new(ProjectTemplateStage.Copying, 0, null));
-            await runPackAsync(["game-template", "apply", source, stagingPath], cancellationToken);
+            ProjectTemplateMergeContext mergeContext = new(
+                stagingPath,
+                source,
+                key,
+                LocaleService.CurrentLanguage,
+                cancellationToken);
+            IEditorPluginRuntime? runtime = TextHintService.Runtime;
+            IReadOnlyList<string> skippedFiles = runtime?.GetTemplateMergeFiles(mergeContext) ?? [];
+            List<string> arguments = ["game-template", "apply", source, stagingPath];
+            foreach (string relativePath in skippedFiles)
+            {
+                arguments.Add("--skip");
+                arguments.Add(relativePath);
+            }
+            await runPackAsync(arguments, cancellationToken);
+            if (runtime is not null)
+            {
+                PluginResult mergeResult = await runtime.ExecuteTemplateMergeAsync(mergeContext);
+                if (!mergeResult.Success)
+                    throw new InvalidDataException(mergeResult.Error);
+            }
         }
 
         string? local = EditorRuntimePaths.FindTemplateDirectory(key);

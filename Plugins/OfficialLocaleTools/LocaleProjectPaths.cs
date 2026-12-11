@@ -4,6 +4,7 @@ namespace Ludork.Plugins.OfficialLocaleTools;
 
 internal static class LocaleProjectPaths
 {
+    public const string LocaleDirectoryRelativePath = "Data/Locale";
     public const string WorkbookRelativePath = "Data/Locale/Locale.xlsx";
     public const string OutputRelativeDirectory = "Scripts/Source/Locale";
 

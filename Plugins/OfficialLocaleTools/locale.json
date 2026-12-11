@@ -10,6 +10,10 @@
         "LOCALE_EXPORT_SKIPPED": "[Official Locale Tools] Locale.xlsx was not found; export skipped: {0}",
         "LOCALE_EXPORT_COMPLETE": "[Official Locale Tools] Exported {0} language files with {1} total entries.",
         "LOCALE_EXPORT_FAILED": "Locale export failed: {0}",
+        "EDITOR_LOCALE_EXPORT_SKIPPED": "[Official Locale Tools] {0} was not found; export skipped: {1}",
+        "EDITOR_LOCALE_EXPORT_COMPLETE": "[Official Locale Tools] Exported {0} ({1} language files, {2} total entries).",
+        "EDITOR_LOCALE_EXPORT_FAILED": "{0} export failed: {1}",
+        "LOCALE_TEMPLATE_MERGE_FAILED": "Locale template merge failed: {0}",
         "LOCALE_DUPLICATE_ID": "[Official Locale Tools] Duplicate locale ID \"{0}\" at {1}; first seen at {2}. The later row wins."
     },
     "zh_CN": {
@@ -23,6 +27,10 @@
         "LOCALE_EXPORT_SKIPPED": "[官方本地化工具] 未找到 Locale.xlsx，已跳过导表：{0}",
         "LOCALE_EXPORT_COMPLETE": "[官方本地化工具] 已导出 {0} 个语言文件，共 {1} 条内容。",
         "LOCALE_EXPORT_FAILED": "本地化导出失败：{0}",
+        "EDITOR_LOCALE_EXPORT_SKIPPED": "[官方本地化工具] 未找到 {0}，已跳过导表：{1}",
+        "EDITOR_LOCALE_EXPORT_COMPLETE": "[官方本地化工具] 已导出 {0}（{1} 个语言文件，共 {2} 条内容）。",
+        "EDITOR_LOCALE_EXPORT_FAILED": "{0} 导出失败：{1}",
+        "LOCALE_TEMPLATE_MERGE_FAILED": "本地化模板合并失败：{0}",
         "LOCALE_DUPLICATE_ID": "[官方本地化工具] 本地化 ID“{0}”在 {1} 重复；首次出现于 {2}。后面的行将覆盖前面的行。"
     }
 }

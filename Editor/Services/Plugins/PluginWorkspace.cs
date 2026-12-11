@@ -103,6 +103,17 @@ public sealed class PluginWorkspace : IEditorPluginRuntime, IDisposable
         return null;
     }
 
+    public string? ResolveDisplayName(DisplayNameContext context)
+    {
+        foreach (PluginHost host in getHosts(context.ProjectPath))
+        {
+            string? result = host.ResolveDisplayName(context);
+            if (!string.IsNullOrWhiteSpace(result))
+                return result;
+        }
+        return null;
+    }
+
     public IReadOnlyList<ProjectExportParticipant> GetExportParticipants(string projectPath)
     {
         return getHosts(projectPath).SelectMany(host => host.GetExportParticipants(projectPath)).ToArray();
@@ -117,6 +128,16 @@ public sealed class PluginWorkspace : IEditorPluginRuntime, IDisposable
                 return result;
         }
         return PluginResult.Completed();
+    }
+
+    public IReadOnlyList<string> GetTemplateMergeFiles(ProjectTemplateMergeContext context)
+    {
+        return GlobalHost.GetTemplateMergeFiles(context);
+    }
+
+    public Task<PluginResult> ExecuteTemplateMergeAsync(ProjectTemplateMergeContext context)
+    {
+        return GlobalHost.ExecuteTemplateMergeAsync(context);
     }
 
     public void Dispose()

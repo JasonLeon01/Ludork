@@ -3,6 +3,7 @@
              xmlns:nodify="clr-namespace:NodifyM.Avalonia.Controls;assembly=NodifyM.Avalonia"
              xmlns:converters="clr-namespace:NodifyM.Avalonia.Converters;assembly=NodifyM.Avalonia"
              xmlns:local="clr-namespace:Ludork.Views.Utils.BlueprintGraph"
+             xmlns:utils="clr-namespace:Ludork.Views.Utils"
              xmlns:vm="clr-namespace:Ludork.ViewModels.BlueprintGraph"
              x:Class="Ludork.Views.Utils.BlueprintGraph.BlueprintGraphControl"
              x:DataType="vm:BlueprintGraphEditorViewModel"
@@ -122,11 +123,15 @@
                                     <TextBlock Text="{Binding EntryNotice}" TextWrapping="Wrap"
                                                Foreground="{DynamicResource Editor.TextBrush}" />
                                 </Border>
-                                <TextBlock Grid.Column="0"
-                                           Text="{Binding Title}"
-                                           FontWeight="SemiBold"
-                                           TextTrimming="CharacterEllipsis"
-                                           VerticalAlignment="Center" />
+                                <utils:LocalizedNameText Grid.Column="0"
+                                                         Kind="BlueprintNode"
+                                                         Key="{Binding DisplayKey}"
+                                                         ExplicitName="{Binding ExplicitDisplayName}"
+                                                         Prefix="{Binding DisplayPrefix}"
+                                                         FallbackText="{Binding Title}"
+                                                         FontWeight="SemiBold"
+                                                         TextTrimming="CharacterEllipsis"
+                                                         VerticalAlignment="Center" />
                                 <Border Grid.Column="1"
                                         IsVisible="{Binding IsUnresolved}"
                                         Width="16" Height="16"
@@ -153,9 +158,12 @@
                                         <StackPanel Spacing="3"
                                                     MinWidth="180"
                                                     MaxWidth="300">
-                                            <TextBlock Text="{Binding DisplayTitle}"
-                                                       Foreground="{DynamicResource Editor.TextBrush}"
-                                                       TextWrapping="Wrap" />
+                                            <utils:LocalizedNameText Kind="Label"
+                                                                     Key="{Binding DisplayKey}"
+                                                                     Suffix="{Binding DisplayTitleSuffix}"
+                                                                     FallbackText="{Binding DisplayTitle}"
+                                                                     Foreground="{DynamicResource Editor.TextBrush}"
+                                                                     TextWrapping="Wrap" />
                                             <local:BlueprintGraphParameterEditor
                                                             IsVisible="{Binding IsEditorVisible}"
                                                             HorizontalContentAlignment="Stretch" />
@@ -171,10 +179,13 @@
                                                    Anchor="{Binding Anchor, Mode=OneWayToSource}"
                                                    BorderBrush="{Binding Brush}">
                                     <nodify:NodeOutput.Header>
-                                        <TextBlock Text="{Binding DisplayTitle}"
-                                                   Foreground="{DynamicResource Editor.TextBrush}"
-                                                   TextWrapping="Wrap"
-                                                   MaxWidth="220" />
+                                        <utils:LocalizedNameText Kind="Label"
+                                                                 Key="{Binding DisplayKey}"
+                                                                 Suffix="{Binding DisplayTitleSuffix}"
+                                                                 FallbackText="{Binding DisplayTitle}"
+                                                                 Foreground="{DynamicResource Editor.TextBrush}"
+                                                                 TextWrapping="Wrap"
+                                                                 MaxWidth="220" />
                                     </nodify:NodeOutput.Header>
                                 </nodify:NodeOutput>
                             </DataTemplate>

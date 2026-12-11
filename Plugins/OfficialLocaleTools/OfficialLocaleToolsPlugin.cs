@@ -15,7 +15,9 @@ public sealed class OfficialLocaleToolsPlugin : IEditorPlugin
         string localePath = Path.Combine(registrar.PluginDirectory, "locale.json");
         PluginLocalizer localizer = PluginLocalizer.LoadCatalog(localePath, registrar.EditorLanguage);
         LocaleTextHintProvider textHintProvider = new LocaleTextHintProvider();
+        EditorLocaleDisplayNameProvider displayNameProvider = new EditorLocaleDisplayNameProvider();
         LocaleExportHook exportHook = new LocaleExportHook(localizer, textHintProvider);
+        EditorLocaleExportHook editorLocaleExportHook = new EditorLocaleExportHook(localizer, displayNameProvider);
 
         PluginMenuCommand openWorkbookCommand = new PluginMenuCommand(
             "Ludork.OfficialLocaleTools.OpenWorkbook",
@@ -26,8 +28,11 @@ public sealed class OfficialLocaleToolsPlugin : IEditorPlugin
 
         registrar.RegisterMenuCommand(openWorkbookCommand);
         registrar.RegisterTextHintProvider(textHintProvider);
+        registrar.RegisterDisplayNameProvider(displayNameProvider);
         registrar.RegisterBeforeExportHook(exportHook);
+        registrar.RegisterBeforeExportHook(editorLocaleExportHook);
         registrar.RegisterBeforePackHook(new LocalePackHook());
+        registrar.RegisterTemplateMergeHook(new LocaleTemplateMergeHook(localizer));
     }
 
     private static async Task<PluginResult> OpenWorkbookAsync(

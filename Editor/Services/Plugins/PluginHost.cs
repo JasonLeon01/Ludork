@@ -82,6 +82,16 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
                     provider)))
             .ToArray();
 
+    public IReadOnlyList<RegisteredDisplayNameProvider> DisplayNameProviders =>
+        runtimePlugins
+            .Where(plugin => plugin.Status == PluginRuntimeStatus.Loaded)
+            .SelectMany(plugin => plugin.DisplayNameProviders.Select(provider =>
+                new RegisteredDisplayNameProvider(
+                    plugin.RegistryEntry.Id,
+                    plugin.Name,
+                    provider)))
+            .ToArray();
+
     public IReadOnlyList<RegisteredProjectOperationHook> BeforeRunHooks =>
         runtimePlugins
             .Where(plugin => plugin.Status == PluginRuntimeStatus.Loaded)
@@ -107,6 +117,16 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
             .Where(plugin => plugin.Status == PluginRuntimeStatus.Loaded)
             .SelectMany(plugin => plugin.BeforeExportHooks.Select(hook =>
                 new RegisteredProjectOperationHook(
+                    plugin.RegistryEntry.Id,
+                    plugin.Name,
+                    hook)))
+            .ToArray();
+
+    public IReadOnlyList<RegisteredProjectTemplateMergeHook> TemplateMergeHooks =>
+        runtimePlugins
+            .Where(plugin => plugin.Status == PluginRuntimeStatus.Loaded)
+            .SelectMany(plugin => plugin.TemplateMergeHooks.Select(hook =>
+                new RegisteredProjectTemplateMergeHook(
                     plugin.RegistryEntry.Id,
                     plugin.Name,
                     hook)))
@@ -201,6 +221,31 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
         return null;
     }
 
+    public string? ResolveDisplayName(DisplayNameContext context)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        foreach (PluginRuntimeEntry plugin in runtimePlugins)
+        {
+            if (plugin.Status != PluginRuntimeStatus.Loaded)
+                continue;
+            foreach (IDisplayNameProvider provider in plugin.DisplayNameProviders)
+            {
+                try
+                {
+                    string? result = provider.Resolve(context);
+                    if (!string.IsNullOrWhiteSpace(result))
+                        return result;
+                }
+                catch (Exception exception)
+                {
+                    plugin.AddDiagnostic(
+                        $"Display name provider failed: {formatException(exception)}");
+                }
+            }
+        }
+        return null;
+    }
+
     public IReadOnlyList<ProjectExportParticipant> GetExportParticipants(string projectPath)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -286,6 +331,88 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
             }
         }
         return PluginResult.Completed();
+    }
+
+    public IReadOnlyList<string> GetTemplateMergeFiles(ProjectTemplateMergeContext context)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        SortedSet<string> managed = new(StringComparer.Ordinal);
+        HashSet<string> owners = new(StringComparer.OrdinalIgnoreCase);
+        foreach (RegisteredProjectTemplateMergeHook registration in TemplateMergeHooks)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                IReadOnlyList<string> files = registration.Hook.GetManagedFiles(context);
+                if (files is null)
+                    throw new InvalidDataException("Template merge hooks must return a non-null file list.");
+                foreach (string rawPath in files)
+                {
+                    string normalized = normalizeTemplateRelativePath(rawPath);
+                    if (!owners.Add(normalized))
+                        throw new InvalidDataException($"Template merge path has multiple owners: {normalized}");
+                    managed.Add(normalized);
+                }
+            }
+            catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                string message = $"[{registration.PluginName}] Template merge file declaration failed: {formatException(exception)}";
+                addRuntimeDiagnostic(registration.PluginId, message);
+                throw new InvalidDataException(message, exception);
+            }
+        }
+        return managed.ToArray();
+    }
+
+    public async Task<PluginResult> ExecuteTemplateMergeAsync(ProjectTemplateMergeContext context)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        foreach (RegisteredProjectTemplateMergeHook registration in TemplateMergeHooks)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                PluginResult result = await registration.Hook.MergeAsync(context);
+                if (result.Success)
+                    continue;
+                string error = result.Error.Length == 0
+                    ? "Plugin template merge hook reported failure."
+                    : result.Error;
+                string message = $"[{registration.PluginName}] {error}";
+                addRuntimeDiagnostic(registration.PluginId, message);
+                return PluginResult.Failed(message);
+            }
+            catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                string message = $"[{registration.PluginName}] {formatException(exception)}";
+                addRuntimeDiagnostic(registration.PluginId, message);
+                return PluginResult.Failed(message);
+            }
+        }
+        return PluginResult.Completed();
+    }
+
+    private static string normalizeTemplateRelativePath(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath)
+            || Path.IsPathRooted(relativePath)
+            || relativePath.Contains('\\', StringComparison.Ordinal)
+            || relativePath.Contains(':', StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Template merge paths must be project-relative paths using '/': " + relativePath);
+        }
+        string[] parts = relativePath.Split('/');
+        if (parts.Any(part => part.Length == 0 || part is "." or ".."))
+            throw new InvalidDataException("Template merge paths must not contain empty or traversal segments: " + relativePath);
+        return string.Join('/', parts);
     }
 
     public async Task<IReadOnlyList<PluginManagementItem>> GetManagementItemsAsync(
@@ -394,9 +521,11 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
             runtime.MenuCommands = registrar.MenuCommands;
             runtime.MapContextMenuCommands = registrar.MapContextMenuCommands;
             runtime.TextHintProviders = registrar.TextHintProviders;
+            runtime.DisplayNameProviders = registrar.DisplayNameProviders;
             runtime.BeforeRunHooks = registrar.BeforeRunHooks;
             runtime.BeforePackHooks = registrar.BeforePackHooks;
             runtime.BeforeExportHooks = registrar.BeforeExportHooks;
+            runtime.TemplateMergeHooks = registrar.TemplateMergeHooks;
             runtime.Status = PluginRuntimeStatus.Loaded;
             compilation = null;
             return runtime;

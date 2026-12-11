@@ -17,10 +17,12 @@ public sealed class BlueprintNodePickerCandidates
     private HashSet<TreeItem>? visibleGroups;
     private HashSet<TreeItem>? contextVisibleGroups;
 
-    internal BlueprintNodePickerCandidates(IReadOnlyList<BlueprintNodePickerEntry> entries)
+    internal BlueprintNodePickerCandidates(
+        IReadOnlyList<BlueprintNodePickerEntry> entries,
+        string? projectPath = null)
     {
         this.entries = entries;
-        roots = buildTree(entries);
+        roots = buildTree(entries, projectPath);
         Count = entries.Count;
     }
 
@@ -120,7 +122,9 @@ public sealed class BlueprintNodePickerCandidates
         return visible;
     }
 
-    private static IReadOnlyList<TreeItem> buildTree(IReadOnlyList<BlueprintNodePickerEntry> entries)
+    private static IReadOnlyList<TreeItem> buildTree(
+        IReadOnlyList<BlueprintNodePickerEntry> entries,
+        string? projectPath)
     {
         TreeBuilder root = new(string.Empty, string.Empty);
         for (int index = 0; index < entries.Count; index++)
@@ -133,7 +137,13 @@ public sealed class BlueprintNodePickerCandidates
                 path = path.Length == 0 ? segment : path + "." + segment;
                 if (!parent.Groups.TryGetValue(segment, out TreeBuilder? child))
                 {
-                    child = new TreeBuilder(EditorDisplayName.Format(segment), path);
+                    string groupName = entry.Definition.IsParent
+                        ? segment
+                        : DisplayNameService.Resolve(
+                            Ludork.Plugin.Abstractions.DisplayNameKind.BlueprintNode,
+                            segment,
+                            projectPath);
+                    child = new TreeBuilder(groupName, path);
                     parent.Groups.Add(segment, child);
                 }
                 parent = child;

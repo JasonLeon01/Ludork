@@ -481,7 +481,10 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
 
     private void addFieldRow(BlueprintVariableField field, Grid target)
     {
-        BlueprintVariableNameLabel label = new(getDisplayName(field), field.Name);
+        BlueprintVariableNameLabel label = new(
+            Ludork.Plugin.Abstractions.DisplayNameKind.Label,
+            field.Name,
+            field.DisplayName);
         Control editor = createValueEditor(
             field,
             field.DisplayValue ?? getFieldValue(field),

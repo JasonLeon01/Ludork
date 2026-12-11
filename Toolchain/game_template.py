@@ -42,6 +42,8 @@ def is_content_file(relative: Path) -> bool:
         return False
     if folded.is_relative_to("scripts/source/locale"):
         return spelling == "Scripts/Source/Locale/Core.lua"
+    if folded.is_relative_to("data/locale"):
+        return len(folded.parts) == 3 and folded.suffix == ".xlsx"
     return not folded.name.endswith((".anim.json", ".luac", ".pyc", ".log"))
 
 
@@ -116,13 +118,17 @@ def discover(repository: Path) -> dict[str, Path]:
     return sources
 
 
-def apply(source: Path, project: Path) -> None:
+def apply(source: Path, project: Path, *, skip: tuple[str, ...] = ()) -> None:
     if link(project) or not project.is_dir():
         raise ValueError(f"Missing destination project directory: {project}")
     root = project.resolve()
     if root.is_relative_to(source.resolve()) or source.resolve().is_relative_to(root):
         raise ValueError("The game template and destination must not overlap.")
-    entries = content_files(source)
+    skipped = {PurePosixPath(path.replace("\\", "/")).as_posix().casefold() for path in skip if path}
+    entries = {
+        name: item for name, item in content_files(source).items()
+        if name.casefold() not in skipped
+    }
     for name in entries:
         target = root / name
         if target.resolve() != target or link(target) or target.is_dir():
@@ -139,8 +145,9 @@ def apply(source: Path, project: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(item, target)
 
-    with ThreadPoolExecutor(max_workers=min(len(entries), process_worker_count())) as workers:
-        list(workers.map(copy, entries.items()))
+    if entries:
+        with ThreadPoolExecutor(max_workers=min(len(entries), process_worker_count())) as workers:
+            list(workers.map(copy, entries.items()))
 
 
 def archive(repository: Path, destination: Path) -> None:
@@ -163,6 +170,7 @@ def main(arguments: list[str] | None = None) -> int:
     apply_parser = commands.add_parser("apply", help="Replace project files with authored game template files")
     apply_parser.add_argument("source", type=Path)
     apply_parser.add_argument("project", type=Path)
+    apply_parser.add_argument("--skip", action="append", default=[], help="Project-relative path handled by an external merge hook")
     validation = commands.add_parser("validate", help="Validate an extracted game template")
     validation.add_argument("source", type=Path)
     archive_parser = commands.add_parser("archive", help="Archive the game templates listed by the editor previews")
@@ -171,7 +179,7 @@ def main(arguments: list[str] | None = None) -> int:
     options = parser.parse_args(arguments)
     try:
         if options.command == "apply":
-            apply(options.source, options.project)
+            apply(options.source, options.project, skip=tuple(options.skip))
         elif options.command == "validate":
             content_files(options.source)
         else:

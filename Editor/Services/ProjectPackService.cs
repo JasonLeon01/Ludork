@@ -1160,6 +1160,11 @@ public sealed class ProjectPackService
             excludedFiles.Add(normalizeRelativePath(relativePath));
         }
 
+        public void ExcludeDirectory(string relativePath)
+        {
+            excludedFiles.Add(normalizeRelativePath(relativePath));
+        }
+
         private string normalizeRelativePath(string relativePath)
         {
             if (string.IsNullOrWhiteSpace(relativePath) ||

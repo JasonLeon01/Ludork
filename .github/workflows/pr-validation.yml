@@ -206,7 +206,9 @@ jobs:
             dotnet Ludork.dll --export-project $project.FullName
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $record = Get-Content (Join-Path $project.FullName 'EditorCache/ProjectExport.json') -Raw | ConvertFrom-Json -AsHashtable
-            if ((Test-Path (Join-Path $project.FullName 'Data/Locale/Locale.xlsx')) -and -not $record.snapshot.inputs.Contains('Data/Locale/Locale.xlsx')) { throw "Official Locale Tools did not export $project." }
+            foreach ($workbook in 'Data/Locale/Locale.xlsx', 'Data/Locale/NodeLocale.xlsx', 'Data/Locale/LabelLocale.xlsx') {
+              if ((Test-Path (Join-Path $project.FullName $workbook)) -and -not $record.snapshot.inputs.Contains($workbook)) { throw "Official Locale Tools did not export $workbook in $project." }
+            }
           }
       - name: Install pinned EmmyLua checker
         shell: pwsh

@@ -55,7 +55,13 @@ public sealed partial class BlueprintVariableForm
             {
                 int row = children.RowDefinitions.Count;
                 children.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-                TextBlock label = new() { Text = getDisplayName(child), VerticalAlignment = VerticalAlignment.Center };
+                BlueprintVariableNameLabel label = new(
+                    Ludork.Plugin.Abstractions.DisplayNameKind.Label,
+                    child.Name,
+                    child.DisplayName)
+                {
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
                 Control childEditor = createMultipleValueEditor(root, child);
                 Grid.SetRow(label, row);
                 Grid.SetRow(childEditor, row);

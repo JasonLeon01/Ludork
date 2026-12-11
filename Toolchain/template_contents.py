@@ -123,6 +123,11 @@ def is_source_entry_excluded(
     locale_prefix = "scripts/source/locale/" if platform == "win32" else "Scripts/Source/Locale/"
     if locale_path.startswith(locale_prefix):
         return locale_path != locale_prefix + ("core.lua" if platform == "win32" else "Core.lua")
+    data_locale_prefix = "data/locale/" if platform == "win32" else "Data/Locale/"
+    if locale_path.startswith(data_locale_prefix):
+        remainder = locale_path[len(data_locale_prefix):]
+        if is_directory or "/" in remainder or not remainder.casefold().endswith(".xlsx"):
+            return True
     if is_directory:
         if _matches(name, "__pycache__", platform):
             return True
@@ -389,6 +394,11 @@ def validate_templates(
         if locale.is_dir():
             for path in locale.iterdir():
                 if path.name != "Core.lua":
+                    raise ValueError(f"Generated locale output was found in a template: {path}")
+        data_locale = template / "Data/Locale"
+        if data_locale.is_dir():
+            for path in data_locale.iterdir():
+                if not path.is_file() or path.suffix.casefold() != ".xlsx" or path.name.startswith((".", "~$")):
                     raise ValueError(f"Generated locale output was found in a template: {path}")
         for path in (template / GENERAL_DATA_ENUM_DIRECTORY).glob("*.lua"):
             _require_absent(path)

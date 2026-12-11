@@ -71,7 +71,10 @@ public static class BlueprintGraphCodec
                 false,
                 null,
                 rawNode,
-                parameters);
+                parameters)
+            {
+                ExplicitDisplayName = BlueprintNodeDisplayText.GetExplicitDisplayName(definition),
+            };
             if (definition is not null)
                 addDefinitionPorts(node, definition, parameters);
             addParameterPorts(node, parameters.Count);

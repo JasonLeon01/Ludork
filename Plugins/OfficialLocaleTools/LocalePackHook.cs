@@ -8,7 +8,7 @@ internal sealed class LocalePackHook : IProjectOperationHook
     public Task<PluginResult> ExecuteAsync(ProjectOperationContext context)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
-        context.Packaging?.ExcludeFile(LocaleProjectPaths.WorkbookRelativePath);
+        context.Packaging?.ExcludeDirectory(LocaleProjectPaths.LocaleDirectoryRelativePath);
         return Task.FromResult(PluginResult.Completed());
     }
 }

@@ -23,6 +23,7 @@ from Toolchain.cpp_dependencies.session import project_lock
 from Toolchain.file_workers import process_worker_count
 from Toolchain.game_template import CONTENT_DIRECTORIES, check_placeholder, content_files, discover, is_content_file, link
 from Toolchain.packaging_constants import NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, PACKAGE_CACHE_DIRECTORIES
+from tools.locale_xlsx_merge import diff_workbook, is_locale_workbook_path, merge_workbooks
 from Toolchain.project_entry import APP_NAME_TOKEN, ENTRY_SCRIPT, ENTRY_TEMPLATE, read_entry_template
 from Toolchain.resource_constants import RESOURCE_PACKAGES
 from Toolchain.template_contents import GENERATED_IDE_PATHS, RUNTIME_STATE_PATHS, copy_tree
@@ -226,7 +227,8 @@ def publish(changes: list[Change], state: Path, values: dict[str, str], entry_ha
 
 
 def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: Path, overlay: Path | None,
-           state: Path, write_back: bool, exported: set[str]) -> None:
+           state: Path, write_back: bool, exported: set[str],
+           merged_locale_keys: set[str]) -> None:
     record = json.loads(state.read_text(encoding="utf-8"))
     previous = {name: value for name, value in record["files"].items() if is_authored_file(Path(name), exported)}
     files = local_files(project, set(previous) | set(inputs), exported)
@@ -235,44 +237,51 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
     changes = []
     conflicts = []
     values = dict(previous)
-    for name in sorted(previous.keys() | local.keys() | upstream.keys()):
-        old, current, source = previous.get(name), local.get(name), upstream.get(name)
-        if current == source:
-            settled = current
-        elif current == old:
-            changes.append(Change(safe_path(project, name), current, inputs.get(name), source))
-            settled = source
-        elif source != old:
-            conflicts.append(f"{name}: changed in both the project and authoring sources")
-            continue
-        elif not write_back:
-            continue
-        else:
-            if overlay is not None:
-                if not is_content_file(Path(name)):
-                    conflicts.append(f"{name}: belongs to the source project, not a gameplay overlay")
-                    continue
-                if current is None and name in base:
-                    conflicts.append(f"{name}: inherited from Game and cannot be deleted by an overlay")
-                    continue
-            target = safe_path(overlay or game, name)
-            before = source if inputs.get(name) == target else None
-            changes.append(Change(target, before, files.get(name), current))
-            settled = current
-        if settled is None:
-            values.pop(name, None)
-        else:
-            values[name] = settled
-    if conflicts:
-        raise ValueError(f"{project.name}:\n" + "\n".join(conflicts))
-    entry = safe_path(project, ENTRY_SCRIPT)
-    template = safe_path(project, ENTRY_TEMPLATE)
-    pending_template = next((change for change in changes if change.target == template), None)
-    if pending_template:
-        template = pending_template.source
-    if template is None or not template.is_file():
-        raise ValueError(f"{ENTRY_TEMPLATE} is required by {project.name}.")
     with tempfile.TemporaryDirectory(dir=state.parent) as temporary:
+        for name in sorted(previous.keys() | local.keys() | upstream.keys()):
+            old, current, source = previous.get(name), local.get(name), upstream.get(name)
+            if current == source:
+                settled = current
+            elif current == old:
+                changes.append(Change(safe_path(project, name), current, inputs.get(name), source))
+                settled = source
+            elif source != old:
+                conflicts.append(f"{name}: changed in both the project and authoring sources")
+                continue
+            elif not write_back:
+                continue
+            else:
+                if overlay is not None:
+                    if not is_content_file(Path(name)):
+                        conflicts.append(f"{name}: belongs to the source project, not a gameplay overlay")
+                        continue
+                    if current is None and name in base:
+                        conflicts.append(f"{name}: inherited from Game and cannot be deleted by an overlay")
+                        continue
+                target = safe_path(overlay or game, name)
+                if overlay is not None and name in merged_locale_keys and files.get(name) is not None:
+                    delta_file = Path(temporary) / ("delta_" + Path(name).name)
+                    diff_workbook(base[name], files[name], delta_file)
+                    before = digest(target)
+                    changes.append(Change(target, before, delta_file, digest(delta_file)))
+                    settled = current
+                else:
+                    before = source if inputs.get(name) == target else None
+                    changes.append(Change(target, before, files.get(name), current))
+                    settled = current
+            if settled is None:
+                values.pop(name, None)
+            else:
+                values[name] = settled
+        if conflicts:
+            raise ValueError(f"{project.name}:\n" + "\n".join(conflicts))
+        entry = safe_path(project, ENTRY_SCRIPT)
+        template = safe_path(project, ENTRY_TEMPLATE)
+        pending_template = next((change for change in changes if change.target == template), None)
+        if pending_template:
+            template = pending_template.source
+        if template is None or not template.is_file():
+            raise ValueError(f"{ENTRY_TEMPLATE} is required by {project.name}.")
         entry_content = entry_bytes(template.read_text(encoding="utf-8-sig"), project.name)
         entry_hash = hashlib.sha256(entry_content).hexdigest()
         current_entry = digest(entry)
@@ -305,15 +314,25 @@ def run(repository: Path, selection: str | None = None, *, write_back: bool = Fa
             project = safe_path(output, source.name if source else "Empty")
             state = safe_path(states, project.name + ".json")
             exported = base_exports | export_outputs(project)
-            inputs = {name: path for name, path in (base | (content_files(source) if source else {})).items()
-                      if name.casefold() not in exported}
-            if not project.exists() and not state.exists() and not write_back:
-                create(repository, project, inputs, state)
-                print(f"Created {project / 'Main.proj'}")
-            elif state.is_file() and project.is_dir():
-                update(project, base, inputs, game, source, state, write_back, exported)
-            else:
-                raise ValueError(f"Project and synchronization record must exist together: {project} and {state}")
+            overlay_files = content_files(source) if source else {}
+            merged_locale_keys: set[str] = set()
+            with tempfile.TemporaryDirectory(dir=states) as merge_temp:
+                inputs = {name: path for name, path in (base | overlay_files).items()
+                          if name.casefold() not in exported}
+                if source is not None:
+                    for name, overlay_path in overlay_files.items():
+                        if name in base and name in inputs and is_locale_workbook_path(name):
+                            merged_path = Path(merge_temp) / Path(name).name
+                            merge_workbooks(base[name], overlay_path, merged_path)
+                            inputs[name] = merged_path
+                            merged_locale_keys.add(name)
+                if not project.exists() and not state.exists() and not write_back:
+                    create(repository, project, inputs, state)
+                    print(f"Created {project / 'Main.proj'}")
+                elif state.is_file() and project.is_dir():
+                    update(project, base, inputs, game, source, state, write_back, exported, merged_locale_keys)
+                else:
+                    raise ValueError(f"Project and synchronization record must exist together: {project} and {state}")
 
 
 if __name__ == "__main__":

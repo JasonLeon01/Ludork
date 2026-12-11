@@ -22,6 +22,8 @@
 /Scripts/stub/Internal/UIWindows/
 /Scripts/Source/Locale/*
 !/Scripts/Source/Locale/Core.lua
+/Data/Locale/*
+!/Data/Locale/*.xlsx
 /Engine/ThirdParty/
 /ThirdPartySource/
 /CMakeUserPresets.json

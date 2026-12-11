@@ -9,9 +9,11 @@ internal sealed class PluginRegistrar : IPluginRegistrar
     private readonly List<PluginMenuCommand> menuCommands = [];
     private readonly List<PluginMapContextMenuCommand> mapContextMenuCommands = [];
     private readonly List<ITextHintProvider> textHintProviders = [];
+    private readonly List<IDisplayNameProvider> displayNameProviders = [];
     private readonly List<IProjectOperationHook> beforeRunHooks = [];
     private readonly List<IProjectOperationHook> beforePackHooks = [];
     private readonly List<IProjectExportHook> beforeExportHooks = [];
+    private readonly List<IProjectTemplateMergeHook> templateMergeHooks = [];
 
     public PluginRegistrar(
         string pluginDirectory,
@@ -36,11 +38,15 @@ internal sealed class PluginRegistrar : IPluginRegistrar
 
     public IReadOnlyList<ITextHintProvider> TextHintProviders => textHintProviders;
 
+    public IReadOnlyList<IDisplayNameProvider> DisplayNameProviders => displayNameProviders;
+
     public IReadOnlyList<IProjectOperationHook> BeforeRunHooks => beforeRunHooks;
 
     public IReadOnlyList<IProjectOperationHook> BeforePackHooks => beforePackHooks;
 
     public IReadOnlyList<IProjectExportHook> BeforeExportHooks => beforeExportHooks;
+
+    public IReadOnlyList<IProjectTemplateMergeHook> TemplateMergeHooks => templateMergeHooks;
 
     public void RegisterMenuCommand(PluginMenuCommand command)
     {
@@ -66,6 +72,12 @@ internal sealed class PluginRegistrar : IPluginRegistrar
         textHintProviders.Add(provider);
     }
 
+    public void RegisterDisplayNameProvider(IDisplayNameProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        displayNameProviders.Add(provider);
+    }
+
     public void RegisterBeforeRunHook(IProjectOperationHook hook)
     {
         ArgumentNullException.ThrowIfNull(hook);
@@ -82,6 +94,12 @@ internal sealed class PluginRegistrar : IPluginRegistrar
     {
         ArgumentNullException.ThrowIfNull(hook);
         beforeExportHooks.Add(hook);
+    }
+
+    public void RegisterTemplateMergeHook(IProjectTemplateMergeHook hook)
+    {
+        ArgumentNullException.ThrowIfNull(hook);
+        templateMergeHooks.Add(hook);
     }
 
     private void ensureCommandIdAvailable(string commandId)

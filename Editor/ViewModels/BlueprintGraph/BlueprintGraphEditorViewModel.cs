@@ -636,7 +636,12 @@ public sealed class BlueprintGraphEditorViewModel : NodifyEditorViewModelBase
             null,
             raw,
             parameters,
-            description);
+            description)
+        {
+            ExplicitDisplayName = title is null
+                ? BlueprintNodeDisplayText.GetExplicitDisplayName(definition)
+                : null,
+        };
         foreach (BlueprintGraphPortDefinition portDefinition in definition.Ports)
         {
             JsonNode? value = portDefinition.ParameterIndex is int parameterIndex
