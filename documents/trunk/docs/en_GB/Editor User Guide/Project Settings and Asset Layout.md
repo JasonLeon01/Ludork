@@ -130,7 +130,7 @@ Rename or move files and folders inside `Assets` through the editor so recognise
 | `Data/Particles` | Extensionless relative keys such as `Combat/Hit`; see [Common Particles](<Common Particles.md>). |
 | `Data/UI` | Extensionless relative asset keys; see [UI Asset Editor](<UI Asset Editor.md>). |
 | `Data/TextConfigs` | Shared text styles and rich-text tags (ordinary UI text styles live on their UI nodes). |
-| `Data/Locale/Locale.xlsx` | Localisation workbook managed by [Official Locale Tools](<../Plug-in Development and Installation/Official Plug-ins/Locale Tools.md>). |
+| `Data/Locale` | Localisation workbooks (`Locale.xlsx`, `NodeLocale.xlsx`, `LabelLocale.xlsx`) and exported editor-only JSON catalogues managed by [Official Locale Tools](<../Plug-in Development and Installation/Official Plug-ins/Locale Tools.md>). |
 
 `Scripts` stores runtime Lua, metadata and type declarations. See [Lua Runtime and Modules](<../Lua and Blueprint Scripting/Lua Runtime and Modules.md>), [Declarative UI Authoring Workflow](<../Lua and Blueprint Scripting/Declarative UI/Authoring Workflow.md>) and [General Data and Text Config](<General Data and Text Config.md>) for module layout and generated outputs.
 

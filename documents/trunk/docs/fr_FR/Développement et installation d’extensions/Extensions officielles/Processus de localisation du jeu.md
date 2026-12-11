@@ -1,27 +1,34 @@
 # Processus de localisation du jeu
 
-Rédigez les chaînes du jeu dans un classeur Excel (`Data/Locale/Locale.xlsx`) et utilisez l’extension officielle Locale Tools pour exporter les catalogues de langues Lua destinés aux indications de l’éditeur et au formatage dans le runtime du gameplay.
+Rédigez les chaînes du runtime du jeu dans `Data/Locale/Locale.xlsx` et les libellés Blueprint réservés à l’éditeur dans `Data/Locale/NodeLocale.xlsx` et `Data/Locale/LabelLocale.xlsx`, puis utilisez l’extension officielle Locale Tools pour exporter les catalogues Lua du runtime et les catalogues JSON de l’éditeur.
 
 ## Processus
 
-Assurez-vous que votre projet contient `Scripts/Source/Locale/Core.lua` et l’initialisation standard de la localisation dans `Scripts/Entry.lua`, et utilisez une application de tableur qui préserve les valeurs de formules mises en cache si votre classeur utilise des formules.
+Assurez-vous que votre projet contient `Scripts/Source/Locale/Core.lua` et l’initialisation standard de la localisation dans `Scripts/Entry.lua`, et utilisez une application de tableur qui préserve les valeurs de formules mises en cache si vos classeurs utilisent des formules.
 
 1. Installez l’extension officielle Locale Tools via [Extensions officielles de la version publiée](<../Installer et gérer les extensions.md#extensions-officielles-des-versions-publiées>).
-2. Ajoutez des ID de chaînes et des traductions dans `Data/Locale/Locale.xlsx`.
-3. Sélectionnez **Exporter** avant d’exécuter ou d’empaqueter le projet.
-4. Formatez les chaînes dans les scripts et les données avec `LOC("ID")` ou `{ID}`.
+2. Ajoutez les ID de chaînes du runtime dans `Data/Locale/Locale.xlsx`, les traductions de nœuds et catégories Blueprint dans `Data/Locale/NodeLocale.xlsx` et les traductions de variables et ports Blueprint dans `Data/Locale/LabelLocale.xlsx`.
+3. Sélectionnez **Exporter** avant d’exécuter ou d’empaqueter le projet (ou pour actualiser les libellés Blueprint dans l’éditeur).
+4. Formatez les chaînes du runtime dans les scripts et les données avec `LOC("ID")` ou `{ID}`.
 
-## Classeur
+## Classeurs
 
-Créez `Data/Locale/Locale.xlsx` en respectant ces règles de structure :
+Les trois classeurs sous `Data/Locale/` partagent les mêmes règles de structure de feuilles de calcul :
+
+| Classeur | Clé (`ID`) | Rôle |
+|---|---|---|
+| `Data/Locale/Locale.xlsx` | ID arbitraire de chaîne du runtime (tel que `TITLE_START`) | Textes en jeu et indications d’éditeur `{ID}` |
+| `Data/Locale/NodeLocale.xlsx` | Nom brut de membre ou de catégorie de nœud Blueprint (tel que `AddItem`) | En-têtes de nœuds Blueprint et entrées du sélecteur de nœuds réservés à l’éditeur |
+| `Data/Locale/LabelLocale.xlsx` | Nom brut de variable ou de port Blueprint (tel que `playerHp`) | Libellés de variables Blueprint et noms de ports réservés à l’éditeur |
 
 - **En-têtes :** chaque feuille de calcul utilise la ligne 1 comme ligne d’en-tête. La colonne A doit être `ID` (insensible à la casse), et les colonnes à partir de B nomment les langues cibles, comme `en_GB` et `zh_CN`. Les en-têtes de langue vides sont ignorés, et au moins une colonne de langue est requise.
-- **Lignes et fusion :** les lignes dont l’ID est vide sont ignorées. Les espaces en début et en fin d’ID sont supprimés, et les ID sont sensibles à la casse. Plusieurs feuilles de calcul fusionnent en un seul catalogue : les ID en double sont signalés avec les coordonnées de la première cellule et de la cellule en double, et une valeur ultérieure non vide écrase la valeur précédente pour cette langue.
+- **Lignes et fusion :** les lignes dont l’ID est vide sont ignorées. Les espaces en début et en fin d’ID sont supprimés, et les ID sont sensibles à la casse. Plusieurs feuilles de calcul d’un même classeur fusionnent dans le catalogue de ce classeur : les ID en double sont signalés avec les coordonnées de la première cellule et de la cellule en double, et une valeur ultérieure non vide écrase la valeur précédente pour cette langue.
 - **Formules et signes égal initiaux :** les cellules de formule exportent leur valeur mise en cache lorsqu’elle est présente ; sans valeur en cache, le texte exporté est la formule sans son `=` initial. Saisissez `'=` ou `'==` pour exporter un `=` ou un `==` littéral.
+- **Fusion des modèles de jeu :** lors de la création d’un projet à partir d’un modèle de jeu (tel que Tour magique), Locale Tools fusionne les classeurs `Data/Locale/*.xlsx` correspondants entre la base Vide et le modèle de jeu via `RegisterTemplateMergeHook`, en prenant l’union des colonnes de langues, en remplaçant les ID communs par les valeurs non vides du modèle de jeu et en ajoutant les nouveaux ID afin que les modèles de jeu ne stockent que des lignes incrémentales.
 
 ## Export
 
-Lors de l’opération **Exporter** unifiée de l’éditeur, l’extension officielle Locale Tools génère une table Lua UTF-8 par langue dans `Scripts/Source/Locale/<language>.lua` :
+Lors de l’opération **Exporter** unifiée de l’éditeur, l’extension officielle Locale Tools exporte `Locale.xlsx` en une table Lua UTF-8 par langue dans `Scripts/Source/Locale/<language>.lua` :
 
 ```lua
 return {
@@ -30,13 +37,22 @@ return {
 }
 ```
 
-- **Validation :** les noms de langue doivent être non vides, non enracinés et exempts de séparateurs de chemin ou de caractères interdits dans les noms de fichiers. Un classeur absent fait ignorer l’export sans erreur ; un classeur mal formé arrête l’export.
-- **Encodage :** l’export préserve le texte Unicode (y compris les caractères de contrôle C1) en UTF-8 et échappe les guillemets, les barres obliques inverses et les caractères de contrôle ASCII avec des séquences d’échappement Lua, garantissant que les indications de l’éditeur et le runtime lisent des chaînes identiques.
-- **Détection des modifications et empaquetage :** le classeur et les fichiers de langue générés participent à la [détection des modifications d’Export](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>). L’empaquetage du jeu exporte `Locale.xlsx` puis l’exclut du paquet, tandis que la [conversion Standalone](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#convertir-un-projet-source-en-projet-standalone>) conserve à la fois le classeur et les catalogues générés. L’exécution ou l’empaquetage en ligne de commande exige d’avoir lancé Exporter au préalable. Les fichiers de langue générés sont ignorés par git et absents des modèles de projet, tandis que le `Core.lua` écrit à la main est préservé.
+Elle exporte également `NodeLocale.xlsx` et `LabelLocale.xlsx` en objets JSON UTF-8 triés par clé dans `Data/Locale/NodeLocale/<language>.json` et `Data/Locale/LabelLocale/<language>.json` :
 
-## Indications de l’éditeur
+```json
+{
+  "AddItem": "Add Item"
+}
+```
 
-Tout champ de l’éditeur dont le texte, espaces supprimés, est un unique jeton `{TITLE_START}` peut afficher une indication en direct. Le fournisseur lit `Scripts/Source/Locale/<EditorLanguage>.lua` et se rabat sur `en_GB.lua`. Des espaces ou des accolades imbriquées invalident le jeton.
+- **Validation :** les noms de langue doivent être non vides, non enracinés et exempts de séparateurs de chemin ou de caractères interdits dans les noms de fichiers (`Core` est réservé pour la sortie Lua). Un classeur absent fait ignorer son export (et nettoie les anciens fichiers JSON si un classeur d’éditeur a été supprimé) sans erreur ; un classeur mal formé arrête l’export.
+- **Encodage :** l’export préserve le texte Unicode en UTF-8, en échappant les littéraux de chaîne Lua pour `Scripts/Source/Locale/*.lua` et en écrivant des chaînes JSON Unicode non échappées pour `Data/Locale/{NodeLocale,LabelLocale}/*.json`.
+- **Détection des modifications et empaquetage :** les trois classeurs et leurs fichiers générés participent à la [détection des modifications d’Export](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>). L’empaquetage du jeu lance l’export puis exclut l’intégralité du répertoire `Data/Locale` (ni les classeurs `.xlsx` ni les catalogues JSON réservés à l’éditeur ne figurent dans les paquets de jeu, tandis que le runtime utilise `Scripts/Source/Locale/*.lua`). La [conversion Standalone](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#convertir-un-projet-source-en-projet-standalone>) conserve `Data/Locale` et tous les catalogues générés. L’exécution ou l’empaquetage en ligne de commande exige d’avoir lancé Exporter au préalable. Tout le contenu de `Data/Locale/` à l’exception de `*.xlsx` — ainsi que les `Scripts/Source/Locale/*.lua` générés — est ignoré par git et absent des modèles de projet, tandis que le `Core.lua` écrit à la main est préservé.
+
+## Indications de l’éditeur et libellés Blueprint
+
+- **Indications de champ `{ID}` :** tout champ de l’éditeur dont le texte, espaces supprimés, est un unique jeton `{TITLE_START}` peut afficher une indication en direct lue depuis `Scripts/Source/Locale/<EditorLanguage>.lua` (avec repli sur `en_GB.lua`). Des espaces ou des accolades imbriquées invalident le jeton.
+- **Nœuds et libellés Blueprint :** lorsque `Data/Locale/NodeLocale.xlsx` ou `Data/Locale/LabelLocale.xlsx` est présent dans le projet, l’extension officielle Locale Tools remplace le découpage anglais par défaut des identifiants pour cette catégorie à partir du JSON exporté pour `EditorLanguage`, avec repli sur `en_GB`, puis sur un éventuel `Meta.DisplayName` explicite de nœud (comme les symboles d’opérateur `+`), et enfin sur la clé brute sans découpage automatique. Les en-têtes de nœuds Blueprint et les entrées du sélecteur de nœuds affichent directement le texte résolu (et la recherche du sélecteur correspond à la fois au nom localisé et au nom brut) ; les libellés de variables Blueprint affichent le texte résolu et restent cliquables pour révéler le nom brut de la variable pendant cinq secondes dès que les deux diffèrent. Les projets dépourvus du classeur correspondant conservent le découpage anglais habituel.
 
 ## Runtime
 
@@ -60,4 +76,4 @@ local message = LOC(
 - **Langue initiale et empaquetage :** une nouvelle configuration de jeu sélectionne la langue de la plateforme si elle correspond exactement à un catalogue disponible, sinon `en_GB`, tout en préservant les paramètres enregistrés existants ; consultez [Configuration du runtime](<../../Scripts Lua et Blueprint/Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#configuration>). La compilation Lua et **Archiver Assets, Data et Scripts (.ldpak)** traitent `Core.lua` et les tables de langues générées avec le reste de `Scripts`.
 - **Rechargement :** redémarrez le jeu après avoir exporté des traductions mises à jour. Le [rechargement à chaud Lua](<../../Scripts Lua et Blueprint/Runtime Lua et modules.md#rechargement-à-chaud-de-lua>) préserve les tables de langues déjà chargées.
 
-> **Remarque :** `Data/Locale/Locale.xlsx` est une source d’édition du projet, et non une base de données du runtime ou un format de sauvegarde. La localisation de l’UI des extensions est indépendante des catalogues de langues du jeu.
+> **Remarque :** les classeurs et les fichiers JSON générés sous `Data/Locale/` sont des ressources d’édition et d’éditeur du projet, et non des bases de données du runtime ou des formats de sauvegarde. La localisation de l’UI des extensions est indépendante des catalogues de localisation du projet.

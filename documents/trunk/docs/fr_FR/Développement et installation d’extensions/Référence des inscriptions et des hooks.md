@@ -4,7 +4,7 @@ Référence de toutes les méthodes d’inscription, contextes de commande, pass
 
 ## Portée et ordre d’exécution
 
-- **Portée active :** la page de démarrage ne charge que les extensions globales. Une fenêtre de projet combine les extensions globales et celles de ce projet pour les menus, les menus contextuels de carte, les indications de texte, les hooks Export/Run/Pack et les empreintes des participants à l’exportation. Chaque fenêtre résout ces inscriptions par rapport à son propre projet, même lorsqu’une autre fenêtre de projet a le focus.
+- **Portée active :** la page de démarrage ne charge que les extensions globales. Une fenêtre de projet combine les extensions globales et celles de ce projet pour les menus, les menus contextuels de carte, les indications de texte, les noms affichés, les hooks Export/Run/Pack et les empreintes des participants à l’exportation. Chaque fenêtre résout ces inscriptions par rapport à son propre projet, même lorsqu’une autre fenêtre de projet a le focus.
 - **Préséance des sources :** dans chaque portée, les inscriptions du répertoire de travail et celles de l’utilisateur fusionnent par ID d’extension, la copie du répertoire de travail l’emportant ; seule la copie sélectionnée contribue des commandes, des fournisseurs et des hooks.
 - **Ordre et unicité :** les extensions globales s’exécutent avant les extensions de projet pour les fournisseurs et les hooks. Les éléments de menu sont triés par emplacement de menu et par `Order` (les commandes globales l’emportent en cas d’égalité). Les ID d’extension et les ID de commande doivent être uniques au sein de l’ensemble effectif des extensions globales et du projet actuel — les commandes de menu ordinaires et les commandes de menu contextuel de carte partagent un seul espace de noms d’ID de commande. Les inscriptions en conflit échouent au lieu d’écraser les précédentes. Des portées de projet indépendantes peuvent réutiliser des ID, et l’échec de chargement d’un projet ne bloque jamais les extensions globales ni celles des autres projets.
 
@@ -83,9 +83,13 @@ Le `PluginMenuContext` transmis à `Handler` fournit le chemin de projet faculta
 - **Contrat de résultat et limites :** écrivez un objet JSON dans `arg[2]` avant de quitter. `PluginProjectScriptResult.Success` confirme une exécution et un décodage sans erreur, `Data` contient l’objet JSON et `Error` décrit les échecs côté hôte (les champs de charge utile de l’extension relèvent de sa propre responsabilité). Les résultats dépassant 32 Mio, les objets JSON manquants ou invalides, les codes de sortie non nuls et les modifications des entrées du projet détectées pendant l’exécution font tous échouer la requête.
 - **Cycle de vie du processus :** l’hôte capture stdout et stderr, termine le processus en cas d’annulation ou au bout de 60 secondes, puis supprime le répertoire temporaire de requête/résultat. Comme le script s’exécute en tant que processus enfant complet plutôt que dans un bac à sable restreint, il contrôle ce qu’il charge ; [l’extension officielle Mota Map Fill](<Extensions officielles/Mota Map Fill.md>) utilise ce point d’entrée pour décoder des sauvegardes et calculer des aperçus de combat sans démarrer de scène.
 
-## Indications de texte
+## Indications de texte et noms affichés
 
-`RegisterTextHintProvider(ITextHintProvider)` inscrit une résolution synchrone d’indications de texte. `TextHintContext` fournit le chemin du projet, la langue de l’éditeur et le texte actuel du champ. Les fournisseurs s’exécutent dans l’ordre des extensions et le premier résultat non vide l’emporte ; les exceptions levées sont consignées comme diagnostics d’extension.
+`RegisterTextHintProvider(ITextHintProvider)` inscrit une résolution synchrone d’indications de texte. `TextHintContext` fournit le chemin du projet, la langue de l’éditeur et le texte actuel du champ.
+
+`RegisterDisplayNameProvider(IDisplayNameProvider)` inscrit une résolution synchrone de noms affichés pour les titres et segments de catégorie des nœuds Blueprint (`DisplayNameKind.BlueprintNode`) ainsi que pour les libellés de variables et noms de ports Blueprint (`DisplayNameKind.Label`). `DisplayNameContext` fournit `ProjectPath`, `EditorLanguage`, `Kind`, la clé brute `Key` et un éventuel `ExplicitName` issu des métadonnées. Renvoyer `null` passe le relais aux fournisseurs suivants, puis à `ExplicitName` ou au formatage anglais par défaut des identifiants.
+
+Les deux chaînes de fournisseurs s’exécutent dans l’ordre des extensions où le premier résultat non vide l’emporte, s’actualisent ensemble lors d’un appel à `ITextHintRefresh.Invalidate()` ou d’un changement de langue de l’éditeur, et consignent les exceptions levées comme diagnostics d’extension.
 
 ## Before Export, Before Run et Before Pack
 
@@ -100,7 +104,7 @@ Le `PluginMenuContext` transmis à `Handler` fournit le chemin de projet faculta
 | `Operation` | `ProjectOperationKind.Export`, `Run` ou `Pack` |
 | `Packaging` | Non null uniquement pendant les hooks Before Pack ; null pendant Export et Before Run |
 | `Output` | Sortie d’opération en ajout seul |
-| `TextHints` | Demande d’actualisation des indications de texte |
+| `TextHints` | Demande d’actualisation des indications de texte et des noms affichés |
 | `CancellationToken` | Jeton d’annulation de l’opération en cours |
 
 Lorsque `Packaging` est non null, `IProjectPackaging` expose les contrôles suivants :
@@ -111,8 +115,16 @@ Lorsque `Packaging` est non null, `IProjectPackaging` expose les contrôles suiv
 | `UseLdPak` | Indique si l’empaquetage écrit les arborescences complètes `Assets` et `Data`, et l’arborescence `Scripts` épurée, dans les fichiers racine `Assets.ldpak`, `Data.ldpak` et `Scripts.ldpak` |
 | `CompileLuaDirectory(relativePath)` | Inclut un répertoire Lua relatif au projet dans la compilation de l’empaquetage |
 | `ExcludeFile(relativePath)` | Omet un fichier relatif au projet du paquet final |
+| `ExcludeDirectory(relativePath)` | Omet une arborescence de répertoire relative au projet du paquet final |
 
-Par exemple, l’extension officielle Locale Tools appelle `ExcludeFile("Data/Locale/Locale.xlsx")` dans son hook Before Pack pour omettre le classeur de travail des paquets de jeu finaux tout en le conservant dans les conversions Standalone ; son hook Export écrit séparément les catalogues de langues Lua.
+Par exemple, l’extension officielle Locale Tools appelle `ExcludeDirectory("Data/Locale")` dans son hook Before Pack pour omettre les classeurs de rédaction et les catalogues JSON réservés à l’éditeur des paquets de jeu finaux tout en les conservant dans les conversions Standalone ; ses hooks Export écrivent séparément les catalogues de langues Lua du runtime sous `Scripts/Source/Locale/`.
+
+## Hooks de fusion de modèle de nouveau projet
+
+`RegisterTemplateMergeHook(IProjectTemplateMergeHook)` permet aux extensions globales de fusionner des ressources structurées lorsque **Nouveau projet** applique un modèle de jeu par-dessus la base Vide :
+
+- `GetManagedFiles(ProjectTemplateMergeContext)` retourne les chemins relatifs au projet (avec `/`) que l’extension fusionnera ; `ludork-pack game-template apply` ignore ces chemins au lieu de les écraser intégralement. Plusieurs extensions ne peuvent pas revendiquer le même chemin.
+- `MergeAsync(ProjectTemplateMergeContext)` lit les copies du projet de base (`BaseProjectPath`) et du modèle de jeu (`GameTemplatePath`) puis écrit les résultats fusionnés dans `BaseProjectPath`. Tout échec interrompt la création du projet et supprime le répertoire de préparation.
 
 ## Assistants Blueprint
 

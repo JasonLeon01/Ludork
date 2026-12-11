@@ -1,27 +1,34 @@
 # Game Localisation Workflow
 
-Author game strings in an Excel workbook (`Data/Locale/Locale.xlsx`) and use Official Locale Tools to export Lua language catalogues for editor hints and gameplay runtime formatting.
+Author runtime game strings in `Data/Locale/Locale.xlsx` and editor-only Blueprint labels in `Data/Locale/NodeLocale.xlsx` and `Data/Locale/LabelLocale.xlsx`, using Official Locale Tools to export Lua runtime catalogues and JSON editor catalogues.
 
 ## Workflow
 
-Ensure your project contains `Scripts/Source/Locale/Core.lua` and normal locale initialisation in `Scripts/Entry.lua`, and use a spreadsheet application that preserves cached formula values if your workbook uses formulas.
+Ensure your project contains `Scripts/Source/Locale/Core.lua` and normal locale initialisation in `Scripts/Entry.lua`, and use a spreadsheet application that preserves cached formula values if your workbooks use formulas.
 
 1. Install Official Locale Tools via [Official release plug-ins](<../Installing and Managing Plug-ins.md#official-release-plug-ins>).
-2. Add string IDs and translations to `Data/Locale/Locale.xlsx`.
-3. Select **Export** before running or packaging the project.
-4. Format strings in scripts and data with `LOC("ID")` or `{ID}`.
+2. Add runtime string IDs to `Data/Locale/Locale.xlsx`, Blueprint node/category translations to `Data/Locale/NodeLocale.xlsx` and Blueprint variable/port translations to `Data/Locale/LabelLocale.xlsx`.
+3. Select **Export** before running or packaging the project (or to refresh editor Blueprint labels).
+4. Format runtime strings in scripts and data with `LOC("ID")` or `{ID}`.
 
-## Workbook
+## Workbooks
 
-Create `Data/Locale/Locale.xlsx` following these structure rules:
+All three workbooks under `Data/Locale/` share the same worksheet structure rules:
+
+| Workbook | Key (`ID`) | Purpose |
+|---|---|---|
+| `Data/Locale/Locale.xlsx` | Arbitrary runtime string ID (such as `TITLE_START`) | In-game text and `{ID}` editor hints |
+| `Data/Locale/NodeLocale.xlsx` | Raw Blueprint node member or category name (such as `AddItem`) | Editor-only Blueprint node headers and node-picker entries |
+| `Data/Locale/LabelLocale.xlsx` | Raw Blueprint variable or port name (such as `playerHp`) | Editor-only Blueprint variable form labels and node port names |
 
 - **Headers:** Every worksheet uses row 1 as its header row. Column A must be `ID` (case-insensitive), and columns B onwards name target languages such as `en_GB` and `zh_CN`. Blank language headers are ignored, and at least one language column is required.
-- **Rows and merging:** Rows with a blank ID are skipped. IDs are trimmed and case-sensitive. Multiple worksheets merge into one catalogue: duplicate IDs are reported with both the first and duplicate cell coordinates, and a non-empty later value overwrites the earlier value for that language.
+- **Rows and merging:** Rows with a blank ID are skipped. IDs are trimmed and case-sensitive. Multiple worksheets within a workbook merge into that workbook's catalogue: duplicate IDs are reported with both the first and duplicate cell coordinates, and a non-empty later value overwrites the earlier value for that language.
 - **Formulas and leading equals signs:** Formula cells export their cached value when present; without a cached value, the exported text is the formula minus its leading `=`. Enter `'=` or `'==` to export a literal `=` or `==`.
+- **Game-template merging:** When creating a project from a gameplay template (such as Magic Tower), Official Locale Tools merges matching `Data/Locale/*.xlsx` workbooks across the Empty base and the gameplay template via `RegisterTemplateMergeHook`, taking the union of language columns, overriding matching IDs with the gameplay template's non-empty values and appending new IDs so gameplay templates only store incremental locale rows.
 
 ## Export
 
-During unified editor **Export**, Official Locale Tools generates one UTF-8 Lua table per language at `Scripts/Source/Locale/<language>.lua`:
+During unified editor **Export**, Official Locale Tools exports `Locale.xlsx` to one UTF-8 Lua table per language at `Scripts/Source/Locale/<language>.lua`:
 
 ```lua
 return {
@@ -30,13 +37,22 @@ return {
 }
 ```
 
-- **Validation:** Language names must be non-empty, non-rooted and free of path separators or invalid filename characters. A missing workbook skips export without error; a malformed workbook stops Export.
-- **Encoding:** Export preserves Unicode text (including C1 control characters) as UTF-8 and escapes quotes, backslashes and ASCII control characters with Lua escapes, ensuring editor hints and the runtime read identical strings.
-- **Change detection and packaging:** The workbook and generated language files participate in [Export change detection](<../../Editor User Guide/Run Debug and Package.md#construct-export-and-play>). Game packaging exports and excludes `Locale.xlsx`, whereas [Standalone conversion](<../../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>) keeps both the workbook and generated catalogues. Command-line run or pack requires running Export first. Generated language files are git-ignored and omitted from project templates while handwritten `Core.lua` is preserved.
+It also exports `NodeLocale.xlsx` and `LabelLocale.xlsx` to UTF-8 JSON objects sorted by key at `Data/Locale/NodeLocale/<language>.json` and `Data/Locale/LabelLocale/<language>.json`:
 
-## Editor hints
+```json
+{
+  "AddItem": "Add Item"
+}
+```
 
-Any editor field whose trimmed text is a single `{TITLE_START}` token can display a live hint. The provider reads `Scripts/Source/Locale/<EditorLanguage>.lua` and falls back to `en_GB.lua`. Spaces or nested braces invalidate the token.
+- **Validation:** Language names must be non-empty, non-rooted and free of path separators or invalid filename characters (`Core` is reserved for Lua output). A missing workbook skips its export (removing stale JSON outputs if an editor workbook was removed) without error; a malformed workbook stops Export.
+- **Encoding:** Export preserves Unicode text as UTF-8, escaping Lua string literals for `Scripts/Source/Locale/*.lua` and writing unescaped Unicode JSON strings for `Data/Locale/{NodeLocale,LabelLocale}/*.json`.
+- **Change detection and packaging:** All three workbooks and their generated files participate in [Export change detection](<../../Editor User Guide/Run Debug and Package.md#construct-export-and-play>). Game packaging runs Export and excludes the entire `Data/Locale` directory (neither the `.xlsx` workbooks nor the editor-only JSON catalogues are included in packaged games, whereas runtime gameplay uses `Scripts/Source/Locale/*.lua`). [Standalone conversion](<../../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>) keeps `Data/Locale` and all generated catalogues. Command-line run or pack requires running Export first. Everything under `Data/Locale/` except `*.xlsx` — along with generated `Scripts/Source/Locale/*.lua` — is git-ignored and omitted from project templates while handwritten `Core.lua` is preserved.
+
+## Editor hints and Blueprint labels
+
+- **Field `{ID}` hints:** Any editor field whose trimmed text is a single `{TITLE_START}` token can display a live hint read from `Scripts/Source/Locale/<EditorLanguage>.lua` (falling back to `en_GB.lua`). Spaces or nested braces invalidate the token.
+- **Blueprint nodes and labels:** When `Data/Locale/NodeLocale.xlsx` or `Data/Locale/LabelLocale.xlsx` is present in the project, Official Locale Tools replaces default English identifier spacing for that category using the exported JSON for `EditorLanguage`, falling back to `en_GB`, then to any explicit node `Meta.DisplayName` (such as operator symbols `+`), and finally to the raw identifier key without auto-spacing. Blueprint node headers and node-picker titles display the resolved text directly (and node-picker search matches both localised and raw names); Blueprint variable labels display the resolved text and remain clickable to reveal the raw variable name for five seconds whenever the two differ. Projects without the corresponding workbook keep standard English identifier spacing.
 
 ## Runtime
 
@@ -60,4 +76,4 @@ local message = LOC(
 - **Initial language and packaging:** A new game configuration selects the platform language if it exactly matches an available catalogue, otherwise `en_GB`, while preserving existing saved settings; see [Runtime configuration](<../../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#configuration>). Lua compilation and **Archive Assets, Data and Scripts (.ldpak)** process `Core.lua` and generated language tables along with the rest of `Scripts`.
 - **Reloading:** Restart the game after exporting updated translations. [Lua hot reload](<../../Lua and Blueprint Scripting/Lua Runtime and Modules.md#lua-hot-reload>) preserves already-loaded language tables.
 
-> **Note:** `Data/Locale/Locale.xlsx` is a project authoring source rather than a runtime database or save format. Plug-in UI localisation is independent of game language catalogues.
+> **Note:** Workbooks and generated JSON under `Data/Locale/` are project authoring and editor-only resources rather than runtime databases or save formats. Plug-in UI localisation is independent of project localisation catalogues.

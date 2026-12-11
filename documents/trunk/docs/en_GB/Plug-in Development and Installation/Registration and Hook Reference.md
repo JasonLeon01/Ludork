@@ -4,7 +4,7 @@ Reference for every registration method, command context, host bridge and lifecy
 
 ## Scope and execution order
 
-- **Active scope:** The start page loads global plug-ins only. A project window combines global plug-ins with that project's plug-ins across menus, map context menus, text hints, Export/Run/Pack hooks and export-participant fingerprints. Each window resolves these registrations against its own project, even when another project window has focus.
+- **Active scope:** The start page loads global plug-ins only. A project window combines global plug-ins with that project's plug-ins across menus, map context menus, text hints, display names, Export/Run/Pack hooks and export-participant fingerprints. Each window resolves these registrations against its own project, even when another project window has focus.
 - **Source precedence:** Within each scope, working-directory and user registrations merge by plug-in ID with the working-directory copy winning; only the selected copy contributes commands, providers and hooks.
 - **Ordering and uniqueness:** Global plug-ins run before project plug-ins for providers and hooks. Menu items sort by menu location and `Order` (global commands win ties). Plug-in IDs and command IDs must be unique within the effective global-plus-current-project set — ordinary menu commands and map context-menu commands share one command-ID namespace. Conflicting registrations fail rather than overwriting earlier ones. Independent project scopes may reuse IDs, and one project's load failure never blocks global or other-project plug-ins.
 
@@ -83,9 +83,13 @@ The `PluginMenuContext` passed to `Handler` supplies the optional project path, 
 - **Result contract and limits:** Write one JSON object to `arg[2]` before exiting. `PluginProjectScriptResult.Success` confirms clean execution and decoding, `Data` holds the JSON object and `Error` describes host failures (plug-in payload fields are the plug-in's responsibility). Results exceeding 32 MiB, missing or invalid JSON objects, non-zero exit codes and detected project input changes during execution all fail the request.
 - **Process lifecycle:** The host captures stdout and stderr, terminates the process on cancellation or after 60 seconds, and removes the temporary request/result directory. Because the script runs as a full child process rather than a restricted sandbox, it controls what it loads; [Official Mota Map Fill](<Official Plug-ins/Mota Map Fill.md>) uses this entry point to decode saves and compute battle previews without starting a scene.
 
-## Text hints
+## Text hints and display names
 
-`RegisterTextHintProvider(ITextHintProvider)` registers synchronous text-hint resolution. `TextHintContext` supplies the project path, editor language and current field text. Providers run in plug-in order and the first non-empty result wins; thrown exceptions are recorded as plug-in diagnostics.
+`RegisterTextHintProvider(ITextHintProvider)` registers synchronous text-hint resolution. `TextHintContext` supplies the project path, editor language and current field text.
+
+`RegisterDisplayNameProvider(IDisplayNameProvider)` registers synchronous display-name resolution for Blueprint node titles and category segments (`DisplayNameKind.BlueprintNode`) as well as Blueprint variable labels and port names (`DisplayNameKind.Label`). `DisplayNameContext` supplies `ProjectPath`, `EditorLanguage`, `Kind`, the raw identifier `Key` and any `ExplicitName` from metadata. Returning `null` falls through to remaining providers and then to `ExplicitName` or default English identifier formatting.
+
+Both provider chains run in plug-in order where the first non-empty result wins, refresh together when `ITextHintRefresh.Invalidate()` or an editor language change fires, and record thrown exceptions as plug-in diagnostics.
 
 ## Before Export, Before Run and Before Pack
 
@@ -100,7 +104,7 @@ The `PluginMenuContext` passed to `Handler` supplies the optional project path, 
 | `Operation` | `ProjectOperationKind.Export`, `Run` or `Pack` |
 | `Packaging` | Non-null only during before-Pack hooks; null during Export and before-Run |
 | `Output` | Append-only operation output |
-| `TextHints` | Request text-hint refresh |
+| `TextHints` | Request text-hint and display-name refresh |
 | `CancellationToken` | Cancellation token for the current operation |
 
 When `Packaging` is non-null, `IProjectPackaging` exposes the following controls:
@@ -111,8 +115,16 @@ When `Packaging` is non-null, `IProjectPackaging` exposes the following controls
 | `UseLdPak` | Whether Pack writes complete `Assets`, `Data` and pruned `Scripts` trees into root `Assets.ldpak`, `Data.ldpak` and `Scripts.ldpak` |
 | `CompileLuaDirectory(relativePath)` | Include a project-relative Lua directory in Pack compilation |
 | `ExcludeFile(relativePath)` | Omit a project-relative file from the final package |
+| `ExcludeDirectory(relativePath)` | Omit a project-relative directory tree from the final package |
 
-For example, Official Locale Tools calls `ExcludeFile("Data/Locale/Locale.xlsx")` in its before-Pack hook to omit the authoring workbook from final game packages while keeping it in Standalone conversions; its Export hook writes the Lua language catalogues separately.
+For example, Official Locale Tools calls `ExcludeDirectory("Data/Locale")` in its before-Pack hook to omit authoring workbooks and editor-only JSON catalogues from final game packages while keeping them in Standalone conversions; its Export hooks write the runtime Lua language catalogues under `Scripts/Source/Locale/` separately.
+
+## New-project template merge hooks
+
+`RegisterTemplateMergeHook(IProjectTemplateMergeHook)` lets global plug-ins merge structured assets when **New Project** applies a gameplay template on top of the Empty base:
+
+- `GetManagedFiles(ProjectTemplateMergeContext)` returns project-relative paths (using `/`) that the plug-in will merge; `ludork-pack game-template apply` skips those paths instead of overwriting them as whole files. Multiple plug-ins may not claim the same path.
+- `MergeAsync(ProjectTemplateMergeContext)` reads the base project (`BaseProjectPath`) and gameplay template (`GameTemplatePath`) copies and writes merged results into `BaseProjectPath`. Any failure aborts project creation and removes the staging directory.
 
 ## Blueprint assistants
 

@@ -4,7 +4,7 @@
 
 ## 作用域与执行顺序
 
-- **生效作用域**：启动页仅加载全局插件；项目窗口会将全局插件与当前项目插件合并生效，覆盖普通菜单、地图右键菜单、文本提示、Export／Run／Pack Hook 与导出参与者指纹。每个窗口都使用自身项目对应的注册，即使另一个项目窗口已获得焦点。
+- **生效作用域**：启动页仅加载全局插件；项目窗口会将全局插件与当前项目插件合并生效，覆盖普通菜单、地图右键菜单、文本提示、显示名称、Export／Run／Pack Hook 与导出参与者指纹。每个窗口都使用自身项目对应的注册，即使另一个项目窗口已获得焦点。
 - **来源优先级**：在各自作用域内，工作目录与用户目录的注册记录按插件 ID 合并，工作目录副本优先；仅有被选中的副本会提供命令、提供器与 Hook。
 - **排序与唯一性**：提供器与 Hook 按“先全局插件、后项目插件”的顺序执行；菜单项按菜单位置与 `Order` 排序，排序值相同时全局命令在前。插件 ID 与命令 ID 必须在有效的“全局＋当前项目”集合内唯一——普通菜单命令与地图项右键菜单命令共用同一个命令 ID 命名空间。发生冲突时注册失败且不会覆盖已有注册。不同项目作用域之间允许复用 ID，且单个项目的加载失败不会影响全局插件或其他项目插件。
 
@@ -83,9 +83,13 @@
 - **结果契约与限制**：退出前须向 `arg[2]` 写入单个 JSON 对象。`PluginProjectScriptResult.Success` 表示进程执行与结果解码成功，`Data` 保存返回的 JSON 对象，`Error` 描述宿主层错误（插件自定义载荷字段由插件自行处理）。结果超过 32 MiB、JSON 缺失或无效、进程以非零退出码结束，或执行期间检测到项目输入文件变更，都会导致请求失败。
 - **进程生命周期**：宿主捕获标准输出与标准错误，在收到取消信号或超过 60 秒后终止子进程，并自动清理临时请求／结果目录。由于脚本在完整子进程而非受限沙箱中运行，其加载内容由脚本自行决定；官方插件 [Mota Map Fill](<官方插件/Mota Map Fill.md>) 即借助此入口在不启动场景的情况下解码存档并计算战斗预览。
 
-## 文本提示
+## 文本提示与显示名称
 
-`RegisterTextHintProvider(ITextHintProvider)` 用于注册同步文本提示解析器。`TextHintContext` 提供项目路径、编辑器语言与当前字段文本。提供器按插件顺序依次执行，以首个非空结果为准；抛出的异常会记录为插件诊断。
+`RegisterTextHintProvider(ITextHintProvider)` 用于注册同步文本提示解析器。`TextHintContext` 提供项目路径、编辑器语言与当前字段文本。
+
+`RegisterDisplayNameProvider(IDisplayNameProvider)` 用于注册同步显示名称解析器，覆盖蓝图节点标题与分类路径段（`DisplayNameKind.BlueprintNode`）以及蓝图变量标签与端口名称（`DisplayNameKind.Label`）。`DisplayNameContext` 提供 `ProjectPath`、`EditorLanguage`、`Kind`、原始标识符 `Key` 以及元数据声明的 `ExplicitName`。返回 `null` 时继续尝试后续提供器，全部未接管时回退至 `ExplicitName` 或默认的英文标识符分词格式。
+
+两类提供器链均按插件顺序依次执行，以首个非空结果为准；调用 `ITextHintRefresh.Invalidate()` 或切换编辑器语言时会一并刷新，抛出的异常记录为插件诊断。
 
 ## Before Export、Before Run 与 Before Pack
 
@@ -100,7 +104,7 @@
 | `Operation` | `ProjectOperationKind.Export`、`Run` 或 `Pack` |
 | `Packaging` | 仅在 before-Pack Hook 中非 `null`；Export 与 before-Run 中为 `null` |
 | `Output` | 仅支持追加的操作输出 |
-| `TextHints` | 请求刷新文本提示 |
+| `TextHints` | 请求刷新文本提示与显示名称 |
 | `CancellationToken` | 当前操作的取消令牌 |
 
 当 `Packaging` 非 `null` 时，`IProjectPackaging` 暴露以下打包控制成员：
@@ -111,8 +115,16 @@
 | `UseLdPak` | 指示 Pack 是否将完整的 `Assets`、`Data` 与裁剪后的 `Scripts` 目录树打包为根目录下的 `Assets.ldpak`、`Data.ldpak` 与 `Scripts.ldpak` |
 | `CompileLuaDirectory(relativePath)` | 将项目相对路径下的 Lua 目录纳入 Pack 编译集合 |
 | `ExcludeFile(relativePath)` | 将项目相对文件从最终发行包中排除 |
+| `ExcludeDirectory(relativePath)` | 将项目相对目录树从最终发行包中排除 |
 
-例如，官方插件 Locale Tools 在 before-Pack Hook 中调用 `ExcludeFile("Data/Locale/Locale.xlsx")`，以便在最终游戏包中排除创作工作簿，同时在 Standalone 转换中予以保留；其 Export Hook 则单独写出 Lua 语言目录文件。
+例如，官方插件 Locale Tools 在 before-Pack Hook 中调用 `ExcludeDirectory("Data/Locale")`，以便在最终游戏包中排除创作工作簿与仅供编辑器使用的 JSON 目录，同时在 Standalone 转换中予以保留；其 Export Hook 则单独在 `Scripts/Source/Locale/` 下写出运行时 Lua 语言目录文件。
+
+## 新建项目模板合并 Hook
+
+`RegisterTemplateMergeHook(IProjectTemplateMergeHook)` 允许全局插件在**新建项目**将玩法模板叠加到空模板上时合并结构化资产：
+
+- `GetManagedFiles(ProjectTemplateMergeContext)` 返回由该插件接管合并的项目相对路径（使用 `/` 分隔）；`ludork-pack game-template apply` 会跳过这些路径，不再整文件覆盖。多个插件不得认领同一路径。
+- `MergeAsync(ProjectTemplateMergeContext)` 读取空模板副本（`BaseProjectPath`）与玩法模板副本（`GameTemplatePath`）并将合并结果写回 `BaseProjectPath`。任意失败都会中止新建并清理暂存目录。
 
 ## 蓝图助手
 

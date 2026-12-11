@@ -130,7 +130,7 @@ Renommez ou déplacez les fichiers et dossiers dans `Assets` via l’éditeur po
 | `Data/Particles` | Clés relatives sans extension comme `Combat/Hit` ; voir [Particules communes](<Particules communes.md>). |
 | `Data/UI` | Clés de ressources relatives sans extension ; voir [Éditeur de ressources UI](<Éditeur de ressources UI.md>). |
 | `Data/TextConfigs` | Styles de texte partagés et balises de texte enrichi (les styles de texte UI ordinaires résident sur leurs nœuds UI). |
-| `Data/Locale/Locale.xlsx` | Classeur de localisation géré par l’extension officielle [Locale Tools](<../Développement et installation d’extensions/Extensions officielles/Locale Tools.md>). |
+| `Data/Locale` | Classeurs de localisation (`Locale.xlsx`, `NodeLocale.xlsx`, `LabelLocale.xlsx`) et catalogues JSON exportés réservés à l’éditeur, gérés par l’extension officielle [Locale Tools](<../Développement et installation d’extensions/Extensions officielles/Locale Tools.md>). |
 
 `Scripts` contient le Lua du runtime, les métadonnées et les déclarations de types. Voir [Runtime Lua et modules](<../Scripts Lua et Blueprint/Runtime Lua et modules.md>), [Processus de création de l’UI déclarative](<../Scripts Lua et Blueprint/UI déclarative/Processus de création.md>) et [Données générales et configuration des textes](<Données générales et configuration des textes.md>) pour l’organisation des modules et les sorties générées.
 
