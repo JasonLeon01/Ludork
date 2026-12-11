@@ -1,0 +1,24 @@
+{
+  "name": "Star Ruins",
+  "dir4": [
+    [
+      true,
+      true,
+      true,
+      true
+    ],
+    [
+      true,
+      true,
+      true,
+      true
+    ]
+  ],
+  "passable": [
+    true,
+    false
+  ],
+  "fileName": "/Game/Assets/Tilesets/StarRuins.png",
+  "materials": {},
+  "type": "tileset"
+}

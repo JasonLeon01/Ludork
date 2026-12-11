@@ -1,0 +1,253 @@
+{
+  "type": "uiAsset",
+  "designSize": {"width": 640, "height": 480},
+  "palette": {"exposed": false, "displayName": "Starfall", "category": "HUD"},
+  "root": {
+    "name": "Root",
+    "controlId": "Engine.Canvas",
+    "properties": {"size": [640, 480]},
+    "editor": {},
+    "children": [
+      {
+        "name": "Header",
+        "controlId": "Engine.SolidRect",
+        "properties": {"size": [640, 36], "fillColor": [7, 12, 34, 255]},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 0, "top": 0, "right": 640, "bottom": 36},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 0
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Horizon",
+        "controlId": "Engine.SolidRect",
+        "properties": {"size": [640, 1], "fillColor": [106, 134, 204, 155]},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 0, "top": 35, "right": 640, "bottom": 1},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 1
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Marker",
+        "controlId": "Engine.SolidRect",
+        "properties": {"size": [4, 35], "fillColor": [116, 239, 255, 255]},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 0, "top": 0, "right": 4, "bottom": 35},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 1
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Stage",
+        "controlId": "Engine.PlainText",
+        "properties": {"characterSize": 17, "fillColor": [236, 244, 255, 255], "text": ""},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 16, "top": 9, "right": 0, "bottom": 0},
+          "alignment": [0, 0],
+          "autoSize": true,
+          "zOrder": 2
+        },
+        "editor": {"previewText": "Nightfall   1 / 2"},
+        "children": []
+      },
+      {
+        "name": "Hearts",
+        "controlId": "Engine.WrapBox",
+        "properties": {"size": [152, 16], "spacing": [6, 0], "count": 6},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 251, "top": 10, "right": 152, "bottom": 16},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 2
+        },
+        "editor": {},
+        "children": [
+          {
+            "name": "Heart",
+            "controlId": "Engine.Image",
+            "properties": {"texture": "/Game/Assets/System/Hearts.png", "textureRect": [0, 0, 18, 16]},
+            "slot": {},
+            "editor": {},
+            "children": []
+          }
+        ]
+      },
+      {
+        "name": "PowerClock",
+        "controlId": "Engine.Image",
+        "properties": {"texture": "/Game/Assets/System/PowerClock.png", "textureRect": [0, 0, 26, 26]},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 409, "top": 5, "right": 26, "bottom": 26},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 2
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Score",
+        "controlId": "Engine.PlainText",
+        "properties": {"characterSize": 17, "fillColor": [236, 244, 255, 255], "text": ""},
+        "slot": {
+          "anchors": {"min": [1, 0], "max": [1, 0]},
+          "offsets": {"left": -16, "top": 9, "right": 0, "bottom": 0},
+          "alignment": [1, 0],
+          "autoSize": true,
+          "zOrder": 2
+        },
+        "editor": {"previewText": "Score  0001250"},
+        "children": []
+      },
+      {
+        "name": "BossHealth",
+        "controlId": "Engine.ProgressBar",
+        "properties": {
+          "size": [640, 5],
+          "progress": 1,
+          "backgroundColor": [54, 22, 62, 240],
+          "fillColor": [255, 83, 131, 255],
+          "visible": false
+        },
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 0, "top": 36, "right": 640, "bottom": 5},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 1
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Advance",
+        "controlId": "Engine.PlainText",
+        "properties": {"characterSize": 20, "fillColor": [116, 239, 255, 255], "text": ""},
+        "slot": {
+          "anchors": {"min": [0.5, 0], "max": [0.5, 0]},
+          "offsets": {"left": 0, "top": 61, "right": 0, "bottom": 0},
+          "alignment": [0.5, 0],
+          "autoSize": true,
+          "zOrder": 2
+        },
+        "editor": {"previewText": "Wave clear     ↑   Move up"},
+        "children": []
+      },
+      {
+        "name": "Joystick",
+        "controlId": "Project:VirtualJoystick",
+        "properties": {},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 16, "top": 368, "right": 96, "bottom": 96},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 1
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Message",
+        "controlId": "Engine.Canvas",
+        "properties": {"size": [548, 106], "visible": false},
+        "slot": {
+          "anchors": {"min": [0.5, 0], "max": [0.5, 0]},
+          "offsets": {"left": 0, "top": 211, "right": 548, "bottom": 106},
+          "alignment": [0.5, 0],
+          "autoSize": false,
+          "zOrder": 3
+        },
+        "editor": {},
+        "children": [
+          {
+            "name": "Panel",
+            "controlId": "Engine.SolidRect",
+            "properties": {"size": [548, 106], "fillColor": [8, 13, 39, 245]},
+            "slot": {
+              "anchors": {"min": [0, 0], "max": [0, 0]},
+              "offsets": {"left": 0, "top": 0, "right": 548, "bottom": 106},
+              "alignment": [0, 0],
+              "autoSize": false,
+              "zOrder": 0
+            },
+            "editor": {},
+            "children": []
+          },
+          {
+            "name": "Edge",
+            "controlId": "Engine.SolidRect",
+            "properties": {"size": [3, 106], "fillColor": [116, 239, 255, 255]},
+            "slot": {
+              "anchors": {"min": [0, 0], "max": [0, 0]},
+              "offsets": {"left": 0, "top": 0, "right": 3, "bottom": 106},
+              "alignment": [0, 0],
+              "autoSize": false,
+              "zOrder": 1
+            },
+            "editor": {},
+            "children": []
+          },
+          {
+            "name": "Speaker",
+            "controlId": "Engine.PlainText",
+            "properties": {"characterSize": 19, "fillColor": [255, 216, 114, 255], "text": ""},
+            "slot": {
+              "anchors": {"min": [0, 0], "max": [0, 0]},
+              "offsets": {"left": 22, "top": 13, "right": 0, "bottom": 0},
+              "alignment": [0, 0],
+              "autoSize": true,
+              "zOrder": 2
+            },
+            "editor": {"previewText": "Gatekeeper"},
+            "children": []
+          },
+          {
+            "name": "Prompt",
+            "controlId": "Engine.PlainText",
+            "properties": {"characterSize": 16, "fillColor": [116, 239, 255, 255], "text": ""},
+            "slot": {
+              "anchors": {"min": [1, 0], "max": [1, 0]},
+              "offsets": {"left": -21, "top": 15, "right": 0, "bottom": 0},
+              "alignment": [1, 0],
+              "autoSize": true,
+              "zOrder": 2
+            },
+            "editor": {"previewText": "Continue   ›"},
+            "children": []
+          },
+          {
+            "name": "Line",
+            "controlId": "Engine.PlainText",
+            "properties": {"characterSize": 18, "fillColor": [236, 244, 255, 255], "text": ""},
+            "slot": {
+              "anchors": {"min": [0, 0], "max": [0, 0]},
+              "offsets": {"left": 22, "top": 46, "right": 0, "bottom": 0},
+              "alignment": [0, 0],
+              "autoSize": true,
+              "zOrder": 2
+            },
+            "editor": {"previewText": "Beyond this gate, even the stars stand still."},
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

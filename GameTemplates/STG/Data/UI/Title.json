@@ -1,0 +1,97 @@
+{
+  "type": "uiAsset",
+  "designSize": {"width": 640, "height": 480},
+  "palette": {"exposed": true, "displayName": "Title", "category": "Scenes"},
+  "root": {
+    "name": "Root",
+    "controlId": "Engine.Canvas",
+    "properties": {"size": [640, 480]},
+    "editor": {},
+    "children": [
+      {
+        "name": "Background",
+        "controlId": "Engine.Image",
+        "properties": {"texture": "/Game/Assets/Panoramas/Nightfall.png"},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [1, 1]},
+          "offsets": {"left": 0, "top": 0, "right": 0, "bottom": 0},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 0
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Wordmark",
+        "controlId": "Engine.PlainText",
+        "properties": {"characterSize": 44, "bold": true, "fillColor": [236, 244, 255, 255], "text": "S T A R F A L L"},
+        "slot": {
+          "anchors": {"min": [0.5, 0], "max": [0.5, 0]},
+          "offsets": {"left": 0, "top": 107, "right": 0, "bottom": 0},
+          "alignment": [0.5, 0],
+          "autoSize": true,
+          "zOrder": 1
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "LeftRule",
+        "controlId": "Engine.SolidRect",
+        "properties": {"size": [137, 1], "fillColor": [116, 239, 255, 155]},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 169, "top": 181, "right": 137, "bottom": 1},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 0
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "RightRule",
+        "controlId": "Engine.SolidRect",
+        "properties": {"size": [137, 1], "fillColor": [116, 239, 255, 155]},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 334, "top": 181, "right": 137, "bottom": 1},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 0
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Star",
+        "controlId": "Engine.Image",
+        "properties": {"texture": "/Game/Assets/Particles/Glint.png"},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 314, "top": 175, "right": 12, "bottom": 12},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 1
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "CommandPanel",
+        "controlId": "Project:Parts/Title/CommandWindow",
+        "properties": {},
+        "slot": {
+          "anchors": {"min": [0.5, 0.5], "max": [0.5, 0.5]},
+          "offsets": {"left": 0, "top": 0, "right": 0, "bottom": 0},
+          "alignment": [0.5, 0],
+          "autoSize": true,
+          "zOrder": 1
+        },
+        "editor": {},
+        "children": []
+      }
+    ]
+  }
+}

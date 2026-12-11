@@ -1,0 +1,82 @@
+{
+  "title": {
+    "type": "string",
+    "value": "Ludork · Starfall"
+  },
+  "gameSize": {
+    "type": "int[2]",
+    "value": [
+      640,
+      480
+    ]
+  },
+  "fonts": {
+    "type": "file[]",
+    "base": "Fonts",
+    "ext": [
+      ".ttf",
+      ".otf"
+    ],
+    "value": [
+      "/Game/Assets/Fonts/HarmonyOS_SansSC_Medium.ttf"
+    ]
+  },
+  "fontSize": {
+    "type": "int",
+    "value": 22
+  },
+  "icon": {
+    "type": "file",
+    "base": "System",
+    "ext": ".png",
+    "value": "/Game/Assets/System/icon.png"
+  },
+  "cursor": {
+    "type": "file",
+    "base": "System",
+    "ext": ".png",
+    "value": "/Game/Assets/System/cursor.png"
+  },
+  "titleBackgroundFile": {
+    "type": "file",
+    "base": "Panoramas",
+    "ext": ".png",
+    "value": "/Game/Assets/Panoramas/Nightfall.png"
+  },
+  "windowskinName": {
+    "type": "file",
+    "base": "System",
+    "ext": ".png",
+    "value": "/Game/Assets/System/Starfall.png"
+  },
+  "coverOpaqueAlpha": {
+    "type": "int",
+    "value": 128
+  },
+  "startMap": {
+    "type": "file",
+    "root": "Data",
+    "base": "Maps",
+    "ext": [
+      ".json"
+    ],
+    "value": "Map_01.json"
+  },
+  "startPlayerBlueprint": {
+    "type": "file",
+    "root": "Data",
+    "base": "Blueprints",
+    "ext": [
+      ".json"
+    ],
+    "value": "Players/BP_Player.json"
+  },
+  "startPos": {
+    "type": "int[2]",
+    "value": [
+      10,
+      42
+    ]
+  },
+  "type": "system"
+}

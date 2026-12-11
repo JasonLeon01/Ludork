@@ -1,0 +1,129 @@
+{
+  "params": {
+    "texture": {
+      "type": "file",
+      "defaultValue": "",
+      "comment": "Particle image, centred on the hit circle.",
+      "base": "Particles"
+    },
+    "radius": {
+      "type": "float",
+      "defaultValue": 4,
+      "comment": "Collision radius in pixels."
+    },
+    "interval": {
+      "type": "float",
+      "defaultValue": 1,
+      "comment": "Seconds between volleys."
+    },
+    "speed": {
+      "type": "float",
+      "defaultValue": 100,
+      "comment": "Travel speed in pixels per second."
+    },
+    "count": {
+      "type": "int",
+      "defaultValue": 1,
+      "comment": "Shots in one volley."
+    },
+    "gap": {
+      "type": "float",
+      "defaultValue": 0,
+      "comment": "Degrees between adjacent shots. Use 360 / count for a ring."
+    },
+    "aim": {
+      "type": "bool",
+      "defaultValue": true,
+      "comment": "Aim at the player instead of straight down."
+    },
+    "turn": {
+      "type": "float",
+      "defaultValue": 0,
+      "comment": "Extra degrees of rotation per volley."
+    },
+    "travel": {
+      "type": "float",
+      "defaultValue": 0,
+      "comment": "Seconds before stopping. Zero keeps the particle moving."
+    },
+    "hold": {
+      "type": "float",
+      "defaultValue": 0,
+      "comment": "Seconds of contact damage after stopping."
+    }
+  },
+  "members": {
+    "Aim": {
+      "texture": "/Game/Assets/Particles/Pearl.png",
+      "radius": 4,
+      "interval": 1.6,
+      "speed": 115,
+      "count": 1,
+      "gap": 0,
+      "aim": true,
+      "turn": 0,
+      "travel": 0,
+      "hold": 0
+    },
+    "Arc": {
+      "texture": "/Game/Assets/Particles/Pearl.png",
+      "radius": 4,
+      "interval": 1.9,
+      "speed": 125,
+      "count": 3,
+      "gap": 20,
+      "aim": true,
+      "turn": 0,
+      "travel": 0,
+      "hold": 0
+    },
+    "Petals": {
+      "texture": "/Game/Assets/Particles/Pearl.png",
+      "radius": 4,
+      "interval": 2.4,
+      "speed": 92,
+      "count": 8,
+      "gap": 45,
+      "aim": false,
+      "turn": 15,
+      "travel": 0,
+      "hold": 0
+    },
+    "Spiral": {
+      "texture": "/Game/Assets/Particles/Pearl.png",
+      "radius": 4,
+      "interval": 0.74,
+      "speed": 94,
+      "count": 16,
+      "gap": 22.5,
+      "aim": false,
+      "turn": 8,
+      "travel": 0,
+      "hold": 0
+    },
+    "Crown": {
+      "texture": "/Game/Assets/Particles/Pearl.png",
+      "radius": 4,
+      "interval": 0.62,
+      "speed": 103,
+      "count": 20,
+      "gap": 18,
+      "aim": false,
+      "turn": -7,
+      "travel": 0,
+      "hold": 0
+    },
+    "Trap": {
+      "texture": "/Game/Assets/Particles/Nova.png",
+      "radius": 19,
+      "interval": 3.3,
+      "speed": 152,
+      "count": 3,
+      "gap": 42,
+      "aim": true,
+      "turn": 0,
+      "travel": 1.25,
+      "hold": 3.2
+    }
+  }
+}

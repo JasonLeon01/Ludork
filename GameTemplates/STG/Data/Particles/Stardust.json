@@ -1,0 +1,36 @@
+{
+  "type": "particle",
+  "name": "Stardust",
+  "simulationRate": 60,
+  "seed": 37,
+  "tracks": [
+    {
+      "name": "Wake",
+      "mode": "emission",
+      "space": "world",
+      "capacity": 24,
+      "rate": 32,
+      "shape": "line",
+      "extent": [16, 0],
+      "direction": 90,
+      "spread": 12,
+      "speed": [55, 90],
+      "lifetime": [0.18, 0.38],
+      "sizeMin": [3, 4],
+      "sizeMax": [7, 9],
+      "rotation": [0, 0],
+      "colourMin": [40, 178, 255, 150],
+      "colourMax": [120, 255, 255, 220],
+      "texture": "/Game/Assets/Particles/Glint.png",
+      "blend": "add",
+      "curves": {
+        "alpha": {
+          "keys": [
+            { "time": 0, "value": 1 },
+            { "time": 1, "value": 0 }
+          ]
+        }
+      }
+    }
+  ]
+}

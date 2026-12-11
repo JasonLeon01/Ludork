@@ -347,6 +347,7 @@
   "NEW_PROJECT_GAME_TEMPLATE_CONFLICT": "Game template names must be distinct regardless of case ({0}).",
   "EMPTY": "Empty",
   "MOTA": "Magic Tower",
+  "STG": "Bullet Hell",
   "NEW_PROJECT_STANDALONE": "Standalone",
   "NEW_PROJECT_STANDALONE_SUMMARY": "Create games with a precompiled runtime.",
   "NEW_PROJECT_RECOMMENDED": "Recommended",

@@ -347,6 +347,7 @@
   "NEW_PROJECT_GAME_TEMPLATE_CONFLICT": "Les noms de modèle de jeu doivent rester distincts sans tenir compte de la casse ({0}).",
   "EMPTY": "Vide",
   "MOTA": "Tour magique",
+  "STG": "Tir en barrage",
   "NEW_PROJECT_STANDALONE": "Standalone",
   "NEW_PROJECT_STANDALONE_SUMMARY": "Créez des jeux avec un runtime précompilé.",
   "NEW_PROJECT_RECOMMENDED": "Recommandé",

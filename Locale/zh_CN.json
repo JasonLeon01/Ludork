@@ -347,6 +347,7 @@
   "NEW_PROJECT_GAME_TEMPLATE_CONFLICT": "游戏模板名称忽略大小写后重复（{0}）。",
   "EMPTY": "空模板",
   "MOTA": "魔塔",
+  "STG": "弹幕射击",
   "NEW_PROJECT_STANDALONE": "Standalone",
   "NEW_PROJECT_STANDALONE_SUMMARY": "使用预编译运行时制作游戏。",
   "NEW_PROJECT_RECOMMENDED": "推荐",

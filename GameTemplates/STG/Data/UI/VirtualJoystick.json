@@ -1,0 +1,70 @@
+{
+  "type": "uiAsset",
+  "designSize": {
+    "width": 96,
+    "height": 96
+  },
+  "palette": {
+    "exposed": true,
+    "displayName": "Virtual Joystick",
+    "category": "HUD"
+  },
+  "root": {
+    "name": "Root",
+    "controlId": "Engine.Canvas",
+    "properties": {
+      "size": [96, 96]
+    },
+    "editor": {},
+    "children": [
+      {
+        "name": "Base",
+        "controlId": "Engine.Image",
+        "properties": {
+          "texture": "/Game/Assets/System/VirtualJoystickBase.png"
+        },
+        "slot": {
+          "anchors": {
+            "min": [0, 0],
+            "max": [0, 0]
+          },
+          "offsets": {
+            "left": 0,
+            "top": 0,
+            "right": 96,
+            "bottom": 96
+          },
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 0
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Thumb",
+        "controlId": "Engine.Image",
+        "properties": {
+          "texture": "/Game/Assets/System/VirtualJoystickThumb.png"
+        },
+        "slot": {
+          "anchors": {
+            "min": [0, 0],
+            "max": [0, 0]
+          },
+          "offsets": {
+            "left": 30,
+            "top": 30,
+            "right": 36,
+            "bottom": 36
+          },
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 1
+        },
+        "editor": {},
+        "children": []
+      }
+    ]
+  }
+}

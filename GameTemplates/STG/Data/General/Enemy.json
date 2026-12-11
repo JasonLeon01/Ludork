@@ -1,0 +1,105 @@
+{
+  "params": {
+    "sheet": {
+      "type": "file",
+      "defaultValue": "",
+      "comment": "Two-frame character sheet. Each frame is 32 by 32 pixels.",
+      "base": "Characters"
+    },
+    "row": {
+      "type": "int",
+      "defaultValue": 0,
+      "comment": "Zero-based animation row."
+    },
+    "scale": {
+      "type": "float",
+      "defaultValue": 1,
+      "comment": "Sprite and hit circle scale."
+    },
+    "hp": {
+      "type": "int",
+      "defaultValue": 4,
+      "comment": "Hits to defeat."
+    },
+    "points": {
+      "type": "int",
+      "defaultValue": 100,
+      "comment": "Score on defeat."
+    },
+    "sway": {
+      "type": "float",
+      "defaultValue": 20,
+      "comment": "Horizontal travel on either side of the spawn point, in pixels."
+    },
+    "volleys": {
+      "type": {
+        "list": {
+          "enum": "Enums.GeneralData.Volley",
+          "valueType": "string"
+        }
+      },
+      "defaultValue": [],
+      "comment": "Independent firing patterns played together."
+    }
+  },
+  "members": {
+    "Scout": {
+      "sheet": "/Game/Assets/Characters/enemies/classic-enemies-03-bat-single.png",
+      "row": 9,
+      "scale": 1,
+      "hp": 4,
+      "points": 100,
+      "sway": 25,
+      "volleys": [
+        "Aim"
+      ]
+    },
+    "Ember": {
+      "sheet": "/Game/Assets/Characters/enemies/classic-enemies-03-bat-single.png",
+      "row": 4,
+      "scale": 1,
+      "hp": 5,
+      "points": 150,
+      "sway": 42,
+      "volleys": [
+        "Arc"
+      ]
+    },
+    "Seer": {
+      "sheet": "/Game/Assets/Characters/enemies/classic-enemies-04-magician-single.png",
+      "row": 5,
+      "scale": 1,
+      "hp": 7,
+      "points": 250,
+      "sway": 32,
+      "volleys": [
+        "Petals"
+      ]
+    },
+    "Keeper": {
+      "sheet": "/Game/Assets/Characters/enemies/classic-enemies-04-magician-single.png",
+      "row": 20,
+      "scale": 2,
+      "hp": 64,
+      "points": 3000,
+      "sway": 85,
+      "volleys": [
+        "Spiral",
+        "Trap"
+      ]
+    },
+    "Sovereign": {
+      "sheet": "/Game/Assets/Characters/enemies/classic-enemies-10-king-single.png",
+      "row": 17,
+      "scale": 2,
+      "hp": 74,
+      "points": 5000,
+      "sway": 94,
+      "volleys": [
+        "Crown",
+        "Arc",
+        "Trap"
+      ]
+    }
+  }
+}

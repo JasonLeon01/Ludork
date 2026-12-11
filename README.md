@@ -32,7 +32,7 @@ Windows and macOS desktop games can use either project template. Linux, mobile a
 ## Get started
 
 1. Download and install the package for your system from [GitHub Releases](https://github.com/JasonLeon01/Ludork/releases). Release packages include the .NET runtime.
-2. Choose **Standalone** for Lua, Blueprint and asset editing, or **C++ Source** for native development or packaging Linux and mobile games. Enable **FFmpeg** if you need video playback. Select **Empty** to start with a stationary player on a blank map, or **Magic Tower** for the playable tower sample.
+2. Choose **Standalone** for Lua, Blueprint and asset editing, or **C++ Source** for native development or packaging Linux and mobile games. Enable **FFmpeg** if you need video playback. Select **Empty** for a stationary player on a blank map, **Magic Tower** for a tower RPG or **Bullet Hell** for a two-stage vertical shooter.
 3. For C++ Source, run **Construct** first. Run **Export**, then **Play**.
 4. Before distribution, replace the default `APP_NAME` in `Scripts/Entry.lua`, then use **File → Pack Project**.
 

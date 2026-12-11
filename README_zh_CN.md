@@ -32,7 +32,7 @@ Windows 和 macOS 桌面游戏均可使用 Standalone 或 C++ Source 项目。�
 ## 快速开始
 
 1. 从 [GitHub Releases](https://github.com/JasonLeon01/Ludork/releases) 下载并安装对应平台的发行包，无需另行安装 .NET 运行时。
-2. 编辑 Lua、蓝图与资产可选 **Standalone**，原生开发、Linux 或移动端打包选 **C++ Source**。如需播放视频，启用 **FFmpeg**。接着选择游戏模板：**空模板**从一张只有静止玩家的地图开始，**魔塔**提供可玩的完整范例。
+2. 编辑 Lua、蓝图与资产可选 **Standalone**，原生开发、Linux 或移动端打包选 **C++ Source**。如需播放视频，启用 **FFmpeg**。选择**空模板**可从仅有静止玩家的空地图开始，**魔塔**提供塔楼 RPG 范例，**弹幕射击**提供两关纵向卷轴射击范例。
 3. C++ Source 项目先执行 **编译**，再执行 **导出 → 运行**；Standalone 项目直接执行 **导出 → 运行**。
 4. 发布前修改 `Scripts/Entry.lua` 中默认的 `APP_NAME`，然后选择 **文件 → 打包项目**。
 
