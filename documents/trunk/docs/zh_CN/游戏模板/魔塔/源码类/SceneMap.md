@@ -1,6 +1,6 @@
 # Source.Scenes.SceneMap
 
-`Source.Scenes.SceneMap` 是两种模板的地图场景。空模板继承 `Source.Scenes.MapSceneBase`，加载当前地图和玩家，并提供存读档窗口。魔塔模板在此基础上加入移动、对话、商店、引导和 HUD。下文中这些附加方法与窗口由魔塔提供。
+`Source.Scenes.SceneMap` 是各游戏模板的地图场景。空模板继承 `Source.Scenes.MapSceneBase`，加载当前地图和玩家，并提供存读档窗口。魔塔模板在此基础上加入移动、对话、商店、引导和 HUD。下文中这些附加方法与窗口由魔塔提供。
 
 **元数据来源**：`Scripts/Source/Scenes/SceneMap_meta.lua`
 

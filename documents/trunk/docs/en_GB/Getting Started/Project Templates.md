@@ -1,16 +1,16 @@
 # Project Templates
 
-Choose the project type for your platform, then choose the game content to start with. Both game templates support Standalone and C++ Source projects and the optional FFmpeg runtime.
+Choose the project type for your platform, then the starting content. All game templates support Standalone and C++ Source projects with or without FFmpeg.
 
 ## Template reference
 
-Under **Project type**, select **Standalone** or **C++ Source**. The horizontal **Game template** list selects the initial content independently. **Empty** is selected by default. It includes a title screen with New Game, Load and Settings, save and load windows, and an empty fullscreen map with a stationary Player Blueprint. [**Magic Tower**](<../Game Templates/Magic Tower/Overview.md>) adds the playable tower, movement, battles, inventory, shops and map HUD.
+Under **Project type**, select **Standalone** or **C++ Source**. The horizontal **Game template** list selects the initial content independently. **Empty** is selected by default. It includes a title screen with New Game, Load and Settings, save and load windows, and an empty fullscreen map with a stationary Player Blueprint. [**Magic Tower**](<../Game Templates/Magic Tower/Overview.md>) adds the playable tower, movement, battles, inventory, shops and map HUD. [**Bullet Hell**](<../Game Templates/Bullet Hell.md>) adds two vertical shooting stages.
 
 Enter a project name for the new directory and a separate, required **APP_NAME** for the game. `APP_NAME` identifies the game's [user data directory](<../Editor User Guide/Project Settings and Asset Layout.md#game-configuration>) and [packaged application](<../Editor User Guide/Run Debug and Package.md#packaging>); choose a name dedicated to this game. An empty or invalid value keeps **Create** disabled, and renaming the project directory does not change `APP_NAME`.
 
 Project creation substitutes `APP_NAME` into the template's `Scripts/Entry.lua.in` and writes an ordinary, editable `Scripts/Entry.lua` without the `.in` template. Later changes to the application name belong in the static `local APP_NAME` declaration in `Scripts/Entry.lua`.
 
-When developing the templates in the engine repository, edit `Game/Scripts/Entry.lua.in`. The local `Game/Scripts/Entry.lua` uses `LudorkSample` and is ignored by Git. Running `python tools/create_game_templates_local.py` gives the projects in `.GameTemplatesLocal/` their own entries with `LudorkSample_EMPTY` and `LudorkSample_MOTA`, so each sample has its own settings and save directory.
+When developing the templates in the engine repository, edit `Game/Scripts/Entry.lua.in`. The local `Game/Scripts/Entry.lua` uses `LudorkSample` and is ignored by Git. Running `python tools/create_game_templates_local.py` gives the projects in `.GameTemplatesLocal/` their own entries with `LudorkSample_EMPTY`, `LudorkSample_MOTA` and `LudorkSample_STG`, so each sample has its own settings and save directory.
 
 | Template | Native source | Native compiler required | Use when |
 |---|---|---|---|
@@ -26,18 +26,18 @@ Before the first Play, run **Construct** and then **Export** for **C++ Source**;
 
 ## Obtaining templates
 
-The editor first looks for the chosen base under `Templates/` and the selected game content under `GameTemplates/`. It uses the versioned cache and matching GitHub Release for each missing component. **Empty** needs only the base. For **Magic Tower**, the editor applies the files from `GameTemplates/Mota/` or `game-template-mota.zip` to the base. Files at the same relative path are replaced in full, including maps such as `Data/Maps/Map_01.json`.
+The editor looks for a base under `Templates/` and gameplay content under `GameTemplates/`, then checks the versioned cache and matching GitHub Release for missing components. **Empty** needs only the base. **Magic Tower** uses `GameTemplates/MOTA/` or `GT_MOTA.tar.gz`, and **Bullet Hell** uses `GameTemplates/STG/` or `GT_STG.tar.gz`. Each gameplay archive works on both platforms. Matching files such as `Data/Maps/Map_01.json` are replaced in full. The official localisation plug-in merges matching locale workbooks by key.
 
 For the optional server, a development editor checks the repository's `Server/` directory first and then the bundled `Templates/Server/`; if neither exists, it falls back to the same cache and GitHub Release download as a release editor.
 
-The four project type and FFmpeg combinations each have a base archive for Windows x64 and macOS ARM64. Both platforms use the same Magic Tower ZIP archive. The optional [Server source template](<../Simple Server/Deployment and Editor Settings.md#obtain-the-server-package>) uses `tar.gz` on both platforms and shares the versioned cache below.
+The C++ Source archives are shared across platforms. Standalone archives contain platform-specific executables. The optional [Server source template](<../Simple Server/Deployment and Editor Settings.md#obtain-the-server-package>) uses `tar.gz` on both platforms and shares the versioned cache below.
 
 | Template | Windows x64 | macOS ARM64 |
 |---|---|---|
-| C++ Source | `game-source.zip` | `game-source.tar.gz` |
-| C++ Source with FFmpeg | `game-source-ffmpeg.zip` | `game-source-ffmpeg.tar.gz` |
-| Standalone | `game-standalone.zip` | `game-standalone.tar.gz` |
-| Standalone with FFmpeg | `game-standalone-ffmpeg.zip` | `game-standalone-ffmpeg.tar.gz` |
+| C++ Source | `game-source.tar.gz` | `game-source.tar.gz` |
+| C++ Source with FFmpeg | `game-source-ffmpeg.tar.gz` | `game-source-ffmpeg.tar.gz` |
+| Standalone | `game-standalone-windows-x64.tar.gz` | `game-standalone-macos-arm64.tar.gz` |
+| Standalone with FFmpeg | `game-standalone-ffmpeg-windows-x64.tar.gz` | `game-standalone-ffmpeg-macos-arm64.tar.gz` |
 
 Templates match the editor's complete version, including its patch number. If the matching release or template has not been published, **New Project** reports that it is unavailable.
 

@@ -1,6 +1,6 @@
 # Source.Scenes.SceneMap
 
-在空模板基础工程中，`Source.Scenes.SceneMap` 直接继承自 `Source.Scenes.MapSceneBase`（`Scripts/Source/Scenes/MapSceneBase.lua`），负责加载普通地图与组合式大地图、绑定当前 Player 与 `GameInstance`、接入 `LiveDebug`，并提供存档（`S`）与读档（`L`）窗口。玩法模板可扩展或替换 `SceneMap` 以加入自定义操作与界面，参见[魔塔：Source.Scenes.SceneMap](<../../游戏模板/魔塔/源码类/SceneMap.md>)。
+在空模板基础工程中，`Source.Scenes.SceneMap` 直接继承自 `Source.Scenes.MapSceneBase`（`Scripts/Source/Scenes/MapSceneBase.lua`），负责加载普通地图与组合式大地图、绑定当前 Player 与 `GameInstance`、接入 `LiveDebug`，并提供存档（`S`）与读档（`L`）窗口。玩法模板可扩展或替换 `SceneMap` 以加入自定义操作与界面，参见[魔塔：Source.Scenes.SceneMap](<../../游戏模板/魔塔/源码类/SceneMap.md>)。[弹幕射击](<../../游戏模板/弹幕射击.md#编辑关卡>)在这个基类上实现分波战斗。
 
 **元数据来源**：`Scripts/Source/Scenes/MapSceneBase_meta.lua`、`Scripts/Source/Scenes/SceneMap_meta.lua`
 

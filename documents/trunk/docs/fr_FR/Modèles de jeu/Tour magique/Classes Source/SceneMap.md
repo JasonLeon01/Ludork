@@ -1,6 +1,6 @@
 # Source.Scenes.SceneMap
 
-`Source.Scenes.SceneMap` est la scène de carte des deux modèles. Dans Vide, elle hérite de `Source.Scenes.MapSceneBase`, charge la carte et le joueur et propose les fenêtres de sauvegarde et de chargement. Son implémentation dans Tour magique ajoute les déplacements, dialogues, boutiques, tutoriels et l’interface de carte. Les méthodes et fenêtres supplémentaires ci-dessous appartiennent à Tour magique.
+`Source.Scenes.SceneMap` est la scène de carte commune à tous les modèles de jeu. Dans Vide, elle hérite de `Source.Scenes.MapSceneBase`, charge la carte et le joueur et propose les fenêtres de sauvegarde et de chargement. Son implémentation dans Tour magique ajoute les déplacements, dialogues, boutiques, tutoriels et l’interface de carte. Les méthodes et fenêtres supplémentaires ci-dessous appartiennent à Tour magique.
 
 **Source des métadonnées :** `Scripts/Source/Scenes/SceneMap_meta.lua`
 

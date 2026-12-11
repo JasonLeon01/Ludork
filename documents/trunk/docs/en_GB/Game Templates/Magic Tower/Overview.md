@@ -1,6 +1,6 @@
 # Magic Tower Overview
 
-The **Magic Tower** game template (`GameTemplates/Mota/` or `game-template-mota.zip`) builds a complete top-down tower RPG on top of the Empty project base. Select **Magic Tower** under **Game template** when [creating a project](<../../Getting Started/Project Templates.md>).
+The **Magic Tower** game template (`GameTemplates/MOTA/` or `GT_MOTA.tar.gz`) builds a complete top-down tower RPG on top of the Empty project base. Select **Magic Tower** under **Game template** when [creating a project](<../../Getting Started/Project Templates.md>).
 
 ## What Magic Tower adds
 

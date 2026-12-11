@@ -1,6 +1,6 @@
 # Source.Scenes.SceneMap
 
-`Source.Scenes.SceneMap` is the map scene in both game templates. In Empty it inherits `Source.Scenes.MapSceneBase`, loads the current map and Player, and provides save and load windows. Its Magic Tower implementation adds movement, dialogue, shops, tutorials and a HUD. The additional methods and windows below belong to Magic Tower.
+`Source.Scenes.SceneMap` is the map scene in all game templates. In Empty it inherits `Source.Scenes.MapSceneBase`, loads the current map and Player, and provides save and load windows. Its Magic Tower implementation adds movement, dialogue, shops, tutorials and a HUD. The additional methods and windows below belong to Magic Tower.
 
 **Metadata source:** `Scripts/Source/Scenes/SceneMap_meta.lua`
 

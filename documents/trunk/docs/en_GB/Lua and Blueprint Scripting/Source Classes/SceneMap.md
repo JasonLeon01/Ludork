@@ -1,6 +1,6 @@
 # Source.Scenes.SceneMap
 
-In the Empty project base, `Source.Scenes.SceneMap` inherits directly from `Source.Scenes.MapSceneBase` (`Scripts/Source/Scenes/MapSceneBase.lua`) to load ordinary maps and composite worlds, bind the active Player and `GameInstance`, run `LiveDebug`, and expose Save (`S`) and Load (`L`) windows. Gameplay templates extend or replace `SceneMap` with their own controls and windows; see [Magic Tower: Source.Scenes.SceneMap](<../../Game Templates/Magic Tower/Source Classes/SceneMap.md>).
+In the Empty project base, `Source.Scenes.SceneMap` inherits directly from `Source.Scenes.MapSceneBase` (`Scripts/Source/Scenes/MapSceneBase.lua`) to load ordinary maps and composite worlds, bind the active Player and `GameInstance`, run `LiveDebug`, and expose Save (`S`) and Load (`L`) windows. Gameplay templates extend or replace `SceneMap` with their own controls and windows; see [Magic Tower: Source.Scenes.SceneMap](<../../Game Templates/Magic Tower/Source Classes/SceneMap.md>). [Bullet Hell](<../../Game Templates/Bullet Hell.md#editing-a-stage>) uses this base to run a sequence of formations.
 
 **Metadata sources:** `Scripts/Source/Scenes/MapSceneBase_meta.lua`, `Scripts/Source/Scenes/SceneMap_meta.lua`
 

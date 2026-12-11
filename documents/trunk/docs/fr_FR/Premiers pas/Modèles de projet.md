@@ -1,16 +1,16 @@
 # Modèles de projet
 
-Choisissez le type de projet adapté à votre plateforme, puis le contenu initial du jeu. Les deux modèles prennent en charge les projets Standalone et C++ Source, avec ou sans FFmpeg.
+Choisissez le type de projet adapté à votre plateforme, puis le contenu initial du jeu. Tous les modèles de jeu prennent en charge les projets Standalone et C++ Source, avec ou sans FFmpeg.
 
 ## Référence des modèles
 
-Sous **Type de projet**, sélectionnez **Standalone** ou **C++ Source**. La liste horizontale **Modèle de jeu** permet de choisir séparément le contenu de départ. **Vide** est sélectionné par défaut. Il comprend un écran titre avec nouvelle partie, chargement et paramètres, des fenêtres de sauvegarde et de chargement et une carte vide en plein écran où se tient un Blueprint de joueur immobile. [**Tour magique**](<../Modèles de jeu/Tour magique/Vue d’ensemble.md>) fournit la tour jouable, les déplacements, les combats, l’inventaire, les boutiques et l’interface de carte.
+Sous **Type de projet**, sélectionnez **Standalone** ou **C++ Source**. La liste horizontale **Modèle de jeu** permet de choisir séparément le contenu de départ. **Vide** est sélectionné par défaut. Il comprend un écran titre avec nouvelle partie, chargement et paramètres, des fenêtres de sauvegarde et de chargement et une carte vide en plein écran où se tient un Blueprint de joueur immobile. [**Tour magique**](<../Modèles de jeu/Tour magique/Vue d’ensemble.md>) fournit la tour jouable, les déplacements, les combats, l’inventaire, les boutiques et l’interface de carte. [**Tir en barrage**](<../Modèles de jeu/Tir en barrage.md>) propose deux niveaux de tir à défilement vertical.
 
 Saisissez un nom de projet pour le nouveau répertoire et, séparément, un **APP_NAME** obligatoire pour le jeu. `APP_NAME` identifie le [répertoire de données utilisateur](<../Guide de l’éditeur/Paramètres du projet et organisation des ressources.md#configuration-du-jeu>) et l’[application empaquetée](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage>) du jeu ; choisissez un nom réservé à ce jeu. Une valeur vide ou invalide maintient **Créer** désactivé, et renommer le répertoire du projet ne change pas `APP_NAME`.
 
 Lors de la création du projet, `APP_NAME` est substitué dans le fichier `Scripts/Entry.lua.in` du modèle, ce qui produit un fichier `Scripts/Entry.lua` ordinaire et modifiable, sans le modèle `.in`. Les modifications ultérieures du nom de l’application se font dans la déclaration statique `local APP_NAME` de `Scripts/Entry.lua`.
 
-Pour développer les modèles dans le dépôt du moteur, modifiez `Game/Scripts/Entry.lua.in`. Le fichier local `Game/Scripts/Entry.lua`, ignoré par Git, utilise le nom d’application `LudorkSample`. La commande `python tools/create_game_templates_local.py` génère dans `.GameTemplatesLocal/` les projets des modèles Vide et Tour magique, avec les noms `LudorkSample_EMPTY` et `LudorkSample_MOTA`. Chacun dispose ainsi de son propre répertoire de réglages et de sauvegardes.
+Pour développer les modèles dans le dépôt du moteur, modifiez `Game/Scripts/Entry.lua.in`. Le fichier local `Game/Scripts/Entry.lua`, ignoré par Git, utilise le nom d’application `LudorkSample`. La commande `python tools/create_game_templates_local.py` génère dans `.GameTemplatesLocal/` les projets des modèles Vide, Tour magique et Tir en barrage, avec les noms `LudorkSample_EMPTY`, `LudorkSample_MOTA` et `LudorkSample_STG`. Chacun dispose ainsi de son propre répertoire de réglages et de sauvegardes.
 
 | Modèle | Source native | Compilateur natif requis | Cas d’utilisation |
 |---|---|---|---|
@@ -26,18 +26,18 @@ Avant le premier lancement, exécutez **Compiler** puis **Exporter** pour **C++ 
 
 ## Obtenir les modèles
 
-L’éditeur cherche d’abord le projet de base dans `Templates/` et le contenu choisi dans `GameTemplates/`. Pour chaque élément manquant, il consulte le cache de version puis la publication GitHub correspondante. **Vide** n’utilise que la base. Pour **Tour magique**, l’éditeur applique les fichiers de `GameTemplates/Mota/` ou de `game-template-mota.zip` à cette base. Chaque fichier de même chemin relatif est remplacé dans son intégralité, y compris `Data/Maps/Map_01.json`.
+L’éditeur recherche la base dans `Templates/` et le contenu du jeu dans `GameTemplates/`. Pour chaque élément manquant, il consulte le cache de version puis la publication GitHub correspondante. **Vide** ne demande que la base. **Tour magique** utilise `GameTemplates/MOTA/` ou `GT_MOTA.tar.gz`, et **Tir en barrage** utilise `GameTemplates/STG/` ou `GT_STG.tar.gz`. Chaque archive de jeu convient aux deux plateformes. Les fichiers de même chemin, dont `Data/Maps/Map_01.json`, sont remplacés intégralement. L’extension officielle de localisation fusionne les classeurs de même nom par clé.
 
 Pour le serveur facultatif, l’éditeur cherche d’abord `Server/` dans le dépôt, puis `Templates/Server/` dans le paquet ; en leur absence, il utilise le même cache et le même téléchargement GitHub Release qu’un éditeur de version stable.
 
-Les quatre combinaisons de type de projet et d’option FFmpeg disposent chacune d’une archive de base pour Windows x64 et macOS ARM64. Les deux plateformes utilisent la même archive ZIP pour Tour magique. Le [modèle source du serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#obtenir-le-paquet-du-serveur>) utilise `tar.gz` sur les deux plateformes et partage le cache de version décrit ci-dessous.
+Les archives C++ Source sont communes aux deux plateformes. Les archives Standalone contiennent les exécutables propres à chaque plateforme. Le [modèle source du serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#obtenir-le-paquet-du-serveur>) utilise `tar.gz` sur les deux plateformes et partage le cache de version décrit ci-dessous.
 
 | Modèle | Windows x64 | macOS ARM64 |
 |---|---|---|
-| C++ Source | `game-source.zip` | `game-source.tar.gz` |
-| C++ Source avec FFmpeg | `game-source-ffmpeg.zip` | `game-source-ffmpeg.tar.gz` |
-| Standalone | `game-standalone.zip` | `game-standalone.tar.gz` |
-| Standalone avec FFmpeg | `game-standalone-ffmpeg.zip` | `game-standalone-ffmpeg.tar.gz` |
+| C++ Source | `game-source.tar.gz` | `game-source.tar.gz` |
+| C++ Source avec FFmpeg | `game-source-ffmpeg.tar.gz` | `game-source-ffmpeg.tar.gz` |
+| Standalone | `game-standalone-windows-x64.tar.gz` | `game-standalone-macos-arm64.tar.gz` |
+| Standalone avec FFmpeg | `game-standalone-ffmpeg-windows-x64.tar.gz` | `game-standalone-ffmpeg-macos-arm64.tar.gz` |
 
 Les modèles correspondent à la version complète de l’éditeur, y compris son numéro de correctif. Si la release ou le modèle correspondant n’a pas été publié, **Nouveau projet** signale que le modèle est indisponible.
 

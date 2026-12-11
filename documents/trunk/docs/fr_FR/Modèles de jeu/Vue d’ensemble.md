@@ -9,3 +9,4 @@ Chaque modèle de jeu ajoute ses propres fichiers `Assets`, `Data` et `Scripts` 
 | Modèle | Résumé | Point d’entrée |
 |---|---|---|
 | **Tour magique** | RPG de tour jouable en vue de dessus avec déplacement sur grille, pathfinding A* à quatre directions, résolution de combat au tour par tour, schémas de données générales, HUD, boutiques, dialogues, téléporteurs d’étage et cartes d’exemple. | [Vue d’ensemble de Tour magique](<Tour magique/Vue d’ensemble.md>) |
+| **Tir en barrage** | Deux niveaux à défilement vertical avec déplacement libre, tir automatique, bonus temporaires et combats de boss. | [Jouer à Starfall et le modifier](<Tir en barrage.md>) |

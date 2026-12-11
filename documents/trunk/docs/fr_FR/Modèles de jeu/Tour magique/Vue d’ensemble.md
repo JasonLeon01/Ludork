@@ -1,6 +1,6 @@
 # Vue d’ensemble de Tour magique
 
-Le modèle de jeu **Tour magique** (`GameTemplates/Mota/` ou `game-template-mota.zip`) construit un RPG de tour complet en vue de dessus par-dessus la base de projet Vide. Sélectionnez **Tour magique** sous **Modèle de jeu** lors de la [création d’un projet](<../../Premiers pas/Modèles de projet.md>).
+Le modèle de jeu **Tour magique** (`GameTemplates/MOTA/` ou `GT_MOTA.tar.gz`) construit un RPG de tour complet en vue de dessus par-dessus la base de projet Vide. Sélectionnez **Tour magique** sous **Modèle de jeu** lors de la [création d’un projet](<../../Premiers pas/Modèles de projet.md>).
 
 ## Ce qu’ajoute Tour magique
 
