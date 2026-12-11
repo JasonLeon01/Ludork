@@ -1,8 +1,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const templateAssets = ['source', 'source-ffmpeg', 'standalone', 'standalone-ffmpeg']
-  .flatMap(name => [`game-${name}.zip`, `game-${name}.tar.gz`]);
+const templateAssets = [
+  'game-source.tar.gz', 'game-source-ffmpeg.tar.gz',
+  ...['windows-x64', 'macos-arm64'].flatMap(platform => ['game-standalone', 'game-standalone-ffmpeg'].map(name => `${name}-${platform}.tar.gz`)),
+];
 
 function validateReleaseTag(context) {
   const configuration = fs.readFileSync(path.join(__dirname, '../../versions.conf'), 'utf8');
@@ -86,9 +88,9 @@ async function publishRelease({ github, context, core }, assetDirectory) {
 
   const entries = fs.readdirSync(assetDirectory, { withFileTypes: true });
   const buildToolsAssets = new Map(['windows-x64', 'macos-arm64'].map(platform => [
-    `Ludork-BuildTools-${platform}-${context.sha}.tar.gz`, `Ludork-BuildTools-${version}-${platform}.tar.gz`,
+    `Ludork-BuildTools-${platform}.tar.gz`, `Ludork-BuildTools-${version}-${platform}.tar.gz`,
   ]));
-  const serverAsset = `LudorkServer-${context.sha}.tar.gz`;
+  const serverAsset = 'LudorkServer.tar.gz';
   const previews = fs.readdirSync(path.join(__dirname, '../../Editor/Assets/GameTemplates'), { withFileTypes: true })
     .filter(entry => entry.isFile() && entry.name.toLowerCase().endsWith('.png'))
     .map(entry => path.parse(entry.name).name);
@@ -97,12 +99,12 @@ async function publishRelease({ github, context, core }, assetDirectory) {
     throw new Error('Game template preview identifiers must be unique and include EMPTY.');
   }
   const expected = new Set([
-    ...previews.filter(name => name !== 'EMPTY').map(name => 'game-template-' + name.toLowerCase() + '.zip'),
+    ...previews.filter(name => name !== 'EMPTY').map(name => `GT_${name.toUpperCase()}.tar.gz`),
     `Ludork-${version}-windows-x64.msi`, `Ludork-${version}-windows-x64.exe`,
     `Ludork-${version}-macos-arm64.dmg`, ...templateAssets, ...buildToolsAssets.keys(), serverAsset,
   ]);
   if (entries.length !== expected.size || entries.some(entry => !entry.isFile() || !expected.has(entry.name))) {
-    throw new Error('Release assets must contain the installers, Server, eight project bases, all game template overlays and both BuildTools archives.');
+    throw new Error('Release assets must contain the installers, Server, six project bases, all game template overlays and both BuildTools archives.');
   }
   const assets = entries.map(entry => {
     const filename = path.join(assetDirectory, entry.name);
@@ -149,6 +151,8 @@ async function publishRelease({ github, context, core }, assetDirectory) {
   for (const asset of previousAssets) {
     if (!assets.some(current => current.name === asset.name)
         && !/^game-template-[a-z0-9_-]+\.zip$/.test(asset.name)
+        && !/^GT_[A-Z0-9_-]+\.tar\.gz$/.test(asset.name)
+        && !/^game-(?:source|standalone)(?:-ffmpeg)?(?:-(?:windows-x64|macos-arm64))?\.(?:zip|tar\.gz)$/.test(asset.name)
         && !/^Ludork-.+-(windows-x64\.(?:msi|exe)|macos-arm64\.dmg)$/.test(asset.name)
         && !/^Ludork-BuildTools-\d+\.\d+\.\d+-(?:windows-x64|macos-arm64)\.tar\.gz$/.test(asset.name)
         && !/^LudorkServer-(?:[0-9a-f]{40}|\d+\.\d+\.\d+)\.tar\.gz$/.test(asset.name)
@@ -163,8 +167,7 @@ async function publishRelease({ github, context, core }, assetDirectory) {
       release_id: release.id,
       name: asset.name,
       headers: {
-        'content-type': asset.name.endsWith('.zip') ? 'application/zip'
-          : asset.name.endsWith('.tar.gz') ? 'application/gzip'
+        'content-type': asset.name.endsWith('.tar.gz') ? 'application/gzip'
           : asset.name.endsWith('.msi') ? 'application/x-msi'
           : asset.name.endsWith('.exe') ? 'application/vnd.microsoft.portable-executable'
           : 'application/x-apple-diskimage',

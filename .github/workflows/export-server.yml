@@ -14,7 +14,7 @@ jobs:
     name: Archive Server source template
     runs-on: ubuntu-latest
     outputs:
-      artifact_name: LudorkServer-${{ github.sha }}.tar.gz
+      artifact_name: LudorkServer.tar.gz
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,11 +23,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: Archive and verify Server sources
-        run: python3 tools/pack_server.py build --output "obj/server-artifact/LudorkServer-$GITHUB_SHA.tar.gz" --revision "$GITHUB_SHA"
+        run: python3 tools/pack_server.py build --output "obj/server-artifact/LudorkServer.tar.gz" --revision "$GITHUB_SHA"
       - uses: actions/upload-artifact@v7
         with:
-          name: LudorkServer-${{ github.sha }}.tar.gz
-          path: obj/server-artifact/LudorkServer-${{ github.sha }}.tar.gz
+          name: LudorkServer.tar.gz
+          path: obj/server-artifact/LudorkServer.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: 7

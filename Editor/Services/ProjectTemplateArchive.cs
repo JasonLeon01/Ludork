@@ -15,7 +15,7 @@ internal static class ProjectTemplateArchive
 {
     private static readonly uint[] crc32Table = createCrc32Table();
 
-    public static async Task ExtractAsync(string archivePath, string targetPath, bool zip,
+    public static async Task ExtractAsync(string archivePath, string targetPath,
         IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken)
     {
         progress.Report(new(ProjectTemplateStage.Extracting, 0, null));
@@ -25,10 +25,7 @@ internal static class ProjectTemplateArchive
             FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
         try
         {
-            if (zip)
-                await extractZipAsync(source, targetPath, links, directoryModes, progress, cancellationToken);
-            else
-                await extractTarAsync(source, targetPath, links, directoryModes, progress, cancellationToken);
+            await extractTarAsync(source, targetPath, links, directoryModes, progress, cancellationToken);
         }
         catch (EndOfStreamException exception)
         {
@@ -107,57 +104,6 @@ internal static class ProjectTemplateArchive
         installLinks(targetPath, links, cancellationToken);
         applyDirectoryModes(directoryModes);
         progress.Report(new(ProjectTemplateStage.Copying, completed, total));
-    }
-
-    private static async Task extractZipAsync(Stream source, string targetPath,
-        List<ArchiveLink> links, List<(string Path, UnixFileMode Mode)> directoryModes,
-        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken)
-    {
-        using ZipArchive archive = new(source, ZipArchiveMode.Read, true);
-        long total = archive.Entries.Sum(entry => entry.Length);
-        long completed = 0;
-        foreach (ZipArchiveEntry entry in archive.Entries)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string path = entryPath(targetPath, entry.FullName);
-            int type = (entry.ExternalAttributes >> 16) & 0xF000;
-            UnixFileMode mode = (UnixFileMode)((entry.ExternalAttributes >> 16) & 0x1FF);
-            if (entry.FullName.EndsWith('/') || type == 0x4000)
-            {
-                Directory.CreateDirectory(path);
-                if (mode != 0)
-                    directoryModes.Add((path, mode));
-                continue;
-            }
-            requireFilePath(targetPath, path);
-            if (type == 0xA000)
-            {
-                await using ChecksumReadStream linkStream = new(entry.Open());
-                using MemoryStream linkBytes = new();
-                await linkStream.CopyToAsync(linkBytes, cancellationToken);
-                if (linkBytes.Length != entry.Length
-                    || linkStream.Checksum != entry.Crc32)
-                    throw invalidArchive(entry.FullName);
-                string target = Encoding.UTF8.GetString(linkBytes.GetBuffer(), 0, (int)linkBytes.Length);
-                links.Add(new(path, target, false));
-                completed += entry.Length;
-                continue;
-            }
-            if (type != 0 && type != 0x8000)
-                throw invalidArchive(entry.FullName);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await using ChecksumReadStream input = new(entry.Open());
-            long length = await copyFileAsync(input, path, chunk =>
-            {
-                completed += chunk.Length;
-                progress.Report(new(ProjectTemplateStage.Extracting, completed, total));
-            }, cancellationToken);
-            if (length != entry.Length || input.Checksum != entry.Crc32)
-                throw invalidArchive(entry.FullName);
-            if (!OperatingSystem.IsWindows() && mode != 0)
-                File.SetUnixFileMode(path, mode);
-        }
-        progress.Report(new(ProjectTemplateStage.Extracting, completed, total));
     }
 
     private static async Task extractTarAsync(FileStream source, string targetPath,

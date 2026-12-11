@@ -270,8 +270,8 @@ Temporary packages use `--dev` and expire after seven days:
 | `Ludork-<fullVersion>-windows-x64.7z` | Complete Windows package. |
 | `Ludork-editor-macos-arm64-<sha>` | Template-free macOS DMG artefact. |
 | `Ludork-macos-arm64-<sha>` | Complete macOS DMG artefact. |
-| `Ludork-BuildTools-<platform>-<sha>.tar.gz` | Standalone BuildTools archive for `windows-x64` or `macos-arm64`. |
-| `LudorkServer-<40-character-repository-SHA>.tar.gz` | Editable Server source template. |
+| `Ludork-BuildTools-<platform>.tar.gz` | Standalone BuildTools archive for `windows-x64` or `macos-arm64`. |
+| `LudorkServer.tar.gz` | Editable Server source template. |
 
 Windows 7z files have no outer ZIP, contain the root launcher, use multithreaded LZMA2 level 5, omit source modification/creation/access timestamps and pass `7z t` before upload. Template-free consumers select a successful target-platform job with a unique unexpired exact-name artefact, continuing to earlier runs if unavailable. Combined Package consumers also require `Record successful package (<repository-SHA>)`; an unchanged scheduled run may succeed without producing artefacts. Editor-only baselines use `Record successful editor (<repository-SHA>)`.
 
@@ -279,18 +279,20 @@ Each platform export archives the editor's `BuildTools/` directory as a separate
 
 All six export workflows archive the [Server source template](#ludork-server) at the same commit as the editor (each combined workflow uploads it once, while single-platform exports upload their own copy), using stable UTF-8 path ordering, fixed timestamps and canonical entry metadata.
 
-Push `v<EDITOR_VERSION>` for a stable release or `v<EDITOR_VERSION>-rc.N` for a release candidate, where `N` is a positive integer without leading zeros. Both tags run Export Package with `--release` and create or update a **draft** Release under the full tag. New RC drafts are marked as prereleases. The draft has generated notes and one `game-template-<lowercase PNG stem>.zip` per gameplay overlay alongside Windows MSI and EXE, macOS DMG, eight native project bases, `LudorkServer-<EDITOR_VERSION>.tar.gz` and two `Ludork-BuildTools-<EDITOR_VERSION>-<platform>.tar.gz` archives. Installers use the numeric `EDITOR_VERSION` and omit templates. The installed editor downloads uncached templates from the published Release at `v<EDITOR_VERSION>`.
+Push `v<EDITOR_VERSION>` for a stable release or `v<EDITOR_VERSION>-rc.N` for a release candidate, where `N` is a positive integer without leading zeros. Both tags run Export Package with `--release` and create or update a **draft** Release under the full tag. New RC drafts are marked as prereleases. The draft has generated notes and one `GT_<PNG stem>.tar.gz` per gameplay overlay alongside Windows MSI and EXE, macOS DMG, six native project bases (two shared Source bases and four platform-specific Standalone bases), `LudorkServer-<EDITOR_VERSION>.tar.gz` and two `Ludork-BuildTools-<EDITOR_VERSION>-<platform>.tar.gz` archives. Installers use the numeric `EDITOR_VERSION` and omit templates. The installed editor downloads uncached templates from the published Release at `v<EDITOR_VERSION>`.
 
 Both Windows installers reuse the same release payload and BuildInfo snapshot, and each has a separate seven-day workflow artefact. Installer creation and upload are restricted to release tag runs. Reruns remove obsolete Windows installer, macOS DMG, Server and BuildTools attachments from the draft. Published releases are not overwritten, and drafts are never published automatically. Only the upload job has `contents: write`.
 
-Each Package platform uploads these four archives directly; Export Editor uploads none:
+Export Package uploads these archives directly (Export Editor uploads none). Source bases are identical on both platforms and uploaded only by the Windows job:
 
-| Template | Windows x64 | macOS ARM64 |
-|---|---|---|
-| Source | `game-source.zip` | `game-source.tar.gz` |
-| Source + FFmpeg | `game-source-ffmpeg.zip` | `game-source-ffmpeg.tar.gz` |
-| Standalone | `game-standalone.zip` | `game-standalone.tar.gz` |
-| Standalone + FFmpeg | `game-standalone-ffmpeg.zip` | `game-standalone-ffmpeg.tar.gz` |
+| Template | Artefact |
+|---|---|
+| Source | `game-source.tar.gz` |
+| Source + FFmpeg | `game-source-ffmpeg.tar.gz` |
+| Standalone | `game-standalone-<windows-x64\|macos-arm64>.tar.gz` |
+| Standalone + FFmpeg | `game-standalone-ffmpeg-<windows-x64\|macos-arm64>.tar.gz` |
+
+Gameplay overlays are uploaded as the `GameTemplates` artefact containing `GT_<PNG stem>.tar.gz`. All archives are `.tar.gz`. Release assets keep these names, and the editor downloads them by exact name (case-sensitive).
 
 Archive roots contain project files, hidden configuration, licences and matching preview data. Template archives use UTF-8 path ordering, fixed timestamps and canonical entry metadata; unchanged content and executable flags produce identical archive bytes with the same compression toolchain, regardless of file modification times or archive filenames. Keep archive output outside the editor payload; macOS preserves executable permissions and relative library links. Public downloads use [Release Assets](https://github.com/JasonLeon01/Ludork/releases). Local checks do not establish hosted workflow success or branch-protection configuration.
 

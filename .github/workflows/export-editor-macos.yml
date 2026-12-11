@@ -141,32 +141,12 @@ jobs:
         if: inputs.templates
         run: .tools/Toolchain/ludork-pack template-archive obj/editor-inputs/Templates obj/export-template-assets --platform macos
 
-      - name: Upload Source template
-        if: inputs.templates
-        uses: actions/upload-artifact@v7
-        with:
-          name: game-source.tar.gz
-          path: obj/export-template-assets/game-source.tar.gz
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload Source FFmpeg template
-        if: inputs.templates
-        uses: actions/upload-artifact@v7
-        with:
-          name: game-source-ffmpeg.tar.gz
-          path: obj/export-template-assets/game-source-ffmpeg.tar.gz
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Upload Standalone template
         if: inputs.templates
         uses: actions/upload-artifact@v7
         with:
-          name: game-standalone.tar.gz
-          path: obj/export-template-assets/game-standalone.tar.gz
+          name: game-standalone-macos-arm64.tar.gz
+          path: obj/export-template-assets/game-standalone-macos-arm64.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -175,8 +155,8 @@ jobs:
         if: inputs.templates
         uses: actions/upload-artifact@v7
         with:
-          name: game-standalone-ffmpeg.tar.gz
-          path: obj/export-template-assets/game-standalone-ffmpeg.tar.gz
+          name: game-standalone-ffmpeg-macos-arm64.tar.gz
+          path: obj/export-template-assets/game-standalone-ffmpeg-macos-arm64.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -216,16 +196,16 @@ jobs:
             printf '%s\n' "$MACOS_SIGNING_CERTIFICATE_PASSWORD"
           fi | .tools/Toolchain/ludork-editor package --repository-root . "$EDITOR_CHANNEL" "$@"
 
-      - name: Name BuildTools archive
-        run: mv dist/Ludork-BuildTools-macos-arm64.tar.gz Ludork-BuildTools-macos-arm64-${{ github.sha }}.tar.gz
+      - name: Relocate BuildTools archive
+        run: mv dist/Ludork-BuildTools-macos-arm64.tar.gz Ludork-BuildTools-macos-arm64.tar.gz
 
       - name: Validate relocated BuildTools
-        run: python3 tools/validate_toolchain_bundle.py Ludork-BuildTools-macos-arm64-${{ github.sha }}.tar.gz
+        run: python3 tools/validate_toolchain_bundle.py Ludork-BuildTools-macos-arm64.tar.gz
 
       - name: Upload BuildTools
         uses: actions/upload-artifact@v7
         with:
-          path: Ludork-BuildTools-macos-arm64-${{ github.sha }}.tar.gz
+          path: Ludork-BuildTools-macos-arm64.tar.gz
           archive: false
           overwrite: true
           if-no-files-found: error

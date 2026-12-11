@@ -137,7 +137,7 @@ public sealed class ProjectTemplateService
         string name = standalone ? "game-standalone" : "game-source";
         if (ffmpeg)
             name += "-ffmpeg";
-        string archiveName = name + (OperatingSystem.IsWindows() ? ".zip" : ".tar.gz");
+        string archiveName = name + (standalone ? (OperatingSystem.IsWindows() ? "-windows-x64" : "-macos-arm64") : "") + ".tar.gz";
         await useArchiveAsync(archiveName, stagingPath, path => extractAndValidateAsync(path, stagingPath,
             standalone, ffmpeg, progress, cancellationToken), progress, cancellationToken);
     }
@@ -181,9 +181,9 @@ public sealed class ProjectTemplateService
         Directory.CreateDirectory(extraction);
         try
         {
-            await useArchiveAsync($"game-template-{key.ToLowerInvariant()}.zip", extraction, async archive =>
+            await useArchiveAsync($"GT_{key.ToUpperInvariant()}.tar.gz", extraction, async archive =>
             {
-                await ProjectTemplateArchive.ExtractAsync(archive, extraction, true, progress, cancellationToken);
+                await ProjectTemplateArchive.ExtractAsync(archive, extraction, progress, cancellationToken);
                 await runPackAsync(["game-template", "validate", extraction], cancellationToken);
             }, progress, cancellationToken);
             await applyAsync(extraction);
@@ -227,7 +227,7 @@ public sealed class ProjectTemplateService
         Directory.CreateDirectory(extraction);
         await useArchiveAsync($"LudorkServer-{baseVersion}.tar.gz", extraction, async archive =>
         {
-            await ProjectTemplateArchive.ExtractAsync(archive, extraction, false, progress, cancellationToken);
+            await ProjectTemplateArchive.ExtractAsync(archive, extraction, progress, cancellationToken);
             await copyAsync(Path.Combine(extraction, "LudorkServer"));
         }, progress, cancellationToken);
         Directory.Delete(extraction, true);
@@ -287,7 +287,7 @@ public sealed class ProjectTemplateService
         CancellationToken cancellationToken)
     {
         await ProjectTemplateArchive.ExtractAsync(archivePath, stagingPath,
-            OperatingSystem.IsWindows(), progress, cancellationToken);
+            progress, cancellationToken);
         await validateBaseAsync(stagingPath, standalone, ffmpeg, cancellationToken);
     }
 

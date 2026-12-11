@@ -8,7 +8,6 @@ from pathlib import Path, PurePosixPath
 import shutil
 import sys
 import tempfile
-import zipfile
 
 from .file_workers import process_worker_count
 from .packaging_constants import NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, RUNTIME_SETTINGS_FILES
@@ -156,10 +155,10 @@ def archive(repository: Path, destination: Path) -> None:
         if destination.resolve().is_relative_to(source.resolve()):
             raise ValueError("Game template archives must be outside the source.")
         entries = sorted(content_files(source).values(), key=lambda item: item.relative_to(source).as_posix())
-        target = destination / f"game-template-{key.lower()}.zip"
+        target = destination / f"GT_{key}.tar.gz"
         with tempfile.TemporaryDirectory(dir=destination) as temporary:
             staged = Path(temporary) / target.name
-            write_archive(source, staged, entries, "windows")
+            write_archive(source, staged, entries)
             staged.replace(target)
         print(target, flush=True)
 
@@ -184,7 +183,7 @@ def main(arguments: list[str] | None = None) -> int:
             content_files(options.source)
         else:
             archive(options.repository, options.destination)
-    except (ValueError, OSError, zipfile.BadZipFile) as error:
+    except (ValueError, OSError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0

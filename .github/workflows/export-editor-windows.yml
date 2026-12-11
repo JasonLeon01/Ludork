@@ -146,18 +146,18 @@ jobs:
                   entry.mode = 0o755
               return entry
 
-          archive = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / f"Ludork-BuildTools-windows-x64-{os.environ['GITHUB_SHA']}.tar.gz"
+          archive = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / f"Ludork-BuildTools-windows-x64.tar.gz"
           with tarfile.open(archive, "w:gz") as output:
               output.add("BuildTools", filter=set_script_mode)
 
       - name: Validate relocated BuildTools
         shell: cmd
-        run: python tools\validate_toolchain_bundle.py Ludork-BuildTools-windows-x64-${{ github.sha }}.tar.gz
+        run: python tools\validate_toolchain_bundle.py Ludork-BuildTools-windows-x64.tar.gz
 
       - name: Upload BuildTools
         uses: actions/upload-artifact@v7
         with:
-          path: Ludork-BuildTools-windows-x64-${{ github.sha }}.tar.gz
+          path: Ludork-BuildTools-windows-x64.tar.gz
           archive: false
           overwrite: true
           if-no-files-found: error
@@ -182,8 +182,8 @@ jobs:
         if: inputs.templates
         uses: actions/upload-artifact@v7
         with:
-          name: game-source.zip
-          path: obj/export-template-assets/game-source.zip
+          name: game-source.tar.gz
+          path: obj/export-template-assets/game-source.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -192,8 +192,8 @@ jobs:
         if: inputs.templates
         uses: actions/upload-artifact@v7
         with:
-          name: game-source-ffmpeg.zip
-          path: obj/export-template-assets/game-source-ffmpeg.zip
+          name: game-source-ffmpeg.tar.gz
+          path: obj/export-template-assets/game-source-ffmpeg.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -202,8 +202,8 @@ jobs:
         if: inputs.templates
         uses: actions/upload-artifact@v7
         with:
-          name: game-standalone.zip
-          path: obj/export-template-assets/game-standalone.zip
+          name: game-standalone-windows-x64.tar.gz
+          path: obj/export-template-assets/game-standalone-windows-x64.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -212,8 +212,8 @@ jobs:
         if: inputs.templates
         uses: actions/upload-artifact@v7
         with:
-          name: game-standalone-ffmpeg.zip
-          path: obj/export-template-assets/game-standalone-ffmpeg.zip
+          name: game-standalone-ffmpeg-windows-x64.tar.gz
+          path: obj/export-template-assets/game-standalone-ffmpeg-windows-x64.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: 7

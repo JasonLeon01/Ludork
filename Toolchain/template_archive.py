@@ -4,11 +4,9 @@ import argparse
 import gzip
 import os
 import pathlib
-import shutil
 import stat
 import sys
 import tarfile
-import zipfile
 
 from .configure_project_template import require_empty_template
 from .packaging_constants import CPP_TEMPLATE_NAMES, RUNTIME_SETTINGS_FILES, TEMPLATE_NAMES
@@ -54,59 +52,37 @@ def archive_template(root: pathlib.Path, destination: pathlib.Path, platform: st
     if destination.resolve().is_relative_to(root):
         raise ValueError("Template archives must be outside their input template.")
     entries = _entries(root, platform)
-    write_archive(root, destination, entries, platform)
+    write_archive(root, destination, entries)
     print(destination, flush=True)
 
 
-def write_archive(root: pathlib.Path, destination: pathlib.Path, entries: list[pathlib.Path], platform: str) -> None:
+def write_archive(root: pathlib.Path, destination: pathlib.Path, entries: list[pathlib.Path]) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if platform == "windows":
-        with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as package:
-            for path in entries:
-                directory = path.is_dir()
-                name = path.relative_to(root).as_posix() + ("/" if directory else "")
-                entry = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-                entry.create_system = 3
-                mode = 0o755 if directory or path.name == "build_linux.sh" else 0o644
-                entry.external_attr = ((stat.S_IFDIR if directory else stat.S_IFREG) | mode) << 16
-                entry.compress_type = zipfile.ZIP_DEFLATED
-                entry._compresslevel = 6
-                if directory:
-                    entry.external_attr |= 0x10
-                    package.writestr(entry, b"")
-                else:
-                    entry.file_size = path.stat().st_size
-                    with path.open("rb") as source, package.open(entry, "w") as target:
-                        shutil.copyfileobj(source, target)
-        with zipfile.ZipFile(destination) as package:
-            if package.testzip() is not None:
-                raise ValueError(f"Template ZIP failed validation: {destination}")
-    else:
-        with destination.open("wb") as output, gzip.GzipFile(
-            filename="", mode="wb", fileobj=output, mtime=ARCHIVE_TIMESTAMP,
-        ) as compressed, tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT, dereference=False) as package:
-            for path in entries:
-                entry = package.gettarinfo(str(path), arcname=path.relative_to(root).as_posix())
-                entry.uid = entry.gid = 0
-                entry.uname = entry.gname = ""
-                entry.mtime = ARCHIVE_TIMESTAMP
-                entry.pax_headers = {}
-                executable = path.name == "build_linux.sh" or path.stat().st_mode & 0o111
-                entry.mode = 0o777 if entry.issym() else 0o755 if entry.isdir() or executable else 0o644
-                if entry.isfile() or entry.islnk():
-                    entry.type = tarfile.REGTYPE
-                    entry.linkname = ""
-                    entry.size = path.stat().st_size
-                    with path.open("rb") as stream:
-                        package.addfile(entry, stream)
-                else:
-                    package.addfile(entry)
-        with tarfile.open(destination, "r:gz") as package:
-            for entry in package:
-                if entry.isfile():
-                    with package.extractfile(entry) as stream:
-                        while stream.read(1024 * 1024):
-                            pass
+    with destination.open("wb") as output, gzip.GzipFile(
+        filename="", mode="wb", fileobj=output, mtime=ARCHIVE_TIMESTAMP,
+    ) as compressed, tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT, dereference=False) as package:
+        for path in entries:
+            entry = package.gettarinfo(str(path), arcname=path.relative_to(root).as_posix())
+            entry.uid = entry.gid = 0
+            entry.uname = entry.gname = ""
+            entry.mtime = ARCHIVE_TIMESTAMP
+            entry.pax_headers = {}
+            executable = path.name == "build_linux.sh" or path.stat().st_mode & 0o111
+            entry.mode = 0o777 if entry.issym() else 0o755 if entry.isdir() or executable else 0o644
+            if entry.isfile() or entry.islnk():
+                entry.type = tarfile.REGTYPE
+                entry.linkname = ""
+                entry.size = path.stat().st_size
+                with path.open("rb") as stream:
+                    package.addfile(entry, stream)
+            else:
+                package.addfile(entry)
+    with tarfile.open(destination, "r:gz") as package:
+        for entry in package:
+            if entry.isfile():
+                with package.extractfile(entry) as stream:
+                    while stream.read(1024 * 1024):
+                        pass
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -119,14 +95,10 @@ def main(arguments: list[str] | None = None) -> int:
         for name in TEMPLATE_NAMES:
             kind = "source" if name in CPP_TEMPLATE_NAMES else "standalone"
             variant = "-ffmpeg" if name.endswith("-ffmpeg") else ""
-            suffix = ".zip" if parsed.platform == "windows" else ".tar.gz"
-            archive_template(
-                parsed.templates / name,
-                parsed.output / f"game-{kind}{variant}{suffix}",
-                parsed.platform,
-            )
+            suffix = "" if kind == "source" else "-windows-x64" if parsed.platform == "windows" else "-macos-arm64"
+            archive_template(parsed.templates / name, parsed.output / f"game-{kind}{variant}{suffix}.tar.gz", parsed.platform)
         return 0
-    except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exception:
+    except (OSError, ValueError, tarfile.TarError) as exception:
         print(f"Error: {exception}", file=sys.stderr, flush=True)
         return 1
 
