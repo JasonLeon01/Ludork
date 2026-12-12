@@ -2,14 +2,14 @@ import { readFile, readdir } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LUA_REGISTRYINDEX, LuaEventMasks, LuaFactory, LuaReturn, LuaType } from 'wasmoon';
+import { decorateFunction, LUA_REGISTRYINDEX, LuaEventMasks, LuaFactory, LuaRawResult, LuaReturn, LuaType } from 'wasmoon';
 import type { LuaEngine, LuaThread } from 'wasmoon';
 import type { RuntimeLimits } from './config.ts';
+import { Writer } from './binary.ts';
 import { ApiError } from './errors.ts';
-import { handlerError, installBridge, readText } from './lua-bridge.ts';
+import { encodeArgs, encodeSnapshot, handlerError, installBridge, pushPayload, readText } from './lua-bridge.ts';
 import type { Failure, Invocation, NetEvent, OnlineSession } from './net-protocol.ts';
-import { maxDepth, networkName, validateWire } from './wire.ts';
-import type { WireValue } from './wire.ts';
+import { maxFrameBytes, networkName } from './wire.ts';
 
 interface Init {
   type: 'init';
@@ -21,15 +21,19 @@ interface Init {
   limits: RuntimeLimits;
 }
 
-type HostResult = { type: 'host_result'; id: number; hostId: number } & ({ ok: true; data: WireValue } | ({ ok: false } & Failure));
+interface ModuleInfo { interval: number; allowAnonymous: boolean }
+
+type HostResult = { type: 'host_result'; id: number; hostId: number } & ({ ok: true; data: Buffer } | ({ ok: false } & Failure));
 type Task = HostResult | { type: 'invoke'; id: number; invocation: Invocation; deadline: number };
-type Command = Init | Task | { type: 'cancel'; id: number } | { type: 'shutdown' };
+type Command = Init | Task | { type: 'account'; sessionId: string; accountId: string } | { type: 'cancel'; id: number } | { type: 'shutdown' };
 
 interface Job {
   id: number;
   thread: LuaThread;
   reference: number;
-  snapshot: boolean;
+  kind: Invocation['request']['type'];
+  outputLimit: number;
+  input?: HostResult | Invocation;
   deadline: number;
   remaining: number;
   hostId: number;
@@ -52,8 +56,7 @@ package.loaded.debug = nil
 local Net = require("Framework.Net")
 __Dispatch = Net.Dispatch
 __Setup = Net.Setup
-__EncodeBytes = nil
-__DecodeBytes = nil`;
+__BindSessionAccount = Net.BindSessionAccount`;
 
 async function mount(factory: LuaFactory, directory: string): Promise<void> {
   const files: { source: string; target: string }[] = [];
@@ -97,6 +100,8 @@ class LuaWorker {
   private pendingWrites = 0;
   private paused = false;
   private readonly hook: number;
+  private readonly decoder: number;
+  private readonly modules: Record<string, ModuleInfo> = Object.create(null);
   private readonly maxBuffered: number;
   private buffered = 0;
   private nextHostId = 0;
@@ -112,6 +117,12 @@ class LuaWorker {
     const global = engine.global;
     global.setMemoryMax(memory);
     installBridge(global, (address, event) => this.enqueue(address, event));
+    global.pushValue(decorateFunction((thread: LuaThread) => {
+      const id = Number(thread.lua.lua_tointegerx(thread.address, 1, null));
+      this.pushInput(thread, this.jobs.get(id)!.input!);
+      return new LuaRawResult(1);
+    }, { receiveThread: true, receiveArgsQuantity: true }));
+    this.decoder = global.lua.luaL_ref(global.address, LUA_REGISTRYINDEX);
 
     // Lua inherits hooks on nested coroutines. Keep the callback alive for the
     // VM and set the clock only around synchronous execution on this thread.
@@ -126,7 +137,7 @@ class LuaWorker {
     }, 'vii');
   }
 
-  start(entry: string, sessions: OnlineSession[]): Record<string, number> {
+  start(entry: string, sessions: OnlineSession[]): Record<string, ModuleInfo> {
     const global = this.engine.global;
     const thread = global.newThread();
     const { lua, address } = thread;
@@ -144,16 +155,21 @@ class LuaWorker {
       thread.assertOk(result.result);
       if (result.result !== LuaReturn.Ok || performance.now() >= this.sliceEnd) timeout();
       if (lua.lua_type(address, -1) !== LuaType.Table) throw new Error('Lua setup must return a module list.');
-      const modules: Record<string, number> = Object.create(null);
       lua.lua_pushnil(address);
       while (lua.lua_next(address, -2)) {
         const name = networkName(readText(thread, -2, 128), 'Module');
-        const interval = thread.getValue(-1);
-        if (!Number.isSafeInteger(interval) || interval < 0) throw new Error('Invalid tick interval.');
-        modules[name] = interval;
+        if (lua.lua_type(address, -1) !== LuaType.Table) throw new Error('Invalid module settings.');
+        thread.pushValue('interval');
+        if (lua.lua_rawget(address, -2) !== LuaType.Number) throw new Error('Missing tick interval.');
+        const interval: number = thread.getValue(-1);
+        if (!Number.isSafeInteger(interval) || interval < 0 || interval > 2147483647) throw new Error('Invalid tick interval.');
         thread.pop();
+        thread.pushValue('allowAnonymous');
+        if (lua.lua_rawget(address, -2) !== LuaType.Boolean) throw new Error('Invalid module admission policy.');
+        this.modules[name] = { interval, allowAnonymous: Boolean(lua.lua_toboolean(address, -1)) };
+        thread.pop(2);
       }
-      return modules;
+      return this.modules;
     } finally {
       thread.close();
       global.pop();
@@ -162,7 +178,7 @@ class LuaWorker {
 
   private enqueue(address: number, event: NetEvent): void {
     const job = this.threads.get(address);
-    if (!job || job.snapshot) throw new Error('This handler cannot send notifications.');
+    if (!job || job.kind === 'snapshot') throw new Error('This handler cannot send notifications.');
     const bytes = event.targets.reduce((total, target) => total + Buffer.byteLength(target), event.frame?.length ?? 0);
     if (job.events.length >= this.limits.maxEvents || job.eventBytes + bytes > this.limits.maxEventBytes ||
         this.buffered + bytes > this.maxBuffered) throw new Error('The event queue is full.');
@@ -207,43 +223,104 @@ class LuaWorker {
 
   private invoke(id: number, invocation: Invocation, deadline: number): void {
     const global = this.engine.global;
+    const { request } = invocation;
+    if ((request.type === 'rpc' || request.type === 'send' || request.type === 'snapshot') &&
+        !invocation.accountId && !this.modules[request.module]?.allowAnonymous) {
+      this.send({ type: 'result', id, ok: false, code: 'AuthenticationRequired', message: 'A bound account is required.' });
+      return;
+    }
     const thread = global.newThread();
     // Global stack indices shift when earlier jobs finish. A registry reference
     // pins exactly this coroutine until completion or cancellation.
     const reference = global.lua.luaL_ref(global.address, LUA_REGISTRYINDEX);
     const job: Job = {
-      id, thread, reference, snapshot: invocation.request.type === 'snapshot',
+      id, thread, reference, kind: request.type,
+      outputLimit: maxFrameBytes - ('id' in request ? request.id.length + 2 : 0),
       deadline: performance.now() + (deadline - Date.now()), remaining: 500, hostId: 0, events: [], eventBytes: 0
     };
     this.jobs.set(id, job);
     this.threads.set(thread.address, job);
     thread.lua.lua_sethook(thread.address, this.hook, LuaEventMasks.Count, 1000);
     thread.lua.lua_getglobal(thread.address, '__Dispatch');
-    this.resume(job, {
-      ...invocation.request, sessionId: invocation.sessionId, projectName: this.project,
-      peerAddress: invocation.peer ?? '', vmId: this.vmId
-    });
+    this.resume(job, invocation);
   }
 
-  private resume(job: Job, argument: object): void {
+  account(sessionId: string, accountId: string): void {
+    const global = this.engine.global;
+    const { lua, address } = global;
+    lua.lua_getglobal(address, '__BindSessionAccount');
+    global.pushValue(sessionId);
+    global.pushValue(accountId);
+    global.assertOk(lua.lua_pcallk(address, 2, 0, 0, 0, null));
+  }
+
+  private pushInput(thread: LuaThread, input: Invocation | HostResult): void {
+    if ('request' in input) {
+      const { request } = input;
+      const session = {
+        sessionId: input.sessionId, projectName: this.project, vmId: this.vmId, accountId: input.accountId,
+        peerAddress: input.peer ?? '', clientAddress: input.clientAddress ?? input.peer ?? ''
+      };
+      if (request.type === 'rpc' || request.type === 'send') {
+        const { args, ...header } = request;
+        thread.pushValue({ ...header, ...session });
+        pushPayload(thread, 'args', args);
+      } else if (request.type === 'snapshot') {
+        const { params, ...header } = request;
+        thread.pushValue({ ...header, ...session });
+        pushPayload(thread, 'params', params);
+      } else if ('data' in request) {
+        const { data, ...header } = request;
+        thread.pushValue({ ...header, ...session });
+        pushPayload(thread, 'data', data);
+      } else thread.pushValue({ ...request, ...session });
+    } else if (input.ok) {
+      const { data, ...header } = input;
+      thread.pushValue(header);
+      pushPayload(thread, 'data', data);
+    } else thread.pushValue(input);
+  }
+
+  private prepare(job: Job, input: Invocation | HostResult): void {
+    const global = this.engine.global;
+    const { lua, address } = global;
+    // Decode inside a protected Lua call, including on a coroutine's second
+    // resume. A large message exhausting the allocator must not panic the VM.
+    const top = global.getTop();
+    job.input = input;
+    try {
+      lua.lua_rawgeti(address, LUA_REGISTRYINDEX, BigInt(this.decoder));
+      lua.lua_pushinteger(address, BigInt(job.id));
+      const status = lua.lua_pcallk(address, 1, 1, 0, 0, null);
+      if (status === LuaReturn.ErrorRun) throw handlerError(global);
+      if (status === LuaReturn.ErrorMem) throw new RangeError('The Lua VM exhausted its memory.');
+      global.assertOk(status);
+      lua.lua_xmove(address, job.thread.address, 1);
+    } finally {
+      global.setTop(top);
+      job.input = undefined;
+    }
+  }
+
+  private resume(job: Job, argument: Invocation | HostResult): void {
     const { id, thread } = job;
     const start = performance.now();
     this.sliceEnd = Math.min(job.deadline, start + job.remaining);
     try {
       if (start >= this.sliceEnd) timeout();
-      // A tagged table nests a value, an entries array and a pair per Lua level.
-      if (!thread.lua.lua_checkstack(thread.address, maxDepth * 6 + 32)) throw new Error('Insufficient Lua stack space.');
-      thread.pushValue(argument);
+      if (!thread.lua.lua_checkstack(thread.address, 1)) throw new Error('Insufficient Lua stack space.');
+      this.prepare(job, argument);
+      if (performance.now() >= this.sliceEnd) timeout();
       const result = thread.resume(1);
       if (result.result === LuaReturn.ErrorMem) throw new Error('The Lua VM exhausted its memory.');
       if (performance.now() >= this.sliceEnd) timeout();
       if (result.result === LuaReturn.ErrorRun) throw handlerError(thread);
       thread.assertOk(result.result);
       if (result.result === LuaReturn.Yield) {
-        if (result.resultCount !== 2) throw new Error('Invalid Lua host request.');
-        const name = readText(thread, -2, 128);
-        const args = validateWire(JSON.parse(readText(thread, -1)));
-        thread.pop(2);
+        if (!result.resultCount) throw new Error('Invalid Lua host request.');
+        const name = readText(thread, -result.resultCount, 128);
+        const args = encodeArgs(thread, result.resultCount - 1);
+        thread.pop(result.resultCount);
         const now = performance.now();
         if (now >= this.sliceEnd) timeout();
         job.remaining -= now - start;
@@ -251,8 +328,11 @@ class LuaWorker {
         this.send({ type: 'host_call', id, hostId: job.hostId, name, args });
         return;
       }
-      const data = job.snapshot ? validateWire(JSON.parse(readText(thread, -1))) : undefined;
-      if (data && data[0] !== 'table') throw new Error('Snapshot must return an ordinary Lua table.');
+      let data: Buffer | undefined;
+      if (job.kind === 'snapshot') {
+        if (result.resultCount !== 1) throw new Error('Snapshot must return one table.');
+        data = encodeSnapshot(thread, new Writer(job.outputLimit));
+      } else if (job.kind === 'rpc') data = encodeArgs(thread, result.resultCount, new Writer(job.outputLimit));
       if (performance.now() >= this.sliceEnd) timeout();
       this.send({ type: 'result', id, ok: true, data, events: job.events });
     } catch (error) {
@@ -301,6 +381,7 @@ process.on('message', (message: Command) => {
     process.disconnect?.();
   });
   else if (message.type === 'invoke' || message.type === 'host_result') worker!.handle(message);
+  else if (message.type === 'account') worker?.account(message.sessionId, message.accountId);
   else if (message.type === 'cancel') worker?.cancel(message.id);
   else if (message.type === 'shutdown') { worker?.close(); process.exit(0); }
 });

@@ -1,10 +1,11 @@
 import { isUtf8 } from 'node:buffer';
-import { decorateFunction, LuaRawResult, LuaType } from 'wasmoon';
+import { decorateFunction, LuaType } from 'wasmoon';
 import type { LuaGlobal, LuaThread } from 'wasmoon';
+import { Reader, tag, Writer } from './binary.ts';
 import { ApiError } from './errors.ts';
 import { identifier } from './identity.ts';
 import type { NetEvent } from './net-protocol.ts';
-import { maxFrameBytes, networkName, validateArgs } from './wire.ts';
+import { invalid, maxDepth, maxFrameBytes, maxNodes, networkName } from './wire.ts';
 
 // Wasmoon's string conversions assume NUL-terminated UTF-8. Read a view into the
 // Lua string instead and consume it before any call which can grow WASM memory.
@@ -51,19 +52,113 @@ export function handlerError(thread: LuaThread): Error {
   return new Error('The Lua handler failed.');
 }
 
-function encodeBytes(thread: LuaThread): string {
-  return bytes(thread, 1, maxFrameBytes).toString('base64');
+function pushBytes(thread: LuaThread, value: Buffer): void {
+  const module = thread.lua.module;
+  const pointer = module._malloc(value.length);
+  try {
+    module.HEAPU8.set(value, pointer);
+    module.ccall('lua_pushlstring', 'number', ['number', 'number', 'number'], [thread.address, pointer, value.length]);
+  } finally { module._free(pointer); }
 }
 
-function decodeBytes(thread: LuaThread): LuaRawResult {
-  const data = Buffer.from(readText(thread, 1), 'base64');
-  const module = thread.lua.module;
-  const pointer = module._malloc(data.length);
-  try {
-    module.HEAPU8.set(data, pointer);
-    module.ccall('lua_pushlstring', 'number', ['number', 'number', 'number'], [thread.address, pointer, data.length]);
-    return new LuaRawResult(1);
-  } finally { module._free(pointer); }
+function pushValue(thread: LuaThread, reader: Reader, depth: number, key: boolean): void {
+  const { lua, address } = thread;
+  const type = reader.tag(depth, key);
+  switch (type) {
+    case tag.nil: lua.lua_pushnil(address); return;
+    case tag.no:
+    case tag.yes: lua.lua_pushboolean(address, type === tag.yes ? 1 : 0); return;
+    case tag.int: lua.lua_pushinteger(address, reader.i64()); return;
+    case tag.float: lua.lua_pushnumber(address, reader.f64()); return;
+    case tag.bytes: pushBytes(thread, reader.bytes()); return;
+    case tag.table: {
+      const count = reader.count(2);
+      lua.lua_createtable(address, 0, count);
+      for (let i = 0; i < count; ++i) {
+        pushValue(thread, reader, depth + 1, true);
+        // Lua implements numeric key equivalence, including -0.0, without
+        // rounding 64-bit integer keys through a JavaScript number.
+        lua.lua_pushvalue(address, -1);
+        if (lua.lua_rawget(address, -3) !== LuaType.Nil) invalid('Duplicate Lua-equivalent table keys.');
+        thread.pop();
+        pushValue(thread, reader, depth + 1, false);
+        lua.lua_rawset(address, -3);
+      }
+    }
+  }
+}
+
+function checkStack({ lua, address }: LuaThread): void {
+  if (!lua.lua_checkstack(address, maxDepth * 2 + 16)) throw new Error('Insufficient Lua stack space.');
+}
+
+export function pushPayload(thread: LuaThread, field: 'params' | 'args' | 'data', source: Buffer): void {
+  checkStack(thread);
+  const reader = new Reader(source);
+  const { lua, address } = thread;
+  if (field === 'args') {
+    const count = reader.count(1);
+    lua.lua_createtable(address, count, 1);
+    for (let i = 1; i <= count; ++i) {
+      pushValue(thread, reader, 0, false);
+      lua.lua_rawseti(address, -2, BigInt(i));
+    }
+    lua.lua_pushinteger(address, BigInt(count));
+    lua.lua_setfield(address, -2, 'n');
+  } else pushValue(thread, reader, 0, false);
+  reader.end();
+  lua.lua_setfield(address, -2, field);
+}
+
+function writeValues(thread: LuaThread, writer: Writer, count: number, packed: boolean): Buffer {
+  checkStack(thread);
+  const { lua, address } = thread;
+  let nodes = 0;
+  const active = new Set<number>();
+  const write = (index: number, depth: number): void => {
+    if (++nodes > maxNodes || depth > maxDepth) invalid('Lua data exceeds the depth or node limit.');
+    switch (lua.lua_type(address, index)) {
+      case LuaType.Nil: writer.u8(tag.nil); return;
+      case LuaType.Boolean: writer.u8(lua.lua_toboolean(address, index) ? tag.yes : tag.no); return;
+      case LuaType.Number:
+        if (lua.lua_isinteger(address, index)) writer.u8(tag.int).i64(lua.lua_tointegerx(address, index, null));
+        else writer.u8(tag.float).f64(lua.lua_tonumberx(address, index, null));
+        return;
+      case LuaType.String: writer.u8(tag.bytes).bytes(bytes(thread, index, maxFrameBytes)); return;
+      case LuaType.Table: {
+        const pointer = lua.lua_topointer(address, index);
+        if (active.has(pointer) || lua.lua_getmetatable(address, index)) invalid('Metatables and cyclic tables cannot cross the network.');
+        active.add(pointer);
+        const offset = writer.beginTable();
+        let entries = 0;
+        lua.lua_pushnil(address);
+        while (lua.lua_next(address, index)) {
+          if (lua.lua_type(address, -2) === LuaType.Table) invalid('Table keys must be booleans, finite numbers or strings.');
+          write(thread.getTop() - 1, depth + 1);
+          write(thread.getTop(), depth + 1);
+          thread.pop();
+          ++entries;
+        }
+        writer.endTable(offset, entries);
+        active.delete(pointer);
+        return;
+      }
+      default: invalid('Only ordinary Lua values can cross the network.');
+    }
+  };
+  const top = thread.getTop();
+  if (packed) writer.u32(count);
+  for (let i = top - count + 1; i <= top; ++i) write(i, 0);
+  return writer.end();
+}
+
+export function encodeArgs(thread: LuaThread, count: number, writer = new Writer()): Buffer {
+  return writeValues(thread, writer, count, true);
+}
+
+export function encodeSnapshot(thread: LuaThread, writer: Writer): Buffer {
+  if (thread.lua.lua_type(thread.address, -1) !== LuaType.Table) throw new Error('Snapshot must return an ordinary Lua table.');
+  return writeValues(thread, writer, 1, false);
 }
 
 function readTargets(thread: LuaThread): string[] {
@@ -105,15 +200,11 @@ function readEvent(thread: LuaThread): NetEvent {
   } else if (kind !== 'broadcast' || targets.length !== 0) throw new Error('Invalid notification target.');
   const module = networkName(readText(thread, 3, 128), 'Module');
   const event = networkName(readText(thread, 4, 128), 'Event');
-  const args = validateArgs(JSON.parse(readText(thread, 5)));
-  const frame = Buffer.from(JSON.stringify({ type: 'event', module, event, args }));
-  if (frame.length > maxFrameBytes) throw new Error('The complete event exceeds 2 MiB.');
+  const frame = encodeArgs(thread, thread.getTop() - 4, new Writer().u8(7).name(module).name(event));
   return { kind, targets, frame };
 }
 
 export function installBridge(global: LuaGlobal, enqueue: (address: number, event: NetEvent) => void): void {
   const raw = { receiveThread: true, receiveArgsQuantity: true };
-  global.set('__EncodeBytes', decorateFunction(encodeBytes, raw));
-  global.set('__DecodeBytes', decorateFunction(decodeBytes, raw));
   global.set('__QueueEvent', decorateFunction((thread: LuaThread) => enqueue(thread.address, readEvent(thread)), raw));
 }

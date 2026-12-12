@@ -4,12 +4,13 @@ import { ApiError } from './errors.ts';
 import { CoroutineLocks } from './coroutine-locks.ts';
 import type { RuntimeLimits } from './config.ts';
 import type { Failure, Invocation, LuaReply, OnlineSession } from './net-protocol.ts';
-import type { WireValue } from './wire.ts';
 
-type Host = (invocation: Invocation, name: string, args: WireValue, signal: AbortSignal) => Promise<WireValue>;
+interface ModuleInfo { interval: number; allowAnonymous: boolean }
+
+type Host = (invocation: Invocation, name: string, args: Buffer, signal: AbortSignal) => Promise<Buffer>;
 type Reply = { type: 'result'; id: number } & (({ ok: true } & LuaReply) | ({ ok: false; reset?: boolean } & Failure));
-type HostCall = { type: 'host_call'; id: number; hostId: number; name: string; args: WireValue };
-type Message = Reply | HostCall | { type: 'ready'; modules: Record<string, number> } | { type: 'stats'; memory: number }
+type HostCall = { type: 'host_call'; id: number; hostId: number; name: string; args: Buffer };
+type Message = Reply | HostCall | { type: 'ready'; modules: Record<string, ModuleInfo> } | { type: 'stats'; memory: number }
   | { type: 'pause' } | { type: 'drain' } | ({ type: 'fatal' } & Failure);
 interface Call {
   invocation: Invocation;
@@ -26,7 +27,7 @@ export function unavailable(message = 'The Lua runtime is unavailable.'): ApiErr
 export class LuaRuntime {
   readonly id: string;
   readonly locks = new CoroutineLocks();
-  readonly modules = new Map<string, number>();
+  readonly modules = new Map<string, ModuleInfo>();
   private readonly calls = new Map<number, Call>();
   private readonly operations = new Set<Promise<void>>();
   private readonly host: Host;
@@ -71,7 +72,7 @@ export class LuaRuntime {
         if (this.stopped) return;
         if (this.ready || msg.type === 'ready') this.lastMessage = performance.now();
         if (msg.type === 'ready') {
-          for (const [name, interval] of Object.entries(msg.modules)) this.modules.set(name, interval);
+          for (const [name, info] of Object.entries(msg.modules)) this.modules.set(name, info);
           this.ready = true;
           this.startup = undefined;
           resolve();
@@ -84,6 +85,10 @@ export class LuaRuntime {
       });
       this.send({ type: 'init', directory, entry, project, vmId: this.id, sessions, limits });
     });
+  }
+
+  bindAccount(sessionId: string, accountId: string): void {
+    this.send({ type: 'account', sessionId, accountId });
   }
 
   private send(message: object): void {

@@ -1,6 +1,6 @@
 # Ludork Server
 
-Ludork's optional Node.js 24+ server runs project logic in Lua 5.4 through the pinned Wasmoon runtime. Node owns connections, credentials, storage and process supervision. Lua modules own snapshots, RPC handlers and online notifications. Each project has one authoritative Lua process. Project logic can create independent child VMs for busy rooms.
+Ludork's optional Node.js 24+ server runs project logic in Lua 5.4 through the pinned Wasmoon runtime. Node owns connections, credentials, storage and process supervision. Project Lua defines authentication, snapshots, RPCs, one-way messages and online events. Each project has one authoritative Lua process. Project logic can create independent child VMs for busy rooms.
 
 ## Run a project locally
 
@@ -40,7 +40,7 @@ To give a project its own domain, add its exact hostnames to that project's `hos
 
 For another management domain, set `LUDORK_ALLOWED_HOSTS=games.example.com` before starting. Multiple exact hostnames are comma-separated, without scheme or port. IP addresses, `localhost` and names ending in `.localhost` work directly. Both services listen on all interfaces; deployment does not configure a firewall, TLS, system service or automatic startup.
 
-Deploy another project to add it to the same instance. Redeployment rotates that project's credentials while preserving data, Lua source, `luaEntry`, `ipWriteIntervalSeconds`, `hosts` and `runtime`. Deploy projects sequentially and stop the service while reinstalling dependencies. Restart to apply configuration or Lua source changes.
+Deploy another project to add it to the same instance. Redeployment rotates that project's credentials while preserving data, Lua source, `luaEntry`, `trustedProxies`, `hosts` and `runtime`. Deploy projects sequentially and stop the service while reinstalling dependencies. Restart to apply configuration or Lua source changes.
 
 Project names support 1–64 UTF-8 bytes, excluding control characters, slash, backslash, and the exact names `.` and `..`. Keys use 1–4096 visible ASCII characters without spaces. Passwords support 1–4096 UTF-8 bytes without control characters. There are no default credentials.
 
@@ -63,74 +63,59 @@ The build compiles TypeScript, bundles React with Vite, copies Lua runtime files
 
 Deployment creates `projects/<hex-project-name>/Main.lua`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes; deployment prints the exact path. This private directory is ignored by Git. The per-project `luaEntry` configuration defaults to `Main.lua` and can select another relative `.lua` path within this directory. Redeployment never overwrites an existing entry.
 
-The initial entry registers the supplied storage module:
+The default entry simply loads `require("Framework.Net")`. It starts with no remotely accessible modules. Store your own modules next to the entry. The host loads framework modules from `lua/`, skips stubs and declaration files and keeps all server source private. Server Lua uses ordinary Lua 5.4 without the client engine globals.
+
+Register each module explicitly in your entry. For example, this profile module uses the connection's verified identity.
 
 ```lua
 local Net = require("Framework.Net")
-local Storage = require("Modules.Storage")
+local Profile = {Rpc = {}, Send = {}}
 
-Net.RegisterModule("Storage", Storage)
-```
-
-Put a custom module in the project directory and register it from the entry. Framework modules are loaded from `lua/`; project modules are loaded from the project's own directory. Declaration files and `stub` directories are excluded from the runtime. Server source is never sent to clients. Server logic uses ordinary Lua 5.4; the client's engine-specific Lua classes and native modules are unavailable here.
-
-For example, a project `Profile.lua` can return:
-
-```lua
-local Profile = {Rpc = {}}
-
-function Profile.Snapshot(context, params)
-    local field = context.Storage:ReadField(params.account, "profile", "name")
-    return {name = field.value or "New player"}
+function Profile.Snapshot(context)
+    local name = context.Storage:ReadField(context.AccountId, "profile", "name")
+    return {name = name.value or "New player"}
 end
 
-function Profile.Rpc.SetName(context, account, name)
+function Profile.Rpc.SetName(context, name)
     if type(name) ~= "string" or #name > 80 then
         error({code = "InvalidArgument", message = "Name must be at most 80 bytes."})
     end
-    context.Storage:WriteField(account, "profile", "name", name)
-    context:Notify("NameChanged", account)
+    context.Storage:WriteField(context.AccountId, "profile", "name", name)
+    return name
 end
 
-return Profile
+function Profile.Send.Ping(context, nonce)
+    context:Notify("Pong", nonce)
+end
+
+Net.RegisterModule("Profile", Profile)
 ```
 
-Register it with `Net.RegisterModule("Profile", require("Profile"))`. Module, RPC and event names are case-sensitive and contain 1–128 ASCII letters, digits, dots, underscores or hyphens. Duplicate module registration fails project initialisation. Only functions explicitly placed in `Rpc` are remotely callable.
+Module and handler names are case-sensitive, with 1–128 ASCII letters, digits, dots, underscores or hyphens. Duplicate registration fails startup. The host dispatches only the named handlers of the matching kind. The same connection executes in order. Other connections and timers can run while a coroutine waits for a host operation. Keep contexts local to their handler.
 
-`Snapshot(context, params)` receives the client's pure Lua parameter value and must return an ordinary table. Snapshot storage access is read-only. Every fetch executes this function again. The server does not retain proxy objects or automatically replicate changes.
+### Player identity
 
-`Rpc.FunctionName(context, ...)` receives positional arguments, including nil gaps and trailing nil values. RPCs are void: returned values are discarded. Host storage operations suspend the current Lua coroutine until Node finishes the operation, so the Lua code can use normal sequential calls. Do not retain a context or use its services after its handler finishes. Calls from one connection execute in send order. Other connections and timers can run while a coroutine waits. A module's Lua state is shared within that VM.
+A project key admits a connection. A new connection has no `AccountId`. Remote access to a module requires a binding unless the definition explicitly sets `AllowAnonymous = true` for **all** its remote handlers. Put your login endpoint in a separate public module. Verify the supplied credential in project logic before calling `context:BindAccount(accountId)` in a main VM RPC. The binding takes effect immediately, persists through VM reset and cannot be replaced with another identity. Actual disconnection removes it. Decide in Lua whether to allow simultaneous logins.
 
-Use `context:WithLocks(keys, callback)` around a read, decision and write when concurrent handlers can update the same state. Pass 1–64 business keys. Acquire all required keys in one call. The VM holds them across I/O and releases them on return, error or cancellation once outstanding operations finish. Nested acquisition is rejected.
+Use `context.AccountId` for the verified owner. Project logic authorises any cross-account operation. `context.Crypto` provides `RandomBytes(length)`, `PasswordHash(password)`, `PasswordVerify(password, hash)`, `TimingSafeEqual(left, right)` and `HmacSha256(keyName, message)`. Passwords and random byte requests support 1–4096 bytes. The host uses salted asynchronous scrypt, caps concurrent password operations and rate-limits attempts per project and client address.
 
-The host supplies these context members:
+For HMAC, set `LUDORK_SERVER_HMAC_<PROJECT_HEX>_<NAME>` in the server environment. Encode the project's UTF-8 bytes in uppercase hexadecimal, use a 1–64 character uppercase ASCII name starting with a letter and containing only letters, digits and underscores, and supply 32–64 key bytes as hex. Lua receives the raw 32-byte MAC. Keep the key out of project files and logs.
 
-| Member | Meaning |
-| --- | --- |
-| `ProjectName`, `ModuleName` | Current project and registered module |
-| `VMId` | Empty string for the main VM or the child ID |
-| `SessionId` | Opaque ID of the current online connection |
-| `PeerAddress` | Actual TCP peer address; forwarded headers are ignored |
-| `Storage` | Storage services restricted to the current project |
-| `Notify(event, ...)` | Queue an event for the current connection |
-| `Send(sessionId, event, ...)` | Queue an event for a visible session. An empty ID is invalid |
-| `Broadcast(event, ...)` | Send to the whole project from the main VM, or to bound sessions from a child |
-| `Multicast(ids, event, ...)` | Send once to each visible session in a list |
-| `JoinChannel(name, sessionId?)`, `LeaveChannel(name, sessionId?)` | Change channel membership, defaulting to the caller |
-| `Publish(name, event, ...)`, `PublishMany(names, event, ...)` | Send to a channel or a union of channels, deduplicating recipients |
-| `AdmitWrite(account, category, field)` | Apply the configured interval inside the supplied `Storage.WriteField` RPC |
+`context.PeerAddress` is the TCP peer. `context.ClientAddress` uses that peer unless the project lists trusted proxy IPs or CIDRs in `trustedProxies` in `config/projects.json`. The server only follows `X-Forwarded-For` from trusted hops, from right to left. Trust only your own proxies and have the edge proxy overwrite untrusted forwarding headers. The default list is empty.
 
-Call context methods with `:`. Notifications use the current module name and are flushed only after the handler succeeds. Channel changes and delivery targets are resolved in call order. Failed handlers discard queued events and membership changes. Lua mutations and completed host operations remain in effect. Channels are local to one VM and unbinding or disconnecting removes membership. Events are online-only: disconnected clients receive no backlog and reconnecting does not replay events. Receiving an event does not update any client proxy; client business code decides whether to fetch or sync.
+### Events and channels
 
-An ordinary Lua error fails that call with `ServerFailure`. A business handler can raise `{code = "InvalidArgument", message = "..."}` for a rejected argument. Host storage and rate errors preserve their stable codes. An interruptible timeout fails the individual call. A crash, unresponsive VM or memory failure triggers the [reset protocol](#network-protocol). Pending RPCs are never replayed. Other projects, HTTP health checks and management remain available. A project whose entry fails to load rejects requests until its source is fixed and the service restarted.
+Call context methods with `:`. Use `Notify(event, ...)` for the caller, `Send(sessionId, event, ...)` for one session, `Multicast(ids, event, ...)` for an array and `Broadcast(event, ...)` for all sessions visible to the VM. Join or leave with `JoinChannel(name, sessionId?)` and `LeaveChannel(name, sessionId?)`, defaulting to the caller. `Publish(name, event, ...)` and `PublishMany(names, event, ...)` deduplicate channel recipients. A child can send only to its bound sessions.
+
+Handlers commit channel operations and events in order on success. RPC results precede their events. Events use the current module, have no offline backlog and never update client data automatically. A failed handler discards queued events and membership changes. Completed host operations and Lua table edits remain in effect. An ordinary error yields `ServerFailure`. A structured error can supply a string `code`, string `message` and optional positive integer `retryAfterSeconds`.
 
 ### Lifecycle, timers and rooms
 
-Add optional callbacks to the same definition as `Rpc`. The framework maintains a session table for each VM. `Net.GetSession(id)` returns a copy of the visible `{SessionId, PeerAddress}` record or nil. `Net.ListSessions()` returns an array of copies.
+Add optional callbacks to the same definition as `Rpc`. The framework maintains a session table for each VM. `Net.GetSession(id)` returns a copy of the visible `{SessionId, AccountId, PeerAddress, ClientAddress}` record or nil. `Net.ListSessions()` returns an array of copies.
 
 - `OnStart(context, data)` runs after initialising the session table. The main VM receives nil.
 - `OnConnect(context)` runs after authentication or child binding. `OnDisconnect(context, reason)` runs after removal. Recovery restores records without repeating connection callbacks.
-- `OnTick(context, deltaSeconds)` runs every `TickIntervalMs` (default 50 ms) and receives actual monotonic elapsed time. Each module skips missed periods rather than overlapping ticks.
+- `OnTick(context, deltaSeconds)` runs every `TickIntervalMs` (default 50 ms) and receives actual monotonic elapsed time. Ticks for one module skip missed periods and never overlap.
 - `context:After(ms, callback)` and `context:Every(ms, callback)` return an ID for `context:CancelTimer(id)`. A callback receives a fresh context without a calling session. Capture a session ID if needed.
 - Snapshots cannot change storage or runtime state or send notifications. Server scripts cannot load native libraries or use `io`, `os`, `debug`, `load`, `loadfile` or `dofile`.
 
@@ -142,57 +127,28 @@ To use a separate CPU core, the main VM calls `context:CreateVM(id, entry, modul
 
 ## Client snapshots and RPC
 
-Use **Run Local Server** for Play in a C++ Source project that includes the server. When packaging the client, enable the server connection and use the deployed URL and matching project key. Lua never supplies the URL or project key. Standalone projects do not expose server configuration.
+Use **Run Local Server** for local Play. When packaging the client, set the service URL and project key in the editor. Standalone projects use the connection compiled into the runtime. Both native and WebGL clients support HTTP/WS and HTTPS/WSS. Terminate TLS at your reverse proxy and forward both health and WebSocket upgrade requests. Use HTTPS for credentials. HTTPS game pages require WSS. Native clients check certificates and reject redirects and automatic downgrade.
 
-The client Net module fetches a new Lua proxy for each `Net.GetProxy(moduleName, params, callback)` request. Its authored getter methods read the local snapshot. `proxy:Sync(callback)` fetches the same module and captured parameters again, replacing that object's snapshot only on success. Separate proxy instances remain independent. No getter performs network I/O, and neither RPC completion nor events implicitly refresh a snapshot.
+- Register a network module with `Global.Net.DefineModule(name, proxyClass?)`. `module.CallAsync(name, callback, ...)` calls a server `Rpc` function and returns an AsyncOperation. Pass nil for a callback if you only need the operation. Successful `result.values` uses an explicit `n` count to preserve all positions including trailing nils.
+- `module.Send(name, ...)` selects the separate `Send` table. It has no request ID, operation, result or server error reply. Use it for non-critical one-way actions. Local submission failures use error subscriptions.
+- `Net.GetProxy(moduleName, params, callback)` fetches a new proxy. `proxy:Sync(callback)` explicitly fetches a full replacement. Apply events or RPC results locally with `proxy:SetValue(key, value)` or `proxy:ReplaceSnapshot(snapshot)`. Nil removes a field. Project Lua owns revisions, stale event rejection and coalescing of missing-data refreshes.
+- `Net.SubscribeReady(handler)` reports successful initial connections and reconnects. Authenticate again on new connections. Connection failures use jittered exponential backoff from 1 to 30 seconds, reset after 30 seconds of stable connectivity. A rejected project key stops automatic retries.
 
-The client's network-module handle calls `CallRpcFunction("FunctionName", ...)`. RPCs have no business return value. Errors are reported through the client's networking error path; server notifications are subscribed through the client event API. The engine documentation owns the complete client signatures and lifecycle.
+## Server-only storage
 
-## Storage and supplied module
+`context.Storage` provides `AccountExists(account)`, `ListAccounts(sampleCount, categoryFilter)`, `ListAccountsPage(categoryFilter, after, limit)`, `ReadField(account, category, field)`, `ListFields(account, category, beforeKey, limit)`, `WriteField(account, category, field, value)` and `WriteBatch(changes)`. Only the main VM can write, and snapshots remain read-only. No generic storage API is exposed to players.
 
-Each account/category file is a versioned, data-only `.ldata` document. Its root is a dictionary of field names to Lua values. The file contains the same tagged value encoding used on the wire; it is never executed as Lua source. Old `.json` files are not read, converted or deleted. This development-time format change has no compatibility reader or automatic migration.
+Account, category and field names occupy 1–64 UTF-8 bytes, excluding control characters and the exact names `.` and `..`. Missing fields return `{found=false}`. Nil deletes a field without deleting the account or category. Each encoded field is limited to 1 MiB. Categories can span multiple snapshot shards. Account pages use ascending UTF-8 byte order, field pages descending. Start with a nil cursor, then pass the returned `nextCursor` until absent. The default page size is 50, range 1–100.
 
-Account, category and field names support 1–64 UTF-8 bytes without control characters; the exact names `.` and `..` are invalid. Encoded filenames preserve case and cannot escape the data directory. Account IDs are supplied by game logic; the service does not generate or authenticate them.
+Use `context:WithLocks(keys, callback)` around read-modify-write operations. Acquire 1–64 keys together. They remain locked within that VM during I/O and nested acquisitions are rejected. `WriteBatch` takes an array of 1–256 distinct `{account, category, field, value}` records across up to 64 account/category pairs and 2 MiB of arguments. Each batch commits atomically in one project.
 
-| Lua storage method | Result |
-| --- | --- |
-| `context.Storage:AccountExists(account)` | Boolean; reads do not create accounts |
-| `context.Storage:ListAccounts(sampleCount, categoryFilter)` | Array of account names |
-| `context.Storage:ReadField(account, category, field)` | `{found = boolean, value = value}`; missing values are nil |
-| `context.Storage:ListFields(account, category, beforeKey, limit)` | `{entries = {{key = key, value = value}, ...}, nextCursor = cursor}` |
-| `context.Storage:WriteField(account, category, field, value)` | No return value; nil removes the field |
+Use one backend and a local SSD. Each project appends binary transactions to its log immediately. Submissions arriving during I/O share a subsequent flush, up to 256 transactions or 4 MiB per group. The writer synchronises the log before making changes visible and reporting success. A failed flush blocks further writes. A timeout or disconnect can follow a successful commit, so check business state before retrying.
 
-Missing accounts/categories produce empty lists or `found = false`. `sampleCount` is a nonnegative signed 64-bit integer: nil or zero lists every matching account in ascending UTF-8 byte order; a positive value samples unique accounts. A category filter checks for that category's `.ldata` file before sampling. `beforeKey` is an exclusive upper bound for descending UTF-8 field order. Nil starts the first page. `limit` defaults to 50 and accepts 1–100. `nextCursor` is nil when no more matching fields remain. Pagination observes current files, without a snapshot across requests.
-
-The supplied `Storage` module's snapshot parameters are:
-
-| `params.query` | Other parameter fields | Snapshot |
-| --- | --- | --- |
-| `account_exists` | `account` | `{exists = boolean}` |
-| `accounts` | Optional `sampleCount`, `categoryFilter` | `{accounts = {...}}` |
-| `field` | `account`, `category`, `field` | `{found = boolean, value = value}` |
-| `fields` | `account`, `category`; optional `beforeKey`, `limit` | `{entries = {...}, nextCursor = cursor}` |
-
-Its `WriteField(account, category, field, value)` RPC replaces the old token/PUT flow. On success it notifies the caller with `FieldWritten(account, category, field)`. There is no write-token API. A nil value deletes the field but does not delete the category file or account directory.
-
-The project setting `ipWriteIntervalSeconds` applies only to this supplied `Storage.WriteField` RPC. It defaults to 180; zero disables it. The value must be a nonnegative safe integer. The first admitted attempt starts the interval before storage; storage failure still consumes it. Rejection returns `RateLimited` with positive `retryAfterSeconds` and does not extend the interval. Limits are isolated by project, normalise IPv4-mapped IPv6, use a monotonic clock and reset on service restart. Clients behind a common NAT or reverse proxy share its peer-IP interval. Custom RPCs are responsible for their own business rules and do not inherit this interval.
-
-Writes create account/category storage as needed. Same-file updates are serialised and use atomic temporary-file replacement. Different files can update concurrently. Each category is limited to 1 MiB including encoding. For atomic multi-file updates from the main VM, use `context.Storage:WriteBatch(changes)` with a dense array of `{account, category, field, value}` records. Omitting the value deletes the field. A single project batch accepts 1–256 distinct targets, at most 64 files and 2 MiB of encoded arguments. Individual reads and management queries cannot see partial publication. The service stages complete files and publishes a durable marker. Startup finishes committed replacements and discards uncommitted staging. Keep pending `.batch-*` directories with the data when backing up a stopped service. A failure after the marker blocks access to that project's storage until recovery succeeds.
-
-There are no automatic backups or rollback of earlier writes when a later Lua statement fails. A timeout or disconnect can occur after a write committed; do not automatically retry an RPC with an unknown outcome. Fetch a new snapshot and let business logic decide the next action.
+The server rebuilds indexes from the current checkpoint and complete log records on startup. It isolates a recognised torn log tail and refuses damaged or incompatible data. There is no legacy reader or migration. Preserve old data separately and use a fresh directory for a new installation. Back up the entire stopped data directory with its manifest, logs and shards.
 
 ## Network protocol
 
-Connect to `/<URL-encoded-project>/api/v1/net` using a standard WebSocket and send `{"type":"auth","key":"<project-key>"}` as the first UTF-8 JSON text frame. The server replies with `{"type":"ready","version":1}` only after authentication succeeds. Send no snapshots or RPCs before that reply. Missing, invalid or timed-out authentication closes the connection with code `4401`; the first frame must arrive within 10 seconds. Unauthenticated connections receive no project notifications. The former `X-Ludork-Key` upgrade header is not accepted as authentication. Keep the key out of URLs and logs.
-
-```text
-snapshot: {type:"snapshot", id:"1", module:"Profile", params:WireValue}
-RPC:      {type:"rpc", id:"2", module:"Profile", name:"SetName", args:[WireValue,...]}
-success:  {type:"result", id:"1", ok:true, data:WireValue}
-RPC ack:  {type:"result", id:"2", ok:true}
-failure:  {type:"result", id:"2", ok:false, code:"InvalidArgument", message:"..."}
-event:    {type:"event", module:"Profile", event:"NameChanged", args:[WireValue,...]}
-```
+Connect to `/<URL-encoded-project>/api/v1/net`. Send a UTF-8 JSON text frame `{"type":"auth","key":"<project-key>"}` within 10 seconds. Wait for `{"type":"ready","version":1}`. Invalid authentication closes with 4401. Business messages use binary frames, one application payload per WebSocket message, without compression. The [protocol reference](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=06%2F03) documents the byte layout. Lua data preserves full signed 64-bit integers, finite doubles, raw bytes and ordinary acyclic tables with mixed primitive keys.
 
 A main VM failure clears all channels and child VMs. The server keeps authenticated connections and rebuilds their basic session records. A child failure clears only that VM and its bindings. The server sends an independent reset control frame after project recovery or to affected sessions after child loss.
 
@@ -203,20 +159,7 @@ client → server  {"type":"reset_ack","token":"<uuid>"}
 
 A child reset uses `"scope":"child"` and lists the routed modules. Echo the token within 10 seconds to resume affected requests. The native client acknowledges automatically and retains subscriptions. `Global.Net.SubscribeReset(handler)` receives `{scope, modules}` on the logic thread. Rejoin channels or fetch snapshots explicitly. Remove the listener with `Global.Net.UnsubscribeReset(token)`. Deploy the matching client and server together. A Node.js restart still drops connections.
 
-IDs must be unique among pending requests on a connection. A rate failure also includes `retryAfterSeconds`. RPC acknowledgements report transport/execution success without a function return value. The only unauthenticated client HTTP endpoint is `GET /<project>/api/v1/health`, returning `{"service":"LudorkServer","project":"..."}`. In production, that response permits cross-origin requests with `Access-Control-Allow-Origin: *` (browser clients omit credentials); local mode omits CORS and restricts browser requests to the local service. Management endpoints do not enable cross-origin access.
-
-`WireValue` is one of:
-
-```text
-["nil"]
-["bool", true]
-["int", "9223372036854775807"]
-["float", "1.2345678901234567"]
-["string", "Ynl0ZXM="]
-["table", [[WireKey, WireValue], ...]]
-```
-
-Integers are exact signed 64-bit decimal strings. Floats are finite double-precision numbers encoded as round-trip decimal strings. Strings contain arbitrary bytes encoded as canonical base64. Tables can have mixed or sparse boolean, numeric and string keys. Nil is supported as a parameter or value, but a table entry with nil means absence and is not encoded. Equivalent keys such as integer `1` and float `1.0` cannot occur twice. Metatables, cycles, table keys, functions, threads and userdata are rejected. Repeated acyclic tables are copied; object identity is not preserved.
+IDs must be unique among a connection's pending snapshots and RPCs. `GET /<project>/api/v1/health` returns `{"service":"LudorkServer","project":"<project>"}` without credentials. Only the deployed public health endpoint permits cross-origin requests.
 
 Messages are limited to 2 MiB, data to 64 levels of nesting and 65,536 value nodes. Each connection allows 256 outstanding requests and 8 MiB each of incoming and outgoing data. Each invocation has a 10-second overall deadline including queue time, and a 500 ms cumulative synchronous execution budget. Slow connections are closed. WebSocket ping/pong checks remove dead connections.
 
@@ -230,6 +173,7 @@ Set project limits under `runtime` in the project object in `config/projects.jso
   "mainMemoryMiB": 128,
   "childMemoryMiB": 64,
   "maxChildren": 4,
+  "cacheMiB": 64,
   "maxEvents": 1024,
   "maxEventBytes": 8388608
 }
@@ -237,23 +181,21 @@ Set project limits under `runtime` in the project object in `config/projects.jso
 
 Project request budgets count queued and active work. Concurrency is per VM. Logical event budgets apply to each invocation, including channel operations. A multicast counts once. Pending deliveries in one VM are bounded at 65,536 recipients and 64 MiB after fan-out. A single commit examines at most 262,144 candidates. Split large updates by interest group and batch related state in one event.
 
-Stable server failures include `InvalidArgument`, `AuthenticationFailed`, `RateLimited`, `StorageFailure`, `ServerFailure` and `Timeout`. Clients additionally distinguish local disabled, connectivity and malformed-response failures. Use codes rather than message wording.
+Stable server failures include `InvalidArgument`, `AuthenticationRequired`, `AuthenticationFailed`, `RateLimited`, `StorageFailure`, `ServerFailure` and `Timeout`. Clients additionally distinguish local disabled, connectivity and malformed-response failures. Use codes rather than message wording.
 
 ## Read-only management and operations
 
 Open `http://host:3333/<project>/` and supply the project key and management password. Password hashes use scrypt with a per-project random salt. The project-specific HttpOnly, SameSite=Strict cookie lasts eight hours; restarting invalidates sessions. Login/logout require a custom header, and the server does not enable CORS.
 
-The viewer provides a project runtime overview (VM state, memory, child count, tick delay, active calls, host waits, queue usage, rejections, timeouts, channels, uptime, online sessions, write policy and categories), an account/category inspector with category filtering, in-file key/value/type filters, formatted read-only Lua export and `.ldata` size/timestamp metadata, plus a bounded cross-account query workbench. It displays typed Lua values, including exact integers and escaped byte strings, and has no editing or deletion UI. The production management server serves only the built page and frontend assets, and proxies project API requests to the backend. Project logic, data, configuration and backend files are not served. Management data endpoints require the project's session.
-
-This service retains shared project-key authentication. Account IDs are storage namespaces, not authenticated identities. An extracted client key can access that project's registered network modules. The service itself listens over HTTP/WebSocket; use the intended network boundary or a separately managed TLS proxy. A WebGL client accepts an HTTP or HTTPS server URL and derives the corresponding WS or WSS endpoint. Games served over HTTPS require HTTPS/WSS endpoints; configure the proxy to forward WebSocket upgrades and the health route. Native clients currently use HTTP/WS. This service does not configure TLS infrastructure.
+The read-only dashboard shows VM, connection, identity, message and storage counters. The inspector pages through accounts, categories and fields. Its filters and Lua export operate on the displayed page. Global Query performs bounded cross-account searches. The management service serves built frontend assets and proxies management API calls. It never serves project code or private configuration. Management data endpoints require the project's session.
 
 ```text
 backend/                   Compiled JavaScript networking and host services
-lua/                       Lua framework, supplied modules and entry template
+lua/                       Lua framework and empty project entry
 frontend/                  Built management page and static assets
 projects/<project-hex>/     Private project Lua source (ignored)
 config/projects.json       Project settings and credential hashes (ignored)
-data/<project>/<account>/  Encoded category .ldata files (ignored)
+data/<project-hex>/         CURRENT, .wal logs and .ldata snapshot shards (ignored)
 data/.server.lock          Single-backend lock (ignored)
 start.sh / start.bat       Packaged service launchers
 ```

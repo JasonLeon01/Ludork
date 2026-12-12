@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import type { Request } from 'express';
 import type { ProjectConfig } from './config.ts';
 import { localProject } from './config.ts';
+import { AccessLimits } from './access-limits.ts';
 import { ApiError } from './errors.ts';
 
 const derive = promisify(scrypt);
@@ -19,6 +20,8 @@ function matches(actual: string, expected: string): boolean {
 
 export class Authentication {
   private readonly sessions = new Map<string, Session>();
+  private readonly loginAttempts = new AccessLimits(10, 5000);
+  private activeLogins = 0;
   private readonly timer: ReturnType<typeof setInterval>;
 
   constructor() {
@@ -43,10 +46,15 @@ export class Authentication {
       throw new ApiError(401, 'AuthenticationFailed', 'Project credentials are invalid.');
     }
     if (!localProject) {
-      const derived = await derive(password, Buffer.from(config.passwordSalt, 'hex'), 64) as Buffer;
-      if (!matches(derived.toString('hex'), config.passwordHash)) {
-        throw new ApiError(401, 'AuthenticationFailed', 'Project credentials are invalid.');
-      }
+      if (this.activeLogins >= 2) throw new ApiError(429, 'RateLimited', 'Management authentication is busy.', 1);
+      this.loginAttempts.admit(project);
+      ++this.activeLogins;
+      try {
+        const derived = await derive(password, Buffer.from(config.passwordSalt, 'hex'), 64) as Buffer;
+        if (!matches(derived.toString('hex'), config.passwordHash)) {
+          throw new ApiError(401, 'AuthenticationFailed', 'Project credentials are invalid.');
+        }
+      } finally { --this.activeLogins; }
     }
     const raw = randomBytes(32).toString('base64url');
     this.sessions.set(hash(raw), { project, expiresAt: Date.now() + sessionLifetime });

@@ -7,14 +7,14 @@ public sealed record LudorkServerSettings(bool Enabled, string Url, string Key)
 {
     public static LudorkServerSettings Disabled { get; } = new(false, string.Empty, string.Empty);
 
-    public string? GetValidationError(bool allowHttps = false)
+    public string? GetValidationError()
     {
         if (!Enabled)
             return null;
-        string urlError = allowHttps ? "LUDORK_SERVER_WEB_URL_INVALID" : "LUDORK_SERVER_URL_INVALID";
+        const string urlError = "LUDORK_SERVER_URL_INVALID";
         if (string.IsNullOrEmpty(Url)
             || !Uri.TryCreate(Url, UriKind.Absolute, out Uri? uri)
-            || (uri.Scheme != "http" && (!allowHttps || uri.Scheme != "https"))
+            || (uri.Scheme != "http" && uri.Scheme != "https")
             || uri.Host.Length == 0
             || uri.Port == 0
             || uri.UserInfo.Length != 0

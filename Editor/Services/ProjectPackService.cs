@@ -392,7 +392,7 @@ public sealed class ProjectPackService
             out bool isStandalone, out _);
         if (projectFailure is not null)
             return projectFailure;
-        string? serverError = options.Server.GetValidationError(options.Platform == ProjectPackPlatform.WebGL);
+        string? serverError = options.Server.GetValidationError();
         if (serverError is not null)
             return ProjectPackResult.Failed(ProjectPackFailure.ServerConfigurationInvalid, LocaleService.Get(serverError));
         if (options.EnableVirtualJoystick && !ProjectPackOptions.SupportsVirtualJoystick(options.Kind, options.Platform))

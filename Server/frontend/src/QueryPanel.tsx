@@ -9,7 +9,7 @@ interface QueryPanelProps {
   project: string;
   categoryNames: string[];
   onExpired: () => void;
-  onInspect: (account: string, category: string, path: string[]) => void;
+  onInspect: (account: string, category: string, path: string[], field: string) => void;
 }
 
 function CopyMatchButton({ text }: { text: string }) {
@@ -200,11 +200,11 @@ export function QueryPanel({ project, categoryNames, onExpired, onInspect }: Que
             <span className="status-compact-sep" aria-hidden>·</span>
             <span>{result.scannedAccounts} {result.scannedAccounts === 1 ? 'account' : 'accounts'}</span>
             <span className="status-compact-sep" aria-hidden>·</span>
-            <span>{result.scannedFiles} {result.scannedFiles === 1 ? 'file' : 'files'} scanned</span>
+            <span>{result.scannedFiles} {result.scannedFiles === 1 ? 'category' : 'categories'} scanned</span>
           </div>
           <div className="query-badges">
             {result.truncated && <span className="warn-pill">Scan limit reached · Narrow filters for full coverage</span>}
-            {result.skippedFiles > 0 && <span className="warn-pill">{result.skippedFiles} unreadable {result.skippedFiles === 1 ? 'file' : 'files'} skipped</span>}
+            {result.skippedFiles > 0 && <span className="warn-pill">{result.skippedFiles} unreadable {result.skippedFiles === 1 ? 'category' : 'categories'} skipped</span>}
           </div>
         </div>
         {result.matches.length > 0 ? <div className="query-list">
@@ -216,7 +216,7 @@ export function QueryPanel({ project, categoryNames, onExpired, onInspect }: Que
                 <div className="query-row-loc">
                   <span className="loc-account">{match.account}</span>
                   <span className="loc-sep" aria-hidden>/</span>
-                  <span className="loc-category">{match.category}.ldata</span>
+                  <span className="loc-category">{match.category}</span>
                   <code className="loc-path">{pathString}</code>
                 </div>
                 <div className="query-row-value">
@@ -226,7 +226,7 @@ export function QueryPanel({ project, categoryNames, onExpired, onInspect }: Que
               </div>
               <div className="query-row-actions">
                 <CopyMatchButton text={displayValue} />
-                <button type="button" className="btn-secondary btn-xs" onClick={() => onInspect(match.account, match.category, match.path)}>
+                <button type="button" className="btn-secondary btn-xs" onClick={() => onInspect(match.account, match.category, match.path, match.field)}>
                   <span>Inspect</span><ArrowRightIcon size={13} />
                 </button>
               </div>
@@ -242,7 +242,7 @@ export function QueryPanel({ project, categoryNames, onExpired, onInspect }: Que
       </div> : <div className="empty-state" role="status">
         <div className="empty-icon"><SearchIcon size={24} /></div>
         <h3>Query project storage</h3>
-        <p>Search keys and values across accounts and .ldata files, or click a category above to preview top-level fields.</p>
+        <p>Search keys and values across accounts and categories, or click a category above to preview top-level fields.</p>
       </div>}
     </section>
   </main>;

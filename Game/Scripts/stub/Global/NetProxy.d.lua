@@ -19,6 +19,16 @@ function NetProxy:init(moduleName, params, snapshot) end
 ---@return Global.Net.Value
 function NetProxy:GetValue(key) end
 
+--- Replace a local field with an independent copy. Passing nil deletes the field.
+--- Does not send a request or change any other proxy.
+---@param key   Global.Net.Key
+---@param value Global.Net.Value
+function NetProxy:SetValue(key, value) end
+
+--- Validate and copy an entire local snapshot, preserving the previous one on failure.
+---@param snapshot table<Global.Net.Key, Global.Net.Value>
+function NetProxy:ReplaceSnapshot(snapshot) end
+
 --- When disabled, log a diagnostic and return nil without changing this proxy or invoking the callback.
 --- Fetch using the original copied parameters, then atomically replace this object's snapshot.
 --- Calls are serialized and never coalesced. Pending or failed synchronization preserves old data.

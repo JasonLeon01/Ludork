@@ -1,6 +1,11 @@
 #include "NetSocketImpl.hpp"
 
 #if defined(LUDORK_SERVER_AVAILABLE)
+#if !defined(__EMSCRIPTEN__)
+#include "WebSocketFramesImpl.hpp"
+#include <ixwebsocket/IXUrlParser.h>
+#include <algorithm>
+#endif
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -31,37 +36,7 @@ NetSocketImpl::NetSocketImpl(std::string url, std::uint64_t generation,
       maximumMessageBytes_(maximumMessageBytes),
       callback_(std::move(callback)) {
 #if !defined(__EMSCRIPTEN__)
-    socket_ = std::make_unique<ix::WebSocket>();
-    socket_->setUrl(url_);
-    socket_->disablePerMessageDeflate();
-    socket_->disableAutomaticReconnection();
-    socket_->setHandshakeTimeout(10);
-    socket_->setPingInterval(15);
-    socket_->setOnMessageCallback(
-        [this](const ix::WebSocketMessagePtr& message) {
-            Notification notification;
-            notification.generation = generation_;
-            if (message->type == ix::WebSocketMessageType::Open) {
-                notification.kind = Notification::Kind::Open;
-            } else if (message->type == ix::WebSocketMessageType::Message) {
-                notification.kind = message->str.size() > maximumMessageBytes_
-                                        ? Notification::Kind::Overflow
-                                        : Notification::Kind::Message;
-                notification.binary = message->binary;
-                if (notification.kind != Notification::Kind::Overflow) {
-                    notification.bytes = message->str;
-                }
-            } else if (message->type == ix::WebSocketMessageType::Close) {
-                notification.kind = Notification::Kind::Close;
-                notification.status = message->closeInfo.code;
-            } else if (message->type == ix::WebSocketMessageType::Error) {
-                notification.kind = Notification::Kind::Error;
-                notification.status = message->errorInfo.http_status;
-            } else {
-                return;
-            }
-            callback_(std::move(notification));
-        });
+    stream_ = NetworkStreamImpl::create(cancelled_);
 #endif
 }
 
@@ -90,7 +65,9 @@ void NetSocketImpl::start() {
     emscripten_websocket_set_onclose_callback(socket_, this, onClose);
     emscripten_websocket_set_onerror_callback(socket_, this, onError);
 #else
-    socket_->start();
+    worker_ = std::thread([this] {
+        run();
+    });
 #endif
 }
 
@@ -106,7 +83,11 @@ void NetSocketImpl::stop() {
         socket_ = 0;
     }
 #else
-    socket_->stop();
+    if (worker_.joinable()) {
+        cancelled_ = true;
+        stream_->wake();
+        worker_.join();
+    }
 #endif
 }
 
@@ -118,17 +99,7 @@ NetSocketImpl::State NetSocketImpl::getReadyState() const {
     }
     return static_cast<State>(state);
 #else
-    switch (socket_->getReadyState()) {
-        case ix::ReadyState::Connecting:
-            return State::Connecting;
-        case ix::ReadyState::Open:
-            return State::Open;
-        case ix::ReadyState::Closing:
-            return State::Closing;
-        case ix::ReadyState::Closed:
-            return State::Closed;
-    }
-    return State::Closed;
+    return state_.load();
 #endif
 }
 
@@ -140,7 +111,7 @@ std::size_t NetSocketImpl::bufferedAmount() const {
     }
     return amount;
 #else
-    return socket_->bufferedAmount();
+    return buffered_.load();
 #endif
 }
 
@@ -150,7 +121,18 @@ bool NetSocketImpl::sendText(const std::string& text) {
            emscripten_websocket_send_utf8_text(socket_, text.c_str()) ==
                EMSCRIPTEN_RESULT_SUCCESS;
 #else
-    return socket_->sendText(text).success;
+    return enqueue(1, text);
+#endif
+}
+
+bool NetSocketImpl::sendBinary(const std::string& bytes) {
+#if defined(__EMSCRIPTEN__)
+    return socket_ > 0 && emscripten_websocket_send_binary(
+                              socket_, const_cast<char*>(bytes.data()),
+                              static_cast<std::uint32_t>(bytes.size())) ==
+                              EMSCRIPTEN_RESULT_SUCCESS;
+#else
+    return enqueue(2, bytes);
 #endif
 }
 
@@ -162,11 +144,127 @@ void NetSocketImpl::close(unsigned short code, const char* reason) {
         emscripten_websocket_close(socket_, browserCode, reason);
     }
 #else
-    socket_->close(code, reason);
+    State expected = State::Open;
+    {
+        const std::lock_guard lock(mutex_);
+        if (state_.compare_exchange_strong(expected, State::Closing)) {
+            std::string body{static_cast<char>(code >> 8),
+                             static_cast<char>(code & 255)};
+            body.append(reason,
+                        std::min<std::size_t>(
+                            123, std::char_traits<char>::length(reason)));
+            outgoing_.push_front({8, std::move(body)});
+        } else if (expected == State::Connecting) {
+            cancelled_ = true;
+        }
+    }
+    stream_->wake();
 #endif
 }
 
-#if defined(__EMSCRIPTEN__)
+#if !defined(__EMSCRIPTEN__)
+bool NetSocketImpl::enqueue(std::uint8_t opcode, const std::string& bytes) {
+    bool notify;
+    {
+        const std::lock_guard lock(mutex_);
+        if (state_ != State::Open || bytes.size() > maximumMessageBytes_) {
+            return false;
+        }
+        notify = outgoing_.empty();
+        outgoing_.push_back({opcode, bytes});
+        buffered_ += bytes.size();
+    }
+    if (notify) {
+        stream_->wake();
+    }
+    return true;
+}
+
+void NetSocketImpl::run() {
+    try {
+        communicate();
+    } catch (const std::length_error&) {
+        callback_({Notification::Kind::Overflow, generation_});
+    } catch (const std::exception&) {
+        if (!cancelled_) {
+            callback_({Notification::Kind::Error, generation_,
+                       "The WebSocket transport failed."});
+        }
+    }
+    state_ = State::Closed;
+}
+
+void NetSocketImpl::communicate() {
+    using Clock = NetworkStreamImpl::Clock;
+    std::string scheme, host, path, query;
+    int port = 0;
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    if (!ix::UrlParser::parse(url_, scheme, host, path, query, port) ||
+        (scheme != "ws" && scheme != "wss") || port < 1 || port > 65535 ||
+        !stream_->connect(host, static_cast<unsigned short>(port),
+                          scheme == "wss", deadline)) {
+        throw std::runtime_error("WebSocket connection failed.");
+    }
+    WebSocketFramesImpl frames(*stream_, maximumMessageBytes_);
+    const auto authority =
+        url_.substr(scheme.size() + 3,
+                    url_.find('/', scheme.size() + 3) - scheme.size() - 3);
+    const auto status = frames.upgrade(authority, path, deadline);
+    if (status != 101) {
+        callback_({Notification::Kind::Error, generation_,
+                   "WebSocket upgrade failed.", false, status});
+        return;
+    }
+    if (cancelled_) {
+        return;
+    }
+    state_ = State::Open;
+    callback_({Notification::Kind::Open, generation_});
+    auto pingAt = Clock::now() + std::chrono::seconds(15);
+    while (!cancelled_) {
+        for (int i = 0; i < 64; ++i) {
+            Outgoing item;
+            {
+                const std::lock_guard lock(mutex_);
+                if (outgoing_.empty()) {
+                    break;
+                }
+                item = std::move(outgoing_.front());
+                outgoing_.pop_front();
+            }
+            frames.write(item.opcode, item.bytes);
+            if (item.opcode == 8) {
+                return;
+            }
+            buffered_ -= item.bytes.size();
+        }
+        if (Clock::now() >= pingAt) {
+            frames.write(9, {});
+            pingAt = Clock::now() + std::chrono::seconds(15);
+        }
+        for (int i = 0; i < 64 && !cancelled_; ++i) {
+            auto message = frames.next();
+            if (!message) {
+                if (!buffered_.load() && state_ != State::Closing) {
+                    stream_->wait(pingAt);
+                }
+                break;
+            }
+            if (message->opcode == 8) {
+                callback_({Notification::Kind::Close,
+                           generation_,
+                           {},
+                           false,
+                           message->status});
+                frames.write(8, message->bytes);
+                return;
+            }
+            callback_({Notification::Kind::Message, generation_,
+                       std::move(message->bytes), message->opcode == 2});
+        }
+    }
+}
+#else
 bool NetSocketImpl::onOpen(int, const EmscriptenWebSocketOpenEvent*,
                            void* data) {
     auto& self = *static_cast<NetSocketImpl*>(data);

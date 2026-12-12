@@ -1326,3 +1326,18 @@ button:active:not(:disabled) { transform: scale(0.98); }
   .login-card, .welcome-card { padding: 26px 22px; border-radius: 18px; }
   .project-pill { max-width: 140px; }
 }
+
+.page-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  border-top: 1px solid var(--line-subtle);
+}
+.category-strip .page-controls { border: 0; padding: 0; }
+.category-strip:has(.page-controls) { scroll-padding-left: 165px; }
+.bento-card .bento-meta { white-space: normal; overflow-wrap: anywhere; }

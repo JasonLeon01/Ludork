@@ -12,7 +12,11 @@
 #if defined(__EMSCRIPTEN__)
 #include <emscripten/websocket.h>
 #else
-#include <ixwebsocket/IXWebSocket.h>
+#include <NetworkStreamImpl.hpp>
+#include <atomic>
+#include <deque>
+#include <mutex>
+#include <thread>
 #endif
 #endif
 
@@ -50,6 +54,7 @@ public:
     State getReadyState() const;
     std::size_t bufferedAmount() const;
     bool sendText(const std::string& text);
+    bool sendBinary(const std::string& bytes);
     void close(unsigned short code = 1000, const char* reason = "");
 
 private:
@@ -60,7 +65,20 @@ private:
     static bool onError(int, const EmscriptenWebSocketErrorEvent*, void*);
     EMSCRIPTEN_WEBSOCKET_T socket_ = 0;
 #elif defined(LUDORK_SERVER_AVAILABLE)
-    std::unique_ptr<ix::WebSocket> socket_;
+    struct Outgoing {
+        std::uint8_t opcode;
+        std::string bytes;
+    };
+    bool enqueue(std::uint8_t opcode, const std::string& bytes);
+    void run();
+    void communicate();
+    std::thread worker_;
+    std::atomic<State> state_{State::Connecting};
+    std::atomic_bool cancelled_{false};
+    std::unique_ptr<NetworkStreamImpl> stream_;
+    std::mutex mutex_;
+    std::deque<Outgoing> outgoing_;
+    std::atomic_size_t buffered_{0};
 #endif
     std::string url_;
     std::uint64_t generation_;

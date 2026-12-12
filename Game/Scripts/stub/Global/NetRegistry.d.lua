@@ -2,8 +2,8 @@
 
 local NetRegistry = {}
 
----@param name       string
----@param proxyClass Class.ClassType<Global.NetProxy>
+---@param name        string
+---@param proxyClass? Class.ClassType<Global.NetProxy>
 ---@return Global.Net.Module
 function NetRegistry.DefineModule(name, proxyClass) end
 

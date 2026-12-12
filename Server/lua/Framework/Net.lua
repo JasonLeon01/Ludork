@@ -1,11 +1,9 @@
-local Codec = require("Framework.Codec")
-
 local Net = {}
 ---@type table<string, LudorkServer.ModuleDefinition<table<string, function>>>
 local modules = {}
 local order = {}
 local started = false
----@type table<string, string>
+---@type table<string, LudorkServer.Session | nil>
 local sessions = {}
 local nextTimer = 0
 ---@type table<integer, { callback: fun(context: LudorkServer.Context), repeating: boolean } | nil>
@@ -28,38 +26,67 @@ function Net.RegisterModule(name, definition)
         assert(type(interval) == "number" and math.type(interval) == "integer"
                 and interval >= 1 and interval <= 2147483647, "Invalid TickIntervalMs.")
     end
-    assert(definition.Rpc == nil or type(definition.Rpc) == "table", "Rpc must be a table.")
-    for key, value in pairs(definition.Rpc or {}) do
-        assert(validName(key) and type(value) == "function", "Rpc entries must be named functions.")
+    assert(
+        definition.AllowAnonymous == nil or type(definition.AllowAnonymous) == "boolean",
+        "AllowAnonymous must be a boolean."
+    )
+    for _, field in ipairs({ "Rpc", "Send" }) do
+        local handlers = definition[field]
+        assert(handlers == nil or type(handlers) == "table", field .. " must be a table.")
+        for key, value in pairs(handlers or {}) do
+            assert(validName(key) and type(value) == "function", field .. " entries must be named functions.")
+        end
     end
     ---@cast definition LudorkServer.ModuleDefinition<table<string, function>>
     modules[name] = definition
     order[#order + 1] = name
 end
 
+local function addSession(session)
+    sessions[session.sessionId] = {
+        SessionId = session.sessionId,
+        PeerAddress = session.peerAddress,
+        ClientAddress = session.clientAddress,
+        AccountId = session.accountId
+    }
+end
+
 function Net.Setup(online)
     started = true
     for _, session in ipairs(online) do
-        sessions[session.sessionId] = session.peerAddress
+        addSession(session)
     end
-    local intervals = {}
+    local registered = {}
     for name, definition in pairs(modules) do
-        intervals[name] = definition.OnTick and (definition.TickIntervalMs or 50) or 0
+        registered[name] = {
+            interval = definition.OnTick and (definition.TickIntervalMs or 50) or 0,
+            allowAnonymous = definition.AllowAnonymous == true
+        }
     end
-    return intervals
+    return registered
+end
+
+function Net.BindSessionAccount(sessionId, accountId)
+    local session = sessions[sessionId]
+    if session then session.AccountId = accountId end
 end
 
 function Net.GetSession(sessionId)
-    local peer = sessions[sessionId]
-    if peer ~= nil then
-        return { SessionId = sessionId, PeerAddress = peer }
+    local session = sessions[sessionId]
+    if session then
+        return {
+            SessionId = sessionId,
+            PeerAddress = session.PeerAddress,
+            ClientAddress = session.ClientAddress,
+            AccountId = session.AccountId
+        }
     end
 end
 
 function Net.ListSessions()
     local result = {}
-    for id, peer in pairs(sessions) do
-        result[#result + 1] = { SessionId = id, PeerAddress = peer }
+    for id in pairs(sessions) do
+        result[#result + 1] = Net.GetSession(id)
     end
     return result
 end
@@ -74,6 +101,9 @@ local function contextFor(request, module)
         ProjectName = request.projectName,
         PeerAddress = request.peerAddress,
         VMId = request.vmId,
+        AccountId = request.accountId,
+        ClientAddress = request.clientAddress,
+        Crypto = {},
         Storage = {}
     }
     local owner = coroutine.running()
@@ -85,26 +115,38 @@ local function contextFor(request, module)
     ---@return LudorkServer.Value
     local function hostCall(name, ...)
         check()
-        local args = { ... }
-        ---@cast args LudorkServer.Table
         ---@type LudorkServer.HostResult
         ---@diagnostic disable-next-line: await-in-sync -- The host always dispatches on its own resumable thread.
-        local response = coroutine.yield(name, Codec.Encode(args))
+        local response = coroutine.yield(name, ...)
         if not response.ok then
             error(
                 { code = response.code, message = response.message, retryAfterSeconds = response.retryAfterSeconds }, 0
             )
         end
         ---@cast response LudorkServer.HostSuccess
-        return Codec.Decode(response.data)
+        return response.data
     end
-    for _, name in ipairs({ "AccountExists", "ListAccounts", "ReadField", "ListFields", "WriteField", "WriteBatch" }) do
+    for _, name in ipairs(
+        { "AccountExists", "ListAccounts", "ListAccountsPage", "ReadField", "ListFields", "WriteField", "WriteBatch" }
+    ) do
         context.Storage[name] = function (_, ...)
             return hostCall(name, ...)
         end
     end
-    function context.AdmitWrite(_, account, category, field)
-        hostCall("AdmitWrite", account, category, field)
+    for name, operation in pairs({
+        RandomBytes = "Crypto.RandomBytes",
+        PasswordHash = "Crypto.PasswordHash",
+        PasswordVerify = "Crypto.PasswordVerify",
+        HmacSha256 = "Crypto.HmacSha256",
+        TimingSafeEqual = "Crypto.TimingSafeEqual"
+    }) do
+        context.Crypto[name] = function (_, ...)
+            return hostCall(operation, ...)
+        end
+    end
+    function context.BindAccount(_, accountId)
+        hostCall("BindAccount", accountId)
+        context.AccountId = accountId
     end
     function context.WithLocks(_, keys, callback)
         hostCall("Acquire", keys)
@@ -115,7 +157,7 @@ local function contextFor(request, module)
     end
     local function emit(kind, targets, event, ...)
         check()
-        __QueueEvent(kind, targets, module, event, Codec.EncodeArgs(...))
+        __QueueEvent(kind, targets, module, event, ...)
     end
     function context.Notify(_, event, ...)
         emit("send", { request.sessionId }, event, ...)
@@ -180,9 +222,9 @@ local function contextFor(request, module)
 end
 
 ---@param request LudorkServer.Request
-local function dispatch(request)
+function Net.Dispatch(request)
     if request.type == "connect" or request.type == "disconnect" or request.type == "start" or request.type == "lost" then
-        if request.type == "connect" then sessions[request.sessionId] = request.peerAddress end
+        if request.type == "connect" then addSession(request) end
         if request.type == "disconnect" then sessions[request.sessionId] = nil end
         for _, name in ipairs(order) do
             local definition = modules[name]
@@ -192,7 +234,7 @@ local function dispatch(request)
                 definition.OnDisconnect(contextFor(request, name), assert(request.reason))
             elseif request.type == "start" and definition.OnStart then
                 ---@cast request LudorkServer.MessageRequest
-                definition.OnStart(contextFor(request, name), Codec.Decode(request.data))
+                definition.OnStart(contextFor(request, name), request.data)
             elseif request.type == "lost" and definition.OnVMLost then
                 definition.OnVMLost(contextFor(request, name), request.source)
             end
@@ -216,34 +258,24 @@ local function dispatch(request)
         end
     elseif request.type == "message" then
         ---@cast request LudorkServer.MessageRequest
-        assert(definition.OnMessage)(context, request.source, Codec.Decode(request.data))
+        assert(definition.OnMessage)(context, request.source, request.data)
     elseif request.type == "snapshot" then
         ---@cast request LudorkServer.SnapshotRequest
         if definition.Snapshot == nil then
             error({ code = "InvalidArgument", message = "The module does not provide a snapshot." }, 0)
         end
-        local snapshot = definition.Snapshot(context, Codec.Decode(request.params))
+        local snapshot = definition.Snapshot(context, request.params)
         if type(snapshot) ~= "table" then error("Snapshot must return an ordinary table.") end
         return snapshot
     else
-        ---@cast request LudorkServer.RpcRequest
-        local callback = (definition.Rpc or {})[request.name]
-        if callback == nil then
-            error({ code = "InvalidArgument", message = "The RPC function is not registered." }, 0)
+        local handlers = definition.Rpc
+        if request.type == "send" then handlers = definition.Send end
+        local callback = handlers and rawget(handlers, request.name)
+        if not callback then
+            error({ code = "InvalidArgument", message = "The function is not registered for this call type." }, 0)
         end
-        ---@cast callback LudorkServer.RpcHandler
-        local args = {}
-        for index, value in ipairs(request.args) do
-            args[index] = Codec.Decode(value)
-        end
-        callback(context, table.unpack(args, 1, #request.args))
-    end
-end
-
-function Net.Dispatch(request)
-    local data = dispatch(request)
-    if request.type == "snapshot" then
-        return Codec.Encode(data)
+        local args = assert(request.args)
+        return callback(context, table.unpack(args, 1, args.n))
     end
 end
 

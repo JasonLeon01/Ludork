@@ -14,6 +14,19 @@ function NetProxy:GetValue(key)
     return GlobalCore.NetTransport.CloneValue(self._snapshot[key])
 end
 
+function NetProxy:SetValue(key, value)
+    assert(
+        Class.isInstance(key, "string") or Class.isInstance(key, "boolean")
+            or (Class.isInstance(key, "number") and math.isFinite(key)), "Invalid snapshot key"
+    )
+    self._snapshot[key] = GlobalCore.NetTransport.CloneValue(value)
+end
+
+function NetProxy:ReplaceSnapshot(snapshot)
+    assert(Class.isInstance(snapshot, "table"), "An ordinary snapshot table is required")
+    self._snapshot = GlobalCore.NetTransport.CloneValue(snapshot)
+end
+
 function NetProxy:Sync(callback)
     if not GlobalCore.NetTransport.CheckAvailable() then
         return nil

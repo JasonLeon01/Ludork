@@ -64,7 +64,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialHash.current.tab);
   const [selectedAccount, setSelectedAccount] = useState(initialHash.current.account);
   const [selectedCategory, setSelectedCategory] = useState(initialHash.current.category);
-  const [highlightPath, setHighlightPath] = useState<string[] | null>(null);
+  const [highlight, setHighlight] = useState<{ path: string[]; field: string } | null>(null);
 
   const [status, setStatus] = useState<ProjectStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
@@ -156,21 +156,21 @@ export function App() {
     });
   }
 
-  const handleInspectMatch = useCallback((account: string, category: string, path: string[]) => {
+  const handleInspectMatch = useCallback((account: string, category: string, path: string[], field: string) => {
     setSelectedAccount(account);
     setSelectedCategory(category);
-    setHighlightPath(path);
+    setHighlight({path, field});
     setActiveTab('inspector');
   }, []);
 
-  const clearHighlight = useCallback(() => setHighlightPath(null), []);
+  const clearHighlight = useCallback(() => setHighlight(null), []);
 
   async function logout() {
     try {
       await request(project, '/logout', { method: 'POST' });
       setSignedIn(false);
       setStatus(null);
-      setHighlightPath(null);
+      setHighlight(null);
       setError('');
       if (window.location.hash) {
         window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
@@ -303,7 +303,8 @@ export function App() {
               categoryNames={status?.storage.categoryNames ?? []}
               selectedAccount={selectedAccount}
               selectedCategory={selectedCategory}
-              highlightPath={highlightPath}
+              highlightPath={highlight?.path ?? null}
+              highlightField={highlight?.field}
               revision={revision}
               onSelectAccount={setSelectedAccount}
               onSelectCategory={setSelectedCategory}

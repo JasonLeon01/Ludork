@@ -2,12 +2,24 @@
 
 local Net = {}
 
---- Register a unique module and its Lua proxy class without connecting.
+--- Register a unique module without connecting. The default proxy class is Global.NetProxy.
 --- Project modules explicitly require their definitions before calling GetProxy.
----@param name       string
----@param proxyClass Class.ClassType<Global.NetProxy>
+---@param name        string
+---@param proxyClass? Class.ClassType<Global.NetProxy>
 ---@return Global.Net.Module
 function Net.DefineModule(name, proxyClass) end
+
+--- Listen for successful handshakes including reconnects, on the logic thread.
+--- An existing connection surviving a reset does not emit ready again.
+--- When disabled, log a diagnostic and return 0 without registering a listener.
+---@param handler fun()
+---@return integer
+function Net.SubscribeReady(handler) end
+
+--- When disabled, log a diagnostic and return false.
+---@param token integer
+---@return boolean
+function Net.UnsubscribeReady(token) end
 
 --- Listen for server runtime resets on the logic thread. Existing subscriptions survive.
 --- Rejoin channels and fetch fresh snapshots as needed. No calls are replayed.

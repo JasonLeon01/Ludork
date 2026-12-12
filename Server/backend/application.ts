@@ -1,7 +1,7 @@
 import express from 'express';
 import type { ErrorRequestHandler, Request, Response } from 'express';
 import type { Server } from 'node:http';
-import { allowLocalRequest, hostName, localProject, projectHosts, projectsPath } from './config.ts';
+import { allowLocalRequest, hostName, localProject, projectHosts, projectsPath, runtimeLimits } from './config.ts';
 import type { ServerConfig } from './config.ts';
 import { Authentication } from './authentication.ts';
 import { ApiError } from './errors.ts';
@@ -9,7 +9,6 @@ import { identifier } from './identity.ts';
 import { jsonObject, parseJson } from './json.ts';
 import { Storage } from './storage.ts';
 import type { WireValue } from './wire.ts';
-import { WriteRateLimiter } from './write-rate-limiter.ts';
 import { LuaServices } from './lua-services.ts';
 import { NetServer } from './net-server.ts';
 
@@ -24,13 +23,13 @@ function adminMutation(request: Request): void {
 
 export async function createApplication(config: ServerConfig, dataDirectory: string, projectsDirectory = projectsPath): Promise<{ app: express.Express; attach: (server: Server) => void; close: () => Promise<void> }> {
   const app = express();
-  const storage = new Storage(dataDirectory);
-  await storage.recover(Object.keys(config.projects));
+  const cache = Object.fromEntries(Object.entries(config.projects).map(([project, settings]) =>
+    [project, runtimeLimits(settings.runtime).cacheMiB]));
+  const storage = new Storage(dataDirectory, cache);
   const auth = new Authentication();
-  const writeRate = new WriteRateLimiter();
-  const net = new NetServer(config, auth, new LuaServices(storage, writeRate), projectsDirectory);
-  try { await net.start(); }
-  catch (error) { auth.close(); writeRate.close(); await net.close(); throw error; }
+  const net = new NetServer(config, auth, new LuaServices(storage), projectsDirectory);
+  try { await storage.recover(Object.keys(config.projects)); await net.start(); }
+  catch (error) { auth.close(); await net.close(); await storage.close(); throw error; }
   app.disable('x-powered-by'); app.disable('etag'); app.set('case sensitive routing', true);
   app.use((request, response, next) => {
     if (!allowLocalRequest(request.headers, 6666)) throw new ApiError(403, 'AuthenticationFailed', 'Only local requests are permitted.');
@@ -51,6 +50,17 @@ export async function createApplication(config: ServerConfig, dataDirectory: str
   const projectName = (request: Request): string => String(request.params.project);
   const accountName = (request: Request): string => identifier(request.params.account, 'Account');
   const categoryName = (request: Request): string => identifier(request.params.category, 'Category');
+
+  function page(request: Request) {
+    const { after, limit, q } = request.query;
+    if (limit !== undefined && (typeof limit !== 'string' || !/^(?:[1-9]\d?|100)$/.test(limit))) {
+      throw new ApiError(400, 'InvalidArgument', 'Page size must be from 1 through 100.');
+    }
+    if (q !== undefined && (typeof q !== 'string' || q.length > 128)) {
+      throw new ApiError(400, 'InvalidArgument', 'Invalid page filter.');
+    }
+    return { after: after === undefined ? undefined : identifier(after, 'Cursor'), limit: Number(limit ?? 50), query: q };
+  }
 
   router.get('/health', (request, response) => {
     if (!localProject) response.set('Access-Control-Allow-Origin', '*');
@@ -83,8 +93,8 @@ export async function createApplication(config: ServerConfig, dataDirectory: str
       localMode: Boolean(localProject),
       uptimeSeconds: runtime.uptimeSeconds,
       lua: runtime.lua,
-      network: { onlineSessions: runtime.onlineSessions },
-      policy: { ipWriteIntervalSeconds: projectConfig.ipWriteIntervalSeconds ?? 180, hosts: projectConfig.hosts ?? [] },
+      network: { onlineSessions: runtime.onlineSessions, boundSessions: runtime.boundSessions, sendFailures: runtime.sendFailures },
+      policy: { hosts: projectConfig.hosts ?? [], trustedProxyCount: projectConfig.trustedProxies?.length ?? 0 },
       storage: summary
     });
   });
@@ -93,14 +103,18 @@ export async function createApplication(config: ServerConfig, dataDirectory: str
     const categoryQuery = typeof request.query.category === 'string' && request.query.category.length > 0
       ? identifier(request.query.category, 'Category')
       : undefined;
-    const accounts = categoryQuery === undefined
-      ? await storage.accounts(project)
-      : await storage.listAccounts(project, categoryQuery, 0n);
-    send(response, { accounts });
+    const { names, nextCursor } = await storage.pageAccounts(project, {
+      ...page(request), category: categoryQuery, descending: request.query.order === 'desc'
+    });
+    send(response, { accounts: names, nextCursor });
   });
-  router.get('/admin/accounts/:account/categories', async (request, response) => send(response, { categories: await storage.categories(projectName(request), accountName(request)) }));
+  router.get('/admin/accounts/:account/categories', async (request, response) => {
+    const { names, nextCursor } = await storage.categories(projectName(request), accountName(request), page(request));
+    send(response, { categories: names, nextCursor });
+  });
   router.get('/admin/accounts/:account/categories/:category', async (request, response) => {
-    const document = await storage.readCategory(projectName(request), accountName(request), categoryName(request));
+    const field = request.query.field === undefined ? undefined : identifier(request.query.field, 'Field');
+    const document = await storage.readCategory(projectName(request), accountName(request), categoryName(request), { ...page(request), field });
     if (document === null) throw new ApiError(404, 'InvalidArgument', 'The category does not exist.');
     send(response, document);
   });
@@ -145,5 +159,5 @@ export async function createApplication(config: ServerConfig, dataDirectory: str
     send(response, { code: failure.code, message: failure.message, ...(failure.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: failure.retryAfterSeconds }) });
   };
   app.use(errors);
-  return { app, attach: server => net.attach(server), close: async () => { auth.close(); writeRate.close(); await net.close(); } };
+  return { app, attach: server => net.attach(server), close: async () => { auth.close(); await net.close(); await storage.close(); } };
 }

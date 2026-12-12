@@ -38,7 +38,7 @@ def load(configuration: str, *, project: pathlib.Path | None = None, target: str
     try:
         parsed = urlsplit(url)
         project_name = unquote(parsed.path.strip("/"), errors="strict")
-        valid = (parsed.scheme in (("http", "https") if target == "web" else ("http",)) and parsed.hostname and parsed.port != 0
+        valid = (parsed.scheme in ("http", "https") and parsed.hostname and parsed.port != 0
                  and parsed.username is None and parsed.password is None
                  and not parsed.query and not parsed.fragment
                  and len(parsed.path.strip("/").split("/")) == 1
@@ -49,8 +49,7 @@ def load(configuration: str, *, project: pathlib.Path | None = None, target: str
     except (ValueError, UnicodeError):
         valid = False
     if not valid:
-        scheme = "http(s)" if target == "web" else "http"
-        raise ValueError(f"The Ludork server URL must be {scheme}://host[:port][/project] without credentials, a query or fragment.")
+        raise ValueError("The Ludork server URL must be http(s)://host[:port][/project] without credentials, a query or fragment.")
     if not local and (not key or len(key) > 4096 or any(not 33 <= ord(char) <= 126 for char in key)):
         raise ValueError("The Ludork server key must contain 1 to 4096 visible ASCII characters without spaces.")
     normalized = urlunsplit((parsed.scheme, parsed.netloc, "/" + quote(project_name, safe="") if project_name else "", "", ""))

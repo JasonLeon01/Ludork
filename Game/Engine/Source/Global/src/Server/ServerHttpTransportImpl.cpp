@@ -4,21 +4,14 @@
 #include "ServerHttpTransportImpl.hpp"
 
 #include <Runtime/Json.hpp>
-#if !defined(__EMSCRIPTEN__)
-#include <SFML/Network/Dns.hpp>
-#include <SFML/Network/SocketSelector.hpp>
-#endif
-
 #include <algorithm>
 #include <array>
-#include <cerrno>
 #include <charconv>
 #include <cmath>
 #include <cctype>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
-#include <vector>
 
 namespace ludork::global::server_impl {
 namespace {
@@ -76,21 +69,10 @@ ServerErrorCode errorCode(const std::string& code) {
 
 #if !defined(__EMSCRIPTEN__)
 ServerHttpTransportImpl::ServerHttpTransportImpl(PendingRequest& pending)
-    : pending_(pending) {
-    socket_.setBlocking(false);
-    wakeReceiver_.setBlocking(false);
-    wakeSender_.setBlocking(false);
-    if (wakeReceiver_.bind(sf::Socket::AnyPort, sf::IpAddress::LocalHost) !=
-        sf::Socket::Status::Done) {
-        throw std::runtime_error(
-            "Could not initialise the server request wake socket.");
-    }
-    const auto port = wakeReceiver_.getLocalPort();
+    : pending_(pending), stream_(NetworkStreamImpl::create(pending.cancelled)) {
     const std::lock_guard lock(pending_.mutex);
-    pending_.wakeTransport = [this, port] {
-        const char wake = 1;
-        static_cast<void>(wakeSender_.send(&wake, sizeof(wake),
-                                           sf::IpAddress::LocalHost, port));
+    pending_.wakeTransport = [this] {
+        stream_->wake();
     };
 }
 
@@ -107,14 +89,10 @@ ServerHttpTransportImpl::Endpoint ServerHttpTransportImpl::parseEndpoint() {
         url.find_first_of("?#@\\\r\n\t ") != std::string::npos) {
         throw std::invalid_argument("Invalid server URL.");
     }
-#if !defined(__EMSCRIPTEN__)
-    if (secure) {
-        throw std::invalid_argument("The native server URL requires HTTP.");
-    }
-#endif
     const std::size_t schemeLength = secure ? 8 : 7;
     const std::size_t slash = url.find('/', schemeLength);
     Endpoint result;
+    result.secure = secure;
     result.port = secure ? 443 : 80;
     if (slash == std::string::npos) {
         result.authority = url.substr(schemeLength);
@@ -286,130 +264,7 @@ bool ServerHttpTransportImpl::stopped() const {
            PendingRequest::Clock::now() >= pending_.deadline;
 }
 
-bool ServerHttpTransportImpl::waitUntil(
-    sf::SocketSelector& selector, PendingRequest::Clock::time_point deadline) {
-    while (!pending_.cancelled.load()) {
-        const auto remaining = deadline - PendingRequest::Clock::now();
-        if (remaining <= PendingRequest::Clock::duration::zero()) {
-            return false;
-        }
-        if (!selector.wait(sf::Time(
-                std::chrono::ceil<std::chrono::milliseconds>(remaining)))) {
-#if !defined(_WIN32)
-            if (errno == EINTR && PendingRequest::Clock::now() < deadline) {
-                continue;
-            }
-#endif
-            return false;
-        }
-        if (!selector.isReady(wakeReceiver_)) {
-            return !stopped();
-        }
-        char wake;
-        std::size_t received;
-        std::optional<sf::IpAddress> source;
-        unsigned short port;
-        static_cast<void>(
-            wakeReceiver_.receive(&wake, sizeof(wake), received, source, port));
-    }
-    return false;
-}
-
-bool ServerHttpTransportImpl::connect(const Endpoint& endpoint) {
-    if (stopped()) {
-        return false;
-    }
-    const auto addresses = sf::Dns::resolve(endpoint.host);
-    if (!addresses || stopped()) {
-        return false;
-    }
-    sf::SocketSelector selector;
-    if (!selector.add(wakeReceiver_)) {
-        return false;
-    }
-    std::vector<std::unique_ptr<sf::TcpSocket>> candidates;
-    std::size_t nextAddress = 0;
-    auto nextAttempt = PendingRequest::Clock::now();
-    while (!stopped() &&
-           (nextAddress < addresses->size() || !candidates.empty())) {
-        if (nextAddress < addresses->size() &&
-            (candidates.empty() ||
-             PendingRequest::Clock::now() >= nextAttempt)) {
-            auto candidate = std::make_unique<sf::TcpSocket>();
-            candidate->setBlocking(false);
-            const auto status =
-                candidate->connect((*addresses)[nextAddress++], endpoint.port);
-            nextAttempt =
-                PendingRequest::Clock::now() + ConnectionAttemptInterval;
-            if (status == sf::Socket::Status::Done) {
-                selector.clear();
-                socket_ = std::move(*candidate);
-                return true;
-            }
-            if (status == sf::Socket::Status::NotReady &&
-                selector.add(*candidate, sf::SocketSelector::Send)) {
-                candidates.push_back(std::move(candidate));
-            }
-        }
-        const auto deadline = nextAddress < addresses->size()
-                                  ? std::min(nextAttempt, pending_.deadline)
-                                  : pending_.deadline;
-        if (candidates.empty()) {
-            continue;
-        }
-        if (!waitUntil(selector, deadline)) {
-            if (PendingRequest::Clock::now() < deadline || stopped()) {
-                return false;
-            }
-            continue;
-        }
-        for (auto candidate = candidates.begin();
-             candidate != candidates.end();) {
-            if (!selector.isReady(**candidate, sf::SocketSelector::Send)) {
-                ++candidate;
-                continue;
-            }
-            if ((*candidate)->getRemoteAddress()) {
-                selector.clear();
-                socket_ = std::move(**candidate);
-                return true;
-            }
-            selector.remove(**candidate);
-            candidate = candidates.erase(candidate);
-        }
-    }
-    selector.clear();
-    return false;
-}
-
-bool ServerHttpTransportImpl::send(const std::string& bytes) {
-    sf::SocketSelector selector;
-    if (!selector.add(wakeReceiver_) ||
-        !selector.add(socket_, sf::SocketSelector::Send)) {
-        return false;
-    }
-    std::size_t offset = 0;
-    while (offset < bytes.size() && !stopped()) {
-        std::size_t sent = 0;
-        const auto status =
-            socket_.send(bytes.data() + offset, bytes.size() - offset, sent);
-        offset += sent;
-        if (status == sf::Socket::Status::Error ||
-            status == sf::Socket::Status::Disconnected) {
-            return false;
-        }
-        if (offset < bytes.size() && !waitUntil(selector, pending_.deadline)) {
-            return false;
-        }
-    }
-    return offset == bytes.size();
-}
-
 std::optional<std::string> ServerHttpTransportImpl::receive() {
-    sf::SocketSelector selector;
-    if (!selector.add(wakeReceiver_) || !selector.add(socket_)) {
-        return {};
-    }
     std::string bytes;
     std::optional<Headers> headers;
     std::size_t bodyStart = 0;
@@ -417,8 +272,8 @@ std::optional<std::string> ServerHttpTransportImpl::receive() {
     while (!stopped()) {
         std::size_t received = 0;
         const auto status =
-            socket_.receive(buffer.data(), buffer.size(), received);
-        if (status == sf::Socket::Status::Error) {
+            stream_->receive(buffer.data(), buffer.size(), received);
+        if (status == NetworkStreamImpl::Read::Error) {
             return {};
         }
         bytes.append(buffer.data(), received);
@@ -450,16 +305,16 @@ std::optional<std::string> ServerHttpTransportImpl::receive() {
             } else if (!headers->length && body.size() > MaxBodySize) {
                 throw std::runtime_error("HTTP response is too large.");
             }
-            if (status == sf::Socket::Status::Disconnected) {
+            if (status == NetworkStreamImpl::Read::Closed) {
                 if (!headers->chunked && !headers->length) {
                     return std::string(body);
                 }
                 throw std::runtime_error("Incomplete HTTP response.");
             }
-        } else if (status == sf::Socket::Status::Disconnected) {
+        } else if (status == NetworkStreamImpl::Read::Closed) {
             throw std::runtime_error("Missing HTTP response headers.");
         }
-        if (received == 0 && !waitUntil(selector, pending_.deadline)) {
+        if (received == 0 && !stream_->wait(pending_.deadline)) {
             return {};
         }
     }
@@ -478,7 +333,8 @@ Response ServerHttpTransportImpl::failure(ServerErrorCode code,
 
 Response ServerHttpTransportImpl::perform() {
     const auto endpoint = parseEndpoint();
-    if (!connect(endpoint)) {
+    if (!stream_->connect(endpoint.host, endpoint.port, endpoint.secure,
+                          pending_.deadline)) {
         return failure(ServerErrorCode::ConnectionFailed,
                        "Could not connect to the server.");
     }
@@ -489,7 +345,7 @@ Response ServerHttpTransportImpl::perform() {
                         "\r\nConnection: close\r\nAccept: "
                         "application/json\r\nAccept-Encoding: identity\r\n";
     bytes += "Content-Length: 0\r\n\r\n";
-    if (!send(bytes)) {
+    if (!stream_->send(bytes, pending_.deadline)) {
         return failure(ServerErrorCode::ConnectionFailed,
                        "Could not send the server request.");
     }

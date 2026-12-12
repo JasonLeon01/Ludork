@@ -67,11 +67,12 @@ export function StatusStrip({ status, loading, lastUpdated, collapsed, onToggleC
         </div>
         <div className="bento-value tabular">{status ? status.network.onlineSessions : '—'}<span className="bento-unit">online</span></div>
         <div className="bento-meta">
-          {status ? <>{status.lua.queuedInvocations} queued · {status.lua.hostCalls} awaiting host</> : 'Checking connections…'}
+          {status ? <>{status.lua.queuedInvocations} queued · {status.lua.hostCalls} awaiting host · {status.network.boundSessions} bound</> : 'Checking connections…'}
         </div>
         <div className="bento-meta">
           {status && <>{status.lua.activeInvocations + status.lua.queuedInvocations} / {status.lua.maxRequests} calls · {formatBytes(status.lua.queuedBytes)} / {formatBytes(status.lua.maxRequestBytes)}</>}
         </div>
+        <div className="bento-meta">{status && <>{status.lua.rejected} rejected · {status.lua.timeouts} timeouts · {status.network.sendFailures} failed sends</>}</div>
       </article>
 
       <article className="bento-card">
@@ -85,22 +86,19 @@ export function StatusStrip({ status, loading, lastUpdated, collapsed, onToggleC
         <div className="bento-meta">
           {status ? <>{status.storage.categoryNames.length}{status.storage.categoryScanTruncated ? '+' : ''} {status.storage.categoryNames.length === 1 ? 'category' : 'categories'} discovered</> : 'Scanning project storage…'}
         </div>
-        <div className="bento-meta">{status && <>{status.lua.channels} active channels</>}</div>
+        <div className="bento-meta">{status && <>{status.lua.channels} channels · {status.storage.fieldCount} fields</>}</div>
+        <div className="bento-meta">{status && (status.localMode ? 'Local · 127.0.0.1' : <>{status.policy.hosts.length} {status.policy.hosts.length === 1 ? 'host' : 'hosts'} · {status.policy.trustedProxyCount} trusted {status.policy.trustedProxyCount === 1 ? 'proxy' : 'proxies'}</>)}</div>
       </article>
 
       <article className="bento-card">
         <div className="bento-top">
-          <span className="bento-label">Limits</span>
-          <span className="bento-chip">{status?.localMode ? 'Local' : 'Deployed'}</span>
+          <span className="bento-label">Storage</span>
+          <span className="bento-chip">{!status ? '—' : !status.storage.writable ? 'Read only' : status.storage.compacting ? 'Compacting' : 'Ready'}</span>
         </div>
-        <div className="bento-value tabular">
-          {status ? (status.policy.ipWriteIntervalSeconds === 0 ? 'Off' : `${status.policy.ipWriteIntervalSeconds}s`) : '—'}
-          {status && status.policy.ipWriteIntervalSeconds > 0 && <span className="bento-unit">per IP write</span>}
-        </div>
-        <div className="bento-meta" title={status?.policy.hosts.join(', ') ?? ''}>
-          {status ? (status.localMode ? '127.0.0.1 loopback only' : status.policy.hosts.length > 0 ? status.policy.hosts.join(', ') : 'Project path routing') : 'Loading policy…'}
-        </div>
-        <div className="bento-meta">{status && <>{status.lua.rejected} queue rejections · {status.lua.timeouts} timeouts</>}</div>
+        <div className="bento-value tabular">{status ? formatBytes(status.storage.walBytes) : '—'}<span className="bento-unit">WAL</span></div>
+        <div className="bento-meta">{status && <>{status.storage.queueDepth} pending · {formatBytes(status.storage.queueBytes)} queued</>}</div>
+        <div className="bento-meta">{status && <>{status.storage.commits} commits · {status.storage.syncs} flushes · {status.storage.compactions} compactions</>}</div>
+        <div className="bento-meta">{status && <>{formatBytes(status.storage.cacheBytes)} cache · {status.storage.cacheHits} hits · {status.storage.cacheMisses} misses</>}</div>
       </article>
     </div>
   </section>;

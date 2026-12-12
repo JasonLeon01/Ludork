@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PageControls } from './PageControls.tsx';
 import { ApiFailure, queryString, requestJson, segment } from './api.ts';
 import type { CategoryDocumentResponse } from './api.ts';
 import {
@@ -16,6 +17,7 @@ interface DataBrowserProps {
   selectedAccount: string;
   selectedCategory: string;
   highlightPath: readonly string[] | null;
+  highlightField?: string;
   revision: number;
   onSelectAccount: (account: string) => void;
   onSelectCategory: (category: string) => void;
@@ -32,12 +34,28 @@ const TYPE_FILTERS: { id: ValueTypeFilter; label: string }[] = [
   { id: 'table', label: 'Table' }
 ];
 
+function usePages(scope: string, onChange?: () => void) {
+  const [state, setState] = useState<{scope: string; cursors: string[]}>({scope, cursors: []});
+  if (state.scope !== scope) setState({ scope, cursors: [] });
+  const cursors = state.scope === scope ? state.cursors : [];
+  const move = (items: string[]): void => { onChange?.(); setState({ scope, cursors: items }); };
+  return {
+    after: cursors.at(-1),
+    controls: {
+      page: cursors.length + 1,
+      onNext: (cursor: string) => move([...cursors, cursor]),
+      onPrevious: () => move(cursors.slice(0, -1))
+    }
+  };
+}
+
 export function DataBrowser({
   project,
   categoryNames,
   selectedAccount,
   selectedCategory,
   highlightPath,
+  highlightField,
   revision,
   onSelectAccount,
   onSelectCategory,
@@ -61,6 +79,13 @@ export function DataBrowser({
   const [expandCommand, setExpandCommand] = useState<ExpandCommand | null>(null);
   const [copiedLua, setCopiedLua] = useState(false);
 
+  const resetCategory = () => { onSelectCategory(''); onClearHighlight(); };
+  const resetAccount = () => { onSelectAccount(''); resetCategory(); };
+  const accountPages = usePages(JSON.stringify([project, categoryFilter, accountFilter, sortDesc]), resetAccount);
+  const categoryPages = usePages(JSON.stringify([project, selectedAccount]), resetCategory);
+  const fieldPages = usePages(JSON.stringify([project, selectedAccount, selectedCategory, highlightField]));
+  const [accountNext, setAccountNext] = useState<string | null>(null);
+  const [categoryNext, setCategoryNext] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const selectionRef = useRef({ account: selectedAccount, category: selectedCategory, categoryFilter });
@@ -78,12 +103,13 @@ export function DataBrowser({
     const controller = new AbortController();
     setLoadingAccounts(true);
     setError('');
-    const qs = queryString({ category: categoryFilter || undefined });
-    void requestJson<{ accounts: string[] }>(project, `/accounts${qs}`, { signal: controller.signal }).then(data => {
+    const qs = queryString({ category: categoryFilter, q: accountFilter.trim(), after: accountPages.after, order: sortDesc ? 'desc' : undefined });
+    void requestJson<{ accounts: string[]; nextCursor: string | null }>(project, `/accounts${qs}`, { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return;
       const next = data.accounts;
       setAccounts(next);
-      if (!next.includes(selectionRef.current.account)) {
+      setAccountNext(data.nextCursor);
+      if (!selectionRef.current.account) {
         onSelectAccount(next[0] ?? '');
         onSelectCategory('');
       }
@@ -91,7 +117,7 @@ export function DataBrowser({
       if (!controller.signal.aborted) setLoadingAccounts(false);
     });
     return () => controller.abort();
-  }, [project, categoryFilter, revision, failed, onSelectAccount, onSelectCategory]);
+  }, [project, categoryFilter, accountFilter, sortDesc, accountPages.after, revision, failed, onSelectAccount, onSelectCategory]);
 
   useEffect(() => {
     setCategories([]);
@@ -100,20 +126,21 @@ export function DataBrowser({
     const controller = new AbortController();
     setLoadingCategories(true);
     setError('');
-    void requestJson<{ categories: string[] }>(project, `/accounts/${segment(selectedAccount)}/categories`, { signal: controller.signal }).then(data => {
+    void requestJson<{ categories: string[]; nextCursor: string | null }>(project, `/accounts/${segment(selectedAccount)}/categories${queryString({ after: categoryPages.after, limit: 20 })}`, { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return;
       const next = data.categories;
       setCategories(next);
+      setCategoryNext(data.nextCursor);
       const currentCategory = selectionRef.current.category;
-      if (!next.includes(currentCategory)) {
+      if (!currentCategory) {
         const preferred = selectionRef.current.categoryFilter;
-        onSelectCategory(preferred && next.includes(preferred) ? preferred : (next[0] ?? ''));
+        onSelectCategory(preferred && !categoryPages.after ? preferred : (next[0] ?? ''));
       }
     }).catch(reason => failed(reason, controller.signal)).finally(() => {
       if (!controller.signal.aborted) setLoadingCategories(false);
     });
     return () => controller.abort();
-  }, [project, selectedAccount, revision, failed, onSelectCategory]);
+  }, [project, selectedAccount, categoryPages.after, revision, failed, onSelectCategory]);
 
   useEffect(() => {
     setDocumentData(null);
@@ -124,7 +151,7 @@ export function DataBrowser({
     setError('');
     void requestJson<CategoryDocumentResponse>(
       project,
-      `/accounts/${segment(selectedAccount)}/categories/${segment(selectedCategory)}`,
+      `/accounts/${segment(selectedAccount)}/categories/${segment(selectedCategory)}${queryString({ after: fieldPages.after, field: highlightField })}`,
       { signal: controller.signal }
     ).then(data => {
       if (!controller.signal.aborted) setDocumentData(data);
@@ -132,13 +159,7 @@ export function DataBrowser({
       if (!controller.signal.aborted) setLoadingContent(false);
     });
     return () => controller.abort();
-  }, [project, selectedAccount, selectedCategory, revision, failed]);
-
-  const filteredAccounts = useMemo(() => {
-    const query = accountFilter.trim().toLocaleLowerCase();
-    const list = query ? accounts.filter(value => value.toLocaleLowerCase().includes(query)) : accounts;
-    return sortDesc ? [...list].reverse() : list;
-  }, [accounts, accountFilter, sortDesc]);
+  }, [project, selectedAccount, selectedCategory, fieldPages.after, highlightField, revision, failed]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -154,12 +175,12 @@ export function DataBrowser({
         searchInputRef.current?.focus();
         return;
       }
-      if (!isEditable && (event.key === 'ArrowDown' || event.key === 'ArrowUp') && filteredAccounts.length > 0) {
+      if (!isEditable && (event.key === 'ArrowDown' || event.key === 'ArrowUp') && accounts.length > 0) {
         event.preventDefault();
-        const currentIndex = filteredAccounts.indexOf(selectedAccount);
+        const currentIndex = accounts.indexOf(selectedAccount);
         const delta = event.key === 'ArrowDown' ? 1 : -1;
-        const nextIndex = currentIndex === -1 ? 0 : Math.max(0, Math.min(filteredAccounts.length - 1, currentIndex + delta));
-        const nextAccount = filteredAccounts[nextIndex];
+        const nextIndex = currentIndex === -1 ? 0 : Math.max(0, Math.min(accounts.length - 1, currentIndex + delta));
+        const nextAccount = accounts[nextIndex];
         if (nextAccount && nextAccount !== selectedAccount) {
           onSelectAccount(nextAccount);
           onSelectCategory('');
@@ -169,13 +190,12 @@ export function DataBrowser({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [filteredAccounts, selectedAccount, onSelectAccount, onSelectCategory, onClearHighlight]);
+  }, [accounts, selectedAccount, onSelectAccount, onSelectCategory, onClearHighlight]);
 
   const nodeStats = useMemo(() => documentData ? countNodes(documentData.value) : null, [documentData]);
   const isBusy = loadingAccounts || loadingCategories || loadingContent;
-  const nearSizeLimit = Boolean(documentData && documentData.sizeBytes >= 768 * 1024);
 
-  async function copyFullLua() {
+  async function copyPage() {
     if (!documentData) return;
     const { text } = formatLuaDocument(documentData.value, Number.MAX_SAFE_INTEGER);
     try {
@@ -193,7 +213,7 @@ export function DataBrowser({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${selectedAccount}-${selectedCategory}.lua`.replace(/[/\\:*?"<>|]+/g, '_');
+    link.download = `${selectedAccount}-${selectedCategory}-page-${fieldPages.controls.page}.lua`.replace(/[/\\:*?"<>|]+/g, '_');
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -204,13 +224,13 @@ export function DataBrowser({
         <div className="sidebar-title">
           <h2>Accounts</h2>
           <span className="count-pill tabular">
-            {accountFilter ? `${filteredAccounts.length}/${accounts.length}` : accounts.length}
+            {accounts.length}{accountNext && '+'}
           </span>
         </div>
         <button
           type="button"
           className={`btn-icon-quiet ${sortDesc ? 'active' : ''}`}
-          onClick={() => setSortDesc(value => !value)}
+          onClick={() => { resetAccount(); setSortDesc(value => !value); }}
           title={sortDesc ? 'Sorted Z–A (click for A–Z)' : 'Sorted A–Z (click for Z–A)'}
           aria-label={sortDesc ? 'Sort accounts ascending' : 'Sort accounts descending'}
         >
@@ -228,10 +248,11 @@ export function DataBrowser({
             type="text"
             placeholder="Search accounts… (/)"
             value={accountFilter}
-            onChange={event => setAccountFilter(event.target.value)}
+            maxLength={128}
+            onChange={event => { resetAccount(); setAccountFilter(event.target.value); }}
           />
           {accountFilter && (
-            <button type="button" className="search-clear" onClick={() => setAccountFilter('')} aria-label="Clear account search">
+            <button type="button" className="search-clear" onClick={() => { resetAccount(); setAccountFilter(''); }} aria-label="Clear account search">
               <ClearIcon size={14} />
             </button>
           )}
@@ -243,11 +264,11 @@ export function DataBrowser({
             <select
               className="category-filter-select"
               value={categoryFilter}
-              onChange={event => setCategoryFilter(event.target.value)}
+              onChange={event => { resetAccount(); setCategoryFilter(event.target.value); }}
               aria-label="Filter accounts by category"
             >
               <option value="">All categories</option>
-              {categoryNames.map(name => <option key={name} value={name}>Has {name}.ldata</option>)}
+              {categoryNames.map(name => <option key={name} value={name}>Has {name}</option>)}
             </select>
           </label>
         )}
@@ -258,7 +279,7 @@ export function DataBrowser({
           <div className="skeleton-sidebar" role="status" aria-label="Loading accounts">
             <div className="skeleton-account" /><div className="skeleton-account" /><div className="skeleton-account" /><div className="skeleton-account" />
           </div>
-        ) : filteredAccounts.length > 0 ? filteredAccounts.map(value => {
+        ) : accounts.length > 0 ? accounts.map(value => {
           const isSelected = value === selectedAccount;
           return <button
             key={value}
@@ -280,7 +301,7 @@ export function DataBrowser({
           </button>;
         }) : (
           <div className="sidebar-empty" role="status">
-            <p>{accounts.length > 0 || categoryFilter ? 'No matching accounts.' : 'No accounts yet. The first client write will create one.'}</p>
+            <p>{accountFilter || categoryFilter ? 'No matching accounts.' : 'No accounts yet. The first server write will create one.'}</p>
             {(accountFilter || categoryFilter) && (
               <button type="button" className="btn-ghost btn-xs" onClick={() => { setAccountFilter(''); setCategoryFilter(''); }}>
                 Clear filters
@@ -289,6 +310,7 @@ export function DataBrowser({
           </div>
         )}
       </div>
+      <PageControls label="accounts" {...accountPages.controls} loading={loadingAccounts} next={accountNext} />
     </aside>
 
     <section className="inspector-pane" aria-label="Category data inspector">
@@ -298,14 +320,12 @@ export function DataBrowser({
             <span className="crumb-account" title={selectedAccount || ''}>{selectedAccount || 'No account selected'}</span>
             {selectedCategory && <>
               <ChevronRightIcon size={14} className="crumb-sep" />
-              <span className="crumb-file">{selectedCategory}.ldata</span>
+              <span className="crumb-file">{selectedCategory}</span>
             </>}
           </div>
           {documentData && nodeStats && <div className="file-meta-row">
-            <span className={`meta-pill tabular ${nearSizeLimit ? 'meta-warn' : ''}`} title="Category file size (1 MiB limit)">
-              {formatBytes(documentData.sizeBytes)} / 1 MB
-            </span>
-            <span className="meta-pill tabular">{nodeStats.topLevel} {nodeStats.topLevel === 1 ? 'field' : 'fields'}</span>
+            <span className="meta-pill tabular" title="Total encoded field size">{formatBytes(documentData.sizeBytes)}</span>
+            <span className="meta-pill tabular">{nodeStats.topLevel} of {documentData.fieldCount} {documentData.fieldCount === 1 ? 'field' : 'fields'}</span>
             <span className="meta-pill">Updated {formatTimestamp(documentData.updatedAt)}</span>
           </div>}
         </div>
@@ -339,19 +359,20 @@ export function DataBrowser({
       </div>
 
       {categories.length > 0 && (
-        <div className="category-strip" role="tablist" aria-label="Category files">
+        <div className="category-strip" role="tablist" aria-label="Categories">
+          <PageControls label="categories" {...categoryPages.controls} loading={loadingCategories} next={categoryNext} />
           {categories.map(value => (
             <button
               key={value}
               type="button"
               role="tab"
               aria-selected={value === selectedCategory}
-              title={`${value}.ldata`}
+              title={value}
               className={`category-tab ${value === selectedCategory ? 'active' : ''}`}
               onClick={() => { onSelectCategory(value); onClearHighlight(); }}
             >
               <FileIcon size={13} />
-              <span>{value}<em className="tab-ext">.ldata</em></span>
+              <span>{value}</span>
             </button>
           ))}
         </div>
@@ -363,11 +384,11 @@ export function DataBrowser({
         {viewMode === 'tree' ? <>
           <div className="search-well subbar-search">
             <SearchIcon size={13} className="search-lead" />
-            <label className="sr-only" htmlFor="field-filter">Filter fields in file</label>
+            <label className="sr-only" htmlFor="field-filter">Filter fields on this page</label>
             <input
               id="field-filter"
               type="text"
-              placeholder="Filter keys or values in file…"
+              placeholder="Filter this page…"
               value={fieldFilter}
               onChange={event => setFieldFilter(event.target.value)}
             />
@@ -409,13 +430,13 @@ export function DataBrowser({
             </button>
           </div>
         </> : <>
-          <span className="subbar-caption">Read-only formatted Lua representation</span>
+          <span className="subbar-caption">Read-only Lua for this page</span>
           <div className="subbar-tools">
-            <button type="button" className="btn-ghost btn-xs" onClick={() => void copyFullLua()}>
-              {copiedLua ? <CheckIcon size={13} /> : <CopyIcon size={13} />}<span>{copiedLua ? 'Copied Lua' : 'Copy Lua'}</span>
+            <button type="button" className="btn-ghost btn-xs" onClick={() => void copyPage()}>
+              {copiedLua ? <CheckIcon size={13} /> : <CopyIcon size={13} />}<span>{copiedLua ? 'Copied Lua' : 'Copy page'}</span>
             </button>
             <button type="button" className="btn-secondary btn-xs" onClick={downloadLua}>
-              <DownloadIcon size={13} /><span>Download .lua</span>
+              <DownloadIcon size={13} /><span>Download page</span>
             </button>
           </div>
         </>}
@@ -440,7 +461,7 @@ export function DataBrowser({
           />
           : <RawLuaView value={documentData.value} />
       ) : loadingContent || loadingCategories ? (
-        <div className="skeleton-content" role="status" aria-label="Reading category file">
+        <div className="skeleton-content" role="status" aria-label="Reading category">
           <div className="skeleton-line w-40" />
           <div className="skeleton-line w-70" />
           <div className="skeleton-line w-55" />
@@ -450,10 +471,11 @@ export function DataBrowser({
       ) : (
         <div className="empty-state" role="status">
           <div className="empty-icon"><FolderIcon size={24} /></div>
-          <h3>{selectedAccount ? (categories.length === 0 ? 'No category files' : 'Select a category file') : 'No account selected'}</h3>
-          <p>{selectedAccount ? 'Category .ldata dictionaries for this account will appear here.' : 'Choose an account from the sidebar to browse its stored Lua data.'}</p>
+          <h3>{selectedAccount ? (categories.length === 0 ? 'No categories' : 'Select a category') : 'No account selected'}</h3>
+          <p>{selectedAccount ? 'Categories for this account will appear here.' : 'Choose an account from the sidebar to browse its stored Lua data.'}</p>
         </div>
       )}
+      <PageControls label="fields" {...fieldPages.controls} loading={loadingContent} next={documentData?.nextCursor ?? null} />
     </section>
   </main>;
 }

@@ -1,67 +1,33 @@
 #include "NetValueCodecImpl.hpp"
 
-#include <Base64.hpp>
-#include <Runtime/RuntimeDataReader.hpp>
-
+#include <UnicodeText.hpp>
 #include <algorithm>
-#include <array>
-#include <charconv>
+#include <bit>
 #include <cmath>
-#include <limits>
-#include <locale>
-#include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace ludork::global::net_impl {
-namespace {
 
-RuntimeData scalar(const char* tag, RuntimeData value) {
-    return RuntimeData(RuntimeData::Array{RuntimeData(tag), std::move(value)});
+NetValueCodecImpl::NetValueCodecImpl(std::string_view input) : input_(input) {
+    if (input.size() > MaxMessageBytes) {
+        throw std::invalid_argument("Network message exceeds 2 MiB.");
+    }
 }
 
-std::string decimal(double value) {
-    std::array<char, 64> buffer{};
-    const auto result = std::to_chars(
-        buffer.data(), buffer.data() + buffer.size(), value,
-        std::chars_format::general, std::numeric_limits<double>::max_digits10);
-    if (result.ec != std::errc{}) {
-        throw std::invalid_argument("Cannot encode a network number.");
+void NetValueCodecImpl::validateName(std::string_view name) {
+    if (name.empty() || name.size() > 128 ||
+        !std::all_of(name.begin(), name.end(), [](unsigned char byte) {
+            return (byte >= 'a' && byte <= 'z') ||
+                   (byte >= 'A' && byte <= 'Z') ||
+                   (byte >= '0' && byte <= '9') || byte == '_' || byte == '.' ||
+                   byte == '-';
+        })) {
+        throw std::invalid_argument(
+            "Network names require 1 to 128 ASCII letters, digits, dots, "
+            "underscores or hyphens.");
     }
-    return std::string(buffer.data(), result.ptr);
 }
-
-std::int64_t parseInteger(const std::string& text) {
-    std::int64_t result{};
-    const auto parsed =
-        std::from_chars(text.data(), text.data() + text.size(), result);
-    if (text.empty() || parsed.ec != std::errc{} ||
-        parsed.ptr != text.data() + text.size()) {
-        throw std::invalid_argument("Invalid network number.");
-    }
-    return result;
-}
-
-double parseFloat(const std::string& text) {
-    if (text.empty() || text.front() == '+' ||
-        text.find_first_not_of("0123456789.-+eE") != std::string::npos) {
-        throw std::invalid_argument("Invalid network number.");
-    }
-    std::istringstream input(text);
-    input.imbue(std::locale::classic());
-    double result{};
-    input >> std::noskipws >> result;
-    // libc++ can report a range failure for a valid subnormal result.
-    const bool rangeFailure =
-        input.fail() && std::fpclassify(result) != FP_SUBNORMAL;
-    const bool underflow = result == 0 && text.find_first_of("123456789") <
-                                              text.find_first_of("eE");
-    if (!input.eof() || input.bad() || rangeFailure || underflow) {
-        throw std::invalid_argument("Invalid network number.");
-    }
-    return result;
-}
-
-}  // namespace
 
 void NetValueCodecImpl::consume(std::size_t depth) {
     if (depth > MaxDepth || ++nodes_ > MaxNodes) {
@@ -70,158 +36,197 @@ void NetValueCodecImpl::consume(std::size_t depth) {
     }
 }
 
-void NetValueCodecImpl::consumeBytes(std::size_t bytes) {
-    if (bytes > MaxMessageBytes - bytes_) {
-        throw std::invalid_argument("Network value exceeds its byte limit.");
+void NetValueCodecImpl::write(std::uint64_t value, std::size_t width) {
+    if (width > MaxMessageBytes - output_.size()) {
+        throw std::invalid_argument("Network message exceeds 2 MiB.");
     }
-    bytes_ += bytes;
+    for (std::size_t i = 0; i < width; ++i) {
+        output_.push_back(static_cast<char>(value & 255));
+        value >>= 8;
+    }
 }
 
-RuntimeData NetValueCodecImpl::encode(const RuntimeIdentityPtr& value) {
-    return encodeValue(RuntimeValue(value), 0);
+void NetValueCodecImpl::append(std::string_view bytes) {
+    if (bytes.size() > MaxMessageBytes - output_.size()) {
+        throw std::invalid_argument("Network message exceeds 2 MiB.");
+    }
+    output_.append(bytes);
 }
 
-RuntimeIdentityPtr NetValueCodecImpl::decode(const RuntimeData& value) {
-    return ludork::runtime::reference::intern(decodeValue(value, 0)).identity();
+std::string_view NetValueCodecImpl::take(std::size_t count) {
+    if (count > input_.size()) {
+        throw std::invalid_argument("Truncated network message.");
+    }
+    const auto result = input_.substr(0, count);
+    input_.remove_prefix(count);
+    return result;
 }
 
-RuntimeData NetValueCodecImpl::encodeValue(const RuntimeValue& original,
-                                           std::size_t depth, bool key) {
+std::uint64_t NetValueCodecImpl::read(std::size_t width) {
+    const auto data = take(width);
+    std::uint64_t value = 0;
+    for (std::size_t i = 0; i < width; ++i) {
+        value |= static_cast<std::uint64_t>(static_cast<unsigned char>(data[i]))
+                 << (i * 8);
+    }
+    return value;
+}
+
+void NetValueCodecImpl::writeOpcode(Opcode opcode) {
+    write(static_cast<std::uint8_t>(opcode), 1);
+}
+
+void NetValueCodecImpl::writeName(std::string_view name) {
+    validateName(name);
+    write(name.size(), 1);
+    append(name);
+}
+
+std::string NetValueCodecImpl::finish() {
+    return std::move(output_);
+}
+
+NetValueCodecImpl::Opcode NetValueCodecImpl::readOpcode() {
+    return static_cast<Opcode>(read(1));
+}
+
+std::uint32_t NetValueCodecImpl::readCount() {
+    return static_cast<std::uint32_t>(read(4));
+}
+
+std::string NetValueCodecImpl::readName() {
+    const auto name = take(static_cast<std::size_t>(read(1)));
+    validateName(name);
+    return std::string(name);
+}
+
+std::string NetValueCodecImpl::readMessage() {
+    const auto text = take(readCount());
+    if (text.size() > 16 * 1024) {
+        throw std::invalid_argument("Network error message is too long.");
+    }
+    ludork::standard::unicode::validateUtf8(text);
+    return std::string(text);
+}
+
+void NetValueCodecImpl::requireEnd() const {
+    if (!input_.empty()) {
+        throw std::invalid_argument("Trailing bytes in network message.");
+    }
+}
+
+void NetValueCodecImpl::encode(const RuntimeIdentityPtr& value) {
+    encodeValue(RuntimeValue(value), 0);
+}
+
+RuntimeIdentityPtr NetValueCodecImpl::decode() {
+    return ludork::runtime::reference::intern(decodeValue(0)).identity();
+}
+
+void NetValueCodecImpl::encodeValue(const RuntimeValue& original,
+                                    std::size_t depth, bool key) {
     consume(depth);
+    const auto tag = [this](Tag kind) {
+        write(static_cast<std::uint8_t>(kind), 1);
+    };
     const RuntimeValue value = ludork::runtime::reference::retain(original);
-    if (value.isNil()) {
-        if (key) {
-            throw std::invalid_argument("Network table keys cannot be nil.");
-        }
-        return RuntimeData(RuntimeData::Array{RuntimeData("nil")});
-    }
-    if (const bool* boolean = value.getIf<bool>()) {
-        return scalar("bool", RuntimeData(*boolean));
-    }
-    if (const std::int64_t* integer = value.getIf<std::int64_t>()) {
-        return scalar("int", RuntimeData(std::to_string(*integer)));
-    }
-    if (const double* number = value.getIf<double>()) {
+    if (value.isNil() && !key) {
+        tag(Tag::Nil);
+    } else if (const bool* boolean = value.getIf<bool>()) {
+        tag(*boolean ? Tag::TrueValue : Tag::FalseValue);
+    } else if (const auto* integer = value.getIf<std::int64_t>()) {
+        tag(Tag::Integer);
+        write(std::bit_cast<std::uint64_t>(*integer), 8);
+    } else if (const double* number = value.getIf<double>()) {
         if (!std::isfinite(*number)) {
             throw std::invalid_argument("Network numbers must be finite.");
         }
-        return scalar("float", RuntimeData(decimal(*number)));
+        tag(Tag::Float);
+        write(std::bit_cast<std::uint64_t>(*number), 8);
+    } else if (const auto* text = value.getIf<std::string>()) {
+        tag(Tag::String);
+        write(text->size(), 4);
+        append(*text);
+    } else {
+        if (key || !ludork::runtime::reference::isTable(value)) {
+            throw std::invalid_argument("Invalid network value or table key.");
+        }
+        const RuntimeHandle table = ludork::runtime::reference::intern(value);
+        if (ludork::runtime::reference::hasMetatable(table)) {
+            throw std::invalid_argument(
+                "Network tables cannot have metatables.");
+        }
+        if (std::any_of(active_.begin(), active_.end(),
+                        [&table](const RuntimeIdentityPtr& identity) {
+                            return identity->equals(*table.identity());
+                        })) {
+            throw std::invalid_argument(
+                "Network tables cannot contain cycles.");
+        }
+        active_.push_back(table.identity());
+        const auto entries = ludork::runtime::reference::entries(table);
+        if (entries.size() > (MaxNodes - nodes_) / 2) {
+            throw std::invalid_argument("Too many network table entries.");
+        }
+        tag(Tag::Table);
+        write(entries.size(), 4);
+        for (const auto& [entryKey, entryValue] : entries) {
+            encodeValue(entryKey, depth + 1, true);
+            encodeValue(entryValue, depth + 1);
+        }
+        active_.pop_back();
     }
-    if (const std::string* text = value.getIf<std::string>()) {
-        consumeBytes(text->size());
-        const auto* bytes = reinterpret_cast<const std::uint8_t*>(text->data());
-        return scalar("string", RuntimeData(ludork::standard::encodeBase64(
-                                    std::span(bytes, text->size()))));
-    }
-    if (key || !ludork::runtime::reference::isTable(value)) {
-        throw std::invalid_argument(
-            "Network values require nil, boolean, finite number, string or "
-            "ordinary table; keys require boolean, number or string.");
-    }
-    const RuntimeHandle table = ludork::runtime::reference::intern(value);
-    if (ludork::runtime::reference::hasMetatable(table)) {
-        throw std::invalid_argument("Network tables cannot have metatables.");
-    }
-    if (std::any_of(active_.begin(), active_.end(),
-                    [&table](const RuntimeIdentityPtr& identity) {
-                        return identity->equals(*table.identity());
-                    })) {
-        throw std::invalid_argument("Network tables cannot contain cycles.");
-    }
-    active_.push_back(table.identity());
-    RuntimeData::Array entries;
-    for (const auto& [entryKey, entryValue] :
-         ludork::runtime::reference::entries(table)) {
-        RuntimeData encodedKey = encodeValue(entryKey, depth + 1, true);
-        RuntimeData encodedValue = encodeValue(entryValue, depth + 1);
-        entries.emplace_back(
-            RuntimeData::Array{std::move(encodedKey), std::move(encodedValue)});
-    }
-    active_.pop_back();
-    return scalar("table", RuntimeData(std::move(entries)));
 }
 
-RuntimeValue NetValueCodecImpl::decodeValue(const RuntimeData& value,
-                                            std::size_t depth, bool key) {
+RuntimeValue NetValueCodecImpl::decodeValue(std::size_t depth, bool key) {
     consume(depth);
-    const RuntimeData::Array& node =
-        ludork::runtime::value_reader::requireArray(value, "Network value");
-    if (node.empty() || node.size() > 2) {
-        throw std::invalid_argument("Invalid network value shape.");
+    const auto tag = static_cast<Tag>(read(1));
+    if (key && (tag == Tag::Nil || tag == Tag::Table)) {
+        throw std::invalid_argument("Invalid network table key.");
     }
-    const std::string& tag =
-        ludork::runtime::value_reader::requireString(node[0], "Network tag");
-    if (tag == "nil" && node.size() == 1 && !key) {
-        return {};
-    }
-    if (node.size() != 2) {
-        throw std::invalid_argument("Invalid network value payload.");
-    }
-    if (tag == "bool") {
-        return RuntimeValue(ludork::runtime::value_reader::requireBool(
-            node[1], "Network boolean"));
-    }
-    if (tag == "int") {
-        const std::string& text = ludork::runtime::value_reader::requireString(
-            node[1], "Network integer");
-        const std::int64_t integer = parseInteger(text);
-        if (std::to_string(integer) != text) {
-            throw std::invalid_argument(
-                "Network integers require canonical decimal spelling.");
+    switch (tag) {
+        case Tag::Nil:
+            return {};
+        case Tag::FalseValue:
+            return RuntimeValue(false);
+        case Tag::TrueValue:
+            return RuntimeValue(true);
+        case Tag::Integer:
+            return RuntimeValue(std::bit_cast<std::int64_t>(read(8)));
+        case Tag::Float: {
+            const double number = std::bit_cast<double>(read(8));
+            if (!std::isfinite(number)) {
+                throw std::invalid_argument("Network numbers must be finite.");
+            }
+            return RuntimeValue(number);
         }
-        return RuntimeValue(integer);
-    }
-    if (tag == "float") {
-        const double number =
-            parseFloat(ludork::runtime::value_reader::requireString(
-                node[1], "Network float"));
-        if (!std::isfinite(number)) {
-            throw std::invalid_argument("Network numbers must be finite.");
+        case Tag::String:
+            return RuntimeValue(std::string(take(readCount())));
+        case Tag::Table: {
+            const auto count = readCount();
+            if (count > (MaxNodes - nodes_) / 2 || count > input_.size() / 2) {
+                throw std::invalid_argument("Invalid network table length.");
+            }
+            const RuntimeHandle table = ludork::runtime::reference::table();
+            for (std::uint32_t i = 0; i < count; ++i) {
+                const RuntimeValue entryKey = decodeValue(depth + 1, true);
+                const RuntimeValue entryValue = decodeValue(depth + 1);
+                if (entryValue.isNil() ||
+                    !ludork::runtime::reference::rawGet(table, entryKey)
+                         .isNil()) {
+                    throw std::invalid_argument(
+                        "Network tables cannot contain nil entries or "
+                        "duplicate keys.");
+                }
+                ludork::runtime::reference::rawSet(table, entryKey, entryValue);
+            }
+            return RuntimeValue(table);
         }
-        return RuntimeValue(number);
     }
-    if (tag == "string") {
-        const std::string& text = ludork::runtime::value_reader::requireString(
-            node[1], "Network string");
-        if (text.size() > MaxMessageBytes) {
-            throw std::invalid_argument(
-                "Network string exceeds its byte limit.");
-        }
-        const std::vector<std::uint8_t> bytes =
-            ludork::standard::decodeBase64(text);
-        if (ludork::standard::encodeBase64(bytes) != text) {
-            throw std::invalid_argument(
-                "Network strings require canonical base64.");
-        }
-        consumeBytes(bytes.size());
-        return RuntimeValue(std::string(bytes.begin(), bytes.end()));
-    }
-    if (tag != "table" || key) {
-        throw std::invalid_argument("Invalid network value tag or table key.");
-    }
-    const RuntimeData::Array& entries =
-        ludork::runtime::value_reader::requireArray(node[1], "Network table");
-    const RuntimeHandle table = ludork::runtime::reference::table();
-    for (const RuntimeData& entry : entries) {
-        const RuntimeData::Array& pair =
-            ludork::runtime::value_reader::requireArray(entry, "Network entry");
-        if (pair.size() != 2) {
-            throw std::invalid_argument("Invalid network table entry.");
-        }
-        const RuntimeValue entryKey = decodeValue(pair[0], depth + 1, true);
-        const RuntimeValue entryValue = decodeValue(pair[1], depth + 1);
-        if (entryValue.isNil() ||
-            !ludork::runtime::reference::rawGet(table, entryKey).isNil()) {
-            throw std::invalid_argument(
-                "Network tables cannot contain nil entries or duplicate keys.");
-        }
-        ludork::runtime::reference::rawSet(table, entryKey, entryValue);
-    }
-    return RuntimeValue(table);
+    throw std::invalid_argument("Invalid network value tag.");
 }
 
-RuntimeData::Array NetValueCodecImpl::encodeArguments(
-    const RuntimeIdentityPtr& arguments) {
+void NetValueCodecImpl::encodeArguments(const RuntimeIdentityPtr& arguments) {
     const RuntimeHandle packed =
         ludork::runtime::reference::requireTable(RuntimeValue(arguments));
     if (ludork::runtime::reference::hasMetatable(packed)) {
@@ -229,46 +234,28 @@ RuntimeData::Array NetValueCodecImpl::encodeArguments(
             "Network arguments require an ordinary packed table.");
     }
     const RuntimeValue count = ludork::runtime::reference::rawGet(packed, "n");
-    const std::int64_t* size = count.getIf<std::int64_t>();
-    if (size == nullptr || *size < 0 ||
-        static_cast<std::uint64_t>(*size) > MaxNodes) {
+    const auto* size = count.getIf<std::int64_t>();
+    if (!size || *size < 0 || static_cast<std::uint64_t>(*size) > MaxNodes) {
         throw std::invalid_argument(
             "Network arguments require a valid packed count.");
     }
-    for (const auto& [key, value] :
-         ludork::runtime::reference::entries(packed)) {
-        static_cast<void>(value);
-        if (const std::string* name = key.getIf<std::string>();
-            name != nullptr && *name == "n") {
-            continue;
-        }
-        const std::int64_t* index = key.getIf<std::int64_t>();
-        if (index == nullptr || *index < 1 || *index > *size) {
-            throw std::invalid_argument(
-                "Network argument table has an invalid key.");
-        }
+    write(static_cast<std::uint64_t>(*size), 4);
+    for (std::int64_t i = 1; i <= *size; ++i) {
+        encodeValue(ludork::runtime::reference::rawGet(packed, i), 0);
     }
-    RuntimeData::Array result;
-    result.reserve(static_cast<std::size_t>(*size));
-    for (std::int64_t index = 1; index <= *size; ++index) {
-        result.push_back(
-            encodeValue(ludork::runtime::reference::rawGet(packed, index), 0));
-    }
-    return result;
 }
 
-RuntimeIdentityPtr NetValueCodecImpl::decodeArguments(
-    const RuntimeData::Array& arguments) {
-    if (arguments.size() > MaxNodes) {
-        throw std::invalid_argument("Too many network arguments.");
+RuntimeIdentityPtr NetValueCodecImpl::decodeArguments() {
+    const auto count = readCount();
+    if (count > MaxNodes || count > input_.size()) {
+        throw std::invalid_argument("Invalid network argument count.");
     }
     const RuntimeHandle packed = ludork::runtime::reference::table();
-    ludork::runtime::reference::rawSet(
-        packed, "n", static_cast<std::int64_t>(arguments.size()));
-    for (std::size_t index = 0; index < arguments.size(); ++index) {
-        ludork::runtime::reference::rawSet(packed,
-                                           static_cast<std::int64_t>(index + 1),
-                                           decodeValue(arguments[index], 0));
+    ludork::runtime::reference::rawSet(packed, "n",
+                                       static_cast<std::int64_t>(count));
+    for (std::uint32_t i = 0; i < count; ++i) {
+        ludork::runtime::reference::rawSet(
+            packed, static_cast<std::int64_t>(i + 1), decodeValue(0));
     }
     return packed.identity();
 }

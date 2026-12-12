@@ -28,8 +28,13 @@ public:
         const std::string& module, const RuntimeIdentityPtr& params,
         NetTransport::Transform transform, NetTransport::Callback callback,
         std::shared_ptr<AsyncOperation> after);
-    void callRpc(const std::string& module, const std::string& name,
-                 const RuntimeIdentityPtr& arguments);
+    std::shared_ptr<AsyncOperation> call(const std::string& module,
+                                         const std::string& name,
+                                         const RuntimeIdentityPtr& arguments,
+                                         NetTransport::Callback callback);
+    std::size_t subscribeReady(
+        ludork::runtime::StrictFunction<void()> callback);
+    bool unsubscribeReady(std::size_t token);
     std::size_t subscribe(const std::string& module, const std::string& event,
                           NetTransport::Callback callback, bool error);
     bool unsubscribe(const std::string& module, std::size_t token);
@@ -48,7 +53,6 @@ private:
         std::string errorMessage;
         Clock::time_point deadline = Clock::now() + std::chrono::seconds(10);
         std::uint64_t generation = 0;
-        bool sent = false;
         std::shared_ptr<AsyncOperation> operation;
         std::shared_ptr<AsyncOperation> after;
         NetTransport::Transform transform;
@@ -57,12 +61,11 @@ private:
 
     using Notification = NetSocketImpl::Notification;
 
-    static void validateName(const std::string& name);
     static RuntimeIdentityPtr result(bool ok, const std::string& code,
                                      const std::string& message,
                                      const std::string& requestId = {});
-    static void completeSnapshot(Pending& pending, AsyncOperation& operation,
-                                 const RuntimeIdentityPtr& value);
+    static void completeRequest(Pending& pending, AsyncOperation& operation,
+                                const RuntimeIdentityPtr& value);
     static std::shared_ptr<AsyncOperation> rejected(
         const std::shared_ptr<Pending>& pending);
     EventBus& bus(const std::string& module);
@@ -70,11 +73,11 @@ private:
                             NetTransport::Callback callback);
     void ensureStarted();
     void startConnection();
-    bool enqueue(const std::shared_ptr<Pending>& pending,
-                 RuntimeData::Map request);
+    bool enqueue(const std::shared_ptr<Pending>& pending);
     void poll();
     std::function<void()> process(const Notification& notification);
     std::function<void()> processMessage(const std::string& bytes);
+    std::function<void()> processBinary(const std::string& bytes);
     std::function<void()> processReset(const RuntimeData::Map& message);
     void flushOutgoing();
     void settle(const std::shared_ptr<Pending>& pending,
@@ -92,13 +95,17 @@ private:
 #endif
     std::shared_ptr<AsyncOperation> polling_;
     EventBus resetBus_;
+    EventBus readyBus_;
     std::unordered_map<std::string, std::unique_ptr<EventBus>> buses_;
+    std::deque<std::shared_ptr<Pending>> outgoing_;
     std::deque<std::shared_ptr<Pending>> pending_;
     std::size_t pendingBytes_ = 0;
     std::uint64_t nextId_ = 0;
     std::uint64_t generation_ = 0;
     Clock::time_point handshakeDeadline_;
     Clock::time_point reconnectAt_;
+    Clock::time_point readySince_;
+    std::chrono::milliseconds reconnectLimit_{1000};
     bool started_ = false;
     bool ready_ = false;
     bool stopping_ = false;

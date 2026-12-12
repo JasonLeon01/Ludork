@@ -22,16 +22,39 @@
 ---@field proxy             T | nil
 ---@field retryAfterSeconds integer | nil
 
+---@class Global.Net.Values
+---@field n         integer
+---@field [integer] Global.Net.Value
+
+---@class Global.Net.CallResult
+---@field ok                boolean
+---@field code              string
+---@field message           string
+---@field values            Global.Net.Values | nil
+---@field retryAfterSeconds integer | nil
+---@field requestId         string
+
+---@alias Global.Net.CallCallback fun(result: Global.Net.CallResult)
+
 ---@class Global.Net.Module
 local NetModule = {}
 
---- Call the identically named server Lua RPC. There are no business return values.
---- Arguments preserve nil positions and only accept ordinary, acyclic Lua data.
---- When disabled, only log a diagnostic; no RPC or error event is dispatched.
---- An accepted write is never replayed automatically after a timeout or disconnect.
+--- Invoke a server Rpc handler. Pass nil for callback to use only the operation.
+--- On success, values.n includes every nil return position. Completion stores
+--- the result before invoking the callback on the logic thread.
+--- Cancellation does not undo server work. The request is never replayed.
+--- Disabled builds return nil without invoking the callback.
+---@param functionName string
+---@param callback     Global.Net.CallCallback | nil
+---@param ...          Global.Net.Value
+---@return Engine.AsyncOperation | nil
+function NetModule.CallAsync(functionName, callback, ...) end
+
+--- Submit one message to a server Send handler. No operation or response is created.
+--- Local submission failures reach error subscribers. Disabled builds only log.
 ---@param functionName string
 ---@param ...          Global.Net.Value
-function NetModule.CallRpcFunction(functionName, ...) end
+function NetModule.Send(functionName, ...) end
 
 --- Listen for online events in this module. Events do not refresh existing proxies.
 --- When disabled, log a diagnostic and return 0 without registering a listener.
@@ -40,7 +63,7 @@ function NetModule.CallRpcFunction(functionName, ...) end
 ---@return integer
 function NetModule.Subscribe(eventName, handler) end
 
---- Listen for transport and RPC failures. Business results arrive through named events.
+--- Listen for transport and local Send failures. Business results arrive through named events.
 --- When disabled, log a diagnostic and return 0 without registering a listener.
 ---@param handler fun(error: Global.Net.Error)
 ---@return integer

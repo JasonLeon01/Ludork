@@ -1,3 +1,5 @@
+import { open } from 'node:fs/promises';
+import type { FileHandle } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 
 export const fileWorkers = availableParallelism();
@@ -29,4 +31,32 @@ export async function mapFiles<T, R>(items: readonly T[], operation: (item: T, i
   const workers = await Promise.allSettled(Array.from({ length: Math.min(fileWorkers, items.length) }, run));
   for (const worker of workers) if (worker.status === 'rejected') throw worker.reason;
   return results;
+}
+
+export async function syncDirectory(path: string): Promise<void> {
+  // Windows cannot open directories for fsync through Node. All files are flushed before publication.
+  if (process.platform === 'win32') return;
+  const handle = await open(path, 'r');
+  try { await handle.sync(); }
+  finally { await handle.close(); }
+}
+
+export async function readExactly(file: FileHandle, offset: number, size: number): Promise<Buffer> {
+  const result = Buffer.allocUnsafeSlow(size);
+  let count = 0;
+  while (count < size) {
+    const { bytesRead } = await file.read(result, count, size - count, offset + count);
+    if (!bytesRead) throw new Error('Unexpected end of storage file.');
+    count += bytesRead;
+  }
+  return result;
+}
+
+export async function writeExactly(file: FileHandle, bytes: Buffer): Promise<void> {
+  let offset = 0;
+  while (offset < bytes.length) {
+    const { bytesWritten } = await file.write(bytes, offset, bytes.length - offset);
+    if (!bytesWritten) throw new Error('Short storage write.');
+    offset += bytesWritten;
+  }
 }

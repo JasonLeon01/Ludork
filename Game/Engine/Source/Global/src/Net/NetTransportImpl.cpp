@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <exception>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@ constexpr std::size_t MaxQueueCount = 256;
 constexpr std::size_t MaxQueueBytes = 8 * 1024 * 1024;
 constexpr const char* ErrorEvent = "error";
 constexpr const char* ResetEvent = "reset";
+constexpr const char* ReadyEvent = "ready";
 std::unique_ptr<NetTransportImpl> instance;
 
 template <typename Callback>
@@ -114,30 +116,18 @@ NetTransportImpl::~NetTransportImpl() {
         socket_.reset();
     }
 #endif
-    for (const std::shared_ptr<Pending>& pending : pending_) {
-        if (pending->operation) {
-            pending->operation->cancel();
+    for (auto* queue : {&outgoing_, &pending_}) {
+        for (const auto& request : *queue) {
+            if (request->operation) {
+                request->operation->cancel();
+            }
         }
+        queue->clear();
     }
-    pending_.clear();
     buses_.clear();
 #if defined(LUDORK_SERVER_AVAILABLE) && !defined(__EMSCRIPTEN__)
     ix::uninitNetSystem();
 #endif
-}
-
-void NetTransportImpl::validateName(const std::string& name) {
-    if (name.empty() || name.size() > 128 ||
-        !std::all_of(name.begin(), name.end(), [](unsigned char byte) {
-            return (byte >= 'a' && byte <= 'z') ||
-                   (byte >= 'A' && byte <= 'Z') ||
-                   (byte >= '0' && byte <= '9') || byte == '_' || byte == '.' ||
-                   byte == '-';
-        })) {
-        throw std::invalid_argument(
-            "Network names require 1 to 128 ASCII letters, digits, dots, "
-            "underscores or hyphens.");
-    }
 }
 
 RuntimeIdentityPtr NetTransportImpl::result(bool ok, const std::string& code,
@@ -153,15 +143,15 @@ RuntimeIdentityPtr NetTransportImpl::result(bool ok, const std::string& code,
     return value.identity();
 }
 
-void NetTransportImpl::completeSnapshot(Pending& pending,
-                                        AsyncOperation& operation,
-                                        const RuntimeIdentityPtr& value) {
+void NetTransportImpl::completeRequest(Pending& pending,
+                                       AsyncOperation& operation,
+                                       const RuntimeIdentityPtr& value) {
     if (!operation.isPending()) {
         return;
     }
     RuntimeIdentityPtr transformed;
     try {
-        transformed = pending.transform(value);
+        transformed = pending.transform ? pending.transform(value) : value;
     } catch (...) {
         operation.cancel();
         throw;
@@ -174,9 +164,9 @@ void NetTransportImpl::completeSnapshot(Pending& pending,
 std::shared_ptr<AsyncOperation> NetTransportImpl::rejected(
     const std::shared_ptr<Pending>& pending) {
     return AsyncOperation::create([pending](AsyncOperation& operation) {
-        completeSnapshot(*pending, operation,
-                         result(false, pending->errorCode,
-                                pending->errorMessage, pending->id));
+        completeRequest(*pending, operation,
+                        result(false, pending->errorCode, pending->errorMessage,
+                               pending->id));
     });
 }
 
@@ -211,11 +201,6 @@ void NetTransportImpl::startConnection() {
     if (!url.starts_with("http://") && !secure) {
         throw std::invalid_argument("The compiled server URL is invalid.");
     }
-#if !defined(__EMSCRIPTEN__)
-    if (secure) {
-        throw std::invalid_argument("The native server URL requires HTTP.");
-    }
-#endif
     while (url.ends_with('/')) {
         url.pop_back();
     }
@@ -233,19 +218,15 @@ void NetTransportImpl::startConnection() {
 #endif
 }
 
-bool NetTransportImpl::enqueue(const std::shared_ptr<Pending>& pending,
-                               RuntimeData::Map request) {
+bool NetTransportImpl::enqueue(const std::shared_ptr<Pending>& pending) {
     ensureStarted();
-    pending->id = std::to_string(++nextId_);
-    request.emplace("id", RuntimeData(pending->id));
-    pending->bytes = stringifyJSON(RuntimeData(std::move(request)));
     if (pending->bytes.size() > NetValueCodecImpl::MaxMessageBytes) {
         pending->errorCode = "InvalidArgument";
         pending->errorMessage = "The network request exceeds 2 MiB.";
     } else if (authenticationFailed_) {
         pending->errorCode = "AuthenticationFailed";
         pending->errorMessage = "The server rejected the project key.";
-    } else if (pending_.size() >= MaxQueueCount ||
+    } else if (outgoing_.size() + pending_.size() >= MaxQueueCount ||
                pending->bytes.size() > MaxQueueBytes - pendingBytes_) {
         pending->errorCode = "QueueFull";
         pending->errorMessage = "The network request queue is full.";
@@ -254,7 +235,7 @@ bool NetTransportImpl::enqueue(const std::shared_ptr<Pending>& pending,
         return false;
     }
     pendingBytes_ += pending->bytes.size();
-    pending_.push_back(pending);
+    outgoing_.push_back(pending);
     return true;
 }
 
@@ -262,54 +243,86 @@ std::shared_ptr<AsyncOperation> NetTransportImpl::snapshot(
     const std::string& module, const RuntimeIdentityPtr& params,
     NetTransport::Transform transform, NetTransport::Callback callback,
     std::shared_ptr<AsyncOperation> after) {
-    validateName(module);
     if (!transform || !callback) {
         throw std::invalid_argument(
             "A snapshot requires transform and completion callbacks.");
     }
     NetValueCodecImpl codec;
-    RuntimeData encoded = codec.encode(params);
     const auto pending = std::make_shared<Pending>();
+    pending->id = std::to_string(++nextId_);
+    codec.writeOpcode(NetValueCodecImpl::Opcode::Snapshot);
+    codec.writeName(pending->id);
+    codec.writeName(module);
+    codec.encode(params);
+    pending->bytes = codec.finish();
     pending->module = module;
     pending->transform = std::move(transform);
     pending->callback = std::move(callback);
     pending->after = std::move(after);
-    if (!enqueue(pending, {{"type", RuntimeData("snapshot")},
-                           {"module", RuntimeData(module)},
-                           {"params", std::move(encoded)}})) {
+    if (!enqueue(pending)) {
         return rejected(pending);
     }
     pending->operation = AsyncOperation::create();
     return pending->operation;
 }
 
-void NetTransportImpl::callRpc(const std::string& module,
-                               const std::string& name,
-                               const RuntimeIdentityPtr& arguments) {
-    validateName(module);
-    validateName(name);
+std::shared_ptr<AsyncOperation> NetTransportImpl::call(
+    const std::string& module, const std::string& name,
+    const RuntimeIdentityPtr& arguments, NetTransport::Callback callback) {
     NetValueCodecImpl codec;
-    RuntimeData::Array encoded = codec.encodeArguments(arguments);
     const auto pending = std::make_shared<Pending>();
+    if (callback) {
+        pending->id = std::to_string(++nextId_);
+        codec.writeOpcode(NetValueCodecImpl::Opcode::Call);
+        codec.writeName(pending->id);
+    } else {
+        codec.writeOpcode(NetValueCodecImpl::Opcode::Send);
+    }
+    codec.writeName(module);
+    codec.writeName(name);
+    codec.encodeArguments(arguments);
+    pending->bytes = codec.finish();
     pending->module = module;
     pending->name = name;
-    if (!enqueue(pending, {{"type", RuntimeData("rpc")},
-                           {"module", RuntimeData(module)},
-                           {"name", RuntimeData(name)},
-                           {"args", RuntimeData(std::move(encoded))}})) {
+    pending->callback = std::move(callback);
+    if (!enqueue(pending)) {
+        if (pending->callback) {
+            return rejected(pending);
+        }
         emitError(module, name,
-                  result(false, pending->errorCode, pending->errorMessage,
-                         pending->id));
+                  result(false, pending->errorCode, pending->errorMessage));
+        return {};
     }
+    if (pending->callback) {
+        pending->operation = AsyncOperation::create();
+    }
+    return pending->operation;
+}
+
+std::size_t NetTransportImpl::subscribeReady(
+    ludork::runtime::StrictFunction<void()> callback) {
+    if (!callback) {
+        throw std::invalid_argument("A ready listener requires a callback.");
+    }
+    const auto token = readyBus_.subscribe(
+        ReadyEvent, [callback = std::move(callback)](const RuntimeValue&) {
+            callback();
+        });
+    ensureStarted();
+    return token;
+}
+
+bool NetTransportImpl::unsubscribeReady(std::size_t token) {
+    return readyBus_.unsubscribe(token);
 }
 
 std::size_t NetTransportImpl::subscribe(const std::string& module,
                                         const std::string& event,
                                         NetTransport::Callback callback,
                                         bool error) {
-    validateName(module);
+    NetValueCodecImpl::validateName(module);
     if (!error) {
-        validateName(event);
+        NetValueCodecImpl::validateName(event);
     }
     return subscribeTo(bus(module), error ? ErrorEvent : "event:" + event,
                        std::move(callback));
@@ -357,10 +370,13 @@ void NetTransportImpl::queueNotification(Notification notification) {
 }
 
 void NetTransportImpl::remove(const std::shared_ptr<Pending>& pending) {
-    const auto found = std::find(pending_.begin(), pending_.end(), pending);
-    if (found != pending_.end()) {
-        pendingBytes_ -= pending->bytes.size();
-        pending_.erase(found);
+    for (auto* queue : {&pending_, &outgoing_}) {
+        const auto found = std::find(queue->begin(), queue->end(), pending);
+        if (found != queue->end()) {
+            pendingBytes_ -= pending->bytes.size();
+            queue->erase(found);
+            return;
+        }
     }
 }
 
@@ -387,10 +403,12 @@ void NetTransportImpl::emitError(const std::string& module,
 void NetTransportImpl::settle(const std::shared_ptr<Pending>& pending,
                               const RuntimeIdentityPtr& value) {
     remove(pending);
-    ludork::runtime::reference::rawSet(RuntimeHandle(value), "requestId",
-                                       pending->id);
+    if (!pending->id.empty()) {
+        ludork::runtime::reference::rawSet(RuntimeHandle(value), "requestId",
+                                           pending->id);
+    }
     if (pending->operation) {
-        completeSnapshot(*pending, *pending->operation, value);
+        completeRequest(*pending, *pending->operation, value);
     } else if (!ludork::runtime::reference::boolean(
                    ludork::runtime::reference::rawGet(RuntimeHandle(value),
                                                       "ok"))) {
@@ -402,14 +420,16 @@ void NetTransportImpl::failPending(
     const std::string& code, const std::string& message,
     const std::unordered_set<std::string>& modules) {
     std::vector<std::shared_ptr<Pending>> pending;
-    std::erase_if(pending_, [&](const std::shared_ptr<Pending>& request) {
-        if (!modules.empty() && !modules.contains(request->module)) {
-            return false;
-        }
-        pending.push_back(request);
-        pendingBytes_ -= request->bytes.size();
-        return true;
-    });
+    for (auto* queue : {&pending_, &outgoing_}) {
+        std::erase_if(*queue, [&](const std::shared_ptr<Pending>& request) {
+            if (!modules.empty() && !modules.contains(request->module)) {
+                return false;
+            }
+            pending.push_back(request);
+            pendingBytes_ -= request->bytes.size();
+            return true;
+        });
+    }
     std::exception_ptr failure;
     for (const std::shared_ptr<Pending>& request : pending) {
         captureFailure(failure, [&] {
@@ -426,9 +446,18 @@ void NetTransportImpl::connectionFailure(const std::string& code,
     if (reconnectPending_) {
         return;
     }
+    const auto now = Clock::now();
+    if (ready_ && now - readySince_ >= std::chrono::seconds(30)) {
+        reconnectLimit_ = std::chrono::milliseconds(1000);
+    }
     ready_ = false;
     reconnectPending_ = true;
-    reconnectAt_ = Clock::now() + std::chrono::seconds(1);
+    std::random_device random;
+    reconnectAt_ =
+        now + std::chrono::milliseconds(std::uniform_int_distribution<int>(
+                  1, static_cast<int>(reconnectLimit_.count()))(random));
+    reconnectLimit_ =
+        std::min(reconnectLimit_ * 2, std::chrono::milliseconds(30000));
 #if defined(LUDORK_SERVER_AVAILABLE)
     if (socket_ && socket_->getReadyState() != NetSocketImpl::State::Closed) {
         socket_->close();
@@ -479,11 +508,8 @@ std::function<void()> NetTransportImpl::process(
         }
 #endif
     } else if (notification.kind == Notification::Kind::Message) {
-        if (notification.generation != generation_ || notification.binary) {
-            throw std::invalid_argument(
-                "Invalid network message generation or encoding.");
-        }
-        return processMessage(notification.bytes);
+        return notification.binary ? processBinary(notification.bytes)
+                                   : processMessage(notification.bytes);
     } else if ((notification.kind == Notification::Kind::Close &&
                 notification.status == 4401) ||
                (notification.kind == Notification::Kind::Error &&
@@ -520,7 +546,10 @@ std::function<void()> NetTransportImpl::processMessage(
                 "Unsupported network protocol version.");
         }
         ready_ = true;
-        return {};
+        readySince_ = Clock::now();
+        return [this] {
+            readyBus_.publish(ReadyEvent);
+        };
     }
     if (!ready_) {
         throw std::invalid_argument("Network message received before ready.");
@@ -528,15 +557,21 @@ std::function<void()> NetTransportImpl::processMessage(
     if (type == ResetEvent) {
         return processReset(message);
     }
-    if (type == "event") {
-        const std::string module = textField(message, "module");
-        const std::string event = textField(message, "event");
-        validateName(module);
-        validateName(event);
-        NetValueCodecImpl codec;
-        const RuntimeIdentityPtr arguments =
-            codec.decodeArguments(ludork::runtime::value_reader::requireArray(
-                field(message, "args"), "Network arguments"));
+    throw std::invalid_argument("Unknown network control frame.");
+}
+
+std::function<void()> NetTransportImpl::processBinary(
+    const std::string& bytes) {
+    if (!ready_) {
+        throw std::invalid_argument("Binary message before ready.");
+    }
+    NetValueCodecImpl codec(bytes);
+    const auto opcode = codec.readOpcode();
+    if (opcode == NetValueCodecImpl::Opcode::Event) {
+        const auto module = codec.readName();
+        const auto event = codec.readName();
+        const auto arguments = codec.decodeArguments();
+        codec.requireEnd();
         return [this, module, event, arguments] {
             const auto found = buses_.find(module);
             if (found != buses_.end()) {
@@ -545,20 +580,21 @@ std::function<void()> NetTransportImpl::processMessage(
             }
         };
     }
-    if (type != "result") {
-        throw std::invalid_argument("Unknown network message type.");
+    if (opcode != NetValueCodecImpl::Opcode::Error &&
+        opcode != NetValueCodecImpl::Opcode::SnapshotSuccess &&
+        opcode != NetValueCodecImpl::Opcode::CallSuccess) {
+        throw std::invalid_argument("Unknown network message.");
     }
-    const std::string id = textField(message, "id");
-    const auto found =
-        std::find_if(pending_.begin(), pending_.end(),
-                     [&id](const std::shared_ptr<Pending>& request) {
-                         return request->id == id;
-                     });
+    const auto id = codec.readName();
+    const auto found = std::find_if(pending_.begin(), pending_.end(),
+                                    [&id](const auto& request) {
+                                        return request->id == id;
+                                    });
     if (found == pending_.end()) {
         return {};
     }
-    const std::shared_ptr<Pending> pending = *found;
-    if (!pending->sent || pending->generation != generation_) {
+    const auto pending = *found;
+    if (pending->generation != generation_) {
         throw std::invalid_argument("Unexpected network response.");
     }
     if (Clock::now() >= pending->deadline) {
@@ -567,33 +603,43 @@ std::function<void()> NetTransportImpl::processMessage(
                    result(false, "Timeout", "The server request timed out."));
         };
     }
-    const bool ok = ludork::runtime::value_reader::requireBool(
-        field(message, "ok"), "Network response");
-    const RuntimeIdentityPtr value =
-        result(ok, ok ? "None" : textField(message, "code"),
-               ok ? "" : textField(message, "message"));
-    if (ok && pending->operation) {
-        NetValueCodecImpl codec;
-        const RuntimeIdentityPtr data = codec.decode(field(message, "data"));
+    RuntimeIdentityPtr value;
+    if (opcode == NetValueCodecImpl::Opcode::Error) {
+        const auto code = codec.readName();
+        if (code.size() > 64 ||
+            !std::all_of(code.begin(), code.end(),
+                         [](unsigned char c) {
+                             return (c >= 'a' && c <= 'z') ||
+                                    (c >= 'A' && c <= 'Z') ||
+                                    (c >= '0' && c <= '9');
+                         }) ||
+            (code.front() >= '0' && code.front() <= '9')) {
+            throw std::invalid_argument("Invalid network error code.");
+        }
+        value = result(false, code, codec.readMessage());
+        const auto retry = codec.readCount();
+        if (retry) {
+            ludork::runtime::reference::rawSet(
+                RuntimeHandle(value), "retryAfterSeconds",
+                static_cast<std::int64_t>(retry));
+        }
+    } else {
+        const bool snapshot =
+            opcode == NetValueCodecImpl::Opcode::SnapshotSuccess;
+        if (snapshot != pending->name.empty()) {
+            throw std::invalid_argument("Unexpected network response type.");
+        }
+        value = result(true, "None", "");
+        const auto data = snapshot ? codec.decode() : codec.decodeArguments();
         if (!ludork::runtime::reference::isTable(RuntimeValue(data))) {
             throw std::invalid_argument(
-                "Network snapshots require an ordinary table.");
-        }
-        ludork::runtime::reference::rawSet(RuntimeHandle(value), "data",
-                                           RuntimeValue(data));
-    } else if (ok && message.contains("data")) {
-        throw std::invalid_argument("RPC functions cannot return data.");
-    }
-    if (message.contains("retryAfterSeconds")) {
-        const std::int64_t retry =
-            ludork::runtime::value_reader::requireInteger(
-                field(message, "retryAfterSeconds"), "Network retry interval");
-        if (ok || retry < 1) {
-            throw std::invalid_argument("Invalid network retry interval.");
+                "Expected an ordinary network result table.");
         }
         ludork::runtime::reference::rawSet(RuntimeHandle(value),
-                                           "retryAfterSeconds", retry);
+                                           snapshot ? "data" : "values",
+                                           RuntimeValue(data));
     }
+    codec.requireEnd();
     return [this, pending, value] {
         settle(pending, value);
     };
@@ -614,7 +660,7 @@ std::function<void()> NetTransportImpl::processReset(
     for (const RuntimeData& entry : names) {
         const std::string& name =
             ludork::runtime::value_reader::requireString(entry, "Reset module");
-        validateName(name);
+        NetValueCodecImpl::validateName(name);
         if (!modules.insert(name).second) {
             throw std::invalid_argument("Duplicate network reset module.");
         }
@@ -651,8 +697,15 @@ void NetTransportImpl::flushOutgoing() {
         socket_->getReadyState() != NetSocketImpl::State::Open) {
         return;
     }
-    for (const std::shared_ptr<Pending>& pending : pending_) {
-        if (pending->sent) {
+    while (!outgoing_.empty()) {
+        auto pending = outgoing_.front();
+        if (pending->operation && !pending->operation->isPending()) {
+            remove(pending);
+            continue;
+        }
+        if (Clock::now() >= pending->deadline) {
+            settle(pending,
+                   result(false, "Timeout", "The server request timed out."));
             continue;
         }
         if (pending->after && pending->after->isPending()) {
@@ -662,12 +715,17 @@ void NetTransportImpl::flushOutgoing() {
         if (socket_->bufferedAmount() > MaxQueueBytes - pending->bytes.size()) {
             break;
         }
-        pending->sent = true;
-        pending->generation = generation_;
-        if (!socket_->sendText(pending->bytes)) {
+        if (!socket_->sendBinary(pending->bytes)) {
             connectionFailure("ConnectionFailed",
                               "The server request could not be sent.");
             return;
+        }
+        outgoing_.pop_front();
+        if (pending->operation) {
+            pending->generation = generation_;
+            pending_.push_back(std::move(pending));
+        } else {
+            pendingBytes_ -= pending->bytes.size();
         }
     }
 #endif
@@ -717,8 +775,17 @@ void NetTransportImpl::poll() {
             captureFailure(failure, dispatch);
         }
     }
-    const std::deque<std::shared_ptr<Pending>> pending = pending_;
-    for (const std::shared_ptr<Pending>& request : pending) {
+    std::vector<std::shared_ptr<Pending>> expired;
+    const auto now = Clock::now();
+    for (auto* queue : {&pending_, &outgoing_}) {
+        for (const auto& request : *queue) {
+            if (now >= request->deadline ||
+                (request->operation && !request->operation->isPending())) {
+                expired.push_back(request);
+            }
+        }
+    }
+    for (const auto& request : expired) {
         if (request->operation && !request->operation->isPending()) {
             remove(request);
         } else if (Clock::now() >= request->deadline) {

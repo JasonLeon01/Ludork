@@ -214,7 +214,7 @@ export function RawLuaView({ value }: { value: WireValue }) {
   const lines = useMemo(() => formatted.text.split('\n'), [formatted.text]);
 
   return <div className="raw-lua" aria-label="Formatted Lua source" tabIndex={0}>
-    {formatted.truncated && <div className="raw-notice">Display limited to the first 4,000 lines. Use Download to inspect the complete file.</div>}
+    {formatted.truncated && <div className="raw-notice">Display limited to the first 4,000 lines. Use Download to inspect the complete page.</div>}
     <pre className="raw-pre">
       {lines.map((line, index) => <div key={index} className="raw-line">
         <span className="raw-lineno" aria-hidden>{index + 1}</span>

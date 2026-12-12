@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes, scryptSync } from 'node:crypto';
+import { trustedProxies } from './client-address.ts';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { hasControlCharacters, projectIdentifier } from './identity.ts';
@@ -8,7 +9,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 const defaults = {
   maxRequests: 4096, maxRequestBytes: 32 * 1024 * 1024, maxInFlight: 64,
   mainMemoryMiB: 128, childMemoryMiB: 64, maxChildren: 4,
-  maxEvents: 1024, maxEventBytes: 8 * 1024 * 1024
+  cacheMiB: 64, maxEvents: 1024, maxEventBytes: 8 * 1024 * 1024
 };
 export type RuntimeLimits = typeof defaults;
 
@@ -18,7 +19,7 @@ export function runtimeLimits(value: unknown): RuntimeLimits {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid project runtime settings.');
   for (const [key, item] of Object.entries(value)) {
     if (!Object.hasOwn(result, key) || typeof item !== 'number' || !Number.isSafeInteger(item) ||
-        item < (key === 'maxChildren' ? 0 : 1) || item > (key.endsWith('MemoryMiB') ? 2048 : 0x7fffffff)) {
+        item < (key === 'maxChildren' ? 0 : 1) || item > (key.endsWith('MiB') ? 2048 : 0x7fffffff)) {
       throw new Error('Invalid project runtime limit: ' + key);
     }
     result[key as keyof RuntimeLimits] = item;
@@ -31,7 +32,7 @@ export interface ProjectConfig {
   keyHash: string;
   passwordSalt: string;
   passwordHash: string;
-  ipWriteIntervalSeconds?: number;
+  trustedProxies?: string[];
   luaEntry?: string;
   hosts?: string[];
 }
@@ -65,14 +66,6 @@ export function luaEntry(value: unknown): string {
   return entry;
 }
 
-export function ipWriteIntervalSeconds(value: unknown): number {
-  const interval = value === undefined ? 180 : value;
-  if (typeof interval !== 'number' || !Number.isSafeInteger(interval) || interval < 0) {
-    throw new Error('ipWriteIntervalSeconds must be a nonnegative safe integer.');
-  }
-  return interval;
-}
-
 export function hosts(value: unknown): string[] {
   const list = value === undefined ? [] : value;
   const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -96,7 +89,7 @@ export function deploymentConfig(key: unknown, password: unknown, existing?: Pro
     keyHash: createHash('sha256').update(key).digest('hex'),
     passwordSalt: salt.toString('hex'),
     passwordHash: scryptSync(password, salt, 64).toString('hex'),
-    ipWriteIntervalSeconds: ipWriteIntervalSeconds(existing?.ipWriteIntervalSeconds),
+    trustedProxies: trustedProxies(existing?.trustedProxies),
     luaEntry: luaEntry(existing?.luaEntry),
     hosts: hosts(existing?.hosts),
     runtime: runtimeLimits(existing?.runtime)
@@ -111,7 +104,7 @@ export async function loadConfig(): Promise<ServerConfig> {
   if (localProject) return { version: 1, projects: { [localProject]: {
     keyHash: '', passwordSalt: '', passwordHash: '',
     runtime: runtimeLimits(process.env.LUDORK_LOCAL_RUNTIME === undefined ? undefined : JSON.parse(process.env.LUDORK_LOCAL_RUNTIME)),
-    ipWriteIntervalSeconds: ipWriteIntervalSeconds(undefined)
+    trustedProxies: []
   } } };
   const parsed: unknown = JSON.parse(await readFile(configPath, 'utf8'));
   if (!parsed || typeof parsed !== 'object' || !('version' in parsed) || parsed.version !== 1 ||
@@ -129,7 +122,7 @@ export async function loadConfig(): Promise<ServerConfig> {
         !/^[a-f0-9]{128}$/.test(project.passwordHash)) {
       throw new Error('Invalid project configuration. Run deploy again.');
     }
-    project.ipWriteIntervalSeconds = ipWriteIntervalSeconds(project.ipWriteIntervalSeconds);
+    project.trustedProxies = trustedProxies(project.trustedProxies);
     project.luaEntry = luaEntry(project.luaEntry);
     project.hosts = hosts(project.hosts);
     project.runtime = runtimeLimits(project.runtime);

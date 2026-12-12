@@ -604,7 +604,6 @@ public partial class PackSelectionDialog : Window
     private void updatePlatformOptions()
     {
         ProjectPackPlatform? platform = selectedPlatform;
-        ServerOptions.AllowHttps = platform == ProjectPackPlatform.WebGL;
         ServerOptions.IsVisible = !isStandalone && !packsServer;
         ServerPackagePanel.IsVisible = packsServer;
         DevOption.IsVisible = !isStandalone && !packsServer;

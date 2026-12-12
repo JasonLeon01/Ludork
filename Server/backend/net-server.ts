@@ -5,7 +5,11 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { ApiError } from './errors.ts';
 import { encodeName } from './identity.ts';
 import { jsonObject, parseJson } from './json.ts';
-import { invalid, maxFrameBytes, networkName, validateArgs, validateWire } from './wire.ts';
+import { invalid, maxFrameBytes } from './wire.ts';
+import { clientAddress, proxyAddresses } from './client-address.ts';
+import type { BlockList } from 'node:net';
+import { AccessLimits } from './access-limits.ts';
+import { decodeRequest, errorFrame, successFrame } from './net-protocol.ts';
 import { allowLocalRequest, hostName, localProject, projectHosts, root } from './config.ts';
 import type { ServerConfig } from './config.ts';
 import type { Authentication } from './authentication.ts';
@@ -17,14 +21,18 @@ import type { LuaProjectStatus } from './lua-project.ts';
 export interface ProjectRuntimeStatus {
   uptimeSeconds: number;
   onlineSessions: number;
+  boundSessions: number;
+  sendFailures: number;
   lua: LuaProjectStatus;
 }
 
-interface Session { socket: WebSocket; project: string; peer: string | undefined; pending: Set<string>; bytes: number; alive: boolean; ready: boolean;
+interface Session { socket: WebSocket; project: string; pending: Set<string>; active: number; bytes: number; alive: boolean; ready: boolean;
   reset?: { token: string; modules: Set<string>; timer: NodeJS.Timeout } }
 
 export class NetServer {
   private readonly config: ServerConfig;
+  private readonly proxies = new Map<string, BlockList>();
+  private readonly upgrades = new AccessLimits(2048, 8);
   private readonly auth: Authentication;
   private readonly projects = new Map<string, LuaProject>();
   private readonly hostProjects: Map<string, string>;
@@ -37,6 +45,7 @@ export class NetServer {
     this.config = config; this.auth = auth; this.hostProjects = projectHosts(config);
     for (const [name, project] of Object.entries(config.projects)) {
       const directory = localProject ? join(root, 'lua', 'templates') : join(projectsDirectory, encodeName(name));
+      this.proxies.set(name, proxyAddresses(project.trustedProxies ?? []));
       this.projects.set(name, new LuaProject(name, project, directory, services));
     }
     this.heartbeat = setInterval(() => {
@@ -64,10 +73,15 @@ export class NetServer {
         if (!match && (hostProject === undefined || url !== '/api/v1/net')) invalid('The WebSocket endpoint does not exist.');
         const project = match ? decodeURIComponent(match[1]) : hostProject!;
         if (!Object.hasOwn(this.config.projects, project)) invalid('The project does not exist.');
-        this.sockets.handleUpgrade(request, socket, head, webSocket => this.connected(webSocket, project, request.socket.remoteAddress));
+        const peer = request.socket.remoteAddress;
+        if (!peer) invalid('Missing TCP peer address.');
+        const chain = request.headers['x-forwarded-for'];
+        const client = clientAddress(peer, Array.isArray(chain) ? chain.join(',') : chain, this.proxies.get(project)!);
+        this.upgrades.admit(project + '\0' + client);
+        this.sockets.handleUpgrade(request, socket, head, webSocket => this.connected(webSocket, project, peer, client));
       } catch (error) {
-        const status = error instanceof ApiError && error.code === 'AuthenticationFailed' ? 401 : 400;
-        socket.end(`HTTP/1.1 ${status} ${status === 401 ? 'Unauthorized' : 'Bad Request'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+        const status = error instanceof ApiError ? error.status : 400;
+        socket.end(`HTTP/1.1 ${status} ${status === 401 ? 'Unauthorized' : status === 429 ? 'Too Many Requests' : 'Bad Request'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       }
     });
   }
@@ -78,7 +92,7 @@ export class NetServer {
     const bytes = Buffer.byteLength(text);
     if (bytes > maxFrameBytes) invalid('The complete response exceeds 2 MiB. Request a smaller snapshot.');
     if (session.socket.bufferedAmount + bytes > 8 * 1024 * 1024) { session.socket.close(1013, 'The outgoing queue is full.'); return; }
-    session.socket.send(text, { binary: false });
+    session.socket.send(text, { binary: Buffer.isBuffer(text) });
   }
 
   private reset(session: Session, scope: 'project' | 'child', modules: string[]): void {
@@ -90,7 +104,7 @@ export class NetServer {
     this.send(session, { type: 'reset', scope, modules, token });
   }
 
-  private connected(socket: WebSocket, project: string, peer: string | undefined): void {
+  private connected(socket: WebSocket, project: string, peer: string, client: string): void {
     const id = randomUUID();
     let session: Session | undefined;
     const authenticationDeadline = setTimeout(() => socket.close(4401, 'Project authentication timed out.'), 10_000);
@@ -102,22 +116,24 @@ export class NetServer {
       this.sessions.delete(id);
       if (session) void this.projects.get(project)!.disconnect(id, String(code));
     });
-    socket.on('error', () => socket.terminate());
+    socket.on('error', () => {
+      if (socket.readyState !== WebSocket.CLOSING) socket.terminate();
+    });
     socket.on('message', (bytes, binary) => {
       if (socket.readyState !== WebSocket.OPEN) return;
-      if (binary) { socket.close(session ? 1003 : 4401, 'A text authentication frame is required.'); return; }
       const buffer = Array.isArray(bytes) ? Buffer.concat(bytes) : Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
       if (!session) {
+        if (binary || buffer.length > 32768) { socket.close(4401, 'A text authentication frame is required.'); return; }
         try {
           const payload = jsonObject(parseJson(buffer.toString('utf8')));
           if (payload.type !== 'auth') throw new ApiError(401, 'AuthenticationFailed', 'Project credentials are invalid.');
           this.auth.verifyKey(payload.key, this.config.projects[project]);
           clearTimeout(authenticationDeadline);
-          session = { socket, project, peer, pending: new Set(), bytes: 0, alive: true, ready: false };
+          session = { socket, project, active: 0, pending: new Set(), bytes: 0, alive: true, ready: false };
           this.sessions.set(id, session);
           const current = session;
           void this.projects.get(project)!.connect(id, {
-            peer, ready: false,
+            peer, clientAddress: client, ready: false,
             send: (frame, child) => {
               if (!current.reset || (current.reset.modules.size && !child)) this.send(current, frame);
             },
@@ -130,52 +146,62 @@ export class NetServer {
         return;
       }
       if (!session.ready) { socket.close(1008, 'Wait for session readiness.'); return; }
+      if (!binary) {
+        try {
+          if (buffer.length > 1024) invalid('Invalid reset acknowledgement.');
+          const payload = jsonObject(parseJson(buffer.toString('utf8')));
+          if (payload.type !== 'reset_ack' || typeof payload.token !== 'string') invalid('Expected reset acknowledgement.');
+          if (session.reset && session.reset.token === payload.token) {
+            clearTimeout(session.reset.timer);
+            session.reset = undefined;
+          }
+        } catch { socket.close(1003, 'Business messages require binary frames.'); }
+        return;
+      }
       void this.request(session, id, buffer);
     });
   }
 
   private async request(session: Session, sessionId: string, bytes: Buffer): Promise<void> {
-    let id: string | undefined;
+    const project = this.projects.get(session.project)!;
+    let request: NetRequest;
+    try { request = decodeRequest(bytes); }
+    catch { session.socket.close(1008, 'Invalid message header.'); return; }
+    const id = request.type === 'send' ? undefined : request.id;
+    if (id && session.pending.has(id)) { session.socket.close(1008, 'Duplicate pending request ID.'); return; }
     let admitted = false;
     try {
-      const payload = jsonObject(parseJson(bytes.toString('utf8')));
-      if (payload.type === 'reset_ack') {
-        if (session.reset && session.reset.token === payload.token) {
-          clearTimeout(session.reset.timer);
-          session.reset = undefined;
-        }
-        return;
-      }
-      if (typeof payload.id !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(payload.id)) invalid('A request ID is required.');
-      id = payload.id;
-      if (session.pending.has(id)) { session.socket.close(1008, 'Duplicate pending request ID.'); return; }
-      const module = networkName(payload.module, 'Module');
-      if (session.reset && (!session.reset.modules.size || session.reset.modules.has(module))) {
+      if (session.reset && (!session.reset.modules.size || session.reset.modules.has(request.module))) {
         throw new ApiError(503, 'ServerFailure', 'The session must acknowledge the reset.');
       }
-      let request: NetRequest;
-      if (payload.type === 'snapshot') request = { type: 'snapshot', id, module, params: validateWire(payload.params) };
-      else if (payload.type === 'rpc') request = { type: 'rpc', id, module, name: networkName(payload.name, 'Function'), args: validateArgs(payload.args) };
-      else return invalid('The request type is not supported.');
-      if (session.pending.size >= 256 || session.bytes + bytes.length > 8 * 1024 * 1024) throw new ApiError(429, 'RateLimited', 'The connection request queue is full.', 1);
-      session.pending.add(id); session.bytes += bytes.length; admitted = true;
-      await this.projects.get(session.project)!.request(sessionId, request, bytes.length, data => {
-        this.send(session, { type: 'result', id, ok: true, ...(request.type === 'snapshot' ? { data } : {}) });
-      });
+      if (session.active >= 256 || session.bytes + bytes.length > 8 * 1024 * 1024) {
+        throw new ApiError(429, 'RateLimited', 'The connection request queue is full.', 1);
+      }
+      if (id) session.pending.add(id);
+      ++session.active;
+      session.bytes += bytes.length;
+      admitted = true;
+      await project.request(sessionId, request, bytes.length, request.type === 'send' ? undefined :
+        data => this.send(session, successFrame(request, data)));
     } catch (error) {
-      if (!id) { session.socket.close(1008, 'The network request is invalid.'); return; }
+      if (!id) { project.messageFailed(error); return; }
       const failure = error instanceof ApiError ? error : new ApiError(500, 'ServerFailure', 'The server could not complete the request.');
-      const code = /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(failure.code) ? failure.code : 'ServerFailure';
-      this.send(session, { type: 'result', id, ok: false, code, message: failure.message.slice(0, 4096), ...(failure.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: failure.retryAfterSeconds }) });
-    } finally { if (admitted && id) { session.pending.delete(id); session.bytes -= bytes.length; } }
+      this.send(session, errorFrame(id, failure));
+    } finally {
+      if (admitted) {
+        if (id) session.pending.delete(id);
+        --session.active;
+        session.bytes -= bytes.length;
+      }
+    }
   }
 
   projectStatus(project: string): ProjectRuntimeStatus {
-    const onlineSessions = this.projects.get(project)!.online;
+    const runtime = this.projects.get(project)!;
     return {
       uptimeSeconds: Math.max(0, Math.floor((Date.now() - this.startedAt) / 1000)),
-      onlineSessions,
-      lua: this.projects.get(project)!.status()
+      onlineSessions: runtime.online, boundSessions: runtime.authenticated, sendFailures: runtime.sendFailures,
+      lua: runtime.status()
     };
   }
 

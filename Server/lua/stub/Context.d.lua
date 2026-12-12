@@ -42,7 +42,7 @@ function Storage:ReadField(account, category, field) end
 function Storage:ListFields(account, category, beforeKey, limit) end
 
 --- Persist an ordinary Lua value. A nil value removes the field.
---- Available to main VM handlers except snapshots. The legacy write interval does not apply.
+--- Available to main VM handlers except snapshots.
 ---@param account  string
 ---@param category string
 ---@param field    string
@@ -50,21 +50,56 @@ function Storage:ListFields(account, category, beforeKey, limit) end
 ---@return nil
 function Storage:WriteField(account, category, field, value) end
 
+--- Return an ascending UTF-8 page, excluding the cursor.
+---@param categoryFilter string | nil
+---@param after          string | nil
+---@param limit          integer | nil
+---@return { accounts: string[], nextCursor: string | nil }
+function Storage:ListAccountsPage(categoryFilter, after, limit) end
+
+---@class LudorkServer.Crypto
+local Crypto = {}
+
+---@param length integer 1–4096
+---@return string
+function Crypto:RandomBytes(length) end
+
+---@param password string
+---@return string
+function Crypto:PasswordHash(password) end
+
+---@param password string
+---@param hash     string
+---@return boolean
+function Crypto:PasswordVerify(password, hash) end
+
+--- Returns the raw 32-byte MAC using a host-managed key.
+---@param keyName string
+---@param message string
+---@return string
+function Crypto:HmacSha256(keyName, message) end
+
+--- Different lengths return false. Equal lengths are compared in constant time.
+---@param left  string
+---@param right string
+---@return boolean
+function Crypto:TimingSafeEqual(left, right) end
+
 ---@class LudorkServer.Context
----@field SessionId   string
----@field VMId        string               Empty in the main VM.
----@field ModuleName  string
----@field ProjectName string
----@field PeerAddress string
----@field Storage     LudorkServer.Storage
+---@field AccountId?    string
+---@field ClientAddress string
+---@field Crypto        LudorkServer.Crypto
+---@field SessionId     string
+---@field VMId          string               Empty in the main VM.
+---@field ModuleName    string
+---@field ProjectName   string
+---@field PeerAddress   string
+---@field Storage       LudorkServer.Storage
 local Context = {}
 
---- Admit the built-in Storage.WriteField RPC under the configured interval for this project and client IP.
---- Other handlers cannot consume this interval; rejection raises a structured error with retryAfterSeconds.
----@param account  string
----@param category string
----@param field    string
-function Context:AdmitWrite(account, category, field) end
+--- Bind this connection after authentication in a main VM RPC. The identity is fixed until disconnect.
+---@param accountId string
+function Context:BindAccount(accountId) end
 
 --- Queue a named event for this caller in the current module.
 --- Events are sent only after the handler succeeds, to currently connected sessions.

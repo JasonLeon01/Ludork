@@ -5,6 +5,22 @@ local NetRegistry = require("Global.NetRegistry")
 
 local Net = { DefineModule = NetRegistry.DefineModule }
 
+function Net.SubscribeReady(handler)
+    if not GlobalCore.NetTransport.CheckAvailable() then
+        return 0
+    end
+    assert(Class.isInstance(handler, "function"), "Net ready handler must be a function")
+    GlobalFunctions.NodeGraph.initLatent()
+    return GlobalCore.NetTransport.SubscribeReady(handler)
+end
+
+function Net.UnsubscribeReady(token)
+    if not GlobalCore.NetTransport.CheckAvailable() then
+        return false
+    end
+    return GlobalCore.NetTransport.UnsubscribeReady(token)
+end
+
 function Net.SubscribeReset(handler)
     if not GlobalCore.NetTransport.CheckAvailable() then
         return 0

@@ -10,17 +10,33 @@ local proxyClasses = {}
 function NetRegistry.DefineModule(name, proxyClass)
     assert(Class.isInstance(name, "string") and name ~= "", "Net module name must be a nonempty string")
     assert(proxyClasses[name] == nil, "Net module is already defined: " .. name)
+    if proxyClass == nil then
+        proxyClass = NetProxy
+    end
     assert(Class.isSubclass(proxyClass, NetProxy), "Net proxy class must derive from Global.NetProxy")
     proxyClasses[name] = proxyClass
 
     local module = {}
 
-    function module.CallRpcFunction(functionName, ...)
+    function module.CallAsync(functionName, callback, ...)
+        if not GlobalCore.NetTransport.CheckAvailable() then
+            return nil
+        end
+        assert(callback == nil or Class.isInstance(callback, "function"), "Net RPC callback must be a function or nil")
+        GlobalFunctions.NodeGraph.initLatent()
+        return GlobalCore.NetTransport.CallAsync(name, functionName, table.pack(...), function (result)
+            if callback ~= nil then
+                callback(result)
+            end
+        end)
+    end
+
+    function module.Send(functionName, ...)
         if not GlobalCore.NetTransport.CheckAvailable() then
             return
         end
         GlobalFunctions.NodeGraph.initLatent()
-        GlobalCore.NetTransport.CallRpcFunction(name, functionName, table.pack(...))
+        GlobalCore.NetTransport.Send(name, functionName, table.pack(...))
     end
 
     function module.Subscribe(eventName, handler)

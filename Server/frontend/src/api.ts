@@ -13,27 +13,22 @@ export interface ProjectStatus {
   lua: LuaProjectStatus;
   network: {
     onlineSessions: number;
+    boundSessions: number;
+    sendFailures: number;
   };
   policy: {
-    ipWriteIntervalSeconds: number;
+    trustedProxyCount: number;
     hosts: string[];
   };
-  storage: {
-    accountCount: number;
-    categoryNames: string[];
-    categoryScanTruncated: boolean;
-  };
+  storage: import('../../backend/storage.ts').ProjectStorageSummary;
 }
 
-export interface CategoryDocumentResponse {
-  value: WireValue;
-  sizeBytes: number;
-  updatedAt: string;
-}
+export type CategoryDocumentResponse = import('../../backend/storage.ts').CategoryDocument;
 
 export interface SearchMatch {
   account: string;
   category: string;
+  field: string;
   path: string[];
   key: WireValue;
   value: WireValue;
