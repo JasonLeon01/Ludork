@@ -1,38 +1,6 @@
 local Codec = {}
-local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-local reverse = {}
-for index = 1, #alphabet do
-    reverse[alphabet:byte(index)] = index - 1
-end
-
-local function encodeBytes(value)
-    local result = {}
-    for index = 1, #value, 3 do
-        local a, b, c = value:byte(index, index + 2)
-        local number = (a << 16) | ((b or 0) << 8) | (c or 0)
-        result[#result + 1] = alphabet:sub(((number >> 18) & 63) + 1, ((number >> 18) & 63) + 1) .. alphabet:sub(
-                ((number >> 12) & 63) + 1, ((number >> 12) & 63) + 1
-            ) .. (b and alphabet:sub(((number >> 6) & 63) + 1, ((number >> 6) & 63) + 1) or "=")
-            .. (c and alphabet:sub((number & 63) + 1, (number & 63) + 1) or "=")
-    end
-    return table.concat(result)
-end
-
-local function decodeBytes(value)
-    local result = {}
-    for index = 1, #value, 4 do
-        local a, b, c, d = value:byte(index, index + 3)
-        local number = (reverse[a] << 18) | (reverse[b] << 12) | ((reverse[c] or 0) << 6) | (reverse[d] or 0)
-        result[#result + 1] = string.char((number >> 16) & 255)
-        if c ~= 61 then
-            result[#result + 1] = string.char((number >> 8) & 255)
-        end
-        if d ~= 61 then
-            result[#result + 1] = string.char(number & 255)
-        end
-    end
-    return table.concat(result)
-end
+local encodeBytes = __EncodeBytes
+local decodeBytes = __DecodeBytes
 
 local function encoder()
     local nodes = 0

@@ -24,8 +24,9 @@ function adminMutation(request: Request): void {
 
 export async function createApplication(config: ServerConfig, dataDirectory: string, projectsDirectory = projectsPath): Promise<{ app: express.Express; attach: (server: Server) => void; close: () => Promise<void> }> {
   const app = express();
-  const auth = new Authentication();
   const storage = new Storage(dataDirectory);
+  await storage.recover(Object.keys(config.projects));
+  const auth = new Authentication();
   const writeRate = new WriteRateLimiter();
   const net = new NetServer(config, auth, new LuaServices(storage, writeRate), projectsDirectory);
   try { await net.start(); }

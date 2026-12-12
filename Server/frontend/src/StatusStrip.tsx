@@ -55,22 +55,28 @@ export function StatusStrip({ status, loading, lastUpdated, collapsed, onToggleC
         <div className="bento-meta">
           {status ? <>Up {formatUptime(status.uptimeSeconds)} · {status.lua.restarts} {status.lua.restarts === 1 ? 'restart' : 'restarts'}</> : 'Loading runtime telemetry…'}
         </div>
+        <div className="bento-meta">
+          {status && <>{formatBytes(status.lua.memoryBytes)} Lua · {status.lua.children} child VMs · {status.lua.tickDelayMs} ms tick lag</>}
+        </div>
       </article>
 
       <article className="bento-card">
         <div className="bento-top">
           <span className="bento-label">Sessions & Queue</span>
-          <span className="bento-chip">{status?.lua.activeInvocation ? 'Active call' : 'Idle'}</span>
+          <span className="bento-chip">{status ? <>{status.lua.activeInvocations} active</> : '—'}</span>
         </div>
         <div className="bento-value tabular">{status ? status.network.onlineSessions : '—'}<span className="bento-unit">online</span></div>
         <div className="bento-meta">
-          {status ? <>{status.lua.queuedInvocations} / 256 queued · {formatBytes(status.lua.queuedBytes)}</> : 'Checking connections…'}
+          {status ? <>{status.lua.queuedInvocations} queued · {status.lua.hostCalls} awaiting host</> : 'Checking connections…'}
+        </div>
+        <div className="bento-meta">
+          {status && <>{status.lua.activeInvocations + status.lua.queuedInvocations} / {status.lua.maxRequests} calls · {formatBytes(status.lua.queuedBytes)} / {formatBytes(status.lua.maxRequestBytes)}</>}
         </div>
       </article>
 
       <article className="bento-card">
         <div className="bento-top">
-          <span className="bento-label">Storage</span>
+          <span className="bento-label">Project</span>
           <button type="button" className="bento-link" onClick={onOpenQuery}>
             <span>Query</span><ArrowRightIcon size={13} />
           </button>
@@ -79,20 +85,22 @@ export function StatusStrip({ status, loading, lastUpdated, collapsed, onToggleC
         <div className="bento-meta">
           {status ? <>{status.storage.categoryNames.length}{status.storage.categoryScanTruncated ? '+' : ''} {status.storage.categoryNames.length === 1 ? 'category' : 'categories'} discovered</> : 'Scanning project storage…'}
         </div>
+        <div className="bento-meta">{status && <>{status.lua.channels} active channels</>}</div>
       </article>
 
       <article className="bento-card">
         <div className="bento-top">
-          <span className="bento-label">Write Policy</span>
+          <span className="bento-label">Limits</span>
           <span className="bento-chip">{status?.localMode ? 'Local' : 'Deployed'}</span>
         </div>
         <div className="bento-value tabular">
           {status ? (status.policy.ipWriteIntervalSeconds === 0 ? 'Off' : `${status.policy.ipWriteIntervalSeconds}s`) : '—'}
-          {status && status.policy.ipWriteIntervalSeconds > 0 && <span className="bento-unit">per IP</span>}
+          {status && status.policy.ipWriteIntervalSeconds > 0 && <span className="bento-unit">per IP write</span>}
         </div>
         <div className="bento-meta" title={status?.policy.hosts.join(', ') ?? ''}>
           {status ? (status.localMode ? '127.0.0.1 loopback only' : status.policy.hosts.length > 0 ? status.policy.hosts.join(', ') : 'Project path routing') : 'Loading policy…'}
         </div>
+        <div className="bento-meta">{status && <>{status.lua.rejected} queue rejections · {status.lua.timeouts} timeouts</>}</div>
       </article>
     </div>
   </section>;

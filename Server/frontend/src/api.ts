@@ -1,3 +1,4 @@
+import type { LuaProjectStatus } from '../../backend/lua-project.ts';
 import type { WireValue } from '../../backend/wire.ts';
 
 export class ApiFailure extends Error {
@@ -9,14 +10,7 @@ export interface ProjectStatus {
   project: string;
   localMode: boolean;
   uptimeSeconds: number;
-  lua: {
-    state: 'ready' | 'starting' | 'unavailable';
-    entry: string;
-    restarts: number;
-    activeInvocation: boolean;
-    queuedInvocations: number;
-    queuedBytes: number;
-  };
+  lua: LuaProjectStatus;
   network: {
     onlineSessions: number;
   };

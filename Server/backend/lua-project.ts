@@ -1,164 +1,336 @@
-import { fork } from 'node:child_process';
-import type { ChildProcess, ForkOptions } from 'node:child_process';
 import { ApiError } from './errors.ts';
-import type { ProjectConfig } from './config.ts';
-import { luaEntry } from './config.ts';
+import { luaEntry, runtimeLimits } from './config.ts';
+import type { ProjectConfig, RuntimeLimits } from './config.ts';
+import { Channels } from './channels.ts';
+import { LuaRuntime, unavailable } from './lua-runtime.ts';
+import { LuaScheduler } from './lua-scheduler.ts';
+import { LuaTimers } from './lua-timers.ts';
 import type { LuaServices } from './lua-services.ts';
-import type { Failure, Invocation, LuaReply } from './net-protocol.ts';
+import type { InternalRequest, Invocation, NetRequest } from './net-protocol.ts';
+import { countValue, fieldValue, invalid, networkName, stringValue, textValue } from './wire.ts';
 import type { WireValue } from './wire.ts';
+import { identifier } from './identity.ts';
 
-interface Job {
-  id: number;
-  invocation: Invocation;
-  bytes: number;
-  resolve: (reply: LuaReply) => void;
-  reject: (error: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
+interface VM {
+  runtime: LuaRuntime;
+  channels: Channels;
+  timers: LuaTimers;
+  modules: Set<string>;
+  started: boolean;
 }
 
-export interface LuaProjectStatus {
-  state: 'ready' | 'starting' | 'unavailable';
-  entry: string;
-  restarts: number;
-  activeInvocation: boolean;
-  queuedInvocations: number;
-  queuedBytes: number;
+interface Connection {
+  peer?: string;
+  send: (frame: Buffer, child: boolean) => void;
+  reset: (scope: 'project' | 'child', modules: string[]) => void;
+  child?: VM;
+  binding?: VM;
+  ready: boolean;
 }
+
+function strings(value: WireValue, max: number): string[] {
+  if (value[0] !== 'table' || !value[1].length || value[1].length > max) invalid('Invalid list size.');
+  const list = new Array<string>(value[1].length);
+  for (const [key, item] of value[1]) {
+    const index = Number(countValue(key, 0n, BigInt(list.length), 'Index'));
+    if (!index) invalid('Expected an array.');
+    list[index - 1] = textValue(item, 'Name');
+  }
+  return list;
+}
+
+export type LuaProjectStatus = ReturnType<LuaProject['status']>;
 
 export class LuaProject {
-  private child: ChildProcess | undefined;
   private readonly project: string;
   private readonly config: ProjectConfig;
   private readonly directory: string;
   private readonly services: LuaServices;
-  private readonly onReset: () => void;
-  private ready = false;
-  private starting = false;
+  private readonly limits: RuntimeLimits;
+  private readonly scheduler: LuaScheduler;
+  private readonly connections = new Map<string, Connection>();
+  private readonly children = new Map<string, VM>();
+  private main: VM;
+  private state: 'ready' | 'starting' | 'unavailable' = 'unavailable';
   private stopping = false;
   private restarts = 0;
-  private nextId = 0;
-  private queue: Job[] = [];
-  private active: Job | undefined;
-  private queuedBytes = 0;
-  private readonly hostCalls = new Set<Promise<void>>();
+  private recovering?: Promise<void>;
 
-  constructor(project: string, config: ProjectConfig, directory: string, services: LuaServices, onReset: () => void) {
-    this.project = project; this.config = config; this.directory = directory; this.services = services; this.onReset = onReset;
+  constructor(project: string, config: ProjectConfig, directory: string, services: LuaServices) {
+    this.project = project; this.config = config; this.directory = directory; this.services = services;
+    this.limits = runtimeLimits(config.runtime);
+    this.main = this.create('');
+    this.scheduler = new LuaScheduler(this.limits, invocation => this.route(invocation).runtime);
+  }
+
+  private create(id: string): VM {
+    const runtime = new LuaRuntime(id,
+      (invocation, name, args, signal) => this.host(vm, invocation, name, args, signal),
+      error => this.failed(vm, error), () => this.scheduler.wake());
+    const vm: VM = {
+      runtime, modules: new Set(), started: false,
+      channels: new Channels((sessionId, frame) => {
+        if (this.state === 'ready') this.connections.get(sessionId)?.send(frame, !!id);
+      }),
+      timers: new LuaTimers(
+        () => vm.started && runtime.writable && this.scheduler.pending < this.limits.maxRequests &&
+          this.scheduler.pendingBytes + 128 <= this.limits.maxRequestBytes,
+        request => this.internal(vm, request)
+      )
+    };
+    return vm;
   }
 
   async start(): Promise<void> {
-    const options: ForkOptions & { windowsHide: boolean } = { execArgv: [], windowsHide: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], serialization: 'advanced' };
-    const child = fork(new URL('./lua-worker.js', import.meta.url), [], options);
-    this.child = child;
-    this.starting = true;
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => { reject(new Error(`Lua startup timed out for project ${this.project}.`)); child.kill(); }, 10_000);
-      let started = false;
-      const fail = (message: string): void => {
-        clearTimeout(timer);
-        if (!started) reject(new Error(message));
-        else if (this.child === child && !this.stopping) this.reset(new ApiError(500, 'ServerFailure', 'The project Lua process stopped.'));
-      };
-      child.on('error', () => fail(`The Lua process could not start for project ${this.project}.`));
-      child.on('exit', () => fail(`The Lua process exited for project ${this.project}.`));
-      child.on('message', (message: { type: string; id: number; hostId: number; name: string; args: WireValue; ok: boolean; reset?: boolean } & LuaReply & Failure) => {
-        if (this.child !== child) return;
-        if (message.type === 'ready') {
-          clearTimeout(timer); started = true; this.starting = false; this.ready = true; resolve(); this.dispatch();
-        } else if (message.type === 'fatal') {
-          fail(`Lua scripts failed for project ${this.project}: ${message.message}`);
-          child.kill();
-        } else if (message.type === 'host_call' && this.active?.id === message.id) {
-          const job = this.active;
-          const operation = this.services.call(this.project, this.config, job.invocation, message.name, message.args).then(data => {
-            if (this.child === child && this.active === job && child.connected) child.send({ type: 'host_result', hostId: message.hostId, ok: true, data });
-          }).catch((error: unknown) => {
-            const failure = error instanceof ApiError ? error : new ApiError(500, 'ServerFailure', 'The Lua host operation failed.');
-            if (this.child === child && this.active === job && child.connected) child.send({ type: 'host_result', hostId: message.hostId, ok: false, code: failure.code, message: failure.message, retryAfterSeconds: failure.retryAfterSeconds });
-          }).finally(() => { this.hostCalls.delete(operation); this.dispatch(); });
-          this.hostCalls.add(operation);
-        } else if (message.type === 'result' && this.active?.id === message.id) {
-          if (message.reset) { this.reset(new ApiError(500, message.code, message.message)); return; }
-          const job = this.active;
-          this.active = undefined;
-          this.queuedBytes -= job.bytes;
-          clearTimeout(job.timer);
-          if (message.ok) job.resolve({ data: message.data, events: message.events });
-          else job.reject(new ApiError(500, message.code, message.message, message.retryAfterSeconds));
-          this.dispatch();
-        }
-      });
-      child.send({ type: 'init', directory: this.directory, entry: luaEntry(this.config.luaEntry), project: this.project });
-    }).catch((error: unknown) => {
-      if (this.child === child) {
-        this.starting = false;
-        this.ready = false;
-        this.rejectAll(new ApiError(503, 'ServerFailure', 'The project Lua process could not start.'));
+    this.state = 'starting';
+    const vm = this.main;
+    const sessions = Array.from(this.connections, ([sessionId, session]) => ({ sessionId, peerAddress: session.peer ?? '' }));
+    try {
+      await vm.runtime.start(this.project, this.directory, luaEntry(this.config.luaEntry), sessions, this.limits);
+      const gone = [];
+      for (const { sessionId, peerAddress } of sessions) {
+        if (this.connections.has(sessionId)) vm.channels.add(sessionId);
+        else gone.push(this.internal(vm, { type: 'disconnect', module: '', reason: 'closed' }, sessionId, peerAddress));
       }
+      await Promise.allSettled(gone);
+      await this.initialise(vm, ['nil']);
+      this.state = 'ready';
+      for (const connection of this.connections.values()) if (connection.ready) connection.reset('project', []);
+    } catch (error) {
+      this.state = 'unavailable';
+      await this.stopAll();
       throw error;
-    });
-  }
-
-  invoke(invocation: Invocation, bytes: number): Promise<LuaReply> {
-    if ((!this.ready && !this.starting) || this.stopping) return Promise.reject(new ApiError(503, 'ServerFailure', 'The project Lua process is unavailable.'));
-    if (this.queue.length + (this.active ? 1 : 0) >= 256 || this.queuedBytes + bytes > 8 * 1024 * 1024) return Promise.reject(new ApiError(429, 'RateLimited', 'The project request queue is full.', 1));
-    return new Promise((resolve, reject) => {
-      const job: Job = { id: ++this.nextId, invocation, bytes, resolve, reject, timer: setTimeout(() => this.timeout(job), 10_000) };
-      this.queue.push(job); this.queuedBytes += bytes; this.dispatch();
-    });
-  }
-
-  private dispatch(): void {
-    if (this.active || this.hostCalls.size > 0 || !this.ready || this.stopping) return;
-    this.active = this.queue.shift();
-    if (this.active) this.child!.send({ type: 'invoke', id: this.active.id, invocation: this.active.invocation });
-  }
-
-  private timeout(job: Job): void {
-    const error = new ApiError(504, 'Timeout', 'The server operation timed out. Its writes may already have completed.');
-    if (this.active === job) { this.reset(error); return; }
-    const index = this.queue.indexOf(job);
-    if (index >= 0) { this.queue.splice(index, 1); this.queuedBytes -= job.bytes; job.reject(error); }
-  }
-
-  status(): LuaProjectStatus {
-    return {
-      state: this.ready ? 'ready' : this.starting ? 'starting' : 'unavailable',
-      entry: luaEntry(this.config.luaEntry),
-      restarts: this.restarts,
-      activeInvocation: Boolean(this.active),
-      queuedInvocations: this.queue.length,
-      queuedBytes: this.queuedBytes
-    };
-  }
-
-  private reset(error: ApiError): void {
-    const child = this.child;
-    this.child = undefined; this.ready = false; this.starting = false;
-    child?.kill();
-    this.rejectAll(error);
-    setTimeout(() => this.onReset(), 0);
-    if (!this.stopping) {
-      ++this.restarts;
-      void this.start().catch(() => { this.ready = false; });
     }
   }
 
-  private rejectAll(error: ApiError): void {
-    const jobs = this.active ? [this.active, ...this.queue] : this.queue;
-    this.active = undefined; this.queue = []; this.queuedBytes = 0;
-    for (const job of jobs) { clearTimeout(job.timer); job.reject(error); }
+  private async initialise(vm: VM, data: WireValue): Promise<void> {
+    await this.internal(vm, { type: 'start', module: '', source: '', data });
+    if (vm.runtime.stopped || this.stopping) throw unavailable();
+    vm.started = true;
+    for (const [module, interval] of vm.runtime.modules) if (interval) vm.timers.schedule(module, interval, true);
   }
 
+  private route({ sessionId, request }: Invocation): VM {
+    const session = this.connections.get(sessionId);
+    if (!session?.ready || this.state !== 'ready' || this.stopping) throw unavailable();
+    const child = session.child;
+    if (child?.modules.has(request.module)) return child;
+    if (session.binding?.modules.has(request.module)) throw unavailable('Session binding in progress.');
+    return this.main;
+  }
+
+  async connect(id: string, session: Connection, acknowledge: () => void): Promise<void> {
+    if (this.stopping || this.state !== 'ready') throw unavailable();
+    this.connections.set(id, session);
+    const vm = this.main;
+    try {
+      const reply = await this.scheduler.enqueue({ request: { type: 'connect', module: '' }, sessionId: id, peer: session.peer }, 128, vm.runtime);
+      if (vm !== this.main || !this.connections.has(id) || vm.runtime.stopped) throw unavailable();
+      vm.channels.add(id);
+      vm.channels.commit(reply.events, acknowledge);
+      session.ready = true;
+    } catch (error) {
+      await this.disconnect(id, 'failed');
+      throw error;
+    }
+  }
+
+  async disconnect(id: string, reason: string): Promise<void> {
+    const session = this.connections.get(id);
+    if (!session) return;
+    this.connections.delete(id);
+    this.scheduler.cancelWhere(() => true, unavailable('The connection was closed.'), id);
+    const vms = [this.main, session.child ?? (session.binding?.channels.has(id) ? session.binding : undefined)];
+    await Promise.all(vms.map(async vm => {
+      if (!vm) return;
+      vm.channels.remove(id);
+      if (vm.runtime.ready) {
+        await this.internal(vm, { type: 'disconnect', module: '', reason }, id, session.peer, id)
+          .catch(() => { if (!vm.runtime.stopped) console.error('Lua disconnect callback failed for', this.project); });
+      }
+    }));
+  }
+
+  async request(id: string, request: NetRequest, bytes: number, acknowledge: (data?: WireValue) => void): Promise<void> {
+    const session = this.connections.get(id);
+    if (!session?.ready || this.state !== 'ready') throw unavailable();
+    const invocation = { request, sessionId: id, peer: session.peer };
+    const result = await this.scheduler.enqueue(invocation, bytes);
+    const vm = result.runtime === this.main.runtime ? this.main : session.child;
+    if (!vm || vm.runtime !== result.runtime || vm.runtime.stopped || !this.connections.has(id)) throw unavailable('Session routing changed.');
+    vm.channels.commit(result.events, () => acknowledge(result.data));
+  }
+
+  private async internal(vm: VM, request: InternalRequest, sessionId = '', peer?: string, key = ''): Promise<void> {
+    const bytes = 'data' in request ? Buffer.byteLength(JSON.stringify(request.data)) + 128 : 128;
+    const reply = await this.scheduler.enqueue({ request, sessionId, peer }, bytes, vm.runtime, key);
+    if (vm.runtime.stopped) throw unavailable();
+    vm.channels.commit(reply.events);
+  }
+
+  private async host(vm: VM, invocation: Invocation, name: string, args: WireValue, signal: AbortSignal): Promise<WireValue> {
+    signal.throwIfAborted();
+    const arg = (index: number): WireValue => fieldValue(args, index);
+    const text = (index: number): string => textValue(arg(index), 'Argument');
+    const runtime = vm.runtime;
+    if (name === 'Acquire') {
+      await runtime.locks.acquire(signal, strings(arg(1), 64).map(key => identifier(key, 'Lock key', 128)));
+      return ['nil'];
+    }
+    if (name === 'Release') { runtime.locks.release(signal); return ['nil']; }
+    if (['ReadField', 'ListFields', 'AccountExists', 'ListAccounts', 'WriteField', 'WriteBatch', 'AdmitWrite'].includes(name)) {
+      if (vm !== this.main && ['WriteField', 'WriteBatch', 'AdmitWrite'].includes(name)) invalid('Child VMs cannot write storage.');
+      return this.services.call(this.project, this.config, invocation, name, args, signal);
+    }
+    if (invocation.request.type === 'snapshot') invalid('Snapshots cannot change runtime state.');
+    if (name === 'Schedule' || name === 'CancelTimer') {
+      const id = Number(countValue(arg(1), 0n, BigInt(Number.MAX_SAFE_INTEGER), 'Timer'));
+      if (name === 'CancelTimer') vm.timers.cancel(id);
+      else {
+        const interval = Number(countValue(arg(2), 0n, 2147483647n, 'Interval'));
+        const repeat = arg(3);
+        if (!id || !interval || repeat[0] !== 'bool' || !runtime.modules.has(text(4))) invalid('Invalid timer.');
+        vm.timers.schedule(text(4), interval, repeat[1], id);
+      }
+      return ['nil'];
+    }
+    const id = text(1);
+    if (name === 'Post') {
+      if (vm !== this.main && id !== '') invalid('Child VMs may only message the main VM.');
+      const target = id === '' ? this.main : this.children.get(id);
+      const module = networkName(text(2), 'Module');
+      if (!target?.started || target === vm || !target.runtime.modules.has(module)) invalid('Invalid message destination.');
+      const request: InternalRequest = { type: 'message', module, source: runtime.id, data: arg(3) };
+      const bytes = Buffer.byteLength(JSON.stringify(request.data)) + 128;
+      const pending = this.scheduler.enqueue({ request, sessionId: '', peer: undefined }, bytes, target.runtime, 'messages:' + id);
+      void pending.then(reply => {
+        if (!target.runtime.stopped) target.channels.commit(reply.events);
+      }).catch(() => { if (!target.runtime.stopped) console.error('Lua VM message failed for', this.project); });
+      return ['nil'];
+    }
+    if (vm !== this.main || this.stopping) invalid('Only the main VM can control child VMs.');
+    if (name === 'CreateVM') {
+      identifier(id, 'VM');
+      if (this.children.has(id)) invalid('VM already exists.');
+      if (this.children.size >= this.limits.maxChildren) throw new ApiError(429, 'RateLimited', 'Child VM capacity reached.', 1);
+      let entry: string;
+      try { entry = luaEntry(text(2)); }
+      catch { return invalid('A project-relative child Lua entry is required.'); }
+      const child = this.create(id);
+      for (const module of strings(arg(3), 128)) child.modules.add(networkName(module, 'Module'));
+      this.children.set(id, child);
+      const abort = (): void => { void this.destroy(child, false); };
+      signal.addEventListener('abort', abort, { once: true });
+      try {
+        await child.runtime.start(this.project, this.directory, entry, [], this.limits);
+        for (const module of child.modules) if (!child.runtime.modules.has(module)) invalid('Child entry did not register ' + module);
+        await this.initialise(child, arg(4));
+        return stringValue(id);
+      } catch (error) { await this.destroy(child, false); throw error; }
+      finally { signal.removeEventListener('abort', abort); }
+    }
+    const child = this.children.get(id);
+    if (!child?.started) invalid('Unknown child VM.');
+    if (name === 'DestroyVM') { await this.destroy(child, false); return ['nil']; }
+    const sessionId = text(2);
+    const session = this.connections.get(sessionId);
+    if (!session?.ready) invalid('Expected an online session.');
+    if (name === 'BindSession') {
+      if (session.child || session.binding) invalid('Session is already bound.');
+      session.binding = child;
+      child.channels.add(sessionId);
+      try {
+        await this.internal(child, { type: 'connect', module: '' }, sessionId, session.peer);
+        signal.throwIfAborted();
+        if (session.binding !== child || !this.connections.has(sessionId)) throw unavailable();
+        session.child = child;
+      } catch (error) {
+        child.channels.remove(sessionId);
+        if (this.connections.has(sessionId) && !child.runtime.stopped) {
+          await this.internal(child, { type: 'disconnect', module: '', reason: 'failed' }, sessionId, session.peer).catch(() => undefined);
+        }
+        throw error;
+      } finally { session.binding = undefined; }
+    } else if (name === 'UnbindSession') {
+      if (session.child !== child) invalid('Session is not bound to this VM.');
+      this.detach(child, sessionId, session);
+      session.binding = child;
+      try { await this.internal(child, { type: 'disconnect', module: '', reason: 'unbound' }, sessionId, session.peer); }
+      finally { session.binding = undefined; }
+    } else invalid('Unknown host operation.');
+    return ['nil'];
+  }
+
+  private detach(child: VM, id: string, session: Connection): void {
+    child.channels.remove(id);
+    session.child = undefined;
+    session.binding = undefined;
+    this.scheduler.cancelWhere((i, vm) => vm === child.runtime || (!vm && child.modules.has(i.request.module)), unavailable('Child binding ended.'), id);
+  }
+
+  private async destroy(vm: VM, crashed: boolean): Promise<void> {
+    if (this.children.get(vm.runtime.id) !== vm) return vm.runtime.close();
+    this.children.delete(vm.runtime.id);
+    vm.timers.close();
+    for (const id of vm.channels.ids()) {
+      const session = this.connections.get(id);
+      if (!session) continue;
+      this.detach(vm, id, session);
+      if (crashed) session.reset('child', Array.from(vm.modules));
+    }
+    vm.channels.clear();
+    this.scheduler.cancelWhere((invocation, runtime) => runtime === vm.runtime ||
+      (invocation.request.type === 'message' && invocation.request.source === vm.runtime.id), unavailable());
+    await vm.runtime.close();
+    if (crashed && this.state === 'ready') await this.internal(this.main, { type: 'lost', module: '', source: vm.runtime.id });
+  }
+
+  private failed(vm: VM, error: Error): void {
+    if (this.stopping) return;
+    console.error('Lua VM stopped:', this.project, vm.runtime.id || 'main', error.message);
+    if (vm !== this.main) {
+      void this.destroy(vm, true).catch(() => console.error('Lua VM loss callback failed for', this.project));
+    } else if (this.state === 'ready') {
+      this.state = 'starting';
+      ++this.restarts;
+      this.recovering = this.stopAll().then(async () => {
+        if (this.stopping) return;
+        this.main = this.create('');
+        await this.start();
+      }).catch(() => { this.state = 'unavailable'; console.error('Lua recovery failed for', this.project); });
+    }
+  }
+
+  private async stopAll(): Promise<void> {
+    this.main.timers.close();
+    this.main.channels.clear();
+    this.scheduler.cancelWhere(() => true, unavailable('Project runtime restarted.'));
+    await Promise.all([this.main.runtime.close(), ...Array.from(this.children.values(), vm => this.destroy(vm, false))]);
+  }
+
+  status() {
+    const vms = [this.main, ...this.children.values()];
+    const sum = (value: (vm: VM) => number): number => vms.reduce((total, vm) => total + value(vm), 0);
+    const active = sum(vm => vm.runtime.active);
+    return {
+      state: this.state, entry: luaEntry(this.config.luaEntry), restarts: this.restarts,
+      activeInvocations: active, hostCalls: sum(vm => vm.runtime.waiting),
+      queuedInvocations: this.scheduler.pending - active, queuedBytes: this.scheduler.pendingBytes,
+      maxRequests: this.limits.maxRequests, maxRequestBytes: this.limits.maxRequestBytes,
+      memoryBytes: sum(vm => vm.runtime.memory), children: this.children.size,
+      tickDelayMs: Math.max(...vms.map(vm => vm.timers.delayMs)), channels: sum(vm => vm.channels.size),
+      rejected: this.scheduler.rejected, timeouts: this.scheduler.timeouts
+    };
+  }
+
+  get online(): number { return this.connections.size; }
+
   async close(): Promise<void> {
-    this.stopping = true; this.ready = false; this.starting = false;
-    this.rejectAll(new ApiError(503, 'ServerFailure', 'The server is stopping.'));
-    const child = this.child; this.child = undefined;
-    if (child && child.exitCode === null && child.signalCode === null) await new Promise<void>(resolve => {
-      const timer = setTimeout(() => child.kill(), 1_000);
-      child.once('exit', () => { clearTimeout(timer); resolve(); });
-      if (child.connected) child.send({ type: 'shutdown' }); else child.kill();
-    });
-    await Promise.allSettled(this.hostCalls);
+    this.stopping = true;
+    this.main.timers.close();
+    for (const vm of this.children.values()) vm.timers.close();
+    await Promise.all(Array.from(this.connections.keys(), id => this.disconnect(id, 'shutdown')));
+    await this.stopAll();
+    await this.recovering;
   }
 }
