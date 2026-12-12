@@ -12,7 +12,7 @@ Record three kinds of evidence separately:
 - **Measured constraints:** read the actual PNG dimensions, mode, alpha bounds, grid origin, and module rectangles. Measure representative opaque cross-sections of vertical walls and columns separately from shadows or antialiased fringes. Record stair rise, repeating texture pitch, door size, and anchor positions where they affect the requested edit.
 - **Uncertainty:** distinguish likely decorative seams from structural boundaries, obscured parts from transparent space, and visual estimates from measured values. Resolve uncertainty with additional crops or the project's tile configuration. Ask only if the remaining interpretation materially changes the requested result.
 
-Use the host model's visual reasoning for semantic interpretation, including GPT-6 when it is available. Numeric dimensions come from image inspection and measurement; a model's visual estimate or an image prompt is not a measurement. Do not introduce another model service or configuration to perform this step.
+If a map screenshot or gameplay clip is available, compare repeated placements to distinguish seams in the source from camera scaling, scrolling or sampling artefacts. Confirm grid coordinates and dimensions against the original pixels. Use the current host's visual tools without introducing a separate model service.
 
 ## Define the edit contract
 

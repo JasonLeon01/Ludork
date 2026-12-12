@@ -1,6 +1,6 @@
 ---
 name: ludork-bindings
-description: Change or review Ludork Core bindings, bindgen, Blueprint metadata, editor metadata consumers or graph execution. Use for BIND annotations, metadata schemas and generated Lua surfaces.
+description: Trace or change Ludork BIND_* declarations, bindgen, Lua binding output, Blueprint schemas, editor metadata consumers or graph execution.
 ---
 
 # Ludork bindings and Blueprint metadata
@@ -14,7 +14,7 @@ Documentation paths below are relative to `documents/trunk/docs/en_GB/` in the l
 - For native bindings or bindgen, read `Native C++ Development/Macro Reference.md` and `Native C++ Development/Generated Metadata and Stubs.md`, then the relevant section in `Native C++ Development/Binding a Class.md` or `Native C++ Development/Functions Events and Execution.md`.
 - For native runtime architecture, read `Native C++ Development/Build and Module Layout.md`; for Standard/native Lua semantics, also use [ludork-lua](../ludork-lua/SKILL.md).
 
-Use those pages as the protocol reference; do not maintain a second macro/decorator catalogue in agent instructions.
+For C++ source changes also follow [ludork-native](../ludork-native/SKILL.md). Trace one affected declaration to its generated signature, registration and actual consumer. Check the nearest working equivalent before changing a shared generator. An editor visibility problem may originate in metadata even when the Lua binding works.
 
 ## Change the source of truth
 
@@ -35,4 +35,4 @@ Generic conversions belong in recursive adapters, traits or declarative annotati
 - Ordinary labels derive from identifiers. Only operator nodes may have a literal `Meta.DisplayName`; do not add ordinary display-name/description overrides or evaluate labels with `LOC(...)`. Runtime localisation and drop-down values follow their own contracts. `TypeAdapter` is unsupported.
 - Use inline `BIND_*` options and lowercase `nil`/`true`/`false`. Ordered token lists and structured data use braces. Do not quote tokens to make empty variadic macros look like C++, or stringify property defaults as JSON. Historical quoted JSON in `meta(...)` remains accepted, but new/updated declarations use brace data. Structured metadata cannot retain nil fields; protocol nil placeholders have separate semantics.
 
-Verify the affected declaration through generation, compilation and its Lua/editor consumer using [ludork-verify](../ludork-verify/SKILL.md). Update every affected locale page when the contract changes.
+Verify the affected declaration through generation, compilation and its Lua/editor consumer using [ludork-verify](../ludork-verify/SKILL.md). For a generator change also check a representative unmodified consumer of the same conversion path. Update every affected locale page when the contract changes.

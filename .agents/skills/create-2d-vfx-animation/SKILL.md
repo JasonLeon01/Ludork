@@ -1,100 +1,44 @@
 ---
 name: create-2d-vfx-animation
-description: "Create complete transparent 2D game VFX frame sequences in ChatGPT Work or Codex, with numbered PNGs, sprite sheets, animation previews, and manifests. Use for JRPG spells, impacts, slashes, bursts, auras, projectiles, and status effects. Excludes character walk cycles, skeletal animation, and video frame extraction."
+description: Create, repair or export transparent 2D game effect sequences such as JRPG spells, impacts, slashes and auras. Use for numbered PNGs, sprite sheets and motion previews. Excludes character cycles, skeletal rigs and video frame extraction.
 ---
 
-# Create 2D VFX Animation
+# Create 2D VFX animation
 
-Build an actual frame sequence, not a single concept image or a video that is later sampled.
+## Choose the work
 
-## Host, tools, and files
+- For a new effect, deliver exactly the requested number of distinct frames. Default to a 12-frame one-shot at 12 fps, 512 × 512 RGBA PNG, front view, fixed camera, centred origin and a readable JRPG silhouette at gameplay scale.
+- For an edit, inspect the source frames and preserve unmentioned pixels, timing and layout. For packing or validation alone, start with the supplied frames and skip generation.
+- Use the requested output directory or a fresh `output/vfx/<effect-name>/` in the workspace. Keep numbered PNGs in `frames/`, starting with `frame_000.png`. Keep the phase map, filename checklist and applied generation prompts with the work. Do not write outputs into the skill or import them into game data unless requested.
+- Resolve scripts and references relative to this file. In a cloud host materialise bundled resources through the host's skill tools. Use Python 3.10+ with Pillow. Check `"<python>" -c "from PIL import Image"` and install Pillow in a task virtual environment if missing. In PowerShell, precede a quoted executable path with `&`.
 
-- Resolve this skill's directory from its loaded `SKILL.md` location. Resolve `scripts/` and `references/` relative to that directory, not the shell working directory. In a cloud host, materialize the bundled files with the host's skill-resource tools before running scripts; do not reuse a local Windows path.
-- Use the current host's built-in image-generation/editing tool. If the `imagegen` skill is available, load its built-in workflow. Follow the actual tool schema for references and returned images; do not invent tool parameters or require a ChatGPT browser session. If generation is unavailable, report that prerequisite; do not silently switch to a paid API or require an API key.
-- Use the user's output directory, or a new `output/vfx/<effect-name>/` directory under the task workspace. Keep a `frames/` subdirectory, a phase/filename checklist, and the applied prompts there. Do not write generated assets into this skill directory or import them into game data unless requested.
-- Find a Python 3.10+ interpreter and verify Pillow using `"<python>" -c "from PIL import Image"`. Reuse an available environment; if Pillow is missing, install it into a task virtual environment with that interpreter's `-m pip install Pillow`. Do not assume `python3` exists on Windows. In PowerShell, invoke a quoted executable path with `&`.
-- Copy each accepted image from the actual path or downloadable artifact returned by the image tool. Never guess a generated-image filename. If the host cannot expose image bytes, report the exact generated count and the missing export capability; an inline preview alone does not complete a file-delivery request.
+## Design the sequence
 
-## Non-negotiable completion contract
+Read [effect-spec.md](references/effect-spec.md) for phase timing, looping, anchoring and acceptance. Record the action, element, palette, viewpoint, canvas, frame count, fps, anchor, exclusions and playback mode. Fill unspecified fields from the defaults.
 
-- Treat a request for `N` frames as a request for exactly `N` distinct final images.
-- Generate one final frame per built-in image call, using the image tool exposed by the current host. Count saved, validated files rather than successful tool calls.
-- Count a generated apex keyframe as one of the `N` frames only when it matches its assigned frame index. Generate the remaining `N - 1` frames before finishing.
-- Keep a checklist of expected filenames and generated filenames. Do not enter the final response while any expected frame is missing.
-- Do not pause for apex approval unless the user explicitly requests a review checkpoint or the request is genuinely ambiguous. The apex is normally an internal consistency reference.
-- Do not present one keyframe as a finished animation. If a tool failure prevents completion, label the result incomplete and report the exact completed count, such as `4/12`.
+Use a supplied reference for the aspects the user requested. If a clip or sound cue controls timing and the host can inspect it, locate the onset, impact and decay. Map their timestamps relative to the effect start onto the target frame rate. Recheck the frames around the hit. Keep observed cues separate from inferred timing. Generate original frames rather than extracting the footage.
 
-## Default production profile
+Assign each frame a visible change. Distinguish anticipation, apex and dissipation. Keep a stable safe area, normally 85% of the canvas. For a loop, plan the transition from the last frame back to the first.
 
-Use these defaults unless the user overrides them:
+## Generate and resume
 
-- one-shot effect, 12 frames at 12 fps
-- 512 × 512 RGBA PNG frames
-- front view, centered origin, fixed camera and fixed canvas
-- transparent background with preserved alpha
-- readable JRPG silhouette at gameplay scale
-- filenames `frame_000.png` through `frame_011.png`
-- deliver numbered frames, `spritesheet.png`, `preview.apng`, `preview.gif`, and `manifest.json`
+Use the host's built-in image generation and editing workflow. Load the `imagegen` skill when available and follow the tool's actual reference and output schema. Do not require a browser session or switch to a paid API. If generation or access to output bytes is unavailable, complete independent checks and report the missing capability and exact saved count.
 
-Treat GIF as a lossy preview. Preserve PNG/APNG or the sprite sheet as the alpha-quality deliverable.
+Read [prompt-recipes.md](references/prompt-recipes.md) before generating. Preserve the same medium, edges, density, glow, palette, motifs, direction, canvas, origin and camera. Describe each frame's phase, footprint, opacity, fragments and energy distribution. Request real transparency. Exclude unrelated characters, scenery, floor shadows, text, borders, guides, checkerboards and mattes.
 
-## Workflow
+1. Inventory existing files first. Match each accepted frame to its assigned index. Reuse a valid apex or generate the missing apex as an internal reference at its assigned index. Continue without pausing unless the user requested a checkpoint or a material ambiguity remains.
+2. Use one built-in image call per missing final frame, working outwards from the apex with the nearest accepted frames as references. Count the apex once. Never substitute a generated grid, duplicated image or single keyframe for the sequence.
+3. Save each accepted result from its actual path or downloadable artifact. Check dimensions, alpha, clipping and consistency before marking its filename complete. If alpha fails, try a targeted transparent-background edit. Report unresolved transparency instead of silently colour-keying.
+4. After interruption, reconcile the checklist with files on disk. Continue with missing or rejected frames. Repair only the affected frame and review both neighbouring transitions. Keep working through the requested count, reporting an incomplete count only if genuinely blocked.
 
-1. **Write the effect brief.** Record element, action, visual language, palette, viewpoint, dimensions, frame count, fps, loop behavior, anchor, and exclusions. If the request is usable, fill unspecified fields from the default profile instead of blocking.
-2. **Create a style lock.** Define stable invariants: medium, stroke/edge character, detail density, glow behavior, palette, silhouette, canvas, and camera. When the user supplies a reference, label whether it controls style, shape, timing, or all three.
-3. **Plan phases.** Read `references/effect-spec.md`. Assign every frame a phase and a visible change. Avoid equally spaced scale changes; emphasize anticipation, apex, and dissipation.
-4. **Generate the apex frame as an internal checkpoint.** Assign it a real frame index, use the built-in image generation path, and request genuine transparency. Unless the user asked to choose a style variant, immediately continue instead of yielding the keyframe as the result.
-5. **Generate every remaining frame.** Make separate image-generation calls until the filename checklist reaches `N/N`. Generate outward from the apex: neighboring frames first, then earlier and later frames. Use the apex and nearest accepted frame as references when possible. Never ask the image model to render a labeled grid or sprite sheet as the final asset.
-6. **Lock invariants on every call.** Repeat the style lock, fixed canvas, fixed origin, transparent background, no text, no character, no environment, no border, and no camera change. Describe the exact visible state of that frame rather than saying only “next animation frame.”
-7. **Review as a sequence.** Inspect silhouette, center of mass, scale, palette, alpha edges, energy continuity, and temporal spacing. Regenerate only the drifting frame with a single targeted correction. Do not repaint accepted frames merely to make minor differences disappear.
-8. **Persist every frame.** After each call, copy the accepted image into `frames/` under its assigned filename and update the checklist. Inspect its actual dimensions and alpha before accepting it. A requested size in the prompt is not proof of output size. Use image-tool edits to fix the canvas or alpha. On resumption, inspect the saved checklist and files and generate only missing or rejected frames.
-9. **Export deterministically.** After confirming `N/N` PNGs exist, run:
+## Export and review
 
-   ```text
-   "<python>" "<skill-dir>/scripts/build_vfx_sheet.py" "<output-dir>/frames" --output-dir "<output-dir>" --expected-frames 12 --fps 12
-   ```
+After confirming all expected frames, run the [exporter](scripts/build_vfx_sheet.py) with the actual count and fps. Add `--loop` only for looping effects.
 
-   Replace `12` with the requested frame count and fps. Add `--loop` only for looping effects. The exporter checks consecutive filenames, includes the numbered frames in the output package, and records their paths relative to `manifest.json`.
+```text
+"<python>" "<skill-dir>/scripts/build_vfx_sheet.py" "<output-dir>/frames" --output-dir "<output-dir>" --expected-frames 12 --fps 12
+```
 
-10. **Report the production spec.** Return the completed frame count, fps, actual canvas, playback mode, alpha status, warnings, and links to the output directory and previews. Keep the phase map and applied prompts with the files. Use the host's artifact links in cloud Work and absolute file links for local outputs. Never report success unless the completed count equals the requested count.
+Inspect the APNG or GIF at playback speed, including at least three cycles for loops where playback is available. Examine adjacent PNGs for jumps in silhouette, centre of mass, opacity, palette, direction, alpha edges and spacing. Verify the intended one-shot ending or loop seam. Review exporter warnings. APNG and GIF are silent. For sound alignment, compare the actual cue time with the exported frame timing, including any duration rounding. If the relevant media cannot be inspected, state that limitation. A GIF is a lossy preview.
 
-## Image-generation rules
-
-- Run the multi-frame request as one continuous work turn. Use commentary updates between calls when useful, but do not send a final response between frames.
-- For a 12-frame request, plan 12 final image calls or one apex call plus 11 remaining frame calls. Do not confuse one image containing one effect with a frame sequence.
-- For a frame edit, preserve all unmentioned pixels and invariants aggressively.
-- Prefer actual adjacent-frame references over prose-only consistency claims.
-- Keep the effect fully inside a stable safe area, normally 85% of the canvas.
-- Do not bake checkerboards, black mattes, drop shadows from an imaginary floor, captions, frame numbers, or guides into an image.
-- Do not claim transparency merely because the backdrop looks blank. Verify an alpha channel during export.
-- If generated output lacks usable alpha, make one targeted transparent-background edit. If it still fails, report the limitation rather than silently using color-key transparency.
-
-## Prompt construction
-
-Read `references/prompt-recipes.md` before generating frames. Maintain two blocks:
-
-- **Style lock:** identical across every call.
-- **Frame delta:** unique phase, footprint, direction, opacity, fragments, and energy distribution for one frame.
-
-For temporal consistency, describe conserved visual motifs such as the same clockwise spiral, three primary water ribbons, the same cyan core, or the same crescent direction. Let secondary droplets and wisps evolve.
-
-## Quality gates
-
-Reject or repair a frame when any of these occur:
-
-- canvas size or origin changes
-- background is opaque or contains a checkerboard
-- effect is clipped unintentionally
-- unrelated objects, characters, scenery, text, or borders appear
-- palette or rendering medium changes noticeably
-- silhouette jumps without a planned impact or smear frame
-- the effect appears as a static image duplicated across frames
-- loop endpoints disagree when a seamless loop was requested
-
-Use the exporter warnings as diagnostics. A valid export does not guarantee good motion; always inspect the APNG or GIF preview.
-
-## Resource routing
-
-- Read `references/effect-spec.md` to design timing, phase allocation, looping, anchoring, and acceptance criteria.
-- Read `references/prompt-recipes.md` to create the style lock, per-frame prompts, and repair prompts.
-- Run `scripts/build_vfx_sheet.py` after frames exist to validate alpha/canvas consistency and build deliverables.
+Report the saved count, fps, dimensions, playback mode, alpha and any unresolved warnings. Link the frames, `spritesheet.png`, `preview.apng`, `preview.gif` and `manifest.json` using actual artifact links or absolute local paths. For narrower requests deliver only the requested outputs.

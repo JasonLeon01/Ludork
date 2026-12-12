@@ -1,37 +1,37 @@
 ---
 name: create-rpg-maker-tileset
-description: "Create, extend, repair, pack, and validate 32px tileset PNGs in ChatGPT Work or Codex. Inspect existing terrain, walls, stairs, props, and multi-cell structures before editing, preserving their scale and layout. New sheets default to regular RPG Maker XP; excludes character sheets, battle animations, and autotiles."
+description: Create, extend, repair, pack or validate 32px terrain and object tilesets. Preserve existing layouts. New regular RPG Maker XP sheets use the RMXP profile. Excludes character sheets, battle animations and autotiles.
 ---
 
 # Create RPG Maker Tilesets
 
-Create a usable tileset, not merely a concept sheet. Keep the art coherent, then enforce dimensions and grid rules deterministically.
+Deliver the requested sheet or check the supplied art. Use the image for visual decisions and the manifest, pixel measurements and validator for exact layout.
 
 ## Host, tools, and files
 
-- Resolve this skill's directory from its loaded `SKILL.md` location. Resolve `scripts/` and `references/` relative to that directory, not the shell working directory. In a cloud host, materialize the bundled files with the host's skill-resource tools before running scripts; do not reuse a local Windows path.
-- Use the current host's built-in image-generation/editing tool. If the `imagegen` skill is available, load its built-in workflow. Follow the actual tool schema for references and returned images; do not invent tool parameters or require a ChatGPT browser session. If generation is unavailable, report that prerequisite; existing-asset packing and validation can still run. Do not silently switch to a paid API or require an API key.
+- Resolve resources relative to this file. In a cloud host materialise bundled resources through the host's skill tools.
+- For new or repaired art use the current host's built-in image generation and editing workflow. Follow the actual tool schema and load `imagegen` when available. If generation is unavailable, continue any requested packing and validation that can run. Do not switch to a paid service or require a browser session.
 - Use the user's output directory, or a new `output/tilesets/<theme-name>/` directory under the task workspace. Keep source modules in `tiles/`, with `manifest.json`, applied prompts, the final PNG, and the coordinate legend beside it. Copy accepted source art from the actual path or downloadable artifact returned by the image tool. Do not write outputs into this skill directory or import them into game data unless requested.
 - Find a Python 3.10+ interpreter and verify Pillow using `"<python>" -c "from PIL import Image"`. Reuse an available environment; if Pillow is missing, install it into a task virtual environment with that interpreter's `-m pip install Pillow`. Do not assume `python3` exists on Windows. In PowerShell, invoke a quoted executable path with `&`.
 - Deliver actual files: use host artifact links in cloud Work and absolute file links for local outputs. If the host cannot expose generated image bytes, identify the missing export capability instead of presenting an inline concept as a packed tileset.
 
 ## Choose the workflow
 
+- **Pack or validate supplied files.** Use the requested or recorded profile. For an existing 32px layout with no declared profile, pass `--profile generic32` explicitly because the validator defaults to `rmxp`. Run only the relevant [packing or validation step](#packing). Preserve source art. Do not generate replacements or change the layout for a validation-only request.
+
 - **Existing asset:** open the actual image before deciding what to change. Read [existing-asset-editing.md](references/existing-asset-editing.md), inspect details and measure the grid, then preserve the established layout with the `generic32` profile unless the user explicitly requests conversion to RMXP. Do not infer an RMXP layout from the filename or this skill's name.
 - **New sheet:** determine the theme, style, and inventory. If unspecified, use the RMXP regular-tileset profile and the starter inventory below. Read [rmxp-tileset-spec.md](references/rmxp-tileset-spec.md) and follow the new-sheet workflow.
 
 ## New-sheet workflow
 
-1. Establish the theme, style, and tile inventory.
-2. Select the target profile from the user's engine and layout requirements.
-3. Plan rows and coordinates before image generation. For `rmxp`, reserve cell `(0,0)` as fully transparent.
-4. Generate source art with the image-generation tool. Prefer coherent batches by material or function, then isolate and repair individual modules. Do not trust the image model to produce exact sheet dimensions, grid placement, or perfect seams.
-5. Inspect actual source dimensions and alpha, then normalize every module to dimensions that are exact multiples of 32px using the host's supported image-editing workflow. A requested size in the prompt is not proof of output size. Keep full-cell terrain opaque where it must tile; keep only unused sheet space and object surroundings transparent.
-6. For repeatable textures, test opposite edges and repair visible seams before packing. Include required edge, corner, transition, and shadow variants rather than only center fills.
-7. Write a JSON manifest and run `scripts/pack_tileset.py` to build the final PNG.
-8. Run `scripts/validate_tileset.py` with the selected `--profile` on the result. Fix every error; treat warnings as a visual review checklist.
-9. Inspect the PNG at 100% nearest-neighbor scale and as a repeated map mockup. Repair clipping, halos, inconsistent light direction, palette drift, duplicated silhouettes, and grid bleeding.
-10. Deliver the final PNG, manifest, and a short tile-coordinate legend. Include a nearest-neighbor preview only when it helps review.
+1. Plan rows and coordinates before image generation. For `rmxp`, reserve cell `(0,0)` as fully transparent.
+2. Generate source art with the image-generation tool. Prefer coherent batches by material or function, then isolate and repair individual modules. Do not trust the image model to produce exact sheet dimensions, grid placement, or perfect seams.
+3. Inspect actual source dimensions and alpha, then normalize every module to dimensions that are exact multiples of 32px using the host's supported image-editing workflow. A requested size in the prompt is not proof of output size. Keep full-cell terrain opaque where it must tile; keep only unused sheet space and object surroundings transparent.
+4. For repeatable textures, test opposite edges and repair visible seams before packing. Include required edge, corner, transition, and shadow variants rather than only center fills.
+5. Write a JSON manifest and run `scripts/pack_tileset.py` to build the final PNG.
+6. Run `scripts/validate_tileset.py` with the selected `--profile` on the result. Fix every error; treat warnings as a visual review checklist.
+7. Inspect the PNG at 100% nearest-neighbor scale and as a repeated map mockup. Check joins across tile boundaries, including corners and transitions, in the intended arrangement. Repair clipping, halos, inconsistent light direction, palette drift, duplicated silhouettes, and grid bleeding.
+8. Deliver the final PNG, manifest, and a short tile-coordinate legend. Include a nearest-neighbor preview only when it helps review.
 
 ## Art-direction rules
 
@@ -87,6 +87,8 @@ Each source must be RGBA PNG and have width and height divisible by 32. Coordina
 "<python>" "<skill-dir>/scripts/pack_tileset.py" "<output-dir>/manifest.json" "<output-dir>/tileset.png"
 "<python>" "<skill-dir>/scripts/validate_tileset.py" "<output-dir>/tileset.png" --profile rmxp
 ```
+
+The example commands use the RMXP profile. Match the validation flag to the selected profile. A fully opaque terrain sheet can legitimately trigger a transparency warning. Inspect its intended use before proposing changes.
 
 Use `--allow-overwrite` only for an intentional repair layer. Never silently overlap modules.
 

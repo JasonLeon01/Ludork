@@ -1,6 +1,6 @@
 ---
 name: ludork-ui
-description: Create or change Ludork Avalonia form inputs, declarative UI assets/controllers and native UI adapters. Use for input styling, UI asset moves, ownership and cross-layer UI contracts.
+description: Edit Ludork Avalonia form inputs, declarative game UI, Controllers, UI assets and icons, or native UI adapters. The Server management website uses ludork-server.
 ---
 
 # Ludork UI
@@ -19,6 +19,10 @@ Use [Editor/Views/Utils/EditorInputs.cs](../../../Editor/Views/Utils/EditorInput
 
 Call these on `EditorInputs`; do not recreate their colours, borders, padding or focus behaviour. Read-only inputs must remain non-focusable, outside the tab order and free of an editable caret. Pure multiline display such as Markdown code blocks is exempt. Colour-picker numeric inputs may use `stretch: false` with a dedicated width.
 
+## Game images
+
+In the owning template, keep item and equipment icons in `Assets/Icons` and static system images, including HUD utility icons, in `Assets/System`. Use the icons declared by General Data for item and equipment actions. Reference the same system image path from both declarative assets and Controllers instead of duplicating it under Icons.
+
 ## Declarative assets and controllers
 
 Read `Lua and Blueprint Scripting/Declarative UI/Authoring Workflow.md` and the affected section in `Lua and Blueprint Scripting/Declarative UI/Asset Schema and Control Registry.md` or `Lua and Blueprint Scripting/Declarative UI/Runtime Contract.md` before editing. For native adapters, read `Native C++ Development/Native UI Adapters.md`.
@@ -33,4 +37,6 @@ Read `Lua and Blueprint Scripting/Declarative UI/Authoring Workflow.md` and the 
 - Keep static hierarchy, row kinds and layout in JSON, and reuse its generated instances. For model-dependent rows, use `self:createCollection(container, RowControllerClass)`, then `add(model, logicalSize?)`, `items`, `clear()` and `layout()`; do not maintain duplicate row construction or disposal lists. Views own their static children, bound Controller and dynamic collections. Dispose the owning window, View or Controller at the end of its lifetime. View disposal automatically clears native callbacks on generated controls; custom Controller disposal only releases resources or callbacks outside the owned View tree before inherited disposal.
 - Keep JSON declarative. Controllers own callbacks, dynamic text and model access; native controls own rendering and primitive interaction. Apply [ludork-lua](../ludork-lua/SKILL.md) to Lua edits and [ludork-bindings](../ludork-bindings/SKILL.md) to binding changes.
 
-Run the applicable UI checks in [ludork-verify](../ludork-verify/SKILL.md). For visible changes, inspect the affected editor form or game UI, including input/focus or nested-asset behaviour where relevant.
+## Inspect the interaction
+
+Run the applicable [verification checks](../ludork-verify/SKILL.md). Compare the actual editor or running scene with the requested behaviour at the relevant size, locale and input mode. Exercise focus, hit testing or nested View ownership where affected. For a failure visible only during a transition, inspect the sequence from the triggering input through the final frame. Recheck the same interaction after the fix.
