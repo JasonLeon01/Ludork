@@ -25,6 +25,10 @@ public:
     void fixedUpdate(float fixedDelta);
 
 private:
-    std::vector<std::shared_ptr<Actor>> actors_;
+    using ActorList = std::vector<std::shared_ptr<Actor>>;
+    bool isActive(const ActorList& snapshot,
+                  const std::shared_ptr<Actor>& actor) const;
+
+    std::shared_ptr<const ActorList> actors_;
     std::unordered_map<Actor*, unsigned int> tickEvents_;
 };
