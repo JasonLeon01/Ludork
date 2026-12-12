@@ -15,7 +15,7 @@ Chargez les modules natifs par leur nom racine (`require("Engine")`) et les modu
 
 | Thème | Documentation |
 |---|---|
-| Proxys d’instantanés Lua distants, RPC sans retour, événements en ligne et sondes de connexion (`Global.Net`, `Global.NetProxy`, Storage, `GlobalCore.Server.CheckConnectionAsync`) | [API client native du serveur simple](<../../Serveur simple/API client native.md>) |
+| Proxys d’instantanés Lua distants, RPC asynchrones, messages à sens unique, événements en ligne et sondes de connexion (`Global.Net`, `Global.NetProxy`, `GlobalCore.Server.CheckConnectionAsync`) | [API client native du serveur simple](<../../Serveur simple/API client native.md>) |
 | Courbes, données d’animation et lecture d’animations | [Engine : courbes scalaires](<Core Modules/Engine/Courbes scalaires.md>), [Engine : courbes vectorielles](<Core Modules/Engine/Courbes vectorielles.md>), [Engine : données d’animation et graphismes](<Core Modules/Engine/Données d’animation et graphismes.md>) et [GlobalCore : animation et lumière](<Core Modules/GlobalCore/Animation et lumière.md>) |
 | Acteurs, personnages et composants | [Engine : types de gameplay](<Core Modules/Engine/Types de gameplay.md>) |
 | Calques de tuiles, cartes de tuiles, AutoTiles, tilesets et matériaux | [Engine : cartes et matériaux](<Core Modules/Engine/Cartes et matériaux.md>) |

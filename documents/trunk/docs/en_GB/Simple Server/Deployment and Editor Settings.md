@@ -1,6 +1,6 @@
 # Simple Server: Deployment and Editor Settings
 
-Ludork Server is an optional Node.js service with a Lua logic layer providing explicit data snapshots, void RPCs and online events over WebSocket. Account data is stored in data-only `.ldata` category files and viewed through a read-only management website; gameplay code decides what to fetch, refresh or write, and the service neither synchronises multiplayer state automatically nor replaces local saves.
+Ludork Server is an optional Node.js service. Project Lua modules provide explicit snapshots, asynchronous RPCs, one-way messages and online events over WebSocket. Game code decides when to fetch, update or persist state. The server does not automatically synchronise players or replace local saves. The management website provides read-only access to project data.
 
 A **C++ Source** project can include its own editable server for local Play and for building a deployment archive, or connect to a separately deployed service; players never need Node.js installed locally. A converted **Standalone** project retains any Release server connection compiled into its runtime.
 
@@ -61,7 +61,7 @@ Each project starts one main Lua virtual machine (VM) in its own process. It han
 
 In an editable project, write the main entry in `Server/lua/templates/Main.lua`. Put child entry scripts and project modules in the same directory tree. Local Play loads scripts from this tree and the editor's **Server** packaging target copies them into the deployment's private project directory.
 
-The deploy script creates `projects/<hex-project-name>/Main.lua`, initially registering `Modules.Storage`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes (printed during deployment). Place project-owned Lua modules there: the server loads framework modules from `lua/` and project modules from this private directory, and never sends project source to game clients or serves it from the management website.
+The deploy script creates `projects/<hex-project-name>/Main.lua`. The default entry loads `Framework.Net` and registers no remote modules. Storage is available only to server Lua through `context.Storage`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes (printed during deployment). Place project-owned Lua modules there. The server loads framework modules from `lua/` and project modules from this private directory, and never sends project source to game clients or serves it from the management website.
 
 Each project object in `config/projects.json` may set `luaEntry` (defaulting to `Main.lua`) to a relative `.lua` path within that project's directory using `/` separators. Absolute paths, empty segments, `.` or `..`, backslashes, colons, control characters and paths over 512 UTF-8 bytes are rejected. Redeployment preserves both `luaEntry` and any existing entry file. Restart the server after changing source or `luaEntry`.
 
@@ -78,11 +78,12 @@ In `config/projects.json`, edit the `runtime` object inside the project's existi
 | `maxInFlight` | 64 | Concurrent calls per VM, including calls waiting for the host |
 | `mainMemoryMiB` | 128 | Lua allocator in the main VM, in MiB |
 | `childMemoryMiB` | 64 | Lua allocator in each child VM, in MiB |
+| `cacheMiB` | 64 | Hot storage values per project, in MiB, up to 262144 fields |
 | `maxChildren` | 4 | Child VMs per project, with `0` disabling creation |
 | `maxEvents` | 1024 | Events and channel membership changes queued by one handler |
 | `maxEventBytes` | 8388608 | Bytes of encoded event frames and target names or IDs queued by one handler (8 MiB) |
 
-Use integer values from `1` to `2147483647`, with a maximum of `2048` for either memory setting. Only `maxChildren` accepts zero. Unknown fields or invalid values in `runtime` prevent startup. The memory settings limit Lua allocations within each process. Allow extra memory for Node.js, WebAssembly and network buffers. Startup, disconnect and VM loss callbacks have a shared reserve of 1024 calls and 1 MiB beyond the ordinary project limits.
+Use integer values from `1` to `2147483647`, with a maximum of `2048` for all three MiB settings. Only `maxChildren` accepts zero. Unknown fields or invalid values in `runtime` prevent startup. The Lua allocator limits apply per VM. Budget separately for the storage cache, field index, Node.js, WebAssembly and network buffers. Startup, disconnect and VM loss callbacks have a shared reserve of 1024 calls and 1 MiB beyond the ordinary project limits.
 
 Local Play reads the same fields from the JSON object in `LUDORK_LOCAL_RUNTIME`. Set it in the editor's environment before launch, or start a local session from `Server/` with a project directory name. This example uses a POSIX shell and disables child VMs.
 
@@ -92,19 +93,19 @@ LUDORK_LOCAL_RUNTIME='{"maxChildren":0}' node tools/project.mjs local MyGame
 
 Wait for `LUDORK_SERVER_READY` before connecting. Keep standard input open for the session and close it to stop both services. Local overrides apply only to that process and stay out of the deployment archive.
 
-## Configure the write interval
+## Trusted proxies and HMAC keys
 
-Each project has an `ipWriteIntervalSeconds` field in `config/projects.json` (under `projects["MyGame"]` for the example project). New deployments set it to **180 seconds**, and omitting it selects 180. Edit this field inside the existing project object while preserving credential hashes and other projects:
+If a reverse proxy terminates player connections, set `trustedProxies` inside the existing project object in `config/projects.json`. For example, if the only proxy connects from the IPv4 loopback address, use this project fragment.
 
 ```json
-{"ipWriteIntervalSeconds":180}
+{"trustedProxies":["127.0.0.1"]}
 ```
 
-This is a project-object fragment rather than a replacement file. Set `0` to disable the interval, or a non-negative integer up to `9007199254740991` to choose another duration; fractional values, strings, `null` and negative numbers are rejected. Redeploying a project preserves its interval and data. **Restart the server after editing** because the running process does not reload configuration automatically.
+List up to 256 IPv4 or IPv6 addresses or CIDR blocks. Include only proxies you control. Configure the edge proxy to replace any client-supplied `X-Forwarded-For` header. The server checks the TCP peer first. For a trusted peer, it reads the chain from right to left through trusted proxies, stopping at the first untrusted address or the leftmost address. It rejects chains longer than 32 addresses and invalid addresses encountered during this check. By default the list is empty. Untrusted peers and local Play cannot supply a forwarded address. Redeployment preserves the list. Restart after editing it.
 
-The interval applies only to the supplied `Storage.WriteField` RPC and is shared across writes from the same TCP client IP to the same project (users behind a shared NAT or reverse proxy share one allowance). Custom RPCs implement their own business rules and do not inherit it, and other projects have independent allowances.
+`context.PeerAddress` always identifies the TCP peer. The server uses `context.ClientAddress` for connection and password rate limits. Without a trusted proxy chain, players behind the same proxy share these limits.
 
-See [write rate limits](<HTTP Protocol.md#write-rate-limits>) for admission, failure and restart behaviour, and [RPC lifecycle](<Native Client API.md#call-rpcs-and-receive-events>) for handling uncertain outcomes.
+For `context.Crypto:HmacSha256(name, message)`, supply the secret through the backend environment variable `LUDORK_SERVER_HMAC_<PROJECT_HEX>_<NAME>` before starting the service. Encode the project's UTF-8 bytes in **uppercase** hexadecimal. The key name starts with an uppercase ASCII letter and contains up to 64 uppercase ASCII letters, digits or underscores. For project `MyGame` and name `LOGIN`, use `LUDORK_SERVER_HMAC_4D7947616D65_LOGIN`. Its value must encode 32–64 random bytes as 64–128 hexadecimal digits. Keep secrets out of scripts, client builds, project files and logs.
 
 ## Bind a project domain
 
@@ -114,7 +115,7 @@ A project object in `config/projects.json` may list hostnames in `hosts` so a do
 {"hosts":["mygame.example.com"]}
 ```
 
-This is a project-object fragment like `ipWriteIntervalSeconds`. Each entry must be an exact lowercase hostname without scheme or port, and a hostname can belong to only one project; invalid or duplicate entries prevent the server from starting. Omitting `hosts` binds no domain. Redeploying preserves the list. **Restart the server after editing.**
+This is a project-object fragment like `trustedProxies`. Each entry must be an exact lowercase hostname without scheme or port, and a hostname can belong to only one project; invalid or duplicate entries prevent the server from starting. Omitting `hosts` binds no domain. Redeploying preserves the list. **Restart the server after editing.**
 
 For a request whose `Host` header matches a bound hostname, the backend serves `/api/v1/...` (including the WebSocket endpoint) as that project's `/<project>/api/v1/...`, letting game clients use `http://mygame.example.com:6666`. Explicit project paths work on every host, whereas unbound hosts expose no project at `/api/v1`.
 
@@ -132,11 +133,13 @@ Local services listen only on `127.0.0.1`. The Debug client connects to `http://
 
 For a **C++ Source** game target in **File → Pack Project**, select **Enable Ludork Server** and enter the production URL and key; this connects to any deployed service even if the project has no `Server/` directory. Each newly opened dialog starts with this option unchecked and both fields empty. Server archives and client packages are built separately.
 
-Use `http://host:6666/project` (or `http://host:6666` when `host` is [bound to the project](#bind-a-project-domain)) without `/api/v1`, credentials, query parameters or a fragment. Native clients use HTTP/WS; the WebGL target also accepts HTTPS and derives WSS.
+Use `https://host/project` or `https://host` when the host is [bound to the project](#bind-a-project-domain). Omit `/api/v1`, credentials, query parameters and fragments. Both native and WebGL clients derive WSS from HTTPS. Explicit `http://host:6666/project` selects unencrypted WS.
 
-An HTTPS game page requires an HTTPS/WSS server endpoint; the client rejects HTTP/WS (including `localhost`) before sending a request. Terminate TLS through a reverse proxy in front of the HTTP server and forward both project routes and WebSocket upgrades.
+For WebGL, point the game at a browser-accessible public port such as HTTPS port 443. The browser blocks direct health requests to port `6666` under the [Fetch port rules](https://fetch.spec.whatwg.org/#port-blocking). Forward requests and WebSocket upgrades from the public port to the backend.
 
-Browser health checks are public requests without credentials and allow cross-origin access. Management APIs are restricted to their same-origin website. Native and browser clients both authenticate via the first WebSocket message in [WebSocket messages](<HTTP Protocol.md#websocket-messages>). Deploy matching client and server builds together. The handshake still reports version `1`, and clients must also handle the separate `reset` control frame and acknowledge it with `reset_ack` during VM recovery.
+Terminate TLS at a reverse proxy. Forward the project health route and WebSocket upgrades directly to the backend. Configure the final public URL and a valid certificate chain for its hostname. Native clients reject redirects and certificate failures without downgrading. A game served over HTTPS requires HTTPS/WSS even for `localhost`.
+
+Browser health checks are public requests without credentials and allow cross-origin access. Management APIs are restricted to their same-origin website. Native and browser clients both authenticate via the first WebSocket message in [WebSocket messages](<HTTP Protocol.md#websocket-messages>). Deploy matching client and server builds together. The handshake reports version `1`. Clients must support binary business frames and acknowledge the `reset` control frame with `reset_ack` during VM recovery.
 
 [Standalone project conversion](<../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>) offers the same opt-in Release configuration. The converted editable project uses that compiled connection, which cannot be changed without another **C++ Source** build.
 
@@ -158,16 +161,18 @@ An enabled build defines `LUDORK_SERVER_AVAILABLE` and embeds the transport, URL
 
 ## Management and operational limits
 
-For a deployed service, open the management website and sign in with both the project key and management password. It provides a project runtime overview, account and category filtering, cross-account read-only search, typed Lua tree and formatted Lua views (including exact integers, escaped byte strings and `.ldata` file metadata), auto-refresh, light/dark theme switching and logout. See [read-only management](<HTTP Protocol.md#http-health-and-read-only-management>) for management endpoints, cookie scope and session expiry.
+For a deployed service, open the management website and sign in with both the project key and management password. It provides a project runtime overview, paged account, category and field browsing, cross-account read-only search, typed Lua tree and formatted Lua views (including exact integers, escaped byte strings and category sizes and update times), auto-refresh, light/dark theme switching and logout. See [read-only management](<HTTP Protocol.md#http-health-and-read-only-management>) for management endpoints, cookie scope and session expiry.
 
-The overview shows Lua memory usage across VMs, the child VM count, tick delay, active channels and online sessions. Compare queued and active calls with the configured count and byte limits. Calls waiting for the host are shown separately. Queue rejections indicate capacity pressure, while timeouts count expired calls. The storage summary reuses a scan for up to one second and refreshes after writes.
+The overview shows Lua memory, child VMs, tick delay, channels and sessions, including those with a bound account. Compare queued and active calls against the project limits. The site also reports calls waiting for the host, rejections, timeouts and failed one-way messages. The storage panel shows write queue depth, write-ahead log (WAL) size, commits, flushes, compactions and cache usage, including hits and misses. One flush can persist several commits.
 
-Source templates and client packages omit private server state. An editor-built deployment archive includes the initial `config/projects.json` and project Lua code, while omitting installed dependencies, logs and user data. Before replacing a deployment, stop the service and back up `config/`, `projects/` and the entire `data/` directory together, including hidden `.batch-*` directories. Restrict filesystem access to these directories.
+Source templates and client packages omit private server state. An editor-built deployment archive includes the initial `config/projects.json` and project Lua code, while omitting installed dependencies, logs and user data. Before replacing a deployment, stop the service and back up `config/`, `projects/` and the entire `data/` directory together. Restrict filesystem access to these directories.
 
-Keep each project's transaction journals and category files on the same filesystem. Before accepting connections, the backend discards uncommitted batches and finishes committed replacements for all configured projects. If it cannot finish a committed batch while running, it blocks storage access for that project. Correct the storage problem and restart with the journal intact. An unrecoverable journal prevents startup. Never delete a journal or repeat the RPC to force recovery. See [Storage services](<HTTP Protocol.md#storage-services>) for write semantics.
+Use a directly attached SSD on one host and run one instance per data directory. Each project's `CURRENT` manifest identifies the binary `.ldata` snapshot shards and `.wal` segments required for recovery. Keep them together. Compaction publishes a new snapshot before retiring the files it replaces. Writes continue in another WAL segment.
+
+Startup rebuilds the field index and replays complete transactions. It isolates an identifiable incomplete final record of the active WAL in a `tail-*` file. Unknown layouts, legacy category files and corrupt data prevent startup. The server does not migrate or remove these files. If the writer becomes read-only, preserve the whole directory, correct the storage problem and restart. A failed reply can follow a committed write. Inspect the stored result before retrying. See [Storage services](<HTTP Protocol.md#storage-services>).
 
 The backend holds a data-directory instance lock. A stale lock from an exited process recovers automatically; for an incomplete lock or reused PID, confirm no instance is running before removing `data/.server.lock` manually.
 
-> **Warning:** HTTP and WebSocket send credentials and data in plaintext, and a key embedded in a distributed binary can be extracted. The shared project key grants access to all registered modules for that project; an account ID is only a storage namespace, not an authenticated user. Enforce account authorisation and business rules in project Lua, and deploy TLS and network access controls externally through a reverse proxy or trusted network.
+> **Warning** — The project key in a distributed game can be extracted. It controls project access only. Project Lua must verify player credentials before binding an account and enforce permissions on each operation. Modules require a bound account unless explicitly marked `AllowAnonymous = true`. Protect both player and management traffic with TLS or a trusted network. Plain HTTP/WS exposes credentials and data.
 
 Continue with the [Native Client API](<Native Client API.md>) and [Server Lua and Protocol](<HTTP Protocol.md>).

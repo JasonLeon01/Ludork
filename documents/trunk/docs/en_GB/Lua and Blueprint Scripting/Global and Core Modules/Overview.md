@@ -15,7 +15,7 @@ Load native modules by root name (`require("Engine")`) and project modules by th
 
 | Topic | Documentation |
 |---|---|
-| Remote Lua snapshot proxies, void RPCs, online events and connection probes (`Global.Net`, `Global.NetProxy`, Storage, `GlobalCore.Server.CheckConnectionAsync`) | [Simple Server client API](<../../Simple Server/Native Client API.md>) |
+| Remote Lua snapshot proxies, asynchronous RPCs, one-way messages, online events and connection probes (`Global.Net`, `Global.NetProxy`, `GlobalCore.Server.CheckConnectionAsync`) | [Simple Server client API](<../../Simple Server/Native Client API.md>) |
 | Curves, animation data and animation playback | [Engine: Scalar Curves](<Core Modules/Engine/Scalar Curves.md>), [Engine: Vector Curves](<Core Modules/Engine/Vector Curves.md>), [Engine: Animation Data and Graphics](<Core Modules/Engine/Animation Data and Graphics.md>) and [GlobalCore: Animation and Light](<Core Modules/GlobalCore/Animation and Light.md>) |
 | Actors, characters and components | [Engine: Gameplay Types](<Core Modules/Engine/Gameplay Types.md>) |
 | Tile layers, tilemaps, autotiles, tilesets and materials | [Engine: Maps and Materials](<Core Modules/Engine/Maps and Materials.md>) |

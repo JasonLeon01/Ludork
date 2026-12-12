@@ -1,6 +1,6 @@
 # 原生客户端 API
 
-请先按[部署与编辑器设置](<部署与编辑器设置.md>)配置本地运行或发行客户端的服务器 URL 与项目密钥。游戏代码通过 `Global.Net` 获取显式数据快照、调用无返回值 RPC 并接收服务端命名事件；C++ 层负责维护 WebSocket 连接、传输编码及逻辑线程交付，Lua 层不直接传递连接凭据。`GlobalCore.Server.CheckConnectionAsync` 提供独立的 HTTP 健康探针。
+请先按[部署与编辑器设置](<部署与编辑器设置.md>)配置本地运行或发行客户端的服务器 URL 与项目密钥。游戏通过 `Global.Net` 读取快照、调用异步 RPC、发送单向消息并接收命名事件。C++ 层负责 WebSocket 连接、二进制编解码和逻辑线程交付。项目密钥用于连接准入。游戏须通过项目自定义模块完成玩家认证，才能调用受保护的接口。默认服务端入口不注册任何模块。`GlobalCore.Server.CheckConnectionAsync` 提供独立的 HTTP 或 HTTPS 健康探测。
 
 ## 禁用服务器集成
 
@@ -8,12 +8,12 @@
 
 | 调用 | 禁用时的返回值 |
 | --- | --- |
-| `Net.GetProxy`、`proxy:Sync`、`Server.CheckConnectionAsync`、原生 `NetTransport.GetSnapshotAsync` | `nil` |
-| `module.Subscribe`、`module.SubscribeError`、`Net.SubscribeReset` | `0`（不创建监听） |
-| `module.Unsubscribe`、`Net.UnsubscribeReset` | `false` |
-| `module.CallRpcFunction` | 无返回值 |
+| `module.CallAsync`、`Net.GetProxy`、`proxy:Sync`、`Server.CheckConnectionAsync`、原生 `NetTransport.GetSnapshotAsync`、`NetTransport.CallAsync` | `nil` |
+| `module.Subscribe`、`module.SubscribeError`、`Net.SubscribeReady`、`Net.SubscribeReset` | `0`（不创建监听） |
+| `module.Unsubscribe`、`Net.UnsubscribeReady`、`Net.UnsubscribeReset` | `false` |
+| `module.Send` | 无返回值 |
 
-在等待操作完成或调用其方法前，务必检查返回值不为 `nil`。禁用状态下的调用既不会产生 `Disabled` 失败结果，也不会产生 `Disconnected` 健康检测结果。`Net.DefineModule`、使用本地数据构造 proxy、`proxy:GetValue` 以及原生 `NetTransport.CloneValue` 仍作为本地操作正常运行。下文的请求、回调与连接行为均以启用服务器集成为前提。
+在等待操作完成或调用其方法前，务必检查返回值不为 `nil`。禁用状态下的调用既不会产生 `Disabled` 失败结果，也不会产生 `Disconnected` 健康检测结果。`Net.DefineModule`、使用本地数据构造 proxy、`proxy:GetValue`、`proxy:SetValue`、`proxy:ReplaceSnapshot` 以及原生 `NetTransport.CloneValue` 仍作为本地操作正常运行。下文的请求、回调与连接行为均以启用服务器集成为前提。
 
 ## 定义网络模块与 proxy
 
@@ -40,7 +40,7 @@ local ProfileProxy = require("Source.Net.ProfileProxy")
 return Net.DefineModule("Profile", ProfileProxy)
 ```
 
-`Net.DefineModule(name, proxyClass)` 返回用于调用 RPC 与管理订阅的模块句柄。`proxyClass` 必须继承自 `Global.NetProxy`，重复注册同名模块会被拒绝。定义模块不会立即发起连接；在请求 proxy 之前必须先 `require` 该模块定义。
+`Net.DefineModule(name, proxyClass?)` 返回用于 RPC、消息和订阅的模块句柄。仅需调用 RPC 的模块可以省略代理类，使用默认的 `Global.NetProxy`。显式传入的类须继承自该类型。重复注册同名模块会失败。注册时不会连接，请在请求 proxy 前先 `require` 模块定义。
 
 若子类覆写 `init(moduleName, params, snapshot)`，必须使用相同参数调用基类初始化函数；否则自动执行继承的初始化函数。类构造与镜像声明规范请参阅 [Ludork 类](<../快速入门/Ludork Lua 进阶.md#ludork-类>)。
 
@@ -55,7 +55,7 @@ local Net = require("Global.Net")
 local Profile = require("Source.Net.Profile")
 local Logging = require("Global.Utils.Logging")
 
-local operation = Net.GetProxy("Profile", {account = "player-1"}, function(result)
+local operation = Net.GetProxy("Profile", nil, function(result)
     if not result.ok then
         Logging.warning("Profile failed: %s", result.message)
         return
@@ -95,19 +95,28 @@ end)
 local Profile = require("Source.Net.Profile")
 local Logging = require("Global.Utils.Logging")
 
-local errorToken = Profile.SubscribeError(function(error)
-    Logging.warning("Profile RPC/connection failed (%s): %s", error.code, error.message)
+local errorToken = Profile.SubscribeError(function(failure)
+    Logging.warning("Profile transport failed (%s)", failure.code)
 end)
 
-local eventToken = Profile.Subscribe("NameChanged", function(account)
-    Logging.info("Name changed for %s", account)
-    -- 当前界面需要新快照时，可在此调用 GetProxy 或 Sync。
+local eventToken = Profile.Subscribe("NameChanged", function(revision, name)
+    Logging.info("Profile %d: %s", revision, name)
 end)
 
-Profile.CallRpcFunction("SetName", "player-1", "Ada")
+Profile.Send("Typing", false)
+local operation = Profile.CallAsync("SetName", function(result)
+    if result.ok then
+        local values = assert(result.values)
+        Logging.info("Saved %s at revision %d", values[1], values[2])
+    else
+        Logging.warning("SetName failed (%s)", result.code)
+    end
+end, "Ada")
 ```
 
-`module.CallRpcFunction(functionName, ...)` 按位置传参调用服务端同名 RPC，**不返回任何值，也不返回操作句柄**。传入的 table 作为单个参数传递而不会解包，中间及末尾的 `nil` 参数均保留位置。业务响应通过命名事件回传，内部成功确认帧不作为函数返回值暴露。
+用 `module.CallAsync(name, callback, ...)` 调用服务端 `Rpc` 表中的函数。它返回一个 `Engine.AsyncOperation`，只需操作对象时可将回调传为 `nil`。操作完成后，`operation:getResult()` 返回与回调收到的同一张表，包含 `ok`、`code`、`message`、`requestId`、可选的 `retryAfterSeconds` 和仅成功时提供的 `values`。使用 `table.unpack(values, 1, values.n)` 还原所有返回值，包括末尾的 `nil`。无返回值时 `values.n == 0`。RPC 与快照的超时及取消规则一致。
+
+`module.Send(name, ...)` 仅调用服务端 `Send` 表中的函数。它不返回值，不创建异步操作，也不接收确认或错误帧。需要知道结果时请使用 RPC。两种方法均保留所有位置参数，包括中间和末尾的 `nil`，并将传入的 table 作为单个参数。
 
 `module.Subscribe(eventName, handler)` 与 `module.SubscribeError(handler)` 返回整数监听令牌，`module.Unsubscribe(token)` 返回是否成功从该模块移除了对应监听。若需接收某次 RPC 触发的事件，请先订阅再发起调用。监听器持续生效直至显式取消订阅或游戏会话结束，并在连接恢复后保持有效；界面或对象销毁不再需要时请及时取消订阅：
 
@@ -116,21 +125,72 @@ Profile.Unsubscribe(eventToken)
 Profile.Unsubscribe(errorToken)
 ```
 
-事件在逻辑线程上按位置传递服务端参数，仅在线交付，断开连接期间不会积压历史事件。
+事件在逻辑线程上按位置参数交付，离线期间不会积压历史事件。
 
-事件、错误与重置订阅都使用 `EventBus`。单个监听器抛出错误时，引擎会记录日志并继续调用其余监听器。快照完成回调抛出的错误会在操作保存结果后向宿主传播，应用层错误不会被改写为网络格式错误。
+事件、错误、连接就绪和重置订阅均使用 `EventBus`。某个监听器抛出错误时，引擎会记录并继续调用其余监听器。完成回调的错误会在操作保存结果后向宿主传播。
 
-模块错误表包含 `code`、`message`、`module`，以及可选的 `functionName`、`requestId` 与 `retryAfterSeconds`。RPC 失败会在信息可用时附带函数名与请求 ID，连接级错误则可能省略这两项。快照失败通过各自的结果回调交付。本地参数无效、包含不支持的值或缺少回调属于编程错误，会在调用边界直接抛出。
+错误订阅接收连接错误及单向消息的本地提交错误。错误表包含 `code`、`message`、`module`，并视情况提供 `functionName`、`requestId` 与 `retryAfterSeconds`。快照和 RPC 失败通过各自的操作结果交付。非法参数或不支持的值会在调用边界直接抛出编程错误。
 
-同一游戏会话内的所有模块共享单条连接，并在首次快照获取、RPC 调用或订阅时建立，因此仅订阅事件的客户端也能接收通知。连接中断会导致未完成请求失败；遇到常规故障时传输层会自动重连，但不会重放 RPC、重发旧快照请求或自动同步现有 proxy。若认证被拒绝，当前会话将停止重连，需修正编译配置后启动新会话。
+同一游戏会话的所有模块共用一条连接，首次获取快照、调用 RPC、发送消息或订阅时建立。`Net.SubscribeReady(handler)` 返回整数监听令牌。每次握手成功后，包括断线重连成功后，都会调用无参数的 `handler`。建议在发起连接前注册监听，在回调中进行玩家认证，登录成功后再提交受保护的请求。`Net.UnsubscribeReady(token)` 移除监听并返回是否成功。
+
+断线会清除玩家绑定，未完成的操作失败且不会重放。客户端会在随机延迟后重连，首次等待上限为 1 秒，每次失败后上限翻倍，最多 30 秒。稳定连接 30 秒后恢复初始上限。若项目密钥被拒绝，当前会话停止重连，请修正编译配置并重启游戏。
 
 客户端的待处理请求队列和接收通知队列各有 256 条、8 MiB 的上限。请求队列已满时，新调用会以 `QueueFull` 失败。接收通知队列溢出时，客户端会报告 `QueueFull`，关闭连接并自动重连。
 
 > **发生超时、断线或重置时，RPC 可能已经提交了存储写入。** 请先拉取最新快照，再由业务逻辑决定是否重试。系统不会自动回滚，也不保证重试后业务操作只执行一次。
 
+### 在 Lua 中应用增量变化
+
+`proxy:SetValue(key, value)` 将字段复制到本地快照，传入 `nil` 表示删除。`proxy:ReplaceSnapshot(snapshot)` 校验并复制完整快照。两种操作均不会发送请求或修改其他 proxy。
+
+下例由游戏定义 `revision`，资料只有两个字段。连续事件直接更新本地 proxy。发现修订号跳跃时只发起一次 `Sync`，后续缺口共用这次请求。由于 `Sync` 会在完成回调前替换快照，示例保存了最后应用的状态，用于收到较旧的回复时恢复。
+
+```lua
+local Profile = require("Source.Net.Profile")
+
+local function watchProfile(proxy)
+    local applied = {revision = proxy:GetValue("revision"), name = proxy:GetValue("name")}
+    local syncing = false
+    local wanted = applied.revision
+
+    local function refresh()
+        if syncing then return end
+        syncing = true
+        local requested = wanted
+        proxy:Sync(function(result)
+            syncing = false
+            if not result.ok then return end
+            local revision = proxy:GetValue("revision")
+            if revision < applied.revision then
+                proxy:ReplaceSnapshot(applied)
+            else
+                applied = {revision = revision, name = proxy:GetValue("name")}
+            end
+            if wanted > requested and wanted > applied.revision then
+                refresh()
+            end
+        end)
+    end
+
+    return Profile.Subscribe("NameChanged", function(revision, name)
+        if revision <= applied.revision then return end
+        wanted = math.max(wanted, revision)
+        if revision == applied.revision + 1 then
+            applied = {revision = revision, name = name}
+            proxy:SetValue("name", name)
+            proxy:SetValue("revision", revision)
+        else
+            refresh()
+        end
+    end)
+end
+```
+
+首次获取快照后调用 `watchProfile(proxy)`，退出界面时取消订阅返回的令牌。若刷新失败或快照仍未达到所需修订号，由游戏决定何时重试。框架不维护修订历史。
+
 ### 处理服务端重置
 
-服务端的 Lua 虚拟机（VM）发生故障时，可以保留 WebSocket 连接和会话 ID。即使没有注册监听器，原生传输层也会自动确认[重置消息](<HTTP 协议.md#websocket-消息>)。如果整个 Node.js 服务退出，客户端按常规断线流程重连。
+VM 出现故障时，宿主保留连接和已绑定的账号。即使没有监听器，原生客户端也会自动确认[重置消息](<HTTP 协议.md#websocket-消息>)。同一连接不会再次触发就绪回调。若整个 Node.js 服务退出，客户端按常规断线流程重连。
 
 `Net.SubscribeReset(handler)` 返回整数监听令牌。处理函数在逻辑线程上执行，接收一个包含 `scope` 和 `modules` 两个字段的表。
 
@@ -144,21 +204,6 @@ Profile.Unsubscribe(errorToken)
 参数与快照数据支持普通 Lua `nil`、布尔值、有限数字、字节字符串与无环 table，完整保留混合或稀疏的布尔/数字/字符串键及有符号 64 位整数；函数、线程、userdata、类实例/原生对象、元表、循环引用及 table 键均会被拒绝。完整数值与大小规则请参阅 [Lua 数据与传输编码](<HTTP 协议.md#lua-数据与传输编码>)（此类网络值不采用 `RuntimeData` 的 JSON 转换契约）。
 
 网络结果采用**字符串错误码**，包括 `InvalidArgument`、`AuthenticationFailed`、`Timeout`、`ConnectionFailed`、`InvalidResponse`、`QueueFull`、`StorageFailure`、`ServerFailure`、`RateLimited` 以及服务端定义的合法自定义错误码。业务分支应依据 `code` 判断，使用 `message` 输出诊断信息；若存在 `retryAfterSeconds`，重试前应至少等待对应的整秒数。
-
-## 随附 Storage 模块
-
-`require("Global.Net.Storage")` 即可注册内置客户端模块及其 `Global.Net.StorageProxy` 类（服务端入口须将 `Modules.Storage` 注册为 `"Storage"`）。通过 `Net.GetProxy("Storage", params, callback)` 获取快照：
-
-| `params.query` | proxy getter |
-| --- | --- |
-| `"account_exists"` | `AccountExists()` |
-| `"accounts"` | `GetAccounts()` |
-| `"field"` | `IsFound()`、`GetFieldValue()` |
-| `"fields"` | `GetEntries()`、`GetNextCursor()` |
-
-每个 getter 仅读取该 proxy 对应查询的结果，无关的 getter 可能返回 `nil`。列表条目包含 `key` 与 `value` 字段，下一页游标为 `nil` 时表示分页结束（翻页需携带游标发起新的 `GetProxy` 请求）。查询参数、账号抽样、字段排序、缺失值处理与存储上限详见[存储服务](<HTTP 协议.md#存储服务>)。
-
-写入调用 `Storage.CallRpcFunction("WriteField", account, category, field, value)`（传入 `nil` 表示删除字段）。成功后服务端向调用方发送 `FieldWritten(account, category, field)` 事件。仅此内置 RPC 受[配置的写入间隔](<HTTP 协议.md#写入限频>)限制（默认 180 秒）；自定义 RPC 不继承该限制，且无写入令牌 API。
 
 ## 网络质量
 

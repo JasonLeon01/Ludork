@@ -1,6 +1,6 @@
 # API client native
 
-Configurez le lancement local ou l’URL du serveur et la clé de projet du client empaqueté via [Déploiement et paramètres de l’éditeur](<Déploiement et paramètres de l’éditeur.md>). Le code de jeu utilise `Global.Net` pour les instantanés de données explicites, les RPC sans valeur de retour et les événements serveur nommés, tandis que le C++ gère la connexion WebSocket, l’encodage réseau et la livraison sur le thread logique, si bien que Lua ne fournit jamais d’identifiants. `GlobalCore.Server.CheckConnectionAsync` fournit une sonde de santé HTTP distincte.
+Configurez le lancement local ou l’URL et la clé du client empaqueté dans [Déploiement et paramètres de l’éditeur](<Déploiement et paramètres de l’éditeur.md>). `Global.Net` permet d’obtenir des instantanés, d’appeler des RPC asynchrones, d’envoyer des messages à sens unique et de recevoir des événements nommés. Le C++ gère la connexion WebSocket, le codage binaire et la remise sur le thread logique. La clé de projet autorise la connexion. Le jeu doit authentifier le joueur via un module du projet avant d’accéder aux fonctions protégées. Par défaut, l’entrée du serveur n’enregistre aucun module. `GlobalCore.Server.CheckConnectionAsync` effectue un contrôle HTTP ou HTTPS indépendant.
 
 ## Intégration serveur désactivée
 
@@ -8,12 +8,12 @@ Lorsque l’intégration serveur est désactivée dans le build, chaque appel se
 
 | Appel | Valeur de retour si désactivé |
 | --- | --- |
-| `Net.GetProxy`, `proxy:Sync`, `Server.CheckConnectionAsync`, `NetTransport.GetSnapshotAsync` natif | `nil` |
-| `module.Subscribe`, `module.SubscribeError`, `Net.SubscribeReset` | `0`, sans écouteur |
-| `module.Unsubscribe`, `Net.UnsubscribeReset` | `false` |
-| `module.CallRpcFunction` | Aucune valeur |
+| `module.CallAsync`, `Net.GetProxy`, `proxy:Sync`, `Server.CheckConnectionAsync`, `NetTransport.GetSnapshotAsync`, `NetTransport.CallAsync` natif | `nil` |
+| `module.Subscribe`, `module.SubscribeError`, `Net.SubscribeReady`, `Net.SubscribeReset` | `0`, sans écouteur |
+| `module.Unsubscribe`, `Net.UnsubscribeReady`, `Net.UnsubscribeReset` | `false` |
+| `module.Send` | Aucune valeur |
 
-Vérifiez qu’une opération n’est pas `nil` avant de l’attendre ou d’appeler ses méthodes. Un appel désactivé ne produit ni résultat d’échec `Disabled` ni résultat de santé `Disconnected`. `Net.DefineModule`, la construction d’un proxy à partir de données locales, `proxy:GetValue` et `NetTransport.CloneValue` natif fonctionnent comme des opérations locales. Le comportement des requêtes, des callbacks et de la connexion décrit ci-dessous s’applique lorsque l’intégration est activée.
+Vérifiez qu’une opération n’est pas `nil` avant de l’attendre ou d’appeler ses méthodes. Un appel désactivé ne produit ni résultat d’échec `Disabled` ni résultat de santé `Disconnected`. `Net.DefineModule`, la construction d’un proxy à partir de données locales, `proxy:GetValue`, `proxy:SetValue`, `proxy:ReplaceSnapshot` et `NetTransport.CloneValue` natif fonctionnent comme des opérations locales. Le comportement des requêtes, des callbacks et de la connexion décrit ci-dessous s’applique lorsque l’intégration est activée.
 
 ## Définir un module réseau et un proxy
 
@@ -40,7 +40,7 @@ local ProfileProxy = require("Source.Net.ProfileProxy")
 return Net.DefineModule("Profile", ProfileProxy)
 ```
 
-`Net.DefineModule(name, proxyClass)` retourne le handle de module utilisé pour les RPC et les abonnements. `proxyClass` doit dériver de `Global.NetProxy`, et les noms en double sont rejetés. Définir un module ne connecte pas ; exigez sa définition avant de demander un proxy.
+`Net.DefineModule(name, proxyClass?)` renvoie le module utilisé pour les RPC, les messages et les abonnements. Omettez la classe pour un module uniquement destiné aux RPC ou pour utiliser directement `Global.NetProxy`. Toute classe explicite doit en dériver. Les doublons sont refusés. L’enregistrement n’ouvre aucune connexion. Chargez la définition avec `require` avant de demander un proxy.
 
 Une sous-classe qui surcharge `init(moduleName, params, snapshot)` doit appeler l’initialiseur de base avec ces arguments ; sinon, l’initialiseur hérité s’exécute. Consultez [Classes Ludork](<../Premiers pas/Ludork Lua avancé.md#classes-ludork>) pour la construction des classes et les déclarations miroir.
 
@@ -55,7 +55,7 @@ local Net = require("Global.Net")
 local Profile = require("Source.Net.Profile")
 local Logging = require("Global.Utils.Logging")
 
-local operation = Net.GetProxy("Profile", {account = "player-1"}, function(result)
+local operation = Net.GetProxy("Profile", nil, function(result)
     if not result.ok then
         Logging.warning("Profile failed: %s", result.message)
         return
@@ -95,19 +95,28 @@ Les requêtes ont une **échéance de 10 secondes à partir de la soumission**, 
 local Profile = require("Source.Net.Profile")
 local Logging = require("Global.Utils.Logging")
 
-local errorToken = Profile.SubscribeError(function(error)
-    Logging.warning("Profile RPC/connection failed (%s): %s", error.code, error.message)
+local errorToken = Profile.SubscribeError(function(failure)
+    Logging.warning("Profile transport failed (%s)", failure.code)
 end)
 
-local eventToken = Profile.Subscribe("NameChanged", function(account)
-    Logging.info("Name changed for %s", account)
-    -- Faites un Fetch ou un Sync ici si cet écran a besoin d’un instantané plus récent.
+local eventToken = Profile.Subscribe("NameChanged", function(revision, name)
+    Logging.info("Profile %d: %s", revision, name)
 end)
 
-Profile.CallRpcFunction("SetName", "player-1", "Ada")
+Profile.Send("Typing", false)
+local operation = Profile.CallAsync("SetName", function(result)
+    if result.ok then
+        local values = assert(result.values)
+        Logging.info("Saved %s at revision %d", values[1], values[2])
+    else
+        Logging.warning("SetName failed (%s)", result.code)
+    end
+end, "Ada")
 ```
 
-`module.CallRpcFunction(functionName, ...)` invoque la RPC serveur du même nom avec des arguments positionnels et ne retourne **aucune valeur ni aucun handle d’opération**. Un argument de table est transmis comme un seul argument, sans être déballé, et les trous `nil` ainsi que les arguments `nil` finaux conservent leurs positions. Les réponses métier arrivent sous forme d’événements nommés ; l’acquittement de réussite interne n’est pas retourné.
+Appelez les fonctions de la table serveur `Rpc` avec `module.CallAsync(name, callback, ...)`. Cette méthode renvoie une `Engine.AsyncOperation`. Passez `nil` à la place du callback pour utiliser uniquement l’opération. Une fois celle-ci terminée, `operation:getResult()` renvoie la même table que celle transmise au callback. Elle contient `ok`, `code`, `message`, `requestId`, éventuellement `retryAfterSeconds` et, en cas de succès seulement, `values`. Utilisez `table.unpack(values, 1, values.n)` pour préserver toutes les positions, y compris les `nil` finaux. En l’absence de résultat, `values.n == 0`. Les délais et les règles d’annulation des instantanés s’appliquent aussi aux RPC.
+
+`module.Send(name, ...)` appelle uniquement une fonction de la table serveur `Send`. Cette méthode ne renvoie rien, ne crée aucune opération et ne reçoit aucune trame d’acquittement ou d’erreur. Utilisez une RPC si le résultat importe. Les deux méthodes conservent la position de chaque argument, y compris les `nil`, et transmettent une table comme argument unique.
 
 `module.Subscribe(eventName, handler)` et `module.SubscribeError(handler)` retournent des jetons d’écouteur entiers, et `module.Unsubscribe(token)` indique s’il a supprimé un écouteur de ce module. Abonnez-vous avant d’émettre une RPC dont l’événement vous importe. Les écouteurs restent actifs jusqu’au désabonnement ou à la fin de la session de jeu, et persistent à travers la récupération de connexion ; désabonnez-les lorsque l’écran ou l’objet qui les possède n’en a plus besoin :
 
@@ -116,21 +125,72 @@ Profile.Unsubscribe(eventToken)
 Profile.Unsubscribe(errorToken)
 ```
 
-Les événements livrent les arguments positionnels du serveur sur le thread logique et sont réservés aux clients en ligne ; les clients déconnectés ne reçoivent aucun rattrapage.
+Les événements arrivent sur le thread logique avec leurs arguments positionnels. Aucun historique n’est conservé pour les clients déconnectés.
 
-Les abonnements aux événements, aux erreurs et aux réinitialisations utilisent `EventBus`. Si un écouteur lève une erreur, le moteur la consigne et poursuit l’appel des autres écouteurs. Une erreur du callback de fin d’instantané remonte à l’hôte une fois le résultat enregistré dans l’opération. Les erreurs de l’application restent distinctes des erreurs de format des réponses réseau.
+Les abonnements aux événements, erreurs, ouvertures de connexion et réinitialisations utilisent `EventBus`. Si un écouteur lève une erreur, le moteur la journalise puis appelle les autres. Les erreurs des callbacks de fin remontent à l’hôte après l’enregistrement du résultat.
 
-Une erreur de module contient `code`, `message`, `module`, ainsi que `functionName`, `requestId` et `retryAfterSeconds` facultatifs. Les échecs de RPC identifient la fonction et la requête lorsque c’est possible, tandis que les erreurs au niveau de la connexion peuvent les omettre. Les échecs d’instantané sont livrés via leurs callbacks de résultat. Les arguments locaux invalides, les valeurs non prises en charge et les callbacks manquants lèvent des erreurs de programmation à la frontière d’appel.
+Les abonnés aux erreurs reçoivent les erreurs de connexion et les échecs locaux d’envoi de messages à sens unique. La table comprend `code`, `message`, `module` et, le cas échéant, `functionName`, `requestId` et `retryAfterSeconds`. Les échecs des instantanés et des RPC figurent dans le résultat de leur opération. Les arguments incorrects ou les valeurs non prises en charge provoquent une erreur de programmation lors de l’appel.
 
-Tous les modules partagent une seule connexion par session de jeu, ouverte par la première récupération, RPC ou abonnement, afin que les clients uniquement abonnés puissent recevoir des événements. La perte de connexion fait échouer les requêtes en attente ; le transport se reconnecte automatiquement après les échecs ordinaires, sans rejouer les RPC, relancer les instantanés ni synchroniser les proxys existants. Un rejet d’authentification arrête la reconnexion pour cette session : corrigez la configuration compilée et démarrez une nouvelle session.
+Les modules partagent une connexion par session de jeu. Le premier instantané, appel RPC, message ou abonnement l’ouvre. `Net.SubscribeReady(handler)` renvoie un jeton entier. La fonction est appelée sans argument après chaque négociation réussie, y compris à la reconnexion. Abonnez-vous avant d’ouvrir la connexion pour y authentifier le joueur, puis attendez la réussite de l’authentification avant d’émettre des requêtes protégées. `Net.UnsubscribeReady(token)` supprime l’écouteur et indique s’il était présent.
+
+Une déconnexion supprime l’association au compte et fait échouer les opérations en attente, sans les rejouer. Le client se reconnecte après un délai aléatoire plafonné initialement à une seconde. Ce plafond double à chaque échec, jusqu’à 30 secondes. Une connexion stable pendant 30 secondes rétablit le plafond initial. Si la clé du projet est refusée, le client cesse de se reconnecter pour la session. Corrigez les paramètres de compilation et relancez le jeu.
 
 La file des requêtes en attente et celle des notifications entrantes du client sont chacune limitées à 256 entrées et à 8 Mio. Si la première est pleine, le nouvel appel échoue avec `QueueFull`. Si la seconde déborde, le client signale `QueueFull`, ferme la connexion puis se reconnecte.
 
 > **Une RPC peut avoir déjà validé une écriture au moment d’un dépassement de délai, d’une déconnexion ou d’une réinitialisation.** Récupérez un nouvel instantané avant de décider de réessayer une action. Le serveur n’annule pas automatiquement les écritures et ne garantit pas une exécution unique en cas de nouvel envoi.
 
+### Appliquer les changements en Lua
+
+`proxy:SetValue(key, value)` copie un champ dans l’instantané local. Passez `nil` pour le supprimer. `proxy:ReplaceSnapshot(snapshot)` valide et copie toute la table. Ces opérations n’envoient aucune requête et ne modifient aucun autre proxy.
+
+Dans cet exemple, le profil ne contient que deux champs, dont `revision` défini par le jeu. Les événements consécutifs modifient directement le proxy. Un trou dans la séquence déclenche un seul `Sync`, partagé par les trous suivants. Puisque `Sync` remplace l’instantané avant d’appeler le callback de fin, conservez une copie du dernier état appliqué pour le restaurer si une réponse plus ancienne arrive.
+
+```lua
+local Profile = require("Source.Net.Profile")
+
+local function watchProfile(proxy)
+    local applied = {revision = proxy:GetValue("revision"), name = proxy:GetValue("name")}
+    local syncing = false
+    local wanted = applied.revision
+
+    local function refresh()
+        if syncing then return end
+        syncing = true
+        local requested = wanted
+        proxy:Sync(function(result)
+            syncing = false
+            if not result.ok then return end
+            local revision = proxy:GetValue("revision")
+            if revision < applied.revision then
+                proxy:ReplaceSnapshot(applied)
+            else
+                applied = {revision = revision, name = proxy:GetValue("name")}
+            end
+            if wanted > requested and wanted > applied.revision then
+                refresh()
+            end
+        end)
+    end
+
+    return Profile.Subscribe("NameChanged", function(revision, name)
+        if revision <= applied.revision then return end
+        wanted = math.max(wanted, revision)
+        if revision == applied.revision + 1 then
+            applied = {revision = revision, name = name}
+            proxy:SetValue("name", name)
+            proxy:SetValue("revision", revision)
+        else
+            refresh()
+        end
+    end)
+end
+```
+
+Appelez `watchProfile(proxy)` après le premier chargement et désabonnez le jeton renvoyé en quittant l’écran. Le jeu peut relancer l’actualisation en cas d’échec ou si la révision reçue est encore trop ancienne. Le framework ne conserve aucun historique de révisions.
+
 ### Gérer une réinitialisation du serveur
 
-Si le serveur perd une machine virtuelle Lua (VM), il peut conserver la connexion WebSocket et l’identifiant de session. Le transport natif accuse automatiquement réception du [message de réinitialisation](<Protocole HTTP.md#messages-websocket>), même en l’absence d’écouteur. Si le service Node.js s’arrête, la procédure habituelle de reconnexion s’applique.
+Après une défaillance de VM, l’hôte conserve la connexion et le compte associé. Le client natif acquitte automatiquement la [réinitialisation](<Protocole HTTP.md#messages-websocket>), même sans écouteur. La même connexion ne déclenche pas un nouvel appel de disponibilité. Si Node.js s’arrête, le client suit la procédure normale de reconnexion.
 
 `Net.SubscribeReset(handler)` renvoie un jeton d’écouteur entier. Le gestionnaire s’exécute sur le thread logique et reçoit une table contenant deux champs, `scope` et `modules`.
 
@@ -144,21 +204,6 @@ Avant d’appeler les écouteurs de réinitialisation, le client fait échouer l
 Les paramètres et les données d’instantané acceptent les valeurs Lua ordinaires : `nil`, booléens, nombres finis, chaînes d’octets et tables acycliques. Les clés mixtes et clairsemées booléennes/numériques/de chaîne et les entiers signés 64 bits sont préservés ; les fonctions, threads, userdata, objets de classe ou natifs, métatables, cycles et clés de table sont rejetés. Consultez [Données Lua et encodage réseau](<Protocole HTTP.md#données-lua-et-encodage-réseau>) pour les règles exactes de valeurs et de taille (ces valeurs n’utilisent pas le contrat de conversion JSON `RuntimeData`).
 
 Les résultats réseau utilisent des **codes de chaîne**, notamment `InvalidArgument`, `AuthenticationFailed`, `Timeout`, `ConnectionFailed`, `InvalidResponse`, `QueueFull`, `StorageFailure`, `ServerFailure` et `RateLimited`, plus tout code serveur personnalisé valide. Branchez-vous sur `code` et journalisez `message` pour le diagnostic ; lorsque `retryAfterSeconds` est présent, attendez au moins ce nombre de secondes entières avant de réessayer.
-
-## Module Storage fourni
-
-Exigez `Global.Net.Storage` pour enregistrer le module client intégré et sa classe `Global.Net.StorageProxy` (l’entrée du serveur doit enregistrer `Modules.Storage` sous `"Storage"`). Récupérez les instantanés avec `Net.GetProxy("Storage", params, callback)` :
-
-| `params.query` | Accesseurs du proxy |
-| --- | --- |
-| `"account_exists"` | `AccountExists()` |
-| `"accounts"` | `GetAccounts()` |
-| `"field"` | `IsFound()`, `GetFieldValue()` |
-| `"fields"` | `GetEntries()`, `GetNextCursor()` |
-
-Chaque accesseur ne lit que le résultat de requête de ce proxy ; les accesseurs sans rapport peuvent retourner `nil`. Les entrées exposent `key` et `value`, et un curseur suivant `nil` met fin à la pagination (transmettez un autre curseur dans une nouvelle requête `GetProxy`). Les paramètres de requête, l’échantillonnage des comptes, l’ordre des champs, les valeurs manquantes et les limites de stockage sont définis dans [Services de stockage](<Protocole HTTP.md#services-de-stockage>).
-
-Écrivez avec `Storage.CallRpcFunction("WriteField", account, category, field, value)` (`nil` supprime le champ). Le succès émet `FieldWritten(account, category, field)` vers l’appelant. Cette RPC fournie est la seule à utiliser l’[intervalle d’écriture configuré](<Protocole HTTP.md#limites-de-fréquence-décriture>) (180 secondes par défaut) ; les RPC personnalisées n’en héritent pas, et il n’existe aucune API de jeton d’écriture.
 
 ## Qualité du réseau
 
