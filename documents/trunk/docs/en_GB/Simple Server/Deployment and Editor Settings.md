@@ -57,13 +57,40 @@ IP addresses, `localhost` and its subdomains work directly, alongside any [bound
 
 ## Project Lua entry
 
-In an editable project, write server gameplay logic in `Server/lua/templates/Main.lua` and place project modules alongside it; local Play loads this entry directly, while the editor's **Server** packaging target copies these scripts into the deployment's private project directory.
+Each project starts one main Lua virtual machine (VM) in its own process. It handles connections and owns storage writes. The main VM can start child VMs in separate processes, for example to run independent matches. Each has its own Lua state and entry script.
+
+In an editable project, write the main entry in `Server/lua/templates/Main.lua`. Put child entry scripts and project modules in the same directory tree. Local Play loads scripts from this tree and the editor's **Server** packaging target copies them into the deployment's private project directory.
 
 The deploy script creates `projects/<hex-project-name>/Main.lua`, initially registering `Modules.Storage`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes (printed during deployment). Place project-owned Lua modules there: the server loads framework modules from `lua/` and project modules from this private directory, and never sends project source to game clients or serves it from the management website.
 
 Each project object in `config/projects.json` may set `luaEntry` (defaulting to `Main.lua`) to a relative `.lua` path within that project's directory using `/` separators. Absolute paths, empty segments, `.` or `..`, backslashes, colons, control characters and paths over 512 UTF-8 bytes are rejected. Redeployment preserves both `luaEntry` and any existing entry file. Restart the server after changing source or `luaEntry`.
 
 Server Lua uses ordinary Lua 5.4 with no client Standard, `Engine` or `GlobalCore` modules. Public declarations live under `lua/stub` with a server-specific `.emmyrc.json`; declaration files and `stub` directories are excluded at runtime. See [Server Lua modules](<HTTP Protocol.md#server-lua-modules>) for module registration, context services and execution limits.
+
+## Configure runtime limits
+
+In `config/projects.json`, edit the `runtime` object inside the project's existing settings, for example `projects["MyGame"].runtime`. Omitted fields use the defaults below. Redeployment preserves the settings. Restart the server to apply changes.
+
+| Field | Default | Applies to |
+|---|---:|---|
+| `maxRequests` | 4096 | Queued and active calls across the project |
+| `maxRequestBytes` | 33554432 | Combined bytes of those calls (32 MiB) |
+| `maxInFlight` | 64 | Concurrent calls per VM, including calls waiting for the host |
+| `mainMemoryMiB` | 128 | Lua allocator in the main VM, in MiB |
+| `childMemoryMiB` | 64 | Lua allocator in each child VM, in MiB |
+| `maxChildren` | 4 | Child VMs per project, with `0` disabling creation |
+| `maxEvents` | 1024 | Events and channel membership changes queued by one handler |
+| `maxEventBytes` | 8388608 | Bytes of encoded event frames and target names or IDs queued by one handler (8 MiB) |
+
+Use integer values from `1` to `2147483647`, with a maximum of `2048` for either memory setting. Only `maxChildren` accepts zero. Unknown fields or invalid values in `runtime` prevent startup. The memory settings limit Lua allocations within each process. Allow extra memory for Node.js, WebAssembly and network buffers. Startup, disconnect and VM loss callbacks have a shared reserve of 1024 calls and 1 MiB beyond the ordinary project limits.
+
+Local Play reads the same fields from the JSON object in `LUDORK_LOCAL_RUNTIME`. Set it in the editor's environment before launch, or start a local session from `Server/` with a project directory name. This example uses a POSIX shell and disables child VMs.
+
+```sh
+LUDORK_LOCAL_RUNTIME='{"maxChildren":0}' node tools/project.mjs local MyGame
+```
+
+Wait for `LUDORK_SERVER_READY` before connecting. Keep standard input open for the session and close it to stop both services. Local overrides apply only to that process and stay out of the deployment archive.
 
 ## Configure the write interval
 
@@ -109,7 +136,7 @@ Use `http://host:6666/project` (or `http://host:6666` when `host` is [bound to t
 
 An HTTPS game page requires an HTTPS/WSS server endpoint; the client rejects HTTP/WS (including `localhost`) before sending a request. Terminate TLS through a reverse proxy in front of the HTTP server and forward both project routes and WebSocket upgrades.
 
-Browser health checks are public requests without credentials and allow cross-origin access; management APIs are restricted to their same-origin website. Native and browser clients both authenticate via the first WebSocket message in [WebSocket messages](<HTTP Protocol.md#websocket-messages>). Keep client and server builds aligned with this protocol.
+Browser health checks are public requests without credentials and allow cross-origin access. Management APIs are restricted to their same-origin website. Native and browser clients both authenticate via the first WebSocket message in [WebSocket messages](<HTTP Protocol.md#websocket-messages>). Deploy matching client and server builds together. The handshake still reports version `1`, and clients must also handle the separate `reset` control frame and acknowledge it with `reset_ack` during VM recovery.
 
 [Standalone project conversion](<../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>) offers the same opt-in Release configuration. The converted editable project uses that compiled connection, which cannot be changed without another **C++ Source** build.
 
@@ -133,7 +160,11 @@ An enabled build defines `LUDORK_SERVER_AVAILABLE` and embeds the transport, URL
 
 For a deployed service, open the management website and sign in with both the project key and management password. It provides a project runtime overview, account and category filtering, cross-account read-only search, typed Lua tree and formatted Lua views (including exact integers, escaped byte strings and `.ldata` file metadata), auto-refresh, light/dark theme switching and logout. See [read-only management](<HTTP Protocol.md#http-health-and-read-only-management>) for management endpoints, cookie scope and session expiry.
 
-Source templates and client packages omit private server state; an editor-built deployment archive includes the initial `config/projects.json` and project Lua code, while omitting installed dependencies, logs and user data. Back up `config/`, `projects/` and `data/` before replacing an existing deployment, and restrict filesystem access to these directories.
+The overview shows Lua memory usage across VMs, the child VM count, tick delay, active channels and online sessions. Compare queued and active calls with the configured count and byte limits. Calls waiting for the host are shown separately. Queue rejections indicate capacity pressure, while timeouts count expired calls. The storage summary reuses a scan for up to one second and refreshes after writes.
+
+Source templates and client packages omit private server state. An editor-built deployment archive includes the initial `config/projects.json` and project Lua code, while omitting installed dependencies, logs and user data. Before replacing a deployment, stop the service and back up `config/`, `projects/` and the entire `data/` directory together, including hidden `.batch-*` directories. Restrict filesystem access to these directories.
+
+Keep each project's transaction journals and category files on the same filesystem. Before accepting connections, the backend discards uncommitted batches and finishes committed replacements for all configured projects. If it cannot finish a committed batch while running, it blocks storage access for that project. Correct the storage problem and restart with the journal intact. An unrecoverable journal prevents startup. Never delete a journal or repeat the RPC to force recovery. See [Storage services](<HTTP Protocol.md#storage-services>) for write semantics.
 
 The backend holds a data-directory instance lock. A stale lock from an exited process recovers automatically; for an incomplete lock or reused PID, confirm no instance is running before removing `data/.server.lock` manually.
 

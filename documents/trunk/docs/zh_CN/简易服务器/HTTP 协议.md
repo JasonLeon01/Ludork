@@ -1,6 +1,6 @@
 # 服务端 Lua 与协议
 
-Node.js 负责网络连接、项目认证、存储与进程监管，项目 Lua 5.4.5 模块则实现显式快照、无返回值 RPC 与命名事件。每个项目运行在独立的 Wasmoon 进程中，不包含客户端的 Standard 扩展或原生模块。客户端代理用法请参阅[原生客户端 API](<原生客户端 API.md>)，项目入口路径配置请参阅[部署与编辑器设置](<部署与编辑器设置.md#项目-lua-入口>)。
+Node.js 负责网络连接、项目认证、存储与进程监管，项目 Lua 5.4.5 模块则实现显式快照、无返回值 RPC 与命名事件。每个项目在独立的 Wasmoon 进程中运行一个 Lua 主虚拟机（主 VM），由它维护项目的权威状态。对于负载较高的房间，主 VM 还可启动子 VM。所有服务端 VM 均不包含客户端的 Standard 扩展或原生模块。客户端代理用法请参阅[原生客户端 API](<原生客户端 API.md>)，项目入口路径配置请参阅[部署与编辑器设置](<部署与编辑器设置.md#项目-lua-入口>)。
 
 ## 服务端 Lua 模块
 
@@ -41,28 +41,70 @@ return Profile
 
 - **命名与注册**：模块名、RPC 名与事件名区分大小写，由 1–128 个 ASCII 字母、数字、点号、下划线或连字符组成。重复注册会导致初始化失败。仅模块 `Rpc` 表中的函数可远程调用；若不需要某类操作，可省略 `Snapshot` 或 `Rpc`。
 - **快照（`Snapshot(context, params)`）**：接收单个纯 Lua 值，且必须返回普通 table。每次客户端请求均会重新执行该函数，期间仅允许只读存储访问且不能发送事件。服务器既不缓存客户端代理，也不会自动同步数据变更。
-- **RPC（`Rpc.FunctionName(context, ...)`）**：按位置接收纯 Lua 参数（包括中间及末尾的 `nil`），返回值会被丢弃。来自同一连接的调用按发送顺序执行，且每个项目串行执行处理函数。宿主存储调用会挂起当前协程直至 Node.js 完成，从而支持顺序风格编写 Lua 代码。请勿保存 `context` 或在处理函数返回后继续调用其服务。
+- **RPC**（`Rpc.FunctionName(context, ...)`）按位置接收参数，保留中间及末尾的 `nil`，返回值会被丢弃。同一连接的调用按发送顺序执行。读取存储等宿主操作会挂起当前协程。在读取返回前，其他连接的请求或定时器回调可能已经修改了同一模块的状态。请仅在本次处理函数的原始协程中使用 `context`。
 
 | Context 成员 | 含义 |
 | --- | --- |
 | `ProjectName`、`ModuleName` | 当前项目名称与已注册模块名称。 |
+| `VMId` | 在主 VM 中为空字符串，在子 VM 中为创建时指定的 ID。 |
 | `SessionId` | 当前在线连接的不透明标识。 |
 | `PeerAddress` | 实际 TCP 对端地址，忽略转发请求头。 |
 | `Storage` | 作用域限定在当前项目内的存储服务。 |
 | `Notify(event, ...)` | 为当前调用方排入事件。 |
-| `Send(sessionId, event, ...)` | 为本项目的单个在线连接排入事件。 |
-| `Broadcast(event, ...)` | 为本项目所有在线连接排入事件。 |
+| `Send(sessionId, event, ...)` | 为当前 VM 可见的单个会话排入事件。ID 不能为空。 |
+| `Multicast(ids, event, ...)` | 按会话 ID 数组发送事件，每个可见的接收方只收到一份。 |
+| `Broadcast(event, ...)` | 主 VM 向项目中的所有会话广播，子 VM 仅向绑定到该子 VM 的会话广播。 |
+| `JoinChannel(name, sessionId?)`、`LeaveChannel(name, sessionId?)` | 将指定可见会话加入或退出频道的操作排入队列。省略会话 ID 时使用当前调用方。 |
+| `Publish(name, event, ...)`、`PublishMany(names, event, ...)` | 向单个频道或频道数组中所有频道的成员发送事件。同时加入多个目标频道的会话只收到一份。 |
 | `AdmitWrite(account, category, field)` | 仅限在随附的 `Storage.WriteField` RPC 内应用已配置的写入间隔。 |
 
-Context 方法均使用 `:` 调用。事件会附带当前模块名，并在处理函数成功返回后统一发送；若处理函数失败，其排入的事件会被丢弃，但已完成的存储写入不会回滚。已断开的接收端不会收到历史积压事件，事件也不会自动刷新客户端代理数据。
+Context 方法均使用 `:` 调用。处理函数成功返回后，宿主按调用顺序应用频道成员变更并确定各事件的接收方。对于 RPC，宿主先发送成功确认帧，再发送相应事件。若处理函数失败，宿主会丢弃排队的事件和频道成员变更，但无法撤销对 Lua 表的修改、已完成的存储写入或先前执行的宿主操作。事件带有当前模块名，不会自动刷新客户端代理数据，也不会为离线会话保留。
+
+每个 VM 独立管理频道。频道名长度为 1–128 个 UTF-8 字节，不能含控制字符，也不能恰好为 `.` 或 `..`。每个会话在每个 VM 中最多可加入 256 个频道。目标数组最多包含 4,096 项。会话断开或解除绑定时，宿主会清除相应的频道成员关系，并移除空频道。
 
 普通 Lua 错误会使请求返回 `ServerFailure`。处理函数也可抛出包含字符串 `code`、字符串 `message` 与可选正整数 `retryAfterSeconds` 的 table；自定义错误码须以 ASCII 字母开头，后接至多 63 个 ASCII 字母或数字（非法错误码会映射为 `ServerFailure`），宿主错误则保留其稳定错误码。
 
 由于共享项目密钥不用于认证单个账号 ID，参数校验与账号授权须由项目逻辑自行实施。
 
-- **执行限制**：每个项目拥有 64 MiB Lua 分配器上限、9 秒 Lua 执行中断预算，以及包含排队时间在内的 10 秒总调用期限。
-- **恢复与隔离**：进程崩溃、执行中调用超时或内存故障会使该项目的现有连接失效并重启其 Lua 状态。此前未完成的调用将直接失败且不重放；恢复期间到达的新请求会在有界队列内按原期限等待，同时其他项目、健康检测与管理服务不受影响。若入口文件加载失败，该项目的所有请求都将失败，直至修复源码并重启服务。
+- 每次调用的总时限为 **10 秒**，包括排队与等待宿主操作的时间，其中同步执行时间累计不得超过 **500 毫秒**。排队、I/O 或可中断的执行过程超时时，仅本次调用以 `Timeout` 失败。内存与并发设置详见[配置运行上限](<部署与编辑器设置.md#配置运行上限>)。
+- 若主 VM 崩溃、耗尽内存或停止响应，宿主会让未完成的调用直接失败且不重放，清空所有频道，销毁全部子 VM，并沿用原有连接和会话 ID 重建主 VM 的在线会话表。恢复期间的请求会失败。主 VM 启动后，宿主发送[项目重置消息](#websocket-消息)。业务数据只有已持久化的部分可以保留。若入口加载失败，项目将保持不可用，直至修复并重启服务。
 - **沙箱限制**：服务端逻辑禁止使用 `io`、`os`、`debug`、`load`、`loadfile`、`dofile` 或加载原生库；所有持久化操作必须通过 `context.Storage` 完成。
+
+### 会话、Tick 与定时器
+
+在模块定义中，可与 `Rpc`、`Snapshot` 并列声明以下可选回调。启动和会话回调按模块注册顺序执行。
+
+- `OnStart(context, data)` 在在线会话表初始化后执行，故障恢复后也会执行。主 VM 收到的 `data` 为 `nil`。`Net.GetSession(id)` 返回 `{SessionId, PeerAddress}` 的副本或 `nil`，`Net.ListSessions()` 返回由这些副本组成的数组。
+- `OnConnect(context)` 在通过认证的会话加入主 VM 或会话绑定到子 VM 时执行。此时会话已在表中。主 VM 执行完该回调后才发送 `ready`。恢复时不会为已有连接再次调用此回调。
+- `OnDisconnect(context, reason)` 在会话移出表后执行。`reason` 为字符串形式的 WebSocket 关闭码，或 `"failed"`、`"unbound"`、`"shutdown"`。进程崩溃时无法执行清理回调。
+- `OnTick(context, deltaSeconds)` 按 `TickIntervalMs` 指定的间隔执行，默认为 50 毫秒。宿主用单调时钟测量实际经过的秒数，不补跑错过的周期，同一模块的两次 Tick 不会重叠。未定义该回调的模块不会触发 Tick。
+- `context:After(ms, callback)` 和 `context:Every(ms, callback)` 分别创建一次性和周期性定时器。将返回的定时器 ID 传给 `context:CancelTimer(id)` 即可取消。所有间隔均须为 1 至 2147483647 之间的整数毫秒。每个 VM 最多同时运行 4096 个定时器，含 Tick。周期性定时器不会补发错过的回调。
+
+定时器回调会收到新的上下文。除会话回调、RPC 与快照处理函数外，`SessionId` 和 `PeerAddress` 均为空字符串。如需稍后调用 `Send`，请保存会话 ID，勿保留调用方的上下文。快照处理函数不能发送事件、设置定时器或修改运行状态。
+
+### 房间与兴趣区域
+
+以下可选 Lua 模块在当前 VM 中维护状态。项目逻辑负责准入检查、移动规则与清理。
+
+- `require("Framework.Room").New(channel)` 使用专用频道创建房间。`room:Join(context, id)` 和 `room:Leave(context, id)` 返回成员关系是否发生变化。房间还提供 `Has(id)`、`Members()`、`Count()`、`Broadcast(context, event, ...)` 和 `Close(context)` 方法。关闭房间会移除所有成员并禁止再次加入。
+- `require("Framework.AOI").New(cellSize)` 创建网格，网格边长须为有限正数。`grid:Update(id, mapId, x, y)` 返回两个会话 ID 数组，依次列出新进入和离开该会话邻域的其他会话。地图 ID 可以是字符串或整数。`grid:Nearby(id)` 查询同一地图上当前格及周围八格中的其他会话，不包含自身。可将结果传给 `context:Multicast`。`grid:Remove(id)` 返回移除前的邻近会话列表。
+
+断线时请调用 `Leave` 和 `Remove`。宿主清理频道时不会修改项目中的 Lua 表。
+
+### 子 VM
+
+对于计算量大的房间，主 VM 可以创建独立进程，将同一 WebSocket 连接上指定模块的请求交给子 VM 处理。例如，在主 VM 的 RPC 中完成房间准入检查后，为该房间创建一次子 VM，再绑定调用方。
+
+```lua
+context:CreateVM("arena7", "Arena.lua", {"Battle"}, {round = 1})
+context:BindSession("arena7")
+```
+
+子 VM 的入口路径遵循[项目 Lua 入口](<部署与编辑器设置.md#项目-lua-入口>)的规则。入口脚本必须注册列表中指定的全部模块（1–128 项），可选的初始数据通过 `OnStart` 传入。VM ID 遵循下文的账号名限制。`BindSession(id, sessionId?)` 和 `UnbindSession(id, sessionId?)` 默认使用调用方的会话。每个会话只能绑定一个子 VM。该会话对指定模块的 RPC 和快照请求直接交给子 VM，其他模块仍由主 VM 处理。子 VM 只能向绑定到自身的会话发送事件。
+
+`context:Post(id, module, data)` 将控制消息排入队列。主 VM 通过 ID 指定目标子 VM，子 VM 用 `""` 指定主 VM。接收模块通过 `OnMessage(context, sourceId, data)` 处理消息。成功入队仅表明消息已被接收，处理结果需要单独确认。结算时，请先将结果发送给主 VM，由主 VM 提交并明确确认后，再调用 `context:DestroyVM(id)`。只有主 VM 可以创建、绑定、解绑和销毁子 VM，或写入持久化数据。
+
+若子 VM 发生故障，宿主会解除它的所有会话绑定，清空它的频道，让它的调用失败，并向原先绑定的会话发送子 VM 重置消息。主 VM 会收到 `OnVMLost(context, id)` 回调。其他房间继续运行。
 
 ## 存储服务
 
@@ -79,13 +121,36 @@ Context 方法均使用 `:` 调用。事件会附带当前模块名，并在处�
 | `ReadField(account, category, field)` | `{found = boolean, value = value}`；字段缺失时返回 `found = false`、`value = nil`。 |
 | `ListFields(account, category, beforeKey, limit)` | `{entries = {{key = key, value = value}, ...}, nextCursor = cursor}`。 |
 | `WriteField(account, category, field, value)` | `nil`；覆盖字段值，当 `value` 为 `nil` 时删除该字段。 |
+| `WriteBatch(changes)` | 成功时返回 `nil`。传入下标连续的字段变更数组，在当前项目内一次提交所有变更。 |
 
 - **调用方式与缺失数据**：`context.Storage` 方法均使用 `:` 调用。读取操作不会创建账号；账号或分类缺失时返回空列表或字段缺失结果，而文件系统检查失败或数据损坏会抛出 `StorageFailure`。
 - **账号列表（`ListAccounts`）**：`sampleCount` 接受非负有符号 64 位整数（`nil` 或 `0` 按 UTF-8 字节升序返回全部匹配账号；正数则按随机顺序抽样不重复账号，上限为匹配总数）。`categoryFilter` 仅检查普通 `.ldata` 文件是否存在，不校验其内容。该接口无分页游标；若完整响应超过消息上限，应减小 `sampleCount`。
 - **字段排序与游标（`ListFields`）**：字段按 UTF-8 字节降序排列，与区域设置及数值大小无关。`beforeKey = nil` 表示从首页开始；传入指定键时作为排他上界，不要求该键实际存在。`limit` 默认为 `50`（有效范围 `1–100`）。存在更多匹配字段时，`nextCursor` 为本页最后一个键，否则为 `nil`（空范围返回空 `entries` 与 `nextCursor = nil`）。
 - **实时分页（`ListFields`）**：分页直接读取实时文件，不提供跨请求快照。如需获取大于当前游标的新插入键，应从首页重新刷新；若希望字节序与时间一致，请使用固定宽度时间戳。
 - **写入与原子性（`WriteField`）**：写入会按需创建账号与分类；写入 `nil` 会删除目标字段，同时保留分类文件与账号目录。同一文件的更新串行执行，并通过临时文件原子提交；不同文件可独立更新。
-- **文件大小与事务限制**：单个完整分类文件上限为 **1 MiB**（包含编码开销与末尾换行）。系统不提供跨文件事务、自动备份或后续语句失败时的自动回滚；写入提交后仍可能出现请求超时或响应丢失。
+- 单个完整分类文件上限为 **1 MiB**，包含编码开销与末尾换行。服务器不会自动备份。后续 Lua 语句出错不会回滚已完成的写入。写入提交后仍可能出现请求超时或响应丢失。
+
+### 保护共享数据更新
+
+如果需要先读取数据、根据读取结果作出判断再写入，请将这些操作放在 `context:WithLocks(keys, callback)` 的回调中。所有修改这份数据的处理函数都必须使用相同的锁键。传入 1–64 个键，命名规则与频道相同。锁在当前 VM 内按固定顺序获取，等待宿主操作期间仍然有效。回调返回、失败或调用被取消时，须等尚未完成的操作结束后才释放锁。不允许嵌套加锁。回调的返回值会原样传给调用方。
+
+```lua
+context:WithLocks({"player.A", "player.B"}, function()
+    local a = context.Storage:ReadField("A", "wallet", "gold").value or 0
+    local b = context.Storage:ReadField("B", "wallet", "gold").value or 0
+    if a < 10 then
+        error({code = "InsufficientGold", message = "Ten gold required."})
+    end
+    context.Storage:WriteBatch({
+        {account = "A", category = "wallet", field = "gold", value = a - 10},
+        {account = "B", category = "wallet", field = "gold", value = b + 10}
+    })
+end)
+```
+
+每批可包含 1–256 个互不重复的 `account`、`category`、`field` 组合，最多涉及 64 个分类文件，参数编码后不得超过 2 MiB。省略 `value` 或传入 `nil` 即可删除字段。宿主先校验并暂存各个完整文件，再写入提交标记。每次存储读取或管理查询看到的都是提交前或提交后的完整状态。多次独立读取之间可能发生新的提交。服务若中途停止，下次启动时会丢弃未提交的暂存文件，并在开始接收请求前完成已提交的文件替换。若已提交的文件替换失败，该项目的存储会拒绝访问，直至恢复成功。
+
+### 随附的存储模块
 
 随附的 `Modules.Storage` 模块提供以下快照查询：
 
@@ -144,8 +209,15 @@ event:    {type:"event", module:"Profile", event:"NameChanged", args:[WireValue,
 
 请求 ID 由 1–128 个 ASCII 字母、数字、点号、下划线或连字符组成，在同一连接的未完成请求中必须唯一（重复的未完成 ID 会导致连接关闭）。限频失败响应可能包含 `retryAfterSeconds`。RPC 确认帧仅表明执行成功，不含业务返回值；服务端事件在成功确认帧之后发出。
 
-- **队列与缓冲区上限**：每条连接与每个项目的待处理入站工作上限均为 256 次调用与 8 MiB；每条连接的出站发送缓冲上限为 8 MiB（消费过慢的连接会被关闭）。
-- **事件上限与保活**：单次处理函数最多排入 256 个事件及 8 MiB 编码后的事件消息。Ping/pong 帧用于检测并清理失效连接。有关客户端超时、取消与恢复规则，请参阅[调用 RPC 与接收事件](<原生客户端 API.md#调用-rpc-与接收事件>)。
+- 每条连接最多有 256 个未完成请求，请求数据合计不得超过 8 MiB。每条连接的发送缓冲区上限为 8 MiB。服务器会关闭接收过慢的连接，并通过 ping/pong 检测失效连接。项目与单次处理函数调用的上限见[配置运行上限](<部署与编辑器设置.md#配置运行上限>)。
+- 每次组播或频道发布均按一个事件计数。一个事件发给多个接收方时，每个接收方各计一次投递。每个 VM 队列中的所有事件合计最多投递 65,536 次，投递数据总量不得超过 64 MiB。单次提交在去重前最多可检查 262,144 个候选接收方。超过任一投递上限时，本次调用以 `RateLimited` 失败。
+
+`reset` 是独立的控制帧。项目重置时模块列表为空。子 VM 重置时，`"scope":"child"` 表明影响范围，模块列表包含由该子 VM 处理的模块。恢复受影响的请求前，客户端须在 `reset_ack` 中原样返回收到的令牌。若服务器在 10 秒内未收到匹配的确认帧，会关闭该连接。[原生客户端会自动确认重置](<原生客户端 API.md#处理服务端重置>)。
+
+```text
+服务端 → 客户端  {"type":"reset","scope":"project","token":"<uuid>","modules":[]}
+客户端 → 服务端  {"type":"reset_ack","token":"<uuid>"}
+```
 
 ## HTTP 健康检测与只读管理
 

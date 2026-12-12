@@ -1,6 +1,6 @@
 # Server Lua and Protocol
 
-Node.js owns connections, project authentication, storage and process supervision, while project Lua 5.4.5 modules implement explicit snapshots, void RPCs and named events. Each project runs in an isolated Wasmoon process without client Standard extensions or native modules. See [Native Client API](<Native Client API.md>) for client proxy usage and [Deployment and Editor Settings](<Deployment and Editor Settings.md#project-lua-entry>) for entry paths.
+Node.js owns connections, project authentication, storage and process supervision, while project Lua 5.4.5 modules implement explicit snapshots, void RPCs and named events. Each project has one authoritative Lua state in an isolated Wasmoon process and can start additional VMs for busy rooms. All these VMs run without client Standard extensions or native modules. See [Native Client API](<Native Client API.md>) for client proxy usage and [Deployment and Editor Settings](<Deployment and Editor Settings.md#project-lua-entry>) for entry paths.
 
 ## Server Lua modules
 
@@ -41,28 +41,70 @@ return Profile
 
 - **Naming and registration:** Module, RPC and event names are case-sensitive and consist of 1–128 ASCII letters, digits, dots, underscores or hyphens. Duplicate registration fails initialisation. Only functions in the module's `Rpc` table are remotely callable; modules may omit `Snapshot` or `Rpc` if unused.
 - **Snapshots (`Snapshot(context, params)`):** Receives one pure Lua value and must return an ordinary table. Every fetch invokes it again with read-only storage access and no event emission. The server neither caches client proxies nor replicates changes automatically.
-- **RPCs (`Rpc.FunctionName(context, ...)`):** Receives positional pure Lua arguments, including `nil` gaps and trailing `nil` values, and discards return values. Calls from one connection execute in send order, and each project executes handlers serially. Host storage calls suspend the current coroutine until Node.js finishes, enabling sequential Lua code. Do not retain `context` or call its services after a handler returns.
+- **RPCs (`Rpc.FunctionName(context, ...)`)** receive positional arguments including internal and trailing `nil` values. Return values are discarded. Calls on one connection execute in send order. A host operation such as a storage read suspends the current coroutine, so another connection or timer can update the same module before the read returns. Use the context only in its original handler and coroutine.
 
 | Context member | Meaning |
 | --- | --- |
 | `ProjectName`, `ModuleName` | Current project and registered module. |
+| `VMId` | Empty string in the main VM, otherwise the ID assigned at creation. |
 | `SessionId` | Opaque ID for the current online connection. |
 | `PeerAddress` | Actual TCP peer address; forwarded headers are ignored. |
 | `Storage` | Storage services confined to this project. |
 | `Notify(event, ...)` | Queue an event for the caller. |
-| `Send(sessionId, event, ...)` | Queue an event for one online connection in this project. |
-| `Broadcast(event, ...)` | Queue an event for every online connection in this project. |
+| `Send(sessionId, event, ...)` | Queue an event for one visible session. An empty ID is invalid. |
+| `Multicast(ids, event, ...)` | Send once to each visible recipient in an array of session IDs. |
+| `Broadcast(event, ...)` | Reach all sessions in the project from the main VM, or all bound sessions from a child. |
+| `JoinChannel(name, sessionId?)`, `LeaveChannel(name, sessionId?)` | Queue a membership change for a visible session, defaulting to the caller. |
+| `Publish(name, event, ...)`, `PublishMany(names, event, ...)` | Address one channel or the union of an array of channels. Overlapping memberships receive one copy. |
 | `AdmitWrite(account, category, field)` | Apply the configured interval inside the supplied `Storage.WriteField` RPC only. |
 
-Call context methods with `:`. Events carry the current module name and flush after the handler succeeds; a failed handler discards its queued events without rolling back completed storage writes. Disconnected recipients receive no backlog, and events never refresh client proxy data.
+Call methods with `:`. The host applies channel changes and resolves recipients in call order after the handler succeeds. It sends the RPC acknowledgement before the resulting events. A failed handler discards its queued events and membership changes. It cannot undo Lua table edits, completed writes or earlier host operations. Events use the current module name, never refresh proxies and have no offline backlog.
+
+Channels are scoped to a VM. Their names accept 1–128 UTF-8 bytes without control characters, excluding `.` and `..`. A session can join 256 channels per VM. Target arrays accept up to 4,096 entries. The host removes memberships on disconnect or unbinding and drops empty channels.
 
 An ordinary Lua error fails the request with `ServerFailure`. Handlers may instead raise a table with string `code`, string `message` and optional positive integer `retryAfterSeconds`; codes must begin with an ASCII letter followed by up to 63 ASCII letters or digits (invalid codes map to `ServerFailure`), while host errors keep their stable codes.
 
 Validation and account authorisation are project responsibilities because the shared project key does not authenticate individual account IDs.
 
-- **Execution limits:** Each project has a 64 MiB Lua allocator limit, a 9-second Lua execution interrupt budget and a 10-second overall invocation deadline including queue time.
-- **Recovery and isolation:** A crash, active invocation timeout or memory failure invalidates that project's connections and restarts its Lua state. Previous pending calls fail without replay; new requests during recovery wait in the bounded queue within their original deadlines, while sibling projects, health checks and management stay available. An entry that fails to load fails that project's requests until corrected and restarted.
+- Each call has **10 seconds** including queue and host waits, with **500 ms** of cumulative synchronous execution. A queue, I/O or interruptible execution timeout fails that call with `Timeout`. See [runtime limits](<Deployment and Editor Settings.md#configure-runtime-limits>) for memory and concurrency settings.
+- If the main VM crashes, runs out of memory or stops responding, the host fails pending calls without replay, clears all channels, destroys the child VMs and rebuilds the main VM's online table using the same connections and session IDs. Requests fail during recovery. After startup the host sends a [project reset](#websocket-messages). Only persisted business data survives. An entry that fails to load leaves the project unavailable until corrected and restarted.
 - **Sandbox restrictions:** Server logic cannot use `io`, `os`, `debug`, `load`, `loadfile`, `dofile` or native library loading; all persistence goes through `context.Storage`.
+
+### Sessions, ticks and timers
+
+Register optional callbacks alongside `Rpc` and `Snapshot`. Startup and session callbacks run in module registration order.
+
+- `OnStart(context, data)` runs after the online table is initialised, including after recovery. The main VM receives `nil`. `Net.GetSession(id)` returns a copy of `{SessionId, PeerAddress}` or `nil`, and `Net.ListSessions()` returns an array of copies.
+- `OnConnect(context)` runs when an authenticated session joins the main VM or a session binds to a child. The session is already in the table. The main VM finishes this callback before sending `ready`. Recovery skips this callback for existing connections.
+- `OnDisconnect(context, reason)` runs after removal. The reason is the WebSocket close code as text or `"failed"`, `"unbound"` or `"shutdown"`. A process crash cannot run cleanup callbacks.
+- `OnTick(context, deltaSeconds)` runs at `TickIntervalMs` (default 50). The host measures elapsed seconds with a monotonic clock, skips missed periods and never overlaps a module's ticks. Modules without this callback have no tick.
+- `context:After(ms, callback)` and `context:Every(ms, callback)` return a timer ID for `context:CancelTimer(id)`. Use whole milliseconds from 1 to 2147483647 for all intervals. Up to 4096 timers, including ticks, can be active in a VM. A repeating timer skips missed periods.
+
+Timer callbacks receive a fresh context. Outside session callbacks, RPCs and snapshots, `SessionId` and `PeerAddress` are empty. Capture an ID for `Send` instead of retaining a caller's context. Snapshots cannot send events, schedule timers or modify the runtime.
+
+### Rooms and areas of interest
+
+The optional Lua modules below keep their state in the current VM. Project logic owns admission, movement rules and cleanup.
+
+- `require("Framework.Room").New(channel)` creates a room using a dedicated channel. `room:Join(context, id)` and `room:Leave(context, id)` return whether membership changed. Use `Has(id)`, `Members()`, `Count()`, `Broadcast(context, event, ...)` and `Close(context)` on the room. Closing removes members and prevents new joins.
+- `require("Framework.AOI").New(cellSize)` creates a grid with a positive finite cell size. `grid:Update(id, mapId, x, y)` returns two arrays of session IDs that entered and left the neighbourhood. Map IDs are strings or integers. `grid:Nearby(id)` covers the same map's current cell and eight neighbours, excluding the caller. Pass the result to `context:Multicast`. `grid:Remove(id)` returns the former neighbours.
+
+Call `Leave` and `Remove` on disconnect. Host channel cleanup cannot modify project Lua tables.
+
+### Child VMs
+
+For CPU-intensive rooms, the main VM can create a separate process and route selected modules to it on the same WebSocket. For example, inside a main VM RPC after validating room admission, create a VM once and bind the caller.
+
+```lua
+context:CreateVM("arena7", "Arena.lua", {"Battle"}, {round = 1})
+context:BindSession("arena7")
+```
+
+The entry path follows the project entry rules. It must register each listed module (1–128 entries) and receives the optional initial data in `OnStart`. VM IDs use the account name constraints below. `BindSession(id, sessionId?)` and `UnbindSession(id, sessionId?)` default to the caller. Each session can bind to one child. Its selected RPCs and snapshots go directly to that child. Other modules still use the main VM. Child events can only reach that child's sessions.
+
+`context:Post(id, module, data)` queues a control message. The main VM addresses a child by ID, and a child sends to the main VM with `""`. The receiving module handles `OnMessage(context, sourceId, data)`. Successful admission does not confirm processing. For settlement, send the outcome to the main VM, commit it there and confirm it explicitly before calling `context:DestroyVM(id)`. Only the main VM can create, bind, unbind and destroy children or write persistent data.
+
+If a child fails, the host revokes its bindings, clears its channels, fails its calls and sends a child reset to its bound sessions. The main VM receives `OnVMLost(context, id)`. Other rooms keep running.
 
 ## Storage services
 
@@ -79,13 +121,36 @@ Each category is a data-only `.ldata` file with the envelope `{version:1,data:Wi
 | `ReadField(account, category, field)` | `{found = boolean, value = value}`; missing fields return `found = false` and `value = nil`. |
 | `ListFields(account, category, beforeKey, limit)` | `{entries = {{key = key, value = value}, ...}, nextCursor = cursor}`. |
 | `WriteField(account, category, field, value)` | `nil`; replaces the field, or deletes it when `value` is `nil`. |
+| `WriteBatch(changes)` | `nil` on success. Commit a dense array of field changes together within the project. |
 
 - **Calling and missing data:** Call `context.Storage` methods with `:`. Reads never create accounts; missing accounts or categories yield empty lists or missing-field results, whereas filesystem inspection and corrupt-data errors raise `StorageFailure`.
 - **Account listing (`ListAccounts`):** `sampleCount` accepts non-negative signed 64-bit integers (`nil` or `0` returns all matching accounts in ascending UTF-8 byte order; a positive count samples distinct accounts in random order, capped at the eligible count). `categoryFilter` checks for a regular `.ldata` file without validating its contents. There is no cursor—reduce `sampleCount` if the response exceeds the message limit.
 - **Field ordering and cursors (`ListFields`):** Fields sort in descending UTF-8 byte order regardless of locale or numeric interpretation. `beforeKey = nil` starts the first page; a supplied key is an exclusive upper bound whether stored or not. `limit` defaults to `50` (range `1–100`). `nextCursor` is the last returned key when more fields follow, or `nil` otherwise (empty ranges return empty `entries` and `nextCursor = nil`).
 - **Live pagination (`ListFields`):** Pagination reads live files without a cross-request snapshot. Refresh from the first page to see newer keys above a cursor, and use fixed-width timestamps when byte order should represent time.
 - **Writes and atomicity (`WriteField`):** Writes create the account and category as needed; writing `nil` removes the field while keeping the category file and account directory. Same-file updates are serialised and committed atomically via a temporary file, while distinct files update independently.
-- **File size and transaction limits:** Each complete category file is limited to **1 MiB**, including encoding and its trailing newline. There are no cross-file transactions, automatic backups or rollbacks of earlier writes if a later statement fails, and a timeout or lost response can occur after a write commits.
+- Each complete category file is limited to **1 MiB** including encoding and its trailing newline. The server does not make automatic backups. Later Lua errors cannot roll back a completed write. A timeout or lost reply can occur after commit.
+
+### Protect shared updates
+
+Use `context:WithLocks(keys, callback)` for a read followed by a decision and a write. All handlers modifying that state must use the same keys. Pass 1–64 keys using the channel naming rules. Acquisition is ordered and scoped to the VM. Locks cover host waits and are released on return, failure or cancellation once outstanding operations finish. Nested acquisitions are rejected. The callback's results pass through to the caller.
+
+```lua
+context:WithLocks({"player.A", "player.B"}, function()
+    local a = context.Storage:ReadField("A", "wallet", "gold").value or 0
+    local b = context.Storage:ReadField("B", "wallet", "gold").value or 0
+    if a < 10 then
+        error({code = "InsufficientGold", message = "Ten gold required."})
+    end
+    context.Storage:WriteBatch({
+        {account = "A", category = "wallet", field = "gold", value = a - 10},
+        {account = "B", category = "wallet", field = "gold", value = b + 10}
+    })
+end)
+```
+
+A batch accepts 1–256 distinct `account`, `category`, `field` combinations across up to 64 category files, with up to 2 MiB of encoded arguments. Omit `value` or supply `nil` to delete a field. The host validates and stages complete files before publishing a commit marker. Each storage read or management query sees either side of the commit. Separate reads can span different commits. After interruption, startup discards uncommitted staging and finishes committed replacements before serving requests. If a committed replacement fails, that project's storage rejects access until recovery succeeds.
+
+### Supplied storage module
 
 The supplied `Modules.Storage` module exposes these snapshot queries:
 
@@ -144,8 +209,15 @@ event:    {type:"event", module:"Profile", event:"NameChanged", args:[WireValue,
 
 Request IDs consist of 1–128 ASCII letters, digits, dots, underscores or hyphens and must be unique among pending requests on a connection (a duplicate pending ID closes the connection). Rate-limit failures may include `retryAfterSeconds`. RPC acknowledgements confirm execution without a business return value, and server events follow the successful acknowledgement.
 
-- **Queue and buffer caps:** Incoming work is capped at 256 calls and 8 MiB per connection and per project; outgoing buffering is capped at 8 MiB per connection (slow connections are closed).
-- **Event caps and keepalive:** One handler can queue at most 256 events and 8 MiB of encoded event messages. Ping/pong frames detect and remove dead connections. See [Call RPCs and receive events](<Native Client API.md#call-rpcs-and-receive-events>) for client timeout, cancellation and recovery rules.
+- A connection can have 256 outstanding requests and 8 MiB of request data. Its outgoing buffer is limited to 8 MiB. The server closes slow connections and uses ping/pong to detect dead peers. Project and handler budgets are [configurable](<Deployment and Editor Settings.md#configure-runtime-limits>).
+- Each multicast or channel publication counts as one event. Per VM, queued deliveries are limited to 65,536 recipients across events and 64 MiB after fan-out. One commit can visit at most 262,144 candidate recipients before deduplication. Exceeding a delivery budget fails the call with `RateLimited`.
+
+A `reset` is an independent control frame. A project reset has an empty module list. A child reset uses `"scope":"child"` and lists its routed modules. Echo the opaque token in `reset_ack` before resuming affected requests. The server closes the socket if no matching acknowledgement arrives within 10 seconds. The [native client handles this automatically](<Native Client API.md#handle-a-server-reset>).
+
+```text
+server → client  {"type":"reset","scope":"project","token":"<uuid>","modules":[]}
+client → server  {"type":"reset_ack","token":"<uuid>"}
+```
 
 ## HTTP health and read-only management
 

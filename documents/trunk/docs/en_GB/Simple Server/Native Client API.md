@@ -9,8 +9,8 @@ When server integration is disabled in the build, each server call prints a diag
 | Call | Disabled return value |
 | --- | --- |
 | `Net.GetProxy`, `proxy:Sync`, `Server.CheckConnectionAsync`, native `NetTransport.GetSnapshotAsync` | `nil` |
-| `module.Subscribe`, `module.SubscribeError` | `0`, without a listener |
-| `module.Unsubscribe` | `false` |
+| `module.Subscribe`, `module.SubscribeError`, `Net.SubscribeReset` | `0`, without a listener |
+| `module.Unsubscribe`, `Net.UnsubscribeReset` | `false` |
 | `module.CallRpcFunction` | No values |
 
 Check that an operation is not `nil` before waiting on it or calling its methods. A disabled call produces neither a `Disabled` failure result nor a `Disconnected` health result. `Net.DefineModule`, constructing a proxy from local data, `proxy:GetValue` and native `NetTransport.CloneValue` work as local operations. The request, callback and connection behaviour below applies when integration is enabled.
@@ -118,13 +118,26 @@ Profile.Unsubscribe(errorToken)
 
 Events deliver the server's positional arguments on the logic thread and are online-only; disconnected clients receive no backlog.
 
-Event and error subscriptions use `EventBus`: a throwing listener is logged while other listeners continue. A snapshot completion callback's error propagates to the host after the operation stores its result; application errors are not converted into malformed-network errors.
+Event, error and reset subscriptions use `EventBus`. If a listener raises an error, the engine logs it and continues with the other listeners. A snapshot completion callback's error propagates to the host after the operation stores its result. Application errors remain distinct from malformed network responses.
 
 A module error contains `code`, `message`, `module`, and optional `functionName`, `requestId` and `retryAfterSeconds`. RPC failures identify the function and request where available, whereas connection-level errors may omit them. Snapshot failures are delivered through their result callbacks. Invalid local arguments, unsupported values and missing callbacks raise programming errors at the call boundary.
 
 All modules share one connection per game session, opened by the first fetch, RPC or subscription so subscribe-only clients can receive events. Connection loss fails pending requests; the transport reconnects automatically after ordinary failures without replaying RPCs, reissuing snapshots or syncing existing proxies. Authentication rejection stops reconnection for that session—fix the compiled configuration and start a new session.
 
-> **Important:** An RPC can commit a write before a timeout or disconnect is observed. Fetch a fresh snapshot before deciding whether to retry a business action; there is no automatic rollback or exactly-once replay.
+The client's pending request queue and its incoming notification queue each hold up to 256 entries and 8 MiB. A full request queue rejects the new call with `QueueFull`. If incoming notifications overflow, the client reports `QueueFull`, closes the connection and reconnects.
+
+> **An RPC may already have committed a write when a timeout, disconnection or reset occurs.** Fetch a fresh snapshot before deciding whether to retry a business action. There is no automatic rollback or exactly-once replay.
+
+### Handle a server reset
+
+When the server loses a Lua VM, it can keep the WebSocket and session ID. The native transport automatically acknowledges the [reset message](<HTTP Protocol.md#websocket-messages>), even without a listener. If the Node.js service exits, normal reconnection applies.
+
+`Net.SubscribeReset(handler)` returns an integer listener token. The handler runs on the logic thread and receives a table with two fields, `scope` and `modules`.
+
+- For `scope == "project"`, the main VM restarted. All modules are affected and `modules` is an empty array.
+- For `scope == "child"`, `modules` lists the module names served by the lost child VM for this session. Requests for other modules continue.
+
+Before calling reset listeners, the client fails affected queued and in-flight requests with `ServerFailure`. Subscriptions survive and existing proxies retain their last snapshots. The client does not replay calls. Use the handler to rejoin channels, fetch fresh snapshots and restore the affected screens. `Net.UnsubscribeReset(token)` returns whether it removed a reset listener.
 
 ## Lua values and errors
 

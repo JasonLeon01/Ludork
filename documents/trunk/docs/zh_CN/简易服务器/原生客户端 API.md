@@ -9,8 +9,8 @@
 | 调用 | 禁用时的返回值 |
 | --- | --- |
 | `Net.GetProxy`、`proxy:Sync`、`Server.CheckConnectionAsync`、原生 `NetTransport.GetSnapshotAsync` | `nil` |
-| `module.Subscribe`、`module.SubscribeError` | `0`（不创建监听） |
-| `module.Unsubscribe` | `false` |
+| `module.Subscribe`、`module.SubscribeError`、`Net.SubscribeReset` | `0`（不创建监听） |
+| `module.Unsubscribe`、`Net.UnsubscribeReset` | `false` |
 | `module.CallRpcFunction` | 无返回值 |
 
 在等待操作完成或调用其方法前，务必检查返回值不为 `nil`。禁用状态下的调用既不会产生 `Disabled` 失败结果，也不会产生 `Disconnected` 健康检测结果。`Net.DefineModule`、使用本地数据构造 proxy、`proxy:GetValue` 以及原生 `NetTransport.CloneValue` 仍作为本地操作正常运行。下文的请求、回调与连接行为均以启用服务器集成为前提。
@@ -118,13 +118,26 @@ Profile.Unsubscribe(errorToken)
 
 事件在逻辑线程上按位置传递服务端参数，仅在线交付，断开连接期间不会积压历史事件。
 
-事件与错误订阅基于 `EventBus`：单个监听器抛出错误时会记录日志，其余监听器继续执行。快照完成回调抛出的错误会在操作保存结果后向宿主传播，应用层错误不会被改写为网络格式错误。
+事件、错误与重置订阅都使用 `EventBus`。单个监听器抛出错误时，引擎会记录日志并继续调用其余监听器。快照完成回调抛出的错误会在操作保存结果后向宿主传播，应用层错误不会被改写为网络格式错误。
 
 模块错误表包含 `code`、`message`、`module`，以及可选的 `functionName`、`requestId` 与 `retryAfterSeconds`。RPC 失败会在信息可用时附带函数名与请求 ID，连接级错误则可能省略这两项。快照失败通过各自的结果回调交付。本地参数无效、包含不支持的值或缺少回调属于编程错误，会在调用边界直接抛出。
 
 同一游戏会话内的所有模块共享单条连接，并在首次快照获取、RPC 调用或订阅时建立，因此仅订阅事件的客户端也能接收通知。连接中断会导致未完成请求失败；遇到常规故障时传输层会自动重连，但不会重放 RPC、重发旧快照请求或自动同步现有 proxy。若认证被拒绝，当前会话将停止重连，需修正编译配置后启动新会话。
 
-> **重要**：在客户端检测到超时或连接断开之前，RPC 可能已经提交了存储写入。请先拉取最新快照，再由业务逻辑决定是否重试；系统不提供自动回滚或恰好执行一次的重放机制。
+客户端的待处理请求队列和接收通知队列各有 256 条、8 MiB 的上限。请求队列已满时，新调用会以 `QueueFull` 失败。接收通知队列溢出时，客户端会报告 `QueueFull`，关闭连接并自动重连。
+
+> **发生超时、断线或重置时，RPC 可能已经提交了存储写入。** 请先拉取最新快照，再由业务逻辑决定是否重试。系统不会自动回滚，也不保证重试后业务操作只执行一次。
+
+### 处理服务端重置
+
+服务端的 Lua 虚拟机（VM）发生故障时，可以保留 WebSocket 连接和会话 ID。即使没有注册监听器，原生传输层也会自动确认[重置消息](<HTTP 协议.md#websocket-消息>)。如果整个 Node.js 服务退出，客户端按常规断线流程重连。
+
+`Net.SubscribeReset(handler)` 返回整数监听令牌。处理函数在逻辑线程上执行，接收一个包含 `scope` 和 `modules` 两个字段的表。
+
+- 当 `scope == "project"` 时，主 VM 已重启，所有模块均受影响，`modules` 为空数组。
+- 当 `scope == "child"` 时，`modules` 列出发生故障的子 VM 为当前会话处理的模块名。其他模块的请求继续执行。
+
+在调用重置监听器前，客户端会以 `ServerFailure` 结束受影响模块的排队和在途请求。已有订阅继续生效，现有 proxy 保留上次快照。客户端不会自动重放调用。游戏逻辑可以在处理函数中重新加入频道、获取最新快照并恢复相应界面。`Net.UnsubscribeReset(token)` 返回是否成功移除了对应的重置监听器。
 
 ## Lua 值与错误
 

@@ -57,13 +57,40 @@ Les adresses IP, `localhost` et ses sous-domaines fonctionnent directement, ains
 
 ## Entrée Lua du projet
 
-Dans un projet modifiable, écrivez la logique du serveur dans `Server/lua/templates/Main.lua` et placez les modules du projet à ses côtés ; le lancement local charge directement ce point d’entrée, tandis que la cible **Serveur** de l’éditeur copie ces scripts dans le répertoire privé du projet déployé.
+Chaque projet démarre une machine virtuelle (VM) Lua principale dans un processus dédié. Elle gère les connexions et assure les écritures dans le stockage. Elle peut lancer des VM enfants dans des processus distincts, par exemple pour héberger des parties indépendantes. Chacune possède son propre état Lua et son propre script d’entrée.
+
+Dans un projet modifiable, écrivez le point d’entrée principal dans `Server/lua/templates/Main.lua`. Placez les scripts d’entrée des VM enfants et les modules du projet dans la même arborescence. Le serveur local y charge les scripts et la cible **Serveur** de l’éditeur les copie dans le répertoire privé du projet déployé.
 
 Le script de déploiement crée `projects/<nom-du-projet-en-hexadécimal>/Main.lua`, qui enregistre initialement `Modules.Storage`. Le nom du répertoire est l’encodage hexadécimal en minuscules des octets UTF-8 du projet (affiché pendant le déploiement). Placez-y les modules Lua appartenant au projet : le serveur charge les modules du framework depuis `lua/` et les modules du projet depuis ce répertoire privé, et n’envoie jamais les sources du projet aux clients de jeu ni ne les sert depuis le site web de gestion.
 
 Chaque objet de projet dans `config/projects.json` peut définir `luaEntry` (`Main.lua` par défaut) vers un chemin `.lua` relatif à l’intérieur du répertoire de ce projet, avec des séparateurs `/`. Les chemins absolus, les segments vides, `.` ou `..`, les barres obliques inverses, les deux-points, les caractères de contrôle et les chemins de plus de 512 octets UTF-8 sont rejetés. Un redéploiement préserve à la fois `luaEntry` et le fichier d’entrée existant. Redémarrez le serveur après avoir modifié les sources ou `luaEntry`.
 
 Le Lua du serveur utilise du Lua 5.4 ordinaire, sans les modules client Standard, `Engine` ni `GlobalCore`. Les déclarations publiques se trouvent sous `lua/stub` avec un `.emmyrc.json` propre au serveur ; les fichiers de déclaration et les répertoires `stub` sont exclus à l’exécution. Consultez [Modules Lua du serveur](<Protocole HTTP.md#modules-lua-du-serveur>) pour l’enregistrement des modules, les services du contexte et les limites d’exécution.
+
+## Configurer les limites du serveur
+
+Dans `config/projects.json`, modifiez l’objet `runtime` dans les paramètres existants du projet, par exemple `projects["MyGame"].runtime`. Les champs omis prennent les valeurs par défaut ci-dessous. Le redéploiement conserve ces paramètres. Redémarrez le serveur pour appliquer les modifications.
+
+| Champ | Valeur par défaut | Portée |
+|---|---:|---|
+| `maxRequests` | 4096 | Appels en attente et en cours dans l’ensemble du projet |
+| `maxRequestBytes` | 33554432 | Taille cumulée de ces appels en octets (32 Mio) |
+| `maxInFlight` | 64 | Appels simultanés par VM, y compris ceux en attente d’une réponse de l’hôte |
+| `mainMemoryMiB` | 128 | Mémoire allouée par Lua dans la VM principale, en Mio |
+| `childMemoryMiB` | 64 | Mémoire allouée par Lua dans chaque VM enfant, en Mio |
+| `maxChildren` | 4 | Nombre de VM enfants par projet. La valeur `0` interdit leur création |
+| `maxEvents` | 1024 | Événements, abonnements et désabonnements aux canaux mis en file par un gestionnaire |
+| `maxEventBytes` | 8388608 | Taille cumulée en octets des trames encodées et des noms ou identifiants des destinataires de ce gestionnaire (8 Mio) |
+
+Les valeurs doivent être des entiers compris entre `1` et `2147483647`. Les deux plafonds de mémoire acceptent au maximum `2048`. Seul `maxChildren` accepte zéro. Tout champ inconnu ou toute valeur incorrecte dans `runtime` empêche le démarrage. Les plafonds de mémoire s’appliquent aux allocations Lua dans chaque processus. Prévoyez aussi de la mémoire pour Node.js, WebAssembly et les tampons réseau. Les rappels de démarrage, de déconnexion et de perte d’une VM se partagent une réserve de 1024 appels et de 1 Mio au-delà des limites ordinaires du projet.
+
+En local, le serveur lit ces mêmes champs dans l’objet JSON de la variable `LUDORK_LOCAL_RUNTIME`. Définissez-la dans l’environnement de l’éditeur avant de le lancer, ou démarrez une session locale depuis `Server/` en indiquant le nom du dossier du projet. Cet exemple pour un shell POSIX désactive les VM enfants.
+
+```sh
+LUDORK_LOCAL_RUNTIME='{"maxChildren":0}' node tools/project.mjs local MyGame
+```
+
+Attendez le message `LUDORK_SERVER_READY` avant de vous connecter. Gardez l’entrée standard ouverte pendant la session et fermez-la pour arrêter les deux services. Ces réglages locaux s’appliquent uniquement au processus lancé et restent exclus de l’archive de déploiement.
 
 ## Configurer l’intervalle d’écriture
 
@@ -109,7 +136,7 @@ Utilisez `http://host:6666/project` (ou `http://host:6666` lorsque `host` est [l
 
 Une page de jeu HTTPS exige un point d’accès serveur HTTPS/WSS ; le client rejette HTTP/WS (y compris `localhost`) avant d’envoyer une requête. Terminez TLS via un proxy inverse placé devant le serveur HTTP et transférez à la fois les routes du projet et les montées de version WebSocket.
 
-Les vérifications de santé du navigateur sont des requêtes publiques sans identifiants et autorisent l’accès cross-origin ; les API de gestion sont restreintes à leur site web de même origine. Les clients natifs et navigateur s’authentifient tous deux via le premier message WebSocket décrit dans [Messages WebSocket](<Protocole HTTP.md#messages-websocket>). Gardez les builds client et serveur alignés sur ce protocole.
+Les requêtes de contrôle de santé du navigateur sont publiques, sans identifiants et accessibles depuis d’autres origines. Les API de gestion sont réservées au site de gestion de même origine. Les clients natifs et web s’authentifient dès le premier message décrit dans [Messages WebSocket](<Protocole HTTP.md#messages-websocket>). Déployez ensemble les versions correspondantes du client et du serveur. La connexion annonce toujours la version `1`. Lors de la reprise d’une VM, le client doit aussi traiter la trame de contrôle distincte `reset` et en accuser réception avec `reset_ack`.
 
 La [conversion en projet Standalone](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#convertir-un-projet-source-en-projet-standalone>) offre la même configuration Release à activer explicitement. Le projet modifiable converti utilise cette connexion compilée, qui ne peut pas être changée sans une autre compilation **C++ Source**.
 
@@ -133,7 +160,11 @@ Un build avec intégration activée définit `LUDORK_SERVER_AVAILABLE` et intèg
 
 Pour un service déployé, ouvrez le site web de gestion et connectez-vous avec la clé de projet et le mot de passe de gestion. Il fournit une vue d’ensemble de l’exécution du projet, le filtrage par compte et par catégorie, la recherche en lecture seule multi-comptes, l’inspection en arbre Lua typé et en Lua formaté (entiers exacts, chaînes d’octets échappées et métadonnées `.ldata`), l’actualisation automatique, le changement de thème clair/sombre et la déconnexion. Consultez [Gestion en lecture seule](<Protocole HTTP.md#santé-http-et-gestion-en-lecture-seule>) pour les points d’accès de gestion, la portée des cookies et l’expiration des sessions.
 
-Les modèles source et les paquets clients excluent tout état privé du serveur ; une archive de déploiement produite par l’éditeur inclut le fichier initial `config/projects.json` et le code Lua du projet, tout en excluant les dépendances installées, les journaux et les données utilisateur. Avant de remplacer un déploiement existant, sauvegardez `config/`, `projects/` et `data/` et restreignez l’accès à ces répertoires.
+La vue d’ensemble affiche la consommation de mémoire Lua de toutes les VM, le nombre de VM enfants, le retard des ticks, les canaux actifs et les sessions en ligne. Comparez le nombre et le volume des appels en file et en cours avec les limites du projet. Les appels en attente d’une réponse de l’hôte sont décomptés séparément. Les refus d’admission indiquent une saturation de la file. Un compteur distinct recense les appels ayant dépassé leur délai. Le résumé du stockage réutilise les résultats d’une analyse pendant une seconde au maximum et s’actualise après une écriture.
+
+Les modèles source et les paquets clients excluent tout état privé du serveur. L’archive de déploiement produite par l’éditeur inclut le fichier initial `config/projects.json` et le code Lua du projet, mais exclut les dépendances installées, les journaux d’activité et les données utilisateur. Avant de remplacer un déploiement, arrêtez le service, puis sauvegardez ensemble `config/`, `projects/` et l’intégralité de `data/`, y compris les répertoires cachés `.batch-*`. Restreignez l’accès à ces répertoires.
+
+Conservez les journaux de transactions et les fichiers de catégories de chaque projet sur le même système de fichiers. Avant d’accepter les connexions, le serveur abandonne les lots sans marqueur de validation et termine les remplacements validés pour tous les projets configurés. Si le serveur ne peut pas terminer un lot validé en cours de fonctionnement, il bloque l’accès au stockage du projet concerné. Corrigez le problème de stockage et redémarrez en conservant le journal intact. Un journal irrécupérable empêche le démarrage. Ne supprimez jamais le journal et ne répétez pas la RPC pour forcer la reprise. Consultez [Services de stockage](<Protocole HTTP.md#services-de-stockage>) pour les règles d’écriture.
 
 Le backend détient un verrou d’instance sur le répertoire de données. Un verrou obsolète laissé par un processus terminé est récupéré automatiquement ; pour un verrou incomplet ou un PID réutilisé, confirmez qu’aucune instance n’est en cours d’exécution avant de supprimer `data/.server.lock` manuellement.
 

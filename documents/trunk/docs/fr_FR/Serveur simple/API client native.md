@@ -9,8 +9,8 @@ Lorsque l’intégration serveur est désactivée dans le build, chaque appel se
 | Appel | Valeur de retour si désactivé |
 | --- | --- |
 | `Net.GetProxy`, `proxy:Sync`, `Server.CheckConnectionAsync`, `NetTransport.GetSnapshotAsync` natif | `nil` |
-| `module.Subscribe`, `module.SubscribeError` | `0`, sans écouteur |
-| `module.Unsubscribe` | `false` |
+| `module.Subscribe`, `module.SubscribeError`, `Net.SubscribeReset` | `0`, sans écouteur |
+| `module.Unsubscribe`, `Net.UnsubscribeReset` | `false` |
 | `module.CallRpcFunction` | Aucune valeur |
 
 Vérifiez qu’une opération n’est pas `nil` avant de l’attendre ou d’appeler ses méthodes. Un appel désactivé ne produit ni résultat d’échec `Disabled` ni résultat de santé `Disconnected`. `Net.DefineModule`, la construction d’un proxy à partir de données locales, `proxy:GetValue` et `NetTransport.CloneValue` natif fonctionnent comme des opérations locales. Le comportement des requêtes, des callbacks et de la connexion décrit ci-dessous s’applique lorsque l’intégration est activée.
@@ -118,13 +118,26 @@ Profile.Unsubscribe(errorToken)
 
 Les événements livrent les arguments positionnels du serveur sur le thread logique et sont réservés aux clients en ligne ; les clients déconnectés ne reçoivent aucun rattrapage.
 
-Les abonnements aux événements et aux erreurs utilisent `EventBus` : un écouteur qui lève une erreur est journalisé tandis que les autres écouteurs continuent. L’erreur d’un callback de fin d’instantané se propage à l’hôte après que l’opération a stocké son résultat ; les erreurs d’application ne sont pas converties en erreurs de réseau mal formé.
+Les abonnements aux événements, aux erreurs et aux réinitialisations utilisent `EventBus`. Si un écouteur lève une erreur, le moteur la consigne et poursuit l’appel des autres écouteurs. Une erreur du callback de fin d’instantané remonte à l’hôte une fois le résultat enregistré dans l’opération. Les erreurs de l’application restent distinctes des erreurs de format des réponses réseau.
 
 Une erreur de module contient `code`, `message`, `module`, ainsi que `functionName`, `requestId` et `retryAfterSeconds` facultatifs. Les échecs de RPC identifient la fonction et la requête lorsque c’est possible, tandis que les erreurs au niveau de la connexion peuvent les omettre. Les échecs d’instantané sont livrés via leurs callbacks de résultat. Les arguments locaux invalides, les valeurs non prises en charge et les callbacks manquants lèvent des erreurs de programmation à la frontière d’appel.
 
 Tous les modules partagent une seule connexion par session de jeu, ouverte par la première récupération, RPC ou abonnement, afin que les clients uniquement abonnés puissent recevoir des événements. La perte de connexion fait échouer les requêtes en attente ; le transport se reconnecte automatiquement après les échecs ordinaires, sans rejouer les RPC, relancer les instantanés ni synchroniser les proxys existants. Un rejet d’authentification arrête la reconnexion pour cette session : corrigez la configuration compilée et démarrez une nouvelle session.
 
-> **Important :** Une RPC peut valider une écriture avant qu’un dépassement de délai ou une déconnexion soit observé. Récupérez un nouvel instantané avant de décider de réessayer une action métier ; il n’existe ni annulation automatique ni rejeu exactement une fois.
+La file des requêtes en attente et celle des notifications entrantes du client sont chacune limitées à 256 entrées et à 8 Mio. Si la première est pleine, le nouvel appel échoue avec `QueueFull`. Si la seconde déborde, le client signale `QueueFull`, ferme la connexion puis se reconnecte.
+
+> **Une RPC peut avoir déjà validé une écriture au moment d’un dépassement de délai, d’une déconnexion ou d’une réinitialisation.** Récupérez un nouvel instantané avant de décider de réessayer une action. Le serveur n’annule pas automatiquement les écritures et ne garantit pas une exécution unique en cas de nouvel envoi.
+
+### Gérer une réinitialisation du serveur
+
+Si le serveur perd une machine virtuelle Lua (VM), il peut conserver la connexion WebSocket et l’identifiant de session. Le transport natif accuse automatiquement réception du [message de réinitialisation](<Protocole HTTP.md#messages-websocket>), même en l’absence d’écouteur. Si le service Node.js s’arrête, la procédure habituelle de reconnexion s’applique.
+
+`Net.SubscribeReset(handler)` renvoie un jeton d’écouteur entier. Le gestionnaire s’exécute sur le thread logique et reçoit une table contenant deux champs, `scope` et `modules`.
+
+- Si `scope == "project"`, la VM principale a redémarré. Tous les modules sont concernés et `modules` est un tableau vide.
+- Si `scope == "child"`, `modules` contient les noms des modules que la VM enfant perdue gérait pour cette session. Les requêtes destinées aux autres modules se poursuivent.
+
+Avant d’appeler les écouteurs de réinitialisation, le client fait échouer les requêtes concernées, en attente ou en cours, avec le code `ServerFailure`. Les abonnements restent actifs et les proxys conservent leur dernier instantané. Le client ne rejoue aucun appel. Dans le gestionnaire, rejoignez les canaux, récupérez de nouveaux instantanés et restaurez les écrans concernés. `Net.UnsubscribeReset(token)` indique si un écouteur de réinitialisation a été supprimé.
 
 ## Valeurs Lua et erreurs
 
