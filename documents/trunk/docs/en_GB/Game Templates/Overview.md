@@ -9,4 +9,4 @@ Each gameplay template adds its own `Assets`, `Data` and `Scripts` files and rep
 | Template | Summary | Start here |
 |---|---|---|
 | **Magic Tower** | Playable top-down tower RPG with grid movement, four-way A* pathfinding, turn-based battle resolution, General Data schemas, HUD, shops, dialogue, floor teleporters and sample maps. | [Magic Tower Overview](<Magic Tower/Overview.md>) |
-| **Bullet Hell** | Two vertical stages with free movement, automatic fire, timed pickups and boss encounters. | [Play and edit Starfall](<Bullet Hell.md>) |
+| **Bullet Hell** | Playable vertical shooter (**Starfall**) with two stages, free movement, automatic fire, timed weapon upgrades, data-driven bullet patterns and boss encounters. | [Bullet Hell](<Bullet Hell.md>) |

@@ -1,10 +1,10 @@
 # Project Templates
 
-Choose the project type for your platform, then the starting content. All game templates support Standalone and C++ Source projects with or without FFmpeg.
+Choose the project type for your platform, then select the starting game content. All game templates support Standalone and C++ Source projects with or without FFmpeg.
 
 ## Template reference
 
-Under **Project type**, select **Standalone** or **C++ Source**. The horizontal **Game template** list selects the initial content independently. **Empty** is selected by default. It includes a title screen with New Game, Load and Settings, save and load windows, and an empty fullscreen map with a stationary Player Blueprint. [**Magic Tower**](<../Game Templates/Magic Tower/Overview.md>) adds the playable tower, movement, battles, inventory, shops and map HUD. [**Bullet Hell**](<../Game Templates/Bullet Hell.md>) adds two vertical shooting stages.
+Under **Project type**, select **Standalone** or **C++ Source**. The horizontal **Game template** list selects the initial content independently. **Empty** is selected by default. It includes a title screen with New Game, Load and Settings, save and load windows, and an empty fullscreen map with a stationary Player Blueprint. [**Magic Tower**](<../Game Templates/Magic Tower/Overview.md>) adds the playable tower, movement, battles, inventory, shops and map HUD. [**Bullet Hell**](<../Game Templates/Bullet Hell.md>) adds a playable two-stage vertical shooter with free movement, timed weapon upgrades and boss encounters.
 
 Enter a project name for the new directory and a separate, required **APP_NAME** for the game. `APP_NAME` identifies the game's [user data directory](<../Editor User Guide/Project Settings and Asset Layout.md#game-configuration>) and [packaged application](<../Editor User Guide/Run Debug and Package.md#packaging>); choose a name dedicated to this game. An empty or invalid value keeps **Create** disabled, and renaming the project directory does not change `APP_NAME`.
 
@@ -26,11 +26,11 @@ Before the first Play, run **Construct** and then **Export** for **C++ Source**;
 
 ## Obtaining templates
 
-The editor looks for a base under `Templates/` and gameplay content under `GameTemplates/`, then checks the versioned cache and matching GitHub Release for missing components. **Empty** needs only the base. **Magic Tower** uses `GameTemplates/MOTA/` or `GT_MOTA.tar.gz`, and **Bullet Hell** uses `GameTemplates/STG/` or `GT_STG.tar.gz`. Each gameplay archive works on both platforms. Matching files such as `Data/Maps/Map_01.json` are replaced in full. The official localisation plug-in merges matching locale workbooks by key.
+The editor looks for a base under `Templates/` and gameplay content under `GameTemplates/`, then checks the versioned cache and matching GitHub Release for missing components. **Empty** needs only the base. **Magic Tower** uses `GameTemplates/MOTA/` or `GT_MOTA.tar.gz`, and **Bullet Hell** uses `GameTemplates/STG/` or `GT_STG.tar.gz`. Each gameplay archive works on both platforms. Matching files such as `Data/Maps/Map_01.json` are replaced in full; when the official localisation plug-in is installed, it merges matching locale workbooks by key instead.
 
 For the optional server, a development editor checks the repository's `Server/` directory first and then the bundled `Templates/Server/`; if neither exists, it falls back to the same cache and GitHub Release download as a release editor.
 
-The C++ Source archives are shared across platforms. Standalone archives contain platform-specific executables. The optional [Server source template](<../Simple Server/Deployment and Editor Settings.md#obtain-the-server-package>) uses `tar.gz` on both platforms and shares the versioned cache below.
+C++ Source archives are shared across platforms, whereas Standalone archives contain platform-specific executables. The optional [Server source template](<../Simple Server/Deployment and Editor Settings.md#obtain-the-server-package>) uses `tar.gz` on both platforms and shares the versioned cache below.
 
 | Template | Windows x64 | macOS ARM64 |
 |---|---|---|

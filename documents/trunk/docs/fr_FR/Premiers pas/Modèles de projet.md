@@ -4,7 +4,7 @@ Choisissez le type de projet adapté à votre plateforme, puis le contenu initia
 
 ## Référence des modèles
 
-Sous **Type de projet**, sélectionnez **Standalone** ou **C++ Source**. La liste horizontale **Modèle de jeu** permet de choisir séparément le contenu de départ. **Vide** est sélectionné par défaut. Il comprend un écran titre avec nouvelle partie, chargement et paramètres, des fenêtres de sauvegarde et de chargement et une carte vide en plein écran où se tient un Blueprint de joueur immobile. [**Tour magique**](<../Modèles de jeu/Tour magique/Vue d’ensemble.md>) fournit la tour jouable, les déplacements, les combats, l’inventaire, les boutiques et l’interface de carte. [**Tir en barrage**](<../Modèles de jeu/Tir en barrage.md>) propose deux niveaux de tir à défilement vertical.
+Sous **Type de projet**, sélectionnez **Standalone** ou **C++ Source**. La liste horizontale **Modèle de jeu** permet de choisir séparément le contenu de départ. **Vide** est sélectionné par défaut. Il comprend un écran titre avec nouvelle partie, chargement et paramètres, des fenêtres de sauvegarde et de chargement et une carte vide en plein écran où se tient un Blueprint de joueur immobile. [**Tour magique**](<../Modèles de jeu/Tour magique/Vue d’ensemble.md>) fournit la tour jouable, les déplacements, les combats, l’inventaire, les boutiques et l’interface de carte. [**Tir en barrage**](<../Modèles de jeu/Tir en barrage.md>) ajoute un jeu de tir à défilement vertical jouable sur deux niveaux avec déplacement libre, bonus d’arme temporaires et combats de boss.
 
 Saisissez un nom de projet pour le nouveau répertoire et, séparément, un **APP_NAME** obligatoire pour le jeu. `APP_NAME` identifie le [répertoire de données utilisateur](<../Guide de l’éditeur/Paramètres du projet et organisation des ressources.md#configuration-du-jeu>) et l’[application empaquetée](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage>) du jeu ; choisissez un nom réservé à ce jeu. Une valeur vide ou invalide maintient **Créer** désactivé, et renommer le répertoire du projet ne change pas `APP_NAME`.
 
@@ -26,11 +26,11 @@ Avant le premier lancement, exécutez **Compiler** puis **Exporter** pour **C++ 
 
 ## Obtenir les modèles
 
-L’éditeur recherche la base dans `Templates/` et le contenu du jeu dans `GameTemplates/`. Pour chaque élément manquant, il consulte le cache de version puis la publication GitHub correspondante. **Vide** ne demande que la base. **Tour magique** utilise `GameTemplates/MOTA/` ou `GT_MOTA.tar.gz`, et **Tir en barrage** utilise `GameTemplates/STG/` ou `GT_STG.tar.gz`. Chaque archive de jeu convient aux deux plateformes. Les fichiers de même chemin, dont `Data/Maps/Map_01.json`, sont remplacés intégralement. L’extension officielle de localisation fusionne les classeurs de même nom par clé.
+L’éditeur recherche la base dans `Templates/` et le contenu du jeu dans `GameTemplates/`, puis consulte le cache de version et la publication GitHub correspondante pour les éléments manquants. **Vide** ne demande que la base. **Tour magique** utilise `GameTemplates/MOTA/` ou `GT_MOTA.tar.gz`, et **Tir en barrage** utilise `GameTemplates/STG/` ou `GT_STG.tar.gz`. Chaque archive de jeu convient aux deux plateformes. Les fichiers de même chemin relatif, dont `Data/Maps/Map_01.json`, sont remplacés intégralement ; lorsque l’extension officielle de localisation est installée, elle fusionne plutôt par clé les classeurs de localisation correspondants.
 
 Pour le serveur facultatif, l’éditeur cherche d’abord `Server/` dans le dépôt, puis `Templates/Server/` dans le paquet ; en leur absence, il utilise le même cache et le même téléchargement GitHub Release qu’un éditeur de version stable.
 
-Les archives C++ Source sont communes aux deux plateformes. Les archives Standalone contiennent les exécutables propres à chaque plateforme. Le [modèle source du serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#obtenir-le-paquet-du-serveur>) utilise `tar.gz` sur les deux plateformes et partage le cache de version décrit ci-dessous.
+Les archives C++ Source sont communes aux deux plateformes, tandis que les archives Standalone contiennent les exécutables propres à chaque plateforme. Le [modèle source du serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#obtenir-le-paquet-du-serveur>) utilise `tar.gz` sur les deux plateformes et partage le cache de version décrit ci-dessous.
 
 | Modèle | Windows x64 | macOS ARM64 |
 |---|---|---|

@@ -54,23 +54,64 @@ function probeCommand(command, args) {
   return !result.error && result.status === 0
 }
 
+function probeFfmpegWebp() {
+  const result = spawnSync('ffmpeg', ['-hide_banner', '-encoders'], { stdio: 'pipe', encoding: 'utf8' })
+  return !result.error && result.status === 0 && /^\s*V\S*\s+libwebp(?:\s|$)/m.test(result.stdout || '')
+}
+
+function listVenvPythonCandidates() {
+  const venvDirs = []
+  if (process.env.VIRTUAL_ENV) {
+    venvDirs.push(resolve(process.env.VIRTUAL_ENV))
+  }
+  venvDirs.push(resolve(root, '.venv'))
+  const gitCommon = spawnSync('git', ['rev-parse', '--git-common-dir'], {
+    cwd: root,
+    stdio: 'pipe',
+    encoding: 'utf8',
+  })
+  if (!gitCommon.error && gitCommon.status === 0 && gitCommon.stdout?.trim()) {
+    const commonRoot = dirname(resolve(root, gitCommon.stdout.trim()))
+    venvDirs.push(resolve(commonRoot, '.venv'))
+  }
+
+  const seen = new Set()
+  const candidates = []
+  const subpaths = process.platform === 'win32'
+    ? [['Scripts', 'python.exe']]
+    : [['bin', 'python3'], ['bin', 'python']]
+  for (const dir of venvDirs) {
+    for (const parts of subpaths) {
+      const candidate = resolve(dir, ...parts)
+      if (!seen.has(candidate) && existsSync(candidate)) {
+        seen.add(candidate)
+        candidates.push([candidate, []])
+      }
+    }
+  }
+  return candidates
+}
+
 function detectEncoder() {
   if (probeCommand('cwebp', ['-version'])) {
     return { kind: 'cwebp', command: 'cwebp', prefixArgs: [] }
   }
-  const pythonCandidates = process.platform === 'win32'
-    ? [['python', []], ['py', ['-3']], ['python3', []]]
-    : [['python3', []], ['python', []]]
+  const pythonCandidates = [
+    ...listVenvPythonCandidates(),
+    ...(process.platform === 'win32'
+      ? [['python', []], ['py', ['-3']], ['python3', []]]
+      : [['python3', []], ['python', []]]),
+  ]
   for (const [command, prefixArgs] of pythonCandidates) {
     if (probeCommand(command, [...prefixArgs, '-c', 'from PIL import Image, features; assert features.check("webp")'])) {
       return { kind: 'pillow', command, prefixArgs }
     }
   }
-  if (probeCommand('ffmpeg', ['-version'])) {
+  if (probeFfmpegWebp()) {
     return { kind: 'ffmpeg', command: 'ffmpeg', prefixArgs: [] }
   }
   throw new Error(
-    'No WebP encoder found to convert images-raw/. Install cwebp (libwebp), Python Pillow (pip install pillow), or ffmpeg.',
+    'No WebP encoder found to convert images-raw/. Install cwebp (libwebp), Python Pillow (pip install pillow), or ffmpeg with libwebp support.',
   )
 }
 

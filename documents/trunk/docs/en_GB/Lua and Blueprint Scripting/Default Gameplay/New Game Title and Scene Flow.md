@@ -1,6 +1,6 @@
 # New Game, Title and Scene Flow
 
-All game templates start in `SceneInit` and pass through the title screen to the active map. Empty starts on `Map_01.json` with a stationary Player, where `S` opens Save and `L` opens Load. For Magic Tower's additional movement, HUD, shops and floor mechanics, see [Magic Tower](<../../Game Templates/Magic Tower/Overview.md>). [Bullet Hell](<../../Game Templates/Bullet Hell.md#flying-and-collecting-upgrades>) uses WASD and moves Save to `F5`.
+All game templates start in `SceneInit` and pass through the title screen to the active map. Empty starts on `Map_01.json` with a stationary Player, where `S` opens Save and `L` opens Load. For Magic Tower's additional movement, HUD, shops and floor mechanics, see [Magic Tower](<../../Game Templates/Magic Tower/Overview.md>). [Bullet Hell](<../../Game Templates/Bullet Hell.md#flying-and-collecting-upgrades>) uses `WASD` for movement and moves Save to `F5`.
 
 The default entry creates `Source.Scenes.SceneInit` and hands control to the native System loop. `SceneInit` prepares shared data and caches with a loading bar, then transitions to the title screen. The title command window fits its visible options: **Start Game**, **Continue** and **Config** on mobile devices and [WebGL](<../../Editor User Guide/Run Debug and Package.md#webgl>), plus **Exit Game** on native desktop platforms. Its Save/Load and Config windows construct on first use and are reused until the title scene is destroyed.
 

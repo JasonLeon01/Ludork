@@ -1,6 +1,6 @@
 # Source.Scenes.SceneMap
 
-Dans la base de projet Vide, `Source.Scenes.SceneMap` hérite directement de `Source.Scenes.MapSceneBase` (`Scripts/Source/Scenes/MapSceneBase.lua`) pour charger les cartes ordinaires et les mondes composites, lier le Player et la `GameInstance` actifs, exécuter `LiveDebug` et fournir les fenêtres de sauvegarde (`S`) et de chargement (`L`). Les modèles de jeu étendent ou remplacent `SceneMap` avec leurs propres contrôles et fenêtres ; voir [Tour magique : Source.Scenes.SceneMap](<../../Modèles de jeu/Tour magique/Classes Source/SceneMap.md>). [Tir en barrage](<../../Modèles de jeu/Tir en barrage.md#modifier-un-niveau>) utilise cette base pour enchaîner les vagues.
+Dans la base de projet Vide, `Source.Scenes.SceneMap` hérite directement de `Source.Scenes.MapSceneBase` (`Scripts/Source/Scenes/MapSceneBase.lua`) pour charger les cartes ordinaires et les mondes composites, lier le Player et la `GameInstance` actifs, exécuter `LiveDebug` et fournir les fenêtres de sauvegarde (`S`) et de chargement (`L`). Les modèles de jeu étendent ou remplacent `SceneMap` avec leurs propres contrôles et fenêtres ; voir [Tour magique : Source.Scenes.SceneMap](<../../Modèles de jeu/Tour magique/Classes Source/SceneMap.md>). [Tir en barrage](<../../Modèles de jeu/Tir en barrage.md#scripts-effets-et-hud>) étend cette base pour gérer la progression des vagues, la simulation des projectiles et son HUD.
 
 **Sources de métadonnées :** `Scripts/Source/Scenes/MapSceneBase_meta.lua`, `Scripts/Source/Scenes/SceneMap_meta.lua`
 
