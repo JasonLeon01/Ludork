@@ -14,6 +14,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace ludork::global::net_impl {
@@ -32,6 +33,8 @@ public:
     std::size_t subscribe(const std::string& module, const std::string& event,
                           NetTransport::Callback callback, bool error);
     bool unsubscribe(const std::string& module, std::size_t token);
+    std::size_t subscribeReset(NetTransport::Callback callback);
+    bool unsubscribeReset(std::size_t token);
 
 private:
     using Clock = std::chrono::steady_clock;
@@ -63,6 +66,8 @@ private:
     static std::shared_ptr<AsyncOperation> rejected(
         const std::shared_ptr<Pending>& pending);
     EventBus& bus(const std::string& module);
+    std::size_t subscribeTo(EventBus& events, const std::string& name,
+                            NetTransport::Callback callback);
     void ensureStarted();
     void startConnection();
     bool enqueue(const std::shared_ptr<Pending>& pending,
@@ -70,10 +75,12 @@ private:
     void poll();
     std::function<void()> process(const Notification& notification);
     std::function<void()> processMessage(const std::string& bytes);
+    std::function<void()> processReset(const RuntimeData::Map& message);
     void flushOutgoing();
     void settle(const std::shared_ptr<Pending>& pending,
                 const RuntimeIdentityPtr& value);
-    void failAll(const std::string& code, const std::string& message);
+    void failPending(const std::string& code, const std::string& message,
+                     const std::unordered_set<std::string>& modules = {});
     void connectionFailure(const std::string& code, const std::string& message);
     void emitError(const std::string& module, const std::string& name,
                    const RuntimeIdentityPtr& value);
@@ -84,6 +91,7 @@ private:
     std::unique_ptr<NetSocketImpl> socket_;
 #endif
     std::shared_ptr<AsyncOperation> polling_;
+    EventBus resetBus_;
     std::unordered_map<std::string, std::unique_ptr<EventBus>> buses_;
     std::deque<std::shared_ptr<Pending>> pending_;
     std::size_t pendingBytes_ = 0;

@@ -44,6 +44,13 @@ public:
     BIND_METHOD(metadata = false)
     static bool Unsubscribe(const std::string& module, std::size_t token);
 
+    /// Listen for project and child runtime resets on the logic thread.
+    BIND_METHOD(metadata = false)
+    static std::size_t SubscribeReset(Callback callback);
+
+    BIND_METHOD(metadata = false)
+    static bool UnsubscribeReset(std::size_t token);
+
     BIND_METHOD(metadata = false, allow_nil = "value")
     static RuntimeIdentityPtr CloneValue(const RuntimeIdentityPtr& value);
 };

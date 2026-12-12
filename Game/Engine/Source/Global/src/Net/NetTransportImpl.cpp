@@ -22,6 +22,7 @@ namespace {
 constexpr std::size_t MaxQueueCount = 256;
 constexpr std::size_t MaxQueueBytes = 8 * 1024 * 1024;
 constexpr const char* ErrorEvent = "error";
+constexpr const char* ResetEvent = "reset";
 std::unique_ptr<NetTransportImpl> instance;
 
 template <typename Callback>
@@ -43,6 +44,24 @@ const RuntimeData& field(const RuntimeData::Map& object, const char* key) {
 std::string textField(const RuntimeData::Map& object, const char* key) {
     return ludork::runtime::value_reader::requireString(field(object, key),
                                                         "Network message");
+}
+
+bool validResetToken(const std::string& token) {
+    if (token.size() != 36) {
+        return false;
+    }
+    for (std::size_t index = 0; index < token.size(); ++index) {
+        const char byte = token[index];
+        if (index == 8 || index == 13 || index == 18 || index == 23) {
+            if (byte != '-') {
+                return false;
+            }
+        } else if (!(byte >= '0' && byte <= '9') &&
+                   !(byte >= 'a' && byte <= 'f')) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void validateJsonDepth(const std::string& bytes) {
@@ -292,13 +311,19 @@ std::size_t NetTransportImpl::subscribe(const std::string& module,
     if (!error) {
         validateName(event);
     }
+    return subscribeTo(bus(module), error ? ErrorEvent : "event:" + event,
+                       std::move(callback));
+}
+
+std::size_t NetTransportImpl::subscribeTo(EventBus& events,
+                                          const std::string& name,
+                                          NetTransport::Callback callback) {
     if (!callback) {
         throw std::invalid_argument(
             "A network subscription requires a callback.");
     }
-    const std::size_t token = bus(module).subscribe(
-        error ? ErrorEvent : "event:" + event,
-        [callback = std::move(callback)](const RuntimeValue& value) {
+    const std::size_t token = events.subscribe(
+        name, [callback = std::move(callback)](const RuntimeValue& value) {
             callback(ludork::runtime::reference::intern(value).identity());
         });
     ensureStarted();
@@ -309,6 +334,14 @@ bool NetTransportImpl::unsubscribe(const std::string& module,
                                    std::size_t token) {
     const auto found = buses_.find(module);
     return found != buses_.end() && found->second->unsubscribe(token);
+}
+
+std::size_t NetTransportImpl::subscribeReset(NetTransport::Callback callback) {
+    return subscribeTo(resetBus_, ResetEvent, std::move(callback));
+}
+
+bool NetTransportImpl::unsubscribeReset(std::size_t token) {
+    return resetBus_.unsubscribe(token);
 }
 
 void NetTransportImpl::queueNotification(Notification notification) {
@@ -365,11 +398,18 @@ void NetTransportImpl::settle(const std::shared_ptr<Pending>& pending,
     }
 }
 
-void NetTransportImpl::failAll(const std::string& code,
-                               const std::string& message) {
-    const std::deque<std::shared_ptr<Pending>> pending = std::move(pending_);
-    pending_.clear();
-    pendingBytes_ = 0;
+void NetTransportImpl::failPending(
+    const std::string& code, const std::string& message,
+    const std::unordered_set<std::string>& modules) {
+    std::vector<std::shared_ptr<Pending>> pending;
+    std::erase_if(pending_, [&](const std::shared_ptr<Pending>& request) {
+        if (!modules.empty() && !modules.contains(request->module)) {
+            return false;
+        }
+        pending.push_back(request);
+        pendingBytes_ -= request->bytes.size();
+        return true;
+    });
     std::exception_ptr failure;
     for (const std::shared_ptr<Pending>& request : pending) {
         captureFailure(failure, [&] {
@@ -396,7 +436,7 @@ void NetTransportImpl::connectionFailure(const std::string& code,
 #endif
     std::exception_ptr failure;
     captureFailure(failure, [&] {
-        failAll(code, message);
+        failPending(code, message);
     });
     std::vector<std::string> modules;
     modules.reserve(buses_.size());
@@ -485,6 +525,9 @@ std::function<void()> NetTransportImpl::processMessage(
     if (!ready_) {
         throw std::invalid_argument("Network message received before ready.");
     }
+    if (type == ResetEvent) {
+        return processReset(message);
+    }
     if (type == "event") {
         const std::string module = textField(message, "module");
         const std::string event = textField(message, "event");
@@ -553,6 +596,52 @@ std::function<void()> NetTransportImpl::processMessage(
     }
     return [this, pending, value] {
         settle(pending, value);
+    };
+}
+
+std::function<void()> NetTransportImpl::processReset(
+    const RuntimeData::Map& message) {
+    const std::string scope = textField(message, "scope");
+    const std::string token = textField(message, "token");
+    const RuntimeData::Array& names =
+        ludork::runtime::value_reader::requireArray(field(message, "modules"),
+                                                    "Reset modules");
+    if (!validResetToken(token) || names.size() > NetValueCodecImpl::MaxNodes ||
+        scope != (names.empty() ? "project" : "child")) {
+        throw std::invalid_argument("Invalid network reset.");
+    }
+    std::unordered_set<std::string> modules;
+    for (const RuntimeData& entry : names) {
+        const std::string& name =
+            ludork::runtime::value_reader::requireString(entry, "Reset module");
+        validateName(name);
+        if (!modules.insert(name).second) {
+            throw std::invalid_argument("Duplicate network reset module.");
+        }
+    }
+    const RuntimeValue payload = RuntimeData(RuntimeData::Map{
+        {"scope", RuntimeData(scope)}, {"modules", RuntimeData(names)}});
+#if defined(LUDORK_SERVER_AVAILABLE)
+    const std::string reply = stringifyJSON(RuntimeData(RuntimeData::Map{
+        {"type", RuntimeData("reset_ack")}, {"token", RuntimeData(token)}}));
+    if (!socket_ || socket_->bufferedAmount() > MaxQueueBytes - reply.size() ||
+        !socket_->sendText(reply)) {
+        return [this] {
+            connectionFailure("ConnectionFailed",
+                              "The server reset could not be acknowledged.");
+        };
+    }
+#endif
+    return [this, modules = std::move(modules), payload] {
+        std::exception_ptr failure;
+        captureFailure(failure, [&] {
+            failPending("ServerFailure", "The server runtime restarted.",
+                        modules);
+        });
+        resetBus_.publish(ResetEvent, payload);
+        if (failure) {
+            std::rethrow_exception(failure);
+        }
     };
 }
 

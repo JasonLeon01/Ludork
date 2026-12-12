@@ -3,6 +3,10 @@
 ---@alias Global.Net.Key boolean | number | string
 ---@alias Global.Net.Value nil | boolean | number | string | table<Global.Net.Key, Global.Net.Value>
 
+---@class Global.Net.Reset
+---@field scope   "project" | "child"
+---@field modules string[]            Affected modules for a child reset, empty for a project reset.
+
 ---@class Global.Net.Error
 ---@field code              string
 ---@field message           string

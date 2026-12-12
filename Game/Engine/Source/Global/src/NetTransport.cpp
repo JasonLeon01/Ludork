@@ -65,6 +65,21 @@ bool NetTransport::Unsubscribe(const std::string& module, std::size_t token) {
     return ludork::global::net_impl::transport().unsubscribe(module, token);
 }
 
+std::size_t NetTransport::SubscribeReset(Callback callback) {
+    if (!CheckAvailable()) {
+        return 0;
+    }
+    return ludork::global::net_impl::transport().subscribeReset(
+        std::move(callback));
+}
+
+bool NetTransport::UnsubscribeReset(std::size_t token) {
+    if (!CheckAvailable()) {
+        return false;
+    }
+    return ludork::global::net_impl::transport().unsubscribeReset(token);
+}
+
 RuntimeIdentityPtr NetTransport::CloneValue(const RuntimeIdentityPtr& value) {
     ludork::global::net_impl::NetValueCodecImpl encoder;
     const RuntimeData encoded = encoder.encode(value);
