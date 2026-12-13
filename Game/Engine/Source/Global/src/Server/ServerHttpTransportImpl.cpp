@@ -94,42 +94,10 @@ ServerHttpTransportImpl::Endpoint ServerHttpTransportImpl::parseEndpoint() {
     Endpoint result;
     result.secure = secure;
     result.port = secure ? 443 : 80;
-    if (slash == std::string::npos) {
-        result.authority = url.substr(schemeLength);
-    } else {
-        result.authority = url.substr(schemeLength, slash - schemeLength);
-        result.prefix = url.substr(slash);
+    if (slash != std::string::npos && slash + 1 != url.size()) {
+        throw std::invalid_argument("The server URL must not include a path.");
     }
-    while (result.prefix.ends_with('/')) {
-        result.prefix.pop_back();
-    }
-    if (!result.prefix.empty()) {
-        const std::string_view project(result.prefix.data() + 1,
-                                       result.prefix.size() - 1);
-        for (std::size_t index = 0; index < project.size(); ++index) {
-            unsigned int byte = static_cast<unsigned char>(project[index]);
-            if (byte == '%') {
-                if (index + 2 >= project.size()) {
-                    throw std::invalid_argument(
-                        "Invalid encoded project path.");
-                }
-                const auto parsed =
-                    std::from_chars(project.data() + index + 1,
-                                    project.data() + index + 3, byte, 16);
-                if (parsed.ec != std::errc{} ||
-                    parsed.ptr != project.data() + index + 3) {
-                    throw std::invalid_argument(
-                        "Invalid encoded project path.");
-                }
-                index += 2;
-            }
-            result.project.push_back(static_cast<char>(byte));
-        }
-        if (!validIdentifier(result.project) ||
-            result.project.find_first_of("/\\") != std::string::npos) {
-            throw std::invalid_argument("Invalid server project path.");
-        }
-    }
+    result.authority = url.substr(schemeLength, slash - schemeLength);
     std::string_view authority(result.authority);
     std::string_view port;
     if (authority.starts_with('[')) {
@@ -339,8 +307,7 @@ Response ServerHttpTransportImpl::perform() {
                        "Could not connect to the server.");
     }
     const auto& request = pending_.request;
-    std::string bytes = request.method + " " + endpoint.prefix + "/api/v1" +
-                        request.path +
+    std::string bytes = request.method + " /api/v1" + request.path +
                         " HTTP/1.1\r\nHost: " + endpoint.authority +
                         "\r\nConnection: close\r\nAccept: "
                         "application/json\r\nAccept-Encoding: identity\r\n";
@@ -355,8 +322,7 @@ Response ServerHttpTransportImpl::perform() {
             return failure(ServerErrorCode::ConnectionFailed,
                            "Could not receive the server response.");
         }
-        Response response =
-            decodeResponse(pending_, endpoint.project, status_, *body);
+        Response response = decodeResponse(pending_, status_, *body);
         if (stopped()) {
             return failure(ServerErrorCode::Timeout,
                            "The server request timed out.");
@@ -370,7 +336,6 @@ Response ServerHttpTransportImpl::perform() {
 #endif
 
 Response ServerHttpTransportImpl::decodeResponse(const PendingRequest& pending,
-                                                 const std::string& projectName,
                                                  int status,
                                                  const std::string& body) {
     Response response;
@@ -399,9 +364,7 @@ Response ServerHttpTransportImpl::decodeResponse(const PendingRequest& pending,
             service->second.getIf<std::string>() == nullptr ||
             *service->second.getIf<std::string>() != "LudorkServer" ||
             project->second.getIf<std::string>() == nullptr ||
-            (projectName.empty()
-                 ? project->second.getIf<std::string>()->empty()
-                 : *project->second.getIf<std::string>() != projectName)) {
+            !validIdentifier(*project->second.getIf<std::string>())) {
             throw std::runtime_error("Unexpected health response.");
         }
     }

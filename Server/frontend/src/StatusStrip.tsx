@@ -87,7 +87,10 @@ export function StatusStrip({ status, loading, lastUpdated, collapsed, onToggleC
           {status ? <>{status.storage.categoryNames.length}{status.storage.categoryScanTruncated ? '+' : ''} {status.storage.categoryNames.length === 1 ? 'category' : 'categories'} discovered</> : 'Scanning project storage…'}
         </div>
         <div className="bento-meta">{status && <>{status.lua.channels} channels · {status.storage.fieldCount} fields</>}</div>
-        <div className="bento-meta">{status && (status.localMode ? 'Local · 127.0.0.1' : <>{status.policy.hosts.length} {status.policy.hosts.length === 1 ? 'host' : 'hosts'} · {status.policy.trustedProxyCount} trusted {status.policy.trustedProxyCount === 1 ? 'proxy' : 'proxies'}</>)}</div>
+        {status && <>
+          <div className="bento-meta">Game port {status.policy.gamePort} · Admin port {status.policy.managementPort}</div>
+          <div className="bento-meta">{status.localMode ? 'Local · 127.0.0.1' : <>{status.policy.trustedProxyCount} trusted {status.policy.trustedProxyCount === 1 ? 'proxy' : 'proxies'}</>}</div>
+        </>}
       </article>
 
       <article className="bento-card">

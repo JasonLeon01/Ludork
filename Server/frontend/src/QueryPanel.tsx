@@ -6,7 +6,6 @@ import { AlertIcon, ArrowRightIcon, CheckIcon, ClearIcon, CopyIcon, FileIcon, Se
 import { formatPath, formatScalar } from './luaFormat.ts';
 
 interface QueryPanelProps {
-  project: string;
   categoryNames: string[];
   onExpired: () => void;
   onInspect: (account: string, category: string, path: string[], field: string) => void;
@@ -29,7 +28,7 @@ function CopyMatchButton({ text }: { text: string }) {
   </button>;
 }
 
-export function QueryPanel({ project, categoryNames, onExpired, onInspect }: QueryPanelProps) {
+export function QueryPanel({ categoryNames, onExpired, onInspect }: QueryPanelProps) {
   const [query, setQuery] = useState('');
   const [account, setAccount] = useState('');
   const [category, setCategory] = useState('');
@@ -70,7 +69,7 @@ export function QueryPanel({ project, categoryNames, onExpired, onInspect }: Que
       limit: overrides?.limit ?? limit
     });
     try {
-      const data = await requestJson<SearchResponse>(project, `/search${qs}`, { signal: controller.signal });
+      const data = await requestJson<SearchResponse>(`/search${qs}`, { signal: controller.signal });
       if (!controller.signal.aborted) setResult(data);
     } catch (reason) {
       if (controller.signal.aborted) return;

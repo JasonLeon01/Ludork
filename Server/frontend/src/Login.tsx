@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { request } from './api.ts';
+import { requestJson } from './api.ts';
+import type { ProjectSession } from './api.ts';
 import { AlertIcon, BrandMark, EyeIcon, EyeOffIcon, KeyIcon, LockIcon } from './Icons.tsx';
 
-export function Login({ project, initialError, onSignedIn }: { project: string; initialError: string; onSignedIn: () => void }) {
+export function Login({ initialError, onSignedIn }: { initialError: string; onSignedIn: (session: ProjectSession) => void }) {
   const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
   const [showKey, setShowKey] = useState(false);
@@ -16,13 +17,13 @@ export function Login({ project, initialError, onSignedIn }: { project: string; 
     const values = new FormData(form);
     setBusy(true); setError('');
     try {
-      await request(project, '/login', {
+      const session = await requestJson<ProjectSession>('/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key: values.get('key'), password: values.get('password') })
       });
       form.reset();
-      onSignedIn();
+      onSignedIn(session);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not sign in.');
     } finally {
@@ -35,7 +36,7 @@ export function Login({ project, initialError, onSignedIn }: { project: string; 
       <div className="login-head">
         <BrandMark size={48} />
         <p className="eyebrow">READ-ONLY MANAGEMENT</p>
-        <h1 id="login-heading">Sign in to {project}</h1>
+        <h1 id="login-heading">Sign in to Ludork Server</h1>
         <p className="login-subtitle">
           {local
             ? 'Local test server is active on loopback. Submit with empty fields to inspect project data.'
@@ -97,7 +98,7 @@ export function Login({ project, initialError, onSignedIn }: { project: string; 
 
         {error && <div role="alert" className="alert-banner"><AlertIcon size={16} /><span>{error}</span></div>}
         <button className="btn-primary login-submit" disabled={busy} type="submit">
-          {busy ? 'Signing in…' : 'Open Project'}
+          {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
       <p className="login-note">Sessions stay scoped to this project and expire after 8 hours or on server restart.</p>

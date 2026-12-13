@@ -1,7 +1,7 @@
 import express from 'express';
 import type { ErrorRequestHandler, Request, Response } from 'express';
 import type { Server } from 'node:http';
-import { allowLocalRequest, hostName, localProject, projectHosts, projectsPath, runtimeLimits } from './config.ts';
+import { allowLocalRequest, localProject, projectsPath, runtimeLimits } from './config.ts';
 import type { ServerConfig } from './config.ts';
 import { Authentication } from './authentication.ts';
 import { ApiError } from './errors.ts';
@@ -23,31 +23,20 @@ function adminMutation(request: Request): void {
 
 export async function createApplication(config: ServerConfig, dataDirectory: string, projectsDirectory = projectsPath): Promise<{ app: express.Express; attach: (server: Server) => void; close: () => Promise<void> }> {
   const app = express();
-  const cache = Object.fromEntries(Object.entries(config.projects).map(([project, settings]) =>
-    [project, runtimeLimits(settings.runtime).cacheMiB]));
-  const storage = new Storage(dataDirectory, cache);
-  const auth = new Authentication();
+  const { project, gamePort, managementPort } = config;
+  const storage = new Storage(dataDirectory, { [project]: runtimeLimits(config.runtime).cacheMiB });
+  const auth = new Authentication(config);
   const net = new NetServer(config, auth, new LuaServices(storage), projectsDirectory);
-  try { await storage.recover(Object.keys(config.projects)); await net.start(); }
+  try { await storage.recover([project]); await net.start(); }
   catch (error) { auth.close(); await net.close(); await storage.close(); throw error; }
   app.disable('x-powered-by'); app.disable('etag'); app.set('case sensitive routing', true);
   app.use((request, response, next) => {
-    if (!allowLocalRequest(request.headers, 6666)) throw new ApiError(403, 'AuthenticationFailed', 'Only local requests are permitted.');
+    if (!allowLocalRequest(request.headers, gamePort)) throw new ApiError(403, 'AuthenticationFailed', 'Only local requests are permitted.');
     response.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); next();
   });
-  const hostProjects = projectHosts(config);
-  app.use((request, _response, next) => {
-    const project = hostProjects.get(hostName(request.headers.host));
-    if (project !== undefined && /^\/api\/v1(?:[/?]|$)/.test(request.url)) request.url = `/${encodeURIComponent(project)}${request.url}`;
-    next();
-  });
   app.use(express.text({ type: 'application/json', limit: '1mb' }));
-  const router = express.Router({ mergeParams: true, caseSensitive: true });
-  app.use('/:project/api/v1', (request, _response, next) => {
-    if (!Object.hasOwn(config.projects, String(request.params.project))) throw new ApiError(404, 'InvalidArgument', 'The project does not exist.');
-    next();
-  }, router);
-  const projectName = (request: Request): string => String(request.params.project);
+  const router = express.Router({ caseSensitive: true });
+  app.use('/api/v1', router);
   const accountName = (request: Request): string => identifier(request.params.account, 'Account');
   const categoryName = (request: Request): string => identifier(request.params.category, 'Category');
 
@@ -62,31 +51,27 @@ export async function createApplication(config: ServerConfig, dataDirectory: str
     return { after: after === undefined ? undefined : identifier(after, 'Cursor'), limit: Number(limit ?? 50), query: q };
   }
 
-  router.get('/health', (request, response) => {
+  router.get('/health', (_request, response) => {
     if (!localProject) response.set('Access-Control-Allow-Origin', '*');
-    send(response, { service: 'LudorkServer', project: projectName(request) });
+    send(response, { service: 'LudorkServer', project });
   });
   router.post('/admin/login', async (request, response) => {
     adminMutation(request);
-    const project = projectName(request);
     const payload = body(request);
-    const session = await auth.login(project, config.projects[project], payload.key, payload.password);
-    response.cookie(auth.cookieName(project), session, auth.cookieOptions(project));
+    const session = await auth.login(payload.key, payload.password);
+    response.cookie(auth.cookieName, session, auth.cookieOptions());
     send(response, { project });
   });
-  router.use('/admin', (request, _response, next) => { auth.verifySession(request, projectName(request)); next(); });
-  router.get('/admin/session', (request, response) => send(response, { project: projectName(request) }));
+  router.use('/admin', (request, _response, next) => { auth.verifySession(request); next(); });
+  router.get('/admin/session', (_request, response) => send(response, { project }));
   router.post('/admin/logout', (request, response) => {
     adminMutation(request);
-    const project = projectName(request);
-    auth.logout(request, project);
-    response.clearCookie(auth.cookieName(project), { httpOnly: true, sameSite: 'strict', path: auth.cookieOptions(project).path });
+    auth.logout(request);
+    response.clearCookie(auth.cookieName, { httpOnly: true, sameSite: 'strict', path: auth.cookieOptions().path });
     send(response, {});
   });
-  router.get('/admin/status', async (request, response) => {
-    const project = projectName(request);
-    const projectConfig = config.projects[project];
-    const runtime = net.projectStatus(project);
+  router.get('/admin/status', async (_request, response) => {
+    const runtime = net.projectStatus();
     const summary = await storage.summarizeProject(project);
     send(response, {
       project,
@@ -94,12 +79,11 @@ export async function createApplication(config: ServerConfig, dataDirectory: str
       uptimeSeconds: runtime.uptimeSeconds,
       lua: runtime.lua,
       network: { onlineSessions: runtime.onlineSessions, boundSessions: runtime.boundSessions, sendFailures: runtime.sendFailures },
-      policy: { hosts: projectConfig.hosts ?? [], trustedProxyCount: projectConfig.trustedProxies?.length ?? 0 },
+      policy: { gamePort, managementPort, trustedProxyCount: config.trustedProxies?.length ?? 0 },
       storage: summary
     });
   });
   router.get('/admin/accounts', async (request, response) => {
-    const project = projectName(request);
     const categoryQuery = typeof request.query.category === 'string' && request.query.category.length > 0
       ? identifier(request.query.category, 'Category')
       : undefined;
@@ -109,17 +93,16 @@ export async function createApplication(config: ServerConfig, dataDirectory: str
     send(response, { accounts: names, nextCursor });
   });
   router.get('/admin/accounts/:account/categories', async (request, response) => {
-    const { names, nextCursor } = await storage.categories(projectName(request), accountName(request), page(request));
+    const { names, nextCursor } = await storage.categories(project, accountName(request), page(request));
     send(response, { categories: names, nextCursor });
   });
   router.get('/admin/accounts/:account/categories/:category', async (request, response) => {
     const field = request.query.field === undefined ? undefined : identifier(request.query.field, 'Field');
-    const document = await storage.readCategory(projectName(request), accountName(request), categoryName(request), { ...page(request), field });
+    const document = await storage.readCategory(project, accountName(request), categoryName(request), { ...page(request), field });
     if (document === null) throw new ApiError(404, 'InvalidArgument', 'The category does not exist.');
     send(response, document);
   });
   router.get('/admin/search', async (request, response) => {
-    const project = projectName(request);
     const textParam = (name: string, maxLength: number): string | undefined => {
       const raw = request.query[name];
       if (raw === undefined || raw === '') return undefined;

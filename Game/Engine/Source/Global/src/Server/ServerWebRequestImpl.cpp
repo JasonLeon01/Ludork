@@ -108,12 +108,10 @@ EM_JS(void, releaseBrowserRequest, (int id), {
 ServerWebRequestImpl::ServerWebRequestImpl(
     std::shared_ptr<PendingRequest> pending)
     : pending_(std::move(pending)) {
-    project_ = ServerHttpTransportImpl::parseEndpoint().project;
-    std::string url = ludork::generated::server::Url;
-    while (url.ends_with('/')) {
-        url.pop_back();
-    }
-    url += "/api/v1" + pending_->request.path;
+    const auto endpoint = ServerHttpTransportImpl::parseEndpoint();
+    const std::string url = (endpoint.secure ? "https://" : "http://") +
+                            endpoint.authority + "/api/v1" +
+                            pending_->request.path;
     const auto remaining =
         std::chrono::duration_cast<std::chrono::milliseconds>(
             pending_->deadline - PendingRequest::Clock::now())
@@ -148,7 +146,7 @@ bool ServerWebRequestImpl::poll() {
                 static_cast<std::size_t>(browserRequestLength(handle_)), '\0');
             copyBrowserResponse(handle_, bytes.data());
             response = ServerHttpTransportImpl::decodeResponse(
-                *pending_, project_, browserRequestStatus(handle_), bytes);
+                *pending_, browserRequestStatus(handle_), bytes);
         } catch (const std::exception&) {
             response = {ServerErrorCode::InvalidResponse,
                         "The server returned an invalid response."};

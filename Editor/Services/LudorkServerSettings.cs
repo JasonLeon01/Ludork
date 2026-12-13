@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 
 namespace Ludork.Services;
 
@@ -17,9 +16,7 @@ public sealed record LudorkServerSettings(bool Enabled, string Url, string Key)
             || (uri.Scheme != "http" && uri.Scheme != "https")
             || uri.Host.Length == 0
             || uri.Port == 0
-            || uri.UserInfo.Length != 0
-            || uri.Query.Length != 0
-            || uri.Fragment.Length != 0)
+            || Url.IndexOfAny(['@', '\\', '?', '#']) >= 0)
         {
             return urlError;
         }
@@ -28,26 +25,11 @@ public sealed record LudorkServerSettings(bool Enabled, string Url, string Key)
             if (char.IsWhiteSpace(character) || char.IsControl(character))
                 return urlError;
         }
-        int pathStart = Url.IndexOf('/', uri.Scheme.Length + 3);
-        string path = pathStart < 0 ? string.Empty : Url[pathStart..];
-        if (path.EndsWith('/'))
-            path = path[..^1];
-        if (path.Length != 0)
-        {
-            if (path.IndexOf('/', 1) >= 0)
-                return urlError;
-            string project = Uri.UnescapeDataString(path[1..]);
-            if (project is "." or ".." || Encoding.UTF8.GetByteCount(project) > 64
-                || project.IndexOfAny(['/', '\\']) >= 0)
-            {
-                return urlError;
-            }
-            foreach (char character in project)
-            {
-                if (char.IsControl(character))
-                    return urlError;
-            }
-        }
+        ReadOnlySpan<char> authority = Url.AsSpan(uri.Scheme.Length + 3);
+        if (authority.EndsWith("/"))
+            authority = authority[..^1];
+        if (authority.Contains('/') || authority.EndsWith(":"))
+            return urlError;
         return GetKeyValidationError(Key);
     }
 

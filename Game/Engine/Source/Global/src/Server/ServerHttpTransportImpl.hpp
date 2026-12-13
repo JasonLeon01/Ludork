@@ -17,15 +17,12 @@ public:
     struct Endpoint {
         std::string host;
         std::string authority;
-        std::string prefix;
-        std::string project;
         unsigned short port = 80;
         bool secure = false;
     };
 
     static Endpoint parseEndpoint();
-    static Response decodeResponse(const PendingRequest& pending,
-                                   const std::string& project, int status,
+    static Response decodeResponse(const PendingRequest& pending, int status,
                                    const std::string& body);
 
 #if !defined(__EMSCRIPTEN__)

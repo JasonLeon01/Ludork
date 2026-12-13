@@ -5,15 +5,14 @@ import type { IncomingHttpHeaders } from 'node:http';
 import { isIP } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allowLocalRequest, listenAddress, loadConfig, localProject, projectHosts, root } from './config.ts';
+import { allowLocalRequest, listenAddress, loadConfig, localProject, root } from './config.ts';
 
 const app = express();
 const assets = join(root, 'frontend', 'assets');
 const index = join(root, 'frontend', 'index.html');
 const localPage = localProject ? (await readFile(index, 'utf8')).replace('<html ', '<html data-local ') : undefined;
 const allowedHosts = new Set((process.env.LUDORK_ALLOWED_HOSTS ?? '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean));
-const config = await loadConfig();
-for (const host of projectHosts(config).keys()) allowedHosts.add(host);
+const { gamePort, managementPort } = await loadConfig();
 
 function allowedHost(host: string | undefined): boolean {
   if (!host || /[\s/\\@?#]/.test(host)) return false;
@@ -35,15 +34,15 @@ app.disable('etag');
 app.set('case sensitive routing', true);
 app.use((request, response, next) => {
   response.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
-  if (!allowedHost(request.headers.host) || !allowLocalRequest(request.headers, 3333)) { response.status(403).type('text').send('This host is not allowed.'); return; }
+  if (!allowedHost(request.headers.host) || !allowLocalRequest(request.headers, managementPort)) { response.status(403).type('text').send('This host is not allowed.'); return; }
   if (localProject) response.set('Content-Security-Policy', "frame-ancestors 'none'");
   next();
 });
 app.use((request, response, next) => {
-  if (!/^\/[^/]+\/api\/v1(?:\/|$)/.test(request.path)) { next(); return; }
+  if (!/^\/api\/v1(?:\/|$)/.test(request.path)) { next(); return; }
   const headers = proxyHeaders(request.headers);
-  if (localProject) headers.host = '127.0.0.1:6666';
-  const upstream = proxyRequest({ hostname: '127.0.0.1', port: 6666, method: request.method, path: request.originalUrl, headers }, result => {
+  if (localProject) headers.host = `127.0.0.1:${gamePort}`;
+  const upstream = proxyRequest({ hostname: '127.0.0.1', port: gamePort, method: request.method, path: request.originalUrl, headers }, result => {
     response.writeHead(result.statusCode ?? 502, proxyHeaders(result.headers));
     result.on('error', () => response.destroy());
     result.pipe(response);
@@ -57,7 +56,7 @@ app.use((request, response, next) => {
   response.on('close', () => { if (!response.writableEnded) upstream.destroy(); });
   request.pipe(upstream);
 });
-app.get(['/', '/:project', '/:project/'], (_request, response) => localPage ? response.send(localPage) : response.sendFile(index));
+app.get('/', (_request, response) => localPage ? response.send(localPage) : response.sendFile(index));
 app.use('/assets', express.static(assets, { dotfiles: 'deny', index: false, redirect: false, fallthrough: false, immutable: true, maxAge: '1y' }));
 app.use((_request, response) => { response.status(404).type('text').send('The resource does not exist.'); });
 const errors: ErrorRequestHandler = (_error, _request, response, _next) => {
@@ -80,15 +79,13 @@ process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 process.on('disconnect', stop);
 process.on('message', message => { if (message === 'shutdown') stop(); });
-server.once('error', error => {
-  console.error(error.message.includes('EADDRINUSE') ? 'Port 3333 is already in use.' : 'The management website could not listen on port 3333.');
+server.once('error', (error: NodeJS.ErrnoException) => {
+  console.error(error.code === 'EADDRINUSE' ? `Port ${managementPort} is already in use.` : `The management website could not listen on port ${managementPort}.`);
   process.exitCode = 1;
   stop();
 });
 server.once('listening', () => {
-  for (const project of Object.keys(config.projects)) {
-    console.log(`LudorkServer management listening on http://${listenAddress}:3333/${encodeURIComponent(project)}`);
-  }
+  console.log(`LudorkServer management listening on http://${listenAddress}:${managementPort}/`);
   process.send?.('ready');
 });
-server.listen(3333, listenAddress);
+server.listen(managementPort, listenAddress);

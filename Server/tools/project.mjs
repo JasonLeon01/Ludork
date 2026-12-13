@@ -115,7 +115,7 @@ async function prepare() {
 async function pack(destination) {
   if (!isAbsolute(destination)) throw new Error('Supply a new absolute staging directory.');
   const { deploymentConfig } = await import('../backend/config.ts');
-  const { encodeName, projectIdentifier } = await import('../backend/identity.ts');
+  const { encodeName } = await import('../backend/identity.ts');
   let input = '';
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) {
@@ -125,8 +125,8 @@ async function pack(destination) {
   let settings;
   try { settings = JSON.parse(input); }
   catch { throw new Error('Invalid deployment settings.'); }
-  const project = projectIdentifier(settings?.project);
-  const config = { version: 1, projects: { [project]: deploymentConfig(settings.key, settings.password) } };
+  const config = deploymentConfig(settings?.project, settings?.key, settings?.password,
+    settings?.gamePort, settings?.managementPort);
   await prepare();
   const { copyProjectLua } = await import('../backend/lua-files.ts');
   await mkdir(destination);
@@ -136,8 +136,8 @@ async function pack(destination) {
       && !['config', 'projects', 'logs', 'data'].includes(relative(built, path));
   } });
   await mkdir(join(destination, 'config'), { mode: 0o700 });
-  await writeFile(join(destination, 'config', 'projects.json'), JSON.stringify(config, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-  await copyProjectLua(join(built, 'lua'), join(destination, 'projects', encodeName(project)));
+  await writeFile(join(destination, 'config', 'project.json'), JSON.stringify(config, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+  await copyProjectLua(join(built, 'lua'), join(destination, 'projects', encodeName(config.project)));
 }
 
 try {

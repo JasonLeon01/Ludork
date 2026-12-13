@@ -198,15 +198,18 @@ void NetTransportImpl::startConnection() {
 #if defined(LUDORK_SERVER_AVAILABLE)
     std::string url = ludork::generated::server::Url;
     const bool secure = url.starts_with("https://");
-    if (!url.starts_with("http://") && !secure) {
-        throw std::invalid_argument("The compiled server URL is invalid.");
-    }
-    while (url.ends_with('/')) {
+    const std::size_t schemeLength = secure ? 8 : 7;
+    if (url.ends_with('/')) {
         url.pop_back();
+    }
+    if ((!url.starts_with("http://") && !secure) ||
+        url.size() <= schemeLength ||
+        url.find_first_of("/?#", schemeLength) != std::string::npos) {
+        throw std::invalid_argument("The compiled server URL is invalid.");
     }
     const std::uint64_t generation = ++generation_;
     socket_ = std::make_unique<NetSocketImpl>(
-        (secure ? "wss://" : "ws://") + url.substr(secure ? 8 : 7) +
+        (secure ? "wss://" : "ws://") + url.substr(schemeLength) +
             "/api/v1/net",
         generation, NetValueCodecImpl::MaxMessageBytes,
         [this](Notification notification) {

@@ -74,7 +74,7 @@ backend.on('message', message => {
   management.on('message', state => {
     if (state !== 'ready' || stopping) return;
     clearTimeout(managementTimeout);
-    if (!localArgs.length) console.log('Use http://<host>:3333/<project>/ to sign in. Press Ctrl+C to stop both services.');
+    if (!localArgs.length) console.log('Press Ctrl+C to stop both services.');
     process.send?.('ready');
   });
 });

@@ -12,7 +12,6 @@ import { LuaDataTree, RawLuaView } from './LuaDataTree.tsx';
 import type { ExpandCommand } from './LuaDataTree.tsx';
 
 interface DataBrowserProps {
-  project: string;
   categoryNames: string[];
   selectedAccount: string;
   selectedCategory: string;
@@ -50,7 +49,6 @@ function usePages(scope: string, onChange?: () => void) {
 }
 
 export function DataBrowser({
-  project,
   categoryNames,
   selectedAccount,
   selectedCategory,
@@ -81,9 +79,9 @@ export function DataBrowser({
 
   const resetCategory = () => { onSelectCategory(''); onClearHighlight(); };
   const resetAccount = () => { onSelectAccount(''); resetCategory(); };
-  const accountPages = usePages(JSON.stringify([project, categoryFilter, accountFilter, sortDesc]), resetAccount);
-  const categoryPages = usePages(JSON.stringify([project, selectedAccount]), resetCategory);
-  const fieldPages = usePages(JSON.stringify([project, selectedAccount, selectedCategory, highlightField]));
+  const accountPages = usePages(JSON.stringify([categoryFilter, accountFilter, sortDesc]), resetAccount);
+  const categoryPages = usePages(selectedAccount, resetCategory);
+  const fieldPages = usePages(JSON.stringify([selectedAccount, selectedCategory, highlightField]));
   const [accountNext, setAccountNext] = useState<string | null>(null);
   const [categoryNext, setCategoryNext] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -104,7 +102,7 @@ export function DataBrowser({
     setLoadingAccounts(true);
     setError('');
     const qs = queryString({ category: categoryFilter, q: accountFilter.trim(), after: accountPages.after, order: sortDesc ? 'desc' : undefined });
-    void requestJson<{ accounts: string[]; nextCursor: string | null }>(project, `/accounts${qs}`, { signal: controller.signal }).then(data => {
+    void requestJson<{ accounts: string[]; nextCursor: string | null }>(`/accounts${qs}`, { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return;
       const next = data.accounts;
       setAccounts(next);
@@ -117,7 +115,7 @@ export function DataBrowser({
       if (!controller.signal.aborted) setLoadingAccounts(false);
     });
     return () => controller.abort();
-  }, [project, categoryFilter, accountFilter, sortDesc, accountPages.after, revision, failed, onSelectAccount, onSelectCategory]);
+  }, [categoryFilter, accountFilter, sortDesc, accountPages.after, revision, failed, onSelectAccount, onSelectCategory]);
 
   useEffect(() => {
     setCategories([]);
@@ -126,7 +124,7 @@ export function DataBrowser({
     const controller = new AbortController();
     setLoadingCategories(true);
     setError('');
-    void requestJson<{ categories: string[]; nextCursor: string | null }>(project, `/accounts/${segment(selectedAccount)}/categories${queryString({ after: categoryPages.after, limit: 20 })}`, { signal: controller.signal }).then(data => {
+    void requestJson<{ categories: string[]; nextCursor: string | null }>(`/accounts/${segment(selectedAccount)}/categories${queryString({ after: categoryPages.after, limit: 20 })}`, { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return;
       const next = data.categories;
       setCategories(next);
@@ -140,7 +138,7 @@ export function DataBrowser({
       if (!controller.signal.aborted) setLoadingCategories(false);
     });
     return () => controller.abort();
-  }, [project, selectedAccount, categoryPages.after, revision, failed, onSelectCategory]);
+  }, [selectedAccount, categoryPages.after, revision, failed, onSelectCategory]);
 
   useEffect(() => {
     setDocumentData(null);
@@ -150,7 +148,6 @@ export function DataBrowser({
     setLoadingContent(true);
     setError('');
     void requestJson<CategoryDocumentResponse>(
-      project,
       `/accounts/${segment(selectedAccount)}/categories/${segment(selectedCategory)}${queryString({ after: fieldPages.after, field: highlightField })}`,
       { signal: controller.signal }
     ).then(data => {
@@ -159,7 +156,7 @@ export function DataBrowser({
       if (!controller.signal.aborted) setLoadingContent(false);
     });
     return () => controller.abort();
-  }, [project, selectedAccount, selectedCategory, fieldPages.after, highlightField, revision, failed]);
+  }, [selectedAccount, selectedCategory, fieldPages.after, highlightField, revision, failed]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

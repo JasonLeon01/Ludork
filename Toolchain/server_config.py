@@ -5,7 +5,7 @@ import hashlib
 import json
 import os
 import pathlib
-from urllib.parse import quote, unquote, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from .generated_files import write_if_different
 
@@ -22,7 +22,7 @@ def load(configuration: str, *, project: pathlib.Path | None = None, target: str
             if not isinstance(config, dict):
                 raise ValueError("Main.proj must contain an object.")
             if all(config.get(field) is True for field in ("Cpp", "IncludeServer", "RunLocalServer")):
-                settings = {"enabled": True, "url": "http://127.0.0.1:6666/" + quote(project.name, safe=""), "key": ""}
+                settings = {"enabled": True, "url": "http://127.0.0.1:6666", "key": ""}
     else:
         enabled = os.environ.get("LUDORK_SERVER_ENABLED", "0")
         if enabled not in ("", "0", "1"):
@@ -37,22 +37,17 @@ def load(configuration: str, *, project: pathlib.Path | None = None, target: str
         raise ValueError("An enabled Ludork server requires a URL and key.")
     try:
         parsed = urlsplit(url)
-        project_name = unquote(parsed.path.strip("/"), errors="strict")
         valid = (parsed.scheme in ("http", "https") and parsed.hostname and parsed.port != 0
-                 and parsed.username is None and parsed.password is None
-                 and not parsed.query and not parsed.fragment
-                 and len(parsed.path.strip("/").split("/")) == 1
-                 and project_name not in (".", "..") and "/" not in project_name and "\\" not in project_name
-                 and len(project_name.encode("utf-8")) <= 64
-                 and not any(ord(char) < 32 or ord(char) == 127 for char in project_name)
+                 and not parsed.netloc.endswith(":") and parsed.username is None and parsed.password is None
+                 and parsed.path in ("", "/") and not any(char in url for char in "?#\\")
                  and not any(ord(char) <= 32 or ord(char) == 127 for char in url))
     except (ValueError, UnicodeError):
         valid = False
     if not valid:
-        raise ValueError("The Ludork server URL must be http(s)://host[:port][/project] without credentials, a query or fragment.")
+        raise ValueError("The Ludork server URL must be http(s)://host[:port] without credentials, a project path, a query or a fragment.")
     if not local and (not key or len(key) > 4096 or any(not 33 <= ord(char) <= 126 for char in key)):
         raise ValueError("The Ludork server key must contain 1 to 4096 visible ASCII characters without spaces.")
-    normalized = urlunsplit((parsed.scheme, parsed.netloc, "/" + quote(project_name, safe="") if project_name else "", "", ""))
+    normalized = urlunsplit((parsed.scheme, parsed.netloc, "", "", ""))
     return {"enabled": True, "url": normalized, "key": key}
 
 

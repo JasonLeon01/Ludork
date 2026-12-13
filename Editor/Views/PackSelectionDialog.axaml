@@ -85,8 +85,13 @@
                         <StackPanel x:Name="ServerPackagePanel" Spacing="6" IsVisible="False">
                             <TextBlock x:Name="ServerProjectLabel" />
                             <TextBox x:Name="ServerProjectBox" />
-                            <TextBlock x:Name="ServerPathLabel" Margin="0,6,0,0" />
-                            <TextBox x:Name="ServerPathBox" />
+                            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" Margin="0,6,0,0"
+                                  ColumnSpacing="12" RowSpacing="6">
+                                <TextBlock x:Name="ServerGamePortLabel" TextWrapping="Wrap" />
+                                <TextBlock x:Name="ServerManagementPortLabel" Grid.Column="1" TextWrapping="Wrap" />
+                                <TextBox x:Name="ServerGamePortBox" Grid.Row="1" Text="6666" />
+                                <TextBox x:Name="ServerManagementPortBox" Grid.Row="1" Grid.Column="1" Text="3333" />
+                            </Grid>
                             <TextBlock x:Name="ServerKeyLabel" Margin="0,6,0,0" />
                             <TextBox x:Name="ServerKeyBox" PasswordChar="●" />
                             <TextBlock x:Name="ServerPasswordLabel" Margin="0,6,0,0" />

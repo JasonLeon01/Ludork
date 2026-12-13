@@ -6,8 +6,11 @@ export class ApiFailure extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-export interface ProjectStatus {
+export interface ProjectSession {
   project: string;
+}
+
+export interface ProjectStatus extends ProjectSession {
   localMode: boolean;
   uptimeSeconds: number;
   lua: LuaProjectStatus;
@@ -18,7 +21,8 @@ export interface ProjectStatus {
   };
   policy: {
     trustedProxyCount: number;
-    hosts: string[];
+    gamePort: number;
+    managementPort: number;
   };
   storage: import('../../backend/storage.ts').ProjectStorageSummary;
 }
@@ -44,8 +48,8 @@ export interface SearchResponse {
   truncated: boolean;
 }
 
-export async function request(project: string, path: string, options?: RequestInit): Promise<string> {
-  const response = await fetch(`/${encodeURIComponent(project)}/api/v1/admin${path}`, {
+export async function request(path: string, options?: RequestInit): Promise<string> {
+  const response = await fetch(`/api/v1/admin${path}`, {
     ...options, credentials: 'same-origin', headers: { 'X-Ludork-Admin': '1', ...options?.headers }
   });
   const text = await response.text();
@@ -57,8 +61,8 @@ export async function request(project: string, path: string, options?: RequestIn
   return text;
 }
 
-export async function requestJson<T>(project: string, path: string, options?: RequestInit): Promise<T> {
-  return JSON.parse(await request(project, path, options)) as T;
+export async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
+  return JSON.parse(await request(path, options)) as T;
 }
 
 export function segment(value: string): string { return encodeURIComponent(value); }

@@ -34,18 +34,21 @@ export interface ProjectConfig {
   passwordHash: string;
   trustedProxies?: string[];
   luaEntry?: string;
-  hosts?: string[];
 }
 
-export interface ServerConfig {
+export interface ServerConfig extends ProjectConfig {
   version: 1;
-  projects: Record<string, ProjectConfig>;
+  project: string;
+  gamePort: number;
+  managementPort: number;
 }
+
+const localPorts = { gamePort: 6666, managementPort: 3333 };
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 export const localProject = process.send && process.argv[2] === '--local' ? projectIdentifier(process.argv[3]) : undefined;
 export const listenAddress = localProject ? '127.0.0.1' : '0.0.0.0';
-export const configPath = join(root, 'config', 'projects.json');
+export const configPath = join(root, 'config', 'project.json');
 export const dataPath = localProject ? join(root, '../../data') : join(root, 'data');
 export const projectsPath = join(root, 'projects');
 
@@ -56,7 +59,7 @@ export function allowLocalRequest(headers: IncomingHttpHeaders, port: number, we
   if (headers['sec-fetch-site'] === 'cross-site') return false;
   if (origin === undefined) return true;
   if (websocket) return origin === `ws://${host}` || origin === `http://${host}`;
-  return origin === 'http://127.0.0.1:3333' || origin === 'http://localhost:3333'
+  return origin === `http://127.0.0.1:${localPorts.managementPort}` || origin === `http://localhost:${localPorts.managementPort}`
     || (origin === 'null' && headers['sec-fetch-site'] === 'same-origin');
 }
 
@@ -66,70 +69,59 @@ export function luaEntry(value: unknown): string {
   return entry;
 }
 
-export function hosts(value: unknown): string[] {
-  const list = value === undefined ? [] : value;
-  const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-  if (!Array.isArray(list) || list.some(host => typeof host !== 'string' || host.length > 253 || !host.split('.').every(part => label.test(part)))) {
-    throw new Error('hosts must list lowercase hostnames without a scheme or port.');
+function port(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 65535) {
+    throw new Error(label + ' must be an integer between 1 and 65535.');
   }
-  return list;
+  return value;
 }
 
-export function projectHosts(config: ServerConfig): Map<string, string> {
-  const result = new Map<string, string>();
-  for (const [name, project] of Object.entries(config.projects)) for (const host of project.hosts ?? []) result.set(host, name);
-  return result;
+function ports(game: unknown, management: unknown) {
+  const gamePort = port(game, 'Game port');
+  const managementPort = port(management, 'Management port');
+  if (gamePort === managementPort) throw new Error('Game and management ports must be different.');
+  return { gamePort, managementPort };
 }
 
-export function deploymentConfig(key: unknown, password: unknown, existing?: ProjectConfig): ProjectConfig {
+export function deploymentConfig(project: string, key: unknown, password: unknown,
+  gamePort: unknown, managementPort: unknown, existing?: ServerConfig): ServerConfig {
+  projectIdentifier(project);
+  if (existing && existing.project !== project) throw new Error('Use a separate directory for a different project.');
+  const listeners = ports(gamePort, managementPort);
   if (typeof key !== 'string' || !/^[!-~]{1,4096}$/.test(key)) throw new Error('The key must contain 1-4096 visible ASCII characters without spaces.');
   if (typeof password !== 'string' || !password || !password.isWellFormed() || Buffer.byteLength(password, 'utf8') > 4096 || hasControlCharacters(password)) throw new Error('Password must contain 1-4096 UTF-8 bytes without control characters.');
   const salt = randomBytes(16);
   return {
+    version: 1, project, ...listeners,
     keyHash: createHash('sha256').update(key).digest('hex'),
     passwordSalt: salt.toString('hex'),
     passwordHash: scryptSync(password, salt, 64).toString('hex'),
     trustedProxies: trustedProxies(existing?.trustedProxies),
     luaEntry: luaEntry(existing?.luaEntry),
-    hosts: hosts(existing?.hosts),
     runtime: runtimeLimits(existing?.runtime)
   };
 }
 
-export function hostName(header: string | undefined): string {
-  return (header ?? '').toLowerCase().replace(/:\d*$/, '');
-}
-
 export async function loadConfig(): Promise<ServerConfig> {
-  if (localProject) return { version: 1, projects: { [localProject]: {
+  if (localProject) return {
+    version: 1, project: localProject, ...localPorts,
     keyHash: '', passwordSalt: '', passwordHash: '',
     runtime: runtimeLimits(process.env.LUDORK_LOCAL_RUNTIME === undefined ? undefined : JSON.parse(process.env.LUDORK_LOCAL_RUNTIME)),
     trustedProxies: []
-  } } };
+  };
   const parsed: unknown = JSON.parse(await readFile(configPath, 'utf8'));
-  if (!parsed || typeof parsed !== 'object' || !('version' in parsed) || parsed.version !== 1 ||
-      !('projects' in parsed) || !parsed.projects || typeof parsed.projects !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || !('version' in parsed) || parsed.version !== 1) {
     throw new Error('Invalid project configuration. Run deploy again.');
   }
   const config = parsed as ServerConfig;
-  if (Object.keys(config.projects).length === 0) throw new Error('No projects configured. Run deploy first.');
-  const boundHosts = new Set<string>();
-  for (const [name, project] of Object.entries(config.projects)) {
-    projectIdentifier(name);
-    if (!project ||
-        !/^[a-f0-9]{64}$/.test(project.keyHash) ||
-        !/^[a-f0-9]{32}$/.test(project.passwordSalt) ||
-        !/^[a-f0-9]{128}$/.test(project.passwordHash)) {
-      throw new Error('Invalid project configuration. Run deploy again.');
-    }
-    project.trustedProxies = trustedProxies(project.trustedProxies);
-    project.luaEntry = luaEntry(project.luaEntry);
-    project.hosts = hosts(project.hosts);
-    project.runtime = runtimeLimits(project.runtime);
-    for (const host of project.hosts) {
-      if (boundHosts.has(host)) throw new Error('Each host can belong to only one project.');
-      boundHosts.add(host);
-    }
+  projectIdentifier(config.project);
+  ports(config.gamePort, config.managementPort);
+  if (!/^[a-f0-9]{64}$/.test(config.keyHash) || !/^[a-f0-9]{32}$/.test(config.passwordSalt)
+      || !/^[a-f0-9]{128}$/.test(config.passwordHash)) {
+    throw new Error('Invalid project configuration. Run deploy again.');
   }
+  config.trustedProxies = trustedProxies(config.trustedProxies);
+  config.luaEntry = luaEntry(config.luaEntry);
+  config.runtime = runtimeLimits(config.runtime);
   return config;
 }

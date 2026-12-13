@@ -12,7 +12,6 @@ public:
 
 private:
     std::shared_ptr<PendingRequest> pending_;
-    std::string project_;
     int handle_ = 0;
 };
 

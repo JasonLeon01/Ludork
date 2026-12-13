@@ -5,6 +5,7 @@ using Avalonia.Platform;
 using Ludork.Services;
 using Ludork.Views.Utils;
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -73,15 +74,19 @@ public partial class PackSelectionDialog : Window
         if (projectConfig?.IncludeServer == true && projectPath is not null)
         {
             ServerProjectLabel.Text = LocaleService.Get("NEW_PROJECT_NAME");
-            ServerPathLabel.Text = LocaleService.Get("PACK_SERVER_PATH");
+            ServerGamePortLabel.Text = LocaleService.Get("PACK_SERVER_GAME_PORT");
+            ServerManagementPortLabel.Text = LocaleService.Get("PACK_SERVER_MANAGEMENT_PORT");
             ServerKeyLabel.Text = LocaleService.Get("LUDORK_SERVER_KEY");
             ServerPasswordLabel.Text = LocaleService.Get("PACK_SERVER_PASSWORD");
             EditorInputs.ApplyEditable(ServerProjectBox);
-            EditorInputs.ApplyReadOnly(ServerPathBox);
+            EditorInputs.ApplyEditable(ServerGamePortBox);
+            EditorInputs.ApplyEditable(ServerManagementPortBox);
             EditorInputs.ApplyEditable(ServerKeyBox);
             EditorInputs.ApplyEditable(ServerPasswordBox);
             ServerProjectBox.Text = Path.GetFileName(Path.TrimEndingDirectorySeparator(projectPath));
             ServerProjectBox.TextChanged += (_, _) => updateConfirmState();
+            ServerGamePortBox.TextChanged += (_, _) => updateConfirmState();
+            ServerManagementPortBox.TextChanged += (_, _) => updateConfirmState();
             ServerKeyBox.TextChanged += (_, _) => updateConfirmState();
             ServerPasswordBox.TextChanged += (_, _) => updateConfirmState();
         }
@@ -205,7 +210,11 @@ public partial class PackSelectionDialog : Window
     private bool packsServer => selectedKind == ProjectPackKind.Server;
 
     private ServerPackSettings serverPackage => new(ServerProjectBox.Text?.Trim() ?? string.Empty,
-        ServerKeyBox.Text ?? string.Empty, ServerPasswordBox.Text ?? string.Empty);
+        ServerKeyBox.Text ?? string.Empty, ServerPasswordBox.Text ?? string.Empty,
+        parsePort(ServerGamePortBox.Text), parsePort(ServerManagementPortBox.Text));
+
+    private static int parsePort(string? text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int port) ? port : 0;
 
     private bool supportsEncryptionAndArchives => selectedKind == ProjectPackKind.Game && selectedPlatform != ProjectPackPlatform.WebGL;
 
@@ -407,8 +416,6 @@ public partial class PackSelectionDialog : Window
         {
             ServerPackSettings settings = serverPackage;
             string? error = settings.GetValidationError();
-            ServerPathBox.Text = error == "LUDORK_SERVER_PROJECT_NAME_INVALID"
-                ? string.Empty : "/" + Uri.EscapeDataString(settings.Project);
             ServerPackageError.Text = error is null ? string.Empty : LocaleService.Get(error);
             ServerPackageError.IsVisible = error is not null
                 && !(error == "LUDORK_SERVER_KEY_REQUIRED" && settings.Key.Length == 0)

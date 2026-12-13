@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, request, requestJson } from './api.ts';
-import type { ProjectStatus } from './api.ts';
+import type { ProjectSession, ProjectStatus } from './api.ts';
 import { DataBrowser } from './DataBrowser.tsx';
 import {
-  AlertIcon, BrandMark, CheckIcon, CopyIcon, LogOutIcon, MonitorIcon, MoonIcon, SearchIcon, SunIcon, TreeIcon
+  AlertIcon, BrandMark, LogOutIcon, MonitorIcon, MoonIcon, SearchIcon, SunIcon, TreeIcon
 } from './Icons.tsx';
 import { Login } from './Login.tsx';
 import { QueryPanel } from './QueryPanel.tsx';
@@ -47,14 +47,11 @@ function readOverviewCollapsed(): boolean {
 }
 
 export function App() {
-  let project = '';
-  try { project = decodeURIComponent(window.location.pathname.split('/').filter(Boolean)[0] ?? ''); }
-  catch { /* Invalid URL escapes are displayed as an unselected project. */ }
-
   const local = document.documentElement.hasAttribute('data-local');
   const { preference, cycle: cycleTheme } = useThemePreference();
 
-  const [signedIn, setSignedIn] = useState(false);
+  const [session, setSession] = useState<ProjectSession | null>(null);
+  const signedIn = session !== null;
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState('');
 
@@ -72,30 +69,30 @@ export function App() {
   const [revision, setRevision] = useState(0);
   const [autoRefreshSeconds, setAutoRefreshSeconds] = useState(0);
   const [overviewCollapsed, setOverviewCollapsed] = useState<boolean>(() => readOverviewCollapsed());
-  const [copiedUrl, setCopiedUrl] = useState(false);
 
   const expired = useCallback(() => {
-    setSignedIn(false);
+    setSession(null);
     setStatus(null);
     setError('Your session has ended. Sign in again.');
   }, []);
 
   useEffect(() => {
-    if (!project) { setChecking(false); return; }
     const controller = new AbortController();
-    void request(project, '/session', { signal: controller.signal }).then(() => setSignedIn(true)).catch((reason: unknown) => {
+    void requestJson<ProjectSession>('/session', { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setSession(data);
+    }).catch((reason: unknown) => {
       if (!controller.signal.aborted && !(reason instanceof ApiFailure && reason.status === 401)) {
         setError(reason instanceof Error ? reason.message : 'Could not connect to the server.');
       }
     }).finally(() => { if (!controller.signal.aborted) setChecking(false); });
     return () => controller.abort();
-  }, [project]);
+  }, []);
 
   useEffect(() => {
-    if (!signedIn || !project) return;
+    if (!signedIn) return;
     const controller = new AbortController();
     setStatusLoading(true);
-    void requestJson<ProjectStatus>(project, '/status', { signal: controller.signal }).then(data => {
+    void requestJson<ProjectStatus>('/status', { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return;
       setStatus(data);
       setLastUpdated(new Date());
@@ -105,7 +102,7 @@ export function App() {
       setError(reason instanceof Error ? reason.message : 'Could not load server status.');
     }).finally(() => { if (!controller.signal.aborted) setStatusLoading(false); });
     return () => controller.abort();
-  }, [signedIn, project, revision, expired]);
+  }, [signedIn, revision, expired]);
 
   useEffect(() => {
     if (!signedIn || autoRefreshSeconds <= 0) return;
@@ -167,8 +164,8 @@ export function App() {
 
   async function logout() {
     try {
-      await request(project, '/logout', { method: 'POST' });
-      setSignedIn(false);
+      await request('/logout', { method: 'POST' });
+      setSession(null);
       setStatus(null);
       setHighlight(null);
       setError('');
@@ -178,14 +175,6 @@ export function App() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not sign out.');
     }
-  }
-
-  async function copyExampleUrl() {
-    try {
-      await window.navigator.clipboard?.writeText('http://host:3333/project/');
-      setCopiedUrl(true);
-      setTimeout(() => setCopiedUrl(false), 1500);
-    } catch { /* Ignore clipboard errors. */ }
   }
 
   const themeTitle = preference === 'system' ? 'Theme: System (click for Light)' : preference === 'light' ? 'Theme: Light (click for Dark)' : 'Theme: Dark (click for System)';
@@ -199,11 +188,11 @@ export function App() {
             <BrandMark size={28} />
             <span className="brand-name">Ludork Server</span>
           </div>
-          {project && <>
+          {session && <>
             <span className="brand-slash" aria-hidden>/</span>
-            <span className="project-pill" title={project}>
+            <span className="project-pill" title={session.project}>
               {local && <span className="local-dot" title="Local loopback mode" />}
-              <span className="project-pill-name">{project}</span>
+              <span className="project-pill-name">{session.project}</span>
             </span>
           </>}
         </div>
@@ -264,26 +253,11 @@ export function App() {
     </header>
 
     <div className="shell">
-      {!project ? (
-        <main className="welcome-wrap">
-          <section className="welcome-card">
-            <BrandMark size={52} />
-            <p className="eyebrow">LUDORK SERVER MANAGEMENT</p>
-            <h1>Open a project</h1>
-            <p>Navigate to the path matching the project name configured during deployment.</p>
-            <div className="url-chip">
-              <code>http://host:3333/project/</code>
-              <button type="button" className="btn-ghost btn-xs" onClick={() => void copyExampleUrl()}>
-                {copiedUrl ? <CheckIcon size={13} /> : <CopyIcon size={13} />}<span>{copiedUrl ? 'Copied' : 'Copy'}</span>
-              </button>
-            </div>
-          </section>
-        </main>
-      ) : checking ? (
-        <main className="welcome-wrap" role="status">
+      {checking ? (
+        <main className="login-wrap" role="status">
           <div className="connecting-box">
             <span className="spinner-ring" aria-hidden />
-            <p>Connecting to <strong>{project}</strong>…</p>
+            <p>Connecting to the server…</p>
           </div>
         </main>
       ) : signedIn ? (
@@ -299,7 +273,6 @@ export function App() {
           />
           {activeTab === 'inspector' ? (
             <DataBrowser
-              project={project}
               categoryNames={status?.storage.categoryNames ?? []}
               selectedAccount={selectedAccount}
               selectedCategory={selectedCategory}
@@ -314,7 +287,6 @@ export function App() {
             />
           ) : (
             <QueryPanel
-              project={project}
               categoryNames={status?.storage.categoryNames ?? []}
               onExpired={expired}
               onInspect={handleInspectMatch}
@@ -322,7 +294,7 @@ export function App() {
           )}
         </div>
       ) : (
-        <Login project={project} initialError={error} onSignedIn={() => { setSignedIn(true); setError(''); }} />
+        <Login initialError={error} onSignedIn={data => { setSession(data); setError(''); }} />
       )}
       <footer className="footer">
         <span>Ludork Server · Read-only Lua Data Inspector</span>

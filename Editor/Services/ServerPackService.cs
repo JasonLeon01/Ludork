@@ -46,6 +46,8 @@ internal static class ServerPackService
                     project = settings.Project,
                     key = settings.Key,
                     password = settings.Password,
+                    gamePort = settings.GamePort,
+                    managementPort = settings.ManagementPort,
                 });
                 ToolProcessResult result = await ToolProcessRunner.StreamAsync(startInfo,
                     (writer, token) => writer.WriteLineAsync(input.AsMemory(), token),
@@ -81,7 +83,7 @@ internal static class ServerPackService
         string projectPrefix = $"projects/{Convert.ToHexStringLower(Encoding.UTF8.GetBytes(project))}/";
         HashSet<string> required = new(StringComparer.Ordinal)
         {
-            "config/projects.json", projectPrefix + "Main.lua", "package.json", "package-lock.json",
+            "config/project.json", projectPrefix + "Main.lua", "package.json", "package-lock.json",
             "backend/main.js", "backend/management.js", "backend/lua-worker.js", "frontend/index.html",
             "tools/start.mjs", "start.sh", "start.bat",
         };
@@ -100,7 +102,7 @@ internal static class ServerPackService
                 DataStream = data,
                 Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
             };
-            if (name != "config/projects.json")
+            if (name != "config/project.json")
                 entry.Mode |= UnixFileMode.GroupRead | UnixFileMode.OtherRead;
             if (name.EndsWith(".sh", StringComparison.Ordinal))
                 entry.Mode |= UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
@@ -142,7 +144,7 @@ internal static class ServerPackService
     {
         if (name is "package.json" or "package-lock.json" or "README.md" or ".emmyrc.json"
             or "deploy.sh" or "deploy.bat" or "start.sh" or "start.bat" or "tools/deploy.mjs"
-            or "tools/start.mjs" or "config/projects.json" or "frontend/index.html")
+            or "tools/start.mjs" or "config/project.json" or "frontend/index.html")
             return true;
         string extension = Path.GetExtension(name);
         return name.StartsWith("backend/", StringComparison.Ordinal) && extension == ".js"
