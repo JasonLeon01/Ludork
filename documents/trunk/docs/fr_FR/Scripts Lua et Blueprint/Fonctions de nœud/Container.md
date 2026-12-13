@@ -6,6 +6,10 @@
 
 ## Container
 
+Le nœud `ForEach` accepte une `list` de Standard ou un tableau Lua (table simple ou tableau JSON, même vide). Un tableau Lua utilise des clés entières consécutives à partir de `1` ; pour représenter des positions vides, indiquez la longueur totale dans `n` sous forme d’entier positif ou nul. Les trous sans `n`, les clés hors de l’intervalle déclaré, les champs supplémentaires et les métatables personnalisées sont rejetés.
+
+Avant la première itération, `ForEach` prend un instantané de la séquence en conservant les références d’origine aux éléments, de sorte qu’ajouter, retirer ou remplacer des éléments pendant une attente asynchrone n’affecte pas les itérations restantes. `LoopBody` s’exécute une fois par position avec un `index` à partir de `0`, en produisant `nil` pour les positions vides et les valeurs JSON `null` (par exemple, `{ [1] = "A", [3] = "B", n = 4 }` produit `"A"`, `nil`, `"B"` et `nil` aux indices `0` à `3`). `Completed` reçoit le dernier élément et son indice, ou `nil` et `-1` pour une séquence vide.
+
 ### Fonctions et événements
 
 | Fonction | Paramètres | Retour | Notes |

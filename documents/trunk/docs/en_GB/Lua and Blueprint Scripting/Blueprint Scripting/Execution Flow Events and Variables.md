@@ -2,6 +2,20 @@
 
 Blueprints define class defaults and visual event graphs in `Data/Blueprints`, while Common Functions provide reusable graphs shared across Blueprints. See [Blueprints, Common Functions and Actors](<../../Editor User Guide/Blueprints Common Functions and Actors.md>) for editor usage. Script Mixin Blueprints define their events in [Lua](<../Script Mixins/Authoring Workflow.md>) and do not execute graphs.
 
+## Blueprint compilation
+
+**Export** translates each connected event into a Lua method or function — for example, a branch connecting only its true output becomes a Lua condition guarding the next call. The game loads the generated Lua and metadata on first use and invokes those methods directly rather than traversing saved graph links.
+
+Export writes `compiledContent` at the root of each Blueprint and Common Function JSON file and inside each existing `members.<ID>._graph` in General Data. The object contains exactly two fields: `lua` holds the generated class or functions, and `meta` holds code returning a pure `_METADATA` table. The game selects its loader from the field types; both fields must be arrays of source lines or both must be Base64-encoded bytecode strings.
+
+In editable projects, each field is a non-empty, ordered array of strings starting with a generated-code comment. Each element stores one line of Lua source without a trailing newline (blank lines are `""`), and Export wraps long lines during generation. Before passing the code to `luac` or loading it, the editor and runtime join the elements in order with a single LF (`\n`) between lines.
+
+Keep the complete JSON file in version control: edit the graph, attributes or Mixin source and run **Export** to regenerate both arrays rather than editing generated code by hand. If an existing project still uses an older format, run **Export** again before playing or packaging. For bytecode options, see [Packaging Blueprint code](<../../Editor User Guide/Run Debug and Package.md#packaging-blueprint-code>).
+
+- **Invalidation on save**: Saving a change to a graph's behaviour or class definition clears the stale output for that resource; moving nodes alone preserves it.
+- **Incremental export**: Export checks parent classes, Mixin paths, metadata, enum and type declarations, the generator and existing generated content, regenerating missing or edited output while leaving unchanged files untouched. Changing only a handwritten Lua method body follows normal Lua hot-reload rules.
+- **Validation and errors**: Export checks both generated chunks with `luac -p` before writing the batch. If compilation fails, fix the reported resource, event or node and export again. Loading missing or invalid generated content at runtime raises an error; rebuild the package after fixing the project.
+
 ## Events
 
 An event is declared with `type = "event"`. Its Event entry node exposes ordered parameter outputs and a single execution output.
@@ -22,7 +36,7 @@ A Parent node has one execution input, one execution output, typed data inputs m
 
 ## Common Functions
 
-Common Functions share the caller's local context and graph owner, including across nested calls. `SELF` and default instance receivers therefore refer to that same owner.
+`Global.Data.GetCommonFunction(name)` resolves a compiled Common Function by its path relative to `Data/CommonFunctions` without the extension, raising an error if the resource or entry is missing. Calling the returned function yields the last node's return values directly, whereas `GlobalFunctions.Utils.RunCommonFunction(name)` invokes it and packs all results into a table whose `n` field counts every return position (including intermediate and trailing `nil` values; unpack with `table.unpack(results, 1, results.n)`). Nested calls share the caller's local variables and owner, including `SELF` and the default instance-method receiver.
 
 ## Execution semantics
 
@@ -30,16 +44,16 @@ Node metadata and graph links govern how execution flows through a graph:
 
 - **`Pure = true`**: Removes execution input and output pins. Having return values does not imply purity.
 - **`ExecSplit`**: Maps named execution outputs to runtime return values.
-- **`Latent`**: Returns an `Engine.AsyncOperation`, suspends the graph and resumes along declared state outputs.
-- **Re-entry suppression**: Every Blueprint event drops repeated triggers for the same graph instance and event key while latent nodes from the current execution are pending. Once all latent work resolves, new triggers are accepted. Different graph instances and event keys execute independently.
-- **`LoopNode`**: Declares loop-body and completion execution outputs.
+- **`Latent`**: Returns an `Engine.AsyncOperation`. When a reported state matches several outputs, their branches run in the order declared in `LatentStates`. A loop containing asynchronous work waits for each iteration to finish before continuing.
+- **Re-entrancy suppression**: In graph mode, an instance ignores repeated triggers of the same event while it is running or has pending latent work. Other instances and events run independently.
+- **`LoopNode`**: Declares loop-body and completion execution outputs. See [`ForEach`](<../Node Functions/Container.md#container>) for array lengths, empty positions and iteration order.
 - **Pin cardinality**: Data links connect compatible typed pins, and execution links connect flow pins. Each execution output accepts one connection; execution inputs accept multiple. Data outputs accept multiple connections; each data input accepts one.
-
-Runtime event queries and execution operate on native `Engine.Graph` userdata. Raw `GraphData` supports definition-time event inspection only, and local execution contexts hold per-invocation state rather than executable graphs. When constructing a graph without a parent class, pass the read-only string `Engine.Graph.NO_PARENT_CLASS` (`"NOT_WRITTEN"`) as `Graph.new`'s `parentClassName`; the `parent` parameter supplies the graph owner independently.
 
 ### Cancelling latent execution
 
-Call `operation:cancel()` or `Engine.latentManager:cancel(operation)` to cancel waiting event executions — including pending nodes and loops — without running downstream outputs or completion callbacks. See [AsyncOperation](<../Global and Core Modules/Core Modules/Engine/Events and Module Root.md#asyncoperation>) for the shared Lua and Blueprint operation contract.
+Call `operation:cancel()` or `Engine.latentManager:cancel(operation)` to cancel a pending operation and stop all executions waiting on it (cancelling a completed operation has no effect). If a branch cancels the pending operation or destroys the owning Actor, that execution skips remaining nodes, other matching branches, subsequent loop iterations and completion callbacks.
+
+If a branch raises an error, only the failing execution stops receiving updates; other executions waiting on the same operation remain subscribed. See [AsyncOperation](<../Global and Core Modules/Core Modules/Engine/Events and Module Root.md#asyncoperation>) for the shared Lua and Blueprint operation contract.
 
 ## Instance method receivers
 
@@ -65,6 +79,8 @@ The graph validator checks data pin connections against the declared types:
 
 New inputs start with their declared default or a valid literal for their type; object and function inputs without either stay unset. Saved literals must match the declared type, even when the pin is connected. Invalid literals appear as errors and block normal saving, and connected values are checked at runtime. See [Functions and events](<Metadata Schema and Decorators.md#functions-and-events>) for metadata default and return declarations.
 
+Each time a node uses a container or other mutable value from an unconnected input, it receives a fresh copy. The input expression is evaluated once when the generated code loads; copies preserve references to Actors, components and resources, whereas inputs connected to the same output share its result.
+
 An enum selector displays keys and saves the underlying scalar value, rereading the enum file whenever the selector opens or regains focus. An unknown saved value stays preserved with an informational message, whereas a value of the wrong scalar type is invalid. Plain-text inputs expect the scalar value, not the displayed key. See [Enum schemas](<Metadata Schema and Decorators.md#enum-schemas>) for module and metadata examples.
 
 ## Class attributes
@@ -77,8 +93,8 @@ Map Actor overrides validate against the same resolved class schema. See [Bluepr
 
 ## Class definitions and session lifetime
 
-`ClassDict` instances within one Lua VM share resolved classes, definition tables and compiled graph templates. Changes to JSON class definitions or graph templates require a restart; [Lua hot reload](<../Lua Runtime and Modules.md#lua-hot-reload>) updates only compatible script functions.
+`ClassDict` instances within one Lua VM share resolved classes and definition tables, and the VM caches generated functions. After changing Blueprint definitions or graphs, export the project and restart the game; [Lua hot reload](<../Lua Runtime and Modules.md#lua-hot-reload>) updates compatible handwritten functions only.
 
 `ClassDict:getData(path)` — also exposed as `Global.Data.GetClassData(path)` in Default Gameplay — uses the same resolution path as `get` and returns the resolver's JSON definition table. Unknown paths raise an error, and Lua module classes without a JSON definition return `nil`. Repeated reads within one VM return the same table, so use `copy` or `deepcopy` when you need an independent copy.
 
-Mutating that returned table affects subsequent definition reads, but does not rebuild generated classes, instance-default records or compiled templates; new instances and executable-event queries use the previously generated results.
+Changing the returned table affects subsequent reads of the definition, but new instances and event queries continue using the loaded class, its instance defaults and its generated methods.

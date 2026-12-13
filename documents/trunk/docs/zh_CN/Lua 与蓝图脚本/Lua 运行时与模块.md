@@ -6,7 +6,7 @@ Ludork 运行 Lua 5.5，内置 Standard 扩展、LuaSF 以及项目原生模块�
 
 | 模型 | 适用场景 | 主要来源 |
 |---|---|---|
-| 蓝图图模式 | 可视化事件与执行流 | `Data/Blueprints/*.json` |
+| 蓝图图模式 | 通过[蓝图编译](<蓝图脚本/执行流、事件与变量.md#蓝图编译>)将可视化事件转换为 Lua | `Data/Blueprints/**/*.json` |
 | Lua 类 | 可复用系统与玩法类型 | `Scripts/**/*.lua` |
 | Script Mixin | 直接附加到蓝图类上的 Lua 行为 | `Scripts/Mixins/**/*.lua` 及同名 `_meta.lua` |
 | 声明式 UI | JSON 资产与生成的类型化 View 树 | `Data/UI/**/*.json`、生成的 `Scripts/Internal/UI/**/*.lua` 及对应 Stub |

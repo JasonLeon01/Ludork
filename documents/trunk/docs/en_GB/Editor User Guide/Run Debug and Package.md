@@ -9,12 +9,12 @@ The main toolbar orders its workflow actions as **Construct → Export → Play*
 | Action | What it does | When to run |
 |---|---|---|
 | **Construct** | Saves the project and builds the Debug executable, native bindings and preview runtime without launching the game. | C++ Source projects before the first Play, and after native C++ or binding changes. |
-| **Export** | Saves the project, runs Export plug-in hooks and generates runtime Lua and declarations from saved project data. | Before the first Play, and after changes to General Data, animations, particles, UI assets, localisation workbooks, exported files or the generator. |
+| **Export** | Saves the project, runs Export plug-in hooks and generates runtime Lua and declarations from saved project data. | Before the first Play, and after changes to Blueprints, Common Functions, node metadata, General Data, animations, particles, UI assets, localisation workbooks, exported files or the generator. |
 | **Play** / **Stop** | Launches the game after validation. Becomes **Stop** while preparing or running to cancel preparation or terminate the game. | After the first successful Export (and Debug build for C++ Source). |
 
 A bare CMake build does not enable **Play**; build Debug through **Construct** or `ludork-build native-build`. A failed or cancelled Export does not count as a successful export, and any export failure blocks **Play**, game packaging and Standalone conversion until the first validation, hook or generation error is resolved.
 
-- **Save** writes changes to the project’s source files, including the Game Variable Manager’s Lua pair. Runtime modules derived from project data are refreshed by **Export**.
+- **Save** writes changes to the project's source files, including the Game Variable Manager's Lua pair. **Export** refreshes runtime modules and embeds generated Lua in the corresponding JSON files; see [Blueprint compilation](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>).
 - For a full export from the command line, run `Ludork --export-project <project-directory>` after saving your source files. This runs the configured Export hooks and writes the editor export record on success. The lower-level `ui-assets generate` command generates UI files only.
 - **Materials and previews:** Materials prepare during [game initialisation](<Materials.md#runtime-generation>), not during Export. Preview runtime setup is covered in [PreviewHost: Build, Publish and Troubleshooting](<../PreviewHost/Build Publish and Troubleshooting.md>).
 
@@ -22,7 +22,9 @@ A bare CMake build does not enable **Play**; build Debug through **Construct** o
 
 When opening a C++ Source project, the editor checks generated native bindings, build and preview outputs, and exported project data, UI and plug-in files before validating project data. Missing files or preparation records automatically trigger a Debug build followed by Export using the files already on disk, without saving partially loaded project data.
 
-A progress dialog tracks the active step, and full logs are written to `~/Ludork/Log/<project-key>/Ludork.log` (keyed by the project's absolute path). Any build or export failure cancels opening and reports the log path. Source edits alone do not trigger automatic rebuilding on open. Deleting `EditorCache` triggers fresh preparation on the next open for C++ Source projects; Standalone projects require an explicit Export before Play.
+If those files are present and the last Export succeeded, the editor repairs missing or damaged `compiledContent` by running **Export** alone whenever the saved inputs and dependencies still match that export. If you edited a graph or dependency, open the project and run **Export** manually when ready.
+
+A progress dialog tracks the active step, and full logs are written to `~/Ludork/Log/<project-key>/Ludork.log` (keyed by the project's absolute path). If a Blueprint fails to compile, the editor displays the error and still opens the project so you can fix the graph and export again; other build or export failures cancel opening and report the log path. Source edits alone do not trigger automatic rebuilding on open. Deleting `EditorCache` triggers fresh preparation on the next open for C++ Source projects; Standalone projects require an explicit Export before Play.
 
 If generated files exist but Blueprint fields or map Actor overrides fail schema validation, the editor offers **Rebuild and Export Project**. Confirm to rebuild, export, reload and validate once more; choose **Cancel** to exit the application. Errors persisting after that attempt appear in the standard invalid-data dialog without repeating the prompt. Invalid JSON alone does not trigger this recovery.
 
@@ -126,7 +128,7 @@ In the right pane, the upper section lists the options applicable to the selecte
   - Syntax errors (malformed strings, long comments or numeric literals) report file, line and column. Pack Project checks on open and focus; missing, invalid or computed values disable **Confirm** (hover for the reason).
 - **Display name vs. identity:** Linux, macOS and mobile display names use the raw `title.value` from `Data/Configs/System.json` (non-empty, no control characters; localisation keys are not resolved). `APP_NAME` supplies stable application/bundle identifiers and the sanitised `<game-name>` filename prefix. Changing title or version preserves installation identity; changing `APP_NAME` can require new signing or provisioning setup.
 - **Export and hooks:** Game packaging and Standalone conversion each run one complete Export (including Export hooks and project data generation). Game packaging then runs before-Pack hooks (Standalone conversion skips them; Official Locale Tools uses its before-Pack hook solely to exclude `Data/Locale`). Command-line run and pack consume existing exported files without running Export. Material programs generate during game initialisation and require no exported files or preflight.
-- **Staging:** Game packaging operates on a staging copy without altering project sources. Preview registry rules are in [PreviewHost packaging rules](<../PreviewHost/Build Publish and Troubleshooting.md#editable-templates-and-final-packages>).
+- **Staging:** After Export, the packager applies bytecode conversion, encryption and archiving only to a staging copy. Preview registry rules are in [PreviewHost packaging rules](<../PreviewHost/Build Publish and Troubleshooting.md#editable-templates-and-final-packages>).
 - **Mobile resource replacement:** Android, HarmonyOS and iOS replace prepared build resources only after conversion and validation succeed. Failure or cancellation beforehand keeps prior resources; failure during replacement that cannot restore them reports the retained recovery directory; cancellation or cleanup failure afterwards keeps the new resources (no rollback) and reports any leftover recovery or staging directory.
 
 > **Tip:** If packaging reports access denied on an output path, close any running copy of the packaged game and File Explorer windows viewing the output folder, then retry. Language servers and antivirus scanners can also hold generated files open.
@@ -144,6 +146,23 @@ For native game packages, **Encrypt game data** controls script compilation plus
 > Saved profiles store only paths and aliases in `~/Ludork/<platform>-signing.json` (see [User data directory](<Start Page Workspace and Shortcuts.md#user-data-directory>)); passwords live in the OS credential store, are redacted from logs, and are never written to project or generated build files.
 
 **Debug symbols:** Windows packages omit PDB files, Linux packages strip the player and installed native libraries during staging, and Android and HarmonyOS packages strip symbols from native libraries. Retain the matching native build outputs for post-mortem debugging.
+
+#### Packaging Blueprint code
+
+For all resources covered by [Blueprint compilation](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>), **Compile scripts with luac** (`--compile-lua`) operates only on the staging copy: the packager joins each `compiledContent` array (`lua` and `meta`) with LF (`\n`), compiles each chunk to bytecode and replaces each array with a single Base64 bytecode string that the game decodes directly. With compilation off, both fields retain their source line arrays.
+
+Embedded Blueprint code is also compiled when a before-Pack hook calls `CompileLuaDirectory("Scripts")` or a command-line build lists `Scripts` in `LUDORK_PACK_COMPILE_LUA_DIRECTORIES` (one project-relative path per line); selecting only a subdirectory such as `Scripts/Source` compiles that directory alone. Data encryption (`--encrypt-data`) selects the file format independently:
+
+| Compile Lua | Encrypt data | File | `lua` and `meta` |
+|---|---|---|---|
+| Off | Off | `.json` | Array of Lua source lines |
+| On | Off | `.json` | One Base64 string per field |
+| Off | On | `.ldc` | Array of Lua source lines |
+| On | On | `.ldc` | One Base64 string per field |
+
+- **Preserved definitions and targets:** Every combination retains the original nodes and links, so bytecode compilation alone does not hide the authored graph structure. WebGL supports the two JSON combinations, editable Standalone conversions retain JSON with Lua source, and native `.ldpak` archiving runs after these transformations.
+- **No symbolic links:** Keep `Data`, its `Blueprints`, `CommonFunctions` and `General` directories and all nested folders and files beneath them free of symbolic links and directory junctions.
+- **Pre-build validation:** The Windows, macOS, WebGL and Linux packagers validate exported Blueprints before building. Run `ludork-pack content validate-blueprints <project>` to check paths and generated field formats directly. WebGL and Linux `--check` and Linux `--prepare` inspect or prepare prerequisites without validating these fields.
 
 ### Packaged and excluded files
 

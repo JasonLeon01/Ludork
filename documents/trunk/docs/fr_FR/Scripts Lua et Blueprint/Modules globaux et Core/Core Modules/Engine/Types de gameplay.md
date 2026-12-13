@@ -4,13 +4,13 @@ Cette page documente les types d’objets de gameplay principaux sous `Engine` 
 
 ## Actor
 
-Entité de carte qui possède le sprite, la transformation, le matériau, la hiérarchie, le graphe Blueprint et les composants.
+Entité de carte qui possède le sprite, la transformation, le matériau, la hiérarchie et les composants.
 
 Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRelativeMapPosition()` renvoient des coordonnées décimales, et `setMapPosition()` ainsi que `setRelativeMapPosition()` acceptent les fractions de case. Pour interroger une tuile, `getMapCell()` arrondit chaque composante vers le bas, donc `(-0.2, 1.75)` correspond à la case `(-1, 1)`. `getPosition()`, `setPosition()` et la translation immédiate `move()` utilisent des pixels logiques. Pour un déplacement progressif, voir [Global.BaseActor](<../../Global APIs/BaseActor.md>).
 
 - **Matériaux :** `material` référence une ressource de matériau 2D formelle et `materialParameters` stocke les remplacements propres à chaque acteur. Changer de matériau efface les anciens remplacements, et les écritures de paramètres sont validées contre la ressource sélectionnée ; voir [Ressources de matériau](<Cartes et matériaux.md#ressources-de-matériau>) pour les chemins, les valeurs par défaut, l’éclairage et le masquage.
 - **Limites du matériau :** `getMaterialBounds()`, réservé à Lua (`metadata = false`), renvoie les limites visuelles en espace monde, incluant le déplacement maximal de sommets déclaré par le matériau et la transformation de l’acteur. Les effets de capture utilisent ces limites pour éviter de rogner les pixels déplacés, sans modifier les limites de collision ni les cellules de carte occupées.
-- **Hiérarchie et graphe Blueprint :** `collectTree()` (`metadata = false`) renvoie un instantané en parcours en largeur, racine en premier, qui préserve l’ordre des enfants et leur propriété, et lève une erreur en cas de doublons ou de cycles. `setGraph` stocke une instance d’`Engine.Graph` (renvoyée par `getGraph`) ; passer `nil` l’efface.
+- **Hiérarchie :** `collectTree()` (`metadata = false`) renvoie un instantané en parcours en largeur, racine en premier, qui préserve l’ordre des enfants et leur propriété, et lève une erreur en cas de doublons ou de cycles.
 - **Visibilité :** `visible` vaut `true` par défaut (`getVisible()` le lit ; `isVisibleInHierarchy()` vérifie aussi chaque ancêtre). Un acteur invisible conserve son instance, son cycle de vie et son comportement de Tick, mais ignore le dessin, les lumières attachées et le blocage de lumière, la collision, le chevauchement et l’obstruction à la recherche de chemin.
 - Chaque phase de mise à jour parcourt les Actors présents au début de la phase. Un Actor ajouté par un rappel peut participer à partir de la phase suivante. Si un rappel retire un Actor de la carte ou le détruit, ses rappels restants sont ignorés pour la phase en cours.
 - **Écritures de visibilité hiérarchique :** `setVisible(value, applyToChildren = true)` met à jour par défaut les indicateurs propres des descendants ; passez `false` pour les préserver tout en soumettant le sous-arbre à la visibilité du parent. L’affectation directe ne met à jour que l’indicateur propre de l’acteur.
@@ -115,9 +115,6 @@ Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRe
 | `getMaterialParameter` | `id: string` | `any` | Pure. |
 | `setMaterialParameter` | `id: string`, `value: any` | — | — |
 | `resetMaterialParameter` | `id: string` | — | — |
-| `setGraph` | `graph: Engine.Graph` | — | Exécution (`default`). |
-| `getGraph` | — | `Engine.Graph` | Pure. |
-| `hasGraph` | — | `bool` | Pure. |
 | `getMapTag` | — | `string` | Pure. |
 | `setMapTag` | `value: string` | — | — |
 | `ensureMapTag` | — | — | — |
@@ -143,7 +140,7 @@ Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRe
 
 ## BPBase
 
-Aides statiques pour les événements Blueprint et l’exécution de graphes natifs.
+Méthodes statiques de vérification et de distribution des événements Blueprint.
 
 ### Fonctions et événements
 
@@ -153,9 +150,8 @@ Aides statiques pour les événements Blueprint et l’exécution de graphes nat
 | `HasBlueprintEvent` | `object: any`, `eventName: string` | `bool` | Statique. |
 | `IsBlueprintEventEmpty` | `object: any`, `eventName: string` | `bool` | Statique. |
 | `ExecuteParentEvent` | `object: any`, `classType: any`, `eventName: string`, `arguments: any = nil`, `keywordArguments: any = nil`, `localGraph: any = nil`, `onComplete: any = nil` | `bool` | Statique. |
-| `ExecuteGraph` | `graph: Engine.Graph`, `eventName: string`, `keywordArguments: any = nil`, `localGraph: any = nil`, `onComplete: any = nil` | `bool` | Statique. Lua uniquement (`metadata = false`). |
 
-`ExecuteGraph` exécute un événement d’un `Engine.Graph` natif ; passer `nil` ou un objet qui n’est pas un `Graph` lève une erreur de type. Une réentrée alors que le même graphe et le même événement sont verrouillés ou ont du travail latent en attente est rejetée.
+`BlueprintEvent` distribue l’événement à l’instance avec des arguments nommés facultatifs dans `keywordArguments` : un événement local connecté exécute sa méthode générée, tandis qu’un événement non connecté hérite de l’implémentation suivante. Pour les événements latents, `onComplete` attend la fin des opérations en cours ; une annulation supprime les branches restantes ainsi que le callback de fin.
 
 ## Character
 

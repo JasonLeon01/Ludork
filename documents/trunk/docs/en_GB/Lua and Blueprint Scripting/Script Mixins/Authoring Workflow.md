@@ -4,7 +4,7 @@ Use a Script Mixin to implement a Blueprint class's event behaviour in a Lua tab
 
 Graph mode and Script Mixin mode are mutually exclusive within one Blueprint inheritance chain. The first Script Mixin Blueprint in the chain provides the script; descendants may inherit it or supply another compatible mixin, but cannot switch back to graph mode.
 
-A Script Mixin Blueprint may omit `graph` because its events execute from Lua. If a `graph` field is present, it must be a structurally valid graph object even though the runtime does not execute it. Graph-mode Blueprints must always store a `graph` object.
+A Script Mixin Blueprint may omit `graph`; if present, it must still be structurally valid. [Blueprint compilation](<../Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>) generates the class and metadata while preserving the script path and property overrides, with the attached Lua script supplying all mixin methods. Graph-mode Blueprints must always store a `graph` object.
 
 ## Create and attach a Script Mixin
 

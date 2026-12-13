@@ -94,8 +94,8 @@ Both provider chains run in plug-in order where the first non-empty result wins,
 ## Before Export, Before Run and Before Pack
 
 - **Before Export (`RegisterBeforeExportHook`):** Accepts `IProjectExportHook` (extending `IProjectOperationHook` with `ProjectExportFiles GetFiles(string projectPath)`). `GetFiles` inspects without modifying files and returns concrete project-relative `InputPaths` and `OutputPaths` with no duplicates or input/output overlap (declare missing input files too so later creation is detected); `ExecuteAsync` performs the work.
-- **Export sequencing and fingerprinting:** Export saves and validates the project, runs Export hooks sequentially, generates UI runtime files and records success. The editor fingerprints declared files plus export plug-in identity (including project scope for project plug-ins) to decide whether another Export is needed. Export hooks run for **Export**, confirmed **Export and Play**, and every editor **Pack**; a before-Run hook modifying export inputs forces another Export before launch. See [Construct, Export and Play](<../Editor User Guide/Run Debug and Package.md#construct-export-and-play>).
-- **Before Run and Before Pack (`RegisterBeforeRunHook`, `RegisterBeforePackHook`):** Accept `IProjectOperationHook` and run sequentially prior to their operation. Editor game packaging runs a complete Export before running before-Pack hooks. [Standalone project conversion](<../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>) runs Export hooks only — it skips before-Pack hooks and their packaging exclusions. Any failed result or exception aborts subsequent hooks and blocks the operation. Honour `CancellationToken` and report progress via `IPluginOutput`.
+- **Export sequencing and fingerprinting:** Export saves and validates the project, runs Export hooks sequentially, generates General Data and UI files, compiles Blueprints and records success. The editor fingerprints declared files plus export plug-in identity (including project scope for project plug-ins) to decide whether another Export is needed. Export hooks run for **Export**, confirmed **Export and Play**, and every editor **Pack**; a before-Run hook modifying export inputs forces another Export before launch. See [Construct, Export and Play](<../Editor User Guide/Run Debug and Package.md#construct-export-and-play>).
+- **Before Run and Before Pack (`RegisterBeforeRunHook`, `RegisterBeforePackHook`):** Accept `IProjectOperationHook` and run sequentially prior to their operation. Editor game packaging runs a complete Export before running before-Pack hooks, then re-checks the export state afterwards and stops packaging if inputs or outputs have changed. [Standalone project conversion](<../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>) runs Export hooks only — it skips before-Pack hooks and their packaging exclusions. Any failed result or exception aborts subsequent hooks and blocks the operation. Honour `CancellationToken` and report progress via `IPluginOutput`.
 
 | Operation context field | Meaning |
 |---|---|
@@ -111,9 +111,9 @@ When `Packaging` is non-null, `IProjectPackaging` exposes the following controls
 
 | `IProjectPackaging` member | Meaning |
 |---|---|
-| `UseLuac` | Whether Pack compiles supported Lua sources |
+| `UseLuac` | Whether the user selected Lua compilation in the packaging options |
 | `UseLdPak` | Whether Pack writes complete `Assets`, `Data` and pruned `Scripts` trees into root `Assets.ldpak`, `Data.ldpak` and `Scripts.ldpak` |
-| `CompileLuaDirectory(relativePath)` | Include a project-relative Lua directory in Pack compilation |
+| `CompileLuaDirectory(relativePath)` | Include a project-relative Lua directory in Pack compilation. Selecting the whole `Scripts` directory also compiles embedded Blueprint code. See [Packaging Blueprint code](<../Editor User Guide/Run Debug and Package.md#packaging-blueprint-code>). |
 | `ExcludeFile(relativePath)` | Omit a project-relative file from the final package |
 | `ExcludeDirectory(relativePath)` | Omit a project-relative directory tree from the final package |
 

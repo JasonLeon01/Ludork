@@ -13,11 +13,11 @@ Le démarrage appelle explicitement les fonctions ci-dessous — charger leurs m
 | `Engine.setAppName(...)` | Définit le répertoire utilisateur et les remplacements de ressources de l’application avant le chargement des modules du projet. |
 | `Source.Locale.Core.Init()` | Charge les dictionnaires de locale avant de lire la configuration et de choisir la langue. |
 | `Source.Configs.Main.LoadOrCreate()` | Lit la [configuration de jeu de la plateforme](<Données d’exécution, configuration et sauvegardes.md#configuration>), en créant les valeurs par défaut si elle est absente. |
-| `Source.Data.InitializeRuntime()` | Transmet les callbacks du projet et les classes de base d’aperçu à `Global.Data.InitializeRuntime(options)`, ce qui crée les services de données partagés et enregistre les fournisseurs de données et de Blueprint avant la première scène. |
+| `Source.Data.InitializeRuntime()` | Transmet le callback de configuration et les classes de base d’aperçu à `Global.Data.InitializeRuntime(options)`, ce qui crée les services de données partagés et enregistre les fournisseurs de données et de Blueprint avant la première scène. |
 | `Source.System.InstallRuntimeProviders()` | Enregistre le fournisseur de configuration avant la première scène. |
 | `Source.System.Init()` | Applique `System.json`, `Audio.json` et `Source.Configs.Gameplay.Apply()` (utilisé par des modèles tels que [Tour magique](<../../Modèles de jeu/Tour magique/Configuration de gameplay et sauvegardes.md#configuration-gameplay-partagée>)), et prépare les ressources d’affichage via `GlobalCore.Display` avant d’entrer dans la boucle native. |
 
-`Entry` initialise aussi les graphes latents et le System natif avant de créer `SceneInit`. Enregistrez les fournisseurs une seule fois par session ; le [rechargement à chaud de Lua](<../Runtime Lua et modules.md#rechargement-à-chaud-de-lua>) ne réexécute pas le démarrage. Voir [Données d’exécution, configuration et sauvegardes](<Données d’exécution, configuration et sauvegardes.md>) pour les chemins de configuration et de sauvegarde.
+`Entry` initialise aussi la mise à jour des opérations asynchrones et le System natif avant de créer `SceneInit`. Enregistrez les fournisseurs une seule fois par session ; le [rechargement à chaud de Lua](<../Runtime Lua et modules.md#rechargement-à-chaud-de-lua>) ne réexécute pas le démarrage. Voir [Données d’exécution, configuration et sauvegardes](<Données d’exécution, configuration et sauvegardes.md>) pour les chemins de configuration et de sauvegarde.
 
 ### Image de démarrage et préparation du cache de `SceneInit`
 
@@ -40,7 +40,7 @@ Le comportement en arrière-plan et à la reprise sur mobile suit le [cycle de v
 | `Scripts/Internal` | Fondations du Débogage en direct et de l’UI, dont les classes de base de fenêtres partagées. |
 | `Scripts/Internal/UI` | Views Lua générées depuis `Data/UI` par **Exporter**. Les fichiers UI et de locale générés sont omis des modèles et du contrôle de version ; exportez le projet avant de l’exécuter pour la première fois (voir [Processus de création de l’UI déclarative](<../UI déclarative/Processus de création.md>)). |
 | `Scripts/Mixins` | Modules de Mixin de script directement attachables et leurs fichiers compagnons `_meta.lua`. |
-| `Data/Blueprints` | Classes Blueprint d’acteurs propres au jeu. |
+| `Data/Blueprints` | Définitions des classes d’acteurs et code Lua généré lors de la [Compilation des Blueprints](<../Scripts Blueprint/Flux d’exécution, événements et variables.md#compilation-des-blueprints>). |
 | `Data/Materials` | Graphes de matériaux créés ; `SceneInit` génère les shaders d’exécution et les métadonnées dans le répertoire de données utilisateur (les modèles livrent les graphes sources, pas les caches). |
 | `Data/General` | Bases de données générales pour les objets, ennemis, équipements, classes, joueurs, états et effets spéciaux. |
 | `Data/Maps`, `Data/Tilesets` | Cartes jouables et définitions de tilesets. |

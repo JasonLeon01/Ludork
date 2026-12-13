@@ -33,7 +33,7 @@
 | `GetScene` | — | `value: GlobalCore.SceneBase` | 纯函数（Pure）。从 `SceneManager` 返回当前活动场景。 |
 | `IsValidValue` | `value: any` | `value: bool` | 纯函数（Pure）。当 `value` 非 `nil` 时返回 `true`。 |
 | `ToShortNumber` | `value: any = 0` | `value: any` | 纯函数（Pure）。将数值格式化为紧凑短记法。 |
-| `RunCommonFunction` | `commonFunctionName: string = ""` | `any` | `commonFunctionName` 启用公共函数选择器（`CommonFunctionVars`）。 |
+| `RunCommonFunction` | `commonFunctionName: string = ""` | `any` | 返回表的 `n` 字段记录返回值总数，详见[公共函数](<../蓝图脚本/执行流、事件与变量.md#公共函数>)。`commonFunctionName` 启用公共函数选择器（`CommonFunctionVars`）。 |
 | `RegisterEventBus` | `key: string`, `obj: any`, `functionName: string` | — | 在事件总线的 `key` 下注册对象方法。 |
 | `RegisterEventBusEvent` | `key: string`, `obj: any`, `eventName: string` | — | 在事件总线的 `key` 下注册蓝图事件。 |
 | `UnregisterEventBus` | `key: string` | `value: bool` | 注销事件总线中 `key` 下的所有处理程序。 |

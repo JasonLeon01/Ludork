@@ -33,7 +33,7 @@
 | `GetScene` | — | `value: GlobalCore.SceneBase` | Pure. Renvoie la scène active depuis `SceneManager`. |
 | `IsValidValue` | `value: any` | `value: bool` | Pure. Renvoie `true` lorsque `value` n’est pas `nil`. |
 | `ToShortNumber` | `value: any = 0` | `value: any` | Pure. Formate un nombre en notation abrégée compacte. |
-| `RunCommonFunction` | `commonFunctionName: string = ""` | `any` | Sélecteur de fonction commune sur `commonFunctionName` (`CommonFunctionVars`). |
+| `RunCommonFunction` | `commonFunctionName: string = ""` | `any` | Le champ `n` de la table renvoyée indique le nombre de valeurs de retour (voir [Fonctions communes](<../Scripts Blueprint/Flux d’exécution, événements et variables.md#fonctions-communes>)). Sélecteur de fonction commune sur `commonFunctionName` (`CommonFunctionVars`). |
 | `RegisterEventBus` | `key: string`, `obj: any`, `functionName: string` | — | Inscrit une méthode d’objet sur le bus d’événements sous `key`. |
 | `RegisterEventBusEvent` | `key: string`, `obj: any`, `eventName: string` | — | Inscrit un événement Blueprint sur le bus d’événements sous `key`. |
 | `UnregisterEventBus` | `key: string` | `value: bool` | Désinscrit du bus d’événements tous les gestionnaires de `key`. |

@@ -2,6 +2,20 @@
 
 Les Blueprints définissent les valeurs par défaut des classes et des graphes d’événements visuels dans `Data/Blueprints`, tandis que les fonctions communes fournissent des graphes réutilisables partagés entre Blueprints. Voir [Blueprints, fonctions communes et acteurs](<../../Guide de l’éditeur/Blueprints, fonctions communes et acteurs.md>) pour l’utilisation dans l’éditeur. Les Blueprints Mixin de script définissent leurs événements en [Lua](<../Mixins de script/Processus de création.md>) et n’exécutent pas de graphes.
 
+## Compilation des Blueprints
+
+**Exporter** traduit chaque événement dont l’entrée est connectée en méthode ou en fonction Lua — par exemple, un branchement dont seule la sortie vraie est reliée devient une condition Lua protégeant l’appel suivant. À la première utilisation, le jeu charge le code Lua généré et ses métadonnées, puis appelle directement ces méthodes sans parcourir les connexions enregistrées.
+
+L’exportation écrit `compiledContent` à la racine de chaque fichier JSON de Blueprint ou de fonction commune, ainsi que dans chaque objet `members.<ID>._graph` existant des données générales. Cet objet contient exactement deux champs : `lua` contient la classe ou les fonctions générées, et `meta` contient le code renvoyant une table `_METADATA` de données pures. Le jeu choisit son mode de chargement selon le type des champs ; les deux doivent être des tableaux de lignes de code source ou des chaînes de bytecode encodé en Base64.
+
+Dans un projet modifiable, chaque champ est un tableau ordonné et non vide de chaînes de caractères commençant par un commentaire de génération automatique. Chaque élément stocke une ligne de code Lua sans saut de ligne final (les lignes vides sont représentées par `""`), et l’exportation coupe les lignes trop longues lors de la génération. Avant de transmettre le code à `luac` ou de le charger, l’éditeur et le runtime réunissent les éléments dans l’ordre avec un seul saut de ligne LF (`\n`) entre eux.
+
+Conservez le fichier JSON complet sous gestion de versions : modifiez le graphe, les attributs ou le script du Mixin, puis lancez **Exporter** pour régénérer les deux tableaux au lieu de modifier le code généré à la main. Si un projet existant utilise encore un ancien format, relancez **Exporter** avant le lancement ou l’empaquetage. Pour les options de bytecode, voir [Empaquetage du code Blueprint](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage-du-code-blueprint>).
+
+- **Invalidation à l’enregistrement** : Enregistrer une modification du comportement d’un graphe ou d’une définition de classe efface la sortie obsolète de cette ressource ; un simple déplacement de nœuds la conserve.
+- **Exportation incrémentale** : L’exportation vérifie les classes parentes, les chemins des Mixins, les métadonnées, les énumérations, les déclarations de types, le générateur et le contenu généré existant ; elle régénère les sorties absentes ou modifiées tout en laissant les fichiers inchangés intacts. Modifier uniquement le corps d’une méthode Lua manuscrite suit les règles habituelles de rechargement à chaud.
+- **Validation et erreurs** : L’exportation vérifie les deux blocs générés avec `luac -p` avant d’écrire le lot de fichiers. En cas d’erreur de compilation, corrigez la ressource, l’événement ou le nœud signalé puis relancez l’exportation. Charger un contenu généré absent ou invalide au runtime lève une erreur ; reconstruisez le paquet après avoir corrigé le projet.
+
 ## Événements
 
 Un événement se déclare avec `type = "event"`. Son nœud d’entrée Event expose des sorties de paramètres ordonnées et une unique sortie d’exécution.
@@ -22,7 +36,7 @@ Un nœud Parent possède une entrée d’exécution, une sortie d’exécution, 
 
 ## Fonctions communes
 
-Les fonctions communes partagent le contexte local et le propriétaire de graphe de l’appelant, y compris au travers d’appels imbriqués. `SELF` et les receveurs d’instance par défaut désignent donc ce même propriétaire.
+`Global.Data.GetCommonFunction(name)` résout une fonction commune compilée par son chemin relatif à `Data/CommonFunctions` sans extension, et lève une erreur si la ressource ou l’entrée est absente. Appeler la fonction renvoyée retourne directement les valeurs du dernier nœud, tandis que `GlobalFunctions.Utils.RunCommonFunction(name)` l’invoque et rassemble tous ses résultats dans une table dont le champ `n` compte chaque position de retour (y compris les `nil` intermédiaires et finaux ; utilisez `table.unpack(results, 1, results.n)` pour les récupérer). Les appels imbriqués partagent les variables locales et le propriétaire de l’appelant, dont `SELF` et le receveur par défaut des méthodes d’instance.
 
 ## Sémantique d’exécution
 
@@ -30,16 +44,16 @@ Les métadonnées des nœuds et les connexions du graphe régissent la manière 
 
 - **`Pure = true`** : Supprime les broches d’entrée et de sortie d’exécution. Avoir des valeurs de retour n’implique pas la pureté.
 - **`ExecSplit`** : Fait correspondre des sorties d’exécution nommées aux valeurs de retour du runtime.
-- **`Latent`** : Renvoie une `Engine.AsyncOperation`, suspend le graphe et le reprend le long des sorties d’état déclarées.
-- **Suppression des réentrées** : Chaque événement de Blueprint ignore les déclenchements répétés pour la même instance de graphe et la même clé d’événement tant que des nœuds latents de l’exécution en cours sont en attente. Une fois tout le travail latent résolu, les nouveaux déclenchements sont acceptés. Des instances de graphe et des clés d’événement différentes s’exécutent indépendamment.
-- **`LoopNode`** : Déclare des sorties d’exécution de corps de boucle et de fin de boucle.
+- **`Latent`** : Renvoie une `Engine.AsyncOperation`. Lorsqu’un état signalé correspond à plusieurs sorties, leurs branches s’exécutent dans l’ordre déclaré dans `LatentStates`. Une boucle contenant du travail asynchrone attend la fin de chaque itération avant de passer à la suivante.
+- **Suppression des réentrées** : En mode graphe, une instance ignore tout nouveau déclenchement du même événement pendant son exécution ou tant que des opérations latentes restent en attente. Les autres instances et événements s’exécutent indépendamment.
+- **`LoopNode`** : Déclare des sorties d’exécution de corps de boucle et de fin de boucle. Voir [`ForEach`](<../Fonctions de nœud/Container.md#container>) pour la longueur des tableaux, les positions vides et l’ordre d’itération.
 - **Cardinalité des broches** : Les connexions de données relient des broches typées compatibles, et les connexions d’exécution relient des broches de flux. Chaque sortie d’exécution accepte une connexion ; les entrées d’exécution en acceptent plusieurs. Les sorties de données acceptent plusieurs connexions ; chaque entrée de données en accepte une.
-
-Les interrogations d’événements et l’exécution au runtime opèrent sur les userdata natifs `Engine.Graph`. `GraphData` brut ne permet que l’inspection des événements au moment de la définition, et les contextes d’exécution locaux contiennent l’état propre à chaque invocation plutôt que des graphes exécutables. Pour construire un graphe sans classe parente, passez la chaîne en lecture seule `Engine.Graph.NO_PARENT_CLASS` (`"NOT_WRITTEN"`) comme `parentClassName` de `Graph.new` ; le paramètre `parent` fournit indépendamment le propriétaire du graphe.
 
 ### Annulation de l’exécution latente
 
-Appelez `operation:cancel()` ou `Engine.latentManager:cancel(operation)` pour annuler les exécutions d’événements en attente — y compris les nœuds et les boucles en attente — sans exécuter les sorties en aval ni les callbacks de fin. Voir [AsyncOperation](<../Modules globaux et Core/Core Modules/Engine/Événements et racine du module.md#asyncoperation>) pour le contrat d’opération commun à Lua et aux Blueprints.
+Appelez `operation:cancel()` ou `Engine.latentManager:cancel(operation)` pour annuler une opération en cours et interrompre toutes les exécutions qui l’attendent (annuler une opération déjà terminée reste sans effet). Si une branche annule l’opération en cours ou détruit l’acteur propriétaire, cette exécution ignore les nœuds suivants, les autres branches correspondantes, les itérations restantes et les callbacks de fin.
+
+Si une branche lève une erreur, seule l’exécution en échec cesse de recevoir les notifications ; les autres exécutions qui attendent la même opération restent abonnées. Voir [AsyncOperation](<../Modules globaux et Core/Core Modules/Engine/Événements et racine du module.md#asyncoperation>) pour le contrat d’opération commun à Lua et aux Blueprints.
 
 ## Receveurs des méthodes d’instance
 
@@ -65,6 +79,8 @@ Le validateur de graphe vérifie les connexions des broches de données par rapp
 
 Les nouvelles entrées commencent avec leur valeur par défaut déclarée ou un littéral valide pour leur type ; les entrées d’objet et de fonction qui n’ont ni l’un ni l’autre restent non définies. Les littéraux enregistrés doivent correspondre au type déclaré, même lorsque la broche est connectée. Les littéraux invalides apparaissent comme des erreurs et bloquent l’enregistrement normal, et les valeurs connectées sont vérifiées au runtime. Voir [Fonctions et événements](<Schéma des métadonnées et décorateurs.md#fonctions-et-événements>) pour les déclarations de valeurs par défaut et de retours des métadonnées.
 
+Chaque fois qu’un nœud utilise un conteneur ou une autre valeur modifiable provenant d’une entrée non connectée, il en reçoit une copie indépendante. L’expression d’entrée est évaluée une seule fois au chargement du code généré ; les copies conservent les références aux acteurs, composants et ressources, tandis que les entrées reliées à une même sortie partagent son résultat.
+
 Un sélecteur d’énumération affiche les clés et enregistre la valeur scalaire sous-jacente ; il relit le fichier d’énumération chaque fois que le sélecteur s’ouvre ou retrouve le focus. Une valeur enregistrée inconnue est conservée avec un message d’information, tandis qu’une valeur d’un mauvais type scalaire est invalide. Les champs texte brut attendent la valeur scalaire, et non la clé affichée. Voir [Schémas d’énumération](<Schéma des métadonnées et décorateurs.md#schémas-dénumération>) pour des exemples de module et de métadonnées.
 
 ## Attributs de classe
@@ -77,8 +93,8 @@ Les valeurs remplacées des acteurs de carte sont validées selon le même sché
 
 ## Définitions de classes et durée de vie de session
 
-Les instances de `ClassDict` au sein d’une même VM Lua partagent les classes résolues, les tables de définition et les modèles de graphe compilés. Toute modification des définitions de classes JSON ou des modèles de graphe exige un redémarrage ; le [rechargement à chaud de Lua](<../Runtime Lua et modules.md#rechargement-à-chaud-de-lua>) ne met à jour que les fonctions de script compatibles.
+Les instances de `ClassDict` d’une même machine virtuelle Lua partagent les classes résolues et les tables de définition, et la VM met également en cache les fonctions générées. Après modification des définitions de Blueprints ou des graphes, exportez le projet et redémarrez le jeu ; le [rechargement à chaud de Lua](<../Runtime Lua et modules.md#rechargement-à-chaud-de-lua>) n’actualise que les fonctions manuscrites compatibles.
 
 `ClassDict:getData(path)` — également exposé sous le nom `Global.Data.GetClassData(path)` dans le Gameplay par défaut — emprunte le même chemin de résolution que `get` et renvoie la table de définition JSON du résolveur. Les chemins inconnus lèvent une erreur, et les classes de modules Lua sans définition JSON renvoient `nil`. Des lectures répétées au sein d’une même VM renvoient la même table : utilisez `copy` ou `deepcopy` lorsque vous avez besoin d’une copie indépendante.
 
-Modifier cette table renvoyée affecte les lectures de définition suivantes, mais ne reconstruit ni les classes générées, ni les enregistrements de valeurs par défaut d’instance, ni les modèles compilés ; les nouvelles instances et les interrogations d’événements exécutables utilisent les résultats générés précédemment.
+Modifier la table renvoyée affecte les lectures suivantes de la définition, mais les nouvelles instances et les requêtes d’événements continuent d’utiliser la classe chargée, ses valeurs par défaut d’instance et ses méthodes générées.

@@ -38,10 +38,10 @@ Instance methods omit the implicit `self` receiver (`Source.Gameplay.GeneralData
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `init` | `generalType: string`, `memberID: string`, `graphEvent: string`, `triggerTags?` | — | Creates ability ID `GeneralData.<type>.<member>.<event>`. |
-| `calculate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Returns `ExecutableGraph` with graph data or successful `NoGraph`. |
-| `activate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Builds and synchronously executes the selected event; returns `GraphExecuted` or `NoGraph`. |
+| `calculate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Checks for a generated event function and returns success with `ExecutableGraph` or `NoGraph`. |
+| `activate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Calls the generated function synchronously and returns `GraphExecuted` or `NoGraph`. |
 
-The graph parent and the `eventData` argument are the same `GameplayEventData`. Its payload receives the three fields above and, for State graphs, `activeEffect`. Execution uses `Engine.BPBase.ExecuteGraph`. General Data graphs have no Actor dispatch or inheritance, cannot be latent and propagate errors.
+The generated function receives the same `GameplayEventData` as its owner and its `eventData` argument. Its payload receives the three fields above and, for State graphs, `activeEffect`. General Data events have no Actor dispatch or inheritance, cannot be latent and propagate errors.
 
 ## Effects
 

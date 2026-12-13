@@ -94,8 +94,8 @@
 ## Before Export、Before Run 与 Before Pack
 
 - **Before Export（`RegisterBeforeExportHook`）**：接收 `IProjectExportHook`（在 `IProjectOperationHook` 基础上新增 `ProjectExportFiles GetFiles(string projectPath)`）。`GetFiles` 仅检视而不修改文件，返回项目相对的具体文件路径列表 `InputPaths` 与 `OutputPaths`，不得重复且输入与输出不得重叠（尚未创建的输入文件也必须声明，以便后续检测到其生成）；实际导出工作在 `ExecuteAsync` 中完成。
-- **导出顺序与指纹**：导出操作先保存并校验项目，再按顺序执行 Export Hook、生成 UI 运行时文件并记录成功状态。编辑器会对声明的文件以及导出插件身份（项目插件含项目作用域）计算指纹，以判定是否需要再次导出。点击**导出**、确认**导出后运行**以及每次编辑器**打包**都会执行 Export Hook；若 before-Run Hook 修改了导出输入，启动运行前会强制重新导出。详见[编译、导出与运行](<../编辑器用户指南/运行、调试与打包.md#编译导出与运行>)。
-- **Before Run 与 Before Pack（`RegisterBeforeRunHook`、`RegisterBeforePackHook`）**：接收 `IProjectOperationHook`，在对应操作前依次执行。编辑器游戏打包会先执行完整导出，再执行 before-Pack Hook；[将 Source 转换为 Standalone 项目](<../编辑器用户指南/运行、调试与打包.md#将-source-转换为-standalone-项目>)仅执行 Export Hook，跳过 before-Pack Hook 及其打包排除规则。任一 Hook 返回失败或抛出异常都会中止后续 Hook 并阻断操作；实现时应响应 `CancellationToken` 并通过 `IPluginOutput` 汇报进度。
+- **导出顺序与指纹**：导出操作先保存并校验项目，再按顺序执行 Export Hook、生成通用数据与 UI 文件、编译蓝图并记录成功状态。编辑器会对声明的文件以及导出插件身份（项目插件含项目作用域）计算指纹，以判定是否需要再次导出。点击**导出**、确认**导出后运行**以及每次编辑器**打包**都会执行 Export Hook；若 before-Run Hook 修改了导出输入，启动运行前会强制重新导出。详见[编译、导出与运行](<../编辑器用户指南/运行、调试与打包.md#编译导出与运行>)。
+- **Before Run 与 Before Pack（`RegisterBeforeRunHook`、`RegisterBeforePackHook`）**：接收 `IProjectOperationHook`，在对应操作前依次执行。编辑器游戏打包会先执行完整导出，再执行 before-Pack Hook，并在 Hook 完成后复核导出状态，若输入或产物发生变化则停止打包。[将 Source 转换为 Standalone 项目](<../编辑器用户指南/运行、调试与打包.md#将-source-转换为-standalone-项目>)仅执行 Export Hook，跳过 before-Pack Hook 及其打包排除规则。任一 Hook 返回失败或抛出异常都会中止后续 Hook 并阻断操作；实现时应响应 `CancellationToken` 并通过 `IPluginOutput` 汇报进度。
 
 | 操作上下文字段 | 含义 |
 |---|---|
@@ -111,9 +111,9 @@
 
 | `IProjectPackaging` 成员 | 含义 |
 |---|---|
-| `UseLuac` | 指示 Pack 是否编译受支持的 Lua 源码 |
+| `UseLuac` | 用户是否在打包选项中勾选了 Lua 编译 |
 | `UseLdPak` | 指示 Pack 是否将完整的 `Assets`、`Data` 与裁剪后的 `Scripts` 目录树打包为根目录下的 `Assets.ldpak`、`Data.ldpak` 与 `Scripts.ldpak` |
-| `CompileLuaDirectory(relativePath)` | 将项目相对路径下的 Lua 目录纳入 Pack 编译集合 |
+| `CompileLuaDirectory(relativePath)` | 指定打包时要编译的 Lua 目录，路径相对于项目根目录。指定整个 `Scripts` 目录也会编译蓝图内嵌代码。见[打包蓝图代码](<../编辑器用户指南/运行、调试与打包.md#打包蓝图代码>)。 |
 | `ExcludeFile(relativePath)` | 将项目相对文件从最终发行包中排除 |
 | `ExcludeDirectory(relativePath)` | 将项目相对目录树从最终发行包中排除 |
 

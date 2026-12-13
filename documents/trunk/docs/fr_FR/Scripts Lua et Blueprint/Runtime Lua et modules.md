@@ -6,7 +6,7 @@ Vous découvrez Lua ? Commencez par [Bases du Lua](<../Premiers pas/Bases du L
 
 | Modèle | Le plus adapté à | Source principale |
 |---|---|---|
-| Graphe Blueprint | Événements et flux d’exécution visuels | `Data/Blueprints/*.json` |
+| Graphe Blueprint | Événements visuels traduits en Lua lors de la [Compilation des Blueprints](<Scripts Blueprint/Flux d’exécution, événements et variables.md#compilation-des-blueprints>) | `Data/Blueprints/**/*.json` |
 | Classe Lua | Systèmes réutilisables et types de gameplay | `Scripts/**/*.lua` |
 | Mixin de script | Comportement Lua attaché directement à une classe Blueprint | `Scripts/Mixins/**/*.lua` plus le `_meta.lua` de même nom |
 | UI déclarative | Ressources JSON et arbres de View typés générés | `Data/UI/**/*.json`, les `Scripts/Internal/UI/**/*.lua` générés et les stubs correspondants |

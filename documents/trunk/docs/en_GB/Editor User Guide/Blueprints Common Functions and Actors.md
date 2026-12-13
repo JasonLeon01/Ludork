@@ -2,6 +2,8 @@
 
 Create reusable Blueprint classes beneath `Data/Blueprints`, define typed attributes and components, place Actor instances on maps and author visual event graphs.
 
+After editing a Blueprint or Common Function, run **Export** to generate the Lua that the game executes. If you used **Save Invalid Blueprint**, fix any unfinished graph before exporting. See [Blueprint compilation](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>).
+
 ## Create a Blueprint
 
 Choose **Game → New Blueprint** (or create one from File Explorer), pick a parent class deriving from `BPBase`, and choose a path under `Data/Blueprints`. Parent defaults and events resolve through the full inheritance chain. A new graph-mode Blueprint initialises each inherited event with an `Event → Parent` node chain including parameter links.

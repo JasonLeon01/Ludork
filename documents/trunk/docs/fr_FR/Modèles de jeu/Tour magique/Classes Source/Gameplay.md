@@ -38,10 +38,10 @@ Les méthodes d’instance omettent le receveur implicite `self` (`Source.Gamepl
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
 | `init` | `generalType: string`, `memberID: string`, `graphEvent: string`, `triggerTags?` | — | Crée l’ID de capacité `GeneralData.<type>.<member>.<event>`. |
-| `calculate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Renvoie `ExecutableGraph` avec les données du graphe, ou `NoGraph` avec un statut de succès. |
-| `activate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Construit et exécute de manière synchrone l’événement sélectionné ; renvoie `GraphExecuted` ou `NoGraph`. |
+| `calculate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Vérifie la présence de la fonction générée et renvoie un succès avec le code `ExecutableGraph` ou `NoGraph`. |
+| `activate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Appelle la fonction générée de manière synchrone et renvoie `GraphExecuted` ou `NoGraph`. |
 
-Le parent du graphe et l’argument `eventData` sont le même `GameplayEventData`. Son `payload` reçoit les trois champs ci-dessus et, pour les graphes d’état, `activeEffect`. L’exécution utilise `Engine.BPBase.ExecuteGraph`. Les graphes de données générales n’ont ni distribution par acteur ni héritage, ne peuvent pas être latents et propagent les erreurs.
+Le même objet `GameplayEventData` sert de propriétaire et d’argument `eventData` à la fonction générée. Son `payload` reçoit les trois champs ci-dessus et, pour les graphes d’état, `activeEffect`. Les événements des données générales ne passent pas par la distribution d’acteur ni l’héritage, ne peuvent pas être latents et propagent les erreurs.
 
 ## Effects
 

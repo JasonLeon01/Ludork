@@ -2,6 +2,8 @@
 
 Créez des classes Blueprint réutilisables sous `Data/Blueprints`, définissez des attributs typés et des composants, placez des instances d’acteur sur les cartes et créez des graphes d’événements visuels.
 
+Après avoir modifié un Blueprint ou une fonction commune, choisissez **Exporter** pour générer le Lua que le jeu exécutera. Pour conserver un graphe inachevé, choisissez **Enregistrer malgré tout**, puis corrigez les erreurs signalées avant l’exportation. Voir [Compilation des Blueprints](<../Scripts Lua et Blueprint/Scripts Blueprint/Flux d’exécution, événements et variables.md#compilation-des-blueprints>).
+
 ## Créer un Blueprint
 
 Choisissez **Jeu → Nouveau Blueprint** (ou créez-en un depuis l’Explorateur de fichiers), choisissez une classe parente dérivant de `BPBase` et un chemin sous `Data/Blueprints`. Les valeurs par défaut et les événements du parent sont résolus à travers toute la chaîne d’héritage. Un nouveau Blueprint en mode graphe initialise chaque événement hérité avec une chaîne de nœuds `Event → Parent`, liaisons de paramètres comprises.

@@ -19,18 +19,17 @@ Cette page documente les fichiers de configuration du projet de base, le contrat
 
 ## Services de données
 
-`Global.Data` possède le chargement des données partagées, les requêtes de ressources, les classes et graphes Blueprint, la construction des acteurs et les aperçus statiques ; chargez-le directement avec `require`. Vide initialise le jeu sans définitions de données générales ; les modèles tels que [Tour magique](<../../Modèles de jeu/Tour magique/Configuration de gameplay et sauvegardes.md#services-de-données-et-variables-de-tour-magique>) ajoutent des requêtes typées `Source.Data` et `CreateGeneralAttributeSet(typeName, memberID)`. Les répertoires `Data/Tilesets`, `Data/General` et `Data/TextConfigs` peuvent être vides ou absents. La recherche explicite d’une ressource manquante conserve le comportement d’erreur de la requête.
+`Global.Data` possède le chargement des données partagées, les requêtes de ressources, les classes Blueprint et les fonctions communes, la construction des acteurs et les aperçus statiques ; chargez-le directement avec `require`. Vide initialise le jeu sans définitions de données générales ; les modèles tels que [Tour magique](<../../Modèles de jeu/Tour magique/Configuration de gameplay et sauvegardes.md#services-de-données-et-variables-de-tour-magique>) ajoutent des requêtes typées `Source.Data` et `CreateGeneralAttributeSet(typeName, memberID)`. Les répertoires `Data/Tilesets`, `Data/General` et `Data/TextConfigs` peuvent être vides ou absents. La recherche explicite d’une ressource manquante conserve le comportement d’erreur de la requête.
 
-`Source.Data.InitializeRuntime()` installe les fournisseurs partagés en appelant `Global.Data.InitializeRuntime(options)` une fois par session Lua. Un second appel lève une erreur. Charger un module laisse l’initialisation à l’appelant. Fournissez les deux fonctions. Chacune des deux classes de base d’aperçu est facultative.
+`Source.Data.InitializeRuntime()` installe les fournisseurs partagés en appelant `Global.Data.InitializeRuntime(options)` une fois par session Lua (un second appel lève une erreur, et charger l’un ou l’autre module laisse l’initialisation à l’appelant). Fournissez `configResolver` ; chaque classe de base d’aperçu est facultative et peut être omise indépendamment.
 
 | Option | Type et rôle |
 |---|---|
 | `configResolver` | `(configName: string, settingName: string) -> string` ; résout les références de configuration pour les surcharges de chaîne vide. |
-| `nodeModuleCandidates` | `(prefix: string) -> string[]` ; chemins de modules de nœuds supplémentaires dans l’ordre de recherche (le chemin sans préfixe est essayé en premier). |
 | `conditionalActorBase` | `Class.ClassType<Engine.Actor>` (facultatif) ; base d’acteur dont les sous-classes exposent `conditionVariable`, `conditionOperator` et `conditionValue` dans les aperçus. |
 | `childActorComponentBase` | `Class.ClassType<Engine.Component>` (facultatif) ; base de composant dont les sous-classes fournissent `className` et `relativePosition` via `childActorComp` dans les aperçus. |
 
-Fournissez des objets de classe finalisés (ni des chaînes de nom de module ni des instances) satisfaisant `Class.isSubclass` vis-à-vis de `Engine.Actor` et `Engine.Component`. Le Gameplay par défaut fournit `Source.System.GetConfigValue`, les candidats de nœuds ordonnés `Source.` et `Global.`, `Source.MapActors.ConditionalActor` et `Source.Components.ChildActorComponent`, ce qui garde `Global` indépendant de `Source`. L’enregistrement du fournisseur de configuration est géré séparément par `Source.System.InstallRuntimeProviders()`.
+Fournissez des objets de classe finalisés (ni des chaînes de nom de module ni des instances) satisfaisant `Class.isSubclass` vis-à-vis de `Engine.Actor` et `Engine.Component`. Le Gameplay par défaut fournit `Source.System.GetConfigValue`, et Tour magique ajoute `Source.MapActors.ConditionalActor` et `Source.Components.ChildActorComponent` comme classes de base d’aperçu. L’enregistrement du fournisseur de configuration est géré séparément par `Source.System.InstallRuntimeProviders()`.
 
 ## État d’exécution
 
@@ -45,7 +44,7 @@ Conservez les définitions statiques dans les fichiers Blueprint, Config et de d
 
 - **Résolution** : fusionne les valeurs par défaut héritées des Blueprint et Mixin de script, puis applique les surcharges d’affichage et de condition déclarées via une conversion typée. Les surcharges inconnues échouent ; les valeurs de gameplay sans rapport et les surcharges `BlueprintOnly` sont ignorées.
 - **Enregistrement renvoyé** : contient les chemins de texture et de matériau, le `rect` de la première image, `translation`, la rotation (degrés), `scale`, `origin`, `visible`, `materialParameters`, les champs de condition et un `child` récursif facultatif avec `childOffset` (issu du `childActorComp` déclaratif ; les cycles lèvent une erreur). Chaque appel renvoie des copies indépendantes des tables et des vecteurs/rectangles `sf` mutables, afin que les modèles partagés ne puissent pas être modifiés.
-- **Aucun effet de bord sur le gameplay** : l’extraction ne construit aucun acteur de gameplay, n’instancie aucun graphe, ne charge aucune texture, n’exécute aucun callback de composant ou de cycle de vie et n’initialise aucun état de combat. Appelez `Global.Data.ClearActorPreviewCache()` pour supprimer les modèles d’affichage de classe en cache sans affecter les définitions de classe partagées (vider le cache d’aperçu des étages l’appelle automatiquement).
+- **Aucun effet de bord sur le gameplay** : l’extraction ne construit aucun acteur de gameplay, n’exécute aucune méthode d’événement, ne charge aucune texture, n’exécute aucun callback de composant ou de cycle de vie et n’initialise aucun état de combat. Appelez `Global.Data.ClearActorPreviewCache()` pour supprimer les modèles d’affichage de classe en cache sans affecter les définitions de classe partagées (vider le cache d’aperçu des étages l’appelle automatiquement).
 
 ### Joueurs
 

@@ -38,10 +38,10 @@
 | 方法 | 参数 | 返回值 | 说明 |
 |---|---|---|---|
 | `init` | `generalType: string`, `memberID: string`, `graphEvent: string`, `triggerTags?` | — | 创建能力 ID `GeneralData.<type>.<member>.<event>`。 |
-| `calculate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | 返回携带图数据的 `ExecutableGraph`，或表示成功的 `NoGraph`。 |
-| `activate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | 构建并同步执行所选事件，返回 `GraphExecuted` 或 `NoGraph`。 |
+| `calculate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | 检查是否存在生成的事件函数，成功时返回代码为 `ExecutableGraph` 或 `NoGraph` 的结果。 |
+| `activate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | 同步调用生成的事件函数，返回 `GraphExecuted` 或 `NoGraph`。 |
 
-成员图的父对象与 `eventData` 参数为同一个 `GameplayEventData` 实例。其 `payload` 包含上述三个字段；对于 State 图，还会附带 `activeEffect`。成员图通过 `Engine.BPBase.ExecuteGraph` 执行，不具备 Actor 派发与继承机制，不支持潜伏执行，运行错误会直接向上传播。
+生成的函数以同一个 `GameplayEventData` 实例同时作为所属对象与 `eventData` 参数；其 `payload` 包含上述三个字段，State 图还会附带 `activeEffect`。通用数据成员图不走 Actor 事件派发、不具备事件继承、不支持 Latent 节点，且运行时错误会直接向调用方传播。
 
 ## Effects
 

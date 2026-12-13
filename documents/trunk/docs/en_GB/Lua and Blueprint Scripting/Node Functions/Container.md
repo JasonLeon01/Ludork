@@ -6,6 +6,10 @@
 
 ## Container
 
+The `ForEach` node accepts a Standard `list` or a Lua array (plain table or JSON array, including empty ones). A Lua array uses consecutive integer keys starting at `1`; to represent missing positions, set `n` to a non-negative integer total length. Gaps without `n`, keys outside the declared range, extra fields and custom metatables are rejected.
+
+Before the first iteration, `ForEach` snapshots the sequence while preserving original element references, so appending, removing or replacing elements during an asynchronous wait does not affect remaining iterations. `LoopBody` runs once per position with a zero-based `index`, yielding `nil` for missing positions and JSON nulls (for example, `{ [1] = "A", [3] = "B", n = 4 }` yields `"A"`, `nil`, `"B"` and `nil` at indices `0` through `3`). `Completed` receives the final element and index, or `nil` and `-1` for an empty sequence.
+
 ### Functions and events
 
 | Function | Parameters | Returns | Notes |

@@ -4,13 +4,13 @@ This page documents core gameplay object types under `Engine`: `Actor`, `BPBase`
 
 ## Actor
 
-Map entity owning the sprite, transform, material, hierarchy, Blueprint graph and components.
+Map entity owning the sprite, transform, material, hierarchy and components.
 
 A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosition()` return floating-point coordinates, and `setMapPosition()` and `setRelativeMapPosition()` accept fractional tiles. For tile queries, `getMapCell()` rounds each coordinate down, so `(-0.2, 1.75)` occupies cell `(-1, 1)`. `getPosition()`, `setPosition()` and the immediate transform offset `move()` use logical pixels. For motion over time, see [Global.BaseActor](<../../Global APIs/BaseActor.md>).
 
 - **Materials:** `material` references a formal 2D material resource and `materialParameters` stores per-Actor overrides. Switching to another material clears old overrides, and parameter writes validate against the selected resource; see [Material resources](<Maps and Materials.md#material-resources>) for paths, defaults, lighting and masking.
 - **Material bounds:** The Lua-only `getMaterialBounds()` (`metadata = false`) returns world-space visual bounds including the material's declared maximum vertex displacement and the Actor transform. Capture effects use these bounds to avoid clipping displaced pixels without altering collision bounds or occupied map cells.
-- **Hierarchy and Blueprint graph:** `collectTree()` (`metadata = false`) returns a root-first BFS snapshot preserving child order and ownership, raising an error on duplicates or cycles. `setGraph` stores an `Engine.Graph` instance (returned by `getGraph`), and passing `nil` clears it.
+- **Hierarchy:** `collectTree()` (`metadata = false`) returns a root-first BFS snapshot preserving child order and ownership, raising an error on duplicates or cycles.
 - **Visibility:** `visible` defaults to `true` (`getVisible()` reads it; `isVisibleInHierarchy()` also checks every ancestor). An invisible Actor keeps its instance, lifecycle and Tick behaviour but skips drawing, attached lights and light blocking, collision, overlap and pathfinding obstruction.
 - Each update phase visits the Actors present when that phase begins. If a callback adds an Actor, it can first run in the next phase. Removing an Actor from the map or destroying it skips its remaining callbacks in the current phase.
 - **Hierarchy visibility writes:** `setVisible(value, applyToChildren = true)` updates descendants' own flags by default; pass `false` to preserve them while still gating the subtree by the parent's visibility. Direct assignment updates only the Actor's own flag.
@@ -115,9 +115,6 @@ A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosit
 | `getMaterialParameter` | `id: string` | `any` | Pure. |
 | `setMaterialParameter` | `id: string`, `value: any` | — | — |
 | `resetMaterialParameter` | `id: string` | — | — |
-| `setGraph` | `graph: Engine.Graph` | — | Exec (`default`). |
-| `getGraph` | — | `Engine.Graph` | Pure. |
-| `hasGraph` | — | `bool` | Pure. |
 | `getMapTag` | — | `string` | Pure. |
 | `setMapTag` | `value: string` | — | — |
 | `ensureMapTag` | — | — | — |
@@ -143,7 +140,7 @@ A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosit
 
 ## BPBase
 
-Static Blueprint event and native graph execution helpers.
+Static helpers for checking and dispatching Blueprint events.
 
 ### Functions and events
 
@@ -153,9 +150,8 @@ Static Blueprint event and native graph execution helpers.
 | `HasBlueprintEvent` | `object: any`, `eventName: string` | `bool` | Static. |
 | `IsBlueprintEventEmpty` | `object: any`, `eventName: string` | `bool` | Static. |
 | `ExecuteParentEvent` | `object: any`, `classType: any`, `eventName: string`, `arguments: any = nil`, `keywordArguments: any = nil`, `localGraph: any = nil`, `onComplete: any = nil` | `bool` | Static. |
-| `ExecuteGraph` | `graph: Engine.Graph`, `eventName: string`, `keywordArguments: any = nil`, `localGraph: any = nil`, `onComplete: any = nil` | `bool` | Static. Lua only (`metadata = false`). |
 
-`ExecuteGraph` runs a native `Engine.Graph` event; passing `nil` or a non-`Graph` raises a type error. Re-entering while the same graph and event are locked or have pending latent work is rejected.
+`BlueprintEvent` dispatches an event to the instance with optional named arguments in `keywordArguments`: a connected local event runs its generated method, whereas an unconnected event inherits the next implementation. For latent events, `onComplete` waits for pending operations to finish; cancellation suppresses remaining branches and the completion callback.
 
 ## Character
 

@@ -6,7 +6,7 @@ New to Lua? Start with [Lua Basics](<../Getting Started/Lua Basics.md>), then re
 
 | Model | Best suited to | Primary source |
 |---|---|---|
-| Blueprint graph | Visual event and execution flow | `Data/Blueprints/*.json` |
+| Blueprint graph | Visual events translated into Lua by [Blueprint compilation](<Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>) | `Data/Blueprints/**/*.json` |
 | Lua class | Reusable systems and gameplay types | `Scripts/**/*.lua` |
 | Script Mixin | Lua behaviour attached directly to a Blueprint class | `Scripts/Mixins/**/*.lua` plus same-name `_meta.lua` |
 | Declarative UI | JSON assets and generated typed View trees | `Data/UI/**/*.json`, generated `Scripts/Internal/UI/**/*.lua` and matching stubs |

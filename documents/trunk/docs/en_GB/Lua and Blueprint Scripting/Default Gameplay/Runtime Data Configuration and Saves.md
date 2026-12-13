@@ -19,18 +19,17 @@ This page documents the base project's configuration files, data-service bootstr
 
 ## Data services
 
-`Global.Data` owns shared data loading, resource queries, Blueprint classes and graphs, Actor construction and static previews; require it directly. Empty initialises the runtime without General Data definitions; templates such as [Magic Tower](<../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#magic-tower-data-services-and-variables>) add typed `Source.Data` queries and `CreateGeneralAttributeSet(typeName, memberID)`. The `Data/Tilesets`, `Data/General` and `Data/TextConfigs` collections may be empty or absent. Looking up a missing named resource retains the relevant query’s normal error behaviour.
+`Global.Data` owns shared data loading, resource queries, Blueprint classes and Common Functions, Actor construction and static previews; require it directly. Empty initialises the runtime without General Data definitions; templates such as [Magic Tower](<../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#magic-tower-data-services-and-variables>) add typed `Source.Data` queries and `CreateGeneralAttributeSet(typeName, memberID)`. The `Data/Tilesets`, `Data/General` and `Data/TextConfigs` collections may be empty or absent, and looking up a missing named resource retains the relevant query's normal error behaviour.
 
-`Source.Data.InitializeRuntime()` installs the shared providers by calling `Global.Data.InitializeRuntime(options)` once per Lua session. A second call raises an error. Requiring either module leaves initialisation to the caller. Supply both function options. Each preview base class is optional and may be omitted independently.
+`Source.Data.InitializeRuntime()` installs the shared providers by calling `Global.Data.InitializeRuntime(options)` once per Lua session (a second call raises an error, and requiring either module leaves initialisation to the caller). Supply `configResolver`; each preview base class is optional and may be omitted independently.
 
 | Option | Type and purpose |
 |---|---|
 | `configResolver` | `(configName: string, settingName: string) -> string`; resolves config references for empty string overrides. |
-| `nodeModuleCandidates` | `(prefix: string) -> string[]`; extra node module paths in search order (the unprefixed path is tried first). |
 | `conditionalActorBase` | `Class.ClassType<Engine.Actor>` (optional); Actor base whose subclasses expose `conditionVariable`, `conditionOperator` and `conditionValue` in previews. |
 | `childActorComponentBase` | `Class.ClassType<Engine.Component>` (optional); component base whose subclasses supply `className` and `relativePosition` through `childActorComp` in previews. |
 
-Pass finalised class objects (not module-name strings or instances) satisfying `Class.isSubclass` against `Engine.Actor` and `Engine.Component`. Default Gameplay supplies `Source.System.GetConfigValue`, the ordered `Source.` and `Global.` node candidates, `Source.MapActors.ConditionalActor` and `Source.Components.ChildActorComponent`, keeping `Global` independent of `Source`. Configuration provider registration is handled separately by `Source.System.InstallRuntimeProviders()`.
+Pass finalised class objects (not module-name strings or instances) satisfying `Class.isSubclass` against `Engine.Actor` and `Engine.Component`. Default Gameplay supplies `Source.System.GetConfigValue`, and Magic Tower adds `Source.MapActors.ConditionalActor` and `Source.Components.ChildActorComponent` as preview bases. Configuration provider registration is handled separately by `Source.System.InstallRuntimeProviders()`.
 
 ## Runtime state
 
@@ -45,7 +44,7 @@ Keep static definitions in Blueprint, Config and General Data files, and mutable
 
 - **Resolution**: Merges inherited Blueprint and Script Mixin defaults, then applies declared display and condition overrides using typed conversion. Unknown overrides fail; unrelated gameplay values and `BlueprintOnly` overrides are skipped.
 - **Returned record**: Contains texture and material paths, first-frame `rect`, `translation`, rotation (degrees), `scale`, `origin`, `visible`, `materialParameters`, condition fields and optional recursive `child` with `childOffset` (from declarative `childActorComp`; cycles raise an error). Every call returns independent copies of tables and mutable `sf` vectors/rectangles so shared templates cannot be mutated.
-- **No gameplay side effects**: Extraction neither constructs gameplay Actors, instantiates graphs, loads textures, runs component/lifecycle callbacks nor initialises combat state. Call `Global.Data.ClearActorPreviewCache()` to discard cached class display templates without affecting shared class definitions (clearing the floor-preview cache calls it automatically).
+- **No gameplay side effects**: Extraction neither constructs gameplay Actors, runs event methods, loads textures, runs component/lifecycle callbacks nor initialises combat state. Call `Global.Data.ClearActorPreviewCache()` to discard cached class display templates without affecting shared class definitions (clearing the floor-preview cache calls it automatically).
 
 ### Players
 

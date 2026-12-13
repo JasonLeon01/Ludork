@@ -12,6 +12,8 @@ Lors de la création du projet, `APP_NAME` est substitué dans le fichier `Scrip
 
 Pour développer les modèles dans le dépôt du moteur, modifiez `Game/Scripts/Entry.lua.in`. Le fichier local `Game/Scripts/Entry.lua`, ignoré par Git, utilise le nom d’application `LudorkSample`. La commande `python tools/create_game_templates_local.py` génère dans `.GameTemplatesLocal/` les projets des modèles Vide, Tour magique et Tir en barrage, avec les noms `LudorkSample_EMPTY`, `LudorkSample_MOTA` et `LudorkSample_STG`. Chacun dispose ainsi de son propre répertoire de réglages et de sauvegardes.
 
+Les exemples du dépôt activent par défaut l’option [Exécuter le serveur local](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#configurer-le-client-de-développement>). Dans chaque exemple, `Server` est un lien symbolique vers `../../Server`. Toute modification du code du serveur depuis un exemple s’applique donc aux autres. Si vous désactivez cette option dans l’éditeur, la mise à jour des exemples conserve votre choix.
+
 | Modèle | Source native | Compilateur natif requis | Cas d’utilisation |
 |---|---|---|---|
 | Standalone | Non | Non | Créer du Lua, des Blueprint, des données et des ressources avec le runtime précompilé. |

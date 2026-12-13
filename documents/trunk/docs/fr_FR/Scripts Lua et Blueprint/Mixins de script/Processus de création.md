@@ -4,7 +4,7 @@ Utilisez un Mixin de script pour implémenter le comportement des événements d
 
 Le mode graphe et le mode Mixin de script s’excluent mutuellement au sein d’une même chaîne d’héritage de Blueprint. Le premier Blueprint à Mixin de script de la chaîne fournit le script ; les descendants peuvent en hériter ou fournir un autre mixin compatible, mais ils ne peuvent pas revenir au mode graphe.
 
-Un Blueprint à Mixin de script peut omettre `graph`, car ses événements s’exécutent depuis Lua. Si un champ `graph` est présent, il doit être un objet de graphe structurellement valide, même si le runtime ne l’exécute pas. Les Blueprints en mode graphe doivent toujours stocker un objet `graph`.
+Un Blueprint à Mixin de script peut omettre `graph` ; s’il est présent, sa structure doit rester valide. La [Compilation des Blueprints](<../Scripts Blueprint/Flux d’exécution, événements et variables.md#compilation-des-blueprints>) génère la classe et ses métadonnées tout en conservant le chemin du script et les surcharges de propriétés, le script Lua attaché fournissant toutes les méthodes du Mixin. Les Blueprints en mode graphe doivent toujours stocker un objet `graph`.
 
 ## Créer et attacher un Mixin de script
 

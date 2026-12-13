@@ -33,7 +33,7 @@
 | `GetScene` | — | `value: GlobalCore.SceneBase` | Pure. Returns the active Scene from `SceneManager`. |
 | `IsValidValue` | `value: any` | `value: bool` | Pure. Returns `true` when `value` is not `nil`. |
 | `ToShortNumber` | `value: any = 0` | `value: any` | Pure. Formats a number using compact short notation. |
-| `RunCommonFunction` | `commonFunctionName: string = ""` | `any` | Common Function picker on `commonFunctionName` (`CommonFunctionVars`). |
+| `RunCommonFunction` | `commonFunctionName: string = ""` | `any` | Returns a table with the result count in `n` (see [Common Functions](<../Blueprint Scripting/Execution Flow Events and Variables.md#common-functions>)). Common Function picker on `commonFunctionName` (`CommonFunctionVars`). |
 | `RegisterEventBus` | `key: string`, `obj: any`, `functionName: string` | — | Registers an object method on the event bus under `key`. |
 | `RegisterEventBusEvent` | `key: string`, `obj: any`, `eventName: string` | — | Registers a Blueprint event on the event bus under `key`. |
 | `UnregisterEventBus` | `key: string` | `value: bool` | Unregisters all handlers for `key` from the event bus. |
