@@ -2,6 +2,10 @@
 
 local Net = {}
 
+--- Return whether this build enables networking, without logging or connecting.
+---@return boolean
+function Net.IsEnabled() end
+
 --- Register a unique module without connecting. The default proxy class is Global.NetProxy.
 --- Project modules explicitly require their definitions before calling GetProxy.
 ---@param name        string

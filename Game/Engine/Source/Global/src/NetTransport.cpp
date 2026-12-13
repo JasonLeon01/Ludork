@@ -7,15 +7,22 @@
 #include <iostream>
 #include <stdexcept>
 
-bool NetTransport::CheckAvailable() {
+bool NetTransport::IsEnabled() {
 #if defined(LUDORK_SERVER_AVAILABLE)
     return true;
 #else
+    return false;
+#endif
+}
+
+bool NetTransport::CheckAvailable() {
+    if (IsEnabled()) {
+        return true;
+    }
     std::cerr
         << "Ludork Server is disabled. Enable Run Local Server and rebuild "
            "Debug, or configure the server in Pack Project for Release.\n";
     return false;
-#endif
 }
 
 std::shared_ptr<AsyncOperation> NetTransport::GetSnapshotAsync(

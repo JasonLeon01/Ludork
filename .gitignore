@@ -21,7 +21,6 @@ build-verify/
 !/Locale/*.json
 Templates/
 /.GameTemplatesLocal/
-!/Server/lua/templates/
 /Game/Server
 /Game/Engine/ThirdParty/
 /Game/ThirdPartySource/

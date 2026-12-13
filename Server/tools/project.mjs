@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { commonSource } from './common.mjs';
 import { createHash } from 'node:crypto';
-import { access, cp, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,10 +48,10 @@ function run(command, args, onMessage, supervise = false) {
   });
 }
 
-async function fingerprint(base, names) {
+async function fingerprint(base, names, common) {
   const paths = [];
   async function collect(path) {
-    const state = await lstat(path);
+    const state = await lstat(common && path === join(base, 'lua', 'Common') ? common : path);
     if (state.isFile()) paths.push(path);
     else if (state.isDirectory()) {
       for (const entry of await readdir(path)) {
@@ -91,7 +92,7 @@ async function prepare() {
   const buildStamp = join(root, 'dist', '.ludork-build');
   const inputs = [...dependencies, 'backend', 'frontend', 'lua', 'third-party', 'tools', 'tsconfig.json',
     'tsconfig.build.json', 'deploy.sh', 'deploy.bat', 'README.md', '.emmyrc.json'];
-  const hash = await fingerprint(root, inputs);
+  const hash = await fingerprint(root, inputs, await commonSource(root));
   const stamp = await readStamp(buildStamp);
   if (stamp.startsWith(hash + ' ')) {
     try {
@@ -127,7 +128,7 @@ async function pack(destination) {
   const project = projectIdentifier(settings?.project);
   const config = { version: 1, projects: { [project]: deploymentConfig(settings.key, settings.password) } };
   await prepare();
-  await access(join(built, 'lua', 'templates', 'Main.lua'));
+  const { copyProjectLua } = await import('../backend/lua-files.ts');
   await mkdir(destination);
   await cp(built, destination, { recursive: true, filter: async path => {
     if ((await lstat(path)).isSymbolicLink()) throw new Error('The server build contains a symbolic link.');
@@ -136,9 +137,7 @@ async function pack(destination) {
   } });
   await mkdir(join(destination, 'config'), { mode: 0o700 });
   await writeFile(join(destination, 'config', 'projects.json'), JSON.stringify(config, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-  await cp(join(built, 'lua', 'templates'), join(destination, 'projects', encodeName(project)), {
-    recursive: true, filter: path => basename(path) !== 'stub' && !path.endsWith('.d.lua')
-  });
+  await copyProjectLua(join(built, 'lua'), join(destination, 'projects', encodeName(project)));
 }
 
 try {

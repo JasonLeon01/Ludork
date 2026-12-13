@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { commonSource } from './common.mjs';
 import { build } from 'vite';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -31,6 +32,7 @@ async function ensureBuildDestination() {
 
 try {
   if (!(Number(process.versions.node.split('.')[0]) >= 24)) throw new Error('Node.js 24 or newer is required.');
+  const common = await commonSource(root);
   await ensureBuildDestination();
   await mkdir(distribution, { recursive: true });
   await checkDirectory(distribution, join(resolvedRoot, 'dist'));
@@ -42,6 +44,7 @@ try {
   await build({ configFile: join(root, 'frontend/vite.config.ts'), build: { outDir: join(staging, 'frontend'), emptyOutDir: false } });
   for (const name of ['lua', 'third-party', 'README.md', '.emmyrc.json', 'deploy.sh', 'deploy.bat']) {
     await cp(join(root, name), join(staging, name), { recursive: true, filter: async path => {
+      if (path === join(root, 'lua', 'Common')) return false;
       const state = await lstat(path);
       if (state.isSymbolicLink()) throw new Error(`Server build inputs cannot be symbolic links: ${path}`);
       if (state.isDirectory()) return true;
@@ -50,6 +53,11 @@ try {
       return state.isFile();
     } });
   }
+  await cp(common, join(staging, 'lua', 'Common'), { recursive: true, filter: async path => {
+    const state = await lstat(path);
+    if (state.isSymbolicLink()) throw new Error(`Unexpected link in Common: ${path}`);
+    return state.isDirectory() || (state.isFile() && path.endsWith('.lua') && !path.endsWith('.d.lua'));
+  } });
   await mkdir(join(staging, 'tools'));
   for (const name of ['deploy.mjs', 'start.mjs']) await cp(join(root, 'tools', name), join(staging, 'tools', name));
   await writeFile(join(staging, 'start.sh'), '#!/usr/bin/env sh\nset -eu\ncd -- "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"\nexec node tools/start.mjs\n', { mode: 0o755 });

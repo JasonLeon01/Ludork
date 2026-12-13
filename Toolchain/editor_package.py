@@ -226,7 +226,7 @@ def package(arguments: argparse.Namespace) -> pathlib.Path:
             for source in discover(repository).values():
                 destination_template = content / "GameTemplates" / source.name
                 destination_template.mkdir(parents=True)
-                apply(source, destination_template)
+                apply(source, destination_template, include_server=True)
         if include_templates:
             from . import create_templates
             from .template_contents import copy_prebuilt_templates

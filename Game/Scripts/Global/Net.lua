@@ -5,6 +5,10 @@ local NetRegistry = require("Global.NetRegistry")
 
 local Net = { DefineModule = NetRegistry.DefineModule }
 
+function Net.IsEnabled()
+    return GlobalCore.NetTransport.IsEnabled()
+end
+
 function Net.SubscribeReady(handler)
     if not GlobalCore.NetTransport.CheckAvailable() then
         return 0

@@ -31,6 +31,13 @@ try {
   });
   if (install.error || install.status !== 0) throw new Error('npm ci --omit=dev failed. Check Node.js 24 or newer, npm, and network access.');
 
+  const projectDirectory = join(root, 'projects', encodeName(project));
+  await mkdir(projectDirectory, { recursive: true, mode: 0o700 });
+  if (entry === 'Main.lua') {
+    const { copyProjectLua } = await import('../backend/lua-files.js');
+    await copyProjectLua(join(root, 'lua'), projectDirectory);
+  }
+
   Object.defineProperty(config.projects, project, { value: settings, enumerable: true, configurable: true, writable: true });
   await mkdir(configDirectory, { recursive: true, mode: 0o700 });
   const temporary = join(configDirectory, `projects.${randomBytes(8).toString('hex')}.tmp`);
@@ -38,12 +45,6 @@ try {
     await writeFile(temporary, JSON.stringify(config, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
     await rename(temporary, path);
   } finally { await unlink(temporary).catch(() => undefined); }
-  const projectDirectory = join(root, 'projects', encodeName(project));
-  await mkdir(projectDirectory, { recursive: true, mode: 0o700 });
-  try {
-    if (entry === 'Main.lua')
-    await writeFile(join(projectDirectory, 'Main.lua'), await readFile(join(root, 'lua', 'templates', 'Main.lua')), { mode: 0o600, flag: 'wx' });
-  } catch (error) { if (error.code !== 'EEXIST') throw error; }
   console.log(`Configured project ${project}; existing user data was preserved.`);
   console.log(`Lua entry: projects/${encodeName(project)}/${entry} (existing logic is preserved).`);
   console.log('Run start.sh (Linux/macOS) or start.bat (Windows). Restart an existing service to load changed credentials.');

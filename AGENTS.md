@@ -36,10 +36,10 @@ Identify the owner before editing. Read the applicable skills below, including w
 ## Game templates
 
 - Keep `Game/` runnable with Init, title commands, settings, save/load and a fullscreen `SceneMap` with one stationary Player. Empty gameplay databases and zero tilesets are valid. Tower movement, combat, HUD, menus, dialogue, data and assets belong to `GameTemplates/MOTA/`. Extend the shared scene and keep gameplay-specific Blueprint nodes in separate modules.
-- Build Standalone and C++ Source with and without FFmpeg from `Game/`. New Project defaults to `EMPTY`. Each `GameTemplates/<name>/` adds files and replaces matching relative paths as whole files, including JSON maps. The horizontal selector displays 96×96 PNGs from `Editor/Assets/GameTemplates/` above names localized by filename stem. Development packages bundle gameplay directories. Missing templates come from the matching release, one cross-platform archive per template.
+- Build Standalone and C++ Source with and without FFmpeg from `Game/`. New Project defaults to `EMPTY`. Apply only the selected `GameTemplates/<name>/` over the base. Each template owns its client scripts, shared Lua modules and server logic. Matching paths replace whole files, including JSON maps. The horizontal selector displays 96×96 PNGs from `Editor/Assets/GameTemplates/` above names localized by filename stem. Development packages bundle gameplay directories. Missing templates come from the matching release, one cross-platform archive per template.
 - Edit the owning sources. Refresh ignored `.GameTemplatesLocal/` Source projects using [create_game_templates_local.py](tools/create_game_templates_local.py). Export and verify each affected composed project. Review local changes before using `--write-back <name>` to return intended edits and regenerated Blueprint JSON to their owners. Write back shared changes through `Empty` first to avoid unintended overlay copies. Keep this script outside the packaged Toolchain.
 - Track `Game/Scripts/Entry.lua.in` and keep generated `Entry.lua` local. Use `LudorkSample` for the base, `LudorkSample_<UPPERCASE_TEMPLATE_KEY>` for composed projects and the user's application name for New Project. Keep settings and saves isolated.
-- Local template projects enable the local server by default. Their `Server` symlinks share the repository's `Server/` sources and data. Keep the links out of write-back and client packages. Use an isolated server copy for probes.
+- Local template projects enable an independent copy of the server by default. Apply `Server/lua/` overlays only to projects that include the server. Link `Server/lua/Common` to the owning project's `Scripts/Common`, which contains only `.gitkeep` in Empty. Keep shared Lua portable and free of secrets. Write back authored sources only, materialise Common in server packages and exclude Server from clients. Use an isolated server copy for probes.
 - Keep save writers, readers and declarations on the current schema. Migrate affected development saves once when that schema changes.
 
 ## Documentation workflow
@@ -61,7 +61,7 @@ Identify the owner before editing. Read the applicable skills below, including w
 
 ## Project server
 
-- Use Node.js 24+ and npm with the committed lockfile. Keep `Server/lua/templates/Main.lua` limited to `require("Framework.Net")` with zero remote modules. Use `Server/.emmyrc.json` and `Server/lua/stub/` without client engine globals.
+- Use Node.js 24+ and npm with the committed lockfile. Keep `Server/lua/Main.lua` limited to `require("Framework.Net")` with zero remote modules. Use `Server/.emmyrc.json` and `Server/lua/stub/` without client engine globals.
 - Project Lua verifies players. Only a main VM RPC may bind the current connection after verification. Remote modules require a bound account unless they declare `AllowAnonymous = true`. VM resets retain identity. Disconnection clears it. Keep storage server-only.
 - Preserve binary game values through clients, IPC, Wasmoon and storage. Separate `CallAsync` from unacknowledged `Send`. Never replay calls automatically.
 - Use one instance per local SSD data directory. Preserve project isolation, atomic batches, immediate group commit, sync before acknowledgement and durable checkpoints before reclamation. Refuse unknown or damaged layouts. Never migrate or erase existing data implicitly.

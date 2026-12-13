@@ -1,4 +1,4 @@
-"""Build or update editable Source projects linked to the checkout's local Server."""
+"""Build or update editable Source projects with independent local servers."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from Toolchain.game_template import CONTENT_DIRECTORIES, check_placeholder, cont
 from Toolchain.packaging_constants import NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, PACKAGE_CACHE_DIRECTORIES
 from tools.locale_xlsx_merge import diff_workbook, is_locale_workbook_path, merge_workbooks
 from Toolchain.project_entry import APP_NAME_TOKEN, ENTRY_SCRIPT, ENTRY_TEMPLATE, read_entry_template
+from Toolchain.server_template import FILES as SERVER_FILES, link_common, validate_source
 from Toolchain.resource_constants import RESOURCE_PACKAGES
 from Toolchain.template_contents import GENERATED_IDE_PATHS, RUNTIME_STATE_PATHS, copy_tree
 
@@ -33,7 +34,7 @@ _CONTENT_ROOTS = {name.casefold() for name in CONTENT_DIRECTORIES}
 _LOCAL_STATE = {name.casefold() for name in (
     *RUNTIME_STATE_PATHS, *PACKAGE_CACHE_DIRECTORIES, *GENERATED_IDE_PATHS, *RESOURCE_PACKAGES,
     "Main.proj", "Main.sln", "Binaries", "Intermediate", "build", "build-web", "bin", "obj",
-    "dist", "dist-luac", "ThirdPartySource", "Server",
+    "dist", "dist-luac", "ThirdPartySource",
 )}
 _BUILD_DIRS = {"thirdparty", "__pycache__", "build", "bin", "obj"}
 _PROJECT_DOTFILES = {".clang-format", ".clang-tidy", ".emmyrc.json", ".gitignore", ".luafmt.toml"}
@@ -76,6 +77,8 @@ def export_outputs(project: Path) -> set[str]:
 
 def is_authored_file(relative: Path, exported: set[str]) -> bool:
     root = relative.parts[0].casefold()
+    if root == "server":
+        return relative.as_posix().removeprefix("Server/") in SERVER_FILES or is_content_file(relative)
     if root in _LOCAL_STATE or relative.as_posix().casefold() in exported:
         return False
     if root in _CONTENT_ROOTS:
@@ -94,7 +97,7 @@ def authored_base(game: Path, exported: set[str]) -> dict[str, Path]:
     output = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."], cwd=game)
     result = {}
     for name in output.decode("utf-8").split("\0"):
-        if name and is_authored_file(Path(name), exported):
+        if name and not name.startswith("Server/") and is_authored_file(Path(name), exported):
             path = safe_path(game, name)
             if path.is_file():
                 check_placeholder(Path(name), path)
@@ -104,7 +107,7 @@ def authored_base(game: Path, exported: set[str]) -> dict[str, Path]:
 
 def local_files(project: Path, known: set[str], exported: set[str]) -> dict[str, Path]:
     files = {name: path for name in known if (path := safe_path(project, name)).is_file()}
-    roots = [*sorted(CONTENT_DIRECTORIES), "Application", "Engine"]
+    roots = [*sorted(CONTENT_DIRECTORIES), "Application", "Engine", "Server/lua"]
     for name in roots:
         directory = safe_path(project, name)
         for folder, directories, names in os.walk(directory):
@@ -147,18 +150,6 @@ def server_settings(content: bytes, path: Path) -> bytes:
     return (json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
-def server_link_target(repository: Path, project: Path) -> Path | None:
-    server = repository / "Server"
-    if not server.is_dir():
-        raise ValueError(f"Repository Server directory not found: {server}")
-    entry = project / "Server"
-    if entry.is_symlink() and entry.resolve() == server.resolve():
-        return None
-    if os.path.lexists(entry):
-        raise ValueError(f"Cannot link {entry} to {server}: a different entry already exists.")
-    return Path(os.path.relpath(server, project))
-
-
 def copy_support(game: Path, project: Path) -> None:
     third_party = game / "Engine/ThirdParty"
     if third_party.is_dir():
@@ -183,7 +174,6 @@ def copy_support(game: Path, project: Path) -> None:
 
 
 def create(repository: Path, project: Path, inputs: dict[str, Path], state: Path) -> None:
-    server_target = server_link_target(repository, project)
     with tempfile.TemporaryDirectory(dir=project.parent) as temporary:
         staging = Path(temporary) / project.name
         staging.mkdir()
@@ -198,16 +188,14 @@ def create(repository: Path, project: Path, inputs: dict[str, Path], state: Path
         project_file = staging / "Main.proj"
         configure_project(project_file, repository / "versions.conf", cpp=True, ffmpeg=False, template=False)
         project_file.write_bytes(server_settings(project_file.read_bytes(), project_file))
-        if server_target is not None:
-            # The relative target is valid once the staged project moves into place.
-            (staging / "Server").symlink_to(server_target, target_is_directory=True)
         entry = entry_bytes(read_entry_template(staging), project.name)
         (staging / ENTRY_SCRIPT).write_bytes(entry)
         write_state(Path(temporary) / "state", values, hashlib.sha256(entry).hexdigest())
         staging.rename(project)
         try:
+            link_common(project / "Server", project / "Scripts")
             (Path(temporary) / "state").replace(state)
-        except OSError:
+        except BaseException:
             project.rename(staging)
             raise
 
@@ -221,7 +209,7 @@ class Change:
 
 
 def publish(changes: list[Change], state: Path, values: dict[str, str], entry_hash: str,
-            server_link: tuple[Path, Path] | None) -> None:
+            project: Path | None) -> None:
     with tempfile.TemporaryDirectory(dir=state.parent) as temporary:
         staging = Path(temporary)
         def prepare(item: tuple[int, Change]) -> None:
@@ -237,10 +225,6 @@ def publish(changes: list[Change], state: Path, values: dict[str, str], entry_ha
         write_state(staging / "state", values, entry_hash)
         installed: list[tuple[Path, Path | None]] = []
         try:
-            if server_link is not None:
-                entry, target = server_link
-                entry.symlink_to(target, target_is_directory=True)
-                installed.append((entry, None))
             for index, change in enumerate(changes):
                 change.target.parent.mkdir(parents=True, exist_ok=True)
                 backup = staging / f"{index}.old"
@@ -249,11 +233,17 @@ def publish(changes: list[Change], state: Path, values: dict[str, str], entry_ha
                 installed.append((change.target, backup))
                 if change.source is not None:
                     (staging / str(index)).replace(change.target)
+            if project is not None:
+                entry = project / "Server/lua/Common"
+                link_common(project / "Server", project / "Scripts")
+                installed.append((entry, None))
             (staging / "state").replace(state)
         except BaseException:
             for target, backup in reversed(installed):
                 if backup is not None and backup.exists():
                     backup.replace(target)
+                elif target.is_junction():
+                    target.rmdir()
                 else:
                     target.unlink(missing_ok=True)
             raise
@@ -264,6 +254,8 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
            merged_locale_keys: set[str]) -> None:
     record = json.loads(state.read_text(encoding="utf-8"))
     previous = {name: value for name, value in record["files"].items() if is_authored_file(Path(name), exported)}
+    if not write_back and not (project / "Server").exists():
+        previous = {name: value for name, value in previous.items() if not name.startswith("Server/")}
     files = local_files(project, set(previous) | set(inputs), exported)
     upstream = hashes(inputs)
     local = hashes(files)
@@ -291,7 +283,13 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
                     if current is None and name in base:
                         conflicts.append(f"{name}: inherited from Game and cannot be deleted by an overlay")
                         continue
-                target = safe_path(overlay or game, name)
+                if name.startswith("Server/") and overlay is None:
+                    if name.removeprefix("Server/") not in SERVER_FILES:
+                        conflicts.append(f"{name}: register the new base source in the Server manifest first")
+                        continue
+                    target = safe_path(game.parent, name)
+                else:
+                    target = safe_path(overlay or game, name)
                 if overlay is not None and name in merged_locale_keys and files.get(name) is not None:
                     delta_file = Path(temporary) / ("delta_" + Path(name).name)
                     diff_workbook(base[name], files[name], delta_file)
@@ -322,11 +320,7 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
             prepared = Path(temporary) / "Entry.lua"
             prepared.write_bytes(entry_content)
             changes.append(Change(entry, current_entry, prepared, entry_hash))
-        server_link = None
         if not write_back:
-            target = server_link_target(game.parent, project)
-            if target is not None:
-                server_link = (project / "Server", target)
             project_file = safe_path(project, "Main.proj")
             content = project_file.read_bytes()
             settings = server_settings(content, project_file)
@@ -334,9 +328,19 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
                 prepared = Path(temporary) / "Main.proj"
                 prepared.write_bytes(settings)
                 changes.append(Change(project_file, hashlib.sha256(content).hexdigest(), prepared, digest(prepared)))
-        if server_link or changes or values != record["files"] or record["generatedEntry"] != entry_hash:
-            publish(changes, state, values, entry_hash, server_link)
-    print(f"{project.name}: {len(changes) + int(server_link is not None)} file change(s) applied.")
+        needs_link = not write_back and not os.path.lexists(project / "Server/lua/Common")
+        if not write_back and not needs_link:
+            link_common(project / "Server", project / "Scripts")
+        if needs_link or changes or values != record["files"] or record["generatedEntry"] != entry_hash:
+            publish(changes, state, values, entry_hash, project if needs_link else None)
+            if not write_back:
+                lua = project / "Server/lua"
+                removed = {change.target.parent for change in changes
+                           if change.source is None and change.target.parent.is_relative_to(lua)}
+                for directory in removed:
+                    if directory != lua and directory.is_dir() and not any(directory.iterdir()):
+                        directory.rmdir()
+    print(f"{project.name}: {len(changes) + int(needs_link)} file change(s) applied.")
 
 
 def run(repository: Path, selection: str | None = None, *, write_back: bool = False) -> None:
@@ -355,6 +359,10 @@ def run(repository: Path, selection: str | None = None, *, write_back: bool = Fa
     with project_lock(output):
         base_exports = export_outputs(game)
         base = authored_base(game, base_exports)
+        server = repository / "Server"
+        validate_source(server)
+        link_common(server, game / "Scripts")
+        base.update({"Server/" + name: server / name for name in SERVER_FILES})
         for source in choices.values():
             project = safe_path(output, source.name if source else "Empty")
             state = safe_path(states, project.name + ".json")
@@ -375,7 +383,22 @@ def run(repository: Path, selection: str | None = None, *, write_back: bool = Fa
                     create(repository, project, inputs, state)
                     print(f"Created {project / 'Main.proj'}")
                 elif state.is_file() and project.is_dir():
-                    update(project, base, inputs, game, source, state, write_back, exported, merged_locale_keys)
+                    entry = project / "Server"
+                    if write_back and not entry.is_dir():
+                        raise ValueError(f"Missing Server directory, refresh the project first: {entry}")
+                    legacy = link(entry)
+                    if legacy:
+                        if write_back or not entry.is_symlink() or entry.resolve() != server:
+                            raise ValueError(f"Unexpected Server link, refresh the project first: {entry}")
+                        entry.unlink()
+                    try:
+                        update(project, base, inputs, game, source, state, write_back, exported, merged_locale_keys)
+                    except BaseException:
+                        if legacy:
+                            if entry.is_dir():
+                                shutil.rmtree(entry)
+                            entry.symlink_to(os.path.relpath(server, project), target_is_directory=True)
+                        raise
                 else:
                     raise ValueError(f"Project and synchronization record must exist together: {project} and {state}")
 

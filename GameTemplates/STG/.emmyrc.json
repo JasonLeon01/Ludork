@@ -23,11 +23,15 @@
         ],
         "moduleMap": [
             {
+                "pattern": "^Scripts[.](Common[.].*)$",
+                "replace": "$1"
+            },
+            {
                 "pattern": "^Scripts[.]Enums[.](.*)$",
                 "replace": "Enums.$1"
             },
             {
-                "pattern": "^Scripts[.](Global[.]WorldMapConstants|Global[.]Data[.]LoadSpecs|Source[.]Configs[.](BlueprintTypes|HotKey|MapConstants|Stages))$",
+                "pattern": "^Scripts[.](Global[.]WorldMapConstants|Global[.]Data[.]LoadSpecs|Source[.]Configs[.](Leaderboard|BlueprintTypes|HotKey|MapConstants|Stages))$",
                 "replace": "$1"
             }
         ],

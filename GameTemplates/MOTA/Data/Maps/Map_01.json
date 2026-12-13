@@ -1823,6 +1823,14 @@
         ]
       },
       {
+        "tag": "LeaderboardKeeper",
+        "bp": "Data.Blueprints.Actors.BP_Actor_LeaderboardKeeper",
+        "position": [
+          8,
+          10
+        ]
+      },
+      {
         "tag": "EmitterShowcase",
         "bp": "Data.Blueprints.Actors.BP_EmitterShowcase",
         "position": [

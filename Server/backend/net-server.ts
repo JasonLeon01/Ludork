@@ -44,7 +44,7 @@ export class NetServer {
   constructor(config: ServerConfig, auth: Authentication, services: LuaServices, projectsDirectory: string) {
     this.config = config; this.auth = auth; this.hostProjects = projectHosts(config);
     for (const [name, project] of Object.entries(config.projects)) {
-      const directory = localProject ? join(root, 'lua', 'templates') : join(projectsDirectory, encodeName(name));
+      const directory = localProject ? join(root, 'lua') : join(projectsDirectory, encodeName(name));
       this.proxies.set(name, proxyAddresses(project.trustedProxies ?? []));
       this.projects.set(name, new LuaProject(name, project, directory, services));
     }

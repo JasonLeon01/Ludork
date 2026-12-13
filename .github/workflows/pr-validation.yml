@@ -236,6 +236,8 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             ./.tools/Toolchain/ludork-check.exe impl-boundary-check $project.FullName
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            emmylua_check (Join-Path $project.FullName 'Server') --warnings-as-errors --output-format json --output "emmylua-diagnostics-server-$($project.Name).json"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
             emmylua_check $project.FullName --warnings-as-errors --output-format json --output "emmylua-diagnostics-$($project.Name).json"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

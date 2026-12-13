@@ -4,9 +4,15 @@ Ludork's optional Node.js 24+ server runs project logic in Lua 5.4 through the p
 
 ## Run a project locally
 
-Install Node.js 24 or newer with npm and select **Include Server** when creating a C++ Source project. Write server gameplay logic in `Server/lua/templates/Main.lua` and place project modules beside it. With **Run Local Server** checked, Play installs locked dependencies on first use or when they change, rebuilds modified server sources and waits until the Lua entry, backend and management website are ready before launching the game (the first install requires access to the locked npm packages). Stopping Play stops the local server; restart Play to load script changes.
+Install Node.js 24 or newer with npm and select **Include Server** when creating a C++ Source project. Write server gameplay logic in `Server/lua/Main.lua` and place project modules beside it. With **Run Local Server** checked, Play installs locked dependencies on first use or when they change, rebuilds modified server sources and waits until the Lua entry, backend and management website are ready before launching the game (the first install requires access to the locked npm packages). Stopping Play stops the local server; restart Play to load script changes.
 
 The editor runs `node tools/project.mjs local MyGame` inside `Server/`, substituting the project directory name for `MyGame`. The command writes `LUDORK_SERVER_READY` to standard output once both services are listening, and closing standard input stops the session. Local mode binds only to `127.0.0.1` and stores test data under `Server/data/`: open `http://127.0.0.1:3333/MyGame/` and submit both fields empty, while the native client connects to port `6666` with an empty key. Because other local processes can reach this test instance, never use production data here.
+
+## Shared Lua and gameplay templates
+
+Place portable Lua 5.4 modules in the game's `Scripts/Common/`. For example, both sides load `Scripts/Common/Enums/NetRpc.lua` with `require("Common.Enums.NetRpc")`. New Project and the local samples link `Server/lua/Common` to that directory, while the engine checkout links to `Game/Scripts/Common`. Builds and packaging copy ordinary `.lua` files into `lua/Common/` (excluding `*.d.lua` declarations and symbolic links), so deployed instances have no dependency on the development link. Restart Play after changing scripts, and keep credentials and server-only logic out of `Common` because it ships to players.
+
+The Empty template registers no remote modules, whereas Magic Tower and Bullet Hell add guest login and a top-ten leaderboard when created with **Include Server**. On first use, the samples create a random guest identity and save its credentials to `Guest.json` in the application's user data directory, outside save slots; the server stores only a hash of the login token. Reconnecting signs in again without replaying a score submission. Each account retains its highest submitted HP or final score, and the samples trust client-reported scores.
 
 ## Deploy
 
@@ -28,7 +34,7 @@ start.bat
 
 For an unconfigured build from source, or to add a project or rotate credentials, run `sh deploy.sh MyGame 'project-key' 'management-password'` or `deploy.bat MyGame "project-key" "management-password"` before starting. Quote arguments for your shell, particularly `$`, `%`, `!`, `&` and quote characters. Deployment arguments can remain in shell history and process listings. Do not put production credentials in source-controlled scripts.
 
-The deploy script runs `npm ci --omit=dev`, saves credential hashes in `config/projects.json` and creates a project Lua entry. The package already contains compiled backend JavaScript, built frontend assets and `start.sh` / `start.bat`, and Wasmoon ships its Lua VM as WebAssembly (no system Lua installation or native compiler is required). The start script supervises the backend and production management server together: `Ctrl+C` stops both, a failed service process stops the other, and occupied ports cause startup to fail.
+The deploy script runs `npm ci --omit=dev`, saves credential hashes in `config/projects.json` and copies the Lua template modules into the project without overwriting existing scripts. The package already contains compiled backend JavaScript, built frontend assets and `start.sh` / `start.bat`, and Wasmoon ships its Lua VM as WebAssembly (no system Lua installation or native compiler is required). The start script supervises the backend and production management server together: `Ctrl+C` stops both, a failed service process stops the other, and occupied ports cause startup to fail.
 
 | Purpose | Address |
 | --- | --- |
@@ -55,7 +61,7 @@ npm ci
 npm run build
 ```
 
-The fixed output is `dist/LudorkServer/`. Copy that directory to a separate deployment location, then run its deploy and start scripts as described above. Source checkout deploy/start commands reject direct execution. The build includes `lua/templates/` but excludes private deployment settings and data. If the output directory already contains `config/`, `data/`, `projects/` or `logs/`, the build refuses to replace it. Move the deployed instance outside `dist` before building again.
+The fixed output is `dist/LudorkServer/`. Copy that directory to a separate deployment location, then run its deploy and start scripts as described above. Source checkout deploy/start commands reject direct execution. The build includes `lua/Main.lua` and project modules alongside the framework and shared code. It excludes private deployment settings and data. If the output directory already contains `config/`, `data/`, `projects/` or `logs/`, the build refuses to replace it. Move the deployed instance outside `dist` before building again.
 
 The build compiles TypeScript, bundles React with Vite, copies Lua runtime files and declarations, and writes a production-only package manifest and lockfile. The deployable directory contains no TypeScript/TSX sources, development dependencies, `node_modules`, or private deployment data. Run `npm run typecheck` and `npm run lint` when changing source. Lua declarations and the standalone EmmyLua workspace describe the server-only language surface.
 
@@ -63,7 +69,7 @@ The build compiles TypeScript, bundles React with Vite, copies Lua runtime files
 
 Deployment creates `projects/<hex-project-name>/Main.lua`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes; deployment prints the exact path. This private directory is ignored by Git. The per-project `luaEntry` configuration defaults to `Main.lua` and can select another relative `.lua` path within this directory. Redeployment never overwrites an existing entry.
 
-The default entry simply loads `require("Framework.Net")`. It starts with no remotely accessible modules. Store your own modules next to the entry. The host loads framework modules from `lua/`, skips stubs and declaration files and keeps all server source private. Server Lua uses ordinary Lua 5.4 without the client engine globals.
+The Empty entry simply loads `require("Framework.Net")`. It starts with no remotely accessible modules. Store your own modules next to the entry. The server reserves `lua/Framework/` and `lua/Common/` for modules shared by all projects in the instance. Deployment copies project scripts into the private project directory, skipping those two directories, `stub/` and `*.d.lua` declarations. Server Lua uses ordinary Lua 5.4 without the client engine globals.
 
 Register each module explicitly in your entry. For example, this profile module uses the connection's verified identity.
 
@@ -191,7 +197,9 @@ The read-only dashboard shows VM, connection, identity, message and storage coun
 
 ```text
 backend/                   Compiled JavaScript networking and host services
-lua/                       Lua framework and empty project entry
+lua/Main.lua               Default project entry
+lua/Framework/             Server framework
+lua/Common/                Shared game and server modules
 frontend/                  Built management page and static assets
 projects/<project-hex>/     Private project Lua source (ignored)
 config/projects.json       Project settings and credential hashes (ignored)

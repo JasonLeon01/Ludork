@@ -89,7 +89,8 @@ def classify(paths: list[str]) -> dict[str, bool]:
         "editor": common or any(matches(path, MANAGED_INPUTS + ("Editor/*", "Locale/*", "plugins.json")) for path in paths),
         "scripts": common or any(matches(path, SCRIPT_INPUTS) for path in paths),
         "installer": common or any(matches(path, INSTALLER_INPUTS) for path in paths),
-        "server": common or any(matches(path, ("Server/*", "tools/pack_server.py", "tools/build_toolchain.py",
+        "server": common or any(matches(path, ("Server/*", "Game/Scripts/Common/*", "GameTemplates/*/Server/*",
+                                               "GameTemplates/*/Scripts/Common/*", "tools/pack_server.py", "tools/build_toolchain.py",
                                                "versions.conf")) for path in paths),
     }
 

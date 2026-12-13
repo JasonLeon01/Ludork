@@ -25,17 +25,20 @@ _GENERATED_FILES = {name.casefold() for name in (
     *EXPORT_FILES, *RUNTIME_SETTINGS_FILES, "Scripts/Entry.lua", "Scripts/Entry.luac",
     "Data/BuildInfo.json", *("Scripts/" + name for name in NATIVE_LUA_FILES),
 )}
-MUSIC_PLACEHOLDER = "Assets/Musics/.gitkeep"
+PLACEHOLDERS = {"Assets/Musics/.gitkeep", "Scripts/Common/.gitkeep"}
 
 
 def is_content_file(relative: Path) -> bool:
     spelling = relative.as_posix()
     folded = PurePosixPath(spelling.casefold())
-    if spelling in CONTENT_FILES or spelling == MUSIC_PLACEHOLDER:
+    if spelling in CONTENT_FILES or spelling in PLACEHOLDERS:
         return True
-    if not relative.parts or relative.parts[0] not in CONTENT_DIRECTORIES:
-        return False
     if any(part.startswith((".", "~$")) for part in relative.parts):
+        return False
+    if spelling.startswith("Server/lua/"):
+        return (relative.suffix == ".lua" and folded.parts[2] not in {"framework", "common"}
+                and "stub" not in folded.parts[2:] and not folded.name.endswith(".d.lua"))
+    if not relative.parts or relative.parts[0] not in CONTENT_DIRECTORIES:
         return False
     if folded.as_posix() in _GENERATED_FILES or any(folded.is_relative_to(path) for path in _GENERATED_DIRECTORIES):
         return False
@@ -51,7 +54,7 @@ def link(path: Path) -> bool:
 
 
 def check_placeholder(relative: Path, source: Path) -> None:
-    if relative.as_posix() == MUSIC_PLACEHOLDER and source.stat().st_size:
+    if relative.as_posix() in PLACEHOLDERS and source.stat().st_size:
         raise ValueError(f"Game template directory placeholder must be empty: {source}")
 
 
@@ -117,7 +120,7 @@ def discover(repository: Path) -> dict[str, Path]:
     return sources
 
 
-def apply(source: Path, project: Path, *, skip: tuple[str, ...] = ()) -> None:
+def apply(source: Path, project: Path, *, skip: tuple[str, ...] = (), include_server: bool = False) -> None:
     if link(project) or not project.is_dir():
         raise ValueError(f"Missing destination project directory: {project}")
     root = project.resolve()
@@ -126,7 +129,7 @@ def apply(source: Path, project: Path, *, skip: tuple[str, ...] = ()) -> None:
     skipped = {PurePosixPath(path.replace("\\", "/")).as_posix().casefold() for path in skip if path}
     entries = {
         name: item for name, item in content_files(source).items()
-        if name.casefold() not in skipped
+        if name.casefold() not in skipped and (include_server or not name.startswith("Server/"))
     }
     for name in entries:
         target = root / name
@@ -154,11 +157,11 @@ def archive(repository: Path, destination: Path) -> None:
     for key, source in discover(repository).items():
         if destination.resolve().is_relative_to(source.resolve()):
             raise ValueError("Game template archives must be outside the source.")
-        entries = sorted(content_files(source).values(), key=lambda item: item.relative_to(source).as_posix())
         target = destination / f"GT_{key}.tar.gz"
         with tempfile.TemporaryDirectory(dir=destination) as temporary:
             staged = Path(temporary) / target.name
-            write_archive(source, staged, entries)
+            files = content_files(source)
+            write_archive(source, staged, [files[name] for name in sorted(files)])
             staged.replace(target)
         print(target, flush=True)
 
@@ -169,6 +172,7 @@ def main(arguments: list[str] | None = None) -> int:
     apply_parser = commands.add_parser("apply", help="Replace project files with authored game template files")
     apply_parser.add_argument("source", type=Path)
     apply_parser.add_argument("project", type=Path)
+    apply_parser.add_argument("--include-server", action="store_true")
     apply_parser.add_argument("--skip", action="append", default=[], help="Project-relative path handled by an external merge hook")
     validation = commands.add_parser("validate", help="Validate an extracted game template")
     validation.add_argument("source", type=Path)
@@ -178,7 +182,7 @@ def main(arguments: list[str] | None = None) -> int:
     options = parser.parse_args(arguments)
     try:
         if options.command == "apply":
-            apply(options.source, options.project, skip=tuple(options.skip))
+            apply(options.source, options.project, skip=tuple(options.skip), include_server=options.include_server)
         elif options.command == "validate":
             content_files(options.source)
         else:

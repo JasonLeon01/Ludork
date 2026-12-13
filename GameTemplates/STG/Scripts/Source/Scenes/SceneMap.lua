@@ -1,6 +1,7 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local Validation = require("Global.Data.Validation")
+local Net = require("Global.Net")
 local Stages = require("Source.Configs.Stages")
 local GameSystem = require("Source.System")
 local MapSceneBase = require("Source.Scenes.MapSceneBase")
@@ -14,6 +15,10 @@ local Transition = GlobalCore.Transition
 local Scene = {}
 
 function Scene:_releaseFlight()
+    if self._leaderboard ~= nil then
+        self._leaderboard:dispose()
+        self._leaderboard = nil
+    end
     if self._flight ~= nil then
         self._hud:dispose()
         self._flight:dispose()
@@ -43,7 +48,22 @@ function Scene:loadMap(mapPath, initialPosition)
     return file
 end
 
+function Scene:onInput()
+    if self._leaderboard == nil then
+        MapSceneBase.onInput(self)
+    end
+end
+
+local function returnToTitle()
+    local SceneTitle = require("Source.Scenes.SceneTitle")
+
+    GlobalCore.SceneManager.setScene(SceneTitle.new())
+end
+
 function Scene:_tickMap(deltaTime)
+    if self._leaderboard ~= nil then
+        return
+    end
     if not self._windows:canOpenMenu() or self._mapInputBlockFrames > 0 or self:isInputBlocked()
         or not Engine.Input.isFocused() or Transition.isInTransition() or Transition.isTransitionPending() then
         self._flight.movement:reset()
@@ -55,9 +75,14 @@ function Scene:_tickMap(deltaTime)
         self._nextPilot = self._flight.pilot
         self:gotoMapAndPos(assert(self._flight.stage.nextMap), nil)
     elseif self._flight.phase == "title" then
-        local SceneTitle = require("Source.Scenes.SceneTitle")
+        returnToTitle()
+    elseif self._flight.phase == "clear" and Net.IsEnabled() then
+        local WindowLeaderboard = require("Source.Windows.WindowLeaderboard")
 
-        GlobalCore.SceneManager.setScene(SceneTitle.new())
+        self._hud:unmount()
+        self._leaderboard = WindowLeaderboard.new(returnToTitle)
+        self._leaderboard:mount(assert(self:getUIManager()))
+        self._leaderboard:open(self._flight.pilot.score)
     else
         self._hud:sync()
     end

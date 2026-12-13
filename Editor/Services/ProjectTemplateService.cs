@@ -91,10 +91,10 @@ public sealed class ProjectTemplateService
                 await ProjectTemplateArchive.CopyDirectoryAsync(sourcePath, stagingPath, progress, cancellationToken);
             else
                 await extractReleaseAsync(stagingPath, standalone, ffmpeg, progress, cancellationToken);
-            if (!string.Equals(gameTemplate, EmptyGameTemplate, StringComparison.OrdinalIgnoreCase))
-                await applyGameTemplateAsync(stagingPath, gameTemplate, progress, cancellationToken);
             if (includeServer)
-                await createServerAsync(stagingPath, progress, cancellationToken);
+                await createServerAsync(stagingPath, targetPath, progress, cancellationToken);
+            if (!string.Equals(gameTemplate, EmptyGameTemplate, StringComparison.OrdinalIgnoreCase))
+                await applyGameTemplateAsync(stagingPath, gameTemplate, includeServer, progress, cancellationToken);
             string entryTemplate = await readEntryTemplateAsync(stagingPath, cancellationToken);
             await File.WriteAllTextAsync(Path.Combine(stagingPath, "Scripts", "Entry.lua"),
                 entryTemplate.Replace(appNamePlaceholder, LuaStringLiteral.Quote(appName), StringComparison.Ordinal),
@@ -142,7 +142,7 @@ public sealed class ProjectTemplateService
             standalone, ffmpeg, progress, cancellationToken), progress, cancellationToken);
     }
 
-    private async Task applyGameTemplateAsync(string stagingPath, string key, IProgress<ProjectTemplateProgress> progress,
+    private async Task applyGameTemplateAsync(string stagingPath, string key, bool includeServer, IProgress<ProjectTemplateProgress> progress,
         CancellationToken cancellationToken)
     {
         async Task applyAsync(string source)
@@ -157,6 +157,8 @@ public sealed class ProjectTemplateService
             IEditorPluginRuntime? runtime = TextHintService.Runtime;
             IReadOnlyList<string> skippedFiles = runtime?.GetTemplateMergeFiles(mergeContext) ?? [];
             List<string> arguments = ["game-template", "apply", source, stagingPath];
+            if (includeServer)
+                arguments.Add("--include-server");
             foreach (string relativePath in skippedFiles)
             {
                 arguments.Add("--skip");
@@ -203,14 +205,14 @@ public sealed class ProjectTemplateService
             throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID") + " " + result.StandardError.Trim());
     }
 
-    private async Task createServerAsync(string stagingPath, IProgress<ProjectTemplateProgress> progress,
+    private async Task createServerAsync(string stagingPath, string targetPath, IProgress<ProjectTemplateProgress> progress,
         CancellationToken cancellationToken)
     {
         string destination = Path.Combine(stagingPath, "Server");
         async Task copyAsync(string source)
         {
             progress.Report(new(ProjectTemplateStage.Copying, 0, null));
-            await runPackAsync(["server-template", source, destination], cancellationToken);
+            await runPackAsync(["server-template", source, destination, "--project", targetPath], cancellationToken);
         }
 
         if (development)

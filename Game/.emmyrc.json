@@ -23,6 +23,10 @@
         ],
         "moduleMap": [
             {
+                "pattern": "^Scripts[.](Common[.].*)$",
+                "replace": "$1"
+            },
+            {
                 "pattern": "^Scripts[.]Enums[.](.*)$",
                 "replace": "Enums.$1"
             },

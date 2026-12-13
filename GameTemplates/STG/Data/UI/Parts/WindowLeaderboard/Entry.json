@@ -1,0 +1,69 @@
+{
+  "type": "uiAsset",
+  "designSize": {"width": 376, "height": 24},
+  "palette": {"exposed": true, "displayName": "Starfall Score", "category": "Parts / WindowLeaderboard"},
+  "root": {
+    "name": "Root",
+    "controlId": "Engine.Canvas",
+    "properties": {"size": [376, 24]},
+    "editor": {},
+    "children": [
+      {
+        "name": "Highlight",
+        "controlId": "Engine.SolidRect",
+        "properties": {"size": [376, 24], "fillColor": [67, 199, 244, 60], "visible": false},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 0, "top": 0, "right": 376, "bottom": 24},
+          "alignment": [0, 0],
+          "autoSize": false,
+          "zOrder": 1
+        },
+        "editor": {},
+        "children": []
+      },
+      {
+        "name": "Rank",
+        "controlId": "Engine.PlainText",
+        "properties": {"characterSize": 16, "fillColor": [255, 216, 114, 255], "text": "", "bold": true},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 14, "top": 12, "right": 0, "bottom": 0},
+          "alignment": [0, 0.5],
+          "autoSize": true,
+          "zOrder": 2
+        },
+        "editor": {"previewText": "01"},
+        "children": []
+      },
+      {
+        "name": "Player",
+        "controlId": "Engine.PlainText",
+        "properties": {"characterSize": 17, "fillColor": [236, 244, 255, 255], "text": ""},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 72, "top": 12, "right": 0, "bottom": 0},
+          "alignment": [0, 0.5],
+          "autoSize": true,
+          "zOrder": 2
+        },
+        "editor": {"previewText": "d968afc1"},
+        "children": []
+      },
+      {
+        "name": "Points",
+        "controlId": "Engine.PlainText",
+        "properties": {"characterSize": 17, "fillColor": [116, 239, 255, 255], "text": "", "bold": true},
+        "slot": {
+          "anchors": {"min": [0, 0], "max": [0, 0]},
+          "offsets": {"left": 362, "top": 12, "right": 0, "bottom": 0},
+          "alignment": [1, 0.5],
+          "autoSize": true,
+          "zOrder": 2
+        },
+        "editor": {"previewText": "0123456"},
+        "children": []
+      }
+    ]
+  }
+}

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { decorateFunction, LUA_REGISTRYINDEX, LuaEventMasks, LuaFactory, LuaRawResult, LuaReturn, LuaType } from 'wasmoon';
 import type { LuaEngine, LuaThread } from 'wasmoon';
 import type { RuntimeLimits } from './config.ts';
+import { isSharedLuaDirectory } from './lua-files.ts';
 import { Writer } from './binary.ts';
 import { ApiError } from './errors.ts';
 import { encodeArgs, encodeSnapshot, handlerError, installBridge, pushPayload, readText } from './lua-bridge.ts';
@@ -62,14 +63,15 @@ async function mount(factory: LuaFactory, directory: string): Promise<void> {
   const files: { source: string; target: string }[] = [];
   async function collect(source: string, target: string): Promise<void> {
     for (const entry of await readdir(source, { withFileTypes: true })) {
-      if (target === '/app' && entry.name === 'templates') continue;
+      if (target === '/app' && !isSharedLuaDirectory(entry.name)) continue;
       const path = join(source, entry.name);
       const destination = `${target}/${entry.name}`;
       if (entry.isDirectory() && entry.name !== 'stub') await collect(path, destination);
       else if (entry.isFile() && entry.name.endsWith('.lua') && !entry.name.endsWith('.d.lua')) files.push({ source: path, target: destination });
     }
   }
-  await collect(fileURLToPath(new URL('../lua/', import.meta.url)), '/app');
+  const lua = fileURLToPath(new URL('../lua', import.meta.url));
+  if (directory !== lua) await collect(lua, '/app');
   await collect(directory, '/project');
   const pending = files.values();
   await Promise.all(Array.from({ length: Math.min(files.length, availableParallelism()) }, async () => {

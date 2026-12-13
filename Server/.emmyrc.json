@@ -17,6 +17,12 @@
         ],
         "library": [
             "./lua/stub"
+        ],
+        "moduleMap": [
+            {
+                "pattern": "^lua[.](.*)$",
+                "replace": "$1"
+            }
         ]
     }
 }

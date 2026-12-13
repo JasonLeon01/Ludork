@@ -16,6 +16,11 @@ public:
     using Transform =
         ludork::runtime::StrictFunction<RuntimeIdentityPtr(RuntimeIdentityPtr)>;
 
+    /// Return whether this build includes a server connection without opening
+    /// it.
+    BIND_METHOD(metadata = false)
+    static bool IsEnabled();
+
     /// Log a diagnostic and return false when server integration is disabled.
     BIND_METHOD(metadata = false)
     static bool CheckAvailable();
