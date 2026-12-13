@@ -10,6 +10,7 @@ Locate the owning target and its direct consumers before splitting or moving fil
 ## Select the owner
 
 - `Game/Application/` hosts the game. `Game/Engine/Standard/` owns the Lua session and Standard extensions. `Game/Engine/Runtime/` owns shared values, conversion and VM services. Handwritten Core code accesses the VM through Runtime APIs. Keep direct Lua, LuaSF and LuaGlue dependencies out of handwritten Core code.
+- For [compiled Blueprints](../ludork-bindings/SKILL.md#blueprint-compilation), `RuntimeProviders.installBlueprint(classDataByPath)` registers the definition lookup. [Blueprint runtime](../../../Game/Engine/Runtime/src/Blueprint/) resolves classes, attaches Mixins and dispatches methods. [LatentManager](../../../Game/Engine/Runtime/src/Async/LatentManager.cpp) schedules Lua callbacks. Preserve session teardown and cancellation without attaching executable graph objects to Actors.
 - Under `Game/Engine/Source/`, check the actual owning module. Engine lives under `Core/`, GlobalCore under `Global/`. For bound declarations use [ludork-bindings](../ludork-bindings/SKILL.md). For Standard and gameplay semantics use [ludork-lua](../ludork-lua/SKILL.md).
 - Check CMake source discovery and platform guards for each moved translation unit. For networking, use [ludork-server](../ludork-server/SKILL.md) and confirm the build actually enables the affected transport. Use a child `CMakeLists.txt` and `target_sources` to separate responsibilities within a target where useful. Include only the platform sources and libraries that belong in that build.
 

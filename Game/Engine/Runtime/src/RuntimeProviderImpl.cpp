@@ -2,7 +2,6 @@
 
 #include "LuaServices/RuntimeBindingTraits.hpp"
 #include <LudorkRuntimeBinding/FunctionAdapter.hpp>
-#include <Runtime/NodeGraph/Graph.hpp>
 #include <Runtime/RuntimeSession.hpp>
 
 #include <stdexcept>
@@ -48,26 +47,17 @@ RuntimeProviderImpl& RuntimeProviderImpl::instance() {
 }
 
 void RuntimeProviderImpl::installBlueprint(
-    const RuntimeIdentityPtr& classDataByPath,
-    const RuntimeIdentityPtr& compileGraph,
-    const RuntimeIdentityPtr& instantiateGraphTemplate) {
+    const RuntimeIdentityPtr& classDataByPath) {
     RuntimeScope runtime;
     StrictFunction<ClassDataResolver> classData =
         providerCallback<ClassDataResolver>(classDataByPath,
                                             "Blueprint class data resolver");
-    StrictFunction<GraphCompiler> compiler = providerCallback<GraphCompiler>(
-        compileGraph, "Blueprint graph compiler");
-    StrictFunction<GraphInstantiator> instantiator =
-        providerCallback<GraphInstantiator>(
-            instantiateGraphTemplate, "Blueprint graph template instantiator");
     const std::lock_guard<std::mutex> lock(mutex_);
-    if (classData_ || compileGraph_ || instantiateGraph_) {
+    if (classData_) {
         throw std::runtime_error(
             "Runtime Blueprint class data resolver is already installed");
     }
     classData_ = std::move(classData);
-    compileGraph_ = std::move(compiler);
-    instantiateGraph_ = std::move(instantiator);
 }
 
 void RuntimeProviderImpl::installConfig(
@@ -86,8 +76,6 @@ void RuntimeProviderImpl::installConfig(
 void RuntimeProviderImpl::clear() noexcept {
     const std::lock_guard<std::mutex> lock(mutex_);
     classData_ = {};
-    compileGraph_ = {};
-    instantiateGraph_ = {};
     config_ = {};
 }
 
@@ -96,23 +84,6 @@ RuntimeIdentityPtr RuntimeProviderImpl::classData(
     RuntimeScope runtime;
     return installedProvider(mutex_, classData_,
                              "Blueprint class data resolver")(classPath);
-}
-
-std::shared_ptr<Graph> RuntimeProviderImpl::compileGraph(
-    const RuntimeIdentityPtr& graphData,
-    const RuntimeIdentityPtr& classType) const {
-    RuntimeScope runtime;
-    return installedProvider(mutex_, compileGraph_, "Blueprint graph compiler")(
-        graphData, classType);
-}
-
-std::shared_ptr<Graph> RuntimeProviderImpl::instantiateGraph(
-    const std::shared_ptr<Graph>& graphTemplate,
-    const RuntimeIdentityPtr& parent) const {
-    RuntimeScope runtime;
-    return installedProvider(mutex_, instantiateGraph_,
-                             "Blueprint graph template instantiator")(
-        graphTemplate, parent);
 }
 
 std::string RuntimeProviderImpl::config(const std::string& configName,

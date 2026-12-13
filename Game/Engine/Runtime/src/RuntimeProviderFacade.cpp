@@ -8,20 +8,6 @@ RuntimeIdentityPtr RuntimeProviderFacade::blueprintClassData(
         classPath);
 }
 
-std::shared_ptr<Graph> RuntimeProviderFacade::compileBlueprintGraph(
-    const RuntimeIdentityPtr& graphData,
-    const RuntimeIdentityPtr& classType) const {
-    return ludork::runtime::detail::RuntimeProviderImpl::instance()
-        .compileGraph(graphData, classType);
-}
-
-std::shared_ptr<Graph> RuntimeProviderFacade::instantiateBlueprintGraph(
-    const std::shared_ptr<Graph>& graphTemplate,
-    const RuntimeIdentityPtr& parent) const {
-    return ludork::runtime::detail::RuntimeProviderImpl::instance()
-        .instantiateGraph(graphTemplate, parent);
-}
-
 std::string RuntimeProviderFacade::config(
     const std::string& configName, const std::string& settingName) const {
     return ludork::runtime::detail::RuntimeProviderImpl::instance().config(
@@ -36,11 +22,8 @@ RuntimeProviderFacade& runtimeProviders() {
 namespace ludork::runtime::detail {
 
 void installBlueprintRuntimeProviders(
-    const RuntimeIdentityPtr& classDataByPath,
-    const RuntimeIdentityPtr& compileGraph,
-    const RuntimeIdentityPtr& instantiateGraphTemplate) {
-    RuntimeProviderImpl::instance().installBlueprint(
-        classDataByPath, compileGraph, instantiateGraphTemplate);
+    const RuntimeIdentityPtr& classDataByPath) {
+    RuntimeProviderImpl::instance().installBlueprint(classDataByPath);
 }
 
 void installConfigRuntimeProvider(const RuntimeIdentityPtr& configResolver) {

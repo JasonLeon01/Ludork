@@ -53,7 +53,12 @@ public sealed class BlueprintValidationService
     }
 
     public BlueprintValidationResult ValidateBlueprint(string blueprintKey, JsonObject? data = null)
+        => ValidateBlueprint(blueprintKey, data, out _);
+
+    internal BlueprintValidationResult ValidateBlueprint(string blueprintKey, JsonObject? data,
+        out BlueprintNodeDefinitionSet? definitions)
     {
+        definitions = null;
         string key = BlueprintReference.NormalizeKey(blueprintKey);
         List<string> errors = [];
         if (data is null)
@@ -102,7 +107,7 @@ public sealed class BlueprintValidationService
         }
         validateGraphStructure(graph, errors);
         if (errors.Count == 0 && !resolved.ScriptMixin)
-            validateGraphDefinitions(key, data, graph, errors);
+            definitions = validateGraphDefinitions(key, data, graph, errors, resolved);
         return new BlueprintValidationResult(key, errors.Count == 0, errors);
     }
 
@@ -258,59 +263,27 @@ public sealed class BlueprintValidationService
         if (graphs.Count == 0)
             return results;
         IReadOnlyDictionary<string, JsonObject> blueprints = captureBlueprints();
-        BlueprintNodeDefinitionSet definitions;
-        using (BlueprintValidationWorker preparation = new(projectPath, blueprints, enums, reads: reads))
-            definitions = preparation.GeneralDefinitions;
         results.AddRange(EditorValidationBatch.Run(graphs,
             () => new BlueprintValidationWorker(projectPath, blueprints, enums, generalData: generalData, reads: reads),
-            (worker, graph) => worker.Validation.validateGeneralDataGraph(graph.Key, graph.Graph, definitions),
+            (worker, graph) => worker.Validation.ValidateFunctionGraph(graph.Key, graph.Graph, true, out _),
             worker => worker.Dispose(),
             completed: completed => progress?.Report(new EditorOperationProgress(
                 "EDIT_OPERATION_VALIDATING", "General", completed, graphs.Count))));
         return results;
     }
 
-    private BlueprintValidationResult validateGeneralDataGraph(string key, JsonObject graph,
-        BlueprintNodeDefinitionSet definitions)
+    internal BlueprintValidationResult ValidateFunctionGraph(string key, JsonObject graph,
+        bool general, out BlueprintNodeDefinitionSet? definitions)
     {
+        definitions = null;
         List<string> errors = [];
         validateGraphStructure(graph, errors);
         if (errors.Count == 0)
         {
-            JsonObject graphDocument = new()
-            {
-                ["attrs"] = new JsonObject(),
-                ["graph"] = graph.DeepClone(),
-            };
-            validateGraphDefinitions(key, graphDocument, graph, errors, "GlobalCore.GameplayEventData");
-            validateGeneralDataLatentNodes(graph, definitions.RuntimeLookup, errors);
+            ResolvedBlueprintClass owner = classResolver.Resolve(general ? "GlobalCore.GameplayEventData" : string.Empty);
+            definitions = validateGraphDefinitions(key, new JsonObject(), graph, errors, owner, general);
         }
         return new BlueprintValidationResult(key, errors.Count == 0, errors);
-    }
-
-    private static void validateGeneralDataLatentNodes(
-        JsonObject graph,
-        IReadOnlyDictionary<string, BlueprintGraphNodeDefinition> definitions,
-        ICollection<string> errors)
-    {
-        if (graph["nodeGraph"] is not JsonObject nodeGraph)
-            return;
-        foreach (KeyValuePair<string, JsonNode?> eventEntry in nodeGraph)
-        {
-            if (eventEntry.Value?["nodes"] is not JsonArray nodes)
-                continue;
-            for (int index = 0; index < nodes.Count; index++)
-            {
-                string? nodeFunction = getString(nodes[index]?["nodeFunction"]);
-                if (nodeFunction is not null
-                    && definitions.TryGetValue(nodeFunction, out BlueprintGraphNodeDefinition? definition)
-                    && definition.IsLatent)
-                {
-                    errors.Add(
-                        $"graph.nodeGraph[\"{eventEntry.Key}\"].nodes[{index}] uses latent node '{nodeFunction}'");
-                }
-            }
-        }
     }
 
     private void validateParent(
@@ -477,20 +450,19 @@ public sealed class BlueprintValidationService
         }
     }
 
-    private void validateGraphDefinitions(
+    private BlueprintNodeDefinitionSet validateGraphDefinitions(
         string key,
         JsonObject data,
         JsonObject graph,
         ICollection<string> errors,
-        string? graphParentType = null)
+        ResolvedBlueprintClass resolved,
+        bool general = false)
     {
         using IDisposable metadataBatch = classResolver.BeginBatch();
         BlueprintGraphContext context = new(data, key);
-        ResolvedBlueprintClass resolved = graphParentType is null
-            ? classResolver.ResolveBlueprint(data, key) : classResolver.Resolve(graphParentType);
         BlueprintNodeDefinitionCatalog catalog = new(metadataService, classResolver);
         BlueprintNodeDefinitionSet definitionSet = catalog.GetNodeDefinitionSet(context, resolved);
-        graphParentType ??= resolved.RootType?.QualifiedName;
+        string? graphParentType = resolved.RootType?.QualifiedName;
         IReadOnlyDictionary<string, BlueprintGraphNodeDefinition> lookup = definitionSet.RuntimeLookup;
         JsonObject nodeGraph = (JsonObject)graph["nodeGraph"]!;
         foreach (KeyValuePair<string, JsonNode?> pair in nodeGraph)
@@ -498,8 +470,9 @@ public sealed class BlueprintValidationService
             JsonObject eventData = (JsonObject)pair.Value!;
             JsonArray nodes = (JsonArray)eventData["nodes"]!;
             JsonArray links = (JsonArray)eventData["links"]!;
-            IReadOnlyList<BlueprintGraphEventParameterDefinition> eventParameters =
-                definitionSet.EventParameters.TryGetValue(
+            IReadOnlyList<BlueprintGraphEventParameterDefinition> eventParameters = general
+                ? [new BlueprintGraphEventParameterDefinition("default_0", "eventData", "GlobalCore.GameplayEventData", 0)]
+                : definitionSet.EventParameters.TryGetValue(
                     pair.Key,
                     out IReadOnlyList<BlueprintGraphEventParameterDefinition>? parameters)
                     ? parameters
@@ -517,6 +490,8 @@ public sealed class BlueprintValidationService
                     continue;
                 }
                 nodeDefinitions[index] = definition;
+                if (general && definition.IsLatent)
+                    errors.Add($"graph.nodeGraph[\"{pair.Key}\"].nodes[{index}] uses latent node '{nodeFunction}'");
                 validateReceiverParameter(
                     pair.Key,
                     index,
@@ -556,6 +531,10 @@ public sealed class BlueprintValidationService
             }
 
             HashSet<(int Node, int Pin)> linkedExecOutputPins = [];
+            HashSet<(int Node, int Pin)> linkedDataInputs = [];
+            if (tryGetInteger(graph["startNodes"]![pair.Key], out int start)
+                && nodeDefinitions[start]?.Member?.Pure == true)
+                errors.Add($"graph.startNodes[\"{pair.Key}\"] targets pure node {start}");
             for (int linkIndex = 0; linkIndex < links.Count; linkIndex++)
             {
                 JsonObject link = (JsonObject)links[linkIndex]!;
@@ -563,6 +542,14 @@ public sealed class BlueprintValidationService
                 string? linkType = getString(link["linkType"]);
                 if (linkType is not "Exec" and not "Params")
                     continue;
+                if (linkType == "Params"
+                    && tryGetInteger(link["right"], out int dataTarget)
+                    && tryGetInteger(link["rightInPin"], out int dataPin)
+                    && !linkedDataInputs.Add((dataTarget, dataPin)))
+                {
+                    errors.Add($"graph.nodeGraph[\"{pair.Key}\"].links[{linkIndex}]"
+                        + $": data input pin {dataPin} of node {dataTarget} is already linked");
+                }
                 if (linkType == "Exec"
                     && tryGetInteger(link["left"], out int execLeftIndex)
                     && tryGetInteger(link["leftOutPin"], out int execLeftPin)
@@ -602,6 +589,7 @@ public sealed class BlueprintValidationService
                 }
             }
         }
+        return definitionSet;
     }
 
     private void validateReceiverParameter(

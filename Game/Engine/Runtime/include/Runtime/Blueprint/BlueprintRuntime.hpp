@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 
-class Graph;
 class RuntimeObject;
 
 class LUDORK_RUNTIME_API BlueprintRuntimeFacade {
@@ -17,9 +16,6 @@ public:
         RuntimeValue value;
     };
 
-    void setObjectGraphResolver(std::function<std::shared_ptr<Graph>(
-                                    const std::shared_ptr<RuntimeObject>&)>
-                                    resolver) const;
     void validateEvent(const RuntimeValue& object,
                        const std::string& eventName) const;
     void dispatchEvent(const RuntimeValue& object,
@@ -38,10 +34,6 @@ public:
         const std::vector<std::string>& eventNames) const;
     bool classHasEvent(const RuntimeIdentityPtr& classType,
                        const std::string& eventName) const;
-    bool graphHasExecutableEvent(const std::shared_ptr<Graph>& graph,
-                                 const std::string& eventName) const;
-    bool graphDataHasExecutableEvent(const RuntimeValue& graphData,
-                                     const std::string& eventName) const;
     bool executeParentEvent(const RuntimeValue& object,
                             const RuntimeIdentityPtr& classType,
                             const std::string& eventName,
@@ -49,11 +41,6 @@ public:
                             const RuntimeValue& keywordArguments,
                             const RuntimeIdentityPtr& localGraph,
                             const RuntimeIdentityPtr& onComplete) const;
-    bool executeGraph(const std::shared_ptr<Graph>& graph,
-                      const std::string& eventName,
-                      const RuntimeValue& keywordArguments,
-                      const RuntimeIdentityPtr& localGraph,
-                      const RuntimeIdentityPtr& onComplete) const;
 };
 
 LUDORK_RUNTIME_API BlueprintRuntimeFacade& blueprintRuntime();

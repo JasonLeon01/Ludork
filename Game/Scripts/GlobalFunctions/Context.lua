@@ -1,9 +1,9 @@
-local Engine
-local function loadEngine()
-    if Engine == nil then
-        Engine = require("Engine")
+local Blueprint
+local function loadBlueprint()
+    if Blueprint == nil then
+        Blueprint = require("Global.Blueprint")
     end
-    return Engine
+    return Blueprint
 end
 
 local GlobalCore
@@ -16,28 +16,16 @@ end
 
 local Context = {}
 
----@param fn function
----@return GlobalFunctions.Context.RefLocal
-function Context.GetRefLocal(fn)
-    return loadEngine().Node.getRefLocal(fn) or {}
+function Context.GetRefLocal()
+    return loadBlueprint().Locals() or {}
 end
 
----@param fn function
----@return unknown
-function Context.RequireGraphParent(fn)
-    local graph = Context.GetRefLocal(fn).__graph__
-    assert(graph ~= nil, "Node function requires a blueprint graph context")
-    return graph.parent
+function Context.RequireGraphParent()
+    return (assert(loadBlueprint().Owner(), "Node function requires a blueprint owner"))
 end
 
----@param fn function
----@return unknown
-function Context.GetGraphOwner(fn)
-    local graph = Context.GetRefLocal(fn).__graph__
-    if graph == nil or graph.parent == nil then
-        return nil
-    end
-    return graph.parent
+function Context.GetGraphOwner()
+    return loadBlueprint().Owner()
 end
 
 ---@return Source.Scenes.SceneMap.SceneMap

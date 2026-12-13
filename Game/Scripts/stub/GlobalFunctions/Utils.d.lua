@@ -170,7 +170,7 @@ function Utils.GetAnimVisualLength(animName) end
 --- - @return True if a parent graph or method handled the event.
 ---@param obj        table
 ---@param params     table
----@param refLocal?  GlobalFunctions.Context.RefLocal Optional context supplied by a compiled node adapter.
+---@param refLocal?  GlobalFunctions.Context.RefLocal Optional local variables for the parent event.
 ---@param eventName? string                           Defaults to the current blueprint event.
 ---@return boolean
 function Utils.SUPER(obj, params, refLocal, eventName) end

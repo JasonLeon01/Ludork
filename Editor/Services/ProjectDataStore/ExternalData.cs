@@ -63,7 +63,7 @@ public sealed partial class ProjectDataStore
     }
 
     internal static (string Key, JsonObject? Data, string? Error) ParseSectionFile(string section, string key,
-        EditorDocumentCollection collection, byte[] content)
+        EditorDocumentCollection collection, byte[] content, bool forExport = false)
     {
         bool reportTypeError = section is "TextConfigs" or "UI" or "Subtitles" or "Blueprints" or "Materials";
         try
@@ -74,8 +74,10 @@ public sealed partial class ProjectDataStore
                 ? parsedType : null;
             if (!collection.AcceptsType(type))
                 return (key, null, reportTypeError ? "Unexpected data file type" : null);
-            if (!collection.PreserveType)
+            if (!collection.PreserveType && !forExport)
                 data.Remove("type");
+            if (!forExport)
+                BlueprintContent.Remove(section, data);
             if (section == "Particles" && ParticleAssetSchema.Validate(data, key).Count != 0)
                 return (key, null, string.Empty);
             return (key, data, null);
@@ -84,6 +86,15 @@ public sealed partial class ProjectDataStore
         {
             return (key, null, exception.Message);
         }
+    }
+
+    internal bool SameBlueprintSource(EditorDocumentState? saved, ExternalFileChange change)
+    {
+        if (saved?.InternalData is null || !BlueprintContent.IsSource(saved.Section)
+            || saved.Path != change.Path || change.Content is null)
+            return false;
+        (_, JsonObject? data, _) = ParseSectionFile(saved.Section, saved.Key, sections[saved.Section], change.Content);
+        return JsonNode.DeepEquals(saved.InternalData, data);
     }
 
     internal string? getDataKey(string absolutePath)
@@ -108,8 +119,9 @@ public sealed partial class ProjectDataStore
         return null;
     }
 
-    internal JsonObject? readExternalDataFile(string path, EditorDocumentCollection section)
+    internal JsonObject? readExternalDataFile(string path, string sectionName)
     {
+        EditorDocumentCollection section = sections[sectionName];
         try
         {
             if (JsonNode.Parse(File.ReadAllText(path)) is not JsonObject data)
@@ -122,6 +134,7 @@ public sealed partial class ProjectDataStore
                 return null;
             if (!section.PreserveType)
                 data.Remove("type");
+            BlueprintContent.Remove(sectionName, data);
             return data;
         }
         catch (JsonException)

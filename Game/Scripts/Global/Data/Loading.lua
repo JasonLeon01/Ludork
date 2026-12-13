@@ -253,7 +253,7 @@ function DataLoading:applyInitialLoadItem(stage, item, remainingMilliseconds)
     return name
 end
 
-function DataLoading:commitInitialLoad(stage, blueprints)
+function DataLoading:commitInitialLoad(stage)
     assert(not stage.aborted, "Initial data stage is unavailable")
     assert(not stage.committed, "Initial data stage is already committed")
     self._state.animationData = stage.animationData
@@ -269,7 +269,6 @@ function DataLoading:commitInitialLoad(stage, blueprints)
     if stage.blueprintClassData ~= nil and self._state.blueprintClassPaths == nil then
         BlueprintFiles.Publish(self._state, stage.blueprintClassData)
     end
-    blueprints:clearGraphTemplates()
     stage.committed = true
 end
 

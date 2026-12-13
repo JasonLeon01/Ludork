@@ -9,7 +9,6 @@
 #include <Gameplay/ActorUpdateBatch.hpp>
 #include <Runtime/Blueprint/BPBase.hpp>
 #include <Runtime/Async/AsyncOperation.hpp>
-#include <Runtime/NodeGraph/Graph.hpp>
 #include <Gameplay/Components/LightComponent.hpp>
 #include <Gameplay/Components/EmitterComponent.hpp>
 #include <Gameplay/Components/BillboardComponent.hpp>
@@ -273,15 +272,6 @@ public:
     std::shared_ptr<const ludork::engine::materials::MaterialResource>
     getMaterialResource() const;
 
-    BIND_METHOD(outpins(default = nil))
-    virtual void setGraph(const std::shared_ptr<Graph>& graph);
-
-    BIND_METHOD(Pure = true)
-    virtual std::shared_ptr<Graph> getGraph() const;
-
-    BIND_METHOD(Pure = true)
-    virtual bool hasGraph() const;
-
     BIND_METHOD(Pure = true)
     virtual const std::string& getMapTag() const;
 
@@ -518,7 +508,6 @@ private:
     sf::Vector2f relativeScale_{1.0f, 1.0f};
     std::shared_ptr<sf::Texture> texture_;
     std::shared_ptr<sf::Texture> spriteTexture_;
-    std::shared_ptr<Graph> graph_;
     std::string mapTag_;
     bool destroyed_ = false;
 

@@ -22,12 +22,6 @@ RuntimeHandle requireModuleTable(const std::string& moduleName);
 ClassRuntimeState& resolverState();
 ClassRuntimeState* existingResolverState(lua_State* state) noexcept;
 void clearResolverState(lua_State* state) noexcept;
-std::shared_ptr<Graph> compileGraphTemplate(const RuntimeValue& data,
-                                            const RuntimeValue& classType);
-bool classGraphHasExecutableEvent(const std::string& classPath,
-                                  const std::string& eventName);
-std::shared_ptr<Graph> instantiateClassGraph(const std::string& classPath,
-                                             const RuntimeValue& parent);
 std::string declaringModule(const RuntimeValue& value);
 RuntimeValue cloneMetadataValue(const RuntimeValue& value,
                                 const RuntimeValue& fieldMetadata,

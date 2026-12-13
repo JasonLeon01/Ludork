@@ -31,12 +31,14 @@ internal static class EditorProjectOpenWorkflow
             if (config.IsStandalone)
                 return await loadDataAsync(projectPath, progress, token);
             using ProjectRunnerService runner = new(projectPath);
-            bool prepared = !runner.NativeBuildState.HasGeneratedFiles()
-                || !await runner.ExportState.HasGeneratedFilesAsync(token);
-            if (prepared && !await prepareAsync(dialog, runner, projectPath, progress, token))
+            ProjectOpenPreparation preparation = runner.NativeBuildState.HasGeneratedFiles()
+                ? await runner.ExportState.GetOpenPreparationAsync(token)
+                : ProjectOpenPreparation.ConstructAndExport;
+            if (preparation != ProjectOpenPreparation.None
+                && !await prepareAsync(dialog, runner, projectPath, progress, preparation, token))
                 return null;
             ProjectDataStore data = await loadDataAsync(projectPath, progress, token);
-            if (prepared || !data.HasBlueprintSchemaLoadErrors)
+            if (preparation != ProjectOpenPreparation.None || !data.HasBlueprintSchemaLoadErrors)
                 return data;
             string details = string.Join(Environment.NewLine, data.InvalidLoadDetails);
             data.Dispose();
@@ -45,7 +47,7 @@ internal static class EditorProjectOpenWorkflow
                 LocaleService.Get("PROJECT_OPEN_REBUILD_CONFIRM"), token, details);
             if (!rebuild)
                 return null;
-            if (!await prepareAsync(dialog, runner, projectPath, progress, token))
+            if (!await prepareAsync(dialog, runner, projectPath, progress, ProjectOpenPreparation.ConstructAndExport, token))
                 return null;
             return await loadDataAsync(projectPath, progress, token);
         }
@@ -85,9 +87,10 @@ internal static class EditorProjectOpenWorkflow
     }
 
     private static async Task<bool> prepareAsync(Window owner, ProjectRunnerService runner, string projectPath,
-        IProgress<EditorOperationProgress> progress, CancellationToken token)
+        IProgress<EditorOperationProgress> progress, ProjectOpenPreparation preparation, CancellationToken token)
     {
-        if (OperatingSystem.IsWindows())
+        bool construct = preparation == ProjectOpenPreparation.ConstructAndExport;
+        if (construct && OperatingSystem.IsWindows())
         {
             string? compiler = ProjectConfigService.ReadCompilerPath(projectPath);
             await WindowsCompilerService.ValidateAsync(compiler, token);
@@ -103,7 +106,7 @@ internal static class EditorProjectOpenWorkflow
         string? logError = log.Start(projectPath);
         if (logError is not null)
             throw new IOException(logError);
-        string stage = "CONSTRUCT";
+        string stage = construct ? "CONSTRUCT" : "EXPORT";
         void writeOutput(string line)
         {
             log.WriteLine(line);
@@ -113,15 +116,24 @@ internal static class EditorProjectOpenWorkflow
         runner.OutputReceived += onOutput;
         try
         {
-            progress.Report(new(stage));
-            ProjectRunResult build = await runner.BuildAsync(token);
-            token.ThrowIfCancellationRequested();
-            if (!build.Success)
-                throw preparationError(projectPath, "BUILD_FAILED_TITLE", build.Detail);
-            stage = "EXPORT";
+            if (construct)
+            {
+                progress.Report(new(stage));
+                ProjectRunResult build = await runner.BuildAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (!build.Success)
+                    throw preparationError(projectPath, "BUILD_FAILED_TITLE", build.Detail);
+                stage = "EXPORT";
+            }
             progress.Report(new(stage));
             ProjectExportResult export = await runner.ExportState.ExportAsync(writeOutput, token);
             token.ThrowIfCancellationRequested();
+            if (export.BlueprintError)
+            {
+                writeOutput(export.Detail);
+                await AlertDialog.ShowAsync(owner, LocaleService.Get("EXPORT_FAILED_TITLE"), export.Detail);
+                return true;
+            }
             if (!export.Success)
                 throw preparationError(projectPath, "EXPORT_FAILED_TITLE", export.Detail);
         }

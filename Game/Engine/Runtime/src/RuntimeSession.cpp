@@ -6,9 +6,8 @@
 #include "Blueprint/BlueprintRuntime/BlueprintRuntimeInternal.hpp"
 #include "Blueprint/ClassRuntime/ClassRuntimeInternal.hpp"
 #include "Components/ComponentRuntimeCache.hpp"
-#include "NodeGraph/NodeGraphRuntime/NodeGraphRuntimeInternal.hpp"
 
-#include <Runtime/NodeGraph/LatentManager.hpp>
+#include <Runtime/Async/LatentManager.hpp>
 #include <Runtime/RuntimeProviderFacade.hpp>
 
 extern "C" {
@@ -51,7 +50,6 @@ void clearRuntimeState(lua_State* state) noexcept {
     latentManager().setInitialised(false);
     class_runtime_detail::shutdownClassRuntime(state);
     blueprint_detail::clearBlueprintRuntimeCaches(state);
-    node_graph_detail::clearNodeGraphRuntimeCaches(state);
     componentRuntimeCache().clear(state);
     detail::clearRuntimeProviders();
     detail::clearRuntimeCaches(lua_glue::StateView(state));
@@ -87,7 +85,6 @@ void initialize(lua_State* state) {
         detail::clearRuntimeCaches(lua_glue::StateView(state));
         detail::clearRuntimeProviders();
         blueprint_detail::clearBlueprintRuntimeCaches(state);
-        node_graph_detail::clearNodeGraphRuntimeCaches(state);
         componentRuntimeCache().clear(state);
         class_runtime_detail::initializeClassRuntime(state);
         initializeHotReload(state);

@@ -14,7 +14,7 @@ local scalarTypes = {
     ["sf.Vector2u"] = true,
     ["sf.Vector3f"] = true,
     ["sf.Vector3i"] = true,
-    ["sf.Vector3u"] = true
+    ["sf.Vector3u"] = true,
 }
 local valueTypes = deepcopy(scalarTypes)
 valueTypes.list = true
@@ -161,48 +161,6 @@ local function containsUnion(typeName)
     return false
 end
 
-local function validateGraph(member, memberName, declaredEvents, relativePath)
-    local graph = member._graph
-    if graph == nil then
-        return
-    end
-    if not isDictionary(graph) then
-        generalDataError(relativePath, "member " .. memberName .. "._graph", "must be a JSON object")
-    end
-    local nodeGraph = graph.nodeGraph
-    local startNodes = graph.startNodes
-    if not isDictionary(nodeGraph) then
-        generalDataError(relativePath, "member " .. memberName .. "._graph", "nodeGraph must be a JSON object")
-    end
-    if not isDictionary(startNodes) then
-        generalDataError(relativePath, "member " .. memberName .. "._graph", "startNodes must be a JSON object")
-    end
-    for eventName, eventGraph in pairs(nodeGraph) do
-        if declaredEvents[eventName] ~= true then
-            generalDataError(
-                relativePath, "member " .. memberName .. "._graph", "undeclared graph event " .. tostring(eventName)
-            )
-        end
-        if not isDictionary(eventGraph) or not isArray(eventGraph.nodes) or not isArray(eventGraph.links) then
-            generalDataError(
-                relativePath, "member " .. memberName .. "._graph." .. eventName, "nodes and links must be arrays"
-            )
-        end
-    end
-    for eventName in pairs(startNodes) do
-        if declaredEvents[eventName] ~= true then
-            generalDataError(
-                relativePath, "member " .. memberName .. "._graph", "undeclared start event " .. tostring(eventName)
-            )
-        end
-        if nodeGraph[eventName] == nil then
-            generalDataError(
-                relativePath, "member " .. memberName .. "._graph", "start event has no matching graph " .. eventName
-            )
-        end
-    end
-end
-
 function GeneralDataSchema.Canonicalise(payload, relativePath)
     if payload.linkedType ~= nil then
         generalDataError(relativePath, "schema", "linkedType is not supported")
@@ -271,7 +229,9 @@ function GeneralDataSchema.Canonicalise(payload, relativePath)
                 member[fieldName] = resolved
             end
         end
-        validateGraph(member, memberName, declaredEvents, relativePath)
+        if member._graph ~= nil and (not isDictionary(member._graph) or not isDictionary(member._graph.compiledContent)) then
+            generalDataError(relativePath, "member " .. memberName .. "._graph", "missing compiledContent. Run Export.")
+        end
     end
 end
 

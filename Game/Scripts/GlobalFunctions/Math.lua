@@ -16,12 +16,12 @@ end
 
 local Math = {}
 
----@param fn        function
 ---@param a         any
 ---@param b         any
 ---@param operation fun(left: any, right: any): any
-local function updateInPlace(fn, a, b, operation)
-    local refLocal = loadEngine().Node.getRefLocal(fn)
+local function updateInPlace(a, b, operation)
+    local Blueprint = require("Global.Blueprint")
+    local refLocal = Blueprint.Locals()
     if Class.isInstance(a, "string") and refLocal ~= nil and refLocal[a] ~= nil then
         refLocal[a] = operation(refLocal[a], b)
         return
@@ -428,37 +428,37 @@ function Math.XNOR(a, b)
 end
 
 function Math.IADD(a, b)
-    updateInPlace(Math.IADD, a, b, function (left, right)
+    updateInPlace(a, b, function (left, right)
         return left + right
     end)
 end
 
 function Math.ISUB(a, b)
-    updateInPlace(Math.ISUB, a, b, function (left, right)
+    updateInPlace(a, b, function (left, right)
         return left - right
     end)
 end
 
 function Math.IMUL(a, b)
-    updateInPlace(Math.IMUL, a, b, function (left, right)
+    updateInPlace(a, b, function (left, right)
         return left * right
     end)
 end
 
 function Math.IDIV(a, b)
-    updateInPlace(Math.IDIV, a, b, function (left, right)
+    updateInPlace(a, b, function (left, right)
         return left / right
     end)
 end
 
 function Math.IMOD(a, b)
-    updateInPlace(Math.IMOD, a, b, function (left, right)
+    updateInPlace(a, b, function (left, right)
         return left % right
     end)
 end
 
 function Math.IPOW(a, b)
-    updateInPlace(Math.IPOW, a, b, function (left, right)
+    updateInPlace(a, b, function (left, right)
         return left ^ right
     end)
 end

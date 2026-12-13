@@ -1,4 +1,4 @@
-"""Build or update editable Source projects for the checkout's game templates."""
+"""Build or update editable Source projects linked to the checkout's local Server."""
 
 from __future__ import annotations
 
@@ -137,6 +137,28 @@ def entry_bytes(template: str, name: str) -> bytes:
     return template.replace(APP_NAME_TOKEN, json.dumps("LudorkSample_" + name.upper())).encode("utf-8")
 
 
+def server_settings(content: bytes, path: Path) -> bytes:
+    config = json.loads(content)
+    if not isinstance(config, dict) or config.get("Cpp") is not True:
+        raise ValueError(f"Expected a C++ Source project: {path}")
+    if config.get("IncludeServer") is True and isinstance(config.get("RunLocalServer"), bool):
+        return content
+    config.update(IncludeServer=True, RunLocalServer=True)
+    return (json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def server_link_target(repository: Path, project: Path) -> Path | None:
+    server = repository / "Server"
+    if not server.is_dir():
+        raise ValueError(f"Repository Server directory not found: {server}")
+    entry = project / "Server"
+    if entry.is_symlink() and entry.resolve() == server.resolve():
+        return None
+    if os.path.lexists(entry):
+        raise ValueError(f"Cannot link {entry} to {server}: a different entry already exists.")
+    return Path(os.path.relpath(server, project))
+
+
 def copy_support(game: Path, project: Path) -> None:
     third_party = game / "Engine/ThirdParty"
     if third_party.is_dir():
@@ -161,6 +183,7 @@ def copy_support(game: Path, project: Path) -> None:
 
 
 def create(repository: Path, project: Path, inputs: dict[str, Path], state: Path) -> None:
+    server_target = server_link_target(repository, project)
     with tempfile.TemporaryDirectory(dir=project.parent) as temporary:
         staging = Path(temporary) / project.name
         staging.mkdir()
@@ -172,7 +195,12 @@ def create(repository: Path, project: Path, inputs: dict[str, Path], state: Path
             return relative, digest(target)
         values = dict(batch(list(inputs.items()), copy))
         copy_support(repository / "Game", staging)
-        configure_project(staging / "Main.proj", repository / "versions.conf", cpp=True, ffmpeg=False, template=False)
+        project_file = staging / "Main.proj"
+        configure_project(project_file, repository / "versions.conf", cpp=True, ffmpeg=False, template=False)
+        project_file.write_bytes(server_settings(project_file.read_bytes(), project_file))
+        if server_target is not None:
+            # The relative target is valid once the staged project moves into place.
+            (staging / "Server").symlink_to(server_target, target_is_directory=True)
         entry = entry_bytes(read_entry_template(staging), project.name)
         (staging / ENTRY_SCRIPT).write_bytes(entry)
         write_state(Path(temporary) / "state", values, hashlib.sha256(entry).hexdigest())
@@ -192,7 +220,8 @@ class Change:
     after: str | None
 
 
-def publish(changes: list[Change], state: Path, values: dict[str, str], entry_hash: str) -> None:
+def publish(changes: list[Change], state: Path, values: dict[str, str], entry_hash: str,
+            server_link: tuple[Path, Path] | None) -> None:
     with tempfile.TemporaryDirectory(dir=state.parent) as temporary:
         staging = Path(temporary)
         def prepare(item: tuple[int, Change]) -> None:
@@ -206,8 +235,12 @@ def publish(changes: list[Change], state: Path, values: dict[str, str], entry_ha
                 raise ValueError(f"File changed during synchronization: {change.target}")
         batch(list(enumerate(changes)), prepare)
         write_state(staging / "state", values, entry_hash)
-        installed = []
+        installed: list[tuple[Path, Path | None]] = []
         try:
+            if server_link is not None:
+                entry, target = server_link
+                entry.symlink_to(target, target_is_directory=True)
+                installed.append((entry, None))
             for index, change in enumerate(changes):
                 change.target.parent.mkdir(parents=True, exist_ok=True)
                 backup = staging / f"{index}.old"
@@ -219,7 +252,7 @@ def publish(changes: list[Change], state: Path, values: dict[str, str], entry_ha
             (staging / "state").replace(state)
         except BaseException:
             for target, backup in reversed(installed):
-                if backup.exists():
+                if backup is not None and backup.exists():
                     backup.replace(target)
                 else:
                     target.unlink(missing_ok=True)
@@ -289,9 +322,21 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
             prepared = Path(temporary) / "Entry.lua"
             prepared.write_bytes(entry_content)
             changes.append(Change(entry, current_entry, prepared, entry_hash))
-        if changes or values != record["files"] or record["generatedEntry"] != entry_hash:
-            publish(changes, state, values, entry_hash)
-    print(f"{project.name}: {len(changes)} file change(s) applied.")
+        server_link = None
+        if not write_back:
+            target = server_link_target(game.parent, project)
+            if target is not None:
+                server_link = (project / "Server", target)
+            project_file = safe_path(project, "Main.proj")
+            content = project_file.read_bytes()
+            settings = server_settings(content, project_file)
+            if settings != content:
+                prepared = Path(temporary) / "Main.proj"
+                prepared.write_bytes(settings)
+                changes.append(Change(project_file, hashlib.sha256(content).hexdigest(), prepared, digest(prepared)))
+        if server_link or changes or values != record["files"] or record["generatedEntry"] != entry_hash:
+            publish(changes, state, values, entry_hash, server_link)
+    print(f"{project.name}: {len(changes) + int(server_link is not None)} file change(s) applied.")
 
 
 def run(repository: Path, selection: str | None = None, *, write_back: bool = False) -> None:

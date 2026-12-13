@@ -16,6 +16,7 @@ The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` crea
 | `ludork-build dependencies <project> --repository-root .` | Prepare pinned C++ source dependencies |
 | `python tools/luasf/initialize.py <project>` (checkout Python 3.12) | [Generate LuaSF and prepare LuaGlue](#native-dependency-preparation) from the project's installed SFML-ME headers |
 | `dotnet run --project Ludork.csproj` | Start the editor |
+| `dotnet run --project Ludork.csproj -- --export-project <project>` | Run project Export, including Blueprint compilation and the configured Export hooks |
 | `ludork-assets animation-mp4` | Export animation JSON files to H.264/AAC MP4 |
 | `ludork-build native-build <project> <Debug\|Release>` | Build a C++ project, preview and registry, and regenerate Core bindings, stubs and metadata |
 | `ludork-build native-build <project> <Debug\|Release> --target PreviewHost` | Build and publish just the project's preview snapshot |
@@ -33,29 +34,30 @@ The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` crea
 | `ludork-editor package-validate <directory> --platform windows --channel <dev\|release> --phase layout` | Check the directory layout of a Windows editor package |
 | `tools/installer/build_installer.ps1 -Format msi` or `-Format exe` | Build Windows installers from the same release editor package |
 
-Use the editor's **Export** before running or packaging a project with the
-command-line tools. These tools consume the exported UI and locale Lua files. The game prepares material programs during Init.
+For a checkout sample, create a [local Source project](#templates-and-editor-packages) with its own `Main.proj`. Build its native bindings before **Export**. Direct runs and command-line packaging consume the existing Export results, including embedded Blueprint code, UI and locale files. The game prepares material programs during Init.
 
 ```sh
 ./tools/init.sh
-dotnet run --project Ludork.csproj
-./.tools/Toolchain/ludork-build native-build Game Debug
-(cd Game && ./bin/Debug/Main)
-./tools/pack_project.sh Game Game/dist
-./.tools/Toolchain/ludork-pack harmony-pack Game
-./.tools/Toolchain/ludork-pack android-pack Game
+.venv/bin/python tools/create_game_templates_local.py Empty
+./.tools/Toolchain/ludork-build native-build .GameTemplatesLocal/Empty Debug
+dotnet run --project Ludork.csproj -- --export-project .GameTemplatesLocal/Empty
+(cd .GameTemplatesLocal/Empty && ./bin/Debug/Main)
+./tools/pack_project.sh .GameTemplatesLocal/Empty .GameTemplatesLocal/Empty/dist
+./.tools/Toolchain/ludork-pack harmony-pack .GameTemplatesLocal/Empty
+./.tools/Toolchain/ludork-pack android-pack .GameTemplatesLocal/Empty
 ./.tools/Toolchain/ludork-editor package --repository-root .
 ```
 
 ```bat
 tools\init.bat
-dotnet run --project Ludork.csproj
-.tools\Toolchain\ludork-build.exe native-build Game Debug
-pushd Game
+.venv\Scripts\python.exe tools\create_game_templates_local.py Empty
+.tools\Toolchain\ludork-build.exe native-build .GameTemplatesLocal\Empty Debug
+dotnet run --project Ludork.csproj -- --export-project .GameTemplatesLocal\Empty
+pushd .GameTemplatesLocal\Empty
 bin\Debug\Main.exe
 popd
-tools\pack_project.bat Game
-.tools\Toolchain\ludork-pack.exe android-pack Game
+tools\pack_project.bat .GameTemplatesLocal\Empty
+.tools\Toolchain\ludork-pack.exe android-pack .GameTemplatesLocal\Empty
 .tools\Toolchain\ludork-editor.exe package --repository-root .
 ```
 
@@ -149,7 +151,13 @@ The repository's `Game/` is the empty game. The four native project bases are bu
 
 After preparing the checkout, run `python tools/create_game_templates_local.py` to create all local Source projects, or pass `Empty`, `MOTA` or `STG` to refresh one. Each has an independent `Main.proj` and copy of the prepared plain C++ sources. Its local `Scripts/Entry.lua` is generated from `Entry.lua.in` with the template key in uppercase, so `LudorkSample_EMPTY`, `LudorkSample_MOTA` and `LudorkSample_STG` use separate settings and save directories. Construct and Export through the editor as for a new Source project. A refresh updates upstream changes and keeps local edits. If both sides changed the same file, it prints the relative path before writing changes for that project. Resolve it by making both copies agree or by restoring one side to its previous content.
 
-Use `python tools/create_game_templates_local.py --write-back MOTA` to publish authored edits into `GameTemplates/MOTA/`, including new overrides for edited inherited files. `--write-back Empty` writes to `Game/`. Deleting an overlay-only file removes its authoring source. A gameplay overlay cannot represent deletion of a path also supplied by Game. To restore the inherited file, remove its override from the authoring directory and refresh. Build output, generated declarations, local project settings, saves and runtime caches stay in the working copy. They are excluded from composition and write-back even when Git reports them as untracked source files. The synchronization record is under `.GameTemplatesLocal/.state/`.
+Each local sample links `Server` to `../../Server` and starts with `IncludeServer` and `RunLocalServer` enabled. Refresh also enables existing samples that lack server integration and restores missing links. Once enabled, the editor's **Run Local Server** choice survives refresh. A conflicting directory, file or different link stops the refresh without replacing that entry. The link and `Main.proj` stay out of write-back. Changes through the link affect the shared [repository server](#ludork-server).
+
+Project Export writes `compiledContent` (`lua` and `meta` arrays of LF-joined source lines, with empty strings for blank lines) into Blueprint and Common Function JSON files and each existing General Data member `_graph`. Keep both arrays alongside the editable definition, and rerun Export if an older project still stores either field as a single string.
+
+Review local changes before write-back, which synchronises whole files. Write back shared changes through `--write-back Empty` first, then check the overlays for unintended overrides.
+
+Use `python tools/create_game_templates_local.py --write-back MOTA` to return edits to `GameTemplates/MOTA/`, including new overrides for edited inherited files. `--write-back Empty` writes to `Game/`. Deleting an overlay-only file removes its authoring source. A gameplay overlay cannot represent deletion of a path also supplied by Game. To restore the inherited file, remove its override from the authoring directory and refresh. Build output, separate generated declarations, local project settings, saves and runtime caches stay in the working copy. They are excluded from composition and write-back even when Git reports them as untracked source files. The synchronization record is under `.GameTemplatesLocal/.state/`.
 
 Development packaging regenerates native project bases unless `--templates` or `--without-templates` is given. Release packaging always omits templates and rejects `--templates`. Both modes require the prepared Toolchain bundle and the host Lua compiler, plus GNU Make on Windows; template-free builds do not require Game dependencies or the FFmpeg source archive. Standalone templates must contain matched previews; Source templates contain preview source. Source templates omit unused SFML test fixtures whose filenames conflict with macOS filesystem normalisation.
 
@@ -233,7 +241,7 @@ PR validation selects additive checks from added, changed, deleted and renamed p
 |---|---|
 | Engine/native build | Release plain and FFmpeg templates on Windows x64 and macOS ARM64. |
 | Editor and its project/resource/generator dependencies | Avalonia builds on both platforms, without editor packaging. |
-| Lua, EmmyLua configuration, gameplay overlays or their editor previews, and source assets for exported Lua | Compose Empty and the gameplay Source projects, then Export each with `dotnet Ludork.dll --export-project <project>`. For each project run `ludork-assets ui-assets validate <project> --registry <Standalone>/EditorCache/UiPreview.registry.json`, `ludork-check impl-boundary-check <project>`, and pinned `emmylua_check <project> --warnings-as-errors`. The Windows plain-template build supplies the native stubs and matching control registry. |
+| Lua, EmmyLua configuration, gameplay overlays and previews, Blueprint compiler and metadata inputs, and source data for exported Lua | Compose Empty and the gameplay Source projects, then Export each with `dotnet Ludork.dll --export-project <project>`. For each project run `ludork-assets ui-assets validate <project> --registry <Standalone>/EditorCache/UiPreview.registry.json`, `ludork-check impl-boundary-check <project>`, and pinned `emmylua_check <project> --warnings-as-errors`. The Windows plain-template build supplies the native stubs, matching control registry and host `luac` for Blueprint checks. |
 | Windows installer definitions, helpers, packers and tool versions | Parse PowerShell/WiX XML, compile native actions and compile the real Inno definition with `/O-` on Windows. Full WiX linking and product-payload validation run during release packaging. |
 | Server sources, archive script and tool versions | Verify the archive, extract it and run `npm ci`, `npm run typecheck`, `npm run lint` and `npm run build` with the pinned Server tools. |
 | Shared build/CI inputs | Every affected category. |
@@ -452,7 +460,7 @@ All player packages exclude `Assets/Shaders/MaterialGenerated`. The shared packa
 
 ## Game packaging options
 
-For identity, release versions, output layouts, encryption and platform prerequisites, see [Run, Debug and Package](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11). Direct commands consume existing exported Lua modules; run editor **Export** first or provide a deliberate equivalent export step.
+For identity, release versions, output layouts, encryption and platform prerequisites, see [Run, Debug and Package](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11). Run project **Export** first. Direct pack commands consume the generated modules and embedded Blueprint chunks. Editable Standalone conversions retain the plaintext chunks.
 
 `Toolchain/package_resources.py` prepares mobile runtime resources by copying project inputs once into a temporary working directory and reusing the package's metadata and prepared UI registry. `finalize_package.py` owns the shared conversions and validation; the `finalize-package` command retains transactional cloning for existing input directories. `package_staging.py` publishes completed resource directories and owns recovery and cleanup; see [mobile resource preparation failures](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#packaging) for retained outputs and recovery files.
 
@@ -462,10 +470,15 @@ Desktop game preferences and saves use `~/<APP_NAME>/` in editor Play, IDE launc
 |---|---|
 | `--version <base-version>`, `--release` | Override project release settings for this invocation. |
 | `--dev` | Append the UTC+8 build hour; C++ Source only, still a Release native build. |
-| `--compile-lua` | Compile staged Lua with `luac -s` and rename to `.luac`. |
+| `--compile-lua` | Compile staged scripts to `.luac` with `luac -s`. Join and compile `compiledContent.lua` and `compiledContent.meta` separately, replacing each array with a single Base64 bytecode string in staging. Selecting the whole `Scripts` directory via a packaging hook compiles both fields as well, whereas compiling only a subdirectory leaves them as source lines. The game selects the loader from the field type and rejects mixed representations. |
+| `--encrypt-data` | Convert staged JSON to binary `.ldc` independently of Lua compilation; both formats retain the original graph definitions. WebGL uses JSON. |
 | `--enable-virtual-joystick` | Include the on-screen stick in `android-pack`, `ios-pack`, `harmony-pack` or `web-pack` builds. Defaults to off. It is visible on title, menu and map screens on mobile devices and in browsers. The default game uses its four directions for map movement. |
 | `--encrypt-saves` | Build a native C++ Source player with `LUDORK_SAVE_AS_LDC=ON`; Standalone rejects this option. |
 | `--use-ldpak` | Archive complete staged Assets/Data/pruned Scripts after encryption for native player packages. |
+
+Run `ludork-pack content validate-blueprints <project>` to check the structure of exported Blueprint, Common Function and General Data member chunks before packaging without comparing source hashes or regenerating code. Keep `Data`, its `Blueprints`, `CommonFunctions` and `General` directories and all entries beneath them free of symbolic links and directory junctions. Desktop and WebGL packagers run this validation before building, whereas WebGL/Linux `--check` and Linux `--prepare` skip it.
+
+To compile embedded Blueprint code without `--compile-lua`, call `CompileLuaDirectory("Scripts")` from a before-Pack plug-in or list `Scripts` in `LUDORK_PACK_COMPILE_LUA_DIRECTORIES` (one project-relative path per line); listing only a subdirectory such as `Scripts/Source` compiles that directory alone.
 
 `ludork-assets validate-ldpak-source <runtime-root>` runs source preflight. Standalone save defaults use `SAVE_AS_LDC` before any `require` in Entry; see [Saves](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=03%2F05%2F06#saves). Retain matching unstripped native outputs and debug symbols for release diagnostics.
 
@@ -486,8 +499,8 @@ Run the Windows pack tool against an exported C++ Source project. The optional s
 
 ```powershell
 .tools\Toolchain\ludork-pack.exe linux-pack --probe
-.tools\Toolchain\ludork-pack.exe linux-pack --check --distribution Ubuntu Game
-.tools\Toolchain\ludork-pack.exe linux-pack Game
+.tools\Toolchain\ludork-pack.exe linux-pack --check --distribution Ubuntu .GameTemplatesLocal\Empty
+.tools\Toolchain\ludork-pack.exe linux-pack .GameTemplatesLocal\Empty
 ```
 
 `--probe` reports a usable x86_64 WSL2 distribution with Windows interoperability as JSON. `--distribution <name>` selects a registered distribution explicitly. `--check` inspects prerequisites. A normal build prepares missing dependencies automatically on Ubuntu and Debian. Use `--prepare` to run that preparation separately. The build log identifies the distribution and glibc version. Build products and verified AppImage tools are cached inside the distribution under `${XDG_CACHE_HOME:-$HOME/.cache}/ludork/linux-pack`.
@@ -497,13 +510,13 @@ Run the Windows pack tool against an exported C++ Source project. The optional s
 Both targets require a C++ Source project. HarmonyOS builds on Apple Silicon macOS. Android builds on Windows x64 or Apple Silicon macOS. See [HarmonyOS packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#harmonyos) and [Android packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#android) for Studio installation, platform requirements and output names.
 
 ```sh
-./.tools/Toolchain/ludork-pack harmony-pack Game
-./.tools/Toolchain/ludork-pack android-pack --version 1.0.0 --release Game
+./.tools/Toolchain/ludork-pack harmony-pack .GameTemplatesLocal/Empty
+./.tools/Toolchain/ludork-pack android-pack --version 1.0.0 --release .GameTemplatesLocal/Empty
 ```
 
 ```bat
-.tools\Toolchain\ludork-pack.exe android-pack --check Game
-.tools\Toolchain\ludork-pack.exe android-pack --version 1.0.0 --release Game
+.tools\Toolchain\ludork-pack.exe android-pack --check .GameTemplatesLocal\Empty
+.tools\Toolchain\ludork-pack.exe android-pack --version 1.0.0 --release .GameTemplatesLocal\Empty
 ```
 
 HarmonyOS uses OpenGL ES 3 on phones, tablets and 2-in-1 devices. `ludork-pack harmony-pack` produces one API 22 `<game-name>-<full-version>-harmony-unsigned.hap`. Add `--sign --keystore <absolute-p12-path> --certificate <absolute-cer-path> --profile <absolute-p7b-path> --key-alias <alias>` for a signed HAP. Provide exactly two UTF-8 newline-delimited passwords on stdin: keystore password, then key password (repeat the value if equal).

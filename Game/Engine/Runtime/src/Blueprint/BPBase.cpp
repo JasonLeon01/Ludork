@@ -29,16 +29,6 @@ bool BPBase::ClassHasBlueprintEvent(const RuntimeIdentityPtr& classType,
     return blueprintRuntime().classHasEvent(classType, eventName);
 }
 
-bool BPBase::GraphHasExecutableEvent(const std::shared_ptr<Graph>& graph,
-                                     const std::string& eventName) {
-    return blueprintRuntime().graphHasExecutableEvent(graph, eventName);
-}
-
-bool BPBase::GraphDataHasExecutableEvent(const RuntimeValue& graphData,
-                                         const std::string& eventName) {
-    return blueprintRuntime().graphDataHasExecutableEvent(graphData, eventName);
-}
-
 bool BPBase::ExecuteParentEvent(const RuntimeIdentityPtr& object,
                                 const RuntimeIdentityPtr& classType,
                                 const std::string& eventName,
@@ -49,16 +39,6 @@ bool BPBase::ExecuteParentEvent(const RuntimeIdentityPtr& object,
     return blueprintRuntime().executeParentEvent(
         RuntimeValue(object), classType, eventName, RuntimeValue(arguments),
         RuntimeValue(keywordArguments), localGraph, onComplete);
-}
-
-bool BPBase::ExecuteGraph(const std::shared_ptr<Graph>& graph,
-                          const std::string& eventName,
-                          const RuntimeIdentityPtr& keywordArguments,
-                          const RuntimeIdentityPtr& localGraph,
-                          const RuntimeIdentityPtr& onComplete) {
-    return blueprintRuntime().executeGraph(graph, eventName,
-                                           RuntimeValue(keywordArguments),
-                                           localGraph, onComplete);
 }
 
 void BPBase::BlueprintEventNative(RuntimeObject& object,

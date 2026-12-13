@@ -260,13 +260,16 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
                                  parentPath);
     }
 
-    const RuntimeValue rawAttrs =
-        rawGet(ludork::runtime::reference::intern(definitionData), "attrs");
-    if (!isTable(rawAttrs)) {
-        throw std::invalid_argument("Invalid Blueprint '" + classPath +
-                                    "': attrs must be an object");
+    const RuntimeHandle loader = requireModuleTable("Global.Blueprint");
+    const RuntimeValue loaded =
+        first(invoke(intern(rawGet(loader, "LoadClass")),
+                     {rawGet(intern(definitionData), "compiledContent"),
+                      RuntimeValue(classPath)}));
+    if (!isTable(loaded)) {
+        throw std::invalid_argument("Invalid compiled Blueprint: " + classPath);
     }
-    RuntimeValue classAttrs = deepCopy(rawAttrs);
+    const RuntimeHandle program = intern(loaded);
+    RuntimeValue classAttrs = rawGet(program, "attrs");
     const RuntimeValue parentClassTable = parentClass;
     const RuntimeValue rawParentScriptMixin = get(
         ludork::runtime::reference::intern(parentClassTable), "scriptMixin");
@@ -322,11 +325,12 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
     }
     const BlueprintAttributeDeclarations declarations =
         resolveBlueprintAttributeDeclarations(
-            parentClass, rawGet(intern(definitionData), "attrDefs"), rawMixin,
+            parentClass, rawGet(program, "metadata"), rawMixin,
             normalizedScriptPath, classPath);
     const RuntimeHandle attrMetadata = declarations.metadata;
-    validateBlueprintAttributes(classAttrs, attrMetadata, classPath);
     applyConfigValues(parentClass, classAttrs, references);
+    resolveBlueprintAttributes(parentClass, classAttrs, attrMetadata,
+                               classPath);
     rawSet(definition, "__types", declarations.localTypes);
     rawSet(definition,
            ludork::standard::class_runtime::protocol::RUNTIME_METADATA_FIELD,
@@ -369,6 +373,19 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
         }
     }
 
+    if (!scriptMixin) {
+        rawSet(definition, "__blueprintDispatch", rawGet(program, "dispatch"));
+        for (const auto& [key, method] :
+             entries(intern(rawGet(program, "methods")))) {
+            if (isScriptMixinReservedName(as<std::string>(key)) ||
+                !rawGet(definition, key).isNil()) {
+                throw std::invalid_argument("Invalid Blueprint event '" +
+                                            as<std::string>(key) + "' in " +
+                                            classPath);
+            }
+            rawSet(definition, key, method);
+        }
+    }
     rawSet(definition, "_GENERATED_CLASS", true);
     rawSet(definition, "__blueprintClassPath", classPath);
     rawSet(
@@ -414,17 +431,13 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
                                           RuntimeValue()});
         }
     }
-    record->scriptMixin = scriptMixin;
     record->scriptTable = rawMixin;
     record->scriptPath = normalizedScriptPath;
     record->parentInit =
         !RuntimeValue(record->parentRecord->parentClass).isNil()
             ? record->parentRecord->parentInit
             : intern(get(intern(parentClass), "init"));
-    if (!scriptMixin) {
-        record->graphTemplate =
-            compileGraphTemplate(definitionData, targetClass);
-    }
+    rawSet(program, "classType", generatedClass);
     state.records.emplace(classPath, std::move(record));
     indexClassPath(state, classPath, true);
     return {generatedClass, definitionData};

@@ -61,6 +61,7 @@ internal static class PluginBlueprintCreationBatch
             {
                 Template template = byParent[definition.Parent];
                 JsonObject data = (JsonObject)definition.Data.DeepClone();
+                data.Remove("compiledContent");
                 data["parent"] = template.Parent;
                 data["graph"] = template.Graph.DeepClone();
                 ResolvedBlueprintClass resolved = worker.Resolver.ResolveBlueprint(data, definition.Key);

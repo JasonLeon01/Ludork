@@ -27,7 +27,7 @@ public sealed partial class ProjectDataStore
         foreach (string path in addedPaths)
             collectFiles(path);
         JsonObject?[] data = EditorValidationBatch.RunFiles(operations.Where(op => op.Section is not null).ToArray(),
-            op => readExternalDataFile(op.Path, sections[op.Section!]));
+            op => readExternalDataFile(op.Path, op.Section!));
         int index = 0;
         foreach ((string path, string? section, string key) in operations)
         {

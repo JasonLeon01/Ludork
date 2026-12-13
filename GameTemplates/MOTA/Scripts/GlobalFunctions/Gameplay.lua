@@ -24,30 +24,30 @@ end
 
 local Gameplay = {}
 
-local function requireGameplayContext(fn)
-    local context = loadContext().RequireGraphParent(fn)
+local function requireGameplayContext()
+    local context = loadContext().RequireGraphParent()
     assert(Class.isInstance(context, loadGlobalCore().GameplayEventData), "Gameplay node requires GameplayEventData")
     return context
 end
 
 function Gameplay.GetContext()
-    return requireGameplayContext(Gameplay.GetContext)
+    return requireGameplayContext()
 end
 
 function Gameplay.GetSource()
-    return requireGameplayContext(Gameplay.GetSource).instigator
+    return requireGameplayContext().instigator
 end
 
 function Gameplay.GetTarget()
-    return requireGameplayContext(Gameplay.GetTarget).target
+    return requireGameplayContext().target
 end
 
 function Gameplay.GetEventTag()
-    return requireGameplayContext(Gameplay.GetEventTag).eventTag
+    return requireGameplayContext().eventTag
 end
 
 function Gameplay.GetPayload()
-    return requireGameplayContext(Gameplay.GetPayload).payload
+    return requireGameplayContext().payload
 end
 
 function Gameplay.HasTag(target, tag)
@@ -64,13 +64,11 @@ end
 
 function Gameplay.ApplyAttributeDelta(target, attribute, magnitude)
     return loadEffects()
-        .ApplyInstantModifier(target, "Blueprint.AttributeDelta", attribute, loadGlobalCore().GameplayModifier.OPERATION_ADD, magnitude, requireGameplayContext(
-            Gameplay.ApplyAttributeDelta
-        ))
+        .ApplyInstantModifier(target, "Blueprint.AttributeDelta", attribute, loadGlobalCore().GameplayModifier.OPERATION_ADD, magnitude, requireGameplayContext())
 end
 
 function Gameplay.ApplyState(target, stateID, stacks)
-    return loadEffects().ApplyState(target, stateID, stacks or 1, requireGameplayContext(Gameplay.ApplyState))
+    return loadEffects().ApplyState(target, stateID, stacks or 1, requireGameplayContext())
 end
 
 function Gameplay.RemoveState(target, stateID)
@@ -82,17 +80,17 @@ function Gameplay.ReduceState(target, stateID, stacks)
 end
 
 function Gameplay.RemovePlayerState(stateID)
-    local player = assert(requireGameplayContext(Gameplay.RemovePlayerState).target, "Gameplay event requires a target")
+    local player = assert(requireGameplayContext().target, "Gameplay event requires a target")
     return loadEffects().RemoveState(player, stateID)
 end
 
 function Gameplay.ReducePlayerState(stateID, stacks)
-    local player = assert(requireGameplayContext(Gameplay.ReducePlayerState).target, "Gameplay event requires a target")
+    local player = assert(requireGameplayContext().target, "Gameplay event requires a target")
     return loadEffects().ReduceState(player, stateID, stacks or 1)
 end
 
 function Gameplay.SendEvent(target, eventTag, payload)
-    local sourceContext = requireGameplayContext(Gameplay.SendEvent)
+    local sourceContext = requireGameplayContext()
     return target
         :getAbilitySystemComponent()
         :handleGameplayEvent(loadGlobalCore().GameplayEventData.new(sourceContext.instigator, target, eventTag, payload
@@ -102,9 +100,7 @@ end
 function Gameplay.ApplyEffect(target, effect, stacks, sourceKey)
     return target
         :getAbilitySystemComponent()
-        :applyGameplayEffectSpec(loadGlobalCore().GameplayEffectSpec.new(effect, requireGameplayContext(
-            Gameplay.ApplyEffect
-        ), stacks or 1, sourceKey))
+        :applyGameplayEffectSpec(loadGlobalCore().GameplayEffectSpec.new(effect, requireGameplayContext(), stacks or 1, sourceKey))
 end
 
 return Gameplay

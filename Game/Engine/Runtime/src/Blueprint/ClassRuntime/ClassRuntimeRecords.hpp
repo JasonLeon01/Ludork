@@ -10,8 +10,6 @@
 #include <unordered_set>
 #include <vector>
 
-class Graph;
-
 namespace ludork::runtime::class_runtime_detail {
 
 struct ClassRuntimeState {
@@ -36,10 +34,8 @@ struct ClassRuntimeState {
         RuntimeHandle parentInit;
         std::vector<InstanceAttributePlan> attributes;
         std::vector<ConfigReference> configReferences;
-        bool scriptMixin = false;
         RuntimeValue scriptTable;
         std::string scriptPath;
-        std::shared_ptr<Graph> graphTemplate;
     };
 
     std::unordered_map<std::string, std::shared_ptr<ClassRecord>> records;

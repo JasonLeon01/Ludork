@@ -67,7 +67,7 @@ internal sealed class ProjectPackCoordinator(Window owner, EditorProjectSession 
             await using System.IAsyncDisposable? suspension = !packsServer && System.OperatingSystem.IsWindows()
                 ? await session.PreviewService.Runtime.SuspendAsync() : null;
             PackLogDialog logDialog = new();
-            ProjectPackService packService = new(session.ProjectPath,
+            ProjectPackService packService = new(session.ProjectPath, session.ProjectRunner.ExportState,
                 (writeOutput, exportToken) => EditorExportWorkflow.ExportAsync(
                     logDialog, session.ProjectSave, session.ProjectRunner.ExportState, writeOutput, exportToken));
             packLogDialog = logDialog;

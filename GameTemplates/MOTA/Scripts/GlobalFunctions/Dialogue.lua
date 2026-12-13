@@ -8,12 +8,11 @@ end
 
 local Dialogue = {}
 
----@param nodeFunction function
 ---@return table<string, any>
-local function captureDialogueLocalVars(nodeFunction)
+local function captureDialogueLocalVars()
     local SceneDialogue = require("Source.Scenes.SceneMap.Dialogue")
 
-    return SceneDialogue.CaptureLocalVars(nodeFunction)
+    return SceneDialogue.CaptureLocalVars()
 end
 
 ---@param scene       Source.Scenes.SceneMap.SceneMap
@@ -30,22 +29,21 @@ function Dialogue.ShowMessageByTag(name, message, refActorTag)
     refActorTag = refActorTag == nil and "" or refActorTag
     local scene = loadContext().RequireSceneMap()
     return scene:showMessageWithContext(
-        name, message, getActorByTag(scene, refActorTag), nil, captureDialogueLocalVars(Dialogue.ShowMessageByTag)
+        name, message, getActorByTag(scene, refActorTag), nil, captureDialogueLocalVars()
     )
 end
 
 function Dialogue.ShowMessage(name, message, actor)
     return loadContext()
         .RequireSceneMap()
-        :showMessageWithContext(name, message, actor, nil, captureDialogueLocalVars(Dialogue.ShowMessage))
+        :showMessageWithContext(name, message, actor, nil, captureDialogueLocalVars())
 end
 
 function Dialogue.ShowVoiceMessageByTag(name, message, voiceFileName, refActorTag)
     refActorTag = refActorTag == nil and "" or refActorTag
     local scene = loadContext().RequireSceneMap()
     return scene:showVoiceMessageWithContext(
-        name, message, voiceFileName, getActorByTag(scene, refActorTag), nil, false,
-        captureDialogueLocalVars(Dialogue.ShowVoiceMessageByTag)
+        name, message, voiceFileName, getActorByTag(scene, refActorTag), nil, false, captureDialogueLocalVars()
     )
 end
 
@@ -53,7 +51,7 @@ function Dialogue.ShowVoiceMessage(name, message, voiceFileName, refActor, minDi
     minDistance = minDistance == nil and 64.0 or minDistance
     local scene = loadContext().RequireSceneMap()
     return scene:showVoiceMessageWithContext(
-        name, message, voiceFileName, refActor, minDistance, true, captureDialogueLocalVars(Dialogue.ShowVoiceMessage)
+        name, message, voiceFileName, refActor, minDistance, true, captureDialogueLocalVars()
     )
 end
 
@@ -66,8 +64,7 @@ function Dialogue.ShowSelection(name, options, refActorTag, allowCancel)
     end
     local scene = loadContext().RequireSceneMap()
     return scene:showSelectionWithContext(
-        name, options, getActorByTag(scene, refActorTag), allowCancel, nil,
-        captureDialogueLocalVars(Dialogue.ShowSelection)
+        name, options, getActorByTag(scene, refActorTag), allowCancel, nil, captureDialogueLocalVars()
     )
 end
 
@@ -79,9 +76,7 @@ function Dialogue.ShowRefSelection(name, options, refActor, allowCancel)
     end
     return loadContext()
         .RequireSceneMap()
-        :showSelectionWithContext(name, options, refActor, allowCancel, nil, captureDialogueLocalVars(
-            Dialogue.ShowRefSelection
-        ))
+        :showSelectionWithContext(name, options, refActor, allowCancel, nil, captureDialogueLocalVars())
 end
 
 return Dialogue

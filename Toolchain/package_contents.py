@@ -6,9 +6,10 @@ import shutil
 from collections.abc import Callable
 from fnmatch import fnmatchcase
 
+from .pack_error import DataCodecError
 from .packaging_constants import GAME_BUILD_TOOL_FILES, PACKAGE_CACHE_DIRECTORIES, RUNTIME_LEGAL_FILES
 from .preview import PREVIEW_DIRECTORY, is_preview_development_path
-from .resource_constants import ANIMATION_CACHE_SUFFIX, DATA_GROUP, MAP_ORDER_FILE, RESOURCE_GROUPS
+from .resource_constants import ANIMATION_CACHE_SUFFIX, DATA_EXTENSION, DATA_GROUP, MAP_ORDER_FILE, RESOURCE_GROUPS
 
 
 PACKAGE_RESOURCE_DIRECTORIES = RESOURCE_GROUPS
@@ -85,12 +86,37 @@ def copy_ignore(source_root: pathlib.Path) -> Callable[[str, list[str]], set[str
     return ignore
 
 
+def reject_blueprint_link(path: pathlib.Path) -> None:
+    if path.is_symlink() or path.is_junction():
+        raise DataCodecError(f"Blueprint resources must not contain links or junctions: {path}")
+
+
+def blueprint_files(data_root: pathlib.Path) -> list[pathlib.Path]:
+    reject_blueprint_link(data_root)
+    files = []
+    for section in ("Blueprints", "CommonFunctions", "General"):
+        directory = data_root / section
+        reject_blueprint_link(directory)
+        if not directory.exists():
+            continue
+        pending = [directory]
+        while pending:
+            for path in pending.pop().iterdir():
+                reject_blueprint_link(path)
+                if path.is_dir():
+                    pending.append(path)
+                elif path.suffix.lower() == DATA_EXTENSION and path.is_file():
+                    files.append(path)
+    return sorted(files)
+
+
 def copy_package_inputs(
     project_dir: pathlib.Path,
     destination: pathlib.Path,
     licenses: bool = True,
     third_party: bool = False,
 ) -> None:
+    blueprint_files(project_dir / DATA_GROUP)
     for name in PACKAGE_RESOURCE_DIRECTORIES:
         source = project_dir / name
         if not source.is_dir():

@@ -43,7 +43,6 @@ local dataBlueprints
 function Data.InitializeRuntime(options)
     assert(classDict == nil, "Data runtime is already initialised")
     assert(Class.isInstance(options.configResolver, "function"), "Data configResolver must be a function")
-    assert(Class.isInstance(options.nodeModuleCandidates, "function"), "Data nodeModuleCandidates must be a function")
     assert(
         options.conditionalActorBase == nil or Class.isSubclass(options.conditionalActorBase, Engine.Actor),
         "Data conditionalActorBase must derive from Engine.Actor"
@@ -77,7 +76,7 @@ function Data.ApplyInitialLoadItem(stage, item, remainingMilliseconds)
 end
 
 function Data.CommitInitialLoad(stage)
-    dataLoading:commitInitialLoad(stage, dataBlueprints)
+    dataLoading:commitInitialLoad(stage)
 end
 
 function Data.AbortInitialLoad(stage)
@@ -183,10 +182,6 @@ end
 
 function Data.GetCommonFunction(name)
     return dataBlueprints:getCommonFunction(name)
-end
-
-function Data.GenGraphFromData(data, parent, parentClass)
-    return dataBlueprints:genGraphFromData(data, parent, parentClass)
 end
 
 ---@param classVarChanges table<string, Global.Data.ClassVarValue> | nil

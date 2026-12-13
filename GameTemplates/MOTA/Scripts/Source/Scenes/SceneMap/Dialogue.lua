@@ -1,10 +1,10 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
+local Blueprint = require("Global.Blueprint")
 local LazyWindow = require("Internal.UIBase.LazyWindow")
 local LocaleCore = require("Source.Locale.Core")
 
 local AudioManager = GlobalCore.AudioManager
-local Node = Engine.Node
 ---@type fun(value: string): string
 local LOC = LocaleCore.ApplyStringLocaleFormat
 
@@ -39,7 +39,7 @@ local function createLocaleContext(instance, name, localeArgs, localVars)
         name = name,
         localeArgs = copy(localeArgs or {}),
         localVars = copy(localVars),
-        instanceVars = copy(instance:getVariables())
+        instanceVars = copy(instance:getVariables()),
     }
 end
 
@@ -112,9 +112,9 @@ function Dialogue:init(scene)
     end)
 end
 
-function Dialogue.CaptureLocalVars(nodeFunction)
-    local refLocal = Node.getRefLocal(nodeFunction)
-    if not bool(refLocal) or refLocal.__activeNodeFunction__ ~= nodeFunction then
+function Dialogue.CaptureLocalVars()
+    local refLocal = Blueprint.Locals()
+    if refLocal == nil then
         return {}
     end
     local result = {}
@@ -139,7 +139,7 @@ function Dialogue:showMessage(name, message, refActor, localeArgs, localVars)
     local source = {
         kind = "message",
         context = createLocaleContext(self._scene:getGameInstance(), name, localeArgs, localVars),
-        content = message
+        content = message,
     }
     local formattedName, formattedMessage = formatMessage(source)
     local window = self._window:get()
@@ -195,7 +195,7 @@ function Dialogue:showSelection(name, options, refActor, allowCancel, localeArgs
     local source = {
         kind = "selection",
         context = createLocaleContext(self._scene:getGameInstance(), name, localeArgs, localVars),
-        content = copy(options)
+        content = copy(options),
     }
     local formattedName, formattedOptions = formatSelection(source)
     local window = self._window:get()

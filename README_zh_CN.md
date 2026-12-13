@@ -67,7 +67,7 @@ macOS：
 dotnet run --project Ludork.csproj
 ```
 
-初始化会准备依赖和编辑器预览宿主。Game 项目需单独运行 `.tools\Toolchain\ludork-build.exe native-build Game Debug` 或 `./.tools/Toolchain/ludork-build native-build Game Debug` 构建。
+要运行仓库示例，请在初始化好的 Python 环境中执行 `python tools/create_game_templates_local.py`。在 `.GameTemplatesLocal/` 下选择 `Empty`、`MOTA` 或 `STG`，打开其中的 `Main.proj`，依次执行 **编译 → 导出 → 运行**。导出会生成蓝图的 Lua 类与函数，并嵌入相应的 JSON 文件。
 
 构建命令、CI 打包和文档维护见[工具说明](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md)。
 

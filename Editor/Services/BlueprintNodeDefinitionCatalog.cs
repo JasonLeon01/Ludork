@@ -148,7 +148,10 @@ public sealed class BlueprintNodeDefinitionCatalog
             ports.Add(new BlueprintGraphPortDefinition("default", BlueprintGraphPortKind.Exec, BlueprintGraphPortDirection.Output, 0));
             definitions.Add(new BlueprintGraphNodeDefinition(
                 runtimePath, ports, member?.Meta, memberName: eventName,
-                declaringType: member?.DeclaringType, isParent: true, isContextRelevant: true));
+                declaringType: member?.DeclaringType, isParent: true, isContextRelevant: true)
+            {
+                Member = member,
+            });
         }
         return definitions;
     }
@@ -330,7 +333,10 @@ public sealed class BlueprintNodeDefinitionCatalog
             member.DeclaringType,
             isParent,
             isContextRelevant,
-            member.IsLatent);
+            member.IsLatent)
+        {
+            Member = member,
+        };
     }
 
     private static string getGlobalRuntimePath(string runtimePath)

@@ -3,10 +3,10 @@
 #include <CoreMinimal.hpp>
 
 #include <RuntimeApi.hpp>
-#include <Runtime/NodeGraph/Types.hpp>
+#include <Runtime/RuntimeIdentity.hpp>
+#include <cstdint>
+#include <vector>
 #include <Runtime/Async/AsyncOperation.hpp>
-
-class Graph;
 
 BIND_CLASS(metadata = false, bind_bases = false)
 class LUDORK_RUNTIME_API LatentManager
@@ -16,9 +16,11 @@ public:
     LatentManager() = default;
 
     BIND_METHOD(metadata = false)
-    void add(const std::shared_ptr<Graph>& graph, const std::string& key,
-             std::shared_ptr<AsyncOperation> operation,
-             RuntimeIdentityPtr localRef, int index, NodeCache cache);
+    void watch(std::shared_ptr<AsyncOperation> operation,
+               std::int64_t execution, RuntimeIdentityPtr notify);
+
+    BIND_METHOD(metadata = false)
+    void discard(std::int64_t execution);
 
     BIND_METHOD(metadata = false)
     void update();
@@ -32,17 +34,12 @@ public:
 
 private:
     struct Entry {
-        std::weak_ptr<Graph> graph;
-        std::string key;
         std::shared_ptr<AsyncOperation> operation;
         std::size_t nextEvent = 0;
-        RuntimeIdentityPtr localRef;
-        int index = 0;
-        NodeCache cache;
+        std::int64_t execution;
+        RuntimeIdentityPtr notify;
+        bool active = true;
     };
-
-    void removeLatentsForNode(const std::shared_ptr<Graph>& graph,
-                              const std::string& key, int index);
 
     std::vector<std::shared_ptr<Entry>> entries_;
     bool initialised_ = false;

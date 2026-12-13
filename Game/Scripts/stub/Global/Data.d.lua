@@ -34,10 +34,11 @@
 ---@field classVarChanges table<string, Global.Data.ClassVarValue> | nil
 
 ---@class Global.Data.GraphData
----@field parent      string | nil
----@field nodeGraph   table<string, { nodes: table[], links: table[] }>
----@field eventParams table<string, string[]> | nil
----@field startNodes  table | nil
+---@field compiledContent Global.Blueprint.Content
+---@field parent          string | nil
+---@field nodeGraph       table<string, { nodes: table[], links: table[] }>
+---@field eventParams     table<string, string[]> | nil
+---@field startNodes      table | nil
 
 ---@class Global.Data.SerializedActorData
 ---@field bp       string
@@ -66,7 +67,6 @@
 
 ---@class Global.Data.RuntimeOptions
 ---@field configResolver          fun(configName: string, settingName: string): string
----@field nodeModuleCandidates    fun(prefix: string): string[]
 ---@field conditionalActorBase    Class.ClassType<Engine.Actor> | nil
 ---@field childActorComponentBase Class.ClassType<Engine.Component> | nil
 
@@ -235,7 +235,7 @@ function Data.GetClass(classPath) end
 ---@brief Resolve a class and return its session definition table.
 ---
 --- The same VM and path share one table, not a snapshot. Changes do not
---- invalidate generated classes, instance defaults or graph templates.
+--- invalidate generated classes, instance defaults or compiled methods.
 --- Use copy/deepcopy when an independent table is needed. Unknown paths raise.
 --- - @param classPath The class path.
 --- - @return The shared JSON definition, or nil for a module class without one.
@@ -251,26 +251,10 @@ function Data.GetClassData(classPath) end
 ---@return string
 function Data.ResolveClassPath(className) end
 
----@brief Get a common function graph by name.
----
---- - @param name The common function name.
---- - @return The function Graph.
+---@brief Get a compiled common function by name.
 ---@param name string
----@return Engine.Graph
+---@return function
 function Data.GetCommonFunction(name) end
-
----@brief Generate a node graph from data.
----
---- - @param data The graph data dictionary.
---- - @param parent Optional parent object.
---- - @param parentClass Optional parent class.
---- - @return The generated Graph.
----@generic T
----@param data        Global.Data.GraphData
----@param parent      T | nil
----@param parentClass Class.ClassType<any> | nil
----@return Engine.Graph
-function Data.GenGraphFromData(data, parent, parentClass) end
 
 ---@brief Generate an actor from a resolved class path.
 ---
@@ -308,7 +292,7 @@ function Data.GenActorFromClassName(className, tag) end
 ---@param loadTexture?    fun(path: string): sf.Texture
 function Data.GenActorFromData(actorData, layerName, classVarChanges, loadTexture) end
 
---- Read static first-frame appearance without creating an Actor or instantiating its graph.
+--- Read static first-frame appearance without creating an Actor or executing its events.
 ---@param classPath       string
 ---@param classVarChanges table<string, Global.Data.ClassVarValue> | nil
 ---@return Global.Data.ActorPreviewData | nil

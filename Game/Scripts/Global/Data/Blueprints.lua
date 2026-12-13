@@ -1,6 +1,6 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
-local NodeCompiler = require("Global.Utils.NodeCompiler")
+local Blueprint = require("Global.Blueprint")
 local Logging = require("Global.Utils.Logging")
 
 local BlueprintFiles = require("Global.Data.BlueprintFiles")
@@ -17,8 +17,6 @@ local function prepareBlueprintData(data, loading)
     return data
 end
 
-local nilGraphParentClass = {}
-
 ---@class Global.Data.Blueprints
 local DataBlueprints = {}
 
@@ -29,21 +27,7 @@ function DataBlueprints:init(data, loading, classDict, options)
     self._state = data
     self._classDict = classDict
     self._loading = loading
-    self._graphTemplates = {}
     self._configResolver = options.configResolver
-    self._nodeCompilerContext = {
-        moduleCandidates = options.nodeModuleCandidates,
-        roots = {
-            {
-                name = "Engine",
-                value = Engine
-            },
-            {
-                name = "GlobalCore",
-                value = GlobalCore
-            }
-        }
-    }
     self._actorPreviews = ActorPreviews.new(classDict, function (classPath)
         return self:resolveClassPath(classPath)
     end, options
@@ -56,10 +40,6 @@ end
 
 function DataBlueprints:clearActorPreviewCache()
     self._actorPreviews:clear()
-end
-
-function DataBlueprints:clearGraphTemplates()
-    self._graphTemplates = {}
 end
 
 ---@return string[]
@@ -105,59 +85,7 @@ function DataBlueprints:getCommonFunction(name)
         ---@cast loadedData Global.Data.GraphData
         self._state.commonFunctionsData[name] = loadedData
     end
-    return self:genGraphFromData(self._state.commonFunctionsData[name])
-end
-
----@param data        Global.Data.GraphData
----@param parentClass Class.ClassType<any> | nil
----@return Engine.Graph
-function DataBlueprints:compileGraphTemplate(data, parentClass)
-    if self._graphTemplates[data] == nil then
-        self._graphTemplates[data] = {}
-    end
-    local parentKey = parentClass or nilGraphParentClass
-    if self._graphTemplates[data][parentKey] ~= nil then
-        return self._graphTemplates[data][parentKey]
-    end
-    local nodes = {}
-    local links = {}
-    local eventParams = deepcopy(data.eventParams or {})
-    local startNodes = deepcopy(data.startNodes or {})
-    for key, valueDict in pairs(data.nodeGraph) do
-        nodes[key] = {}
-        for _, node in ipairs(valueDict.nodes or {}) do
-            local nodeData = deepcopy(node)
-            nodeData.pos = nil
-            local resolvedDefinition = NodeCompiler.Compile(
-                nodeData.nodeFunction, parentClass, self._nodeCompilerContext
-            )
-            assert(
-                resolvedDefinition ~= nil,
-                "Function " .. tostring(nodeData.nodeFunction) .. " not found while compiling graph"
-            )
-            nodes[key][#nodes[key] + 1] = Engine.DataNode.new(
-                nodeData.nodeFunction, nodeData.params, resolvedDefinition
-            )
-        end
-        links[key] = deepcopy(valueDict.links or {})
-        if eventParams[key] == nil and (#nodes[key] > 0 or startNodes[key] ~= nil) then
-            local eventDefinition = NodeCompiler.Compile(key, parentClass, self._nodeCompilerContext)
-                or NodeCompiler.Compile("self." .. key, parentClass, self._nodeCompilerContext)
-            local paramNames = eventDefinition ~= nil and eventDefinition.paramNames or nil
-            if bool(paramNames) then
-                eventParams[key] = deepcopy(paramNames)
-            end
-        end
-    end
-    local template = Engine.Graph.new(
-        data.parent or Engine.Graph.NO_PARENT_CLASS, parentClass, nil, nodes, links, nil, startNodes, eventParams
-    )
-    self._graphTemplates[data][parentKey] = template
-    return template
-end
-
-function DataBlueprints:genGraphFromData(data, parent, parentClass)
-    return self:compileGraphTemplate(data, parentClass):instantiate(parent)
+    return Blueprint.Common(self._state.commonFunctionsData[name], name)
 end
 
 ---@param classVarChanges table<string, Global.Data.ClassVarValue> | nil
@@ -178,10 +106,6 @@ function DataBlueprints:genActorFromClassPath(classPath, tag, classVarChanges, l
     actor:setMapTag(tag == nil and "" or tostring(tag))
     actor.texturePath = texturePath
     BlueprintActorOverrides.ApplyGeneration(actor)
-    local graph = self._classDict:instantiateGraph(classPath, actor)
-    if graph ~= nil then
-        actor:setGraph(graph)
-    end
     if classVarChanges ~= nil then
         BlueprintActorOverrides.ApplyChanges(actor, classVarChanges, self._configResolver, resolveTexture)
         BlueprintActorOverrides.ApplyGeneration(actor)
@@ -243,12 +167,7 @@ end
 function DataBlueprints:installRuntimeProviders()
     RuntimeProviders.installBlueprint(function (classPath)
         return self:resolveBlueprintData(classPath)
-    end,
-        function (graphData, parentClass)
-            return self:compileGraphTemplate(graphData, parentClass)
-        end, function (template, parent)
-            return template:instantiate(parent)
-        end)
+    end)
 end
 
 return class(DataBlueprints)

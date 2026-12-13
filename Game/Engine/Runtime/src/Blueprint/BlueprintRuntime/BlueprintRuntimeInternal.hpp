@@ -15,12 +15,7 @@ struct EventDescriptor {
 };
 
 using EventArguments = std::vector<BlueprintRuntimeFacade::EventArgument>;
-using ObjectGraphResolver = std::function<std::shared_ptr<Graph>(
-    const std::shared_ptr<RuntimeObject>&)>;
-
-std::shared_ptr<Graph> requireBlueprintGraph(const RuntimeValue& graph);
 EventArguments eventArguments(const RuntimeValue& keywordArguments);
-std::function<void()> completionCallback(const RuntimeValue& value);
 bool hasBlueprintEvent(const RuntimeValue& object, const std::string& eventName,
                        const RuntimeHandle& classEventCache = {});
 std::vector<bool> hasBlueprintEvents(const RuntimeValue& object,
@@ -30,14 +25,10 @@ void dispatchBlueprintEvent(const RuntimeValue& object,
                             const RuntimeValue& rawObjectType,
                             const std::string& eventName,
                             const EventArguments& arguments,
-                            const std::function<void()>& onComplete,
+                            const RuntimeValue& onComplete,
                             const RuntimeHandle& keywordSource = {});
 void validateBlueprintEvent(const RuntimeValue& object,
                             const std::string& eventName);
-bool blueprintGraphHasExecutableEvent(const std::shared_ptr<Graph>& graph,
-                                      const std::string& eventName);
-bool blueprintGraphDataHasExecutableEvent(const RuntimeValue& graphData,
-                                          const std::string& eventName);
 bool classHasBlueprintEvent(const RuntimeValue& rawClass,
                             const std::string& eventName,
                             const RuntimeHandle& classEventCache = {});
@@ -47,12 +38,7 @@ bool executeParentBlueprintEvent(const RuntimeValue& object,
                                  const RuntimeValue& positionalArguments,
                                  const EventArguments& arguments,
                                  const RuntimeValue& localGraph,
-                                 const std::function<void()>& onComplete);
-bool executeBlueprintGraph(const std::shared_ptr<Graph>& graph,
-                           const std::string& eventName,
-                           const EventArguments& arguments,
-                           const RuntimeValue& localGraph,
-                           const std::function<void()>& onComplete);
+                                 const RuntimeValue& onComplete);
 void clearBlueprintRuntimeCaches(lua_State* state) noexcept;
 
 inline constexpr const char* BLUEPRINT_IMPLEMENTATION_CACHE_KEY =
@@ -63,7 +49,6 @@ inline constexpr const char* BLUEPRINT_CALLABLE_PARAMETER_CACHE_KEY =
     "Ludork.Runtime.blueprintCallableParameterCache";
 
 bool blueprintObjectIsDestroyed(const RuntimeValue& receiver);
-void invokeCompletion(const std::function<void()>& callback);
 std::shared_ptr<const EventDescriptor> runtimeEventDescriptor(
     const RuntimeValue& method, const RuntimeValue& classType,
     const std::string& eventName);
@@ -74,12 +59,6 @@ void invokeNamedRuntimeMethod(const RuntimeValue& object,
                               const EventArguments& arguments,
                               const RuntimeHandle& keywordSource = {});
 bool runtimeMethodHasImplementation(const RuntimeValue& method);
-ObjectGraphResolver& objectGraphResolver();
-std::shared_ptr<Graph> objectGraph(const RuntimeValue& object);
-bool generatedBlueprintGraphHasExecutableEvent(const RuntimeValue& classType,
-                                               const std::string& eventName);
-std::shared_ptr<Graph> generatedBlueprintGraph(const RuntimeValue& object,
-                                               const RuntimeValue& classType);
 EventArguments blueprintEventArguments(const RuntimeValue& classType,
                                        const std::string& eventName,
                                        const RuntimeValue& rawArguments,

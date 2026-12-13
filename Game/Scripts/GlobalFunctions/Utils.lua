@@ -232,16 +232,16 @@ function Utils.IF(condition)
 end
 
 function Utils.SetLocalValue(valueName, value)
-    loadContext().GetRefLocal(Utils.SetLocalValue)[valueName] = value
+    loadContext().GetRefLocal()[valueName] = value
 end
 
 function Utils.GetLocalValue(valueName, default)
-    local value = loadContext().GetRefLocal(Utils.GetLocalValue)[valueName]
+    local value = loadContext().GetRefLocal()[valueName]
     return valueOrDefault(value, default)
 end
 
 function Utils.GetLocalValueRef(valueName, default)
-    return Utils.CreateLocalRef(loadContext().GetRefLocal(Utils.GetLocalValueRef), valueName, default)
+    return Utils.CreateLocalRef(loadContext().GetRefLocal(), valueName, default)
 end
 
 function Utils.SetGameVariable(valueName, value)
@@ -325,20 +325,12 @@ function Utils.GetAnimVisualLength(animName)
 end
 
 function Utils.SUPER(obj, params, refLocal, eventName)
-    params = params or {}
-    refLocal = refLocal or loadContext().GetRefLocal(Utils.SUPER)
-    local graphContext = refLocal.__graph__
-    eventName = eventName or refLocal.__key__
-    if graphContext == nil or not bool(eventName) then
-        error("SUPER must be called from a blueprint event graph")
-    end
-    ---@cast eventName string
-    local class = graphContext.parentClass or Class.type(obj)
-    return loadEngine().BPBase.ExecuteParentEvent(obj, class, eventName, params, nil, refLocal)
+    local Blueprint = require("Global.Blueprint")
+    return Blueprint.Parent(obj, eventName, params or {}, refLocal)
 end
 
 function Utils.SELF()
-    local parent = loadContext().RequireGraphParent(Utils.SELF)
+    local parent = loadContext().RequireGraphParent()
     ---@cast parent table
     return parent
 end
@@ -378,23 +370,8 @@ function Utils.ToShortNumber(value)
 end
 
 function Utils.RunCommonFunction(commonFunctionName)
-    commonFunctionName = commonFunctionName == nil and "" or commonFunctionName
-    ---@type Engine.Graph | nil
-    local callerGraph = loadContext().GetRefLocal(Utils.RunCommonFunction).__graph__
-    local commonGraph = loadData().GetCommonFunction(commonFunctionName)
-    if callerGraph ~= nil then
-        commonGraph.parent = callerGraph.parent
-        commonGraph.localGraph = callerGraph.localGraph
-    end
-    if commonGraph:hasKey("common") then
-        return commonGraph:execute("common")
-    end
-    local keys = table.orderedStringKeys(commonGraph.startNodes or {})
-    local startKey = keys[1]
-    if startKey ~= nil then
-        return commonGraph:execute(startKey)
-    end
-    error("Common function '" .. commonFunctionName .. "' has no start nodes")
+    local fn = loadData().GetCommonFunction(commonFunctionName or "")
+    return table.pack(fn())
 end
 
 function Utils.RegisterEventBus(key, obj, functionName)
@@ -446,19 +423,19 @@ function Utils.EXEC(script)
 end
 
 function Utils.GetSelfAttr(attrName)
-    local obj = loadContext().RequireGraphParent(Utils.GetSelfAttr)
+    local obj = loadContext().RequireGraphParent()
     ---@cast obj table
     return Utils.GetAttr(obj, attrName)
 end
 
 function Utils.SetSelfAttr(attrName, value)
-    local obj = loadContext().RequireGraphParent(Utils.SetSelfAttr)
+    local obj = loadContext().RequireGraphParent()
     ---@cast obj table
     Utils.SetAttr(obj, attrName, value)
 end
 
 function Utils.IfPlayerOverlaps()
-    local obj = loadContext().RequireGraphParent(Utils.IfPlayerOverlaps)
+    local obj = loadContext().RequireGraphParent()
     ---@cast obj Engine.Actor
     local gameMap = loadContext().RequireSceneMap():getGameMap()
     if gameMap == nil then

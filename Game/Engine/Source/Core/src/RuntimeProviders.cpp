@@ -13,11 +13,8 @@ void RuntimeProviders::installData(
 }
 
 void RuntimeProviders::installBlueprint(
-    const RuntimeIdentityPtr& classDataByPath,
-    const RuntimeIdentityPtr& compileGraph,
-    const RuntimeIdentityPtr& instantiateGraphTemplate) {
-    ludork::runtime::detail::installBlueprintRuntimeProviders(
-        classDataByPath, compileGraph, instantiateGraphTemplate);
+    const RuntimeIdentityPtr& classDataByPath) {
+    ludork::runtime::detail::installBlueprintRuntimeProviders(classDataByPath);
 }
 
 void RuntimeProviders::installConfig(const RuntimeIdentityPtr& configResolver) {

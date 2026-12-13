@@ -177,6 +177,10 @@ jobs:
         with:
           name: windows-templates-plain.tar
           path: obj/pr-inputs
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-luac.tar
+          path: obj/pr-inputs
       - name: Generate editor SDK configuration
         run: python tools/build_toolchain.py editor-sdk
       - uses: actions/setup-dotnet@v5
@@ -186,6 +190,8 @@ jobs:
         shell: pwsh
         run: |
           python -X utf8 -m tarfile -e obj/pr-inputs/windows-native-environment.tar . --filter data
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 -m tarfile -e obj/pr-inputs/windows-luac.tar .tools/Lua --filter data
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force obj/pr-inputs/Templates | Out-Null
           python -X utf8 -m tarfile -e obj/pr-inputs/windows-templates-plain.tar obj/pr-inputs/Templates --filter data
@@ -198,7 +204,7 @@ jobs:
           dotnet build Ludork.csproj --configuration Release -r win-x64 -p:RestoreLockedMode=true --output obj/pr-inputs/editor
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./.tools/Toolchain/ludork-editor.exe editor-official-plugins prepare Plugins obj/pr-inputs/editor
-      - name: Export project data, UI and locale
+      - name: Export Blueprints, project data, UI and locale
         working-directory: obj/pr-inputs/editor
         shell: pwsh
         run: |
@@ -206,6 +212,8 @@ jobs:
             dotnet Ludork.dll --export-project $project.FullName
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $record = Get-Content (Join-Path $project.FullName 'EditorCache/ProjectExport.json') -Raw | ConvertFrom-Json -AsHashtable
+            if (-not $record.complete -or $null -eq $record.snapshot.blueprints.outputs) { throw "Missing Blueprint export in $project." }
+            if ($record.snapshot.blueprints.outputs.Values -contains 'missing') { throw "Incomplete Blueprint export in $project." }
             foreach ($workbook in 'Data/Locale/Locale.xlsx', 'Data/Locale/NodeLocale.xlsx', 'Data/Locale/LabelLocale.xlsx') {
               if ((Test-Path (Join-Path $project.FullName $workbook)) -and -not $record.snapshot.inputs.Contains($workbook)) { throw "Official Locale Tools did not export $workbook in $project." }
             }

@@ -13,6 +13,7 @@ import sys
 from . import server_config
 from .compile_lua import resolve_luac
 from .file_workers import process_worker_count
+from .finalize_package import validate_blueprint_exports
 from .pack_error import PackError
 from .package_process import run
 from .package_resources import copy_package_legal_files, prepare_runtime_resources
@@ -164,6 +165,8 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
         raise PackError("--initial-heap-mib must be a positive integer.", EXIT_PROJECT)
     project = pathlib.Path(os.path.abspath(args.project.expanduser()))
     ffmpeg = _validate_project(project)
+    if not args.check:
+        validate_blueprint_exports(project)
     metadata = read_package_metadata(project, args.version, args.dev)
     dist = pathlib.Path(os.path.abspath(args.dist.expanduser())) if args.dist else project / "dist"
     destination = dist / (metadata.package_name + "-webgl")

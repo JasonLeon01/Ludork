@@ -14,10 +14,7 @@ public:
         EngineDataProviders::TextConfigResolver plainTextConfigResolver);
 
     BIND_METHOD(metadata = false)
-    static void installBlueprint(
-        const RuntimeIdentityPtr& classDataByPath,
-        const RuntimeIdentityPtr& compileGraph,
-        const RuntimeIdentityPtr& instantiateGraphTemplate);
+    static void installBlueprint(const RuntimeIdentityPtr& classDataByPath);
 
     BIND_METHOD(metadata = false)
     static void installConfig(const RuntimeIdentityPtr& configResolver);

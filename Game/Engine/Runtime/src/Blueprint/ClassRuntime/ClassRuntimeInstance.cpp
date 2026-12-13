@@ -13,7 +13,6 @@ extern "C" {
 }
 
 #include <Runtime/Components/ComponentRuntime.hpp>
-#include <Runtime/NodeGraph/Graph.hpp>
 #include <Runtime/RuntimeValue.hpp>
 #include <RuntimeSession.hpp>
 #include <Runtime/RuntimeSession.hpp>
@@ -90,39 +89,6 @@ RuntimeValue storeConfigReferences(
 }
 
 }  // namespace
-
-std::shared_ptr<Graph> compileGraphTemplate(const RuntimeValue& data,
-                                            const RuntimeValue& classType) {
-    const RuntimeValue graphData = rawGet(intern(data), "graph");
-    return isTable(graphData) ? runtimeProviders().compileBlueprintGraph(
-                                    identity(graphData), identity(classType))
-                              : nullptr;
-}
-
-bool classGraphHasExecutableEvent(const std::string& classPath,
-                                  const std::string& eventName) {
-    const auto& records = resolverState().records;
-    const auto record = records.find(classPath);
-    return record != records.end() &&
-           record->second->graphTemplate != nullptr &&
-           record->second->graphTemplate->hasExecutableEvent(eventName);
-}
-
-std::shared_ptr<Graph> instantiateClassGraph(const std::string& classPath,
-                                             const RuntimeValue& parent) {
-    auto& records = resolverState().records;
-    auto found = records.find(classPath);
-    if (found == records.end()) {
-        resolveClass(RuntimeValue(classPath), RuntimeValue());
-        found = records.find(classPath);
-    }
-    if (found == records.end() || found->second->scriptMixin ||
-        found->second->graphTemplate == nullptr) {
-        return nullptr;
-    }
-    return runtimeProviders().instantiateBlueprintGraph(
-        found->second->graphTemplate, identity(parent));
-}
 
 std::string declaringModule(const RuntimeValue& value) {
     return is<std::string>(value) ? as<std::string>(value) : std::string();

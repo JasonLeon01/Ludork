@@ -3,7 +3,7 @@
 
 #include <CoreMinimal.hpp>
 #include <RuntimeApi.hpp>
-#include <Runtime/NodeGraph/Graph.hpp>
+#include <Runtime/RuntimeValue.hpp>
 
 BIND_CLASS()
 class LUDORK_RUNTIME_API BPBase {
@@ -32,27 +32,11 @@ public:
     static bool ClassHasBlueprintEvent(const RuntimeIdentityPtr& classType,
                                        const std::string& eventName);
 
-    BIND_METHOD(name = "_graphHasExecutableEvent", metadata = false,
-                allow_nil = "graph")
-    static bool GraphHasExecutableEvent(const std::shared_ptr<Graph>& graph,
-                                        const std::string& eventName);
-
-    BIND_METHOD(name = "_graphDataHasExecutableEvent", metadata = false)
-    static bool GraphDataHasExecutableEvent(const RuntimeValue& graphData,
-                                            const std::string& eventName);
-
     BIND_METHOD(defaults = {nil, nil, nil, nil})
     static bool ExecuteParentEvent(
         const RuntimeIdentityPtr& object, const RuntimeIdentityPtr& classType,
         const std::string& eventName,
         const RuntimeIdentityPtr& arguments = nullptr,
-        const RuntimeIdentityPtr& keywordArguments = nullptr,
-        const RuntimeIdentityPtr& localGraph = nullptr,
-        const RuntimeIdentityPtr& onComplete = nullptr);
-
-    BIND_METHOD(defaults = {nil, nil, nil}, metadata = false)
-    static bool ExecuteGraph(
-        const std::shared_ptr<Graph>& graph, const std::string& eventName,
         const RuntimeIdentityPtr& keywordArguments = nullptr,
         const RuntimeIdentityPtr& localGraph = nullptr,
         const RuntimeIdentityPtr& onComplete = nullptr);

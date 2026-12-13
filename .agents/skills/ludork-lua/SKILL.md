@@ -20,7 +20,7 @@ Read additional pages only for the affected behaviour:
 - For Magic Tower movement, combat or inventory read `Game Templates/Magic Tower/Actors Enemies Items and Equipment.md` and the affected type's API page. For STG read `Game Templates/Bullet Hell.md`.
 - Attributes, abilities or Effects: `Lua and Blueprint Scripting/Global and Core Modules/Global APIs/Gameplay.md`. The ability system is native `GlobalCore`; do not recreate `Global.Gameplay` modules.
 - General Data or saves: `Editor User Guide/General Data and Text Config.md` and `Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md`.
-- Graph execution or `_meta.lua`: [ludork-bindings](../ludork-bindings/SKILL.md). UI controllers/assets: [ludork-ui](../ludork-ui/SKILL.md).
+- Blueprint Export, generated Lua, event execution or `_meta.lua`: [ludork-bindings](../ludork-bindings/SKILL.md). UI controllers/assets: [ludork-ui](../ludork-ui/SKILL.md).
 
 ## Implement against Native APIs
 
@@ -41,9 +41,11 @@ For known bound value types that expose instance copying (such as LuaSF vectors,
 
 ## Preserve runtime boundaries
 
+- Follow the [Blueprint compilation contract](../ludork-bindings/SKILL.md#blueprint-compilation). `ClassDict:getData` and `Global.Data.GetClassData` expose the shared definition. Changing that table does not rebuild a class. Export changed definitions and restart the VM. Keep compatible handwritten Mixin methods reloadable through `$r`.
+- `Global.Data.GetCommonFunction(name)` returns a callable. Nested calls share the caller's owner and locals. Preserve parent argument fallback, event re-entry guards and cancellation across Lua callbacks. Keep `GlobalFunctions.NodeGraph.initLatent()` in the startup path for asynchronous updates.
 - Use injected `PLATFORM` for platform logic, never path separators or environment heuristics. Do not add pickle readers/writers, pickle-only APIs or JSON substitutes under pickle names; saves use the documented Ludork format.
 - Log through `Global.Utils.Logging`, with default `INFO` and `LEVEL:message` format. Use DEBUG for detail, INFO for stages/timings, WARNING for recoverable problems and ERROR for unrecoverable failures. Logging does not raise. Avoid routine tick/render/input/Actor-lifecycle/node logs and direct `print`/`io.stderr` calls.
 - Required resource, data and type failures propagate to the host. Do not use `pcall`/`xpcall` just to log, swallow errors or continue with defaults. A protected probe is appropriate only when an exception is an intended protocol branch and no explicit state/type/result API covers it; stable APIs need no function-existence probes.
-- Gameplay changes must preserve finite Base/Current values, integer attributes, side-effect-free previews and validation of required Effects before committing combat or settlement. General Data graphs activate explicitly as synchronous abilities against `GameplayEventData.target`; save restoration rebuilds persistent abilities/Effects after batched Base restoration without replaying member graphs. Follow the linked docs for the complete contracts.
+- Gameplay changes must preserve finite Base/Current values, integer attributes, side-effect-free previews and validation of required Effects before committing combat or settlement. General Data member functions run synchronously on explicit ability activation. The owner is `GameplayEventData`. Use its `target` for the affected Actor. Reject Latent nodes and return `NoGraph` for a missing implementation. Restore persistent abilities/Effects after batched Base restoration without replaying member events.
 
 Finish with the affected checks in [ludork-verify](../ludork-verify/SKILL.md), including EmmyLua formatting and full-workspace diagnostics. Keep authoritative types exact; use a cast after a real runtime check or a narrow suppression only for a confirmed analyser limitation. Templates retain authored and native binding declarations. Export recreates UI and General Data declarations from the saved project inputs. Packaging removes the entire stub tree and compilation excludes `.d.lua`.

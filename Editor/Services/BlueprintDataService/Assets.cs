@@ -24,7 +24,9 @@ public sealed partial class BlueprintDataService
             return false;
         validateAttributeChange(normalizedKey, blueprint);
         blueprintDocuments.RecordChange(key);
-        data[normalizedKey] = (JsonObject)blueprint.DeepClone();
+        JsonObject value = (JsonObject)blueprint.DeepClone();
+        value.Remove("compiledContent");
+        data[normalizedKey] = value;
         store.refreshModifiedState();
         return true;
     }
@@ -42,6 +44,7 @@ public sealed partial class BlueprintDataService
             return false;
         JsonObject value = (JsonObject)blueprint.DeepClone();
         value.Remove("type");
+        value.Remove("compiledContent");
         if (JsonNode.DeepEquals(current, value))
             return false;
         validateAttributeChange(normalizedKey, value);
@@ -77,6 +80,7 @@ public sealed partial class BlueprintDataService
                 ["startNodes"] = new JsonObject(),
             }
             : (JsonObject)commonFunction.DeepClone();
+        value.Remove("compiledContent");
         commonFunctionDocuments.RecordChange(key);
         data[key] = value;
         store.refreshModifiedState();
@@ -87,13 +91,15 @@ public sealed partial class BlueprintDataService
     {
         string key = ProjectDataStore.normalizeJsonKey(name);
         EditorDocumentCollection data = commonFunctionDocuments;
+        JsonObject value = (JsonObject)commonFunction.DeepClone();
+        value.Remove("compiledContent");
         if (!data.TryGetValue(key, out JsonObject? current)
-            || JsonNode.DeepEquals(current, commonFunction))
+            || JsonNode.DeepEquals(current, value))
         {
             return false;
         }
         commonFunctionDocuments.RecordChange(name);
-        data[key] = (JsonObject)commonFunction.DeepClone();
+        data[key] = value;
         store.refreshModifiedState();
         return true;
     }

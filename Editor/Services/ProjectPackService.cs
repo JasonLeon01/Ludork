@@ -146,16 +146,19 @@ public sealed class ProjectPackService
     private static readonly UTF8Encoding utf8 = new(false);
     private readonly string projectPath;
     private readonly ProjectOperationPipeline operationPipeline;
+    private readonly ProjectExportService exportState;
     private readonly Func<Action<string>, CancellationToken, Task<ProjectExportResult>> exportProject;
 
     public ProjectPackService(
         string projectPath,
+        ProjectExportService exportState,
         Func<Action<string>, CancellationToken, Task<ProjectExportResult>> exportProject,
         IEditorPluginRuntime? pluginRuntime = null)
     {
         if (!Path.IsPathFullyQualified(projectPath))
             throw new ArgumentException(nameof(projectPath));
         this.projectPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectPath));
+        this.exportState = exportState;
         operationPipeline = new ProjectOperationPipeline(this.projectPath, pluginRuntime);
         this.exportProject = exportProject;
     }
@@ -353,6 +356,8 @@ public sealed class ProjectPackService
                         ProjectPackFailure.PluginPreparationFailed,
                         preparation.Error);
                 }
+                if (!await exportState.CheckAsync(cancellationToken))
+                    return ProjectPackResult.Failed(ProjectPackFailure.ExportFailed, exportState.Detail);
             }
         }
         catch (OperationCanceledException)

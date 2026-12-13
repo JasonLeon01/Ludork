@@ -64,6 +64,11 @@ SCRIPT_INPUTS = (
     "Game/Scripts/*", "Game/.emmyrc.json", "Game/.emmyrc.lua", "Game/.luarc.json",
     "Game/Data/UI/*", "Game/Data/Locale/*", "Plugins/OfficialLocaleTools/*",
     "Game/Data/General/*", "Game/Data/Animations/*", "Game/Data/Particles/*",
+    "Game/Data/Blueprints/*", "Game/Data/CommonFunctions/*",
+    "Editor/Services/BlueprintLuaCompiler/*", "Editor/Services/BlueprintExport.cs",
+    "Editor/Services/BlueprintContent.cs", "Editor/Services/BlueprintNodeDefinitionCatalog.cs",
+    "Editor/Services/BlueprintValidation*.cs", "Editor/Services/BlueprintClassResolver.cs",
+    "Editor/Services/LuaMetadata*", "Editor/Models/BlueprintGraphNodeDefinition.cs",
     "Editor/Services/GeneralEnumService.cs", "Editor/Services/GeneralDataExport.cs",
     "Editor/Services/ProjectEnumCatalog.cs", "Editor/Services/ProjectExportService.cs", "Program.cs",
 )

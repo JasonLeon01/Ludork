@@ -13,10 +13,8 @@ local LiveDebug = {}
 
 ---@type table<integer, Source.Scenes.MapSceneBase>
 local sceneRef = setmetatable({}, { __mode = "v" })
----@type (fun(gameMap: GameMap))?
-local cancelPlayerPath
----@type Internal.LiveDebug.VariableChangedCallback?
-local onVariableChanged
+---@type { cancelPath?: fun(gameMap: GameMap), variableChanged?: Internal.LiveDebug.VariableChangedCallback }
+local sceneCallbacks = {}
 ---@type table<integer, GameMap>
 local mapRef = setmetatable({}, { __mode = "v" })
 local installed = false
@@ -148,8 +146,8 @@ end
 ---@param actor Engine.Actor
 ---@param view  Internal.LiveDebug.View
 local function stopActorMovement(actor, view)
-    if actor == view.player and cancelPlayerPath ~= nil then
-        cancelPlayerPath(view.gameMap)
+    if actor == view.player and sceneCallbacks.cancelPath ~= nil then
+        sceneCallbacks.cancelPath(view.gameMap)
     end
     if Class.isInstance(actor, BaseActor) then
         ---@cast actor Global.BaseActor
@@ -263,7 +261,9 @@ local function handle(request)
         stopActorMovement(actor, view)
         actor:destroy()
     elseif request.action == "setVariable" then
-        Values.Write(actor, assert(request.name, "Variable name is required"), request.value, onVariableChanged)
+        Values.Write(
+            actor, assert(request.name, "Variable name is required"), request.value, sceneCallbacks.variableChanged
+        )
     else
         response.success = false
         response.error = "unknown_action"
@@ -288,8 +288,8 @@ end
 
 local function clearScene()
     sceneRef[1] = nil
-    cancelPlayerPath = nil
-    onVariableChanged = nil
+    sceneCallbacks.cancelPath = nil
+    sceneCallbacks.variableChanged = nil
     TileUpdates.Reset()
 end
 
@@ -305,8 +305,8 @@ end
 
 function LiveDebug.BindScene(scene, cancelPath, variableChanged)
     sceneRef[1] = scene
-    cancelPlayerPath = cancelPath
-    onVariableChanged = variableChanged
+    sceneCallbacks.cancelPath = cancelPath
+    sceneCallbacks.variableChanged = variableChanged
 end
 
 function LiveDebug.UnbindScene(scene)

@@ -377,6 +377,7 @@ public sealed partial class ProjectDataStore
             throw new InvalidDataException(path + ": " + string.Join(Environment.NewLine, errors));
         if (!sections[section].PreserveType)
             data.Remove("type");
+        BlueprintContent.Remove(section, data);
         return data;
     }
 }

@@ -19,6 +19,6 @@ public static class EditorExportWorkflow
         if (!await EditorSaveWorkflow.TrySaveAsync(owner, saveService))
             return ProjectExportResult.CancelledResult();
         cancellationToken.ThrowIfCancellationRequested();
-        return await exportService.ExportAsync(writeOutput, cancellationToken);
+        return await exportService.ExportAsync(writeOutput, cancellationToken, saveService.ExternalChanges);
     }
 }

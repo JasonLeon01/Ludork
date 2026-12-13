@@ -139,7 +139,6 @@ local function releaseRemoteShop(self)
     self._remoteShopActor = nil
     if actor ~= nil then
         actor:cancelAsyncOperations()
-        actor:setGraph(nil)
     end
 end
 

@@ -317,7 +317,7 @@ public sealed partial class ProjectDataStore
                 rejected.Add((absolutePath, section, key));
         }
         JsonObject?[] recovered = EditorValidationBatch.RunFiles(rejected,
-            input => File.Exists(input.Path) ? readExternalDataFile(input.Path, sections[input.Section]) : null,
+            input => File.Exists(input.Path) ? readExternalDataFile(input.Path, input.Section) : null,
             loadCancellationToken);
         for (int index = 0; index < rejected.Count; index++)
             if (recovered[index] is JsonObject data)

@@ -75,7 +75,7 @@ function Mota.OpenShop(items, canSell, actor)
     if actor == nil then
         local Engine = require("Engine")
 
-        local owner = loadContext().GetGraphOwner(Mota.OpenShop)
+        local owner = loadContext().GetGraphOwner()
         if Class.isInstance(owner, Engine.Actor) then
             ---@cast owner Engine.Actor
             actor = owner

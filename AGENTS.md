@@ -20,18 +20,26 @@ Identify the owner before editing. Read the applicable skills below, including w
 | Editor and plug-ins | `Editor/{Views,ViewModels,Models,Controls,Services}/`, `Plugins/`, `Ludork.csproj` |
 | C++ runtime, host, platform code and source layout | [ludork-native](.agents/skills/ludork-native/SKILL.md) · `Game/Application/`, `Game/Engine/{Runtime,Standard,Source}/` |
 | Client Lua, Standard globals, Script Mixins or Default Gameplay | [ludork-lua](.agents/skills/ludork-lua/SKILL.md) · owning template's `Scripts/`, `Scripts/stub/`, `Data/` |
-| Core bindings, bindgen, Blueprint metadata or graph execution | [ludork-bindings](.agents/skills/ludork-bindings/SKILL.md) · annotated declarations, handwritten `*_meta.lua` and `Toolchain/core_bindgen/` |
+| Core bindings, bindgen or Blueprint metadata | [ludork-bindings](.agents/skills/ludork-bindings/SKILL.md) · annotated declarations, handwritten `*_meta.lua` and `Toolchain/core_bindgen/` |
+| Blueprints, Script Mixin classes, Common Functions or General Data member graphs | [ludork-bindings](.agents/skills/ludork-bindings/SKILL.md#blueprint-compilation) · `Editor/Services/BlueprintLuaCompiler/`, `Game/Scripts/Global/Blueprint.lua` and `Game/Engine/Runtime/src/Blueprint/` |
 | Avalonia inputs, game UI assets and icons, Controllers or native UI adapters | [ludork-ui](.agents/skills/ludork-ui/SKILL.md) · `Editor/Views/Utils/EditorInputs.cs`, owning template's `Data/UI/` |
 | Project server, server Lua, game networking or server packaging | [ludork-server](.agents/skills/ludork-server/SKILL.md) · [Server/README.md](Server/README.md), `Server/`, `Game/Engine/Source/Global/`, `Game/Scripts/Global/Net*` |
 | Create, edit, pack or validate transparent 2D effects or 32px tilesets | [create-2d-vfx-animation](.agents/skills/create-2d-vfx-animation/SKILL.md) or [create-rpg-maker-tileset](.agents/skills/create-rpg-maker-tileset/SKILL.md) |
 | Choosing or running checks, generators, builds, packages or CI | [ludork-verify](.agents/skills/ludork-verify/SKILL.md) · `Toolchain/`, [tools/README.md](tools/README.md) |
 
+## Blueprint changes
+
+- Edit the graph, class fields, Mixin source or declaring metadata. Run project **Export** to regenerate `compiledContent` and keep it with the owning JSON in version control. Never hand-edit these chunks. Development projects store `lua` and `meta` as arrays of source lines. Join the lines with LF (`\n`). Only package staging may convert each array to a single Base64 bytecode string. Both fields must use the same representation.
+- When opening a C++ Source project with current build files and a successful export record, repair missing or damaged embedded output with Export alone only if saved inputs and dependencies still match. Leave source edits for manual Export.
+- Keep the original definitions for editing and inspection. The game executes generated Lua directly. Do not introduce a runtime graph interpreter or fall back to saved nodes and links when generated content is missing or invalid.
+
 ## Game templates
 
 - Keep `Game/` runnable with Init, title commands, settings, save/load and a fullscreen `SceneMap` with one stationary Player. Empty gameplay databases and zero tilesets are valid. Tower movement, combat, HUD, menus, dialogue, data and assets belong to `GameTemplates/MOTA/`. Extend the shared scene and keep gameplay-specific Blueprint nodes in separate modules.
 - Build Standalone and C++ Source with and without FFmpeg from `Game/`. New Project defaults to `EMPTY`. Each `GameTemplates/<name>/` adds files and replaces matching relative paths as whole files, including JSON maps. The horizontal selector displays 96×96 PNGs from `Editor/Assets/GameTemplates/` above names localized by filename stem. Development packages bundle gameplay directories. Missing templates come from the matching release, one cross-platform archive per template.
-- Edit the owning sources. Refresh ignored `.GameTemplatesLocal/` Source projects using [create_game_templates_local.py](tools/create_game_templates_local.py). Use `--write-back <name>` only to bring authored changes back from a composed project. Keep this script outside the packaged Toolchain. Export and verify each affected composed project.
+- Edit the owning sources. Refresh ignored `.GameTemplatesLocal/` Source projects using [create_game_templates_local.py](tools/create_game_templates_local.py). Export and verify each affected composed project. Review local changes before using `--write-back <name>` to return intended edits and regenerated Blueprint JSON to their owners. Write back shared changes through `Empty` first to avoid unintended overlay copies. Keep this script outside the packaged Toolchain.
 - Track `Game/Scripts/Entry.lua.in` and keep generated `Entry.lua` local. Use `LudorkSample` for the base, `LudorkSample_<UPPERCASE_TEMPLATE_KEY>` for composed projects and the user's application name for New Project. Keep settings and saves isolated.
+- Local template projects enable the local server by default. Their `Server` symlinks share the repository's `Server/` sources and data. Keep the links out of write-back and client packages. Use an isolated server copy for probes.
 - Keep save writers, readers and declarations on the current schema. Migrate affected development saves once when that schema changes.
 
 ## Documentation workflow

@@ -61,18 +61,6 @@ RuntimeValue ClassRuntimeFacade::classData(const std::string& classPath) const {
     return std::get<1>(resolveClass(RuntimeValue(classPath), RuntimeValue()));
 }
 
-std::shared_ptr<Graph> ClassRuntimeFacade::instantiateGraph(
-    const std::string& classPath, const RuntimeValue& parent) const {
-    ludork::runtime::RuntimeScope runtime;
-    return instantiateClassGraph(classPath, parent);
-}
-
-bool ClassRuntimeFacade::graphHasExecutableEvent(
-    const std::string& classPath, const std::string& eventName) const {
-    ludork::runtime::RuntimeScope runtime;
-    return classGraphHasExecutableEvent(classPath, eventName);
-}
-
 bool ClassRuntimeFacade::containsCached(const std::string& classPath) const {
     ludork::runtime::RuntimeScope runtime;
     return resolverState().records.contains(classPath);

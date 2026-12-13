@@ -67,7 +67,7 @@ macOS:
 dotnet run --project Ludork.csproj
 ```
 
-Initialisation prepares dependencies and the editor preview host. Build the Game project separately with `.tools\Toolchain\ludork-build.exe native-build Game Debug` or `./.tools/Toolchain/ludork-build native-build Game Debug`.
+To try the repository samples, use the prepared Python environment to run `python tools/create_game_templates_local.py`. Choose `Empty`, `MOTA` or `STG` under `.GameTemplatesLocal/`, open its `Main.proj` and run **Construct → Export → Play**. Export generates Blueprint Lua classes and functions and embeds them in the corresponding JSON files.
 
 See the [tool reference](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md) for build commands, CI packages and documentation maintenance.
 

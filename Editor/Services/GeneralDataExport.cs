@@ -10,13 +10,14 @@ namespace Ludork.Services;
 
 internal sealed class GeneralDataExport
 {
-    private static readonly string[] sections = ["General", "Animations", "Particles"];
+    private static readonly string[] sections = ["General", "Animations", "Particles", "Blueprints", "CommonFunctions"];
 
     internal SortedDictionary<string, string> Inputs { get; } = new(StringComparer.Ordinal);
     internal IReadOnlyDictionary<string, JsonObject> General { get; }
     internal ProjectEnumCatalog Catalog { get; }
     internal string[] OutputPaths { get; }
     internal string[] ObsoletePaths { get; }
+    internal BlueprintExport Blueprints { get; }
 
     internal GeneralDataExport(string projectPath, GeneralEnumService generator, CancellationToken token)
     {
@@ -30,24 +31,34 @@ internal sealed class GeneralDataExport
             if (Directory.Exists(root))
                 collect(section, root, root);
         }
-        (string Key, JsonObject Data, string Hash)[] contents = EditorValidationBatch.RunFiles(files, input =>
+        BlueprintExport.Document[] contents = EditorValidationBatch.RunFiles(files, input =>
         {
             byte[] content = File.ReadAllBytes(input.Path);
             string key = Path.ChangeExtension(Path.GetRelativePath(input.Root, input.Path), null)!.Replace('\\', '/');
             (_, JsonObject? data, string? error) = ProjectDataStore.ParseSectionFile(
-                input.Section, key, collections[input.Section], content);
+                input.Section, key, collections[input.Section], content, forExport: BlueprintContent.IsSource(input.Section));
             if (data is null)
-                throw new InvalidDataException(input.Path + ": " + (string.IsNullOrEmpty(error) ? "Invalid project data" : error));
-            return (key, data, Convert.ToHexStringLower(SHA256.HashData(content)));
+            {
+                string detail = input.Path + ": " + (string.IsNullOrEmpty(error) ? "Invalid project data" : error);
+                if (input.Section is "Blueprints" or "CommonFunctions")
+                    throw new BlueprintCompilationException(detail);
+                throw new InvalidDataException(detail);
+            }
+            return new BlueprintExport.Document(input.Section, key, relative(input.Path), data, content);
         }, token);
-        for (int index = 0; index < files.Count; index++)
+        foreach (BlueprintExport.Document file in contents)
         {
-            (string key, JsonObject data, string hash) = contents[index];
-            collections[files[index].Section].Add(key, data);
-            Inputs.Add(relative(files[index].Path), hash);
+            collections[file.Section].Add(file.Key, file.Data);
+            Inputs.Add(file.Path, file.Section switch
+            {
+                "General" => BlueprintContent.GeneralHash(file.Data),
+                "Blueprints" or "CommonFunctions" => BlueprintContent.InputHash(file.Section, file.Data),
+                _ => Convert.ToHexStringLower(SHA256.HashData(file.Content)),
+            });
         }
         General = collections["General"];
         Catalog = new ProjectEnumCatalog(General, collections["Animations"].Keys, collections["Particles"].Keys);
+        Blueprints = new BlueprintExport(projectPath, contents, collections["Blueprints"]);
         string[] expected = generator.GetOutputPaths(Catalog);
         ObsoletePaths = generator.GetObsoletePaths(expected, token);
         OutputPaths = expected.Concat(ObsoletePaths).Select(relative).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

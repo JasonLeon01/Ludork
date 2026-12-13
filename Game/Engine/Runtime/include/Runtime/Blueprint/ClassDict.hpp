@@ -2,7 +2,8 @@
 
 #include <CoreMinimal.hpp>
 #include <RuntimeApi.hpp>
-#include <Runtime/NodeGraph/Graph.hpp>
+#include <Runtime/RuntimeValue.hpp>
+#include <optional>
 
 BIND_CLASS(metadata = false)
 class LUDORK_RUNTIME_API ClassDict {
@@ -17,13 +18,9 @@ public:
     /// @brief Resolve and return the session's shared JSON definition.
     /// @return The definition table, or nil for a module class. Unknown paths
     /// raise. Changes do not invalidate generated classes, instance defaults or
-    /// graph templates. Use copy/deepcopy when an independent table is needed.
+    /// compiled events. Use copy/deepcopy when an independent table is needed.
     BIND_METHOD(metadata = false)
     RuntimeValue getData(const std::string& classPath);
-
-    BIND_METHOD(metadata = false, allow_nil = "parent")
-    std::shared_ptr<Graph> instantiateGraph(const std::string& classPath,
-                                            RuntimeValue parent);
 
     BIND_METHOD(metadata = false)
     bool containsCached(const std::string& classPath) const;

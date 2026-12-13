@@ -167,18 +167,6 @@ void Actor::lateUpdate(float deltaTime) {
     static_cast<void>(deltaTime);
 }
 
-void Actor::setGraph(const std::shared_ptr<Graph>& graph) {
-    graph_ = graph;
-}
-
-std::shared_ptr<Graph> Actor::getGraph() const {
-    return graph_;
-}
-
-bool Actor::hasGraph() const {
-    return static_cast<bool>(graph_);
-}
-
 const std::string& Actor::getMapTag() const {
     return mapTag_;
 }

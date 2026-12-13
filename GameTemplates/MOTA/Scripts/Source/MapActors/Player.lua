@@ -18,10 +18,8 @@ local GameplayEffectSpec = GlobalCore.GameplayEffectSpec
 local GameplayEventData = GlobalCore.GameplayEventData
 local Character = Engine.Character
 local Input = Engine.Input
-local UP_KEYS = Input.getUpKeys()
-local DOWN_KEYS = Input.getDownKeys()
-local LEFT_KEYS = Input.getLeftKeys()
-local RIGHT_KEYS = Input.getRightKeys()
+---@type { up: Engine.InputActionKey[], down: Engine.InputActionKey[], left: Engine.InputActionKey[], right: Engine.InputActionKey[] } | nil
+local movementKeys
 
 ---@param player Source.MapActors.Player.Player
 ---@param kind   string
@@ -33,7 +31,7 @@ local function publishPlayerChanged(player, kind, name)
     Engine.publish(MotaEventKey.PlayerChanged, {
         owner = player,
         kind = kind,
-        name = name
+        name = name,
     })
 end
 
@@ -250,22 +248,30 @@ end
 
 ---@return sf.Vector2i | nil
 function getHeldKeyboardMoveOffset()
-    if Input.isActionHeld(UP_KEYS) then
+    if movementKeys == nil then
+        movementKeys = {
+            up = Input.getUpKeys(),
+            down = Input.getDownKeys(),
+            left = Input.getLeftKeys(),
+            right = Input.getRightKeys(),
+        }
+    end
+    if Input.isActionHeld(movementKeys.up) then
         local offset = sf.Vector2i.new(0, -1)
         ---@cast offset sf.Vector2i
         return offset
     end
-    if Input.isActionHeld(DOWN_KEYS) then
+    if Input.isActionHeld(movementKeys.down) then
         local offset = sf.Vector2i.new(0, 1)
         ---@cast offset sf.Vector2i
         return offset
     end
-    if Input.isActionHeld(LEFT_KEYS) then
+    if Input.isActionHeld(movementKeys.left) then
         local offset = sf.Vector2i.new(-1, 0)
         ---@cast offset sf.Vector2i
         return offset
     end
-    if Input.isActionHeld(RIGHT_KEYS) then
+    if Input.isActionHeld(movementKeys.right) then
         local offset = sf.Vector2i.new(1, 0)
         ---@cast offset sf.Vector2i
         return offset
@@ -285,7 +291,7 @@ function Player:asDict()
         items = copy(self._items),
         equips = copy(self._equips),
         equipInfo = copy(self._equipInfo),
-        states = Effects.GetStateStacks(self)
+        states = Effects.GetStateStacks(self),
     }
 end
 
@@ -293,7 +299,6 @@ function Player.InitPlayer(playerPath, applyInitialEquipment)
     local actor = PlayerBlueprint.Create(playerPath)
     actor:setAnimatable(true, true)
     actor:setCollisionEnabled(true)
-    assert(actor:hasGraph(), "Player blueprint graph is missing")
     if applyInitialEquipment ~= false then
         actor:applyInitialEquipment()
     end
@@ -449,7 +454,7 @@ function Player:_setEquippedItem(slot, equipID, executeGraph)
     local effect = Effects.CreateEquipmentEffect(equipID, slot, equipData.attrPlus)
     local eventData = createPlayerEvent(self, GameplayConstants.EQUIPMENT_EQUIP_EVENT, {
         equipID = equipID,
-        slot = slot
+        slot = slot,
     })
     local handle = self
         :getAbilitySystemComponent()

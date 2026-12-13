@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -70,6 +71,24 @@ public sealed class ProjectExternalChangeService : IDisposable
                     continue;
                 if (changes.Length == 0)
                     return true;
+                EditorDocumentState?[] saved = changes.Select(change => gameData.Documents.FindByPath(change.Path)?.SavedState).ToArray();
+                bool[] unchanged = await Task.Run(() => EditorValidationBatch.Run(Enumerable.Range(0, changes.Length).ToArray(),
+                    index => gameData.SameBlueprintSource(saved[index], changes[index]), token), token);
+                if (gameData.Documents.Revision != documentRevision)
+                    continue;
+                lock (sync)
+                {
+                    if (baselineRevision != revision)
+                        continue;
+                    if (unchanged.All(value => value))
+                    {
+                        foreach (ExternalFileChange change in changes)
+                            baseline[change.Path] = change.Fingerprint!;
+                        baselineRevision++;
+                        return true;
+                    }
+                }
+                changes = changes.Where((_, index) => !unchanged[index]).ToArray();
                 HashSet<string> pending = save.PendingInputPaths.ToHashSet(ProjectDiskSnapshot.PathComparer);
                 EditorDocument[] dirty = gameData.Documents.All.Where(document => document.IsModified
                     || pending.Contains(document.Path) || pending.Contains(document.SavedPath)).ToArray();
@@ -172,6 +191,13 @@ public sealed class ProjectExternalChangeService : IDisposable
             expected = new(baseline, ProjectDiskSnapshot.PathComparer);
         ProjectDiskSnapshot current = ProjectDiskSnapshot.Capture(gameData.ProjectPath, gameData.FingerprintCache, lifetime.Token);
         return ProjectDiskSnapshot.Equal(expected, current.Fingerprints);
+    }
+
+    internal bool MatchesSavedFile(string path, byte[] content)
+    {
+        string hash = Convert.ToHexString(SHA256.HashData(content));
+        lock (sync)
+            return baseline.GetValueOrDefault(path) == hash;
     }
 
     internal void AcceptFileOperations(IEnumerable<string> paths)

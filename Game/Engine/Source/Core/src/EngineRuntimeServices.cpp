@@ -4,7 +4,7 @@
 #include <Input/InputService.hpp>
 #include <Gameplay/Actor.hpp>
 #include <Runtime/Blueprint/BlueprintRuntime.hpp>
-#include <Runtime/NodeGraph/LatentManager.hpp>
+#include <Runtime/Async/LatentManager.hpp>
 #include <Runtime/RuntimeReference.hpp>
 #include <Runtime/RuntimeSession.hpp>
 #include <RuntimeSession.hpp>
@@ -13,12 +13,6 @@
 #include <stdexcept>
 
 namespace {
-
-std::shared_ptr<Graph> actorGraph(
-    const std::shared_ptr<RuntimeObject>& object) {
-    const std::shared_ptr<Actor> actor = ludork::Cast<Actor>(object);
-    return actor == nullptr ? nullptr : actor->getGraph();
-}
 
 std::shared_ptr<RuntimeObject> actorOwner(Actor& actor) {
     std::shared_ptr<RuntimeObject> owner = actor.runtimeOwner();
@@ -48,7 +42,6 @@ void initializeEngineRuntimeServices(lua_State* state) {
     state = execution.state();
     ludork::runtime::initialize(state);
     ludork::standard::registerRuntimeCleanup(state, ludork::engine::shutdown);
-    blueprintRuntime().setObjectGraphResolver(actorGraph);
     EventBus::setBlueprintEventValidator(
         [state](const RuntimeIdentityPtr& object,
                 const std::string& eventName) {

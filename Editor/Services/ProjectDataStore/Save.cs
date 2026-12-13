@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 
@@ -44,12 +45,18 @@ public sealed partial class ProjectDataStore
             .Where(document => document.Section == ProjectAssetPaths.Section).ToArray();
         EditorFileSaveBatch batch = new();
         ProjectAssetPathInputs assetInputs;
+        Dictionary<Guid, JsonObject?> savedSources;
         try
         {
             AssetPaths.AddToSaveBatch(batch);
             assetInputs = AssetPaths.CaptureInputs();
+            EditorDocument[] sources = modified.Where(document => BlueprintContent.IsSource(document.Section)
+                && document.Exists && document.SavedState.InternalData is not null && document.SavedPath == document.Path).ToArray();
+            savedSources = EditorValidationBatch.RunFiles(sources, document =>
+                (document.Id, Data: File.Exists(document.Path) ? ProjectLoadFile.ParseObject(File.ReadAllBytes(document.Path)) : null))
+                .ToDictionary(pair => pair.Id, pair => pair.Data);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             return new SaveResult(false, exception.Message);
         }
@@ -68,7 +75,9 @@ public sealed partial class ProjectDataStore
         foreach (EditorDocument document in modified)
         {
             progress?.Report(new EditorOperationProgress("EDIT_OPERATION_GENERATING", document.Path, generated++, modified.Length));
-            foreach (KeyValuePair<string, byte[]> output in document.PrepareSave())
+            IReadOnlyDictionary<string, byte[]> outputs = savedSources.TryGetValue(document.Id, out JsonObject? saved)
+                ? SerializeDocument(document, saved) : document.PrepareSave();
+            foreach (KeyValuePair<string, byte[]> output in outputs)
                 batch.Write(output.Key, output.Value);
             if (document.SavedState.InternalData is not null)
             {
@@ -152,7 +161,7 @@ public sealed partial class ProjectDataStore
         DataSaved?.Invoke(this, EventArgs.Empty);
     }
 
-    internal IReadOnlyDictionary<string, byte[]> SerializeDocument(EditorDocument document)
+    internal IReadOnlyDictionary<string, byte[]> SerializeDocument(EditorDocument document, JsonObject? saved = null)
     {
         if (document.InternalData is not JsonObject data)
             return new Dictionary<string, byte[]>();
@@ -164,9 +173,15 @@ public sealed partial class ProjectDataStore
         EditorDocumentCollection section = sections[document.Section];
         if (section.WriteType && section.ExpectedType is not null)
             payload["type"] = section.ExpectedType;
+        if (saved is not null)
+            BlueprintContent.PreserveUnchanged(document.Section, payload, saved);
+        else
+            BlueprintContent.Remove(document.Section, payload);
         return new Dictionary<string, byte[]>
         {
-            [document.Path] = Encoding.UTF8.GetBytes(payload.ToJsonString(WriteOptions) + "\n"),
+            [document.Path] = Encoding.UTF8.GetBytes(payload.ToJsonString(
+                BlueprintContent.Sources(document.Section, payload).Any(pair => pair.Source.ContainsKey("compiledContent"))
+                    ? BlueprintContent.WriteOptions : WriteOptions) + "\n"),
         };
     }
 

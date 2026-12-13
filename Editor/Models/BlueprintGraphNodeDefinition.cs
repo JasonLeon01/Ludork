@@ -40,4 +40,5 @@ public sealed class BlueprintGraphNodeDefinition
     public bool IsParent { get; }
     public bool IsContextRelevant { get; }
     public bool IsLatent { get; }
+    internal LuaNodeMemberMetadata? Member { get; init; }
 }

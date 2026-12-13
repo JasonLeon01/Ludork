@@ -1,22 +1,17 @@
 ---@meta GlobalFunctions.Context
 
 ---@class GlobalFunctions.Context.RefLocal
----@field __graph__ Engine.Graph | nil
----@field __key__   string | nil
 
 local Context = {}
 
----@param fn function
 ---@return GlobalFunctions.Context.RefLocal
-function Context.GetRefLocal(fn) end
+function Context.GetRefLocal() end
 
----@param fn function
 ---@return unknown
-function Context.RequireGraphParent(fn) end
+function Context.RequireGraphParent() end
 
----@param fn function
 ---@return unknown
-function Context.GetGraphOwner(fn) end
+function Context.GetGraphOwner() end
 
 ---@return Source.Scenes.SceneMap.SceneMap
 function Context.RequireSceneMap() end

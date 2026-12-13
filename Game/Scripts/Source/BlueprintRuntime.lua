@@ -7,11 +7,8 @@ local BlueprintRuntime = {}
 function BlueprintRuntime.Initialize()
     GlobalData.InitializeRuntime({
         configResolver = SourceSystem.GetConfigValue,
-        nodeModuleCandidates = function (prefix)
-            return { "Source." .. prefix, "Global." .. prefix }
-        end,
         conditionalActorBase = types.conditionalActorBase,
-        childActorComponentBase = types.childActorComponentBase
+        childActorComponentBase = types.childActorComponentBase,
     })
 end
 

@@ -179,7 +179,7 @@ function Scene.RecordAddedActor(actor)
 end
 
 function Scene.SelfRecordAdded()
-    local actor = loadContext().GetGraphOwner(Scene.SelfRecordAdded)
+    local actor = loadContext().GetGraphOwner()
     ---@cast actor Engine.Actor | nil
     if actor ~= nil then
         loadContext().RequireSceneMap():recordAddedActor(actor)
@@ -191,7 +191,7 @@ function Scene.RecordActorPosition(actor)
 end
 
 function Scene.SelfRecordActorPosition()
-    local actor = loadContext().GetGraphOwner(Scene.SelfRecordActorPosition)
+    local actor = loadContext().GetGraphOwner()
     ---@cast actor Engine.Actor | nil
     if actor ~= nil then
         loadContext().RequireSceneMap():recordActorPosition(actor)
@@ -203,7 +203,7 @@ function Scene.RecordDestroyedActor(actor)
 end
 
 function Scene.SelfRecordDestroyed()
-    local actor = loadContext().GetGraphOwner(Scene.SelfRecordDestroyed)
+    local actor = loadContext().GetGraphOwner()
     ---@cast actor Engine.Actor | nil
     if actor ~= nil then
         loadContext().RequireSceneMap():recordDestroyedActor(actor)
@@ -216,7 +216,7 @@ function Scene.RecordAndDestroyActor(actor)
 end
 
 function Scene.SelfRecordAndDestroy()
-    local actor = loadContext().GetGraphOwner(Scene.SelfRecordAndDestroy)
+    local actor = loadContext().GetGraphOwner()
     ---@cast actor Engine.Actor | nil
     if actor ~= nil then
         loadContext().RequireSceneMap():recordDestroyedActor(actor)

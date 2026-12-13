@@ -14,6 +14,7 @@ import tempfile
 from . import macos_sign, server_config
 from .tool_process import cancellation_signals, run as run_tool
 from .file_replace import remove_file, remove_tree, replace_path, wait_until_writable
+from .finalize_package import validate_blueprint_exports
 from .pack_error import PackError
 from .packaging_constants import EXIT_PROJECT, EXIT_TOOLCHAIN, RUNTIME_SETTINGS_FILES
 from .tool_paths import resolve_tools_directory
@@ -98,6 +99,7 @@ def validate_source(project: pathlib.Path) -> None:
 
 
 def validate_exports(project: pathlib.Path) -> None:
+    validate_blueprint_exports(project)
     changes = generate_assets(project, check=True)
     if changes:
         raise PackError("UI export is missing or outdated. Run editor Export first:\n" + "\n".join(changes), EXIT_PROJECT)

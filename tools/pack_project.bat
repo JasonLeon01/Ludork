@@ -100,6 +100,8 @@ if "%USE_LDPAK%"=="1" (
     if errorlevel 1 exit /b 1
 )
 
+"%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" content validate-blueprints "%PROJECT_DIR%"
+if errorlevel 1 exit /b 1
 set "DIST_DIR="
 set "NAME_OUTPUT=%TEMP%\ludork-pack-output-%RANDOM%-%RANDOM%.txt"
 "%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" output prepare "%PROJECT_DIR%" "%DIST_ROOT%" --metadata "%PACKAGE_METADATA%" > "%NAME_OUTPUT%"
