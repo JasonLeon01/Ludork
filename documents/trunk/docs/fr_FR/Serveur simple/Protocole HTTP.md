@@ -217,7 +217,7 @@ L’[API HTTP de gestion](#santé-http-et-gestion-en-lecture-seule) représente 
 
 ## Messages WebSocket
 
-Connectez-vous à `ws://host:6666/<URL-encoded-project>/api/v1/net` ou à `ws://host:6666/api/v1/net` pour un [domaine lié au projet](<Déploiement et paramètres de l’éditeur.md#lier-un-domaine-à-un-projet>). En HTTPS, les clients utilisent `wss://` via le proxy TLS. Ne mettez jamais les identifiants dans les URL. La compression des messages WebSocket est désactivée.
+Pour [l’exemple de déploiement](<Déploiement et paramètres de l’éditeur.md#déployer-et-démarrer>), connectez-vous à `ws://host:7100/api/v1/net`. En connexion directe, utilisez le port du jeu de votre instance. Avec un proxy TLS, utilisez une adresse telle que `wss://game.example.com/api/v1/net`. Ne mettez jamais les identifiants dans les URL. La compression des messages WebSocket est désactivée.
 
 Les **messages de contrôle** utilisent du texte JSON en UTF-8. Envoyez d’abord `{"type":"auth","key":"<project-key>"}` dans les 10 secondes, sans dépasser 32 Kio. Seul le [serveur local de l’éditeur](<Déploiement et paramètres de l’éditeur.md#configurer-le-client-de-développement>) accepte une clé vide. Une authentification absente ou invalide ferme la connexion avec le code `4401` et arrête la reconnexion automatique pour cette session de jeu. Attendez `{"type":"ready","version":1}` avant d’envoyer des messages applicatifs. L’admission au projet ne lie pas automatiquement de compte joueur.
 
@@ -249,22 +249,22 @@ client → serveur  {"type":"reset_ack","token":"<uuid>"}
 
 ## Santé HTTP et gestion en lecture seule
 
-La base de l’API HTTP est `http://host:6666/<project>/api/v1` (ou `http://host:6666/api/v1` pour un domaine lié au projet). `GET /health` ne nécessite aucune clé et retourne `{"service":"LudorkServer","project":"MyGame"}` : une URL nommant un projet exige exactement ce projet, tandis qu’une URL sans projet accepte tout nom de projet non vide.
+Dans le même exemple, l’URL de base de l’API HTTP est `http://host:7100/api/v1`. La route publique `GET /api/v1/health` ne nécessite aucune clé et renvoie `{"service":"LudorkServer","project":"MyGame"}`. Le champ `project` identifie le projet desservi par cette instance.
 
 Les requêtes et les écritures de données utilisent les API de modules WebSocket ; il n’existe aucun point d’accès REST de compte ou de champ ni de jeton d’écriture.
 
 Dans les services déployés, `GET /health` autorise les requêtes cross-origin du navigateur via `Access-Control-Allow-Origin: *` (les clients navigateur omettent les identifiants) ; le mode local omet CORS et restreint les requêtes navigateur au service local. Cette permission cross-origin ne s’applique qu’à la route publique de santé.
 
-Les routes de gestion se trouvent sous `/admin`. Le service Node.js de production sur le port `3333` sert le site web construit et relaie les requêtes API de même origine vers le port `6666` ; le backend impose l’authentification et n’active pas CORS pour la gestion.
+Ouvrez le site de gestion à la racine de son propre port, par exemple `http://host:7101/`. Le site relaie les appels de même origine sous `/api/v1/admin` vers le port du jeu configuré. Le backend impose l’authentification et n’active pas CORS pour la gestion.
 
 En lancement local, envoyez `{"key":"","password":""}` avec l’en-tête `X-Ludork-Admin: 1` et conservez le cookie de session ; un service déployé exige deux identifiants non vides.
 
-| Méthode et chemin sous `/admin` | Exigence | Corps en cas de succès |
+| Méthode et chemin sous `/api/v1/admin` | Exigence | Corps en cas de succès |
 | --- | --- | --- |
 | `POST /login` | JSON `{"key":"...","password":"..."}` et `X-Ludork-Admin: 1` | `{"project":"MyGame"}`, plus un cookie de session. |
 | `GET /session` | Cookie de session | `{"project":"MyGame"}` |
 | `POST /logout` | Cookie de session et `X-Ludork-Admin: 1` | `{}`, efface le cookie. |
-| `GET /status` | Cookie de session | Vue d’ensemble de l’exécution du projet (`project`, `localMode`, `uptimeSeconds`, `lua`, `network`, `policy` et résumé `storage`). |
+| `GET /status` | Cookie de session | Vue d’ensemble de l’exécution du projet (`project`, `localMode`, `uptimeSeconds`, `lua`, `network`, `policy` et résumé `storage`). L’objet `policy` indique `gamePort`, `managementPort` et `trustedProxyCount`. |
 | `GET /accounts` | Cookie de session, paramètres facultatifs `category` et `order=desc` | `{accounts:string[], nextCursor:string\|null}` |
 | `GET /accounts/:account/categories` | Cookie de session | `{categories:string[], nextCursor:string\|null}` |
 | `GET /accounts/:account/categories/:category` | Cookie de session, nom exact du champ `field` facultatif | `{value:WireValue, sizeBytes:number, updatedAt:string, fieldCount:number, nextCursor:string\|null}`. La table couvre une page. La taille, l’horodatage et le nombre de champs décrivent toute la catégorie. |
@@ -272,7 +272,7 @@ En lancement local, envoyez `{"key":"","password":""}` avec l’en-tête `X-Ludo
 
 Les trois routes de consultation des comptes acceptent un curseur exclusif facultatif `after`, une sous-chaîne de nom `q` insensible à la casse et une limite `limit` (1–100, 50 par défaut). Les résultats suivent l’ordre croissant des octets UTF-8, sauf si l’ordre décroissant des comptes est demandé. Omettez le curseur au départ, puis poursuivez avec `nextCursor` jusqu’à ce qu’il vaille `null`. Les valeurs volumineuses peuvent raccourcir une page. L’inspecteur filtre, copie et télécharge les champs de la page affichée. Utilisez **Global Query** pour effectuer une recherche sur plusieurs pages.
 
-Encodez chaque paramètre de chemin comme un seul segment d’URL. Les sessions sont liées au projet, expirent au bout de huit heures et sont invalidées par la déconnexion ou le redémarrage du backend ; les cookies sont `HttpOnly`, `SameSite=Strict` et limités à l’API de gestion du projet.
+Encodez chaque paramètre de chemin comme un seul segment d’URL. Les sessions sont liées au projet et expirent au bout de huit heures. La déconnexion et le redémarrage du backend les invalident. Le nom du cookie dépend du nom du projet et du port d’administration. Les cookies sont `HttpOnly`, `SameSite=Strict` et limités au chemin `/api/v1/admin`.
 
 Les réponses définissent `Cache-Control: no-store`, et le frontend ne stocke jamais d’identifiants dans le stockage du navigateur (uniquement des préférences d’interface non sensibles comme le thème). Il n’existe aucune API de gestion d’écriture ou de suppression ; la visionneuse affiche les entiers exacts, les clés typées et les chaînes d’octets échappées.
 

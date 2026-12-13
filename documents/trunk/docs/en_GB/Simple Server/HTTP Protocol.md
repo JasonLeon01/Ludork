@@ -217,7 +217,7 @@ The [management HTTP API](#http-health-and-read-only-management) represents a `W
 
 ## WebSocket messages
 
-Connect to `ws://host:6666/<URL-encoded-project>/api/v1/net` or `ws://host:6666/api/v1/net` for a [bound project domain](<Deployment and Editor Settings.md#bind-a-project-domain>). HTTPS clients use `wss://` through the TLS proxy. Keep credentials out of URLs. WebSocket message compression is disabled.
+Connect to `ws://host:7100/api/v1/net` for the [example deployment](<Deployment and Editor Settings.md#deploy-and-start>). Use your instance's game port for a direct connection, or `wss://game.example.com/api/v1/net` through the TLS proxy. Keep credentials out of URLs. WebSocket message compression is disabled.
 
 **Control messages** use UTF-8 JSON text. Send `{"type":"auth","key":"<project-key>"}` first, within 10 seconds and 32 KiB. Only the editor's [local server](<Deployment and Editor Settings.md#configure-the-development-client>) accepts an empty key. Missing or invalid authentication closes the connection with code `4401`, stopping automatic reconnection for that game session. Wait for `{"type":"ready","version":1}` before sending any application messages. Project admission alone does not bind a player account.
 
@@ -249,22 +249,22 @@ client → server  {"type":"reset_ack","token":"<uuid>"}
 
 ## HTTP health and read-only management
 
-The HTTP API base is `http://host:6666/<project>/api/v1` (or `http://host:6666/api/v1` for a bound project domain). `GET /health` requires no key and returns `{"service":"LudorkServer","project":"MyGame"}`: a URL naming a project requires that exact project, whereas a project-less URL accepts any non-empty project name.
+The HTTP API base for the same example is `http://host:7100/api/v1`. The public `GET /api/v1/health` route requires no key and returns `{"service":"LudorkServer","project":"MyGame"}`. The `project` field identifies the project served by this instance.
 
 Data queries and writes use WebSocket module APIs; there are no account/field REST or write-token endpoints.
 
 In deployed services, `GET /health` permits cross-origin browser requests via `Access-Control-Allow-Origin: *` (browser clients omit credentials); local mode omits CORS and restricts browser requests to the local service. This cross-origin permission applies only to the public health route.
 
-Management routes live under `/admin`. The production Node.js service on port `3333` serves the built website and proxies same-origin API requests to port `6666`; the backend enforces authentication and does not enable CORS for management.
+Open the management website at the root of its own port, for example `http://host:7101/`. It proxies same-origin calls under `/api/v1/admin` to the configured game port. The backend enforces authentication and does not enable CORS for management.
 
 During local Play, submit `{"key":"","password":""}` with `X-Ludork-Admin: 1` and retain the session cookie; a deployed service requires non-empty values for both credentials.
 
-| Method and path below `/admin` | Requirement | Success body |
+| Method and path below `/api/v1/admin` | Requirement | Success body |
 | --- | --- | --- |
 | `POST /login` | JSON `{"key":"...","password":"..."}` and `X-Ludork-Admin: 1` | `{"project":"MyGame"}`, plus session cookie. |
 | `GET /session` | Session cookie | `{"project":"MyGame"}` |
 | `POST /logout` | Session cookie and `X-Ludork-Admin: 1` | `{}`, clears the cookie. |
-| `GET /status` | Session cookie | Project runtime overview (`project`, `localMode`, `uptimeSeconds`, `lua`, `network`, `policy` and `storage` summary). |
+| `GET /status` | Session cookie | Project runtime overview (`project`, `localMode`, `uptimeSeconds`, `lua`, `network`, `policy` and `storage` summary). The `policy` object reports `gamePort`, `managementPort` and `trustedProxyCount`. |
 | `GET /accounts` | Session cookie, optional `category` and `order=desc` | `{accounts:string[], nextCursor:string\|null}` |
 | `GET /accounts/:account/categories` | Session cookie | `{categories:string[], nextCursor:string\|null}` |
 | `GET /accounts/:account/categories/:category` | Session cookie, optional exact `field` | `{value:WireValue, sizeBytes:number, updatedAt:string, fieldCount:number, nextCursor:string\|null}`. The table covers one page. Size, time and field count describe the category. |
@@ -272,7 +272,7 @@ During local Play, submit `{"key":"","password":""}` with `X-Ludork-Admin: 1` an
 
 The three account routes take an optional exclusive `after` cursor, a case-insensitive name substring `q` and `limit` (1–100, default 50). Results use ascending UTF-8 byte order unless descending account order is requested. Omit the cursor initially and continue with `nextCursor` until it is `null`. Large values can shorten a page. The inspector filters, copies and downloads fields on the displayed page. Use Global Query to search across pages.
 
-Encode each path parameter as one URL segment. Sessions are project-bound, expire after eight hours and are invalidated by logout or backend restart; cookies are `HttpOnly`, `SameSite=Strict` and scoped to the project's management API.
+Encode each path parameter as one URL segment. Sessions are project-bound and expire after eight hours. Logging out or restarting the backend invalidates them. The cookie name depends on the project name and management port. Cookies are `HttpOnly`, `SameSite=Strict` and scoped to `/api/v1/admin`.
 
 Responses set `Cache-Control: no-store`, and the frontend never stores credentials in browser storage (only non-sensitive UI preferences such as theme mode). There is no management write or delete API; the viewer renders exact integers, typed keys and escaped byte strings.
 

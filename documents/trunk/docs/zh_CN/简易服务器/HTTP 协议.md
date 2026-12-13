@@ -217,7 +217,7 @@ end)
 
 ## WebSocket 消息
 
-连接地址为 `ws://host:6666/<URL-encoded-project>/api/v1/net`。使用[已绑定的项目域名](<部署与编辑器设置.md#绑定项目域名>)时，可直接连接 `ws://host:6666/api/v1/net`。使用 HTTPS 的客户端通过 TLS 代理连接 `wss://`。请勿将凭据写入 URL。WebSocket 消息压缩已关闭。
+按[部署示例](<部署与编辑器设置.md#部署与启动>)连接时，使用 `ws://host:7100/api/v1/net`。直连时请使用该实例的游戏端口，通过 TLS 代理时可使用 `wss://game.example.com/api/v1/net`。请勿将凭据写入 URL。WebSocket 消息压缩已关闭。
 
 **控制消息**使用 UTF-8 JSON 文本。连接后须在 10 秒内首先发送 `{"type":"auth","key":"<project-key>"}`，消息大小不得超过 32 KiB。仅编辑器的[本地服务器](<部署与编辑器设置.md#配置开发环境客户端>)接受空密钥。缺少认证消息或认证无效时，服务器会以关闭码 `4401` 断开连接，客户端在本次游戏会话中停止自动重连。收到 `{"type":"ready","version":1}` 后才能发送业务消息。通过项目认证不会自动绑定玩家账号。
 
@@ -249,22 +249,22 @@ ID、模块名、处理函数名、事件名和错误码都先写入一个 `u8` 
 
 ## HTTP 健康检测与只读管理
 
-HTTP API 基地址为 `http://host:6666/<project>/api/v1`（已绑定项目域名时为 `http://host:6666/api/v1`）。`GET /health` 无需密钥，返回 `{"service":"LudorkServer","project":"MyGame"}`。当 URL 包含项目名时，响应中的项目名必须与之完全匹配。若 URL 不含项目路径，则接受任意非空项目名。
+同一示例中的 HTTP API 基地址为 `http://host:7100/api/v1`。公开端点 `GET /api/v1/health` 无需密钥，返回 `{"service":"LudorkServer","project":"MyGame"}`。`project` 字段标明该实例运行的项目。
 
 游戏客户端通过 WebSocket 模块接口查询与写入数据。服务器没有提供给游戏客户端的账号或字段 REST 接口，也没有写入令牌接口。
 
 在正式部署的服务中，`GET /health` 通过 `Access-Control-Allow-Origin: *` 允许无凭据的浏览器跨域请求。本地模式不启用 CORS，且将浏览器请求限制在本地服务范围内。该跨域许可仅限公开健康检测路由。
 
-管理路由位于 `/admin` 下。`3333` 端口的生产 Node.js 服务托管构建后的管理网页，并将同源 API 请求代理至 `6666` 端口。后端负责执行认证，且不为管理接口启用 CORS。
+从管理端口的根路径打开网站，例如 `http://host:7101/`。管理网站将 `/api/v1/admin` 下的同源请求代理到配置的游戏端口。后端负责认证，不为管理接口启用 CORS。
 
 本地运行时，请携带 `X-Ludork-Admin: 1` 请求头并提交 `{"key":"","password":""}`，随后保留会话 Cookie。正式部署的服务要求两项凭据均非空。
 
-| `/admin` 下的方法与路径 | 要求 | 成功响应 |
+| `/api/v1/admin` 下的方法与路径 | 要求 | 成功响应 |
 | --- | --- | --- |
 | `POST /login` | JSON `{"key":"...","password":"..."}` 与 `X-Ludork-Admin: 1` | `{"project":"MyGame"}`，并设置会话 Cookie。 |
 | `GET /session` | 会话 Cookie | `{"project":"MyGame"}` |
 | `POST /logout` | 会话 Cookie 与 `X-Ludork-Admin: 1` | `{}`，清除会话 Cookie。 |
-| `GET /status` | 会话 Cookie | 项目运行态概览（`project`、`localMode`、`uptimeSeconds`、`lua`、`network`、`policy` 与 `storage` 摘要）。 |
+| `GET /status` | 会话 Cookie | 项目运行态概览（`project`、`localMode`、`uptimeSeconds`、`lua`、`network`、`policy` 与 `storage` 摘要）。`policy` 对象列出 `gamePort`、`managementPort` 和 `trustedProxyCount`。 |
 | `GET /accounts` | 会话 Cookie，可选 `category` 和 `order=desc` | `{accounts:string[], nextCursor:string\|null}` |
 | `GET /accounts/:account/categories` | 会话 Cookie | `{categories:string[], nextCursor:string\|null}` |
 | `GET /accounts/:account/categories/:category` | 会话 Cookie，可选精确匹配的 `field` | `{value:WireValue, sizeBytes:number, updatedAt:string, fieldCount:number, nextCursor:string\|null}`。返回的表只含当前页。大小、更新时间与字段数描述整个分类。 |
@@ -272,7 +272,7 @@ HTTP API 基地址为 `http://host:6666/<project>/api/v1`（已绑定项目域�
 
 三个账号相关接口均接受可选参数 `after`、`q` 和 `limit`。`after` 用作分页游标，结果不含游标所指的项，`q` 按名称子串匹配且不区分大小写，`limit` 为每页条数（1–100，默认 50）。结果按 UTF-8 字节升序排列，查询账号时可显式指定降序。首页省略游标，之后用返回的 `nextCursor` 继续查询，直到它为 `null`。字段值较大时，一页返回的条数可能少于指定上限。查看器只对当前页中的字段执行筛选、复制和下载。跨页搜索请使用全局查询（Global Query）。
 
-每个路径参数须单独编码为一个 URL 路径段。会话与项目绑定，有效期为 8 小时，在退出登录或后端重启后立即失效。Cookie 设置为 `HttpOnly` 与 `SameSite=Strict`，作用域限定于该项目的管理 API。
+每个路径参数须单独编码为一个 URL 路径段。会话与项目绑定，有效期为 8 小时，在退出登录或后端重启后立即失效。Cookie 名称由项目名和管理端口决定。Cookie 设置为 `HttpOnly` 与 `SameSite=Strict`，作用域限定于 `/api/v1/admin`。
 
 所有管理响应均设置 `Cache-Control: no-store`，前端不在浏览器存储中保存任何凭据（仅保存主题等非敏感界面偏好）。管理接口不提供写入或删除操作。数据查看器会完整渲染精确整数、带类型的键以及转义字节字符串。
 

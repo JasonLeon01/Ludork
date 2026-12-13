@@ -6,9 +6,11 @@ A **C++ Source** project can include its own editable server for local Play and 
 
 ## Obtain the server package
 
-For a project created with [Include Server](<../Getting Started/Project Templates.md#template-targets>), open **File → Pack Project → Server**. Confirm the **Release Version** and **Project Name** (which defaults to the project directory name and must be a valid directory name within the constraints below; **Access path** previews the resulting URL-encoded path), then enter a non-empty **Key** and **Management password**. The editor uses Node.js 24 or newer and npm to build the server from the project's `Server/` directory; the first build requires access to the locked npm packages.
+For a project created with [Include Server](<../Getting Started/Project Templates.md#template-targets>), open **File → Pack Project → Server**. Check the **Release Version** and **Project Name**. The name defaults to the project directory name. It identifies the project's scripts and stored data. Keep it unchanged when updating the same project.
 
-For `MyGame` version `1.0.0`, the output is `dist/MyGame-Server-1.0.0.tar.gz`. It contains the compiled backend, management website, project Lua scripts, credential hashes in `config/projects.json`, locked production dependency manifests, notices and startup scripts. The editor never writes credentials to `Main.proj` and replaces an existing archive of the same name only after packaging succeeds. Use the same project name and key when [configuring the client](#configure-a-packaged-client).
+Set **Game port** (default `6666`) and **Management port** (default `3333`) to two different available ports. Enter a non-empty **Key** and **Management password**. The editor builds the project's `Server/` directory with Node.js 24 or newer and npm. The first build requires access to the locked npm packages.
+
+For `MyGame` version `1.0.0`, the output is `dist/MyGame-Server-1.0.0.tar.gz`. It contains the compiled backend, management website, project Lua scripts, locked production dependency manifests, notices and startup scripts. The file `config/project.json` contains the project name, both ports and credential hashes. The editor keeps credentials out of `Main.proj` and only replaces an existing archive after a successful build. Use the project key when [configuring the client](#configure-a-packaged-client).
 
 [GitHub Releases](https://github.com/JasonLeon01/Ludork/releases) distributes the **source template** as `LudorkServer-<editor-version>.tar.gz` (temporary CI archives use the repository commit SHA in place of the version). To build manually, extract the template and enter `LudorkServer/` — or work directly in the repository's [Server directory](https://github.com/JasonLeon01/Ludork/blob/main/Server/README.md) — then run `npm ci` and `npm run build` with Node.js 24 or newer to compile the backend and bundle the management website with Vite. Copy `dist/LudorkServer/` to a separate deployment directory and initialise a project with the deploy script below.
 
@@ -16,42 +18,46 @@ For `MyGame` version `1.0.0`, the output is `dist/MyGame-Server-1.0.0.tar.gz`. I
 
 ## Deploy and start
 
-Install **Node.js 24 or newer with npm** on the deployment host. Because an editor-built archive is already configured, extract it into a separate directory, enter `LudorkServer/` and run `npm ci --omit=dev` followed by `sh start.sh` (or `start.bat` on Windows).
+Each instance serves **one project**. Use a separate deployment directory, data directory and pair of free ports for every project on the same machine. For example, one instance can use `7100` for the game and `7101` for management while another uses `7200` and `7201`. Start and stop each instance independently.
 
-For a manual build, run the following commands to initialise a project and start the service; the same deploy script also adds a project or rotates credentials on a stopped instance.
+Install **Node.js 24 or newer with npm** on the host. An editor-built archive is already configured. Extract it into the project's deployment directory, enter `LudorkServer/` and run `npm ci --omit=dev`, then `sh start.sh` (or `start.bat` on Windows).
+
+For a manual build, initialise the instance and start it with the following commands.
 
 ```sh
-sh deploy.sh MyGame 'project-key' 'management-password'
+sh deploy.sh MyGame 'project-key' 'management-password' 7100 7101
 sh start.sh
 ```
 
-Windows Command Prompt uses the equivalent scripts:
+Use the equivalent scripts in Windows Command Prompt.
 
 ```bat
-deploy.bat MyGame "project-key" "management-password"
+deploy.bat MyGame "project-key" "management-password" 7100 7101
 start.bat
 ```
 
-The three arguments are the project name, project key and management password. Quote and escape them for your shell, especially `$`, `%`, `!`, `&` and quotation marks. Command arguments can persist in shell history and process listings; never place real credentials in checked-in scripts.
+The five arguments are the project name, project key, management password, game port and management port, in that order. Quote and escape them for your shell, especially `$`, `%`, `!`, `&` and quotation marks. Command arguments can persist in shell history and process listings. Never put real credentials in checked-in scripts.
 
-- **Dependencies and runtime:** Deployment runs `npm ci --omit=dev` to install locked production dependencies, stores credential hashes and creates a project Lua entry without compiling the backend or rebuilding the website. The pinned Wasmoon dependency includes Lua 5.4.5 in WebAssembly, so no system Lua installation or native compiler is required.
-- **Ports and lifecycle:** Node.js runs the compiled backend on port `6666` and serves the built management website on port `3333`. Start launches both services, fails if either port is occupied and stops the sibling service if one fails; press `Ctrl+C` to stop both. Deployment does not install a system service or configure automatic startup.
+The deploy script runs `npm ci --omit=dev` to install locked production dependencies, stores credential hashes and creates a project Lua entry. The backend and website are already built. The pinned Wasmoon dependency includes Lua 5.4.5 in WebAssembly, so you need no system Lua installation or native compiler.
 
-| Purpose | Address |
+The start script runs the backend and management website together. If either port is occupied, startup fails. If one service exits, the other stops. Press `Ctrl+C` to stop both. Deployment does not install a system service or configure automatic startup.
+
+| Purpose | Address with the example ports |
 |---|---|
-| Management website | `http://IP:3333/MyGame/` |
-| Game client URL | `http://IP:6666/MyGame` |
-| Derived WebSocket endpoint | `ws://IP:6666/MyGame/api/v1/net` |
+| Management website | `http://host:7101/` |
+| Game client URL | `http://host:7100` |
+| Derived WebSocket endpoint | `ws://host:7100/api/v1/net` |
 
-All projects in one server instance share ports **3333** and **6666** while keeping separate keys, passwords, data, Lua processes and management sessions. Run deploy again with another project name to add a project, or redeploy an existing name to rotate credentials while preserving its data, Lua source and project settings.
+The game port serves the project directly. Leave the project name out of all URLs. When a reverse proxy exposes several games through HTTPS, route each public hostname to the corresponding instance's game port. Keep the management website on its own endpoint.
 
-Deploy sequentially, stop the instance while reinstalling dependencies and restart it to load configuration or Lua source changes.
+Stop the instance before running the deploy script again. The script requires the same project name. It lets you change ports and credentials while retaining the existing data, Lua scripts and runtime settings. In `config/project.json`, `gamePort` and `managementPort` are top-level fields. Restart the instance after editing the configuration or Lua scripts.
 
-IP addresses, `localhost` and its subdomains work directly, alongside any [bound project domain](#bind-a-project-domain). To access the management website via another domain, set `LUDORK_ALLOWED_HOSTS=games.example.com` before starting (multiple permitted hostnames are comma-separated, exact-matched and omit scheme and port). Configure DNS and firewall rules separately.
+The management website accepts IP addresses, `localhost` and its subdomains. To allow a custom management domain, set `LUDORK_ALLOWED_HOSTS=admin.example.com` before startup. Separate multiple exact hostnames with commas and omit schemes and ports. Configure DNS and firewall rules separately.
 
 | Field | Constraints |
 |---|---|
-| Project name | 1–64 UTF-8 bytes; no control characters, `/`, `\` or the exact names `.` and `..`. Encode as one URL path segment; Chinese names are supported. |
+| Project name | A valid directory name of 1–64 UTF-8 bytes, excluding control characters, `/`, `\` and the exact names `.` and `..`. Chinese names are supported. |
+| Game and management ports | Two different integers from `1` to `65535` inclusive. |
 | Project key | 1–4096 visible ASCII characters without spaces. No default is supplied. |
 | Management password | 1–4096 UTF-8 bytes without control characters. No default is supplied. |
 
@@ -63,7 +69,7 @@ In an editable project, write the main entry in `Server/lua/Main.lua` and place 
 
 When deploying a project using the default `Main.lua` entry, the deploy script copies project scripts from `lua/` into `projects/<hex-project-name>/` without overwriting existing files. The **Empty** template loads only `Framework.Net`, while **Magic Tower** and **Bullet Hell** register [guest login and leaderboard modules](<../Game Templates/Overview.md#online-leaderboards>). Storage is available only to server Lua through `context.Storage`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes (printed during deployment). Place project-owned Lua modules there: the server loads framework and shared `Common` modules from `lua/` and project modules from this private directory, and never sends project source to game clients or serves it from the management website.
 
-Each project object in `config/projects.json` may set `luaEntry` (defaulting to `Main.lua`) to a relative `.lua` path within that project's directory using `/` separators. Absolute paths, empty segments, `.` or `..`, backslashes, colons, control characters and paths over 512 UTF-8 bytes are rejected. Redeployment preserves both `luaEntry` and existing project scripts. Restart the server after changing source or `luaEntry`.
+In `config/project.json`, set the top-level `luaEntry` field (defaulting to `Main.lua`) to a relative `.lua` path within that project's directory using `/` separators. Absolute paths, empty segments, `.` or `..`, backslashes, colons, control characters and paths over 512 UTF-8 bytes are rejected. Redeployment preserves both `luaEntry` and existing project scripts. Restart the server after changing source or `luaEntry`.
 
 Server Lua uses ordinary Lua 5.4 with no client Standard, `Engine` or `GlobalCore` modules. Public declarations live under `lua/stub` with a server-specific `.emmyrc.json`; declaration files and `stub` directories are excluded at runtime. See [Server Lua modules](<HTTP Protocol.md#server-lua-modules>) for module registration, context services and execution limits.
 
@@ -73,11 +79,11 @@ Keep code shared between client and server in `Scripts/Common/`. For example, de
 
 Creating a project with **Include Server** links `Server/lua/Common` to the project's `Scripts/Common` (using a directory junction on Windows); in the engine repository, the server build links to `Game/Scripts/Common`. Edit the files under `Scripts/Common/` and restart Play to pick up changes. Because shared scripts are packaged into the client, keep credentials and server-only logic outside this directory.
 
-Server builds and deployment archives copy ordinary `.lua` files into `lua/Common/` (excluding `*.d.lua` declarations and symbolic links), so deployed instances have no dependency on the development link. All projects in a deployed server instance share these modules. Package and deploy the client and server together whenever shared definitions change.
+Server builds and deployment archives copy ordinary `.lua` files into `lua/Common/` (excluding `*.d.lua` declarations and symbolic links), so deployed instances have no dependency on the development link. Package and deploy the client and server together whenever shared definitions change.
 
 ## Configure runtime limits
 
-In `config/projects.json`, edit the `runtime` object inside the project's existing settings, for example `projects["MyGame"].runtime`. Omitted fields use the defaults below. Redeployment preserves the settings. Restart the server to apply changes.
+In `config/project.json`, edit the top-level `runtime` object. Omitted fields use the defaults below. Redeployment preserves the settings. Restart the server to apply changes.
 
 | Field | Default | Applies to |
 |---|---:|---|
@@ -103,7 +109,7 @@ Wait for `LUDORK_SERVER_READY` before connecting. Keep standard input open for t
 
 ## Trusted proxies and HMAC keys
 
-If a reverse proxy terminates player connections, set `trustedProxies` inside the existing project object in `config/projects.json`. For example, if the only proxy connects from the IPv4 loopback address, use this project fragment.
+If a reverse proxy terminates player connections, set `trustedProxies` at the top level of `config/project.json`. For example, use this fragment when the only proxy connects from the IPv4 loopback address.
 
 ```json
 {"trustedProxies":["127.0.0.1"]}
@@ -115,37 +121,23 @@ List up to 256 IPv4 or IPv6 addresses or CIDR blocks. Include only proxies you c
 
 For `context.Crypto:HmacSha256(name, message)`, supply the secret through the backend environment variable `LUDORK_SERVER_HMAC_<PROJECT_HEX>_<NAME>` before starting the service. Encode the project's UTF-8 bytes in **uppercase** hexadecimal. The key name starts with an uppercase ASCII letter and contains up to 64 uppercase ASCII letters, digits or underscores. For project `MyGame` and name `LOGIN`, use `LUDORK_SERVER_HMAC_4D7947616D65_LOGIN`. Its value must encode 32–64 random bytes as 64–128 hexadecimal digits. Keep secrets out of scripts, client builds, project files and logs.
 
-## Bind a project domain
-
-A project object in `config/projects.json` may list hostnames in `hosts` so a domain such as `mygame.example.com` identifies the project without a project path segment:
-
-```json
-{"hosts":["mygame.example.com"]}
-```
-
-This is a project-object fragment like `trustedProxies`. Each entry must be an exact lowercase hostname without scheme or port, and a hostname can belong to only one project; invalid or duplicate entries prevent the server from starting. Omitting `hosts` binds no domain. Redeploying preserves the list. **Restart the server after editing.**
-
-For a request whose `Host` header matches a bound hostname, the backend serves `/api/v1/...` (including the WebSocket endpoint) as that project's `/<project>/api/v1/...`, letting game clients use `http://mygame.example.com:6666`. Explicit project paths work on every host, whereas unbound hosts expose no project at `/api/v1`.
-
-The management website accepts bound hostnames at `http://mygame.example.com:3333/MyGame/`. Point the domain's DNS record at the server yourself; domain binding does not alter ports.
-
 ## Configure the development client
 
-In a project with a server, click the arrow beside **Construct** to toggle **Run Local Server**. The editor saves the choice immediately in [Main.proj](<../Editor User Guide/Project Settings and Asset Layout.md#mainproj>). Changing this toggle or renaming the project directory updates the Debug connection and requires a rebuild via **Construct** or **Build and Play**. With the option off, Debug server integration is disabled and Play launches only the client.
+In a project with a server, click the arrow beside **Construct** to toggle **Run Local Server**. The editor saves the choice immediately in [Main.proj](<../Editor User Guide/Project Settings and Asset Layout.md#mainproj>). Changing this toggle updates the Debug connection and requires a rebuild via **Construct** or **Build and Play**. With the option off, Debug server integration is disabled and Play launches only the client.
 
 After build and Export checks succeed, **Play** prepares the server in `Server/`: it installs locked npm dependencies on first use or when required, rebuilds modified sources and waits until the project Lua entry, backend and management website are ready before launching the game. If startup fails (for example, because port `6666` or `3333` is already in use), the game does not launch. **Stop**, cancellation and game exit stop the server started for that session; restart Play to load script changes. Construct and Export alone never start the server.
 
-Local services listen only on `127.0.0.1`. The Debug client connects to `http://127.0.0.1:6666/<project>` (where `<project>` is the URL-encoded project directory name) with an empty key. To open the local management website at `http://127.0.0.1:3333/<project>/`, leave both login fields empty and submit the form. Test data persists in `Server/data/` across runs; because other local processes can reach this service, keep production data separate.
+Local Play always uses the loopback address and its own fixed ports, independently of the deployment settings. The Debug client connects to `http://127.0.0.1:6666` with an empty key. Open `http://127.0.0.1:3333/` and submit both login fields empty. Test data persists in `Server/data/` across runs. Keep production data separate because other local processes can reach this service.
 
 ## Configure a packaged client
 
 For a **C++ Source** game target in **File → Pack Project**, select **Enable Ludork Server** and enter the production URL and key; this connects to any deployed service even if the project has no `Server/` directory. Each newly opened dialog starts with this option unchecked and both fields empty. Server archives and client packages are built separately.
 
-Use `https://host/project` or `https://host` when the host is [bound to the project](#bind-a-project-domain). Omit `/api/v1`, credentials, query parameters and fragments. Both native and WebGL clients derive WSS from HTTPS. Explicit `http://host:6666/project` selects unencrypted WS.
+Enter only the scheme, hostname or IP address and optional port. For example, `https://game.example.com` selects secure WebSocket (WSS), and `http://host:7100` selects unencrypted WS. Use the public game address even if the proxy connects on a different port. Omit the project name, `/api/v1`, credentials, query parameters and fragments.
 
 For WebGL, point the game at a browser-accessible public port such as HTTPS port 443. The browser blocks direct health requests to port `6666` under the [Fetch port rules](https://fetch.spec.whatwg.org/#port-blocking). Forward requests and WebSocket upgrades from the public port to the backend.
 
-Terminate TLS at a reverse proxy. Forward the project health route and WebSocket upgrades directly to the backend. Configure the final public URL and a valid certificate chain for its hostname. Native clients reject redirects and certificate failures without downgrading. A game served over HTTPS requires HTTPS/WSS even for `localhost`.
+Terminate TLS at the reverse proxy. Forward `/api/v1/health` and WebSocket upgrades at `/api/v1/net` to the game port without adding a project prefix. Configure the final public URL and a valid certificate chain for its hostname. Native clients reject redirects and certificate failures without downgrading. A game served over HTTPS requires HTTPS/WSS even for `localhost`.
 
 Browser health checks are public requests without credentials and allow cross-origin access. Management APIs are restricted to their same-origin website. Native and browser clients both authenticate via the first WebSocket message in [WebSocket messages](<HTTP Protocol.md#websocket-messages>). Deploy matching client and server builds together. The handshake reports version `1`. Clients must support binary business frames and acknowledge the `reset` control frame with `reset_ack` during VM recovery.
 
@@ -173,9 +165,9 @@ For a deployed service, open the management website and sign in with both the pr
 
 The overview shows Lua memory, child VMs, tick delay, channels and sessions, including those with a bound account. Compare queued and active calls against the project limits. The site also reports calls waiting for the host, rejections, timeouts and failed one-way messages. The storage panel shows write queue depth, write-ahead log (WAL) size, commits, flushes, compactions and cache usage, including hits and misses. One flush can persist several commits.
 
-Source templates and client packages omit private server state. An editor-built deployment archive includes the initial `config/projects.json` and project Lua code, while omitting installed dependencies, logs and user data. Before replacing a deployment, stop the service and back up `config/`, `projects/` and the entire `data/` directory together. Restrict filesystem access to these directories.
+Source templates and client packages omit private server state. An editor-built deployment archive includes the initial `config/project.json` and project Lua code, while omitting installed dependencies, logs and user data. Before replacing a deployment, stop the service and back up `config/`, `projects/` and the entire `data/` directory together. Restrict filesystem access to these directories.
 
-Use a directly attached SSD on one host and run one instance per data directory. Each project's `CURRENT` manifest identifies the binary `.ldata` snapshot shards and `.wal` segments required for recovery. Keep them together. Compaction publishes a new snapshot before retiring the files it replaces. Writes continue in another WAL segment.
+Use a directly attached SSD on one host and run one instance per data directory. The `CURRENT` manifest in `data/<hex-project-name>/` identifies the binary `.ldata` snapshot shards and `.wal` segments required for recovery. Keep them together. Compaction publishes a new snapshot before retiring the files it replaces. Writes continue in another WAL segment.
 
 Startup rebuilds the field index and replays complete transactions. It isolates an identifiable incomplete final record of the active WAL in a `tail-*` file. Unknown layouts, legacy category files and corrupt data prevent startup. The server does not migrate or remove these files. If the writer becomes read-only, preserve the whole directory, correct the storage problem and restart. A failed reply can follow a committed write. Inspect the stored result before retrying. See [Storage services](<HTTP Protocol.md#storage-services>).
 
