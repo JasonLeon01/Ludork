@@ -1,19 +1,19 @@
 # UI 资产编辑器
 
-在集成了 **Palette**、**Hierarchy**、**Designer**、**Inspector** 与 **Timeline** 的单一窗口中，可视化编排声明式 UI 界面、窗口与可复用部件。
+在集成了 **Palette**、**Hierarchy**、**Designer**、**Details** 与 **Timeline** 的单一窗口中，可视化编排声明式 UI 界面、窗口与可复用部件。
 
 ## 打开或创建资产
 
 选择**游戏 → 新建 UI 资产**，或在文件浏览器的 `Data/UI` 下新建并打开 JSON 资产。资产归属（`Parts/<Owner>` 与 `Shared`）见[声明式 UI 编写工作流](<../Lua 与蓝图脚本/声明式 UI/编写工作流.md>)。
 
-![显示 Palette、Hierarchy、Designer 与 Inspector 的 UI 资产编辑器](../../../images/editor/ui-asset-editor.webp)
+![显示 Palette、Hierarchy、Designer 与 Details 的 UI 资产编辑器](../../../images/editor/ui-asset-editor.webp)
 
 ## 布局流程
 
 1. 设置资产的设计宽度与高度。
 2. 添加根控件（绝大多数界面以 `Engine.Canvas` 为根）。
 3. 将系统控件或已暴露的项目资产从 **Palette** 拖入 **Hierarchy**（内置控件对比见 [Palette 控件](<Palette 控件.md>)）。
-4. 逐一选中节点，在 **Inspector** 中配置控件属性。
+4. 逐一选中节点，在 **Details** 中配置控件属性。
 5. 按所属容器的[子节点与 Slot 规则](<Palette 控件.md#子节点与-slot>)配置每个子节点的 Slot。
 6. 为每个节点指定清晰且在当前资产内唯一的名称——生成的 View 会将这些名称暴露为带类型的控件键或子 View 键。
 7. 仅当资产完整、可复用且需要出现在 Project Palette 中时，启用 **Exposed**。

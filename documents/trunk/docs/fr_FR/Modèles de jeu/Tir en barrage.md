@@ -2,8 +2,6 @@
 
 Lors de la [création d’un projet](<../Premiers pas/Modèles de projet.md>), choisissez **Tir en barrage** (`STG`) pour partir de **Starfall**, un jeu de tir à défilement vertical en deux niveaux. Chacun d’eux, Nightfall et Daybreak, enchaîne deux vagues d’ennemis suivies d’un combat de boss encadré par un dialogue d’introduction et un échange final. La caméra reste fixe pendant les combats ; une fois la vague éliminée et la flèche vers le haut affichée, remontez pour faire défiler l’écran vers la zone suivante. Vous pouvez esquiver librement dans la zone visible, mais la caméra ne revient jamais en arrière.
 
-![Combat contre le boss de Daybreak montrant le tir à trois directions, un anneau de projectiles en rotation, les grands orbes roses persistants et le HUD supérieur](../../../images/game-templates/starfall.webp)
-
 ## Déplacements et bonus
 
 Déplacez-vous avec **WASD**, le stick gauche ou la croix directionnelle d’une manette. Sur appareil tactile (mobile et navigateur tactile), maintenez le doigt sur le personnage pour le faire glisser ou utilisez le stick analogique en bas à gauche fourni par le HUD. Empaqueter le jeu avec [**Activer le joystick virtuel**](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage>) masque le stick du HUD et bascule vers le stick à quatre directions intégré à Ludork. Appuyez sur **Entrée**, **Espace** ou le bouton **A** de la manette — ou cliquez ou touchez l’écran — pour faire avancer les dialogues et confirmer l’écran de résultat.

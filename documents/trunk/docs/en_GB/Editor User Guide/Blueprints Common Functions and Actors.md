@@ -40,6 +40,8 @@ Enabling **Script Mixin** hides the right-hand graph and preview pane so variabl
 
 Each graph begins at a red **Event** entry node — connect its execution pin to define the start node (unconnected entries appear translucent with a notice; Blueprints fall back to inherited implementations, whereas Common Function and General Data graphs do not run). See [Execution Flow, Events and Variables](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#events>).
 
+![Blueprint editor showing class attributes on the left and the On Collision event graph on the right](../../../images/editor/blueprint-editor.webp)
+
 ### Events, Parent nodes and drag-to-connect
 
 - **Adding local events:** Click **New Event** to create a local graph (listing inherited events without a local graph; existing local graphs — even empty ones — cannot be added twice). When the parent chain defines the event, the new graph starts with a brown **Parent: Event Name** node wired to the entry and its parameters in one Undo step. Viewing an inherited event tab alone does not create an override or modify saved data.

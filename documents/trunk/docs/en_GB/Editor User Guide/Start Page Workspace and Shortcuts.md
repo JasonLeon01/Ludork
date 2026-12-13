@@ -181,8 +181,8 @@ When profiling a composite world, Performance Monitor includes an optional `worl
 | `visibleTileChunks` | Unique 32×32-cell `TileLayer` chunks submitted by visible child layers in the latest draw. |
 | `activeActors` | Actors currently present in the world's Active update/render batches. |
 
-![Console output after a Game project run](../../../images/editor/console-output.webp)
+![Console output after a project export](../../../images/editor/console-output.webp)
 
-![Performance Monitor waiting for runtime telemetry](../../../images/editor/console-performance.webp)
+![Performance Monitor displaying live frame-rate and thread-timing telemetry](../../../images/editor/console-performance.webp)
 
-*The monitor waits until a compatible runtime telemetry session connects.*
+*Live Follow tracks frame rate and thread timings once a compatible runtime telemetry session connects.*

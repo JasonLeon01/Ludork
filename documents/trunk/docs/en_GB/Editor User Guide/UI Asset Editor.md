@@ -1,19 +1,19 @@
 # UI Asset Editor
 
-Visually author declarative UI screens, windows and reusable parts in a single window combining the **Palette**, **Hierarchy**, **Designer**, **Inspector** and **Timeline**.
+Visually author declarative UI screens, windows and reusable parts in a single window combining the **Palette**, **Hierarchy**, **Designer**, **Details** and **Timeline**.
 
 ## Open or create an asset
 
 Choose **Game → New UI Asset**, or create and open a JSON asset under `Data/UI` from File Explorer. See [Declarative UI Authoring Workflow](<../Lua and Blueprint Scripting/Declarative UI/Authoring Workflow.md>) for asset ownership (`Parts/<Owner>` versus `Shared`).
 
-![UI Asset Editor showing Palette, Hierarchy, Designer and Inspector](../../../images/editor/ui-asset-editor.webp)
+![UI Asset Editor showing Palette, Hierarchy, Designer and Details](../../../images/editor/ui-asset-editor.webp)
 
 ## Layout workflow
 
 1. Set the asset's design width and height.
 2. Add a root control (`Engine.Canvas` for most screens).
 3. Drag system controls or exposed project assets from the **Palette** into the **Hierarchy** (see [UI Controls in the Palette](<UI Controls in the Palette.md>) to compare built-in controls).
-4. Select each node and configure its properties in the **Inspector**.
+4. Select each node and configure its properties in **Details**.
 5. Configure each child's Slot according to its container's [child and Slot rules](<UI Controls in the Palette.md#children-and-slots>).
 6. Assign every node a clear, unique name within the asset — generated Views expose these names as typed control or child-View keys.
 7. Enable **Exposed** only for complete reusable assets meant to appear in the Project Palette.

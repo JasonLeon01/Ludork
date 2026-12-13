@@ -2,8 +2,6 @@
 
 Choose **Bullet Hell** (`STG`) when [creating a project](<../Getting Started/Project Templates.md>) to start with **Starfall**, a two-stage vertical shooter. Each stage, Nightfall and Daybreak, runs through two enemy waves followed by a boss fight framed by opening and closing dialogue. The camera stays locked during each fight; once a wave is clear and the upward arrow appears, fly up to scroll into the next area. You can dodge freely within the visible screen, but the camera never scrolls back.
 
-![Daybreak boss fight showing the three-way spread, a rotating bullet ring, lingering pink orbs and the top HUD](../../../images/game-templates/starfall.webp)
-
 ## Flying and collecting upgrades
 
 Move with **WASD**, a gamepad's left stick or its directional pad. On touch devices (mobile and touch browsers), hold and drag the character directly or use the lower-left analogue stick supplied by the HUD. Packaging with [**Enable Virtual Joystick**](<../Editor User Guide/Run Debug and Package.md#packaging>) hides the HUD stick and switches to Ludork's built-in four-direction stick. Press **Enter**, **Space** or gamepad **A** — or click or tap — to advance dialogue and confirm the result screen.

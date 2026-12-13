@@ -40,6 +40,8 @@ Activer **ScriptMixin** masque le graphe et le volet d’aperçu de droite afin 
 
 Chaque graphe commence par un nœud d’entrée **Événement** rouge — connectez sa broche d’exécution pour définir le nœud de départ (les entrées non connectées apparaissent translucides avec une indication ; les Blueprints retombent sur les implémentations héritées, tandis que les graphes de fonction commune et de données générales ne s’exécutent pas). Voir [Flux d’exécution, événements et variables](<../Scripts Lua et Blueprint/Scripts Blueprint/Flux d’exécution, événements et variables.md#événements>).
 
+![Éditeur de Blueprint montrant les attributs de classe à gauche et le graphe d’événement On Collision à droite](../../../images/editor/blueprint-editor.webp)
+
 ### Événements, nœuds Parent et connexion par glisser-déposer
 
 - **Ajouter des événements locaux :** cliquez sur **Nouvel événement** pour créer un graphe local (la liste présente les événements hérités sans graphe local ; les graphes locaux existants — même vides — ne peuvent pas être ajoutés une seconde fois). Lorsque la chaîne parente définit l’événement, le nouveau graphe commence par un nœud marron **Parent : Nom de l’événement** relié à l’entrée et à ses paramètres en une étape d’annulation. Le simple affichage d’un onglet d’événement hérité ne crée pas de surcharge et ne modifie pas les données enregistrées.

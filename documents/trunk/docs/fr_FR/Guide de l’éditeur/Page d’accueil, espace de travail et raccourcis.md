@@ -181,8 +181,8 @@ Lors du profilage d’un monde composite, le Moniteur de performances inclut un 
 | `visibleTileChunks` | Chunks `TileLayer` distincts de 32×32 cellules soumis par les calques enfants visibles lors du dernier dessin. |
 | `activeActors` | Acteurs actuellement présents dans les lots de mise à jour et de rendu Active du monde. |
 
-![Sortie de Console après l’exécution d’un projet Game](../../../images/editor/console-output.webp)
+![Sortie de Console après l’exportation d’un projet](../../../images/editor/console-output.webp)
 
-![Moniteur de performances en attente de la télémétrie du runtime](../../../images/editor/console-performance.webp)
+![Moniteur de performances affichant la télémétrie en direct de la fréquence d’images et des temps de thread](../../../images/editor/console-performance.webp)
 
-*Le moniteur attend qu’une session de télémétrie runtime compatible se connecte.*
+*Une fois une session de télémétrie runtime compatible connectée, Live Follow suit en direct la fréquence d’images et les temps de thread.*
