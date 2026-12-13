@@ -1,10 +1,12 @@
 # Native Client API
 
-Configure local Play or a packaged client's server URL and project key through [Deployment and Editor Settings](<Deployment and Editor Settings.md>). `Global.Net` supports snapshots, asynchronous RPCs, one-way messages and named events. C++ handles the WebSocket, binary encoding and delivery on the logic thread. The project key admits the connection. Your game must authenticate the player through a project-defined module before accessing protected handlers. The default server entry registers no modules. `GlobalCore.Server.CheckConnectionAsync` is an independent HTTP or HTTPS health probe.
+Configure local Play or a packaged client's server URL and project key through [Deployment and Editor Settings](<Deployment and Editor Settings.md>). `Global.Net` supports snapshots, asynchronous RPCs, one-way messages and named events. C++ handles the WebSocket, binary encoding and delivery on the logic thread. The project key admits the connection. Your game must authenticate the player through a project-defined module before accessing protected handlers. `GlobalCore.Server.CheckConnectionAsync` is an independent HTTP or HTTPS health probe.
 
 ## Disabled server integration
 
-When server integration is disabled in the build, each server call prints a diagnostic and returns immediately without connecting, sending or queueing requests, creating an asynchronous operation, registering listeners or polling, copying request parameters, modifying proxy state, invoking callbacks or publishing error events. The APIs are callable with these return values:
+Check `Net.IsEnabled()` (from `require("Global.Net")`) before displaying online features: it returns `true` when the running build includes server integration and `false` otherwise. The underlying `GlobalCore.NetTransport.IsEnabled()` performs the same local check. Neither call opens a connection, logs a diagnostic or probes server reachability.
+
+When server integration is disabled in the build, each network operation below prints a diagnostic and returns immediately without connecting, sending or queueing requests, creating an asynchronous operation, registering listeners or polling, copying request parameters, modifying proxy state, invoking callbacks or publishing error events. The APIs are callable with these return values:
 
 | Call | Disabled return value |
 | --- | --- |

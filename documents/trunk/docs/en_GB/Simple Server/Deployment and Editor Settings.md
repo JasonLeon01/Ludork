@@ -59,13 +59,21 @@ IP addresses, `localhost` and its subdomains work directly, alongside any [bound
 
 Each project starts one main Lua virtual machine (VM) in its own process. It handles connections and owns storage writes. The main VM can start child VMs in separate processes, for example to run independent matches. Each has its own Lua state and entry script.
 
-In an editable project, write the main entry in `Server/lua/templates/Main.lua`. Put child entry scripts and project modules in the same directory tree. Local Play loads scripts from this tree and the editor's **Server** packaging target copies them into the deployment's private project directory.
+In an editable project, write the main entry in `Server/lua/Main.lua` and place project modules and child VM entry scripts beside it or in subdirectories. Reserve `Framework/` and `Common/` for shared modules and `stub/` for declarations. Local Play loads scripts from this tree, and the editor's **Server** packaging target copies project scripts into the deployment's private project directory.
 
-The deploy script creates `projects/<hex-project-name>/Main.lua`. The default entry loads `Framework.Net` and registers no remote modules. Storage is available only to server Lua through `context.Storage`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes (printed during deployment). Place project-owned Lua modules there. The server loads framework modules from `lua/` and project modules from this private directory, and never sends project source to game clients or serves it from the management website.
+When deploying a project using the default `Main.lua` entry, the deploy script copies project scripts from `lua/` into `projects/<hex-project-name>/` without overwriting existing files. The **Empty** template loads only `Framework.Net`, while **Magic Tower** and **Bullet Hell** register [guest login and leaderboard modules](<../Game Templates/Overview.md#online-leaderboards>). Storage is available only to server Lua through `context.Storage`. The directory name is the lowercase hexadecimal encoding of the project's UTF-8 bytes (printed during deployment). Place project-owned Lua modules there: the server loads framework and shared `Common` modules from `lua/` and project modules from this private directory, and never sends project source to game clients or serves it from the management website.
 
-Each project object in `config/projects.json` may set `luaEntry` (defaulting to `Main.lua`) to a relative `.lua` path within that project's directory using `/` separators. Absolute paths, empty segments, `.` or `..`, backslashes, colons, control characters and paths over 512 UTF-8 bytes are rejected. Redeployment preserves both `luaEntry` and any existing entry file. Restart the server after changing source or `luaEntry`.
+Each project object in `config/projects.json` may set `luaEntry` (defaulting to `Main.lua`) to a relative `.lua` path within that project's directory using `/` separators. Absolute paths, empty segments, `.` or `..`, backslashes, colons, control characters and paths over 512 UTF-8 bytes are rejected. Redeployment preserves both `luaEntry` and existing project scripts. Restart the server after changing source or `luaEntry`.
 
 Server Lua uses ordinary Lua 5.4 with no client Standard, `Engine` or `GlobalCore` modules. Public declarations live under `lua/stub` with a server-specific `.emmyrc.json`; declaration files and `stub` directories are excluded at runtime. See [Server Lua modules](<HTTP Protocol.md#server-lua-modules>) for module registration, context services and execution limits.
+
+### Shared Lua modules
+
+Keep code shared between client and server in `Scripts/Common/`. For example, define and return a table of constants in `Scripts/Common/Enums/NetRpc.lua`, then load it on either side with `local NetRpc = require("Common.Enums.NetRpc")`. Use plain Lua 5.4 without client-only globals or native modules. Each side loads its own copy into memory, so mutating a table on one side never affects the other.
+
+Creating a project with **Include Server** links `Server/lua/Common` to the project's `Scripts/Common` (using a directory junction on Windows); in the engine repository, the server build links to `Game/Scripts/Common`. Edit the files under `Scripts/Common/` and restart Play to pick up changes. Because shared scripts are packaged into the client, keep credentials and server-only logic outside this directory.
+
+Server builds and deployment archives copy ordinary `.lua` files into `lua/Common/` (excluding `*.d.lua` declarations and symbolic links), so deployed instances have no dependency on the development link. All projects in a deployed server instance share these modules. Package and deploy the client and server together whenever shared definitions change.
 
 ## Configure runtime limits
 

@@ -4,7 +4,7 @@ Node.js owns connections, project authentication, storage and process supervisio
 
 ## Server Lua modules
 
-The default `Main.lua` only loads `Framework.Net`. It registers no remote modules. To expose a feature, create a project module beside the entry and register it there. This example assumes the project has supplied a `Login` module as described under [player identity](#player-identity).
+In the **Empty** template, `Main.lua` loads only `Framework.Net` and registers no remote modules. To expose a feature, create a project module beside the entry and register it there. This example assumes the project has supplied a `Login` module as described under [player identity](#player-identity).
 
 ```lua
 local Net = require("Framework.Net")

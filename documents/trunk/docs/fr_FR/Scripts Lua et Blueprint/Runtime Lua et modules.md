@@ -51,7 +51,7 @@ local ManagerFunctions = GlobalFunctions.Manager
 
 ## Modules d’énumération
 
-Chaque énumération publique vit dans son propre module sous `Scripts/Enums`, qui réunit ses constantes, ses annotations EmmyLua et sa documentation d’API dans le fichier source, sans stub miroir. Une énumération écrite à la main déclare une table locale de clés de chaînes et de littéraux scalaires, puis la renvoie, sans dépendances, sans fonctions et sans construction de classe :
+Placez les énumérations propres au client dans `Scripts/Enums` et les [énumérations partagées avec le serveur](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#modules-lua-partagés>) dans `Scripts/Common/Enums`. Chaque énumération possède son propre module qui réunit ses constantes, ses annotations EmmyLua et sa documentation d’API dans le fichier source, sans stub miroir. Une énumération écrite à la main déclare une table locale de clés de chaînes et de littéraux scalaires, puis la renvoie, sans dépendances, sans fonctions et sans construction de classe :
 
 ```lua
 -- Scripts/Enums/StairDirection.lua
@@ -132,10 +132,14 @@ Les fichiers Lua se répartissent selon leur responsabilité :
 
 Une déclaration importable par `require` reflète le chemin de son module d’exécution et commence par `---@meta <module.path>` (par exemple, `Global/Pool.d.lua` déclare `---@meta Global.Pool`). Les déclarations uniquement globales (`Standard.d.lua`, `Class.d.lua`, `LuaSF.d.lua`) et le stub `Scripts/stub/Source/Configs/EventChangePayload.d.lua` du modèle Tour magique, qui n’existe que comme déclaration, utilisent un `---@meta` nu. Les déclarations appartenant à Source omettent `---@meta`. Le serveur de langage lit les déclarations directement dans l’espace de travail, sans `require` au runtime.
 
-EmmyLua utilise `Scripts/stub` comme racine des déclarations et comme bibliothèque. Le modèle Vide utilise les entrées `workspace.moduleMap` ci-dessous pour les modules dont les déclarations figurent dans le code source. Tour magique y ajoute `Source.Configs.Tutorial`, `Source.Configs.GameplayConstants` et `Source.Configs.RegionDict`. Les autres modules publics sont résolus via leurs stubs correspondants.
+EmmyLua utilise `Scripts/stub` comme racine des déclarations et comme bibliothèque. Le modèle Vide utilise les entrées `workspace.moduleMap` ci-dessous pour les modules dont les déclarations figurent dans le code source. Tour magique y ajoute `Source.Configs.Leaderboard`, `Source.Configs.Tutorial`, `Source.Configs.GameplayConstants` et `Source.Configs.RegionDict`, et Tir en barrage y ajoute `Source.Configs.Leaderboard` et `Source.Configs.Stages`. Les autres modules publics sont résolus via leurs stubs correspondants.
 
 ```json
 "moduleMap": [
+    {
+        "pattern": "^Scripts[.](Common[.].*)$",
+        "replace": "$1"
+    },
     {
         "pattern": "^Scripts[.]Enums[.](.*)$",
         "replace": "Enums.$1"

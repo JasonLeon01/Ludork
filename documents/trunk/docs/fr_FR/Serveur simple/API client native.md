@@ -1,10 +1,12 @@
 # API client native
 
-Configurez le lancement local ou l’URL et la clé du client empaqueté dans [Déploiement et paramètres de l’éditeur](<Déploiement et paramètres de l’éditeur.md>). `Global.Net` permet d’obtenir des instantanés, d’appeler des RPC asynchrones, d’envoyer des messages à sens unique et de recevoir des événements nommés. Le C++ gère la connexion WebSocket, le codage binaire et la remise sur le thread logique. La clé de projet autorise la connexion. Le jeu doit authentifier le joueur via un module du projet avant d’accéder aux fonctions protégées. Par défaut, l’entrée du serveur n’enregistre aucun module. `GlobalCore.Server.CheckConnectionAsync` effectue un contrôle HTTP ou HTTPS indépendant.
+Configurez le lancement local ou l’URL et la clé du client empaqueté dans [Déploiement et paramètres de l’éditeur](<Déploiement et paramètres de l’éditeur.md>). `Global.Net` permet d’obtenir des instantanés, d’appeler des RPC asynchrones, d’envoyer des messages à sens unique et de recevoir des événements nommés. Le C++ gère la connexion WebSocket, le codage binaire et la remise sur le thread logique. La clé de projet autorise la connexion. Le jeu doit authentifier le joueur via un module du projet avant d’accéder aux fonctions protégées. `GlobalCore.Server.CheckConnectionAsync` effectue un contrôle HTTP ou HTTPS indépendant.
 
 ## Intégration serveur désactivée
 
-Lorsque l’intégration serveur est désactivée dans le build, chaque appel serveur affiche un diagnostic et retourne immédiatement, sans se connecter, envoyer ni mettre en file d’attente des requêtes, créer une opération asynchrone, enregistrer des écouteurs ni effectuer de scrutation, copier les paramètres de requête, modifier l’état des proxys, invoquer des callbacks ni publier d’événements d’erreur. Les API restent appelables avec ces valeurs de retour :
+Avant d’afficher des fonctionnalités en ligne, appelez `Net.IsEnabled()` (via `require("Global.Net")`) : la fonction renvoie `true` lorsque le build en cours inclut l’intégration serveur et `false` sinon. La fonction native `GlobalCore.NetTransport.IsEnabled()` effectue la même vérification locale. Aucune des deux n’ouvre de connexion, ne journalise de diagnostic ni ne vérifie la disponibilité du serveur.
+
+Lorsque l’intégration serveur est désactivée dans le build, chaque opération réseau du tableau ci-dessous affiche un diagnostic et retourne immédiatement, sans se connecter, envoyer ni mettre en file d’attente des requêtes, créer une opération asynchrone, enregistrer des écouteurs ni effectuer de scrutation, copier les paramètres de requête, modifier l’état des proxys, invoquer des callbacks ni publier d’événements d’erreur. Les API restent appelables avec ces valeurs de retour :
 
 | Appel | Valeur de retour si désactivé |
 | --- | --- |

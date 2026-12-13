@@ -51,7 +51,7 @@ local ManagerFunctions = GlobalFunctions.Manager
 
 ## 枚举模块
 
-每个公开枚举在 `Scripts/Enums` 下独占一个模块，常量、EmmyLua 注解与 API 说明直接保留在源码中，不维护镜像 Stub。手写枚举需声明一个以字符串为键、标量字面量为值的局部表并直接返回，不得包含依赖加载、函数定义或类构造：
+客户端专用的枚举放在 `Scripts/Enums` 下，[与服务端共享的枚举](<../简易服务器/部署与编辑器设置.md#共享-lua-模块>)放在 `Scripts/Common/Enums` 下。每个枚举独占一个模块，常量、EmmyLua 注解与 API 说明直接保留在源码中，不维护镜像 Stub。手写枚举需声明一个以字符串为键、标量字面量为值的局部表并直接返回，不得包含依赖加载、函数定义或类构造：
 
 ```lua
 -- Scripts/Enums/StairDirection.lua
@@ -132,10 +132,14 @@ Lua 文件按职责划分为三类：
 
 可 `require` 的声明文件沿用对应运行时模块的镜像路径，并在文件头声明 `---@meta <module.path>`（例如 `Global/Pool.d.lua` 声明 `---@meta Global.Pool`）。全局声明文件（`Standard.d.lua`、`Class.d.lua`、`LuaSF.d.lua`）与魔塔模板中的纯声明文件 `Scripts/stub/Source/Configs/EventChangePayload.d.lua` 使用不带模块名的 `---@meta`。源码内自维护的声明省略 `---@meta`。语言服务器直接从工作区读取声明，无需运行时 `require`。
 
-EmmyLua 使用 `Scripts/stub` 作为声明根目录和库路径。空模板用下列 `workspace.moduleMap` 条目映射直接在源码中声明的模块。魔塔模板额外映射 `Source.Configs.Tutorial`、`Source.Configs.GameplayConstants` 和 `Source.Configs.RegionDict`。其余公开模块通过镜像 stub 解析。
+EmmyLua 使用 `Scripts/stub` 作为声明根目录和库路径。空模板用下列 `workspace.moduleMap` 条目映射直接在源码中声明的模块。魔塔模板额外映射 `Source.Configs.Leaderboard`、`Source.Configs.Tutorial`、`Source.Configs.GameplayConstants` 和 `Source.Configs.RegionDict`，弹幕射击模板额外映射 `Source.Configs.Leaderboard` 和 `Source.Configs.Stages`。其余公开模块通过镜像 stub 解析。
 
 ```json
 "moduleMap": [
+    {
+        "pattern": "^Scripts[.](Common[.].*)$",
+        "replace": "$1"
+    },
     {
         "pattern": "^Scripts[.]Enums[.](.*)$",
         "replace": "Enums.$1"

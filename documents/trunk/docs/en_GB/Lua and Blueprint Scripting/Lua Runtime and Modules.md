@@ -51,7 +51,7 @@ local ManagerFunctions = GlobalFunctions.Manager
 
 ## Enum modules
 
-Each public enum lives in its own module under `Scripts/Enums`, keeping its constants, EmmyLua annotations and API documentation together in the source file without a mirrored stub. A handwritten enum declares a local table of string keys and scalar literals and returns it, with no dependencies, functions or class construction:
+Place client-only enums under `Scripts/Enums` and [enums shared with the server](<../Simple Server/Deployment and Editor Settings.md#shared-lua-modules>) under `Scripts/Common/Enums`. Each enum lives in its own module and keeps its constants, EmmyLua annotations and API documentation in the source file without a mirrored stub. A handwritten enum declares a local table of string keys and scalar literals and returns it, with no dependencies, functions or class construction:
 
 ```lua
 -- Scripts/Enums/StairDirection.lua
@@ -132,10 +132,14 @@ Lua files are divided by ownership:
 
 A requireable declaration mirrors its runtime module's path and begins with `---@meta <module.path>` (for example, `Global/Pool.d.lua` declares `---@meta Global.Pool`). Global-only declarations (`Standard.d.lua`, `Class.d.lua`, `LuaSF.d.lua`) and the Magic Tower stub `Scripts/stub/Source/Configs/EventChangePayload.d.lua` use a bare `---@meta`. Source-owned declarations omit `---@meta`. The language server reads declarations directly from the workspace without runtime `require`.
 
-The EmmyLua workspace uses `Scripts/stub` as its declaration root and library. The Empty template uses the `workspace.moduleMap` entries below for modules with declarations in their sources. Magic Tower adds `Source.Configs.Tutorial`, `Source.Configs.GameplayConstants` and `Source.Configs.RegionDict` to the same mapping. Other public imports resolve through their mirrored stubs.
+The EmmyLua workspace uses `Scripts/stub` as its declaration root and library. The Empty template uses the `workspace.moduleMap` entries below for modules with declarations in their sources. Magic Tower adds `Source.Configs.Leaderboard`, `Source.Configs.Tutorial`, `Source.Configs.GameplayConstants` and `Source.Configs.RegionDict` to the same mapping, and Bullet Hell adds `Source.Configs.Leaderboard` and `Source.Configs.Stages`. Other public imports resolve through their mirrored stubs.
 
 ```json
 "moduleMap": [
+    {
+        "pattern": "^Scripts[.](Common[.].*)$",
+        "replace": "$1"
+    },
     {
         "pattern": "^Scripts[.]Enums[.](.*)$",
         "replace": "Enums.$1"

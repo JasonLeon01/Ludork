@@ -4,7 +4,7 @@ Node.js gère les connexions, l’authentification des projets, le stockage et l
 
 ## Modules Lua du serveur
 
-Par défaut, `Main.lua` charge uniquement `Framework.Net` et n’enregistre aucun module distant. Pour exposer une fonctionnalité, créez un module à côté du script d’entrée et enregistrez-le dans ce script. Cet exemple suppose que le projet fournit un module `Login` comme indiqué dans [Identité du joueur](#identité-du-joueur).
+Dans le modèle **Vide**, `Main.lua` charge uniquement `Framework.Net` et n’enregistre aucun module distant. Pour exposer une fonctionnalité, créez un module à côté du script d’entrée et enregistrez-le dans ce script. Cet exemple suppose que le projet fournit un module `Login` comme indiqué dans [Identité du joueur](#identité-du-joueur).
 
 ```lua
 local Net = require("Framework.Net")
