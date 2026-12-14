@@ -418,8 +418,29 @@ public sealed partial class BlueprintVariableForm
         string assetSubdirectory,
         Action<JsonNode?, bool> changed)
     {
-        TextBox box = EditorInputs.CreateReadOnlyTextBox(getText(value));
-        box.PlaceholderText = field.IsMixedValue ? LocaleService.Get("MULTIPLE_CHOICES") : null;
+        string currentPath = getText(value);
+        bool actorMaterial = ActorMaterialReference.IsField(field.Name, field.SourceClass);
+        string? root = getMetadataString(field, "PathRoot");
+        bool projectRoot = string.Equals(root, "Project", StringComparison.OrdinalIgnoreCase);
+        bool dataRoot = string.Equals(root, "Data", StringComparison.OrdinalIgnoreCase);
+        bool material = dataRoot && (assetSubdirectory == GameDataPath.Materials
+            || assetSubdirectory.StartsWith(GameDataPath.Materials + "/", StringComparison.Ordinal));
+        TextBox box = EditorInputs.CreateReadOnlyTextBox();
+        BlueprintResourcePreview? preview = ResourcePreviews is not null && !projectRoot && (!dataRoot || material)
+            ? new BlueprintResourcePreview(ResourcePreviews, box, material
+                ? BlueprintResourcePreview.Kind.Material : BlueprintResourcePreview.Kind.Asset)
+            : null;
+        void displayPath(string path)
+        {
+            currentPath = actorMaterial && !field.IsMixedValue ? ActorMaterialReference.Resolve(path) : path;
+            if (preview is null)
+                box.Text = currentPath;
+            else
+                preview.SetReference(currentPath);
+        }
+        displayPath(currentPath);
+        if (field.IsMixedValue)
+            box.PlaceholderText = LocaleService.Get("MULTIPLE_CHOICES");
         CheckBox? fromTileset = null;
         bool updatingTileset = false;
         bool tilesetBrowse = false;
@@ -437,16 +458,8 @@ public sealed partial class BlueprintVariableForm
             if (owner is null)
                 return;
             string directory = assetSubdirectory;
-            if (actorTexture && browseActorTileset(box.Text, tilesetBrowse))
+            if (actorTexture && browseActorTileset(currentPath, tilesetBrowse))
                 directory = ActorTilesetTextureRoot;
-            bool projectRoot = string.Equals(
-                getMetadataString(field, "PathRoot"),
-                "Project",
-                StringComparison.OrdinalIgnoreCase);
-            bool dataRoot = string.Equals(
-                getMetadataString(field, "PathRoot"),
-                "Data",
-                StringComparison.OrdinalIgnoreCase);
             string baseDirectory;
             if (projectRoot)
             {
@@ -462,6 +475,18 @@ public sealed partial class BlueprintVariableForm
             {
                 return;
             }
+            if (material && ResourcePreviews is not null)
+            {
+                using IDisposable selection = BeginInteraction();
+                string? chosen = await FileSelectorDialog.SelectBlueprintMaterialAsync(
+                    owner, ResourcePreviews.Data, baseDirectory, currentPath);
+                if (chosen is not null && !disposed && TopLevel.GetTopLevel(box) == owner)
+                {
+                    displayPath(chosen);
+                    changed(JsonValue.Create(chosen), false);
+                }
+                return;
+            }
             if (!(currentAssetPaths?.DirectoryExists(baseDirectory) ?? Directory.Exists(baseDirectory)))
             {
                 if (dataRoot)
@@ -470,7 +495,7 @@ public sealed partial class BlueprintVariableForm
                 baseDirectory = Directory.Exists(fallback) ? fallback : Environment.CurrentDirectory;
             }
             string? pathFilter = getMetadataString(field, "PathFilter");
-            string current = box.Text ?? string.Empty;
+            string current = currentPath;
             string? initialFilePath;
             if (projectRoot)
             {
@@ -501,7 +526,7 @@ public sealed partial class BlueprintVariableForm
                     : FileSelectorDialog.FilesFilter(pathFilter),
                 initialFilePath: initialFilePath,
                 allowEmpty: true);
-            if (selected is null)
+            if (selected is null || disposed || TopLevel.GetTopLevel(box) != owner)
                 return;
             string storedPath;
             if (selected.Length == 0)
@@ -529,8 +554,7 @@ public sealed partial class BlueprintVariableForm
                 return;
             }
             box.PlaceholderText = null;
-            box.Text = ActorMaterialReference.IsField(field.Name, field.SourceClass)
-                ? ActorMaterialReference.Resolve(storedPath) : storedPath;
+            displayPath(storedPath);
             tilesetBrowse = false;
             syncTilesetCheck(storedPath);
             changed(JsonValue.Create(storedPath), false);
@@ -548,14 +572,14 @@ public sealed partial class BlueprintVariableForm
             fromTileset = new CheckBox
             {
                 Content = LocaleService.Get("ACTOR_TEXTURE_FROM_TILESET"),
-                IsChecked = isTilesetTexturePath(box.Text ?? string.Empty),
+                IsChecked = isTilesetTexturePath(currentPath),
                 VerticalAlignment = VerticalAlignment.Center,
             };
             fromTileset.IsCheckedChanged += (_, _) =>
             {
                 if (updatingTileset)
                     return;
-                string current = box.Text ?? string.Empty;
+                string current = currentPath;
                 bool check = fromTileset.IsChecked == true;
                 string? next = check
                     ? replaceTextureRoot(current, ActorCharacterTextureRoot, ActorTilesetTextureRoot)
@@ -573,7 +597,7 @@ public sealed partial class BlueprintVariableForm
                 }
                 tilesetBrowse = false;
                 box.PlaceholderText = null;
-                box.Text = next;
+                displayPath(next);
                 changed(JsonValue.Create(next), false);
             };
         }
@@ -587,8 +611,8 @@ public sealed partial class BlueprintVariableForm
         {
             void updateActionVisibility()
             {
-                action.IsVisible = browse.IsEffectivelyEnabled && (string.IsNullOrWhiteSpace(box.Text)
-                    || ActorMaterialReference.IsField(field.Name, field.SourceClass) && box.Text == ActorMaterialReference.Standard);
+                action.IsVisible = browse.IsEffectivelyEnabled && (string.IsNullOrWhiteSpace(currentPath)
+                    || actorMaterial && currentPath == ActorMaterialReference.Standard);
             }
             browse.PropertyChanged += (_, args) =>
             {
@@ -607,13 +631,13 @@ public sealed partial class BlueprintVariableForm
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
             ColumnSpacing = 4,
         };
-        grid.Children.Add(box);
+        grid.Children.Add((Control?)preview ?? box);
         Grid.SetColumn(buttons, 1);
         grid.Children.Add(buttons);
         return grid;
     }
 
-    private ProjectAssetPaths? currentAssetPaths => HistoryGameData?.AssetPaths
+    private ProjectAssetPaths? currentAssetPaths => ResourcePreviews?.Data.AssetPaths ?? HistoryGameData?.AssetPaths
         ?? ProjectWindowContext.Find(this)?.GameData.AssetPaths;
 
     private bool tryResolveAssetDirectory(string? reference, out string directory)
@@ -643,7 +667,12 @@ public sealed partial class BlueprintVariableForm
         Action<JsonNode?, bool> changed)
     {
         RectRangeSelection initial = parseRect(value, new RectRangeSelection(0, 0, CellSize, CellSize));
-        TextBox box = EditorInputs.CreateReadOnlyTextBox(formatRect(initial));
+        string source = getRectSourceField(field)!;
+        bool optional = ResourcePreviews?.CanClearRegion == true;
+        RectRangeSelection? selection = optional && value is null ? null : initial;
+        TextBox box = EditorInputs.CreateReadOnlyTextBox();
+        BlueprintResourcePreview? preview = ResourcePreviews is null ? null
+            : new BlueprintResourcePreview(ResourcePreviews, box, BlueprintResourcePreview.Kind.Region);
         Button browse = new()
         {
             Content = "...",
@@ -651,20 +680,33 @@ public sealed partial class BlueprintVariableForm
             MinWidth = 24,
             Padding = new Thickness(0),
         };
+        Button? clear = optional ? new Button { Content = "×", Width = 24, Padding = new Thickness(0) } : null;
+        void updateRegion(string name)
+        {
+            if (name != source)
+                return;
+            string texture = getText(values.GetValueOrDefault(source));
+            box.Text = selection is { } selected ? formatRect(selected) : LocaleService.Get("REFERENCE_NONE");
+            preview?.SetReference(texture, selection);
+            if (clear is not null)
+                clear.IsEnabled = selection.HasValue;
+            if (preview is not null)
+                browse.IsEnabled = texture.Length != 0;
+        }
+        updateRegion(source);
+        if (preview is not null)
+        {
+            preview.AttachedToVisualTree += (_, _) =>
+            {
+                sourceChanged += updateRegion;
+                updateRegion(source);
+            };
+            preview.DetachedFromVisualTree += (_, _) => sourceChanged -= updateRegion;
+        }
         browse.Click += async (_, _) =>
         {
-            string? sourceFieldName = getRectSourceField(field);
-            if (string.IsNullOrWhiteSpace(sourceFieldName))
-                return;
-            BlueprintVariableField? sourceField = fields.FirstOrDefault(
-                item => string.Equals(item.Name, sourceFieldName, StringComparison.Ordinal));
-            if (sourceField is null || !values.TryGetValue(sourceFieldName, out JsonNode? sourceValue))
-                return;
-            string relativePath = getText(sourceValue);
-            if (string.IsNullOrWhiteSpace(relativePath))
-                return;
-            if (!tryResolveAsset(relativePath,
-                    out string imagePath))
+            string relativePath = getText(values.GetValueOrDefault(source));
+            if (relativePath.Length == 0 || !tryResolveAsset(relativePath, out string imagePath))
             {
                 return;
             }
@@ -675,21 +717,35 @@ public sealed partial class BlueprintVariableForm
             RectRangeSelection? result = await RectRangeWindow.ShowAsync(
                 owner,
                 imagePath,
-                parseRect(field.Value ?? field.DefaultValue, initial),
-                Math.Max(1, CellSize / 2));
-            if (result is not RectRangeSelection rect)
+                selection ?? initial,
+                ResourcePreviews?.Compact == true ? 1 : Math.Max(1, CellSize / 2));
+            if (result is not RectRangeSelection rect || disposed || TopLevel.GetTopLevel(box) != owner
+                || getText(values.GetValueOrDefault(source)) != relativePath)
                 return;
-            box.Text = formatRect(rect);
+            selection = rect;
+            updateRegion(source);
             changed(rectToJson(rect), true);
         };
         Grid grid = new()
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnDefinitions = new ColumnDefinitions(clear is null ? "*,Auto" : "*,Auto,Auto"),
             ColumnSpacing = 4,
         };
-        grid.Children.Add(box);
+        grid.Children.Add((Control?)preview ?? box);
         Grid.SetColumn(browse, 1);
         grid.Children.Add(browse);
+        if (clear is not null)
+        {
+            Grid.SetColumn(clear, 2);
+            ToolTip.SetTip(clear, LocaleService.Get("CLEAR"));
+            clear.Click += (_, _) =>
+            {
+                selection = null;
+                updateRegion(source);
+                changed(null, true);
+            };
+            grid.Children.Add(clear);
+        }
         return grid;
     }
 

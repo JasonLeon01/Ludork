@@ -84,7 +84,8 @@ public:
     BIND_METHOD()
     bool handleNavigationInput();
 
-    BIND_METHOD()
+    BIND_METHOD(meta(PathVars = {filename = "/Game/Assets/Sounds"},
+                     PathFilter = {filename = "*.ogg *.wav *.flac *.mp3"}))
     void setCursorSound(const std::string& filename);
 
     BIND_METHOD(Pure = true)

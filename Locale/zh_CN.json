@@ -644,6 +644,7 @@
   "PLAY_ANIMATION": "播放",
   "STOP_ANIMATION": "停止",
   "AUDIO_PREVIEW": "音频预览",
+  "RESOURCE_PREVIEW_FAILED": "无法预览，请检查资源是否存在、裁剪范围是否有效。",
   "PREVIEW": "预览",
   "ASSETS": "资产",
   "ADD_ASSET": "添加资产",

@@ -704,16 +704,19 @@ public sealed class BlueprintValidationService
                 || port.ParameterIndex is not int parameterIndex
                 || parameterIndex < 0
                 || parameterIndex >= values.Count
-                || getMetaReference(port.Meta["PathVars"], port.Name) is not string directory)
+                || port.Meta["PathVars"] is null && port.Meta["ItemMeta"] is null)
             {
                 continue;
             }
-            validatePath(
-                values[parameterIndex],
-                getMetaReference(port.Meta["PathRoot"], port.Name),
-                directory,
-                $"graph.nodeGraph[\"{eventName}\"].nodes[{nodeIndex}].params[{parameterIndex}]",
-                errors);
+            string path = $"graph.nodeGraph[\"{eventName}\"].nodes[{nodeIndex}].params[{parameterIndex}]";
+            if (getMetaReference(port.Meta["PathVars"], port.Name) is string directory)
+                validatePath(values[parameterIndex], getMetaReference(port.Meta["PathRoot"], port.Name), directory, path, errors);
+            if (port.Meta["ItemMeta"] is JsonObject item && getString(item["PathVars"]) is string itemDirectory
+                && values[parameterIndex] is JsonArray items)
+            {
+                for (int index = 0; index < items.Count; index++)
+                    validatePath(items[index], getString(item["PathRoot"]), itemDirectory, $"{path}[{index}]", errors);
+            }
         }
     }
 

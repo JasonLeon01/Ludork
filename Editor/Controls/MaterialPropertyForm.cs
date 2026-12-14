@@ -9,7 +9,8 @@ namespace Ludork.Controls;
 
 internal static class MaterialPropertyForm
 {
-    public static BlueprintVariableForm Create(ProjectDataStore gameData, JsonObject descriptor, JsonNode? value, Action<JsonNode?> changed, bool showFieldNames = true)
+    public static BlueprintVariableForm Create(ProjectDataStore gameData, JsonObject descriptor, JsonNode? value,
+        Action<JsonNode?> changed, bool showFieldNames = true, BlueprintResourcePreviewContext? previews = null)
     {
         string id = descriptor["id"]!.GetValue<string>();
         string type = descriptor["type"]?.GetValue<string>() ?? "float";
@@ -40,6 +41,7 @@ internal static class MaterialPropertyForm
             ProjectDirectory = gameData.ProjectPath,
             AssetsDirectory = System.IO.Path.Combine(gameData.ProjectPath, "Assets"),
             HistoryGameData = gameData,
+            ResourcePreviews = previews,
             ShowFieldNames = showFieldNames,
         };
         form.CustomValueEditorFactory = request =>

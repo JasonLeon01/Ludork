@@ -31,7 +31,7 @@ public sealed class BlueprintNodeParameterEditorFactory
                 getRawSiblingValue,
                 setRawSiblingValue,
                 isAlive),
-            BlueprintVariableEditorKind.BlueprintClass => createBlueprintClassEditor(request, isAlive),
+            BlueprintVariableEditorKind.BlueprintClass => CreateBlueprintClassEditor(gameData, request, isAlive),
             BlueprintVariableEditorKind.CommonFunction => createCommonFunctionEditor(request, isAlive),
             _ => null,
         };
@@ -122,14 +122,18 @@ public sealed class BlueprintNodeParameterEditorFactory
         return editor;
     }
 
-    private Control createBlueprintClassEditor(
+    internal static Control CreateBlueprintClassEditor(
+        ProjectDataStore gameData,
         BlueprintVariableEditorRequest request,
         Func<bool> isAlive)
     {
         string current = BlueprintNodeParameterValues.GetString(request.Value);
         TextBox summary = EditorInputs.CreateReadOnlyTextBox(current);
+        BlueprintResourcePreview? preview = request.ResourcePreviews is { } context
+            ? new BlueprintResourcePreview(context, summary, BlueprintResourcePreview.Kind.Actor) : null;
+        preview?.SetReference(current);
         Button browseButton = createBrowseButton();
-        Grid editor = createSummaryEditor(summary, browseButton);
+        Grid editor = createSummaryEditor((Control?)preview ?? summary, browseButton);
         browseButton.Click += async (_, _) =>
         {
             if (TopLevel.GetTopLevel(editor) is not Window owner)
@@ -148,7 +152,10 @@ public sealed class BlueprintNodeParameterEditorFactory
                 return;
             }
             current = selected;
-            summary.Text = current;
+            if (preview is null)
+                summary.Text = current;
+            else
+                preview.SetReference(current);
             request.Commit(JsonValue.Create(current), false);
         };
         return editor;
@@ -185,7 +192,7 @@ public sealed class BlueprintNodeParameterEditorFactory
         return editor;
     }
 
-    private static Grid createSummaryEditor(TextBox summary, Button button)
+    private static Grid createSummaryEditor(Control summary, Button button)
     {
         Grid editor = new()
         {

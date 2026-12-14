@@ -54,6 +54,7 @@ public sealed class BlueprintGraphPortDefinition
     public bool SupportsEditor { get; }
     public Func<LuaMetadataType, LuaEnumDefinition>? ResolveEnum { get; }
     public Func<JsonNode?>? CreateDefault { get; }
+    internal bool HasUnsetDefault => CreateDefault is null && defaultValue is null;
     public JsonNode? DefaultValue => CreateDefault is null ? defaultValue?.DeepClone() : CreateDefault();
     public JsonObject Meta { get; }
 }

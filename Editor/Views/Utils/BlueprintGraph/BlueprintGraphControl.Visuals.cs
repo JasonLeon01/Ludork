@@ -150,6 +150,7 @@ public sealed partial class BlueprintGraphControl
         Rect viewport = new Rect(editor.Bounds.Size).Inflate(256 / Math.Max(0.0001, editor.Zoom));
         if (viewport.Intersects(bounds) || !parameter.HasMeasuredSize)
             parameter.EnsureRealized();
+        parameter.SetPreviewVisible(new Rect(editor.Bounds.Size).Intersects(bounds));
         parameter.CaptureMeasuredSize();
         if (!viewport.Intersects(bounds))
             parameter.TrySuspend();

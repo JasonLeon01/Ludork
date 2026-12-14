@@ -11,7 +11,10 @@ class LUDORK_GLOBAL_API TextureManager {
 public:
     using Statistics = TextureLoadingStatistics;
 
-    BIND_METHOD(defaults = {false, nil, false})
+    BIND_METHOD(defaults = {false, nil, false},
+                meta(PathVars = {filePath = "/Game/Assets"},
+                     PathFilter = {filePath = "*.png *.jpg *.bmp *.jpeg"},
+                     RectRangeVars = {area = "filePath"}))
     static std::shared_ptr<sf::Texture> load(
         const std::string& filePath, bool sRGB = false,
         std::optional<sf::IntRect> area = std::nullopt, bool smooth = false);

@@ -643,27 +643,7 @@ public sealed class BlueprintGraphEditorViewModel : NodifyEditorViewModelBase
                 : null,
         };
         foreach (BlueprintGraphPortDefinition portDefinition in definition.Ports)
-        {
-            JsonNode? value = portDefinition.ParameterIndex is int parameterIndex
-                && parameterIndex >= 0
-                && parameterIndex < parameters.Count
-                ? parameters[parameterIndex]
-                : portDefinition.DefaultValue;
-            BlueprintGraphPort port = new(
-                Guid.NewGuid(),
-                nodeId,
-                portDefinition.Name,
-                portDefinition.Kind,
-                portDefinition.Direction,
-                portDefinition.PinIndex,
-                portDefinition.TypeName,
-                portDefinition.ParameterIndex,
-                portDefinition.SupportsEditor,
-                value,
-                portDefinition.Meta,
-                portDefinition.ResolveEnum);
-            node.AddPort(port);
-        }
+            node.AddPort(definition.CreatePort(Guid.NewGuid(), nodeId, portDefinition, parameters));
         return node;
     }
 

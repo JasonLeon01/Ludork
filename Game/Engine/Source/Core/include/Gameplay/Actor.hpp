@@ -257,7 +257,10 @@ public:
     BIND_METHOD(metadata = false)
     sf::FloatRect getMaterialBounds() const;
 
-    BIND_METHOD(outpins(default = nil))
+    BIND_METHOD(outpins(default = nil),
+                meta(PathRoot = {material = "Data"},
+                     PathVars = {material = "Data/Materials"},
+                     PathFilter = {material = "*.json"}))
     virtual void setMaterial(const std::string& material);
 
     BIND_METHOD(Pure = true)

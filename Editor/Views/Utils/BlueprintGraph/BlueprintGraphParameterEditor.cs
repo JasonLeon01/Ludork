@@ -48,8 +48,12 @@ public sealed class BlueprintGraphParameterEditor : ContentControl
         ensureForm();
     }
 
+    internal void SetPreviewVisible(bool visible)
+        => form?.ResourcePreviews?.SetActive(visible && port?.Model.IsConnected == false);
+
     internal bool TrySuspend()
     {
+        SetPreviewVisible(false);
         if (form is null)
             return suspended;
         CaptureMeasuredSize();
@@ -149,6 +153,7 @@ public sealed class BlueprintGraphParameterEditor : ContentControl
             GameVariables = context.Variables,
             EnumService = context.Data.Enums,
             HistoryGameData = context.Data,
+            ResourcePreviews = new BlueprintResourcePreviewContext(context.Data, model.Model),
             IsReadOnly = model.IsReadOnly,
             ShowFieldNames = false,
             MinWidth = 180,
@@ -160,8 +165,8 @@ public sealed class BlueprintGraphParameterEditor : ContentControl
         editor.PointerPressed += (_, args) => args.Handled = true;
         form = editor;
         editor.SuspensionStateChanged += onSuspensionStateChanged;
-        editor.SetFields([model.ParameterField]);
         synchronizeDependencies();
+        editor.SetFields([model.ParameterField]);
         editor.ValueChanged += (_, args) =>
         {
             model.CommitValue(args.Value);
@@ -269,6 +274,7 @@ public sealed class BlueprintGraphParameterEditor : ContentControl
         }
         if (form is not null)
         {
+            SetPreviewVisible(false);
             form.SuspensionStateChanged -= onSuspensionStateChanged;
             form.Dispose();
         }

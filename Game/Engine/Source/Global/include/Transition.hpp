@@ -24,7 +24,10 @@ public:
     BIND_METHOD()
     static void cancelTransitionBackgroundFreeze();
 
-    BIND_METHOD(nonnull_return = true, defaults = {nil, 1.0})
+    BIND_METHOD(nonnull_return = true, defaults = {nil, 1.0},
+                meta(PathVars = {transitionName = "/Game/Assets/Transitions"},
+                     PathFilter = {
+                         transitionName = "*.png *.jpg *.bmp *.jpeg"}))
     static std::shared_ptr<AsyncOperation> requestTransition(
         std::optional<std::string> transitionName = std::nullopt,
         float transitionTime = 1.0f);

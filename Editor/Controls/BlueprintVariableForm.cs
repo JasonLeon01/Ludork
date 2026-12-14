@@ -65,11 +65,13 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         base.OnDetachedFromVisualTree(args);
     }
 
+    private event Action<string>? sourceChanged;
     public event EventHandler<BlueprintVariableValueChangedEventArgs>? ValueChanged;
     public event EventHandler<BlueprintComponentFieldsEventArgs>? ComponentAddRequested;
     public event EventHandler<BlueprintComponentFieldEventArgs>? ComponentRemoveRequested;
 
     public IReadOnlyList<BlueprintVariableField> Fields => fields;
+    internal BlueprintResourcePreviewContext? ResourcePreviews { get; set; }
 
     public Func<BlueprintVariableField, Control?>? FieldActionFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control?>? PathActionFactory { get; set; }
@@ -282,6 +284,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         string? previousType = hadPrevious ? resolveInstanceVariableType(previous) : null;
         contextValues[name] = (value)?.DeepClone();
         values[name] = (value)?.DeepClone();
+        sourceChanged?.Invoke(name);
         string? nextType = resolveInstanceVariableType(value);
         bool affectsInstanceVariable = instanceVariableSources.Contains(name);
         bool typeChanged = !string.Equals(previousType, nextType, StringComparison.Ordinal);
@@ -289,7 +292,8 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         {
             resetInstanceVariableValues(name, nextType);
         }
-        if (affectsInstanceVariable && typeChanged)
+        if (affectsInstanceVariable && typeChanged
+            || name == "material" && ResourcePreviews?.Compact == true && rows.ContainsKey("materialParameters"))
             RefreshEditors();
         refreshDependencyStates();
     }
@@ -361,7 +365,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
                 CellSize,
                 GameVariables,
                 isReadOnly || field.IsReadOnly,
-                enums: EnumService);
+                enums: EnumService, previews: ResourcePreviews);
             if (result is not null)
                 commit(field, result, true);
         };
@@ -564,21 +568,25 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             return input;
         }
         if (field.Name == "materialParameters" && HistoryGameData is not null)
-            return new MaterialInstanceParameterEditor(HistoryGameData, values.GetValueOrDefault("material")?.GetValue<string>() ?? string.Empty, displayValue, changed);
+            return new MaterialInstanceParameterEditor(HistoryGameData,
+                getText(values.GetValueOrDefault("material")), displayValue, changed, ResourcePreviews);
         LuaMetadataType declaredType = LuaMetadataType.Parse(field.Type);
         if (declaredType.Kind == LuaMetadataTypeKind.Enum)
             return createEnumEditor(declaredType, displayValue, changed);
         if (declaredType.Kind == LuaMetadataTypeKind.Union)
             return createUnionEditor(field, declaredType, displayValue, changed, dictionaryKey);
         Control? customEditor = CustomValueEditorFactory?.Invoke(
-            new BlueprintVariableEditorRequest(field, (displayValue)?.DeepClone(), changed));
+            new BlueprintVariableEditorRequest(field, displayValue, changed) { ResourcePreviews = ResourcePreviews });
         if (customEditor is not null)
             return customEditor;
+        if (ResourcePreviews is { } context && JsonScalar.Bool(getMetadataNode(field, "BlueprintClassVars")))
+            return BlueprintNodeParameterEditorFactory.CreateBlueprintClassEditor(context.Data,
+                new BlueprintVariableEditorRequest(field, displayValue, changed) { ResourcePreviews = context }, () => !disposed);
 
         if (BillboardItemEditor.Supports(field))
         {
             return new BillboardItemEditor(
-                new BlueprintVariableEditorRequest(field, displayValue, changed),
+                new BlueprintVariableEditorRequest(field, displayValue, changed) { ResourcePreviews = ResourcePreviews },
                 AssetsDirectory,
                 CellSize,
                 GameVariables,
@@ -591,6 +599,8 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             return createRectRangeEditor(field, displayValue, changed);
 
         string? assetSubdirectory = getAssetSubdirectory(field);
+        if (ResourcePreviews is not null && field.Type == "file")
+            assetSubdirectory ??= GameAssetPath.Root;
         if (assetSubdirectory is not null)
             return createPathEditor(field, displayValue, assetSubdirectory, changed);
 
@@ -726,6 +736,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         if (next is null)
             field.PreserveNullValue = true;
         values[field.Name] = (next)?.DeepClone();
+        sourceChanged?.Invoke(field.Name);
         refreshDependencyStates();
         if (building)
             return;

@@ -459,6 +459,7 @@ public sealed partial class BlueprintVariableForm
             GameVariables = GameVariables,
             IsReadOnly = isReadOnly || field.IsReadOnly,
             HistoryGameData = HistoryGameData,
+            ResourcePreviews = ResourcePreviews,
         };
         nestedHistoryForms.Add(nested);
         nested.SuspensionStateChanged += onNestedSuspensionStateChanged;

@@ -161,6 +161,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         variableForm.IsReadOnly = !document.CanEditAttributes;
         variableForm.ShowSourceGroups = document.Kind == BlueprintEditorDocumentKind.Blueprint;
         variableForm.HistoryGameData = gameData;
+        variableForm.ResourcePreviews = new BlueprintResourcePreviewContext(gameData);
         variableForm.FieldActionFactory = createAttributeAction;
         variableForm.PathActionFactory = createPathAction;
         variableForm.CanRemoveComponent = field => viewModel.HasLocalAttribute(field.Name);
@@ -427,7 +428,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
     {
         ResolvedBlueprintClass resolved = viewModel.ResolveClass();
         BlueprintAttributeCreation? creation = await AddBlueprintAttributeDialog.ShowAsync(
-            this, gameData.ProjectPath, gameData.Enums,
+            this, gameData,
             resolved.Fields.Where(field => field.HasBlueprintDefaultValue).Select(field => field.Name),
             name => resolved.DeclaredFields.GetValueOrDefault(name));
         if (creation is null)
@@ -457,7 +458,8 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
     private Control? createAttributeAction(BlueprintVariableField field)
     {
         Control? standard = createDefaultAttributeAction(field);
-        if (field.Name != "material" || !GameDataPath.TryGetMaterialKey(field.Value?.GetValue<string>(), out string key))
+        if (field.Name != "material" || !GameDataPath.TryGetMaterialKey(JsonScalar.String(field.Value), out string key)
+            || gameData.GetDocument("Materials", key) is not { Exists: true })
             return standard;
         StackPanel actions = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
         if (standard is not null)

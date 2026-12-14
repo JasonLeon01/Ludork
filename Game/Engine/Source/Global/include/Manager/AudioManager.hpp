@@ -78,7 +78,8 @@ public:
     BIND_METHOD()
     static void saveVoiceVolume(float value);
 
-    BIND_METHOD()
+    BIND_METHOD(meta(PathVars = {filePath = "/Game/Assets"},
+                     PathFilter = {filePath = "*.ogg *.wav *.flac *.mp3"}))
     static std::shared_ptr<sf::SoundBuffer> loadSound(
         const std::string& filePath);
 
@@ -88,7 +89,9 @@ public:
     static std::shared_ptr<SoundLoadRequest> requestSound(
         const std::string& filePath);
 
-    BIND_METHOD(defaults = {nil, nil})
+    BIND_METHOD(defaults = {nil, nil},
+                meta(PathVars = {filePath = "/Game/Assets/Sounds"},
+                     PathFilter = {filePath = "*.ogg *.wav *.flac *.mp3"}))
     static std::shared_ptr<sf::Sound> playSound(
         const std::string& filePath, const SoundFilter* filter = nullptr,
         const std::shared_ptr<sf::Transformable>& parent = nullptr);
@@ -98,7 +101,9 @@ public:
         const std::shared_ptr<sf::Sound>& sound,
         const std::shared_ptr<sf::Transformable>& parent);
 
-    BIND_METHOD(defaults = {nil, nil, 64.0})
+    BIND_METHOD(defaults = {nil, nil, 64.0},
+                meta(PathVars = {filePath = "/Game/Assets/Voices"},
+                     PathFilter = {filePath = "*.ogg *.wav *.flac *.mp3"}))
     static std::shared_ptr<sf::Sound> playVoice(
         const std::string& filePath, const SoundFilter* filter = nullptr,
         const std::shared_ptr<sf::Transformable>& refActor = nullptr,
@@ -110,7 +115,9 @@ public:
         const std::shared_ptr<sf::Transformable>& refActor,
         float minDistance = 64.0f);
 
-    BIND_METHOD(defaults = {nil})
+    BIND_METHOD(defaults = {nil},
+                meta(PathVars = {filePath = "/Game/Assets/Musics"},
+                     PathFilter = {filePath = "*.ogg *.wav *.flac *.mp3"}))
     static std::shared_ptr<sf::Music> playMusic(
         const std::string& musicType, const std::string& filePath,
         const MusicFilter* filter = nullptr);

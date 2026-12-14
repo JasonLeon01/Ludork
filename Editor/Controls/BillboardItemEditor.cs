@@ -21,7 +21,20 @@ internal sealed class BillboardItemEditor : UserControl
         LuaEnumService? enums = null)
     {
         JsonObject current = request.Value?.DeepClone() as JsonObject ?? [];
-        TextBox summary = EditorInputs.CreateReadOnlyTextBox(formatSummary(current));
+        Border summary = new();
+        void updateSummary()
+        {
+            TextBox box = EditorInputs.CreateReadOnlyTextBox(formatSummary(current));
+            if (request.ResourcePreviews is { } context && JsonScalar.String(current["kind"]) == "image")
+            {
+                BlueprintResourcePreview preview = new(context, box, BlueprintResourcePreview.Kind.Asset);
+                preview.SetReference(JsonScalar.String(current["image"], string.Empty));
+                summary.Child = preview;
+            }
+            else
+                summary.Child = box;
+        }
+        updateSummary();
         Button edit = new()
         {
             Content = "...",
@@ -61,7 +74,7 @@ internal sealed class BillboardItemEditor : UserControl
                 gameVariables,
                 readOnly,
                 createFields,
-                enums);
+                enums, request.ResourcePreviews);
             if (selected is null || TopLevel.GetTopLevel(this) != owner || !IsEffectivelyEnabled)
                 return;
             if (selected.TryGetPropertyValue("path", out JsonNode? selectedPath))
@@ -70,7 +83,7 @@ internal sealed class BillboardItemEditor : UserControl
                 selected.Remove("path");
             }
             current = (JsonObject)selected.DeepClone();
-            summary.Text = formatSummary(current);
+            updateSummary();
             request.Commit(current, false);
         };
     }

@@ -106,6 +106,7 @@ public sealed class BlueprintVariableFieldBuilder
         return new BlueprintVariableField(port.Name, editorType, value)
         {
             Module = namedReference?.ModuleName,
+            SourceClass = port.DeclaringType?.QualifiedName,
             TypeName = constructedType ? "any[]" : namedReference?.TypeName ?? type.ToString(),
             DefaultValue = value?.DeepClone(),
             Meta = meta,
@@ -180,6 +181,7 @@ public sealed class BlueprintVariableFieldBuilder
             and not "double"
             and not "number"
             and not "string"
+            and not "file"
             and not "any"
             and not "nil"
             and not "table"
@@ -369,7 +371,6 @@ public sealed class BlueprintVariableFieldBuilder
         {
             "list" => (definition["itemType"] is JsonNode itemType ? LuaMetadataType.Parse(itemType).ToString() : "any") + "[]",
             "dict" => "Dict[string, " + (definition["valueType"] is JsonNode valueType ? LuaMetadataType.Parse(valueType).ToString() : "any") + "]",
-            "file" => "string",
             _ => type,
         };
     }

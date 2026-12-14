@@ -51,6 +51,8 @@ public sealed class BlueprintGraphPort : INotifyPropertyChanged
     public Guid NodeId { get; }
     public string Name { get; }
     public string? ExternalKey { get; init; }
+    internal LuaTypeReference? DeclaringType { get; init; }
+    internal bool HasUnsetDefault { get; init; }
     public BlueprintGraphPortKind Kind { get; }
     public BlueprintGraphPortDirection Direction { get; }
     public int PinIndex { get; }

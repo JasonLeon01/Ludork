@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -41,4 +42,16 @@ public sealed class BlueprintGraphNodeDefinition
     public bool IsContextRelevant { get; }
     public bool IsLatent { get; }
     internal LuaNodeMemberMetadata? Member { get; init; }
+
+    internal BlueprintGraphPort CreatePort(Guid id, Guid nodeId, BlueprintGraphPortDefinition port, JsonArray parameters)
+    {
+        JsonNode? value = port.ParameterIndex is int index && index >= 0 && index < parameters.Count
+            ? parameters[index] : port.DefaultValue;
+        return new BlueprintGraphPort(id, nodeId, port.Name, port.Kind, port.Direction, port.PinIndex,
+            port.TypeName, port.ParameterIndex, port.SupportsEditor, value, port.Meta, port.ResolveEnum)
+        {
+            DeclaringType = DeclaringType,
+            HasUnsetDefault = port.HasUnsetDefault,
+        };
+    }
 }

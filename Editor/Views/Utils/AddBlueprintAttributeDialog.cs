@@ -29,15 +29,17 @@ public sealed class AddBlueprintAttributeDialog : Window
     private bool updating;
 
     private AddBlueprintAttributeDialog(
-        string projectPath,
-        LuaEnumService enums,
+        ProjectDataStore gameData,
         IEnumerable<string> existingNames,
         Func<string, BlueprintFieldMetadata?>? resolveDeclaredField)
     {
         this.existingNames = new HashSet<string>(existingNames, StringComparer.Ordinal);
         this.resolveDeclaredField = resolveDeclaredField;
-        type = new MetadataTypeSelector(enums);
-        value = new MetadataValueEditor(projectPath, enums);
+        type = new MetadataTypeSelector(gameData.Enums);
+        value = new MetadataValueEditor(gameData.ProjectPath, gameData.Enums)
+        {
+            ResourcePreviews = new BlueprintResourcePreviewContext(gameData),
+        };
         Title = LocaleService.Get("ADD_ATTRIBUTE");
         Width = 560;
         Height = 540;
@@ -79,12 +81,11 @@ public sealed class AddBlueprintAttributeDialog : Window
 
     public static Task<BlueprintAttributeCreation?> ShowAsync(
         Window owner,
-        string projectPath,
-        LuaEnumService enums,
+        ProjectDataStore gameData,
         IEnumerable<string> existingNames,
         Func<string, BlueprintFieldMetadata?>? resolveDeclaredField = null)
     {
-        return new AddBlueprintAttributeDialog(projectPath, enums, existingNames, resolveDeclaredField)
+        return new AddBlueprintAttributeDialog(gameData, existingNames, resolveDeclaredField)
             .ShowDialog<BlueprintAttributeCreation?>(owner);
     }
 

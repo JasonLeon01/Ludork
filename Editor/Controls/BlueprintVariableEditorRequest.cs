@@ -16,6 +16,7 @@ public sealed class BlueprintVariableEditorRequest
         Commit = commit;
     }
 
+    internal BlueprintResourcePreviewContext? ResourcePreviews { get; init; }
     public BlueprintVariableField Field { get; }
     public JsonNode? Value { get; }
     public Action<JsonNode?, bool> Commit { get; }

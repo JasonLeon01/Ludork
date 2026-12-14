@@ -76,6 +76,19 @@ public sealed class EditorThumbnailService : IDisposable
             () => decode(retained.Bitmap), cancellationToken, retained);
     }
 
+    internal async Task<T> ReadAsync<T>(Func<T> read, CancellationToken token)
+    {
+        await workers.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(read, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            workers.Release();
+        }
+    }
+
     private async Task<EditorThumbnailLease?> acquireAsync(string path, int pixelWidth, string variant,
         Func<Bitmap?> decode, CancellationToken cancellationToken, IDisposable? decodeResource)
     {
@@ -89,16 +102,7 @@ public sealed class EditorThumbnailService : IDisposable
                 token = lifetime.Token;
             }
             using CancellationTokenSource request = CancellationTokenSource.CreateLinkedTokenSource(token, cancellationToken);
-            await workers.WaitAsync(request.Token).ConfigureAwait(false);
-            CacheKey? key;
-            try
-            {
-                key = await Task.Run(() => readKey(path, pixelWidth, variant), request.Token).ConfigureAwait(false);
-            }
-            finally
-            {
-                workers.Release();
-            }
+            CacheKey? key = await ReadAsync(() => readKey(path, pixelWidth, variant), request.Token).ConfigureAwait(false);
             request.Token.ThrowIfCancellationRequested();
             if (key is null)
                 return null;

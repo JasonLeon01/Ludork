@@ -28,7 +28,8 @@ internal sealed class BlueprintStructureWindow : Window
         IGameVariableCatalog? gameVariables,
         bool readOnly,
         Func<JsonObject, IReadOnlyList<BlueprintVariableField>>? createFields,
-        LuaEnumService? enums)
+        LuaEnumService? enums,
+        BlueprintResourcePreviewContext? previews)
     {
         Title = title;
         double contentHeight = Math.Max(200, fields.Count * 38 + 68);
@@ -48,6 +49,7 @@ internal sealed class BlueprintStructureWindow : Window
             CellSize = cellSize,
             GameVariables = gameVariables,
             EnumService = enums,
+            ResourcePreviews = previews,
             IsReadOnly = readOnly,
         };
         variableForm.ValueChanged += (_, args) =>
@@ -112,7 +114,8 @@ internal sealed class BlueprintStructureWindow : Window
         IGameVariableCatalog? gameVariables,
         bool readOnly,
         Func<JsonObject, IReadOnlyList<BlueprintVariableField>>? createFields = null,
-        LuaEnumService? enums = null)
+        LuaEnumService? enums = null,
+        BlueprintResourcePreviewContext? previews = null)
     {
         BlueprintStructureWindow window = new(
             title,
@@ -123,7 +126,7 @@ internal sealed class BlueprintStructureWindow : Window
             gameVariables,
             readOnly,
             createFields,
-            enums);
+            enums, previews);
         return window.ShowDialog<JsonObject?>(owner);
     }
 }

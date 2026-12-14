@@ -21,7 +21,10 @@ public:
 
     ~CharacterView() override = default;
 
-    BIND_METHOD(defaults = {nil, nil, nil, nil, nil, "", {}})
+    BIND_METHOD(defaults = {nil, nil, nil, nil, nil, "", {}},
+                meta(PathRoot = {material = "Data"},
+                     PathVars = {material = "Data/Materials"},
+                     PathFilter = {material = "*.json"}))
     void setCharacter(std::shared_ptr<sf::Texture> texture,
                       const sf::IntRect& frameRect,
                       const sf::Vector2f& characterScale, bool animatable,
@@ -64,7 +67,9 @@ public:
     BIND_METHOD(Pure = true)
     const std::string& getMaterial() const;
 
-    BIND_METHOD()
+    BIND_METHOD(meta(PathRoot = {material = "Data"},
+                     PathVars = {material = "Data/Materials"},
+                     PathFilter = {material = "*.json"}))
     void setMaterial(const std::string& material);
 
     BIND_METHOD(Pure = true)

@@ -352,24 +352,8 @@ public static class BlueprintGraphCodec
     {
         foreach (BlueprintGraphPortDefinition portDefinition in definition.Ports)
         {
-            JsonNode? value = portDefinition.ParameterIndex is int parameterIndex
-                && parameterIndex >= 0
-                && parameterIndex < parameters.Count
-                ? parameters[parameterIndex]
-                : portDefinition.DefaultValue;
-            node.AddPort(new BlueprintGraphPort(
-                createPortId(node.Id, portDefinition.Direction, portDefinition.Kind, portDefinition.PinIndex),
-                node.Id,
-                portDefinition.Name,
-                portDefinition.Kind,
-                portDefinition.Direction,
-                portDefinition.PinIndex,
-                portDefinition.TypeName,
-                portDefinition.ParameterIndex,
-                portDefinition.SupportsEditor,
-                value,
-                portDefinition.Meta,
-                portDefinition.ResolveEnum));
+            Guid id = createPortId(node.Id, portDefinition.Direction, portDefinition.Kind, portDefinition.PinIndex);
+            node.AddPort(definition.CreatePort(id, node.Id, portDefinition, parameters));
         }
     }
 

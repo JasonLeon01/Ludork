@@ -29,6 +29,7 @@ public sealed partial class MaterialWindow : Window, IProjectSaveParticipant
     private readonly ProjectSaveService projectSave;
     private readonly Toast toast;
     private readonly MaterialPreviewClient preview;
+    private readonly MaterialPreviewSettings previewSettings = new();
     private readonly PreviewFrameSurface surface = new();
     private readonly StackPanel parameterDetails = new() { Spacing = 8, Margin = new Thickness(12) };
     private readonly StackPanel parameterDefault = new() { Spacing = 8 };
@@ -45,7 +46,6 @@ public sealed partial class MaterialWindow : Window, IProjectSaveParticipant
     private JsonObject data;
     private JsonObject layoutState;
     private JsonObject? registry;
-    private JsonObject? previewAsset;
     private JsonArray? previewDiagnostics;
     private MaterialGraphViewModel? graphModel;
     private string? selectedParameterId;
@@ -58,14 +58,8 @@ public sealed partial class MaterialWindow : Window, IProjectSaveParticipant
     private bool closed;
     private long generation;
     private long contentRevision;
-    private long previewAssetRevision = -1;
-    private string? previewAssetPath;
     private long diagnosticsConnectionGeneration = -1;
     private long diagnosticsRevision = -1;
-    private string texturePath = string.Empty;
-    private JsonArray frameRect = new(0, 0, 32, 32);
-    private JsonArray ambient = new(90, 90, 90, 255);
-    private bool lightEnabled = true;
 
     public MaterialWindow(ProjectDataStore gameData, ProjectSaveService projectSave, PreviewRuntimeService runtime, string key)
     {
@@ -291,24 +285,9 @@ public sealed partial class MaterialWindow : Window, IProjectSaveParticipant
         try
         {
             string materialPath = GameDataPath.Materials + "/" + Key + ".json";
-            if (previewAsset is null || previewAssetRevision != contentRevision || previewAssetPath != materialPath)
-            {
-                previewAsset = new JsonObject();
-                foreach (KeyValuePair<string, JsonNode?> entry in data)
-                    if (entry.Key != "editor")
-                        previewAsset[entry.Key] = entry.Value?.DeepClone();
-                previewAsset["type"] = "material";
-                previewAssetRevision = contentRevision;
-                previewAssetPath = materialPath;
-            }
-            MaterialPreviewFrame frame = await preview.RenderAsync(new JsonObject
-            {
-                ["parameters"] = new JsonObject(),
-                ["texturePath"] = texturePath, ["width"] = 640, ["height"] = 300,
-                ["time"] = clock.Elapsed.TotalSeconds, ["generation"] = requested,
-                ["frameRect"] = frameRect.DeepClone(), ["ambient"] = ambient.DeepClone(),
-                ["light"] = lightEnabled, ["background"] = new JsonArray(24, 28, 36, 255),
-            }, previewAssetRevision, materialPath, previewAsset, lifetime.Token);
+            MaterialPreviewFrame frame = await preview.RenderAsync(
+                previewSettings.CreateRequest(clock.Elapsed.TotalSeconds, requested),
+                contentRevision, materialPath, data, lifetime.Token);
             if (closed || requested != generation)
                 return;
             previewError = null;

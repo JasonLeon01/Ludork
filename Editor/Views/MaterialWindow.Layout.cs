@@ -48,7 +48,7 @@ public sealed partial class MaterialWindow
                 FileSelectorDialog.FilesFilter("*.png", "*.jpg", "*.jpeg"), allowEmpty: true);
             if (selected is not null)
             {
-                texturePath = selected.Length == 0 ? string.Empty
+                previewSettings.TexturePath = selected.Length == 0 ? string.Empty
                     : gameData.AssetPaths.TryFromProjectFile(selected, out string reference) ? reference : string.Empty;
                 generation++;
             }
@@ -62,18 +62,18 @@ public sealed partial class MaterialWindow
             int component = index;
             StackPanel field = new();
             addForm(field, new JsonObject { ["id"] = fields[index], ["type"] = "integer",
-                ["min"] = index < 2 ? 0 : 1, ["max"] = int.MaxValue, ["slider"] = false }, frameRect[index],
-                value => { frameRect[component] = value; generation++; });
+                ["min"] = index < 2 ? 0 : 1, ["max"] = int.MaxValue, ["slider"] = false }, previewSettings.FrameRect[index],
+                value => { previewSettings.FrameRect[component] = value; generation++; });
             Grid.SetColumn(field, index);
             frame.Children.Add(field);
         }
         previewProperties.Children.Add(new TextBlock { Text = LocaleService.Get("MATERIAL_PREVIEW_FRAME") });
         previewProperties.Children.Add(frame);
         addForm(previewProperties, new JsonObject { ["id"] = "ambient", ["type"] = "color" },
-            new JsonArray(ambient.Select(channel => JsonValue.Create(JsonScalar.Number(channel) / 255) as JsonNode).ToArray()),
-            value => { ambient = new JsonArray(((JsonArray)value!).Select(channel => JsonValue.Create(JsonScalar.Number(channel) * 255) as JsonNode).ToArray()); generation++; });
-        CheckBox light = new() { Content = LocaleService.Get("MATERIAL_PREVIEW_LIGHT"), IsChecked = lightEnabled };
-        light.IsCheckedChanged += (_, _) => { lightEnabled = light.IsChecked == true; generation++; };
+            new JsonArray(previewSettings.Ambient.Select(channel => JsonValue.Create(JsonScalar.Number(channel) / 255) as JsonNode).ToArray()),
+            value => { previewSettings.Ambient = new JsonArray(((JsonArray)value!).Select(channel => JsonValue.Create(JsonScalar.Number(channel) * 255) as JsonNode).ToArray()); generation++; });
+        CheckBox light = new() { Content = LocaleService.Get("MATERIAL_PREVIEW_LIGHT"), IsChecked = previewSettings.LightEnabled };
+        light.IsCheckedChanged += (_, _) => { previewSettings.LightEnabled = light.IsChecked == true; generation++; };
         previewProperties.Children.Add(light);
         Expander settings = new()
         {

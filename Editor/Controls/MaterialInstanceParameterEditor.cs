@@ -15,10 +15,13 @@ internal sealed class MaterialInstanceParameterEditor : UserControl
     private readonly Action<JsonNode?, bool> changed;
     private readonly StackPanel panel = new() { Spacing = 6 };
     private readonly List<BlueprintVariableForm> forms = [];
+    private readonly BlueprintResourcePreviewContext? previews;
 
-    public MaterialInstanceParameterEditor(ProjectDataStore gameData, string path, JsonNode? value, Action<JsonNode?, bool> changed)
+    public MaterialInstanceParameterEditor(ProjectDataStore gameData, string path, JsonNode? value, Action<JsonNode?, bool> changed,
+        BlueprintResourcePreviewContext? previews = null)
     {
         this.gameData = gameData;
+        this.previews = previews;
         this.path = path;
         this.changed = changed;
         values = value?.DeepClone() as JsonObject ?? new JsonObject();
@@ -70,7 +73,7 @@ internal sealed class MaterialInstanceParameterEditor : UserControl
                 {
                     values[id] = next;
                     changed(values.DeepClone(), false);
-                });
+                }, previews: previews);
                 forms.Add(form);
                 panel.Children.Add(form);
             }

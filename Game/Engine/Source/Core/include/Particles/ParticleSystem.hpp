@@ -91,7 +91,8 @@ public:
     /// - \param index Index in grouped particle list
     ///
     ////////////////////////////////////////////////////////////
-    BIND_METHOD()
+    BIND_METHOD(meta(PathVars = {resourcePath = "/Game/Assets"},
+                     PathFilter = {resourcePath = "*.png *.jpg *.bmp *.jpeg"}))
     void removeParticleAt(const std::string& resourcePath, int index);
 
     ////////////////////////////////////////////////////////////

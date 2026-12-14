@@ -27,6 +27,9 @@ public sealed class MediaPreview : UserControl
     private MediaPreviewSource? source;
     private string? path;
     private CancellationTokenSource? loading;
+    private Window? initializingWindow;
+    private bool selectionChanged;
+    private bool closePending;
 
     public event EventHandler? CloseRequested;
 
@@ -39,7 +42,6 @@ public sealed class MediaPreview : UserControl
 
     public void Load(string filePath)
     {
-        Clear();
         path = filePath;
         if (VisualRoot is not null)
             loadMedia();
@@ -48,8 +50,7 @@ public sealed class MediaPreview : UserControl
     public void Clear()
     {
         path = null;
-        releaseMedia();
-        Content = null;
+        loadMedia();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs args)
@@ -67,9 +68,17 @@ public sealed class MediaPreview : UserControl
 
     private async void loadMedia()
     {
+        if (initializingWindow is not null)
+        {
+            selectionChanged = true;
+            return;
+        }
         releaseMedia();
         if (path is null)
+        {
+            Content = null;
             return;
+        }
         if (OperatingSystem.IsWindows() && !WebViewAdapterInfo.GetAdapterInfo(WebViewAdapterType.WebView2).IsInstalled)
         {
             showError(LocaleService.Get("MEDIA_PREVIEW_WEBVIEW2_REQUIRED"));
@@ -98,6 +107,7 @@ public sealed class MediaPreview : UserControl
             source = loaded;
             browser = new NativeWebView();
             browser.EnvironmentRequested += onEnvironmentRequested;
+            browser.AdapterCreated += onAdapterCreated;
             browser.NavigationStarted += onNavigationStarted;
             browser.NavigationCompleted += onNavigationCompleted;
             browser.NewWindowRequested += onNewWindowRequested;
@@ -116,10 +126,49 @@ public sealed class MediaPreview : UserControl
         }
     }
 
-    private static void onEnvironmentRequested(object? sender, WebViewEnvironmentRequestedEventArgs args)
+    private void onEnvironmentRequested(object? sender, WebViewEnvironmentRequestedEventArgs args)
     {
-        if (args is WindowsWebView2EnvironmentRequestedEventArgs windows)
-            windows.UserDataFolder = EditorPaths.WebViewDataDirectory;
+        if (args is not WindowsWebView2EnvironmentRequestedEventArgs windows)
+            return;
+        windows.UserDataFolder = EditorPaths.WebViewDataDirectory;
+        if (initializingWindow is null && TopLevel.GetTopLevel(this) is Window owner)
+        {
+            initializingWindow = owner;
+            owner.Closing += onWindowClosing;
+        }
+    }
+
+    private void onWindowClosing(object? sender, WindowClosingEventArgs args)
+    {
+        args.Cancel = true;
+        closePending = true;
+    }
+
+    private void onAdapterCreated(object? sender, WebViewAdapterEventArgs args)
+    {
+        if (initializingWindow is null)
+            return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (initializingWindow is not Window owner || !ReferenceEquals(browser, sender))
+                return;
+            bool close = closePending;
+            bool reload = selectionChanged;
+            endInitialization();
+            if (close)
+                owner.Close();
+            else if (reload)
+                loadMedia();
+        });
+    }
+
+    private void endInitialization()
+    {
+        if (initializingWindow is not null)
+            initializingWindow.Closing -= onWindowClosing;
+        initializingWindow = null;
+        closePending = false;
+        selectionChanged = false;
     }
 
     private void onNavigationStarted(object? sender, WebViewNavigationStartingEventArgs args)
@@ -163,12 +212,14 @@ public sealed class MediaPreview : UserControl
     private void releaseMedia()
     {
         timeout.Stop();
+        endInitialization();
         loading?.Cancel();
         loading?.Dispose();
         loading = null;
         if (browser is not null)
         {
             browser.EnvironmentRequested -= onEnvironmentRequested;
+            browser.AdapterCreated -= onAdapterCreated;
             browser.NavigationStarted -= onNavigationStarted;
             browser.NavigationCompleted -= onNavigationCompleted;
             browser.NewWindowRequested -= onNewWindowRequested;

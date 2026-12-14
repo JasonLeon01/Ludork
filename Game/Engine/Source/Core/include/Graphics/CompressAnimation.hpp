@@ -4,7 +4,13 @@
 #include <AnimSprite.hpp>
 #include <Graphics/AnimationSourceData.hpp>
 
-BIND_FUNCTION(returns = "duration,frames,sounds")
+BIND_FUNCTION(
+    returns = "duration,frames,sounds",
+    meta(ItemMeta = {
+             assets = {
+                 PathVars = "/Game/Assets",
+                 PathFilter =
+                     "*.png *.jpg *.bmp *.jpeg *.webp *.ogg *.wav *.mp3"}}))
 std::tuple<float, std::vector<std::string>, std::vector<AnimationSoundEntry>>
 C_CompressAnimation(
     int frameCount, float frameStep, int frameRate,

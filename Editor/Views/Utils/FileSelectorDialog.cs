@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -76,6 +77,11 @@ public sealed class FileSelectorDialog : Window
     private readonly Button _confirmButton;
     private List<FileEntry> _entries = [];
     private readonly ProjectAssetPaths? _assetPaths;
+    private readonly ProjectDataStore? _materialData;
+    private readonly TabControl? _materialTabs;
+    private readonly BlueprintMaterialPreview? _materialPreview;
+
+    internal static bool IsImage(string path) => ImageSuffixes.Contains(Path.GetExtension(path).TrimStart('.'));
 
     public string? SelectedPath => _selectedPath;
     public string SelectedNameFilter => _filterIndex < _filterNames.Length ? _filterNames[_filterIndex] : string.Empty;
@@ -125,6 +131,20 @@ public sealed class FileSelectorDialog : Window
         return dialog.ShowDialog<string[]?>(owner);
     }
 
+    internal static async Task<string?> SelectBlueprintMaterialAsync(Window owner, ProjectDataStore data,
+        string root, string currentPath)
+    {
+        string? initial = GameDataPath.TryGetMaterialKey(currentPath, out string key)
+            ? data.GetDocument("Materials", key)?.Path : null;
+        FileSelectorDialog dialog = new(owner, root, FilesFilter("*.json"), LocaleService.Get("SELECT_MATERIAL"),
+            initialFilePath: initial, allowEmpty: true, materialData: data);
+        string? path = await dialog.ShowDialog<string?>(owner);
+        if (string.IsNullOrEmpty(path))
+            return path;
+        return data.Documents.FindByPath(path) is { Section: "Materials", Exists: true } selected
+            ? GameDataPath.Materials + "/" + selected.Key + DataConfig.DataFileExtension : null;
+    }
+
     public static Task<string?> SelectLayerMaterialAsync(Window owner, string projectPath, string currentPath)
         => SelectMaterialAsync(owner, projectPath, currentPath);
 
@@ -151,9 +171,11 @@ public sealed class FileSelectorDialog : Window
         bool allowMultiple = false,
         string? initialFilePath = null,
         bool allowEmpty = false,
-        ProjectAssetPaths? assetPaths = null)
+        ProjectAssetPaths? assetPaths = null,
+        ProjectDataStore? materialData = null)
     {
         _root = Path.GetFullPath(root);
+        _materialData = materialData;
         _save = save;
         _allowMultiple = allowMultiple && !save;
         _allowEmpty = allowEmpty && !save && !_allowMultiple;
@@ -291,7 +313,28 @@ public sealed class FileSelectorDialog : Window
 
         _previewMedia = new MediaPreview { IsVisible = false };
         _previewMedia.CloseRequested += (_, _) => Close(null);
-        Panel previewStack = new() { Children = { _previewImageContainer, _previewTextContainer, _previewMedia } };
+        Panel previewStack = new() { Children = { _previewImageContainer, _previewMedia } };
+        if (materialData is null)
+            previewStack.Children.Add(_previewTextContainer);
+        else
+        {
+            _materialPreview = new BlueprintMaterialPreview(materialData, square: true)
+            {
+                Height = 232,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            _materialTabs = new TabControl
+            {
+                IsVisible = false,
+                Items =
+                {
+                    new TabItem { Header = LocaleService.Get("PREVIEW"), Content = _materialPreview },
+                    new TabItem { Header = "JSON", Content = _previewTextContainer },
+                },
+            };
+            previewStack.Children.Add(_materialTabs);
+            materialData.Documents.ContentChanged += onMaterialsChanged;
+        }
 
         Border previewBorder = new()
         {
@@ -440,7 +483,9 @@ public sealed class FileSelectorDialog : Window
             : [];
         try
         {
-            List<FileEntry> entries = await Task.Run(() => readDirectory(directory, patterns, token), token);
+            List<FileEntry> entries = _materialData is null
+                ? await Task.Run(() => readDirectory(directory, patterns, token), token)
+                : materialEntries(_materialData, directory);
             if (_closed || token.IsCancellationRequested)
                 return;
             if (_allowEmpty)
@@ -502,7 +547,37 @@ public sealed class FileSelectorDialog : Window
             .ToList();
     }
 
-    private bool fileExists(string path) => _assetPaths?.FileExists(path) ?? File.Exists(path);
+    private static List<FileEntry> materialEntries(ProjectDataStore data, string directory)
+    {
+        Dictionary<string, FileEntry> entries = new(PathComparer);
+        foreach (EditorDocument document in data.Documents.All)
+        {
+            if (document.Section != "Materials" || !document.Exists
+                || !EditorPathSandbox.IsSameOrChildPath(directory, document.Path))
+                continue;
+            string relative = Path.GetRelativePath(directory, document.Path);
+            int separator = relative.IndexOf(Path.DirectorySeparatorChar);
+            bool folder = separator >= 0;
+            string path = folder ? Path.Combine(directory, relative[..separator]) : document.Path;
+            entries.TryAdd(path, new FileEntry(path, folder, 0));
+        }
+        return entries.Values.OrderBy(entry => !entry.IsDirectory)
+            .ThenBy(entry => Path.GetFileName(entry.Path), StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private void onMaterialsChanged(object? sender, EditorDocumentsChangedEventArgs args)
+    {
+        if (_closed || !args.AffectsSection("Materials"))
+            return;
+        if (args.Reset || args.Changes.Any(change => change.Section == "Materials" && change.IdentityChanged))
+            _ = refreshDirectoryAsync(_selectedPath);
+        else if (!string.IsNullOrEmpty(_selectedPath))
+            _ = updatePreviewAsync(_selectedPath);
+    }
+
+    private bool fileExists(string path) => _materialData is null
+        ? _assetPaths?.FileExists(path) ?? File.Exists(path)
+        : _materialData.Documents.FindByPath(path) is { Section: "Materials", Exists: true };
 
     private bool directoryExists(string path) => _assetPaths?.DirectoryExists(path) ?? Directory.Exists(path);
 
@@ -535,9 +610,9 @@ public sealed class FileSelectorDialog : Window
     {
         string path = entry.Path;
         bool isDirectory = entry.IsDirectory;
-        bool isImage = !isDirectory && ImageSuffixes.Contains(Path.GetExtension(path).TrimStart('.'));
+        bool isImage = !isDirectory && IsImage(path);
         string name = entry.IsEmpty ? LocaleService.Get("FILE_DIALOG_EMPTY") : Path.GetFileName(path);
-        string detail = isDirectory || entry.IsEmpty ? string.Empty : formatFileSize(entry.Size);
+        string detail = isDirectory || entry.IsEmpty || _materialData is not null ? string.Empty : formatFileSize(entry.Size);
 
         Border cell = new()
         {
@@ -705,6 +780,11 @@ public sealed class FileSelectorDialog : Window
         _previewMedia.IsVisible = false;
         _previewImageContainer.IsVisible = false;
         _previewTextContainer.IsVisible = false;
+        if (_materialTabs is not null)
+        {
+            _materialTabs.IsVisible = false;
+            _materialPreview!.SetMaterial(string.Empty);
+        }
         _showingBlueprint = false;
         _previewImage.Source = null;
         if (_blueprintPreview is not null)
@@ -726,7 +806,16 @@ public sealed class FileSelectorDialog : Window
         string extension = Path.GetExtension(path).TrimStart('.');
         try
         {
-            if (ImageSuffixes.Contains(extension))
+            if (_materialTabs is not null && _materialData?.Documents.FindByPath(path)
+                is { Section: "Materials", Exists: true, Data: JsonObject snapshot } material)
+            {
+                snapshot["type"] = "material";
+                _previewTextBox.Text = snapshot.ToJsonString(ProjectDataStore.WriteOptions);
+                _previewTextContainer.IsVisible = true;
+                _materialTabs.IsVisible = true;
+                _materialPreview!.SetMaterial(GameDataPath.Materials + "/" + material.Key + DataConfig.DataFileExtension);
+            }
+            else if (IsImage(path))
             {
                 EditorThumbnailLease? lease = await _thumbnails.AcquireAsync(readPath(path), 520, token);
                 if (_closed || token.IsCancellationRequested)
@@ -915,6 +1004,8 @@ public sealed class FileSelectorDialog : Window
         _directoryCancellation.Dispose();
         clearPreview();
         _thumbnails.SourcesInvalidated -= onSourcesInvalidated;
+        if (_materialData is not null)
+            _materialData.Documents.ContentChanged -= onMaterialsChanged;
         if (_blueprintPreviews is not null)
             _blueprintPreviews.VisualsInvalidated -= onBlueprintVisualsInvalidated;
         if (_blueprintPreview is not null)

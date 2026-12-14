@@ -28,7 +28,9 @@ public sealed partial class BlueprintPreviewService
         string? texture = getResolvedValue(resolved, "texturePath")?.ToString();
         if (string.IsNullOrWhiteSpace(texture))
             return (null, null);
-        string path = await Task.Run(() => resolveTextureFilePath(texture), cancellationToken);
+        string path = await gameData.Thumbnails.ReadAsync(() => resolveTextureFilePath(texture), cancellationToken);
+        if (path.Length == 0)
+            return (null, null);
         using EditorThumbnailLease? source = await gameData.Thumbnails.AcquireAsync(path, 0, cancellationToken);
         if (source is null)
             return (null, null);

@@ -644,6 +644,7 @@
   "PLAY_ANIMATION": "Lire",
   "STOP_ANIMATION": "Arrêter",
   "AUDIO_PREVIEW": "Aperçu audio",
+  "RESOURCE_PREVIEW_FAILED": "Vérifiez que la ressource existe et que la zone sélectionnée est valide.",
   "PREVIEW": "Aperçu",
   "ASSETS": "Ressources",
   "ADD_ASSET": "Ajouter une ressource",

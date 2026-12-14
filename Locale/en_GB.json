@@ -644,6 +644,7 @@
   "PLAY_ANIMATION": "Play",
   "STOP_ANIMATION": "Stop",
   "AUDIO_PREVIEW": "Audio Preview",
+  "RESOURCE_PREVIEW_FAILED": "Check that the resource exists and the selected region is valid.",
   "PREVIEW": "Preview",
   "ASSETS": "Assets",
   "ADD_ASSET": "Add Asset",

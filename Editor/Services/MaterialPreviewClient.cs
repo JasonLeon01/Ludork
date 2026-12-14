@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -13,6 +14,7 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
     private long connectionGeneration = -1;
     private long materialRevision = -1;
     private string? materialPath;
+    private JsonObject? snapshot;
     private long diagnosticsRevision = -1;
     private JsonArray diagnostics = [];
     private string generatedShader = string.Empty;
@@ -32,20 +34,30 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
     public async Task<MaterialPreviewFrame> RenderAsync(JsonObject request, long nextMaterialRevision,
         string nextMaterialPath, JsonObject asset, CancellationToken cancellationToken)
     {
+        if (snapshot is null || materialRevision != nextMaterialRevision || materialPath != nextMaterialPath)
+        {
+            snapshot = new JsonObject();
+            foreach (KeyValuePair<string, JsonNode?> entry in asset)
+                if (entry.Key != "editor")
+                    snapshot[entry.Key] = entry.Value?.DeepClone();
+            snapshot["type"] = "material";
+            materialRevision = nextMaterialRevision;
+            materialPath = nextMaterialPath;
+            synchronized = false;
+        }
         if (!await connection.StartAsync(cancellationToken))
             throw new InvalidOperationException(connection.StatusMessage);
         if (!connection.Capabilities.Contains("material") || !connection.Capabilities.Contains("materialSnapshots"))
             throw new InvalidOperationException(LocaleService.Get("UI_PREVIEW_SNAPSHOT_INVALID"));
         long nextConnectionGeneration = connection.ConnectionGeneration;
-        bool sendSnapshot = !synchronized || connectionGeneration != nextConnectionGeneration
-            || materialRevision != nextMaterialRevision || materialPath != nextMaterialPath;
+        bool sendSnapshot = !synchronized || connectionGeneration != nextConnectionGeneration;
         synchronized = false;
         request["type"] = "renderMaterial";
         request["materialRevision"] = nextMaterialRevision;
         if (sendSnapshot)
         {
             request["materialPath"] = nextMaterialPath;
-            request["asset"] = asset.DeepClone();
+            request["asset"] = snapshot.DeepClone();
         }
         JsonObject response = await connection.ExchangeAsync(request, cancellationToken);
         if (!connection.IsReady || connection.ConnectionGeneration != nextConnectionGeneration)
@@ -87,8 +99,6 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
         byte[] pixels = connection.ReadPixels(response, checked(stride * height));
         response.Remove("diagnostics");
         connectionGeneration = nextConnectionGeneration;
-        materialRevision = nextMaterialRevision;
-        materialPath = nextMaterialPath;
         diagnosticsRevision = nextDiagnosticsRevision;
         diagnostics = nextDiagnostics;
         generatedShader = nextShader;

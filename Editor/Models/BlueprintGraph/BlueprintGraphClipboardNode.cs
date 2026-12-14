@@ -48,13 +48,13 @@ internal sealed class BlueprintGraphClipboardNode
                 port.TypeName,
                 port.ParameterIndex,
                 port.SupportsEditor,
-                port.Value,
+                port.HasUnsetDefault ? null : port.Value,
                 port.Meta,
                 port.ResolveEnum))
             .ToArray();
         BlueprintGraphNodeDefinition definition = new(
             node.NodeFunction,
-            ports);
+            ports, declaringType: node.Inputs.FirstOrDefault()?.DeclaringType);
         JsonArray parameters = node.Parameters.DeepClone() as JsonArray ?? [];
         foreach (BlueprintGraphPort port in node.Inputs)
         {

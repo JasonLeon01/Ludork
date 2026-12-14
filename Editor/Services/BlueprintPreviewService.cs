@@ -36,6 +36,7 @@ public sealed partial class BlueprintPreviewService : IDisposable
         this.classResolver = classResolver;
         Runtime = runtime;
         ActorPreviews = new ActorPreviewService(runtime, gameData.Thumbnails, gameData.AssetPaths) { MaterialSnapshots = gameData.Assets.CaptureMaterials };
+        MaterialPreviews = new BlueprintMaterialPreviewService(gameData, runtime);
         MapPreviews = new MapPreviewService(gameData, runtime, projectConfig);
         MapScenes = new MapPreviewSceneBuilder(gameData, this);
         gameData.BlueprintPreviews = this;
@@ -47,6 +48,7 @@ public sealed partial class BlueprintPreviewService : IDisposable
 
     public PreviewRuntimeService Runtime { get; }
     public ActorPreviewService ActorPreviews { get; }
+    internal BlueprintMaterialPreviewService MaterialPreviews { get; }
     public MapPreviewService MapPreviews { get; }
     public MapPreviewSceneBuilder MapScenes { get; }
     public long ResolutionRevision => classResolver.Revision;
@@ -152,6 +154,7 @@ public sealed partial class BlueprintPreviewService : IDisposable
         gameData.Documents.ContentChanged -= onDocumentsChanged;
         gameData.AssetPaths.Changed -= onAssetPathsChanged;
         ActorPreviews.Dispose();
+        MaterialPreviews.Dispose();
         MapPreviews.Dispose();
         if (ReferenceEquals(gameData.BlueprintPreviews, this))
             gameData.BlueprintPreviews = null;

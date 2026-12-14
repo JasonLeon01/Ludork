@@ -80,25 +80,29 @@ public:
     BIND_METHOD()
     void setOnExpandedChanged(std::function<void(bool)> callback);
 
-    BIND_METHOD()
+    BIND_METHOD(meta(PathVars = {filename = "/Game/Assets/Sounds"},
+                     PathFilter = {filename = "*.ogg *.wav *.flac *.mp3"}))
     void setOpenSound(const std::string& filename);
 
     BIND_METHOD(Pure = true)
     const std::string& getOpenSound() const;
 
-    BIND_METHOD()
+    BIND_METHOD(meta(PathVars = {filename = "/Game/Assets/Sounds"},
+                     PathFilter = {filename = "*.ogg *.wav *.flac *.mp3"}))
     void setCursorSound(const std::string& filename);
 
     BIND_METHOD(Pure = true)
     const std::string& getCursorSound() const;
 
-    BIND_METHOD()
+    BIND_METHOD(meta(PathVars = {filename = "/Game/Assets/Sounds"},
+                     PathFilter = {filename = "*.ogg *.wav *.flac *.mp3"}))
     void setSelectSound(const std::string& filename);
 
     BIND_METHOD(Pure = true)
     const std::string& getSelectSound() const;
 
-    BIND_METHOD()
+    BIND_METHOD(meta(PathVars = {filename = "/Game/Assets/Sounds"},
+                     PathFilter = {filename = "*.ogg *.wav *.flac *.mp3"}))
     void setCancelSound(const std::string& filename);
 
     BIND_METHOD(Pure = true)
