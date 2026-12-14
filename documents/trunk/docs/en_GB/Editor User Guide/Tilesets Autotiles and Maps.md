@@ -69,6 +69,8 @@ Creating an ordinary map or world child pre-fills **Map Properties** (dimensions
 
 Current-session edits (including unsaved edits and Undo/Redo) take priority over file modification time, whereas opening or saving alone does not alter edit order. With no existing maps, standard defaults apply.
 
+Shrinking a map crops tiles outside the new bounds. If any Actors would also be removed, the editor lists their layers, tags and cell coordinates, including those on hidden layers. Confirm to delete them and their instance overrides, or cancel to keep the original map. One Undo restores the map size, tiles and Actors.
+
 - **Ambient Light:** Click the swatch button (displaying ARGB and a checkerboard for transparency) to choose a colour.
 - **Audio and Panorama:** Click the browse button beside BGM, BGS or **Panorama** (conventionally in `Assets/Panoramas`) to select a file, or choose **Clear** to remove it, then confirm. World Map Properties configures a global panorama the same way. See [Panorama rendering](<../Lua and Blueprint Scripting/Default Gameplay/Resources Audio Video and Effects.md#shaders-fog-and-transitions>).
 
@@ -92,9 +94,13 @@ See [Viewport options](<../PreviewHost/Map and World Previews.md#viewport-option
 
 ## Layers and painting
 
-Tile mode supports creating, renaming, reordering, copying, pasting and deleting layers, and assigning a [layer material](<Materials.md#create-and-assign>). Clicking a tileset tab binds it to the active layer, even when it is the only tab. The first ordinary tile stroke or fill on an unbound layer also binds the brush’s tileset. Undoing that edit restores the previous cells and leaves the layer unbound. Switching the tileset of an already bound layer reinterprets its existing tile indices.
+Tile mode supports creating, renaming, reordering, copying, pasting and deleting layers, and assigning a [layer material](<Materials.md#create-and-assign>).
 
-- **Visibility:** Each layer tab shows its name on the left and a visibility toggle on the right. Visibility is saved map data; hidden layers do not render and are read-only. **Overview** displays all visible layers at full brightness; selecting a single layer dims the others without altering draw order.
+New layers use the first available tileset. Switching tabs with the mouse or keyboard only browses the palette. To paint with a different tileset, right-click its tab and choose **Bind to Current Layer**. If the layer contains ordinary tiles, confirm the change. The tiles keep their indices, so their appearance and passability may change.
+
+On an unbound layer, the first successful ordinary tile stroke or fill binds the brush’s tileset. Undoing that edit restores the cells and removes the binding. Erasing and painting autotiles leave the binding unchanged.
+
+- **Visibility:** Each layer tab shows its name on the left and a visibility toggle on the right. Clicking the eye leaves the active editing layer unchanged. Visibility is saved map data; hidden layers do not render and are read-only. **Overview** displays all visible layers at full brightness; selecting a single layer dims the others without altering draw order.
 - **Brush selection:** Select a tile, multi-tile region or autotile in the palette. Clicking a single selected ordinary tile again clears selection; with nothing selected, the brush erases. Zooming and panning never modify map data.
 
 | Gesture | Painting action |
@@ -170,6 +176,8 @@ The `startMap` file field and the Blueprint Transfer picker share the same map t
 - **World selection:** Stores `<WorldFolder>/_world.json` with world-cell coordinates.
 - **Placed child selection:** Stores `<WorldFolder>/<ChildFile>.json` with child-local coordinates converted to world coordinates at runtime.
 - **Unplaced children:** Visible in the tree but cannot be selected as runtime destinations.
+
+The Transfer picker and **Edit Move Route** show Actors on visible layers of ordinary and child maps. The grid and position or route markers appear above the preview.
 
 ## Live Debug
 

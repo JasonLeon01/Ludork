@@ -69,6 +69,8 @@ La création d’une carte ordinaire ou d’un enfant de monde préremplit **Pro
 
 Les modifications de la session en cours (y compris les modifications non enregistrées et Annuler/Rétablir) ont la priorité sur l’heure de modification des fichiers, tandis que le seul fait d’ouvrir ou d’enregistrer ne modifie pas l’ordre des modifications. Sans carte existante, les valeurs par défaut standard s’appliquent.
 
+Réduire une carte supprime les tuiles situées hors de ses nouvelles limites. Si des acteurs se retrouvent hors limites, l’éditeur indique leur calque, leur tag et leurs coordonnées, y compris sur les calques masqués. Confirmez pour les supprimer avec leurs valeurs d’instance personnalisées, ou annulez pour conserver la carte. Une seule annulation rétablit les dimensions, les tuiles et les acteurs.
+
 - **Lumière ambiante :** cliquez sur le bouton d’échantillon (affichant l’ARGB et un damier pour la transparence) pour choisir une couleur.
 - **Audio et panorama :** cliquez sur le bouton Parcourir à côté de BGM, BGS ou **Panorama** (conventionnellement dans `Assets/Panoramas`) pour sélectionner un fichier, ou choisissez **Effacer** pour le retirer, puis confirmez. **Propriétés de la carte du monde** configure un panorama global de la même manière. Voir [Rendu du panorama](<../Scripts Lua et Blueprint/Gameplay par défaut/Ressources, audio, vidéo et effets.md#shaders-brouillard-et-transitions>).
 
@@ -92,9 +94,13 @@ Voir [Options de la fenêtre d’affichage](<../PreviewHost/Aperçus de carte et
 
 ## Calques et peinture
 
-Le mode tuile permet de créer, renommer, réordonner, copier, coller et supprimer des calques, et d’assigner un [matériau de calque](<Matériaux.md#créer-et-affecter>). Cliquer sur un onglet de tileset associe celui-ci au calque actif, même si cet onglet est le seul. Sur un calque sans tileset, le premier tracé ou remplissage de tuiles ordinaires associe aussi le tileset du pinceau. Annuler cette opération rétablit les cellules précédentes et retire cette association. Changer le tileset d’un calque réinterprète ses indices de tuiles existants.
+Le mode tuile permet de créer, renommer, réordonner, copier, coller et supprimer des calques, et d’assigner un [matériau de calque](<Matériaux.md#créer-et-affecter>).
 
-- **Visibilité :** chaque onglet de calque affiche son nom à gauche et un interrupteur de visibilité à droite. La visibilité fait partie des données de carte enregistrées ; les calques masqués ne sont pas dessinés et sont en lecture seule. **Vue d’ensemble** affiche tous les calques visibles à pleine luminosité ; sélectionner un seul calque atténue les autres sans changer l’ordre de dessin.
+Les nouveaux calques utilisent le premier tileset disponible. Changer d’onglet à la souris ou au clavier permet de parcourir la palette sans modifier la carte. Pour peindre avec un autre tileset, faites un clic droit sur son onglet et choisissez **Associer au calque actif**. Si le calque contient des tuiles ordinaires, l’éditeur demande confirmation. Ces tuiles conservent leurs indices, ce qui peut modifier leur apparence et les règles de passage.
+
+Sur un calque sans tileset, le premier tracé ou remplissage réussi de tuiles ordinaires associe le tileset du pinceau. Annuler cette opération rétablit les cellules et retire cette association. Effacer ou peindre des AutoTiles ne modifie pas l’association.
+
+- **Visibilité :** chaque onglet de calque affiche son nom à gauche et un interrupteur de visibilité à droite. Un clic sur l’œil ne change pas le calque actif. La visibilité fait partie des données de carte enregistrées ; les calques masqués ne sont pas dessinés et sont en lecture seule. **Vue d’ensemble** affiche tous les calques visibles à pleine luminosité ; sélectionner un seul calque atténue les autres sans changer l’ordre de dessin.
 - **Sélection du pinceau :** sélectionnez une tuile, une région de plusieurs tuiles ou un AutoTile dans la palette. Cliquer à nouveau sur une tuile ordinaire sélectionnée seule efface la sélection ; sans sélection, le pinceau efface. Le zoom et le déplacement ne modifient jamais les données de carte.
 
 | Geste | Action de peinture |
@@ -170,6 +176,8 @@ Le champ de fichier `startMap` et le sélecteur du nœud Blueprint Transfer part
 - **Sélection d’un monde :** enregistre `<WorldFolder>/_world.json` avec des coordonnées en cellules du monde.
 - **Sélection d’un enfant placé :** enregistre `<WorldFolder>/<ChildFile>.json` avec des coordonnées locales à l’enfant, converties en coordonnées du monde au runtime.
 - **Enfants non placés :** visibles dans l’arborescence mais ne peuvent pas être sélectionnés comme destinations du runtime.
+
+Le sélecteur Transfer et la fenêtre **Modifier l’itinéraire de déplacement** affichent les acteurs des calques visibles des cartes ordinaires et des cartes enfants. La grille, les repères de position et les itinéraires se superposent à l’aperçu.
 
 ## Débogage en direct
 
