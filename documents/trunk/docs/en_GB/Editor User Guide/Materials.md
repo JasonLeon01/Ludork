@@ -8,6 +8,8 @@ Actors default to `Data/Materials/Global/Standard.json`, while `CharacterView` c
 
 Create a material via **New Material** in File Explorer or the **File** menu under `Data/Materials`, or double-click an existing `.json` asset to open it. In an Actor Blueprint, the material field also offers creation when set to `Standard`; use the open action beside the field to edit the active material. Materials are shared project resources.
 
+In [Blueprint resource fields](<Blueprints Common Functions and Actors.md#resource-previews>), the thumbnail shows the first frame with the material editor’s sample texture, default lighting and the material’s own parameter defaults. The material picker opens on **Preview** so you can compare effects before confirming. Switch to **JSON** to inspect the current definition, including unsaved edits. To see the Actor’s texture and instance overrides together, use the Actor Blueprint’s **Preview** tab.
+
 The material editor opens on the **Preview** tab with the parameter list on the left, selected parameter details beneath it, and **Preview** / **Node Graph** tabs on the right (drag dividers to resize). Switching tabs preserves selections, graph zoom and pan, preview settings and playback time. Editing a parameter default updates every instance that does not override that parameter.
 
 - **Assignment paths:** Set `material` to a full `Data/Materials/...json` path. Recognised material and texture references participate in reference checks, renames and deletion guards under the shared [save and Undo rules](<Start Page Workspace and Shortcuts.md#editing-and-saving>); maintain dynamically constructed script paths manually.

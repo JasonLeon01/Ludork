@@ -228,7 +228,17 @@ Do not declare `DisplayName`, `DisplayDesc`, `VariableDisplayNames`, `VariableDi
 | `PathRoot = "Data"` | Selects files under a project-relative `PathVars` directory (such as `Data/Subtitles`) and stores the full `Data/...` path. References must stay inside the selector directory without traversal segments. |
 | `PathFilter` | File pattern filter, e.g. `PathFilter = "*.json"`. |
 
-Function metadata targets a named parameter by table mapping, such as `PathRoot = { subtitleFileName = "Data" }`.
+Function metadata targets parameters by name. The `material` input of `Actor.setMaterial` stays a string. Its `Meta` table enables the [material picker and preview](<../../Editor User Guide/Materials.md#create-and-assign>).
+
+```lua
+Meta = {
+    PathRoot = { material = "Data" },
+    PathVars = { material = "Data/Materials" },
+    PathFilter = { material = "*.json" },
+}
+```
+
+For a list of asset paths, `ItemMeta = { assets = { PathVars = "/Game/Assets" } }` gives each entry in the `assets` parameter its own selector. Use `BlueprintClassVars = { "bpPath" }` for an Actor class input. [Resource previews](<../../Editor User Guide/Blueprints Common Functions and Actors.md#resource-previews>) retain the full stored reference. Normal save and Export validate non-empty `PathVars` inputs against the asset or data path rules, including values entered as plain text.
 
 ### Game-variable selectors (`InstVar` and `InstVarValue`)
 
@@ -264,7 +274,7 @@ Container decorators refine controls at the immediate container layer without al
 - **`DropBox`**: Provides ordered literal drop-down choices when no shared enum module exists; prefer an enum schema whenever choices belong to one.
 - **`"$dictKey"`**: Inside a dictionary value's `TupleMeta`, `InstVarValue = "$dictKey"` resolves to that row's dictionary key. It is reserved and has no meaning outside that row.
 - **`InvalidVars`**: Lists fields hidden from the Blueprint property editor and serialiser.
-- **`RectRangeVars`**: Associates an `sf.IntRect` with the texture/range field needed by the image-region selector.
+- **`RectRangeVars`** associates an `sf.IntRect` with its source image. Use `RectRangeVars = "texturePath"` on a field or `RectRangeVars = { area = "filePath" }` in function metadata to read the image path from a sibling input.
 
 ```lua
 afterBattleVarChanges = {

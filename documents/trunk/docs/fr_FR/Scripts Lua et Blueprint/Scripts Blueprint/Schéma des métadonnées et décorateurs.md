@@ -228,7 +228,17 @@ Ne déclarez pas `DisplayName`, `DisplayDesc`, `VariableDisplayNames`, `Variable
 | `PathRoot = "Data"` | Sélectionne des fichiers sous un répertoire `PathVars` relatif au projet (comme `Data/Subtitles`) et stocke le chemin `Data/...` complet. Les références doivent rester à l’intérieur du répertoire du sélecteur, sans segments de remontée. |
 | `PathFilter` | Filtre de motif de fichiers, par exemple `PathFilter = "*.json"`. |
 
-Les métadonnées de fonction ciblent un paramètre nommé par une table de correspondance, comme `PathRoot = { subtitleFileName = "Data" }`.
+Les métadonnées d’une fonction ciblent les paramètres par leur nom. L’entrée `material` de `Actor.setMaterial` reste une chaîne de caractères. Sa table `Meta` active le [sélecteur et l’aperçu de matériaux](<../../Guide de l’éditeur/Matériaux.md#créer-et-affecter>).
+
+```lua
+Meta = {
+    PathRoot = { material = "Data" },
+    PathVars = { material = "Data/Materials" },
+    PathFilter = { material = "*.json" },
+}
+```
+
+Pour une liste de chemins de ressources, `ItemMeta = { assets = { PathVars = "/Game/Assets" } }` fournit un sélecteur par élément du paramètre `assets`. Utilisez `BlueprintClassVars = { "bpPath" }` pour une entrée de classe d’acteur. L’[aperçu des ressources](<../../Guide de l’éditeur/Blueprints, fonctions communes et acteurs.md#aperçu-des-ressources>) conserve la référence complète. Lors de l’enregistrement normal et de l’exportation, l’éditeur vérifie que les entrées `PathVars` non vides respectent les règles des chemins de ressources ou de données, y compris en mode texte brut.
 
 ### Sélecteurs de variables de jeu (`InstVar` et `InstVarValue`)
 
@@ -264,7 +274,7 @@ Les décorateurs de conteneur affinent les contrôles au niveau immédiat du con
 - **`DropBox`** : Fournit des choix littéraux ordonnés dans une liste déroulante lorsqu’aucun module d’énumération partagé n’existe ; préférez un schéma d’énumération chaque fois que les choix appartiennent à une énumération.
 - **`"$dictKey"`** : À l’intérieur du `TupleMeta` d’une valeur de dictionnaire, `InstVarValue = "$dictKey"` se résout vers la clé de dictionnaire de cette ligne. Ce nom est réservé et n’a aucun sens en dehors de cette ligne.
 - **`InvalidVars`** : Liste les champs masqués de l’éditeur de propriétés du Blueprint et du sérialiseur.
-- **`RectRangeVars`** : Associe un `sf.IntRect` au champ de texture/plage dont le sélecteur de région d’image a besoin.
+- **`RectRangeVars`** associe un `sf.IntRect` à son image source. Indiquez `RectRangeVars = "texturePath"` sur un champ ou `RectRangeVars = { area = "filePath" }` dans les métadonnées d’une fonction pour lire le chemin depuis une autre entrée du même nœud.
 
 ```lua
 afterBattleVarChanges = {

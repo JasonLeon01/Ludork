@@ -25,6 +25,14 @@ Click **Add Attribute**, enter a name, pick a type and set its initial value. Fo
 - **Storage and inheritance:** New fields save declarations in `attrDefs` and initial values in `attrs`. Naming an inherited field with no local value locks the type to the inherited declaration and adds an `attrs` override only. Child Blueprints inherit both type and default and cannot redeclare inherited fields; removing an override restores the inherited default. Deleting a locally declared field removes both its declaration and value, and is blocked while any descendant or map Actor override depends on it.
 - **Validation:** Every saved attribute must be declared in metadata, an active Script Mixin or inherited/local `attrDefs`. Invalid declarations block loading and saving (reporting Blueprint and attribute). Parent changes and field deletions cannot leave descendants or map overrides incompatible; **Save Invalid Blueprint** permits unfinished graphs but never bypasses attribute errors. See [Blueprint attribute declarations](<../Lua and Blueprint Scripting/Blueprint Scripting/Metadata Schema and Decorators.md#blueprint-attribute-declarations>).
 
+### Resource previews
+
+When a Blueprint variable references a supported resource, its preview appears beside the file or class name. Unconnected typed inputs in Blueprint, Common Function and General Data graphs work the same way. Hover for the full reference and a larger view. Use **…** to change the selection. If a preview fails, the reference stays available for correction. Connecting the input or switching to [plain text](#plain-text-parameter-inputs) hides the preview.
+
+- Click an image thumbnail to open the original. A chequerboard marks transparent areas. A crop field shows the selected region and its coordinates. On `TextureManager.load`, choose `filePath` before selecting `area` with **…**. Click **×** to leave `area` unset and load the full image. A connected `filePath` supplies its value at runtime, so the region picker is unavailable.
+- An Actor class input shows the selected Actor’s appearance when available. For [materials](<Materials.md#create-and-assign>), hover over the thumbnail to see the effect in motion.
+- Use the play button beside an audio icon or video thumbnail to open the [media player](<Start Page Workspace and Shortcuts.md#file-explorer-and-reference-tree>). Playback starts paused.
+
 ## Actor placement and Actor Info
 
 Select an Actor Blueprint (deriving from `Engine.Actor`) in any **File Explorer** tab to arm it for placement, then click an empty cell on an editable layer in Actor mode to place an instance (double-click the file to open its editor). Selecting a single placed Actor on the map also arms its Blueprint for placement. Press `Escape` with the map focused to cancel placement. See [Actor previews](<../PreviewHost/UI Actor Particle and Subtitle Previews.md#actor-previews>).

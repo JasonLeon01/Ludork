@@ -228,7 +228,17 @@ calculate = {
 | `PathRoot = "Data"` | 在项目相对 `PathVars` 目录（如 `Data/Subtitles`）下选择数据文件，并保存完整的 `Data/...` 路径。引用必须位于选择器目录内，不得包含路径穿越段。 |
 | `PathFilter` | 文件通配过滤模式，例如 `PathFilter = "*.json"`。 |
 
-在函数元数据中可通过表映射针对具名参数指定 Decorator，例如 `PathRoot = { subtitleFileName = "Data" }`。
+函数元数据按参数名指定 Decorator。例如，`Actor.setMaterial` 的 `material` 参数仍是字符串，通过以下 `Meta` 表启用[材质选择与预览](<../../编辑器用户指南/材质.md#创建与使用>)。
+
+```lua
+Meta = {
+    PathRoot = { material = "Data" },
+    PathVars = { material = "Data/Materials" },
+    PathFilter = { material = "*.json" },
+}
+```
+
+对于资源路径列表，`ItemMeta = { assets = { PathVars = "/Game/Assets" } }` 会为 `assets` 参数的每个元素提供独立的选择器。Actor 类参数可使用 `BlueprintClassVars = { "bpPath" }`。[资源预览](<../../编辑器用户指南/蓝图、公共函数与 Actor.md#资源预览>)保留完整引用。正常保存和导出时，编辑器会按资源或数据路径规则校验标有 `PathVars` 的非空输入，包括以普通文本方式填写的值。
 
 ### 游戏变量选择器（`InstVar` 与 `InstVarValue`）
 
@@ -264,7 +274,7 @@ openConditionVal = {
 - **`DropBox`**：在不存在共享枚举模块时提供有序字面量下拉选项；若选项属于共享枚举，优先使用枚举 Schema。
 - **`"$dictKey"`**：在字典值的 `TupleMeta` 内，`InstVarValue = "$dictKey"` 解析为当前行的字典键。该保留引用在行外无效。
 - **`InvalidVars`**：列出对蓝图属性编辑器与序列化器隐藏的字段。
-- **`RectRangeVars`**：将 `sf.IntRect` 关联到图像区域选择器所需的纹理/范围字段。
+- **`RectRangeVars`** 将 `sf.IntRect` 与源图片关联。字段上可写 `RectRangeVars = "texturePath"`，函数元数据中可写 `RectRangeVars = { area = "filePath" }`，从同一节点的另一个参数读取图片路径。
 
 ```lua
 afterBattleVarChanges = {
