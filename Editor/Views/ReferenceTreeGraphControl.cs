@@ -61,6 +61,7 @@ internal sealed class ReferenceTreeGraphControl : Control
         Focusable = true;
         ClipToBounds = true;
         PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
+        EditorZoomInput.BindReset(this, fitGraph);
         SizeChanged += (_, _) =>
         {
             if (!fitted && nodes.Count != 0 && Bounds.Width > 0 && Bounds.Height > 0)

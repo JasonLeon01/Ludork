@@ -41,6 +41,7 @@ internal sealed class TilesetGridControl : Control, IDisposable
         SelectedTile = selectedTile;
         Focusable = true;
         PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
+        EditorZoomInput.BindReset(this, (content, center) => setScale(1, content, center));
     }
 
     public int? SelectedTile { get; private set; }

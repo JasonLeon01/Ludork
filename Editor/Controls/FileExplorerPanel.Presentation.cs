@@ -26,6 +26,11 @@ public partial class FileExplorerPanel
         DetachedFromVisualTree += (_, _) => attachZoomViewModel(null);
         IconEntries.AddHandler(PointerWheelChangedEvent, onZoomWheel, RoutingStrategies.Tunnel);
         ListEntries.AddHandler(PointerWheelChangedEvent, onZoomWheel, RoutingStrategies.Tunnel);
+        EditorZoomInput.BindReset(this, () =>
+        {
+            if (zoomViewModel is not null)
+                zoomViewModel.Zoom = 100;
+        });
     }
 
     private void attachZoomViewModel() => attachZoomViewModel(VisualRoot is null ? null : DataContext as FileExplorerViewModel);

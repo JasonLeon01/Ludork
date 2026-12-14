@@ -36,6 +36,7 @@ public sealed class CurveCanvas : Control
         MinWidth = 320;
         MinHeight = 240;
         PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
+        EditorZoomInput.BindReset(this, FitView);
     }
 
     public event Action? DataChanged;

@@ -37,11 +37,13 @@ public class MapReferenceView : Control, IDisposable
     {
         this.gameData = gameData;
         autoTileRenderer = new AutoTileRenderer(gameData);
-        tileSize = Math.Clamp(
+        int defaultTileSize = Math.Clamp(
             Math.Max(16, gameData.Configs.getCellSize()),
             MinimumTileSize,
             MaximumTileSize);
+        tileSize = defaultTileSize;
         continuousTileSize = tileSize;
+        EditorZoomInput.BindReset(this, (content, center) => setTileSize(defaultTileSize, content, center));
         MinWidth = 540;
         MinHeight = 360;
         Focusable = true;

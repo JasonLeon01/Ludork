@@ -142,16 +142,16 @@ public sealed partial class SubtitleWindow : Window, IProjectSaveParticipant
         };
         Grid.SetColumn(inspectorPane, 2);
         root.Children.Add(inspectorPane);
-        Control toolbar = createPlaybackToolbar();
-        Grid.SetColumnSpan(toolbar, 3);
-        Grid.SetRow(toolbar, 1);
-        root.Children.Add(toolbar);
         ScrollViewer timelineScroll = new()
         {
             Content = timeline,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
         };
+        Control toolbar = createPlaybackToolbar(timelineScroll);
+        Grid.SetColumnSpan(toolbar, 3);
+        Grid.SetRow(toolbar, 1);
+        root.Children.Add(toolbar);
         Grid.SetColumnSpan(timelineScroll, 3);
         Grid.SetRow(timelineScroll, 2);
         root.Children.Add(timelineScroll);

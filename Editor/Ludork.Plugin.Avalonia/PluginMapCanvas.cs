@@ -14,6 +14,7 @@ namespace Ludork.Plugin.Avalonia;
 public sealed class PluginMapCanvas : Control, IDisposable
 {
     private const int MinimumCellSize = 12;
+    private const int DefaultCellSize = 32;
     private const int MaximumCellSize = 96;
     private const int CellSizeStep = 4;
     private static readonly IBrush BackgroundBrush =
@@ -51,8 +52,8 @@ public sealed class PluginMapCanvas : Control, IDisposable
     private ScrollViewer? hostScrollViewer;
     private PluginMapSnapshot? snapshot;
     private string? selectedLayerName;
-    private int cellSize = 32;
-    private double continuousCellSize = 32;
+    private int cellSize = DefaultCellSize;
+    private double continuousCellSize = DefaultCellSize;
     private bool markerMode;
     private bool selectionMode;
     private MapRegion region;
@@ -68,6 +69,7 @@ public sealed class PluginMapCanvas : Control, IDisposable
         MinHeight = 360;
         Focusable = true;
         PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
+        EditorZoomInput.BindReset(this, (content, center) => setCellSize(DefaultCellSize, content, center));
         AttachedToVisualTree += (_, _) => { foreach (ActorMaterialPreview preview in actorMaterialPreviews.Values) preview.IsActive = true; };
         DetachedFromVisualTree += (_, _) => { foreach (ActorMaterialPreview preview in actorMaterialPreviews.Values) preview.IsActive = false; };
     }

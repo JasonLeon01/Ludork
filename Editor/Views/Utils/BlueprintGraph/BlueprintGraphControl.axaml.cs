@@ -63,6 +63,11 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
         AddHandler(PointerMovedEvent, onPointerMoved, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, onPointerWheelChanged, RoutingStrategies.Tunnel);
         editor.PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
+        EditorZoomInput.BindReset(this, () =>
+        {
+            editor.ZoomCenter = RelativePoint.Center;
+            editor.Zoom = 1;
+        });
         AddHandler(KeyDownEvent, onKeyDown, RoutingStrategies.Tunnel);
     }
 

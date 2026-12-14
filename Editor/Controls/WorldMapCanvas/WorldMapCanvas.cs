@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Ludork.Models;
+using Ludork.Plugin.Avalonia;
 using Ludork.Services;
 using System;
 using System.Collections.Generic;
@@ -53,6 +54,11 @@ public sealed partial class WorldMapCanvas : Control, IDisposable
         AddHandler(DragDrop.DropEvent, onDrop);
         AddHandler(DragDrop.DragLeaveEvent, onDragLeave);
         PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
+        EditorZoomInput.BindReset(this, () =>
+        {
+            resetViewport();
+            tryInitializeView();
+        });
         ContextRequested += onContextRequested;
     }
 

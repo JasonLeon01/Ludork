@@ -336,6 +336,20 @@ public partial class MainWindow
         await runner.SendInputBatchAsync(events, generation, connection);
     }
 
+    private void onConsoleSearchKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (BottomTabs.SelectedItem != ConsoleTab || args.Key != Key.F || args.KeyModifiers != EditorShortcuts.PrimaryModifier)
+            return;
+        openConsoleSearch();
+        args.Handled = true;
+    }
+
+    private void openConsoleSearch()
+    {
+        ConsoleOutput.SearchPanel.Open();
+        Dispatcher.UIThread.Post(ConsoleOutput.SearchPanel.Reactivate, DispatcherPriority.Input);
+    }
+
     private async void onConsoleSendClick(object? sender, RoutedEventArgs args)
     {
         await sendConsoleCommandAsync();

@@ -149,7 +149,6 @@ public partial class MainWindow
         TileModeToggle.IsChecked = !actorMode;
         ActorModeToggle.IsChecked = actorMode;
         EditorPanel.setEditMode(mode);
-        LayerTabs.IsEnabled = viewModel?.MapWorkspace.CanUseMapTools == true;
         updateMapModePanels();
         if (actorMode)
             viewModel?.MapWorkspace.refreshActorOutliner();
@@ -191,7 +190,7 @@ public partial class MainWindow
         LayerTabViewModel? layer = item?.Content as LayerTabViewModel ?? item?.DataContext as LayerTabViewModel;
         if (layer is null && !args.TryGetPosition(LayerTabs, out _))
             layer = viewModel.MapWorkspace.SelectedLayerTab;
-        showLayerContextMenu(layer, item as Control ?? LayerTabs);
+        showLayerContextMenu(layer, item as Control ?? LayerTabsScroll);
         args.Handled = true;
     }
 
@@ -283,32 +282,30 @@ public partial class MainWindow
     {
         if (viewModel?.CanEdit != true)
             return;
-        if (viewModel is null)
-            return;
-        if (layer is { IsOverview: false })
-            viewModel.MapWorkspace.SelectedLayerTab = layer;
+        string? insertAfter = layer is { IsOverview: false } ? layer.Name : null;
+        MenuItem addItem = new MenuItem { Header = LocaleService.Get("ADD_LAYER") };
+        addItem.Click += async (_, _) => await addLayerAsync(insertAfter);
+        MenuItem pasteItem = new MenuItem { Header = LocaleService.Get("PASTE"), IsEnabled = viewModel.MapWorkspace.CanPasteLayer };
+        pasteItem.Click += (_, _) => viewModel.MapWorkspace.pasteLayer(insertAfter);
         ContextMenu menu = new ContextMenu();
         if (layer is null || layer.IsOverview)
         {
-            MenuItem addItem = new MenuItem { Header = LocaleService.Get("ADD_LAYER") };
-            addItem.Click += async (_, _) => await addLayerAsync(null);
             menu.Items.Add(addItem);
+            if (layer is null)
+                menu.Items.Add(pasteItem);
         }
         else
         {
+            viewModel.MapWorkspace.SelectedLayerTab = layer;
             MenuItem visibilityItem = new MenuItem
             {
                 Header = LocaleService.Get(layer.LayerVisible ? "HIDE_LAYER" : "SHOW_LAYER"),
             };
             visibilityItem.Click += (_, _) => viewModel.MapWorkspace.setLayerVisible(layer, !layer.LayerVisible);
-            MenuItem addItem = new MenuItem { Header = LocaleService.Get("ADD_LAYER") };
-            addItem.Click += async (_, _) => await addLayerAsync(layer.Name);
             MenuItem renameItem = new MenuItem { Header = LocaleService.Get("RENAME_LAYER") };
             renameItem.Click += async (_, _) => await renameLayerAsync(layer.Name);
             MenuItem copyItem = new MenuItem { Header = LocaleService.Get("COPY") };
             copyItem.Click += (_, _) => viewModel.MapWorkspace.copyLayer(layer.Name);
-            MenuItem pasteItem = new MenuItem { Header = LocaleService.Get("PASTE"), IsEnabled = viewModel.MapWorkspace.CanPasteLayer };
-            pasteItem.Click += (_, _) => viewModel.MapWorkspace.pasteLayer(layer.Name);
             MenuItem selectMaterialItem = new MenuItem { Header = LocaleService.Get("SELECT_MATERIAL") };
             selectMaterialItem.Click += async (_, _) => await selectLayerMaterialAsync(layer.Name);
             MenuItem clearMaterialItem = new MenuItem
@@ -399,9 +396,9 @@ public partial class MainWindow
 
     private static bool isLayerActionSource(object? source)
     {
-        if (source is Button)
+        if (source is Button or ScrollBar)
             return true;
-        return (source as Visual)?.GetVisualAncestors().Any(visual => visual is Button) == true;
+        return (source as Visual)?.GetVisualAncestors().Any(visual => visual is Button or ScrollBar) == true;
     }
 
     private static TreeViewItem? getMapListItem(object? source)

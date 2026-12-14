@@ -61,7 +61,6 @@ public partial class MainWindow
             TileModeToggle.IsEnabled = editable;
             ActorModeToggle.IsEnabled = editable;
             EditorPanel.IsEnabled = editable;
-            LayerTabs.IsEnabled = editable;
             RightList.IsEnabled = editable;
             ActorInfoPanel.IsEnabled = editable;
             RightModePanel.IsEnabled = editable;

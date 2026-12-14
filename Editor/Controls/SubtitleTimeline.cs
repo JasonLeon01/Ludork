@@ -157,6 +157,14 @@ public sealed class SubtitleTimeline : Panel
         Refresh();
     }
 
+    internal void ResetZoom(ScrollViewer viewer, Point content, Point center)
+    {
+        double centerTime = (content.X - 12) / pixelsPerSecond;
+        SetZoom(1);
+        viewer.UpdateLayout();
+        viewer.Offset = viewer.Offset.WithX(12 + centerTime * pixelsPerSecond - center.X);
+    }
+
     public void Refresh()
     {
         pixelsPerSecond = Math.Min(requestedPixelsPerSecond, 100000 / Math.Max(5, Duration));

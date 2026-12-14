@@ -192,7 +192,7 @@ public sealed partial class MapWorkspaceViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    public bool pasteLayer(string insertAfterLayer)
+    public bool pasteLayer(string? insertAfterLayer)
     {
         if (!CanEdit)
             return false;

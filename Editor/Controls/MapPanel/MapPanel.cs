@@ -85,10 +85,12 @@ public sealed partial class MapPanel : Control
         LostFocus += onPropertyInputLostFocus;
         ContextRequested += onContextRequested;
         PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
+        EditorZoomInput.BindReset(this, (content, center) => setTileSize(defaultTileSize, content, center));
         EffectiveViewportChanged += (_, _) => scheduleActorPreviewActivityUpdate();
         Unloaded += (_, _) => disposeRenderResources();
     }
 
+    private int defaultTileSize => Math.Clamp(gameData?.Configs.getCellSize() ?? SourceTileSize, MinTileSize, MaxTileSize);
     public string? CurrentMapKey { get; private set; }
     public MapDocumentSnapshot? CurrentMapDocument { get; private set; }
     public int RefreshCount { get; private set; }
@@ -138,7 +140,7 @@ public sealed partial class MapPanel : Control
         previewService.MapPreviews.Invalidated += onNativePreviewInvalidated;
         previewService.MapPreviews.OptionsChanged += onNativeFrameChanged;
         configureNativePreview();
-        tileSize = Math.Clamp(nextGameData.Configs.getCellSize(), MinTileSize, MaxTileSize);
+        tileSize = defaultTileSize;
         continuousTileSize = tileSize;
         InvalidateMeasure();
         InvalidateVisual();

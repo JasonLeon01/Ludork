@@ -135,12 +135,14 @@ public sealed class UiPreviewSurface : UserControl
             Child = viewportContent,
         };
         Content = viewport;
+        Focusable = true;
         viewport.PointerPressed += onPointerPressed;
         viewport.PointerMoved += onPointerMoved;
         viewport.PointerReleased += onPointerReleased;
         viewport.PointerWheelChanged += onPointerWheelChanged;
         viewport.PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
         viewport.PointerCaptureLost += onPointerCaptureLost;
+        EditorZoomInput.BindReset(this, ResetView);
         SetUnavailable(string.Empty);
     }
 
@@ -242,6 +244,7 @@ public sealed class UiPreviewSurface : UserControl
             return;
         if (point.Properties.IsMiddleButtonPressed || point.Properties.IsLeftButtonPressed)
         {
+            Focus();
             hitTestRequest++;
             hitTesting = false;
         }

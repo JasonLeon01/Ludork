@@ -279,14 +279,16 @@
                                 <Grid x:Name="MapEditToolbar"
                                       ColumnDefinitions="*,Auto,Auto">
                                     <ScrollViewer x:Name="LayerTabsScroll" Grid.Column="0"
-                                                  Classes="no-auto-hide"
+                                                  Background="Transparent"
+                                                  AllowAutoHide="False"
+                                                  ClipToBounds="True"
                                                   HorizontalScrollBarVisibility="Auto"
                                                   VerticalScrollBarVisibility="Disabled">
                                         <TabStrip x:Name="LayerTabs"
                                                   Classes="layerTabs"
+                                                  IsEnabled="{Binding MapWorkspace.CanUseMapTools}"
                                                   Background="Transparent"
                                                   Height="{DynamicResource Editor.TabHeight}"
-                                                  MinWidth="120"
                                                   HorizontalAlignment="Left"
                                                   ItemsSource="{Binding MapWorkspace.LayerTabs}"
                                                   SelectedItem="{Binding MapWorkspace.SelectedLayerTab, Mode=TwoWay}">
@@ -319,6 +321,9 @@
                                         </TabStrip>
                                     </ScrollViewer>
 
+                                    <Border Grid.Column="1" Width="1" Margin="0,6"
+                                            Background="#4DFFFFFF"
+                                            IsVisible="{Binding #LayerTabsScroll.IsVisible}" />
                                     <StackPanel x:Name="RunButtons"
                                                 Grid.Column="2"
                                                 Orientation="Horizontal"
@@ -326,7 +331,7 @@
                                                 Margin="8,0"
                                                 VerticalAlignment="Center">
                                         <ProgressBar x:Name="ProjectOperationProgress"
-                                                     Width="48" Height="6" Margin="0,0,4,0"
+                                                     Width="48" MinWidth="0" Height="6" Margin="0,0,4,0"
                                                      VerticalAlignment="Center"
                                                      IsIndeterminate="True" IsVisible="False" />
                                         <Button x:Name="ConstructButton" Classes="toolbar" IsVisible="False" Click="onConstructClick">
@@ -492,13 +497,22 @@
                                     <Border Grid.Row="1"
                                             Classes="editor-panel-footer"
                                             Padding="8">
-                                        <Grid ColumnDefinitions="*,Auto">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Button x:Name="ConsoleSearchButton"
+                                                    Classes="toolbar" Margin="0,0,8,0"
+                                                    VerticalAlignment="Center">
+                                                <Path Data="{StaticResource EditorIcon.Search}"
+                                                      Stroke="{DynamicResource Editor.TextMutedBrush}"
+                                                      StrokeThickness="1.5"
+                                                      StrokeLineCap="Round"
+                                                      StrokeJoin="Round" />
+                                            </Button>
                                             <TextBox x:Name="ConsoleInput"
-                                                     Grid.Column="0"
+                                                     Grid.Column="1"
                                                      FontFamily="{DynamicResource Editor.MonoFontFamily}"
                                                      IsEnabled="False" />
                                             <Button x:Name="ConsoleSendButton"
-                                                    Grid.Column="1"
+                                                    Grid.Column="2"
                                                     MinWidth="88"
                                                     Margin="8,0,0,0"
                                                     IsEnabled="False" />

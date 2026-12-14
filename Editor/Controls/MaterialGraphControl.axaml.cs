@@ -105,6 +105,11 @@ public sealed partial class MaterialGraphControl : UserControl
         AddHandler(ContextRequestedEvent, onContextRequested, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, onPointerWheelChanged, RoutingStrategies.Tunnel);
         editor.PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
+        EditorZoomInput.BindReset(this, () =>
+        {
+            editor.ZoomCenter = RelativePoint.Center;
+            editor.Zoom = 1;
+        });
         viewGestureTimer.Tick += (_, _) => endGesture();
         DetachedFromVisualTree += (_, _) =>
         {

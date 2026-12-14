@@ -68,7 +68,7 @@ public partial class MainWindow
         }
         bool mapContext = isInsideHistoryControl(visual, EditorPanel)
             || isInsideHistoryControl(visual, WorldEditorPanel)
-            || isInsideHistoryControl(visual, LayerTabs)
+            || isInsideHistoryControl(visual, LayerTabsScroll)
             || isInsideHistoryControl(visual, ActorInfoPanel)
             || isInsideHistoryControl(visual, ActorOutliner)
             || isInsideHistoryControl(visual, EditModeToggles)

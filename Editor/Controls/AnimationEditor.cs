@@ -21,6 +21,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using EditorZoomInput = Ludork.Plugin.Avalonia.EditorZoomInput;
 using InputKey = Avalonia.Input.Key;
 
 namespace Ludork.Controls;
@@ -318,6 +319,7 @@ public sealed class AnimationEditor : UserControl
             VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
             Content = timeline,
         };
+        EditorZoomInput.BindReset(timelineScroll, timeline.ResetZoom);
         Grid.SetRow(timelineScroll, 1);
         timelineArea.Children.Add(timelineScroll);
         Grid.SetRow(timelineArea, 1);

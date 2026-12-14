@@ -38,6 +38,11 @@ public partial class MainWindow
                 showViewportOptions(target);
         };
         EditorLayoutService.BindRows(ActorModePanel, ActorOutlinerSplitter, "Main.ActorRows", 0, 2);
+        string searchHint = LocaleService.Get("CONSOLE_SEARCH_HINT");
+        ToolTip.SetTip(ConsoleSearchButton, searchHint);
+        Avalonia.Automation.AutomationProperties.SetName(ConsoleSearchButton, searchHint);
+        ConsoleSearchButton.Click += (_, _) => openConsoleSearch();
+        BottomTabs.AddHandler(KeyDownEvent, onConsoleSearchKeyDown, RoutingStrategies.Tunnel);
         EditorInputs.ApplyEditable(ConsoleInput);
         ConsoleInput.PlaceholderText = LocaleService.Get("SEND_HINT");
         ConsoleSendButton.Content = LocaleService.Get("SEND");
@@ -53,7 +58,7 @@ public partial class MainWindow
         ActorOutliner.AddHandler(PointerPressedEvent, onActorOutlinerPointerPressed, RoutingStrategies.Tunnel);
         ActorOutliner.AddHandler(ContextRequestedEvent, onActorOutlinerContextRequested, RoutingStrategies.Tunnel);
         ActorOutliner.KeyDown += onActorOutlinerKeyDown;
-        LayerTabs.AddHandler(ContextRequestedEvent, onLayerContextRequested, RoutingStrategies.Tunnel);
+        LayerTabsScroll.AddHandler(ContextRequestedEvent, onLayerContextRequested, RoutingStrategies.Tunnel);
         LayerTabs.AddHandler(PointerMovedEvent, onLayerPointerMoved, RoutingStrategies.Tunnel);
         LayerTabs.AddHandler(PointerReleasedEvent, onLayerPointerReleased, RoutingStrategies.Tunnel);
         LayerTabs.AddHandler(PointerCaptureLostEvent, onLayerPointerCaptureLost, RoutingStrategies.Tunnel);

@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using EditorZoomInput = Ludork.Plugin.Avalonia.EditorZoomInput;
 
 namespace Ludork.Controls;
 
@@ -45,6 +46,9 @@ public sealed partial class ParticleEditor
         Grid root = new();
         root.Children.Add(previewSurface);
         root.Children.Add(previewStatus);
+        previewSurface.Focusable = true;
+        previewSurface.PointerPressed += (_, _) => previewSurface.Focus();
+        EditorZoomInput.BindReset(previewSurface, () => previewZoom.Value = 1);
         previewSurface.SizeChanged += (_, _) => requestRender();
         return root;
     }

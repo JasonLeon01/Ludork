@@ -162,6 +162,11 @@ internal sealed class LogTextViewController : IDisposable
             if (removeLineCount > 0)
             {
                 DocumentLine firstRemainingLine = document.GetLineByNumber(removeLineCount + 1);
+                if (editor.SearchPanel is { IsOpened: true } && currentScrollViewer is not null)
+                {
+                    double removedHeight = editor.TextArea.TextView.GetVisualTopByDocumentLine(firstRemainingLine.LineNumber);
+                    currentScrollViewer.Offset = new Vector(previousOffset.X, Math.Max(0, previousOffset.Y - removedHeight));
+                }
                 document.Remove(0, firstRemainingLine.Offset);
             }
         }
@@ -205,7 +210,7 @@ internal sealed class LogTextViewController : IDisposable
         if (disposed || generation != viewportGeneration)
             return;
         ScrollViewer? currentScrollViewer = findScrollViewer();
-        if (currentScrollViewer is null)
+        if (currentScrollViewer is null || editor.SearchPanel is { IsOpened: true })
         {
             viewportUpdatePending = false;
             return;

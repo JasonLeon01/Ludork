@@ -151,6 +151,11 @@ public sealed class AnimationTimeline : Panel
 
     public void AdjustZoom(double delta) => SetZoom(zoom + delta);
 
+    internal void ResetZoom(Point content, Point center)
+    {
+        setZoom(1, createZoomAnchor(content, center));
+    }
+
     public void ClearTimeTagSelection()
     {
         SelectedTimeTag = -1;
@@ -831,6 +836,11 @@ public sealed class AnimationTimeline : Panel
         Point viewportPoint = hostScrollViewer is null
             ? contentPoint
             : args.GetPosition(hostScrollViewer);
+        return createZoomAnchor(contentPoint, viewportPoint);
+    }
+
+    private TimelineZoomAnchor createZoomAnchor(Point contentPoint, Point viewportPoint)
+    {
         return new TimelineZoomAnchor(
             contentPoint.X / PixelsPerSecond,
             contentPoint.Y,

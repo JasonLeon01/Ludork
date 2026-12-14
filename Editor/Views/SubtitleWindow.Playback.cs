@@ -14,6 +14,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using EditorZoomInput = Ludork.Plugin.Avalonia.EditorZoomInput;
 
 namespace Ludork.Views;
 
@@ -56,7 +57,7 @@ public sealed partial class SubtitleWindow
         return result;
     }
 
-    private Control createPlaybackToolbar()
+    private Control createPlaybackToolbar(ScrollViewer timelineScroll)
     {
         WrapPanel toolbar = new() { Margin = new Thickness(8) };
         play.Click += (_, _) => requestPreview(desiredPlaying ? "pause" : "play");
@@ -93,6 +94,11 @@ public sealed partial class SubtitleWindow
         NumericUpDown zoom = EditorInputs.CreateNumericUpDown(1, 0.05m, 20, 0.25m);
         zoom.Width = 90;
         zoom.ValueChanged += (_, _) => timeline.SetZoom((double)(zoom.Value ?? 1));
+        EditorZoomInput.BindReset(timelineScroll, (content, center) =>
+        {
+            timeline.ResetZoom(timelineScroll, content, center);
+            zoom.Value = 1;
+        });
         toolbar.Children.Add(zoom);
         foreach (Control child in toolbar.Children)
             child.Margin = new Thickness(0, 0, 6, 4);
