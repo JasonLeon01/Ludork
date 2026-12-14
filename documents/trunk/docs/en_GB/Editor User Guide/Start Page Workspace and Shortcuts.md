@@ -99,6 +99,7 @@ The primary modifier is `Ctrl` on Windows and `Command` on macOS.
 | `Ctrl/Command+Shift+Z` or `Ctrl/Command+Y` | Redo |
 | `Ctrl/Command+W` | Close the current project window |
 | `Command+Q` (macOS) | Quit Ludork |
+| `Ctrl/Command+0` | Reset zoom in the view under the pointer, or the focused view if the pointer is elsewhere. Both the main keyboard and numeric keypad work. |
 | `Ctrl/Command+1` | Tile mode |
 | `Ctrl/Command+2` | Actor mode |
 | `F1` | Ludork Documentation |
@@ -111,6 +112,7 @@ The primary modifier is `Ctrl` on Windows and `Command` on macOS.
 | `F9` | Game Variables |
 | `F10` | General Data |
 
+- World maps, curves and reference trees fit their contents again. Other views return to their default scale, normally 100%. In File Explorer, only the current tab changes. The shortcut leaves Actor and asset properties unchanged and is inactive while editing text or numbers.
 - **Context-specific `F2` rename:** Renames the selected event tab (Blueprint editor), Common Function (Common Functions window), file (File Explorer on Windows/Linux; unavailable on macOS) or time tag (animation editor). Windows do not display an `F2` hint.
 - **Dialog keys:** Single-button hint and error dialogs close with `Enter`, `Return`, `Space` or `Escape`. Confirmation dialogs confirm with `Enter`, `Return` or `Space`, and cancel with `Escape`.
 
@@ -162,6 +164,8 @@ It lists installed VS Code and Cursor, plus installed CLion and Windows Visual S
 ## Console and performance monitor
 
 **Console** collects plug-in, build and runtime output and accepts input only while a compatible runtime connection is active. Open **Edit → Development Tools and Settings → Performance Monitor** to view live frame, logic and memory samples while the game runs.
+
+To search without hiding any lines, click the magnifying glass beside the command input or press `Ctrl/Command+F` in the Console. Search works even when the game is stopped. Matches are highlighted regardless of case by default. Press `Enter` for the next match, `Shift+Enter` for the previous one and `Esc` to close. Incoming output does not pull you away from the match. Only the latest 5,000 lines are searchable in the panel.
 
 Console output writes to `~/Ludork/Log/<project-key>/Ludork.log`, keyed by the project's absolute path so identically named projects in different folders stay separated. Each new session archives the previous log with its modification timestamp; moving or renaming a project starts a new log directory while previous logs stay on disk.
 

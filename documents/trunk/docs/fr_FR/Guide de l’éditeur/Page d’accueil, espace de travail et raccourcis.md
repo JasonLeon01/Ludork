@@ -99,6 +99,7 @@ Le modificateur principal est `Ctrl` sur Windows et `Command` sur macOS.
 | `Ctrl/Command+Shift+Z` ou `Ctrl/Command+Y` | Rétablir |
 | `Ctrl/Command+W` | Fermer la fenêtre de projet actuelle |
 | `Command+Q` (macOS) | Quitter Ludork |
+| `Ctrl/Command+0` | Rétablir le zoom de la vue sous le pointeur ou, à défaut, de celle qui a le focus. Le zéro du pavé numérique fonctionne aussi. |
 | `Ctrl/Command+1` | Mode tuile |
 | `Ctrl/Command+2` | Mode acteur |
 | `F1` | Documentation Ludork |
@@ -111,6 +112,7 @@ Le modificateur principal est `Ctrl` sur Windows et `Command` sur macOS.
 | `F9` | Variables du jeu |
 | `F10` | Données générales |
 
+- Les cartes du monde, les courbes et les arbres de références se recadrent sur leur contenu. Les autres vues retrouvent leur échelle par défaut, généralement 100 %. Dans l’explorateur de fichiers, seul l’onglet actif change. Le raccourci ne modifie aucune propriété des acteurs ou des ressources et reste inactif pendant la saisie de texte ou de nombres.
 - **Renommage contextuel avec `F2` :** renomme l’onglet d’événement sélectionné (éditeur de Blueprint), la fonction commune (fenêtre Fonctions communes), le fichier (Explorateur de fichiers sur Windows/Linux ; indisponible sur macOS) ou l’étiquette temporelle (éditeur d’animation). Les fenêtres n’affichent pas d’indication `F2`.
 - **Touches des boîtes de dialogue :** les boîtes de dialogue d’information et d’erreur à un seul bouton se ferment avec `Enter`, `Return`, `Space` ou `Escape`. Les boîtes de dialogue de confirmation se valident avec `Enter`, `Return` ou `Space`, et s’annulent avec `Escape`.
 
@@ -162,6 +164,8 @@ Il liste VS Code et Cursor installés, ainsi que CLion et Visual Studio 2022 (Wi
 ## Console et moniteur de performances
 
 **Console** collecte les sorties des extensions, de la compilation et du runtime, et n’accepte des entrées que lorsqu’une connexion runtime compatible est active. Ouvrez **Édition → Outils de développement et paramètres → Moniteur de performances** pour voir en direct les échantillons de fréquence d’images, de logique et de mémoire pendant que le jeu s’exécute.
+
+Cliquez sur la loupe près du champ de commande ou appuyez sur `Ctrl/Command+F` dans la console pour rechercher du texte dans les 5 000 dernières lignes, même quand le jeu est arrêté. La recherche ignore la casse par défaut et surligne toutes les occurrences sans masquer les autres lignes. Appuyez sur `Entrée` pour passer à l’occurrence suivante, sur `Maj+Entrée` pour revenir à la précédente et sur `Échap` pour fermer la recherche. L’arrivée de nouveaux messages ne fait pas défiler la vue jusqu’en bas.
 
 La sortie de Console est écrite dans `~/Ludork/Log/<project-key>/Ludork.log`, indexée par le chemin absolu du projet, de sorte que des projets homonymes dans des dossiers différents restent séparés. Chaque nouvelle session archive le journal précédent avec son horodatage de modification ; déplacer ou renommer un projet crée un nouveau répertoire de journaux, tandis que les journaux précédents restent sur le disque.
 

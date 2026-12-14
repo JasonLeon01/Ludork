@@ -25,6 +25,7 @@ return PluginResult.Completed();
 - **色相归一化（`Ludork.Plugin.Avalonia.EditorBitmapEffects`）**：`NormalizeHue(double)` 将角度归一化到 `[0, 360)`，并将非有限值或距整圈不超过 `0.0001` 度的偏移视为零（`IsNeutralHue(double)` 遵循同一规则）。
 - **位图与 BGRA 色相偏移**：`CreateHueShiftedBitmap(Bitmap, double, CancellationToken)` 返回与源图尺寸和 DPI 相同的新位图，即便偏移为零也会创建新对象（调用方负责释放）。`ApplyHueShiftBgra(Span<byte>, int width, int height, int stride, double hue, CancellationToken)` 原地修改未预乘的 BGRA 缓冲区，保留 Alpha、完全透明像素与行尾填充字节。两者均接受可选取消令牌，使用 Avalonia 双精度 HSV 转换与 RGB 最近整数舍入（与颜色选择器保持一致，灰阶颜色保留上次色相）。
 - **缩放锚定（`EditorZoomInput` / `EditorZoomAnchor`）**：`EditorZoomInput.PrimaryModifier` 与 `HasPrimaryModifier` 在 macOS 上映射为 Command，在其他平台上映射为 Control。`EditorZoomAnchor.Capture(contentPoint, viewportPoint, origin, scale)` 在内容坐标系记录指针锚点，布局完成后由 `Apply(scrollViewer, origin, scale)` 消费并将偏移钳制到视口范围内（`scale` 必须为正有限数）。坐标换算、布局事件订阅与视口复位由调用方负责；`IsPending` 与 `Clear()` 用于查询与清除待应用状态。
+- 创建可缩放控件时调用一次 `EditorZoomInput.BindReset(viewport, reset)`。按 `Ctrl/Command+0` 会调用该控件最后注册的回调。用无参回调恢复默认视图，或用 `(contentPoint, viewportPoint) => …` 保持可见内容居中。两个参数分别是内容坐标系下的可见内容中心和视口坐标系下的视口中心。控件可以是 `ScrollViewer` 或其内容。没有滚动容器时，两点均为控件中心。
 - **Markdown 语法解析（`MarkdownSyntax`）**：`GetLines`、`GetInlineMatches` 与 `ReadTable` 提供共享解析逻辑，不加载资源也不打开链接。传入 `Profile.Documentation` 可启用文档图片、删除线与表格转义规则；传入 `Profile.Assistant` 适用于助手消息并保留非竖线转义。若指定行并非表格起始行，`ReadTable` 返回 `null`；否则返回的 `MarkdownTable` 包含 `Header`、`Alignments`、已补齐或截断的 `Rows` 以及 `ConsumedLines`。渲染控件、样式、资源校验与链接打开仍由插件自行负责。
 
 ## 分离程序路径与数据路径
