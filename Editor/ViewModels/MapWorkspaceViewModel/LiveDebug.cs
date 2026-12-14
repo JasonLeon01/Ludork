@@ -11,7 +11,6 @@ public sealed partial class MapWorkspaceViewModel
 {
     private LiveDebugSession? liveDebugSession;
     private bool selectingRuntimeMap;
-    private bool restoringRuntimeTileset;
 
     public bool LiveDebug
     {
@@ -35,11 +34,13 @@ public sealed partial class MapWorkspaceViewModel
         if (liveDebugSession is not null)
             liveDebugSession.Changed -= onRuntimeMapChanged;
         liveDebugSession = session;
+        paletteBinding = null;
         selectedMapDocument = null;
         selectedDocumentKey = null;
         if (session is not null)
             session.Changed += onRuntimeMapChanged;
         RefreshLiveDebugState();
+        syncLayerTileset();
     }
 
     public void RefreshLiveDebugState()
@@ -64,15 +65,5 @@ public sealed partial class MapWorkspaceViewModel
         if (liveDebugSession is null)
             return SelectedMap is null ? [] : GameData.Maps.getLayerNames(SelectedMap.Key);
         return SelectedMapDocument?.LayerOrder ?? [];
-    }
-
-    private void restoreRuntimeTileset()
-    {
-        if (restoringRuntimeTileset || liveDebugSession is null
-            || SelectedLayerTab is not { IsOverview: false } layer)
-            return;
-        restoringRuntimeTileset = true;
-        TileSelect.setCurrentTilesetKey(SelectedMapDocument?.Layers.GetValueOrDefault(layer.Name)?.Tileset);
-        restoringRuntimeTileset = false;
     }
 }

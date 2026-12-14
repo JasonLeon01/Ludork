@@ -8,9 +8,7 @@ using Ludork.Models;
 using Ludork.Services;
 using Ludork.Views.Utils;
 using System;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
+using System.Threading.Tasks;
 
 namespace Ludork.Views;
 
@@ -18,6 +16,7 @@ public sealed class ReferenceTreeWindow : Window
 {
     private readonly ReferenceIndexService referenceIndex;
     private readonly string nodeId;
+    private readonly Func<ReferenceIndexSnapshot, string, Task> openReference;
     private readonly ReferenceTreeGraphControl graph;
     private readonly TextBlock statusText;
     private readonly TextBlock loadingText;
@@ -25,10 +24,12 @@ public sealed class ReferenceTreeWindow : Window
     private ReferenceIndexSnapshot? displayedSnapshot;
     private bool closed;
 
-    public ReferenceTreeWindow(ReferenceIndexService referenceIndex, string nodeId)
+    public ReferenceTreeWindow(ReferenceIndexService referenceIndex, string nodeId,
+        Func<ReferenceIndexSnapshot, string, Task> openReference)
     {
         this.referenceIndex = referenceIndex;
         this.nodeId = nodeId;
+        this.openReference = openReference;
         Title = LocaleService.Get("REFERENCE_TREE_TITLE").Replace("{name}", nodeId, StringComparison.Ordinal);
         Width = 980;
         Height = 620;
@@ -148,21 +149,9 @@ public sealed class ReferenceTreeWindow : Window
         args.Handled = true;
     }
 
-    private void onNodeOpenRequested(object? sender, ReferenceNodeOpenEventArgs args)
+    private async void onNodeOpenRequested(object? sender, ReferenceNodeOpenEventArgs args)
     {
-        string path = referenceIndex.GetNodeReadPath(args.NodeId);
-        if (!File.Exists(path))
-            return;
-        try
-        {
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-        }
-        catch (Win32Exception)
-        {
-        }
-        catch (InvalidOperationException)
-        {
-        }
+        if (displayedSnapshot is not null)
+            await openReference(displayedSnapshot, args.NodeId);
     }
-
 }

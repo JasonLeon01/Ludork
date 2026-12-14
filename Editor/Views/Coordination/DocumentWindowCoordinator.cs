@@ -227,7 +227,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
         string? nodeId = viewModel.ReferenceIndex.GetNodeIdForPath(path);
         if (nodeId is null)
             return;
-        new ReferenceTreeWindow(viewModel.ReferenceIndex, nodeId).Show(owner);
+        new ReferenceTreeWindow(viewModel.ReferenceIndex, nodeId, viewModel.OpenReferenceAsync).Show(owner);
     }
 
     private void onDocumentPathsChanged(object? sender, EditorDocumentsChangedEventArgs args)

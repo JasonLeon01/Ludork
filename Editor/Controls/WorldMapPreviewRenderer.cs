@@ -60,10 +60,14 @@ internal sealed class WorldMapPreviewRenderer : IDisposable
             world.RecordSelection(started ?? Stopwatch.GetTimestamp());
     }
 
-    public void DrawMap(DrawingContext context, string key, JsonObject map, Point origin, double cellSize, Rect clip, double renderScale, Func<bool> visible)
+    public void DrawMap(DrawingContext context, string key, JsonObject map, Point origin, double cellSize, Rect clip,
+        double renderScale, Func<bool> visible, Action? drawFallback = null)
     {
         if (preview is null)
+        {
+            drawFallback?.Invoke();
             return;
+        }
         if (!thumbnails.TryGetValue(key, out CachedMap? cached))
         {
             cached = new CachedMap(preview.MapPreviews.Acquire(true));
@@ -81,7 +85,8 @@ internal sealed class WorldMapPreviewRenderer : IDisposable
             cached.Revision = ++revision;
         }
         Rect mapRect = new(origin, new Size(number(map["width"]) * cellSize, number(map["height"]) * cellSize));
-        draw(context, cached.Lease, cached.Scene, cached.Revision, origin, cellSize, mapRect.Intersect(clip), renderScale);
+        draw(context, cached.Lease, cached.Scene, cached.Revision, origin, cellSize, mapRect.Intersect(clip), renderScale,
+            drawFallback: drawFallback);
     }
 
     public void DrawWorld(DrawingContext context, string worldKey, JsonObject manifest,
@@ -104,7 +109,7 @@ internal sealed class WorldMapPreviewRenderer : IDisposable
     }
 
     private void draw(DrawingContext context, MapPreviewLease lease, JsonObject scene, long sceneRevision,
-        Point origin, double cellSize, Rect clip, double renderScale, string? sceneIdentity = null)
+        Point origin, double cellSize, Rect clip, double renderScale, string? sceneIdentity = null, Action? drawFallback = null)
     {
         if (clip.Width <= 0 || clip.Height <= 0 || preview is null)
             return;
@@ -116,11 +121,19 @@ internal sealed class WorldMapPreviewRenderer : IDisposable
         if (lease.Frame is Bitmap bitmap)
         {
             Rect frame = lease.FrameView;
-            context.DrawImage(bitmap, new Rect(0, 0, bitmap.PixelSize.Width, bitmap.PixelSize.Height),
-                new Rect(origin.X + frame.X * scale, origin.Y + frame.Y * scale, frame.Width * scale, frame.Height * scale));
+            Rect destination = new(origin.X + frame.X * scale, origin.Y + frame.Y * scale, frame.Width * scale, frame.Height * scale);
+            if (drawFallback is not null && !frame.Contains(view))
+            {
+                using (context.PushGeometryClip(new CombinedGeometry(GeometryCombineMode.Exclude,
+                           new RectangleGeometry(clip), new RectangleGeometry(destination))))
+                    drawFallback();
+            }
+            context.DrawImage(bitmap, new Rect(0, 0, bitmap.PixelSize.Width, bitmap.PixelSize.Height), destination);
             if (!lease.IsThumbnail)
                 MapPreviewOverlays.Draw(context, scene, origin, scale, preview.MapPreviews.Options, true);
         }
+        else if (drawFallback is not null)
+            drawFallback();
         else if (lease.Error.Length != 0)
         {
             FormattedText text = new(lease.Error, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,

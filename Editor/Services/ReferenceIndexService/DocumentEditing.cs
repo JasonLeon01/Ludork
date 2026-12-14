@@ -9,10 +9,16 @@ namespace Ludork.Services;
 
 public sealed partial class ReferenceIndexService
 {
+    private static Dictionary<string, string> mapRenamePaths(string oldKey, string newKey)
+        => new(StringComparer.Ordinal) { [oldKey + ".json"] = newKey + ".json" };
+
+    internal static void RewriteMapSelfReferences(JsonObject candidate, string oldKey, string newKey)
+        => rewriteKnownMapNodeReferences(candidate, mapRenamePaths(oldKey, newKey));
+
     public IReadOnlyList<ReferenceRewrite> PrepareDocumentRename(string section, string oldKey, string newKey)
     {
         if (section == "Maps")
-            return PrepareMapReferenceRewrites(new Dictionary<string, string> { [oldKey + ".json"] = newKey + ".json" });
+            return PrepareMapReferenceRewrites(mapRenamePaths(oldKey, newKey));
         string oldPath = section == "WorldMaps"
             ? Path.Combine(gameData.ProjectPath, "Data", "Maps", oldKey, "_world.json")
             : dataPath(section, oldKey);

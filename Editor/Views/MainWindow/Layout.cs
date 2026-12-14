@@ -59,6 +59,7 @@ public partial class MainWindow
         ActorOutliner.AddHandler(ContextRequestedEvent, onActorOutlinerContextRequested, RoutingStrategies.Tunnel);
         ActorOutliner.KeyDown += onActorOutlinerKeyDown;
         LayerTabsScroll.AddHandler(ContextRequestedEvent, onLayerContextRequested, RoutingStrategies.Tunnel);
+        RightList.AddHandler(ContextRequestedEvent, onTilesetContextRequested, RoutingStrategies.Tunnel);
         LayerTabs.AddHandler(PointerMovedEvent, onLayerPointerMoved, RoutingStrategies.Tunnel);
         LayerTabs.AddHandler(PointerReleasedEvent, onLayerPointerReleased, RoutingStrategies.Tunnel);
         LayerTabs.AddHandler(PointerCaptureLostEvent, onLayerPointerCaptureLost, RoutingStrategies.Tunnel);

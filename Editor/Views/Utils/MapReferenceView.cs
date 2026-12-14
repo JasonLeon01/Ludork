@@ -4,7 +4,9 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Ludork.Controls;
 using Ludork.Plugin.Avalonia;
 using Ludork.Services;
 using System;
@@ -24,10 +26,12 @@ public class MapReferenceView : Control, IDisposable
     private static readonly Pen GridPen = new(new SolidColorBrush(Color.FromArgb(45, 255, 255, 255)), 1);
 
     private readonly ProjectDataStore gameData;
+    private readonly WorldMapPreviewRenderer renderer;
     private readonly AutoTileRenderer autoTileRenderer;
     private readonly Dictionary<string, Bitmap> tilesetCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly EditorZoomInput zoomInput = new();
     private ScrollViewer? hostScrollViewer;
+    private Rect? viewport;
     private int tileSize;
     private double continuousTileSize;
     private bool disposed;
@@ -36,6 +40,8 @@ public class MapReferenceView : Control, IDisposable
     public MapReferenceView(ProjectDataStore gameData)
     {
         this.gameData = gameData;
+        renderer = new WorldMapPreviewRenderer(gameData);
+        renderer.PreviewChanged += onPreviewChanged;
         autoTileRenderer = new AutoTileRenderer(gameData);
         int defaultTileSize = Math.Clamp(
             Math.Max(16, gameData.Configs.getCellSize()),
@@ -47,6 +53,11 @@ public class MapReferenceView : Control, IDisposable
         MinWidth = 540;
         MinHeight = 360;
         Focusable = true;
+        EffectiveViewportChanged += (_, args) =>
+        {
+            viewport = args.EffectiveViewport;
+            InvalidateVisual();
+        };
         PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
     }
 
@@ -56,6 +67,8 @@ public class MapReferenceView : Control, IDisposable
 
     public virtual void SetMap(string? mapKey, JsonObject? mapData)
     {
+        if (MapKey is not null)
+            renderer.ReleaseMap(MapKey);
         MapKey = mapKey;
         MapData = mapData;
         updateContentSize();
@@ -65,15 +78,23 @@ public class MapReferenceView : Control, IDisposable
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(BackgroundBrush, Bounds);
-        if (!TryGetMapSize(out int width, out int height))
+        if (disposed || !TryGetMapSize(out int width, out int height))
             return;
         Rect mapRect = GetMapRect(width, height);
         using (context.PushClip(mapRect))
         using (context.PushTransform(Matrix.CreateTranslation(mapRect.X, mapRect.Y)))
         {
             Rect localMapRect = new(0, 0, width * (double)tileSize, height * (double)tileSize);
+            Rect clip = viewport?.Translate(new Vector(-mapRect.X, -mapRect.Y)).Intersect(localMapRect) ?? localMapRect;
             context.FillRectangle(BackgroundBrush, localMapRect);
-            drawLayers(context, width, height);
+            if (MapKey is not null && MapData is not null)
+            {
+                renderer.DrawMap(context, MapKey, MapData, default, tileSize, clip,
+                    TopLevel.GetTopLevel(this)?.RenderScaling ?? 1, () => MapPreviewService.IsVisible(this),
+                    () => drawLayers(context, clip));
+            }
+            else
+                drawLayers(context, clip);
             drawGrid(context, width, height);
             DrawOverlay(context);
         }
@@ -87,6 +108,8 @@ public class MapReferenceView : Control, IDisposable
         LayoutUpdated -= onLayoutUpdated;
         pendingMapZoomAnchor = null;
         bindHostScrollViewer(null);
+        renderer.PreviewChanged -= onPreviewChanged;
+        renderer.Dispose();
         autoTileRenderer.Dispose();
         foreach (Bitmap bitmap in tilesetCache.Values)
             bitmap.Dispose();
@@ -133,6 +156,14 @@ public class MapReferenceView : Control, IDisposable
 
     protected virtual void DrawOverlay(DrawingContext context)
     {
+    }
+
+    private void onPreviewChanged(object? sender, EventArgs args)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+            Dispatcher.UIThread.Post(() => onPreviewChanged(sender, args));
+        else if (!disposed)
+            InvalidateVisual();
     }
 
     protected override void OnAttachedToVisualTree(
@@ -269,28 +300,31 @@ public class MapReferenceView : Control, IDisposable
             mapHeight);
     }
 
-    private void drawLayers(DrawingContext context, int width, int height)
+    private void drawLayers(DrawingContext context, Rect clip)
     {
         if (MapData?["layers"] is not JsonObject layers)
             return;
         foreach (KeyValuePair<string, JsonNode?> entry in layers)
         {
-            if (entry.Value is JsonObject layer)
-                drawLayer(context, layer, width, height);
+            if (entry.Value is JsonObject layer && layer["visible"]?.GetValue<bool>() != false)
+                drawLayer(context, layer, clip);
         }
     }
 
-    private void drawLayer(DrawingContext context, JsonObject layer, int width, int height)
+    private void drawLayer(DrawingContext context, JsonObject layer, Rect clip)
     {
         Bitmap? tileset = getTileset(JsonScalar.String(layer["layerTileset"]));
         JsonArray? tiles = layer["tiles"] as JsonArray;
         JsonArray? autoTiles = layer["autoTiles"] as JsonArray;
         int sourceTileSize = Math.Max(1, gameData.Configs.getCellSize());
-        for (int y = 0; y < height; y++)
+        int firstColumn = (int)(clip.Left / tileSize);
+        int lastColumn = (int)Math.Ceiling(clip.Right / tileSize);
+        int lastRow = (int)Math.Ceiling(clip.Bottom / tileSize);
+        for (int y = (int)(clip.Top / tileSize); y < lastRow; y++)
         {
             JsonArray? tileRow = getRow(tiles, y);
             JsonArray? autoTileRow = getRow(autoTiles, y);
-            for (int x = 0; x < width; x++)
+            for (int x = firstColumn; x < lastColumn; x++)
             {
                 Rect destination = GetCellRect(x, y);
                 string? autoTileKey = JsonScalar.String(getValue(autoTileRow, x));

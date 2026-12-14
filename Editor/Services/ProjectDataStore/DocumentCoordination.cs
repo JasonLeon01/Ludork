@@ -80,7 +80,10 @@ public sealed partial class ProjectDataStore
                     ?? throw new InvalidDataException($"The referenced document could not be loaded: {rewrite.Section}/{rewrite.Key}");
                 (string Key, JsonObject Data) change = changes.TryGetValue(target, out (string Key, JsonObject Data) existing)
                     ? existing : (target.Key, target.Data!);
-                applyDocumentDifference(change.Data, rewrite.Original, rewrite.Candidate);
+                if (section == "Maps" && ReferenceEquals(target, source))
+                    ReferenceIndexService.RewriteMapSelfReferences(change.Data, oldKey, newKey);
+                else
+                    applyDocumentDifference(change.Data, rewrite.Original, rewrite.Candidate);
                 changes[target] = change;
             }
         }

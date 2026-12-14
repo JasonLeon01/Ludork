@@ -159,9 +159,6 @@ public sealed partial class ReferenceIndexService : IDisposable
         return ReferenceIndexSnapshot.ResolvePath(gameData.ProjectPath, nodeIdValue, generalMemberTypes);
     }
 
-    public string GetNodeReadPath(string nodeIdValue)
-        => gameData.AssetPaths.ResolveReadPath(GetNodePath(nodeIdValue));
-
     public ReferenceNode? GetNode(string nodeIdValue)
     {
         ensureBuilt();

@@ -21,6 +21,7 @@ public sealed partial class MapWorkspaceViewModel : ViewModelBase, IDisposable
     private bool disposed;
     private MapListItemViewModel? selectedMap;
     private LayerTabViewModel? selectedLayerTab;
+    private (string Map, string Layer, string? Tileset)? paletteBinding;
     private JsonObject? copiedLayer;
     private string? copiedLayerName;
     private (string? MapKey, LiveDebugSession? Session, string? Context) actorOutlinerSource;
@@ -38,7 +39,6 @@ public sealed partial class MapWorkspaceViewModel : ViewModelBase, IDisposable
         ProjectConfig = projectConfig;
         TileSelect = tileSelect;
         this.references = references;
-        TileSelect.TilesetSelected += onTilesetSelected;
         GameData.Maps.MapPreviewChanged += onMapPreviewChanged;
         GameData.Documents.Changed += onDocumentsChanged;
         GameData.Documents.ContentChanged += onDocumentContentChanged;
@@ -69,7 +69,6 @@ public sealed partial class MapWorkspaceViewModel : ViewModelBase, IDisposable
         if (disposed)
             return;
         disposed = true;
-        TileSelect.TilesetSelected -= onTilesetSelected;
         GameData.Maps.MapPreviewChanged -= onMapPreviewChanged;
         GameData.Documents.Changed -= onDocumentsChanged;
         GameData.Documents.ContentChanged -= onDocumentContentChanged;
@@ -118,10 +117,7 @@ public sealed partial class MapWorkspaceViewModel : ViewModelBase, IDisposable
                 return;
             bool hasLayer = value is not null && !value.IsOverview && SelectedMap is not null;
             TileSelect.IsLayerSelected = hasLayer;
-            if (hasLayer && liveDebugSession is null)
-                TileSelect.setCurrentTilesetKey(GameData.Maps.getLayerTilesetKey(SelectedMap!.Key, value!.Name));
-            else if (hasLayer)
-                restoreRuntimeTileset();
+            syncLayerTileset();
             LayerDisplayStateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -374,10 +370,7 @@ public sealed partial class MapWorkspaceViewModel : ViewModelBase, IDisposable
         SelectedLayerTab = previousName is null
             ? LayerTabs[0]
             : LayerTabs.FirstOrDefault(item => !item.IsOverview && item.Name == previousName) ?? LayerTabs[0];
-        if (liveDebugSession is null && SelectedLayerTab is { IsOverview: false } layer)
-            TileSelect.setCurrentTilesetKey(GameData.Maps.getLayerTilesetKey(SelectedMap!.Key, layer.Name));
-        else if (liveDebugSession is not null)
-            restoreRuntimeTileset();
+        syncLayerTileset();
         refreshActorOutliner();
         updateLayerEditability();
     }
@@ -396,17 +389,30 @@ public sealed partial class MapWorkspaceViewModel : ViewModelBase, IDisposable
         return candidate;
     }
 
-    private void onTilesetSelected(object? sender, string tilesetKey)
+    private void syncLayerTileset()
     {
-        if (!CanEdit || liveDebugSession is not null)
+        if (SelectedMap is null || SelectedLayerTab is not { IsOverview: false } layer)
         {
-            restoreRuntimeTileset();
+            paletteBinding = null;
             return;
         }
-        if (SelectedMap is null || SelectedLayerTab is not { IsOverview: false } layer)
+        string? tileset = liveDebugSession is null
+            ? GameData.Maps.getLayerTilesetKey(SelectedMap.Key, layer.Name)
+            : SelectedMapDocument?.Layers.GetValueOrDefault(layer.Name)?.Tileset;
+        if (paletteBinding == (SelectedMap.Key, layer.Name, tileset))
             return;
-        if (GameData.Maps.setLayerTilesetKey(SelectedMap.Key, layer.Name, tilesetKey))
-            LayerDisplayStateChanged?.Invoke(this, EventArgs.Empty);
+        paletteBinding = (SelectedMap.Key, layer.Name, tileset);
+        TileSelect.setCurrentTilesetKey(tileset);
     }
 
+    internal MapLayerSnapshot? EditableTilesetLayer =>
+        CanEdit && liveDebugSession is null && SelectedLayerTab is { IsOverview: false, LayerVisible: true } layer
+            ? SelectedMapDocument?.Layers.GetValueOrDefault(layer.Name)
+            : null;
+
+    internal void BindTileset(MapLayerSnapshot layer, string tilesetKey)
+    {
+        if (SelectedMap is not null && SelectedLayerTab is not null && ReferenceEquals(EditableTilesetLayer, layer))
+            GameData.Maps.setLayerTilesetKey(SelectedMap.Key, SelectedLayerTab.Name, tilesetKey);
+    }
 }

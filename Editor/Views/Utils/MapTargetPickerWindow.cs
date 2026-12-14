@@ -314,6 +314,7 @@ internal sealed class MapTargetPickerWindow : Window
         }
         if (selectedTarget.Kind == MapCatalogEntryKind.WorldMap)
         {
+            mapView.SetMap(null, null);
             IReadOnlyList<WorldMapChildSource> children = gameData.Maps.MapCatalog
                 .Where(entry => entry.Kind == MapCatalogEntryKind.WorldChildMap
                     && string.Equals(entry.WorldKey, selectedTarget.WorldKey, StringComparison.Ordinal))

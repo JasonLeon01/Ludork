@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Ludork.Services;
 using System;
@@ -9,7 +11,7 @@ using System.Globalization;
 
 namespace Ludork.Views;
 
-internal sealed partial class PerformanceMonitorCanvas : Control
+internal sealed partial class PerformanceMonitorCanvas : Decorator
 {
     private const double HistorySeconds = 30.0;
     private const double VisibleSeconds = 5.0;
@@ -44,9 +46,19 @@ internal sealed partial class PerformanceMonitorCanvas : Control
         DashStyle.Dash);
     private readonly List<FrameEntry> mainFrames = [];
     private readonly List<LogicTickTiming> logicTicks = [];
+    private readonly ScrollBar history = new()
+    {
+        Orientation = Orientation.Horizontal,
+        AllowAutoHide = false,
+        Visibility = ScrollBarVisibility.Visible,
+        ViewportSize = VisibleSeconds,
+        SmallChange = 0.5,
+        LargeChange = VisibleSeconds,
+        IsVisible = false,
+    };
     private double? lockedFrameTime;
-    private double? lockedRangeMinimum;
-    private double? lockedRangeMaximum;
+    private (double Minimum, double Maximum)? frozenRange;
+    private bool showWorldStreaming;
     private double? hoveredFrameTime;
     private Rect graphBounds;
     private Rect liveActionBounds;
@@ -55,6 +67,8 @@ internal sealed partial class PerformanceMonitorCanvas : Control
     {
         ClipToBounds = true;
         Focusable = true;
+        Child = history;
+        history.Scroll += (_, args) => scrollTo(args.NewValue);
         PointerExited += (_, _) =>
         {
             hoveredFrameTime = null;
@@ -67,11 +81,7 @@ internal sealed partial class PerformanceMonitorCanvas : Control
     {
         mainFrames.Clear();
         logicTicks.Clear();
-        lockedFrameTime = null;
-        lockedRangeMinimum = null;
-        lockedRangeMaximum = null;
-        hoveredFrameTime = null;
-        InvalidateVisual();
+        followLive();
     }
 
     public void AddSample(PerformanceSample sample)
@@ -111,15 +121,84 @@ internal sealed partial class PerformanceMonitorCanvas : Control
         mainFrames.Sort((left, right) => left.Frame.Time.CompareTo(right.Frame.Time));
         logicTicks.Sort((left, right) => left.Time.CompareTo(right.Time));
         trimHistory();
-        if (lockedFrameTime is double lockedTime && findFrame(lockedTime) is null)
+        updateHistory();
+    }
+
+    private void followLive()
+    {
+        frozenRange = null;
+        lockedFrameTime = null;
+        hoveredFrameTime = null;
+        updateHistory();
+    }
+
+    private void updateHistory()
+    {
+        bool streaming = hasWorldStreaming();
+        if (showWorldStreaming != streaming)
         {
-            lockedFrameTime = null;
-            lockedRangeMinimum = null;
-            lockedRangeMaximum = null;
+            showWorldStreaming = streaming;
+            InvalidateArrange();
         }
-        if (hoveredFrameTime is double hoverTime && findFrame(hoverTime) is null)
+        if (mainFrames.Count == 0)
+        {
+            frozenRange = null;
+            lockedFrameTime = null;
             hoveredFrameTime = null;
+            history.IsVisible = false;
+            InvalidateVisual();
+            return;
+        }
+        double oldest = mainFrames[0].Frame.Time;
+        double latest = mainFrames[^1].Frame.Time;
+        if (lockedFrameTime < oldest)
+            lockedFrameTime = null;
+        if (frozenRange is { } range && range.Minimum < oldest)
+        {
+            if (latest - oldest > VisibleSeconds)
+                frozenRange = (oldest, oldest + VisibleSeconds);
+            else if (lockedFrameTime is null)
+                frozenRange = null;
+        }
+        (double minimum, double maximum) = getGraphTimeRange();
+        if (hoveredFrameTime < minimum || hoveredFrameTime > maximum)
+            hoveredFrameTime = null;
+        history.Maximum = Math.Max(0, latest - oldest - VisibleSeconds);
+        history.Value = frozenRange is null ? history.Maximum : minimum - oldest;
+        history.IsVisible = history.Maximum > 0;
         InvalidateVisual();
+    }
+
+    private void scrollTo(double offset)
+    {
+        if (mainFrames.Count == 0 || offset >= history.Maximum)
+        {
+            followLive();
+            return;
+        }
+        double start = mainFrames[0].Frame.Time + Math.Max(0, offset);
+        frozenRange = (start, start + VisibleSeconds);
+        lockedFrameTime = null;
+        hoveredFrameTime = null;
+        updateHistory();
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs args)
+    {
+        base.OnPointerWheelChanged(args);
+        if (!history.IsVisible || !graphBounds.Contains(args.GetPosition(this)))
+            return;
+        double delta = args.Delta.Y != 0 ? args.Delta.Y : args.Delta.X;
+        scrollTo(history.Value - delta * history.SmallChange);
+        args.Handled = true;
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        double dividerY = getDividerY(new Rect(finalSize), showWorldStreaming);
+        double height = history.DesiredSize.Height;
+        history.Arrange(new Rect(GraphLeft, dividerY - height, Math.Max(1, finalSize.Width - GraphLeft - GraphRight), height));
+        return finalSize;
     }
 
     public override void Render(DrawingContext context)
@@ -127,26 +206,24 @@ internal sealed partial class PerformanceMonitorCanvas : Control
         base.Render(context);
         Rect bounds = new(Bounds.Size);
         context.FillRectangle(backgroundBrush, bounds);
-        double dividerY = getDividerY(bounds, hasWorldStreaming());
+        double dividerY = getDividerY(bounds, showWorldStreaming);
         graphBounds = new Rect(
             GraphLeft,
             GraphTop,
             Math.Max(1.0, bounds.Width - GraphLeft - GraphRight),
-            Math.Max(1.0, dividerY - GraphTop - 14.0));
+            Math.Max(1.0, dividerY - GraphTop - 14.0 - history.DesiredSize.Height));
         liveActionBounds = new Rect(Math.Max(8.0, bounds.Right - 104.0), 8.0, 92.0, 24.0);
-        if (mainFrames.Count == 0)
+        drawLiveAction(context);
+        if (mainFrames.Count == 0 || getSelectedFrame() is not FrameEntry selectedFrame)
         {
-            drawLiveAction(context);
             drawWaiting(context, bounds);
             return;
         }
 
-        FrameEntry selectedFrame = getSelectedFrame();
         SelectionMode selectionMode = getSelectionMode();
         (double minimumTime, double maximumTime) = getGraphTimeRange();
         FpsStatistics statistics = getFpsStatistics(minimumTime, maximumTime);
         drawHeader(context, statistics, selectedFrame);
-        drawLiveAction(context);
         drawFpsGrid(context, statistics.AxisMaximum);
         drawTargetFps(context, selectedFrame, statistics.AxisMaximum);
         drawFpsCurve(context, minimumTime, maximumTime, statistics.AxisMaximum);
@@ -171,10 +248,10 @@ internal sealed partial class PerformanceMonitorCanvas : Control
             }
             return;
         }
-        FrameEntry frame = findNearestFrame(position.X);
-        if (hoveredFrameTime == frame.Frame.Time)
+        double? time = findNearestFrame(position.X)?.Frame.Time;
+        if (hoveredFrameTime == time)
             return;
-        hoveredFrameTime = frame.Frame.Time;
+        hoveredFrameTime = time;
         InvalidateVisual();
     }
 
@@ -186,30 +263,20 @@ internal sealed partial class PerformanceMonitorCanvas : Control
             return;
         if (liveActionBounds.Contains(point.Position))
         {
-            lockedFrameTime = null;
-            lockedRangeMinimum = null;
-            lockedRangeMaximum = null;
-            hoveredFrameTime = null;
+            followLive();
             Focus();
             args.Handled = true;
-            InvalidateVisual();
             return;
         }
-        if (!graphBounds.Contains(point.Position) || mainFrames.Count == 0)
+        if (!graphBounds.Contains(point.Position) || mainFrames.Count == 0
+            || findNearestFrame(point.Position.X) is not FrameEntry frame)
             return;
-        FrameEntry frame = findNearestFrame(point.Position.X);
         if (lockedFrameTime == frame.Frame.Time)
-        {
-            lockedFrameTime = null;
-            lockedRangeMinimum = null;
-            lockedRangeMaximum = null;
-        }
+            followLive();
         else
         {
-            (double minimumTime, double maximumTime) = getGraphTimeRange();
+            frozenRange = getGraphTimeRange();
             lockedFrameTime = frame.Frame.Time;
-            lockedRangeMinimum = minimumTime;
-            lockedRangeMaximum = maximumTime;
         }
         hoveredFrameTime = null;
         Focus();
@@ -231,13 +298,13 @@ internal sealed partial class PerformanceMonitorCanvas : Control
         logicTicks.RemoveAll(value => value.Time < minimumTime);
     }
 
-    private FrameEntry getSelectedFrame()
+    private FrameEntry? getSelectedFrame()
     {
         if (lockedFrameTime is double lockedTime && findFrame(lockedTime) is FrameEntry locked)
             return locked;
         if (hoveredFrameTime is double hoverTime && findFrame(hoverTime) is FrameEntry hovered)
             return hovered;
-        return mainFrames[^1];
+        return frozenRange is null ? mainFrames[^1] : findNearestFrame(graphBounds.Right);
     }
 
     private SelectionMode getSelectionMode()
@@ -246,7 +313,7 @@ internal sealed partial class PerformanceMonitorCanvas : Control
             return SelectionMode.Locked;
         if (hoveredFrameTime is not null)
             return SelectionMode.Preview;
-        return SelectionMode.Live;
+        return frozenRange is null ? SelectionMode.Live : SelectionMode.History;
     }
 
     private FrameEntry? findFrame(double time)
@@ -259,7 +326,7 @@ internal sealed partial class PerformanceMonitorCanvas : Control
         return null;
     }
 
-    private FrameEntry findNearestFrame(double x)
+    private FrameEntry? findNearestFrame(double x)
     {
         (double minimumTime, double maximumTime) = getGraphTimeRange();
         double targetTime = minimumTime
@@ -278,18 +345,13 @@ internal sealed partial class PerformanceMonitorCanvas : Control
             closest = candidate;
             closestDistance = distance;
         }
-        return closest ?? mainFrames[^1];
+        return closest;
     }
 
     private (double Minimum, double Maximum) getGraphTimeRange()
     {
-        if (lockedFrameTime is not null
-            && lockedRangeMinimum is double frozenMinimum
-            && lockedRangeMaximum is double frozenMaximum
-            && frozenMaximum > frozenMinimum)
-        {
-            return (frozenMinimum, frozenMaximum);
-        }
+        if (frozenRange is { } range)
+            return range;
         double maximum = mainFrames[^1].Frame.Time;
         double minimum = Math.Max(mainFrames[0].Frame.Time, maximum - VisibleSeconds);
         if (maximum - minimum < 0.001)
@@ -355,7 +417,7 @@ internal sealed partial class PerformanceMonitorCanvas : Control
 
     private void drawLiveAction(DrawingContext context)
     {
-        IBrush brush = lockedFrameTime is null ? liveBrush : inactiveActionBrush;
+        IBrush brush = frozenRange is null ? liveBrush : inactiveActionBrush;
         context.DrawRectangle(brush, panelPen, liveActionBounds, 4, 4);
         FormattedText text = createText(LocaleService.Get("PERFORMANCE_MONITOR_LIVE_ACTION"), 9, whiteBrush);
         context.DrawText(text, new Point(
@@ -464,6 +526,7 @@ internal sealed partial class PerformanceMonitorCanvas : Control
         return mode switch
         {
             SelectionMode.Preview => LocaleService.Get("PERFORMANCE_MONITOR_PREVIEW"),
+            SelectionMode.History => LocaleService.Get("PERFORMANCE_MONITOR_HISTORY"),
             SelectionMode.Locked => LocaleService.Get("PERFORMANCE_MONITOR_LOCKED"),
             _ => LocaleService.Get("PERFORMANCE_MONITOR_LIVE"),
         };
@@ -508,6 +571,7 @@ internal sealed partial class PerformanceMonitorCanvas : Control
     private enum SelectionMode
     {
         Live,
+        History,
         Preview,
         Locked,
     }

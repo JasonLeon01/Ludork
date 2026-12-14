@@ -15,7 +15,6 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
     private AutoTileItemViewModel? selectedAutoTile;
     private TileSelection? selectedTiles;
     private bool isLayerSelected;
-    private bool syncingTilesetSelection;
     private bool disposed;
 
     public TileSelectViewModel(ProjectDataStore gameData)
@@ -30,7 +29,6 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
     public int CellSize { get; }
     public ObservableCollection<TilesetTabViewModel> Tilesets { get; } = [];
     public ObservableCollection<AutoTileItemViewModel> AutoTiles { get; } = [];
-    public event EventHandler<string>? TilesetSelected;
 
     public TilesetTabViewModel? SelectedTileset
     {
@@ -40,8 +38,6 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
             if (!SetProperty(ref selectedTileset, value))
                 return;
             clearTileSelection();
-            if (!syncingTilesetSelection)
-                CommitTilesetSelection();
         }
     }
 
@@ -88,26 +84,16 @@ public sealed class TileSelectViewModel : ViewModelBase, IDisposable
 
     public void setCurrentTilesetKey(string? key)
     {
-        syncingTilesetSelection = true;
         SelectedTileset = Tilesets.FirstOrDefault(item => item.Key == key) ?? Tilesets.FirstOrDefault();
-        syncingTilesetSelection = false;
-    }
-
-    public void CommitTilesetSelection()
-    {
-        if (IsLayerSelected && SelectedTileset is { } tileset)
-            TilesetSelected?.Invoke(this, tileset.Key);
     }
 
     public void RefreshData()
     {
         string? tilesetKey = SelectedTileset?.Key;
         string? autoTileKey = SelectedAutoTile?.Key;
-        syncingTilesetSelection = true;
         syncTilesets();
         syncAutoTiles();
-        SelectedTileset = Tilesets.FirstOrDefault(item => item.Key == tilesetKey) ?? Tilesets.FirstOrDefault();
-        syncingTilesetSelection = false;
+        setCurrentTilesetKey(tilesetKey);
         SelectedAutoTile = AutoTiles.FirstOrDefault(item => item.Key == autoTileKey);
     }
 

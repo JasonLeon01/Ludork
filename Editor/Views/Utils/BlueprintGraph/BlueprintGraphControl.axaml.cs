@@ -401,7 +401,7 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
             return;
         dropCanceled = false;
         Focus();
-        updatePointerPosition(args.GetPosition(editor));
+        pointerViewportPoint = args.GetPosition(this);
         if (!viewModel.IsReadOnly && !isInputControl(args.Source)
             && args.GetCurrentPoint(this).Properties.IsLeftButtonPressed
             && findContextNode(args.Source) is { Model.IsVirtual: false })
@@ -420,8 +420,8 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
         if (!visualsInitialized)
             return;
         Focus();
-        if (args.TryGetPosition(editor, out Point position))
-            updatePointerPosition(position);
+        if (args.TryGetPosition(this, out Point position))
+            pointerViewportPoint = position;
         BlueprintGraphNodeViewModel? contextNode = findContextNode(args.Source);
         selectContextNode(contextNode);
         args.Handled = true;
@@ -430,19 +430,19 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
 
     private void onPointerReleased(object? sender, PointerReleasedEventArgs args)
     {
-        updatePointerPosition(args.GetPosition(editor));
+        pointerViewportPoint = args.GetPosition(this);
         if (ReferenceEquals(graphPointer, args.Pointer))
             scheduleFinishGraphGesture();
     }
 
     private void onPointerMoved(object? sender, PointerEventArgs args)
     {
-        updatePointerPosition(args.GetPosition(editor));
+        pointerViewportPoint = args.GetPosition(this);
     }
 
     private void onPointerWheelChanged(object? sender, PointerWheelEventArgs args)
     {
-        updatePointerPosition(args.GetPosition(editor));
+        pointerViewportPoint = args.GetPosition(this);
         if (!EditorZoomInput.IsMacOS)
             return;
         if (zoomInput.ShouldSuppressWheel())
@@ -482,7 +482,7 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
     {
         if (!EditorZoomInput.IsMacOS)
             return;
-        updatePointerPosition(args.GetPosition(editor));
+        pointerViewportPoint = args.GetPosition(this);
         zoomInput.MarkMagnify();
         applyZoom(
             args.GetPosition(editor),
@@ -714,12 +714,10 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
 
     private async void onEmptyDropRequested(BlueprintGraphPortViewModel source)
     {
-        if (dropCanceled || !new Rect(editor.Bounds.Size).Contains(pointerViewportPoint)
-            || findContextNode(editor.InputHitTest(pointerViewportPoint)) is not null)
+        if (dropCanceled || !new Rect(Bounds.Size).Contains(pointerViewportPoint)
+            || findContextNode(this.InputHitTest(pointerViewportPoint)) is not null)
             return;
-        (Point GraphPoint, PixelPoint ScreenPoint) target =
-            (toGraphPoint(pointerViewportPoint), editor.PointToScreen(pointerViewportPoint));
-        await addNodeAsync(target, source);
+        await addNodeAsync(getInsertionTarget(pointerViewportPoint), source);
     }
 
     private void onSearchInvalidated(object? sender, EventArgs args) => pickerCancellation?.Cancel();
@@ -749,24 +747,10 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
         error.IsVisible = !string.IsNullOrEmpty(error.Text);
     }
 
-    private (Point GraphPoint, PixelPoint ScreenPoint) getInsertionTarget()
+    private (Point GraphPoint, PixelPoint ScreenPoint) getInsertionTarget(Point? dropPoint = null)
     {
-        Point viewportPoint = editor.IsPointerOver
-            ? pointerViewportPoint
-            : new Point(editor.Bounds.Width / 2, editor.Bounds.Height / 2);
-        return (toGraphPoint(viewportPoint), editor.PointToScreen(viewportPoint));
-    }
-
-    private void updatePointerPosition(Point viewportPoint)
-    {
-        pointerViewportPoint = viewportPoint;
-    }
-
-    private Point toGraphPoint(Point viewportPoint)
-    {
-        return new Point(
-            viewportPoint.X - editor.OffsetX,
-            viewportPoint.Y - editor.OffsetY);
+        Point point = dropPoint ?? (editor.IsPointerOver ? pointerViewportPoint : new Rect(Bounds.Size).Center);
+        return (GraphCoordinates.ToGraphPoint(this, editor, point), this.PointToScreen(point));
     }
 
     private static bool isInputControl(object? source)

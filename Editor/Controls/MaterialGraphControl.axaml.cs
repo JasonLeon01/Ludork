@@ -22,6 +22,7 @@ public sealed partial class MaterialGraphControl : UserControl
     private readonly NodifyEditor editor;
     private readonly EditorZoomInput zoomInput = new();
     private Point pointer;
+    private Point rightPressPoint;
     private long gesture;
     private bool pointerDown;
     private bool restoringView;
@@ -48,11 +49,12 @@ public sealed partial class MaterialGraphControl : UserControl
             Focus();
             endGesture();
             pointerDown = true;
-            pointer = args.GetPosition(editor);
+            pointer = args.GetPosition(this);
             rightPressed = args.GetCurrentPoint(editor).Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed;
             rightDragged = false;
             if (rightPressed && DataContext is MaterialGraphViewModel model)
             {
+                rightPressPoint = pointer;
                 rightNode = findNode(args.Source as Visual);
                 rightPort = findPort(args.Source as Visual);
                 rightSelection = model.SelectedNodes.OfType<MaterialGraphNodeViewModel>().ToArray();
@@ -69,10 +71,9 @@ public sealed partial class MaterialGraphControl : UserControl
         {
             if (!pointerDown && IsInputEditor(args.Source as Visual))
                 return;
-            Point position = args.GetPosition(editor);
-            double deltaX = position.X - pointer.X;
-            double deltaY = position.Y - pointer.Y;
-            if (rightPressed && deltaX * deltaX + deltaY * deltaY > 16)
+            pointer = args.GetPosition(this);
+            Vector delta = pointer - rightPressPoint;
+            if (rightPressed && delta.SquaredLength > 16)
                 rightDragged = true;
         }, RoutingStrategies.Tunnel, true);
         AddHandler(PointerReleasedEvent, (_, args) =>
@@ -144,9 +145,11 @@ public sealed partial class MaterialGraphControl : UserControl
 
     private void onPointerWheelChanged(object? sender, PointerWheelEventArgs args)
     {
-        if (!EditorZoomInput.IsMacOS || IsInputEditor(args.Source as Visual))
+        if (IsInputEditor(args.Source as Visual))
             return;
-        pointer = args.GetPosition(editor);
+        pointer = args.GetPosition(this);
+        if (!EditorZoomInput.IsMacOS)
+            return;
         if (zoomInput.ShouldSuppressWheel())
         {
             args.Handled = true;
@@ -162,7 +165,7 @@ public sealed partial class MaterialGraphControl : UserControl
         }
         else if (args.Delta.Y != 0)
         {
-            applyZoom(pointer, args.Delta.Y > 0 ? 1.1 : 0.9);
+            applyZoom(args.GetPosition(editor), args.Delta.Y > 0 ? 1.1 : 0.9);
         }
         args.Handled = true;
     }
@@ -171,9 +174,9 @@ public sealed partial class MaterialGraphControl : UserControl
     {
         if (!EditorZoomInput.IsMacOS)
             return;
-        pointer = args.GetPosition(editor);
+        pointer = args.GetPosition(this);
         zoomInput.MarkMagnify();
-        applyZoom(pointer, EditorZoomInput.GetMagnifyFactor(args.Delta.Y));
+        applyZoom(args.GetPosition(editor), EditorZoomInput.GetMagnifyFactor(args.Delta.Y));
         args.Handled = true;
     }
 
@@ -283,8 +286,7 @@ public sealed partial class MaterialGraphControl : UserControl
     public event EventHandler? SelectionChanged;
     public event EventHandler? LayoutCommitRequested;
     public MaterialGraphViewModel ViewModel => (MaterialGraphViewModel)DataContext!;
-    public Point InsertionPoint => new(pointer.X / Math.Max(editor.Zoom, 0.001) - editor.OffsetX,
-        pointer.Y / Math.Max(editor.Zoom, 0.001) - editor.OffsetY);
+    public Point InsertionPoint => GraphCoordinates.ToGraphPoint(this, editor, pointer);
 
     public void RequestAnchorRefresh()
     {
@@ -351,7 +353,7 @@ public sealed partial class MaterialGraphControl : UserControl
     {
         if (DataContext is not MaterialGraphViewModel model || IsInputEditor(args.Source as Visual))
             return;
-        bool requestedByPointer = args.TryGetPosition(editor, out Point position);
+        bool requestedByPointer = args.TryGetPosition(this, out Point position);
         args.Handled = true;
         if (requestedByPointer)
         {

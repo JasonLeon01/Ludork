@@ -137,6 +137,49 @@ public sealed partial class MapDataService
         return true;
     }
 
+    internal IReadOnlyList<MapActorPositionEdit> GetMapResizeRemovals(string currentKey, int width, int height)
+        => getMap(currentKey) is JsonObject map
+            ? enumerateResizeRemovals(map, width, height).Select(item => item.Position).ToArray()
+            : [];
+
+    private static IEnumerable<(MapActorPositionEdit Position, JsonArray Actors, int Index)> enumerateResizeRemovals(
+        JsonObject map, int width, int height)
+    {
+        if (width >= map["width"]!.GetValue<int>() && height >= map["height"]!.GetValue<int>())
+            yield break;
+        foreach (MapActorCollection collection in WorldDataService.enumerateActorCollections(map))
+        {
+            string layer = collection.LocationKey.TrimStart('\0');
+            for (int index = collection.Actors.Count - 1; index >= 0; index--)
+            {
+                if (collection.Actors[index] is not JsonObject data)
+                    continue;
+                MapActorSnapshot actor = new(data);
+                if (actor.TryGetGridPosition(out int x, out int y) && (x < 0 || y < 0 || x >= width || y >= height))
+                    yield return (new MapActorPositionEdit(new MapActorReference(layer, actor.Tag), x, y), collection.Actors, index);
+            }
+        }
+    }
+
+    private static void removeActorsOutsideMap(JsonObject candidate, MapInfo info)
+    {
+        (MapActorPositionEdit Position, JsonArray Actors, int Index)[] removals =
+            enumerateResizeRemovals(candidate, info.Width, info.Height).ToArray();
+        if (!removals.Select(item => item.Position).SequenceEqual(info.ConfirmedActorRemovals))
+            throw new InvalidOperationException(LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED"));
+        if (removals.Length == 0)
+            return;
+        foreach ((_, JsonArray actors, int index) in removals)
+            actors.RemoveAt(index);
+        if (candidate["BPClassVarChanged"] is JsonObject overrides)
+        {
+            foreach (string tag in removals.Select(item => item.Position.Actor.Tag).Except(readActorTags(candidate), StringComparer.Ordinal))
+                overrides.Remove(tag);
+            if (overrides.Count == 0)
+                candidate.Remove("BPClassVarChanged");
+        }
+    }
+
     public bool UpdateMap(string currentKey, MapInfo info)
     {
         currentKey = normaliseMapKey(currentKey);
@@ -172,7 +215,10 @@ public sealed partial class MapDataService
         JsonObject candidate = (JsonObject)current.DeepClone();
         bool sizeChanged = baseline.Width != info.Width || baseline.Height != info.Height;
         if (sizeChanged)
+        {
+            removeActorsOutsideMap(candidate, info);
             resizeMapLayers(candidate, info.Width, info.Height);
+        }
         if (!string.IsNullOrWhiteSpace(info.MapName) && info.MapName.Trim() != baseline.MapName.Trim())
             candidate["mapName"] = info.MapName.Trim();
         if (info.Width != baseline.Width)
@@ -305,7 +351,7 @@ public sealed partial class MapDataService
     public bool setLayerTilesetKey(string mapKey, string layerName, string tilesetKey)
     {
         JsonObject? layer = getMap(mapKey)?["layers"]?[layerName] as JsonObject;
-        if (layer is null || !store.Assets.TilesetData.ContainsKey(tilesetKey))
+        if (layer is null || layer["visible"]?.GetValue<bool>() == false || !store.Assets.TilesetData.ContainsKey(tilesetKey))
             return false;
         if (string.Equals(layer["layerTileset"]?.GetValue<string>(), tilesetKey, StringComparison.Ordinal))
             return false;

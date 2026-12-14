@@ -96,8 +96,6 @@ public sealed partial class MapPanel
             return;
 
         PointerPoint point = args.GetCurrentPoint(this);
-        if (point.Properties.IsLeftButtonPressed && !IsRuntimeEditing && EditMode != MapEditMode.Actor)
-            mapEditGesture = gameData.BeginHistoryGesture();
         Point position = point.Position;
         if (getGridPosition(position, width, height) is not { } grid)
             return;
@@ -122,8 +120,19 @@ public sealed partial class MapPanel
             args.Handled = true;
             return;
         }
-        if (!IsRuntimeEditing && getLayer(selectedLayerName) is { Visible: true })
+        if (getLayer(selectedLayerName) is not { Visible: true } layer)
+            return;
+        if (!matchesTileset(layer))
+        {
+            showEditFeedback(IsRuntimeEditing ? "LIVE_DEBUG_TILESET_MISMATCH" : "LAYER_TILESET_MISMATCH");
+            args.Handled = true;
+            return;
+        }
+        if (!IsRuntimeEditing)
+        {
+            mapEditGesture = gameData.BeginHistoryGesture();
             tilePaintPointer = args.Pointer;
+        }
         if (args.KeyModifiers.HasFlag(KeyModifiers.Alt))
         {
             capturePointer(args.Pointer);

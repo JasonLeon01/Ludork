@@ -10,7 +10,9 @@ using Ludork.Models;
 using Ludork.Services;
 using Ludork.Views.Utils;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 
@@ -204,7 +206,7 @@ public sealed class MapEditWindow : Window
         updateAmbientButton();
     }
 
-    private void onConfirm(object? sender, RoutedEventArgs args)
+    private async void onConfirm(object? sender, RoutedEventArgs args)
     {
         string fileName = fileNameBox.Text?.Trim() ?? string.Empty;
         string key = normaliseMapKey(fileName);
@@ -238,12 +240,25 @@ public sealed class MapEditWindow : Window
                 return;
             }
         }
+        int width = getIntValue(widthBox);
+        int height = getIntValue(heightBox);
+        IReadOnlyList<MapActorPositionEdit> removals = isNew ? [] : gameData.Maps.GetMapResizeRemovals(currentKey, width, height);
+        if (removals.Count != 0)
+        {
+            string message = string.Format(LocaleService.Get("MAP_RESIZE_ACTOR_CONFIRMATION"), removals.Count, width, height);
+            string details = string.Join(Environment.NewLine, removals.Select(position =>
+                $"[{position.Actor.LayerName}] {position.Actor.Tag} ({position.X}, {position.Y})"));
+            if (!await ConfirmationDialog.ShowAsync(this, LocaleService.Get("CONFIRM_DELETE"), message,
+                    details: details, confirmLabel: LocaleService.Get("DELETE")))
+                return;
+        }
         Close(new MapInfo
         {
             FileName = fileName,
             MapName = mapNameBox.Text?.Trim() ?? string.Empty,
-            Width = getIntValue(widthBox),
-            Height = getIntValue(heightBox),
+            Width = width,
+            Height = height,
+            ConfirmedActorRemovals = removals,
             AmbientLight = new JsonArray(
                 (int)ambientColor.R,
                 (int)ambientColor.G,

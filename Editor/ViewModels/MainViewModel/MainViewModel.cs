@@ -355,14 +355,54 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private void onExplorerFileOpened(object? sender, FileExplorerFileEventArgs args)
     {
-        if (!CanEdit)
+        if (CanEdit && !tryOpenDataFile(args.Path, args.Info))
+            openWithSystem(args.Path);
+    }
+
+    internal async Task OpenReferenceAsync(ReferenceIndexSnapshot snapshot, string nodeId)
+    {
+        if (disposed || !CanEdit)
             return;
-        string path = args.Path;
-        DataFileInfo? info = args.Info;
+        ReferenceNode? node = snapshot.GetNode(nodeId);
+        if (node?.Type == "asset" && GameData.AssetPaths.TryResolveAsset(node.Key, out string assetPath))
+        {
+            openWithSystem(assetPath);
+            return;
+        }
+        if (node is not null && snapshot.DeclaredNodes.Contains(nodeId))
+        {
+            if (node.Type is "map" or "worldMap")
+            {
+                if (MapWorkspace.findMapItem(node.Key) is MapListItemViewModel map && map.IsWorld == (node.Type == "worldMap"))
+                {
+                    MapWorkspace.SelectedMap = map;
+                    return;
+                }
+            }
+            else
+            {
+                string path = snapshot.GetNodePath(nodeId);
+                if (path.Length != 0 && GameData.Documents.FindByPath(path) is { Exists: true } document)
+                {
+                    DataFileInfo? info = await GameData.TryLoadDataFileAsync(path);
+                    if (disposed || !CanEdit)
+                        return;
+                    if (document.Exists && ReferenceEquals(document, GameData.Documents.FindByPath(path))
+                        && tryOpenDataFile(path, info))
+                        return;
+                }
+            }
+        }
+        FileOpenFailed?.Invoke(this, LocaleService.Get("REFERENCE_TREE_OPEN_FAILED")
+            .Replace("{name}", node?.Key ?? nodeId, StringComparison.Ordinal));
+    }
+
+    private bool tryOpenDataFile(string path, DataFileInfo? info)
+    {
         if (info?.Type == "invalidSubtitle")
         {
             FileOpenFailed?.Invoke(this, LocaleService.Get("INVALID_SUBTITLE_TYPE").Replace("{path}", path));
-            return;
+            return true;
         }
         if (info?.Type == "invalidTextConfig")
         {
@@ -370,15 +410,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 this,
                 LocaleService.Get("INVALID_TEXT_CONFIG_TYPE")
                     .Replace("{path}", path));
-            return;
+            return true;
         }
         if (info is null
             || string.IsNullOrWhiteSpace(info.Key)
             || !EditorDataOpenCatalog.TryResolve(info.Type, out EditorDataOpenTarget target))
-        {
-            openWithSystem(path);
-            return;
-        }
+            return false;
         switch (target)
         {
             case EditorDataOpenTarget.SystemConfig:
@@ -424,6 +461,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 Actions.OpenGeneralData(info.Key);
                 break;
         }
+        return true;
     }
 
     private void openWithSystem(string path)

@@ -86,7 +86,6 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         Title = document.Title;
         Width = 1200;
         Height = 600;
-        MaxHeight = 600;
         MinWidth = 700;
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;

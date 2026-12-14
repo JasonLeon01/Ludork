@@ -136,13 +136,15 @@ public sealed partial class MapPanel
         return CurrentMapDocument?.Actors.GetValueOrDefault(layerName);
     }
 
+    private bool matchesTileset(MapLayerSnapshot layer) => selectedTiles is null
+        || selectedTiles.TilesetKey == layer.Tileset || (layer.Tileset.Length == 0 && !IsRuntimeEditing);
+
     private bool tryGetBrushColumns(MapLayerSnapshot layer, out int columns)
     {
         columns = 0;
         if (selectedTiles is not { } brush)
             return true;
-        if ((layer.Tileset.Length != 0 || IsRuntimeEditing) && brush.TilesetKey != layer.Tileset
-            || getTileset(brush.TilesetKey) is not Bitmap tileset)
+        if (!matchesTileset(layer) || getTileset(brush.TilesetKey) is not Bitmap tileset)
             return false;
         columns = tileset.PixelSize.Width / SourceTileSize;
         int rows = tileset.PixelSize.Height / SourceTileSize;

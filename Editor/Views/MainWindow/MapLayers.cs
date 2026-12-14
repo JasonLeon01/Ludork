@@ -200,8 +200,30 @@ public partial class MainWindow
             return;
         if (viewModel is null || (sender as Control)?.DataContext is not LayerTabViewModel layer)
             return;
-        viewModel.MapWorkspace.SelectedLayerTab = layer;
         viewModel.MapWorkspace.setLayerVisible(layer, !layer.LayerVisible);
+        args.Handled = true;
+    }
+
+    private void onTilesetContextRequested(object? sender, ContextRequestedEventArgs args)
+    {
+        if (getTabStripItem(args.Source) is not { Content: TilesetTabViewModel tileset } tab
+            || viewModel?.MapWorkspace is not { EditableTilesetLayer: { } layer } workspace)
+            return;
+        MenuItem bind = new()
+        {
+            Header = LocaleService.Get("BIND_LAYER_TILESET"),
+            IsEnabled = layer.Tileset != tileset.Key,
+        };
+        bind.Click += async (_, _) =>
+        {
+            if (layer.HasOrdinaryTiles && !await ConfirmationDialog.ShowAsync(this, LocaleService.Get("BIND_LAYER_TILESET"),
+                    string.Format(LocaleService.Get("BIND_LAYER_TILESET_CONFIRMATION"), layer.Name, tileset.Name)))
+                return;
+            workspace.BindTileset(layer, tileset.Key);
+        };
+        ContextMenu menu = new();
+        menu.Items.Add(bind);
+        menu.Open(tab);
         args.Handled = true;
     }
 
