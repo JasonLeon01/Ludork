@@ -30,6 +30,7 @@ PreviewHost renders editor content with the project's native implementation: the
 
 | Metric | Meaning |
 |---|---|
+| `reflectionPasses` | Scene captures rendered for reflections during the latest frame (surfaces sharing an axis and direction reuse one capture). |
 | `renderTextureAllocations` | Render targets created during the latest frame. |
 | `occupancyTextureAllocations` | Static or dynamic occupancy textures created during the latest frame. |
 | `occupancyBufferGrowths` | CPU occupancy buffer capacity growths during the latest frame. |
@@ -37,7 +38,7 @@ PreviewHost renders editor content with the project's native implementation: the
 | `residentRenderTextures` | Resident render targets held at frame end, including cached lighting targets. |
 | `dynamicLightingCacheBytes` | Estimated RGBA pixel bytes held by dynamic lighting pools at frame end. |
 
-Map switches and scene closure keep reusable textures, CPU buffer capacity, shaders and material programs while invalidating scene-dependent occlusion and lighting (`MapRenderer::invalidateScene()`; call `reset()` to release all renderer resources). When replacing a region's display tilemap at the same cell origin, native callers can use `MapRenderer::reuseLayerOcclusion(previous, next, cellOrigin)` before the next draw. For matching layers with the same grid, tile resources, layer material and transform, lights retain their static shadows wherever their blockers are unchanged. Resource refreshes and connection shutdown release preview resources. Surface masks render only when a visible material needs reflections.
+Map switches and scene closure keep reusable textures, CPU buffer capacity, shaders and material programs while invalidating scene-dependent occlusion, lighting and reflection data (`MapRenderer::invalidateScene()`; call `reset()` to release all renderer resources). When replacing a region's display tilemap at the same cell origin, native callers can use `MapRenderer::reuseLayerOcclusion(previous, next, cellOrigin)` before the next draw. For matching layers with the same grid, tile resources, layer material and transform, lights retain their static shadows wherever their blockers are unchanged. Resource refreshes and connection shutdown release preview resources.
 
 The renderer consumes plain scene, region, sprite, light and view records with no Actor or Lua dependencies. View mode, fog and panorama options operate independently (see [Map and World Previews](<Map and World Previews.md>)); runtime fog configuration and static floor-preview APIs are documented in [GlobalCore: Map and Fog](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/GlobalCore/Map and Fog.md>).
 

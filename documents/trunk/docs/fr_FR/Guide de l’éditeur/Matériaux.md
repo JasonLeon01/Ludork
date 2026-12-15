@@ -55,10 +55,26 @@ Le registre de nœuds du runtime natif fournit les nœuds disponibles (entrées 
 | `Emission` | Émission RGB locale indépendante de l’éclairage de la scène (utilisez un composant Light pour éclairer les objets environnants). |
 | `LightingWeight` | Mélange entre la couleur non éclairée et l’éclairage de la scène. |
 | `LightBlock` | Opacité à la lumière par `CellSize` de pénétration ; voir [occlusion de la lumière](<Tilesets, AutoTiles et cartes.md#lumières-et-acteurs>). |
-| `ReflectionStrength` | Contribution à la surface de réflexion de la carte. |
+| `ReflectionStrength` | Intensité du reflet dans `[0, 1]` (`0` par défaut, sans reflet). |
+| `ReflectionUpwards` | `false` renvoie vers le bas la scène située au-dessus ; `true` renvoie vers le haut la scène située en dessous. |
 | `VertexOffset` | Déplacement local supplémentaire des sommets, en pixels. |
 
 Les canaux non connectés transmettent la surface entrante ; un `VertexOffset` non connecté applique un déplacement nul, ce qui permet aux matériaux de calque de modifier un seul canal sans remplacer les canaux des tuiles. Réglez `rendering.maxVertexOffset` sur des bornes `[x, y]` non négatives englobant tous les déplacements possibles (y compris les plages de paramètres), pour le culling et le cadrage de l’aperçu. L’échantillonnage de texture est réservé au stade fragment ; les connexions non valides entre stades produisent des diagnostics du compilateur.
+
+## Lacs et miroirs muraux
+
+Affectez `Data/Materials/Global/Reflection.json` à toute surface devant afficher un reflet (les objets reflétés peuvent conserver `Standard`). Réglez `reflectionStrength` dans `[0, 1]` (`0.5` par défaut) et choisissez le sens via `reflectUpwards`. Les valeurs `LightBlock` et `LightingWeight` de la surface réfléchissante ne modifient pas l’intensité du reflet.
+
+| Sens | Axe de réflexion | Rendu |
+|---|---|---|
+| Du haut vers le bas (`false`, par défaut) | Bord supérieur | Les lacs inversent verticalement la scène située au-dessus dans l’ordre de dessin habituel. |
+| Du bas vers le haut (`true`) | Bord inférieur | Les miroirs muraux reflètent la scène située en dessous : les tuiles et les AutoTiles s’inversent verticalement, tandis que les acteurs restent à l’endroit. |
+
+- **Axe de réflexion :** un acteur réfléchissant utilise le bord de son rectangle englobant transformé en coordonnées du monde. Sur un calque de tuiles, chaque segment vertical de cases adjacentes réfléchissant dans le même sens partage un axe (une tuile et une AutoTile sur la même case ne comptent qu’une fois si leur sens concorde, tandis que des sens opposés forment des segments distincts) ; une interruption, comme une île dans un lac, scinde le segment. Les segments traversent les blocs de rendu et les régions voisines déjà chargées, et le déplacement de la caméra ne modifie pas l’axe.
+- **Placement et empilement dans un miroir mural :** le miroir reflète le bord inférieur du rectangle englobant de chaque acteur à la même distance au-dessus de l’axe que l’original se trouve en dessous, gardant alignés les pieds d’acteurs de tailles différentes. Les miroirs dessinent les calques selon `layerOrder` et les régions par `priority` croissante ; à priorité égale, les tuiles et les AutoTiles sont rendues en premier, puis les acteurs par coordonnée Y décroissante de leurs pieds dans le monde (en conservant l’ordre initial en cas d’égalité), afin que les acteurs plus proches masquent les plus éloignés tandis que les toits sur des calques supérieurs peuvent toujours les recouvrir.
+- **Orientation des personnages :** pour `Character` et ses sous-classes, le miroir mural échange la première ligne (bas) et la quatrième (haut) d’une planche de marche RMXP uniquement si la hauteur de l’image est strictement positive et si la texture contient au moins quatre lignes complètes de cette hauteur ; une planche plus courte conserve son image d’origine. Les orientations gauche et droite ainsi que la colonne d’animation courante restent inchangées.
+- **Masques et découpage par silhouette :** l’alpha de l’image courante de la surface découpe le reflet selon sa silhouette. Pour préserver un cadre de miroir, affectez une texture en niveaux de gris à `reflectionMask`, qui multiplie `reflectionStrength` par la composante rouge et l’alpha du masque (`R × A`) : le noir ou le transparent conserve la couleur du cadre, le gris superpose texture du verre ou éclats de lumière sur le reflet, et le blanc opaque applique toute l’intensité choisie (un masque vide équivaut à du blanc opaque). Pour un atlas, reprenez la disposition de l’image source.
+- **Éclairage et exclusions :** vérifiez les reflets dans l’[aperçu de la carte](<../PreviewHost/Aperçus de carte et de monde.md>). En mode **Éclairé**, chaque point reflété utilise l’éclairage à sa position d’origine dans le monde ainsi que le `LightingWeight` de l’objet reflété ; les objets déjà chargés restent visibles dans le reflet hors écran avec la lumière ambiante de leur région d’origine (ou celle de la scène si aucune surcharge n’est définie), tandis que les lumières ponctuelles ne s’appliquent que dans le champ de la caméra principale. Le mode **Sans éclairage** préserve la couleur du matériau sans éclairage de scène, et l’émission locale reste visible dans les deux modes. Les reflets excluent les autres reflets, les particules, les effets de calque, les surcouches de composants, le brouillard et le panorama, et ne déclenchent aucun chargement de région supplémentaire.
 
 ## Aperçu et diagnostic
 
@@ -100,7 +116,7 @@ Enregistrez les modifications de matériau avant d’exécuter le jeu. Pendant `
 | `single/` | Matériau de base sans calque. |
 | `layers/<chemin relatif sans .json>/` | Matériau de base combiné au matériau de calque indiqué. |
 
-Chaque répertoire de programme contient `vertex.vert`, `color.frag`, `surface.frag`, `transmission.frag`, `source.frag` et les métadonnées `program.json` (les correspondances de sortie en conflit sont rejetées). Les noms de fichiers logiques correspondent à des suffixes de shader chiffrés et à des métadonnées `.ldc` lorsque les [paramètres de chiffrement de l’empaquetage](<Exécution, débogage et empaquetage.md#empaquetage>) les activent.
+Chaque répertoire de programme contient `vertex.vert`, `color.frag`, `transmission.frag`, `source.frag` et les métadonnées `program.json` (les correspondances de sortie en conflit sont rejetées). Les noms de fichiers logiques correspondent à des suffixes de shader chiffrés et à des métadonnées `.ldc` lorsque les [paramètres de chiffrement de l’empaquetage](<Exécution, débogage et empaquetage.md#empaquetage>) les activent.
 
 - **Validation du cache :** le cache n’est réutilisé que si le contenu d’entrée, la version du générateur, les paramètres de chiffrement et les hachages des fichiers générés correspondent ; les fichiers modifiés, manquants ou endommagés sont régénérés. Les remplacements sont construits et vérifiés de façon atomique avant publication (aucune sortie partielle en cas d’échec ou d’annulation) ; en cas de succès, les combinaisons obsolètes et les formes en clair/chiffrées sont purgées.
 - **Stockage du cache :** toujours stocké sous forme de fichiers non archivés (même avec `.ldpak`), exclu des modèles et des paquets, et supprimable sans risque lorsque le jeu est arrêté (recréé au prochain lancement).

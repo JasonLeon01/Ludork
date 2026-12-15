@@ -1,14 +1,14 @@
 # Game Localisation Workflow
 
-Author runtime game strings in `Data/Locale/Locale.xlsx` and editor-only Blueprint labels in `Data/Locale/NodeLocale.xlsx` and `Data/Locale/LabelLocale.xlsx`, using Official Locale Tools to export Lua runtime catalogues and JSON editor catalogues.
+Author runtime game strings in `Data/Locale/Locale.xlsx` and editor-only Blueprint, material and configuration labels in `Data/Locale/NodeLocale.xlsx` and `Data/Locale/LabelLocale.xlsx`, using Official Locale Tools to export Lua runtime catalogues and JSON editor catalogues.
 
 ## Workflow
 
 Ensure your project contains `Scripts/Source/Locale/Core.lua` and normal locale initialisation in `Scripts/Entry.lua`, and use a spreadsheet application that preserves cached formula values if your workbooks use formulas.
 
 1. Install Official Locale Tools via [Official release plug-ins](<../Installing and Managing Plug-ins.md#official-release-plug-ins>).
-2. Add runtime string IDs to `Data/Locale/Locale.xlsx`, Blueprint node/category translations to `Data/Locale/NodeLocale.xlsx` and Blueprint variable/port translations to `Data/Locale/LabelLocale.xlsx`.
-3. Select **Export** before running or packaging the project (or to refresh editor Blueprint labels).
+2. Enter runtime game strings in `Data/Locale/Locale.xlsx`, node and category names in `Data/Locale/NodeLocale.xlsx`, and field, port and option labels in `Data/Locale/LabelLocale.xlsx`.
+3. Select **Export** to refresh editor labels, and always run it before launching or packaging the project.
 4. Format runtime strings in scripts and data with `LOC("ID")` or `{ID}`.
 
 ## Workbooks
@@ -18,8 +18,10 @@ All three workbooks under `Data/Locale/` share the same worksheet structure rule
 | Workbook | Key (`ID`) | Purpose |
 |---|---|---|
 | `Data/Locale/Locale.xlsx` | Arbitrary runtime string ID (such as `TITLE_START`) | In-game text and `{ID}` editor hints |
-| `Data/Locale/NodeLocale.xlsx` | Raw Blueprint node member or category name (such as `AddItem`) | Editor-only Blueprint node headers and node-picker entries |
-| `Data/Locale/LabelLocale.xlsx` | Raw Blueprint variable or port name (such as `playerHp`) | Editor-only Blueprint variable form labels and node port names |
+| `Data/Locale/NodeLocale.xlsx` | Blueprint members, material node types and categories (such as `AddItem` or `TextureUV`) | Editor node titles and picker entries |
+| `Data/Locale/LabelLocale.xlsx` | Blueprint variables, material parameter IDs, port names and Boolean option labels (such as `playerHp`, `reflectUpwards`, `ReflectionUpwards` or `Top to Bottom`) | Editor display labels only (keys and stored values remain unchanged) |
+
+To translate a **System Config** (`F4`) field, add `Configs/<path>.<field>` to `LabelLocale.xlsx`, where `<path>` is relative to `Data/Configs` without `.json`. For example, `Configs/System.title` translates the game title field without affecting other labels named `title`; missing entries fall back to the raw field name.
 
 - **Headers:** Every worksheet uses row 1 as its header row. Column A must be `ID` (case-insensitive), and columns B onwards name target languages such as `en_GB` and `zh_CN`. Blank language headers are ignored, and at least one language column is required.
 - **Rows and merging:** Rows with a blank ID are skipped. IDs are trimmed and case-sensitive. Multiple worksheets within a workbook merge into that workbook's catalogue: duplicate IDs are reported with both the first and duplicate cell coordinates, and a non-empty later value overwrites the earlier value for that language.

@@ -184,13 +184,15 @@ Once Ready and `getResult()` succeeds, matching `ShaderManager.loadFull` calls c
 | `Emission` | Local LDR RGB emission (default zero); does not illuminate other objects. |
 | `LightingWeight` | `1` accepts scene light, `0` draws unlit, intermediate values blend. |
 | `LightBlock` | Per-pixel light blocking (default `0`), combined with final `Alpha` for transmission through the visible silhouette. |
-| `ReflectionStrength` | Strength of cell-mirror reflection (default `0`). |
+| `ReflectionStrength` | Reflection strength in `[0, 1]` (default `0`), independent of light blocking and lighting weight. |
+| `ReflectionUpwards` | Boolean (`false` by default for downward lake reflections; `true` for upward wall mirrors). |
 | `VertexOffset` | Local 2D displacement (default zero). |
 
 Graph evaluation and node rules:
 
 - **Surface composition:** Unconnected outputs keep their Surface input (by default the sprite with full `LightingWeight` and zero emission, blocking and reflection). Host tint and presentation opacity apply once in the renderer; lighting, emission and reflection compose before standard transparent blending so foreground objects cover emissive surfaces. HDR, Bloom, normal maps and PBR are not supported.
-- **Official nodes:** `Constant`, `Parameter` (`properties.id` selects an exposed parameter), `Time`, `LocalUV`, `LocalPosition`, `WorldPosition`, `FrameSize`, `SurfaceInput`, `SampleSprite`, `SampleTexture`, scalar/vector arithmetic, `Dot`, `Abs`, `Floor`, `Fract`, `Sin`, `Clamp`, `Smoothstep`, `Lerp`, `Compose`, `Swizzle` and `HueShift` (degrees).
+- **Official nodes:** `Constant`, `Parameter` (`properties.id` selects an exposed parameter), `Time`, `LocalUV`, `TextureUV`, `LocalPosition`, `WorldPosition`, `FrameSize`, `SurfaceInput`, `SampleSprite`, `SampleTexture`, scalar/vector arithmetic, `Dot`, `Abs`, `Floor`, `Fract`, `Sin`, `Clamp`, `Smoothstep`, `Lerp`, `Compose`, `Swizzle` and `HueShift` (degrees).
+- **UV coordinates:** `LocalUV` returns normalised coordinates within the current frame, whereas `TextureUV` returns normalised coordinates across the entire bound texture (both output `vec2` in the fragment stage only). Connect `TextureUV.Value` to `SampleTexture.UV` to sample a mask atlas matching the sprite's layout.
 - **Sprite sampling:** `SampleSprite` takes frame-local UV and returns `Color`, `Alpha` and `RGBA`, returning transparent outside the current frame. Divide pixel offsets by `FrameSize` before adding to `LocalUV`; autotile sampling spans the assembled full cell across half-cell seams.
 - **Vertex displacement and layer stacking:** The `VertexOffset` branch may use positions, time, parameters and maths, but cannot sample textures; output clamps to `maxVertexOffset` and culling accounts for that margin. Tile materials run before layer materials, with both offsets computed from original coordinates and summed. Layer materials alter only connected outputs and never affect Actors on that layer (so `WaterWind` displaces tiles while preserving each tile's surface properties).
 
@@ -210,7 +212,7 @@ actor:resetMaterialParameter("hue")
 
 Blueprint defaults and map-instance overrides persist material paths and parameter dictionaries, while temporary runtime edits must be recorded explicitly if they should survive saves. Movement speed belongs to Actor gameplay state, not material parameters.
 
-The default project ships `Standard`, `Rainbow`, `Frozen`, `Burning`, `Petrify`, `Ghost`, `Poison`, `Crystallize`, `Hologram` and `WaterWind` node-graph materials; standard and character examples expose `opacity`, `hue`, `lightBlock`, `reflectionStrength` and `lightingWeight`. Shader generation and binding are engine-owned, and Actors do not expose raw shader paths or handles.
+`Standard` exposes `opacity`, `hue`, `lightBlock` and `lightingWeight`. [`Data/Materials/Global/Reflection.json`](<../../../../Editor User Guide/Materials.md#lakes-and-wall-mirrors>) adds `reflectionStrength` (default `0.5`), `reflectUpwards` (default `false`) and `reflectionMask` (optional texture, empty by default). In the Magic Tower template, `Rainbow`, `Frozen`, `Burning`, `Petrify`, `Ghost`, `Poison`, `Crystallize` and `Hologram` expose the four `Standard` parameters plus `reflectionStrength` (default `0`), while `WaterWind` exposes only `strength`. Shader generation and binding are engine-owned, and Actors do not expose raw shader paths or handles.
 
 ## TileLayerData
 

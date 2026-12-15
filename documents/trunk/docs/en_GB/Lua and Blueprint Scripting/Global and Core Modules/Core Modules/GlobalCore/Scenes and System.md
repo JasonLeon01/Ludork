@@ -124,7 +124,7 @@ For example, for a `640×480` game at configured scale `1.5` on a Retina 2× dis
 
 ### Lighting render scale semantics
 
-`getLightingRenderScale()` returns `0.5`, `0.75` or `1` (default `1`, also used for invalid values). `setLightingRenderScale` applies and saves, resizing direct-light, transmission and static light cache targets on the next map frame; `saveLightingRenderScale` only saves. The surface mask stays at full view resolution and occupancy stays at cell resolution.
+`getLightingRenderScale()` returns `0.5`, `0.75` or `1` (default `1`, also used for invalid values). `setLightingRenderScale` applies and saves, resizing direct-light, transmission and static light cache targets on the next map frame; `saveLightingRenderScale` only saves. The occupancy grid stays at cell resolution.
 
 ### Functions and events
 

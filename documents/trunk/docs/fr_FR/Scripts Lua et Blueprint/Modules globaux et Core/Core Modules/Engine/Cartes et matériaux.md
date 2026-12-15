@@ -184,13 +184,15 @@ Une fois l’état Ready atteint et `getResult()` réussi, les appels `ShaderMan
 | `Emission` | Émission RGB LDR locale (nulle par défaut) ; n’éclaire pas les autres objets. |
 | `LightingWeight` | `1` accepte la lumière de la scène, `0` dessine sans éclairage, les valeurs intermédiaires mélangent. |
 | `LightBlock` | Blocage de la lumière par pixel (`0` par défaut), combiné à l’`Alpha` final pour la transmission à travers la silhouette visible. |
-| `ReflectionStrength` | Intensité de la réflexion en miroir des cellules (`0` par défaut). |
+| `ReflectionStrength` | Intensité du reflet dans `[0, 1]` (`0` par défaut), indépendante du blocage de la lumière et du poids de l’éclairage. |
+| `ReflectionUpwards` | Booléen (`false` par défaut pour les reflets de lac vers le bas ; `true` pour les miroirs muraux vers le haut). |
 | `VertexOffset` | Déplacement 2D local (nul par défaut). |
 
 Règles d’évaluation du graphe et des nœuds :
 
 - **Composition de surface :** les sorties non connectées conservent leur entrée Surface (par défaut le sprite avec `LightingWeight` maximal et une émission, un blocage et une réflexion nuls). La teinte de l’hôte et l’opacité de présentation s’appliquent une seule fois dans le moteur de rendu ; l’éclairage, l’émission et la réflexion se composent avant le mélange transparent standard, si bien que les objets au premier plan couvrent les surfaces émissives. Le HDR, le Bloom, les cartes de normales et le PBR ne sont pas pris en charge.
-- **Nœuds officiels :** `Constant`, `Parameter` (`properties.id` sélectionne un paramètre exposé), `Time`, `LocalUV`, `LocalPosition`, `WorldPosition`, `FrameSize`, `SurfaceInput`, `SampleSprite`, `SampleTexture`, l’arithmétique scalaire/vectorielle, `Dot`, `Abs`, `Floor`, `Fract`, `Sin`, `Clamp`, `Smoothstep`, `Lerp`, `Compose`, `Swizzle` et `HueShift` (en degrés).
+- **Nœuds officiels :** `Constant`, `Parameter` (`properties.id` sélectionne un paramètre exposé), `Time`, `LocalUV`, `TextureUV`, `LocalPosition`, `WorldPosition`, `FrameSize`, `SurfaceInput`, `SampleSprite`, `SampleTexture`, l’arithmétique scalaire/vectorielle, `Dot`, `Abs`, `Floor`, `Fract`, `Sin`, `Clamp`, `Smoothstep`, `Lerp`, `Compose`, `Swizzle` et `HueShift` (en degrés).
+- **Coordonnées UV :** `LocalUV` fournit les coordonnées normalisées dans l’image courante, tandis que `TextureUV` les fournit sur toute la texture liée (les deux renvoient un `vec2` au stade fragment uniquement). Reliez `TextureUV.Value` à `SampleTexture.UV` pour échantillonner un atlas de masques reprenant la disposition du sprite.
 - **Échantillonnage de sprite :** `SampleSprite` prend des UV locales à l’image et renvoie `Color`, `Alpha` et `RGBA`, en renvoyant transparent en dehors de l’image actuelle. Divisez les décalages en pixels par `FrameSize` avant de les ajouter à `LocalUV` ; l’échantillonnage d’AutoTile couvre la cellule complète assemblée, au-delà des jointures de demi-cellules.
 - **Déplacement des sommets et empilement des calques :** la branche `VertexOffset` peut utiliser des positions, le temps, des paramètres et des calculs, mais ne peut pas échantillonner de textures ; la sortie est bornée à `maxVertexOffset` et le culling tient compte de cette marge. Les matériaux de tuile s’exécutent avant les matériaux de calque, les deux décalages étant calculés depuis les coordonnées d’origine puis additionnés. Les matériaux de calque ne modifient que les sorties connectées et n’affectent jamais les acteurs posés sur ce calque (ainsi `WaterWind` déplace les tuiles tout en préservant les propriétés de surface de chaque tuile).
 
@@ -210,7 +212,7 @@ actor:resetMaterialParameter("hue")
 
 Les valeurs par défaut de Blueprint et les surcharges d’instance de carte persistent les chemins de matériau et les dictionnaires de paramètres, tandis que les modifications temporaires à l’exécution doivent être enregistrées explicitement si elles doivent survivre aux sauvegardes. La vitesse de déplacement appartient à l’état de gameplay de l’acteur, pas aux paramètres de matériau.
 
-Le projet par défaut fournit les matériaux à graphe de nœuds `Standard`, `Rainbow`, `Frozen`, `Burning`, `Petrify`, `Ghost`, `Poison`, `Crystallize`, `Hologram` et `WaterWind` ; les exemples standard et de personnage exposent `opacity`, `hue`, `lightBlock`, `reflectionStrength` et `lightingWeight`. La génération et la liaison des shaders appartiennent au moteur, et les acteurs n’exposent ni chemins de shader bruts ni handles.
+`Standard` expose `opacity`, `hue`, `lightBlock` et `lightingWeight`. [`Data/Materials/Global/Reflection.json`](<../../../../Guide de l’éditeur/Matériaux.md#lacs-et-miroirs-muraux>) y ajoute `reflectionStrength` (`0.5` par défaut), `reflectUpwards` (`false` par défaut) et `reflectionMask` (texture facultative, vide par défaut). Dans le modèle Tour magique, `Rainbow`, `Frozen`, `Burning`, `Petrify`, `Ghost`, `Poison`, `Crystallize` et `Hologram` exposent les quatre paramètres de `Standard` plus `reflectionStrength` (`0` par défaut), tandis que `WaterWind` expose uniquement `strength`. La génération et la liaison des shaders appartiennent au moteur, et les acteurs n’exposent ni chemins de shader bruts ni handles.
 
 ## TileLayerData
 

@@ -26,6 +26,8 @@ Sélectionnez une définition, modifiez son `name` d’affichage et utilisez le 
 
 Dans un tileset ordinaire, `Shift+glisser gauche` copie la propriété de la tuile source enfoncée sur toutes les cellules traversées en une seule étape d’annulation (booléen en mode **Passage**, référence de ressource en mode **Matériau**, les quatre arêtes en mode **4 dir.**). Les AutoTiles ne prennent pas en charge ce pinceau par lot.
 
+Devant un [miroir mural](<Matériaux.md#lacs-et-miroirs-muraux>), peignez les sols, tapis et motifs continus en tuiles, et placez sous forme d’acteurs les meubles ou éléments devant rester à l’endroit dans le reflet (armoires, statues, etc.).
+
 > **Remarque :** modifier un tileset après la création des cartes peut changer le rendu des indices de tuiles existants. Déplacer un tileset ou modifier des chaînes de gameplay arbitraires ne réécrit pas automatiquement les chemins de chaînes codés en dur.
 
 ### Ordre des calques de la carte

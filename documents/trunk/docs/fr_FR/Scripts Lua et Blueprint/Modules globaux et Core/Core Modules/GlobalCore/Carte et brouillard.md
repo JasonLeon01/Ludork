@@ -93,7 +93,7 @@ Les modifications de terrain reconstruisent la connectivité et les sources de r
 `GlobalCore.GameMapRenderer` adapte l’état vivant de la carte et des acteurs au `MapRenderer` de Core :
 
 - `renderFrame(ambientLight, time, applyPlayerCover, materialRevision, drawLayerEffects, drawOverlay)` rend les matériaux, l’éclairage, la réflexion, le panorama et le brouillard.
-- `drawLayerEffects(layerName, target, states)` s’exécute une fois par calque et par image ; lorsqu’une réflexion est nécessaire, le moteur de rendu capture et réutilise sa sortie. `drawOverlay()` s’exécute une fois par image pour les surcouches des composants. Les deux callbacks ne font que dessiner ; le gameplay avance lors des mises à jour normales.
+- `drawLayerEffects(layerName, target, states)` s’exécute une fois par calque et par image, et `drawOverlay()` une fois par image pour les surcouches des composants. Ces deux callbacks dessinent uniquement dans la vue principale et sont exclus des reflets ; le gameplay avance lors des mises à jour normales.
 - `drawContent` préserve les états de rendu fournis pour le dessin hors écran.
 - `prewarm(ambientLight, time)` rend une image éclairée complète vers la cible hors écran du moteur de rendu lorsqu’elle est appelée explicitement (le rendu normal des cartes et des mondes ne l’appelle pas automatiquement) ; `setFogController(controller)` attache le contrôleur de brouillard de la carte et `setLayerOrder(names)` suit les changements de calques du monde.
 

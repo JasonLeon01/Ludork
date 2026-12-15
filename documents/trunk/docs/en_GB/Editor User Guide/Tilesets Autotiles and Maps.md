@@ -26,6 +26,8 @@ Select a definition, edit its display `name`, and use the browse button beside *
 
 In an ordinary tileset, `Shift+left-drag` copies the pressed source tile's property across every crossed cell in a single Undo step (boolean in **Passable**, resource reference in **Material**, all four edges in **Dir4**). Autotiles do not support this batch brush.
 
+In front of a [wall mirror](<Materials.md#lakes-and-wall-mirrors>), paint floors, rugs and continuous patterns as tiles, and place upright furniture or props (such as cupboards and statues) as Actors.
+
 > **Note:** Modifying a tileset after maps are authored can change how existing tile indices render. Moving a tileset or editing arbitrary gameplay strings does not rewrite hardcoded string paths automatically.
 
 ### Map layer order

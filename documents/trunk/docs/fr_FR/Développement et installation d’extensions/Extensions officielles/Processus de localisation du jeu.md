@@ -1,14 +1,14 @@
 # Processus de localisation du jeu
 
-Rédigez les chaînes du runtime du jeu dans `Data/Locale/Locale.xlsx` et les libellés Blueprint réservés à l’éditeur dans `Data/Locale/NodeLocale.xlsx` et `Data/Locale/LabelLocale.xlsx`, puis utilisez l’extension officielle Locale Tools pour exporter les catalogues Lua du runtime et les catalogues JSON de l’éditeur.
+Rédigez les chaînes du runtime du jeu dans `Data/Locale/Locale.xlsx` et les libellés des Blueprints, matériaux et configurations réservés à l’éditeur dans `Data/Locale/NodeLocale.xlsx` et `Data/Locale/LabelLocale.xlsx`, puis utilisez l’extension officielle Locale Tools pour exporter les catalogues Lua du runtime et les catalogues JSON de l’éditeur.
 
 ## Processus
 
 Assurez-vous que votre projet contient `Scripts/Source/Locale/Core.lua` et l’initialisation standard de la localisation dans `Scripts/Entry.lua`, et utilisez une application de tableur qui préserve les valeurs de formules mises en cache si vos classeurs utilisent des formules.
 
 1. Installez l’extension officielle Locale Tools via [Extensions officielles de la version publiée](<../Installer et gérer les extensions.md#extensions-officielles-des-versions-publiées>).
-2. Ajoutez les ID de chaînes du runtime dans `Data/Locale/Locale.xlsx`, les traductions de nœuds et catégories Blueprint dans `Data/Locale/NodeLocale.xlsx` et les traductions de variables et ports Blueprint dans `Data/Locale/LabelLocale.xlsx`.
-3. Sélectionnez **Exporter** avant d’exécuter ou d’empaqueter le projet (ou pour actualiser les libellés Blueprint dans l’éditeur).
+2. Saisissez les chaînes du runtime dans `Data/Locale/Locale.xlsx`, les noms des nœuds et catégories dans `Data/Locale/NodeLocale.xlsx` et les libellés des champs, ports et options dans `Data/Locale/LabelLocale.xlsx`.
+3. Sélectionnez **Exporter** pour actualiser les libellés de l’éditeur, et exécutez-le systématiquement avant de lancer ou d’empaqueter le projet.
 4. Formatez les chaînes du runtime dans les scripts et les données avec `LOC("ID")` ou `{ID}`.
 
 ## Classeurs
@@ -18,8 +18,10 @@ Les trois classeurs sous `Data/Locale/` partagent les mêmes règles de structur
 | Classeur | Clé (`ID`) | Rôle |
 |---|---|---|
 | `Data/Locale/Locale.xlsx` | ID arbitraire de chaîne du runtime (tel que `TITLE_START`) | Textes en jeu et indications d’éditeur `{ID}` |
-| `Data/Locale/NodeLocale.xlsx` | Nom brut de membre ou de catégorie de nœud Blueprint (tel que `AddItem`) | En-têtes de nœuds Blueprint et entrées du sélecteur de nœuds réservés à l’éditeur |
-| `Data/Locale/LabelLocale.xlsx` | Nom brut de variable ou de port Blueprint (tel que `playerHp`) | Libellés de variables Blueprint et noms de ports réservés à l’éditeur |
+| `Data/Locale/NodeLocale.xlsx` | Noms de membres Blueprint, types de nœuds de matériau et catégories (par exemple `AddItem` ou `TextureUV`) | Titres des nœuds et entrées du sélecteur dans l’éditeur |
+| `Data/Locale/LabelLocale.xlsx` | Noms de variables Blueprint, ID de paramètres de matériau, noms de ports et libellés d’options booléennes (par exemple `playerHp`, `reflectUpwards`, `ReflectionUpwards` ou `Top to Bottom`) | Libellés d’affichage de l’éditeur uniquement (les clés et valeurs enregistrées restent inchangées) |
+
+Pour traduire un champ de la **Configuration système** (`F4`), ajoutez `Configs/<chemin>.<champ>` dans `LabelLocale.xlsx`, où `<chemin>` est relatif à `Data/Configs` sans `.json`. Par exemple, `Configs/System.title` traduit le champ du titre du jeu sans modifier les autres libellés nommés `title` ; en l’absence de traduction, l’éditeur affiche le nom brut du champ.
 
 - **En-têtes :** chaque feuille de calcul utilise la ligne 1 comme ligne d’en-tête. La colonne A doit être `ID` (insensible à la casse), et les colonnes à partir de B nomment les langues cibles, comme `en_GB` et `zh_CN`. Les en-têtes de langue vides sont ignorés, et au moins une colonne de langue est requise.
 - **Lignes et fusion :** les lignes dont l’ID est vide sont ignorées. Les espaces en début et en fin d’ID sont supprimés, et les ID sont sensibles à la casse. Plusieurs feuilles de calcul d’un même classeur fusionnent dans le catalogue de ce classeur : les ID en double sont signalés avec les coordonnées de la première cellule et de la cellule en double, et une valeur ultérieure non vide écrase la valeur précédente pour cette langue.

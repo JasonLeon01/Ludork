@@ -93,7 +93,7 @@ Terrain edits rebuild connectivity and replacement sources. Moving within one re
 `GlobalCore.GameMapRenderer` adapts live map and Actor state to Core `MapRenderer`:
 
 - `renderFrame(ambientLight, time, applyPlayerCover, materialRevision, drawLayerEffects, drawOverlay)` renders materials, lighting, reflection, panorama and fog.
-- `drawLayerEffects(layerName, target, states)` runs once per layer per frame; when reflection is needed, the renderer captures and reuses its output. `drawOverlay()` runs once per frame for component overlays. Both callbacks draw only; gameplay advances during normal updates.
+- `drawLayerEffects(layerName, target, states)` runs once per layer per frame, and `drawOverlay()` runs once per frame for component overlays. Both callbacks draw only in the main view and are excluded from reflections; gameplay advances during normal updates.
 - `drawContent` preserves supplied render states for offscreen drawing.
 - `prewarm(ambientLight, time)` renders a full lit frame to the renderer's offscreen target when called explicitly (normal map and world rendering do not invoke it automatically); `setFogController(controller)` attaches the map fog controller and `setLayerOrder(names)` tracks world layer changes.
 

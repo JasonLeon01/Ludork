@@ -55,10 +55,26 @@ The native runtime's node registry supplies available nodes (surface inputs, exp
 | `Emission` | Local RGB emission independent of scene illumination (use a Light component to illuminate surrounding objects). |
 | `LightingWeight` | Blend between unlit colour and scene lighting. |
 | `LightBlock` | Light opacity per `CellSize` of penetration; see [light occlusion](<Tilesets Autotiles and Maps.md#lights-and-actors>). |
-| `ReflectionStrength` | Contribution to the map reflection surface. |
+| `ReflectionStrength` | Reflection strength in `[0, 1]` (default `0`, no reflection). |
+| `ReflectionUpwards` | `false` reflects the scene above downwards; `true` reflects the scene below upwards. |
 | `VertexOffset` | Additional local vertex displacement in pixels. |
 
 Unconnected channels pass through the incoming surface; an unconnected `VertexOffset` applies zero displacement, allowing layer materials to modify a single channel without replacing tile channels. Set `rendering.maxVertexOffset` to non-negative `[x, y]` bounds enclosing every possible displacement (including parameter ranges) for culling and preview framing. Texture sampling is fragment-only; invalid stage connections report compiler diagnostics.
+
+## Lakes and wall mirrors
+
+Assign `Data/Materials/Global/Reflection.json` to any surface that should display a reflection (reflected objects can keep `Standard`). Set `reflectionStrength` in `[0, 1]` (default `0.5`) and select the direction via `reflectUpwards`. The receiving surface's `LightBlock` and `LightingWeight` do not alter reflection strength.
+
+| Direction | Reflection axis | Appearance |
+|---|---|---|
+| Top to Bottom (`false`, default) | Top edge | Lakes mirror the scene above upside down in normal draw order. |
+| Bottom to Top (`true`) | Bottom edge | Wall mirrors reflect the scene below: tiles and autotiles flip vertically, while Actors remain upright. |
+
+- **Reflection axis:** A reflective Actor uses the world-space edge of its transformed sprite bounding box. On a tile layer, each vertical run of adjacent cells reflecting in the same direction shares one axis (a tile and an autotile in the same cell count once when their direction matches, whereas opposite directions form separate runs). Gaps such as an island break the run. Runs span chunk boundaries and neighbouring loaded regions, and panning the camera does not shift the axis.
+- **Wall-mirror placement and layering:** Wall mirrors reflect the bottom edge of each Actor's bounding box to the same distance above the axis as the original sits below it, keeping feet level across Actors of different heights. Mirrors draw layers in `layerOrder` and regions by ascending `priority`; within each priority, tiles and autotiles draw first, followed by Actors sorted by descending foot world Y (preserving original order on ties) so nearer Actors cover farther ones while higher-layer roofs can still occlude them.
+- **Character facings:** For `Character` and its subclasses, wall mirrors swap the first and fourth rows (down and up) of an RMXP walking sheet only when the frame height is positive and the texture contains at least four full rows of that height; shorter sheets keep their original frame. Left and right facings and the active animation column stay unchanged.
+- **Masks and silhouette clipping:** The receiving texture frame's alpha clips the reflection to its silhouette. To preserve a mirror frame, assign a greyscale texture to `reflectionMask`, which multiplies `reflectionStrength` by the mask's red channel and alpha (`R × A`): black or transparent keeps the frame colour, grey blends glass texture or highlights over the reflection, and opaque white applies the full strength (an empty mask behaves like opaque white). For atlases, match the layout of the source image.
+- **Lighting and exclusions:** Inspect reflections in the [map preview](<../PreviewHost/Map and World Previews.md>). In **Lit** mode, each reflected point uses the lighting at its original world position and the reflected object's own `LightingWeight`; loaded objects off-screen remain visible in reflections using their region's ambient light (falling back to scene ambient light when unset), while point lights apply only within the main camera view. **Unlit** mode preserves material colour without scene lighting, and local emission appears in both modes. Reflections exclude other reflections, particles, layer effects, component overlays, fog and panorama, and never load additional regions.
 
 ## Preview and diagnose
 
@@ -100,7 +116,7 @@ Save material changes before running the game. During `SceneInit`, the native ma
 | `single/` | Base material without a layer. |
 | `layers/<relative path without .json>/` | Base material combined with the specified layer material. |
 
-Every program directory contains `vertex.vert`, `color.frag`, `surface.frag`, `transmission.frag`, `source.frag` and `program.json` metadata (conflicting output mappings are rejected). Logical filenames map to encrypted shader suffixes and `.ldc` metadata when enabled by [packaging encryption settings](<Run Debug and Package.md#packaging>).
+Every program directory contains `vertex.vert`, `color.frag`, `transmission.frag`, `source.frag` and `program.json` metadata (conflicting output mappings are rejected). Logical filenames map to encrypted shader suffixes and `.ldc` metadata when enabled by [packaging encryption settings](<Run Debug and Package.md#packaging>).
 
 - **Cache validation:** Reused only when input content, generator version, encryption settings and generated-file hashes match; changed, missing or damaged files regenerate. Replacements build and verify atomically before publication (no partial output on failure or cancellation), pruning obsolete combinations and plaintext/encrypted forms on success.
 - **Cache storage:** Always stored as loose files (even with `.ldpak`), excluded from templates and packages, and safe to delete while the game is stopped (recreated on next launch).

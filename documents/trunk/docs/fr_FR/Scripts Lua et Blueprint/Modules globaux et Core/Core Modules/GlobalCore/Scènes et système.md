@@ -124,7 +124,7 @@ Par exemple, pour un jeu `640×480` à l’échelle configurée `1.5` sur un aff
 
 ### Sémantique de l’échelle de rendu de l’éclairage
 
-`getLightingRenderScale()` renvoie `0.5`, `0.75` ou `1` (`1` par défaut, également utilisé pour les valeurs invalides). `setLightingRenderScale` applique et enregistre, en redimensionnant les cibles de lumière directe, de transmission et de cache de lumières statiques à la prochaine image de carte ; `saveLightingRenderScale` ne fait qu’enregistrer. Le masque de surface reste à la pleine résolution de la vue et l’occupation reste à la résolution des cellules.
+`getLightingRenderScale()` renvoie `0.5`, `0.75` ou `1` (`1` par défaut, également utilisé pour les valeurs invalides). `setLightingRenderScale` applique et enregistre, en redimensionnant les cibles de lumière directe, de transmission et de cache de lumières statiques à la prochaine image de carte ; `saveLightingRenderScale` ne fait qu’enregistrer. La grille d’occupation conserve la résolution des cellules.
 
 ### Fonctions et événements
 
