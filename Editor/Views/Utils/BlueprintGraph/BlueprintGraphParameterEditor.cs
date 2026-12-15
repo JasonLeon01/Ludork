@@ -153,7 +153,7 @@ public sealed class BlueprintGraphParameterEditor : ContentControl
             GameVariables = context.Variables,
             EnumService = context.Data.Enums,
             HistoryGameData = context.Data,
-            ResourcePreviews = new BlueprintResourcePreviewContext(context.Data, model.Model),
+            ResourcePreviews = new ResourcePreviewContext(context.Data, model.Model),
             IsReadOnly = model.IsReadOnly,
             ShowFieldNames = false,
             MinWidth = 180,

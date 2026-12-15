@@ -38,7 +38,7 @@ public sealed class AddBlueprintAttributeDialog : Window
         type = new MetadataTypeSelector(gameData.Enums);
         value = new MetadataValueEditor(gameData.ProjectPath, gameData.Enums)
         {
-            ResourcePreviews = new BlueprintResourcePreviewContext(gameData),
+            ResourcePreviews = new ResourcePreviewContext(gameData),
         };
         Title = LocaleService.Get("ADD_ATTRIBUTE");
         Width = 560;

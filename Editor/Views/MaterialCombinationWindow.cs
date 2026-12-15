@@ -1,9 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Ludork.Controls;
 using Ludork.Models;
 using Ludork.Services;
 using Ludork.Views.Utils;
@@ -37,11 +39,11 @@ internal sealed class MaterialCombinationWindow : Window
 
     private MaterialCombinationWindow(
         MaterialCombinationService service,
-        IEnumerable<string> materialKeys,
+        ProjectDataStore gameData,
         List<MaterialCombination> combinations)
     {
         this.service = service;
-        this.materialKeys = new HashSet<string>(materialKeys, StringComparer.Ordinal);
+        materialKeys = new HashSet<string>(gameData.Assets.MaterialsData.Keys, StringComparer.Ordinal);
         this.combinations = combinations;
         Title = LocaleService.Get("MATERIAL_COMBINATIONS");
         Width = 980;
@@ -53,15 +55,17 @@ internal sealed class MaterialCombinationWindow : Window
         FontFamily = EditorTheme.FontFamily;
         EditorWindowIcon.Apply(this);
 
-        MaterialOption[] options = this.materialKeys.OrderBy(key => key, StringComparer.Ordinal)
+        MaterialOption[] options = materialKeys.OrderBy(key => key, StringComparer.Ordinal)
             .Select(key => new MaterialOption(GameDataPath.Materials + "/" + key + ".json", key))
             .ToArray();
-        materialList = createList<MaterialOption>(value => value.Name);
+        Control optionRow(MaterialOption value) => createRow(gameData, value.Name, value.Path);
+        materialList = createList<MaterialOption>(optionRow);
         materialList.ItemsSource = new[] { new MaterialOption(string.Empty, LocaleService.Get("MATERIAL_DEFAULT")) }
             .Concat(options).ToArray();
-        layerList = createList<MaterialOption>(value => value.Name);
+        layerList = createList<MaterialOption>(optionRow);
         layerList.ItemsSource = options;
-        combinationList = createList<MaterialCombination>(getCombinationName);
+        combinationList = createList<MaterialCombination>(value =>
+            createRow(gameData, getCombinationName(value), value.Material, value.Layer));
         combinationList.ItemsSource = combinations;
         materialList.SelectionChanged += (_, _) => updateButtons();
         layerList.SelectionChanged += (_, _) => updateButtons();
@@ -123,20 +127,38 @@ internal sealed class MaterialCombinationWindow : Window
                 LocaleService.Get("MATERIAL_COMBINATIONS_LOAD_FAILED") + Environment.NewLine + exception.Message);
             return;
         }
-        await new MaterialCombinationWindow(service, gameData.Assets.MaterialsData.Keys, combinations).ShowDialog(owner);
+        await new MaterialCombinationWindow(service, gameData, combinations).ShowDialog(owner);
     }
 
-    private static ListBox createList<T>(Func<T, string> getName) where T : class
+    private static ListBox createList<T>(Func<T, Control> createItem) where T : class
     {
-        return new ListBox
+        ListBox list = new()
         {
             Background = EditorTheme.Brush("Surface"),
             SelectionMode = SelectionMode.Single,
-            ItemTemplate = new FuncDataTemplate<T>((value, _) => new HintedTextPresenter
-            {
-                Text = value is null ? string.Empty : getName(value),
-            }),
+            ItemTemplate = new FuncDataTemplate<T>((value, _) => value is null ? null : createItem(value)),
         };
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        return list;
+    }
+
+    private static Control createRow(ProjectDataStore gameData, string name, params string[] paths)
+    {
+        DockPanel row = new();
+        foreach (string path in paths)
+        {
+            ResourcePreview preview = new(gameData, ResourcePreview.Kind.Material, compact: true, thumbnailOnly: true)
+            {
+                Margin = new Thickness(0, 0, 6, 0),
+            };
+            preview.SetReference(path);
+            DockPanel.SetDock(preview, Dock.Left);
+            row.Children.Add(preview);
+        }
+        HintedTextPresenter label = new() { Text = name, Orientation = Orientation.Vertical };
+        ToolTip.SetTip(label, name);
+        row.Children.Add(label);
+        return row;
     }
 
     private static Grid createColumn(string title, ListBox list)

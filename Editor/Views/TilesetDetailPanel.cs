@@ -271,7 +271,7 @@ internal sealed class TilesetDetailPanel : Grid
 
     private async void editMaterial(string material, Action<string> apply)
     {
-        string? selected = await FileSelectorDialog.SelectMaterialAsync(owner, gameData.ProjectPath, material);
+        string? selected = await FileSelectorDialog.SelectMaterialAsync(owner, gameData, material);
         if (selected is not null)
             apply(selected);
     }

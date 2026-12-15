@@ -3,9 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Ludork.Controls;
 using Ludork.Services;
 using Ludork.Views.Utils;
-using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 
@@ -41,21 +41,27 @@ public sealed partial class MaterialWindow
     private Control buildPreviewPage()
     {
         DockPanel page = new() { LastChildFill = true };
-        Button texture = new() { Content = LocaleService.Get("MATERIAL_PREVIEW_TEXTURE"), Margin = new Thickness(8) };
-        texture.Click += async (_, _) =>
+        ResourcePreview region = new(gameData, ResourcePreview.Kind.Region, thumbnailOnly: true);
+        void updateFrame()
         {
-            string? selected = await FileSelectorDialog.ShowAsync(this, Path.Combine(gameData.ProjectPath, "Assets"),
-                FileSelectorDialog.FilesFilter("*.png", "*.jpg", "*.jpeg"), allowEmpty: true);
-            if (selected is not null)
+            region.SetRegion(previewSettings.TexturePath, previewSettings.FrameRect);
+            generation++;
+        }
+        AssetFileEditor texture = new(this, gameData, previewSettings.TexturePath, null,
+            FileSelectorDialog.FilesFilter("*.png", "*.jpg", "*.jpeg"), path =>
             {
-                previewSettings.TexturePath = selected.Length == 0 ? string.Empty
-                    : gameData.AssetPaths.TryFromProjectFile(selected, out string reference) ? reference : string.Empty;
-                generation++;
-            }
+                previewSettings.TexturePath = path;
+                updateFrame();
+                return true;
+            }, browseLabel: LocaleService.Get("MATERIAL_PREVIEW_TEXTURE"))
+        {
+            Margin = new Thickness(8),
         };
         DockPanel.SetDock(texture, Dock.Top);
         page.Children.Add(texture);
-        Grid frame = new() { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), ColumnSpacing = 8 };
+        region.SetRegion(previewSettings.TexturePath, previewSettings.FrameRect);
+        Grid frame = new() { ColumnDefinitions = new ColumnDefinitions("Auto,*,*,*,*"), ColumnSpacing = 8 };
+        frame.Children.Add(region);
         string[] fields = ["X", "Y", "Width", "Height"];
         for (int index = 0; index < fields.Length; index++)
         {
@@ -63,8 +69,8 @@ public sealed partial class MaterialWindow
             StackPanel field = new();
             addForm(field, new JsonObject { ["id"] = fields[index], ["type"] = "integer",
                 ["min"] = index < 2 ? 0 : 1, ["max"] = int.MaxValue, ["slider"] = false }, previewSettings.FrameRect[index],
-                value => { previewSettings.FrameRect[component] = value; generation++; });
-            Grid.SetColumn(field, index);
+                value => { previewSettings.FrameRect[component] = value; updateFrame(); });
+            Grid.SetColumn(field, index + 1);
             frame.Children.Add(field);
         }
         previewProperties.Children.Add(new TextBlock { Text = LocaleService.Get("MATERIAL_PREVIEW_FRAME") });

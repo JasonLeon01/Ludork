@@ -17,6 +17,8 @@ public sealed partial class ActorInfoPanel : UserControl
 {
     private const double ClassContentMinimumWidth = 288;
     private readonly ActorInfoViewModel viewModel = new();
+    private readonly TextBox blueprintName = EditorInputs.CreateReadOnlyTextBox();
+    private ResourcePreview? blueprintPreview;
     private readonly Dictionary<string, Button> resetButtons = new(StringComparer.Ordinal);
     private ProjectDataStore? historyData;
     private MapPanel? editorPanel;
@@ -42,7 +44,6 @@ public sealed partial class ActorInfoPanel : UserControl
         ResetAllButton.Content = LocaleService.Get("RESET_ALL_OVERRIDES");
         NoSelectionLabel.Text = LocaleService.Get("GENERAL_DATA_PLACEHOLDER");
         EditorInputs.ApplyEditable(TagEdit);
-        EditorInputs.ApplyReadOnly(BlueprintPath);
         EditorInputs.ApplyEditable(PositionX);
         EditorInputs.ApplyEditable(PositionY);
         TagEdit.TextChanged += (_, _) =>
@@ -103,6 +104,8 @@ public sealed partial class ActorInfoPanel : UserControl
         ClassForm.EnumService = nextGameData.Enums;
         ClassForm.CellSize = nextGameData.Configs.getCellSize();
         ClassForm.GameVariables = nextGameVariables;
+        ClassForm.ResourcePreviews = new ResourcePreviewContext(nextGameData);
+        blueprintPreview = new ResourcePreview(nextGameData, ResourcePreview.Kind.Actor);
         viewModel.Configure(nextGameData, nextMetadataService, nextClassResolver);
         updateHistoryContext();
     }
@@ -160,7 +163,16 @@ public sealed partial class ActorInfoPanel : UserControl
         ScrollArea.IsVisible = viewModel.HasSelection;
         if (!string.Equals(TagEdit.Text, viewModel.Tag, StringComparison.Ordinal))
             TagEdit.Text = viewModel.Tag;
-        BlueprintPath.Text = viewModel.BlueprintReference;
+        if (viewModel.HasProjectBlueprint && blueprintPreview is not null)
+        {
+            blueprintPreview.SetReference(viewModel.BlueprintReference);
+            BlueprintPath.Content = blueprintPreview;
+        }
+        else
+        {
+            blueprintName.Text = viewModel.BlueprintReference;
+            BlueprintPath.Content = blueprintName;
+        }
         PositionX.Maximum = viewModel.MaximumX;
         PositionY.Maximum = viewModel.MaximumY;
         PositionX.PlaceholderText = viewModel.IsPositionXMixed ? LocaleService.Get("MULTIPLE_CHOICES") : null;

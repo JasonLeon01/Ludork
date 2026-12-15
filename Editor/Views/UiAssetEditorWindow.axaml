@@ -216,10 +216,10 @@
                         IsVisible="False">
                         <StackPanel x:Name="NodeDetailsPanel" Spacing="8" />
                     </Border>
-                    <ScrollViewer Grid.Row="2" Padding="10,8,10,10">
+                    <ScrollViewer Grid.Row="2" Padding="0,8,0,10">
                         <StackPanel
                             x:Name="DetailsPanel"
-                            Margin="0,0,4,12"
+                            Margin="10,0,14,12"
                             Spacing="8" />
                     </ScrollViewer>
                 </Grid>

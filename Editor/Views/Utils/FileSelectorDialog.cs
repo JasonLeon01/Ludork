@@ -131,9 +131,10 @@ public sealed class FileSelectorDialog : Window
         return dialog.ShowDialog<string[]?>(owner);
     }
 
-    internal static async Task<string?> SelectBlueprintMaterialAsync(Window owner, ProjectDataStore data,
-        string root, string currentPath)
+    internal static async Task<string?> SelectMaterialAsync(Window owner, ProjectDataStore data,
+        string currentPath, string? root = null)
     {
+        root ??= Path.Combine(data.ProjectPath, GameDataPath.Materials);
         string? initial = GameDataPath.TryGetMaterialKey(currentPath, out string key)
             ? data.GetDocument("Materials", key)?.Path : null;
         FileSelectorDialog dialog = new(owner, root, FilesFilter("*.json"), LocaleService.Get("SELECT_MATERIAL"),
@@ -143,22 +144,6 @@ public sealed class FileSelectorDialog : Window
             return path;
         return data.Documents.FindByPath(path) is { Section: "Materials", Exists: true } selected
             ? GameDataPath.Materials + "/" + selected.Key + DataConfig.DataFileExtension : null;
-    }
-
-    public static Task<string?> SelectLayerMaterialAsync(Window owner, string projectPath, string currentPath)
-        => SelectMaterialAsync(owner, projectPath, currentPath);
-
-    public static async Task<string?> SelectMaterialAsync(Window owner, string projectPath, string currentPath)
-    {
-        string root = Path.Combine(projectPath, "Data", "Materials");
-        Directory.CreateDirectory(root);
-        string? initial = GameDataPath.TryResolveExistingFile(projectPath, currentPath, out string resolved) ? resolved : null;
-        string? path = await ShowAsync(owner, root, FilesFilter("*.json"), LocaleService.Get("SELECT_MATERIAL"),
-            initialFilePath: initial, allowEmpty: true);
-        if (string.IsNullOrEmpty(path))
-            return path;
-        return GameDataPath.TryFromProjectFile(projectPath, path, out string stored) && GameDataPath.TryGetMaterialKey(stored, out _)
-            ? stored : null;
     }
 
     public FileSelectorDialog(

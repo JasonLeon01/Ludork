@@ -26,14 +26,16 @@ public sealed class AddParamDialog : Window
     private readonly TextBlock error = new() { Foreground = EditorTheme.Brush("Error"), TextWrapping = TextWrapping.Wrap };
 
     private AddParamDialog(
-        string projectPath,
-        LuaEnumService enums,
+        ProjectDataStore gameData,
         IEnumerable<string> existingParams,
         GeneralDataParamCreation? initialValue)
     {
         this.existingParams = new HashSet<string>(existingParams, StringComparer.Ordinal);
-        type = new MetadataTypeSelector(enums);
-        value = new MetadataValueEditor(projectPath, enums);
+        type = new MetadataTypeSelector(gameData.Enums);
+        value = new MetadataValueEditor(gameData.ProjectPath, gameData.Enums)
+        {
+            ResourcePreviews = new ResourcePreviewContext(gameData),
+        };
         Title = LocaleService.Get(initialValue is null ? "ADD_PARAM" : "EDIT_PARAM");
         Width = 560;
         Height = 580;
@@ -87,7 +89,7 @@ public sealed class AddParamDialog : Window
             };
             type.SetType(schema);
             updateType();
-            JsonObject definition = GeneralDataParameterSchema.BuildParamDefinition(initialValue, enums.Read);
+            JsonObject definition = GeneralDataParameterSchema.BuildParamDefinition(initialValue, gameData.Enums.Read);
             value.SetValue(schema, definition["defaultValue"]);
             if (initialValue.Type == "file")
                 fileBase.Text = initialValue.DefaultText;
@@ -101,20 +103,18 @@ public sealed class AddParamDialog : Window
     public static Task<GeneralDataParamCreation?> ShowAsync(
         Window owner,
         IEnumerable<string> existingParams,
-        string projectPath,
-        LuaEnumService enums)
+        ProjectDataStore gameData)
     {
-        return new AddParamDialog(projectPath, enums, existingParams, null).ShowDialog<GeneralDataParamCreation?>(owner);
+        return new AddParamDialog(gameData, existingParams, null).ShowDialog<GeneralDataParamCreation?>(owner);
     }
 
     public static Task<GeneralDataParamCreation?> ShowEditAsync(
         Window owner,
         IEnumerable<string> existingParams,
         GeneralDataParamCreation initialValue,
-        string projectPath,
-        LuaEnumService enums)
+        ProjectDataStore gameData)
     {
-        return new AddParamDialog(projectPath, enums, existingParams, initialValue).ShowDialog<GeneralDataParamCreation?>(owner);
+        return new AddParamDialog(gameData, existingParams, initialValue).ShowDialog<GeneralDataParamCreation?>(owner);
     }
 
     private void updateType()

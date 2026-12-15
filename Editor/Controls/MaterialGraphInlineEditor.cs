@@ -126,7 +126,9 @@ public sealed class MaterialGraphInlineEditor : ContentControl
             };
             panel.Children.Add(shape);
         }
-        BlueprintVariableForm form = MaterialPropertyForm.Create(gameData, descriptor, value, changed, showName);
+        ResourcePreviewContext? previews = descriptor["type"]?.GetValue<string>() == "texture"
+            ? new ResourcePreviewContext(gameData, compact: true) : null;
+        BlueprintVariableForm form = MaterialPropertyForm.Create(gameData, descriptor, value, changed, showName, previews);
         forms.Add(form);
         panel.Children.Add(form);
     }

@@ -426,9 +426,9 @@ public sealed partial class BlueprintVariableForm
         bool material = dataRoot && (assetSubdirectory == GameDataPath.Materials
             || assetSubdirectory.StartsWith(GameDataPath.Materials + "/", StringComparison.Ordinal));
         TextBox box = EditorInputs.CreateReadOnlyTextBox();
-        BlueprintResourcePreview? preview = ResourcePreviews is not null && !projectRoot && (!dataRoot || material)
-            ? new BlueprintResourcePreview(ResourcePreviews, box, material
-                ? BlueprintResourcePreview.Kind.Material : BlueprintResourcePreview.Kind.Asset)
+        ResourcePreview? preview = ResourcePreviews is not null && !projectRoot && (!dataRoot || material)
+            ? new ResourcePreview(ResourcePreviews, box, material
+                ? ResourcePreview.Kind.Material : ResourcePreview.Kind.Asset)
             : null;
         void displayPath(string path)
         {
@@ -478,8 +478,8 @@ public sealed partial class BlueprintVariableForm
             if (material && ResourcePreviews is not null)
             {
                 using IDisposable selection = BeginInteraction();
-                string? chosen = await FileSelectorDialog.SelectBlueprintMaterialAsync(
-                    owner, ResourcePreviews.Data, baseDirectory, currentPath);
+                string? chosen = await FileSelectorDialog.SelectMaterialAsync(
+                    owner, ResourcePreviews.Data, currentPath, baseDirectory);
                 if (chosen is not null && !disposed && TopLevel.GetTopLevel(box) == owner)
                 {
                     displayPath(chosen);
@@ -671,8 +671,8 @@ public sealed partial class BlueprintVariableForm
         bool optional = ResourcePreviews?.CanClearRegion == true;
         RectRangeSelection? selection = optional && value is null ? null : initial;
         TextBox box = EditorInputs.CreateReadOnlyTextBox();
-        BlueprintResourcePreview? preview = ResourcePreviews is null ? null
-            : new BlueprintResourcePreview(ResourcePreviews, box, BlueprintResourcePreview.Kind.Region);
+        ResourcePreview? preview = ResourcePreviews is null ? null
+            : new ResourcePreview(ResourcePreviews, box, ResourcePreview.Kind.Region);
         Button browse = new()
         {
             Content = "...",
@@ -687,7 +687,8 @@ public sealed partial class BlueprintVariableForm
                 return;
             string texture = getText(values.GetValueOrDefault(source));
             box.Text = selection is { } selected ? formatRect(selected) : LocaleService.Get("REFERENCE_NONE");
-            preview?.SetReference(texture, selection);
+            bool mixed = field.IsMixedValue || fields.Any(item => item.Name == source && item.IsMixedValue);
+            preview?.SetReference(mixed ? string.Empty : texture, selection);
             if (clear is not null)
                 clear.IsEnabled = selection.HasValue;
             if (preview is not null)
@@ -718,11 +719,12 @@ public sealed partial class BlueprintVariableForm
                 owner,
                 imagePath,
                 selection ?? initial,
-                ResourcePreviews?.Compact == true ? 1 : Math.Max(1, CellSize / 2));
+                ResourcePreviews?.IsNode == true ? 1 : Math.Max(1, CellSize / 2));
             if (result is not RectRangeSelection rect || disposed || TopLevel.GetTopLevel(box) != owner
                 || getText(values.GetValueOrDefault(source)) != relativePath)
                 return;
             selection = rect;
+            field.IsMixedValue = false;
             updateRegion(source);
             changed(rectToJson(rect), true);
         };

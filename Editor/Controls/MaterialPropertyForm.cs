@@ -10,7 +10,7 @@ namespace Ludork.Controls;
 internal static class MaterialPropertyForm
 {
     public static BlueprintVariableForm Create(ProjectDataStore gameData, JsonObject descriptor, JsonNode? value,
-        Action<JsonNode?> changed, bool showFieldNames = true, BlueprintResourcePreviewContext? previews = null)
+        Action<JsonNode?> changed, bool showFieldNames = true, ResourcePreviewContext? previews = null)
     {
         string id = descriptor["id"]!.GetValue<string>();
         string type = descriptor["type"]?.GetValue<string>() ?? "float";
@@ -29,6 +29,7 @@ internal static class MaterialPropertyForm
         JsonObject meta = new();
         if (type == "texture")
         {
+            previews ??= new ResourcePreviewContext(gameData);
             meta["PathVars"] = GameAssetPath.Root;
             meta["PathFilter"] = "*.png *.jpg *.jpeg";
         }

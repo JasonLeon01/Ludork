@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Ludork.Services;
-using Ludork.Views;
 using Ludork.Views.Utils;
 using System;
 using System.Linq;
@@ -80,8 +79,6 @@ public sealed partial class ParticleEditor
         module("PARTICLE_RENDERER", renderer =>
         {
             addTexture(renderer, current);
-            addVector(renderer, current, "textureRect", [0, 0, 0, 0], 0, 16384, 1,
-                [LocaleService.Get("PARTICLE_RECT_POSITION"), LocaleService.Get("PARTICLE_RECT_SIZE")]);
             addChoice(renderer, current, "blend", ["alpha", "add"]);
         }, true);
         module("PARTICLE_SHEET", sheet =>
@@ -215,20 +212,25 @@ public sealed partial class ParticleEditor
     }
 
     private void addVector(StackPanel parent, JsonObject owner, string property, double[] fallback,
-        double minimum = -1000000, double maximum = 1000000, double increment = 0.1, string[]? rowLabels = null)
+        double minimum = -1000000, double maximum = 1000000, double increment = 0.1,
+        ResourcePreview? region = null)
     {
         Grid row = new()
         {
-            ColumnDefinitions = new ColumnDefinitions(rowLabels is null ? "*,*" : "Auto,*,*"),
+            ColumnDefinitions = new ColumnDefinitions(region is null ? "*,*" : "Auto,Auto,*,*"),
             RowDefinitions = new RowDefinitions(string.Join(',', Enumerable.Repeat("Auto", (fallback.Length + 1) / 2))),
             ColumnSpacing = 4,
             RowSpacing = 4,
         };
-        if (rowLabels is not null)
+        if (region is not null)
         {
+            Grid.SetRowSpan(region, 2);
+            row.Children.Add(region);
+            string[] rowLabels = [LocaleService.Get("PARTICLE_RECT_POSITION"), LocaleService.Get("PARTICLE_RECT_SIZE")];
             for (int index = 0; index < rowLabels.Length; index++)
             {
                 TextBlock label = new() { Text = rowLabels[index], VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(label, 1);
                 Grid.SetRow(label, index);
                 row.Children.Add(label);
             }
@@ -247,9 +249,10 @@ public sealed partial class ParticleEditor
                 values[component] = increment == 1 ? JsonValue.Create((int)value) : JsonValue.Create((double)value);
                 if (owner[property] is null)
                     owner[property] = values;
+                region?.SetRegion(text(owner, "texture"), values, zeroIsFull: true);
                 commitFields(owner, property);
             };
-            Grid.SetColumn(box, index % 2 + (rowLabels is null ? 0 : 1));
+            Grid.SetColumn(box, index % 2 + (region is null ? 0 : 2));
             Grid.SetRow(box, index / 2);
             row.Children.Add(box);
         }
@@ -304,27 +307,21 @@ public sealed partial class ParticleEditor
 
     private void addTexture(StackPanel parent, JsonObject owner)
     {
-        TextBox value = EditorInputs.CreateReadOnlyTextBox(text(owner, "texture"));
-        Button browse = button("PARTICLE_BROWSE", () => { });
-        browse.Click += async (_, _) =>
-        {
-            if (TopLevel.GetTopLevel(this) is not Window window)
-                return;
-            string? selected = await FileSelectorDialog.ShowAsync(window,
-                System.IO.Path.Combine(gameData.ProjectPath, "Assets"), FileSelectorDialog.FilesFilter("*.png", "*.jpg"),
-                LocaleService.Get("PARTICLE_SELECT_TEXTURE"), allowEmpty: true);
-            if (selected is null)
-                return;
-            string path = string.Empty;
-            if (selected.Length == 0 || gameData.AssetPaths.TryFromProjectFile(selected, out path))
+        ResourcePreview region = new(gameData, ResourcePreview.Kind.Region, thumbnailOnly: true);
+        string current = text(owner, "texture");
+        region.SetRegion(current, owner["textureRect"], zeroIsFull: true);
+        AssetFileEditor texture = new(null, gameData, current, null, FileSelectorDialog.FilesFilter("*.png", "*.jpg"),
+            path =>
             {
+                if (!ReferenceEquals(owner, track))
+                    return false;
                 owner["texture"] = path;
-                value.Text = path;
+                region.SetRegion(path, owner["textureRect"], zeroIsFull: true);
                 commitFields(owner, "texture");
-            }
-        };
-        StackPanel row = new() { Spacing = 4, Children = { value, browse } };
-        field(parent, "texture", row);
+                return true;
+            }, title: LocaleService.Get("PARTICLE_SELECT_TEXTURE"), browseLabel: LocaleService.Get("PARTICLE_BROWSE"));
+        field(parent, "texture", texture);
+        addVector(parent, owner, "textureRect", [0, 0, 0, 0], 0, 16384, 1, region);
     }
 
     private void addBursts(StackPanel parent, JsonObject owner)

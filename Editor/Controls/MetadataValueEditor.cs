@@ -33,7 +33,7 @@ public sealed class MetadataValueEditor : UserControl, IDisposable
         Content = form;
     }
 
-    internal BlueprintResourcePreviewContext? ResourcePreviews { init => form.ResourcePreviews = value; }
+    internal ResourcePreviewContext? ResourcePreviews { init => form.ResourcePreviews = value; }
     public event EventHandler? ValueChanged;
     public JsonNode? Value => value?.DeepClone();
 

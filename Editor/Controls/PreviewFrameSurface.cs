@@ -22,7 +22,7 @@ public class PreviewFrameSurface : Border
         MinHeight = 240;
     }
 
-    public void SetFrame(int width, int height, int stride, byte[] pixels)
+    internal static WriteableBitmap CreateBitmap(int width, int height, int stride, byte[] pixels)
     {
         WriteableBitmap next = new(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
         using (ILockedFramebuffer buffer = next.Lock())
@@ -30,8 +30,13 @@ public class PreviewFrameSurface : Border
             for (int row = 0; row < height; row++)
                 Marshal.Copy(pixels, row * stride, buffer.Address + row * buffer.RowBytes, width * 4);
         }
+        return next;
+    }
+
+    public void SetFrame(int width, int height, int stride, byte[] pixels)
+    {
         WriteableBitmap? previous = bitmap;
-        bitmap = next;
+        bitmap = CreateBitmap(width, height, stride, pixels);
         image.Source = bitmap;
         previous?.Dispose();
     }

@@ -15,10 +15,10 @@ internal sealed class MaterialInstanceParameterEditor : UserControl
     private readonly Action<JsonNode?, bool> changed;
     private readonly StackPanel panel = new() { Spacing = 6 };
     private readonly List<BlueprintVariableForm> forms = [];
-    private readonly BlueprintResourcePreviewContext? previews;
+    private readonly ResourcePreviewContext? previews;
 
     public MaterialInstanceParameterEditor(ProjectDataStore gameData, string path, JsonNode? value, Action<JsonNode?, bool> changed,
-        BlueprintResourcePreviewContext? previews = null)
+        ResourcePreviewContext? previews = null)
     {
         this.gameData = gameData;
         this.previews = previews;

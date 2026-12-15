@@ -12,7 +12,6 @@ using Ludork.Services.UiAssets;
 using Ludork.Views.Utils;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 
@@ -251,13 +250,10 @@ public partial class UiAssetEditorWindow
         UiControlPropertyDescriptor property,
         JsonNode? value)
     {
-        Action<JsonNode?> commit = nextValue =>
-        {
-            if (property.EditorOnly)
-                document.SetNodeEditorProperty(nodeName, property.Id, nextValue);
-            else
-                document.SetNodeProperty(nodeName, property.Id, nextValue);
-        };
+        bool setValue(JsonNode? nextValue) => property.EditorOnly
+            ? document.SetNodeEditorProperty(nodeName, property.Id, nextValue)
+            : document.SetNodeProperty(nodeName, property.Id, nextValue);
+        void commit(JsonNode? nextValue) => setValue(nextValue);
         switch (property.Type)
         {
             case "string" when property.Id == "particle":
@@ -296,10 +292,9 @@ public partial class UiAssetEditorWindow
                     next => commit(JsonValue.Create(next)));
                 break;
             case "string" when property.Id == "font":
-                addFontField(
-                    property.DisplayName,
-                    getString(value),
-                    next => commit(JsonValue.Create(next)));
+                DetailsPanel.Children.Add(createField(property.DisplayName,
+                    new AssetFileEditor(this, gameData, getString(value), "Fonts", FileSelectorDialog.FilesFilter("*.ttf", "*.otf"),
+                        path => setValue(JsonValue.Create(path)), showPreview: false)));
                 break;
             case "string" when property.Id is "texture"
                 or "backgroundTexture"
@@ -307,20 +302,12 @@ public partial class UiAssetEditorWindow
                 or "windowSkin"
                 or "lineTexture"
                 or "handleTexture":
-                addTextureField(
-                    property.DisplayName,
-                    getString(value),
-                    next => commit(JsonValue.Create(next)));
+                DetailsPanel.Children.Add(createField(property.DisplayName,
+                    new AssetFileEditor(this, gameData, getString(value), null, FileSelectorDialog.ImageFilesFilter(),
+                        path => setValue(JsonValue.Create(path)))));
                 break;
             case "string" when property.Id == "material":
-                Button chooseMaterial = new() { Content = getString(value) is { Length: > 0 } materialPath ? materialPath : LocaleService.Get("SELECT_MATERIAL") };
-                chooseMaterial.Click += async (_, _) =>
-                {
-                    string? path = await FileSelectorDialog.SelectMaterialAsync(this, gameData.ProjectPath, getString(value));
-                    if (path is not null)
-                        commit(JsonValue.Create(path));
-                };
-                DetailsPanel.Children.Add(createField(property.DisplayName, chooseMaterial));
+                addMaterialField(property.DisplayName, getString(value), commit);
                 break;
             case "bool":
                 addBoolField(
@@ -370,6 +357,16 @@ public partial class UiAssetEditorWindow
                     commit,
                     false,
                     unsignedMaximum);
+                break;
+            case "sf.IntRect" when property.Id is "textureRect" or "backgroundTextureRect" or "fillTextureRect":
+                string texture = getString(document.FindNode(nodeName)?["properties"]?[property.Id[..^4]]);
+                ResourcePreview region = new(gameData, ResourcePreview.Kind.Region, thumbnailOnly: true);
+                region.SetRegion(texture, value);
+                addNumberArrayField(property.DisplayName, value, 4, false, next =>
+                {
+                    if (setValue(next))
+                        region.SetRegion(texture, next);
+                }, integral: true, region: region);
                 break;
             case "sf.IntRect":
                 addNumberArrayField(property.DisplayName, value, 4, false, commit, true);
@@ -687,87 +684,33 @@ public partial class UiAssetEditorWindow
         DetailsPanel.Children.Add(createField(label, box));
     }
 
-    private void addTextureField(
-        string label,
-        string value,
-        Action<string> commit)
+    private void addMaterialField(string label, string value, Action<JsonNode?> commit)
     {
-        addAssetFileField(
-            label,
-            value,
-            Path.Combine(gameData.ProjectPath, "Assets"),
-            FileSelectorDialog.ImageFilesFilter(),
-            commit);
-    }
-
-    private void addFontField(
-        string label,
-        string value,
-        Action<string> commit)
-    {
-        addAssetFileField(
-            label,
-            value,
-            Path.Combine(gameData.ProjectPath, "Assets", "Fonts"),
-            FileSelectorDialog.FilesFilter("*.ttf", "*.otf"),
-            commit);
-    }
-
-    private void addAssetFileField(
-        string label,
-        string value,
-        string selectorRoot,
-        string filter,
-        Action<string> commit)
-    {
-        TextBox pathBox = EditorInputs.CreateReadOnlyTextBox(value);
+        ResourcePreview preview = new(gameData, ResourcePreview.Kind.Material);
+        preview.SetReference(value);
         Button browse = new()
         {
             Content = "...",
             MinWidth = 36,
             Height = EditorInputs.FieldMinHeight,
+            VerticalAlignment = VerticalAlignment.Center,
         };
         browse.Click += async (_, _) =>
         {
-            string currentRoot = gameData.AssetPaths.ResolveLogicalPath(selectorRoot);
-            if (!gameData.AssetPaths.DirectoryExists(currentRoot))
-                Directory.CreateDirectory(currentRoot);
-            string? initialFilePath = getAssetInitialFilePath(pathBox.Text ?? string.Empty);
-            string? selectedPath = await FileSelectorDialog.ShowAsync(
-                this,
-                currentRoot,
-                filter,
-                initialDirectory: Path.GetDirectoryName(initialFilePath),
-                initialFilePath: initialFilePath,
-                allowEmpty: true);
-            if (selectedPath is null)
-                return;
-            string assetPath = string.Empty;
-            if (selectedPath.Length != 0 && !gameData.AssetPaths.TryFromProjectFile(selectedPath,
-                    out assetPath))
-            {
-                return;
-            }
-            pathBox.Text = assetPath;
-            commit(assetPath);
+            string? path = await FileSelectorDialog.SelectMaterialAsync(this, gameData, preview.Reference);
+            if (path is not null && TopLevel.GetTopLevel(preview) == this)
+                commit(JsonValue.Create(path));
         };
-        ToolTip.SetTip(browse, LocaleService.Get("BROWSE"));
+        ToolTip.SetTip(browse, LocaleService.Get("SELECT_MATERIAL"));
         Grid row = new()
         {
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
             ColumnSpacing = 6,
         };
-        row.Children.Add(pathBox);
+        row.Children.Add(preview);
         Grid.SetColumn(browse, 1);
         row.Children.Add(browse);
         DetailsPanel.Children.Add(createField(label, row));
-    }
-
-    private string? getAssetInitialFilePath(string value)
-    {
-        return GameAssetPath.TryToProjectFile(gameData.ProjectPath, value, out string path)
-            ? path
-            : null;
     }
 
     private void addNumericField(
@@ -817,7 +760,8 @@ public partial class UiAssetEditorWindow
         bool unsigned,
         Action<JsonNode?> commit,
         bool integral = false,
-        double? explicitMaximum = null)
+        double? explicitMaximum = null,
+        ResourcePreview? region = null)
     {
         double[] values = readArray(value, count);
         addNumberArrayField(
@@ -840,7 +784,8 @@ public partial class UiAssetEditorWindow
                 commit(result);
             },
             null,
-            explicitMaximum);
+            explicitMaximum,
+            region: region);
     }
 
     private void addAxisPointField(
@@ -875,14 +820,24 @@ public partial class UiAssetEditorWindow
         double? explicitMinimum = null,
         double? explicitMaximum = null,
         double? explicitIncrement = null,
-        IReadOnlyList<string>? componentLabels = null)
+        IReadOnlyList<string>? componentLabels = null,
+        ResourcePreview? region = null)
     {
+        int columns = region is null ? values.Length : 2;
         Grid grid = new()
         {
             ColumnDefinitions = new ColumnDefinitions(
-                string.Join(',', Enumerable.Repeat("*", values.Length))),
+                string.Join(',', Enumerable.Repeat("*", columns))),
             ColumnSpacing = 4,
+            RowSpacing = 4,
         };
+        if (region is not null)
+        {
+            grid.RowDefinitions = new RowDefinitions("Auto,Auto");
+            grid.ColumnDefinitions.Insert(0, new ColumnDefinition(GridLength.Auto));
+            Grid.SetRowSpan(region, 2);
+            grid.Children.Add(region);
+        }
         NumericUpDown[] boxes = new NumericUpDown[values.Length];
         double minimum = explicitMinimum ?? (unsigned ? 0 : -1000000000);
         double maximum = explicitMaximum ?? (unsigned ? uint.MaxValue : 1000000000);
@@ -926,7 +881,8 @@ public partial class UiAssetEditorWindow
                 component.Children.Add(box);
                 editor = component;
             }
-            Grid.SetColumn(editor, index);
+            Grid.SetRow(editor, index / columns);
+            Grid.SetColumn(editor, index % columns + (region is null ? 0 : 1));
             grid.Children.Add(editor);
         }
         DetailsPanel.Children.Add(createField(label, grid));

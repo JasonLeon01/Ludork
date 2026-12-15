@@ -331,6 +331,7 @@ public sealed partial class BlueprintVariableForm
         field.PreserveNullValue = value is null;
         root.Value = BlueprintMultiSelectionFields.Replace(getFieldValue(root), field.EditPath, value);
         values[root.Name] = root.Value?.DeepClone();
+        sourceChanged?.Invoke(root.Name);
         ValueChanged?.Invoke(this, new BlueprintVariableValueChangedEventArgs(root.Name, value?.DeepClone(), refresh || root.Name == "material", field.EditPath));
     }
 }

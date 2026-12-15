@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Ludork.Services;
 using Ludork.Models;
+using Ludork.Views;
 using Ludork.Views.Utils;
 using System;
 using System.Collections.Generic;
@@ -1092,6 +1093,8 @@ public sealed class AnimationEditor : UserControl
         bool collapseSelectionOnRelease = false;
         item.PointerPressed += (_, args) =>
         {
+            if (args.Source is Button || args.Source is Visual visual && visual.FindAncestorOfType<Button>() is not null)
+                return;
             PointerPointProperties properties = args.GetCurrentPoint(item).Properties;
             if (properties.IsLeftButtonPressed && !properties.IsRightButtonPressed)
             {
@@ -1177,7 +1180,7 @@ public sealed class AnimationEditor : UserControl
             assetDragPress = null;
             assetDragStart = null;
         };
-        item.Child = createAssetText(isAudioAsset(assetName) ? "Audio" : "…");
+        item.Child = createAssetText("…");
         loadAssetImage(item, assetName, cancellationToken);
         return item;
     }
@@ -1196,7 +1199,27 @@ public sealed class AnimationEditor : UserControl
                 return;
             }
             if (isAudioAsset(assetName))
+            {
+                Button play = ResourcePreview.CreatePlayButton();
+                play.HorizontalAlignment = HorizontalAlignment.Right;
+                play.VerticalAlignment = VerticalAlignment.Bottom;
+                play.Click += async (_, _) =>
+                {
+                    if (cancellationToken.IsCancellationRequested || TopLevel.GetTopLevel(item) is not Window owner)
+                        return;
+                    stopPlayback();
+                    await new FilePreviewDialog(path, gameData.Thumbnails).ShowDialog(owner);
+                };
+                item.Child = new Grid
+                {
+                    Children =
+                    {
+                        new Image { Source = MediaFileThumbnail.GetPlaceholder(path), Width = 32, Height = 32, Margin = new Thickness(0, 0, 12, 12) },
+                        play,
+                    },
+                };
                 return;
+            }
             EditorThumbnailLease? lease = await gameData.Thumbnails.AcquireAsync(path, 64, cancellationToken);
             if (cancellationToken.IsCancellationRequested)
             {

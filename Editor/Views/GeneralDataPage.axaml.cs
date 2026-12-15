@@ -28,6 +28,7 @@ internal sealed partial class GeneralDataPage : UserControl
 {
     private const double TableIdColumnWidth = 180;
     private const double TableFieldColumnWidth = 200;
+    private const double TableFileColumnWidth = 300;
     private readonly GeneralDataEditorWindow owner;
     private readonly ProjectDataStore gameData;
     private readonly GeneralDataPageViewModel viewModel;
@@ -49,6 +50,7 @@ internal sealed partial class GeneralDataPage : UserControl
     private readonly Grid tableHeader;
     private readonly ListBox tableList;
     private IReadOnlyList<GeneralDataTableColumn> tableColumns = [];
+    private string tableColumnDefinitions = string.Empty;
 
     private string? selectedMemberId => viewModel.SelectedMemberId;
     private string? renderedMemberId;
@@ -209,10 +211,11 @@ internal sealed partial class GeneralDataPage : UserControl
     private void rebuildTable()
     {
         tableColumns = viewModel.GetColumns();
-        string definitions = string.Join(
-            ",",
-            new[] { TableIdColumnWidth }.Concat(Enumerable.Repeat(TableFieldColumnWidth, tableColumns.Count)));
-        tableHeader.ColumnDefinitions = new ColumnDefinitions(definitions);
+        double[] widths = tableColumns.Select(column => GeneralDataParameterSchema.ReadTypeName(column.Definition["type"]) == "file"
+                ? TableFileColumnWidth : TableFieldColumnWidth)
+            .Prepend(TableIdColumnWidth).ToArray();
+        tableColumnDefinitions = string.Join(",", widths);
+        tableHeader.ColumnDefinitions = new ColumnDefinitions(tableColumnDefinitions);
         tableHeader.Children.Clear();
         tableHeader.Children.Add(buildTableHeaderCell("ID", 0));
         for (int index = 0; index < tableColumns.Count; index++)
@@ -223,7 +226,7 @@ internal sealed partial class GeneralDataPage : UserControl
                 index + 1,
                 column.Definition["comment"]?.GetValue<string>()));
         }
-        tableSurface.Width = TableIdColumnWidth + tableColumns.Count * TableFieldColumnWidth;
+        tableSurface.Width = widths.Sum();
 
         GeneralDataTableRow[] rows = viewModel.GetRows();
         syncingSelection = true;
@@ -258,13 +261,10 @@ internal sealed partial class GeneralDataPage : UserControl
     {
         if (row is null)
             return null;
-        string definitions = string.Join(
-            ",",
-            new[] { TableIdColumnWidth }.Concat(Enumerable.Repeat(TableFieldColumnWidth, tableColumns.Count)));
         Grid grid = new()
         {
-            ColumnDefinitions = new ColumnDefinitions(definitions),
-            Width = TableIdColumnWidth + tableColumns.Count * TableFieldColumnWidth,
+            ColumnDefinitions = new ColumnDefinitions(tableColumnDefinitions),
+            Width = tableSurface.Width,
         };
         grid.AddHandler(
             PointerPressedEvent,
@@ -330,13 +330,21 @@ internal sealed partial class GeneralDataPage : UserControl
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
             ColumnSpacing = 4,
         };
-        TextBlock summary = new()
+        if (type == "file")
         {
-            Text = summarizeComplexValue(type, rawValue),
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        complex.Children.Add(summary);
+            ResourcePreview preview = new(gameData, compact: true);
+            preview.SetReference(rawValue?.GetValue<string>() ?? string.Empty);
+            complex.Children.Add(preview);
+        }
+        else
+        {
+            complex.Children.Add(new TextBlock
+            {
+                Text = summarizeComplexValue(rawValue),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+        }
         Button edit = new()
         {
             Content = LocaleService.Get("EDIT"),
@@ -348,10 +356,8 @@ internal sealed partial class GeneralDataPage : UserControl
         return complex;
     }
 
-    private static string summarizeComplexValue(string type, JsonNode? value)
+    private static string summarizeComplexValue(JsonNode? value)
     {
-        if (type == "file")
-            return value?.GetValue<string>() ?? string.Empty;
         if (value is JsonArray array)
             return $"[{array.Count}]";
         if (value is JsonObject obj)
@@ -698,7 +704,7 @@ internal sealed partial class GeneralDataPage : UserControl
     private async Task onAddParamAsync(string memberId)
     {
         GeneralDataParamCreation? result = await AddParamDialog.ShowAsync(
-            owner, viewModel.ParameterNames, gameData.ProjectPath, gameData.Enums);
+            owner, viewModel.ParameterNames, gameData);
         if (result is null)
             return;
         if (!viewModel.AddParameter(result))
@@ -714,7 +720,7 @@ internal sealed partial class GeneralDataPage : UserControl
         GeneralDataParamCreation? result = await AddParamDialog.ShowEditAsync(
             owner,
             viewModel.ParameterNames.Where(name => name != paramName),
-            initialValue, gameData.ProjectPath, gameData.Enums);
+            initialValue, gameData);
         if (result is null)
             return;
 
@@ -775,57 +781,9 @@ internal sealed partial class GeneralDataPage : UserControl
 
         if (type == "file")
         {
-            string current = rawValue?.GetValue<string>() ?? string.Empty;
-            TextBox pathBox = EditorInputs.CreateReadOnlyTextBox(current);
-            Button browseBtn = new() { Content = "...", MinWidth = 36, Height = EditorInputs.FieldMinHeight };
-            browseBtn.Click += async (_, _) =>
-            {
-                string baseHint = paramDef["base"]?.GetValue<string>() ?? string.Empty;
-                if (!gameData.AssetPaths.TryResolveBaseHint(
-                        baseHint,
-                        out string startDir))
-                {
-                    return;
-                }
-                if (!gameData.AssetPaths.DirectoryExists(startDir))
-                    Directory.CreateDirectory(startDir);
-                string currentPath = pathBox.Text ?? string.Empty;
-                string? initialFilePath = GameAssetPath.TryToProjectFile(
-                    gameData.ProjectPath,
-                    currentPath,
-                    out string resolvedCurrent)
-                    ? resolvedCurrent
-                    : null;
-                string? path = await FileSelectorDialog.ShowAsync(
-                    owner,
-                    startDir,
-                    FileSelectorDialog.AllFilesFilter(),
-                    initialFilePath: initialFilePath,
-                    allowEmpty: true,
-                    assetPaths: gameData.AssetPaths);
-                if (path is null)
-                    return;
-                string assetPath = string.Empty;
-                if (path.Length != 0 && !gameData.AssetPaths.TryFromProjectFile(
-                        path,
-                        out assetPath)
-                    || string.Equals(
-                        rawValue?.GetValue<string>() ?? string.Empty,
-                        assetPath,
-                        StringComparison.Ordinal))
-                {
-                    return;
-                }
-                if (!viewModel.UpdateMemberValue(member, paramName, JsonValue.Create(assetPath)))
-                    return;
-                rawValue = member[paramName];
-                pathBox.Text = assetPath;
-            };
-            Grid fileRow = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
-            fileRow.Children.Add(pathBox);
-            Grid.SetColumn(browseBtn, 1);
-            fileRow.Children.Add(browseBtn);
-            return fileRow;
+            return new AssetFileEditor(owner, gameData, rawValue?.GetValue<string>() ?? string.Empty,
+                paramDef["base"]?.GetValue<string>(), FileSelectorDialog.AllFilesFilter(),
+                path => viewModel.UpdateMemberValue(member, paramName, JsonValue.Create(path)));
         }
 
         if (type == "list")
@@ -910,17 +868,14 @@ internal sealed partial class GeneralDataPage : UserControl
         JsonObject member)
     {
         string editorType = GeneralDataParameterSchema.GetValueSchema(paramDef).ToString();
-        JsonObject meta = buildTypedFieldMeta(LuaMetadataType.Parse(editorType));
-        BlueprintVariableField field = new(paramName, editorType, rawValue)
-        {
-            Meta = meta,
-        };
+        BlueprintVariableField field = new(paramName, editorType, rawValue);
         BlueprintVariableForm form = new()
         {
             AssetsDirectory = Path.Combine(gameData.ProjectPath, "Assets"),
             ProjectDirectory = gameData.ProjectPath,
             CellSize = gameData.Configs.getCellSize(),
             HistoryGameData = gameData,
+            ResourcePreviews = new ResourcePreviewContext(gameData),
             ShowFieldNames = false,
             EnumService = gameData.Enums,
         };
@@ -932,19 +887,5 @@ internal sealed partial class GeneralDataPage : UserControl
             viewModel.UpdateMemberValue(member, paramName, args.Value);
         };
         return form;
-    }
-
-    private static JsonObject buildTypedFieldMeta(LuaMetadataType type)
-    {
-        JsonObject meta = [];
-        if (type.Kind == LuaMetadataTypeKind.Named && type.Name == "file")
-            meta["PathVars"] = GameAssetPath.Root;
-        else if (type.Kind is LuaMetadataTypeKind.List or LuaMetadataTypeKind.Dictionary)
-        {
-            JsonObject itemMeta = buildTypedFieldMeta(type.Arguments[type.Kind == LuaMetadataTypeKind.List ? 0 : 1]);
-            if (itemMeta.Count > 0)
-                meta["ItemMeta"] = itemMeta;
-        }
-        return meta;
     }
 }

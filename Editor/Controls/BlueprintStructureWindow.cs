@@ -29,7 +29,7 @@ internal sealed class BlueprintStructureWindow : Window
         bool readOnly,
         Func<JsonObject, IReadOnlyList<BlueprintVariableField>>? createFields,
         LuaEnumService? enums,
-        BlueprintResourcePreviewContext? previews)
+        ResourcePreviewContext? previews)
     {
         Title = title;
         double contentHeight = Math.Max(200, fields.Count * 38 + 68);
@@ -115,7 +115,7 @@ internal sealed class BlueprintStructureWindow : Window
         bool readOnly,
         Func<JsonObject, IReadOnlyList<BlueprintVariableField>>? createFields = null,
         LuaEnumService? enums = null,
-        BlueprintResourcePreviewContext? previews = null)
+        ResourcePreviewContext? previews = null)
     {
         BlueprintStructureWindow window = new(
             title,

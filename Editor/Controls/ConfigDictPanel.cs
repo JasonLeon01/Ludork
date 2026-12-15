@@ -366,14 +366,31 @@ public sealed class ConfigDictPanel : Border
             ColumnDefinitions = new ColumnDefinitions(showRemove ? "*,Auto,Auto" : "*,Auto"),
             ColumnSpacing = 6,
         };
+        bool player = fileName == "System" && fieldNames[value] == "startPlayerBlueprint" && values is null;
+        IReadOnlyList<string> extensions = getExtensions(value["ext"]);
+        bool asset = isGameAssetFile(value)
+            && (extensions.Count == 0 || extensions.Any(ext => FileSelectorDialog.IsImage(ext) || MediaFileThumbnail.CanLoad(ext)));
+        string currentPath = initialValue;
         TextBox edit = EditorInputs.CreateReadOnlyTextBox(initialValue);
+        ResourcePreview? preview = player || asset
+            ? new ResourcePreview(new ResourcePreviewContext(gameData), edit,
+                player ? ResourcePreview.Kind.Actor : ResourcePreview.Kind.Asset)
+            : null;
+        void displayPath(string path)
+        {
+            currentPath = path;
+            preview?.SetReference(player ? BlueprintReference.ToReference(path) : path);
+            if (preview is null || player)
+                edit.Text = path;
+        }
+        displayPath(initialValue);
         Button browse = new() { Content = "..." };
         browse.Click += async (_, _) =>
         {
             if (fileName == "System" && fieldNames[value] == "startMap" && values is null)
             {
                 MapTargetPickerResult? target = await MapTargetPickerWindow.ShowPositionAsync(
-                    owner, gameData, edit.Text ?? string.Empty, data["startPos"]?["value"], requirePosition: true);
+                    owner, gameData, currentPath, data["startPos"]?["value"], requirePosition: true);
                 if (target?.Position is not JsonArray position
                     || !gameData.Configs.UpdateStartMap(target.RuntimePath, position))
                 {
@@ -384,13 +401,8 @@ public sealed class ConfigDictPanel : Border
                 rebuild();
                 return;
             }
-            string? selected = await selectFileName(value, edit.Text ?? string.Empty);
-            if (selected is null)
-                return;
-            bool changed = values is not null && index is int selectedIndex
-                ? !string.Equals(values[selectedIndex]?.GetValue<string>(), selected, StringComparison.Ordinal)
-                : !string.Equals(value["value"]?.GetValue<string>(), selected, StringComparison.Ordinal);
-            if (!changed)
+            string? selected = await selectFileName(value, currentPath, extensions);
+            if (selected is null || selected == currentPath || TopLevel.GetTopLevel(row) != owner)
                 return;
             if (values is not null && index is int targetIndex)
             {
@@ -403,22 +415,17 @@ public sealed class ConfigDictPanel : Border
                     return;
                 value["value"] = selected;
             }
-            edit.Text = selected;
+            displayPath(selected);
         };
-        Grid.SetColumn(edit, 0);
-        row.Children.Add(edit);
+        row.Children.Add((Control?)preview ?? edit);
         if (showRemove)
         {
             Button remove = createMinusButton();
             remove.Click += (_, _) => onRemove!();
-            Grid.SetColumn(browse, 1);
             Grid.SetColumn(remove, 2);
             row.Children.Add(remove);
         }
-        else
-        {
-            Grid.SetColumn(browse, 1);
-        }
+        Grid.SetColumn(browse, 1);
         row.Children.Add(browse);
         return row;
     }
@@ -429,12 +436,11 @@ public sealed class ConfigDictPanel : Border
         Foreground = EditorTheme.Brush("Error"),
     };
 
-    private async Task<string?> selectFileName(JsonObject value, string current)
+    private async Task<string?> selectFileName(JsonObject value, string current, IReadOnlyList<string> extensions)
     {
         string root = getFileRoot(value);
         if (gameData.Worlds.MapPathPolicy.IsMapsRoot(root))
             return await MapTargetPickerWindow.ShowPathAsync(owner, gameData, current);
-        IReadOnlyList<string> extensions = getExtensions(value["ext"]);
         string filterStr = extensions.Count == 0
             ? FileSelectorDialog.AllFilesFilter(star: true)
             : FileSelectorDialog.FilesFilter(extensions.Select(e => "*" + e).ToArray());

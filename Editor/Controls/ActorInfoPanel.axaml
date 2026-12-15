@@ -16,7 +16,7 @@
                     </Grid>
                     <Grid ColumnDefinitions="78,*,Auto,Auto" ColumnSpacing="4">
                         <TextBlock x:Name="BlueprintLabel" Foreground="{DynamicResource Editor.TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
-                        <TextBox x:Name="BlueprintPath" Grid.Column="1" HorizontalAlignment="Stretch" />
+                        <ContentControl x:Name="BlueprintPath" Grid.Column="1" HorizontalContentAlignment="Stretch" />
                         <Button x:Name="BlueprintOpenButton" Grid.Column="2" Height="28" Padding="8,0" />
                         <Button x:Name="BlueprintLocateButton" Grid.Column="3" Height="28" Padding="8,0" />
                     </Grid>

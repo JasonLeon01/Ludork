@@ -373,13 +373,14 @@ public sealed partial class MapDataService
         if (layer is null)
             return false;
         string normalizedPath = material ?? string.Empty;
-        if (normalizedPath.Length != 0 && !GameAssetPath.IsCanonical(normalizedPath))
+        if (normalizedPath.Length != 0 && !GameDataPath.TryGetMaterialKey(normalizedPath, out _))
             return false;
         if (string.Equals(layer["material"]?.GetValue<string>() ?? string.Empty, normalizedPath, StringComparison.Ordinal))
             return false;
         store.RecordMapSnapshot(mapKey);
         layer["material"] = normalizedPath;
         store.refreshModifiedState();
+        NotifyMapContentChanged(mapKey);
         return true;
     }
 

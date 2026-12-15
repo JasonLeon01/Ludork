@@ -389,9 +389,9 @@ public partial class MainWindow
     {
         if (viewModel is null)
             return;
-        string? material = await FileSelectorDialog.SelectLayerMaterialAsync(
+        string? material = await FileSelectorDialog.SelectMaterialAsync(
             this,
-            viewModel.GameData.ProjectPath,
+            viewModel.GameData,
             viewModel.MapWorkspace.getLayerMaterial(layerName));
         if (material is not null)
             viewModel.MapWorkspace.setLayerMaterial(layerName, material);

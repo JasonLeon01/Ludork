@@ -49,7 +49,7 @@ public sealed class WorldMapEditWindow : Window
         worldNameBox.Text = initial.WorldName;
         widthBox.Value = initial.Width;
         heightBox.Value = initial.Height;
-        fogEditor = new MapFogEditor(this, MapVisualSettings.From(initial));
+        fogEditor = new MapFogEditor(this, gameData, MapVisualSettings.From(initial));
 
         Grid form = new() { RowSpacing = 8 };
         if (isNew)
@@ -57,7 +57,7 @@ public sealed class WorldMapEditWindow : Window
         EditorFormRows.Add(form, LocaleService.Get("WORLD_NAME"), worldNameBox);
         EditorFormRows.Add(form, LocaleService.Get("MAP_WIDTH"), widthBox);
         EditorFormRows.Add(form, LocaleService.Get("MAP_HEIGHT"), heightBox);
-        EditorFormRows.Add(form, LocaleService.Get("MAP_PANORAMA"), createFileRow(fogEditor.PanoramaBox, "Panoramas"));
+        EditorFormRows.Add(form, LocaleService.Get("MAP_PANORAMA"), fogEditor.Panorama);
         EditorFormRows.Add(form, LocaleService.Get("MAP_FOG"), fogEditor.Enabled);
         EditorFormRows.Add(form, string.Empty, fogEditor.Options);
 
@@ -99,48 +99,6 @@ public sealed class WorldMapEditWindow : Window
         return new WorldMapEditWindow(gameData, initial, isNew).ShowDialog<WorldMapInfo?>(owner);
     }
 
-    private Control createFileRow(TextBox textBox, string rootName)
-    {
-        Button browse = new() { Content = "...", MinWidth = 36 };
-        browse.Click += async (_, _) => await selectFileAsync(textBox, rootName);
-        Grid row = new()
-        {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-            ColumnSpacing = 6,
-        };
-        row.Children.Add(textBox);
-        Grid.SetColumn(browse, 1);
-        row.Children.Add(browse);
-        return row;
-    }
-
-    private async Task selectFileAsync(TextBox target, string rootName)
-    {
-        string root = Path.Combine(gameData.ProjectPath, "Assets", rootName);
-        root = gameData.AssetPaths.ResolveLogicalPath(root);
-        if (!gameData.AssetPaths.DirectoryExists(root))
-            Directory.CreateDirectory(root);
-        string current = target.Text ?? string.Empty;
-        string? initialFilePath = GameAssetPath.TryToProjectFile(gameData.ProjectPath, current,
-            out string resolvedCurrent)
-            ? resolvedCurrent
-            : null;
-        string? path = await FileSelectorDialog.ShowAsync(
-            this,
-            root,
-            FileSelectorDialog.ImageFilesFilter(),
-            initialFilePath: initialFilePath,
-            allowEmpty: true);
-        if (path is null)
-            return;
-        string assetPath = string.Empty;
-        if (path.Length == 0
-            || gameData.AssetPaths.TryFromProjectFile(path, out assetPath))
-        {
-            target.Text = assetPath;
-        }
-    }
-
     private void onConfirm(object? sender, RoutedEventArgs args)
     {
         string directoryName = isNew
@@ -164,7 +122,7 @@ public sealed class WorldMapEditWindow : Window
             errorText.Text = LocaleService.Get("WORLD_NAME_EMPTY");
             return;
         }
-        string panorama = fogEditor.PanoramaBox.Text?.Trim() ?? string.Empty;
+        string panorama = fogEditor.Panorama.Reference.Trim();
         if (panorama.Length != 0 && !GameAssetPath.IsCanonical(panorama))
         {
             errorText.Text = $"Invalid game asset path: {panorama}";

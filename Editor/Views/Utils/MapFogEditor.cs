@@ -19,7 +19,7 @@ internal sealed class MapFogEditor
     private Color colour = Colors.White;
 
     public CheckBox Enabled { get; } = new();
-    public TextBox PanoramaBox { get; } = EditorInputs.CreateReadOnlyTextBox();
+    public AssetFileEditor Panorama { get; }
     public StackPanel Options { get; } = new() { Spacing = 8 };
     public JsonObject Value => new()
     {
@@ -30,11 +30,11 @@ internal sealed class MapFogEditor
         ["turbulence"] = (double)(turbulence.Value ?? 0.5m), ["seed"] = (int)(seed.Value ?? 0),
     };
 
-    public MapFogEditor(Window owner, MapVisualSettings initial)
+    public MapFogEditor(Window owner, ProjectDataStore gameData, MapVisualSettings initial)
     {
         JsonObject fog = initial.Fog;
         Enabled.IsChecked = fog["enabled"]?.GetValue<bool>() == true;
-        PanoramaBox.Text = initial.Panorama;
+        Panorama = new AssetFileEditor(owner, gameData, initial.Panorama, "Panoramas", FileSelectorDialog.ImageFilesFilter());
         density.Value = read(fog["density"], 0.5m);
         scale.Value = read(fog["scale"], 256);
         velocityX.Value = read(fog["velocity"]?[0], 15);

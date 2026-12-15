@@ -11,7 +11,6 @@ using Ludork.Services;
 using Ludork.Views.Utils;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -29,8 +28,8 @@ public sealed class MapEditWindow : Window
     private readonly TextBox mapNameBox = EditorInputs.CreateEditableTextBox();
     private readonly NumericUpDown widthBox = EditorInputs.CreateNumericUpDown(13, 1, 32768, 1);
     private readonly NumericUpDown heightBox = EditorInputs.CreateNumericUpDown(13, 1, 32768, 1);
-    private readonly TextBox bgmBox = EditorInputs.CreateReadOnlyTextBox();
-    private readonly TextBox bgsBox = EditorInputs.CreateReadOnlyTextBox();
+    private readonly AssetFileEditor bgmBox;
+    private readonly AssetFileEditor bgsBox;
     private readonly TextBlock errorText = new() { Foreground = EditorTheme.Brush("Error"), TextWrapping = TextWrapping.Wrap };
     private readonly Button ambientButton = new();
     private readonly Border ambientSwatch = new();
@@ -67,9 +66,9 @@ public sealed class MapEditWindow : Window
         mapNameBox.Text = initial.MapName;
         widthBox.Value = initial.Width;
         heightBox.Value = initial.Height;
-        bgmBox.Text = initial.Bgm;
-        bgsBox.Text = initial.Bgs;
-        fogEditor = new MapFogEditor(this, MapVisualSettings.From(initial));
+        bgmBox = createAudioEditor(initial.Bgm, true);
+        bgsBox = createAudioEditor(initial.Bgs, false);
+        fogEditor = new MapFogEditor(this, gameData, MapVisualSettings.From(initial));
         ambientButton.Content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -100,9 +99,9 @@ public sealed class MapEditWindow : Window
         EditorFormRows.Add(form, LocaleService.Get("MAP_HEIGHT"), heightBox);
         ambientButton.Click += onPickAmbient;
         EditorFormRows.Add(form, LocaleService.Get("AMBIENT_LIGHT"), ambientButton);
-        EditorFormRows.Add(form, LocaleService.Get("MAP_BGM"), createFileRow(bgmBox, "Musics", true));
-        EditorFormRows.Add(form, LocaleService.Get("MAP_BGS"), createFileRow(bgsBox, "Musics", false));
-        EditorFormRows.Add(form, LocaleService.Get("MAP_PANORAMA"), createFileRow(fogEditor.PanoramaBox, "Panoramas", null));
+        EditorFormRows.Add(form, LocaleService.Get("MAP_BGM"), bgmBox);
+        EditorFormRows.Add(form, LocaleService.Get("MAP_BGS"), bgsBox);
+        EditorFormRows.Add(form, LocaleService.Get("MAP_PANORAMA"), fogEditor.Panorama);
         EditorFormRows.Add(form, LocaleService.Get("MAP_FOG"), fogEditor.Enabled);
         EditorFormRows.Add(form, string.Empty, fogEditor.Options);
 
@@ -136,54 +135,11 @@ public sealed class MapEditWindow : Window
         return new MapEditWindow(gameData, initial, currentKey, isNew, keyPrefix).ShowDialog<MapInfo?>(owner);
     }
 
-    private Control createFileRow(TextBox textBox, string rootName, bool? isBgm)
+    private AssetFileEditor createAudioEditor(string initial, bool isBgm)
     {
-        Button browse = new() { Content = "...", MinWidth = 36 };
-        browse.Click += async (_, _) => await selectFileAsync(
-            textBox,
-            rootName,
-            rootName is "Panoramas"
-                ? FileSelectorDialog.ImageFilesFilter()
-                : FileSelectorDialog.AudioFilesFilter());
-        Grid row = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
-        row.Children.Add(textBox);
-        Grid.SetColumn(browse, 1);
-        row.Children.Add(browse);
-        if (isBgm is null)
-            return row;
         Button filter = new() { Content = LocaleService.Get("FILTER") };
-        filter.Click += async (_, _) => await editFilterAsync(isBgm.Value);
-        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        Grid.SetColumn(filter, 2);
-        row.Children.Add(filter);
-        return row;
-    }
-
-    private async Task selectFileAsync(TextBox target, string rootName, string filterStr)
-    {
-        string root = Path.Combine(gameData.ProjectPath, "Assets", rootName);
-        root = gameData.AssetPaths.ResolveLogicalPath(root);
-        if (!gameData.AssetPaths.DirectoryExists(root))
-            Directory.CreateDirectory(root);
-        string current = target.Text ?? string.Empty;
-        string? initialFilePath = GameAssetPath.TryToProjectFile(gameData.ProjectPath, current,
-            out string resolvedCurrent)
-            ? resolvedCurrent
-            : null;
-        string? path = await FileSelectorDialog.ShowAsync(
-            this,
-            root,
-            filterStr,
-            initialFilePath: initialFilePath,
-            allowEmpty: true);
-        if (path is null)
-            return;
-        string assetPath = string.Empty;
-        if (path.Length == 0
-            || gameData.AssetPaths.TryFromProjectFile(path, out assetPath))
-        {
-            target.Text = assetPath;
-        }
+        filter.Click += async (_, _) => await editFilterAsync(isBgm);
+        return new AssetFileEditor(this, gameData, initial, "Musics", FileSelectorDialog.AudioFilesFilter(), extra: filter);
     }
 
     private async Task editFilterAsync(bool isBgm)
@@ -227,12 +183,7 @@ public sealed class MapEditWindow : Window
             errorText.Text = LocaleService.Get("MAP_FILE_NAME_EXISTS");
             return;
         }
-        foreach (string assetPath in new[]
-                 {
-                     bgmBox.Text ?? string.Empty,
-                     bgsBox.Text ?? string.Empty,
-                     fogEditor.PanoramaBox.Text ?? string.Empty,
-                 })
+        foreach (string assetPath in new[] { bgmBox.Reference, bgsBox.Reference, fogEditor.Panorama.Reference })
         {
             if (assetPath.Length != 0 && !GameAssetPath.IsCanonical(assetPath))
             {
@@ -264,12 +215,12 @@ public sealed class MapEditWindow : Window
                 (int)ambientColor.G,
                 (int)ambientColor.B,
                 (int)ambientColor.A),
-            Bgm = bgmBox.Text?.Trim() ?? string.Empty,
+            Bgm = bgmBox.Reference,
             BgmFilter = cloneObject(bgmFilter),
-            Bgs = bgsBox.Text?.Trim() ?? string.Empty,
+            Bgs = bgsBox.Reference,
             BgsFilter = cloneObject(bgsFilter),
             Fog = fogEditor.Value,
-            Panorama = fogEditor.PanoramaBox.Text?.Trim() ?? string.Empty,
+            Panorama = fogEditor.Panorama.Reference,
         });
     }
 

@@ -10,18 +10,19 @@ using Ludork.Views.Utils;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Ludork.Controls;
 
-internal sealed class BlueprintResourcePreview : Grid
+internal sealed class ResourcePreview : Grid
 {
     internal enum Kind { Asset, Material, Actor, Region }
 
-    private readonly BlueprintResourcePreviewContext context;
+    private readonly ResourcePreviewContext context;
     private readonly Kind kind;
-    private readonly TextBox summary;
+    private readonly TextBox? summary;
     private readonly Border tile;
     private readonly Image image = new() { Stretch = Stretch.Uniform };
     private readonly Image enlarged = new() { Stretch = Stretch.Uniform };
@@ -34,13 +35,13 @@ internal sealed class BlueprintResourcePreview : Grid
     private readonly StackPanel tip = new() { Spacing = 6 };
     private readonly Control checker = new BlueprintCheckerboard { IsVisible = false };
     private readonly Control largeImage;
-    private readonly Button play;
+    private readonly Button? play;
     private readonly BlueprintMaterialPreview? material;
     private readonly BlueprintMaterialPreview? largeMaterial;
     private ProjectDataStore data => context.Data;
-    private string reference = string.Empty;
-    private string description => kind == Kind.Region && crop is not null
-        ? reference + Environment.NewLine + summary.Text : reference;
+    public string Reference { get; private set; } = string.Empty;
+    private string description => kind == Kind.Region && crop is { } rect
+        ? Reference + Environment.NewLine + $"(({rect.X}, {rect.Y}), ({rect.Width}, {rect.Height}))" : Reference;
     private string? file;
     private RectRangeSelection? crop;
     private Rect viewport;
@@ -49,14 +50,22 @@ internal sealed class BlueprintResourcePreview : Grid
     private EditorThumbnailLease? lease;
     private ActorPreviewLease? actor;
 
-    public BlueprintResourcePreview(BlueprintResourcePreviewContext context, TextBox summary, Kind kind)
+    public ResourcePreview(ProjectDataStore data, Kind kind = Kind.Asset, bool compact = false, bool thumbnailOnly = false)
+        : this(new ResourcePreviewContext(data, compact: compact), thumbnailOnly ? null : EditorInputs.CreateReadOnlyTextBox(), kind)
+    {
+    }
+
+    public ResourcePreview(ResourcePreviewContext context, TextBox? summary, Kind kind)
     {
         this.context = context;
         this.summary = summary;
         this.kind = kind;
         int size = context.Compact ? 28 : 48;
-        ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto");
-        ColumnSpacing = 4;
+        if (summary is not null)
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto");
+            ColumnSpacing = 4;
+        }
         Grid content = new() { Children = { checker, image } };
         if (kind == Kind.Material)
         {
@@ -81,19 +90,20 @@ internal sealed class BlueprintResourcePreview : Grid
             }
         };
         Children.Add(tile);
-        summary.VerticalAlignment = VerticalAlignment.Center;
-        SetColumn(summary, 1);
-        Children.Add(summary);
-        play = new Button
+        if (summary is not null)
         {
-            Content = EditorIconView.CreateImage("EditorImage.Play", 14, 14),
-            Width = 24, Height = EditorInputs.FieldMinHeight, Padding = new Thickness(0),
-            IsVisible = false,
-        };
-        ToolTip.SetTip(play, LocaleService.Get("RUN_PLAY"));
-        play.Click += async (_, _) => await openAsync();
-        SetColumn(play, 2);
-        Children.Add(play);
+            summary.VerticalAlignment = VerticalAlignment.Center;
+            SetColumn(summary, 1);
+            Children.Add(summary);
+            if (kind == Kind.Asset)
+            {
+                play = CreatePlayButton();
+                play.IsVisible = false;
+                play.Click += async (_, _) => await openAsync();
+                SetColumn(play, 2);
+                Children.Add(play);
+            }
+        }
         largeImage = new Grid
         {
             Width = 224, Height = 224, ClipToBounds = true, IsVisible = false,
@@ -116,25 +126,53 @@ internal sealed class BlueprintResourcePreview : Grid
         SizeChanged += (_, _) => updateActivity();
     }
 
+    internal static Button CreatePlayButton()
+    {
+        Button button = new()
+        {
+            Content = EditorIconView.CreateImage("EditorImage.Play", 14, 14),
+            Width = 24, Height = EditorInputs.FieldMinHeight, Padding = new Thickness(0),
+        };
+        ToolTip.SetTip(button, LocaleService.Get("RUN_PLAY"));
+        return button;
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         double width = Math.Min(availableSize.Width, context.Compact ? 252 : 400);
         return base.MeasureOverride(new Size(width, availableSize.Height));
     }
 
+    public void SetRegion(string reference, JsonNode? rectangle, bool zeroIsFull = false)
+    {
+        RectRangeSelection? region = rectangle is JsonArray { Count: >= 4 } values
+            ? new RectRangeSelection(JsonScalar.IntegerFromText(values[0]), JsonScalar.IntegerFromText(values[1]),
+                JsonScalar.IntegerFromText(values[2]), JsonScalar.IntegerFromText(values[3]))
+            : null;
+        bool visible = reference.Length != 0 && region.HasValue
+            && !(zeroIsFull && region is { Width: 0, Height: 0 });
+        SetReference(visible ? reference : string.Empty, region);
+        IsVisible = visible;
+    }
+
     public void SetReference(string value, RectRangeSelection? region = null)
     {
+        if (value.Length > 0 && value == Reference && crop == region)
+            return;
         release();
-        reference = value;
+        Reference = value;
         crop = region;
         bool media = kind == Kind.Asset && MediaFileThumbnail.CanLoad(value);
         bool supported = value.Length == 0 || kind != Kind.Asset || media || FileSelectorDialog.IsImage(value);
         tile.IsVisible = supported;
-        play.IsVisible = media;
-        play.IsEnabled = false;
+        if (play is not null)
+        {
+            play.IsVisible = media;
+            play.IsEnabled = false;
+        }
         if (material is not null)
             material.IsVisible = value.Length != 0;
-        if (kind != Kind.Region)
+        if (summary is not null && kind != Kind.Region)
         {
             summary.Text = kind == Kind.Actor ? value[(value.LastIndexOf('.') + 1)..]
                 : supported ? Path.GetFileName(value) : value;
@@ -177,9 +215,9 @@ internal sealed class BlueprintResourcePreview : Grid
 
     private void updateActivity()
     {
-        bool active = context.Active && tile.IsVisible && reference.Length != 0 && VisualRoot is not null
+        bool active = context.Active && tile.IsVisible && Reference.Length != 0 && VisualRoot is not null
             && !data.IsDisposed && MapPreviewService.IsVisible(this)
-            && (context.Compact || viewport.Intersects(new Rect(Bounds.Size)));
+            && (context.IsNode || viewport.Intersects(new Rect(Bounds.Size)));
         if (!active)
         {
             release();
@@ -192,8 +230,8 @@ internal sealed class BlueprintResourcePreview : Grid
         detail.Text = description;
         if (material is not null)
         {
-            material.SetMaterial(reference);
-            largeMaterial!.SetMaterial(reference, animated: true);
+            material.SetMaterial(Reference);
+            largeMaterial!.SetMaterial(Reference, animated: true);
             return;
         }
         if (kind == Kind.Actor && data.BlueprintPreviews is BlueprintPreviewService previews)
@@ -236,7 +274,7 @@ internal sealed class BlueprintResourcePreview : Grid
                     return;
                 }
                 (EditorThumbnailLease? loaded, ActorVisualDescriptor? descriptor) =
-                    await previews.LoadPreviewAsync(reference, 224, token);
+                    await previews.LoadPreviewAsync(Reference, 224, token);
                 if (token.IsCancellationRequested)
                 {
                     loaded?.Dispose();
@@ -256,7 +294,7 @@ internal sealed class BlueprintResourcePreview : Grid
                 onActorFrame(null, EventArgs.Empty);
                 return;
             }
-            string path = reference;
+            string path = Reference;
             string? resolved = await data.Thumbnails.ReadAsync(() => data.AssetPaths.TryResolveAsset(path, out string result)
                 ? result : null, token);
             token.ThrowIfCancellationRequested();
@@ -267,7 +305,8 @@ internal sealed class BlueprintResourcePreview : Grid
             }
             file = resolved;
             bool media = MediaFileThumbnail.CanLoad(resolved);
-            play.IsEnabled = media;
+            if (play is not null)
+                play.IsEnabled = media;
             if (MediaFileTypes.IsAudio(resolved))
             {
                 display(MediaFileThumbnail.GetPlaceholder(resolved), false);
@@ -375,6 +414,7 @@ internal sealed class BlueprintResourcePreview : Grid
         lease?.Dispose();
         lease = null;
         file = null;
-        play.IsEnabled = false;
+        if (play is not null)
+            play.IsEnabled = false;
     }
 }

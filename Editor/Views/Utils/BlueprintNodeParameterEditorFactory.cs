@@ -129,8 +129,8 @@ public sealed class BlueprintNodeParameterEditorFactory
     {
         string current = BlueprintNodeParameterValues.GetString(request.Value);
         TextBox summary = EditorInputs.CreateReadOnlyTextBox(current);
-        BlueprintResourcePreview? preview = request.ResourcePreviews is { } context
-            ? new BlueprintResourcePreview(context, summary, BlueprintResourcePreview.Kind.Actor) : null;
+        ResourcePreview? preview = request.ResourcePreviews is { } context
+            ? new ResourcePreview(context, summary, ResourcePreview.Kind.Actor) : null;
         preview?.SetReference(current);
         Button browseButton = createBrowseButton();
         Grid editor = createSummaryEditor((Control?)preview ?? summary, browseButton);

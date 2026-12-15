@@ -161,7 +161,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         variableForm.IsReadOnly = !document.CanEditAttributes;
         variableForm.ShowSourceGroups = document.Kind == BlueprintEditorDocumentKind.Blueprint;
         variableForm.HistoryGameData = gameData;
-        variableForm.ResourcePreviews = new BlueprintResourcePreviewContext(gameData);
+        variableForm.ResourcePreviews = new ResourcePreviewContext(gameData);
         variableForm.FieldActionFactory = createAttributeAction;
         variableForm.PathActionFactory = createPathAction;
         variableForm.CanRemoveComponent = field => viewModel.HasLocalAttribute(field.Name);

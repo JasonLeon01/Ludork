@@ -1,4 +1,6 @@
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Ludork.Services;
 using System;
 using System.IO;
@@ -13,6 +15,7 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
 {
     private readonly EditorThumbnailService thumbnails;
     private readonly ProjectAssetPaths assetPaths;
+    private readonly BlueprintPreviewService previews;
     private readonly BlueprintPreviewSession blueprintPreview;
     private IImage placeholder;
     private bool image;
@@ -27,6 +30,8 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
     private bool preload;
     private int presentationSize;
     private string? blueprintReference;
+    private string? materialPath;
+    private Bitmap? materialFrame;
     private string revision = string.Empty;
     private string relativePath;
     private int depth;
@@ -44,6 +49,7 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
         this.placeholder = placeholder;
         this.thumbnails = thumbnails;
         this.assetPaths = assetPaths;
+        this.previews = previews;
         blueprintPreview = new BlueprintPreviewSession(previews);
         blueprintPreview.FrameChanged += onPreviewFrameChanged;
         icon = placeholder;
@@ -89,18 +95,20 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(FullPath));
         OnPropertyChanged(nameof(Name));
         releasePreview();
+        materialPath = null;
         if (preload)
             startPreview();
     }
 
-    public void UpdateSource(string version, string? reference)
+    public void UpdateSource(string version, string? reference, string? material = null)
     {
-        if (revision == version && blueprintReference == reference)
+        if (revision == version && blueprintReference == reference && materialPath == material)
             return;
+        releasePreview();
         revision = version;
         dataInfo = null;
         blueprintReference = reference;
-        releasePreview();
+        materialPath = material;
         if (preload)
             startPreview();
     }
@@ -116,7 +124,7 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
         visible = presentations.Values.Any(value => value.Visible);
         preload = presentations.Count > 0;
         pixelSize = presentations.Values.Select(value => value.Size).DefaultIfEmpty(pixelSize).Max();
-        if (!preload || presentationSize != pixelSize)
+        if (materialPath is null ? !preload || presentationSize != pixelSize : !visible)
             releasePreview();
         presentationSize = pixelSize;
         if (preload && request is null)
@@ -137,10 +145,31 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
 
     private void startPreview()
     {
-        if (IsDirectory || !image && !MediaFileThumbnail.CanLoad(FullPath) && blueprintReference is null || request is not null)
+        if (IsDirectory || request is not null)
+            return;
+        if (materialPath is not null)
+        {
+            if (!visible)
+                return;
+            previews.Runtime.Changed += onRuntimeChanged;
+            previews.Runtime.ResourcesInvalidated += onRuntimeChanged;
+        }
+        else if (!image && !MediaFileThumbnail.CanLoad(FullPath) && blueprintReference is null)
             return;
         request = new CancellationTokenSource();
         _ = loadPreviewAsync(request.Token);
+    }
+
+    private void onRuntimeChanged(object? sender, EventArgs args)
+    {
+        CancellationTokenSource? current = request;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (current is null || current != request)
+                return;
+            releasePreview();
+            startPreview();
+        }, DispatcherPriority.Background);
     }
 
     private async Task loadPreviewAsync(CancellationToken token)
@@ -148,7 +177,13 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
         EditorThumbnailLease? loaded = null;
         try
         {
-            if (image)
+            if (materialPath is not null)
+            {
+                MaterialPreviewFrame frame = await previews.MaterialPreviews.GetThumbnailAsync(materialPath, token);
+                token.ThrowIfCancellationRequested();
+                materialFrame = Controls.PreviewFrameSurface.CreateBitmap(frame.Width, frame.Height, frame.Stride, frame.Pixels);
+            }
+            else if (image)
                 loaded = await thumbnails.AcquireAsync(assetPaths.ResolveReadPath(FullPath), presentationSize, token);
             else if (MediaFileThumbnail.CanLoad(FullPath))
                 loaded = await MediaFileThumbnail.AcquireAsync(thumbnails, assetPaths.ResolveReadPath(FullPath), presentationSize, token);
@@ -162,10 +197,11 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
             loaded = null;
             updateFrame();
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
         }
-        catch (IOException)
+        catch (Exception exception) when (PreviewHostConnection.IsProtocolException(exception)
+            || exception is InvalidOperationException or ArgumentException or UnauthorizedAccessException)
         {
         }
         finally
@@ -176,10 +212,17 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
 
     private void releasePreview()
     {
+        if (materialPath is not null && request is not null)
+        {
+            previews.Runtime.Changed -= onRuntimeChanged;
+            previews.Runtime.ResourcesInvalidated -= onRuntimeChanged;
+        }
         request?.Cancel();
         request?.Dispose();
         request = null;
         Icon = placeholder;
+        materialFrame?.Dispose();
+        materialFrame = null;
         thumbnail?.Dispose();
         thumbnail = null;
         blueprintPreview.Clear();
@@ -194,7 +237,7 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
     {
         if (disposed)
             return;
-        Icon = blueprintPreview.Frame ?? thumbnail?.Bitmap ?? placeholder;
+        Icon = materialFrame ?? blueprintPreview.Frame ?? thumbnail?.Bitmap ?? placeholder;
         PreviewFrameRevision++;
     }
 }

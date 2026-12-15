@@ -27,7 +27,7 @@ internal sealed class BillboardItemEditor : UserControl
             TextBox box = EditorInputs.CreateReadOnlyTextBox(formatSummary(current));
             if (request.ResourcePreviews is { } context && JsonScalar.String(current["kind"]) == "image")
             {
-                BlueprintResourcePreview preview = new(context, box, BlueprintResourcePreview.Kind.Asset);
+                ResourcePreview preview = new(context, box, ResourcePreview.Kind.Asset);
                 preview.SetReference(JsonScalar.String(current["image"], string.Empty));
                 summary.Child = preview;
             }

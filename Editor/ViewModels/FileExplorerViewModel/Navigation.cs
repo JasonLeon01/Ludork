@@ -293,6 +293,12 @@ public sealed partial class FileExplorerViewModel
         entry.IsModified = document?.IsModified == true;
         if (!updateSource)
             return;
+        if (document is { Section: "Materials", Exists: true })
+        {
+            entry.UpdateSource($"material:{document.Id}:{document.LastContentChangeRevision}", null,
+                GameDataPath.Materials + "/" + document.Key + DataConfig.DataFileExtension);
+            return;
+        }
         string? blueprint = previewService.GetBlueprintReferenceForPath(entry.FullPath);
         if (document is not null)
             entry.UpdateSource($"document:{document.Id}:{document.LastContentChangeRevision}:{previewService.ResolutionRevision}:{visualVersion}", blueprint);

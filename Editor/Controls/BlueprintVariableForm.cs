@@ -71,7 +71,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
     public event EventHandler<BlueprintComponentFieldEventArgs>? ComponentRemoveRequested;
 
     public IReadOnlyList<BlueprintVariableField> Fields => fields;
-    internal BlueprintResourcePreviewContext? ResourcePreviews { get; set; }
+    internal ResourcePreviewContext? ResourcePreviews { get; set; }
 
     public Func<BlueprintVariableField, Control?>? FieldActionFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control?>? PathActionFactory { get; set; }
@@ -293,7 +293,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             resetInstanceVariableValues(name, nextType);
         }
         if (affectsInstanceVariable && typeChanged
-            || name == "material" && ResourcePreviews?.Compact == true && rows.ContainsKey("materialParameters"))
+            || name == "material" && ResourcePreviews?.IsNode == true && rows.ContainsKey("materialParameters"))
             RefreshEditors();
         refreshDependencyStates();
     }
