@@ -315,7 +315,10 @@ public sealed partial class BlueprintPreviewService : IDisposable
             isCharacter,
             animated,
             interval,
-            frameCount);
+            frameCount)
+        {
+            SurfaceProperties = SurfacePropertyFields.Read(getResolvedValue(resolved, SurfacePropertyFields.Name)),
+        };
     }
 
     private static JsonNode? getResolvedValue(ResolvedBlueprintClass resolved, string attrName)

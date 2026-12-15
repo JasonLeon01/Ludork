@@ -69,9 +69,10 @@ internal sealed class BlueprintEditorViewModel : ViewModelBase, IDisposable
         return resolver.IsDerivedFrom(ResolvedClass ?? ResolveClass(), "Engine.Actor");
     }
 
-    public bool HasLocalAttribute(string name)
+    public bool HasLocalAttribute(string name, string? member = null)
     {
-        return Document.Data["attrs"] is JsonObject attrs && attrs.ContainsKey(name);
+        return Document.Data["attrs"] is JsonObject attrs && (member is null
+            ? attrs.ContainsKey(name) : attrs[name] is JsonObject value && value.ContainsKey(member));
     }
 
     public bool IsGeneralDataSelector(string name)
@@ -196,6 +197,15 @@ internal sealed class BlueprintEditorViewModel : ViewModelBase, IDisposable
         return Document.AddAttribute(creation.Name, definition, creation.Value);
     }
     public bool CommitAttribute(string name, JsonNode? value) => Document.CommitAttribute(name, value);
+
+    internal bool EditSurfaceProperty(string member, JsonNode? value)
+    {
+        JsonNode? current = Document.Data["attrs"]?[SurfacePropertyFields.Name];
+        JsonObject? next = SurfacePropertyFields.EditOverride(current, member, value);
+        return next is null
+            ? Document.RemoveAttribute(SurfacePropertyFields.Name)
+            : Document.CommitAttribute(SurfacePropertyFields.Name, next);
+    }
     public bool RemoveAttribute(string name) => Document.RemoveAttribute(name);
     public bool CommitParent(string parent) => Document.CommitParent(parent);
     public bool AddEvent(string name)

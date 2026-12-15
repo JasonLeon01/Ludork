@@ -95,7 +95,14 @@ internal sealed class PreviewAssetProjection(ProjectAssetPaths assetPaths)
         foreach (string name in new[] { "tilesets", "autoTiles" })
             if (scene[name] is JsonObject tiles)
                 foreach (JsonObject tile in tiles.Select(pair => pair.Value).OfType<JsonObject>())
+                {
                     projectValue(tile, "fileName");
+                    if (name == "autoTiles")
+                        projectInstanceParameters(tile);
+                    else if (tile["materialParameters"] is JsonObject overrides && tile["materials"] is JsonObject paths)
+                        foreach ((string index, JsonNode? values) in overrides)
+                            projectInstanceParameters(paths[index], values);
+                }
         if (scene["particles"] is JsonObject particles)
             foreach (JsonObject particle in particles.Select(pair => pair.Value).OfType<JsonObject>())
                 projectParticle(particle);
@@ -156,10 +163,13 @@ internal sealed class PreviewAssetProjection(ProjectAssetPaths assetPaths)
                 projectValue(values, key);
     }
 
-    private void projectInstanceParameters(JsonObject owner)
+    private void projectInstanceParameters(JsonObject owner) =>
+        projectInstanceParameters(owner["material"], owner["materialParameters"]);
+
+    private void projectInstanceParameters(JsonNode? path, JsonNode? parameters)
     {
-        if (JsonScalar.String(owner["material"]) is string material
-            && owner["materialParameters"] is JsonObject values
+        if (JsonScalar.String(path) is string material
+            && parameters is JsonObject values
             && materialTextureParameters.TryGetValue(material, out string[]? names))
             foreach (string name in names)
                 projectValue(values, name);

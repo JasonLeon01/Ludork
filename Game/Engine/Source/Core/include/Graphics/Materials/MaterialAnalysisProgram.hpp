@@ -1,5 +1,6 @@
 #pragma once
 
+#include <General/SurfaceProperties.hpp>
 #include <Graphics/Materials/MaterialSurfaceField.hpp>
 
 #include <Graphics/Materials/MaterialCompiler.hpp>
@@ -33,7 +34,9 @@ public:
         Smoothstep,
         Lerp,
         VertexClamp,
-        VertexAdd
+        VertexAdd,
+        LightBlock,
+        LightingWeight
     };
 
     struct Value {
@@ -59,9 +62,12 @@ public:
         const RuntimeData& data);
     MaterialCompiler::Analysis evaluate(
         const RuntimeData::Map& parameters,
-        const RuntimeData::Map& layerParameters = {}) const;
-    std::string parameterKey(const RuntimeData::Map& parameters,
-                             const RuntimeData::Map& layerParameters) const;
+        const RuntimeData::Map& layerParameters = {},
+        const SurfaceProperties& surfaceProperties = {}) const;
+    std::string parameterKey(
+        const RuntimeData::Map& parameters,
+        const RuntimeData::Map& layerParameters,
+        const SurfaceProperties& surfaceProperties = {}) const;
 
 private:
     static constexpr std::array<int, MaterialSurfaceFieldCount>
@@ -70,7 +76,8 @@ private:
     Value evaluateInstruction(const Instruction& instruction,
                               const std::vector<Value>& values,
                               const RuntimeData::Map& parameters,
-                              const RuntimeData::Map& layerParameters) const;
+                              const RuntimeData::Map& layerParameters,
+                              const SurfaceProperties& surfaceProperties) const;
     void validate() const;
     std::vector<Instruction> instructions_;
     std::array<std::size_t, MaterialSurfaceFieldCount> outputs_{};

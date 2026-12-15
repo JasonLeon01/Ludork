@@ -20,6 +20,7 @@ void GameMapRendererImpl::setPreviewSprites(
             throw std::invalid_argument(
                 "Preview sprite parentIndex must reference an earlier sprite");
         }
+        sprite.surfaceProperties.validate();
         PreviewState state;
         state.data = sprite;
         sf::Transformable transform;

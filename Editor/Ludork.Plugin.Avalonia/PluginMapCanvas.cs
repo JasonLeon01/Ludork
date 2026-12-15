@@ -39,7 +39,7 @@ public sealed class PluginMapCanvas : Control, IDisposable
     private readonly IMapEditorHost host;
     private readonly Dictionary<string, Bitmap> bitmapCache =
         new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ActorMaterialPreview> actorMaterialPreviews =
+    private readonly Dictionary<(string, PluginMapActorRectSnapshot?, string, string, SurfaceProperties), ActorMaterialPreview> actorMaterialPreviews =
         [];
     private readonly Dictionary<string, PluginTilesetSnapshot> tilesetCache =
         new(StringComparer.Ordinal);
@@ -740,9 +740,9 @@ public sealed class PluginMapCanvas : Control, IDisposable
 
     private ActorMaterialPreview? getMaterialPreview(PluginMapActorSnapshot actor)
     {
-        if (actor.Material.Length == 0)
+        if (actor.Material.Length == 0 && actor.SurfaceProperties == SurfaceProperties.Default)
             return null;
-        string key = actor.AssetPath + "|" + actor.SourceRect + "|" + actor.Material + "|" + actor.MaterialParameters.ToJsonString();
+        var key = (actor.AssetPath, actor.SourceRect, actor.Material, actor.MaterialParameters.ToJsonString(), actor.SurfaceProperties);
         if (!actorMaterialPreviews.TryGetValue(key, out ActorMaterialPreview? preview))
         {
             preview = new ActorMaterialPreview(host.AcquireActorPreview(actor), InvalidateVisual);

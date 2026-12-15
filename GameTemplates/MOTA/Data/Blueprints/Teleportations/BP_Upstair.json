@@ -2,8 +2,7 @@
   "parent": "Source.MapActors.Teleporter.Teleporter",
   "attrs": {
     "stairDirection": "Up",
-    "material": "Data/Materials/Global/Standard.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.16
     },
     "texturePath": "/Game/Assets/Characters/blocks/stairs.png",
@@ -140,9 +139,8 @@
       "",
       "local BP_Upstair = {",
       "    defaultRect = {{32, 0, 32, 32}},",
-      "    material = \"Data/Materials/Global/Standard.json\",",
-      "    materialParameters = {lightBlock = 0.16},",
       "    stairDirection = \"Up\",",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.16, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/blocks/stairs.png\",",
       "    transitionName = \"\",",

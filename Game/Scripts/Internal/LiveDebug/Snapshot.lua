@@ -114,6 +114,7 @@ local function visual(actor, view, cellPosition)
         origin = vector(actor:getOrigin()),
         rotation = actor:getRotation():asDegrees(),
         visible = actor:isVisibleInHierarchy(),
+        surfaceProperties = actor.surfaceProperties:asDict(),
         material = actor:getMaterial(),
         materialParameters = actor.materialParameters,
         light = light(actor, view),

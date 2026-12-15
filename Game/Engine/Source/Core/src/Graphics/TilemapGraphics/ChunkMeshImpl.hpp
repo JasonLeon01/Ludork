@@ -10,27 +10,26 @@ namespace ludork::engine::tilemap_graphics_impl {
 
 struct ChunkMeshImpl {
     using Analysis = materials::MaterialCompiler::Analysis;
-    using Material = std::shared_ptr<const materials::MaterialResource>;
-    using Analyses =
-        std::unordered_map<const materials::MaterialResource*, Analysis>;
+    using Material = std::shared_ptr<const TileMaterial>;
+    using Analyses = std::unordered_map<const TileMaterial*, Analysis>;
     struct Resources {
         int tileSize = 0;
         Analyses baseAnalyses;
         Material defaultMaterial;
         std::unordered_map<int, Material> materials;
-        std::unordered_map<int, bool> blocksLight;
-        bool defaultBlocks = false;
         std::vector<bool> passable;
         std::vector<bool> autoPassable;
         std::vector<Material> autoMaterials;
-        std::vector<bool> autoBlocks;
         std::vector<int> frameCounts;
         std::vector<
             std::shared_ptr<const std::array<AutoTileAtlas::Layout, 256>>>
             layouts;
+
+        const Material& materialAt(int tileNumber) const;
+        bool autoTileMayBlockLight(std::size_t pool) const;
     };
     std::shared_ptr<const Resources> resources;
-    Material layer;
+    std::shared_ptr<const materials::MaterialResource> layer;
     Analyses analyses;
     bool prepareOcclusion = false;
     std::vector<std::optional<int>> tileIds;

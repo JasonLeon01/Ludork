@@ -805,6 +805,15 @@ sf::IntRect Actor::getTextureRect() const {
     return sf::Sprite::getTextureRect();
 }
 
+std::shared_ptr<SurfaceProperties> Actor::getSurfaceProperties() const {
+    return surfaceProperties_;
+}
+
+void Actor::setSurfaceProperties(const SurfaceProperties& value) {
+    value.validate();
+    *surfaceProperties_ = value;
+}
+
 const std::string& Actor::getMaterial() const {
     return material_;
 }
@@ -817,11 +826,9 @@ sf::FloatRect Actor::getMaterialBounds() const {
 }
 
 void Actor::setMaterial(const std::string& value) {
-    std::string path =
-        ludork::engine::materials::MaterialResource::resolveActorPath(value);
-    if (material_ != path) {
-        impl_.get().visual.getMaterial(path);
-        material_ = std::move(path);
+    if (material_ != value) {
+        impl_.get().visual.getMaterial(value);
+        material_ = value;
         materialParameters_.clear();
     }
 }

@@ -2,6 +2,7 @@
 #include <FileWorkers.hpp>
 #include <Graphics/AutoTileAtlas.hpp>
 #include <Graphics/TilemapGraphics.hpp>
+#include <Runtime/RuntimeDataReader.hpp>
 #include "TilemapGraphics/ChunkBuilder.hpp"
 #include "TilemapGraphics/ChunkMeshImpl.hpp"
 #include "TileLayerGraphicsImpl.hpp"
@@ -12,13 +13,61 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <stdexcept>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
+#include <variant>
 
 using ludork::engine::tilemap_graphics_impl::ChunkMeshImpl;
 using ludork::engine::tilemap_graphics_impl::ChunkRange;
 using ludork::engine::tilemap_graphics_impl::TileChunk;
+using ludork::engine::tilemap_graphics_impl::TileMaterial;
+
+namespace {
+
+template <typename T>
+const T& tileValue(const std::unordered_map<int, T>& entries, int index) {
+    static const T empty{};
+    const auto found = entries.find(index);
+    return found == entries.end() ? empty : found->second;
+}
+
+auto materialKey(const TileMaterial& material) {
+    namespace reader = ludork::runtime::value_reader;
+    const auto& surface = material.surfaceProperties;
+    std::vector<std::variant<float, bool, std::string>> values;
+    // Use declaration order and shader precision, including inherited defaults.
+    for (const auto& parameter : material.resource->parameters()) {
+        const auto* overrideValue =
+            reader::findValue(material.parameters, parameter.id);
+        const auto& value =
+            overrideValue ? *overrideValue : parameter.defaultValue;
+        if (const auto* array = value.getIf<RuntimeData::Array>()) {
+            for (const auto& component : *array) {
+                values.emplace_back(
+                    reader::requireFloat(component, parameter.id));
+            }
+        } else if (const auto* texture = value.getIf<std::string>()) {
+            values.emplace_back(*texture);
+        } else if (const auto* flag = value.getIf<bool>()) {
+            values.emplace_back(*flag);
+        } else {
+            values.emplace_back(reader::requireFloat(value, parameter.id));
+        }
+    }
+    return std::tuple{material.resource,      surface.hue,
+                      surface.opacity,        surface.lightBlock,
+                      surface.lightingWeight, std::move(values)};
+}
+
+bool sameMaterial(const ChunkMeshImpl::Material& left,
+                  const ChunkMeshImpl::Material& right) {
+    return left == right || materialKey(*left) == materialKey(*right);
+}
+
+}  // namespace
 
 TileLayerGraphics::TileLayerGraphics(
     int width, int height, int tileSize, std::shared_ptr<sf::Texture> texture,
@@ -42,90 +91,88 @@ TileLayerGraphics::TileLayerGraphics(
       tileSize_(tileSize),
       tiles_(std::move(tiles)),
       passable_(data.layerTileset.passable),
-      materials_(data.layerTileset.materials),
       autoTiles_(std::move(autoTiles)),
       autoTilePool_(data.autoTilePool),
       autoTileTextures_(autoTileTextures),
       autoTileFrameCounts_(autoTileFrameCounts),
       autoTileAnimationAccum_(0.0f) {
     if (displaySource) {
-        defaultMaterial_ = displaySource->defaultMaterial_;
-        defaultMayBlockLight_ = displaySource->defaultMayBlockLight_;
+        impl_->resources = displaySource->impl_->resources;
         hasAnyLightBlockingMaterial_ =
             displaySource->hasAnyLightBlockingMaterial_;
-        materialResources_ = displaySource->materialResources_;
-        tileMayBlockLight_ = displaySource->tileMayBlockLight_;
-        autoTileMaterials_ = displaySource->autoTileMaterials_;
-        autoTileMayBlockLight_ = displaySource->autoTileMayBlockLight_;
         maximumMaterialOffset_ = displaySource->maximumMaterialOffset_;
         baseAnalyses_ = displaySource->baseAnalyses_;
         autoTileAtlases_ = displaySource->autoTileAtlases_;
         autoTileCurrentFrames_ = displaySource->autoTileCurrentFrames_;
         autoTileAnimationAccum_ = displaySource->autoTileAnimationAccum_;
     } else {
-        defaultMaterial_ =
-            ludork::engine::materials::MaterialResource::defaultMaterial();
-        defaultMayBlockLight_ =
-            materialAnalysis(baseAnalyses_, *defaultMaterial_, nullptr)
-                .mayBlockLight;
-        hasAnyLightBlockingMaterial_ = defaultMayBlockLight_;
-        for (const auto& [index, path] : materials_) {
-            if (index < 0 || index >= getTilesetTileCount() || path.empty()) {
-                throw std::invalid_argument(
-                    "Tileset material reference is outside the texture or "
-                    "empty");
-            }
+        auto resources = std::make_shared<ChunkMeshImpl::Resources>();
+        std::map<decltype(materialKey(TileMaterial{})), ChunkMeshImpl::Material>
+            instances;
+        const auto instance = [&](const std::string& path,
+                                  const SurfaceProperties& surface,
+                                  const RuntimeData::Map& parameters) {
+            surface.validate();
             const auto resource =
                 ludork::engine::materials::MaterialResource::load(path);
-            materialResources_.emplace(index, resource);
-            const bool blocks =
-                materialAnalysis(baseAnalyses_, *resource, nullptr)
-                    .mayBlockLight;
-            tileMayBlockLight_.emplace(index, blocks);
-            hasAnyLightBlockingMaterial_ =
-                hasAnyLightBlockingMaterial_ || blocks;
-            maximumMaterialOffset_.x = std::max(
-                maximumMaterialOffset_.x, resource->maximumVertexOffset().x);
-            maximumMaterialOffset_.y = std::max(
-                maximumMaterialOffset_.y, resource->maximumVertexOffset().y);
+            resource->validateParameters(parameters);
+            TileMaterial material{resource, surface, parameters};
+            auto [it, inserted] = instances.try_emplace(materialKey(material));
+            if (inserted) {
+                it->second =
+                    std::make_shared<const TileMaterial>(std::move(material));
+                const auto analysis =
+                    materialAnalysis(baseAnalyses_, *it->second, nullptr);
+                hasAnyLightBlockingMaterial_ |= analysis.mayBlockLight;
+                const auto maximum = resource->maximumVertexOffset();
+                maximumMaterialOffset_.x =
+                    std::max(maximumMaterialOffset_.x, maximum.x);
+                maximumMaterialOffset_.y =
+                    std::max(maximumMaterialOffset_.y, maximum.y);
+            }
+            return it->second;
+        };
+        resources->defaultMaterial = instance({}, {}, {});
+        const auto& tileset = data.layerTileset;
+        for (const auto& [index, path] : tileset.materials) {
+            if (path.empty()) {
+                throw std::invalid_argument(
+                    "Tileset material paths must not be empty");
+            }
+            resources->materials.try_emplace(index);
         }
-        for (std::size_t index = 0; index < autoTilePool_.size(); ++index) {
-            const auto resource =
-                ludork::engine::materials::MaterialResource::load(
-                    autoTilePool_[index].material);
-            autoTileMaterials_.push_back(resource);
-            const bool blocks =
-                materialAnalysis(baseAnalyses_, *resource, nullptr)
-                    .mayBlockLight;
-            autoTileMayBlockLight_.push_back(blocks);
-            hasAnyLightBlockingMaterial_ =
-                hasAnyLightBlockingMaterial_ || blocks;
-            maximumMaterialOffset_.x = std::max(
-                maximumMaterialOffset_.x, resource->maximumVertexOffset().x);
-            maximumMaterialOffset_.y = std::max(
-                maximumMaterialOffset_.y, resource->maximumVertexOffset().y);
+        for (const auto& [index, _] : tileset.surfaceProperties) {
+            resources->materials.try_emplace(index);
+        }
+        for (const auto& [index, _] : tileset.materialParameters) {
+            resources->materials.try_emplace(index);
+        }
+        for (auto& [index, material] : resources->materials) {
+            if (index < 0 || index >= getTilesetTileCount()) {
+                throw std::invalid_argument(
+                    "Tileset material is outside the texture: " +
+                    std::to_string(index));
+            }
+            material = instance(tileValue(tileset.materials, index),
+                                tileValue(tileset.surfaceProperties, index),
+                                tileValue(tileset.materialParameters, index));
+        }
+        std::erase_if(resources->materials, [&](const auto& entry) {
+            return entry.second == resources->defaultMaterial;
+        });
+        for (const auto& tile : autoTilePool_) {
+            resources->autoMaterials.push_back(
+                instance(tile.material, tile.surfaceProperties,
+                         tile.materialParameters));
+            resources->autoPassable.push_back(tile.passable);
         }
         autoTileAtlases_ = ludork::engine::AutoTileAtlas::forLayer(
             autoTilePool_.size(), tileSize_, autoTileTextures_,
             autoTileFrameCounts_);
         autoTileCurrentFrames_.assign(autoTileTextures_.size(), 0);
-    }
-    if (displaySource) {
-        impl_->resources = displaySource->impl_->resources;
-    } else {
-        auto resources = std::make_shared<ChunkMeshImpl::Resources>();
         resources->tileSize = tileSize_;
-        resources->defaultMaterial = defaultMaterial_;
-        resources->materials = materialResources_;
-        resources->blocksLight = tileMayBlockLight_;
-        resources->defaultBlocks = defaultMayBlockLight_;
         resources->passable = passable_;
         resources->baseAnalyses = baseAnalyses_;
-        for (const auto& entry : autoTilePool_) {
-            resources->autoPassable.push_back(entry.passable);
-        }
-        resources->autoMaterials = autoTileMaterials_;
-        resources->autoBlocks = autoTileMayBlockLight_;
         resources->frameCounts = autoTileFrameCounts_;
         for (const auto& atlas : autoTileAtlases_) {
             if (!atlas) {
@@ -356,9 +403,8 @@ bool TileLayerGraphics::isPassable(const sf::Vector2i& position) const {
                                    position.x - chunk.x] &
                 2U) != 0;
     }
-    auto autoTile = getAutoTileAt(position);
-    if (autoTile.has_value()) {
-        return autoTile.value().passable;
+    if (const auto index = getAutoTileIndex(position)) {
+        return autoTilePool_[*index].passable;
     }
     auto tileNumber = get(position);
     if (!tileNumber.has_value()) {
@@ -376,9 +422,8 @@ std::optional<std::string> TileLayerGraphics::getMaterial(
     if (!inBounds(position)) {
         return std::nullopt;
     }
-    auto autoTile = getAutoTileAt(position);
-    if (autoTile.has_value()) {
-        return autoTile.value().material;
+    if (const auto index = getAutoTileIndex(position)) {
+        return autoTilePool_[*index].material;
     }
     auto tileNumber = get(position);
     if (!tileNumber.has_value()) {
@@ -388,8 +433,7 @@ std::optional<std::string> TileLayerGraphics::getMaterial(
     if (index < 0 || index >= getTilesetTileCount()) {
         return std::nullopt;
     }
-    const auto found = materials_.find(index);
-    return found == materials_.end() ? std::string{} : found->second;
+    return impl_->resources->materialAt(index)->resource->path();
 }
 
 int TileLayerGraphics::getTilesetTileCount() const {
@@ -405,10 +449,7 @@ bool TileLayerGraphics::mayBlockLight(const sf::Vector2i& position) const {
     }
     if (const auto autoIndex = getAutoTileIndex(position);
         autoIndex.has_value()) {
-        return *autoIndex >= 0 &&
-               static_cast<std::size_t>(*autoIndex) <
-                   autoTileMayBlockLight_.size() &&
-               autoTileMayBlockLight_[static_cast<std::size_t>(*autoIndex)];
+        return impl_->resources->autoTileMayBlockLight(*autoIndex);
     }
     const auto tileNumber = get(position);
     if (!tileNumber.has_value()) {
@@ -418,9 +459,8 @@ bool TileLayerGraphics::mayBlockLight(const sf::Vector2i& position) const {
     if (index < 0 || index >= getTilesetTileCount()) {
         return false;
     }
-    const auto found = tileMayBlockLight_.find(index);
-    return found == tileMayBlockLight_.end() ? defaultMayBlockLight_
-                                             : found->second;
+    return baseAnalyses_.at(impl_->resources->materialAt(index).get())
+        .mayBlockLight;
 }
 
 const std::vector<int>& TileLayerGraphics::getOcclusionFrames() const {
@@ -429,14 +469,27 @@ const std::vector<int>& TileLayerGraphics::getOcclusionFrames() const {
 
 bool TileLayerGraphics::hasSameOcclusionResources(
     const TileLayerGraphics& other) const {
-    return size_ == other.size_ && tileSize_ == other.tileSize_ &&
-           texture_ == other.texture_ &&
-           defaultMaterial_ == other.defaultMaterial_ &&
-           materialResources_ == other.materialResources_ &&
-           autoTileAtlases_ == other.autoTileAtlases_ &&
-           autoTileTextures_ == other.autoTileTextures_ &&
-           autoTileFrameCounts_ == other.autoTileFrameCounts_ &&
-           autoTileMaterials_ == other.autoTileMaterials_;
+    if (size_ != other.size_ || tileSize_ != other.tileSize_ ||
+        texture_ != other.texture_ ||
+        autoTileAtlases_ != other.autoTileAtlases_ ||
+        autoTileTextures_ != other.autoTileTextures_ ||
+        autoTileFrameCounts_ != other.autoTileFrameCounts_) {
+        return false;
+    }
+    const auto& left = *impl_->resources;
+    const auto& right = *other.impl_->resources;
+    return &left == &right ||
+           (sameMaterial(left.defaultMaterial, right.defaultMaterial) &&
+            left.materials.size() == right.materials.size() &&
+            std::all_of(left.materials.begin(), left.materials.end(),
+                        [&right](const auto& item) {
+                            const auto found = right.materials.find(item.first);
+                            return found != right.materials.end() &&
+                                   sameMaterial(item.second, found->second);
+                        }) &&
+            std::equal(left.autoMaterials.begin(), left.autoMaterials.end(),
+                       right.autoMaterials.begin(), right.autoMaterials.end(),
+                       sameMaterial));
 }
 
 TileLayerGraphics::MaterialAnalyses& TileLayerGraphics::analysesForLayer(
@@ -474,15 +527,15 @@ TileLayerGraphics::prepareChunkAnalyses(
 
 ludork::engine::materials::MaterialCompiler::Analysis
 TileLayerGraphics::materialAnalysis(
-    MaterialAnalyses& analyses,
-    const ludork::engine::materials::MaterialResource& material,
+    MaterialAnalyses& analyses, const TileMaterial& material,
     const ludork::engine::materials::MaterialResource* layer) {
     const auto found = analyses.find(&material);
     if (found != analyses.end()) {
         return found->second;
     }
-    const auto result =
-        ludork::engine::materials::MaterialCompiler::analyse(material, layer);
+    const auto result = ludork::engine::materials::MaterialCompiler::analyse(
+        *material.resource, material.parameters, layer, {},
+        material.surfaceProperties);
     analyses.emplace(&material, result);
     return result;
 }
@@ -630,8 +683,7 @@ void TileLayerGraphics::updateAutoTileAnimation(float deltaTime,
         int next = (previous + steps) % frameCount;
         if (next != previous) {
             ++drawRevision_;
-            if (i < autoTileMayBlockLight_.size() &&
-                autoTileMayBlockLight_[i]) {
+            if (impl_->resources->autoTileMayBlockLight(i)) {
                 ++occlusionRevision_;
             }
             autoTileCurrentFrames_[i] = next;
@@ -659,8 +711,7 @@ void TileLayerGraphics::setAnimationTime(float seconds, float frameInterval) {
             static_cast<int>(std::fmod(std::fmod(steps, count) + count, count));
         if (autoTileCurrentFrames_[index] != frame) {
             ++drawRevision_;
-            if (index < autoTileMayBlockLight_.size() &&
-                autoTileMayBlockLight_[index]) {
+            if (impl_->resources->autoTileMayBlockLight(index)) {
                 ++occlusionRevision_;
             }
             autoTileCurrentFrames_[index] = frame;
@@ -783,15 +834,12 @@ std::shared_ptr<ChunkMeshImpl> TileLayerGraphics::captureChunk(
                 if (pool &&
                     static_cast<std::size_t>(*pool) < autoTileAtlases_.size() &&
                     autoTileAtlases_[*pool]) {
-                    remember(autoTileMaterials_[*pool]);
+                    remember(mesh->resources->autoMaterials[*pool]);
                 }
                 const auto tile =
                     mesh->tileIds[(y - out.y) * out.width + x - out.x];
                 if (tile && *tile >= 0 && *tile < mesh->tileCount) {
-                    const auto found = materialResources_.find(*tile);
-                    remember(found == materialResources_.end()
-                                 ? defaultMaterial_
-                                 : found->second);
+                    remember(mesh->resources->materialAt(*tile));
                 }
             }
         }
@@ -954,8 +1002,7 @@ void TileLayerGraphics::copyAutoTileAnimation(const TileLayerGraphics& source) {
         if (autoTileCurrentFrames_[pool] !=
             source.autoTileCurrentFrames_[pool]) {
             ++drawRevision_;
-            if (pool < autoTileMayBlockLight_.size() &&
-                autoTileMayBlockLight_[pool]) {
+            if (impl_->resources->autoTileMayBlockLight(pool)) {
                 ++occlusionRevision_;
             }
             autoTileCurrentFrames_[pool] = source.autoTileCurrentFrames_[pool];
@@ -1053,6 +1100,7 @@ void TileLayerGraphics::drawMaterial(
             }
             const sf::Texture& texture = textureForRun(run);
             context.textureSize = texture.getSize();
+            context.surfaceProperties = run.material->surfaceProperties;
             const auto draw = [&](std::size_t firstCell, std::size_t cellCount,
                                   const ReflectionPages* pages) {
                 if (pages && pass == ludork::engine::materials::
@@ -1060,8 +1108,9 @@ void TileLayerGraphics::drawMaterial(
                     return;
                 }
                 const auto submit = [&](const auto& drawContext) {
-                    const auto program = programs.bind(*run.material, {}, layer,
-                                                       {}, pass, drawContext);
+                    const auto program = programs.bind(
+                        *run.material->resource, run.material->parameters,
+                        layer, {}, pass, drawContext);
                     sf::RenderStates drawStates = states;
                     drawStates.shader = program.get();
                     drawStates.texture = &texture;
@@ -1143,8 +1192,8 @@ void TileLayerGraphics::drawMaterial(
                     continue;
                 }
                 const auto& batch = chunk.autoTiles[pool];
-                const int divisions =
-                    ChunkMeshImpl::divisions(*autoTileMaterials_[pool], layer);
+                const int divisions = ChunkMeshImpl::divisions(
+                    *impl_->resources->autoMaterials[pool]->resource, layer);
                 const std::size_t verticesPerCell = 6 * divisions * divisions;
                 if (batch.vertices.getVertexCount() !=
                     batch.cells.size() * verticesPerCell) {

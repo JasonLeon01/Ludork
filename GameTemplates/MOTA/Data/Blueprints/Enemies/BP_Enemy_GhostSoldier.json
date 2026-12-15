@@ -1,8 +1,7 @@
 {
   "parent": "Source.MapActors.Enemy",
   "attrs": {
-    "material": "Data/Materials/Global/Standard.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.4
     },
     "texturePath": "/Game/Assets/Characters/enemies/classic-enemies-09-undead-single.png",
@@ -68,8 +67,7 @@
       "local BP_Enemy_GhostSoldier = {",
       "    ID = \"GhostSoldier\",",
       "    defaultRect = {{0, 128, 32, 32}},",
-      "    material = \"Data/Materials/Global/Standard.json\",",
-      "    materialParameters = {lightBlock = 0.4},",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.4, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/enemies/classic-enemies-09-undead-single.png\",",
       "}",

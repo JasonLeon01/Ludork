@@ -1,3 +1,4 @@
+#include <General/SurfaceProperties.hpp>
 #include <UI/TextGradientConfig.hpp>
 #include "UiControlPropertyCodec.hpp"
 
@@ -31,6 +32,10 @@ UiControlPropertyValue propertyValue(const RuntimeData& value,
     }
     if (type == "Dict[string, any]") {
         return ludork::runtime::value_reader::requireMap(value, source);
+    }
+    if (type == "Engine.SurfaceProperties") {
+        return SurfaceProperties::fromData(
+            ludork::runtime::value_reader::requireMap(value, source));
     }
     if (type == "bool") {
         return ludork::runtime::value_reader::requireBool(value, source);

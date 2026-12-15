@@ -3,6 +3,7 @@
 #include "Detail/ClassNativeInterop.hpp"
 #include "Detail/LuaSupport.hpp"
 #include "Detail/RuntimeState.hpp"
+#include "Detail/TypeQueries.hpp"
 #include "Detail/TypedFields.hpp"
 
 #include <LuaGlue/LuaGlue.hpp>
@@ -230,8 +231,8 @@ lua_glue::Object monitoredTableIndex(lua_glue::Object target,
     return originalMonitoredIndex(lua, monitor, target, key);
 }
 
-void monitoredTableNewIndex(lua_glue::Object target, lua_glue::Object key,
-                            lua_glue::Object value, lua_glue::ThisState state) {
+void monitoredNewIndex(lua_glue::Object target, lua_glue::Object key,
+                       lua_glue::Object value, lua_glue::ThisState state) {
     lua_glue::StateView lua(state);
     const lua_glue::Table monitor = monitorState(lua, target);
     const lua_glue::Object rawFields =
@@ -242,13 +243,27 @@ void monitoredTableNewIndex(lua_glue::Object target, lua_glue::Object key,
             : nilObject(lua);
     if (!rawEntry.is<lua_glue::Table>()) {
         originalMonitoredNewIndex(lua, monitor, target, key, value);
-        clearExplicitNilField(lua, target, key);
+        if (target.get_type() == lua_glue::Type::Table) {
+            clearExplicitNilField(lua, target, key);
+        }
         return;
     }
     if (!value.valid() || value.get_type() == lua_glue::Type::Nil) {
         throw std::invalid_argument("Monitored fields cannot be assigned nil");
     }
     lua_glue::Table entry = rawEntry.as<lua_glue::Table>();
+    if (target.get_type() == lua_glue::Type::Userdata) {
+        lua_glue::Object previous =
+            originalMonitoredIndex(lua, monitor, target, key);
+        if (!previous.valid() || previous.get_type() == lua_glue::Type::Nil) {
+            previous = entry.raw_get<lua_glue::Object>("missing");
+        }
+        originalMonitoredNewIndex(lua, monitor, target, key, value);
+        invokeMonitorCallbacks(
+            lua, entry, previous,
+            originalMonitoredIndex(lua, monitor, target, key));
+        return;
+    }
     const lua_glue::Object rawHasValue =
         entry.raw_get<lua_glue::Object>("hasValue");
     const lua_glue::Object oldValue =
@@ -262,8 +277,16 @@ void monitoredTableNewIndex(lua_glue::Object target, lua_glue::Object key,
     invokeMonitorCallbacks(lua, entry, oldValue, value);
 }
 
-lua_glue::Table createTableMonitorState(lua_glue::StateView lua,
-                                        lua_glue::Table target) {
+bool needsMonitorMetatable(lua_glue::StateView lua,
+                           const lua_glue::Object& target) {
+    return target.get_type() == lua_glue::Type::Table ||
+           (target.get_type() == lua_glue::Type::Userdata &&
+            !isCompositeInstance(lua, target) &&
+            nativeTypeOf(lua, target).is<lua_glue::Table>());
+}
+
+lua_glue::Table createMonitorState(lua_glue::StateView lua,
+                                   const lua_glue::Object& target) {
     lua_State* state = lua.lua_state();
     target.push(lua.lua_state());
     lua_glue::Object originalMetatable = nilObject(lua);
@@ -293,8 +316,14 @@ lua_glue::Table createTableMonitorState(lua_glue::StateView lua,
                         original.raw_get<lua_glue::Object>("__newindex"));
     }
     lua_glue::Table proxy = lua.create_table();
-    proxy.set_function("__index", &monitoredTableIndex);
-    proxy.set_function("__newindex", &monitoredTableNewIndex);
+    if (target.get_type() == lua_glue::Type::Userdata) {
+        for (const auto& field : originalMetatable.as<lua_glue::Table>()) {
+            proxy.raw_set(field.first, field.second);
+        }
+    } else {
+        proxy.set_function("__index", &monitoredTableIndex);
+    }
+    proxy.set_function("__newindex", &monitoredNewIndex);
     target.push(lua.lua_state());
     proxy.push(lua.lua_state());
     lua_setmetatable(state, -2);
@@ -327,12 +356,11 @@ void registerMonitor(lua_glue::ThisState state, const lua_glue::Object& target,
     if (name.empty()) {
         throw std::invalid_argument("Monitor field name must not be empty");
     }
-    if (target.get_type() == lua_glue::Type::Table) {
-        lua_glue::Table object = target.as<lua_glue::Table>();
+    if (needsMonitorMetatable(lua, target)) {
         lua_glue::Table monitor = monitorState(lua, target);
         if (!monitor.raw_get<lua_glue::Object>("fields")
                  .is<lua_glue::Table>()) {
-            monitor = createTableMonitorState(lua, object);
+            monitor = createMonitorState(lua, target);
         }
         lua_glue::Table fields = monitor.raw_get<lua_glue::Table>("fields");
         const lua_glue::Object rawEntry =
@@ -343,28 +371,32 @@ void registerMonitor(lua_glue::ThisState state, const lua_glue::Object& target,
                                     identifier);
             return;
         }
-        const lua_glue::Object rawValue =
-            object.raw_get<lua_glue::Object>(name);
-        lua_glue::Object value = rawValue;
-        if (!value.valid() || value.get_type() == lua_glue::Type::Nil) {
-            value = originalMonitoredIndex(lua, monitor, target,
-                                           lua_glue::MakeObject(lua, name));
-        }
         lua_glue::Table entry = lua.create_table();
-        const bool hasValue =
-            value.valid() && value.get_type() != lua_glue::Type::Nil;
-        entry.raw_set("hasValue", hasValue);
-        if (hasValue) {
-            entry.raw_set("value", value);
+        if (target.get_type() == lua_glue::Type::Table) {
+            const lua_glue::Object rawValue =
+                target.as<lua_glue::Table>().raw_get<lua_glue::Object>(name);
+            lua_glue::Object value = rawValue;
+            if (!value.valid() || value.get_type() == lua_glue::Type::Nil) {
+                value = originalMonitoredIndex(lua, monitor, target,
+                                               lua_glue::MakeObject(lua, name));
+            }
+            const bool hasValue =
+                value.valid() && value.get_type() != lua_glue::Type::Nil;
+            entry.raw_set("hasValue", hasValue);
+            if (hasValue) {
+                entry.raw_set("value", value);
+            }
+            entry.raw_set("raw", rawValue.valid() && rawValue.get_type() !=
+                                                         lua_glue::Type::Nil);
+            entry.raw_set("assigned", false);
         }
         registerMonitorCallback(lua, entry, callback, params, notifyEqualWrites,
                                 identifier);
-        entry.raw_set("raw", rawValue.valid() &&
-                                 rawValue.get_type() != lua_glue::Type::Nil);
-        entry.raw_set("assigned", false);
         entry.raw_set("missing", monitorMissing(lua));
         fields.raw_set(name, entry);
-        object.raw_set(name, lua_glue::nil);
+        if (target.get_type() == lua_glue::Type::Table) {
+            target.as<lua_glue::Table>().raw_set(name, lua_glue::nil);
+        }
         return;
     }
     if (target.get_type() != lua_glue::Type::Userdata) {
@@ -394,8 +426,7 @@ void unregisterMonitor(lua_glue::ThisState state,
                        const lua_glue::Object& target, const std::string& name,
                        std::optional<std::string> identifier) {
     lua_glue::StateView lua(state);
-    if (target.get_type() == lua_glue::Type::Table) {
-        lua_glue::Table object = target.as<lua_glue::Table>();
+    if (needsMonitorMetatable(lua, target)) {
         lua_glue::Table monitor = monitorState(lua, target);
         const lua_glue::Object rawFields =
             monitor.raw_get<lua_glue::Object>("fields");
@@ -415,18 +446,18 @@ void unregisterMonitor(lua_glue::ThisState state,
         fields.raw_set(name, lua_glue::nil);
         const bool restore =
             rawBool(entry, "raw") || rawBool(entry, "assigned");
-        if (restore) {
+        if (restore && target.get_type() == lua_glue::Type::Table) {
             const bool hasValue = rawBool(entry, "hasValue");
-            object.raw_set(name, hasValue
-                                     ? entry.raw_get<lua_glue::Object>("value")
-                                     : nilObject(lua));
+            target.as<lua_glue::Table>().raw_set(
+                name, hasValue ? entry.raw_get<lua_glue::Object>("value")
+                               : nilObject(lua));
         }
         if (!tableIsEmpty(fields)) {
             return;
         }
         const lua_glue::Object originalMetatable =
             monitor.raw_get<lua_glue::Object>("meta");
-        object.push(lua.lua_state());
+        target.push(lua.lua_state());
         if (originalMetatable.valid() &&
             originalMetatable.get_type() != lua_glue::Type::Nil) {
             originalMetatable.push(lua.lua_state());
@@ -436,7 +467,7 @@ void unregisterMonitor(lua_glue::ThisState state,
         lua_setmetatable(lua.lua_state(), -2);
         lua_pop(lua.lua_state(), 1);
         registryTable(lua, MONITOR_STATES_KEY, "k")
-            .raw_set(object, lua_glue::nil);
+            .raw_set(target, lua_glue::nil);
         return;
     }
     if (target.get_type() != lua_glue::Type::Userdata) {

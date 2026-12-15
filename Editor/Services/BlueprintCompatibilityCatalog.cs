@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
@@ -13,7 +14,8 @@ internal static class BlueprintCompatibilityCatalog
             {
                 ["switchInterval"] = JsonValue.Create(0.2),
                 ["animatable"] = JsonValue.Create(false),
-                ["material"] = JsonValue.Create(ActorMaterialReference.Standard),
+                [SurfacePropertyFields.Name] = SurfacePropertyFields.ToJson(SurfaceProperties.Default),
+                ["material"] = JsonValue.Create(string.Empty),
                 ["materialParameters"] = new JsonObject(),
                 ["tickable"] = JsonValue.Create(false),
                 ["speed"] = JsonValue.Create(64.0),

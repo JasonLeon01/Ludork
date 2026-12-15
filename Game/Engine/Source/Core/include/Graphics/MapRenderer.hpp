@@ -1,6 +1,7 @@
 #pragma once
 
 #include <EngineRuntimeApi.hpp>
+#include <General/SurfaceProperties.hpp>
 #include <Graphics/Materials/MaterialProgramCache.hpp>
 #include <Graphics/MapFogSettings.hpp>
 #include <SFML/Graphics.hpp>
@@ -39,6 +40,7 @@ public:
         sf::IntRect textureRect;
         sf::Transform transform;
         sf::Color colour = sf::Color::White;
+        SurfaceProperties surfaceProperties;
         std::string material;
         RuntimeData::Map materialParameters;
         std::shared_ptr<const ludork::engine::materials::MaterialResource>

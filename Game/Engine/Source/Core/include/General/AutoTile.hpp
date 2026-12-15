@@ -3,8 +3,8 @@
 #include <CoreMinimal.hpp>
 #include <EngineRuntimeApi.hpp>
 
-using AutoTileValue = std::variant<std::string, bool>;
-using AutoTileData = std::unordered_map<std::string, AutoTileValue>;
+#include <General/SurfaceProperties.hpp>
+#include <Runtime/RuntimeData.hpp>
 
 ////////////////////////////////////////////////////////////
 /// \brief AutoTile dataclass.
@@ -34,27 +34,37 @@ struct LUDORK_ENGINE_API AutoTile {
                        PathFilter = "*.json"))
     std::string material;  ///< Material resource applied to the whole auto-tile
 
+    BIND_PROPERTY()
+    SurfaceProperties surfaceProperties;
+
+    BIND_PROPERTY()
+    RuntimeData::Map materialParameters;
+
     ////////////////////////////////////////////////////////////
     /// \brief Construct an auto-tile object
     ///
-    /// - \param inName AutoTile name
-    /// - \param inFileName Canonical texture path under
+    /// - \param name AutoTile name
+    /// - \param fileName Canonical texture path under
     /// /Game/Assets/Autotiles
-    /// - \param inPassable Whether the auto-tile can be walked on
-    /// - \param inMaterial Material applied to the whole auto-tile
+    /// - \param passable Whether the auto-tile can be walked on
+    /// - \param material Material applied to the whole auto-tile
+    /// - \param surfaceProperties Surface values for the whole auto-tile
+    /// - \param materialParameters Material parameter overrides
     ////////////////////////////////////////////////////////////
     BIND_INIT()
     AutoTile(std::string name = "", std::string fileName = "",
-             bool passable = true, std::string material = "");
+             bool passable = true, std::string material = "",
+             SurfaceProperties surfaceProperties = {},
+             RuntimeData::Map materialParameters = {});
 
     ////////////////////////////////////////////////////////////
-    /// \brief Serialise the material to a dictionary.
+    /// \brief Serialise the auto-tile to a dictionary.
     ///
-    /// - \return Dictionary containing all material fields
+    /// - \return Dictionary containing the auto-tile fields
     ///
     ////////////////////////////////////////////////////////////
     BIND_METHOD()
-    AutoTileData asDict() const;
+    RuntimeData::Map asDict() const;
 
     ////////////////////////////////////////////////////////////
     /// \brief Create an auto-tile object from a raw data dictionary.
@@ -63,5 +73,5 @@ struct LUDORK_ENGINE_API AutoTile {
     /// - \return The created auto-tile object
     ////////////////////////////////////////////////////////////
     BIND_METHOD()
-    static AutoTile fromData(AutoTileData data);
+    static AutoTile fromData(const RuntimeData::Map& data);
 };

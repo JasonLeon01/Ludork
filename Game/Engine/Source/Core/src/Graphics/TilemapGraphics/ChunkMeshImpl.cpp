@@ -27,6 +27,17 @@ void appendCell(std::vector<sf::IntRect>& spans, int x, int y) {
 
 }  // namespace
 
+const ChunkMeshImpl::Material& ChunkMeshImpl::Resources::materialAt(
+    int tileNumber) const {
+    const auto found = materials.find(tileNumber);
+    return found == materials.end() ? defaultMaterial : found->second;
+}
+
+bool ChunkMeshImpl::Resources::autoTileMayBlockLight(std::size_t pool) const {
+    return pool < autoMaterials.size() &&
+           baseAnalyses.at(autoMaterials[pool].get()).mayBlockLight;
+}
+
 int ChunkMeshImpl::divisions(
     const ludork::engine::materials::MaterialResource& base,
     const ludork::engine::materials::MaterialResource* layer) {
@@ -75,9 +86,7 @@ void ChunkMeshImpl::buildStaticChunk() {
         int tileNumber = 0;
     };
     struct MaterialGroup {
-        std::shared_ptr<const ludork::engine::materials::MaterialResource>
-            material;
-        bool mayBlockLight = false;
+        Material material;
         std::vector<CellEntry> cells;
     };
     std::vector<MaterialGroup> groups;
@@ -93,20 +102,13 @@ void ChunkMeshImpl::buildStaticChunk() {
             if (tileNumber < 0 || tileNumber >= tileCount) {
                 continue;
             }
-            const auto resource = resources->materials.find(tileNumber);
-            const auto& selected = resource == resources->materials.end()
-                                       ? resources->defaultMaterial
-                                       : resource->second;
-            const auto blockIt = resources->blocksLight.find(tileNumber);
-            const bool blocks = blockIt == resources->blocksLight.end()
-                                    ? resources->defaultBlocks
-                                    : blockIt->second;
+            const auto& selected = resources->materialAt(tileNumber);
             auto group = std::find_if(groups.begin(), groups.end(),
                                       [&selected](const MaterialGroup& item) {
                                           return item.material == selected;
                                       });
             if (group == groups.end()) {
-                groups.push_back({selected, blocks, {}});
+                groups.push_back({selected, {}});
                 group = std::prev(groups.end());
             }
             group->cells.push_back({x, y, tileNumber});
@@ -155,9 +157,10 @@ void ChunkMeshImpl::buildStaticChunk() {
             }
             cursor += 6;
         }
-        chunk.materialRuns.push_back({runStart / 6, (cursor - runStart) / 6,
-                                      group.material, -1, runBounds,
-                                      group.mayBlockLight});
+        chunk.materialRuns.push_back(
+            {runStart / 6, (cursor - runStart) / 6, group.material, -1,
+             runBounds,
+             resources->baseAnalyses.at(group.material.get()).mayBlockLight});
     }
 }
 
@@ -209,10 +212,11 @@ void ChunkMeshImpl::buildAutoTileBatch(std::size_t pool) {
             run.bounds = combinedBounds(run.bounds, bounds);
         } else {
             batch.runs.push_back({index, 1, material, frame.page, bounds,
-                                  resources->autoBlocks[pool]});
+                                  resources->autoTileMayBlockLight(pool)});
         }
     }
-    buildAutoTileVertices(batch, tileSize, divisions(*material, layer.get()));
+    buildAutoTileVertices(batch, tileSize,
+                          divisions(*material->resource, layer.get()));
 }
 
 std::shared_ptr<const TileOcclusion::Chunk> ChunkMeshImpl::buildOcclusion(

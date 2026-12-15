@@ -57,10 +57,12 @@ internal sealed partial class DocumentReferenceScanner
             case "Tilesets":
                 addAssetReference(ReferenceIdentity.NodeId("tileset", key), data["fileName"], "asset", "fileName");
                 scanGenericReferences(ReferenceIdentity.NodeId("tileset", key), data["materials"], $"Tilesets/{key}.materials");
+                scanGenericReferences(ReferenceIdentity.NodeId("tileset", key), data["materialParameters"], $"Tilesets/{key}.materialParameters");
                 break;
             case "AutoTiles":
                 addAssetReference(ReferenceIdentity.NodeId("autoTile", key), data["fileName"], "asset", "fileName");
                 scanGenericReferences(ReferenceIdentity.NodeId("autoTile", key), data["material"], $"AutoTiles/{key}.material");
+                scanGenericReferences(ReferenceIdentity.NodeId("autoTile", key), data["materialParameters"], $"AutoTiles/{key}.materialParameters");
                 break;
             case "Maps":
                 scanMapReferences(ReferenceIdentity.NodeId("map", key), key, data);

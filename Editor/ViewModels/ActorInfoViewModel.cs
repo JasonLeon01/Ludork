@@ -49,7 +49,13 @@ public sealed partial class ActorInfoViewModel
     public int? ActorIndex => actorIndex;
     public MapActorSnapshot? ActorData => getActorData();
     public IReadOnlyList<BlueprintVariableField> FormFields { get; private set; } = [];
-    public bool IsOverridden(string name) => overriddenFields.Contains(name);
+    public bool IsOverridden(string name, string? member = null)
+    {
+        if (member is null)
+            return overriddenFields.Contains(name);
+        bool hasMember(string tag) => mapSnapshot?.Data["BPClassVarChanged"]?[tag]?[name] is JsonObject values && values.ContainsKey(member);
+        return projectActors.Count > 1 ? projectActors.Any(actor => hasMember(actor.Tag)) : actorTag is not null && hasMember(actorTag);
+    }
     public event EventHandler? HeaderChanged;
     public event EventHandler? FieldsChanged;
     public event EventHandler? FieldStatesChanged;
@@ -229,8 +235,14 @@ public sealed partial class ActorInfoViewModel
         PositionY = Math.Clamp(y, 0, height - 1);
     }
 
-    public void resetOverride(string name)
+    public void resetOverride(string name, string? member = null)
     {
+        if (member is not null)
+        {
+            SetVariable(name, null, false, [member]);
+            refreshClassDetail();
+            return;
+        }
         if (projectActors.Count > 1)
         {
             resetProjectSelectionOverrides(name);
@@ -397,10 +409,13 @@ public sealed partial class ActorInfoViewModel
         MapActorSnapshot? actorData = getEditableActorData();
         if (actorData is null)
             return;
-        JsonNode? value = cloneNode(nextValue);
-        bool isDefault = name != "material" && fieldsWithDefaults.Contains(name)
-            && blueprintValuesEqual(value, defaultValues.GetValueOrDefault(name));
         JsonObject? changes = getClassVarChanges(actorData);
+        bool surface = name == SurfacePropertyFields.Name && path is { Count: 1 };
+        JsonNode? value = surface
+            ? SurfacePropertyFields.EditOverride(changes?[name], path![0], nextValue)
+            : cloneNode(nextValue);
+        bool isDefault = surface ? value is null : name != "material" && fieldsWithDefaults.Contains(name)
+            && blueprintValuesEqual(value, defaultValues.GetValueOrDefault(name));
         bool currentExists = changes?.ContainsKey(name) == true;
         if (isDefault && !currentExists)
             return;
@@ -420,6 +435,8 @@ public sealed partial class ActorInfoViewModel
         }
         if (isTransformField(name))
             return;
+        if (surface)
+            readMapSnapshot();
         if (isDefault)
         {
             overriddenFields.Remove(name);

@@ -1,8 +1,7 @@
 {
   "parent": "Source.MapActors.Item",
   "attrs": {
-    "material": "Data/Materials/Global/Standard.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.24
     },
     "collisionEnabled": true,
@@ -76,8 +75,7 @@
       "    ID = \"WeakRelease\",",
       "    collisionEnabled = true,",
       "    defaultRect = {{96, 32, 32, 32}},",
-      "    material = \"Data/Materials/Global/Standard.json\",",
-      "    materialParameters = {lightBlock = 0.24},",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.24, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/items/classic-items.png\",",
       "    tickable = false,",

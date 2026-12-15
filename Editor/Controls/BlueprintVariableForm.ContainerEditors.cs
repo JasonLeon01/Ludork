@@ -465,10 +465,16 @@ public sealed partial class BlueprintVariableForm
         nested.SuspensionStateChanged += onNestedSuspensionStateChanged;
         List<BlueprintVariableField> nestedFields = materializeStructureFields(field);
         JsonObject value = getFieldValue(field)?.DeepClone() as JsonObject ?? [];
+        bool surface = SurfacePropertyFields.IsActorField(field.Name, field.SourceClass) && SurfaceActionFactory is not null;
+        if (surface)
+            nested.FieldActionFactory = child => SurfaceActionFactory?.Invoke(field, child.Name);
         nested.ValueChanged += (_, args) =>
         {
             value[args.Name] = (args.Value)?.DeepClone();
-            changed((value)?.DeepClone(), args.RequiresRefresh);
+            if (surface)
+                commit(field, value, args.RequiresRefresh, args.Name);
+            else
+                changed(value.DeepClone(), args.RequiresRefresh);
         };
         nested.SetFields(nestedFields);
         return new Border

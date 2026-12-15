@@ -1275,6 +1275,8 @@
   "MATERIAL_COMBINATIONS_LOAD_FAILED": "Unable to read material combinations from Data/MaterialCombinations.json.",
   "MATERIAL_COMBINATIONS_SAVE_FAILED": "Unable to save material combinations. Existing combinations have not changed.",
   "MATERIAL_PARAMETERS": "Material Parameters",
+  "SURFACE_PROPERTIES": "Surface Properties",
+  "EDIT_TILE_MATERIAL": "Edit Tile Material Instance",
   "MATERIAL_PREVIEW_TEXTURE": "Preview Texture",
   "ADD_MATERIAL_NODE": "Add Node",
   "MATERIAL_RESET_INPUT": "Reset Input",

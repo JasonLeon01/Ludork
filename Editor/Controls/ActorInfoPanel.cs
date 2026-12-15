@@ -19,7 +19,7 @@ public sealed partial class ActorInfoPanel : UserControl
     private readonly ActorInfoViewModel viewModel = new();
     private readonly TextBox blueprintName = EditorInputs.CreateReadOnlyTextBox();
     private ResourcePreview? blueprintPreview;
-    private readonly Dictionary<string, Button> resetButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Name, string? Member), Button> resetButtons = [];
     private ProjectDataStore? historyData;
     private MapPanel? editorPanel;
     private bool loading;
@@ -65,7 +65,7 @@ public sealed partial class ActorInfoPanel : UserControl
         };
         ResetAllButton.Click += (_, _) => viewModel.resetAllOverrides();
         ClassForm.ShowSourceGroups = true;
-        ClassForm.FieldActionFactory = createResetAction;
+        ClassForm.FieldActionFactory = field => createResetAction(field);
         ClassForm.ValueChanged += (_, args) =>
         {
             if (!loading)
@@ -207,6 +207,7 @@ public sealed partial class ActorInfoPanel : UserControl
     {
         loading = true;
         resetButtons.Clear();
+        ClassForm.SurfaceActionFactory = viewModel.IsRuntime ? null : createResetAction;
         if (viewModel.FormFields.Count == 0)
             ClassForm.Clear();
         else
@@ -223,7 +224,7 @@ public sealed partial class ActorInfoPanel : UserControl
             updateClassFields();
     }
 
-    private Control createResetAction(BlueprintVariableField field)
+    private Control createResetAction(BlueprintVariableField field, string? member = null)
     {
         Button button = new()
         {
@@ -231,21 +232,21 @@ public sealed partial class ActorInfoPanel : UserControl
             Width = 24,
             Height = 28,
             Padding = new Thickness(0),
-            IsVisible = !viewModel.IsRuntime && viewModel.IsOverridden(field.Name),
+            IsVisible = !viewModel.IsRuntime && viewModel.IsOverridden(field.Name, member),
             IsEnabled = viewModel.CanEdit && !viewModel.IsRuntime,
         };
         ToolTip.SetTip(button, LocaleService.Get("RESET_OVERRIDE"));
-        button.Click += (_, _) => viewModel.resetOverride(field.Name);
-        resetButtons[field.Name] = button;
+        button.Click += (_, _) => viewModel.resetOverride(field.Name, member);
+        resetButtons[(field.Name, member)] = button;
         return button;
     }
 
     private void updateResetActions()
     {
-        foreach (KeyValuePair<string, Button> pair in resetButtons)
+        foreach (((string name, string? member), Button button) in resetButtons)
         {
-            pair.Value.IsVisible = !viewModel.IsRuntime && viewModel.IsOverridden(pair.Key);
-            pair.Value.IsEnabled = viewModel.CanEdit && !viewModel.IsRuntime;
+            button.IsVisible = !viewModel.IsRuntime && viewModel.IsOverridden(name, member);
+            button.IsEnabled = viewModel.CanEdit && !viewModel.IsRuntime;
         }
         ResetAllButton.IsEnabled = viewModel.CanEdit && !viewModel.IsRuntime && viewModel.HasOverrides;
     }

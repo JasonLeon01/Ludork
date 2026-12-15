@@ -2,12 +2,14 @@
   "parent": "Source.MapActors.ConditionalActor.ConditionalActor",
   "attrs": {
     "animatable": false,
-    "material": "Data/Materials/Global/Reflection.json",
+    "material": "Data/Materials/Reflection.json",
+    "surfaceProperties": {
+      "lightingWeight": 0.0
+    },
     "materialParameters": {
       "reflectionStrength": 0.8,
       "reflectUpwards": true,
-      "reflectionMask": "/Game/Assets/Masks/classic-mirrors-mask.png",
-      "lightingWeight": 0.0
+      "reflectionMask": "/Game/Assets/Masks/classic-mirrors-mask.png"
     },
     "collisionEnabled": false,
     "tickable": false,
@@ -47,8 +49,9 @@
       "    defaultOrigin = {16, 80},",
       "    defaultRect = {{0, 16, 32, 80}},",
       "    defaultTranslation = {16, 44},",
-      "    material = \"Data/Materials/Global/Reflection.json\",",
-      "    materialParameters = {lightingWeight = 0.0, reflectUpwards = true, reflectionMask = \"/Game/Assets/Masks/classic-mirrors-mask.png\", reflectionStrength = 0.8},",
+      "    material = \"Data/Materials/Reflection.json\",",
+      "    materialParameters = {reflectUpwards = true, reflectionMask = \"/Game/Assets/Masks/classic-mirrors-mask.png\", reflectionStrength = 0.8},",
+      "    surfaceProperties = {hue = 0, lightBlock = 0, lightingWeight = 0.0, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/blocks/classic-mirrors.png\",",
       "    tickable = false,",

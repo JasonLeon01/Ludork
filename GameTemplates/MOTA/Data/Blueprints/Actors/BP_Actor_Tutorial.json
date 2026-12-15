@@ -2,8 +2,7 @@
   "parent": "Source.MapActors.ConditionalActor.ConditionalActor",
   "attrs": {
     "animatable": true,
-    "material": "Data/Materials/Global/Standard.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.4
     },
     "collisionEnabled": true,
@@ -101,8 +100,7 @@
       "    collisionEnabled = true,",
       "    defaultRect = {{0, 128, 32, 32}},",
       "    emitterComp = {anchor = {0.5, 0.5}, beforeActor = true, offset = {0, 8}, resource = \"Smoke\", rotation = 0, scale = {0.6, 0.6}},",
-      "    material = \"Data/Materials/Global/Standard.json\",",
-      "    materialParameters = {lightBlock = 0.4},",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.4, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/enemies/classic-enemies-x01-natural-single.png\",",
       "    tickable = false,",

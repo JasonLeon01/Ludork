@@ -1275,6 +1275,8 @@
   "MATERIAL_COMBINATIONS_LOAD_FAILED": "无法读取 Data/MaterialCombinations.json 中的材质组合。",
   "MATERIAL_COMBINATIONS_SAVE_FAILED": "无法保存材质组合，已有组合保持不变。",
   "MATERIAL_PARAMETERS": "材质参数",
+  "SURFACE_PROPERTIES": "基础表面属性",
+  "EDIT_TILE_MATERIAL": "编辑图块材质实例",
   "MATERIAL_PREVIEW_TEXTURE": "预览贴图",
   "ADD_MATERIAL_NODE": "添加节点",
   "MATERIAL_RESET_INPUT": "恢复默认输入",

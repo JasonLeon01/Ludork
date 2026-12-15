@@ -40,7 +40,7 @@ public sealed partial class BlueprintDataService
         JsonObject next = (JsonObject)current.DeepClone();
         bool changed = next["attrs"] is JsonObject attrs && attrs.Remove(name);
         if (changed && name == "material" && ActorMaterialChanges(current["parent"], current["attrs"]?[name], null))
-            next["attrs"]!["materialParameters"] = new JsonObject();
+            next["attrs"]!.AsObject().Remove("materialParameters");
         if (next["attrDefs"] is JsonObject definitions)
         {
             changed |= definitions.Remove(name);

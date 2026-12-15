@@ -3,6 +3,7 @@
 #include <CoreMinimal.hpp>
 
 #include <EngineRuntimeApi.hpp>
+#include <General/SurfaceProperties.hpp>
 #include <UI/FunctionalImage.hpp>
 #include <Graphics/Materials/MaterialProgramCache.hpp>
 
@@ -11,17 +12,18 @@ class LUDORK_ENGINE_API CharacterView : public FunctionalImage {
 public:
     LUDORK_CAST_DERIVED(CharacterView, FunctionalImage)
 
-    BIND_INIT(defaults = {nil, nil, nil, true, 0.2, "", {}})
+    BIND_INIT(defaults = {nil, nil, nil, true, 0.2, "", {}, {}})
     explicit CharacterView(std::shared_ptr<sf::Texture> texture,
                            std::optional<sf::IntRect> frameRect = std::nullopt,
                            std::optional<sf::Vector2f> size = std::nullopt,
                            bool animatable = true, float switchInterval = 0.2f,
                            std::string material = "",
-                           RuntimeData::Map materialParameters = {});
+                           RuntimeData::Map materialParameters = {},
+                           const SurfaceProperties& surfaceProperties = {});
 
     ~CharacterView() override = default;
 
-    BIND_METHOD(defaults = {nil, nil, nil, nil, nil, "", {}},
+    BIND_METHOD(defaults = {nil, nil, nil, nil, nil, "", {}, {}},
                 meta(PathRoot = {material = "Data"},
                      PathVars = {material = "Data/Materials"},
                      PathFilter = {material = "*.json"}))
@@ -29,7 +31,8 @@ public:
                       const sf::IntRect& frameRect,
                       const sf::Vector2f& characterScale, bool animatable,
                       float switchInterval, const std::string& material = "",
-                      const RuntimeData::Map& materialParameters = {});
+                      const RuntimeData::Map& materialParameters = {},
+                      const SurfaceProperties& surfaceProperties = {});
 
     BIND_METHOD()
     void setCharacterTexture(std::shared_ptr<sf::Texture> texture);
@@ -63,6 +66,14 @@ public:
 
     BIND_METHOD()
     void resetFrameRectToTexture();
+
+    BIND_METHOD(property = "surfaceProperties", type = "SurfaceProperties",
+                setter = "setSurfaceProperties", retain = true,
+                default = {hue = 0.0, opacity = 1.0, lightBlock = 0.0,
+                           lightingWeight = 1.0})
+    std::shared_ptr<SurfaceProperties> getSurfaceProperties() const;
+
+    void setSurfaceProperties(const SurfaceProperties& value);
 
     BIND_METHOD(Pure = true)
     const std::string& getMaterial() const;
@@ -118,6 +129,7 @@ private:
     float switchInterval_ = 0.2f;
     float switchTimer_ = 0.0f;
     float materialTime_ = 0.0f;
+    std::shared_ptr<SurfaceProperties> surfaceProperties_;
     std::string material_;
     RuntimeData::Map materialParameters_;
     std::shared_ptr<const ludork::engine::materials::MaterialResource>

@@ -45,9 +45,10 @@ public sealed partial class BlueprintVariableForm
         Control editor;
         if (field.IsMultiEditContainer)
         {
+            bool surface = SurfacePropertyFields.IsActorField(field.Name, field.SourceClass) && SurfaceActionFactory is not null;
             Grid children = new()
             {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                ColumnDefinitions = new ColumnDefinitions(surface ? "Auto,*,Auto" : "Auto,*"),
                 ColumnSpacing = 4,
                 RowSpacing = 4,
             };
@@ -68,6 +69,12 @@ public sealed partial class BlueprintVariableForm
                 Grid.SetColumn(childEditor, 1);
                 children.Children.Add(label);
                 children.Children.Add(childEditor);
+                if (surface && SurfaceActionFactory?.Invoke(field, child.Name) is Control action)
+                {
+                    Grid.SetRow(action, row);
+                    Grid.SetColumn(action, 2);
+                    children.Children.Add(action);
+                }
             }
             editor = field.MultiEditChildren.Count == 0
                 ? EditorInputs.CreateReadOnlyTextBox(field.IsMixedValue ? LocaleService.Get("MULTIPLE_CHOICES") : getText(getFieldValue(field)))

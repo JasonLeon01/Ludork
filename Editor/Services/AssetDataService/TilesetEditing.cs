@@ -83,14 +83,10 @@ public sealed partial class AssetDataService
         if (changes.Length == 0)
             return false;
         List<JsonDataEdit> edits = [];
-        if (isAutoTile)
+        if (property is "material" or "materials")
+            edits.AddRange(TilesetMetadata.MaterialEdits((JsonObject)value, changes, isAutoTile));
+        else if (isAutoTile)
             edits.Add(new(JsonDataEdit.Operation.Set, [property], value));
-        else if (property == "materials")
-        {
-            foreach (int index in changes)
-                edits.Add(new(value.GetValue<string>().Length == 0 ? JsonDataEdit.Operation.Remove : JsonDataEdit.Operation.Set,
-                    [property, index.ToString(System.Globalization.CultureInfo.InvariantCulture)], value));
-        }
         else if (target[property] is JsonArray current && current.Count == tileCount)
         {
             foreach (int index in changes)

@@ -1,52 +1,11 @@
 {
   "version": 1,
-  "parameters": [
-    {
-      "id": "hue",
-      "type": "float",
-      "default": 0.0,
-      "group": "Surface",
-      "min": -360.0,
-      "max": 360.0
-    },
-    {
-      "id": "opacity",
-      "type": "float",
-      "default": 1.0,
-      "group": "Surface",
-      "min": 0.0,
-      "max": 1.0
-    },
-    {
-      "id": "lightBlock",
-      "type": "float",
-      "default": 0.0,
-      "group": "Surface",
-      "min": 0.0,
-      "max": 1.0
-    },
-    {
-      "id": "reflectionStrength",
-      "type": "float",
-      "default": 0.0,
-      "group": "Surface",
-      "min": 0.0,
-      "max": 1.0
-    },
-    {
-      "id": "lightingWeight",
-      "type": "float",
-      "default": 1.0,
-      "group": "Surface",
-      "min": 0.0,
-      "max": 1.0
-    }
-  ],
+  "parameters": [],
   "graph": {
     "nodes": [
       {
-        "id": "SampleSprite_1",
-        "type": "SampleSprite",
+        "id": "SurfaceInput_1",
+        "type": "SurfaceInput",
         "inputs": {},
         "properties": {}
       },
@@ -106,8 +65,8 @@
         "type": "Dot",
         "inputs": {
           "A": {
-            "node": "SampleSprite_1",
-            "port": "Color"
+            "node": "SurfaceInput_1",
+            "port": "BaseColor"
           },
           "B": [
             0.299,
@@ -576,8 +535,8 @@
         "type": "Lerp",
         "inputs": {
           "A": {
-            "node": "SampleSprite_1",
-            "port": "Color"
+            "node": "SurfaceInput_1",
+            "port": "BaseColor"
           },
           "B": {
             "node": "Multiply_42",
@@ -647,97 +606,11 @@
         "properties": {}
       },
       {
-        "id": "hue",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "hue"
-        }
-      },
-      {
-        "id": "opacity",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "opacity"
-        }
-      },
-      {
-        "id": "HueShift_50",
-        "type": "HueShift",
-        "inputs": {
-          "Color": {
-            "node": "Clamp_47",
-            "port": "Value"
-          },
-          "Hue": {
-            "node": "hue",
-            "port": "Value"
-          }
-        },
-        "properties": {}
-      },
-      {
-        "id": "Multiply_51",
-        "type": "Multiply",
-        "inputs": {
-          "A": {
-            "node": "SampleSprite_1",
-            "port": "Alpha"
-          },
-          "B": {
-            "node": "opacity",
-            "port": "Value"
-          }
-        },
-        "properties": {}
-      },
-      {
-        "id": "lightBlock",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "lightBlock"
-        }
-      },
-      {
-        "id": "reflectionStrength",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "reflectionStrength"
-        }
-      },
-      {
-        "id": "lightingWeight",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "lightingWeight"
-        }
-      },
-      {
         "id": "Surface",
         "type": "Surface",
         "inputs": {
           "BaseColor": {
-            "node": "HueShift_50",
-            "port": "Value"
-          },
-          "Alpha": {
-            "node": "Multiply_51",
-            "port": "Value"
-          },
-          "LightBlock": {
-            "node": "lightBlock",
-            "port": "Value"
-          },
-          "ReflectionStrength": {
-            "node": "reflectionStrength",
-            "port": "Value"
-          },
-          "LightingWeight": {
-            "node": "lightingWeight",
+            "node": "Clamp_47",
             "port": "Value"
           }
         },
@@ -754,7 +627,7 @@
   },
   "editor": {
     "positions": {
-      "SampleSprite_1": [
+      "SurfaceInput_1": [
         0.0,
         0.0
       ],
@@ -942,36 +815,8 @@
         4680.0,
         0.0
       ],
-      "hue": [
-        0.0,
-        540.0
-      ],
-      "opacity": [
-        0.0,
-        720.0
-      ],
-      "HueShift_50": [
-        4940.0,
-        0.0
-      ],
-      "Multiply_51": [
-        260.0,
-        900.0
-      ],
-      "lightBlock": [
-        0.0,
-        900.0
-      ],
-      "reflectionStrength": [
-        0.0,
-        1080.0
-      ],
-      "lightingWeight": [
-        0.0,
-        1260.0
-      ],
       "Surface": [
-        5200.0,
+        4940.0,
         0.0
       ]
     }

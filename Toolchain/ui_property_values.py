@@ -118,6 +118,17 @@ def _validate_property_type(
             raise UiAssetError(
                 f"{label} must name an Engine.ImageDrawAs member: Image or Tile"
             )
+    elif value_type == "Engine.SurfaceProperties":
+        if not isinstance(value, dict):
+            raise UiAssetError(f"{label} must be a surface properties object")
+        for field, item in value.items():
+            if field not in {"hue", "opacity", "lightBlock", "lightingWeight"}:
+                raise UiAssetError(f"{label} has unknown surface property {field}")
+            minimum, maximum = (-360, 360) if field == "hue" else (0, 1)
+            if not minimum <= _float_number(item, f"{label}.{field}") <= maximum:
+                raise UiAssetError(
+                    f"{label}.{field} must be between {minimum} and {maximum}"
+                )
     elif value_type == "string[]":
         if not isinstance(value, list) or any(
             not isinstance(item, str) for item in value

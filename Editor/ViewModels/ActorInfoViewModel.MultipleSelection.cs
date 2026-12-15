@@ -235,7 +235,7 @@ public sealed partial class ActorInfoViewModel
                 ResolvedBlueprintField? resolved = selection.Resolved.GetField(common.Name);
                 BlueprintVariableField? field = selection.Fields.FirstOrDefault(item => item.Name == common.Name);
                 JsonNode? current = field is null ? null : BlueprintMultiSelectionFields.EffectiveValue(field);
-                if (leaves.Any(leaf => leaf.EditPath.Count == 0
+                if (SurfacePropertyFields.IsActorField(common.Name, common.SourceClass) || leaves.Any(leaf => leaf.EditPath.Count == 0
                     || !BlueprintMultiSelectionFields.TryRead(resolved?.BlueprintDefaultValue, leaf.EditPath, out JsonNode? defaultValue)
                     || !BlueprintMultiSelectionFields.TryRead(current, leaf.EditPath, out JsonNode? currentValue)
                     || !JsonNode.DeepEquals(currentValue, defaultValue)))
@@ -265,6 +265,13 @@ public sealed partial class ActorInfoViewModel
         List<MapActorOverrideEdit> edits = [];
         foreach (ProjectActorFields selection in selections)
         {
+            if (SurfacePropertyFields.IsActorField(name, common.SourceClass) && path.Count == 1)
+            {
+                JsonNode? current = mapSnapshot?.Data["BPClassVarChanged"]?[selection.Reference.Tag]?[name];
+                JsonObject? next = SurfacePropertyFields.EditOverride(current, path[0], nextValue);
+                edits.Add(new MapActorOverrideEdit(selection.Reference, name, next, next is null));
+                continue;
+            }
             BlueprintVariableField field = selection.Fields.First(item => item.Name == name);
             JsonNode? value = BlueprintMultiSelectionFields.Replace(BlueprintMultiSelectionFields.EffectiveValue(field), path, nextValue);
             ResolvedBlueprintField? resolved = selection.Resolved.GetField(name);

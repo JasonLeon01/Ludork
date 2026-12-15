@@ -2,41 +2,9 @@
   "version": 1,
   "parameters": [
     {
-      "id": "hue",
-      "type": "float",
-      "default": 0.0,
-      "group": "Surface",
-      "min": -360.0,
-      "max": 360.0
-    },
-    {
-      "id": "opacity",
-      "type": "float",
-      "default": 1.0,
-      "group": "Surface",
-      "min": 0.0,
-      "max": 1.0
-    },
-    {
-      "id": "lightBlock",
-      "type": "float",
-      "default": 0.0,
-      "group": "Surface",
-      "min": 0.0,
-      "max": 1.0
-    },
-    {
       "id": "reflectionStrength",
       "type": "float",
       "default": 0.5,
-      "group": "Surface",
-      "min": 0.0,
-      "max": 1.0
-    },
-    {
-      "id": "lightingWeight",
-      "type": "float",
-      "default": 1.0,
       "group": "Surface",
       "min": 0.0,
       "max": 1.0
@@ -67,79 +35,11 @@
   "graph": {
     "nodes": [
       {
-        "id": "SampleSprite_1",
-        "type": "SampleSprite",
-        "inputs": {},
-        "properties": {}
-      },
-      {
-        "id": "hue",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "hue"
-        }
-      },
-      {
-        "id": "opacity",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "opacity"
-        }
-      },
-      {
-        "id": "HueShift_4",
-        "type": "HueShift",
-        "inputs": {
-          "Color": {
-            "node": "SampleSprite_1",
-            "port": "Color"
-          },
-          "Hue": {
-            "node": "hue",
-            "port": "Value"
-          }
-        },
-        "properties": {}
-      },
-      {
-        "id": "Multiply_5",
-        "type": "Multiply",
-        "inputs": {
-          "A": {
-            "node": "SampleSprite_1",
-            "port": "Alpha"
-          },
-          "B": {
-            "node": "opacity",
-            "port": "Value"
-          }
-        },
-        "properties": {}
-      },
-      {
-        "id": "lightBlock",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "lightBlock"
-        }
-      },
-      {
         "id": "reflectionStrength",
         "type": "Parameter",
         "inputs": {},
         "properties": {
           "id": "reflectionStrength"
-        }
-      },
-      {
-        "id": "lightingWeight",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "lightingWeight"
         }
       },
       {
@@ -239,24 +139,8 @@
         "id": "Surface",
         "type": "Surface",
         "inputs": {
-          "BaseColor": {
-            "node": "HueShift_4",
-            "port": "Value"
-          },
-          "Alpha": {
-            "node": "Multiply_5",
-            "port": "Value"
-          },
-          "LightBlock": {
-            "node": "lightBlock",
-            "port": "Value"
-          },
           "ReflectionStrength": {
             "node": "MaskedStrength",
-            "port": "Value"
-          },
-          "LightingWeight": {
-            "node": "lightingWeight",
             "port": "Value"
           },
           "ReflectionUpwards": {
@@ -277,73 +161,52 @@
   },
   "editor": {
     "positions": {
-      "SampleSprite_1": [
-        510.0,
-        0.0
-      ],
-      "hue": [
-        510.0,
-        180.0
-      ],
-      "opacity": [
-        510.0,
-        360.0
-      ],
-      "HueShift_4": [
-        780.0,
-        0.0
-      ],
-      "Multiply_5": [
-        780.0,
-        180.0
-      ],
-      "lightBlock": [
-        1040.0,
-        340.0
-      ],
       "reflectionStrength": [
-        780.0,
-        550.0
-      ],
-      "lightingWeight": [
-        1040.0,
-        160.0
+        1460.0,
+        75.0
       ],
       "reflectUpwards": [
-        1040.0,
-        860.0
+        1870.0,
+        476.0
       ],
       "reflectionMask": [
         0.0,
-        640.0
+        255.0
       ],
       "TextureUV": [
-        0.0,
-        820.0
+        106.0,
+        425.0
       ],
       "SampleMask": [
-        260.0,
-        690.0
+        421.0,
+        292.0
       ],
       "MaskRed": [
-        520.0,
-        690.0
+        843.0,
+        130.0
       ],
       "MaskAlpha": [
-        520.0,
-        910.0
+        843.0,
+        453.0
       ],
       "GlassCoverage": [
-        780.0,
-        760.0
+        1460.0,
+        299.0
       ],
       "MaskedStrength": [
-        1040.0,
-        605.0
+        1870.0,
+        165.0
       ],
       "Surface": [
-        1310.0,
-        120.0
+        2310.0,
+        136.0
+      ]
+    },
+    "view": {
+      "zoom": 0.4,
+      "offset": [
+        80.0,
+        360.0
       ]
     }
   },

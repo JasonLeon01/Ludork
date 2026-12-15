@@ -39,6 +39,7 @@
 ---@field origin             number[]
 ---@field rotation           number
 ---@field visible            boolean
+---@field surfaceProperties  table<string, Engine.RuntimeDataValue>
 ---@field material           string
 ---@field materialParameters table<string, any>
 ---@field light              Internal.LiveDebug.Light | lightuserdata

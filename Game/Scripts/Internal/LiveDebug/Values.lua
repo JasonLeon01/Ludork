@@ -22,13 +22,14 @@ local identityFields = {
     children = true,
     classVarChanges = true,
     scriptMixin = true,
-    scriptPath = true
+    scriptPath = true,
 }
 
 local dataValueTypes = {
     ["Engine.AutoSoundParams"] = Engine.AutoSoundParams,
+    ["Engine.SurfaceProperties"] = Engine.SurfaceProperties,
     ["Engine.SoundFilter"] = Engine.SoundFilter,
-    ["Engine.MusicFilter"] = Engine.MusicFilter
+    ["Engine.MusicFilter"] = Engine.MusicFilter,
 }
 
 ---@type table<string, boolean>
@@ -52,7 +53,7 @@ local standardTypeNames = {
     Map = true,
     Tuple = true,
     Union = true,
-    Optional = true
+    Optional = true,
 }
 
 ---@type table<string, boolean>
@@ -68,7 +69,7 @@ local sfValueTypeNames = {
     ["sf.Vector3i"] = true,
     ["sf.Vector3u"] = true,
     ["sf.Vector3f"] = true,
-    ["sf.Vector3b"] = true
+    ["sf.Vector3b"] = true,
 }
 
 ---@param name            string
@@ -328,7 +329,7 @@ local function typedSnapshot(value, encoded, valueType, declaringModule)
             if valid then
                 return {
                     ["$type"] = typeSchema(branch),
-                    ["$value"] = typedSnapshot(value, encoded, branch, declaringModule)
+                    ["$value"] = typedSnapshot(value, encoded, branch, declaringModule),
                 }
             end
         end
@@ -502,7 +503,7 @@ function Values.Write(actor, name, value, onVariableChanged)
         inputSupported and isLiteralInput(input, descriptor.type, descriptor.module),
         "Variable input cannot be represented safely: " .. name
     )
-    local previous = actor[name]
+    local previous = name == "surfaceProperties" and actor.surfaceProperties:copy() or actor[name]
     local resolved = Engine.resolveTypedDataValue(value, descriptor.type, nil, descriptor.module, false)
     local _, resolvedSupported = encodeField(resolved, descriptor.type, descriptor.module)
     assert(resolvedSupported, "Variable value cannot be represented safely: " .. name)

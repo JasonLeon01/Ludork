@@ -445,6 +445,7 @@ public sealed record PluginMapActorSnapshot(
     JsonObject MaterialParameters,
     double PreviewOpacity)
 {
+    public SurfaceProperties SurfaceProperties { get; init; } = SurfaceProperties.Default;
     public string Tag { get; init; } = string.Empty;
     public string BlueprintReference { get; init; } = string.Empty;
 }

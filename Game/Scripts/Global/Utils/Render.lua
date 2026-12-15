@@ -40,10 +40,11 @@ function Render.CaptureActorVisual(actor)
         rect = visualRect,
         textureRect = visualRect,
         scale = scale:copy(),
+        surfaceProperties = actor.surfaceProperties:copy(),
         material = actor:getMaterial(),
         materialParameters = deepcopy(actor.materialParameters),
         animatable = actor:getAnimatable(),
-        switchInterval = actor.switchInterval
+        switchInterval = actor.switchInterval,
     }
 end
 
@@ -51,22 +52,24 @@ function Render.GetActorVisualSignature(enemyID, visual)
     local rect = visual.rect or visual.textureRect
     ---@cast rect sf.IntRect
     local textureHandle = visual.textureNativeHandle or visual.texture:getNativeHandle()
-    if bool(visual.animatable) then
-        ---@type table<integer, string>
-        local values = {
-            tostring(enemyID), tostring(visual.texturePath or ""), tostring(textureHandle), tostring(rect.position.y),
-            tostring(rect.size.x), tostring(rect.size.y), "animated", visual.material,
-            materialParameterSignature(visual.materialParameters), normaliseSignatureNumber(visual.scale.x),
-            normaliseSignatureNumber(visual.scale.y)
-        }
-        return tuple(values)
-    end
+    local surface = visual.surfaceProperties
     ---@type table<integer, string>
     local values = {
-        tostring(enemyID), tostring(visual.texturePath or ""), tostring(textureHandle), tostring(rect.position.y),
-        tostring(rect.size.x), tostring(rect.size.y), "static", tostring(rect.position.x), visual.material,
-        materialParameterSignature(visual.materialParameters), normaliseSignatureNumber(visual.scale.x),
-        normaliseSignatureNumber(visual.scale.y)
+        tostring(enemyID),
+        tostring(visual.texturePath or ""),
+        tostring(textureHandle),
+        tostring(rect.position.y),
+        tostring(rect.size.x),
+        tostring(rect.size.y),
+        bool(visual.animatable) and "animated" or tostring(rect.position.x),
+        normaliseSignatureNumber(surface.hue),
+        normaliseSignatureNumber(surface.opacity),
+        normaliseSignatureNumber(surface.lightBlock),
+        normaliseSignatureNumber(surface.lightingWeight),
+        visual.material,
+        materialParameterSignature(visual.materialParameters),
+        normaliseSignatureNumber(visual.scale.x),
+        normaliseSignatureNumber(visual.scale.y),
     }
     return tuple(values)
 end

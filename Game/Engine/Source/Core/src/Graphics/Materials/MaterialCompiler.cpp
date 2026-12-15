@@ -102,9 +102,10 @@ MaterialCompiledStage compileStage(
     MaterialCompiledStage stage;
     const unsigned int primaryFields =
         layer && !vertex ? layerInputs(*layer, fields) : fields;
-    GraphCompilerImpl primary(material, "m", vertex, false,
-                              GraphCompilerImpl::initialSurface(),
-                              analysisProgram);
+    GraphCompilerImpl primary(
+        material, "m", vertex, false,
+        GraphCompilerImpl::initialSurface(vertex ? nullptr : analysisProgram),
+        analysisProgram);
     stage.surface = primary.compile(primaryFields);
     stage.body = primary.body();
     appendUniforms(stage.uniforms, primary.uniforms());
@@ -261,42 +262,6 @@ std::string fragmentSource(const MaterialCompiledStage& stage,
          {"// LUDORK_PASS\n", fragmentPass(stage, pass)}});
 }
 
-MaterialCompiler::Analysis analysisOf(const MaterialCompiledStage& fragment,
-                                      const MaterialCompiledStage& vertex) {
-    MaterialCompiler::Analysis result;
-    for (const auto& expression : fragment.surface) {
-        result.timeDependent = result.timeDependent || expression.time;
-    }
-    result.timeDependent =
-        result.timeDependent ||
-        vertex.surface[surfaceFieldIndex(MaterialSurfaceField::VertexOffset)]
-            .time;
-    result.occlusionTimeDependent =
-        fragment.surface[surfaceFieldIndex(MaterialSurfaceField::Alpha)].time ||
-        fragment.surface[surfaceFieldIndex(MaterialSurfaceField::LightBlock)]
-            .time ||
-        vertex.surface[surfaceFieldIndex(MaterialSurfaceField::VertexOffset)]
-            .time;
-    result.mayBlockLight =
-        !fragment.surface[surfaceFieldIndex(MaterialSurfaceField::LightBlock)]
-             .zero &&
-        !fragment.surface[surfaceFieldIndex(MaterialSurfaceField::Alpha)].zero;
-    result.mayReflect =
-        !fragment
-             .surface[surfaceFieldIndex(
-                 MaterialSurfaceField::ReflectionStrength)]
-             .zero &&
-        !fragment.surface[surfaceFieldIndex(MaterialSurfaceField::Alpha)].zero;
-    result.reflectUpwards = !fragment
-                                 .surface[surfaceFieldIndex(
-                                     MaterialSurfaceField::ReflectionUpwards)]
-                                 .zero;
-    result.vertexDisplacement =
-        !vertex.surface[surfaceFieldIndex(MaterialSurfaceField::VertexOffset)]
-             .zero;
-    return result;
-}
-
 }  // namespace
 
 MaterialCompiler::Sources MaterialCompiler::compile(
@@ -347,8 +312,12 @@ MaterialCompiler::Sources MaterialCompiler::compile(
     result.fragment = fragmentSource(fragment, pass);
     appendUniforms(result.uniforms, vertex.uniforms);
     appendUniforms(result.uniforms, fragment.uniforms);
-    result.analysis = analysisOf(complete, vertex);
+    result.analysis = analysisProgram->evaluate(
+        material.resolveParameters({}),
+        layer ? layer->resolveParameters({}) : RuntimeData::Map{});
     result.analysisProgram = std::move(analysisProgram);
+    result.usesLocalPosition =
+        complete.body.find("v_localPosition") != std::string::npos;
     return result;
 }
 
@@ -359,7 +328,9 @@ MaterialCompiler::Analysis MaterialCompiler::analyse(
 
 MaterialCompiler::Analysis MaterialCompiler::analyse(
     const MaterialResource& material, const RuntimeData::Map& parameters,
-    const MaterialResource* layer, const RuntimeData::Map& layerParameters) {
+    const MaterialResource* layer, const RuntimeData::Map& layerParameters,
+    const SurfaceProperties& surfaceProperties) {
+    surfaceProperties.validate();
     const RuntimeData::Map primary = material.resolveParameters(parameters);
     const RuntimeData::Map modifier =
         layer ? layer->resolveParameters(layerParameters) : RuntimeData::Map{};
@@ -367,7 +338,7 @@ MaterialCompiler::Analysis MaterialCompiler::analyse(
         MaterialGenerated::analysisProgram(material, layer);
     const std::string key =
         std::to_string(reinterpret_cast<std::uintptr_t>(program.get())) + '\0' +
-        program->parameterKey(primary, modifier);
+        program->parameterKey(primary, modifier, surfaceProperties);
     MaterialAnalysisCacheImpl& cache = analysisCache();
     {
         const std::lock_guard lock(cache.mutex);
@@ -376,7 +347,8 @@ MaterialCompiler::Analysis MaterialCompiler::analyse(
             return found->second.analysis;
         }
     }
-    const Analysis result = program->evaluate(primary, modifier);
+    const Analysis result =
+        program->evaluate(primary, modifier, surfaceProperties);
     {
         const std::lock_guard lock(cache.mutex);
         if (cache.entries.contains(key)) {

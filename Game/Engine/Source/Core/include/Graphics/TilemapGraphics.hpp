@@ -15,6 +15,7 @@ class AutoTileAtlas;
 }
 namespace ludork::engine::tilemap_graphics_impl {
 struct TileChunk;
+struct TileMaterial;
 struct ChunkMeshImpl;
 }  // namespace ludork::engine::tilemap_graphics_impl
 
@@ -283,14 +284,14 @@ private:
     friend class MapRenderer;
     bool hasSameOcclusionResources(const TileLayerGraphics& other) const;
     using MaterialAnalyses = std::unordered_map<
-        const ludork::engine::materials::MaterialResource*,
+        const ludork::engine::tilemap_graphics_impl::TileMaterial*,
         ludork::engine::materials::MaterialCompiler::Analysis>;
     MaterialAnalyses& analysesForLayer(
         const ludork::engine::materials::MaterialResource* layer) const;
     static ludork::engine::materials::MaterialCompiler::Analysis
     materialAnalysis(
         MaterialAnalyses& analyses,
-        const ludork::engine::materials::MaterialResource& material,
+        const ludork::engine::tilemap_graphics_impl::TileMaterial& material,
         const ludork::engine::materials::MaterialResource* layer);
     struct Impl;
     std::unique_ptr<Impl> impl_;
@@ -374,25 +375,13 @@ private:
         preparedOcclusionChunks_;
     std::vector<std::vector<std::optional<int>>> tiles_;
     std::vector<bool> passable_;
-    std::unordered_map<int, std::string> materials_;
-    std::unordered_map<
-        int, std::shared_ptr<const ludork::engine::materials::MaterialResource>>
-        materialResources_;
-    std::unordered_map<int, bool> tileMayBlockLight_;
-    bool defaultMayBlockLight_ = false;
     bool hasAnyLightBlockingMaterial_ = false;
-    std::shared_ptr<const ludork::engine::materials::MaterialResource>
-        defaultMaterial_;
     sf::Vector2f maximumMaterialOffset_;
     mutable ludork::engine::materials::MaterialProgramCache materialPrograms_;
 
     AutoTileGrid autoTiles_;
     std::vector<AutoTile> autoTilePool_;
     std::vector<std::shared_ptr<sf::Texture>> autoTileTextures_;
-    std::vector<
-        std::shared_ptr<const ludork::engine::materials::MaterialResource>>
-        autoTileMaterials_;
-    std::vector<bool> autoTileMayBlockLight_;
     std::vector<std::shared_ptr<ludork::engine::AutoTileAtlas>>
         autoTileAtlases_;
     std::vector<int> autoTileFrameCounts_;

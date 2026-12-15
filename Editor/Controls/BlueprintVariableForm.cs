@@ -74,6 +74,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
     internal ResourcePreviewContext? ResourcePreviews { get; set; }
 
     public Func<BlueprintVariableField, Control?>? FieldActionFactory { get; set; }
+    internal Func<BlueprintVariableField, string, Control?>? SurfaceActionFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control?>? PathActionFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control?>? CustomValueEditorFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control>? PlainTextEditorFactory { get; set; }
@@ -485,10 +486,12 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
 
     private void addFieldRow(BlueprintVariableField field, Grid target)
     {
+        bool surfaceGroup = showFieldNames && field.Type == "Engine.SurfaceProperties"
+            && field.Fields.Count > 0 && PlainTextEditorFactory is null;
         BlueprintVariableNameLabel label = new(
             Ludork.Plugin.Abstractions.DisplayNameKind.Label,
             field.Name,
-            field.DisplayName);
+            field.DisplayName ?? (surfaceGroup && field.Name == SurfacePropertyFields.Name ? LocaleService.Get("SURFACE_PROPERTIES") : null));
         Control editor = createValueEditor(
             field,
             field.DisplayValue ?? getFieldValue(field),
@@ -504,16 +507,33 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         }
         rows[field.Name] = new BlueprintVariableRow(field, label, editor, description, dependency);
         fieldValueEditors[field] = editor;
-        addGridRow(label, editor, FieldActionFactory?.Invoke(field), target);
+        Control? action = FieldActionFactory?.Invoke(field);
+        if (surfaceGroup)
+        {
+            Expander expander = new()
+            {
+                Header = label,
+                Content = editor,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(0),
+            };
+            EditorLayoutService.BindExpander(expander, "BlueprintVariableForm.SurfaceProperties");
+            if (action is not null)
+                action.VerticalAlignment = VerticalAlignment.Top;
+            addGridRow(null, expander, action, target);
+            return;
+        }
+        addGridRow(label, editor, action, target);
     }
 
-    private void addGridRow(Control label, Control editor, Control? action = null, Grid? target = null)
+    private void addGridRow(Control? label, Control editor, Control? action = null, Grid? target = null)
     {
         target ??= form;
         int row = target.RowDefinitions.Count;
         target.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Grid.SetRow(editor, row);
-        if (showFieldNames)
+        if (showFieldNames && label is not null)
         {
             label.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetRow(label, row);
@@ -724,7 +744,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             HistoryMergeBehavior.Attach(control, gameData);
     }
 
-    private void commit(BlueprintVariableField field, JsonNode? value, bool refresh)
+    private void commit(BlueprintVariableField field, JsonNode? value, bool refresh, string? member = null)
     {
         if (disposed || building || applyingFieldValues || isReadOnly || field.IsReadOnly)
             return;
@@ -740,9 +760,9 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         refreshDependencyStates();
         if (building)
             return;
-        ValueChanged?.Invoke(
-            this,
-            new BlueprintVariableValueChangedEventArgs(field.Name, (next)?.DeepClone(), refresh || field.Name == "material"));
+        ValueChanged?.Invoke(this, new BlueprintVariableValueChangedEventArgs(
+            field.Name, (member is null ? next : next?[member])?.DeepClone(), refresh || field.Name == "material",
+            member is null ? null : [member]));
         if (instanceVariableSources.Contains(field.Name))
         {
             string? previousType = resolveInstanceVariableType(previous);

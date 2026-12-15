@@ -13,6 +13,7 @@ local displayFields = {
     defaultScale = "scale",
     defaultOrigin = "origin",
     visible = "visible",
+    surfaceProperties = "surfaceProperties",
     material = "material",
     materialParameters = "materialParameters",
     conditionVariable = "conditionVariable",
@@ -47,6 +48,7 @@ local function copyData(source)
         scale = source.scale:copy(),
         origin = source.origin:copy(),
         visible = source.visible,
+        surfaceProperties = source.surfaceProperties:copy(),
         material = source.material,
         materialParameters = deepcopy(source.materialParameters),
         conditionVariable = source.conditionVariable,
@@ -75,7 +77,8 @@ function ActorPreviews:_getTemplate(classPath)
         scale = classModel.defaultScale:copy(),
         origin = classModel.defaultOrigin:copy(),
         visible = classModel.visible,
-        material = bool(classModel.material) and classModel.material or Actor.material,
+        surfaceProperties = classModel.surfaceProperties:copy(),
+        material = classModel.material,
         materialParameters = deepcopy(classModel.materialParameters or {}),
         conditionVariable = conditional and classModel.conditionVariable or "",
         conditionOperator = conditional and classModel.conditionOperator or "==",
@@ -164,7 +167,7 @@ function ActorPreviews:_get(classPath, classVarChanges, ancestors)
                     or key == "conditionValue"
                 if target ~= nil and (not conditionField or template.conditional) then
                     local resolved = BlueprintActorOverrides.ResolveValue(
-                        template.classModel, key, value, descriptor, self._configResolver
+                        data, template.classModel, key, value, descriptor, self._configResolver
                     )
                     if key == "material" and data.material ~= resolved then
                         data.materialParameters = {}

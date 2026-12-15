@@ -6,6 +6,7 @@
 #include <LudorkRuntimeBinding/RegistryReference.hpp>
 #include <LudorkRuntimeBinding/ValueCodec.hpp>
 
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -23,6 +24,36 @@ lua_glue::Class<T> bindNativeType(const lua_glue::Table& module,
     } else {
         return lua_glue::BindClass<T>(module, name);
     }
+}
+
+template <typename Owner, typename Getter, typename Setter = std::nullptr_t>
+void bindRetainedProperty(const lua_glue::Table& type, std::string_view name,
+                          Getter getter, Setter setter = nullptr) {
+    auto read = [getter](lua_glue::ThisState current, Owner& self) {
+        static char slot;
+        lua_State* state = current;
+        lua_glue::StackGuard stack(state);
+        const lua_glue::Object result =
+            writeLuaValue(lua_glue::StateView(state), getter(self));
+        if (lua_getiuservalue(state, 1, 1) != LUA_TTABLE) {
+            lua_pop(state, 1);
+            lua_newtable(state);
+            lua_pushvalue(state, -1);
+            lua_setiuservalue(state, 1, 1);
+        }
+        result.push(state);
+        lua_rawsetp(state, -2, &slot);
+        return result;
+    };
+    std::shared_ptr<lua_glue::detail::FunctionRecord> write;
+    if constexpr (!std::is_same_v<Setter, std::nullptr_t>) {
+        write = lua_glue::detail::MakeFunction(std::move(setter));
+    }
+    // The owner retains this shared value. ReferenceInternal would also append
+    // the owner to the value's dependencies on every read.
+    lua_glue::detail::RegisterProperty(
+        type, name, lua_glue::detail::MakeFunction(std::move(read)),
+        std::move(write), false);
 }
 
 template <typename Pointer>

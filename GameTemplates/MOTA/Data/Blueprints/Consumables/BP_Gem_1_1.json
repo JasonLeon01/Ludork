@@ -3,8 +3,7 @@
   "attrs": {
     "scriptMixin": true,
     "scriptPath": "Consumables/Gem.lua",
-    "material": "Data/Materials/Global/Standard.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.16
     },
     "collisionEnabled": true,
@@ -69,11 +68,10 @@
       "    ATTR_key = \"ATK\",",
       "    collisionEnabled = true,",
       "    lightComp = {lightColour = {255, 96, 96, 128}, lightRadius = 16.0},",
-      "    material = \"Data/Materials/Global/Standard.json\",",
-      "    materialParameters = {lightBlock = 0.16},",
       "    plus = 1,",
       "    scriptMixin = true,",
       "    scriptPath = \"Consumables/Gem.lua\",",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.16, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/items/classic-gems.png\",",
       "}",

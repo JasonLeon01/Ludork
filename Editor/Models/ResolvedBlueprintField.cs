@@ -19,16 +19,8 @@ public sealed class ResolvedBlueprintField
     {
         Name = name;
         Type = type;
-        if (ActorMaterialReference.IsField(name, sourceClass))
-        {
-            Value = JsonValue.Create(ActorMaterialReference.Resolve(value?.GetValue<string>()));
-            BlueprintDefaultValue = JsonValue.Create(ActorMaterialReference.Resolve(blueprintDefaultValue?.GetValue<string>()));
-        }
-        else
-        {
-            Value = value?.DeepClone();
-            BlueprintDefaultValue = blueprintDefaultValue?.DeepClone();
-        }
+        Value = value?.DeepClone();
+        BlueprintDefaultValue = blueprintDefaultValue?.DeepClone();
         Metadata = metadata;
         IsUnknown = isUnknown;
         HasBlueprintDefaultValue = hasBlueprintDefaultValue;

@@ -3,8 +3,7 @@
   "attrs": {
     "scriptMixin": true,
     "scriptPath": "Doors/ConditionDoor.lua",
-    "material": "Data/Materials/Global/Standard.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.64
     },
     "texturePath": "/Game/Assets/Characters/blocks/classic-doors-001-single.png",
@@ -29,12 +28,11 @@
       "",
       "local BP_Door_Condition = {",
       "    defaultRect = {{0, 128, 32, 32}},",
-      "    material = \"Data/Materials/Global/Standard.json\",",
-      "    materialParameters = {lightBlock = 0.64},",
       "    openConditionName = \"\",",
       "    openConditionVal = 0,",
       "    scriptMixin = true,",
       "    scriptPath = \"Doors/ConditionDoor.lua\",",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.64, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/blocks/classic-doors-001-single.png\",",
       "}",

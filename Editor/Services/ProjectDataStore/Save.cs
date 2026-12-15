@@ -167,9 +167,17 @@ public sealed partial class ProjectDataStore
             return new Dictionary<string, byte[]>();
         JsonObject payload = document.Section == "Subtitles"
             ? SubtitleAssetSchema.SortSections(data) : (JsonObject)data.DeepClone();
-        if (document.Section == "Tilesets" && payload["materials"] is JsonObject materials)
-            payload["materials"] = new JsonObject(materials.OrderBy(pair => int.TryParse(pair.Key, out int index) ? index : int.MaxValue)
-                .Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, pair.Value?.DeepClone())));
+        if (document.Section == "Tilesets")
+            foreach (string name in TilesetMetadata.MaterialTables)
+                if (payload[name] is JsonObject entries)
+                {
+                    if (entries.Count == 0 && name != "materials")
+                        payload.Remove(name);
+                    else
+                        payload[name] = new JsonObject(entries.OrderBy(pair =>
+                                int.TryParse(pair.Key, System.Globalization.CultureInfo.InvariantCulture, out int index) ? index : int.MaxValue)
+                            .Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, pair.Value?.DeepClone())));
+                }
         EditorDocumentCollection section = sections[document.Section];
         if (section.WriteType && section.ExpectedType is not null)
             payload["type"] = section.ExpectedType;
@@ -191,12 +199,15 @@ public sealed partial class ProjectDataStore
             "Configs", "Maps", "WorldMaps", "TextConfigs"];
         (string Section, string Key, JsonObject Data)[] inputs = sectionNames
             .SelectMany(section => sections[section].Select(pair => (section, pair.Key, pair.Value))).ToArray();
+        Dictionary<string, JsonObject> materials = inputs.Where(input => input.Section == "Materials")
+            .ToDictionary(input => input.Key, input => input.Data, StringComparer.Ordinal);
         IReadOnlyList<string>[] results = EditorValidationBatch.Run(inputs, input =>
-            validateGameAssetPaths(input.Section, input.Key, input.Data));
+            validateGameAssetPaths(input.Section, input.Key, input.Data, materials));
         return results.SelectMany(errors => errors).ToArray();
     }
 
-    private static IReadOnlyList<string> validateGameAssetPaths(string section, string key, JsonObject data)
+    private static IReadOnlyList<string> validateGameAssetPaths(string section, string key, JsonObject data,
+        IReadOnlyDictionary<string, JsonObject> materials)
     {
         List<string> errors = [];
         switch (section)
@@ -208,22 +219,9 @@ public sealed partial class ProjectDataStore
             case "Particles":
                 return ParticleAssetSchema.Validate(data, key);
             case "Tilesets":
-                validateAssetPath(data["fileName"], $"Tilesets/{key}.fileName", errors);
-                if (data["materials"] is not JsonObject materials)
-                    errors.Add($"Tilesets/{key}.materials must be a sparse object");
-                else
-                {
-                    foreach ((string index, JsonNode? material) in materials)
-                    {
-                        if (!int.TryParse(index, out int parsed) || parsed < 0 || parsed.ToString(System.Globalization.CultureInfo.InvariantCulture) != index)
-                            errors.Add($"Tilesets/{key}.materials contains an invalid tile index: {index}");
-                        MaterialAssetSchema.ValidateReference(material, $"Tilesets/{key}.materials.{index}", errors);
-                    }
-                }
-                break;
             case "AutoTiles":
-                validateAssetPath(data["fileName"], $"AutoTiles/{key}.fileName", errors);
-                MaterialAssetSchema.ValidateReference(data["material"], $"AutoTiles/{key}.material", errors);
+                validateAssetPath(data["fileName"], $"{section}/{key}.fileName", errors);
+                TilesetMetadata.ValidateMaterials(data, section == "AutoTiles", $"{section}/{key}", materials, errors);
                 break;
             case "Animations":
                 if (data["assets"] is JsonArray assets)

@@ -1474,10 +1474,7 @@
         16.0,
         16.0
       ],
-      "material": "Data/Materials/Ghost.json",
-      "materialParameters": {
-        "lightBlock": 0.4
-      }
+      "material": "Data/Materials/Ghost.json"
     },
     "Data.Blueprints.Enemies.BP_Enemy_Slime_default_8_7": {
       "afterBattleVarChanges": {
@@ -1499,10 +1496,7 @@
         16.0,
         16.0
       ],
-      "material": "Data/Materials/Frozen.json",
-      "materialParameters": {
-        "lightBlock": 0.4
-      }
+      "material": "Data/Materials/Frozen.json"
     },
     "Data.Blueprints.Doors.ConditionDoors.BP_Door_Condition_default_5_7": {
       "openConditionName": "MTExample",
@@ -1517,10 +1511,7 @@
       "openConditionVal": 2
     },
     "Data.Blueprints.Enemies.BP_Enemy_BigWizard_default_6_5": {
-      "material": "Data/Materials/Poison.json",
-      "materialParameters": {
-        "lightBlock": 0.4
-      }
+      "material": "Data/Materials/Poison.json"
     },
     "Data.Blueprints.Enemies.BP_Enemy_GreatIron_default_6_10": {
       "defaultTranslation": [
@@ -1535,28 +1526,16 @@
         3.0,
         3.0
       ],
-      "material": "Data/Materials/Hologram.json",
-      "materialParameters": {
-        "lightBlock": 0.4
-      }
+      "material": "Data/Materials/Hologram.json"
     },
     "Data.Blueprints.Enemies.BP_Enemy_WhiteKing_default_0_6": {
-      "material": "Data/Materials/Burning.json",
-      "materialParameters": {
-        "lightBlock": 0.4
-      }
+      "material": "Data/Materials/Burning.json"
     },
     "Data.Blueprints.Enemies.BP_Enemy_WhiteKing_default_12_6": {
-      "material": "Data/Materials/Crystallize.json",
-      "materialParameters": {
-        "lightBlock": 0.4
-      }
+      "material": "Data/Materials/Crystallize.json"
     },
     "Data.Blueprints.Actors.BP_Actor_TestPath_default_6_1": {
-      "material": "Data/Materials/Petrify.json",
-      "materialParameters": {
-        "lightBlock": 0.4
-      }
+      "material": "Data/Materials/Petrify.json"
     },
     "Consumables_BP_Gem_1_1_default_0_10": {
       "conditionVariable": "MTExample",

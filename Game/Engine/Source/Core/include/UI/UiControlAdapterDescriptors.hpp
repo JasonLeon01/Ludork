@@ -327,6 +327,8 @@ struct UiControlAdapterTraits;
                             "true"),                                           \
         UI_CONTROL_PROPERTY("switchInterval", "Switch Interval", "float",      \
                             false, "0.2"),                                     \
+        UI_CONTROL_PROPERTY("surfaceProperties", "Surface Properties",         \
+                            "Engine.SurfaceProperties", false, "{}"),          \
         UI_CONTROL_PROPERTY("material", "Material", "string", false, "\"\""),  \
         UI_CONTROL_PROPERTY("materialParameters", "Material Parameters",       \
                             "Dict[string, any]", false, "{}"),                 \

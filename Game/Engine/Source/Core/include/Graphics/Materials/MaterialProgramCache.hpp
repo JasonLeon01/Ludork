@@ -1,6 +1,7 @@
 #pragma once
 
 #include <EngineRuntimeApi.hpp>
+#include <General/SurfaceProperties.hpp>
 #include <Graphics/Materials/MaterialCompiler.hpp>
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Rect.hpp>
@@ -19,6 +20,7 @@ public:
         sf::Vector2u textureSize{1, 1};
         sf::IntRect textureRect{{0, 0}, {1, 1}};
         sf::Color tint = sf::Color::White;
+        SurfaceProperties surfaceProperties;
         float time = 0.0f;
         bool tile = false;
         float cellSize = 32.0f;

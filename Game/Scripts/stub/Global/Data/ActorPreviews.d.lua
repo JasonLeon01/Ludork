@@ -8,6 +8,7 @@
 ---@field scale              sf.Vector2f
 ---@field origin             sf.Vector2f
 ---@field visible            boolean
+---@field surfaceProperties  Engine.SurfaceProperties
 ---@field material           string
 ---@field materialParameters table<string, any>
 ---@field conditionVariable  string

@@ -31,7 +31,7 @@ public:
     Surface compile(unsigned int fields = AllMaterialSurfaceFields);
     const std::string& body() const;
     const std::vector<MaterialCompiler::Uniform>& uniforms() const;
-    static Surface initialSurface();
+    static Surface initialSurface(MaterialAnalysisProgram* program);
     static const std::array<const char*, MaterialSurfaceFieldCount>&
     surfaceFields();
     static std::string glslType(int width);

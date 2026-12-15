@@ -15,7 +15,8 @@ CharacterView::CharacterView(std::shared_ptr<sf::Texture> texture,
                              std::optional<sf::IntRect> frameRect,
                              std::optional<sf::Vector2f> size, bool animatable,
                              float switchInterval, std::string material,
-                             RuntimeData::Map materialParameters)
+                             RuntimeData::Map materialParameters,
+                             const SurfaceProperties& surfaceProperties)
     : FunctionalImage(texture,
                       frameRect.value_or(texture ? fullTextureRect(*texture)
                                                  : sf::IntRect{})),
@@ -27,11 +28,14 @@ CharacterView::CharacterView(std::shared_ptr<sf::Texture> texture,
       size_(size.value_or(defaultViewSize(frameRect_))),
       animatable_(animatable),
       switchInterval_(switchInterval),
+      surfaceProperties_(
+          std::make_shared<SurfaceProperties>(surfaceProperties)),
       material_(std::move(material)),
       materialParameters_(std::move(materialParameters)) {
     if (characterTexture_ == nullptr) {
         throw std::invalid_argument("CharacterView texture must not be null");
     }
+    surfaceProperties_->validate();
     materialResource_ =
         ludork::engine::materials::MaterialResource::load(material_);
     materialResource_->validateParameters(materialParameters_);
@@ -42,10 +46,12 @@ void CharacterView::setCharacter(std::shared_ptr<sf::Texture> texture,
                                  const sf::Vector2f& characterScale,
                                  bool animatable, float switchInterval,
                                  const std::string& material,
-                                 const RuntimeData::Map& materialParameters) {
+                                 const RuntimeData::Map& materialParameters,
+                                 const SurfaceProperties& surfaceProperties) {
     if (texture == nullptr) {
         throw std::invalid_argument("CharacterView texture must not be null");
     }
+    setSurfaceProperties(surfaceProperties);
     characterTexture_ = std::move(texture);
     SpriteBase::setTexture(characterTexture_, true);
     initialFrameRect_ = frameRect;
@@ -115,6 +121,15 @@ void CharacterView::setFrameRect(const sf::IntRect& frameRect) {
 
 void CharacterView::resetFrameRectToTexture() {
     setFrameRect(fullTextureRect(*characterTexture_));
+}
+
+std::shared_ptr<SurfaceProperties> CharacterView::getSurfaceProperties() const {
+    return surfaceProperties_;
+}
+
+void CharacterView::setSurfaceProperties(const SurfaceProperties& value) {
+    value.validate();
+    *surfaceProperties_ = value;
 }
 
 const std::string& CharacterView::getMaterial() const {
@@ -194,6 +209,7 @@ void CharacterView::draw(sf::RenderTarget& target,
     const sf::Sprite sprite =
         finalSprite(*characterTexture_, frameRect_, presentedColour());
     ludork::engine::materials::MaterialProgramCache::Context context;
+    context.surfaceProperties = *surfaceProperties_;
     context.textureSize = characterTexture_->getSize();
     context.textureRect = frameRect_;
     context.time = materialTime_;

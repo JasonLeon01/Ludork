@@ -3,8 +3,7 @@
   "attrs": {
     "scriptMixin": true,
     "scriptPath": "Consumables/Gem.lua",
-    "material": "Data/Materials/Global/Standard.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.16
     },
     "collisionEnabled": true,
@@ -78,11 +77,10 @@
       "    collisionEnabled = true,",
       "    defaultRect = {{32, 0, 32, 32}},",
       "    lightComp = {lightColour = {96, 96, 192, 96}, lightRadius = 16.0},",
-      "    material = \"Data/Materials/Global/Standard.json\",",
-      "    materialParameters = {lightBlock = 0.16},",
       "    plus = 1,",
       "    scriptMixin = true,",
       "    scriptPath = \"Consumables/Gem.lua\",",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.16, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/items/classic-gems.png\",",
       "}",

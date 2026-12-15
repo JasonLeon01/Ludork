@@ -3,6 +3,7 @@
 #include <CoreMinimal.hpp>
 #include <EngineRuntimeApi.hpp>
 
+#include <General/SurfaceProperties.hpp>
 #include <Runtime/RuntimeData.hpp>
 
 ////////////////////////////////////////////////////////////
@@ -31,6 +32,12 @@ struct LUDORK_ENGINE_API Tileset {
     std::vector<std::array<bool, 4>>
         dir4;  ///< Per-tile 4-direction passability
 
+    BIND_PROPERTY()
+    std::unordered_map<int, SurfaceProperties> surfaceProperties;
+
+    BIND_PROPERTY()
+    std::unordered_map<int, RuntimeData::Map> materialParameters;
+
     ////////////////////////////////////////////////////////////
     /// \brief Construct a tileset object
     ///
@@ -39,13 +46,17 @@ struct LUDORK_ENGINE_API Tileset {
     /// - \param passable Per-tile passability values
     /// - \param materials Per-tile material values
     /// - \param dir4 Per-tile 4-direction passability values
+    /// - \param surfaceProperties Sparse surface values by tile number
+    /// - \param materialParameters Sparse material overrides by tile number
     ////////////////////////////////////////////////////////////
     BIND_INIT()
     Tileset(std::string name = "", std::string fileName = "",
             std::vector<bool> passable = std::vector<bool>(),
             std::unordered_map<int, std::string> materials = {},
             std::vector<std::array<bool, 4>> dir4 =
-                std::vector<std::array<bool, 4>>());
+                std::vector<std::array<bool, 4>>(),
+            std::unordered_map<int, SurfaceProperties> surfaceProperties = {},
+            std::unordered_map<int, RuntimeData::Map> materialParameters = {});
 
     ////////////////////////////////////////////////////////////
     /// \brief Serialise the tileset to a dictionary.

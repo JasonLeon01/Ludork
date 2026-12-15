@@ -71,6 +71,14 @@ float fogTileNoise(float x, float y, int period, std::uint32_t seed) {
 
 }  // namespace
 
+bool MapRenderer::Impl::PreparedSprite::matchesMaterial(
+    const Sprite& value,
+    const ludork::engine::materials::MaterialResource* material) const {
+    return resource.get() == material &&
+           surfaceProperties == value.surfaceProperties &&
+           sameParameters(parameters, value.materialParameters);
+}
+
 void MapRenderer::Impl::prepareSprites(const Scene& scene,
                                        const sf::Transform& clipTransform,
                                        const DrawHooks& hooks) {
@@ -106,13 +114,14 @@ void MapRenderer::Impl::prepareSprites(const Scene& scene,
                     ? sprite.materialResource
                     : ludork::engine::materials::MaterialResource::load(
                           sprite.material);
-            if (entry.resource != resource ||
-                !sameParameters(entry.parameters, sprite.materialParameters)) {
+            if (!entry.matchesMaterial(sprite, resource.get())) {
                 const auto analysis =
                     ludork::engine::materials::MaterialCompiler::analyse(
-                        *resource, sprite.materialParameters);
+                        *resource, sprite.materialParameters, nullptr, {},
+                        sprite.surfaceProperties);
                 entry.parameters =
                     snapshotParameters(sprite.materialParameters);
+                entry.surfaceProperties = sprite.surfaceProperties;
                 entry.analysis = analysis;
                 entry.resource = resource;
             }

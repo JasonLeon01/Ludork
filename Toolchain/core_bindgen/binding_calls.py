@@ -573,25 +573,27 @@ def property_registration(
     require_binding_type_features(context, value_type)
     computed_getter = member.options.get("getter")
     if computed_getter is not None:
-        self_type = (
-            f"const {type_info.cpp_name} &self"
-            if is_const_method(member)
-            else f"{type_info.cpp_name} &self"
-        )
-        getter = (
-            f"[lua]({self_type}) -> lua_glue::Object {{ "
-            f"return ludork::runtime::binding::writeLuaValue(lua, "
-            f"self.{computed_getter}()); }}"
-        )
+        owner = ("const " if is_const_method(member) else "") + type_info.cpp_name
+        binder = "lua_glue::BindProperty"
+        if member.options.get("retain") == "true":
+            context.require_binding_feature("native")
+            binder = f"ludork::runtime::binding::bindRetainedProperty<{owner}>"
+            getter = f"[]({owner} &self) {{ return self.{computed_getter}(); }}"
+        else:
+            getter = (
+                f"[lua]({owner} &self) -> lua_glue::Object {{ "
+                f"return ludork::runtime::binding::writeLuaValue(lua, "
+                f"self.{computed_getter}()); }}"
+            )
         computed_setter = member.options.get("setter")
         if computed_setter is None:
-            return f'lua_glue::BindProperty({target}, "{member.name}", {getter});'
+            return f'{binder}({target}, "{member.name}", {getter});'
         setter = (
             f"[]({type_info.cpp_name} &self, lua_glue::Object value) {{ "
             f"self.{computed_setter}("
             f"ludork::runtime::binding::readLuaValue<{value_type}>(value)); }}"
         )
-        return f'lua_glue::BindProperty({target}, "{member.name}", {getter}, {setter});'
+        return f'{binder}({target}, "{member.name}", {getter}, {setter});'
     if (
         not is_data_type(context, value_type)
         and not is_function_type(context, value_type)

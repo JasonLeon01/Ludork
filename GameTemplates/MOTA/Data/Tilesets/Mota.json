@@ -2134,31 +2134,95 @@
   ],
   "fileName": "/Game/Assets/Tilesets/mota.png",
   "materials": {
-    "5": "Data/Materials/Surfaces/Block100.json",
-    "6": "Data/Materials/Surfaces/Block100.json",
-    "7": "Data/Materials/Surfaces/Block100.json",
-    "13": "Data/Materials/Surfaces/Mirror20_Opacity80.json",
-    "14": "Data/Materials/Surfaces/Mirror10.json",
-    "15": "Data/Materials/Surfaces/Block40_Mirror30_Opacity80.json",
-    "21": "Data/Materials/Surfaces/Block100.json",
-    "22": "Data/Materials/Surfaces/Block100.json",
-    "23": "Data/Materials/Surfaces/Block100.json",
-    "29": "Data/Materials/Surfaces/Block100.json",
-    "30": "Data/Materials/Surfaces/Block100.json",
-    "31": "Data/Materials/Surfaces/Block100.json",
-    "198": "Data/Materials/Surfaces/Block56.json",
-    "239": "Data/Materials/Surfaces/Block100.json",
-    "240": "Data/Materials/Surfaces/Block100.json",
-    "241": "Data/Materials/Surfaces/Block100.json",
-    "242": "Data/Materials/Surfaces/Block100.json",
-    "243": "Data/Materials/Surfaces/Block100.json",
-    "244": "Data/Materials/Surfaces/Block100.json",
-    "245": "Data/Materials/Surfaces/Block100.json",
-    "246": "Data/Materials/Surfaces/Block100.json",
-    "251": "Data/Materials/Surfaces/Block56.json",
-    "252": "Data/Materials/Surfaces/Block100.json",
-    "253": "Data/Materials/Surfaces/Block56.json",
-    "254": "Data/Materials/Surfaces/Block100.json"
+    "13": "Data/Materials/Reflection.json",
+    "14": "Data/Materials/Reflection.json",
+    "15": "Data/Materials/Reflection.json"
+  },
+  "surfaceProperties": {
+    "5": {
+      "lightBlock": 1.0
+    },
+    "6": {
+      "lightBlock": 1.0
+    },
+    "7": {
+      "lightBlock": 1.0
+    },
+    "13": {
+      "opacity": 0.8
+    },
+    "15": {
+      "opacity": 0.8,
+      "lightBlock": 0.4
+    },
+    "21": {
+      "lightBlock": 1.0
+    },
+    "22": {
+      "lightBlock": 1.0
+    },
+    "23": {
+      "lightBlock": 1.0
+    },
+    "29": {
+      "lightBlock": 1.0
+    },
+    "30": {
+      "lightBlock": 1.0
+    },
+    "31": {
+      "lightBlock": 1.0
+    },
+    "198": {
+      "lightBlock": 0.56
+    },
+    "239": {
+      "lightBlock": 1.0
+    },
+    "240": {
+      "lightBlock": 1.0
+    },
+    "241": {
+      "lightBlock": 1.0
+    },
+    "242": {
+      "lightBlock": 1.0
+    },
+    "243": {
+      "lightBlock": 1.0
+    },
+    "244": {
+      "lightBlock": 1.0
+    },
+    "245": {
+      "lightBlock": 1.0
+    },
+    "246": {
+      "lightBlock": 1.0
+    },
+    "251": {
+      "lightBlock": 0.56
+    },
+    "252": {
+      "lightBlock": 1.0
+    },
+    "253": {
+      "lightBlock": 0.56
+    },
+    "254": {
+      "lightBlock": 1.0
+    }
+  },
+  "materialParameters": {
+    "13": {
+      "reflectionStrength": 0.2
+    },
+    "14": {
+      "reflectionStrength": 0.1
+    },
+    "15": {
+      "reflectionStrength": 0.3
+    }
   },
   "type": "tileset"
 }

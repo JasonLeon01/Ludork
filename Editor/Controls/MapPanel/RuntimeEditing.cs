@@ -86,7 +86,10 @@ public sealed partial class MapPanel
             false,
             false,
             0.2,
-            1);
+            1)
+        {
+            SurfaceProperties = SurfacePropertyFields.Read(visual[SurfacePropertyFields.Name]),
+        };
     }
 
     private static Vector readRuntimeVector(JsonNode? value, Vector fallback)

@@ -29,6 +29,7 @@ function(ludork_add_preview_host_runtime target)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Gameplay/TileLayer.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Gameplay/Tilemap/Tilemap.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/General/AutoTile.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/General/SurfaceProperties.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/General/TileLayerData.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/General/Tileset.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Graphics/RectBase.cpp"

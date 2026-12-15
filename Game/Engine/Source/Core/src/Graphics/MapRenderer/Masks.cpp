@@ -18,6 +18,7 @@ void MapRenderer::Impl::drawSpriteTransmission(const Sprite& sprite,
             : ludork::engine::materials::MaterialResource::load(
                   sprite.material);
     auto context = materialContext_;
+    context.surfaceProperties = sprite.surfaceProperties;
     context.textureSize = sprite.texture->getSize();
     context.textureRect = sprite.textureRect;
     context.worldTransform = sprite.transform;

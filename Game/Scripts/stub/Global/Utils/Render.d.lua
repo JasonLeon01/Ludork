@@ -7,6 +7,7 @@
 ---@field rect                sf.IntRect | nil
 ---@field textureRect         sf.IntRect | nil
 ---@field scale               sf.Vector2f
+---@field surfaceProperties   Engine.SurfaceProperties
 ---@field material            string
 ---@field materialParameters  table<string, any>
 ---@field animatable          boolean | nil

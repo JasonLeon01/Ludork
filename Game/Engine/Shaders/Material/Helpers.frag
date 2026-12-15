@@ -1,5 +1,9 @@
 uniform sampler2D u_texture;
 uniform vec4 u_tint;
+uniform float u_hue;
+uniform float u_opacity;
+uniform float u_lightBlock;
+uniform float u_lightingWeight;
 uniform float u_premultipliedSource;
 vec2 materialFrameSize() {
     return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);

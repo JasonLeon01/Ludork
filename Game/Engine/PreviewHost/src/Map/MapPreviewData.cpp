@@ -128,13 +128,7 @@ Tileset tileset(const RuntimeData& value) {
 }
 
 AutoTile autoTile(const RuntimeData& value) {
-    const RuntimeData::Map& fields = map(value);
-    AutoTile result;
-    result.name = text(fields, "name");
-    result.fileName = text(fields, "fileName");
-    result.passable = boolean(fields, "passable", true);
-    result.material = text(fields, "material");
-    return result;
+    return AutoTile::fromData(map(value));
 }
 
 MapFogSettings fog(const RuntimeData::Map& value) {

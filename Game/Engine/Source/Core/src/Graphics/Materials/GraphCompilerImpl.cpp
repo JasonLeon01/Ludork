@@ -39,12 +39,23 @@ GraphCompilerImpl::surfaceFields() {
     return MaterialSurfaceFieldNames;
 }
 
-GraphCompilerImpl::Surface GraphCompilerImpl::initialSurface() {
+GraphCompilerImpl::Surface GraphCompilerImpl::initialSurface(
+    MaterialAnalysisProgram* program) {
+    using Operation = MaterialAnalysisProgram::Operation;
+    const auto property = [program](const char* name, Operation operation) {
+        Expression result{name, 1};
+        if (program) {
+            MaterialAnalysisProgram::Instruction instruction;
+            instruction.operation = operation;
+            result.instruction = program->append(std::move(instruction));
+        }
+        return result;
+    };
     return {{{"surface.BaseColor", 3},
              {"surface.Alpha", 1},
              {"surface.Emission", 3, false, true, {0, 0, 0}},
-             {"surface.LightingWeight", 1, false, false, {1}},
-             {"surface.LightBlock", 1, false, true, {0}},
+             property("surface.LightingWeight", Operation::LightingWeight),
+             property("surface.LightBlock", Operation::LightBlock),
              {"surface.ReflectionStrength", 1, false, true, {0}},
              {"surface.ReflectionUpwards", 0, false, true},
              {"surface.VertexOffset", 2, false, true, {0, 0}}}};

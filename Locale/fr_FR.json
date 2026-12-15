@@ -1275,6 +1275,8 @@
   "MATERIAL_COMBINATIONS_LOAD_FAILED": "Impossible de lire les combinaisons de matériaux depuis Data/MaterialCombinations.json.",
   "MATERIAL_COMBINATIONS_SAVE_FAILED": "Impossible d'enregistrer les combinaisons de matériaux. Les combinaisons existantes n'ont pas changé.",
   "MATERIAL_PARAMETERS": "Paramètres du matériau",
+  "SURFACE_PROPERTIES": "Propriétés de surface",
+  "EDIT_TILE_MATERIAL": "Modifier l’instance de matériau de la tuile",
   "MATERIAL_PREVIEW_TEXTURE": "Texture d'aperçu",
   "ADD_MATERIAL_NODE": "Ajouter un nœud",
   "MATERIAL_RESET_INPUT": "Réinitialiser l'entrée",

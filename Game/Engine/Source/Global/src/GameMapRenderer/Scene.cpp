@@ -20,6 +20,7 @@ MapRenderer::Sprite GameMapRendererImpl::actorSprite(
     sprite.textureRect = actor->getTextureRect();
     sprite.isCharacter = ludork::Cast<Character>(actor.get()) != nullptr;
     sprite.transform = actor->getTransform();
+    sprite.surfaceProperties = *actor->getSurfaceProperties();
     sprite.material = actor->getMaterial();
     sprite.colour = {255, 255, 255,
                      static_cast<std::uint8_t>(std::clamp(alpha, 0, 255))};
@@ -50,6 +51,7 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
             sprite.texture = entry.data.texture;
             sprite.textureRect = entry.data.rect;
             sprite.transform = entry.transform;
+            sprite.surfaceProperties = entry.data.surfaceProperties;
             sprite.material = entry.data.material;
             sprite.materialParameters = entry.data.materialParameters;
             sprite.materialResource = entry.materialResource;

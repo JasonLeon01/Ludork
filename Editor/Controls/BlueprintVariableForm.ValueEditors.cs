@@ -419,7 +419,6 @@ public sealed partial class BlueprintVariableForm
         Action<JsonNode?, bool> changed)
     {
         string currentPath = getText(value);
-        bool actorMaterial = ActorMaterialReference.IsField(field.Name, field.SourceClass);
         string? root = getMetadataString(field, "PathRoot");
         bool projectRoot = string.Equals(root, "Project", StringComparison.OrdinalIgnoreCase);
         bool dataRoot = string.Equals(root, "Data", StringComparison.OrdinalIgnoreCase);
@@ -432,7 +431,7 @@ public sealed partial class BlueprintVariableForm
             : null;
         void displayPath(string path)
         {
-            currentPath = actorMaterial && !field.IsMixedValue ? ActorMaterialReference.Resolve(path) : path;
+            currentPath = path;
             if (preview is null)
                 box.Text = currentPath;
             else
@@ -611,8 +610,7 @@ public sealed partial class BlueprintVariableForm
         {
             void updateActionVisibility()
             {
-                action.IsVisible = browse.IsEffectivelyEnabled && (string.IsNullOrWhiteSpace(currentPath)
-                    || actorMaterial && currentPath == ActorMaterialReference.Standard);
+                action.IsVisible = browse.IsEffectivelyEnabled && string.IsNullOrWhiteSpace(currentPath);
             }
             browse.PropertyChanged += (_, args) =>
             {

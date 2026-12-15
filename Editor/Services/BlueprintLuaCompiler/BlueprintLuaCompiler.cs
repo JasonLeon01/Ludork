@@ -61,7 +61,7 @@ internal sealed partial class BlueprintLuaCompiler
             compiler.compileEvents(definitions);
         return new JsonObject
         {
-            ["lua"] = sourceLines(compiler.writeLua()),
+            ["lua"] = sourceLines(compiler.writeLua(worker.Resolver)),
             ["meta"] = sourceLines(compiler.writeMetadata(definitions is null)),
         };
     }
@@ -74,7 +74,7 @@ internal sealed partial class BlueprintLuaCompiler
         return lines;
     }
 
-    private string writeLua()
+    private string writeLua(BlueprintClassResolver resolver)
     {
         StringBuilder lua = new(Header);
         lua.Append("local Runtime, metadata = ...\n");
@@ -88,7 +88,14 @@ internal sealed partial class BlueprintLuaCompiler
         if (source["attrs"] is JsonObject attributes && isClass && attributes.Count > 0)
         {
             lua.Append('\n');
-            foreach ((string name, JsonNode? value) in attributes.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+            ResolvedBlueprintClass? parent = null;
+            IEnumerable<KeyValuePair<string, JsonNode?>> values = ActorMaterialReference.ResolveAttributes(attributes, name =>
+            {
+                parent ??= resolver.Resolve(source["parent"]!.GetValue<string>().Trim());
+                ResolvedBlueprintField? inherited = parent.GetField(name);
+                return (inherited?.SourceClass, inherited?.Value);
+            });
+            foreach ((string name, JsonNode? value) in values.OrderBy(entry => entry.Key, StringComparer.Ordinal))
                 lua.Append("    ").Append(field(name)).Append(" = ").Append(literal(value)).Append(",\n");
         }
         lua.Append("}\n").Append(methods).Append("\nreturn ");

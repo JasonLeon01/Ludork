@@ -11,13 +11,14 @@ function BlueprintActorOverrides.ApplyGeneration(actor) end
 ---@param loadTexture?   fun(path: string): sf.Texture
 function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver, loadTexture) end
 
+---@param owner          Engine.Actor | Global.Data.ActorPreviewData
 ---@param actorType      Class.ClassType<any>
 ---@param key            string
 ---@param value          Global.Data.ClassVarValue
 ---@param descriptor     any
 ---@param configResolver fun(configName: string, settingName: string): string
 ---@return any
-function BlueprintActorOverrides.ResolveValue(actorType, key, value, descriptor, configResolver) end
+function BlueprintActorOverrides.ResolveValue(owner, actorType, key, value, descriptor, configResolver) end
 
 ---@param descriptor any
 ---@return boolean

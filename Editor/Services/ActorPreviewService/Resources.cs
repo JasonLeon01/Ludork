@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Ludork.Plugin.Abstractions;
 using Ludork.Plugin.Avalonia;
 using System;
 using System.IO;
@@ -230,7 +231,7 @@ public sealed partial class ActorPreviewService
             return new SourceTexture(width, height, stride, pixels, lastWriteTimeUtc, length);
         }
 
-        public byte[] Copy(PixelRect rect, double hue, CancellationToken cancellationToken)
+        public byte[] Copy(PixelRect rect, SurfaceProperties surface, CancellationToken cancellationToken)
         {
             byte[] result = new byte[rect.Width * rect.Height * 4];
             for (int y = 0; y < rect.Height; y += 1)
@@ -239,8 +240,11 @@ public sealed partial class ActorPreviewService
                 int sourceOffset = (rect.Y + y) * Stride + rect.X * 4;
                 int targetOffset = y * rect.Width * 4;
                 Buffer.BlockCopy(pixels, sourceOffset, result, targetOffset, rect.Width * 4);
+                if (surface.Opacity != 1)
+                    for (int i = targetOffset + 3; i < targetOffset + rect.Width * 4; i += 4)
+                        result[i] = (byte)Math.Clamp(Math.Round(result[i] * surface.Opacity), 0, 255);
             }
-            EditorBitmapEffects.ApplyHueShiftBgra(result, rect.Width, rect.Height, rect.Width * 4, hue, cancellationToken);
+            EditorBitmapEffects.ApplyHueShiftBgra(result, rect.Width, rect.Height, rect.Width * 4, surface.Hue, cancellationToken);
             return result;
         }
     }

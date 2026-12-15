@@ -1,6 +1,7 @@
 #pragma once
 
 #include <EngineRuntimeApi.hpp>
+#include <General/SurfaceProperties.hpp>
 #include <Graphics/Materials/MaterialSurfaceField.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 
@@ -41,6 +42,7 @@ public:
         std::vector<Uniform> uniforms;
         Analysis analysis;
         std::shared_ptr<const MaterialAnalysisProgram> analysisProgram;
+        bool usesLocalPosition = false;
     };
 
     static Sources compile(const MaterialResource& material,
@@ -51,7 +53,8 @@ public:
     static Analysis analyse(const MaterialResource& material,
                             const RuntimeData::Map& parameters,
                             const MaterialResource* layer = nullptr,
-                            const RuntimeData::Map& layerParameters = {});
+                            const RuntimeData::Map& layerParameters = {},
+                            const SurfaceProperties& surfaceProperties = {});
 
 private:
     static constexpr unsigned int FragmentMaterialSurfaceFields =

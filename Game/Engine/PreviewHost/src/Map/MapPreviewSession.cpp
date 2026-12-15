@@ -7,6 +7,7 @@
 #include "Rendering/MapRenderStatistics.hpp"
 
 #include <EngineState.hpp>
+#include <General/SurfaceProperties.hpp>
 #include <Graphics/AutoTileAtlas.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
 #include <Runtime/AssetStore.hpp>
@@ -307,7 +308,13 @@ void MapPreviewSession::Impl::updateSprite(std::size_t index,
         sf::degrees(map_preview_data::number(fields, "rotation", 0)));
     sprite.transform = transform.getTransform();
     sprite.colour = map_preview_data::colour(fields, "colour");
-    sprite.presentationOpacity = map_preview_data::number(fields, "opacity", 1);
+    sprite.presentationOpacity =
+        map_preview_data::number(fields, "presentationOpacity", 1);
+    if (const RuntimeData* surface =
+            map_preview_data::optional(fields, "surfaceProperties")) {
+        sprite.surfaceProperties =
+            SurfaceProperties::fromData(map_preview_data::map(*surface));
+    }
     sprite.affectsLighting = map_preview_data::boolean(fields, "visible", true);
     sprite.visible = true;
     sprite.material = map_preview_data::text(fields, "material");

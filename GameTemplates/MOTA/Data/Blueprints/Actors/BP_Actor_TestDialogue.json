@@ -3,7 +3,7 @@
   "attrs": {
     "animatable": true,
     "material": "Data/Materials/Rainbow.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.4
     },
     "collisionEnabled": true,
@@ -302,7 +302,7 @@
       "    collisionEnabled = true,",
       "    defaultRect = {{0, 32, 32, 32}},",
       "    material = \"Data/Materials/Rainbow.json\",",
-      "    materialParameters = {lightBlock = 0.4},",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.4, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/enemies/classic-enemies-01-rock-single.png\",",
       "    tickable = false,",

@@ -41,6 +41,7 @@ public:
         float tile = 0.0f;
         float cellSize = 0.0f;
         sf::Glsl::Vec4 tint;
+        SurfaceProperties surfaceProperties;
         std::array<float, 16> worldTransform{};
         std::array<float, 16> worldToLightUV{};
         sf::Vector2f targetSize;
@@ -64,6 +65,10 @@ public:
         bool tile = false;
         bool cellSize = false;
         bool tint = false;
+        bool hue = false;
+        bool opacity = false;
+        bool lightBlock = false;
+        bool lightingWeight = false;
         bool worldTransform = false;
         bool worldToLightUV = false;
         bool targetSize = false;
@@ -88,7 +93,6 @@ public:
         ContextState contextState;
         std::string materialSignature;
         std::string layerSignature;
-        bool usesLocalPosition = false;
     };
 
     struct ProgramPointerKey {

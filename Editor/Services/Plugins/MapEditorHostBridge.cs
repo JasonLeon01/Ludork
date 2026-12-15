@@ -52,7 +52,10 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
         ActorVisualDescriptor descriptor = new(string.Empty, actor.AssetPath,
             new PixelSize(rect.X + rect.Width, rect.Y + rect.Height), new PixelRect(rect.X, rect.Y, rect.Width, rect.Height),
             actor.Material, (JsonObject)actor.MaterialParameters.DeepClone(), default, new Vector(1, 1), default,
-            0, true, false, false, 0.2, 1);
+            0, true, false, false, 0.2, 1)
+        {
+            SurfaceProperties = actor.SurfaceProperties,
+        };
         return new PluginActorPreview(previewService.ActorPreviews.Acquire(descriptor, 0, true));
     }
 
@@ -193,6 +196,7 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
             {
                 Tag = readString(actor["tag"]),
                 BlueprintReference = readString(actor["bp"]),
+                SurfaceProperties = visual?.SurfaceProperties ?? SurfaceProperties.Default,
             });
         }
         return snapshots.AsReadOnly();

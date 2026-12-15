@@ -217,11 +217,19 @@ ActorBatchRenderer::Impl::parseVisual(const RuntimeData& value,
                              rect, "y", source + ".textureRect"),
                          source + ".textureRect.y")},
                     {width, height}),
-        ludork::engine::materials::MaterialResource::resolveActorPath(material),
-        parameters};
+        material,
+        parameters,
+        {}};
     PackedActorVisual packed;
     packed.visual = std::move(visual);
     try {
+        if (const RuntimeData* surface =
+                ludork::runtime::value_reader::findValue(item,
+                                                         "surfaceProperties")) {
+            packed.visual.surfaceProperties = SurfaceProperties::fromData(
+                ludork::runtime::value_reader::requireMap(
+                    *surface, source + ".surfaceProperties"));
+        }
         packed.material = ludork::engine::materials::MaterialResource::load(
             packed.visual.material);
         packed.material->validateParameters(packed.visual.materialParameters);
@@ -338,6 +346,7 @@ void ActorBatchRenderer::Impl::renderVisual(sf::RenderTexture& target,
     source.setPosition(sf::Vector2f(sourcePosition));
     try {
         ludork::engine::materials::MaterialProgramCache::Context context;
+        context.surfaceProperties = packed.visual.surfaceProperties;
         context.textureSize = textureSize;
         context.textureRect = rect;
         context.time = time;

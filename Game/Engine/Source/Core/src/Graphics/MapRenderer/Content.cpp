@@ -59,23 +59,22 @@ void MapRenderer::Impl::appendSpriteQuad(std::vector<sf::Vertex>& vertices,
 
 void MapRenderer::Impl::flushSpriteBatch(
     sf::RenderTarget& target, const sf::RenderStates& baseStates,
-    const ludork::engine::materials::MaterialResource& resource,
-    const sf::Texture& texture,
+    const PreparedSprite& batch,
     ludork::engine::materials::MaterialCompiler::Pass pass, float time) {
     if (spriteBatchVertices_.empty()) {
         return;
     }
     auto context = materialContext_;
     context.time = time;
-    context.textureSize = texture.getSize();
-    context.textureRect = {{0, 0}, sf::Vector2i(texture.getSize())};
+    context.surfaceProperties = batch.surfaceProperties;
+    context.textureSize = batch.sprite->texture->getSize();
+    context.textureRect = {{0, 0}, sf::Vector2i(context.textureSize)};
     context.targetSize = target.getSize();
     context.worldTransform = baseStates.transform;
-    static const RuntimeData::Map emptyParameters;
     const auto program = materialPrograms_.bind(
-        resource, emptyParameters, nullptr, emptyParameters, pass, context);
+        *batch.resource, batch.parameters, nullptr, {}, pass, context);
     sf::RenderStates batchStates = baseStates;
-    batchStates.texture = &texture;
+    batchStates.texture = batch.sprite->texture.get();
     batchStates.coordinateType = sf::CoordinateType::Pixels;
     batchStates.shader = program.get();
     target.draw(spriteBatchVertices_.data(), spriteBatchVertices_.size(),
@@ -87,7 +86,8 @@ void MapRenderer::Impl::drawSprite(const Sprite& value,
                                    sf::RenderTarget& target,
                                    const sf::RenderStates& states, float time,
                                    const ReflectionPages* pages) {
-    if (!value.visible || !value.texture || value.presentationOpacity <= 0.0f) {
+    if (!value.visible || !value.texture || value.presentationOpacity <= 0.0f ||
+        value.surfaceProperties.opacity <= 0.0f) {
         return;
     }
     sf::Sprite sprite(*value.texture, value.textureRect);
@@ -103,6 +103,7 @@ void MapRenderer::Impl::drawSprite(const Sprite& value,
             : ludork::engine::materials::MaterialResource::load(value.material);
     auto context = materialContext_;
     context.time = time;
+    context.surfaceProperties = value.surfaceProperties;
     context.textureSize = value.texture->getSize();
     context.textureRect = value.textureRect;
     context.targetSize = target.getSize();
@@ -298,17 +299,14 @@ void MapRenderer::Impl::drawSprites(std::span<const std::size_t> indices,
     const auto clip = target.getView().getTransform() * states.transform;
     const bool hasAnyHooks =
         static_cast<bool>(hooks.beforeSprite || hooks.afterSprite);
-    const ludork::engine::materials::MaterialResource* batchMaterial = nullptr;
-    const sf::Texture* batchTexture = nullptr;
+    const PreparedSprite* batch = nullptr;
     spriteBatchVertices_.clear();
     const auto flush = [&]() {
-        if (batchMaterial != nullptr && batchTexture != nullptr &&
-            !spriteBatchVertices_.empty()) {
-            flushSpriteBatch(target, states, *batchMaterial, *batchTexture,
-                             materialPass_, options.time);
+        if (batch) {
+            flushSpriteBatch(target, states, *batch, materialPass_,
+                             options.time);
+            batch = nullptr;
         }
-        batchMaterial = nullptr;
-        batchTexture = nullptr;
     };
     for (const std::size_t index : indices) {
         const PreparedSprite& prepared = preparedSprites_[index];
@@ -330,8 +328,9 @@ void MapRenderer::Impl::drawSprites(std::span<const std::size_t> indices,
         const bool needsHooks =
             hasAnyHooks &&
             (!hooks.hasSpriteHooks || hooks.hasSpriteHooks(sprite.id));
-        const bool drawable =
-            (capture || prepared.inView) && sprite.presentationOpacity > 0.0f;
+        const bool drawable = (capture || prepared.inView) &&
+                              sprite.presentationOpacity > 0.0f &&
+                              sprite.surfaceProperties.opacity > 0.0f;
         if (!drawable) {
             if (needsHooks) {
                 flush();
@@ -345,16 +344,14 @@ void MapRenderer::Impl::drawSprites(std::span<const std::size_t> indices,
             continue;
         }
         const bool batchable = !needsHooks && !pages &&
-                               sprite.materialParameters.empty() &&
                                prepared.resource != nullptr &&
                                materialPrograms_.canBatchSprites(
                                    *prepared.resource, materialPass_);
         if (batchable) {
-            if (batchMaterial != prepared.resource.get() ||
-                batchTexture != sprite.texture.get()) {
+            if (!batch || batch->sprite->texture != sprite.texture ||
+                !batch->matchesMaterial(sprite, prepared.resource.get())) {
                 flush();
-                batchMaterial = prepared.resource.get();
-                batchTexture = sprite.texture.get();
+                batch = &prepared;
             }
             sf::Color tint = sprite.colour;
             tint.a = static_cast<std::uint8_t>(

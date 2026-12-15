@@ -82,6 +82,7 @@ function FloorMapPreview:_append(appearance, tag, layer, position, parentIndex, 
         scale = appearance.scale,
         origin = appearance.origin,
         visible = appearance.visible,
+        surfaceProperties = appearance.surfaceProperties,
         material = appearance.material,
         materialParameters = appearance.materialParameters,
         parentIndex = parentIndex

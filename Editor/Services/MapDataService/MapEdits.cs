@@ -125,12 +125,12 @@ public sealed partial class MapDataService
 
     public bool RemoveMapActorOverrides(string mapKey, string layerName, int index, string expectedTag, string? name = null)
     {
-        if (!tryGetEditableActor(mapKey, layerName, index, expectedTag, out JsonObject map, out JsonObject actor))
+        if (!tryGetEditableActor(mapKey, layerName, index, expectedTag, out JsonObject map, out _))
             return false;
+        if (name == "material")
+            return ApplyMapActorOverrides(mapKey, [new(new MapActorReference(layerName, expectedTag), name, null, true)]);
         List<JsonDataEdit> edits = [];
         addRemoveActorOverrides(map, expectedTag, name, edits);
-        if (name == "material" && store.Blueprints.ActorMaterialChanges(actor["bp"], map["BPClassVarChanged"]?[expectedTag]?[name], null))
-            edits.Add(new(JsonDataEdit.Operation.Set, ["BPClassVarChanged", expectedTag, "materialParameters"], new JsonObject()));
         return commitMapEdits(mapKey, map, edits);
     }
 

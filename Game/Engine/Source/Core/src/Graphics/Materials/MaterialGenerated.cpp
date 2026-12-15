@@ -161,6 +161,9 @@ std::shared_ptr<const MaterialGeneratedProgramImpl> program(
         }
         result->analysisProgram =
             MaterialAnalysisProgram::deserialize(required(fields, "analysis"));
+        result->usesLocalPosition = ludork::runtime::value_reader::requireBool(
+            required(fields, "usesLocalPosition"),
+            "material program.usesLocalPosition");
         return result;
     });
 }
@@ -310,6 +313,7 @@ RuntimeData MaterialGenerated::compile(const MaterialResource& material,
         RuntimeData(stringifyJSON(resourceMetadata(material)) + '\n'));
     RuntimeData::Map passes;
     RuntimeData analysis;
+    bool usesLocalPosition = false;
     for (std::size_t index = 0; index < passNames.size(); ++index) {
         const MaterialCompiler::Sources compiled = MaterialCompiler::compile(
             material, layer, static_cast<MaterialCompiler::Pass>(index));
@@ -319,6 +323,7 @@ RuntimeData MaterialGenerated::compile(const MaterialResource& material,
                                                       "vertex (shared)") +
                                       compiled.vertex));
             analysis = compiled.analysisProgram->serialize();
+            usesLocalPosition = compiled.usesLocalPosition;
         }
         files.emplace(
             directory + "/" + passNames[index] + ".frag",
@@ -335,6 +340,7 @@ RuntimeData MaterialGenerated::compile(const MaterialResource& material,
         {"layer", RuntimeData(layer ? layer->path() : "")},
         {"layerSignature", RuntimeData(layer ? layer->signature() : "")},
         {"passes", RuntimeData(std::move(passes))},
+        {"usesLocalPosition", RuntimeData(usesLocalPosition)},
         {"analysis", std::move(analysis)}});
     files.emplace(directory + "/program.json",
                   RuntimeData(stringifyJSON(metadata) + '\n'));
@@ -354,6 +360,7 @@ MaterialCompiler::Sources MaterialGenerated::sources(
     MaterialCompiler::Sources result;
     result.uniforms = generated->uniforms[index];
     result.analysisProgram = generated->analysisProgram;
+    result.usesLocalPosition = generated->usesLocalPosition;
     result.analysis = result.analysisProgram->evaluate(
         material.resolveParameters({}),
         layer ? layer->resolveParameters({}) : RuntimeData::Map{});

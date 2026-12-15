@@ -78,7 +78,8 @@ bool MaterialProgramCache::canBatchSprites(const MaterialResource& material,
         return false;
     }
     const Impl::Program& program = impl_->program(material, nullptr, pass);
-    return !program.activeContext.textureRect && !program.usesLocalPosition;
+    return !program.activeContext.textureRect &&
+           !program.sources.usesLocalPosition;
 }
 
 void MaterialProgramCache::clear() {
@@ -165,6 +166,10 @@ MaterialProgramCache::Impl::Program& MaterialProgramCache::Impl::program(
     value.activeContext.tile = has("u_tile");
     value.activeContext.cellSize = has("u_cellSize");
     value.activeContext.tint = has("u_tint");
+    value.activeContext.hue = has("u_hue");
+    value.activeContext.opacity = has("u_opacity");
+    value.activeContext.lightBlock = has("u_lightBlock");
+    value.activeContext.lightingWeight = has("u_lightingWeight");
     value.activeContext.worldTransform = has("u_worldTransform");
     value.activeContext.worldToLightUV = has("u_worldToLightUV");
     value.activeContext.targetSize = has("u_targetSize");
@@ -178,8 +183,6 @@ MaterialProgramCache::Impl::Program& MaterialProgramCache::Impl::program(
     value.activeContext.ambientLight = has("u_ambientLight");
     value.activeContext.directLight = has("u_directLight");
     value.activeContext.reflectionSource = has("u_reflectionSource");
-    value.usesLocalPosition =
-        value.sources.fragment.find("v_localPosition") != std::string::npos;
     value.cachedParameters.reserve(value.sources.uniforms.size());
     for (const MaterialCompiler::Uniform& uniform : value.sources.uniforms) {
         CachedParameter entry;
@@ -336,6 +339,7 @@ void MaterialProgramCache::Impl::parameters(
 
 void MaterialProgramCache::Impl::context(Program& program,
                                          const Context& context) {
+    context.surfaceProperties.validate();
     if (context.textureSize.x == 0 || context.textureSize.y == 0 ||
         context.textureRect.size.x == 0 || context.textureRect.size.y == 0 ||
         context.cellSize <= 0 || context.targetSize.x == 0 ||
@@ -409,6 +413,22 @@ void MaterialProgramCache::Impl::context(Program& program,
             state.tint = tint;
         }
     }
+    const auto bindSurface = [&](bool enabled, const char* name, float value,
+                                 float& cached) {
+        if (enabled && (force || value != cached)) {
+            shader.setUniform(name, value);
+            cached = value;
+        }
+    };
+    const SurfaceProperties& surface = context.surfaceProperties;
+    SurfaceProperties& cachedSurface = state.surfaceProperties;
+    bindSurface(active.hue, "u_hue", surface.hue, cachedSurface.hue);
+    bindSurface(active.opacity, "u_opacity", surface.opacity,
+                cachedSurface.opacity);
+    bindSurface(active.lightBlock, "u_lightBlock", surface.lightBlock,
+                cachedSurface.lightBlock);
+    bindSurface(active.lightingWeight, "u_lightingWeight",
+                surface.lightingWeight, cachedSurface.lightingWeight);
     const auto bindTransform = [&](const char* name,
                                    const sf::Transform& transform,
                                    std::array<float, 16>& cached) {

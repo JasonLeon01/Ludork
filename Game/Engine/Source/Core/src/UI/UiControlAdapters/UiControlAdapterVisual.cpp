@@ -2,6 +2,7 @@
 
 #include "UiControlAdapterSupport.hpp"
 
+#include <General/SurfaceProperties.hpp>
 #include <UI/CharacterView.hpp>
 #include <UI/EmitterView.hpp>
 #include <UI/FunctionalImage.hpp>
@@ -35,6 +36,15 @@ Image::DrawAs imageDrawAs(const UiControlPropertyValue& value) {
         }
     }
     throw std::invalid_argument("drawAs must be an ImageDrawAs member");
+}
+
+SurfaceProperties surfaceProperties(const UiControlPropertyValue& value) {
+    if (const auto* surface = std::get_if<SurfaceProperties>(&value)) {
+        return *surface;
+    }
+    return SurfaceProperties::fromData(
+        ui_control_adapter_detail::requirePropertyValue<RuntimeData::Map>(
+            value, "surfaceProperties"));
 }
 
 }  // namespace
@@ -218,19 +228,21 @@ void UiControlAdapterRegistry::BuilderImpl::registerVisualAdapters(
 
     UiControlAdapterRegistry::Adapter characterView;
     characterView.factory = [](const UiControlProperties& properties) {
+        const auto parameters = properties.find("materialParameters");
+        const auto surface = properties.find("surfaceProperties");
         std::shared_ptr<CharacterView> result = std::make_shared<CharacterView>(
             loadTexture(stringProperty(properties, "texture")),
             optionalIntRectProperty(properties, "textureRect"),
             vector2fProperty(properties, "size", {32.0f, 32.0f}),
             boolProperty(properties, "animatable", true),
             floatProperty(properties, "switchInterval", 0.2f),
-            stringProperty(properties, "material"));
-        if (const auto parameters = properties.find("materialParameters");
-            parameters != properties.end()) {
-            result->setMaterialParameters(
-                requirePropertyValue<RuntimeData::Map>(parameters->second,
-                                                       "materialParameters"));
-        }
+            stringProperty(properties, "material"),
+            parameters == properties.end()
+                ? RuntimeData::Map{}
+                : requirePropertyValue<RuntimeData::Map>(parameters->second,
+                                                         "materialParameters"),
+            surface == properties.end() ? SurfaceProperties{}
+                                        : surfaceProperties(surface->second));
         result->setCharacterScale(
             vector2fProperty(properties, "characterScale", {1.0f, 1.0f}));
         result->setColour(
@@ -259,6 +271,8 @@ void UiControlAdapterRegistry::BuilderImpl::registerVisualAdapters(
             view.setAnimatable(requireBool(value, "animatable"));
         } else if (propertyId == "switchInterval") {
             view.setSwitchInterval(requireFloat(value, "switchInterval"));
+        } else if (propertyId == "surfaceProperties") {
+            view.setSurfaceProperties(surfaceProperties(value));
         } else if (propertyId == "material") {
             view.setMaterial(requireString(value, "material"));
         } else if (propertyId == "materialParameters") {

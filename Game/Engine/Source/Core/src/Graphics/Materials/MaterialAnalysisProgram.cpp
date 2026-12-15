@@ -76,7 +76,7 @@ RuntimeData MaterialAnalysisProgram::serialize() const {
         outputs.emplace_back(integer(output));
     }
     return RuntimeData(
-        RuntimeData::Map{{"version", integer(1)},
+        RuntimeData::Map{{"version", integer(2)},
                          {"instructions", RuntimeData(std::move(instructions))},
                          {"outputs", RuntimeData(std::move(outputs))}});
 }
@@ -86,7 +86,7 @@ MaterialAnalysisProgram::deserialize(const RuntimeData& data) {
     const RuntimeData::Map& fields =
         reader::requireMap(data, "material analysis");
     if (reader::requireInt(fields.at("version"), "material analysis.version") !=
-        1) {
+        2) {
         throw std::invalid_argument(
             "Unsupported generated material analysis version");
     }
@@ -145,7 +145,7 @@ void MaterialAnalysisProgram::validate() const {
         const Instruction& instruction = instructions_[index];
         const Operation operation = instruction.operation;
         bool valid = operation >= Operation::Literal &&
-                     operation <= Operation::VertexAdd &&
+                     operation <= Operation::LightingWeight &&
                      instruction.width >= -1 && instruction.width <= 4;
         for (const std::size_t input : instruction.inputs) {
             valid = valid && input < index;
@@ -155,8 +155,10 @@ void MaterialAnalysisProgram::validate() const {
                 "Invalid generated material analysis instruction");
         }
         std::size_t count = 2;
+        const bool surfaceInput = operation == Operation::LightBlock ||
+                                  operation == Operation::LightingWeight;
         if (operation == Operation::Literal ||
-            operation == Operation::Parameter) {
+            operation == Operation::Parameter || surfaceInput) {
             count = 0;
         } else if (operation == Operation::Promote ||
                    operation == Operation::Swizzle ||
@@ -171,7 +173,8 @@ void MaterialAnalysisProgram::validate() const {
                    operation == Operation::Lerp) {
             count = 3;
         }
-        valid = instruction.inputs.size() == count;
+        valid = instruction.inputs.size() == count &&
+                (!surfaceInput || instruction.width == 1);
         if (operation == Operation::Parameter) {
             valid = valid && !instruction.parameter.empty();
         }
@@ -235,11 +238,18 @@ void MaterialAnalysisProgram::validate() const {
 
 MaterialAnalysisProgram::Value MaterialAnalysisProgram::evaluateInstruction(
     const Instruction& instruction, const std::vector<Value>& values,
-    const RuntimeData::Map& parameters,
-    const RuntimeData::Map& layerParameters) const {
+    const RuntimeData::Map& parameters, const RuntimeData::Map& layerParameters,
+    const SurfaceProperties& surfaceProperties) const {
     const Operation operation = instruction.operation;
     if (operation == Operation::Literal) {
         return instruction.value;
+    }
+    if (operation == Operation::LightBlock ||
+        operation == Operation::LightingWeight) {
+        const float value = operation == Operation::LightBlock
+                                ? surfaceProperties.lightBlock
+                                : surfaceProperties.lightingWeight;
+        return {false, value == 0, {value}};
     }
     if (operation == Operation::Parameter) {
         Value result;
@@ -412,13 +422,14 @@ MaterialAnalysisProgram::Value MaterialAnalysisProgram::evaluateInstruction(
 }
 
 MaterialCompiler::Analysis MaterialAnalysisProgram::evaluate(
-    const RuntimeData::Map& parameters,
-    const RuntimeData::Map& layerParameters) const {
+    const RuntimeData::Map& parameters, const RuntimeData::Map& layerParameters,
+    const SurfaceProperties& surfaceProperties) const {
     std::vector<Value> values;
     values.reserve(instructions_.size());
     for (const Instruction& instruction : instructions_) {
         values.push_back(evaluateInstruction(instruction, values, parameters,
-                                             layerParameters));
+                                             layerParameters,
+                                             surfaceProperties));
     }
     MaterialCompiler::Analysis result;
     for (const std::size_t output : outputs_) {
@@ -430,15 +441,17 @@ MaterialCompiler::Analysis MaterialAnalysisProgram::evaluate(
             .time ||
         values[outputs_[surfaceFieldIndex(MaterialSurfaceField::VertexOffset)]]
             .time;
+    const bool hasAlpha =
+        surfaceProperties.opacity > 0 &&
+        !values[outputs_[surfaceFieldIndex(MaterialSurfaceField::Alpha)]].zero;
     result.mayBlockLight =
+        hasAlpha &&
         !values[outputs_[surfaceFieldIndex(MaterialSurfaceField::LightBlock)]]
-             .zero &&
-        !values[outputs_[surfaceFieldIndex(MaterialSurfaceField::Alpha)]].zero;
+             .zero;
     result.mayReflect =
-        !values[outputs_[surfaceFieldIndex(
-                    MaterialSurfaceField::ReflectionStrength)]]
-             .zero &&
-        !values[outputs_[surfaceFieldIndex(MaterialSurfaceField::Alpha)]].zero;
+        hasAlpha && !values[outputs_[surfaceFieldIndex(
+                                MaterialSurfaceField::ReflectionStrength)]]
+                         .zero;
     result.reflectUpwards =
         !values[outputs_[surfaceFieldIndex(
                     MaterialSurfaceField::ReflectionUpwards)]]
@@ -450,9 +463,13 @@ MaterialCompiler::Analysis MaterialAnalysisProgram::evaluate(
 }
 
 std::string MaterialAnalysisProgram::parameterKey(
-    const RuntimeData::Map& parameters,
-    const RuntimeData::Map& layerParameters) const {
+    const RuntimeData::Map& parameters, const RuntimeData::Map& layerParameters,
+    const SurfaceProperties& surfaceProperties) const {
     RuntimeData::Array values;
+    values.reserve(3 + parameters_[0].size() + parameters_[1].size());
+    values.emplace_back(surfaceProperties.lightBlock);
+    values.emplace_back(surfaceProperties.lightingWeight);
+    values.emplace_back(surfaceProperties.opacity > 0);
     for (const std::string& parameter : parameters_[0]) {
         values.push_back(parameters.at(parameter));
     }

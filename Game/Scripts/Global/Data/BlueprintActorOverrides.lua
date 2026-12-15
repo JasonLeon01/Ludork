@@ -7,9 +7,16 @@ local TextureManager = GlobalCore.TextureManager
 
 local BlueprintActorOverrides = {}
 
-function BlueprintActorOverrides.ResolveValue(actorType, key, value, descriptor, configResolver)
-    if key == "material" and value == "" then
-        return Engine.Actor.material
+local function mergeSurfaceProperties(target, overrides)
+    for field, value in pairs(overrides) do
+        target[field] = value
+    end
+    return target
+end
+
+function BlueprintActorOverrides.ResolveValue(owner, actorType, key, value, descriptor, configResolver)
+    if key == "surfaceProperties" and Class.isInstance(value, "table") then
+        value = mergeSurfaceProperties(owner.surfaceProperties:asDict(), value)
     end
     if Class.isInstance(value, "string") and not bool(value) then
         local configName, settingName = Engine.resolveConfigVar(actorType, key)
@@ -96,13 +103,19 @@ function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver, lo
         if Class.isInstance(key, "string") then
             local descriptor = descriptors[key]
             if not BlueprintActorOverrides.IsBlueprintOnly(descriptor) then
-                storedChanges[key] = deepcopy(value)
+                local previous = storedChanges[key]
+                if key == "surfaceProperties" and Class.isInstance(previous, "table")
+                    and Class.isInstance(value, "table") then
+                    mergeSurfaceProperties(previous, value)
+                else
+                    storedChanges[key] = deepcopy(value)
+                end
                 local componentType = componentTypes[key]
                 if componentType ~= nil then
                     applyComponentChange(actor, key, componentType, value)
                 else
                     local resolved = BlueprintActorOverrides.ResolveValue(
-                        actorType, key, value, descriptor, configResolver
+                        actor, actorType, key, value, descriptor, configResolver
                     )
                     if key == "material" and actor.material ~= resolved then
                         storedChanges.materialParameters = nil

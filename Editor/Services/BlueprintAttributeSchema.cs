@@ -102,6 +102,14 @@ internal sealed class BlueprintAttributeSchema(LuaMetadataService metadata)
             && value is JsonValue scalar && scalar.TryGetValue(out string? file) && !string.IsNullOrEmpty(file)
             && !GameAssetPath.IsCanonical(file))
             throw Error(blueprint, path + " must use a canonical /Game/Assets/ path");
+        else if (type.Kind == LuaMetadataTypeKind.Named && type.Name == "Engine.SurfaceProperties")
+        {
+            if (value is not JsonObject surface)
+                throw Error(blueprint, path + " must be an object");
+            foreach ((string id, JsonNode? number) in surface)
+                if (!SurfacePropertyFields.IsValidValue(id, number))
+                    throw Error(blueprint, path + "." + id + " is not a valid surface property value");
+        }
         else if (type.Kind == LuaMetadataTypeKind.Named && value is JsonObject record && metadata.GetType(type.Name) is not null)
         {
             Dictionary<string, BlueprintFieldMetadata> fields = new(StringComparer.Ordinal);

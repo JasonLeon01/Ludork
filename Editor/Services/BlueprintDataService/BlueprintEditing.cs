@@ -22,7 +22,12 @@ public sealed partial class BlueprintDataService
         foreach (KeyValuePair<string, JsonNode?> pair in updates)
             next[pair.Key] = pair.Value?.DeepClone();
         if (!updates.ContainsKey("materialParameters") && ActorMaterialChanges(blueprint["parent"], current?["material"], next["material"]))
-            next["materialParameters"] = new JsonObject();
+        {
+            if (next.ContainsKey("material"))
+                next["materialParameters"] = new JsonObject();
+            else
+                next.Remove("materialParameters");
+        }
         if (current is null && next.Count == 0 || JsonNode.DeepEquals(current, next))
             return false;
         JsonObject candidate = (JsonObject)blueprint.DeepClone();
@@ -37,8 +42,7 @@ public sealed partial class BlueprintDataService
         JsonNode? inherited = previous is null || next is null
             ? store.BlueprintClasses.GetValue(JsonScalar.String(classReference, string.Empty), "material")
             : null;
-        return ActorMaterialReference.Resolve(JsonScalar.String(previous ?? inherited))
-            != ActorMaterialReference.Resolve(JsonScalar.String(next ?? inherited));
+        return JsonScalar.String(previous ?? inherited, string.Empty) != JsonScalar.String(next ?? inherited, string.Empty);
     }
 
     public bool UpdateBlueprintParent(string key, string parent)

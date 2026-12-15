@@ -141,6 +141,7 @@ function Controller:buildEntry(enemy, visual)
         animatable = bool(visual.animatable),
         switchInterval = visual.switchInterval or Controller._DEFAULT_PREVIEW_FRAME_INTERVAL,
         material = visual.material,
+        surfaceProperties = visual.surfaceProperties,
         materialParameters = deepcopy(visual.materialParameters)
     }
 end

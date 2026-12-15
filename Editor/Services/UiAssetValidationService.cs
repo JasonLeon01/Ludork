@@ -561,6 +561,8 @@ public sealed class UiAssetValidationService
             "sf.Text.LineAlignment" => getString(value) is "default" or "left" or "center" or "right",
             "Engine.TextGradientDirection" => getString(value) is "vertical" or "horizontal",
             "Engine.ImageDrawAs" => getString(value) is "Image" or "Tile",
+            "Engine.SurfaceProperties" => value is JsonObject surface
+                && surface.All(pair => SurfacePropertyFields.IsValidValue(pair.Key, pair.Value)),
             "string[]" => value is JsonArray strings
                 && strings.All(item => getString(item) is not null),
             "sf.Vector2f" => validatePair(value, string.Empty, false, null) is not null,

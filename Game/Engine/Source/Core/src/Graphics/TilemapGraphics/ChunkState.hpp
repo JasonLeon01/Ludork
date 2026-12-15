@@ -2,6 +2,7 @@
 
 #include <SFML/Graphics/VertexArray.hpp>
 #include <SFML/Graphics/VertexBuffer.hpp>
+#include <General/SurfaceProperties.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <SFML/Graphics/Texture.hpp>
 
@@ -12,12 +13,17 @@
 
 namespace ludork::engine::tilemap_graphics_impl {
 
+struct TileMaterial {
+    std::shared_ptr<const materials::MaterialResource> resource;
+    SurfaceProperties surfaceProperties;
+    RuntimeData::Map parameters;
+};
+
 struct TileChunk {
     struct MaterialRun {
         std::size_t firstCell = 0;
         std::size_t cellCount = 0;
-        std::shared_ptr<const ludork::engine::materials::MaterialResource>
-            material;
+        std::shared_ptr<const TileMaterial> material;
         int atlasPage = -1;
         sf::FloatRect bounds;
         bool mayBlockLight = false;

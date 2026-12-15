@@ -1,42 +1,71 @@
 #include <General/AutoTile.hpp>
+#include <Runtime/RuntimeDataReader.hpp>
+
 #include <stdexcept>
+#include <utility>
 
 namespace {
 
-template <typename T>
-bool assignIfPresent(const AutoTileData& data, const std::string& key,
-                     T& target) {
-    auto it = data.find(key);
-    if (it == data.end()) {
-        return false;
+void checkMaterial(const AutoTile& tile) {
+    if (tile.material.empty() && !tile.materialParameters.empty()) {
+        throw std::invalid_argument(
+            "AutoTile material parameters require a material");
     }
-    if (const auto value = std::get_if<T>(&it->second)) {
-        target = *value;
-        return true;
-    }
-    throw std::invalid_argument("Invalid AutoTile property type: " + key);
 }
 
 }  // namespace
 
 AutoTile::AutoTile(std::string name, std::string fileName, bool passable,
-                   std::string material)
-    : name(name), fileName(fileName), passable(passable), material(material) {}
+                   std::string material, SurfaceProperties surfaceProperties,
+                   RuntimeData::Map materialParameters)
+    : name(std::move(name)),
+      fileName(std::move(fileName)),
+      passable(passable),
+      material(std::move(material)),
+      surfaceProperties(surfaceProperties),
+      materialParameters(std::move(materialParameters)) {}
 
-AutoTileData AutoTile::asDict() const {
-    return {
-        {"name", name},
-        {"fileName", fileName},
-        {"passable", passable},
-        {"material", material},
+RuntimeData::Map AutoTile::asDict() const {
+    checkMaterial(*this);
+    RuntimeData::Map result{
+        {"name", RuntimeData(name)},
+        {"fileName", RuntimeData(fileName)},
+        {"passable", RuntimeData(passable)},
+        {"material", RuntimeData(material)},
     };
+    if (surfaceProperties != SurfaceProperties{}) {
+        result.emplace("surfaceProperties",
+                       RuntimeData(surfaceProperties.asDict()));
+    }
+    if (!materialParameters.empty()) {
+        result.emplace("materialParameters", RuntimeData(materialParameters));
+    }
+    return result;
 }
 
-AutoTile AutoTile::fromData(AutoTileData data) {
+AutoTile AutoTile::fromData(const RuntimeData::Map& data) {
+    namespace reader = ludork::runtime::value_reader;
     AutoTile autoTile;
-    assignIfPresent(data, "name", autoTile.name);
-    assignIfPresent(data, "fileName", autoTile.fileName);
-    assignIfPresent(data, "passable", autoTile.passable);
-    assignIfPresent(data, "material", autoTile.material);
+    if (const auto* value = reader::findValue(data, "name")) {
+        autoTile.name = reader::requireString(*value, "AutoTile.name");
+    }
+    if (const auto* value = reader::findValue(data, "fileName")) {
+        autoTile.fileName = reader::requireString(*value, "AutoTile.fileName");
+    }
+    if (const auto* value = reader::findValue(data, "passable")) {
+        autoTile.passable = reader::requireBool(*value, "AutoTile.passable");
+    }
+    if (const auto* value = reader::findValue(data, "material")) {
+        autoTile.material = reader::requireString(*value, "AutoTile.material");
+    }
+    if (const auto* value = reader::findValue(data, "surfaceProperties")) {
+        autoTile.surfaceProperties = SurfaceProperties::fromData(
+            reader::requireMap(*value, "AutoTile.surfaceProperties"));
+    }
+    if (const auto* value = reader::findValue(data, "materialParameters")) {
+        autoTile.materialParameters =
+            reader::requireMap(*value, "AutoTile.materialParameters");
+    }
+    checkMaterial(autoTile);
     return autoTile;
 }

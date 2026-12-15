@@ -333,6 +333,17 @@ public partial class UiAssetEditorWindow
                     0.1,
                     next => commit(JsonValue.Create(next)));
                 break;
+            case "Engine.SurfaceProperties":
+                Expander surface = new()
+                {
+                    Header = LocaleService.Get("SURFACE_PROPERTIES"),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Content = new SurfacePropertiesEditor(gameData, value, next => commitDetailsField(() => commit(next))),
+                };
+                EditorLayoutService.BindExpander(surface, "UiAssetEditor.SurfaceProperties");
+                DetailsPanel.Children.Add(surface);
+                break;
             case "sf.Vector2f":
                 addNumberArrayField(property.DisplayName, value, 2, false, commit);
                 break;

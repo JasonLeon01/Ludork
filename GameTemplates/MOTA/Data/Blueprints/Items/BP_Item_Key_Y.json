@@ -1,8 +1,7 @@
 {
   "parent": "Source.MapActors.Item",
   "attrs": {
-    "material": "Data/Materials/Global/Standard.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.24
     },
     "collisionEnabled": true,
@@ -67,8 +66,7 @@
       "local BP_Item_Key_Y = {",
       "    ID = \"KEY_Y\",",
       "    collisionEnabled = true,",
-      "    material = \"Data/Materials/Global/Standard.json\",",
-      "    materialParameters = {lightBlock = 0.24},",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.24, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/items/classic-keys.png\",",
       "    tickable = false,",

@@ -83,11 +83,15 @@ public:
         std::shared_ptr<const ludork::engine::materials::MaterialResource>
             resource;
         RuntimeData::Map parameters;
+        SurfaceProperties surfaceProperties;
         ludork::engine::materials::MaterialCompiler::Analysis analysis;
         sf::FloatRect worldBounds;
         sf::FloatRect frameBounds;
         const ReflectionPages* reflections = nullptr;
         bool inView = false;
+        bool matchesMaterial(
+            const Sprite& value,
+            const ludork::engine::materials::MaterialResource* material) const;
         float bottom() const {
             return frameBounds.position.y + frameBounds.size.y;
         }
@@ -122,8 +126,7 @@ public:
                     const ReflectionPages* pages = nullptr);
     void flushSpriteBatch(
         sf::RenderTarget& target, const sf::RenderStates& baseStates,
-        const ludork::engine::materials::MaterialResource& resource,
-        const sf::Texture& texture,
+        const PreparedSprite& batch,
         ludork::engine::materials::MaterialCompiler::Pass pass, float time);
     static void appendSpriteQuad(std::vector<sf::Vertex>& vertices,
                                  const Sprite& sprite, sf::Color tint);

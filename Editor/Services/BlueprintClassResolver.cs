@@ -513,7 +513,8 @@ public sealed class BlueprintClassResolver : IDisposable
             if (blueprint["attrs"] is not JsonObject attrs)
                 continue;
             applyBlueprintValues(
-                attrs,
+                ActorMaterialReference.ResolveAttributes(attrs, name => (fieldSources.GetValueOrDefault(name),
+                    blueprintValues.GetValueOrDefault(name) ?? metadataDefaults.GetValueOrDefault(name))),
                 metadataDefaults,
                 structuralDefaults,
                 blueprintValues,
@@ -933,10 +934,11 @@ public sealed class BlueprintClassResolver : IDisposable
                 bool hasOverride = overrides?.ContainsKey(name) == true;
                 JsonNode? blueprintDefaultValue = getBlueprintDefault(name);
                 JsonNode? value = hasOverride ? overrides![name] : blueprintDefaultValue;
+                if (hasOverride && value is JsonObject surface && SurfacePropertyFields.IsActorField(name, fieldSources.GetValueOrDefault(name)))
+                    value = SurfacePropertyFields.Merge(blueprintDefaultValue, surface);
                 if (name == "materialParameters" && !hasOverride && overrides?["material"] is JsonValue material
                     && fieldSources.GetValueOrDefault(name) == "Engine.Actor"
-                    && ActorMaterialReference.Resolve(material.GetValue<string>()) !=
-                        ActorMaterialReference.Resolve(getBlueprintDefault("material")?.GetValue<string>()))
+                    && material.GetValue<string>() != JsonScalar.String(getBlueprintDefault("material"), string.Empty))
                     value = new JsonObject();
                 fields.Add(new ResolvedBlueprintField(
                     name,

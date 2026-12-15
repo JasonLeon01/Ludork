@@ -57,7 +57,7 @@ public sealed class TilesetImageEditor : Control, IDisposable
     public Func<int, int, int, bool, bool>? DirectionEditRequested { get; set; }
     public Action? GestureStarted { get; set; }
     public Action? GestureCompleted { get; set; }
-    public Action<string, Action<string>>? MaterialEditRequested { get; set; }
+    public Action<JsonObject, Action<JsonObject>>? MaterialEditRequested { get; set; }
 
     public void setData(
         JsonObject? nextData,
@@ -259,7 +259,8 @@ public sealed class TilesetImageEditor : Control, IDisposable
                     drawPassable(context, cell, getBool(getArray("passable"), index, false));
                     break;
                 case TilesetEditMode.Material:
-                    if (!string.IsNullOrEmpty(data?["materials"]?[index.ToString()]?.GetValue<string>()))
+                    string key = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (data?["materials"]?[key] is not null || data?["surfaceProperties"]?[key] is JsonObject { Count: > 0 })
                         drawMaterial(context, cell);
                     break;
                 case TilesetEditMode.Dir4:
@@ -275,7 +276,8 @@ public sealed class TilesetImageEditor : Control, IDisposable
             return;
         if (Mode == TilesetEditMode.Passable)
             drawAutoTileMarker(context, frame, data["passable"]?.GetValue<bool?>() ?? true ? "O" : "X");
-        else if (Mode == TilesetEditMode.Material && !string.IsNullOrEmpty(data["material"]?.GetValue<string>()))
+        else if (Mode == TilesetEditMode.Material && (!string.IsNullOrEmpty(data["material"]?.GetValue<string>())
+            || data["surfaceProperties"] is JsonObject { Count: > 0 }))
             drawAutoTileMarker(context, frame, "M");
     }
 
@@ -446,14 +448,11 @@ public sealed class TilesetImageEditor : Control, IDisposable
 
     private void requestMaterialEdit(JsonObject target, string property, int index, int count)
     {
-        string material = TilesetMetadata.Read(target, property, index, isAutoTile).GetValue<string>();
+        JsonObject material = (JsonObject)TilesetMetadata.Read(target, property, index, isAutoTile);
         MaterialEditRequested?.Invoke(material, edited =>
         {
-            JsonNode value = JsonValue.Create(edited)!;
-            if (!ReferenceEquals(data, target) || EditRequested?.Invoke(property, value, isAutoTile ? [] : [index], count) != true)
-                return;
-            TilesetMetadata.Apply(target, property, value, isAutoTile ? [] : [index], count, isAutoTile);
-            InvalidateVisual();
+            if (ReferenceEquals(data, target))
+                submitEdit(property, edited, isAutoTile ? [] : [index], count);
         });
     }
 

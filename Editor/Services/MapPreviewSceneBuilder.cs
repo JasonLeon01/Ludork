@@ -89,7 +89,7 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
             ["isCharacter"] = visual?.IsCharacter ?? false,
             ["translation"] = vector(visual?.Translation ?? default), ["scale"] = vector(visual?.Scale ?? new Vector(1, 1)),
             ["origin"] = vector(visual?.Origin ?? default), ["rotation"] = visual?.Rotation ?? 0,
-            ["visible"] = visual?.Visible ?? true, ["opacity"] = visual?.MapPreviewOpacity ?? 1,
+            ["visible"] = visual?.Visible ?? true,
             ["material"] = visual?.Material ?? string.Empty,
             ["materialParameters"] = visual?.MaterialParameters.DeepClone() ?? new JsonObject(),
             ["animated"] = visual?.Animated ?? false, ["switchInterval"] = visual?.SwitchInterval ?? 0.2,
@@ -103,16 +103,17 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
                 ("defaultOrigin", "origin"), ("defaultRotation", "rotation"), ("visible", "visible") })
                 if (resolved.GetField(source)?.Value is JsonNode value)
                     sprite[target] = value.DeepClone();
-            sprite["opacity"] = sprite["visible"]?.GetValue<bool>() == false ? 0.25 : 1.0;
         }
         if (runtimeVisual is not null)
         {
             foreach (string name in new[] { "texturePath", "textureRect", "isCharacter", "translation", "scale", "origin", "rotation", "visible", "material", "materialParameters", "colour" })
                 if (runtimeVisual[name] is JsonNode value)
                     sprite[name] = value.DeepClone();
-            sprite["opacity"] = runtimeVisual["visible"]?.GetValue<bool>() == false ? 0.25 : 1.0;
             sprite["animated"] = false;
         }
+        sprite["presentationOpacity"] = sprite["visible"]?.GetValue<bool>() == false ? 0.25 : 1.0;
+        sprite[SurfacePropertyFields.Name] = SurfacePropertyFields.ToJson(visual?.SurfaceProperties ??
+            SurfacePropertyFields.Read(runtimeVisual?[SurfacePropertyFields.Name] ?? resolved?.GetField(SurfacePropertyFields.Name)?.Value));
         sprites.Add(sprite);
         if (runtimeVisual is not null)
         {

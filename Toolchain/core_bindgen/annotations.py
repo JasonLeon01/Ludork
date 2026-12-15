@@ -412,7 +412,7 @@ def parse_binding_options(
         "type",
     }
     if "property" in options:
-        reserved_options.update({"component", "default"})
+        reserved_options.update({"component", "default", "retain"})
     unsupported_options = {
         key: value for key, value in options.items() if key not in reserved_options
     }
@@ -1200,6 +1200,14 @@ def parse_header(
                         "getter must not accept parameters"
                     )
                 return_type = split_return_type(declaration, member.name)
+                if "retain" in options and (
+                    options["retain"] not in {"true", "false"}
+                    or parse_cpp_type(context, return_type).name != "std::shared_ptr"
+                ):
+                    raise ValueError(
+                        f"{path}: computed property {property_label} "
+                        "retain requires a boolean and a shared_ptr getter"
+                    )
                 if return_type == "void" or is_multiple_return(
                     context, member, return_type
                 ):

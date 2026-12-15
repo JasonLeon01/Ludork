@@ -50,7 +50,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
     private TextBlock previewPlaceholder = null!;
     private readonly Dictionary<string, Control> graphViews = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BlueprintGraphControl.ViewState> graphViewStates = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (Button Button, JsonNode? ParentValue)> revertActions = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Name, string? Member), (Button Button, JsonNode? ParentValue)> revertActions = [];
     private Toast toast = null!;
     private readonly DeferredWindowInitializer initializer;
     private readonly BlueprintNodePickerIndexCache pickerIndexes = new();
@@ -163,6 +163,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         variableForm.HistoryGameData = gameData;
         variableForm.ResourcePreviews = new ResourcePreviewContext(gameData);
         variableForm.FieldActionFactory = createAttributeAction;
+        variableForm.SurfaceActionFactory = createDefaultAttributeAction;
         variableForm.PathActionFactory = createPathAction;
         variableForm.CanRemoveComponent = field => viewModel.HasLocalAttribute(field.Name);
         variableForm.ValueChanged += onVariableChanged;
@@ -470,13 +471,13 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         return actions;
     }
 
-    private Control? createDefaultAttributeAction(BlueprintVariableField field)
+    private Control? createDefaultAttributeAction(BlueprintVariableField field, string? member = null)
     {
         if (!document.CanEditAttributes || field.IsComponent || field.IsReadOnly)
             return null;
         if (field.Name == "scriptPath" && resolvedClass?.HasBlueprintParent != true)
             return null;
-        bool hasLocalValue = viewModel.HasLocalAttribute(field.Name);
+        bool hasLocalValue = viewModel.HasLocalAttribute(field.Name, member);
         ResolvedBlueprintField? parentField = resolvedParent?.GetField(field.Name);
         if (parentField is not null)
         {
@@ -491,8 +492,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
                 VerticalAlignment = VerticalAlignment.Center,
                 IsEnabled = hasLocalValue && canRevertAttribute(field.Name, field.Value, parentField.Value),
             };
-            JsonNode? parentValue = parentField.Value?.DeepClone();
-            revertActions[field.Name] = (revert, parentValue?.DeepClone());
+            revertActions[(field.Name, member)] = (revert, parentField.Value?.DeepClone());
             revert.Click += async (_, _) =>
             {
                 if (field.Name == "scriptPath")
@@ -500,7 +500,9 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
                     await removeLocalScriptPathAsync();
                     return;
                 }
-                if (!await tryChangeAttributesAsync(() => viewModel.RemoveAttribute(field.Name)))
+                if (!await tryChangeAttributesAsync(() => member is null
+                    ? viewModel.RemoveAttribute(field.Name)
+                    : viewModel.EditSurfaceProperty(member, null)))
                     return;
                 refreshAttributes();
                 refreshPreview(resolvedClass);
@@ -527,7 +529,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
 
     private static bool canRevertAttribute(string name, JsonNode? value, JsonNode? parentValue)
     {
-        return name == "material" || !JsonNode.DeepEquals(value, parentValue);
+        return name is "material" or SurfacePropertyFields.Name || !JsonNode.DeepEquals(value, parentValue);
     }
 
     private async Task removeLocalScriptPathAsync()
@@ -838,17 +840,22 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         if (args.Name == "scriptMixin")
             flushGraphViews();
         bool generalDataSelectorChanged = viewModel.IsGeneralDataSelector(args.Name);
-        if (!await tryChangeAttributesAsync(() => viewModel.CommitAttribute(args.Name, args.Value)))
+        string? member = args.Name == SurfacePropertyFields.Name && args.Path.Count == 1 ? args.Path[0] : null;
+        if (!await tryChangeAttributesAsync(() => member is null
+            ? viewModel.CommitAttribute(args.Name, args.Value)
+            : viewModel.EditSurfaceProperty(member, args.Value)))
         {
             refreshAttributes();
             return;
         }
         if (revertActions.TryGetValue(
-            args.Name,
+            (args.Name, null),
             out (Button Button, JsonNode? ParentValue) action))
         {
             action.Button.IsEnabled = canRevertAttribute(args.Name, args.Value, action.ParentValue);
         }
+        if (member is not null && revertActions.TryGetValue((args.Name, member), out (Button Button, JsonNode? ParentValue) child))
+            child.Button.IsEnabled = viewModel.HasLocalAttribute(args.Name, member);
         if (generalDataSelectorChanged)
         {
             Dispatcher.UIThread.Post(() =>

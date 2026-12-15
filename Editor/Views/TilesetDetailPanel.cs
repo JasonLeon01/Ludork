@@ -269,9 +269,9 @@ internal sealed class TilesetDetailPanel : Grid
         setData(key, key is not null && entries.TryGetValue(key, out TilesetSnapshot? value) ? value.ToJson() : null);
     }
 
-    private async void editMaterial(string material, Action<string> apply)
+    private async void editMaterial(JsonObject material, Action<JsonObject> apply)
     {
-        string? selected = await FileSelectorDialog.SelectMaterialAsync(owner, gameData, material);
+        JsonObject? selected = await new TileMaterialWindow(gameData, material).ShowDialog<JsonObject?>(owner);
         if (selected is not null)
             apply(selected);
     }

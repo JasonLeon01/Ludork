@@ -57,7 +57,12 @@ public sealed partial class MapDataService
             actorChanges.Set(change.Name, !change.Remove, change.Value);
             if (change.Name == "material" && store.Blueprints.ActorMaterialChanges(
                 map["actors"]![change.Actor.LayerName]![index]!["bp"], previous, change.Remove ? null : change.Value))
-                actorChanges.Set("materialParameters", true, new JsonObject());
+            {
+                if (!change.Remove)
+                    actorChanges.Set("materialParameters", true, new JsonObject());
+                else if (actorChanges.TryGetValue("materialParameters", out _))
+                    actorChanges.Set("materialParameters", false, null);
+            }
         }
         int rootCount = root?.Count ?? 0;
         List<JsonDataEdit> edits = [];

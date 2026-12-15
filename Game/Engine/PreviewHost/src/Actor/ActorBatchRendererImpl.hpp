@@ -2,6 +2,7 @@
 
 #include "Actor/ActorBatchRenderer.hpp"
 
+#include <General/SurfaceProperties.hpp>
 #include <Graphics/Materials/MaterialProgramCache.hpp>
 
 #include <SFML/Graphics/Rect.hpp>
@@ -31,6 +32,7 @@ struct ActorVisualRequest {
     sf::IntRect textureRect;
     std::string material;
     RuntimeData::Map materialParameters;
+    SurfaceProperties surfaceProperties;
 };
 
 }  // namespace ludork::preview_host::actor_batch_detail

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Ludork.Plugin.Abstractions;
 using Ludork.Plugin.Avalonia;
 using System;
 using System.Collections.Generic;
@@ -31,9 +32,10 @@ public sealed record ActorVisualDescriptor(
     double SwitchInterval,
     int FrameCount)
 {
+    public SurfaceProperties SurfaceProperties { get; init; } = SurfaceProperties.Default;
     public double MapPreviewOpacity => Visible ? 1.0 : 0.25;
     public bool RequiresRealtimePreview => Animated || Material.Length != 0;
-    public bool RequiresNativePreview => Material.Length != 0;
+    public bool RequiresNativePreview => Material.Length != 0 || SurfaceProperties != SurfaceProperties.Default;
     public bool RequiresPreviewService => Animated || RequiresNativePreview;
 
     public PixelRect GetTextureRect(TimeSpan elapsed)
@@ -144,7 +146,7 @@ public sealed partial class ActorPreviewService : IDisposable
         if (active && !lease.UsesAtlas)
         {
             PixelRect textureRect = lease.getTextureRect(clock.Elapsed);
-            if (staticTime is null || descriptor.Material.Length == 0)
+            if (staticTime is null || !descriptor.RequiresNativePreview)
                 updateFallback(lease, textureRect, forceSourceValidation: true);
         }
         ensureTimerState();
@@ -226,7 +228,7 @@ public sealed partial class ActorPreviewService : IDisposable
         PixelRect textureRect = lease.getTextureRect(clock.Elapsed);
         if (lease.UsesAtlas)
             lease.clearFrame(textureRect);
-        else if (lease.IsActive && (!lease.IsStatic || lease.Descriptor.Material.Length == 0))
+        else if (lease.IsActive && (!lease.IsStatic || !lease.Descriptor.RequiresNativePreview))
             updateFallback(lease, textureRect, forceSourceValidation: true);
         ensureTimerState();
         Refresh();
@@ -379,7 +381,7 @@ public sealed partial class ActorPreviewService : IDisposable
             }
             frame = await Task.Run(() =>
             {
-                byte[] pixels = source.Copy(textureRect, 0, token);
+                byte[] pixels = source.Copy(textureRect, descriptor.SurfaceProperties, token);
                 return lease.PrepareFallback(pixels, textureRect.Width, textureRect.Height, descriptor, token);
             }, token);
             token.ThrowIfCancellationRequested();
@@ -431,7 +433,7 @@ public sealed partial class ActorPreviewService : IDisposable
     private void publishUnavailableFallback(ActorPreviewLease lease, TimeSpan elapsed)
     {
         PixelRect textureRect = lease.getTextureRect(elapsed);
-        if (lease.IsStatic && lease.Descriptor.Material.Length != 0)
+        if (lease.IsStatic && lease.Descriptor.RequiresNativePreview)
         {
             if (lease.Frame is not null)
             {
@@ -493,7 +495,7 @@ public sealed partial class ActorPreviewService : IDisposable
         {
             bool refreshStatic = false;
             foreach (ActorPreviewLease lease in leases.Where(lease => lease.IsActive && !lease.IsDisposed
-                && lease.IsStatic && lease.Descriptor.RequiresNativePreview))
+                && lease.Descriptor.RequiresNativePreview && (lease.IsStatic || !lease.Descriptor.RequiresRealtimePreview)))
             {
                 lease.markNativeRenderDirty();
                 refreshStatic = true;
@@ -513,6 +515,10 @@ public sealed partial class ActorPreviewService : IDisposable
             rect.Y.ToString(CultureInfo.InvariantCulture),
             rect.Width.ToString(CultureInfo.InvariantCulture),
             rect.Height.ToString(CultureInfo.InvariantCulture),
+            descriptor.SurfaceProperties.Hue.ToString(CultureInfo.InvariantCulture),
+            descriptor.SurfaceProperties.Opacity.ToString(CultureInfo.InvariantCulture),
+            descriptor.SurfaceProperties.LightBlock.ToString(CultureInfo.InvariantCulture),
+            descriptor.SurfaceProperties.LightingWeight.ToString(CultureInfo.InvariantCulture),
             descriptor.Material,
             descriptor.MaterialParameters.ToJsonString());
     }

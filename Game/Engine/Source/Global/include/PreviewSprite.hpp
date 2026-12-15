@@ -1,6 +1,7 @@
 #pragma once
 
 #include <CoreMinimal.hpp>
+#include <General/SurfaceProperties.hpp>
 #include <Runtime/RuntimeData.hpp>
 
 BIND_CLASS(copyable = true, table_init = true, metadata = false)
@@ -25,6 +26,8 @@ struct PreviewSprite {
     sf::Vector2f origin;
     BIND_PROPERTY()
     bool visible = true;
+    BIND_PROPERTY()
+    SurfaceProperties surfaceProperties;
     BIND_PROPERTY()
     std::string material;
     BIND_PROPERTY(default = {})

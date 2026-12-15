@@ -214,6 +214,8 @@ public sealed class BlueprintVariableFieldBuilder
             Module = displayType.ModuleName,
             TypeName = displayType.TypeName,
             SourceClass = field.SourceClass,
+            Range = fieldMetadata?.DeclaringType.QualifiedName == "Engine.SurfaceProperties"
+                ? SurfacePropertyFields.GetRange(field.Name) : null,
             DefaultValue = hasDefault ? cloneNode(defaultValue) : null,
             HasDefaultValue = hasDefault,
             DisplayValue = getConfigDisplayValue(field.Name, field.Value, meta),

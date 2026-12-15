@@ -2,8 +2,7 @@
   "parent": "Source.MapActors.Equip",
   "attrs": {
     "ID": "Shield_A",
-    "material": "Data/Materials/Global/Standard.json",
-    "materialParameters": {
+    "surfaceProperties": {
       "lightBlock": 0.24
     },
     "collisionEnabled": true,
@@ -75,8 +74,7 @@
       "    ID = \"Shield_A\",",
       "    collisionEnabled = true,",
       "    defaultRect = {{0, 96, 32, 32}},",
-      "    material = \"Data/Materials/Global/Standard.json\",",
-      "    materialParameters = {lightBlock = 0.24},",
+      "    surfaceProperties = {hue = 0, lightBlock = 0.24, lightingWeight = 1, opacity = 1},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/equips/classic-equips.png\",",
       "}",

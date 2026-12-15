@@ -4,6 +4,7 @@
 
 #include <EngineRuntimeApi.hpp>
 #include <Filters/SoundFilter.hpp>
+#include <General/SurfaceProperties.hpp>
 #include <Gameplay/ActorMapService.hpp>
 #include <Gameplay/AutoSoundParams.hpp>
 #include <Gameplay/ActorUpdateBatch.hpp>
@@ -56,8 +57,15 @@ public:
     BIND_PROPERTY()
     bool visible = true;
 
-    BIND_METHOD(property = "material", setter = "setMaterial",
-                default = "Data/Materials/Global/Standard.json",
+    BIND_METHOD(property = "surfaceProperties", type = "SurfaceProperties",
+                setter = "setSurfaceProperties", retain = true,
+                default = {hue = 0.0, opacity = 1.0, lightBlock = 0.0,
+                           lightingWeight = 1.0})
+    std::shared_ptr<SurfaceProperties> getSurfaceProperties() const;
+
+    void setSurfaceProperties(const SurfaceProperties& value);
+
+    BIND_METHOD(property = "material", setter = "setMaterial", default = "",
                 meta(PathRoot = "Data", PathVars = "Data/Materials",
                      PathFilter = "*.json"))
     const std::string& materialReference() const;
@@ -495,8 +503,9 @@ private:
         const std::shared_ptr<sf::Texture>& texture);
 
     void ensureMaterialLoaded() const;
-    std::string material_ =
-        ludork::engine::materials::MaterialResource::resolveActorPath({});
+    std::shared_ptr<SurfaceProperties> surfaceProperties_ =
+        std::make_shared<SurfaceProperties>();
+    std::string material_;
     RuntimeData::Map materialParameters_;
 
     std::weak_ptr<ActorMapService> map_;

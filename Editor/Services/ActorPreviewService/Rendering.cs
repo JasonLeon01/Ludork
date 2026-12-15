@@ -44,6 +44,7 @@ public sealed partial class ActorPreviewService
                 },
                 ["material"] = descriptor.Material,
                 ["materialParameters"] = descriptor.MaterialParameters.DeepClone(),
+                [SurfacePropertyFields.Name] = SurfacePropertyFields.ToJson(descriptor.SurfaceProperties),
             });
         }
         JsonObject request = new()
@@ -123,7 +124,7 @@ public sealed partial class ActorPreviewService
                 || item.Page < 0 || item.Page >= frame.Pages.Count
                 || item.Rect.Width <= 0 || item.Rect.Height <= 0)
             {
-                if (lease.IsStatic && descriptor.Material.Length != 0)
+                if (lease.IsStatic && descriptor.RequiresNativePreview)
                 {
                     string message = "PreviewHost did not return the actor material preview.";
                     if (lease.Frame is not null)
