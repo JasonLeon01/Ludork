@@ -63,7 +63,7 @@ Contient une liste ordonnée d’entrées `AnimationSegment` formant une piste d
 
 ## AnimationTimeTag
 
-Marque un horodatage nommé sur une chronologie d’animation.
+Indique un instant nommé en secondes depuis le début d’une animation image par image ou d’un effet de particules communes.
 
 ### Propriétés
 

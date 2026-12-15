@@ -1,6 +1,6 @@
 # Player
 
-Defines playable character presets, referencing a `Class` member and setting starting combat attributes, progression stats and attack animation.
+Defines playable character presets, referencing a `Class` member and setting starting combat attributes, progression stats and attack effects.
 
 **Source:** `Data/General/Player.json` · **Member events:** None
 
@@ -18,7 +18,8 @@ Defines playable character presets, referencing a `Class` member and setting sta
 | `EXP` | `int` | `0` | Starting experience. |
 | `GOLD` | `int` | `0` | Starting gold. |
 | `LEVEL` | `int` | `1` | Starting level. |
-| `ANIMATION_KEY` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | Attack animation key. |
+| `animationKey` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | Frame animation for the attack. Leave empty to skip it. |
+| `particleKey` | `{ enum = "Enums.Particle", valueType = "string" }` | `""` | Common Particle effect for the attack. Leave empty to skip it. |
 
 ## Editing notes
 

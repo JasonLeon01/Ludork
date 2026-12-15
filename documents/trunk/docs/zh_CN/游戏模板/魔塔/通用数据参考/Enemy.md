@@ -1,6 +1,6 @@
 # Enemy
 
-定义敌人的战斗属性、击败奖励、物品掉落、特殊能力参数与攻击动画。
+定义敌人的战斗属性、击败奖励、物品掉落、特殊能力参数与攻击特效。
 
 **来源**：`Data/General/Enemy.json` · **成员事件**：无（击败行为由玩法能力处理）
 
@@ -17,7 +17,8 @@
 | `GOLD` | `int` | `0` | 击败后获得的金币。 |
 | `drops` | `Dict[string, sf.Vector2i]` | `{}` | 物品蓝图类路径到地图格偏移量（以敌人被击败格为原点）的映射。 |
 | `special` | `{ dict = "any", key = { enum = "Enums.GeneralData.Special", valueType = "string" } }` | `{}` | `Special` 成员 ID 到带类型参数的映射。 |
-| `ANIMATION_KEY` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | 攻击动画键。 |
+| `animationKey` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | 攻击时播放的帧动画。留空则跳过。 |
+| `particleKey` | `{ enum = "Enums.Particle", valueType = "string" }` | `""` | 攻击时播放的通用粒子特效。留空则跳过。 |
 
 ## 编辑说明
 

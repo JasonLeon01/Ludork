@@ -11,14 +11,14 @@ Chaque type réside dans `Data/General/<Type>.json`. Modifiez les schémas, les 
 | Schéma | Rôle | Événements de membre |
 |---|---|---|
 | [Class](<Class.md>) | Préréglages de classes de joueur : nom affiché, description et `slot`, qui associe les emplacements d’équipement à l’équipement initial. | — |
-| [Enemy](<Enemy.md>) | Statistiques des ennemis (`MAXHP`, `ATK`, `DEF`, `EXP`, `GOLD`), `drops` (chemins de Blueprint avec décalages en cellules de carte), paramètres `special` et animation d’attaque. | — |
+| [Enemy](<Enemy.md>) | Statistiques des ennemis (`MAXHP`, `ATK`, `DEF`, `EXP`, `GOLD`), `drops` (chemins de Blueprint avec décalages en cellules de carte), paramètres `special` et effets d’attaque. | — |
 | [Equip](<Equip.md>) | Enregistrements d’équipement : icône, clé de l’emplacement `Class` cible et modificateurs de statistiques `attrPlus` appliqués tant que l’objet est équipé. | `onEquip`, `onUnequip` |
 | [Item](<Item.md>) | Objets d’inventaire : indicateur `usable`, `price` en boutique (et prix de vente dérivé), icône et affichage du nombre d’objets empilés via `cost`. | `onDrop`, `onUse` |
-| [Player](<Player.md>) | Préréglages de joueur : membre `CLASS` référencé, plus PV, statistiques, expérience, or, niveau et animation d’attaque de départ. | — |
+| [Player](<Player.md>) | Préréglages de joueur : membre `CLASS` référencé, plus PV, statistiques, expérience, or, niveau et effets d’attaque de départ. | — |
 | [Special](<Special.md>) | Enregistrements de présentation uniquement (nom, description et icône) pour les traits spéciaux des ennemis, dont les paramètres résident dans `Enemy.special`. | — |
 | [State](<State.md>) | Effets de statut, y compris la possibilité d’incrémenter le nombre de cumuls d’un état existant via `stackable`. | `onWalk`, `onHookTriggered` |
 
-- **Références d’énumérations :** les références entre types utilisent des schémas d’énumération fondés sur des ID de chaînes — `Player.CLASS` utilise `Enums.GeneralData.Class`, les clés de `Enemy.special` utilisent `Enums.GeneralData.Special`, et les animations d’attaque utilisent `Enums.Animation`.
+- **Références d’énumérations :** les références entre types utilisent des schémas d’énumération fondés sur des ID de chaînes — `Player.CLASS` utilise `Enums.GeneralData.Class`, les clés de `Enemy.special` utilisent `Enums.GeneralData.Special`, et les clés d’attaque `animationKey` et `particleKey` utilisent respectivement `Enums.Animation` et `Enums.Particle`.
 - **Événements de membre :** activés explicitement via `Source.Gameplay.GeneralDataGraphAbility` (un nœud de départ manquant renvoie `NoGraph`). Voir la page de chaque schéma pour les appelants et les contextes d’événement.
 
 ## Chaînes d’affichage entre accolades

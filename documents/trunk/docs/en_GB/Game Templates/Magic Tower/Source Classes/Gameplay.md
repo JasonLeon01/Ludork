@@ -5,7 +5,7 @@
 ## GameplayScene
 
 **Module:** `Source.Gameplay.GameplayScene`  
-**Inherits:** `GlobalCore.SceneBase`
+**Inherits:** `Source.Scenes.MapSceneBase`
 
 `SceneMap` implements this contract, and Actors reach it through their owning map. Instance methods omit the implicit `self` receiver (`Source.Gameplay.GameplayScene`).
 
@@ -18,9 +18,10 @@
 | `recordActorPosition` | `actor: Engine.Actor`, `position` | — | Records the Actor's map position. |
 | `requestFloorStep` | `teleporter`, `step: int` | `bool` | Accepts one adjacent-floor request; `step` must be `1` or `-1`. Arrival selects the nearest visible, surviving stair of the opposite direction. |
 | `requestMapTransfer` | `teleporter`, `mapPath: string`, `position: sf.Vector2i`, `record?: bool = true` | `bool` | Accepts one transfer to the specified tile without searching for a stair; optionally records each endpoint on its own map. |
-| `requestGameOver` | `player`, `delay: number` | — | Waits for a finite non-negative animation delay and navigates without applying damage or Effects. |
+| `showDamageText` | `player`, `damage: number`, `delay: number` | — | Shows positive damage at the player's current position. A delay of zero displays it immediately. A positive delay in seconds uses a non-blocking timer. Changing maps or leaving the scene cancels pending text. |
+| `requestGameOver` | `player`, `delay: number` | — | Waits for a finite non-negative delay and navigates without applying damage or Effects. |
 
-Combat and movement hazards require a `GameplayScene` before they change state. Unavailable or rejected Teleporter requests preserve movement and records. Game Over uses the longest remaining animation duration. Duplicate requests are ignored, and replacing the scene, map or player cancels pending navigation.
+Combat and movement hazards require a `GameplayScene` before they change state. Unavailable or rejected Teleporter requests preserve movement and records. The caller supplies the [attack delay](<../Actors Enemies Items and Equipment.md#enemies>) for Game Over. Duplicate requests are ignored, and replacing the scene, map or player cancels pending navigation.
 
 ## GeneralDataGraphAbility
 
@@ -87,7 +88,7 @@ Instance methods omit the implicit `self` receiver (`Source.Gameplay.MotaBattleA
 | `CommitResult` | `result: GlobalCore.GameplayAbilityResult` | — | Static. Applies the prevalidated counter-damage Effect exactly once. |
 | `CalculateCriticalValue` | `enemy`, `player` | `GlobalCore.GameplayAbilityResult` | Static. Returns an `Enums.CriticalResultCode` code. |
 
-The owner is the enemy, and `eventData.target` is the player. Calculation validates without applying counter-damage or Game Over Specs. Its battle result data includes per-round damage, counter rounds, Vampire healing, first-strike and fixed damage, both Battlers, prepared Specs and `committed`. `CommitResult` applies the combined damage once, and the Enemy handles Game Over after the animation. Critical calculation includes Vampire healing and uses the same round-count threshold regardless of First, but ignores FixDmg expressions.
+The owner is the enemy, and `eventData.target` is the player. Calculation validates without applying counter-damage or Game Over Specs. Its battle result data includes per-round damage, counter rounds, Vampire healing, first-strike and fixed damage, both Battlers, prepared Specs and `committed`. `CommitResult` applies the combined damage once, and the Enemy handles Game Over after the attack delay. Critical calculation includes Vampire healing and uses the same round-count threshold regardless of First, but ignores FixDmg expressions.
 
 Combat resolution passes return strings from `Enums.CombatResolutionCode`: `ATTACK = "AttackResolved"`, `DEFENSE = "DefenseResolved"`, `HIT_COUNT = "HitCountResolved"`, `DAMAGE = "DamageResolved"`, `INCOMING_DAMAGE = "IncomingDamageResolved"` and `BATTLE_RULES = "BattleRulesResolved"`. These intermediate results are separate from the final `Enums.BattleResultCode` outcome.
 

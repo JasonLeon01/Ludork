@@ -127,8 +127,9 @@ CPU floating-text particle constructed with `TextParticle.new(parent, moveFuncti
 |---|---|---|---|
 | `new` | `resourceKey: string = ""` | `Engine.Emitter` | Static. Optional extensionless key under `Data/Particles`; non-empty keys load and start immediately. |
 | `load` | `resourceKey: string` | — | Validates and replaces the resource, clears prior GPU state and restarts. |
-| `setConfiguration` | `configuration: Engine.EmitterConfiguration` | — | Lua/native only (`metadata = false`). Validates tracks and curves, bakes curve samples, replaces configuration and restarts playback. |
+| `setConfiguration` | `configuration: Engine.EmitterConfiguration` | — | Lua/native only (`metadata = false`). Validates tracks, curves and time tags, bakes curve samples, replaces configuration and restarts playback. |
 | `getConfiguration` | — | `Engine.EmitterConfiguration` | Lua/native only (`metadata = false`). Returns an independent snapshot (`EmitterConfiguration` by value in C++, field table in Lua); apply edits via `setConfiguration`. |
+| `getAllTimeTags` | — | `Engine.AnimationTimeTag[]` | Pure. Returns a copy of the effect's time tags in chronological order, preserving the order of simultaneous tags. |
 | `play` | — | — | Starts from the beginning when stopped or paused; leaves an already playing instance running. |
 | `pause` | — | — | Pauses simulation while preserving live particles. |
 | `resume` | — | — | Resumes the existing timeline and resets host-motion history. |
@@ -165,6 +166,7 @@ Copyable configuration record (`metadata = false`, omitted from Blueprint metada
 | `simulationRate` | `int` | `60` | Integer simulation rate in `1–240`. |
 | `seed` | `int` | `1` | Integer PRNG seed in `0–16,777,215`. |
 | `tracks` | `Engine.EmitterTrack[]` | `{}` | Ordered tracks with unique names. |
+| `timeTags` | `Engine.AnimationTimeTag[]` | `{}` | [Time tags](<Animation Data and Graphics.md#animationtimetag>) for the entire effect. Each name must contain a non-whitespace character and each time must be finite and non-negative. |
 
 This structure has no `type` property (`"type": "particle"` exists only in resource JSON). Loading a resource resolves curve keys into values, so `getConfiguration()` never retains unresolved curve resource keys.
 

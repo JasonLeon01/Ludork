@@ -32,6 +32,6 @@ Les événements omettent le receveur implicite `self` (`Source.MapActors.Enemy`
 | `onCollision` | `other: Engine.Actor[]` | — | Événement. Sortie d’exécution par défaut. |
 | `onDefeat` | — | — | Événement. Sortie d’exécution par défaut. |
 
-`init(texture?, rect?, tag?)` construit l’ensemble d’attributs, le système de capacités, la capacité Mota et les effets spéciaux configurés. La collision prévalide le combat et le règlement requis avant de valider les dégâts de riposte. En cas de défaite, l’effet Game Over préparé est appliqué après les animations.
+`init(texture?, rect?, tag?)` construit l’ensemble d’attributs, le système de capacités, la capacité Mota et les effets spéciaux configurés. La collision prévalide le combat et le règlement requis avant de valider les dégâts de riposte. En cas de défaite, l’effet Game Over préparé est appliqué à l’issue du [délai d’attaque](<../Acteurs, ennemis, objets et équipements.md#ennemis>).
 
-Après une animation de victoire, le hook `onDefeat` du Blueprint de l’acteur s’exécute avant la destruction obligatoire, Reborn/les butins, les récompenses et les états. Ces valeurs proviennent de l’instantané préparé, et `afterBattleVarChanges` est évalué après le hook. Les données générales Enemy n’ont pas de graphe de membre `onDefeat`.
+En cas de victoire, après le même délai, le hook `onDefeat` du Blueprint de l’acteur s’exécute avant la destruction obligatoire, Reborn/les butins, les récompenses et les états. Ces valeurs proviennent de l’instantané préparé, et `afterBattleVarChanges` est évalué après le hook. Les données générales Enemy n’ont pas de graphe de membre `onDefeat`.

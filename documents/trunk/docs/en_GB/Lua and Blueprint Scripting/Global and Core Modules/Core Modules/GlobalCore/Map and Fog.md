@@ -56,6 +56,7 @@ Provides native passability caching, Actor occupancy tracking, directional edge 
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
+| `playParticleOnce` | `particleKey: string`, `worldPosition: sf.Vector2f` | `float`, `Engine.AnimationTimeTag[]` | Plays one cycle at a fixed position in world pixels. The Blueprint selector uses `Enums.Particle`. |
 | `generateDataFromMap` | `size: sf.Vector2u`, `materialMap: any[][]`, `smooth: bool` | `sf.Texture` | — |
 | `rebuildPassabilityCache` | `size: sf.Vector2u` | `bool[][]` | — |
 | `updateActorOccupancy` | `actor: Engine.Actor` | — | — |
@@ -70,6 +71,8 @@ Provides native passability caching, Actor occupancy tracking, directional edge 
 | `isCellVisible` | `position: sf.Vector2i` | `bool` | Pure. |
 | `isActorVisibleOnMap` | `actor: Engine.Actor` | `bool` | Pure. |
 | `getVisibilityRevision` | — | `int` | Pure. |
+
+`playParticleOnce` takes a case-sensitive key relative to `Data/Particles` without the extension. It disables looping and prewarming for this instance only, preserving bursts within the cycle and texture frame playback. It returns the largest `delay + duration` in seconds among enabled tracks, followed by the effect's time tags in chronological order. An empty key or a resource with no enabled tracks returns `0` and an empty list. Invalid non-empty keys and non-finite coordinates raise errors. Live particles finish naturally unless the map changes or the scene exits.
 
 Runtime-only methods (`metadata = false`) cover synchronous path-transition queries (`_createPathTransitionQuery`), sparse-region readiness, the 1-based `getSparseWorldRegionIndexAt(position)`, and region installation and removal.
 

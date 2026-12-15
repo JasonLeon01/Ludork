@@ -5,7 +5,7 @@
 ## GameplayScene
 
 **Module :** `Source.Gameplay.GameplayScene`  
-**Héritage :** `GlobalCore.SceneBase`
+**Héritage :** `Source.Scenes.MapSceneBase`
 
 `SceneMap` implémente ce contrat, et les acteurs y accèdent par la carte qui les possède. Les méthodes d’instance omettent le receveur implicite `self` (`Source.Gameplay.GameplayScene`).
 
@@ -18,9 +18,10 @@
 | `recordActorPosition` | `actor: Engine.Actor`, `position` | — | Enregistre la position de l’acteur sur la carte. |
 | `requestFloorStep` | `teleporter`, `step: int` | `bool` | Accepte une requête vers un étage adjacent ; `step` doit valoir `1` ou `-1`. L’arrivée sélectionne l’escalier visible et survivant le plus proche dans la direction opposée. |
 | `requestMapTransfer` | `teleporter`, `mapPath: string`, `position: sf.Vector2i`, `record?: bool = true` | `bool` | Accepte un transfert vers la tuile indiquée sans rechercher d’escalier ; enregistre en option chaque extrémité sur sa propre carte. |
-| `requestGameOver` | `player`, `delay: number` | — | Attend un délai d’animation fini et positif ou nul, puis navigue sans appliquer de dégâts ni d’effets. |
+| `showDamageText` | `player`, `damage: number`, `delay: number` | — | Affiche uniquement les dégâts strictement positifs à la position actuelle du joueur. Un délai nul donne un affichage immédiat. Un délai positif en secondes utilise une minuterie non bloquante. Changer de carte ou quitter la scène annule l’affichage en attente. |
+| `requestGameOver` | `player`, `delay: number` | — | Attend un délai fini et positif ou nul, puis navigue sans appliquer de dégâts ni d’effets. |
 
-Les dangers de combat et de déplacement exigent une `GameplayScene` avant de modifier l’état du jeu. Les requêtes de Teleporter indisponibles ou rejetées préservent le déplacement et les enregistrements. Game Over retient la plus longue durée d’animation restante. Les requêtes en double sont ignorées ; remplacer la scène, la carte ou le joueur annule la navigation en attente.
+Les dangers de combat et de déplacement exigent une `GameplayScene` avant de modifier l’état du jeu. Les requêtes de Teleporter indisponibles ou rejetées préservent le déplacement et les enregistrements. L’appelant fournit le [délai d’attaque](<../Acteurs, ennemis, objets et équipements.md#ennemis>) avant le passage à Game Over. Les requêtes en double sont ignorées ; remplacer la scène, la carte ou le joueur annule la navigation en attente.
 
 ## GeneralDataGraphAbility
 
@@ -87,7 +88,7 @@ Les méthodes d’instance omettent le receveur implicite `self` (`Source.Gamepl
 | `CommitResult` | `result: GlobalCore.GameplayAbilityResult` | — | Statique. Applique exactement une fois l’effet de dégâts de riposte prévalidé. |
 | `CalculateCriticalValue` | `enemy`, `player` | `GlobalCore.GameplayAbilityResult` | Statique. Renvoie un code `Enums.CriticalResultCode`. |
 
-Le propriétaire est l’ennemi et `eventData.target` est le joueur. Le calcul valide sans appliquer les Specs de dégâts de riposte ni de Game Over. Ses données de résultat de combat comprennent les dégâts par round, les rounds de riposte, le soin Vampire, la frappe en premier (`First`) et les dégâts fixes (`FixDmg`), les deux Battlers, les Specs préparées et `committed`. `CommitResult` applique une seule fois les dégâts combinés, et l’Enemy gère Game Over après l’animation. Le calcul de la valeur critique inclut le soin Vampire et utilise le même seuil de nombre de rounds, avec ou sans First, mais ignore les expressions FixDmg.
+Le propriétaire est l’ennemi et `eventData.target` est le joueur. Le calcul valide sans appliquer les Specs de dégâts de riposte ni de Game Over. Ses données de résultat de combat comprennent les dégâts par round, les rounds de riposte, le soin Vampire, la frappe en premier (`First`) et les dégâts fixes (`FixDmg`), les deux Battlers, les Specs préparées et `committed`. `CommitResult` applique une seule fois les dégâts combinés, et l’Enemy gère Game Over à l’issue du délai d’attaque. Le calcul de la valeur critique inclut le soin Vampire et utilise le même seuil de nombre de rounds, avec ou sans First, mais ignore les expressions FixDmg.
 
 Les passes de résolution de combat renvoient des chaînes de `Enums.CombatResolutionCode` : `ATTACK = "AttackResolved"`, `DEFENSE = "DefenseResolved"`, `HIT_COUNT = "HitCountResolved"`, `DAMAGE = "DamageResolved"`, `INCOMING_DAMAGE = "IncomingDamageResolved"` et `BATTLE_RULES = "BattleRulesResolved"`. Ces résultats intermédiaires sont distincts du résultat final `Enums.BattleResultCode`.
 

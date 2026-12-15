@@ -32,6 +32,6 @@
 | `onCollision` | `other: Engine.Actor[]` | — | 事件（Event）。默认执行出口。 |
 | `onDefeat` | — | — | 事件（Event）。默认执行出口。 |
 
-`init(texture?, rect?, tag?)` 会构造 Attribute Set、Ability System、Mota 战斗能力及配置的特殊效果。碰撞触发时，会先预校验战斗结果与必需的结算数据，再提交反击伤害。若战斗失败，则待动画播放完毕后应用预先准备好的 Game Over 效果。
+`init(texture?, rect?, tag?)` 会构造 Attribute Set、Ability System、Mota 战斗能力及配置的特殊效果。碰撞触发时，会先预校验战斗结果与必需的结算数据，再提交反击伤害。若战斗失败，则等待[攻击时长](<../Actor、敌人、物品与装备.md#敌人>)后应用预先准备好的 Game Over 效果。
 
-战斗胜利动画结束后，系统会先执行 Actor 蓝图的 `onDefeat` 回调，随后再执行强制销毁、重生（Reborn）/掉落、战利品奖励与状态（State）应用。这些结算数值均取自预先准备的快照，`afterBattleVarChanges` 则在 `onDefeat` 回调之后求值。Enemy 通用数据不包含 `onDefeat` 成员图。
+若战斗胜利，经过相同的等待时间后，系统会先执行 Actor 蓝图的 `onDefeat` 回调，随后再执行强制销毁、重生（Reborn）/掉落、战利品奖励与状态（State）应用。这些结算数值均取自预先准备的快照，`afterBattleVarChanges` 则在 `onDefeat` 回调之后求值。Enemy 通用数据不包含 `onDefeat` 成员图。

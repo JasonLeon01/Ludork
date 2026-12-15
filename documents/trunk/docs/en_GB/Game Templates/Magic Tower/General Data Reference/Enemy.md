@@ -1,6 +1,6 @@
 # Enemy
 
-Defines enemy combat statistics, defeat rewards, item drops, special ability parameters and attack animation.
+Defines enemy combat statistics, defeat rewards, item drops, special ability parameters and attack effects.
 
 **Source:** `Data/General/Enemy.json` · **Member events:** None (Gameplay Abilities handle defeat behaviour)
 
@@ -17,7 +17,8 @@ Defines enemy combat statistics, defeat rewards, item drops, special ability par
 | `GOLD` | `int` | `0` | Gold granted on defeat. |
 | `drops` | `Dict[string, sf.Vector2i]` | `{}` | Item Blueprint class paths mapped to map-cell offsets from the defeated enemy. |
 | `special` | `{ dict = "any", key = { enum = "Enums.GeneralData.Special", valueType = "string" } }` | `{}` | `Special` member IDs mapped to their typed parameters. |
-| `ANIMATION_KEY` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | Attack animation key. |
+| `animationKey` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | Frame animation for the attack. Leave empty to skip it. |
+| `particleKey` | `{ enum = "Enums.Particle", valueType = "string" }` | `""` | Common Particle effect for the attack. Leave empty to skip it. |
 
 ## Editing notes
 

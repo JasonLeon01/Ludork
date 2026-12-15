@@ -56,6 +56,7 @@ Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation 
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
+| `playParticleOnce` | `particleKey: string`, `worldPosition: sf.Vector2f` | `float`, `Engine.AnimationTimeTag[]` | Joue un cycle à une position fixe en pixels dans le monde. Le sélecteur Blueprint utilise `Enums.Particle`. |
 | `generateDataFromMap` | `size: sf.Vector2u`, `materialMap: any[][]`, `smooth: bool` | `sf.Texture` | — |
 | `rebuildPassabilityCache` | `size: sf.Vector2u` | `bool[][]` | — |
 | `updateActorOccupancy` | `actor: Engine.Actor` | — | — |
@@ -70,6 +71,8 @@ Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation 
 | `isCellVisible` | `position: sf.Vector2i` | `bool` | Pure. |
 | `isActorVisibleOnMap` | `actor: Engine.Actor` | `bool` | Pure. |
 | `getVisibilityRevision` | — | `int` | Pure. |
+
+`playParticleOnce` attend une clé sensible à la casse, relative à `Data/Particles`, sans extension. La méthode désactive la boucle et le préchauffage pour cette instance uniquement, en conservant les réglages des rafales du cycle et de l’animation des textures. Elle renvoie le maximum de `delay + duration` en secondes sur les pistes actives, puis les étiquettes temporelles de l’effet par ordre chronologique. Une clé vide ou un effet sans piste active donne `0` et une liste vide. Une clé non vide invalide ou une coordonnée non finie lève une erreur. Les particules déjà émises restent visibles jusqu’à la fin de leur durée de vie, sauf si la carte change ou si la scène se termine.
 
 Les méthodes réservées au runtime (`metadata = false`) couvrent les requêtes synchrones de transition de chemin (`_createPathTransitionQuery`), l’état de préparation des régions creuses, `getSparseWorldRegionIndexAt(position)` indexé à partir de 1, ainsi que l’installation et le retrait des régions.
 

@@ -113,7 +113,7 @@ Le modificateur principal est `Ctrl` sur Windows et `Command` sur macOS.
 | `F10` | Données générales |
 
 - Les cartes du monde, les courbes et les arbres de références se recadrent sur leur contenu. Les autres vues retrouvent leur échelle par défaut, généralement 100 %. Dans l’explorateur de fichiers, seul l’onglet actif change. Le raccourci ne modifie aucune propriété des acteurs ou des ressources et reste inactif pendant la saisie de texte ou de nombres.
-- **Renommage contextuel avec `F2` :** renomme l’onglet d’événement sélectionné (éditeur de Blueprint), la fonction commune (fenêtre Fonctions communes), le fichier (Explorateur de fichiers sur Windows/Linux ; indisponible sur macOS) ou l’étiquette temporelle (éditeur d’animation). Les fenêtres n’affichent pas d’indication `F2`.
+- **Renommage contextuel avec `F2` :** renomme l’onglet d’événement sélectionné (éditeur de Blueprint), la fonction commune (fenêtre Fonctions communes), le fichier (Explorateur de fichiers sur Windows/Linux ; indisponible sur macOS) ou l’étiquette temporelle (éditeur d’animation ou de particules communes). Les fenêtres n’affichent pas d’indication `F2`.
 - **Touches des boîtes de dialogue :** les boîtes de dialogue d’information et d’erreur à un seul bouton se ferment avec `Enter`, `Return`, `Space` ou `Escape`. Les boîtes de dialogue de confirmation se valident avec `Enter`, `Return` ou `Space`, et s’annulent avec `Escape`.
 
 ## Édition et enregistrement

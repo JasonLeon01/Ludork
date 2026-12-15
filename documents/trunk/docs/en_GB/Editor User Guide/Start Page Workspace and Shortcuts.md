@@ -113,7 +113,7 @@ The primary modifier is `Ctrl` on Windows and `Command` on macOS.
 | `F10` | General Data |
 
 - World maps, curves and reference trees fit their contents again. Other views return to their default scale, normally 100%. In File Explorer, only the current tab changes. The shortcut leaves Actor and asset properties unchanged and is inactive while editing text or numbers.
-- **Context-specific `F2` rename:** Renames the selected event tab (Blueprint editor), Common Function (Common Functions window), file (File Explorer on Windows/Linux; unavailable on macOS) or time tag (animation editor). Windows do not display an `F2` hint.
+- **Context-specific `F2` rename:** Renames the selected event tab (Blueprint editor), Common Function (Common Functions window), file (File Explorer on Windows/Linux; unavailable on macOS) or time tag (animation or common particle editor). Windows do not display an `F2` hint.
 - **Dialog keys:** Single-button hint and error dialogs close with `Enter`, `Return`, `Space` or `Escape`. Confirmation dialogs confirm with `Enter`, `Return` or `Space`, and cancel with `Escape`.
 
 ## Editing and saving

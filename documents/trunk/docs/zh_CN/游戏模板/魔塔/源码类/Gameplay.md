@@ -5,7 +5,7 @@
 ## GameplayScene
 
 **模块**：`Source.Gameplay.GameplayScene`  
-**继承**：`GlobalCore.SceneBase`
+**继承**：`Source.Scenes.MapSceneBase`
 
 `SceneMap` 实现了该契约，Actor 可通过所属地图访问它。实例方法省略隐式接收者 `self`（`Source.Gameplay.GameplayScene`）。
 
@@ -18,9 +18,10 @@
 | `recordActorPosition` | `actor: Engine.Actor`, `position` | — | 记录 Actor 的地图位置。 |
 | `requestFloorStep` | `teleporter`, `step: int` | `bool` | 受理一次相邻楼层移动请求；`step` 必须为 `1` 或 `-1`。抵达时选择最近的、可见且未销毁的反方向楼梯。 |
 | `requestMapTransfer` | `teleporter`, `mapPath: string`, `position: sf.Vector2i`, `record?: bool = true` | `bool` | 受理一次前往指定地图格子的传送，不搜索楼梯；可选将出发与抵达端点分别记录在各自地图上。 |
-| `requestGameOver` | `player`, `delay: number` | — | 等待有限且非负的动画延时后跳转至 Game Over，期间不施加伤害或效果。 |
+| `showDamageText` | `player`, `damage: number`, `delay: number` | — | 伤害大于零时才会在玩家当前位置显示飘字。延迟为零时立即显示，大于零时使用非阻塞计时器，单位为秒。更换地图或退出场景会取消待显示的飘字。 |
+| `requestGameOver` | `player`, `delay: number` | — | 等待有限且非负的指定时长后跳转至 Game Over，期间不施加伤害或效果。 |
 
-战斗与移动危险必须先取得 `GameplayScene`，才会变更游戏状态。当 Teleporter 请求不可用或被拒绝时，移动状态与持久化记录均保持不变。Game Over 等待时长取剩余动画中的最大值；重复请求会被忽略，而替换场景、地图或玩家均会取消待执行的跳转。
+战斗与移动危险必须先取得 `GameplayScene`，才会变更游戏状态。当 Teleporter 请求不可用或被拒绝时，移动状态与持久化记录均保持不变。调用方根据[攻击时序](<../Actor、敌人、物品与装备.md#敌人>)指定进入 Game Over 前的等待时间。重复请求会被忽略，而替换场景、地图或玩家均会取消待执行的跳转。
 
 ## GeneralDataGraphAbility
 
@@ -87,7 +88,7 @@
 | `CommitResult` | `result: GlobalCore.GameplayAbilityResult` | — | 静态方法。恰好应用一次预校验后的反击伤害效果。 |
 | `CalculateCriticalValue` | `enemy`, `player` | `GlobalCore.GameplayAbilityResult` | 静态方法。返回 `Enums.CriticalResultCode` 结果码。 |
 
-该能力的持有者为敌人，`eventData.target` 为玩家。计算阶段仅执行校验，不应用反击伤害或 Game Over 规格。返回的战斗结果数据包含每回合伤害、反击回合数、Vampire 回复量、先攻（First）与固定伤害（FixDmg）、双方 Battler、预备规格以及 `committed` 标记。`CommitResult` 仅提交一次合计伤害，Enemy 会在战斗动画结束后处理 Game Over。临界值（Critical）计算计入 Vampire 回复，无论是否具备 First 均沿用同一回合数阈值，但忽略 FixDmg 表达式。
+该能力的持有者为敌人，`eventData.target` 为玩家。计算阶段仅执行校验，不应用反击伤害或 Game Over 规格。返回的战斗结果数据包含每回合伤害、反击回合数、Vampire 回复量、先攻（First）与固定伤害（FixDmg）、双方 Battler、预备规格以及 `committed` 标记。`CommitResult` 仅提交一次合计伤害，Enemy 会在攻击等待时间结束后处理 Game Over。临界值（Critical）计算计入 Vampire 回复，无论是否具备 First 均沿用同一回合数阈值，但忽略 FixDmg 表达式。
 
 战斗结算各中间阶段返回 `Enums.CombatResolutionCode` 中的字符串常量：`ATTACK = "AttackResolved"`、`DEFENSE = "DefenseResolved"`、`HIT_COUNT = "HitCountResolved"`、`DAMAGE = "DamageResolved"`、`INCOMING_DAMAGE = "IncomingDamageResolved"` 和 `BATTLE_RULES = "BattleRulesResolved"`。这些中间结果独立于最终的 `Enums.BattleResultCode` 胜负结果。
 

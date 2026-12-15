@@ -1,6 +1,6 @@
 # Enemy
 
-Définit les statistiques de combat des ennemis, les récompenses de défaite, les butins d’objets, les paramètres des capacités spéciales et l’animation d’attaque.
+Définit les statistiques de combat des ennemis, les récompenses de défaite, les butins d’objets, les paramètres des capacités spéciales et les effets d’attaque.
 
 **Source :** `Data/General/Enemy.json` · **Événements de membre :** Aucun (les capacités de gameplay gèrent le comportement à la défaite)
 
@@ -17,7 +17,8 @@ Définit les statistiques de combat des ennemis, les récompenses de défaite, l
 | `GOLD` | `int` | `0` | Or accordé à la défaite. |
 | `drops` | `Dict[string, sf.Vector2i]` | `{}` | Chemins de classes Blueprint d’objets associés à des décalages en cellules de carte depuis l’ennemi vaincu. |
 | `special` | `{ dict = "any", key = { enum = "Enums.GeneralData.Special", valueType = "string" } }` | `{}` | Identifiants de membres `Special` associés à leurs paramètres typés. |
-| `ANIMATION_KEY` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | Clé de l’animation d’attaque. |
+| `animationKey` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | Animation image par image de l’attaque. Laissez la clé vide pour la désactiver. |
+| `particleKey` | `{ enum = "Enums.Particle", valueType = "string" }` | `""` | Effet de particules de l’attaque. Laissez la clé vide pour le désactiver. |
 
 ## Notes d’édition
 

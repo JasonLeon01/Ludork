@@ -63,7 +63,7 @@ Holds an ordered list of `AnimationSegment` entries forming one timeline track.
 
 ## AnimationTimeTag
 
-Marks a named timestamp on an animation timeline.
+Marks a named time in seconds from the start of a frame animation or common particle effect.
 
 ### Properties
 

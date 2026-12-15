@@ -16,8 +16,10 @@ To audition a sound, click the play button on its tile in the left panel. Timeli
 
 Save the animation before exporting. From the repository root, run `.tools\Toolchain\ludork-assets.exe animation-mp4` (Windows) or `./.tools/Toolchain/ludork-assets animation-mp4` (macOS) to export all `Game/Data/Animations` JSON files to `Game/EditorCache/AnimationMp4`. This requires a rebuilt Toolchain with Pillow and a standalone FFmpeg binary supporting `libx264` and AAC; see [tool setup and options](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#animation-mp4-export).
 
+To export one animation from the local Magic Tower project:
+
 ```bat
-.tools\Toolchain\ludork-assets.exe animation-mp4 Game --input Game/Data/Animations/attack.json --output Game/EditorCache/attack.mp4
+.tools\Toolchain\ludork-assets.exe animation-mp4 .GameTemplatesLocal/MOTA --input .GameTemplatesLocal/MOTA/Data/Animations/watershot.json --output .GameTemplatesLocal/MOTA/EditorCache/watershot.mp4
 ```
 
 | Option | Effect |

@@ -1,6 +1,6 @@
 # Common Particles
 
-Author GPU-simulated particle effects as ordered emitter tracks under `Data/Particles`, then attach them to map Actors via `EmitterComponent` or to UI screens via `Engine.EmitterView`.
+Author GPU particle effects as ordered tracks under `Data/Particles`. Attach them to map Actors via `EmitterComponent`, embed them in UI screens via `Engine.EmitterView` or play one cycle at a fixed world position with [`GameMapBase:playParticleOnce`](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/GlobalCore/Map and Fog.md#gamemapbase>).
 
 ## Authoring
 
@@ -11,6 +11,8 @@ Create a particle asset via **Game → New Common Particle** or File Explorer, a
 *Track list on the left, preview and lifetime curve in the centre, and track properties on the right.*
 
 Textures accept PNG (`.png`) and JPEG (`.jpg`), with **Texture Rect** cropping a sub-region. The **Texture** thumbnail shows the entire image. Click it to open the original. As you edit X, Y, width and height, a second thumbnail shows the crop before the sprite sheet is divided into frames. Setting both dimensions to zero uses the full image and hides the second thumbnail. An exclamation mark indicates an invalid crop or a missing image.
+
+Choose **Add Time Tag** to mark the current preview time. Click a tag above the progress bar to pause and seek to it. Dragging snaps to steps of `1 / simulationRate` seconds. Double-click a tag or select it and press `F2` to rename it. Right-click a tag to rename or delete it, or press `Delete` on the selected tag.
 
 See [Particle previews](<../PreviewHost/UI Actor Particle and Subtitle Previews.md#particle-previews>) for playback, track isolation and scrubbing. Edits follow the shared [save and Undo rules](<Start Page Workspace and Shortcuts.md#editing-and-saving>).
 
@@ -25,6 +27,7 @@ The JSON schema below uses `0–255` RGBA components. See the [Emitter configura
   "type": "particle",
   "simulationRate": 60,
   "seed": 1,
+  "timeTags": [{ "tag": "peak", "time": 0.2 }],
   "tracks": [
     {
       "name": "Glow",
@@ -51,6 +54,8 @@ The JSON schema below uses `0–255` RGBA components. See the [Emitter configura
   ]
 }
 ```
+
+The optional top-level `timeTags` array defaults to `[]`. Each `tag` needs a non-blank name. Its `time` is a finite, non-negative number of seconds from the start of the whole effect, independent of individual track delays. Names may repeat. Tags are ordered by time, keeping their original order for ties. Scripts decide how to use the tags.
 
 This example requires `/Game/Assets/Particles/Glow.png` in the project (an empty texture renders transparent). Top-level `simulationRate` is an integer in `1–240` (default `60`); `seed` is an integer in `0–16,777,215` (default `1`); `tracks` is an ordered array with unique `name` values. Fixed seeds produce repeatable results on the same runtime and GPU, though floating-point GPU simulation is not guaranteed deterministic across devices.
 

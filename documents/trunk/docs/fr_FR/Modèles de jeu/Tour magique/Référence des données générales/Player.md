@@ -1,6 +1,6 @@
 # Player
 
-Définit les préréglages de personnages jouables, en référençant un membre `Class` et en fixant les attributs de combat de départ, les statistiques de progression et l’animation d’attaque.
+Définit les préréglages de personnages jouables, en référençant un membre `Class` et en fixant les attributs de combat de départ, les statistiques de progression et les effets d’attaque.
 
 **Source :** `Data/General/Player.json` · **Événements de membre :** Aucun
 
@@ -18,7 +18,8 @@ Définit les préréglages de personnages jouables, en référençant un membre 
 | `EXP` | `int` | `0` | Expérience de départ. |
 | `GOLD` | `int` | `0` | Or de départ. |
 | `LEVEL` | `int` | `1` | Niveau de départ. |
-| `ANIMATION_KEY` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | Clé de l’animation d’attaque. |
+| `animationKey` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | Animation image par image de l’attaque. Laissez la clé vide pour la désactiver. |
+| `particleKey` | `{ enum = "Enums.Particle", valueType = "string" }` | `""` | Effet de particules de l’attaque. Laissez la clé vide pour le désactiver. |
 
 ## Notes d’édition
 

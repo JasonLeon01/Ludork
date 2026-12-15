@@ -22,6 +22,10 @@ Instance methods omit the implicit `self` receiver (`Source.Battler`).
 | `getAttr` | `name: string`, `base?: bool = false` | `number` | Returns numeric Current, or Base when `base` is `true`. |
 | `setAttr` | `name: string`, `value: number` | — | Sets numeric Base through the Ability System and recalculates Current. |
 | `addAttr` | `name: string`, `delta: number` | — | Adds `delta` to numeric Base; negative values subtract. |
-| `playAttackAnimationAt` | `scene`, `targetPosition` | `GlobalCore.Animation?` | Plays `attributes.ANIMATION_KEY` at the target and returns the animation, or `nil` when the key is empty. Callers can read its visual duration and time tags. |
+| `playAttackAnimationAt` | `scene: Source.Scenes.MapSceneBase`, `targetPosition: sf.Vector2f` | `animation: GlobalCore.Animation?`, `duration: number`, `damageTime: number` | Starts `animationKey` and `particleKey` together at the centre of the target cell. Returns the frame animation (or `nil`), the attack duration and the damage text delay, both in seconds. Two empty keys return `nil, 0, 0`. |
+
+`duration` is the longer of the frame animation's visual duration and the [particle emission time](<../../../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/GlobalCore/Map and Fog.md#gamemapbase>). `damageTime` is the earliest `dmg` tag from either effect in `[0, duration]`, or `0` if neither has a matching tag in that interval. For `Wizard`, the `WaterRing` tag at `0.26` seconds takes precedence over the `waterspread` tag at about `0.367` seconds.
+
+When `particleKey` is `"Sparks"`, `Audio.sparksHitSE` plays at the centre of the target cell (default `SparksHit.wav`; leave empty to mute). The default `Sparks` emission lasts `0.2` seconds; neither the sound nor remaining particles extend the wait.
 
 Use `getAttr`, `setAttr` and `addAttr` for individual numeric attributes. `addAttr` reads Base, so active modifiers stay separate. These methods enforce native validation: unknown attributes, non-finite values and generated `int` or `float` schema mismatches fail. Read other fields directly from `attributes`, and use the Ability System for batch writes, persistence, Effects and listeners.

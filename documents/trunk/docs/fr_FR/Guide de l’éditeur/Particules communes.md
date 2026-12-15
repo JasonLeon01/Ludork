@@ -1,6 +1,6 @@
 # Particules communes
 
-Créez des effets de particules simulés par le GPU sous forme de pistes d’émission ordonnées sous `Data/Particles`, puis attachez-les aux acteurs de carte via `EmitterComponent` ou aux écrans UI via `Engine.EmitterView`.
+Créez des effets de particules simulés par le GPU à partir de pistes ordonnées sous `Data/Particles`. Attachez ces effets aux acteurs de la carte avec `EmitterComponent`, intégrez-les dans l’interface avec `Engine.EmitterView` ou jouez un cycle à une position fixe du monde avec [`GameMapBase:playParticleOnce`](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/GlobalCore/Carte et brouillard.md#gamemapbase>).
 
 ## Création et édition
 
@@ -11,6 +11,8 @@ Créez une ressource de particules via **Jeu → Nouvelle particule commune** ou
 *Liste des pistes à gauche, aperçu et courbe de durée de vie au centre, propriétés de la piste à droite.*
 
 Les textures acceptent PNG (`.png`) et JPEG (`.jpg`) ; **Rectangle de texture** permet de découper une sous-région. La miniature de **Texture** montre l’image entière. Cliquez dessus pour ouvrir l’original. Lorsque vous modifiez la position et les dimensions, une seconde miniature montre la zone recadrée avant sa division en images d’animation. Une largeur et une hauteur nulles sélectionnent toute l’image et masquent cette miniature. Un point d’exclamation signale un rectangle incorrect ou une image inaccessible.
+
+Cliquez sur **Ajouter une étiquette temporelle** pour marquer l’instant courant de l’aperçu. Cliquez sur une étiquette au-dessus de la barre de progression pour mettre la lecture en pause et atteindre cet instant. Faites-la glisser pour la déplacer par pas de `1 / simulationRate` seconde. Pour la renommer, double-cliquez dessus ou sélectionnez-la et appuyez sur `F2`. Le menu contextuel permet de renommer ou de supprimer l’étiquette. La touche `Suppr` supprime aussi l’étiquette sélectionnée.
 
 Voir [Aperçus de particules](<../PreviewHost/Aperçus UI, acteurs, particules et sous-titres.md#aperçus-de-particules>) pour la lecture, l’isolation des pistes et le défilement temporel. Les modifications suivent les [règles communes d’enregistrement et d’annulation](<Page d’accueil, espace de travail et raccourcis.md#édition-et-enregistrement>).
 
@@ -25,6 +27,7 @@ Le schéma JSON ci-dessous utilise des composantes RGBA `0–255`. Voir l’[API
   "type": "particle",
   "simulationRate": 60,
   "seed": 1,
+  "timeTags": [{ "tag": "peak", "time": 0.2 }],
   "tracks": [
     {
       "name": "Glow",
@@ -51,6 +54,8 @@ Le schéma JSON ci-dessous utilise des composantes RGBA `0–255`. Voir l’[API
   ]
 }
 ```
+
+Le tableau facultatif `timeTags` se place à la racine de la ressource et vaut `[]` par défaut. Chaque nom `tag` doit contenir au moins un caractère non blanc. Le champ `time` indique un nombre fini de secondes, positif ou nul, depuis le début de l’effet complet, indépendamment du délai de chaque piste. Plusieurs étiquettes peuvent porter le même nom. Elles sont classées par ordre chronologique et conservent leur ordre initial en cas d’égalité. Les scripts déterminent le rôle de chaque étiquette.
 
 Cet exemple nécessite `/Game/Assets/Particles/Glow.png` dans le projet (une texture vide donne un rendu transparent). Au niveau supérieur, `simulationRate` est un entier dans `1–240` (par défaut `60`) ; `seed` est un entier dans `0–16,777,215` (par défaut `1`) ; `tracks` est un tableau ordonné aux valeurs `name` uniques. Une graine fixe produit des résultats reproductibles sur le même runtime et le même GPU, mais la simulation GPU en virgule flottante n’est pas garantie déterministe d’un appareil à l’autre.
 

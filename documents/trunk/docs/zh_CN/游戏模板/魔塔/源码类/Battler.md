@@ -22,6 +22,10 @@
 | `getAttr` | `name: string`, `base?: bool = false` | `number` | 返回数值属性的当前值（Current）；`base` 为 `true` 时返回基础值（Base）。 |
 | `setAttr` | `name: string`, `value: number` | — | 通过 Ability System 设置数值属性的基础值，并重新计算当前值。 |
 | `addAttr` | `name: string`, `delta: number` | — | 为数值属性的基础值增加 `delta`；传入负数表示减少。 |
-| `playAttackAnimationAt` | `scene`, `targetPosition` | `GlobalCore.Animation?` | 在目标位置播放 `attributes.ANIMATION_KEY` 并返回动画对象；键为空时返回 `nil`。调用方可读取其视觉时长与时间标签。 |
+| `playAttackAnimationAt` | `scene: Source.Scenes.MapSceneBase`, `targetPosition: sf.Vector2f` | `animation: GlobalCore.Animation?`, `duration: number`, `damageTime: number` | 在目标格中心同时播放 `animationKey` 对应的帧动画和 `particleKey` 对应的粒子特效。依次返回帧动画对象（无帧动画时为 `nil`）、攻击时长和伤害飘字延迟，后两项以秒为单位。两个键均为空时返回 `nil, 0, 0`。 |
+
+`duration` 取帧动画视觉时长与[粒子发射时长](<../../../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/GlobalCore/地图与雾效.md#gamemapbase>)中的较大值。`damageTime` 取两种特效在 `[0, duration]` 内最早的 `dmg` 标签时间。范围内没有匹配标签时返回 `0`。例如，`Wizard` 的粒子特效 `WaterRing` 在 `0.26` 秒时触发飘字，早于帧动画 `waterspread` 约 `0.367` 秒处的标签。
+
+当 `particleKey` 为 `"Sparks"` 时，还会在目标格中心播放 `Audio.sparksHitSE` 指定的打击音（默认为 `SparksHit.wav`，留空则静音）。默认 `Sparks` 发射时长为 `0.2` 秒；音效和剩余粒子均不会延长等待时间。
 
 读写单个数值属性时应使用 `getAttr`、`setAttr` 和 `addAttr`。`addAttr` 基于 Base 计算，不会把生效中的修饰效果写入基础值。这三个方法会执行原生校验：属性名未知、数值非有限数，或与生成的 `int` / `float` 类型定义不符时均会失败。其余字段可直接从 `attributes` 读取；批量写入、持久化、效果应用与变更监听则应通过 Ability System 完成。

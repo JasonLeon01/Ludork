@@ -127,8 +127,9 @@ Particule CPU de texte flottant construite avec `TextParticle.new(parent, moveFu
 |---|---|---|---|
 | `new` | `resourceKey: string = ""` | `Engine.Emitter` | Statique. Clé facultative sans extension sous `Data/Particles` ; une clé non vide charge la ressource et démarre immédiatement. |
 | `load` | `resourceKey: string` | — | Valide et remplace la ressource, efface l’état GPU précédent et redémarre. |
-| `setConfiguration` | `configuration: Engine.EmitterConfiguration` | — | Lua/natif uniquement (`metadata = false`). Valide les pistes et les courbes, précalcule les échantillons de courbe, remplace la configuration et redémarre la lecture. |
+| `setConfiguration` | `configuration: Engine.EmitterConfiguration` | — | Lua/natif uniquement (`metadata = false`). Valide les pistes, les courbes et les étiquettes temporelles, précalcule les échantillons de courbe, remplace la configuration et redémarre la lecture. |
 | `getConfiguration` | — | `Engine.EmitterConfiguration` | Lua/natif uniquement (`metadata = false`). Renvoie un instantané indépendant (`EmitterConfiguration` par valeur en C++, table de champs en Lua) ; appliquez les modifications via `setConfiguration`. |
+| `getAllTimeTags` | — | `Engine.AnimationTimeTag[]` | Fonction pure. Renvoie une copie des étiquettes temporelles de l’effet, classées par ordre chronologique. Les étiquettes simultanées conservent leur ordre initial. |
 | `play` | — | — | Démarre depuis le début à l’arrêt ou en pause ; laisse tourner une instance déjà en lecture. |
 | `pause` | — | — | Met la simulation en pause en préservant les particules vivantes. |
 | `resume` | — | — | Reprend la chronologie existante et réinitialise l’historique de déplacement de l’hôte. |
@@ -165,6 +166,7 @@ Enregistrement de configuration copiable (`metadata = false`, omis des métadonn
 | `simulationRate` | `int` | `60` | Cadence de simulation entière dans `1–240`. |
 | `seed` | `int` | `1` | Graine entière du PRNG dans `0–16,777,215`. |
 | `tracks` | `Engine.EmitterTrack[]` | `{}` | Pistes ordonnées aux noms uniques. |
+| `timeTags` | `Engine.AnimationTimeTag[]` | `{}` | [Étiquettes temporelles](<Données d’animation et graphismes.md#animationtimetag>) de l’effet complet. Chaque nom doit contenir au moins un caractère non blanc. Chaque instant doit être fini, positif ou nul. |
 
 Cette structure n’a pas de propriété `type` (`"type": "particle"` n’existe que dans le JSON de la ressource). Le chargement d’une ressource résout les clés de courbe en valeurs, si bien que `getConfiguration()` ne conserve jamais de clés de ressource de courbe non résolues.
 

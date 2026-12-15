@@ -1,6 +1,6 @@
 # Player
 
-定义可操控角色预设，关联指定 `Class` 成员并配置初始战斗属性、成长数值与攻击动画。
+定义可操控角色预设，关联指定 `Class` 成员并配置初始战斗属性、成长数值与攻击特效。
 
 **来源**：`Data/General/Player.json` · **成员事件**：无
 
@@ -18,7 +18,8 @@
 | `EXP` | `int` | `0` | 初始经验值。 |
 | `GOLD` | `int` | `0` | 初始金币。 |
 | `LEVEL` | `int` | `1` | 初始等级。 |
-| `ANIMATION_KEY` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | 攻击动画键。 |
+| `animationKey` | `{ enum = "Enums.Animation", valueType = "string" }` | `""` | 攻击时播放的帧动画。留空则跳过。 |
+| `particleKey` | `{ enum = "Enums.Particle", valueType = "string" }` | `""` | 攻击时播放的通用粒子特效。留空则跳过。 |
 
 ## 编辑说明
 
