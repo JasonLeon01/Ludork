@@ -11,8 +11,11 @@
 #include <Utils/Render.hpp>
 #include <BatchWorkerPool.hpp>
 #include <Camera.hpp>
+#include <Graphics.hpp>
 #include <FileWorkers.hpp>
 #include <Gameplay/Components/BillboardComponent.hpp>
+#include <Emitters/Emitter.hpp>
+#include <Emitters/EmitterResource.hpp>
 #include <Emitters/EmitterScheduler.hpp>
 #include <Runtime/RuntimeObject.hpp>
 
@@ -20,6 +23,7 @@
 #include <EngineState.hpp>
 
 #include <SFML/Graphics/Image.hpp>
+#include <SFML/Graphics/RenderTexture.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -89,7 +93,59 @@ GameMapBase::~GameMapBase() {
     releaseBillboards();
 }
 
+std::tuple<float, std::vector<AnimationTimeTag>> GameMapBase::playParticleOnce(
+    const std::string& particleKey, const sf::Vector2f& worldPosition) {
+    if (particleKey.empty()) {
+        return {};
+    }
+    if (!std::isfinite(worldPosition.x) || !std::isfinite(worldPosition.y)) {
+        throw std::invalid_argument("Particle world position must be finite");
+    }
+    EmitterConfiguration configuration =
+        ludork::engine::emitters::loadEmitterConfiguration(particleKey);
+    float duration = 0.0f;
+    for (EmitterTrack& track : configuration.tracks) {
+        track.loop = false;
+        track.prewarm = false;
+        if (track.enabled) {
+            duration = std::max(duration, track.delay + track.duration);
+        }
+    }
+    auto emitter = std::make_shared<Emitter>();
+    emitter->setConfiguration(configuration);
+    if (duration == 0.0f) {
+        return {};
+    }
+    sf::Transform transform;
+    transform.translate(worldPosition);
+    oneShotParticles_.push_back({emitter, transform});
+    return {duration, emitter->getAllTimeTags()};
+}
+
+void GameMapBase::_drawOneShotParticles(const Camera& camera) {
+    if (oneShotParticles_.empty()) {
+        return;
+    }
+    sf::RenderTexture* canvas = Graphics::getCanvas();
+    if (canvas == nullptr) {
+        return;
+    }
+    sf::RenderStates states = canvasRenderStates();
+    if (const auto position = camera.getViewPosition()) {
+        states.transform.translate(-*position);
+    }
+    for (const OneShotParticle& particle : oneShotParticles_) {
+        particle.emitter->draw(*canvas, states);
+    }
+}
+
 void GameMapBase::collectEmitters(EmitterScheduler& scheduler) {
+    std::erase_if(oneShotParticles_, [](const OneShotParticle& particle) {
+        return !particle.emitter->isPlaying();
+    });
+    for (const OneShotParticle& particle : oneShotParticles_) {
+        scheduler.registerEmitter(particle.emitter, particle.transform);
+    }
     for (const auto& [_, actors] : actorRegistry_->materialActors()) {
         for (const ActorPtr& actor : actors) {
             if (actor != nullptr) {
@@ -100,6 +156,7 @@ void GameMapBase::collectEmitters(EmitterScheduler& scheduler) {
 }
 
 void GameMapBase::releaseEmitters() noexcept {
+    oneShotParticles_.clear();
     actorRegistry_->releaseEmitters();
 }
 

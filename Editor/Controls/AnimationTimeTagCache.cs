@@ -14,13 +14,13 @@ internal sealed class AnimationTimeTagCache
     private readonly TimelineIntervalIndex<AnimationTimeTagLayout> visuals = new([], item => item.Left, item => item.Right);
     private readonly List<AnimationTimeTagLayout> neighbors = [];
     private readonly HashSet<AnimationTimeTagLayout> affected = [];
-    private double scale;
+    private double scale = 1;
+    private double width = double.PositiveInfinity;
 
     public double MaximumTime => times.MaximumEnd;
 
-    public void Reset(JsonArray tags, double pixelsPerSecond)
+    public void Reset(JsonArray tags)
     {
-        scale = pixelsPerSecond;
         items.Clear();
         lookup.Clear();
         int first = 0;
@@ -35,7 +35,7 @@ internal sealed class AnimationTimeTagCache
             {
                 DuplicateCount = items.Count - first,
             };
-            item.SetScale(scale);
+            item.SetScale(scale, width);
             items.Add(item);
             lookup[index] = item;
         }
@@ -50,11 +50,12 @@ internal sealed class AnimationTimeTagCache
         visuals.Reset(items);
     }
 
-    public void SetScale(double pixelsPerSecond)
+    public void SetScale(double pixelsPerSecond, double width)
     {
         scale = pixelsPerSecond;
+        this.width = width;
         foreach (AnimationTimeTagLayout item in items)
-            item.SetScale(scale);
+            item.SetScale(scale, width);
         visuals.Reset(items);
     }
 
@@ -83,12 +84,12 @@ internal sealed class AnimationTimeTagCache
             if (delta == 0)
                 continue;
             item.DuplicateCount += delta;
-            item.SetScale(scale);
+            item.SetScale(scale, width);
             visuals.Update(item);
         }
         changed.Time = nextTime;
         changed.DuplicateCount = duplicateCount;
-        changed.SetScale(scale);
+        changed.SetScale(scale, width);
         times.Update(changed);
         visuals.Update(changed);
         affected.Clear();

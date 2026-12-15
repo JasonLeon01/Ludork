@@ -1,10 +1,13 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local AbilitySystemChangeKind = require("Enums.AbilitySystemChangeKind")
-local Data = require("Global.Data")
 local MotaEventKey = require("Enums.MotaEventKey")
+local Particle = require("Enums.Particle")
+local Data = require("Global.Data")
+local GameSystem = require("Source.System")
 
 local AbilitySystemComponent = GlobalCore.AbilitySystemComponent
+local Animation = GlobalCore.Animation
 local AttributeSet = GlobalCore.AttributeSet
 
 local Battler = {}
@@ -71,17 +74,60 @@ function Battler:addAttr(name, delta)
     self:setAttr(name, self:getAttr(name, true) + delta)
 end
 
-function Battler:playAttackAnimationAt(scene, targetPosition)
-    if not bool(self.attributes.ANIMATION_KEY) then
-        return nil
+---@param position sf.Vector2f
+local function playSparksHit(position)
+    local sound = GameSystem.GetConfigValue("Audio", "sparksHitSE")
+    if bool(sound) then
+        GlobalCore.AudioManager.playSound(
+            sound,
+            Engine.SoundFilter.new({
+                spatial = true,
+                position = sf.Vector3f.new(position.x, position.y, 0.0),
+                relativeToListener = false
+            })
+        )
     end
-    local animationData = Data.GetAnimation(self.attributes.ANIMATION_KEY)
-    local Animation = GlobalCore.Animation
-    local animation = Animation.new(animationData, true)
+end
+
+---@param tags      Engine.AnimationTimeTag[]
+---@param earliest? number
+---@return number | nil
+local function earliestDamageTime(tags, earliest)
+    for _, tag in ipairs(tags) do
+        if tag.tag == "dmg" and tag.time >= 0 and (earliest == nil or tag.time < earliest) then
+            earliest = tag.time
+        end
+    end
+    return earliest
+end
+
+function Battler:playAttackAnimationAt(scene, targetPosition)
     local halfCell = Engine.GetCellSize() * 0.5
-    animation:setPosition(sf.Vector2f.new(targetPosition.x + halfCell, targetPosition.y + halfCell))
-    scene:addAnim(animation)
-    return animation
+    local centre = sf.Vector2f.new(targetPosition.x + halfCell, targetPosition.y + halfCell)
+    local duration = 0.0
+    ---@type number | nil
+    local damageTime
+    ---@type GlobalCore.Animation | nil
+    local animation = nil
+    if bool(self.attributes.animationKey) then
+        animation = Animation.new(Data.GetAnimation(self.attributes.animationKey), true)
+        animation:setPosition(centre)
+        scene:addAnim(animation)
+        duration = animation:getVisualDuration()
+        damageTime = earliestDamageTime(animation:getAllTimeTags())
+    end
+    if bool(self.attributes.particleKey) then
+        local emissionDuration, tags = scene:getGameMap():playParticleOnce(self.attributes.particleKey, centre)
+        duration = math.max(duration, emissionDuration)
+        damageTime = earliestDamageTime(tags, damageTime)
+        if self.attributes.particleKey == Particle.Sparks then
+            playSparksHit(centre)
+        end
+    end
+    if damageTime == nil or damageTime > duration then
+        damageTime = 0
+    end
+    return animation, duration, damageTime
 end
 
 return class(Battler)

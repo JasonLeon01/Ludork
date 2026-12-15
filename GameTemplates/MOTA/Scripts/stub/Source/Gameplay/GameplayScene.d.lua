@@ -19,6 +19,13 @@ function GameplayScene:requestFloorStep(teleporter, step) end
 ---@return boolean
 function GameplayScene:requestMapTransfer(teleporter, mapPath, position, record) end
 
+--- Show positive damage at the player's position after a non-blocking delay in seconds.
+--- A zero delay displays immediately. Changing maps or leaving the scene cancels pending text.
+---@param player Source.MapActors.Player.Player
+---@param damage number
+---@param delay  number
+function GameplayScene:showDamageText(player, damage, delay) end
+
 --- Navigate after the caller's completed damage settlement and animation delay.
 --- Duplicate requests for the same active player do not create another timer.
 --- Requests from destroyed scenes or replaced maps/players cannot navigate.

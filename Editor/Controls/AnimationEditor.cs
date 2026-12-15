@@ -104,8 +104,7 @@ public sealed class AnimationEditor : UserControl
         preview.SegmentChanged += onSegmentChanged;
         timeline.SegmentSelected += selectSegment;
         timeline.SegmentChanged += onSegmentChanged;
-        timeline.TimeTagChanged += commit;
-        timeline.TimeTagRenameRequested += index => _ = renameTimeTag(index);
+        timeline.TimeTags.Changed += commit;
         timeline.ZoomChanged += onTimelineZoomChanged;
         timeline.TimeChanged += time =>
         {
@@ -181,7 +180,7 @@ public sealed class AnimationEditor : UserControl
         selectedTrack = -1;
         selectedSegment = -1;
         timeline.SetSegmentSelection(-1, -1);
-        timeline.ClearTimeTagSelection();
+        timeline.TimeTags.ClearSelection();
         preview.SelectedTrack = -1;
         preview.SelectedSegment = -1;
         selectedAssetIndexes.Clear();
@@ -303,7 +302,7 @@ public sealed class AnimationEditor : UserControl
             Height = 24,
             Padding = new Thickness(12, 1),
         };
-        addTimeTag.Click += async (_, _) => await addTimeTagAtPlayhead();
+        addTimeTag.Click += async (_, _) => await timeline.TimeTags.AddAsync(timeline.CurrentTime);
         transport.Children.Add(addTimeTag);
         transport.Children.Add(new TextBlock { Text = "Zoom", Foreground = Ludork.Services.EditorTheme.Brush("TextMuted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) });
         zoomSlider.PropertyChanged += (_, args) =>
@@ -383,36 +382,6 @@ public sealed class AnimationEditor : UserControl
         }
         refreshAssets();
         commit();
-    }
-
-    private async System.Threading.Tasks.Task addTimeTagAtPlayhead()
-    {
-        if (TopLevel.GetTopLevel(this) is not Window owner)
-            return;
-        string? tag = await SingleRowDialog.ShowAsync(
-            owner,
-            LocaleService.Get("ADD_TIME_TAG"),
-            LocaleService.Get("TIME_TAG_NAME"),
-            Array.Empty<string>()
-        );
-        if (tag is not null)
-            timeline.AddTimeTag(tag);
-    }
-
-    private async System.Threading.Tasks.Task renameTimeTag(int index)
-    {
-        if (TopLevel.GetTopLevel(this) is not Window owner || timeline.GetTimeTag(index) is not JsonObject timeTag)
-            return;
-        string current = timeTag["tag"]?.GetValue<string>() ?? string.Empty;
-        string? tag = await SingleRowDialog.ShowAsync(
-            owner,
-            LocaleService.Get("RENAME_TIME_TAG"),
-            LocaleService.Get("TIME_TAG_NAME"),
-            Array.Empty<string>(),
-            current
-        );
-        if (tag is not null)
-            timeline.RenameTimeTag(index, tag);
     }
 
     private void onAssetsPointerPressed(object? sender, PointerPressedEventArgs args)
@@ -702,7 +671,7 @@ public sealed class AnimationEditor : UserControl
     private void selectSegment(int track, int segment)
     {
         if (track >= 0 && segment >= 0)
-            timeline.ClearTimeTagSelection();
+            timeline.TimeTags.ClearSelection();
         selectedTrack = track;
         selectedSegment = segment;
         timeline.SelectedTrack = track;
@@ -725,7 +694,7 @@ public sealed class AnimationEditor : UserControl
         selectedTrack = -1;
         selectedSegment = -1;
         timeline.SetSegmentSelection(-1, -1);
-        timeline.ClearTimeTagSelection();
+        timeline.TimeTags.ClearSelection();
         preview.SelectedTrack = -1;
         preview.SelectedSegment = -1;
         timeline.RefreshSelection();
@@ -938,8 +907,8 @@ public sealed class AnimationEditor : UserControl
         bool alt = args.KeyModifiers.HasFlag(KeyModifiers.Alt);
         if (args.Key == InputKey.F2)
         {
-            if (timeline.SelectedTimeTag >= 0)
-                _ = renameTimeTag(timeline.SelectedTimeTag);
+            if (timeline.TimeTags.Selected is not null)
+                _ = timeline.TimeTags.RenameSelectedAsync();
             else
             {
                 nameBox.Focus();

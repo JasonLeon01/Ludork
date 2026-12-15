@@ -3,6 +3,12 @@
   "name": "Sparks",
   "simulationRate": 60,
   "seed": 137,
+  "timeTags": [
+    {
+      "tag": "dmg",
+      "time": 0.06666666666666667
+    }
+  ],
   "tracks": [
     {
       "name": "Burst",

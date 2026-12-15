@@ -20,6 +20,8 @@ public:
     void setConfiguration(const EmitterConfiguration& configuration);
     BIND_METHOD(metadata = false)
     EmitterConfiguration getConfiguration() const;
+    BIND_METHOD(Pure = true)
+    std::vector<AnimationTimeTag> getAllTimeTags() const;
     BIND_METHOD()
     void play();
     BIND_METHOD()

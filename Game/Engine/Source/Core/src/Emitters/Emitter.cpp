@@ -2,7 +2,11 @@
 #include "EmitterImpl.hpp"
 #include "EmitterConfigurationCompiler.hpp"
 #include <Emitters/EmitterResource.hpp>
+#include <UnicodeText.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
 #include <utility>
 
 Emitter::Emitter(const std::string& resourceKey)
@@ -21,6 +25,18 @@ void Emitter::load(const std::string& resourceKey) {
 
 void Emitter::setConfiguration(const EmitterConfiguration& configuration) {
     EmitterConfiguration saved = configuration;
+    for (const AnimationTimeTag& tag : saved.timeTags) {
+        if (ludork::standard::unicode::stripWhitespace(tag.tag).empty()) {
+            throw std::invalid_argument(
+                "Particle time tag name cannot be blank");
+        }
+        if (!std::isfinite(tag.time) || tag.time < 0.0f) {
+            throw std::invalid_argument(
+                "Particle time tag must have a finite non-negative time: " +
+                tag.tag);
+        }
+    }
+    std::ranges::stable_sort(saved.timeTags, {}, &AnimationTimeTag::time);
     auto compiled =
         ludork::engine::emitters::compileEmitterConfiguration(saved);
     impl_->backend.setConfiguration(std::move(compiled));
@@ -29,6 +45,10 @@ void Emitter::setConfiguration(const EmitterConfiguration& configuration) {
 
 EmitterConfiguration Emitter::getConfiguration() const {
     return impl_->configuration;
+}
+
+std::vector<AnimationTimeTag> Emitter::getAllTimeTags() const {
+    return impl_->configuration.timeTags;
 }
 
 void Emitter::play() {

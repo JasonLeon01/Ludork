@@ -206,28 +206,10 @@ function Enemy:onCollision(other)
     local won = result.code == BattleResultCode.WIN
     local prepared = won and self:_preparePostBattle(player, scene) or nil
     MotaBattleAbility.CommitResult(result)
-    local playerAnimation = player:playAttackAnimationAt(scene, self:getPosition())
-    local enemyAnimation = self:playAttackAnimationAt(scene, player:getPosition())
-    if result.data.damage > 0 then
-        ---@type number | nil
-        local damageTime = nil
-        if enemyAnimation ~= nil then
-            for _, timeTag in ipairs(enemyAnimation:getAllTimeTags()) do
-                if timeTag.tag == "dmg" then
-                    damageTime = timeTag.time
-                    break
-                end
-            end
-        end
-        damageTime = damageTime or 0
-        scene:addTimer(damageTime, function ()
-            scene:getGameMap():addDamageText(tostring(result.data.damage), player:getPosition(), player)
-        end)
-    end
-    local animationLength = math.max(
-        playerAnimation ~= nil and playerAnimation:getVisualDuration() or 0.0,
-        enemyAnimation ~= nil and enemyAnimation:getVisualDuration() or 0.0
-    )
+    local _, playerDuration = player:playAttackAnimationAt(scene, self:getPosition())
+    local _, enemyDuration, damageTime = self:playAttackAnimationAt(scene, player:getPosition())
+    scene:showDamageText(player, result.data.damage, damageTime)
+    local animationLength = math.max(playerDuration, enemyDuration)
     self._battleCondition = scene:addTimer(animationLength, function ()
         self._battleCondition = nil
         if won then

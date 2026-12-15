@@ -95,7 +95,7 @@ After changing Toolchain sources, [rebuild the bundle](#toolchain-maintenance-co
 
 ```bat
 .tools\Toolchain\ludork-assets.exe animation-mp4
-.tools\Toolchain\ludork-assets.exe animation-mp4 Game --input Game/Data/Animations/attack.json --output Game/EditorCache/attack.mp4
+.tools\Toolchain\ludork-assets.exe animation-mp4 .GameTemplatesLocal/MOTA --input .GameTemplatesLocal/MOTA/Data/Animations/watershot.json --output .GameTemplatesLocal/MOTA/EditorCache/watershot.mp4
 .tools\Toolchain\ludork-assets.exe animation-mp4 Game --size 512x512 --background "#202020" --overwrite
 ```
 

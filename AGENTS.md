@@ -24,7 +24,7 @@ Identify the owner before editing. Read the applicable skills below, including w
 | Blueprints, Script Mixin classes, Common Functions or General Data member graphs | [ludork-bindings](.agents/skills/ludork-bindings/SKILL.md#blueprint-compilation) · `Editor/Services/BlueprintLuaCompiler/`, `Game/Scripts/Global/Blueprint.lua` and `Game/Engine/Runtime/src/Blueprint/` |
 | Avalonia inputs, game UI assets and icons, Controllers or native UI adapters | [ludork-ui](.agents/skills/ludork-ui/SKILL.md) · `Editor/Views/Utils/EditorInputs.cs`, owning template's `Data/UI/` |
 | Project server, server Lua, game networking or server packaging | [ludork-server](.agents/skills/ludork-server/SKILL.md) · [Server/README.md](Server/README.md), `Server/`, `Game/Engine/Source/Global/`, `Game/Scripts/Global/Net*` |
-| Create, edit, pack or validate transparent 2D effects or 32px tilesets | [create-2d-vfx-animation](.agents/skills/create-2d-vfx-animation/SKILL.md) or [create-rpg-maker-tileset](.agents/skills/create-rpg-maker-tileset/SKILL.md) |
+| Create, edit, pack or validate transparent 2D effects | [create-2d-vfx-animation](.agents/skills/create-2d-vfx-animation/SKILL.md) |
 | Choosing or running checks, generators, builds, packages or CI | [ludork-verify](.agents/skills/ludork-verify/SKILL.md) · `Toolchain/`, [tools/README.md](tools/README.md) |
 
 ## Blueprint changes

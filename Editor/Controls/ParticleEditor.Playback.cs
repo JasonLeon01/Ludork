@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -7,6 +8,7 @@ using Ludork.Services;
 using Ludork.Views.Utils;
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -39,6 +41,8 @@ public sealed partial class ParticleEditor
     private double targetTime;
     private double pendingDelta;
     private double lastClockTime;
+    private double previewSpan;
+    private double timelineThumbWidth;
     private long generation;
 
     private Control createPreview()
@@ -66,6 +70,13 @@ public sealed partial class ParticleEditor
             setPlaying(false);
             requestSeek(currentTime + 1 / number(data["simulationRate"], 60));
         }));
+        Button addTimeTag = new() { Content = LocaleService.Get("ADD_TIME_TAG") };
+        addTimeTag.Click += async (_, _) =>
+        {
+            setPlaying(false);
+            await timeTags.AddAsync(pendingSeek ? targetTime : currentTime);
+        };
+        actions.Children.Add(addTimeTag);
         seekTime.Width = 90;
         playbackSpeed.Width = 82;
         previewZoom.Width = 82;
@@ -93,6 +104,15 @@ public sealed partial class ParticleEditor
                 requestSeek(timeline.Value);
             }
         };
+        timeline.TemplateApplied += (_, args) =>
+        {
+            if (args.NameScope.Find<Track>("PART_Track")?.Thumb is Thumb thumb)
+                thumb.SizeChanged += (_, _) =>
+                {
+                    timelineThumbWidth = thumb.Bounds.Width;
+                    updateTagScale();
+                };
+        };
         previewZoom.ValueChanged += (_, _) => requestRender();
         playbackSpeed.ValueChanged += (_, _) => requestRender();
         playbackTimer.Tick += (_, _) =>
@@ -106,9 +126,29 @@ public sealed partial class ParticleEditor
             lastClockTime = now;
         };
         panel.Children.Add(actions);
+        panel.Children.Add(timeTags);
         panel.Children.Add(timeline);
         panel.Children.Add(statistics);
         return panel;
+    }
+
+    private double snapTagTime(double time)
+    {
+        double rate = Math.Max(1, number(data["simulationRate"], 60));
+        return Math.Min(timeline.Maximum, Math.Round(time * rate) / rate);
+    }
+
+    private void updateTagScale() =>
+        timeTags.SetScale((timeTags.Bounds.Width - timelineThumbWidth) / timeline.Maximum, timelineThumbWidth / 2);
+
+    private void syncTimeline()
+    {
+        syncingTime = true;
+        timeline.Maximum = Math.Ceiling(Math.Max(previewSpan, Math.Max(currentTime, targetTime)));
+        timeline.Value = currentTime;
+        seekTime.Value = (decimal)Math.Min(currentTime, 3600);
+        updateTagScale();
+        syncingTime = false;
     }
 
     private void initializePlayback()
@@ -157,13 +197,21 @@ public sealed partial class ParticleEditor
 
     private void requestLoad()
     {
+        previewSpan = Math.Max(1, timeTags.MaximumTime);
+        foreach (JsonObject item in tracks.OfType<JsonObject>())
+        {
+            double end = number(item["delay"], 0) + number(item["duration"], 2);
+            previewSpan = Math.Max(previewSpan, JsonScalar.Bool(item["loop"], true) ? Math.Max(10, end) : end);
+        }
+        syncTimeline();
         if (previewClient is null)
             return;
         generation++;
         pendingLoad = true;
+        if (!pendingSeek)
+            targetTime = currentTime;
         pendingSeek = false;
         pendingDelta = 0;
-        targetTime = currentTime;
         schedulePreview();
     }
 
@@ -236,11 +284,7 @@ public sealed partial class ParticleEditor
                 previewSurface.SetFrame(frame);
                 previewStatus.Text = frame.Seeking ? LocaleService.Get("PARTICLE_SEEKING") : string.Empty;
                 previewStatus.IsVisible = frame.Seeking;
-                syncingTime = true;
-                timeline.Maximum = Math.Max(10, Math.Ceiling(Math.Max(currentTime, targetTime)));
-                timeline.Value = Math.Min(currentTime, timeline.Maximum);
-                seekTime.Value = (decimal)Math.Min(currentTime, 3600);
-                syncingTime = false;
+                syncTimeline();
                 string alive = frame.AliveCount?.ToString() ?? "—";
                 string sampledTime = frame.SampledTime?.ToString("0.00") ?? "—";
                 string simulation = frame.GpuSimulationMilliseconds?.ToString("0.00") ?? "—";

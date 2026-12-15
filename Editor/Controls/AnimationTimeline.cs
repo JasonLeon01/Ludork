@@ -27,30 +27,21 @@ public sealed class AnimationTimeline : Panel
     private readonly TimelineDrawingLayer contentLayer;
     private readonly TimelineDrawingLayer selectionLayer;
     private readonly TimelinePlayhead playhead;
-    private readonly AnimationTimeTagCache tagCache = new();
     private readonly List<AnimationTimelineSegment> visibleSegments = [];
-    private readonly List<AnimationTimeTagLayout> visibleTags = [];
     private readonly Dictionary<string, double?> dragAudioDurations = new(StringComparer.Ordinal);
     private readonly SolidColorBrush frameBrush = new(Color.Parse("#4f89b8"));
     private readonly SolidColorBrush soundBrush = new(Color.Parse("#76573b"));
     private readonly SolidColorBrush selectedBrush = new(Color.Parse("#8ab4f8"));
-    private readonly SolidColorBrush tagBrush = new(Color.Parse("#5ad1c4"));
-    private readonly SolidColorBrush selectedTagBrush = new(Color.Parse("#ffd166"));
     private readonly Pen segmentPen = new(new SolidColorBrush(Color.Parse("#a9cce8")), 1);
     private readonly Pen selectedSegmentPen = new(Brushes.White, 2);
-    private readonly Pen selectedTagPen = new(Brushes.White, 1);
     private readonly Pen selectedTagLinePen = new(new SolidColorBrush(Color.Parse("#66ffd166")), 1);
     private readonly SolidColorBrush marqueeBrush = new(Color.Parse("#338ab4f8"));
     private readonly Pen marqueePen = new(new SolidColorBrush(Color.Parse("#8ab4f8")), 1);
-    private readonly StreamGeometry tagGeometry = createTagGeometry();
     private Rect viewport;
     private string? dragAudioPayload;
     private double gestureLeft;
     private double gestureRight;
     private bool segmentMoved;
-    private bool tagsDirty = true;
-    private readonly Pen tagConnectorPen = new(new SolidColorBrush(Color.Parse("#5ad1c4")), 1);
-    private readonly Pen selectedTagConnectorPen = new(new SolidColorBrush(Color.Parse("#ffd166")), 1);
     private readonly HashSet<(int Track, int Segment)> segmentSelectionBeforeMarquee = [];
     private readonly HashSet<(int Track, int Segment)> selectedSegments = [];
     private Point dragStart;
@@ -58,17 +49,13 @@ public sealed class AnimationTimeline : Panel
     private Rect segmentMarqueeRect;
     private double originalStart;
     private double originalEnd;
-    private JsonObject? draggedTimeTag;
-    private double timeTagPointerOffset;
-    private bool timeTagMoved;
     private bool segmentMarqueeActive;
     private bool segmentMarqueeAdditive;
     private bool segmentMarqueeToggle;
     private int dragMode;
     private const int ScrubDragMode = 4;
-    private const int TimeTagDragMode = 5;
     private const int SegmentMarqueeDragMode = 6;
-    private const double HeaderHeight = 28;
+    private const double HeaderHeight = TimeTagTrack.TrackHeight;
     private const double TrackHeight = 38;
     private const double BasePixelsPerSecond = 300;
     private readonly EditorZoomInput zoomInput = new();
@@ -88,7 +75,25 @@ public sealed class AnimationTimeline : Panel
         selectionLayer = new TimelineDrawingLayer(drawSelection) { IsHitTestVisible = false };
         playhead = new TimelinePlayhead(new SolidColorBrush(Color.Parse("#ff5c5c")), 1, true);
         playhead.SetPosition(0);
+        TimeTags = new TimeTagTrack(gameData, document, getData, snap);
+        TimeTags.SetScale(PixelsPerSecond);
+        TimeTags.Seek += time =>
+        {
+            SetTime(time);
+            selectionLayer.InvalidateVisual();
+        };
+        TimeTags.SelectionChanged += () =>
+        {
+            if (TimeTags.SelectedIndex >= 0)
+            {
+                selectedSegments.Clear();
+                updatePrimarySegmentSelection();
+                SegmentSelected?.Invoke(-1, -1);
+            }
+            selectionLayer.InvalidateVisual();
+        };
         Children.Add(contentLayer);
+        Children.Add(TimeTags);
         Children.Add(selectionLayer);
         Children.Add(playhead);
         Background = Brushes.Transparent;
@@ -98,7 +103,6 @@ public sealed class AnimationTimeline : Panel
             invalidateContent();
         };
         SizeChanged += (_, _) => invalidateContent();
-        ActualThemeVariantChanged += onTextStyleChanged;
         Focusable = true;
         LostFocus += (_, _) => completePointerGesture(false, default);
         DragDrop.SetAllowDrop(this, true);
@@ -111,31 +115,23 @@ public sealed class AnimationTimeline : Panel
             RoutingStrategies.Tunnel
         );
         PointerTouchPadGestureMagnify += onPointerTouchPadGestureMagnify;
-        ContextRequested += onContextRequested;
     }
 
     public event Action<int, int>? SegmentSelected;
     public event Action? SegmentChanged;
-    public event Action? TimeTagChanged;
-    public event Action<int>? TimeTagRenameRequested;
     public event Action<double>? TimeChanged;
     public event Action<double>? ZoomChanged;
     public double CurrentTime { get; private set; }
     public int SelectedTrack { get; set; } = -1;
     public int SelectedSegment { get; set; } = -1;
-    public int SelectedTimeTag { get; private set; } = -1;
+    internal TimeTagTrack TimeTags { get; }
 
     public double PixelsPerSecond => BasePixelsPerSecond * zoom;
 
     public void Refresh(bool resetTags = false)
     {
-        if (resetTags || tagsDirty)
-        {
-            JsonObject? selectedTimeTag = GetTimeTag(SelectedTimeTag);
-            SelectedTimeTag = sortTimeTags(selectedTimeTag);
-            tagCache.Reset(timeTags(), PixelsPerSecond);
-            tagsDirty = false;
-        }
+        if (resetTags)
+            TimeTags.Refresh();
         selectedSegments.IntersectWith(validSelectedSegments());
         updatePrimarySegmentSelection();
         updateCanvasSize();
@@ -156,12 +152,6 @@ public sealed class AnimationTimeline : Panel
         setZoom(1, createZoomAnchor(content, center));
     }
 
-    public void ClearTimeTagSelection()
-    {
-        SelectedTimeTag = -1;
-        invalidateContent();
-    }
-
     public void SetSegmentSelection(int track, int segment)
     {
         selectedSegments.Clear();
@@ -169,50 +159,6 @@ public sealed class AnimationTimeline : Panel
             selectedSegments.Add((track, segment));
         updatePrimarySegmentSelection();
         invalidateContent();
-    }
-
-    public void AddTimeTag(string tag)
-    {
-        JsonObject timeTag = new()
-        {
-            ["tag"] = tag,
-            ["time"] = CurrentTime,
-        };
-        timeTags(true).Add(timeTag);
-        SelectedTimeTag = sortTimeTags(timeTag);
-        tagsDirty = true;
-        TimeTagChanged?.Invoke();
-        Refresh();
-    }
-
-    public JsonObject? GetTimeTag(int index)
-    {
-        JsonArray tags = timeTags();
-        return index >= 0 && index < tags.Count ? tags[index] as JsonObject : null;
-    }
-
-    public void RenameTimeTag(int index, string tag)
-    {
-        if (GetTimeTag(index) is not JsonObject timeTag)
-            return;
-        timeTag["tag"] = tag;
-        SelectedTimeTag = index;
-        tagsDirty = true;
-        TimeTagChanged?.Invoke();
-        Refresh();
-    }
-
-    public bool DeleteSelectedTimeTag()
-    {
-        JsonArray tags = timeTags();
-        if (SelectedTimeTag < 0 || SelectedTimeTag >= tags.Count)
-            return false;
-        tags.RemoveAt(SelectedTimeTag);
-        SelectedTimeTag = -1;
-        tagsDirty = true;
-        TimeTagChanged?.Invoke();
-        Refresh();
-        return true;
     }
 
     public int FindAvailableTrack(double start, double end)
@@ -353,20 +299,6 @@ public sealed class AnimationTimeline : Panel
                 context.DrawRectangle(selected ? selectedSegmentPen : segmentPen, rect, 4);
             }
         }
-        if (header.Height <= 0)
-            return;
-        using IDisposable headerClip = context.PushClip(header);
-        tagCache.Query(visible.Left - 1, visible.Right + 1, visibleTags);
-        foreach (AnimationTimeTagLayout tag in visibleTags)
-        {
-            bool selected = tag.Index == SelectedTimeTag;
-            IBrush brush = selected ? selectedTagBrush : tagBrush;
-            if (Math.Abs(tag.MarkerX - tag.ActualX) > 0.01)
-                context.DrawLine(selected ? selectedTagConnectorPen : tagConnectorPen, new Point(tag.ActualX, HeaderHeight - 1), new Point(tag.MarkerX, HeaderHeight - 1));
-            using (context.PushTransform(Matrix.CreateTranslation(tag.MarkerX, 0)))
-                context.DrawGeometry(brush, selected ? selectedTagPen : null, tagGeometry);
-            context.DrawText(selected ? tag.SelectedLabel : tag.Label, new Point(tag.MarkerX + 7, 2));
-        }
     }
 
     private void drawSelection(DrawingContext context)
@@ -380,7 +312,7 @@ public sealed class AnimationTimeline : Panel
             context.FillRectangle(marqueeBrush, segmentMarqueeRect);
             context.DrawRectangle(marqueePen, segmentMarqueeRect);
         }
-        if (SelectedTimeTag >= 0 && GetTimeTag(SelectedTimeTag) is JsonObject selectedTimeTag)
+        if (TimeTags.Selected is JsonObject selectedTimeTag)
         {
             double x = JsonScalar.Number(selectedTimeTag["time"]) * PixelsPerSecond;
             context.DrawLine(selectedTagLinePen, new Point(x, HeaderHeight), new Point(x, Bounds.Height));
@@ -393,17 +325,6 @@ public sealed class AnimationTimeline : Panel
         selectionLayer.InvalidateVisual();
     }
 
-    private static StreamGeometry createTagGeometry()
-    {
-        StreamGeometry geometry = new();
-        using StreamGeometryContext path = geometry.Open();
-        path.BeginFigure(new Point(0, HeaderHeight), true);
-        path.LineTo(new Point(-6, HeaderHeight - 9));
-        path.LineTo(new Point(6, HeaderHeight - 9));
-        path.EndFigure(true);
-        return geometry;
-    }
-
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         Point position = e.GetPosition(this);
@@ -412,32 +333,7 @@ public sealed class AnimationTimeline : Panel
             return;
         completePointerGesture(false, default);
         Focus();
-        int selectedTimeTag = hitTimeTag(position);
-        if (selectedTimeTag >= 0)
-        {
-            SelectedTimeTag = selectedTimeTag;
-            selectedSegments.Clear();
-            updatePrimarySegmentSelection();
-            SegmentSelected?.Invoke(-1, -1);
-            if (e.ClickCount == 2)
-            {
-                TimeTagRenameRequested?.Invoke(selectedTimeTag);
-                e.Handled = true;
-                invalidateContent();
-                return;
-            }
-            draggedTimeTag = GetTimeTag(selectedTimeTag);
-            double tagTime = JsonScalar.Number(draggedTimeTag?["time"]);
-            timeTagPointerOffset = position.X - tagTime * PixelsPerSecond;
-            timeTagMoved = false;
-            dragMode = TimeTagDragMode;
-            dragStart = position;
-            SetTime(tagTime);
-            e.Pointer.Capture(this);
-            invalidateContent();
-            return;
-        }
-        SelectedTimeTag = -1;
+        TimeTags.ClearSelection();
         (int track, int segment, int mode) = hitTest(position);
         if (segment >= 0)
         {
@@ -472,21 +368,6 @@ public sealed class AnimationTimeline : Panel
         invalidateContent();
     }
 
-    private void onContextRequested(object? sender, ContextRequestedEventArgs args)
-    {
-        int timeTag = args.TryGetPosition(this, out Point position) ? hitTimeTag(position) : SelectedTimeTag;
-        if (timeTag < 0)
-            return;
-        Focus();
-        SelectedTimeTag = timeTag;
-        selectedSegments.Clear();
-        updatePrimarySegmentSelection();
-        SegmentSelected?.Invoke(-1, -1);
-        showTimeTagContextMenu();
-        invalidateContent();
-        args.Handled = true;
-    }
-
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed is false)
@@ -511,26 +392,6 @@ public sealed class AnimationTimeline : Panel
             }
             segmentMarqueeActive = true;
             updateSegmentMarquee(position);
-            return;
-        }
-        if (dragMode == TimeTagDragMode)
-        {
-            if (draggedTimeTag is not null)
-            {
-                double next = Math.Max(0, snap((e.GetPosition(this).X - timeTagPointerOffset) / PixelsPerSecond));
-                double current = JsonScalar.Number(draggedTimeTag["time"]);
-                if (Math.Abs(next - current) > 0.000001)
-                {
-                    ensureHistoryGesture();
-                    draggedTimeTag["time"] = next;
-                    timeTagMoved = true;
-                    if (document is not null)
-                        gameData.MarkHistoryGestureChanged(historyGesture, document);
-                    tagCache.UpdateTime(SelectedTimeTag);
-                    invalidateContent();
-                    SetTime(next);
-                }
-            }
             return;
         }
         if (dragMode == ScrubDragMode)
@@ -593,8 +454,6 @@ public sealed class AnimationTimeline : Panel
             flushPointerEdits();
         gameData.EndHistoryGesture(historyGesture);
         historyGesture = 0;
-        draggedTimeTag = null;
-        timeTagMoved = false;
         segmentMoved = false;
         dragMode = 0;
     }
@@ -607,18 +466,7 @@ public sealed class AnimationTimeline : Panel
 
     private void flushPointerEdits()
     {
-        if (dragMode == TimeTagDragMode)
-        {
-            if (timeTagMoved && draggedTimeTag is not null)
-            {
-                timeTagMoved = false;
-                SelectedTimeTag = sortTimeTags(draggedTimeTag);
-                tagsDirty = true;
-                TimeTagChanged?.Invoke();
-                Refresh();
-            }
-        }
-        else if (dragMode != 0 && dragMode != ScrubDragMode && segmentMoved)
+        if (dragMode != 0 && dragMode != ScrubDragMode && segmentMoved)
         {
             segmentMoved = false;
             SegmentChanged?.Invoke();
@@ -635,7 +483,7 @@ public sealed class AnimationTimeline : Panel
             && EditorShortcuts.HasPrimaryModifier(modifiers);
         segmentSelectionBeforeMarquee.Clear();
         segmentSelectionBeforeMarquee.UnionWith(selectedSegments);
-        SelectedTimeTag = -1;
+        TimeTags.ClearSelection();
         dragMode = SegmentMarqueeDragMode;
     }
 
@@ -792,7 +640,6 @@ public sealed class AnimationTimeline : Panel
     {
         base.OnAttachedToVisualTree(args);
         LayoutUpdated += onLayoutUpdated;
-        LocaleService.LanguageChanged += onTextStyleChanged;
         hostScrollViewer = this.FindAncestorOfType<ScrollViewer>();
     }
 
@@ -801,17 +648,10 @@ public sealed class AnimationTimeline : Panel
     {
         completePointerGesture(false, default);
         LayoutUpdated -= onLayoutUpdated;
-        LocaleService.LanguageChanged -= onTextStyleChanged;
         pendingZoomAnchor = null;
         hostScrollViewer = null;
         clearDragAudioDurations();
         base.OnDetachedFromVisualTree(args);
-    }
-
-    private void onTextStyleChanged(object? sender, EventArgs args)
-    {
-        tagCache.RefreshText();
-        invalidateContent();
     }
 
     private void onPointerTouchPadGestureMagnify(
@@ -856,7 +696,7 @@ public sealed class AnimationTimeline : Panel
             return;
         zoom = nextZoom;
         pendingZoomAnchor = anchor;
-        tagCache.SetScale(PixelsPerSecond);
+        TimeTags.SetScale(PixelsPerSecond);
         updateCanvasSize();
         playhead.SetPosition(CurrentTime * PixelsPerSecond);
         invalidateContent();
@@ -891,16 +731,10 @@ public sealed class AnimationTimeline : Panel
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.F2 && SelectedTimeTag >= 0)
-        {
-            TimeTagRenameRequested?.Invoke(SelectedTimeTag);
-            e.Handled = true;
-            return;
-        }
         if (e.Key is Key.Delete or Key.Back)
         {
-            if (SelectedTimeTag >= 0)
-                DeleteSelectedTimeTag();
+            if (TimeTags.Selected is not null)
+                TimeTags.DeleteSelected();
             else
                 DeleteSelectedSegment();
             e.Handled = true;
@@ -963,39 +797,6 @@ public sealed class AnimationTimeline : Panel
             return (track, segment.Index, mode);
         }
         return (-1, -1, 0);
-    }
-
-    private int hitTimeTag(Point position)
-    {
-        if (position.Y < 0 || position.Y >= HeaderHeight)
-            return -1;
-        int result = -1;
-        double distance = 8;
-        tagCache.Query(position.X - distance, position.X + distance, visibleTags);
-        foreach (AnimationTimeTagLayout tag in visibleTags)
-        {
-            double currentDistance = Math.Abs(position.X - tag.MarkerX);
-            if (currentDistance <= distance)
-            {
-                result = tag.Index;
-                distance = currentDistance;
-            }
-        }
-        return result;
-    }
-
-    private void showTimeTagContextMenu()
-    {
-        MenuItem rename = new() { Header = LocaleService.Get("RENAME_TIME_TAG") };
-        rename.Click += (_, _) =>
-        {
-            if (SelectedTimeTag >= 0)
-                TimeTagRenameRequested?.Invoke(SelectedTimeTag);
-        };
-        MenuItem delete = new() { Header = LocaleService.Get("DELETE") };
-        delete.Click += (_, _) => DeleteSelectedTimeTag();
-        ContextMenu menu = new() { ItemsSource = new object[] { rename, delete } };
-        menu.Open(this);
     }
 
     private bool overlaps(int track, double start, double end, int ignored)
@@ -1194,7 +995,7 @@ public sealed class AnimationTimeline : Panel
             target.Add(segment);
         index.RefreshTrack(getData(), track);
         SetSegmentSelection(track, target.Count - 1);
-        SelectedTimeTag = -1;
+        TimeTags.ClearSelection();
         SegmentSelected?.Invoke(SelectedTrack, SelectedSegment);
         SegmentChanged?.Invoke();
         Refresh();
@@ -1202,7 +1003,7 @@ public sealed class AnimationTimeline : Panel
 
     private void updateCanvasSize()
     {
-        double contentEnd = Math.Max(5.0, Math.Max(index.Duration, tagCache.MaximumTime));
+        double contentEnd = Math.Max(5.0, Math.Max(index.Duration, TimeTags.MaximumTime));
         Width = (contentEnd + 1) * PixelsPerSecond;
         Height = HeaderHeight + (Math.Max(5, index.TrackCount) + 1) * TrackHeight;
     }
@@ -1222,41 +1023,6 @@ public sealed class AnimationTimeline : Panel
         if (create)
             data["timeLines"] = lines;
         return lines;
-    }
-
-    private JsonArray timeTags(bool create = false)
-    {
-        JsonObject data = getData();
-        if (data["timeTags"] is JsonArray tags)
-            return tags;
-        tags = new JsonArray();
-        if (create)
-            data["timeTags"] = tags;
-        return tags;
-    }
-
-    private int sortTimeTags(JsonObject? selected)
-    {
-        JsonArray tags = timeTags();
-        List<(JsonNode? Node, double Time, int Order)> ordered = tags
-            .Select((node, index) => (
-                Node: node,
-                Time: node is JsonObject timeTag ? JsonScalar.Number(timeTag["time"]) : double.PositiveInfinity,
-                Order: index
-            ))
-            .OrderBy(item => item.Time)
-            .ThenBy(item => item.Order)
-            .ToList();
-        tags.Clear();
-        int selectedIndex = -1;
-        for (int index = 0; index < ordered.Count; index += 1)
-        {
-            JsonNode? node = ordered[index].Node;
-            tags.Add(node);
-            if (ReferenceEquals(node, selected))
-                selectedIndex = index;
-        }
-        return selectedIndex;
     }
 
     private int frameRate() => Math.Max(1, (int)JsonScalar.Number(getData()["frameRate"], 30));

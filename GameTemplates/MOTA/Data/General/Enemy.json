@@ -52,12 +52,20 @@
       "comment": "Special member IDs mapped to integer parameters, boolean flags or the Reborn Blueprint class path.",
       "defaultValue": {}
     },
-    "ANIMATION_KEY": {
+    "animationKey": {
       "type": {
         "enum": "Enums.Animation",
         "valueType": "string"
       },
-      "comment": "The animation played when the enemy attacks.",
+      "comment": "The frame animation played at the target when the enemy attacks.",
+      "defaultValue": ""
+    },
+    "particleKey": {
+      "type": {
+        "enum": "Enums.Particle",
+        "valueType": "string"
+      },
+      "comment": "The particle effect played once at the target when the enemy attacks.",
       "defaultValue": ""
     }
   },
@@ -75,7 +83,8 @@
         "Poisoning": 1,
         "First": ""
       },
-      "ANIMATION_KEY": "attack"
+      "animationKey": "",
+      "particleKey": "Sparks"
     },
     "Slime": {
       "name": "{SLIME}",
@@ -89,7 +98,8 @@
       "special": {
         "Weaken": 2
       },
-      "ANIMATION_KEY": "attack"
+      "animationKey": "",
+      "particleKey": "Sparks"
     },
     "Rock": {
       "name": "{ROCK}",
@@ -103,7 +113,8 @@
       "special": {
         "Hard": ""
       },
-      "ANIMATION_KEY": "attack"
+      "animationKey": "",
+      "particleKey": "Sparks"
     },
     "Mage": {
       "name": "{MAGE}",
@@ -117,7 +128,8 @@
       "special": {
         "Magic": ""
       },
-      "ANIMATION_KEY": "waterspread"
+      "animationKey": "waterspread",
+      "particleKey": ""
     },
     "Bat": {
       "name": "{BAT}",
@@ -131,7 +143,8 @@
       "special": {
         "Vampire": 0.1
       },
-      "ANIMATION_KEY": "attack"
+      "animationKey": "",
+      "particleKey": "Sparks"
     },
     "Knight": {
       "name": "{KNIGHT}",
@@ -145,7 +158,8 @@
       "special": {
         "Compete": ""
       },
-      "ANIMATION_KEY": "attack"
+      "animationKey": "",
+      "particleKey": "Sparks"
     },
     "Wizard": {
       "name": "{WIZARD}",
@@ -161,7 +175,8 @@
         "Domain": 2,
         "FixDmg": 100
       },
-      "ANIMATION_KEY": "waterspread"
+      "animationKey": "waterspread",
+      "particleKey": "WaterRing"
     },
     "WhiteKing": {
       "name": "{WHITE_KING}",
@@ -176,7 +191,8 @@
         "Flank": "",
         "FixDmg": "{mHP}*0.3"
       },
-      "ANIMATION_KEY": "watershot"
+      "animationKey": "watershot",
+      "particleKey": ""
     },
     "BigWizard": {
       "name": "{BIG_WIZARD}",
@@ -191,7 +207,8 @@
         "Magic": "",
         "Blockade": ""
       },
-      "ANIMATION_KEY": "watershot"
+      "animationKey": "watershot",
+      "particleKey": "WaterSplash"
     },
     "GreatIron": {
       "name": "{GREATIRON}",
@@ -215,7 +232,8 @@
         "MultiHit": 8,
         "Hard": ""
       },
-      "ANIMATION_KEY": "attack"
+      "animationKey": "",
+      "particleKey": "Sparks"
     },
     "GhostSoldier": {
       "name": "{GHOST_SOLDIER}",
@@ -229,7 +247,8 @@
       "special": {
         "Reborn": "Data.Blueprints.Enemies.BP_Enemy_Skeleton_01"
       },
-      "ANIMATION_KEY": "attack"
+      "animationKey": "",
+      "particleKey": "Sparks"
     }
   }
 }

@@ -233,14 +233,18 @@ function MovementSpecials.Commit(player, pathPositions)
     end
     local animationLength = 0.0
     local playerPosition = player:getPosition()
-    local seenEnemies = {}
+    ---@type table<Source.MapActors.Enemy, number>
+    local damageTimes = {}
+    ---@type number | nil
+    local damageTime
     for _, source in ipairs(allSources) do
-        if not seenEnemies[source.enemy] then
-            seenEnemies[source.enemy] = true
-            local animation = source.enemy:playAttackAnimationAt(scene, playerPosition)
-            if animation ~= nil then
-                animationLength = math.max(animationLength, animation:getVisualDuration())
-            end
+        if damageTimes[source.enemy] == nil then
+            local _, duration, time = source.enemy:playAttackAnimationAt(scene, playerPosition)
+            damageTimes[source.enemy] = time
+            animationLength = math.max(animationLength, duration)
+        end
+        if source.damage > 0 then
+            damageTime = math.min(damageTime or math.huge, damageTimes[source.enemy])
         end
     end
     local eventData = GameplayEventData.new(
@@ -249,7 +253,7 @@ function MovementSpecials.Commit(player, pathPositions)
     Effects.ApplyInstantModifier(
         player, "Movement.HazardDamage", "HP", GlobalCore.GameplayModifier.OPERATION_ADD, -totalDamage, eventData
     )
-    gameMap:addDamageText(tostring(totalDamage), player:getPosition(), player)
+    scene:showDamageText(player, totalDamage, damageTime or 0)
     if player.attributes.HP <= 0 then
         scene:requestGameOver(player, animationLength)
     end

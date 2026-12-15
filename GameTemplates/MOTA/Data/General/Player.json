@@ -53,12 +53,20 @@
             "comment": "The player's starting level.",
             "defaultValue": 1
         },
-        "ANIMATION_KEY": {
+        "animationKey": {
             "type": {
                 "enum": "Enums.Animation",
                 "valueType": "string"
             },
-            "comment": "The animation played when the player attacks.",
+            "comment": "The frame animation played at the target when the player attacks.",
+            "defaultValue": ""
+        },
+        "particleKey": {
+            "type": {
+                "enum": "Enums.Particle",
+                "valueType": "string"
+            },
+            "comment": "The particle effect played once at the target when the player attacks.",
             "defaultValue": ""
         }
     },
@@ -74,7 +82,8 @@
             "EXP": 0,
             "GOLD": 0,
             "LEVEL": 1,
-            "ANIMATION_KEY": "attack"
+            "animationKey": "",
+            "particleKey": "Sparks"
         }
     }
 }

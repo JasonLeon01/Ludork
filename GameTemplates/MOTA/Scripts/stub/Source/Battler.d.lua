@@ -27,9 +27,12 @@ function Battler:setAttr(name, value) end
 ---@param delta integer | number
 function Battler:addAttr(name, delta) end
 
----@param scene          GlobalCore.SceneBase
+--- Starts both effects at the target cell centre. Settlement waits for frame visuals and emission, excluding particle tails.
+---@param scene          Source.Scenes.MapSceneBase
 ---@param targetPosition sf.Vector2f
----@return GlobalCore.Animation | nil
+---@return GlobalCore.Animation | nil animation
+---@return number duration
+---@return number damageTime Earliest dmg tag in either effect within the attack duration, or zero if none.
 function Battler:playAttackAnimationAt(scene, targetPosition) end
 
 return Battler

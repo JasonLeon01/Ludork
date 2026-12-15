@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Graphics/MapRenderer.hpp>
+#include <Graphics/AnimationTimeTag.hpp>
 #include <Gameplay/ActorMapService.hpp>
 #include <Gameplay/TileLayer.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
@@ -8,11 +9,13 @@
 #include <CoreMinimal.hpp>
 #include <Gameplay/Actor.hpp>
 #include <Light.hpp>
+#include <tuple>
 
 using ActorPtr = std::shared_ptr<Actor>;
 using ActorDict = std::unordered_map<std::string, std::vector<ActorPtr>>;
 using IntPair = std::pair<int, int>;
 
+class Emitter;
 class EmitterScheduler;
 class Camera;
 
@@ -41,6 +44,17 @@ public:
 
     void collectEmitters(EmitterScheduler& scheduler);
     void releaseEmitters() noexcept;
+
+    /// Play one cycle at a fixed world position. Return the emission duration
+    /// in seconds and the resource's time tags in chronological order.
+    BIND_METHOD(metadata_parameters = {particleKey = {enum = "Enums.Particle",
+                                                      valueType = "string"}},
+                returns = "duration,timeTags")
+    std::tuple<float, std::vector<AnimationTimeTag>> playParticleOnce(
+        const std::string& particleKey, const sf::Vector2f& worldPosition);
+
+    BIND_METHOD(metadata = false)
+    void _drawOneShotParticles(const Camera& camera);
 
     BIND_METHOD(metadata = false)
     void releaseBillboards() noexcept;
@@ -311,6 +325,12 @@ public:
     const ActorPtr& getPlayerActorForRenderer() const;
 
 private:
+    struct OneShotParticle {
+        std::shared_ptr<Emitter> emitter;
+        sf::Transform transform;
+    };
+    std::vector<OneShotParticle> oneShotParticles_;
+
     using PathBlockers =
         std::unordered_map<const Actor*, std::shared_ptr<Actor>>;
 

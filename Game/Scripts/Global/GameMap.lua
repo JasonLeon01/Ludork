@@ -358,6 +358,9 @@ function GameMap:show()
     end
     ---@diagnostic disable-next-line: param-type-mismatch
     Graphics.draw(self._camera)
+    if self._camera ~= nil then
+        self:_drawOneShotParticles(self._camera)
+    end
     ---@cast self._particleSystem Engine.ParticleSystem
     Graphics.draw(self._particleSystem)
     Graphics.setWindowDefaultView()

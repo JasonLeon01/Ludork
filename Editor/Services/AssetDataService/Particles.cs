@@ -19,6 +19,7 @@ public sealed partial class AssetDataService
             ["name"] = name,
             ["simulationRate"] = 60,
             ["seed"] = 1,
+            ["timeTags"] = new JsonArray(),
             ["tracks"] = new JsonArray(),
         };
         store.refreshModifiedState();

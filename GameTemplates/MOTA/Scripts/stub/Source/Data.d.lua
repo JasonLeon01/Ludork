@@ -25,15 +25,23 @@
 ---@field slot     string
 ---@field attrPlus table<string, integer>
 
----@class Source.Data.GeneralEnemyData: Source.Data.GeneralMemberData
----@field MAXHP         integer
----@field ATK           integer
----@field DEF           integer
----@field EXP           integer
----@field GOLD          integer
----@field drops         table<string, sf.Vector2i>
----@field special       Source.Data.EnemySpecialValues
----@field ANIMATION_KEY string
+---@class Source.Data.GeneralBattlerData: Source.Data.GeneralMemberData
+---@field MAXHP        integer
+---@field ATK          integer
+---@field DEF          integer
+---@field EXP          integer
+---@field GOLD         integer
+---@field animationKey Enums.Animation | ""
+---@field particleKey  Enums.Particle | ""
+
+---@class Source.Data.GeneralEnemyData: Source.Data.GeneralBattlerData
+---@field drops   table<string, sf.Vector2i>
+---@field special Source.Data.EnemySpecialValues
+
+---@class Source.Data.GeneralPlayerData: Source.Data.GeneralBattlerData
+---@field CLASS Enums.GeneralData.Class
+---@field HP    integer
+---@field LEVEL integer
 
 ---@class Source.Data.GeneralItemData: Source.Data.GeneralMemberData
 ---@field usable boolean
@@ -77,7 +85,7 @@ function Data.GetGeneralEnemyData(key) end
 --- - @param playerKey The player key.
 --- - @return Player data dictionary.
 ---@param key string
----@return Source.Data.GeneralMemberData
+---@return Source.Data.GeneralPlayerData
 function Data.GetGeneralPlayerData(key) end
 
 ---@brief Get equip data by its key.

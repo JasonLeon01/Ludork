@@ -63,6 +63,7 @@ public static class ParticleAssetSchema
         validateChoice(asset, "type", ["particle"], root, errors);
         validateNumber(asset, "simulationRate", 60, 1, 240, true, root, errors);
         validateNumber(asset, "seed", 1, 0, 16777215, true, root, errors);
+        validateTimeTags(asset, root, errors);
         if (!asset.ContainsKey("tracks"))
             return errors;
         if (asset["tracks"] is not JsonArray tracks)
@@ -176,6 +177,29 @@ public static class ParticleAssetSchema
         if (owner.TryGetPropertyValue(property, out JsonNode? value)
             && (value is not JsonValue scalar || !scalar.TryGetValue<string>(out string? choice) || !choices.Contains(choice, StringComparer.Ordinal)))
             errors.Add(path + "." + property + " must be one of: " + string.Join(", ", choices));
+    }
+
+    private static void validateTimeTags(JsonObject asset, string path, ICollection<string> errors)
+    {
+        if (!asset.TryGetPropertyValue("timeTags", out JsonNode? value))
+            return;
+        if (value is not JsonArray tags)
+        {
+            errors.Add(path + ".timeTags must be an array");
+            return;
+        }
+        for (int index = 0; index < tags.Count; index++)
+        {
+            string entry = path + $".timeTags[{index}]";
+            if (tags[index] is not JsonObject tag)
+            {
+                errors.Add(entry + " must be an object");
+                continue;
+            }
+            if (string.IsNullOrWhiteSpace(JsonScalar.String(tag["tag"])))
+                errors.Add(entry + ".tag must be a non-empty string");
+            validateNumber(tag, "time", double.NaN, 0, float.MaxValue, false, entry, errors);
+        }
     }
 
     private static void validateBursts(JsonObject track, string path, ICollection<string> errors)

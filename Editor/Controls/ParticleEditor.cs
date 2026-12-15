@@ -21,6 +21,7 @@ public sealed partial class ParticleEditor : UserControl
     private readonly ProjectDataStore gameData;
     private readonly PreviewRuntimeService runtime;
     private readonly EditorDocument document;
+    private readonly TimeTagTrack timeTags;
     private readonly ListBox trackList = new();
     private readonly StackPanel properties = new() { Spacing = 8, Margin = new Thickness(8) };
     private readonly ContentControl curveHost = new();
@@ -38,6 +39,15 @@ public sealed partial class ParticleEditor : UserControl
         document = gameData.GetDocument("Particles", key) ?? throw new ArgumentException("Particle document was not found", nameof(key));
         data = document.Data!;
         documentRevision = document.Revision;
+        timeTags = new TimeTagTrack(gameData, document, () => data, snapTagTime);
+        timeTags.Changed += () => commitFields(data, "timeTags");
+        timeTags.Seek += time =>
+        {
+            setPlaying(false);
+            requestSeek(time);
+        };
+        timeTags.SizeChanged += (_, _) => updateTagScale();
+        timeTags.Refresh();
         trackList.SelectionChanged += (_, _) =>
         {
             if (refreshing)
@@ -67,6 +77,7 @@ public sealed partial class ParticleEditor : UserControl
         {
             data = current;
             documentRevision = document.Revision;
+            timeTags.Refresh();
             refreshTracks(selectedTrack);
         }
         initializePlayback();
@@ -94,6 +105,7 @@ public sealed partial class ParticleEditor : UserControl
             data = next;
         else
             return;
+        timeTags.Refresh();
         refreshTracks(selectedTrack);
         requestLoad();
     }

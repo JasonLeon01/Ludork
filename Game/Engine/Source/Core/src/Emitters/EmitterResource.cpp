@@ -157,6 +157,22 @@ EmitterConfiguration parseEmitterConfiguration(const RuntimeData& data) {
     result.simulationRate =
         integer(root, "simulationRate", result.simulationRate);
     result.seed = integer(root, "seed", result.seed);
+    if (const RuntimeData* tags =
+            ludork::runtime::value_reader::findValue(root, "timeTags")) {
+        namespace reader = ludork::runtime::value_reader;
+        for (const RuntimeData& entry :
+             reader::requireArray(*tags, "particle.timeTags")) {
+            const auto& tag = reader::requireMap(entry, "particle.timeTag");
+            result.timeTags.push_back({
+                reader::requireString(
+                    reader::requireValue(tag, "tag", "particle.timeTag"),
+                    "particle.timeTag.tag"),
+                reader::requireFloat(
+                    reader::requireValue(tag, "time", "particle.timeTag"),
+                    "particle.timeTag.time"),
+            });
+        }
+    }
     const RuntimeData* tracks =
         ludork::runtime::value_reader::findValue(root, "tracks");
     if (tracks == nullptr) {
