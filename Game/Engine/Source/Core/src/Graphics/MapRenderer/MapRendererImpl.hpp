@@ -5,7 +5,9 @@
 #include <Gameplay/Tilemap/Tilemap.hpp>
 #include <Runtime/Graphics/BuiltinShaders.hpp>
 
+#include <compare>
 #include <map>
+#include <span>
 #include <tuple>
 #include <unordered_map>
 
@@ -48,6 +50,34 @@ public:
         DynamicLightTexture texture;
     };
 
+    struct ReflectionKey {
+        bool upwards;
+        float axis;
+        auto operator<=>(const ReflectionKey&) const = default;
+    };
+    using ReflectionPages = TileLayerGraphics::ReflectionPages;
+    struct ReflectionPlane {
+        sf::FloatRect bounds;
+        ReflectionPages pages;
+    };
+    struct ReflectionTarget {
+        std::unique_ptr<sf::RenderTexture> colour;
+        std::unique_ptr<sf::RenderTexture> ambient;
+    };
+    struct ReflectionStrip {
+        TileLayerGraphics::ReflectionSegment cells;
+        sf::FloatRect bounds;
+        float axis;
+    };
+    struct ReflectionLayer {
+        std::weak_ptr<TileLayer> layer;
+        std::shared_ptr<const ludork::engine::materials::MaterialResource>
+            material;
+        sf::Transform transform;
+        std::size_t geometryRevision = 0;
+        std::vector<ReflectionStrip> strips;
+        bool used = false;
+    };
     struct PreparedSprite {
         const Sprite* sprite = nullptr;
         std::shared_ptr<const ludork::engine::materials::MaterialResource>
@@ -55,7 +85,16 @@ public:
         RuntimeData::Map parameters;
         ludork::engine::materials::MaterialCompiler::Analysis analysis;
         sf::FloatRect worldBounds;
+        sf::FloatRect frameBounds;
+        const ReflectionPages* reflections = nullptr;
         bool inView = false;
+        float bottom() const {
+            return frameBounds.position.y + frameBounds.size.y;
+        }
+        ReflectionKey plane() const {
+            const bool up = analysis.reflectUpwards;
+            return {up, up ? bottom() : frameBounds.position.y};
+        }
     };
 
     const sf::RenderTexture& render(const Scene& scene, const View& view,
@@ -71,20 +110,31 @@ public:
                                                   int priority) const;
     void drawContent(const Scene& scene, sf::RenderTarget& target,
                      const sf::RenderStates& states, const Options& options,
-                     const DrawHooks& hooks);
+                     const DrawHooks& hooks,
+                     const ReflectionKey* capture = nullptr,
+                     ReflectionTarget* reflectionTarget = nullptr);
+    void drawSprites(std::span<const std::size_t> indices,
+                     sf::RenderTarget& target, const sf::RenderStates& states,
+                     const Options& options, const DrawHooks& hooks,
+                     const ReflectionKey* capture);
     void drawSprite(const Sprite& sprite, sf::RenderTarget& target,
-                    const sf::RenderStates& states, float time);
+                    const sf::RenderStates& states, float time,
+                    const ReflectionPages* pages = nullptr);
     void flushSpriteBatch(
         sf::RenderTarget& target, const sf::RenderStates& baseStates,
         const ludork::engine::materials::MaterialResource& resource,
         const sf::Texture& texture,
-        ludork::engine::materials::MaterialCompiler::Pass pass, float time,
-        bool maskPass);
+        ludork::engine::materials::MaterialCompiler::Pass pass, float time);
     static void appendSpriteQuad(std::vector<sf::Vertex>& vertices,
                                  const Sprite& sprite, sf::Color tint);
     static std::vector<sf::Vertex> buildLightDisc(sf::Vector2f center,
                                                   float radius);
-    void renderMasks(const Scene& scene, const View& view);
+    void updateReflectionLayers(const Scene& scene);
+    void captureReflections(const Scene& scene, const View& view,
+                            const Options& options);
+    TileLayerGraphics::ReflectionLookup reflectionLookup(
+        const TileLayer& layer, sf::Vector2i origin,
+        const ReflectionKey* capture) const;
     void renderLighting(const Scene& scene, const View& view,
                         const Options& options);
     void updateOcclusion(const Scene& scene, float time);
@@ -97,12 +147,18 @@ public:
                                 const TileLayerGraphics::Occlusion& next);
     void renderTransmission(const Scene& scene, const sf::FloatRect& required,
                             float density);
-    void drawSpriteMask(const Sprite& sprite, sf::RenderTarget& target,
-                        bool transmission);
+    void drawSpriteTransmission(const Sprite& sprite, sf::RenderTarget& target);
     void drawPanorama(sf::RenderTarget& destination, const Scene& scene,
                       const View& view, const Options& options);
     void renderAmbient(const Scene& scene, const View& view,
                        const Options& options);
+    static sf::Color ambientTint(sf::Color value);
+    static void drawRegionAmbient(sf::RenderTexture& texture,
+                                  const sf::View& view, sf::Color base,
+                                  const std::vector<const Region*>& regions);
+    void setReflectionAmbient(ReflectionTarget& page, const sf::View& view,
+                              sf::Color base,
+                              const std::vector<const Region*>& regions);
     const sf::Texture& ambientTexture() const;
     const sf::Texture& fogNoiseTexture();
     void drawFog(sf::RenderTarget& destination, const MapFogSettings& settings,
@@ -133,9 +189,11 @@ public:
                          const Options& options);
 
     Statistics statistics_;
-    std::unique_ptr<sf::RenderTexture> content_;
+    std::map<std::tuple<const TileLayer*, int, int>, ReflectionLayer>
+        reflectionLayers_;
+    std::map<ReflectionKey, ReflectionPlane> reflectionPlanes_;
+    std::vector<ReflectionTarget> reflectionTargets_;
     std::unique_ptr<sf::RenderTexture> output_;
-    std::unique_ptr<sf::RenderTexture> surface_;
     std::unique_ptr<sf::RenderTexture> ambient_;
     std::unique_ptr<sf::RenderTexture> transmission_;
     std::unique_ptr<sf::RenderTexture> directLight_;
@@ -153,14 +211,11 @@ public:
         spriteGroups_;
     bool preparedSpritesValid_ = false;
     std::vector<sf::Vertex> spriteBatchVertices_;
-    std::unordered_map<std::string, std::unique_ptr<sf::RenderTexture>>
-        layerCallbackBuffers_;
     std::unordered_map<ShaderKind, std::shared_ptr<sf::Shader>> shaders_;
     ludork::engine::materials::MaterialProgramCache materialPrograms_;
     ludork::engine::materials::MaterialProgramCache::Context materialContext_;
     ludork::engine::materials::MaterialCompiler::Pass materialPass_ =
         ludork::engine::materials::MaterialCompiler::Pass::Color;
-    bool hasReflection(const Scene& scene, const View& view) const;
     void drawOverlay(const sf::Texture& overlay, sf::RenderTarget& target,
                      const View& view);
 

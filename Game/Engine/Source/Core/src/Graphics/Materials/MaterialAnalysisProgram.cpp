@@ -246,6 +246,10 @@ MaterialAnalysisProgram::Value MaterialAnalysisProgram::evaluateInstruction(
         const RuntimeData& data =
             (instruction.layer ? layerParameters : parameters)
                 .at(instruction.parameter);
+        if (instruction.width == 0) {
+            result.zero = !reader::requireBool(data, "material parameter");
+            return result;
+        }
         if (instruction.width == 1) {
             result.constant = {
                 reader::requireFloat(data, "material parameter")};
@@ -434,10 +438,11 @@ MaterialCompiler::Analysis MaterialAnalysisProgram::evaluate(
         !values[outputs_[surfaceFieldIndex(
                     MaterialSurfaceField::ReflectionStrength)]]
              .zero &&
-        !values[outputs_[surfaceFieldIndex(
-                    MaterialSurfaceField::LightingWeight)]]
-             .zero &&
         !values[outputs_[surfaceFieldIndex(MaterialSurfaceField::Alpha)]].zero;
+    result.reflectUpwards =
+        !values[outputs_[surfaceFieldIndex(
+                    MaterialSurfaceField::ReflectionUpwards)]]
+             .zero;
     result.vertexDisplacement =
         !values[outputs_[surfaceFieldIndex(MaterialSurfaceField::VertexOffset)]]
              .zero;

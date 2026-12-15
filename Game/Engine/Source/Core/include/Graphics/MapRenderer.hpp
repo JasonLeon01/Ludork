@@ -46,6 +46,7 @@ public:
         float presentationOpacity = 1.0f;
         bool visible = true;
         bool affectsLighting = true;
+        bool isCharacter = false;
     };
 
     struct Light {

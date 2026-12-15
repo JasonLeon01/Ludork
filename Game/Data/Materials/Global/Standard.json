@@ -26,14 +26,6 @@
       "max": 1.0
     },
     {
-      "id": "reflectionStrength",
-      "type": "float",
-      "default": 0.0,
-      "group": "Surface",
-      "min": 0.0,
-      "max": 1.0
-    },
-    {
       "id": "lightingWeight",
       "type": "float",
       "default": 1.0,
@@ -105,14 +97,6 @@
         }
       },
       {
-        "id": "reflectionStrength",
-        "type": "Parameter",
-        "inputs": {},
-        "properties": {
-          "id": "reflectionStrength"
-        }
-      },
-      {
         "id": "lightingWeight",
         "type": "Parameter",
         "inputs": {},
@@ -134,10 +118,6 @@
           },
           "LightBlock": {
             "node": "lightBlock",
-            "port": "Value"
-          },
-          "ReflectionStrength": {
-            "node": "reflectionStrength",
             "port": "Value"
           },
           "LightingWeight": {
@@ -182,13 +162,9 @@
         0.0,
         540.0
       ],
-      "reflectionStrength": [
-        0.0,
-        720.0
-      ],
       "lightingWeight": [
         0.0,
-        900.0
+        720.0
       ],
       "Surface": [
         520.0,

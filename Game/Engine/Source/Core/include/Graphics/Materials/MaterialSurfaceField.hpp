@@ -11,6 +11,7 @@ enum class MaterialSurfaceField : std::size_t {
     LightingWeight,
     LightBlock,
     ReflectionStrength,
+    ReflectionUpwards,
     VertexOffset,
     Count
 };
@@ -35,6 +36,7 @@ inline constexpr char Emission[] = "Emission";
 inline constexpr char LightingWeight[] = "LightingWeight";
 inline constexpr char LightBlock[] = "LightBlock";
 inline constexpr char ReflectionStrength[] = "ReflectionStrength";
+inline constexpr char ReflectionUpwards[] = "ReflectionUpwards";
 inline constexpr char VertexOffset[] = "VertexOffset";
 }  // namespace surface_field_name
 

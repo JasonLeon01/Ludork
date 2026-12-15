@@ -46,6 +46,8 @@ RuntimeData::Array surfacePorts() {
         port(surface_field_name::LightingWeight, schema::value_type::Float),
         port(surface_field_name::LightBlock, schema::value_type::Float),
         port(surface_field_name::ReflectionStrength, schema::value_type::Float),
+        port(surface_field_name::ReflectionUpwards,
+             schema::value_type::Boolean),
         port(surface_field_name::VertexOffset, schema::value_type::Vec2)};
 }
 
@@ -104,8 +106,8 @@ RuntimeData::Array nodeDefinitions() {
              {port("id", schema::value_type::String, RuntimeData(""))})};
     for (const char* type :
          {schema::node_type::Time, schema::node_type::LocalUV,
-          schema::node_type::LocalPosition, schema::node_type::WorldPosition,
-          schema::node_type::FrameSize}) {
+          schema::node_type::TextureUV, schema::node_type::LocalPosition,
+          schema::node_type::WorldPosition, schema::node_type::FrameSize}) {
         result.push_back(node(type, schema::category::Input, {},
                               {port(schema::port_name::Value,
                                     std::string(type) == schema::node_type::Time
@@ -202,6 +204,7 @@ RuntimeData::Array nodeDefinitions() {
         RuntimeData::Map& fields = *definition.getMutableIf<RuntimeData::Map>();
         const std::string& type = *fields.at("type").getIf<std::string>();
         const bool fragmentOnly = type == schema::node_type::LocalUV ||
+                                  type == schema::node_type::TextureUV ||
                                   type == schema::node_type::FrameSize ||
                                   type == schema::node_type::SampleSprite ||
                                   type == schema::node_type::SampleTexture;
@@ -224,6 +227,8 @@ RuntimeData::Array nodeDefinitions() {
                     input.emplace("default", vector({1, 1, 1}));
                 } else if (id == surface_field_name::Emission) {
                     input.emplace("default", vector({0, 0, 0}));
+                } else if (id == surface_field_name::ReflectionUpwards) {
+                    input.emplace("default", RuntimeData(false));
                 } else if (id == surface_field_name::VertexOffset) {
                     input.emplace("default", vector({0, 0}));
                 } else {

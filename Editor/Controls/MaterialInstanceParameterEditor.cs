@@ -56,7 +56,7 @@ internal sealed class MaterialInstanceParameterEditor : UserControl
         {
             string id = parameter["id"]!.GetValue<string>();
             declared.Add(id);
-            CheckBox enabled = new() { Content = parameter["displayName"]?.GetValue<string>() ?? id, IsChecked = values.ContainsKey(id) };
+            CheckBox enabled = new() { Content = MaterialDisplayNames.Parameter(parameter, gameData.ProjectPath), IsChecked = values.ContainsKey(id) };
             enabled.IsCheckedChanged += (_, _) =>
             {
                 if (enabled.IsChecked == true)

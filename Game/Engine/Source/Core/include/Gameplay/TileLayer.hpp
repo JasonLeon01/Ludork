@@ -81,8 +81,8 @@ public:
         sf::RenderTarget& target, sf::RenderStates states,
         ludork::engine::materials::MaterialProgramCache& programs,
         ludork::engine::materials::MaterialCompiler::Pass pass,
-        ludork::engine::materials::MaterialProgramCache::Context context) const;
-    bool hasReflectiveMaterial(const sf::FloatRect& bounds) const;
+        ludork::engine::materials::MaterialProgramCache::Context context,
+        const ReflectionLookup& reflections = {}) const;
     std::shared_ptr<const Occlusion> getOcclusion() const;
     sf::Vector2f maximumMaterialOffset() const;
 

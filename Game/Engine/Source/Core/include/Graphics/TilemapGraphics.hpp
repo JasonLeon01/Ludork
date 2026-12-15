@@ -7,6 +7,7 @@
 #include <General/TileLayerData.hpp>
 
 #include <atomic>
+#include <functional>
 #include <Graphics/TileOcclusion.hpp>
 
 namespace ludork::engine {
@@ -34,6 +35,15 @@ public:
     LUDORK_CAST_ROOT(TileLayerGraphics)
 
     using Occlusion = ludork::engine::TileOcclusion;
+    using ReflectionPages = std::vector<
+        ludork::engine::materials::MaterialProgramCache::ReflectionPage>;
+    using ReflectionLookup =
+        std::function<const ReflectionPages*(sf::Vector2i, bool upwards)>;
+
+    struct ReflectionSegment {
+        int x, top, bottom;
+        bool upwards;
+    };
 
     ////////////////////////////////////////////////////////////
     /// \brief Construct a tile layer graphics object
@@ -147,12 +157,15 @@ public:
         ludork::engine::materials::MaterialProgramCache& programs,
         const ludork::engine::materials::MaterialResource* layer,
         ludork::engine::materials::MaterialCompiler::Pass pass,
-        ludork::engine::materials::MaterialProgramCache::Context context) const;
+        ludork::engine::materials::MaterialProgramCache::Context context,
+        const ReflectionLookup& reflections = {}) const;
     bool mayBlockLight(const sf::Vector2i& position) const;
     const std::vector<int>& getOcclusionFrames() const;
-    bool hasReflectiveMaterial(
-        const ludork::engine::materials::MaterialResource* layer,
-        const sf::FloatRect& bounds) const;
+    std::vector<ReflectionSegment> reflectionSegments(
+        const ludork::engine::materials::MaterialResource* layer) const;
+    std::size_t getGeometryRevision() const {
+        return geometryRevision_;
+    }
     sf::Vector2f maximumMaterialOffset() const;
 
     ////////////////////////////////////////////////////////////
@@ -347,6 +360,7 @@ private:
     std::vector<bool> builtChunks_;
     bool buildComplete_ = false;
     std::size_t drawRevision_ = 0;
+    std::size_t geometryRevision_ = 0;
     std::size_t occlusionRevision_ = 0;
     mutable std::shared_ptr<const Occlusion> occlusion_;
     mutable std::shared_ptr<const ludork::engine::materials::MaterialResource>

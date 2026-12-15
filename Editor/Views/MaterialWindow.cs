@@ -129,7 +129,7 @@ public sealed partial class MaterialWindow : Window, IProjectSaveParticipant
         string[] selected = graphModel?.SelectedNodes.OfType<MaterialGraphNodeViewModel>().Select(node => node.Id).ToArray() ?? [];
         if (graphModel is not null)
             graphModel.StructureChanged -= onGraphStructureChanged;
-        graphModel = new MaterialGraphViewModel(data, registry, onLayoutChanged, FlushPendingChanges, commit, commitEdits);
+        graphModel = new MaterialGraphViewModel(gameData.ProjectPath, data, registry, onLayoutChanged, FlushPendingChanges, commit, commitEdits);
         graphModel.StructureChanged += onGraphStructureChanged;
         graph.DataContext = graphModel;
         foreach (string id in selected)

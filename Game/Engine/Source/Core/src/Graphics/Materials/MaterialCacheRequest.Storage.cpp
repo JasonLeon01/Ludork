@@ -1,4 +1,5 @@
 #include "MaterialCacheRequestImpl.hpp"
+#include "MaterialSchema.hpp"
 
 #include <Graphics/Materials/MaterialGenerated.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
@@ -71,10 +72,10 @@ std::set<std::string> expectedFiles(
         claim(base, "material");
         claim(program, "program");
         add(base + "/resource.json");
-        for (const char* name :
-             {"vertex.vert", "color.frag", "surface.frag", "transmission.frag",
-              "source.frag", "program.json"}) {
-            add(program + "/" + name);
+        add(program + "/vertex.vert");
+        add(program + "/program.json");
+        for (const char* name : schema::passNames) {
+            add(program + "/" + name + ".frag");
         }
     }
     for (const auto& path : files) {

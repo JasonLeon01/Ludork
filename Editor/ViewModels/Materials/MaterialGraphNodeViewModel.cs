@@ -18,7 +18,7 @@ public sealed class MaterialGraphNodeViewModel : NodeViewModelBase
         Graph = graph;
         Data = data;
         Descriptor = descriptor;
-        Title = descriptor["displayName"]?.GetValue<string>() ?? Type;
+        Title = MaterialDisplayNames.Node(Type, graph.ProjectPath, descriptor["displayName"]?.GetValue<string>());
         Location = position;
         addPorts(descriptor["inputs"] as JsonArray, true);
         addPorts(descriptor["outputs"] as JsonArray, false);

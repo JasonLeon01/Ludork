@@ -10,6 +10,7 @@ struct MaterialSurface {
     float LightingWeight;
     float LightBlock;
     float ReflectionStrength;
+    bool ReflectionUpwards;
     vec2 VertexOffset;
 };
 vec3 hueShift(vec3 color, float degrees) {

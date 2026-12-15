@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using Ludork.Services;
 using Ludork.Views.Utils;
 using MoonSharp.Interpreter;
@@ -78,6 +79,9 @@ public sealed class ConfigDictPanel : Border
         });
     }
 
+    private string fieldLabel(string name) =>
+        DisplayNameService.Resolve(DisplayNameKind.Label, $"Configs/{fileName}.{name}", gameData.ProjectPath, name);
+
     private void rebuild()
     {
         content.Children.Clear();
@@ -105,7 +109,7 @@ public sealed class ConfigDictPanel : Border
             form.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             TextBlock label = new()
             {
-                Text = LocaleService.Get(entry.Key),
+                Text = fieldLabel(entry.Key),
                 VerticalAlignment = isArray ? VerticalAlignment.Top : VerticalAlignment.Center,
                 Margin = isArray ? new Thickness(0, 4, 0, 0) : default,
             };
@@ -172,7 +176,7 @@ public sealed class ConfigDictPanel : Border
                 catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
                     or InterpreterException or InvalidOperationException or ArgumentException)
                 {
-                    diagnostic.Text = LocaleService.Get(fieldNames[value]) + ": " + exception.Message;
+                    diagnostic.Text = fieldLabel(fieldNames[value]) + ": " + exception.Message;
                     diagnostic.IsVisible = true;
                     refresh();
                     return;

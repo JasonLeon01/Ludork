@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 using ludork::engine::tilemap_graphics_impl::ChunkMeshImpl;
@@ -559,42 +560,53 @@ sf::Vector2f TileLayerGraphics::maximumMaterialOffset() const {
     return maximumMaterialOffset_;
 }
 
-bool TileLayerGraphics::hasReflectiveMaterial(
-    const ludork::engine::materials::MaterialResource* layer,
-    const sf::FloatRect& bounds) const {
-    const sf::Vector2f offset =
-        maximumMaterialOffset_ +
-        (layer ? layer->maximumVertexOffset() : sf::Vector2f{});
-    const sf::FloatRect expanded{bounds.position - offset,
-                                 bounds.size + offset * 2.0f};
+std::vector<TileLayerGraphics::ReflectionSegment>
+TileLayerGraphics::reflectionSegments(
+    const ludork::engine::materials::MaterialResource* layer) const {
     auto& analyses = analysesForLayer(layer);
-    const auto reflects = [layer, &analyses, &expanded](const auto& runs) {
-        return std::any_of(
-            runs.begin(), runs.end(),
-            [layer, &analyses, &expanded](const auto& run) {
-                return run.bounds.findIntersection(expanded).has_value() &&
-                       materialAnalysis(analyses, *run.material, layer)
-                           .mayReflect;
-            });
-    };
-    for (const auto& chunk : chunks_) {
-        if (!sf::FloatRect(
-                 sf::Vector2f(chunk.x, chunk.y) * static_cast<float>(tileSize_),
-                 sf::Vector2f(chunk.width, chunk.height) *
-                     static_cast<float>(tileSize_))
-                 .findIntersection(expanded)) {
-            continue;
-        }
-        if (reflects(chunk.materialRuns)) {
-            return true;
-        }
-        for (const auto& batch : chunk.autoTiles) {
-            if (reflects(batch.runs)) {
-                return true;
+    std::vector<ReflectionSegment> cells;
+    const auto collect = [&](const auto& runs, const auto& positionAt) {
+        for (const auto& run : runs) {
+            const auto analysis =
+                materialAnalysis(analyses, *run.material, layer);
+            if (!analysis.mayReflect) {
+                continue;
+            }
+            for (std::size_t i = run.firstCell;
+                 i < run.firstCell + run.cellCount; ++i) {
+                const sf::Vector2i pos = positionAt(i);
+                cells.push_back(
+                    {pos.x, pos.y, pos.y + 1, analysis.reflectUpwards});
             }
         }
+    };
+    for (const auto& chunk : chunks_) {
+        collect(chunk.materialRuns, [&](std::size_t i) {
+            return sf::Vector2i((*chunk.vertexArray)[i * 6].position) /
+                   tileSize_;
+        });
+        for (const auto& batch : chunk.autoTiles) {
+            collect(batch.runs, [&](std::size_t i) {
+                return batch.cells[i].position;
+            });
+        }
     }
-    return false;
+    std::sort(cells.begin(), cells.end(), [](const auto& a, const auto& b) {
+        return std::tie(a.x, a.upwards, a.top) <
+               std::tie(b.x, b.upwards, b.top);
+    });
+    std::vector<ReflectionSegment> segments;
+    for (const auto& cell : cells) {
+        if (!segments.empty() && segments.back().x == cell.x &&
+            segments.back().upwards == cell.upwards &&
+            cell.top <= segments.back().bottom) {
+            segments.back().bottom =
+                std::max(segments.back().bottom, cell.bottom);
+        } else {
+            segments.push_back(cell);
+        }
+    }
+    return segments;
 }
 
 void TileLayerGraphics::updateAutoTileAnimation(float deltaTime,
@@ -791,6 +803,7 @@ void TileLayerGraphics::commitChunk(
     std::size_t index, TileChunk chunk,
     std::shared_ptr<const Occlusion::Chunk> geometry) {
     chunks_[index] = std::move(chunk);
+    ++geometryRevision_;
     if (!preparedOcclusionChunks_.empty()) {
         auto& previous = preparedOcclusionChunks_[index];
         if (previous || geometry) {
@@ -967,7 +980,8 @@ void TileLayerGraphics::drawMaterial(
     ludork::engine::materials::MaterialProgramCache& programs,
     const ludork::engine::materials::MaterialResource* layer,
     ludork::engine::materials::MaterialCompiler::Pass pass,
-    ludork::engine::materials::MaterialProgramCache::Context context) const {
+    ludork::engine::materials::MaterialProgramCache::Context context,
+    const ReflectionLookup& reflections) const {
     lastVisibleChunkCount_.store(0, std::memory_order_relaxed);
     states.transform *= getTransform();
     if (chunkColumns_ == 0 || chunkRows_ == 0 || tileSize_ <= 0) {
@@ -1020,38 +1034,80 @@ void TileLayerGraphics::drawMaterial(
         }
         return buffer.get();
     };
-    const auto drawRuns =
-        [&](const sf::VertexArray& vertices, sf::VertexBuffer* buffer,
-            const std::vector<TileChunk::MaterialRun>& runs,
-            std::size_t verticesPerCell, const auto& textureForRun) {
-            for (const auto& run : runs) {
-                if (transmissionPass) {
-                    const bool blocks =
-                        hasLayerMaterial
-                            ? materialAnalysis(analyses, *run.material, layer)
-                                  .mayBlockLight
-                            : run.mayBlockLight;
-                    if (!blocks) {
-                        continue;
-                    }
-                }
-                const sf::Texture& texture = textureForRun(run);
-                context.textureSize = texture.getSize();
-                const auto program =
-                    programs.bind(*run.material, {}, layer, {}, pass, context);
-                sf::RenderStates drawStates = states;
-                drawStates.shader = program.get();
-                drawStates.texture = &texture;
-                const auto first = run.firstCell * verticesPerCell;
-                const auto count = run.cellCount * verticesPerCell;
-                if (buffer != nullptr) {
-                    target.draw(*buffer, first, count, drawStates);
-                } else {
-                    target.draw(&vertices[first], count,
-                                sf::PrimitiveType::Triangles, drawStates);
+    const auto drawRuns = [&](const sf::VertexArray& vertices,
+                              sf::VertexBuffer* buffer,
+                              const std::vector<TileChunk::MaterialRun>& runs,
+                              std::size_t verticesPerCell,
+                              const auto& textureForRun) {
+        for (const auto& run : runs) {
+            ludork::engine::materials::MaterialCompiler::Analysis analysis;
+            if (reflections || (transmissionPass && hasLayerMaterial)) {
+                analysis = materialAnalysis(analyses, *run.material, layer);
+            }
+            if (transmissionPass) {
+                const bool blocks = hasLayerMaterial ? analysis.mayBlockLight
+                                                     : run.mayBlockLight;
+                if (!blocks) {
+                    continue;
                 }
             }
-        };
+            const sf::Texture& texture = textureForRun(run);
+            context.textureSize = texture.getSize();
+            const auto draw = [&](std::size_t firstCell, std::size_t cellCount,
+                                  const ReflectionPages* pages) {
+                if (pages && pass == ludork::engine::materials::
+                                         MaterialCompiler::Pass::Source) {
+                    return;
+                }
+                const auto submit = [&](const auto& drawContext) {
+                    const auto program = programs.bind(*run.material, {}, layer,
+                                                       {}, pass, drawContext);
+                    sf::RenderStates drawStates = states;
+                    drawStates.shader = program.get();
+                    drawStates.texture = &texture;
+                    const auto first = firstCell * verticesPerCell;
+                    const auto count = cellCount * verticesPerCell;
+                    if (buffer != nullptr) {
+                        target.draw(*buffer, first, count, drawStates);
+                    } else {
+                        target.draw(&vertices[first], count,
+                                    sf::PrimitiveType::Triangles, drawStates);
+                    }
+                };
+                if (!pages) {
+                    submit(context);
+                    return;
+                }
+                auto pageContext = context;
+                for (const auto& page : *pages) {
+                    page.bind(pageContext);
+                    submit(pageContext);
+                }
+            };
+            if (!reflections || !analysis.mayReflect) {
+                draw(run.firstCell, run.cellCount, nullptr);
+                continue;
+            }
+            const auto pagesAt = [&](std::size_t i) {
+                return reflections(
+                    sf::Vector2i(vertices[i * verticesPerCell].position) /
+                        tileSize_,
+                    analysis.reflectUpwards);
+            };
+            const auto end = run.firstCell + run.cellCount;
+            std::size_t first = run.firstCell;
+            const auto* pages = pagesAt(first);
+            for (std::size_t i = first + 1; i < end; ++i) {
+                const auto* next = pagesAt(i);
+                if (next != pages) {
+                    draw(first, i - first, pages);
+                    first = i;
+                    pages = next;
+                }
+            }
+            draw(first, end - first, pages);
+        }
+    };
     int submitted = 0;
     for (int y = range.firstY; y <= range.lastY; ++y) {
         for (int x = range.firstX; x <= range.lastX; ++x) {

@@ -1077,7 +1077,32 @@
     }
   },
   "actors": {
-    "floor": [],
+    "floor": [
+      {
+        "tag": "Actors_BP_Mirror_default_0_6",
+        "bp": "Data.Blueprints.Actors.BP_Mirror",
+        "position": [
+          11,
+          6
+        ]
+      },
+      {
+        "tag": "Actors_BP_Mirror_default_1_6",
+        "bp": "Data.Blueprints.Actors.BP_Mirror",
+        "position": [
+          12,
+          6
+        ]
+      },
+      {
+        "tag": "Actors_BP_Mirror_default_2_6",
+        "bp": "Data.Blueprints.Actors.BP_Mirror",
+        "position": [
+          13,
+          6
+        ]
+      }
+    ],
     "default": [
       {
         "tag": "Downstair",
@@ -1112,6 +1137,36 @@
         ]
       }
     ]
+  },
+  "BPClassVarChanged": {
+    "Actors_BP_Mirror_default_1_6": {
+      "defaultRect": [
+        [
+          32,
+          0,
+          32,
+          96
+        ]
+      ],
+      "defaultOrigin": [
+        16,
+        96
+      ]
+    },
+    "Actors_BP_Mirror_default_2_6": {
+      "defaultRect": [
+        [
+          64,
+          32,
+          32,
+          64
+        ]
+      ],
+      "defaultOrigin": [
+        16,
+        64
+      ]
+    }
   },
   "type": "map"
 }

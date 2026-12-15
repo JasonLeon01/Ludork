@@ -33,32 +33,22 @@ vec4 sampleSprite(vec2 uv) {
 uniform sampler2D u_ambientLight;
 uniform sampler2D u_directLight;
 uniform sampler2D u_reflectionSource;
-uniform sampler2D u_surfaceMask;
+uniform vec4 u_reflectionBounds;
+uniform float u_reflectionAxis;
 uniform vec3 u_uniformAmbient;
 uniform float u_useAmbientTexture;
 uniform vec2 u_targetSize;
-uniform vec4 u_worldView;
-uniform vec2 u_viewSinCos;
 uniform float u_lighting;
 uniform float u_reflection;
-vec2 worldToScreen(vec2 world) {
-    vec2 delta = world - (u_worldView.xy + u_worldView.zw * 0.5);
-    vec2 unrotated = vec2(delta.x * u_viewSinCos.y + delta.y * u_viewSinCos.x,
-                         -delta.x * u_viewSinCos.x + delta.y * u_viewSinCos.y);
-    vec2 topLeft = unrotated / u_worldView.zw + vec2(0.5);
-    return vec2(topLeft.x, 1.0 - topLeft.y);
-}
-vec4 materialReflection(float strength) {
-    if (u_reflection < 0.5 || strength <= 0.0) return vec4(0.0);
-    vec2 cell = floor(v_worldPosition / u_cellSize);
-    if (cell.y <= 0.0) return vec4(0.0);
-    vec2 local = fract(v_worldPosition / u_cellSize);
-    vec2 sourceWorld = (cell + vec2(0.0, -1.0) + vec2(local.x, 1.0-local.y)) * u_cellSize;
-    vec2 uv = worldToScreen(sourceWorld);
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
-    vec4 source = texture(u_reflectionSource, uv);
-    vec4 mask = texture(u_surfaceMask, uv);
-    float block = mask.a > 0.0 ? clamp(mask.r / mask.a, 0.0, 1.0) : 0.0;
-    if (source.a > 0.0) source.rgb /= source.a;
-    return vec4(source.rgb, clamp(strength * block * source.a, 0.0, 1.0));
+uniform mat4 u_worldToLightUV;
+
+vec3 litBaseColor(vec3 base, float weight, vec2 uv, bool inView) {
+    if (u_lighting <= 0.5 || weight <= 0.0) return base;
+    vec3 light = u_useAmbientTexture > 0.5
+        ? texture(u_ambientLight, gl_FragCoord.xy / u_targetSize).rgb
+        : u_uniformAmbient;
+    if (inView) {
+        light = clamp(light + texture(u_directLight, uv).rgb, 0.0, 1.0);
+    }
+    return base * mix(vec3(1.0), light, weight);
 }

@@ -254,17 +254,12 @@ void TileLayer::drawMaterialPass(
     sf::RenderTarget& target, sf::RenderStates states,
     ludork::engine::materials::MaterialProgramCache& programs,
     ludork::engine::materials::MaterialCompiler::Pass pass,
-    ludork::engine::materials::MaterialProgramCache::Context context) const {
+    ludork::engine::materials::MaterialProgramCache::Context context,
+    const ReflectionLookup& reflections) const {
     context.time = materialTime_;
     const auto layer = getLayerMaterial();
     TileLayerGraphics::drawMaterial(target, states, programs, layer.get(), pass,
-                                    context);
-}
-
-bool TileLayer::hasReflectiveMaterial(const sf::FloatRect& bounds) const {
-    const auto layer = getLayerMaterial();
-    return TileLayerGraphics::hasReflectiveMaterial(
-        layer.get(), getInverseTransform().transformRect(bounds));
+                                    context, reflections);
 }
 
 std::shared_ptr<const TileLayerGraphics::Occlusion> TileLayer::getOcclusion()

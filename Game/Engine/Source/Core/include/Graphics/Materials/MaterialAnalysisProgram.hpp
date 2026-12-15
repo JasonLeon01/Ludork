@@ -65,7 +65,7 @@ public:
 
 private:
     static constexpr std::array<int, MaterialSurfaceFieldCount>
-        MaterialSurfaceFieldWidths{3, 1, 3, 1, 1, 1, 2};
+        MaterialSurfaceFieldWidths{3, 1, 3, 1, 1, 1, 0, 2};
 
     Value evaluateInstruction(const Instruction& instruction,
                               const std::vector<Value>& values,

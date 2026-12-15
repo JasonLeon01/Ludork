@@ -12,7 +12,7 @@
 #include <SFML/Graphics/RHI/Device.hpp>
 
 #include <algorithm>
-#include <cmath>
+#include <array>
 #include <cstring>
 #include <stdexcept>
 #include <utility>
@@ -126,15 +126,14 @@ MaterialProgramCache::Impl::Program& MaterialProgramCache::Impl::program(
     const std::string directory =
         "/Game/Assets/Shaders/MaterialGenerated/" +
         MaterialGenerated::programDirectory(material, layer);
-    static constexpr const char* passes[] = {"color", "surface", "transmission",
-                                             "source"};
     ludork::runtime::graphics::ShaderCache::Program input;
     input.source.stages = {
         {ludork::runtime::graphics::ShaderTranslator::Stage::Vertex,
          value.sources.vertex, directory + "/vertex.vert"},
         {ludork::runtime::graphics::ShaderTranslator::Stage::Fragment,
          value.sources.fragment,
-         directory + "/" + passes[static_cast<std::size_t>(pass)] + ".frag"}};
+         directory + "/" + schema::passNames[static_cast<std::size_t>(pass)] +
+             ".frag"}};
     ShaderLogCaptureImpl diagnostics;
     try {
 #ifdef __EMSCRIPTEN__
@@ -167,9 +166,10 @@ MaterialProgramCache::Impl::Program& MaterialProgramCache::Impl::program(
     value.activeContext.cellSize = has("u_cellSize");
     value.activeContext.tint = has("u_tint");
     value.activeContext.worldTransform = has("u_worldTransform");
+    value.activeContext.worldToLightUV = has("u_worldToLightUV");
     value.activeContext.targetSize = has("u_targetSize");
-    value.activeContext.worldView = has("u_worldView");
-    value.activeContext.viewSinCos = has("u_viewSinCos");
+    value.activeContext.reflectionBounds = has("u_reflectionBounds");
+    value.activeContext.reflectionAxis = has("u_reflectionAxis");
     value.activeContext.lighting = has("u_lighting");
     value.activeContext.reflection = has("u_reflection");
     value.activeContext.premultipliedSource = has("u_premultipliedSource");
@@ -178,7 +178,6 @@ MaterialProgramCache::Impl::Program& MaterialProgramCache::Impl::program(
     value.activeContext.ambientLight = has("u_ambientLight");
     value.activeContext.directLight = has("u_directLight");
     value.activeContext.reflectionSource = has("u_reflectionSource");
-    value.activeContext.surfaceMask = has("u_surfaceMask");
     value.usesLocalPosition =
         value.sources.fragment.find("v_localPosition") != std::string::npos;
     value.cachedParameters.reserve(value.sources.uniforms.size());
@@ -352,9 +351,12 @@ void MaterialProgramCache::Impl::context(Program& program,
             "Lit material context requires ambient and direct light textures");
     }
     if (context.reflection &&
-        (!context.reflectionSource || !context.surfaceMask)) {
+        (!context.reflectionSource ||
+         context.reflectionMax.x <= context.reflectionMin.x ||
+         context.reflectionMax.y <= context.reflectionMin.y)) {
         throw std::invalid_argument(
-            "Reflective material context requires source and surface textures");
+            "Reflective material context requires a source texture and "
+            "positive bounds");
     }
     const ActiveContextUniforms& active = program.activeContext;
     ContextState& state = program.contextState;
@@ -407,15 +409,22 @@ void MaterialProgramCache::Impl::context(Program& program,
             state.tint = tint;
         }
     }
-    if (active.worldTransform) {
-        const float* matrix = context.worldTransform.getMatrix();
-        if (force || std::memcmp(state.worldTransform.data(), matrix,
-                                 sizeof(state.worldTransform)) != 0) {
-            shader.setUniform("u_worldTransform",
-                              sf::Glsl::Mat4(context.worldTransform));
-            std::memcpy(state.worldTransform.data(), matrix,
-                        sizeof(state.worldTransform));
+    const auto bindTransform = [&](const char* name,
+                                   const sf::Transform& transform,
+                                   std::array<float, 16>& cached) {
+        const float* matrix = transform.getMatrix();
+        if (force || std::memcmp(cached.data(), matrix, sizeof(cached)) != 0) {
+            shader.setUniform(name, sf::Glsl::Mat4(transform));
+            std::memcpy(cached.data(), matrix, sizeof(cached));
         }
+    };
+    if (active.worldTransform) {
+        bindTransform("u_worldTransform", context.worldTransform,
+                      state.worldTransform);
+    }
+    if (active.worldToLightUV && context.lighting) {
+        bindTransform("u_worldToLightUV", context.worldToLightUV,
+                      state.worldToLightUV);
     }
     if (active.targetSize) {
         const sf::Vector2f targetSize(context.targetSize);
@@ -424,22 +433,19 @@ void MaterialProgramCache::Impl::context(Program& program,
             state.targetSize = targetSize;
         }
     }
-    if (active.worldView) {
-        const sf::Glsl::Vec4 worldView(
-            context.worldView.position.x, context.worldView.position.y,
-            context.worldView.size.x, context.worldView.size.y);
-        if (force || !equalsVec4(state.worldView, worldView)) {
-            shader.setUniform("u_worldView", worldView);
-            state.worldView = worldView;
+    if (active.reflectionBounds) {
+        const sf::Glsl::Vec4 reflectionBounds(
+            context.reflectionMin.x, context.reflectionMin.y,
+            context.reflectionMax.x, context.reflectionMax.y);
+        if (force || !equalsVec4(state.reflectionBounds, reflectionBounds)) {
+            shader.setUniform("u_reflectionBounds", reflectionBounds);
+            state.reflectionBounds = reflectionBounds;
         }
     }
-    if (active.viewSinCos) {
-        const float radians = context.viewRotation * 0.017453292519943295f;
-        const sf::Vector2f viewSinCos(std::sin(radians), std::cos(radians));
-        if (force || state.viewSinCos != viewSinCos) {
-            shader.setUniform("u_viewSinCos", viewSinCos);
-            state.viewSinCos = viewSinCos;
-        }
+    if (active.reflectionAxis &&
+        (force || state.reflectionAxis != context.reflectionAxis)) {
+        shader.setUniform("u_reflectionAxis", context.reflectionAxis);
+        state.reflectionAxis = context.reflectionAxis;
     }
     if (active.lighting) {
         const float lighting = context.lighting ? 1.0f : 0.0f;
@@ -474,8 +480,7 @@ void MaterialProgramCache::Impl::context(Program& program,
             state.useAmbientTexture = useAmbientTexture;
         }
     }
-    if (active.ambientLight || active.directLight || active.reflectionSource ||
-        active.surfaceMask) {
+    if (active.ambientLight || active.directLight || active.reflectionSource) {
         const sf::Texture* fallback = nullptr;
         const auto resolve =
             [&](const sf::Texture* candidate) -> const sf::Texture& {
@@ -509,14 +514,6 @@ void MaterialProgramCache::Impl::context(Program& program,
             if (force || state.reflectionSource != binding) {
                 shader.setUniform("u_reflectionSource", tex);
                 state.reflectionSource = binding;
-            }
-        }
-        if (active.surfaceMask) {
-            const sf::Texture& tex = resolve(context.surfaceMask);
-            const TextureBinding binding = textureBinding(tex);
-            if (force || state.surfaceMask != binding) {
-                shader.setUniform("u_surfaceMask", tex);
-                state.surfaceMask = binding;
             }
         }
     }

@@ -1,6 +1,7 @@
 #include "GameMapRendererImpl.hpp"
 
 #include <Fog/FogController.hpp>
+#include <Gameplay/Character.hpp>
 #include <Panorama/PanoramaController.hpp>
 #include <Graphics.hpp>
 
@@ -17,6 +18,7 @@ MapRenderer::Sprite GameMapRendererImpl::actorSprite(
     sprite.layer = layer;
     sprite.texture = actor->getSpriteTexture();
     sprite.textureRect = actor->getTextureRect();
+    sprite.isCharacter = ludork::Cast<Character>(actor.get()) != nullptr;
     sprite.transform = actor->getTransform();
     sprite.material = actor->getMaterial();
     sprite.colour = {255, 255, 255,

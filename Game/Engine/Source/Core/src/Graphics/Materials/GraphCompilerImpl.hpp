@@ -46,6 +46,7 @@ private:
                                   surface_field_name::LightingWeight,
                                   surface_field_name::LightBlock,
                                   surface_field_name::ReflectionStrength,
+                                  surface_field_name::ReflectionUpwards,
                                   surface_field_name::VertexOffset};
 
     Expression record(Expression expression,

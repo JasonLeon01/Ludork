@@ -13,6 +13,7 @@ inline constexpr char Constant[] = "Constant";
 inline constexpr char Parameter[] = "Parameter";
 inline constexpr char Time[] = "Time";
 inline constexpr char LocalUV[] = "LocalUV";
+inline constexpr char TextureUV[] = "TextureUV";
 inline constexpr char LocalPosition[] = "LocalPosition";
 inline constexpr char WorldPosition[] = "WorldPosition";
 inline constexpr char FrameSize[] = "FrameSize";
@@ -71,6 +72,7 @@ inline constexpr char Min[] = "Min";
 inline constexpr char Max[] = "Max";
 }  // namespace port_name
 
+inline constexpr std::array passNames{"color", "transmission", "source"};
 inline constexpr std::array<int, 3> composeWidths{2, 3, 4};
 inline constexpr std::string_view positionChannels = "xyzw";
 inline constexpr std::string_view colorChannels = "rgba";

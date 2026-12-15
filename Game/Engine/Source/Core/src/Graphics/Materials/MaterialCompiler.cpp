@@ -236,9 +236,6 @@ std::string fragmentPass(const MaterialCompiledStage& stage,
     if (pass == MaterialCompiler::Pass::Transmission) {
         return materialShaders::Passes::TransmissionFragment;
     }
-    if (pass == MaterialCompiler::Pass::Surface) {
-        return materialShaders::Passes::SurfaceFragment;
-    }
     if (pass == MaterialCompiler::Pass::Source) {
         return materialShaders::Passes::SourceFragment;
     }
@@ -289,10 +286,11 @@ MaterialCompiler::Analysis analysisOf(const MaterialCompiledStage& fragment,
              .surface[surfaceFieldIndex(
                  MaterialSurfaceField::ReflectionStrength)]
              .zero &&
-        !fragment
-             .surface[surfaceFieldIndex(MaterialSurfaceField::LightingWeight)]
-             .zero &&
         !fragment.surface[surfaceFieldIndex(MaterialSurfaceField::Alpha)].zero;
+    result.reflectUpwards = !fragment
+                                 .surface[surfaceFieldIndex(
+                                     MaterialSurfaceField::ReflectionUpwards)]
+                                 .zero;
     result.vertexDisplacement =
         !vertex.surface[surfaceFieldIndex(MaterialSurfaceField::VertexOffset)]
              .zero;
@@ -334,14 +332,11 @@ MaterialCompiler::Sources MaterialCompiler::compile(
         fields = surfaceFieldMask(MaterialSurfaceField::Alpha) |
                  surfaceFieldMask(MaterialSurfaceField::LightBlock);
     }
-    if (pass == Pass::Surface) {
-        fields = surfaceFieldMask(MaterialSurfaceField::Alpha) |
-                 surfaceFieldMask(MaterialSurfaceField::LightBlock);
-    }
     if (pass == Pass::Source) {
         fields = surfaceFieldMask(MaterialSurfaceField::BaseColor) |
                  surfaceFieldMask(MaterialSurfaceField::Alpha) |
-                 surfaceFieldMask(MaterialSurfaceField::Emission);
+                 surfaceFieldMask(MaterialSurfaceField::Emission) |
+                 surfaceFieldMask(MaterialSurfaceField::LightingWeight);
     }
     const MaterialCompiledStage fragment =
         fields == FragmentMaterialSurfaceFields

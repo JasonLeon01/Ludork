@@ -42,9 +42,10 @@ public:
         float cellSize = 0.0f;
         sf::Glsl::Vec4 tint;
         std::array<float, 16> worldTransform{};
+        std::array<float, 16> worldToLightUV{};
         sf::Vector2f targetSize;
-        sf::Glsl::Vec4 worldView;
-        sf::Vector2f viewSinCos;
+        sf::Glsl::Vec4 reflectionBounds;
+        float reflectionAxis = 0.0f;
         float lighting = 0.0f;
         float reflection = 0.0f;
         float premultipliedSource = 0.0f;
@@ -53,7 +54,6 @@ public:
         TextureBinding ambientLight;
         TextureBinding directLight;
         TextureBinding reflectionSource;
-        TextureBinding surfaceMask;
     };
 
     struct ActiveContextUniforms {
@@ -65,9 +65,10 @@ public:
         bool cellSize = false;
         bool tint = false;
         bool worldTransform = false;
+        bool worldToLightUV = false;
         bool targetSize = false;
-        bool worldView = false;
-        bool viewSinCos = false;
+        bool reflectionBounds = false;
+        bool reflectionAxis = false;
         bool lighting = false;
         bool reflection = false;
         bool premultipliedSource = false;
@@ -76,7 +77,6 @@ public:
         bool ambientLight = false;
         bool directLight = false;
         bool reflectionSource = false;
-        bool surfaceMask = false;
     };
 
     struct Program {

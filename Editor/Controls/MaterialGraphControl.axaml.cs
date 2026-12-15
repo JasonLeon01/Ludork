@@ -430,11 +430,11 @@ public sealed partial class MaterialGraphControl : UserControl
                 .Where(descriptor => descriptor["type"]!.GetValue<string>() != "Surface")
                 .GroupBy(descriptor => descriptor["category"]!.GetValue<string>()))
             {
-                MenuItem group = new() { Header = category.Key };
+                MenuItem group = new() { Header = MaterialDisplayNames.Node(category.Key, model.ProjectPath) };
                 foreach (JsonObject descriptor in category)
                 {
                     string type = descriptor["type"]!.GetValue<string>();
-                    MenuItem item = new() { Header = descriptor["displayName"]?.GetValue<string>() ?? type };
+                    MenuItem item = new() { Header = MaterialDisplayNames.Node(type, model.ProjectPath, descriptor["displayName"]?.GetValue<string>()) };
                     item.Click += (_, _) =>
                     {
                         model.AddNode(type, position);

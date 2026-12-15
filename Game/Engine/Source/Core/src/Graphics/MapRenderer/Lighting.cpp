@@ -251,7 +251,7 @@ void MapRenderer::Impl::renderLighting(const Scene& scene, const View& view,
                 if (!bounds.findIntersection(lightRect)) {
                     continue;
                 }
-                drawSpriteMask(sprite, dynamic, true);
+                drawSpriteTransmission(sprite, dynamic);
                 const int left = std::max(
                     0, static_cast<int>(std::floor(bounds.position.x / cell)) -
                            occupancyOrigin.x);

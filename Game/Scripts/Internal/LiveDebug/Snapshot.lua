@@ -72,7 +72,7 @@ local function light(actor, view)
         position = { position.x - view.x * cellSize, position.y - view.y * cellSize },
         colour = colour(component.lightColour),
         radius = component.lightRadius,
-        intensity = 1
+        intensity = 1,
     }
 end
 
@@ -86,7 +86,7 @@ local function fog(settings)
         scale = settings.scale,
         velocity = vector(settings.velocity),
         turbulence = settings.turbulence,
-        seed = settings.seed
+        seed = settings.seed,
     }
 end
 
@@ -105,9 +105,10 @@ local function visual(actor, view, cellPosition)
     return {
         texturePath = texture ~= nil and GlobalCore.TextureManager.getPath(texture) or "",
         textureRect = { left, top, width, height },
+        isCharacter = Class.isInstance(actor, Engine.Character),
         translation = {
             position.x - cellPosition.x * cellSize + translation.x,
-            position.y - cellPosition.y * cellSize + translation.y
+            position.y - cellPosition.y * cellSize + translation.y,
         },
         scale = vector(actor:getScale()),
         origin = vector(actor:getOrigin()),
@@ -115,7 +116,7 @@ local function visual(actor, view, cellPosition)
         visible = actor:isVisibleInHierarchy(),
         material = actor:getMaterial(),
         materialParameters = actor.materialParameters,
-        light = light(actor, view)
+        light = light(actor, view),
     }
 end
 
@@ -166,7 +167,7 @@ function Snapshot.Actors(view)
                 runtimeId = actorId(actor),
                 parentRuntimeId = parent ~= nil and actorId(parent) or nil,
                 position = { position.x - view.x, position.y - view.y },
-                visual = visual(actor, view, position)
+                visual = visual(actor, view, position),
             }
         end
         for _, child in ipairs(actor:getChildren()) do
@@ -212,7 +213,7 @@ function Snapshot.Map(view, actors)
             visible = layer:getVisible(),
             tiles = tiles,
             autoTiles = autoTiles,
-            material = data.material
+            material = data.material,
         }
     end
     local worldSize = view.gameMap:getSize()
@@ -230,7 +231,7 @@ function Snapshot.Map(view, actors)
         fog = fog(view.gameMap:getFogSettings()),
         renderOrigin = view.region ~= nil and { view.x, view.y } or nil,
         renderWorldSize = view.region ~= nil and { worldSize.x, worldSize.y } or nil,
-        regionFog = regionSettings ~= nil and fog(regionSettings) or nil
+        regionFog = regionSettings ~= nil and fog(regionSettings) or nil,
     }
 end
 

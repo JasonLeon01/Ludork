@@ -34,9 +34,14 @@ internal static class MaterialPropertyForm
             meta["PathFilter"] = "*.png *.jpg *.jpeg";
         }
         IReadOnlyList<BlueprintVariableOption> options = (descriptor["options"] as JsonArray ?? []).Select(option =>
-            option is JsonObject choice
-                ? new BlueprintVariableOption(choice["label"]?.GetValue<string>() ?? string.Empty, choice["value"])
-                : new BlueprintVariableOption(option?.ToString() ?? string.Empty, option)).ToArray();
+        {
+            if (option is not JsonObject choice)
+                return new BlueprintVariableOption(option?.ToString() ?? string.Empty, option);
+            string label = choice["label"]?.GetValue<string>() ?? string.Empty;
+            if (type == "bool")
+                label = MaterialDisplayNames.Label(label, gameData.ProjectPath);
+            return new BlueprintVariableOption(label, choice["value"]);
+        }).ToArray();
         BlueprintVariableForm form = new()
         {
             ProjectDirectory = gameData.ProjectPath,

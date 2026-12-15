@@ -33,6 +33,7 @@
 ---@class Internal.LiveDebug.Visual
 ---@field texturePath        string
 ---@field textureRect        number[]
+---@field isCharacter        boolean
 ---@field translation        number[]
 ---@field scale              number[]
 ---@field origin             number[]

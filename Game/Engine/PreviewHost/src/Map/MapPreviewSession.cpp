@@ -296,6 +296,8 @@ void MapPreviewSession::Impl::updateSprite(std::size_t index,
         sprite.texture = texture(path);
     }
     sprite.textureRect = textureRect(fields);
+    sprite.isCharacter =
+        map_preview_data::boolean(fields, "isCharacter", false);
     sf::Transformable transform;
     transform.setPosition(map_preview_data::vector(fields, "position") +
                           map_preview_data::vector(fields, "translation"));

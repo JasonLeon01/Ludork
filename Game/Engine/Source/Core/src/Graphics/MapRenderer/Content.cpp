@@ -1,12 +1,37 @@
 #include "MapRendererImpl.hpp"
 
+#include <Direction.hpp>
 #include <EngineState.hpp>
 #include <Runtime/Graphics/ScopedSceneLighting.hpp>
 #include <Utils/Render.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <optional>
 #include <set>
+#include <span>
+
+namespace {
+
+std::optional<int> mirroredCharacterRow(const MapRenderer::Sprite& sprite) {
+    constexpr int upRow = static_cast<int>(Direction::UP);
+    const auto& rect = sprite.textureRect;
+    const int height = rect.size.y;
+    if (!sprite.isCharacter || !sprite.texture || height <= 0 ||
+        height > std::numeric_limits<int>::max() / upRow ||
+        static_cast<unsigned int>(height) >
+            sprite.texture->getSize().y / (upRow + 1u)) {
+        return std::nullopt;
+    }
+    const int up = upRow * height;
+    if (rect.position.y == 0 || rect.position.y == up) {
+        return up - rect.position.y;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
 
 void MapRenderer::Impl::appendSpriteQuad(std::vector<sf::Vertex>& vertices,
                                          const Sprite& sprite, sf::Color tint) {
@@ -36,8 +61,7 @@ void MapRenderer::Impl::flushSpriteBatch(
     sf::RenderTarget& target, const sf::RenderStates& baseStates,
     const ludork::engine::materials::MaterialResource& resource,
     const sf::Texture& texture,
-    ludork::engine::materials::MaterialCompiler::Pass pass, float time,
-    bool maskPass) {
+    ludork::engine::materials::MaterialCompiler::Pass pass, float time) {
     if (spriteBatchVertices_.empty()) {
         return;
     }
@@ -47,10 +71,6 @@ void MapRenderer::Impl::flushSpriteBatch(
     context.textureRect = {{0, 0}, sf::Vector2i(texture.getSize())};
     context.targetSize = target.getSize();
     context.worldTransform = baseStates.transform;
-    if (maskPass) {
-        context.lighting = false;
-        context.reflection = false;
-    }
     static const RuntimeData::Map emptyParameters;
     const auto program = materialPrograms_.bind(
         resource, emptyParameters, nullptr, emptyParameters, pass, context);
@@ -65,7 +85,8 @@ void MapRenderer::Impl::flushSpriteBatch(
 
 void MapRenderer::Impl::drawSprite(const Sprite& value,
                                    sf::RenderTarget& target,
-                                   const sf::RenderStates& states, float time) {
+                                   const sf::RenderStates& states, float time,
+                                   const ReflectionPages* pages) {
     if (!value.visible || !value.texture || value.presentationOpacity <= 0.0f) {
         return;
     }
@@ -86,18 +107,30 @@ void MapRenderer::Impl::drawSprite(const Sprite& value,
     context.textureRect = value.textureRect;
     context.targetSize = target.getSize();
     context.worldTransform = spriteStates.transform;
-    const auto program =
-        materialPrograms_.bind(*resource, value.materialParameters, nullptr, {},
-                               materialPass_, context);
-    spriteStates.shader = program.get();
-    target.draw(sprite, spriteStates);
+    const auto draw = [&] {
+        const auto program =
+            materialPrograms_.bind(*resource, value.materialParameters, nullptr,
+                                   {}, materialPass_, context);
+        spriteStates.shader = program.get();
+        target.draw(sprite, spriteStates);
+    };
+    if (!pages) {
+        draw();
+        return;
+    }
+    for (const auto& page : *pages) {
+        page.bind(context);
+        draw();
+    }
 }
 
 void MapRenderer::Impl::drawContent(const Scene& scene,
                                     sf::RenderTarget& target,
                                     const sf::RenderStates& states,
                                     const Options& options,
-                                    const DrawHooks& hooks) {
+                                    const DrawHooks& hooks,
+                                    const ReflectionKey* capture,
+                                    ReflectionTarget* reflectionTarget) {
     const bool ownsPrepared = !preparedSpritesValid_;
     struct PreparedScope {
         bool active;
@@ -122,12 +155,30 @@ void MapRenderer::Impl::drawContent(const Scene& scene,
     const ludork::runtime::graphics::ScopedSceneLighting lightingScope(
         lightingContext);
     const std::vector<const Region*> regions = orderedRegions(scene);
+    std::optional<sf::FloatRect> ambientView;
+    const auto prepareAmbient = [&](const sf::View& source) {
+        const sf::FloatRect projection{source.getCenter(), source.getSize()};
+        if (reflectionTarget && !uniformAmbientActive_ &&
+            ambientView != projection) {
+            setReflectionAmbient(*reflectionTarget, source, scene.ambientLight,
+                                 regions);
+            ambientView = projection;
+        }
+    };
     std::set<int> priorities{0};
     for (const Region* region : regions) {
         priorities.insert(region->priority);
     }
-    const bool hasAnyHooks =
-        static_cast<bool>(hooks.beforeSprite || hooks.afterSprite);
+    const bool mirror = capture && capture->upwards;
+    sf::View reflectedActors;
+    if (mirror) {
+        const auto& background = target.getView();
+        const auto centre = background.getCenter();
+        reflectedActors.setCenter({centre.x, 2.f * capture->axis - centre.y});
+        reflectedActors.setSize(
+            {background.getSize().x, -background.getSize().y});
+    }
+    std::vector<std::size_t> mirrorSprites;
     for (const std::string& name : scene.layerOrder) {
         const float opacity =
             options.activeLayer.empty() || options.activeLayer == name
@@ -142,6 +193,7 @@ void MapRenderer::Impl::drawContent(const Scene& scene,
             destination = &buffer;
         }
         for (const int priority : priorities) {
+            prepareAmbient(target.getView());
             for (const Region* region : regions) {
                 if (region->priority != priority) {
                     continue;
@@ -156,72 +208,66 @@ void MapRenderer::Impl::drawContent(const Scene& scene,
                 layerStates.transform.translate(
                     sf::Vector2f(region->cellOrigin) *
                     static_cast<float>(EngineState::CellSize));
-                layer->drawMaterialPass(*destination, layerStates,
-                                        materialPrograms_, materialPass_,
-                                        materialContext_);
+                layer->drawMaterialPass(
+                    *destination, layerStates, materialPrograms_, materialPass_,
+                    materialContext_,
+                    ownsPrepared || reflectionPlanes_.empty()
+                        ? TileLayerGraphics::ReflectionLookup{}
+                        : reflectionLookup(*layer, region->cellOrigin,
+                                           capture));
             }
-            const ludork::engine::materials::MaterialResource* batchMaterial =
-                nullptr;
-            const sf::Texture* batchTexture = nullptr;
-            spriteBatchVertices_.clear();
-            const auto flush = [&]() {
-                if (batchMaterial != nullptr && batchTexture != nullptr &&
-                    !spriteBatchVertices_.empty()) {
-                    flushSpriteBatch(*destination, states, *batchMaterial,
-                                     *batchTexture, materialPass_, options.time,
-                                     false);
+            const auto& indices = spriteIndices(name, priority);
+            if (!mirror) {
+                drawSprites(indices, *destination, states, options, hooks,
+                            capture);
+                continue;
+            }
+            mirrorSprites.clear();
+            for (const auto index : indices) {
+                const auto& entry = preparedSprites_[index];
+                if (!entry.resource ||
+                    entry.sprite->presentationOpacity <= 0.f ||
+                    entry.bottom() < capture->axis ||
+                    (entry.analysis.mayReflect && entry.plane() == *capture)) {
+                    continue;
                 }
-                batchMaterial = nullptr;
-                batchTexture = nullptr;
+                auto projected = entry.worldBounds;
+                projected.position.y += 2.f * (capture->axis - entry.bottom());
+                if (intersectsCamera(projected,
+                                     reflectedActors.getTransform())) {
+                    mirrorSprites.push_back(index);
+                }
+            }
+            if (mirrorSprites.empty()) {
+                continue;
+            }
+            const auto bottom = [&](std::size_t index) {
+                return preparedSprites_[index].bottom();
             };
-            for (const std::size_t index : spriteIndices(name, priority)) {
-                const PreparedSprite& prepared = preparedSprites_[index];
-                const Sprite& sprite = *prepared.sprite;
-                const bool needsHooks =
-                    hasAnyHooks &&
-                    (!hooks.hasSpriteHooks || hooks.hasSpriteHooks(sprite.id));
-                const bool drawable =
-                    prepared.inView && sprite.presentationOpacity > 0.0f;
-                if (!drawable) {
-                    if (needsHooks) {
-                        flush();
-                        if (hooks.beforeSprite) {
-                            hooks.beforeSprite(sprite.id, *destination, states);
-                        }
-                        if (hooks.afterSprite) {
-                            hooks.afterSprite(sprite.id, *destination, states);
-                        }
-                    }
-                    continue;
+            std::stable_sort(mirrorSprites.begin(), mirrorSprites.end(),
+                             [&](std::size_t a, std::size_t b) {
+                                 return bottom(a) > bottom(b);
+                             });
+            const sf::View previous = destination->getView();
+            std::span<const std::size_t> remaining(mirrorSprites);
+            while (!remaining.empty()) {
+                const float feet = bottom(remaining.front());
+                std::size_t count = 1;
+                while (count < remaining.size() &&
+                       bottom(remaining[count]) == feet) {
+                    ++count;
                 }
-                const bool batchable = !needsHooks &&
-                                       sprite.materialParameters.empty() &&
-                                       prepared.resource != nullptr &&
-                                       materialPrograms_.canBatchSprites(
-                                           *prepared.resource, materialPass_);
-                if (batchable) {
-                    if (batchMaterial != prepared.resource.get() ||
-                        batchTexture != sprite.texture.get()) {
-                        flush();
-                        batchMaterial = prepared.resource.get();
-                        batchTexture = sprite.texture.get();
-                    }
-                    sf::Color tint = sprite.colour;
-                    tint.a = static_cast<std::uint8_t>(std::clamp(
-                        tint.a * sprite.presentationOpacity, 0.0f, 255.0f));
-                    appendSpriteQuad(spriteBatchVertices_, sprite, tint);
-                    continue;
-                }
-                flush();
-                if (needsHooks && hooks.beforeSprite) {
-                    hooks.beforeSprite(sprite.id, *destination, states);
-                }
-                drawSprite(sprite, *destination, states, options.time);
-                if (needsHooks && hooks.afterSprite) {
-                    hooks.afterSprite(sprite.id, *destination, states);
-                }
+                // Shift the view so lighting still samples the original world
+                // position.
+                sf::View actorView = reflectedActors;
+                actorView.move({0.f, 2.f * (feet - capture->axis)});
+                destination->setView(actorView);
+                prepareAmbient(actorView);
+                drawSprites(remaining.first(count), *destination, states,
+                            options, hooks, capture);
+                remaining = remaining.subspan(count);
             }
-            flush();
+            destination->setView(previous);
         }
         if (hooks.afterLayer) {
             hooks.afterLayer(name, *destination, states);
@@ -238,4 +284,92 @@ void MapRenderer::Impl::drawContent(const Scene& scene,
             target.setView(previous);
         }
     }
+}
+
+void MapRenderer::Impl::drawSprites(std::span<const std::size_t> indices,
+                                    sf::RenderTarget& target,
+                                    const sf::RenderStates& states,
+                                    const Options& options,
+                                    const DrawHooks& hooks,
+                                    const ReflectionKey* capture) {
+    if (indices.empty()) {
+        return;
+    }
+    const auto clip = target.getView().getTransform() * states.transform;
+    const bool hasAnyHooks =
+        static_cast<bool>(hooks.beforeSprite || hooks.afterSprite);
+    const ludork::engine::materials::MaterialResource* batchMaterial = nullptr;
+    const sf::Texture* batchTexture = nullptr;
+    spriteBatchVertices_.clear();
+    const auto flush = [&]() {
+        if (batchMaterial != nullptr && batchTexture != nullptr &&
+            !spriteBatchVertices_.empty()) {
+            flushSpriteBatch(target, states, *batchMaterial, *batchTexture,
+                             materialPass_, options.time);
+        }
+        batchMaterial = nullptr;
+        batchTexture = nullptr;
+    };
+    for (const std::size_t index : indices) {
+        const PreparedSprite& prepared = preparedSprites_[index];
+        const auto* pages = capture ? nullptr : prepared.reflections;
+        std::optional<Sprite> reflected;
+        if (capture && !capture->upwards &&
+            (!prepared.resource ||
+             !intersectsCamera(prepared.worldBounds, clip) ||
+             (prepared.analysis.mayReflect && prepared.plane() == *capture))) {
+            continue;
+        }
+        if (capture && capture->upwards) {
+            if (const auto row = mirroredCharacterRow(*prepared.sprite)) {
+                reflected.emplace(*prepared.sprite).textureRect.position.y =
+                    *row;
+            }
+        }
+        const Sprite& sprite = reflected ? *reflected : *prepared.sprite;
+        const bool needsHooks =
+            hasAnyHooks &&
+            (!hooks.hasSpriteHooks || hooks.hasSpriteHooks(sprite.id));
+        const bool drawable =
+            (capture || prepared.inView) && sprite.presentationOpacity > 0.0f;
+        if (!drawable) {
+            if (needsHooks) {
+                flush();
+                if (hooks.beforeSprite) {
+                    hooks.beforeSprite(sprite.id, target, states);
+                }
+                if (hooks.afterSprite) {
+                    hooks.afterSprite(sprite.id, target, states);
+                }
+            }
+            continue;
+        }
+        const bool batchable = !needsHooks && !pages &&
+                               sprite.materialParameters.empty() &&
+                               prepared.resource != nullptr &&
+                               materialPrograms_.canBatchSprites(
+                                   *prepared.resource, materialPass_);
+        if (batchable) {
+            if (batchMaterial != prepared.resource.get() ||
+                batchTexture != sprite.texture.get()) {
+                flush();
+                batchMaterial = prepared.resource.get();
+                batchTexture = sprite.texture.get();
+            }
+            sf::Color tint = sprite.colour;
+            tint.a = static_cast<std::uint8_t>(
+                std::clamp(tint.a * sprite.presentationOpacity, 0.0f, 255.0f));
+            appendSpriteQuad(spriteBatchVertices_, sprite, tint);
+            continue;
+        }
+        flush();
+        if (needsHooks && hooks.beforeSprite) {
+            hooks.beforeSprite(sprite.id, target, states);
+        }
+        drawSprite(sprite, target, states, options.time, pages);
+        if (needsHooks && hooks.afterSprite) {
+            hooks.afterSprite(sprite.id, target, states);
+        }
+    }
+    flush();
 }

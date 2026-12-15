@@ -1,3 +1,4 @@
+using Ludork.Services;
 using NodifyM.Avalonia.ViewModelBase;
 using System;
 using System.Text.Json.Nodes;
@@ -23,7 +24,7 @@ public sealed class MaterialGraphPortViewModel(MaterialGraphNodeViewModel node, 
 
     public void Initialize()
     {
-        Title = Id + " (" + ValueType + ")";
+        Title = MaterialDisplayNames.Label(Id, Node.Graph.ProjectPath) + " (" + ValueType + ")";
         Flow = IsInput ? ConnectorFlow.Input : ConnectorFlow.Output;
         CanConnect = true;
     }

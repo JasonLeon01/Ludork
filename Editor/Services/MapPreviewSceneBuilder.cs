@@ -86,6 +86,7 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
             ["texturePath"] = visual?.TexturePath ?? string.Empty,
             ["textureRect"] = visual is null ? new JsonArray(0, 0, (int)cellSize, (int)cellSize)
                 : new JsonArray(visual.BaseTextureRect.X, visual.BaseTextureRect.Y, visual.BaseTextureRect.Width, visual.BaseTextureRect.Height),
+            ["isCharacter"] = visual?.IsCharacter ?? false,
             ["translation"] = vector(visual?.Translation ?? default), ["scale"] = vector(visual?.Scale ?? new Vector(1, 1)),
             ["origin"] = vector(visual?.Origin ?? default), ["rotation"] = visual?.Rotation ?? 0,
             ["visible"] = visual?.Visible ?? true, ["opacity"] = visual?.MapPreviewOpacity ?? 1,
@@ -106,7 +107,7 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
         }
         if (runtimeVisual is not null)
         {
-            foreach (string name in new[] { "texturePath", "textureRect", "translation", "scale", "origin", "rotation", "visible", "material", "materialParameters", "colour" })
+            foreach (string name in new[] { "texturePath", "textureRect", "isCharacter", "translation", "scale", "origin", "rotation", "visible", "material", "materialParameters", "colour" })
                 if (runtimeVisual[name] is JsonNode value)
                     sprite[name] = value.DeepClone();
             sprite["opacity"] = runtimeVisual["visible"]?.GetValue<bool>() == false ? 0.25 : 1.0;

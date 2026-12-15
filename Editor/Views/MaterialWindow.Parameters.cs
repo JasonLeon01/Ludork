@@ -132,7 +132,7 @@ public sealed partial class MaterialWindow
         {
             string id = parameter["id"]!.GetValue<string>();
             Grid row = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            row.Children.Add(new TextBlock { Text = parameter["displayName"]?.GetValue<string>() ?? id,
+            row.Children.Add(new TextBlock { Text = MaterialDisplayNames.Parameter(parameter, gameData.ProjectPath),
                 TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
             TextBlock type = new() { Text = parameter["type"]!.GetValue<string>(),
                 Foreground = EditorTheme.Brush("TextMuted"), Margin = new Thickness(8, 0, 0, 0) };

@@ -46,6 +46,7 @@ GraphCompilerImpl::Surface GraphCompilerImpl::initialSurface() {
              {"surface.LightingWeight", 1, false, false, {1}},
              {"surface.LightBlock", 1, false, true, {0}},
              {"surface.ReflectionStrength", 1, false, true, {0}},
+             {"surface.ReflectionUpwards", 0, false, true},
              {"surface.VertexOffset", 2, false, true, {0, 0}}}};
 }
 
@@ -269,7 +270,8 @@ GraphCompilerImpl::Expression GraphCompilerImpl::value(
     const RuntimeData& data) {
     const int width = schema::valueWidth(data);
     if (width == 0) {
-        return {*data.getIf<bool>() ? "true" : "false", 0};
+        const bool enabled = *data.getIf<bool>();
+        return {enabled ? "true" : "false", 0, false, !enabled};
     }
     if (width < 0) {
         throw std::invalid_argument(
@@ -370,7 +372,9 @@ GraphCompilerImpl::Expression GraphCompilerImpl::evaluate(
                          })) {
             uniforms_.push_back({name, id, found->type, layer_});
         }
-        return record({name, width},
+        const bool zero =
+            width == 0 && !reader::requireBool(found->defaultValue, id);
+        return record({name, width, false, zero},
                       MaterialAnalysisProgram::Operation::Parameter, {}, id);
     }
     if (type == schema::node_type::SurfaceInput) {
@@ -393,12 +397,15 @@ GraphCompilerImpl::Expression GraphCompilerImpl::evaluate(
     if (type == schema::node_type::Time) {
         return {"u_time", 1, true};
     }
-    if (type == schema::node_type::LocalUV) {
+    if (type == schema::node_type::LocalUV ||
+        type == schema::node_type::TextureUV) {
         if (vertex_) {
             throw std::invalid_argument(
-                "LocalUV is only available in the fragment stage: " + node.id);
+                type + " is only available in the fragment stage: " + node.id);
         }
-        return {"materialUV()", 2};
+        return {
+            type == schema::node_type::LocalUV ? "materialUV()" : "v_texCoord",
+            2};
     }
     if (type == schema::node_type::LocalPosition) {
         return {"v_localPosition", 2};

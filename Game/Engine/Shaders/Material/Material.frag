@@ -16,6 +16,7 @@ void main() {
     surface.LightingWeight = 1.0;
     surface.LightBlock = 0.0;
     surface.ReflectionStrength = 0.0;
+    surface.ReflectionUpwards = false;
     surface.VertexOffset = vec2(0.0);
 // LUDORK_BODY
 
@@ -23,6 +24,5 @@ void main() {
     float alpha = clamp(surface.Alpha * tint.a, 0.0, 1.0);
     float block = clamp(surface.LightBlock, 0.0, 1.0);
     float weight = clamp(surface.LightingWeight, 0.0, 1.0);
-    float reflection = clamp(surface.ReflectionStrength, 0.0, 1.0);
 // LUDORK_PASS
 }

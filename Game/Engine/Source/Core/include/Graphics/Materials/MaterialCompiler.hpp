@@ -15,7 +15,6 @@ class LUDORK_ENGINE_API MaterialCompiler {
 public:
     enum class Pass {
         Color,
-        Surface,
         Transmission,
         Source
     };
@@ -32,6 +31,7 @@ public:
         bool occlusionTimeDependent = false;
         bool mayBlockLight = true;
         bool mayReflect = true;
+        bool reflectUpwards = false;
         bool vertexDisplacement = false;
     };
 

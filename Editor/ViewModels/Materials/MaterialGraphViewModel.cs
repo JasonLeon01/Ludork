@@ -23,9 +23,10 @@ public sealed class MaterialGraphViewModel : NodifyEditorViewModelBase
     private static JsonArray? clipboard;
     private bool restoringEditorState;
 
-    public MaterialGraphViewModel(JsonObject asset, JsonObject registry, Action layoutChanged, Action contentChanging, Action contentChanged,
+    public MaterialGraphViewModel(string projectPath, JsonObject asset, JsonObject registry, Action layoutChanged, Action contentChanging, Action contentChanged,
         Action<IReadOnlyList<JsonDataEdit>> fieldsChanged)
     {
+        ProjectPath = projectPath;
         this.asset = asset;
         this.layoutChanged = layoutChanged;
         this.contentChanging = contentChanging;
@@ -38,9 +39,11 @@ public sealed class MaterialGraphViewModel : NodifyEditorViewModelBase
         PendingConnection = MaterialPendingConnection;
         foreach (JsonObject node in GraphNodes.OfType<JsonObject>())
             addView(node);
+        RefreshParameterNames();
         refreshConnections();
     }
 
+    public string ProjectPath { get; }
     public MaterialGraphPendingConnectionViewModel MaterialPendingConnection { get; }
     public JsonArray GraphNodes => (JsonArray)asset["graph"]!["nodes"]!;
     public IReadOnlyCollection<JsonObject> NodeDescriptors => descriptors.Values;
@@ -60,6 +63,7 @@ public sealed class MaterialGraphViewModel : NodifyEditorViewModelBase
         GraphNodes.Add(node);
         positions()[id] = new JsonArray(position.X, position.Y);
         MaterialGraphNodeViewModel view = addView(node);
+        RefreshParameterNames();
         SelectedNodes.Clear();
         SelectedNodes.Add(view);
         contentChanged();
@@ -249,6 +253,7 @@ public sealed class MaterialGraphViewModel : NodifyEditorViewModelBase
             SelectedNodes.Add(addView(node));
             offset += 48;
         }
+        RefreshParameterNames();
         refreshConnections();
         contentChanged();
         StructureChanged?.Invoke(this, EventArgs.Empty);
@@ -309,17 +314,18 @@ public sealed class MaterialGraphViewModel : NodifyEditorViewModelBase
     {
         JsonArray next = new((asset["parameters"] as JsonArray ?? []).OfType<JsonObject>().Select(parameter => (JsonNode)new JsonObject
         {
-            ["label"] = parameter["displayName"]?.DeepClone() ?? parameter["id"]!.DeepClone(),
+            ["label"] = MaterialDisplayNames.Parameter(parameter, ProjectPath),
             ["value"] = parameter["id"]!.DeepClone(),
         }).ToArray());
         bool choicesChanged = !JsonNode.DeepEquals(parameterChoices, next);
         if (choicesChanged)
             parameterChoices = next;
+        string title = MaterialDisplayNames.Node("Parameter", ProjectPath);
         foreach (MaterialGraphNodeViewModel node in byId.Values.Where(node => node.Type == "Parameter"))
         {
             string id = node.Data["properties"]?["id"]?.GetValue<string>() ?? string.Empty;
-            JsonObject? parameter = (asset["parameters"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(item => item["id"]?.GetValue<string>() == id);
-            node.Title = "Parameter: " + (parameter?["displayName"]?.GetValue<string>() ?? id);
+            JsonNode? choice = parameterChoices.FirstOrDefault(item => item?["value"]?.GetValue<string>() == id);
+            node.Title = title + ": " + (choice?["label"]?.GetValue<string>() ?? id);
             if (choicesChanged)
                 node.RefreshInline();
         }
@@ -346,7 +352,6 @@ public sealed class MaterialGraphViewModel : NodifyEditorViewModelBase
         });
         byId[id] = view;
         Nodes.Add(view);
-        RefreshParameterNames();
         return view;
     }
 

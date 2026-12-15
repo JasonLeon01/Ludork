@@ -5,12 +5,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <set>
 #include <utility>
 
-void MapRenderer::Impl::drawSpriteMask(const Sprite& sprite,
-                                       sf::RenderTarget& target,
-                                       bool transmission) {
+void MapRenderer::Impl::drawSpriteTransmission(const Sprite& sprite,
+                                               sf::RenderTarget& target) {
     if (!sprite.texture || !sprite.visible || !sprite.affectsLighting) {
         return;
     }
@@ -28,94 +26,14 @@ void MapRenderer::Impl::drawSpriteMask(const Sprite& sprite,
     context.reflection = false;
     const auto program = materialPrograms_.bind(
         *resource, sprite.materialParameters, nullptr, {},
-        transmission
-            ? ludork::engine::materials::MaterialCompiler::Pass::Transmission
-            : ludork::engine::materials::MaterialCompiler::Pass::Surface,
+        ludork::engine::materials::MaterialCompiler::Pass::Transmission,
         context);
     sf::Sprite drawable(*sprite.texture, sprite.textureRect);
     drawable.setColor(sprite.colour);
-    sf::RenderStates states = transmission ? sf::RenderStates(sf::BlendMultiply)
-                                           : canvasRenderStates();
+    sf::RenderStates states(sf::BlendMultiply);
     states.shader = program.get();
     states.transform = sprite.transform;
     target.draw(drawable, states);
-}
-
-void MapRenderer::Impl::renderMasks(const Scene& scene, const View& view) {
-    sf::RenderTexture& surface = target(surface_, view.pixelSize);
-    surface.setView(nativeView(view));
-    surface.clear(sf::Color::Transparent);
-    const std::vector<const Region*> regions = orderedRegions(scene);
-    std::set<int> priorities{0};
-    for (const Region* region : regions) {
-        priorities.insert(region->priority);
-    }
-    const sf::RenderStates surfaceStates = canvasRenderStates();
-    for (const std::string& name : scene.layerOrder) {
-        for (const int priority : priorities) {
-            for (const Region* region : regions) {
-                const std::shared_ptr<TileLayer> layer =
-                    region->tilemap->getLayer(name);
-                if (region->priority != priority || !layer ||
-                    !layer->getVisible()) {
-                    continue;
-                }
-                sf::RenderStates states = surfaceStates;
-                states.transform.translate(
-                    sf::Vector2f(region->cellOrigin) *
-                    static_cast<float>(EngineState::CellSize));
-                layer->setAnimationTime(materialContext_.time);
-                layer->drawMaterialPass(
-                    surface, states, materialPrograms_,
-                    ludork::engine::materials::MaterialCompiler::Pass::Surface,
-                    materialContext_);
-            }
-            const ludork::engine::materials::MaterialResource* batchMaterial =
-                nullptr;
-            const sf::Texture* batchTexture = nullptr;
-            spriteBatchVertices_.clear();
-            const auto flush = [&]() {
-                if (batchMaterial != nullptr && batchTexture != nullptr &&
-                    !spriteBatchVertices_.empty()) {
-                    flushSpriteBatch(surface, surfaceStates, *batchMaterial,
-                                     *batchTexture,
-                                     ludork::engine::materials::
-                                         MaterialCompiler::Pass::Surface,
-                                     materialContext_.time, true);
-                }
-                batchMaterial = nullptr;
-                batchTexture = nullptr;
-            };
-            for (const std::size_t index : spriteIndices(name, priority)) {
-                const PreparedSprite& prepared = preparedSprites_[index];
-                const Sprite& sprite = *prepared.sprite;
-                if (!prepared.inView || !sprite.affectsLighting) {
-                    continue;
-                }
-                const bool batchable = sprite.materialParameters.empty() &&
-                                       prepared.resource != nullptr &&
-                                       materialPrograms_.canBatchSprites(
-                                           *prepared.resource,
-                                           ludork::engine::materials::
-                                               MaterialCompiler::Pass::Surface);
-                if (batchable) {
-                    if (batchMaterial != prepared.resource.get() ||
-                        batchTexture != sprite.texture.get()) {
-                        flush();
-                        batchMaterial = prepared.resource.get();
-                        batchTexture = sprite.texture.get();
-                    }
-                    appendSpriteQuad(spriteBatchVertices_, sprite,
-                                     sprite.colour);
-                    continue;
-                }
-                flush();
-                drawSpriteMask(sprite, surface, false);
-            }
-            flush();
-        }
-    }
-    surface.display();
 }
 
 void MapRenderer::Impl::renderTransmission(const Scene& scene,
