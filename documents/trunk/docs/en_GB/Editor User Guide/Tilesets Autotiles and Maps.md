@@ -72,7 +72,7 @@ Current-session edits (including unsaved edits and Undo/Redo) take priority over
 Shrinking a map crops tiles outside the new bounds. If any Actors would also be removed, the editor lists their layers, tags and cell coordinates, including those on hidden layers. Confirm to delete them and their instance overrides, or cancel to keep the original map. One Undo restores the map size, tiles and Actors.
 
 - **Ambient Light:** Click the swatch button (displaying ARGB and a checkerboard for transparency) to choose a colour.
-- **Audio and Panorama:** Click the browse button beside BGM, BGS or **Panorama** (conventionally in `Assets/Panoramas`) to select a file, or choose **Clear** to remove it, then confirm. World Map Properties configures a global panorama the same way. See [Panorama rendering](<../Lua and Blueprint Scripting/Default Gameplay/Resources Audio Video and Effects.md#shaders-fog-and-transitions>).
+- **Audio and Panorama:** Click the browse button beside BGM, BGS or **Panorama** (conventionally in `Assets/Panoramas`) to select a file, or choose **Clear** to remove it, then confirm. World Map Properties configures a global panorama the same way. Use the play buttons to audition the BGM and BGS source files. Click the panorama thumbnail to inspect the full image. See [Panorama rendering](<../Lua and Blueprint Scripting/Default Gameplay/Resources Audio Video and Effects.md#shaders-fog-and-transitions>).
 
 ## Fog
 

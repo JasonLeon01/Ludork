@@ -72,7 +72,7 @@ Les modifications de la session en cours (y compris les modifications non enregi
 Réduire une carte supprime les tuiles situées hors de ses nouvelles limites. Si des acteurs se retrouvent hors limites, l’éditeur indique leur calque, leur tag et leurs coordonnées, y compris sur les calques masqués. Confirmez pour les supprimer avec leurs valeurs d’instance personnalisées, ou annulez pour conserver la carte. Une seule annulation rétablit les dimensions, les tuiles et les acteurs.
 
 - **Lumière ambiante :** cliquez sur le bouton d’échantillon (affichant l’ARGB et un damier pour la transparence) pour choisir une couleur.
-- **Audio et panorama :** cliquez sur le bouton Parcourir à côté de BGM, BGS ou **Panorama** (conventionnellement dans `Assets/Panoramas`) pour sélectionner un fichier, ou choisissez **Effacer** pour le retirer, puis confirmez. **Propriétés de la carte du monde** configure un panorama global de la même manière. Voir [Rendu du panorama](<../Scripts Lua et Blueprint/Gameplay par défaut/Ressources, audio, vidéo et effets.md#shaders-brouillard-et-transitions>).
+- **Audio et panorama :** cliquez sur le bouton Parcourir à côté de BGM, BGS ou **Panorama** (conventionnellement dans `Assets/Panoramas`) pour sélectionner un fichier, ou choisissez **Effacer** pour le retirer, puis confirmez. **Propriétés de la carte du monde** configure un panorama global de la même manière. Les boutons de lecture permettent d’écouter les fichiers sources BGM et BGS. Cliquez sur la miniature du panorama pour ouvrir l’image entière. Voir [Rendu du panorama](<../Scripts Lua et Blueprint/Gameplay par défaut/Ressources, audio, vidéo et effets.md#shaders-brouillard-et-transitions>).
 
 ## Brouillard
 

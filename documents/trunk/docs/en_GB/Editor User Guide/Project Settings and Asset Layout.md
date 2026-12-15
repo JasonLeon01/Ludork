@@ -84,6 +84,8 @@ Open **Database → System Config** (`F4`) to edit JSON configuration files unde
 
 *Select **System** to configure title, dimensions and startup settings, or **Audio** for music and sound resources.*
 
+In **System**, check the icon, cursor, title background, window skin and starting player Blueprint beside their filenames. In **Audio**, use the play button to audition a sound before saving. File arrays show a preview for each supported entry.
+
 **Gameplay** edits shared gameplay settings using a **Use default** checkbox on every row:
 
 - **Enabled (default for new data):** Hides the value editor and writes `null` to `value` so the game uses the Lua script default. Re-checking **Use default** clears a saved override.

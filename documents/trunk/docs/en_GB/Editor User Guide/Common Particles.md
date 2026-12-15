@@ -10,7 +10,9 @@ Create a particle asset via **Game → New Common Particle** or File Explorer, a
 
 *Track list on the left, preview and lifetime curve in the centre, and track properties on the right.*
 
-Textures accept PNG (`.png`) and JPEG (`.jpg`), with **Texture Rect** cropping a sub-region. See [Particle previews](<../PreviewHost/UI Actor Particle and Subtitle Previews.md#particle-previews>) for playback, track isolation and scrubbing. Edits follow the shared [save and Undo rules](<Start Page Workspace and Shortcuts.md#editing-and-saving>).
+Textures accept PNG (`.png`) and JPEG (`.jpg`), with **Texture Rect** cropping a sub-region. The **Texture** thumbnail shows the entire image. Click it to open the original. As you edit X, Y, width and height, a second thumbnail shows the crop before the sprite sheet is divided into frames. Setting both dimensions to zero uses the full image and hides the second thumbnail. An exclamation mark indicates an invalid crop or a missing image.
+
+See [Particle previews](<../PreviewHost/UI Actor Particle and Subtitle Previews.md#particle-previews>) for playback, track isolation and scrubbing. Edits follow the shared [save and Undo rules](<Start Page Workspace and Shortcuts.md#editing-and-saving>).
 
 ## Resource identity and schema
 

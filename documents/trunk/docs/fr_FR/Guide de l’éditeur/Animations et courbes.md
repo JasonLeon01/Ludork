@@ -8,6 +8,8 @@ Ouvrez **Base de données → Vue d’ensemble de l’animation** (`F5`) pour pa
 
 Stockez les images sources sous `Assets/Animations` (ou un autre sous-répertoire de ressources) ; les champs d’image et de son non vides enregistrent des chemins canoniques `/Game/Assets/...`.
 
+Pour écouter un son, cliquez sur le bouton de lecture de sa vignette à gauche. La lecture de la chronologie s’arrête et le lecteur s’ouvre en pause. Faites glisser le reste de la vignette pour ajouter le son à la chronologie.
+
 ![Éditeur d’animation montrant le minutage des images et les commandes d’aperçu](../../../images/editor/animation.webp)
 
 ### Exporter des MP4 en local

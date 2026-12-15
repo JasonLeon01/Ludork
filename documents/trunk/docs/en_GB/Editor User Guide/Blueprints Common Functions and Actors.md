@@ -29,6 +29,8 @@ Click **Add Attribute**, enter a name, pick a type and set its initial value. Fo
 
 When a Blueprint variable references a supported resource, its preview appears beside the file or class name. Unconnected typed inputs in Blueprint, Common Function and General Data graphs work the same way. Hover for the full reference and a larger view. Use **…** to change the selection. If a preview fails, the reference stays available for correction. Connecting the input or switching to [plain text](#plain-text-parameter-inputs) hides the preview.
 
+In **Actor Info**, the thumbnail beside the Blueprint name shows the class appearance. Resource fields below it preview the selected instance’s values. When selected Actors have different references, the field indicates multiple values and omits the thumbnail.
+
 - Click an image thumbnail to open the original. A chequerboard marks transparent areas. A crop field shows the selected region and its coordinates. On `TextureManager.load`, choose `filePath` before selecting `area` with **…**. Click **×** to leave `area` unset and load the full image. A connected `filePath` supplies its value at runtime, so the region picker is unavailable.
 - An Actor class input shows the selected Actor’s appearance when available. For [materials](<Materials.md#create-and-assign>), hover over the thumbnail to see the effect in motion.
 - Use the play button beside an audio icon or video thumbnail to open the [media player](<Start Page Workspace and Shortcuts.md#file-explorer-and-reference-tree>). Playback starts paused.

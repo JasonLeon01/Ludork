@@ -8,7 +8,7 @@ Actors default to `Data/Materials/Global/Standard.json`, while `CharacterView` c
 
 Create a material via **New Material** in File Explorer or the **File** menu under `Data/Materials`, or double-click an existing `.json` asset to open it. In an Actor Blueprint, the material field also offers creation when set to `Standard`; use the open action beside the field to edit the active material. Materials are shared project resources.
 
-In [Blueprint resource fields](<Blueprints Common Functions and Actors.md#resource-previews>), the thumbnail shows the first frame with the material editor’s sample texture, default lighting and the material’s own parameter defaults. The material picker opens on **Preview** so you can compare effects before confirming. Switch to **JSON** to inspect the current definition, including unsaved edits. To see the Actor’s texture and instance overrides together, use the Actor Blueprint’s **Preview** tab.
+In [Blueprint resource fields](<Blueprints Common Functions and Actors.md#resource-previews>), **Actor Info** and UI properties, the thumbnail shows the first frame with the material editor’s sample texture, default lighting and the material’s own parameter defaults. The material picker opens on **Preview** so you can compare effects before confirming. Switch to **JSON** to inspect the current definition, including unsaved edits. To see the Actor’s texture and instance overrides together, use the Actor Blueprint’s **Preview** tab.
 
 The material editor opens on the **Preview** tab with the parameter list on the left, selected parameter details beneath it, and **Preview** / **Node Graph** tabs on the right (drag dividers to resize). Switching tabs preserves selections, graph zoom and pan, preview settings and playback time. Editing a parameter default updates every instance that does not override that parameter.
 
@@ -62,7 +62,7 @@ Unconnected channels pass through the incoming surface; an unconnected `VertexOf
 
 ## Preview and diagnose
 
-On **Preview**, pick a **Preview Texture** and set integer frame bounds (`X`, `Y ≥ 0`; `Width`, `Height ≥ 1`), then adjust ambient light and the optional point light to inspect lighting and emission. These preview settings are temporary. The preview — along with Actor, map and UI previews — reads unsaved material snapshots directly.
+On **Preview**, pick a **Preview Texture** and set integer frame bounds (`X`, `Y ≥ 0`; `Width`, `Height ≥ 1`), then adjust ambient light and the optional point light to inspect lighting and emission. These preview settings are temporary. The preview — along with Actor, map and UI previews — reads unsaved material snapshots directly. The source thumbnail shows the complete custom texture. The thumbnail beside the frame bounds shows the region before material effects. Texture parameters and unconnected texture inputs in the node graph also show their source image.
 
 ![Crystallize material preview with parameter controls and frame and lighting settings](../../../images/editor/material-editor-preview.webp)
 
@@ -80,7 +80,7 @@ Map tile-plus-layer combinations are discovered automatically during game initia
 | **Layer** | The same materials without an empty/default entry. |
 | **Existing Combinations** | Additional saved combinations only (`Material + Layer`); auto-detected map combinations are omitted. |
 
-Entries display paths relative to `Data/Materials` without `.json` (keeping subdirectories, e.g. `Surfaces/Water`). Select one entry from **Material** and **Layer**, then click **Add** (disabled until both are chosen and while that ordered pair already exists; `A + B` and `B + A` are distinct, and a material may combine with itself). Select a saved entry to enable **Delete**.
+Entries display paths relative to `Data/Materials` without `.json` (keeping subdirectories, e.g. `Surfaces/Water`). Select one entry from **Material** and **Layer**, then click **Add** (disabled until both are chosen and while that ordered pair already exists; `A + B` and `B + A` are distinct, and a material may combine with itself). Select a saved entry to enable **Delete**. Hover over a material thumbnail to preview its animation. Each saved pair shows the base and layer thumbnails side by side so you can inspect each effect separately.
 
 Each addition or deletion saves immediately (opening or selecting writes nothing; failed saves show an error and preserve the list). Missing saved references are flagged and stay removable; runtime preparation reports missing references with their source location.
 

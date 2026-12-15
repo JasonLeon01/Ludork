@@ -84,6 +84,8 @@ Ouvrez **Base de données → Configuration système** (`F4`) pour modifier les 
 
 *Sélectionnez **System** pour configurer le titre, les dimensions et les paramètres de démarrage, ou **Audio** pour les ressources musicales et sonores.*
 
+Dans **System**, vérifiez l’icône, le curseur, le fond du titre, l’habillage des fenêtres et le Blueprint du joueur initial à côté de leur nom de fichier. Dans **Audio**, le bouton de lecture permet d’écouter un son avant l’enregistrement. Les tableaux de fichiers affichent un aperçu par entrée compatible.
+
 **Gameplay** modifie les paramètres de gameplay partagés, avec une case à cocher **Utiliser la valeur par défaut** sur chaque ligne :
 
 - **Cochée (par défaut pour les nouvelles données) :** masque l’éditeur de valeur et écrit `null` dans `value`, si bien que le jeu utilise la valeur par défaut du script Lua. Recocher **Utiliser la valeur par défaut** efface une surcharge enregistrée.

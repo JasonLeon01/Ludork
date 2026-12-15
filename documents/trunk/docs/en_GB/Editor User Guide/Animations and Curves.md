@@ -8,6 +8,8 @@ Open **Database → Animation Overview** (`F5`) to browse project animations, or
 
 Store source images under `Assets/Animations` (or another asset subdirectory); non-empty image and sound fields save canonical `/Game/Assets/...` paths.
 
+To audition a sound, click the play button on its tile in the left panel. Timeline playback stops and the player opens paused. Drag the rest of the tile to add the sound to the timeline.
+
 ![Animation editor showing frame timing and preview controls](../../../images/editor/animation.webp)
 
 ### Exporting MP4 locally

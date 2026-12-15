@@ -10,7 +10,9 @@ Créez une ressource de particules via **Jeu → Nouvelle particule commune** ou
 
 *Liste des pistes à gauche, aperçu et courbe de durée de vie au centre, propriétés de la piste à droite.*
 
-Les textures acceptent PNG (`.png`) et JPEG (`.jpg`) ; **Rectangle de texture** permet de découper une sous-région. Voir [Aperçus de particules](<../PreviewHost/Aperçus UI, acteurs, particules et sous-titres.md#aperçus-de-particules>) pour la lecture, l’isolation des pistes et le défilement temporel. Les modifications suivent les [règles communes d’enregistrement et d’annulation](<Page d’accueil, espace de travail et raccourcis.md#édition-et-enregistrement>).
+Les textures acceptent PNG (`.png`) et JPEG (`.jpg`) ; **Rectangle de texture** permet de découper une sous-région. La miniature de **Texture** montre l’image entière. Cliquez dessus pour ouvrir l’original. Lorsque vous modifiez la position et les dimensions, une seconde miniature montre la zone recadrée avant sa division en images d’animation. Une largeur et une hauteur nulles sélectionnent toute l’image et masquent cette miniature. Un point d’exclamation signale un rectangle incorrect ou une image inaccessible.
+
+Voir [Aperçus de particules](<../PreviewHost/Aperçus UI, acteurs, particules et sous-titres.md#aperçus-de-particules>) pour la lecture, l’isolation des pistes et le défilement temporel. Les modifications suivent les [règles communes d’enregistrement et d’annulation](<Page d’accueil, espace de travail et raccourcis.md#édition-et-enregistrement>).
 
 ## Identité de la ressource et schéma
 
