@@ -1,6 +1,6 @@
 # Engine : Cartes et matériaux
 
-Cette page documente les paramètres de brouillard de carte (`MapFogSettings`), les calques de tuiles et les cartes de tuiles (`TileLayer`, `Tilemap`, `TileLayerData`), les définitions de tilesets et d’AutoTiles (`AutoTile`, `Tileset`), ainsi que le graphe de matériaux 2D et les API de préparation des caches graphiques. Les tableaux de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche cible Blueprint ; les constructeurs et les méthodes statiques ne prennent pas de receveur.
+Cette page documente les paramètres de brouillard de carte (`MapFogSettings`), les calques de tuiles et les cartes de tuiles (`TileLayer`, `Tilemap`, `TileLayerData`), les définitions de tilesets et d’AutoTiles (`AutoTile`, `Tileset`, `SurfaceProperties`), ainsi que le graphe de matériaux 2D et les API de préparation des caches graphiques. Les tableaux de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche cible Blueprint. Les constructeurs et les méthodes statiques ne prennent pas de receveur.
 
 Les références de matériau utilisent des chemins complets `Data/Materials/...json`, tandis que `AutoTile.fileName` et `Tileset.fileName` utilisent des chemins de texture `/Game/Assets/Autotiles/...` et `/Game/Assets/Tilesets/...`.
 
@@ -89,9 +89,26 @@ Conteneur d’instances `Engine.TileLayer` ordonnées formant la géométrie de 
 | `getSize` | — | `size: sf.Vector2u` | Pure. |
 | `updateAutoTileAnimation` | `deltaTime: float`, `frameInterval: float` | — | — |
 
+## SurfaceProperties
+
+`Engine.SurfaceProperties.new({ lightBlock = 0.4, opacity = 0.8 })` crée un ensemble de [propriétés de surface intégrées](<../../../../Guide de l’éditeur/Matériaux.md>) (une table vide utilise toutes les valeurs par défaut). Les nombres doivent être finis et dans la plage autorisée, et tout champ inconnu provoque une erreur. Un paramètre de graphe portant le même identifiant appartient à `materialParameters` et reste indépendant.
+
+| Champ | Type | Défaut | Plage |
+|---|---|---|---|
+| `hue` | `float` | `0` | `[-360, 360]` |
+| `opacity` | `float` | `1` | `[0, 1]` |
+| `lightBlock` | `float` | `0` | `[0, 1]` |
+| `lightingWeight` | `float` | `1` | `[0, 1]` |
+
+Chaque acteur et chaque `CharacterView` possède son propre objet `surfaceProperties`, chaque lecture renvoyant la même instance. Écrivez `actor.surfaceProperties.opacity = 0.7` pour ne modifier que l’opacité ; affecter un objet ou une table au groupe entier copie ses valeurs dans l’objet existant en réinitialisant les champs omis aux valeurs par défaut du moteur (ainsi, `actor.surfaceProperties = Engine.SurfaceProperties.new({ opacity = 0.7 })` réinitialise aussi la teinte et les deux champs d’éclairage).
+
+- **Copie et sérialisation :** `surface:copy()` renvoie un objet `Engine.SurfaceProperties` indépendant ; `surface:asDict()` renvoie une table Lua ne contenant que les valeurs qui diffèrent des valeurs par défaut du moteur.
+- **Surveillance de champ :** utilisez `Class.monitor(actor.surfaceProperties, "opacity", callback)` pour [surveiller un champ](<../../../../Premiers pas/Ludork Lua avancé.md#utilitaires-de-classe>). Cet abonnement observe les écritures directes sur `opacity` ; remplacer l’objet `surfaceProperties` entier — y compris via le **Débogage en direct** — ne déclenche pas ce rappel.
+- **Surcharges creuses :** les [surcharges de Blueprint et d’instance de carte](<../../../../Guide de l’éditeur/Matériaux.md#créer-et-affecter>) ne conservent que les champs explicitement définis à ce niveau, les champs omis restant hérités. Pour remplacer un `lightBlock` hérité de `0.4` par `0`, conservez le zéro explicite (que `asDict()` omettrait).
+
 ## AutoTile
 
-Décrit une entrée de ressource AutoTile, son indicateur de praticabilité et son matériau de base facultatif.
+`Engine.AutoTile.new(name, fileName, passable, material, surfaceProperties, materialParameters)` décrit un AutoTile (tous les arguments sont facultatifs). Les propriétés intégrées et les paramètres du graphe s’appliquent à la ressource entière ; un dictionnaire de paramètres non vide exige un matériau.
 
 ### Propriétés
 
@@ -101,6 +118,8 @@ Décrit une entrée de ressource AutoTile, son indicateur de praticabilité et s
 | `fileName` | `string` | `""` | Chemin `/Game/Assets/Autotiles/...`. |
 | `passable` | `bool` | `true` | — |
 | `material` | `string` | `""` | — |
+| `surfaceProperties` | [`Engine.SurfaceProperties`](#surfaceproperties) | `{}` | Propriétés intégrées, actives même si `material` est vide. |
+| `materialParameters` | `Dict[string, any]` | `{}` | Surcharges par identifiant de paramètre exposé. |
 
 ### Fonctions et événements
 
@@ -113,7 +132,7 @@ Décrit une entrée de ressource AutoTile, son indicateur de praticabilité et s
 
 Les matériaux déclarés résident sous `Data/Materials/<name>.json` avec `type: "material"` et `version: 1`.
 
-- **Valeurs par défaut et chemins :** la ressource standard partagée est `Data/Materials/Global/Standard.json`, sélectionnée automatiquement pour une référence de matériau d’acteur vide. Les exemples d’effets et les préréglages `Surfaces` résident directement sous `Data/Materials` et `Data/Materials/Surfaces`. Un matériau de base vide sur une tuile ou un AutoTile sélectionne la surface neutre intégrée ; une référence non vide invalide échoue. Les textures auxiliaires utilisent des chemins canoniques `/Game/Assets/...`, tandis que l’hôte fournit la texture du sprite, l’image actuelle, la transformation et le temps.
+- **Valeurs par défaut et chemins :** un chemin vide (`""`) utilise la surface intégrée pour un acteur, un contrôle `CharacterView`, une tuile ou un AutoTile, chacun acceptant un seul matériau personnalisé. Un chemin non vide invalide provoque une erreur. Les textures auxiliaires utilisent des chemins canoniques `/Game/Assets/...`, et l’hôte fournit la texture du sprite, l’image actuelle, la transformation et le temps.
 - **Cache d’exécution préparé :** l’initialisation génère les shaders et les métadonnées d’exécution dans le répertoire de données utilisateur, et le rendu charge ces fichiers préparés (y compris leurs formes chiffrées). La préparation couvre chaque matériau individuel ainsi que les combinaisons base/calque découvertes dans les cartes enregistrées et les [combinaisons supplémentaires](<../../../../Guide de l’éditeur/Matériaux.md#combinaisons-de-matériaux>) de l’éditeur.
 - **Combinaisons dynamiques :** enregistrez à l’avance les combinaisons qui n’apparaissent que dans des cartes construites dynamiquement ou lors de changements de matériau de calque à l’exécution (les changements de matériau d’acteur ou d’UI et les modifications de paramètres ne nécessitent aucune entrée supplémentaire). Dessiner une combinaison non préparée échoue au lieu de compiler pendant le rendu.
 - **Surcharges d’aperçu en C++ natif :** `MaterialResource::load` charge les ressources d’exécution préparées, tandis que `MaterialResource::fromData` construit une ressource à partir d’une définition de graphe pour la génération du cache ou la compilation d’aperçu. Les intégrations d’aperçu peuvent conserver un instantané `MaterialResource::Overrides` et l’activer par requête via `ScopedOverrides` sur le même thread d’aperçu (remplacez-le quand les documents changent ; les portées ne persistent pas entre les requêtes). Voir [Génération à l’exécution](<../../../../Guide de l’éditeur/Matériaux.md#génération-à-lexécution>).
@@ -190,7 +209,7 @@ Une fois l’état Ready atteint et `getResult()` réussi, les appels `ShaderMan
 
 Règles d’évaluation du graphe et des nœuds :
 
-- **Composition de surface :** les sorties non connectées conservent leur entrée Surface (par défaut le sprite avec `LightingWeight` maximal et une émission, un blocage et une réflexion nuls). La teinte de l’hôte et l’opacité de présentation s’appliquent une seule fois dans le moteur de rendu ; l’éclairage, l’émission et la réflexion se composent avant le mélange transparent standard, si bien que les objets au premier plan couvrent les surfaces émissives. Le HDR, le Bloom, les cartes de normales et le PBR ne sont pas pris en charge.
+- **Composition de surface :** `SurfaceInput` reçoit au départ le sprite échantillonné, `lightingWeight` et `lightBlock` ; un graphe peut laisser chaque canal non connecté pour le transmettre, lire sa valeur ou la remplacer. Après l’exécution des graphes, le moteur applique `hue` à la `BaseColor` obtenue avant l’éclairage et les reflets, puis multiplie l’`Alpha` obtenu une seule fois par `opacity` (y compris pour la transmission de la lumière et les reflets). La teinte et l’opacité de présentation de l’hôte s’appliquent chacune une seule fois. L’éclairage, l’émission et les reflets sont composés avant le mélange transparent afin que les objets au premier plan couvrent les surfaces émissives. Le HDR, le Bloom, les cartes de normales et le PBR ne sont pas pris en charge.
 - **Nœuds officiels :** `Constant`, `Parameter` (`properties.id` sélectionne un paramètre exposé), `Time`, `LocalUV`, `TextureUV`, `LocalPosition`, `WorldPosition`, `FrameSize`, `SurfaceInput`, `SampleSprite`, `SampleTexture`, l’arithmétique scalaire/vectorielle, `Dot`, `Abs`, `Floor`, `Fract`, `Sin`, `Clamp`, `Smoothstep`, `Lerp`, `Compose`, `Swizzle` et `HueShift` (en degrés).
 - **Coordonnées UV :** `LocalUV` fournit les coordonnées normalisées dans l’image courante, tandis que `TextureUV` les fournit sur toute la texture liée (les deux renvoient un `vec2` au stade fragment uniquement). Reliez `TextureUV.Value` à `SampleTexture.UV` pour échantillonner un atlas de masques reprenant la disposition du sprite.
 - **Échantillonnage de sprite :** `SampleSprite` prend des UV locales à l’image et renvoie `Color`, `Alpha` et `RGBA`, en renvoyant transparent en dehors de l’image actuelle. Divisez les décalages en pixels par `FrameSize` avant de les ajouter à `LocalUV` ; l’échantillonnage d’AutoTile couvre la cellule complète assemblée, au-delà des jointures de demi-cellules.
@@ -198,21 +217,21 @@ Règles d’évaluation du graphe et des nœuds :
 
 ### Paramètres d’acteur
 
-`actor.material` et `actor:getMaterial()` renvoient le chemin de ressource effectif ; affecter `""` ou appeler `actor:setMaterial("")` sélectionne `Standard`. `Actor.materialParameters` est un dictionnaire de surcharges d’instance compatible JSON.
+`actor.material` et `actor:getMaterial()` renvoient le chemin du matériau personnalisé ou `""` lorsqu’aucun matériau n’est affecté, [`actor.surfaceProperties`](#surfaceproperties) contient les réglages intégrés, et `actor.materialParameters` conserve les surcharges du graphe sélectionné dans un dictionnaire compatible JSON.
 
-- Passer à un autre matériau efface les anciennes surcharges ; définissez donc le chemin du matériau avant de définir les paramètres.
+- Définissez le chemin avant les paramètres ; le modifier (y compris via `actor:setMaterial("")`) efface les anciennes surcharges tout en conservant les propriétés intégrées, tandis que réaffecter le même chemin conserve les surcharges.
 - `getMaterialParameter(id)` renvoie la valeur effective ; `setMaterialParameter(id, value)` ne surcharge que cet acteur ; `resetMaterialParameter(id)` rétablit la valeur par défaut de la ressource. Remplacez l’ensemble des surcharges en affectant directement le dictionnaire (modifier une copie renvoyée ne met pas l’acteur à jour).
 
 ```lua
-actor:setMaterial("Data/Materials/Frozen.json")
-actor:setMaterialParameter("opacity", 0.65)
-actor:setMaterialParameter("hue", 20)
-actor:resetMaterialParameter("hue")
+actor.surfaceProperties.opacity = 0.65
+actor.surfaceProperties.hue = 20
+actor:setMaterial("Data/Materials/Reflection.json")
+actor:setMaterialParameter("reflectionStrength", 0.3)
 ```
 
-Les valeurs par défaut de Blueprint et les surcharges d’instance de carte persistent les chemins de matériau et les dictionnaires de paramètres, tandis que les modifications temporaires à l’exécution doivent être enregistrées explicitement si elles doivent survivre aux sauvegardes. La vitesse de déplacement appartient à l’état de gameplay de l’acteur, pas aux paramètres de matériau.
+Les valeurs par défaut du Blueprint et les surcharges de la carte enregistrent les propriétés intégrées, le chemin du matériau et le dictionnaire de paramètres. Persistez explicitement les modifications effectuées à l’exécution pour les conserver dans les sauvegardes ; la vitesse de déplacement est indépendante des matériaux.
 
-`Standard` expose `opacity`, `hue`, `lightBlock` et `lightingWeight`. [`Data/Materials/Global/Reflection.json`](<../../../../Guide de l’éditeur/Matériaux.md#lacs-et-miroirs-muraux>) y ajoute `reflectionStrength` (`0.5` par défaut), `reflectUpwards` (`false` par défaut) et `reflectionMask` (texture facultative, vide par défaut). Dans le modèle Tour magique, `Rainbow`, `Frozen`, `Burning`, `Petrify`, `Ghost`, `Poison`, `Crystallize` et `Hologram` exposent les quatre paramètres de `Standard` plus `reflectionStrength` (`0` par défaut), tandis que `WaterWind` expose uniquement `strength`. La génération et la liaison des shaders appartiennent au moteur, et les acteurs n’exposent ni chemins de shader bruts ni handles.
+[`Data/Materials/Reflection.json`](<../../../../Guide de l’éditeur/Matériaux.md#lacs-et-miroirs-muraux>) expose `reflectionStrength` (`0.5` par défaut), `reflectUpwards` (`false` par défaut) et `reflectionMask` (texture facultative, vide par défaut). Dans le modèle Tour magique, `Rainbow`, `Frozen`, `Burning`, `Petrify`, `Ghost`, `Poison`, `Crystallize` et `Hologram` n’exposent aucun paramètre, et `WaterWind` expose uniquement `strength`. Le moteur génère et lie les shaders ; les acteurs n’exposent ni chemins de shader bruts ni handles.
 
 ## TileLayerData
 
@@ -241,7 +260,22 @@ Enregistrement de données de construction pour construire un `Engine.TileLayer`
 
 Décrit une texture de tileset, la praticabilité par tuile, la praticabilité directionnelle sur quatre directions (`dir4`) et des surcharges de matériau creuses par tuile.
 
-`materials` est une map creuse indexée par les indices de tuile à partir de zéro (stockée sous forme de chaînes décimales dans le JSON et enregistrée dans l’ordre des numéros de tuile par l’éditeur). Ne stockez que des références explicites non vides ; omettez ou supprimez une clé pour utiliser le matériau par défaut intégré. Le nombre de tuiles est dérivé des dimensions de l’atlas, indépendamment de la taille de la carte, et peut être interrogé via `layer:getTilesetTileCount()`.
+`Engine.Tileset.new(name, fileName, passable, materials, dir4, surfaceProperties, materialParameters)` accepte sept arguments facultatifs.
+
+`materials`, `surfaceProperties` et `materialParameters` sont trois dictionnaires creux indexés par indice de tuile à partir de zéro (le JSON emploie des chaînes décimales comme clés et l’éditeur les enregistre dans l’ordre numérique). Omettez l’entrée de matériau pour un rendu normal ; une tuile peut ne définir que des propriétés intégrées, tandis que des surcharges de paramètres exigent un chemin de matériau non vide au même indice. `layer:getTilesetTileCount()` renvoie le nombre de tuiles de l’atlas, indépendamment de la taille de la carte.
+
+Dans l’extrait de tileset ci-dessous, la tuile `3` bloque uniquement la lumière, tandis que la tuile `7` affiche aussi un reflet avec une opacité réduite :
+
+```json
+{
+  "materials": { "7": "Data/Materials/Reflection.json" },
+  "surfaceProperties": {
+    "3": { "lightBlock": 1 },
+    "7": { "lightBlock": 0.4, "opacity": 0.8 }
+  },
+  "materialParameters": { "7": { "reflectionStrength": 0.3 } }
+}
+```
 
 ### Propriétés
 
@@ -252,6 +286,8 @@ Décrit une texture de tileset, la praticabilité par tuile, la praticabilité d
 | `passable` | `bool[]` | — | — |
 | `materials` | `Dict[int, string]` | `{}` | Map creuse des indices de tuile à partir de zéro vers les chemins de matériau. |
 | `dir4` | `bool[][]` | — | — |
+| `surfaceProperties` | `Dict[int, Engine.SurfaceProperties]` | `{}` | [Propriétés intégrées](#surfaceproperties) de chaque tuile. |
+| `materialParameters` | `Dict[int, Dict[string, any]]` | `{}` | Surcharges par tuile et identifiant de paramètre exposé. |
 
 ### Fonctions et événements
 

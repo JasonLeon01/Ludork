@@ -2,20 +2,27 @@
 
 Author 2D materials in a visual node graph to control sprite colour, alpha, local emission, scene lighting response, light blocking, reflection strength and vertex displacement. Actors, `CharacterView` controls, tiles, autotiles and tile layers reference material assets beneath `Data/Materials`.
 
-Actors default to `Data/Materials/Global/Standard.json`, while `CharacterView` controls, tiles and autotiles with an empty material use the built-in default (source texture with scene lighting, and no emission, reflection, light blocking or displacement). Effect examples and `Surfaces` presets live outside `Global`.
+Each Actor, `CharacterView`, tile or autotile accepts at most one custom material. Leave `material` empty (`""`) for ordinary drawing, which uses the source texture with scene lighting and no emission, reflection, light blocking or displacement. Expand **Surface Properties** (`surfaceProperties`) to adjust four built-in values that remain active even when you change or clear `material`:
+
+| Property | Default | Range | Effect |
+|---|---|---|---|
+| `hue` | `0` | `[-360, 360]` | Rotates the final base colour in degrees. |
+| `opacity` | `1` | `[0, 1]` | Multiplies the final alpha (`0` makes the surface fully transparent). |
+| `lightBlock` | `0` | `[0, 1]` | Controls how much light the surface blocks. |
+| `lightingWeight` | `1` | `[0, 1]` | Blends from unlit colour at `0` to full scene lighting at `1`. |
 
 ## Create and assign
 
-Create a material via **New Material** in File Explorer or the **File** menu under `Data/Materials`, or double-click an existing `.json` asset to open it. In an Actor Blueprint, the material field also offers creation when set to `Standard`; use the open action beside the field to edit the active material. Materials are shared project resources.
+Create a shared material under `Data/Materials` via **New Material** in File Explorer or the **File** menu, or double-click an existing `.json` asset to edit it. An empty Actor Blueprint material field also offers creation; once a material is assigned, use the open action beside the field to edit it.
 
 In [Blueprint resource fields](<Blueprints Common Functions and Actors.md#resource-previews>), **Actor Info** and UI properties, the thumbnail shows the first frame with the material editor’s sample texture, default lighting and the material’s own parameter defaults. The material picker opens on **Preview** so you can compare effects before confirming. Switch to **JSON** to inspect the current definition, including unsaved edits. To see the Actor’s texture and instance overrides together, use the Actor Blueprint’s **Preview** tab.
 
 The material editor opens on the **Preview** tab with the parameter list on the left, selected parameter details beneath it, and **Preview** / **Node Graph** tabs on the right (drag dividers to resize). Switching tabs preserves selections, graph zoom and pan, preview settings and playback time. Editing a parameter default updates every instance that does not override that parameter.
 
 - **Assignment paths:** Set `material` to a full `Data/Materials/...json` path. Recognised material and texture references participate in reference checks, renames and deletion guards under the shared [save and Undo rules](<Start Page Workspace and Shortcuts.md#editing-and-saving>); maintain dynamically constructed script paths manually.
-- **Inheritance:** Child Blueprints and map instances inherit their parent's material unless overridden. Selecting **Clear** or explicit `Standard` overrides an inherited material (such as `Rainbow`) back to `Standard`; removing the override restores inheritance. The Actor field, parameter list and previews reflect the effective material.
-- **Parameter overrides (`materialParameters`):** On Actors and `CharacterView` controls, check a parameter to override it or uncheck it to use the resource default. Switching an Actor between **Clear** and explicit `Standard` keeps overrides such as `lightBlock`; switching to a different material clears previous overrides in the same edit. A child Blueprint that switches material writes an empty override dictionary to block inherited parameters from the prior material; resetting the full instance restores inheritance.
-- **Tiles, autotiles and layers:** Tilesets save assigned materials in a sparse `materials` object keyed by zero-based tile indices (e.g. `{"7": "Data/Materials/Water.json"}`), removing the key when cleared. Autotiles store a single `material` field. Tile layers evaluate the tile or autotile material first and the layer material second; Actors on the layer use their own material.
+- **Inheritance:** Child Blueprints and map instances inherit their parent’s `material` and each `surfaceProperties` field independently. Overriding `opacity` alone still lets later changes to the parent’s `hue` reach the instance; restoring a field re-inherits its value without disturbing other overrides (in a multi-selection, each Actor restores its own inherited value). Choose **Clear** to override an inherited material back to `""`, or remove the material override to inherit the parent’s material again; previews reflect the resolved settings.
+- **Parameter overrides (`materialParameters`):** Check an exposed parameter to override it in `materialParameters`, or uncheck it to use the resource default. Changing the material clears the previous graph’s overrides in the same edit while preserving all four built-in surface properties. A child Blueprint that changes material stores an empty dictionary to block the old graph’s inherited overrides; resetting the full instance restores inheritance.
+- **Tiles, autotiles and layers:** [Edit a tile or autotile](<Tilesets Autotiles and Maps.md#editing-tile-properties>) to apply the same settings everywhere it appears. On a tile layer, the renderer runs the tile or autotile graph first and the layer graph second; Actors on that layer use only their own settings.
 
 ## Exposed parameters
 
@@ -31,7 +38,7 @@ Edit the selected parameter's default value, display name, group and optional nu
 
 Open **Node Graph** and right-click the canvas background to open **Add Node**, choose a category and node type, drag headers to move nodes, and drag between ports to connect values. Material-wide settings, including maximum vertex displacement, live in the initially collapsed **Rendering** section below the parameter pane.
 
-![Crystallize material node graph with parameters on the left and connected nodes on the right](../../../images/editor/material-editor-nodegraph.webp)
+![Reflection graph with three exposed parameters and two connected reflection outputs](../../../images/editor/material-editor-nodegraph.webp)
 
 *Click **View Generated Shader** above the canvas to inspect the compiled vertex and fragment GLSL.*
 
@@ -47,7 +54,7 @@ Open **Node Graph** and right-click the canvas background to open **Add Node**, 
 
 Material graphs are pure data-flow graphs with one protected `Surface` output and no gameplay events or Blueprint execution.
 
-The native runtime's node registry supplies available nodes (surface inputs, exposed parameters, time, positions, sprite/texture sampling, arithmetic, vector composition, swizzles and degree-based `HueShift`). For example, connect `SurfaceInput.BaseColor` and a `float` Parameter to `HueShift`, then link `Value` to `Surface.BaseColor`.
+The native runtime's node registry supplies available nodes (surface inputs, exposed parameters, time, positions, sprite/texture sampling, arithmetic, vector composition, swizzles and degree-based `HueShift`). To halve the incoming light blocking, multiply `SurfaceInput.LightBlock` by `0.5` and connect the result to `Surface.LightBlock`.
 
 | Surface input | Meaning |
 |---|---|
@@ -59,11 +66,13 @@ The native runtime's node registry supplies available nodes (surface inputs, exp
 | `ReflectionUpwards` | `false` reflects the scene above downwards; `true` reflects the scene below upwards. |
 | `VertexOffset` | Additional local vertex displacement in pixels. |
 
-Unconnected channels pass through the incoming surface; an unconnected `VertexOffset` applies zero displacement, allowing layer materials to modify a single channel without replacing tile channels. Set `rendering.maxVertexOffset` to non-negative `[x, y]` bounds enclosing every possible displacement (including parameter ranges) for culling and preview framing. Texture sampling is fragment-only; invalid stage connections report compiler diagnostics.
+`SurfaceInput` initially receives the sprite’s RGB and alpha together with `lightBlock` and `lightingWeight`. Unconnected channels pass through unchanged, while connected outputs replace the incoming values. After both graphs run, `hue` shifts `BaseColor` once before lighting and reflection, and `opacity` multiplies the graph’s `Alpha` alongside the tint alpha. Fully transparent pixels neither block light nor receive reflections.
+
+An unconnected `VertexOffset` adds zero displacement. Set `rendering.maxVertexOffset` to non-negative `[x, y]` bounds enclosing every possible displacement (including parameter ranges) for culling and preview framing. Texture sampling is fragment-only; invalid stage connections report compiler diagnostics.
 
 ## Lakes and wall mirrors
 
-Assign `Data/Materials/Global/Reflection.json` to any surface that should display a reflection (reflected objects can keep `Standard`). Set `reflectionStrength` in `[0, 1]` (default `0.5`) and select the direction via `reflectUpwards`. The receiving surface's `LightBlock` and `LightingWeight` do not alter reflection strength.
+Assign `Data/Materials/Reflection.json` to any surface that should display a reflection (reflected objects can leave `material` empty). Set `reflectionStrength` in `[0, 1]` (default `0.5`) and select the direction via `reflectUpwards`. The receiving surface's `LightBlock` and `LightingWeight` do not alter reflection strength.
 
 | Direction | Reflection axis | Appearance |
 |---|---|---|
@@ -80,7 +89,7 @@ Assign `Data/Materials/Global/Reflection.json` to any surface that should displa
 
 On **Preview**, pick a **Preview Texture** and set integer frame bounds (`X`, `Y ≥ 0`; `Width`, `Height ≥ 1`), then adjust ambient light and the optional point light to inspect lighting and emission. These preview settings are temporary. The preview — along with Actor, map and UI previews — reads unsaved material snapshots directly. The source thumbnail shows the complete custom texture. The thumbnail beside the frame bounds shows the region before material effects. Texture parameters and unconnected texture inputs in the node graph also show their source image.
 
-![Crystallize material preview with parameter controls and frame and lighting settings](../../../images/editor/material-editor-preview.webp)
+![Crystallize preview with no exposed parameters, showing frame and lighting settings](../../../images/editor/material-editor-preview.webp)
 
 *Adjust the preview frame rectangle, ambient light and optional point light in **Preview Settings**.*
 
@@ -88,7 +97,7 @@ Compilation diagnostics appear below the right-hand tabs and highlight the offen
 
 ## Material combinations
 
-Map tile-plus-layer combinations are discovered automatically during game initialisation. Open **Game → Material Combinations** only to register additional combinations used dynamically by scripts (such as assigning layer materials or building maps at runtime). Switching an Actor or UI control between individual materials, or modifying parameters, requires no extra entry.
+Map tile-plus-layer combinations are discovered automatically during game initialisation. Open **Game → Material Combinations** only to register additional combinations used dynamically by scripts (such as assigning layer materials or building maps at runtime). Switching an Actor or UI control between individual materials, or changing built-in properties or parameter values, requires no extra entry.
 
 | List | Contents |
 |---|---|
@@ -96,7 +105,7 @@ Map tile-plus-layer combinations are discovered automatically during game initia
 | **Layer** | The same materials without an empty/default entry. |
 | **Existing Combinations** | Additional saved combinations only (`Material + Layer`); auto-detected map combinations are omitted. |
 
-Entries display paths relative to `Data/Materials` without `.json` (keeping subdirectories, e.g. `Surfaces/Water`). Select one entry from **Material** and **Layer**, then click **Add** (disabled until both are chosen and while that ordered pair already exists; `A + B` and `B + A` are distinct, and a material may combine with itself). Select a saved entry to enable **Delete**. Hover over a material thumbnail to preview its animation. Each saved pair shows the base and layer thumbnails side by side so you can inspect each effect separately.
+The lists show paths relative to `Data/Materials`, keeping subdirectories and omitting `.json`. The reflection material appears as `Reflection`. Select one entry each from **Material** and **Layer**, then click **Add**. The button stays disabled until both entries are selected and the ordered pair is new. `A + B` and `B + A` are distinct, and a material may combine with itself. Select a saved entry to enable **Delete**. Hover over a material thumbnail to preview its animation. Each saved pair shows the base and layer thumbnails side by side so you can inspect each effect separately.
 
 Each addition or deletion saves immediately (opening or selecting writes nothing; failed saves show an error and preserve the list). Missing saved references are flagged and stay removable; runtime preparation reports missing references with their source location.
 
@@ -108,7 +117,7 @@ Save material changes before running the game. During `SceneInit`, the native ma
 
 - **Discovered programs:** Preparation compiles every individual material (plus the built-in default) and the deduplicated, path-sorted union of [additional combinations](#material-combinations) and map usage. Source reads follow [user-directory resource priority](<Project Settings and Asset Layout.md#runtime-resource-lookup>).
 - **Map scanning:** Preparation recursively scans all ordinary maps under `Data/Maps` (including world-map children) regardless of startup map or visibility. Each layer with a material is paired with the base materials of tiles and autotiles placed on that layer (unassigned tiles use default; unused tileset entries are skipped). Scripts are not scanned or executed.
-- **Cache layout:** `Data/Materials/Surfaces/Water.json` maps to `Assets/Shaders/MaterialGenerated/Materials/Surfaces/Water/`, and the built-in default maps to `Assets/Shaders/MaterialGenerated/Builtin/Default/`.
+- **Cache layout:** `Data/Materials/Reflection.json` maps to `Assets/Shaders/MaterialGenerated/Materials/Reflection/`, and the built-in default maps to `Assets/Shaders/MaterialGenerated/Builtin/Default/`.
 
 | Entry | Contents |
 |---|---|

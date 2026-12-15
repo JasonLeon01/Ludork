@@ -77,6 +77,7 @@ Utilisez `Class.monitor(target, name, callback, params?, notifyEqualWrites?, ide
 - **Filtrage des valeurs et arguments :** Les champs surveillés rejettent les affectations de `nil` et ne notifient que lorsque leur valeur visible change, sauf si `notifyEqualWrites` vaut `true`. Une valeur auparavant absente ou explicitement `nil` est signalée comme `Class.MISSING`. Chaque rappel reçoit `(oldValue, newValue, ...)`, suivis des entrées de `params`.
 - **Réentrance et erreurs :** Les affectations réentrantes prennent effet pendant que chaque abonnement supprime sa propre récursion. Les erreurs des rappels interrompent la distribution et se propagent sans annuler l’affectation.
 - **Distribution sur instantané et démontage :** La distribution parcourt un instantané des abonnements : retirer ou remplacer un abonnement avant son tour saute l’ancien rappel, et les rappels nouvellement enregistrés ne démarrent qu’aux affectations suivantes. Retirer le dernier abonnement rétablit le stockage ordinaire du champ et la métatable d’origine de la table.
+- **Champs natifs :** Pour un champ natif modifiable, le rappel reçoit les valeurs lues avant et après une écriture réussie. Abonnez-vous directement sur le propriétaire du champ — par exemple `Class.monitor(actor.surfaceProperties, "opacity", callback)` — afin que les écritures sur `actor.surfaceProperties.opacity` déclenchent l’abonnement ; remplacer l’objet entier ou le modifier en interne en C++ ne déclenche pas de notification champ par champ.
 
 ### Vérifications de type
 

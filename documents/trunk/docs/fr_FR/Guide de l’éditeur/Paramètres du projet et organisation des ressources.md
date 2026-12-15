@@ -102,7 +102,6 @@ L’éditeur protège les répertoires de projet suivants — y compris tous les
 |---|---|
 | `Data/Configs` | Configuration du jeu (paramètres de démarrage, audio et gameplay) |
 | `Data/Curves/Global` | Courbes d’animation et d’effet partagées |
-| `Data/Materials/Global` | Matériaux partagés tels que `Standard.json` |
 | `Data/TextConfigs/Global` | Styles de texte partagés |
 
 Vous pouvez modifier, enregistrer et copier des ressources dans ces répertoires, mais l’Explorateur de fichiers bloque le renommage (y compris les changements de casse seuls), le déplacement ou la suppression de toute entrée protégée ou de tout ancêtre qui en contient une. Sélectionner une entrée protégée avec d’autres éléments bloque l’opération entière et signale le chemin protégé.

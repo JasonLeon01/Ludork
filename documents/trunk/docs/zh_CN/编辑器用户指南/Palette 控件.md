@@ -89,11 +89,11 @@ Visual 控件仅负责绘制内容，不接受焦点或输入。
 
 | 分类 | 子节点 | Slot | 关键属性 |
 |---|---|---|---|
-| Visual | 无 | — | `size`、`texture`、`textureRect`、`characterScale`、`animatable`、`switchInterval`、`material`、`materialParameters`、`colour` |
+| Visual | 无 | — | `size`、`texture`、`textureRect`、`characterScale`、`animatable`、`switchInterval`、`surfaceProperties`、`material`、`materialParameters`、`colour` |
 
 `textureRect` 选定初始帧，`characterScale` 控制缩放；启用 `animatable` 并设置正数 `switchInterval` 后，按水平顺序循环播放等宽帧。
 
-`material` 填写完整的 `Data/Materials/...json` 路径（留空使用默认材质），`materialParameters` 保存实例覆盖值并在更换材质时清空，可通过 Inspector 中的材质参数控件编辑。API：[CharacterView](<../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/布局与图像控件.md#characterview>)。
+展开**基础表面属性**即可编辑 `surfaceProperties`，`material` 留空时同样生效。更换 `Data/Materials/...json` 资源会清除旧材质图的 `materialParameters`，同时保留上述内置表面属性。API：[CharacterView](<../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/布局与图像控件.md#characterview>)。
 
 ### Engine.EmitterView
 

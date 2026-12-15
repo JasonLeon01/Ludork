@@ -89,11 +89,11 @@ Affiche des feuilles de sprites de personnage ou d’ennemi animées image par i
 
 | Catégorie | Enfants | Slot | Propriétés clés |
 |---|---|---|---|
-| Visual | aucun | — | `size`, `texture`, `textureRect`, `characterScale`, `animatable`, `switchInterval`, `material`, `materialParameters`, `colour` |
+| Visual | aucun | — | `size`, `texture`, `textureRect`, `characterScale`, `animatable`, `switchInterval`, `surfaceProperties`, `material`, `materialParameters`, `colour` |
 
 `textureRect` choisit l’image initiale, `characterScale` la met à l’échelle, et `animatable` associé à un `switchInterval` positif fait défiler en boucle des images horizontales de largeur égale.
 
-`material` accepte un chemin complet `Data/Materials/...json` (une valeur vide utilise le matériau par défaut), avec des surcharges par instance dans `materialParameters`, effacées lors d’un changement de matériau et modifiables via les contrôles de matériau du panneau Détails. API : [CharacterView](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Contrôles de mise en page et d’image.md#characterview>).
+Développez **Propriétés de surface** pour régler `surfaceProperties` même lorsque `material` est vide ; choisir une autre ressource `Data/Materials/...json` efface les `materialParameters` de l’ancien graphe tout en conservant ces réglages. API : [CharacterView](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Contrôles de mise en page et d’image.md#characterview>).
 
 ### Engine.EmitterView
 

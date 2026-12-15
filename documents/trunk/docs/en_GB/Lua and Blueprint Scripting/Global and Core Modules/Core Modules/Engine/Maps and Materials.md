@@ -1,6 +1,6 @@
 # Engine: Maps and Materials
 
-This page documents map fog settings (`MapFogSettings`), tile layers and tilemaps (`TileLayer`, `Tilemap`, `TileLayerData`), tileset/autotile definitions (`AutoTile`, `Tileset`), and the 2D material graph and graphics cache preparation APIs. Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors and static methods take no receiver.
+This page documents map fog settings (`MapFogSettings`), tile layers and tilemaps (`TileLayer`, `Tilemap`, `TileLayerData`), tileset/autotile definitions (`AutoTile`, `Tileset`, `SurfaceProperties`), and the 2D material graph and graphics cache preparation APIs. Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors and static methods take no receiver.
 
 Material references use complete `Data/Materials/...json` paths, while `AutoTile.fileName` and `Tileset.fileName` use `/Game/Assets/Autotiles/...` and `/Game/Assets/Tilesets/...` texture paths.
 
@@ -89,9 +89,26 @@ Container of ordered `Engine.TileLayer` instances forming a map's tile geometry.
 | `getSize` | — | `size: sf.Vector2u` | Pure. |
 | `updateAutoTileAnimation` | `deltaTime: float`, `frameInterval: float` | — | — |
 
+## SurfaceProperties
+
+`Engine.SurfaceProperties.new({ lightBlock = 0.4, opacity = 0.8 })` creates a set of [built-in surface properties](<../../../../Editor User Guide/Materials.md>) (pass `{}` for all defaults). Values must be finite numbers within range, and unknown fields raise an error. A material graph parameter with the same ID belongs to `materialParameters` and remains independent.
+
+| Field | Type | Default | Range |
+|---|---|---|---|
+| `hue` | `float` | `0` | `[-360, 360]` |
+| `opacity` | `float` | `1` | `[0, 1]` |
+| `lightBlock` | `float` | `0` | `[0, 1]` |
+| `lightingWeight` | `float` | `1` | `[0, 1]` |
+
+Each Actor and `CharacterView` owns a single `surfaceProperties` object, and reading the property always returns that same object. Mutate one field with `actor.surfaceProperties.opacity = 0.7`; assigning an entire object or table copies its values into the existing object and resets any omitted fields to their engine defaults (so `actor.surfaceProperties = Engine.SurfaceProperties.new({ opacity = 0.7 })` also resets `hue`, `lightBlock` and `lightingWeight`).
+
+- **Copying and serialising:** `surface:copy()` returns an independent `Engine.SurfaceProperties` object, while `surface:asDict()` returns a Lua table containing only fields that differ from their engine defaults.
+- **Field monitoring:** [Monitor an individual field](<../../../../Getting Started/Ludork Lua Advanced.md#class-utilities>) with `Class.monitor(actor.surfaceProperties, "opacity", callback)`. This observes direct writes to `opacity`; replacing the whole `surfaceProperties` object (including through **Live Debug**) does not fire per-field callbacks.
+- **Sparse overrides:** [Blueprint and map instance overrides](<../../../../Editor User Guide/Materials.md#create-and-assign>) store only fields explicitly overridden at that level, leaving omitted fields inherited. To override an inherited `lightBlock` of `0.4` back to `0`, preserve the explicit `0` (which `asDict()` omits).
+
 ## AutoTile
 
-Describes one autotile asset entry, its passability flag and optional base material.
+`Engine.AutoTile.new(name, fileName, passable, material, surfaceProperties, materialParameters)` describes one autotile, with every argument optional. Its built-in surface properties and graph parameters apply across the whole asset; a non-empty `materialParameters` dictionary requires a non-empty `material`.
 
 ### Properties
 
@@ -101,6 +118,8 @@ Describes one autotile asset entry, its passability flag and optional base mater
 | `fileName` | `string` | `""` | `/Game/Assets/Autotiles/...` path. |
 | `passable` | `bool` | `true` | — |
 | `material` | `string` | `""` | — |
+| `surfaceProperties` | [`Engine.SurfaceProperties`](#surfaceproperties) | `{}` | Built-in values, also used when `material` is empty. |
+| `materialParameters` | `Dict[string, any]` | `{}` | Overrides by exposed parameter ID. |
 
 ### Functions and events
 
@@ -113,7 +132,7 @@ Describes one autotile asset entry, its passability flag and optional base mater
 
 Authored materials live under `Data/Materials/<name>.json` with `type: "material"` and `version: 1`.
 
-- **Defaults and paths:** The shared standard resource is `Data/Materials/Global/Standard.json`, selected automatically for an empty Actor material reference. Effect examples and `Surfaces` presets live directly under `Data/Materials` and `Data/Materials/Surfaces`. An empty base material on a tile or autotile selects the built-in neutral surface; an invalid non-empty reference fails. Auxiliary textures use canonical `/Game/Assets/...` paths, while the host supplies sprite texture, current frame, transform and time.
+- **Defaults and paths:** An empty path (`""`) uses the built-in surface on an Actor, `CharacterView`, tile or autotile, each accepting at most one custom material; an invalid non-empty path raises an error. Auxiliary textures use canonical `/Game/Assets/...` paths, while the host supplies the sprite texture, current frame, transform and time.
 - **Prepared runtime cache:** Initialisation generates shaders and runtime metadata in the user data directory, and rendering loads those prepared files (including encrypted forms). Preparation covers every individual material plus base/layer combinations discovered from saved maps and the editor's [additional combinations](<../../../../Editor User Guide/Materials.md#material-combinations>).
 - **Dynamic combinations:** Register combinations in advance if they only appear in dynamically constructed maps or runtime layer-material changes (Actor/UI material switches and parameter edits need no extra entry). Drawing an unprepared combination fails rather than compiling during rendering.
 - **Native C++ preview overrides:** `MaterialResource::load` loads prepared runtime resources, while `MaterialResource::fromData` builds a resource from a graph definition for cache generation or preview compilation. Preview integrations can keep a `MaterialResource::Overrides` snapshot and activate it per request via `ScopedOverrides` on the same preview thread (replace when documents change; scopes do not persist between requests). See [Runtime generation](<../../../../Editor User Guide/Materials.md#runtime-generation>).
@@ -190,7 +209,7 @@ Once Ready and `getResult()` succeeds, matching `ShaderManager.loadFull` calls c
 
 Graph evaluation and node rules:
 
-- **Surface composition:** Unconnected outputs keep their Surface input (by default the sprite with full `LightingWeight` and zero emission, blocking and reflection). Host tint and presentation opacity apply once in the renderer; lighting, emission and reflection compose before standard transparent blending so foreground objects cover emissive surfaces. HDR, Bloom, normal maps and PBR are not supported.
+- **Surface composition:** `SurfaceInput` starts with the sampled sprite together with `lightingWeight` and `lightBlock`; a graph may leave any channel unconnected to pass it through, read its incoming value or replace it. After all graphs run, the renderer shifts the resulting `BaseColor` by `hue` before lighting and reflection, and multiplies the resulting `Alpha` once by `opacity` (affecting light transmission and reflection as well). For display, the renderer applies the host tint and presentation opacity once, compositing lighting, emission and reflection before transparent blending so foreground objects cover emissive surfaces. HDR, Bloom, normal maps and PBR are not supported.
 - **Official nodes:** `Constant`, `Parameter` (`properties.id` selects an exposed parameter), `Time`, `LocalUV`, `TextureUV`, `LocalPosition`, `WorldPosition`, `FrameSize`, `SurfaceInput`, `SampleSprite`, `SampleTexture`, scalar/vector arithmetic, `Dot`, `Abs`, `Floor`, `Fract`, `Sin`, `Clamp`, `Smoothstep`, `Lerp`, `Compose`, `Swizzle` and `HueShift` (degrees).
 - **UV coordinates:** `LocalUV` returns normalised coordinates within the current frame, whereas `TextureUV` returns normalised coordinates across the entire bound texture (both output `vec2` in the fragment stage only). Connect `TextureUV.Value` to `SampleTexture.UV` to sample a mask atlas matching the sprite's layout.
 - **Sprite sampling:** `SampleSprite` takes frame-local UV and returns `Color`, `Alpha` and `RGBA`, returning transparent outside the current frame. Divide pixel offsets by `FrameSize` before adding to `LocalUV`; autotile sampling spans the assembled full cell across half-cell seams.
@@ -198,21 +217,21 @@ Graph evaluation and node rules:
 
 ### Actor parameters
 
-`actor.material` and `actor:getMaterial()` return the effective resource path; assigning `""` or calling `actor:setMaterial("")` selects `Standard`. `Actor.materialParameters` is a JSON-compatible dictionary of instance overrides.
+`actor.material` and `actor:getMaterial()` return the custom material path, or `""` when none is assigned; [`actor.surfaceProperties`](#surfaceproperties) holds the built-in surface settings, and `actor.materialParameters` stores the selected graph’s overrides in a JSON-compatible dictionary.
 
-- Switching to another material clears old overrides, so set the material path before setting parameters.
+- Set the material path before writing parameters: changing it (including via `actor:setMaterial("")`) clears previous overrides while keeping the built-in surface properties, whereas assigning the same path preserves existing overrides.
 - `getMaterialParameter(id)` returns the effective value; `setMaterialParameter(id, value)` overrides that Actor only; `resetMaterialParameter(id)` restores the resource default. Replace the whole override set by assigning the dictionary directly (mutating a returned copy does not update the Actor).
 
 ```lua
-actor:setMaterial("Data/Materials/Frozen.json")
-actor:setMaterialParameter("opacity", 0.65)
-actor:setMaterialParameter("hue", 20)
-actor:resetMaterialParameter("hue")
+actor.surfaceProperties.opacity = 0.65
+actor.surfaceProperties.hue = 20
+actor:setMaterial("Data/Materials/Reflection.json")
+actor:setMaterialParameter("reflectionStrength", 0.3)
 ```
 
-Blueprint defaults and map-instance overrides persist material paths and parameter dictionaries, while temporary runtime edits must be recorded explicitly if they should survive saves. Movement speed belongs to Actor gameplay state, not material parameters.
+Blueprint defaults and map-instance overrides persist `surfaceProperties`, `material` and `materialParameters`, whereas temporary runtime edits must be recorded explicitly if they should survive saves. Movement speed belongs to Actor gameplay state, not materials.
 
-`Standard` exposes `opacity`, `hue`, `lightBlock` and `lightingWeight`. [`Data/Materials/Global/Reflection.json`](<../../../../Editor User Guide/Materials.md#lakes-and-wall-mirrors>) adds `reflectionStrength` (default `0.5`), `reflectUpwards` (default `false`) and `reflectionMask` (optional texture, empty by default). In the Magic Tower template, `Rainbow`, `Frozen`, `Burning`, `Petrify`, `Ghost`, `Poison`, `Crystallize` and `Hologram` expose the four `Standard` parameters plus `reflectionStrength` (default `0`), while `WaterWind` exposes only `strength`. Shader generation and binding are engine-owned, and Actors do not expose raw shader paths or handles.
+[`Data/Materials/Reflection.json`](<../../../../Editor User Guide/Materials.md#lakes-and-wall-mirrors>) exposes `reflectionStrength` (default `0.5`), `reflectUpwards` (default `false`) and `reflectionMask` (optional texture, empty by default). In the Magic Tower template, `Rainbow`, `Frozen`, `Burning`, `Petrify`, `Ghost`, `Poison`, `Crystallize` and `Hologram` expose no parameters, while `WaterWind` exposes only `strength`. Shader generation and binding are engine-owned, and Actors do not expose raw shader paths or handles.
 
 ## TileLayerData
 
@@ -241,7 +260,22 @@ Builder data record for constructing an `Engine.TileLayer`. The incremental cons
 
 Describes a tileset texture, per-tile passability, four-way directional passability (`dir4`) and sparse per-tile material overrides.
 
-`materials` is a sparse map keyed by zero-based tile index (stored as decimal strings in JSON and saved in tile-number order by the editor). Store only non-empty explicit references; omit or remove a key to use the built-in default material. Tile count derives from atlas dimensions independently of map size and can be queried via `layer:getTilesetTileCount()`.
+`Engine.Tileset.new(name, fileName, passable, materials, dir4, surfaceProperties, materialParameters)` accepts all seven arguments as optional values.
+
+`materials`, `surfaceProperties` and `materialParameters` are sparse maps keyed by zero-based tile index (stored as decimal strings in JSON and saved in numerical order by the editor). Omit a tile’s `materials` entry for ordinary drawing; a tile may carry `surfaceProperties` alone, whereas `materialParameters` overrides require a non-empty material path at the same index. Tile count derives from atlas dimensions independently of map size and can be queried via `layer:getTilesetTileCount()`.
+
+In this tileset excerpt, tile `3` only blocks light, while tile `7` also reflects with reduced opacity:
+
+```json
+{
+  "materials": { "7": "Data/Materials/Reflection.json" },
+  "surfaceProperties": {
+    "3": { "lightBlock": 1 },
+    "7": { "lightBlock": 0.4, "opacity": 0.8 }
+  },
+  "materialParameters": { "7": { "reflectionStrength": 0.3 } }
+}
+```
 
 ### Properties
 
@@ -252,6 +286,8 @@ Describes a tileset texture, per-tile passability, four-way directional passabil
 | `passable` | `bool[]` | — | — |
 | `materials` | `Dict[int, string]` | `{}` | Sparse zero-based tile index to material path map. |
 | `dir4` | `bool[][]` | — | — |
+| `surfaceProperties` | `Dict[int, Engine.SurfaceProperties]` | `{}` | [Built-in properties](#surfaceproperties) per tile. |
+| `materialParameters` | `Dict[int, Dict[string, any]]` | `{}` | Overrides by tile and exposed parameter ID. |
 
 ### Functions and events
 

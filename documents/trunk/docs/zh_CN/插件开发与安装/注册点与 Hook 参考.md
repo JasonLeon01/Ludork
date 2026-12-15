@@ -63,7 +63,7 @@
 - **地图与通行快照（`PluginMapSnapshot`）**：暴露地图标识、尺寸、不透明的 `Revision`（写入请求须原样回传）、带 `Visible` 标志的有序图层、矩形 `Tiles` 与 `AutoTiles`，以及与地图等大的 `Passage` 矩阵。每个 `PluginMapPassage` 提供地形 `Passable` 与综合可见地形层、自动图块、地图边界及两端方向限制解析出的 `Up`、`Right`、`Down`、`Left` 移动权限；Actor 占位独立处理。
 - **图块集与资产路径**：图块集快照包含图块尺寸、总数与通行性。图块集与 Actor 的 `AssetPath` 保持大小写精确的 `/Game/Assets/...` 逻辑路径——仅在执行最终原生文件 I/O 时调用 `ResolveAssetFile`，切勿在快照或中间缓存中使用。
 - **Actor 快照（`PluginMapActorSnapshot`）**：每个图层暴露不可变的 Actor 快照，携带 `Tag`、`BlueprintReference` 及由地图编辑器同款蓝图／脚本与实例覆盖解析器计算出的外观。`SourceRect` 为解析后的静态纹理矩形（已包含角色朝向的首帧，无需重新推导角色图集布局）。
-- **Actor 变换与占位**：位移、缩放、原点、旋转、`Material`、`MaterialParameters` 与 `PreviewOpacity`（不可见 Actor 为 `0.25`，可见为 `1.0`）均已预解析。缺少外观时 `AssetPath` 为空且 `SourceRect` 为 `null`，可用于绘制单元格占位。渲染缩放应以 `CellSize` 为基准，而非图块集图块尺寸。
+- **Actor 变换、表面属性与占位**：平移、缩放、原点、旋转、`SurfaceProperties`、`Material`、`MaterialParameters` 与 `PreviewOpacity`（不可见 Actor 为 `0.25`，可见时为 `1.0`）均已预解析。`PluginMapActorSnapshot.SurfaceProperties` 为 `Ludork.Plugin.Abstractions.SurfaceProperties` 记录，包含 `Hue`、`Opacity`、`LightBlock` 与 `LightingWeight`（默认值依次为 `0`、`1`、`0`、`1`）。缺少外观时 `AssetPath` 为空且 `SourceRect` 为 `null`，可用于绘制单元格占位。渲染缩放应以 `CellSize` 为准，而非图块集图块尺寸。
 - **原生 Actor 材质预览**：调用 `IMapEditorHost.AcquireActorPreview(snapshot)` 可使用原生材质渲染解析后的源帧。返回的 `IPluginActorPreview` 提供 `Changed` 事件以及含预乘 BGRA 像素、尺寸、`OffsetX`／`OffsetY` 和材质错误的 `Frame`。请在应用 Actor 变换前将 `OffsetX`／`OffsetY` 相对源帧原点叠加（顶点位移可能扩大输出帧）。隐藏预览时将 `IsActive` 设为 `false`，不再使用时释放句柄；源帧动画仍由插件自行推进。
 
 ### 图层与 Actor 区域写入

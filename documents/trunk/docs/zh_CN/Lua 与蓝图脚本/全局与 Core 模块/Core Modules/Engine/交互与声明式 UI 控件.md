@@ -309,7 +309,7 @@ tabView:setKeyHint(
 | `requireControl` | `localName: string` | `Engine.ControlBase` | 纯函数（Pure）。 |
 | `getNodeByName` | `name: string` | `Engine.ControlBase` | 纯函数（Pure）。 |
 | `requireAsset` | `localName: string` | `Engine.AssetInstance` | 纯函数（Pure）。 |
-| `setProperty` | `localName: string`, `propertyId: string`, `value: Union[nil, bool, int, float, string, sf.Vector2f, sf.Vector2u, sf.IntRect, sf.Color, Engine.ImageDrawAs, string[]]` | — | — |
+| `setProperty` | `localName: string`, `propertyId: string`, `value: Union[nil, bool, int, float, string, sf.Vector2f, sf.Vector2u, sf.IntRect, sf.Color, Engine.ImageDrawAs, string[], Engine.SurfaceProperties, Dict[string, any]]` | — | — |
 | `setText` | `localName: string`, `text: string` | — | — |
 | `reflow` | `logicalSize: sf.Vector2u = nil` | — | — |
 | `reflowControl` | `localName: string`, `logicalSize: sf.Vector2u` | — | — |

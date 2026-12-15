@@ -112,6 +112,8 @@ void setVolume(float value);
 
 Le type de retour du getter devient le type de la propriété, sauf si `type` le redéfinit. Cette déclaration expose une seule propriété et ne génère pas en plus des nœuds de getter et de setter.
 
+Pour une propriété dont le getter renvoie un `std::shared_ptr<T>` stable, définissez `retain = true` afin que le propriétaire garde le wrapper Lua renvoyé en vie entre deux lectures lors des passages du ramasse-miettes, ce qui permet aux abonnements sur ses champs de persister. Le getter s’exécute tout de même à chaque lecture ; par exemple, `Actor.surfaceProperties` conserve un même objet partagé dans lequel le setter copie les valeurs fournies.
+
 Une propriété calculée peut aussi définir `component = true`, ce qui préserve les métadonnées de composant tout en faisant passer les affectations par le setter. `Actor.emitterComp` utilise cette forme pour libérer immédiatement l’effet précédent lorsqu’il est remplacé ou reçoit `nil`, y compris lorsque son Actor est dormant.
 
 ## Passer en revue les constructeurs et les exclusions

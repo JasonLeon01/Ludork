@@ -77,6 +77,7 @@ Use `Class.monitor(target, name, callback, params?, notifyEqualWrites?, identifi
 - **Value filtering and arguments:** Monitored fields reject `nil` assignments and notify only when their visible value changes unless `notifyEqualWrites` is `true`. A previously missing or explicit `nil` value reports `Class.MISSING`. Each callback receives `(oldValue, newValue, ...)`, followed by the entries of `params`.
 - **Re-entrancy and errors:** Re-entrant assignments take effect while each subscription suppresses its own recursion. Callback errors stop dispatch and propagate without rolling back the assignment.
 - **Snapshot dispatch and teardown:** Dispatch iterates a subscription snapshot: removing or replacing a subscription before its turn skips the old callback, and newly registered callbacks start on subsequent assignments. Removing the last subscription restores ordinary field storage and the table's original metatable.
+- **Native fields:** For a writable native field, the callback receives the values read before and after a successful write. Subscribe on the object that owns the field — for example, `Class.monitor(actor.surfaceProperties, "opacity", callback)` fires on direct assignments to `actor.surfaceProperties.opacity`, whereas replacing the whole `surfaceProperties` object or mutating it from C++ does not issue individual Lua field writes.
 
 ### Type checks
 

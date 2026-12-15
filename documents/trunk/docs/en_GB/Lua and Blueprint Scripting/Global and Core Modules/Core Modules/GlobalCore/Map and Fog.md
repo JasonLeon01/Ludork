@@ -116,6 +116,7 @@ For the shared renderer and editor preview data flow, see [PreviewHost: Architec
 | `origin` | `sf.Vector2f` | — | Pixel origin. |
 | `visible` | `bool` | `true` | Record's own visibility flag. |
 | `parentIndex` | `int` | `-1` | Zero-based index of an earlier parent record, or `-1` for a root. |
+| `surfaceProperties` | [`Engine.SurfaceProperties`](<../Engine/Maps and Materials.md#surfaceproperties>) | `{}` | Hue, opacity, light blocking and lighting weight. |
 | `material` | `string` | `""` | Material resource path. |
 | `materialParameters` | `Dict[string, any]` | `{}` | Per-instance material parameter overrides. |
 

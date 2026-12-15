@@ -45,7 +45,7 @@ Actor scaling moves the emitter position, whereas the circular range uses `light
 
 When an Actor's resolved `visible` property (including inherited defaults and instance overrides) is `false`, ordinary-map and world previews draw it at 25% opacity as an editor aid:
 
-- **Opacity and overlays:** Texture alpha, material opacity and the 50% dimming of non-current layers on an ordinary map multiply this opacity. Selection outlines and error markers stay fully opaque, and the Actor stays selectable and movable.
+- **Opacity and overlays:** The graph’s alpha (the texture alpha by default), the Actor’s `surfaceProperties.opacity` and, on ordinary maps, the 50% dimming of non-current layers multiply this opacity. Selection outlines and error markers stay fully opaque, and the Actor stays selectable and movable.
 - **Lighting and layers:** Invisible Actors contribute no lighting or light occlusion. Hidden layers are not drawn, while placement ghosts and missing-texture placeholders use their normal appearance. At runtime, invisible Actors are hidden.
 - **Emitters:** Emitter effects receive the owning Actor's 25% visibility aid and non-current-layer dimming. Unlike runtime playback of an invisible Actor, preview emitters play while **Realtime** is on; hidden layers do not display their effects.
 

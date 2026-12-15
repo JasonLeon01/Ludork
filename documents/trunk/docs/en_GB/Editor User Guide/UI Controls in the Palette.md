@@ -89,11 +89,11 @@ Renders frame-animated character or enemy sprite sheets inside fixed bounds.
 
 | Category | Children | Slot | Key properties |
 |---|---|---|---|
-| Visual | none | — | `size`, `texture`, `textureRect`, `characterScale`, `animatable`, `switchInterval`, `material`, `materialParameters`, `colour` |
+| Visual | none | — | `size`, `texture`, `textureRect`, `characterScale`, `animatable`, `switchInterval`, `surfaceProperties`, `material`, `materialParameters`, `colour` |
 
 `textureRect` picks the initial frame, `characterScale` scales it, and `animatable` + positive `switchInterval` cycles equal-width horizontal frames.
 
-`material` accepts a full `Data/Materials/...json` path (empty uses default) with per-instance overrides in `materialParameters`, cleared on material change and edited via the material's Inspector controls. API: [CharacterView](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Layout and Image Controls.md#characterview>).
+Expand **Surface Properties** to edit `surfaceProperties` even when `material` is empty. Selecting a different `Data/Materials/...json` resource clears the previous graph’s `materialParameters` while preserving these built-in settings. API: [CharacterView](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Layout and Image Controls.md#characterview>).
 
 ### Engine.EmitterView
 

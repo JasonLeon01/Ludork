@@ -21,10 +21,14 @@ Sélectionnez une définition, modifiez son `name` d’affichage et utilisez le 
 | Mode | Tileset ordinaire (par tuile) | AutoTile (ressource entière) |
 |---|---|---|
 | **Passage** | Un clic gauche bascule la praticabilité de la tuile. | Bascule la praticabilité de la ressource entière. |
-| **Matériau** | Un clic gauche sélectionne une [ressource de matériau](<Matériaux.md>) ; effacer supprime l’entrée propre à la tuile et rétablit le rendu par défaut. | Assigne une [ressource de matériau](<Matériaux.md>) à la ressource. |
+| **Matériau** | Cliquez sur une tuile pour modifier ses [propriétés intégrées et son matériau facultatif](<Matériaux.md#créer-et-affecter>) avec ses surcharges de paramètres. | Un même jeu de réglages s’applique à tout l’AutoTile, y compris à chaque image de l’animation. |
 | **4 dir.** | Un clic gauche bascule la praticabilité sur l’arête la plus proche du clic. | Sans objet. |
 
-Dans un tileset ordinaire, `Shift+glisser gauche` copie la propriété de la tuile source enfoncée sur toutes les cellules traversées en une seule étape d’annulation (booléen en mode **Passage**, référence de ressource en mode **Matériau**, les quatre arêtes en mode **4 dir.**). Les AutoTiles ne prennent pas en charge ce pinceau par lot.
+Dans la boîte de dialogue du matériau, **Effacer** retire le matériau personnalisé et ses surcharges de paramètres tout en conservant les quatre propriétés de surface intégrées ; **Tout réinitialiser** rétablit aussi leurs valeurs par défaut.
+
+![Tuile 15 avec une opacité de 0,8, un blocage de la lumière de 0,4 et une intensité de réflexion de 0,3](../../../images/editor/tile-material.webp)
+
+Dans un tileset ordinaire, `Shift+glisser gauche` copie les réglages de la tuile de départ sur chaque tuile traversée en une seule étape d’annulation : **Matériau** copie les quatre propriétés intégrées ainsi que la référence au matériau et ses surcharges de paramètres, **Passage** copie la praticabilité et **4 dir.** les quatre arêtes. Les AutoTiles ne prennent pas en charge ce pinceau par lot.
 
 Devant un [miroir mural](<Matériaux.md#lacs-et-miroirs-muraux>), peignez les sols, tapis et motifs continus en tuiles, et placez sous forme d’acteurs les meubles ou éléments devant rester à l’endroit dans le reflet (armoires, statues, etc.).
 
@@ -119,9 +123,9 @@ Chaque trait de pinceau, rectangle ou remplissage par diffusion constitue une é
 
 Utilisez le mode acteur pour placer des instances de Blueprint, les déplacer et modifier les attributs exposés (les surcharges d’instance ne modifient jamais les valeurs par défaut du Blueprint). Attachez des lumières via `lightComp` et modifiez-les dans **Infos acteur** ; voir [Composant de lumière](<Composants d’acteur/Light.md>) pour les valeurs par défaut et les champs du Blueprint.
 
-![Mode acteur avec l’Organiseur du monde et les surcharges de paramètres de matériau dans Infos acteur](../../../images/editor/actor-mode.webp)
+![Les quatre propriétés de surface intégrées au-dessus du matériau Poison dans Infos acteur](../../../images/editor/actor-mode.webp)
 
-*Sélectionner une instance dans l’**Organiseur du monde** expose ses surcharges dans **Infos acteur**, par exemple la surcharge du paramètre `lightBlock` du matériau `Poison`.*
+*Dans **Infos acteur**, développez **Propriétés de surface** pour régler `lightBlock` sur l’instance sélectionnée. Rétablissez ce champ pour reprendre la valeur du Blueprint sans changer les autres champs.*
 
 ### Sélection et modification des acteurs
 
@@ -164,7 +168,7 @@ Voir [Assistance acteurs et calques](<../PreviewHost/Aperçus de carte et de mon
 ### Décalage de la lumière et occlusion
 
 - **Position de l’Emitter :** `LightComponent.lightOffset` est mesuré depuis le centre des limites locales de l’acteur et suit la transformation complète de l’acteur (rotation et échelle). Pour une torche murale, placez le décalage sur la flamme, côté pièce du mur, car le moteur de rendu ne déplace pas les Emitter vers les cellules praticables voisines.
-- **Blocage de la lumière (`Surface.LightBlock`) :** opacité du matériau dans `[0, 1]`, appliquée par `CellSize` de pénétration (`0` = entièrement transmissif, `1` = entièrement opaque ; les valeurs intermédiaires se composent selon la longueur du trajet physique — par exemple, `0.5` transmet environ `0.707`, `0.5` et `0.25` à travers une demi-cellule, une cellule et deux cellules respectivement).
+- **Blocage de la lumière (`lightBlock`) :** utilise `surfaceProperties.lightBlock` sauf si un graphe de matériau fournit `Surface.LightBlock`, multiplié par l’alpha final du pixel. Sur une distance d’un `CellSize`, `0` laisse passer toute la lumière et `1` la bloque entièrement ; l’atténuation se cumule avec la distance (à `0.5`, environ `0.707`, `0.5` et `0.25` de la lumière traverse respectivement une demi-cellule, une cellule et deux cellules).
 - **Auto-occlusion :** un acteur qui émet de la lumière est exclu des occludeurs dynamiques uniquement pour sa propre lumière — il occulte les autres lumières, tandis que les tuiles et les autres acteurs à la même position occultent normalement. Séparez les murs et les torches en acteurs distincts afin que l’exclusion de la torche n’exclue pas le mur.
 
 ### Tags de carte dans un monde

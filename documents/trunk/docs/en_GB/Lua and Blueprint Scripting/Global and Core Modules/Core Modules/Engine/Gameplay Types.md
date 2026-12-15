@@ -8,7 +8,7 @@ Map entity owning the sprite, transform, material, hierarchy and components.
 
 A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosition()` return floating-point coordinates, and `setMapPosition()` and `setRelativeMapPosition()` accept fractional tiles. For tile queries, `getMapCell()` rounds each coordinate down, so `(-0.2, 1.75)` occupies cell `(-1, 1)`. `getPosition()`, `setPosition()` and the immediate transform offset `move()` use logical pixels. For motion over time, see [Global.BaseActor](<../../Global APIs/BaseActor.md>).
 
-- **Materials:** `material` references a formal 2D material resource and `materialParameters` stores per-Actor overrides. Switching to another material clears old overrides, and parameter writes validate against the selected resource; see [Material resources](<Maps and Materials.md#material-resources>) for paths, defaults, lighting and masking.
+- **Materials:** Each Actor keeps its [built-in surface properties](<Maps and Materials.md#surfaceproperties>) when you change or clear `material`. Changing the material path clears the previous graph’s `materialParameters`, and parameter writes validate against the selected graph; see [Material resources](<Maps and Materials.md#material-resources>).
 - **Material bounds:** The Lua-only `getMaterialBounds()` (`metadata = false`) returns world-space visual bounds including the material's declared maximum vertex displacement and the Actor transform. Capture effects use these bounds to avoid clipping displaced pixels without altering collision bounds or occupied map cells.
 - **Hierarchy:** `collectTree()` (`metadata = false`) returns a root-first BFS snapshot preserving child order and ownership, raising an error on duplicates or cycles.
 - **Visibility:** `visible` defaults to `true` (`getVisible()` reads it; `isVisibleInHierarchy()` also checks every ancestor). An invisible Actor keeps its instance, lifecycle and Tick behaviour but skips drawing, attached lights and light blocking, collision, overlap and pathfinding obstruction.
@@ -34,7 +34,8 @@ A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosit
 | `switchInterval` | `float` | `0.2` | — |
 | `animatable` | `bool` | `false` | — |
 | `visible` | `bool` | `true` | — |
-| `material` | `string` | `"Data/Materials/Global/Standard.json"` | `Data/Materials/*.json` path. |
+| `surfaceProperties` | [`Engine.SurfaceProperties`](<Maps and Materials.md#surfaceproperties>) | `{}` | Hue, opacity, light blocking and lighting weight. |
+| `material` | `string` | `""` | Optional `Data/Materials/...json` path. |
 | `materialParameters` | `Dict[string, any]` | `{}` | — |
 | `collisionEnabled` | `bool` | `false` | — |
 | `tickable` | `bool` | `false` | — |

@@ -19,13 +19,15 @@ Displays a stretched or tiled image (`FunctionalImage` inherits this API).
 Renders frame-animated character and enemy sheets inside fixed `size` bounds through the 2D material pipeline.
 
 - **Framing and animation:** `textureRect` selects the initial frame, `characterScale` scales it before centring and fitting without enlargement, and a positive `switchInterval` advances equal-width horizontal frames while `animatable` is `true` (non-positive pauses animation). `setFrameRect` updates the reset frame; changing declarative `texture` resets it to the full texture. An invisible `CharacterView` skips rendering, including direct draw calls.
-- **Materials and runtime data:** `material` is empty or a complete `Data/Materials/...json` path, and `materialParameters` holds per-control overrides (never shared with Actors). Apply a new material before applying its parameters. Asset properties (`size`, `texture`, optional `textureRect`, `characterScale`, `animatable`, `switchInterval`, `material`, `materialParameters`, `colour`) provide editor preview values; runtime code passes the live Actor resource and parameter snapshot to `setCharacter`.
+- **Surface properties and materials:** `view.surfaceProperties` is the control’s own [`Engine.SurfaceProperties`](<Maps and Materials.md#surfaceproperties>) object (e.g. `view.surfaceProperties.opacity = 0.7`), independent of any Actor. Switching the material via `view:setMaterial(path)` keeps this object and its values while clearing the previous graph’s `materialParameters`; pass `""` for ordinary drawing or a full `Data/Materials/...json` path.
+- **Construction and runtime updates:** `new` and `setCharacter` accept `surfaceProperties` as their final optional argument; omitting it restores all four defaults, including when reusing a control for another character. To match a live Actor, pass `material`, `materialParameters` and `surfaceProperties` from `require("Global.Utils.Render").CaptureActorVisual(actor)` (`Global.Utils.Render.ActorVisual`) as the last three arguments of `setCharacter`.
 
 ### Functions and events
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
-| `setCharacter` | `texture: sf.Texture`, `frameRect: sf.IntRect`, `characterScale: sf.Vector2f`, `animatable: bool`, `switchInterval: float`, `material: string = ""`, `materialParameters: Dict[string, any] = {}` | — | — |
+| `new` | `texture: sf.Texture`, `frameRect: sf.IntRect = nil`, `size: sf.Vector2f = nil`, `animatable: bool = true`, `switchInterval: float = 0.2`, `material: string = ""`, `materialParameters: Dict[string, any] = {}`, `surfaceProperties: Engine.SurfaceProperties = {}` | `Engine.CharacterView` | Constructor. |
+| `setCharacter` | `texture: sf.Texture`, `frameRect: sf.IntRect`, `characterScale: sf.Vector2f`, `animatable: bool`, `switchInterval: float`, `material: string = ""`, `materialParameters: Dict[string, any] = {}`, `surfaceProperties: Engine.SurfaceProperties = {}` | — | — |
 | `setCharacterTexture` | `texture: sf.Texture` | — | — |
 | `getCharacterScale` | — | `sf.Vector2f` | Pure. |
 | `setCharacterScale` | `scale: sf.Vector2f` | — | — |

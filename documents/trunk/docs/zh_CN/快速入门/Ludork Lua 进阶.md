@@ -77,6 +77,7 @@ return class(RouteFollower)
 - **值过滤与参数**：被监听字段拒绝 `nil` 赋值；除非 `notifyEqualWrites` 为 `true`，否则仅在可见值发生变化时触发通知。字段此前缺失或为显式 `nil` 时，旧值传入 `Class.MISSING`。回调按 `(oldValue, newValue, ...)` 接收参数，末尾附带 `params` 中的各项。
 - **重入与错误处理**：回调内的重入赋值照常生效，但每条订阅会抑制自身的递归触发。回调抛出错误会中止本次分发并向外传播，不会回滚已完成赋值的字段。
 - **快照分发与卸载**：分发过程遍历订阅快照：若某条订阅在轮到其执行前已被移除或替换，则跳过旧回调；新注册的回调从后续赋值开始生效。移除最后一条订阅后，字段恢复普通存储并还原 table 的原始元表。
+- **原生字段**：监听可写的原生字段时，回调接收赋值前与赋值成功后分别读取的值。请在持有该字段的对象上注册监听——例如 `Class.monitor(actor.surfaceProperties, "opacity", callback)` 会在直接写入 `actor.surfaceProperties.opacity` 时触发，而整组替换 `surfaceProperties` 或由 C++ 内部修改时不会逐项触发 Lua 字段监听。
 
 ### 类型判断
 

@@ -8,7 +8,7 @@ Entité de carte qui possède le sprite, la transformation, le matériau, la hi�
 
 Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRelativeMapPosition()` renvoient des coordonnées décimales, et `setMapPosition()` ainsi que `setRelativeMapPosition()` acceptent les fractions de case. Pour interroger une tuile, `getMapCell()` arrondit chaque composante vers le bas, donc `(-0.2, 1.75)` correspond à la case `(-1, 1)`. `getPosition()`, `setPosition()` et la translation immédiate `move()` utilisent des pixels logiques. Pour un déplacement progressif, voir [Global.BaseActor](<../../Global APIs/BaseActor.md>).
 
-- **Matériaux :** `material` référence une ressource de matériau 2D formelle et `materialParameters` stocke les remplacements propres à chaque acteur. Changer de matériau efface les anciens remplacements, et les écritures de paramètres sont validées contre la ressource sélectionnée ; voir [Ressources de matériau](<Cartes et matériaux.md#ressources-de-matériau>) pour les chemins, les valeurs par défaut, l’éclairage et le masquage.
+- **Matériaux :** chaque acteur conserve ses [propriétés de surface intégrées](<Cartes et matériaux.md#surfaceproperties>) lorsque vous changez ou effacez `material`. Changer de chemin efface les `materialParameters` de l’ancien graphe, et les valeurs affectées sont validées par rapport au graphe sélectionné. Voir [Ressources de matériau](<Cartes et matériaux.md#ressources-de-matériau>).
 - **Limites du matériau :** `getMaterialBounds()`, réservé à Lua (`metadata = false`), renvoie les limites visuelles en espace monde, incluant le déplacement maximal de sommets déclaré par le matériau et la transformation de l’acteur. Les effets de capture utilisent ces limites pour éviter de rogner les pixels déplacés, sans modifier les limites de collision ni les cellules de carte occupées.
 - **Hiérarchie :** `collectTree()` (`metadata = false`) renvoie un instantané en parcours en largeur, racine en premier, qui préserve l’ordre des enfants et leur propriété, et lève une erreur en cas de doublons ou de cycles.
 - **Visibilité :** `visible` vaut `true` par défaut (`getVisible()` le lit ; `isVisibleInHierarchy()` vérifie aussi chaque ancêtre). Un acteur invisible conserve son instance, son cycle de vie et son comportement de Tick, mais ignore le dessin, les lumières attachées et le blocage de lumière, la collision, le chevauchement et l’obstruction à la recherche de chemin.
@@ -34,7 +34,8 @@ Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRe
 | `switchInterval` | `float` | `0.2` | — |
 | `animatable` | `bool` | `false` | — |
 | `visible` | `bool` | `true` | — |
-| `material` | `string` | `"Data/Materials/Global/Standard.json"` | Chemin `Data/Materials/*.json`. |
+| `surfaceProperties` | [`Engine.SurfaceProperties`](<Cartes et matériaux.md#surfaceproperties>) | `{}` | Teinte, opacité, blocage de la lumière et influence de l’éclairage. |
+| `material` | `string` | `""` | Chemin `Data/Materials/...json` facultatif. |
 | `materialParameters` | `Dict[string, any]` | `{}` | — |
 | `collisionEnabled` | `bool` | `false` | — |
 | `tickable` | `bool` | `false` | — |

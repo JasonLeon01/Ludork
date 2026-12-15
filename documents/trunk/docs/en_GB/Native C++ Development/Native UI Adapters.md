@@ -54,7 +54,7 @@ Asset JSON is read as `RuntimeData` and each property is decoded through its des
 ### Built-in reference adapters
 
 - **`Engine.TabView` (childless Input control):** Serialises construction and visual resources only, binding labels and callbacks at runtime. See [UI Asset Schema and Control Registry](<../Lua and Blueprint Scripting/Declarative UI/Asset Schema and Control Registry.md>) and [Interactive and Declarative UI Controls](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Interactive and Declarative UI Controls.md>).
-- **`Engine.CharacterView` (childless animated Visual control):** Constructs native preview state from `size`, texture and `Rect`, Actor scale, animation, material reference and instance parameters. The control class owns cropping, frame advancement and effect composition, while the adapter handles resource-path conversion and property assignment.
+- **`Engine.CharacterView` (childless animated Visual control):** Constructs native preview state from `size`, texture and `Rect`, Actor scale, animation, `surfaceProperties`, material reference and instance parameters (the descriptor declares `surfaceProperties` as `Engine.SurfaceProperties` with JSON default `{}`). The control class owns cropping, frame advancement and effect composition, while the adapter handles resource-path conversion and property assignment.
 
 For preview build artefacts, registry publication and packaging rules, see [PreviewHost: Build, Publish and Troubleshooting](<../PreviewHost/Build Publish and Troubleshooting.md>).
 

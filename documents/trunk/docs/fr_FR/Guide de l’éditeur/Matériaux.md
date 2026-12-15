@@ -2,20 +2,27 @@
 
 Créez des matériaux 2D dans un graphe de nœuds visuel pour contrôler la couleur des sprites, l’alpha, l’émission locale, la réponse à l’éclairage de la scène, le blocage de la lumière, l’intensité de réflexion et le déplacement des sommets. Les acteurs, les contrôles `CharacterView`, les tuiles, les AutoTiles et les calques de tuiles référencent des ressources de matériau sous `Data/Materials`.
 
-Les acteurs utilisent par défaut `Data/Materials/Global/Standard.json`, tandis que les contrôles `CharacterView`, les tuiles et les AutoTiles dont le matériau est vide utilisent le matériau intégré par défaut (texture source avec éclairage de la scène, sans émission, réflexion, blocage de lumière ni déplacement). Les exemples d’effets et les préréglages `Surfaces` se trouvent hors de `Global`.
+Chaque acteur, contrôle `CharacterView`, tuile ou AutoTile accepte un matériau personnalisé facultatif. Lorsque `material` est vide (`""`), la surface affiche sa texture d’origine sous l’éclairage de la scène, sans émission, reflet, blocage de la lumière ni déplacement des sommets. Développez **Propriétés de surface** (`surfaceProperties`) pour régler les quatre propriétés de surface intégrées ci-dessous, qui restent actives lorsque vous changez ou effacez le matériau :
+
+| Propriété | Défaut | Plage | Effet |
+|---|---|---|---|
+| `hue` | `0` | `[-360, 360]` | Décale la teinte de la couleur de base finale, en degrés. |
+| `opacity` | `1` | `[0, 1]` | Multiplie l’alpha final. À `0`, la surface est transparente. |
+| `lightBlock` | `0` | `[0, 1]` | Détermine la part de lumière bloquée par la surface. |
+| `lightingWeight` | `1` | `[0, 1]` | Dose l’éclairage de la scène, de `0` (aucun) à `1` (complet). |
 
 ## Créer et affecter
 
-Créez un matériau avec **Nouveau matériau** dans l’explorateur de fichiers ou le menu **Fichier**, sous `Data/Materials`, ou double-cliquez sur une ressource `.json` existante pour l’ouvrir. Dans un Blueprint d’acteur, le champ de matériau propose aussi la création lorsqu’il vaut `Standard` ; utilisez l’action d’ouverture à côté du champ pour modifier le matériau actif. Les matériaux sont des ressources partagées du projet.
+Créez un matériau partagé sous `Data/Materials` avec **Nouveau matériau** dans l’explorateur de fichiers ou le menu **Fichier**. Double-cliquez sur une ressource `.json` pour la modifier. Dans un Blueprint d’acteur, le champ de matériau vide permet aussi de créer un matériau. Lorsqu’un matériau est affecté, utilisez le bouton d’ouverture à côté du champ pour le modifier.
 
 Dans les [champs de ressources des Blueprints](<Blueprints, fonctions communes et acteurs.md#aperçu-des-ressources>), dans **Infos acteur** et dans les propriétés UI, la miniature affiche la première image de l’effet avec la texture d’exemple et l’éclairage par défaut de l’éditeur de matériaux, ainsi que les valeurs par défaut des paramètres du matériau. Le sélecteur de matériaux s’ouvre sur **Aperçu** pour comparer les effets avant de confirmer. L’onglet **JSON** affiche la définition actuelle, y compris les modifications non enregistrées. Pour voir l’effet sur la texture de l’acteur avec ses surcharges d’instance, ouvrez l’onglet **Aperçu** du Blueprint de l’acteur.
 
 L’éditeur de matériaux s’ouvre sur l’onglet **Aperçu**, avec la liste des paramètres à gauche, les détails du paramètre sélectionné en dessous et les onglets **Aperçu** / **Graphe de nœuds** à droite (faites glisser les séparateurs pour redimensionner). Changer d’onglet conserve les sélections, le zoom et le panoramique du graphe, les paramètres d’aperçu et le temps de lecture. Modifier la valeur par défaut d’un paramètre met à jour toutes les instances qui ne surchargent pas ce paramètre.
 
 - **Chemins d’affectation :** renseignez `material` avec un chemin complet `Data/Materials/...json`. Les références de matériau et de texture reconnues participent aux vérifications de références, aux renommages et aux protections de suppression selon les [règles communes d’enregistrement et d’annulation](<Page d’accueil, espace de travail et raccourcis.md#édition-et-enregistrement>) ; les chemins construits dynamiquement par script restent à maintenir manuellement.
-- **Héritage :** les Blueprints enfants et les instances de carte héritent du matériau de leur parent sauf surcharge. Choisir **Effacer** ou `Standard` explicitement remplace un matériau hérité (tel que `Rainbow`) par `Standard` ; supprimer la surcharge rétablit l’héritage. Le champ de l’acteur, la liste des paramètres et les aperçus reflètent le matériau effectif.
-- **Surcharges de paramètres (`materialParameters`) :** sur les acteurs et les contrôles `CharacterView`, cochez un paramètre pour le surcharger ou décochez-le pour utiliser la valeur par défaut de la ressource. Basculer un acteur entre **Effacer** et `Standard` explicite conserve les surcharges telles que `lightBlock` ; passer à un autre matériau efface les surcharges précédentes dans la même modification. Un Blueprint enfant qui change de matériau écrit un dictionnaire de surcharges vide pour bloquer les paramètres hérités de l’ancien matériau ; réinitialiser l’instance entière rétablit l’héritage.
-- **Tuiles, AutoTiles et calques :** les tilesets enregistrent les matériaux affectés dans un objet `materials` creux indexé par les indices de tuile à partir de zéro (par exemple `{"7": "Data/Materials/Water.json"}`) et suppriment la clé correspondante quand le choix est effacé. Les AutoTiles enregistrent un unique champ `material`. Les calques de tuiles évaluent d’abord le matériau de la tuile ou de l’AutoTile, puis celui du calque ; les acteurs posés sur le calque utilisent leur propre matériau.
+- **Héritage :** un Blueprint enfant hérite séparément du `material` et de chaque champ de `surfaceProperties` de son parent, tout comme une instance de carte avec son Blueprint. Si vous surchargez uniquement `opacity`, les changements ultérieurs de `hue` du parent continuent de s’appliquer ; rétablir un champ reprend sa valeur héritée sans modifier les autres surcharges (dans une sélection multiple, chaque acteur retrouve sa propre valeur héritée). Choisissez **Effacer** pour ramener un matériau hérité à `""`, ou supprimez la surcharge du matériau pour retrouver celui du parent ; l’aperçu reflète les réglages effectifs.
+- **Surcharges de paramètres (`materialParameters`) :** cochez un paramètre exposé pour le surcharger dans `materialParameters`, ou décochez-le pour reprendre la valeur par défaut de la ressource. Changer de matériau efface les surcharges du graphe précédent dans la même opération tout en conservant les quatre propriétés de surface intégrées. Un Blueprint enfant qui change de matériau enregistre un dictionnaire vide afin de bloquer les surcharges héritées de l’ancien graphe ; réinitialiser toute l’instance rétablit l’héritage.
+- **Tuiles, AutoTiles et calques :** [modifiez une tuile ou un AutoTile](<Tilesets, AutoTiles et cartes.md#modification-des-propriétés-des-tuiles>) pour appliquer les mêmes réglages à toutes ses occurrences. Sur un calque de tuiles, le moteur de rendu exécute d’abord le graphe de la tuile ou de l’AutoTile, puis celui du calque ; les acteurs présents sur ce calque utilisent uniquement leurs propres réglages.
 
 ## Paramètres exposés
 
@@ -31,7 +38,7 @@ Modifiez sous la liste la valeur par défaut, le nom d’affichage, le groupe et
 
 Ouvrez **Graphe de nœuds** et faites un clic droit sur le fond du canevas pour ouvrir **Ajouter un nœud**, choisissez une catégorie et un type de nœud, faites glisser les en-têtes pour déplacer les nœuds et faites glisser entre les ports pour connecter les valeurs. Les réglages globaux du matériau, dont le déplacement maximal des sommets, se trouvent dans la section **Rendu**, initialement repliée, sous le panneau des paramètres.
 
-![Graphe de nœuds du matériau Crystallize, avec les paramètres à gauche et les nœuds connectés à droite](../../../images/editor/material-editor-nodegraph.webp)
+![Graphe de Reflection avec trois paramètres exposés et deux sorties de réflexion reliées](../../../images/editor/material-editor-nodegraph.webp)
 
 *Cliquez sur **Afficher le shader généré** au-dessus du canevas pour inspecter le GLSL de sommets et de fragments compilé.*
 
@@ -47,7 +54,7 @@ Ouvrez **Graphe de nœuds** et faites un clic droit sur le fond du canevas pour 
 
 Les graphes de matériau sont des graphes de flux de données purs, avec une seule sortie `Surface` protégée, sans événements de gameplay ni exécution de Blueprint.
 
-Le registre de nœuds du runtime natif fournit les nœuds disponibles (entrées de surface, paramètres exposés, temps, positions, échantillonnage de sprite/texture, arithmétique, composition de vecteurs, swizzles et `HueShift` en degrés). Par exemple, connectez `SurfaceInput.BaseColor` et un paramètre `float` à `HueShift`, puis reliez `Value` à `Surface.BaseColor`.
+Le registre de nœuds du runtime natif fournit les nœuds disponibles (entrées de surface, paramètres exposés, temps, positions, échantillonnage de sprite/texture, arithmétique, composition de vecteurs, swizzles et `HueShift` en degrés). Pour réduire de moitié le blocage de la lumière, multipliez `SurfaceInput.LightBlock` par `0.5` et reliez le résultat à `Surface.LightBlock`.
 
 | Entrée Surface | Signification |
 |---|---|
@@ -59,11 +66,13 @@ Le registre de nœuds du runtime natif fournit les nœuds disponibles (entrées 
 | `ReflectionUpwards` | `false` renvoie vers le bas la scène située au-dessus ; `true` renvoie vers le haut la scène située en dessous. |
 | `VertexOffset` | Déplacement local supplémentaire des sommets, en pixels. |
 
-Les canaux non connectés transmettent la surface entrante ; un `VertexOffset` non connecté applique un déplacement nul, ce qui permet aux matériaux de calque de modifier un seul canal sans remplacer les canaux des tuiles. Réglez `rendering.maxVertexOffset` sur des bornes `[x, y]` non négatives englobant tous les déplacements possibles (y compris les plages de paramètres), pour le culling et le cadrage de l’aperçu. L’échantillonnage de texture est réservé au stade fragment ; les connexions non valides entre stades produisent des diagnostics du compilateur.
+Au départ, `SurfaceInput` reçoit le RVB et l’alpha du sprite ainsi que `lightBlock` et `lightingWeight`. Les canaux non connectés passent tels quels, tandis que les sorties connectées remplacent les valeurs reçues. Après l’exécution des deux graphes, `hue` décale une seule fois la teinte de `BaseColor` avant l’éclairage et les reflets, et `opacity` multiplie l’`Alpha` du graphe en plus de l’alpha de la teinte. Un pixel totalement transparent ne bloque aucune lumière et ne reçoit aucun reflet.
+
+Un `VertexOffset` non connecté n’ajoute aucun déplacement. Réglez `rendering.maxVertexOffset` sur des bornes `[x, y]` non négatives englobant tous les déplacements possibles (y compris les plages de paramètres), pour le culling et le cadrage de l’aperçu. L’échantillonnage de texture est réservé au stade fragment. Les connexions non valides entre stades produisent des diagnostics du compilateur.
 
 ## Lacs et miroirs muraux
 
-Affectez `Data/Materials/Global/Reflection.json` à toute surface devant afficher un reflet (les objets reflétés peuvent conserver `Standard`). Réglez `reflectionStrength` dans `[0, 1]` (`0.5` par défaut) et choisissez le sens via `reflectUpwards`. Les valeurs `LightBlock` et `LightingWeight` de la surface réfléchissante ne modifient pas l’intensité du reflet.
+Affectez `Data/Materials/Reflection.json` à toute surface devant afficher un reflet (les objets reflétés peuvent laisser `material` vide). Réglez `reflectionStrength` dans `[0, 1]` (`0.5` par défaut) et choisissez le sens via `reflectUpwards`. Les valeurs `LightBlock` et `LightingWeight` de la surface réfléchissante ne modifient pas l’intensité du reflet.
 
 | Sens | Axe de réflexion | Rendu |
 |---|---|---|
@@ -80,7 +89,7 @@ Affectez `Data/Materials/Global/Reflection.json` à toute surface devant affiche
 
 Dans **Aperçu**, choisissez une **Texture d’aperçu** et définissez les bornes entières du rectangle de l’image (`X`, `Y ≥ 0` ; `Width`, `Height ≥ 1`), puis réglez la lumière ambiante et la lumière ponctuelle facultative pour inspecter l’éclairage et l’émission. Ces paramètres d’aperçu sont temporaires. L’aperçu — comme les aperçus d’acteur, de carte et d’UI — lit directement les instantanés de matériau non enregistrés. La miniature du fichier montre la texture personnalisée entière. Celle des coordonnées montre la zone avant application du matériau. Les paramètres de texture et les entrées de texture non connectées du graphe affichent aussi leur image source.
 
-![Aperçu du matériau Crystallize avec les contrôles de paramètres et les réglages d’image et d’éclairage](../../../images/editor/material-editor-preview.webp)
+![Aperçu de Crystallize sans paramètres exposés, avec les réglages du cadre et de l’éclairage](../../../images/editor/material-editor-preview.webp)
 
 *Réglez le rectangle de l’image d’aperçu, la lumière ambiante et la lumière ponctuelle facultative dans **Paramètres d’aperçu**.*
 
@@ -88,7 +97,7 @@ Les diagnostics de compilation apparaissent sous les onglets de droite et metten
 
 ## Combinaisons de matériaux
 
-Les combinaisons tuile + calque des cartes sont découvertes automatiquement pendant l’initialisation du jeu. N’ouvrez **Jeu → Combinaisons de matériaux** que pour enregistrer des combinaisons supplémentaires utilisées dynamiquement par des scripts (par exemple pour affecter des matériaux de calque ou construire des cartes à l’exécution). Changer le matériau individuel d’un acteur ou d’un contrôle UI, ou modifier des paramètres, ne nécessite aucune entrée supplémentaire.
+Les combinaisons tuile + calque des cartes sont découvertes automatiquement pendant l’initialisation du jeu. N’ouvrez **Jeu → Combinaisons de matériaux** que pour enregistrer des combinaisons supplémentaires utilisées dynamiquement par des scripts (par exemple pour affecter des matériaux de calque ou construire des cartes à l’exécution). Changer le matériau individuel d’un acteur ou d’un contrôle UI, ou modifier les propriétés intégrées ou les valeurs de paramètres, ne nécessite aucune entrée supplémentaire.
 
 | Liste | Contenu |
 |---|---|
@@ -96,7 +105,7 @@ Les combinaisons tuile + calque des cartes sont découvertes automatiquement pen
 | **Calque** | Les mêmes matériaux, sans entrée vide/par défaut. |
 | **Combinaisons existantes** | Uniquement les combinaisons supplémentaires enregistrées (`Material + Layer`) ; les combinaisons de carte détectées automatiquement sont omises. |
 
-Les entrées affichent les chemins relatifs à `Data/Materials` sans `.json` (en conservant les sous-répertoires, par exemple `Surfaces/Water`). Sélectionnez une entrée dans **Matériau** et une dans **Calque**, puis cliquez sur **Ajouter** (désactivé tant que les deux ne sont pas choisis et tant que ce couple ordonné existe déjà ; `A + B` et `B + A` sont distincts, et un matériau peut se combiner avec lui-même). Sélectionnez une entrée enregistrée pour activer **Supprimer**. Survolez une miniature pour voir le matériau en mouvement. Chaque paire enregistrée affiche côte à côte les miniatures du matériau de base et du matériau du calque pour examiner chaque effet séparément.
+Les listes affichent les chemins relatifs à `Data/Materials`, en conservant les sous-répertoires et en omettant l’extension `.json`. Le matériau de réflexion apparaît sous le nom `Reflection`. Sélectionnez une entrée dans **Matériau** et dans **Calque**, puis cliquez sur **Ajouter**. Le bouton reste désactivé si une entrée manque ou si la paire ordonnée existe déjà. `A + B` et `B + A` sont deux paires distinctes. Un matériau peut se combiner avec lui-même. Sélectionnez une entrée enregistrée pour activer **Supprimer**. Survolez une miniature pour voir le matériau en mouvement. Chaque paire enregistrée affiche côte à côte les miniatures du matériau de base et du matériau du calque pour examiner chaque effet séparément.
 
 Chaque ajout ou suppression est enregistré immédiatement (ouvrir la fenêtre ou sélectionner n’écrit rien ; un échec d’enregistrement affiche une erreur et conserve la liste). Les références enregistrées manquantes sont signalées et restent supprimables ; la préparation à l’exécution signale les références manquantes avec leur emplacement source.
 
@@ -108,7 +117,7 @@ Enregistrez les modifications de matériau avant d’exécuter le jeu. Pendant `
 
 - **Programmes découverts :** la préparation compile chaque matériau individuel (plus le matériau intégré par défaut) ainsi que l’union dédupliquée et triée par chemin des [combinaisons supplémentaires](#combinaisons-de-matériaux) et de l’utilisation dans les cartes. La lecture des sources suit la [priorité des ressources du répertoire utilisateur](<Paramètres du projet et organisation des ressources.md#résolution-des-ressources-au-runtime>).
 - **Analyse des cartes :** la préparation parcourt récursivement toutes les cartes ordinaires sous `Data/Maps` (y compris les cartes enfants de la carte du monde), quelle que soit la carte de démarrage ou leur visibilité. Chaque calque doté d’un matériau est associé aux matériaux de base des tuiles et AutoTiles posés sur ce calque (les tuiles sans matériau utilisent le matériau par défaut ; les entrées de tileset inutilisées sont ignorées). Les scripts ne sont ni analysés ni exécutés.
-- **Structure du cache :** `Data/Materials/Surfaces/Water.json` correspond à `Assets/Shaders/MaterialGenerated/Materials/Surfaces/Water/`, et le matériau intégré par défaut à `Assets/Shaders/MaterialGenerated/Builtin/Default/`.
+- **Structure du cache :** `Data/Materials/Reflection.json` correspond à `Assets/Shaders/MaterialGenerated/Materials/Reflection/`, et le matériau intégré par défaut à `Assets/Shaders/MaterialGenerated/Builtin/Default/`.
 
 | Entrée | Contenu |
 |---|---|

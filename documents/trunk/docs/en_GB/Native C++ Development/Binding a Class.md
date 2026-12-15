@@ -112,6 +112,8 @@ void setVolume(float value);
 
 The getter return type becomes the property type unless `type` overrides it. This declaration exposes one property and does not also generate getter and setter nodes.
 
+For a property whose getter returns a stable `std::shared_ptr<T>`, set `retain = true` so the owner keeps the returned Lua wrapper alive across garbage collection between reads, allowing field subscriptions to persist. The getter still runs on each read; for example, `Actor.surfaceProperties` keeps one shared object whose setter copies the supplied values into it.
+
 A computed property may also set `component = true`, preserving component metadata while routing assignments through the setter. `Actor.emitterComp` uses this form to release the previous effect immediately when replaced or assigned `nil`, including while its Actor is dormant.
 
 ## Review constructors and exclusions

@@ -19,13 +19,15 @@ Affiche une image étirée ou en mosaïque (`FunctionalImage` hérite de cette A
 Affiche des feuilles de sprites de personnage et d’ennemi animées image par image, dans des limites `size` fixes, via le pipeline de matériaux 2D.
 
 - **Cadrage et animation :** `textureRect` choisit l’image initiale, `characterScale` la met à l’échelle avant le centrage et l’ajustement sans agrandissement, et un `switchInterval` positif fait avancer des images horizontales de largeur égale tant que `animatable` vaut `true` (une valeur négative ou nulle met l’animation en pause). `setFrameRect` met à jour l’image de réinitialisation ; changer la `texture` déclarative la réinitialise à la texture entière. Un `CharacterView` invisible ignore le rendu, y compris les appels de dessin directs.
-- **Matériaux et données d’exécution :** `material` est vide ou contient un chemin complet `Data/Materials/...json`, et `materialParameters` contient des surcharges propres au contrôle (jamais partagées avec les acteurs). Appliquez un nouveau matériau avant d’appliquer ses paramètres. Les propriétés de ressource (`size`, `texture`, `textureRect` facultatif, `characterScale`, `animatable`, `switchInterval`, `material`, `materialParameters`, `colour`) fournissent les valeurs d’aperçu de l’éditeur ; le code d’exécution passe la ressource d’acteur vivante et l’instantané des paramètres à `setCharacter`.
+- **Propriétés de surface et matériaux :** `view.surfaceProperties` est l’objet [`Engine.SurfaceProperties`](<Cartes et matériaux.md#surfaceproperties>) propre au contrôle (`view.surfaceProperties.opacity = 0.7` ne modifie que son opacité). Changer de matériau via `view:setMaterial(path)` conserve cet objet et ses valeurs tout en effaçant les `materialParameters` de l’ancien graphe (`""` pour le rendu normal, ou un chemin complet `Data/Materials/...json`). Les surcharges du contrôle sont indépendantes de celles de tout acteur.
+- **Construction et mises à jour à l’exécution :** `new` et `setCharacter` acceptent une valeur `surfaceProperties` en dernier argument ; l’omettre rétablit les quatre valeurs par défaut, même en réutilisant le contrôle pour un autre personnage. `require("Global.Utils.Render").CaptureActorVisual(actor)` renvoie un instantané `Global.Utils.Render.ActorVisual` dont les champs `material`, `materialParameters` et `surfaceProperties` peuvent être passés comme trois derniers arguments à `setCharacter` pour reproduire l’apparence d’un acteur.
 
 ### Fonctions et événements
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
-| `setCharacter` | `texture: sf.Texture`, `frameRect: sf.IntRect`, `characterScale: sf.Vector2f`, `animatable: bool`, `switchInterval: float`, `material: string = ""`, `materialParameters: Dict[string, any] = {}` | — | — |
+| `new` | `texture: sf.Texture`, `frameRect: sf.IntRect = nil`, `size: sf.Vector2f = nil`, `animatable: bool = true`, `switchInterval: float = 0.2`, `material: string = ""`, `materialParameters: Dict[string, any] = {}`, `surfaceProperties: Engine.SurfaceProperties = {}` | `Engine.CharacterView` | Constructeur. |
+| `setCharacter` | `texture: sf.Texture`, `frameRect: sf.IntRect`, `characterScale: sf.Vector2f`, `animatable: bool`, `switchInterval: float`, `material: string = ""`, `materialParameters: Dict[string, any] = {}`, `surfaceProperties: Engine.SurfaceProperties = {}` | — | — |
 | `setCharacterTexture` | `texture: sf.Texture` | — | — |
 | `getCharacterScale` | — | `sf.Vector2f` | Pure. |
 | `setCharacterScale` | `scale: sf.Vector2f` | — | — |

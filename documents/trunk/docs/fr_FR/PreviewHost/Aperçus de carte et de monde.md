@@ -45,7 +45,7 @@ La mise à l’échelle d’un acteur déplace la position de l’émetteur, tan
 
 Lorsque la propriété `visible` résolue d’un acteur (y compris les valeurs par défaut héritées et les surcharges d’instance) vaut `false`, les aperçus de carte ordinaire et de monde le dessinent à 25 % d’opacité comme aide d’édition :
 
-- **Opacité et superpositions :** l’alpha de la texture, l’opacité du matériau et l’atténuation de 50 % des calques non courants d’une carte ordinaire multiplient cette opacité. Les contours de sélection et les marqueurs d’erreur restent entièrement opaques, et l’acteur reste sélectionnable et déplaçable.
+- **Opacité et superpositions :** l’alpha du graphe (celui de la texture par défaut), la propriété `surfaceProperties.opacity` de l’acteur et, sur une carte ordinaire, l’atténuation de 50 % des calques non courants multiplient cette opacité. Les contours de sélection et les marqueurs d’erreur restent entièrement opaques, et l’acteur reste sélectionnable et déplaçable.
 - **Éclairage et calques :** les acteurs invisibles ne contribuent ni à l’éclairage ni à l’occlusion de la lumière. Les calques masqués ne sont pas dessinés, tandis que les fantômes de placement et les substituts de texture manquante conservent leur apparence normale. À l’exécution, les acteurs invisibles sont masqués.
 - **Emitters :** les effets Emitter reçoivent l’aide de visibilité à 25 % de leur acteur propriétaire et l’atténuation des calques non courants. Contrairement à la lecture à l’exécution d’un acteur invisible, les Emitter d’aperçu jouent leurs effets lorsque **Temps réel** est activé ; les calques masqués n’affichent pas leurs effets.
 

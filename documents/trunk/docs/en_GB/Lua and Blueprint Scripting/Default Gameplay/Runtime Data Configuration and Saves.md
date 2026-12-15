@@ -43,7 +43,7 @@ Keep static definitions in Blueprint, Config and General Data files, and mutable
 `Global.Data.GetActorPreviewData(classPath, classVarChanges?)` returns `Global.Data.ActorPreviewData` (or `nil` for an empty path; invalid paths and non-`Engine.Actor` classes raise an error):
 
 - **Resolution**: Merges inherited Blueprint and Script Mixin defaults, then applies declared display and condition overrides using typed conversion. Unknown overrides fail; unrelated gameplay values and `BlueprintOnly` overrides are skipped.
-- **Returned record**: Contains texture and material paths, first-frame `rect`, `translation`, rotation (degrees), `scale`, `origin`, `visible`, `materialParameters`, condition fields and optional recursive `child` with `childOffset` (from declarative `childActorComp`; cycles raise an error). Every call returns independent copies of tables and mutable `sf` vectors/rectangles so shared templates cannot be mutated.
+- **Returned record**: Contains texture and material paths, first-frame `rect`, `translation`, rotation (degrees), `scale`, `origin`, `visible`, `surfaceProperties`, `materialParameters`, condition fields and optional recursive `child` with `childOffset` (from declarative `childActorComp`; cycles raise an error). Every call returns independent copies of `Engine.SurfaceProperties`, tables and mutable `sf` vectors/rectangles so shared templates cannot be mutated.
 - **No gameplay side effects**: Extraction neither constructs gameplay Actors, runs event methods, loads textures, runs component/lifecycle callbacks nor initialises combat state. Call `Global.Data.ClearActorPreviewCache()` to discard cached class display templates without affecting shared class definitions (clearing the floor-preview cache calls it automatically).
 
 ### Players
@@ -63,6 +63,7 @@ Initial game variables load from generated `Scripts/Source/Configs/GameVariables
 - **Added and destroyed pairs**: Runtime-spawned Actors that must survive map rebuilds save as added-Actor records with generated placement tags; destroying them writes a destroyed record that suppresses the addition (`Reborn` enemies use this same mechanism instead of reusing the original tag).
 - **Composite-world tags**: World runtime tags use `<child-file-stem>.runtime_default_<N>` inside placements and `<world-directory>.runtime_default_<N>` in holes; all tags stay reserved for the world's lifetime and conflicts raise errors. Editor tags are unique world-wide and survive map renames.
 - **Typed overrides**: Map `BPClassVarChanged` and persisted `classVarChanges` store values only for declared class fields resolved from metadata, Script Mixins and `attrDefs`. Unknown names or schema mismatches fail loading; enum overrides store scalar values, and vectors/records apply typed conversion.
+- **Surface property overrides**: Successive `surfaceProperties` overrides on the same Actor merge field by field. When recording an added Actor or a root moved between regions, `classVarChanges` keeps the last explicit value of each overridden field (including defaults such as `opacity = 1`), whereas inherited values and temporary script edits alone do not create overrides.
 
 ### Composite-world persistence
 

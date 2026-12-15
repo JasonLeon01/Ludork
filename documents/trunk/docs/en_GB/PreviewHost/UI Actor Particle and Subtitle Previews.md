@@ -18,7 +18,7 @@ For nested-asset and repeated-template editing, see [UI Asset Editor](<../Editor
 
 Selecting a Blueprint JSON file in a file selector previews its current appearance and animation, including unsaved changes. A missing appearance or texture displays the file icon.
 
-**File Explorer** thumbnails and Blueprint editing surfaces display resolved Actor appearances: texture regions, character frame animation, `material` and `materialParameters` come from current Blueprint values, with map instances applying their instance overrides. Updating inherited defaults (including Undo/Redo) refreshes affected visuals.
+**File Explorer** thumbnails and Actor Blueprint editing surfaces display resolved appearances: texture regions, character frame animation, `surfaceProperties`, `material` and `materialParameters` come from current Blueprint values, with map instances applying their own overrides. Updating inherited defaults (including Undo/Redo) refreshes affected previews.
 
 See [Actor placement and Actor Info](<../Editor User Guide/Blueprints Common Functions and Actors.md#actor-placement-and-actor-info>) for selecting Blueprints and editing instances, and [Map and World Previews](<Map and World Previews.md>) for map lighting, selection aids and Live Debug display.
 

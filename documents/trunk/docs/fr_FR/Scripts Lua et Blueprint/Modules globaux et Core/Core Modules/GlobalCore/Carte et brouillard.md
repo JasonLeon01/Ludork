@@ -116,6 +116,7 @@ Pour le moteur de rendu partagé et le flux de données des aperçus de l’édi
 | `origin` | `sf.Vector2f` | — | Origine en pixels. |
 | `visible` | `bool` | `true` | Indicateur de visibilité propre à l’enregistrement. |
 | `parentIndex` | `int` | `-1` | Index à partir de zéro d’un enregistrement parent antérieur, ou `-1` pour une racine. |
+| `surfaceProperties` | [`Engine.SurfaceProperties`](<../Engine/Cartes et matériaux.md#surfaceproperties>) | `{}` | Teinte, opacité, blocage de la lumière et influence de l’éclairage. |
 | `material` | `string` | `""` | Chemin de la ressource de matériau. |
 | `materialParameters` | `Dict[string, any]` | `{}` | Surcharges de paramètres de matériau par instance. |
 

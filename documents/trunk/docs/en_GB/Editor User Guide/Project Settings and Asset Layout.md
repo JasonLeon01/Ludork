@@ -102,7 +102,6 @@ The editor protects the following project directories — including all files an
 |---|---|
 | `Data/Configs` | Game configuration (startup, audio and gameplay settings) |
 | `Data/Curves/Global` | Shared animation and effect curves |
-| `Data/Materials/Global` | Shared materials such as `Standard.json` |
 | `Data/TextConfigs/Global` | Shared text styles |
 
 You can edit, save and copy resources inside these directories, but File Explorer blocks renaming (including case-only renames), moving or deleting any protected entry or ancestor containing one. Selecting a protected entry with other items blocks the entire operation and reports the protected path.

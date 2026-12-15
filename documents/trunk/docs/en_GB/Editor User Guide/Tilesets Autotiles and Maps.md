@@ -21,10 +21,14 @@ Select a definition, edit its display `name`, and use the browse button beside *
 | Mode | Ordinary tileset (per tile) | Autotile (whole asset) |
 |---|---|---|
 | **Passable** | Left-click toggles tile passability. | Toggles whole-asset passability. |
-| **Material** | Left-click selects a [material resource](<Materials.md>); clearing removes the sparse entry and restores default rendering. | Assigns one [material resource](<Materials.md>) to the asset. |
+| **Material** | Left-click a tile to edit its [built-in properties and optional material](<Materials.md#create-and-assign>) with parameter overrides. | One set of values applies to the whole autotile, including all animation frames. |
 | **Dir4** | Left-click toggles passability on the edge nearest the click. | Not applicable. |
 
-In an ordinary tileset, `Shift+left-drag` copies the pressed source tile's property across every crossed cell in a single Undo step (boolean in **Passable**, resource reference in **Material**, all four edges in **Dir4**). Autotiles do not support this batch brush.
+In the material dialog, **Clear** removes the custom material and its parameter overrides while keeping the four built-in surface properties; **Reset All** restores those properties to their defaults as well.
+
+![Tile 15 with opacity 0.8, light blocking 0.4 and reflection strength 0.3](../../../images/editor/tile-material.webp)
+
+In an ordinary tileset, `Shift+left-drag` copies the pressed source tile’s settings across every crossed cell in a single Undo step: **Material** copies all four built-in properties together with the material reference and its parameter overrides, **Passable** copies the passability flag, and **Dir4** copies all four edges. Autotiles do not support this batch brush.
 
 In front of a [wall mirror](<Materials.md#lakes-and-wall-mirrors>), paint floors, rugs and continuous patterns as tiles, and place upright furniture or props (such as cupboards and statues) as Actors.
 
@@ -119,9 +123,9 @@ Each brush stroke, rectangle or flood-fill is one Undo step. Saving during a str
 
 Use Actor mode to place Blueprint instances, move them and edit exposed attributes (instance overrides never alter Blueprint defaults). Attach lights via `lightComp` and edit them in **Actor Info**; see [Light Component](<Actor Components/Light.md>) for Blueprint defaults and fields.
 
-![Actor mode with the World Outliner and material parameter overrides in Actor Info](../../../images/editor/actor-mode.webp)
+![Actor Info showing the four built-in surface properties above the Poison material](../../../images/editor/actor-mode.webp)
 
-*Selecting an instance in **World Outliner** exposes its overrides in **Actor Info**, such as overriding the `Poison` material's `lightBlock` parameter.*
+*In **Actor Info**, expand **Surface Properties** to adjust `lightBlock` for a selected instance. Restore that field to inherit the Blueprint’s value without changing the other fields.*
 
 ### Selecting and editing Actors
 
@@ -164,7 +168,7 @@ See [Actor and layer assistance](<../PreviewHost/Map and World Previews.md#actor
 ### Light offset and occlusion
 
 - **Emitter position:** `LightComponent.lightOffset` is measured from the centre of the Actor's local bounds and follows the full Actor transform (rotation and scale). For a wall-mounted torch, place the offset at the flame on the room side of the wall because the renderer does not shift emitters into nearby passable cells.
-- **Light blocking (`Surface.LightBlock`):** Material opacity in `[0, 1]` applied per `CellSize` of penetration (`0` = fully transmissive, `1` = fully opaque, intermediate values compound by physical path length — e.g. `0.5` transmits roughly `0.707`, `0.5` and `0.25` through half, one and two cells respectively).
+- **Light blocking (`lightBlock`):** Uses `surfaceProperties.lightBlock` unless a material graph supplies `Surface.LightBlock`, multiplied by the pixel’s final alpha. Over one `CellSize`, `0` lets all light through and `1` blocks it completely; attenuation compounds with distance (at `0.5`, roughly `0.707`, `0.5` and `0.25` of the light passes through half a cell, one cell and two cells respectively).
 - **Self-occlusion:** An emitting Actor is excluded from dynamic occluders for its own light only — it occludes other lights, while tiles and other Actors at the same position occlude normally. Separate walls and torches into distinct Actors so excluding the torch does not exclude the wall.
 
 ### Map tags in a world

@@ -54,7 +54,7 @@ BIND_UI_CONTROL(TAG, CONTROL_ID, ADAPTER, DISPLAY_NAME, CATEGORY,
 ### 内置参考 Adapter
 
 - **`Engine.TabView`（无子节点的 Input 控件）**：仅序列化构造参数与视觉资源，标签文本与回调在运行时绑定。详见 [UI 资产 Schema 与 Control Registry](<../Lua 与蓝图脚本/声明式 UI/资产 Schema 与 Control Registry.md>)与[交互与声明式 UI 控件](<../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/交互与声明式 UI 控件.md>)。
-- **`Engine.CharacterView`（无子节点的动画 Visual 控件）**：依据 `size`、纹理与 `Rect`、Actor 缩放、动画、材质引用及实例参数构建原生预览状态。裁切、帧推进与特效合成由控件类负责，资源路径转换与属性赋值由 Adapter 负责。
+- **`Engine.CharacterView`（无子节点的动画 Visual 控件）**：依据 `size`、纹理与 `Rect`、Actor 缩放、动画、`surfaceProperties`、材质引用及实例参数构建原生预览状态（描述符将 `surfaceProperties` 声明为 `Engine.SurfaceProperties`，JSON 默认值为 `{}`）。裁切、帧推进与特效合成由控件类负责，资源路径转换与属性赋值由 Adapter 负责。
 
 预览构建产物、注册表发布与打包规则见 [PreviewHost：构建、发布与排错](<../PreviewHost/构建、发布与排错.md>)。
 

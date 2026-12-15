@@ -18,7 +18,7 @@ Pour la modification des ressources imbriquées et des modèles répétés, voir
 
 Sélectionner un fichier JSON Blueprint dans un sélecteur de fichiers affiche un aperçu de son apparence et de son animation actuelles, y compris les modifications non enregistrées. Une apparence ou une texture manquante affiche l’icône du fichier.
 
-Les miniatures de l’**Explorateur de fichiers** et les surfaces d’édition Blueprint affichent les apparences d’acteurs résolues : les régions de texture, l’animation des images de personnage, `material` et `materialParameters` proviennent des valeurs Blueprint actuelles, les instances de carte appliquant leurs surcharges d’instance. La mise à jour des valeurs par défaut héritées (y compris via Annuler/Rétablir) actualise les visuels concernés.
+Les miniatures de l’**Explorateur de fichiers** et les surfaces d’édition de Blueprint d’acteur affichent les apparences résolues : la région de texture, l’animation de personnage, `surfaceProperties`, `material` et `materialParameters` proviennent des valeurs courantes du Blueprint, les instances de carte appliquant leurs propres surcharges. Toute modification des valeurs par défaut héritées (y compris Annuler/Rétablir) actualise les aperçus concernés.
 
 Voir [Placement des acteurs et Infos acteur](<../Guide de l’éditeur/Blueprints, fonctions communes et acteurs.md#placement-des-acteurs-et-infos-acteur>) pour la sélection des Blueprints et la modification des instances, et [Aperçus de carte et de monde](<Aperçus de carte et de monde.md>) pour l’éclairage de carte, les aides de sélection et l’affichage du Débogage en direct.
 

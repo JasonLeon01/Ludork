@@ -309,7 +309,7 @@ Native handle exposed as `.instance` on generated declarative UI Views. Native `
 | `requireControl` | `localName: string` | `Engine.ControlBase` | Pure. |
 | `getNodeByName` | `name: string` | `Engine.ControlBase` | Pure. |
 | `requireAsset` | `localName: string` | `Engine.AssetInstance` | Pure. |
-| `setProperty` | `localName: string`, `propertyId: string`, `value: Union[nil, bool, int, float, string, sf.Vector2f, sf.Vector2u, sf.IntRect, sf.Color, Engine.ImageDrawAs, string[]]` | — | — |
+| `setProperty` | `localName: string`, `propertyId: string`, `value: Union[nil, bool, int, float, string, sf.Vector2f, sf.Vector2u, sf.IntRect, sf.Color, Engine.ImageDrawAs, string[], Engine.SurfaceProperties, Dict[string, any]]` | — | — |
 | `setText` | `localName: string`, `text: string` | — | — |
 | `reflow` | `logicalSize: sf.Vector2u = nil` | — | — |
 | `reflowControl` | `localName: string`, `logicalSize: sf.Vector2u` | — | — |
