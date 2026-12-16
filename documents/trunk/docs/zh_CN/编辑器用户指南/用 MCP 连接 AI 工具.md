@@ -1,0 +1,71 @@
+# 用 MCP 连接 AI 工具
+
+模型上下文协议（MCP）让 AI 客户端直接调用已安装的 Ludork 编辑器。每个本地连接通过标准输入输出（`stdio`）访问一个项目。项目已打开时，客户端能看到你在编辑器里的工作内容，包括尚未保存的修改。
+
+## 连接项目
+
+新建 Standalone 或 C++ 源码项目时，可勾选**安装 AI 开发指南与 MCP 配置**。默认不勾选。启用后，项目中会新增开发指南 `AGENTS.md`、指向该文件的软链接 `CLAUDE.md`、`AgentPrompts/` 下的任务提示词，以及 Codex 和 Claude Code 的只读连接配置。如果所在磁盘或当前账户不允许创建软链接，Ludork 会保留项目，并给出稍后补建链接的命令。
+
+对于已有项目，在对应的客户端配置文件中添加下方条目，保留已有的其他服务器。将示例中的两个绝对路径换成实际路径。macOS 使用应用包内的可执行文件，Windows 使用安装目录顶层的 `Ludork.exe`。编辑器生成的两份配置包含本机路径，已加入 Git 忽略列表。移动编辑器或项目后，请更新路径并重新连接。
+
+**Codex** 使用 `.codex/config.toml`。
+
+```toml
+[mcp_servers.ludork]
+command = "/Applications/Ludork.app/Contents/MacOS/Ludork"
+args = ["--mcp", "--project", "/Users/me/Games/Tower/Main.proj"]
+```
+
+**Claude Code** 使用 `.mcp.json`。
+
+```json
+{
+  "mcpServers": {
+    "ludork": {
+      "type": "stdio",
+      "command": "C:/Tools/Ludork/Ludork.exe",
+      "args": ["--mcp", "--project", "C:/Games/Tower/Main.proj"]
+    }
+  }
+}
+```
+
+在客户端允许使用本地服务器后，可以试着说：“读取当前项目的 Title 界面，列出其中的控件，保持项目不变。”调用 `ludork_capabilities` 可查询版本、权限、资源分类和工具，无需打开窗口。首次调用项目工具时，客户端会启动或连接桌面编辑器，按需打开 `Main.proj`。用 `ludork_project_status` 确认当前项目。
+
+## 选择权限
+
+默认连接可以检查项目、校验数据、搜索代码和文档、读取近期日志。仅向可信客户端开放访问。需要更多操作时，在 `args` 末尾添加参数，例如 `"--allow", "edit,run"`，然后重新连接。
+
+| 参数 | 作用 |
+|---|---|
+| `--allow edit` | 修改资源、撤销和重做、管理文件、保存全项目修改。 |
+| `--allow run` | 编译、导出、运行及停止游戏。这些操作可能执行项目代码和插件钩子。 |
+| `--allow edit,delete` | 另可预检并确认删除文件。`delete` 必须与 `edit` 一起使用。 |
+| `--import-root <绝对目录>` | 配合 `edit` 允许从该目录导入媒体。可重复指定多个来源目录。 |
+
+C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 `run` 权限。遇到 `preparation_required` 时，可先在 Ludork 中打开项目完成准备，或授权后重新连接。更换编译器仍需在编辑器中确认。
+
+## 检查并保存修改
+
+列出资源、素材或 UI 控件时，`offset` 从 0 开始，`limit` 默认为 50，最多 200。用 `query` 搜索，再通过源码 `path` 或文档 `key` 指定要读取的内容，`startLine` 从 1 开始。源码搜索跳过大于 1 MiB 的文件、服务器目录和构建产物。
+
+1. 用 `ludork_resource_list` 查找资源。读取 `Data/UI/Title.json` 时，向 `ludork_resource_read` 传入 `{"section":"UI","key":"Title"}`。用 `ludork_ui_controls` 查看可用控件，用 `ludork_api_search` 查询声明，用 `ludork_source_search` 查找本地示例，或用 `ludork_docs_search` 查询与编辑器版本及语言对应的在线手册。
+2. 用 `ludork_resource_validate` 校验拟修改的字段。每次编辑都要传入最新的项目修订号 `revision`，包括文件操作。调用 `ludork_resource_edit` 时，通过 `changes` 指定修改。省略的字段保持原值，替换数组或子树需传入完整内容。新建资源用 `ludork_resource_create`。多项修改需要按顺序一起生效时，用 `ludork_resource_batch`。
+
+   `GameVariables` 须逐个编辑。有 `edit` 权限时，`ludork_variable_delete` 可在内存中移除变量。地图操作使用 `ludork_map_layers`、`ludork_map_paint`、`ludork_map_actors` 和 `ludork_world_place`。移除图层也会移除其图块和 Actor。
+3. 项目调用成功时返回 `revision` 和 `data`，失败时返回 `error` 和 `message`。遇到 `revision_conflict` 或连接中断，先重新读取当前状态再决定是否重试。调用 `ludork_history` 时，将 `action` 设为 `undo` 或 `redo`，并传入修改清单中的 `section` 和 `key`。编辑器的历史屏障仍然有效。
+4. 用 `ludork_project_validate` 校验项目，完整检查 `ludork_project_changes` 返回的清单。在同一连接上调用 `ludork_project_save` 并传入清单的修订号。[全局保存](<启动页、工作区与快捷键.md#编辑与保存>)会写入**所有待保存的修改**，包括其他人的编辑。
+
+## 管理文件
+
+使用 `ludork_asset_list` 逐层浏览目录。文件工具使用带扩展名的项目相对路径，例如 `Assets/Icons/key.png`。在资源数据中，对应的引用为 `/Game/Assets/Icons/key.png`。用 `ludork_file_references` 检查引用，并在源码中查找手写路径。
+
+- `ludork_file_import` 接收授权目录内的绝对路径 `source`，以及 `Assets/` 下尚未占用的目标路径 `path`。导入媒体、复制媒体以及 `ludork_file_create_directory` 新建目录都会立即写入磁盘。
+- `ludork_file_copy` 和 `ludork_file_move` 接收单个文件的 `path` 和含文件名的 `destination`。`ludork_file_rename` 用 `name` 指定新文件名。保留原扩展名。复制受管资源、移动、重命名和自动更新已识别的引用都要在保存后才写入磁盘。
+- `ludork_file_delete_preview` 检查当前和上次保存时的引用。核对受影响的路径及未保存的修改后，在两分钟内通过同一连接调用 `ludork_file_delete`，传入相同的 `path`、`revision` 和一次性确认码 `confirmation`。**删除立即生效，无法在编辑器中撤销。** 上次保存的文件进入回收站或废纸篓，未保存的修改会丢失，从未保存的资源没有可恢复副本。[文件浏览器的限制](<启动页、工作区与快捷键.md#文件操作删除与引用树>)仍然适用。地图与世界地图须通过地图列表删除。
+
+## 运行项目
+
+`ludork_project_start` 使用已保存的数据。遇到 `save_required` 时，先处理待保存的修改。按[编译、导出与运行](<运行、调试与打包.md#编译导出与运行>)的顺序，每次传入一个 `operation`。C++ 源码项目按需执行 `construct`，然后是 `export`、`play`。构建或导出结果过期时，运行任务会返回 `BuildRequired` 或 `ExportRequired`。
+
+将返回的 `taskId` 传给 `ludork_task_status`，通过 `finished` 和 `success` 判断任务是否结束并成功。运行时，`connected` 表示编辑器已能与游戏通信。读取 `ludork_task_logs` 后，用 `nextCursor` 作为下次读取的 `cursor`。编辑器保留最近一次任务和最多 2,000 行日志，每行最多 4,096 个字符。默认每次读取 100 行，最多 500 行。`truncated` 为真表示更早的日志已经移出缓冲区。向 `ludork_task_cancel` 传入该任务 ID 可取消准备或停止游戏。

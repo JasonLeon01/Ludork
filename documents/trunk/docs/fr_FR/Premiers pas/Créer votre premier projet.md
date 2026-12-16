@@ -9,7 +9,7 @@ Créez un projet Standalone à partir d’un modèle, ouvrez sa carte initiale, 
 ![Page d’accueil de Ludork avec les projets récents et les actions de création de projet](../../../images/getting-started/start-page.webp)
 
 2. Sélectionnez **Standalone** et conservez **Vide** sous **Modèle de jeu**.
-3. Laissez **Activer la lecture vidéo (FFmpeg)** désactivé, sauf si le jeu doit lire des vidéos.
+3. Laissez **Activer la lecture vidéo (FFmpeg)** désactivé, sauf si le jeu doit lire des vidéos. Pour utiliser un assistant d’IA, cochez [Installer le guide de développement avec l’IA et la configuration MCP](<../Guide de l’éditeur/Connecter des outils d’IA avec MCP.md#connecter-un-projet>) avant de créer le projet.
 4. Choisissez un répertoire de destination existant, saisissez un nom pour le nouveau projet et remplissez le champ obligatoire **APP_NAME**. Leurs rôles respectifs sont décrits dans [Modèles de projet](<Modèles de projet.md#référence-des-modèles>).
 5. Confirmez le chemin de destination et sélectionnez **Créer**. Ludork ouvre `Main.proj` une fois la création terminée.
 

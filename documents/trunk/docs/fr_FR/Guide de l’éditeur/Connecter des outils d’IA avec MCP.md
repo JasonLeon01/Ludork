@@ -1,0 +1,71 @@
+# Connecter des outils d’IA avec MCP
+
+Le protocole MCP (Model Context Protocol) permet à un client d’IA d’appeler l’éditeur Ludork installé sur votre ordinateur. Chaque connexion locale utilise l’entrée et la sortie standard (`stdio`) et cible un seul projet. Si le projet est déjà ouvert, le client accède à la même copie de travail, y compris aux modifications non enregistrées.
+
+## Connecter un projet
+
+Dans **Nouveau projet**, cochez **Installer le guide de développement avec l’IA et la configuration MCP**. Cette option, désactivée par défaut, est disponible pour les deux types de projet. Elle ajoute les consignes `AGENTS.md`, un lien symbolique `CLAUDE.md` vers ce fichier, des exemples de requêtes dans `AgentPrompts/` et une configuration en lecture seule pour Codex et Claude Code. Si le volume ou le compte empêche la création du lien, Ludork conserve le projet et affiche la commande pour créer le lien ultérieurement.
+
+Pour un projet existant, ajoutez l’entrée correspondante à la configuration du client en conservant les autres serveurs. Adaptez les deux chemins absolus. Sous macOS, utilisez l’exécutable du paquet de l’application. Sous Windows, utilisez `Ludork.exe` à la racine du dossier d’installation. Git ignore les deux fichiers de configuration générés, car ils contiennent des chemins locaux. Après un déplacement du projet ou de l’éditeur, actualisez ces chemins et reconnectez le client.
+
+**Codex** utilise `.codex/config.toml`.
+
+```toml
+[mcp_servers.ludork]
+command = "/Applications/Ludork.app/Contents/MacOS/Ludork"
+args = ["--mcp", "--project", "/Users/me/Games/Tower/Main.proj"]
+```
+
+**Claude Code** utilise `.mcp.json`.
+
+```json
+{
+  "mcpServers": {
+    "ludork": {
+      "type": "stdio",
+      "command": "C:/Tools/Ludork/Ludork.exe",
+      "args": ["--mcp", "--project", "C:/Games/Tower/Main.proj"]
+    }
+  }
+}
+```
+
+Après avoir autorisé le serveur local dans votre client, essayez la requête « Lis l’interface Title de ce projet et dresse la liste de ses contrôles sans rien modifier. » L’appel `ludork_capabilities` indique la version, les permissions, les catégories de ressources et les outils sans ouvrir de fenêtre. Le premier appel concernant le projet lance l’éditeur de bureau ou s’y connecte et ouvre `Main.proj` si nécessaire. Vérifiez le projet avec `ludork_project_status`.
+
+## Choisir les permissions
+
+Par défaut, le client peut examiner le projet, valider les données, rechercher du code et de la documentation et consulter les journaux récents. Réservez cet accès aux clients de confiance. Pour autoriser d’autres opérations, ajoutez les arguments à la fin de `args`, par exemple `"--allow", "edit,run"`, puis reconnectez le client.
+
+| Option | Effet |
+|---|---|
+| `--allow edit` | Modifier les ressources, utiliser l’historique, gérer les fichiers et enregistrer toutes les modifications du projet. |
+| `--allow run` | Compiler, exporter, lancer et arrêter le jeu. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
+| `--allow edit,delete` | Permettre aussi de prévisualiser et de confirmer des suppressions de fichiers. `delete` exige `edit`. |
+| `--import-root <répertoire-absolu>` | Avec `edit`, autoriser l’importation de médias depuis ce dossier. Répétez l’option pour chaque dossier source. |
+
+Si un projet C++ Source doit générer des fichiers à l’ouverture, la préparation automatique exige `run`. En cas d’erreur `preparation_required`, ouvrez le projet dans Ludork pour terminer la préparation ou reconnectez le client avec cette permission. Confirmez les changements de compilateur dans l’éditeur.
+
+## Vérifier et enregistrer les modifications
+
+Pour les listes de ressources, de médias et de contrôles UI, `offset` commence à 0 et `limit` vaut 50 par défaut (maximum 200). Recherchez avec `query` puis lisez le fichier source par `path` ou le document par `key` à partir de `startLine` (première ligne 1). La recherche dans les sources ignore les fichiers de plus de 1 Mio, le répertoire du serveur et les produits de compilation.
+
+1. Repérez une entrée avec `ludork_resource_list`. Pour `Data/UI/Title.json`, transmettez `{"section":"UI","key":"Title"}` à `ludork_resource_read`. Consultez les contrôles disponibles avec `ludork_ui_controls`, les déclarations avec `ludork_api_search` et les exemples locaux avec `ludork_source_search`. `ludork_docs_search` interroge le manuel en ligne correspondant à la version et à la langue de l’éditeur.
+2. Vérifiez les champs proposés avec `ludork_resource_validate`. Indiquez la dernière `revision` du projet pour chaque modification, y compris les opérations sur les fichiers. Transmettez `changes` à `ludork_resource_edit`. Les champs omis gardent leur valeur. Fournissez les tableaux et sous-arbres de remplacement en entier. Utilisez `ludork_resource_create` pour créer une ressource ou `ludork_resource_batch` pour appliquer ensemble plusieurs modifications ordonnées.
+
+   Modifiez les entrées de `GameVariables` une par une. Avec la permission `edit`, `ludork_variable_delete` retire une variable en mémoire. Pour les cartes, utilisez `ludork_map_layers`, `ludork_map_paint`, `ludork_map_actors` et `ludork_world_place`. Supprimer un calque supprime aussi ses tuiles et ses acteurs.
+3. Un appel au projet renvoie `revision` et `data` en cas de succès, `error` et `message` en cas d’échec. Après un `revision_conflict` ou une interruption de la connexion, relisez l’état actuel avant de réessayer. Pour `ludork_history`, passez `undo` ou `redo` dans `action` avec les champs `section` et `key` de la liste des modifications. Les barrières de l’historique restent actives.
+4. Exécutez `ludork_project_validate` puis vérifiez toute la liste renvoyée par `ludork_project_changes`. Transmettez sa révision à `ludork_project_save` sur la même connexion. L’[enregistrement global](<Page d’accueil, espace de travail et raccourcis.md#édition-et-enregistrement>) écrit **toutes les modifications en attente**, y compris celles d’autres personnes.
+
+## Gérer les fichiers
+
+Parcourez chaque dossier avec `ludork_asset_list`. Les outils de gestion de fichiers prennent un chemin relatif au projet avec son extension, par exemple `Assets/Icons/key.png`. Dans les données d’une ressource, la référence correspondante est `/Game/Assets/Icons/key.png`. Vérifiez les références avec `ludork_file_references` et recherchez les chemins écrits à la main dans le code.
+
+- `ludork_file_import` prend un chemin absolu `source` autorisé et une destination libre `path` sous `Assets/`. L’importation, la copie de médias et la création d’un dossier par `ludork_file_create_directory` écrivent immédiatement sur le disque.
+- `ludork_file_copy` et `ludork_file_move` prennent le chemin `path` d’un seul fichier et sa `destination` avec le nom de fichier. Pour `ludork_file_rename`, transmettez le nouveau nom dans `name`. Conservez l’extension. Les copies de ressources gérées, déplacements, renommages et mises à jour de références reconnues prennent effet sur disque à l’enregistrement.
+- `ludork_file_delete_preview` vérifie les références actuelles et enregistrées. Vérifiez le chemin concerné et les modifications non enregistrées. Dans les deux minutes, appelez `ludork_file_delete` sur la même connexion avec les mêmes `path`, `revision` et le code à usage unique `confirmation`. **La suppression est immédiate et irréversible dans l’éditeur.** Le dernier fichier enregistré va à la corbeille. Les modifications non enregistrées sont perdues. Une ressource jamais enregistrée n’a aucune copie récupérable. Les [restrictions de l’explorateur de fichiers](<Page d’accueil, espace de travail et raccourcis.md#opérations-sur-les-fichiers-suppression-et-arbre-des-références>) restent applicables. Utilisez la liste des cartes pour supprimer des cartes et des mondes.
+
+## Exécuter un projet
+
+`ludork_project_start` utilise les données enregistrées. Résolvez `save_required` avant de lancer une tâche. Transmettez une seule `operation` à la fois dans l’[ordre de compilation](<Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>) — `construct` pour C++ Source si nécessaire, `export`, puis `play`. Une compilation ou une exportation obsolète empêche le lancement et renvoie `BuildRequired` ou `ExportRequired`.
+
+Transmettez le `taskId` obtenu à `ludork_task_status`. Vérifiez `finished` et `success` pour savoir si la tâche s’est terminée avec succès. Pendant le jeu, `connected` indique que l’éditeur peut communiquer avec le jeu. Consultez `ludork_task_logs` en passant `nextCursor` comme prochain `cursor`. L’éditeur conserve la dernière tâche et les 2 000 lignes les plus récentes, limitées à 4 096 caractères chacune. Il renvoie par défaut 100 lignes par appel (maximum 500). Si `truncated` vaut vrai, les lignes précédentes ne sont plus disponibles. Appelez `ludork_task_cancel` avec cet identifiant pour annuler la préparation ou arrêter le jeu.

@@ -6,6 +6,8 @@ Choose the project type for your platform, then select the starting game content
 
 Under **Project type**, select **Standalone** or **C++ Source**. The horizontal **Game template** list selects the initial content independently. **Empty** is selected by default. It includes a title screen with New Game, Load and Settings, save and load windows, and an empty fullscreen map with a stationary Player Blueprint. [**Magic Tower**](<../Game Templates/Magic Tower/Overview.md>) adds the playable tower, movement, battles, inventory, shops and map HUD. [**Bullet Hell**](<../Game Templates/Bullet Hell.md>) adds a playable two-stage vertical shooter with free movement, timed weapon upgrades and boss encounters.
 
+Both project types offer [Install AI development guide and MCP configuration](<../Editor User Guide/Connecting AI tools with MCP.md#connect-a-project>). Leave it off to omit the project guide, task prompts and local client settings.
+
 Enter a project name for the new directory and a separate, required **APP_NAME** for the game. `APP_NAME` identifies the game's [user data directory](<../Editor User Guide/Project Settings and Asset Layout.md#game-configuration>) and [packaged application](<../Editor User Guide/Run Debug and Package.md#packaging>); choose a name dedicated to this game. An empty or invalid value keeps **Create** disabled, and renaming the project directory does not change `APP_NAME`.
 
 Project creation substitutes `APP_NAME` into the template's `Scripts/Entry.lua.in` and writes an ordinary, editable `Scripts/Entry.lua` without the `.in` template. Later changes to the application name belong in the static `local APP_NAME` declaration in `Scripts/Entry.lua`.

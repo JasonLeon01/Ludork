@@ -16,6 +16,7 @@ Une compilation CMake directe n’active pas **Lancer** ; compilez la version 
 
 - **Enregistrer** écrit les modifications dans les fichiers source du projet, y compris les deux fichiers Lua du gestionnaire de variables. **Exporter** actualise les modules Lua et intègre le code généré aux fichiers JSON correspondants. Voir [Compilation des Blueprints](<../Scripts Lua et Blueprint/Scripts Blueprint/Flux d’exécution, événements et variables.md#compilation-des-blueprints>).
 - Pour effectuer une exportation complète en ligne de commande, enregistrez les fichiers source puis lancez `Ludork --export-project <répertoire-du-projet>`. La commande exécute les hooks configurés et consigne le résultat en cas de succès. La commande de bas niveau `ui-assets generate` produit uniquement les fichiers UI.
+- Pour lancer les opérations sur les données enregistrées depuis un client d’IA et consulter les journaux, voir [Exécuter un projet avec MCP](<Connecter des outils d’IA avec MCP.md#exécuter-un-projet>).
 - **Matériaux et aperçus :** les matériaux sont préparés pendant l’[initialisation du jeu](<Matériaux.md#génération-à-lexécution>), pas pendant l’exportation. La configuration du runtime d’aperçu est traitée dans [PreviewHost : compilation, publication et dépannage](<../PreviewHost/Compilation, publication et dépannage.md>).
 
 ### Préparation automatique à l’ouverture du projet

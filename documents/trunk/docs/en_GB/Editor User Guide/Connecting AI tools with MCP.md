@@ -1,0 +1,71 @@
+# Connecting AI tools with MCP
+
+The Model Context Protocol (MCP) lets an AI client call the installed Ludork editor. Each local connection uses standard input and output (`stdio`) and targets one project. If the project is already open, the client sees the same working copy, including unsaved edits.
+
+## Connect a project
+
+In **New Project**, select **Install AI development guide and MCP configuration** for either project type. This optional setting defaults to off. It adds `AGENTS.md`, a `CLAUDE.md` symbolic link to it, task prompts in `AgentPrompts/` and read-only connection settings for Codex and Claude Code. If the volume or account prevents link creation, Ludork keeps the project and shows the command to create the link later.
+
+For an existing project, add the relevant entry below to its client configuration. Preserve any other servers. Replace both absolute paths. On macOS use the executable inside the application bundle. On Windows use the installation's top-level `Ludork.exe`. The generated settings are ignored by Git because they contain local paths. Update them if you move the editor or project, then reconnect.
+
+**Codex** uses `.codex/config.toml`.
+
+```toml
+[mcp_servers.ludork]
+command = "/Applications/Ludork.app/Contents/MacOS/Ludork"
+args = ["--mcp", "--project", "/Users/me/Games/Tower/Main.proj"]
+```
+
+**Claude Code** uses `.mcp.json`.
+
+```json
+{
+  "mcpServers": {
+    "ludork": {
+      "type": "stdio",
+      "command": "C:/Tools/Ludork/Ludork.exe",
+      "args": ["--mcp", "--project", "C:/Games/Tower/Main.proj"]
+    }
+  }
+}
+```
+
+After approving the local server in your client, try asking it to “Read the Title UI in this project and list its controls without changing anything.” The client can call `ludork_capabilities` to discover the version, permissions, sections and tools without opening a window. The first project call starts or connects to the desktop editor and opens `Main.proj` if needed. Check `ludork_project_status` to confirm the project.
+
+## Choose permissions
+
+By default the client can inspect the project, validate data, search code and documentation and read recent logs. Give access only to a trusted client. To enable more operations, append arguments to `args`, for example `"--allow", "edit,run"`, and reconnect.
+
+| Option | Effect |
+|---|---|
+| `--allow edit` | Change resources, use history, manage files and save all project changes. |
+| `--allow run` | Build, export, launch and stop the game. These actions can execute project code and plug-in hooks. |
+| `--allow edit,delete` | Also preview and confirm file deletions. `delete` requires `edit`. |
+| `--import-root <absolute-directory>` | Allow media imports from this directory with `edit`. Repeat for each source folder. |
+
+When a C++ Source project needs generated files on opening, automatic preparation requires `run`. For `preparation_required`, open the project in Ludork to complete preparation or reconnect with that permission. Confirm compiler changes in the editor.
+
+## Review and save edits
+
+For resources, assets and UI controls, `offset` starts at 0 and `limit` defaults to 50 (maximum 200). Search with `query`, then read the selected source `path` or documentation `key` from `startLine` (first line 1). Source search skips files larger than 1 MiB, the server directory and build outputs.
+
+1. Find an entry with `ludork_resource_list`. For `Data/UI/Title.json`, pass `{"section":"UI","key":"Title"}` to `ludork_resource_read`. Use `ludork_ui_controls` for available controls, `ludork_api_search` for declarations and `ludork_source_search` for local examples or `ludork_docs_search` for the online manual matching the editor version and language.
+2. Check proposed fields with `ludork_resource_validate`. Include the latest project `revision` with every edit, including file operations. Send `changes` to `ludork_resource_edit`. Omitted fields stay unchanged. Supply complete arrays and subtrees when replacing them. Use `ludork_resource_create` for a new resource or `ludork_resource_batch` for an ordered group that must succeed together.
+
+   Edit `GameVariables` individually. `ludork_variable_delete` removes a variable in memory with `edit` permission. For map editing use `ludork_map_layers`, `ludork_map_paint`, `ludork_map_actors` and `ludork_world_place`. Removing a layer removes its tiles and Actors.
+3. Project calls return `revision` and `data` on success or `error` and `message` on failure. Read the new state after a `revision_conflict` or interrupted connection before retrying. For `ludork_history`, use `action` set to `undo` or `redo` and the `section` and `key` from the changes list. Editor history barriers still apply.
+4. Run `ludork_project_validate` and review the full `ludork_project_changes` result. Pass its revision to `ludork_project_save` on the same connection. [Global Save](<Start Page Workspace and Shortcuts.md#editing-and-saving>) writes **all pending changes**, including other people's edits.
+
+## Manage files
+
+Browse each folder with `ludork_asset_list`. File tools take project-relative paths including extensions, such as `Assets/Icons/key.png`. Inside resource data the corresponding reference is `/Game/Assets/Icons/key.png`. Check `ludork_file_references` and search source for handwritten paths.
+
+- `ludork_file_import` takes an authorised absolute `source` and an unused `path` under `Assets/`. Imports, media copies and `ludork_file_create_directory` write to disk immediately.
+- `ludork_file_copy` and `ludork_file_move` take a single `path` and full `destination`. `ludork_file_rename` takes a filename in `name`. Keep the extension. Managed copies, moves, renames and recognised reference updates await Save.
+- `ludork_file_delete_preview` checks current and saved references. Review the affected path and unsaved edits. Pass the same `path`, `revision` and single-use `confirmation` to `ludork_file_delete` within two minutes on that connection. **Deletion is immediate and cannot be undone in the editor.** It recycles the last saved file and discards unsaved edits. Never-saved resources have no recoverable copy. [File Explorer restrictions](<Start Page Workspace and Shortcuts.md#file-operations-deletion-and-reference-tree>) still apply. Delete maps and worlds through Map List.
+
+## Run a project
+
+`ludork_project_start` uses saved data. Resolve `save_required` before starting a task. Pass one `operation` at a time in [build order](<Run Debug and Package.md#construct-export-and-play>) — `construct` for C++ Source when needed, `export`, then `play`. A stale build or export stops Play with `BuildRequired` or `ExportRequired`.
+
+Use the returned `taskId` with `ludork_task_status`. Check `finished` and `success` for completion. During Play, `connected` indicates that the editor can communicate with the game. Read `ludork_task_logs` using `nextCursor` as the next `cursor`. The editor keeps the latest task and up to 2,000 recent lines of 4,096 characters each. The default page contains up to 100 lines (maximum 500). If `truncated` is true, earlier lines have dropped out of the buffer. Use `ludork_task_cancel` with that ID to cancel preparation or stop the game.

@@ -16,6 +16,7 @@ A bare CMake build does not enable **Play**; build Debug through **Construct** o
 
 - **Save** writes changes to the project's source files, including the Game Variable Manager's Lua pair. **Export** refreshes runtime modules and embeds generated Lua in the corresponding JSON files; see [Blueprint compilation](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>).
 - For a full export from the command line, run `Ludork --export-project <project-directory>` after saving your source files. This runs the configured Export hooks and writes the editor export record on success. The lower-level `ui-assets generate` command generates UI files only.
+- For AI clients, [run a project with MCP](<Connecting AI tools with MCP.md#run-a-project>) describes how to start operations on saved data and follow their logs.
 - **Materials and previews:** Materials prepare during [game initialisation](<Materials.md#runtime-generation>), not during Export. Preview runtime setup is covered in [PreviewHost: Build, Publish and Troubleshooting](<../PreviewHost/Build Publish and Troubleshooting.md>).
 
 ### Automatic preparation on project open
