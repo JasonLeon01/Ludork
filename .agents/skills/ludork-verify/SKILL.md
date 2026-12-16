@@ -19,6 +19,7 @@ For client changes, refresh editable Source projects with `.venv/bin/python tool
 |---|---|
 | Markdown or agent instructions only | Re-read changed content; check local links, paths, conflicting rules and locale parity. Validate skill frontmatter and referenced resources. For changed routing, try a realistic in-scope request and a nearby out-of-scope request. No editor/native build is needed. |
 | Editor C# | `dotnet build Ludork.csproj -c Debug`; inspect affected UI behaviour for visible/input changes. |
+| MCP or optional project agent templates | After building the editor, run [the MCP checks](../../../tools/README.md#local-mcp-server) and exercise the affected desktop workflow using [ludork-mcp](../ludork-mcp/SKILL.md). |
 | First-party C++ | Format changed headers/sources, then run `./.tools/Toolchain/ludork-build native-build <project> Debug` or build the affected target in an existing CMake build. |
 | C++/Lua host and implementation boundaries | `.tools/Toolchain/ludork-check impl-boundary-check <project>` for the affected workspaces. |
 | Core bindings or bindgen | Rebuild Toolchain if changed, then the native build to regenerate/compile bindings; inspect affected stubs/metadata and exercise the changed Lua boundary. |

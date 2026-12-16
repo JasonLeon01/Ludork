@@ -110,7 +110,7 @@ public sealed class WorldMapValidationService
         }
     }
 
-    private static void validateFog(JsonObject manifest, ICollection<WorldMapValidationIssue> issues)
+    internal static void validateFog(JsonObject manifest, ICollection<WorldMapValidationIssue> issues)
     {
         if (manifest["fog"] is not JsonObject fog)
         {

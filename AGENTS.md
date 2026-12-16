@@ -18,6 +18,7 @@ Identify the owner before editing. Read the applicable skills below, including w
 | Work | Start here |
 |---|---|
 | Editor and plug-ins | `Editor/{Views,ViewModels,Models,Controls,Services}/`, `Plugins/`, `Ludork.csproj` |
+| AI automation, MCP tools, project agent guides or client setup | [ludork-mcp](.agents/skills/ludork-mcp/SKILL.md) · `Editor/Services/Mcp/`, `Editor/AgentTemplates/` |
 | C++ runtime, host, platform code and source layout | [ludork-native](.agents/skills/ludork-native/SKILL.md) · `Game/Application/`, `Game/Engine/{Runtime,Standard,Source}/` |
 | Client Lua, Standard globals, Script Mixins or Default Gameplay | [ludork-lua](.agents/skills/ludork-lua/SKILL.md) · owning template's `Scripts/`, `Scripts/stub/`, `Data/` |
 | Core bindings, bindgen or Blueprint metadata | [ludork-bindings](.agents/skills/ludork-bindings/SKILL.md) · annotated declarations, handwritten `*_meta.lua` and `Toolchain/core_bindgen/` |
@@ -26,6 +27,12 @@ Identify the owner before editing. Read the applicable skills below, including w
 | Project server, server Lua, game networking or server packaging | [ludork-server](.agents/skills/ludork-server/SKILL.md) · [Server/README.md](Server/README.md), `Server/`, `Game/Engine/Source/Global/`, `Game/Scripts/Global/Net*` |
 | Create, edit, pack or validate transparent 2D effects | [create-2d-vfx-animation](.agents/skills/create-2d-vfx-animation/SKILL.md) |
 | Choosing or running checks, generators, builds, packages or CI | [ludork-verify](.agents/skills/ludork-verify/SKILL.md) · `Toolchain/`, [tools/README.md](tools/README.md) |
+
+## MCP and project agent guides
+
+- When adding, changing or removing an editor or engine development capability, check the corresponding AI workflow using [ludork-mcp](.agents/skills/ludork-mcp/SKILL.md). Update the tool, input schema, permissions, validation, affected project prompts and public documentation in the same change. Record why a purely visual or otherwise unsuitable operation has no MCP equivalent.
+- Register each managed resource section and project operation in the MCP catalogue. Keep discovery, invocation and permission checks consistent. Use the editor's live project services, history, reference checks and operation locks. Never bypass them by editing files directly or exposing a general command interpreter.
+- Exercise both the UI and the compiled MCP entry point. Keep project installation optional and disabled by default. The game developer's `AGENTS.md` comes from `Editor/AgentTemplates/`, separate from these engine maintenance rules.
 
 ## Blueprint changes
 

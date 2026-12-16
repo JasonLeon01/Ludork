@@ -182,13 +182,39 @@ public sealed class ProjectSaveService
         return attempt;
     }
 
+    internal async Task<ProjectSaveAttempt> ValidateProjectAsync()
+    {
+        ProjectOperationSnapshot snapshot = await gameData.CaptureOperationSnapshotAsync();
+        UiControlDescriptor[] controls = uiControlRegistry.SystemDescriptors.ToArray();
+        bool ready = uiControlRegistry.IsReady;
+        string status = uiControlRegistry.Runtime.StatusMessage;
+        return await Task.Run(() =>
+        {
+            using ProjectDataStore captured = snapshot.CreateStore();
+            BlueprintValidationService validation = new(captured, captured.Metadata, captured.BlueprintClasses);
+            UiAssetValidationService ui = new(captured, controls, ready, status);
+            List<string> errors = [.. captured.InvalidLoadDetails, .. captured.validateGameAssetPaths()];
+            LuaValidationReadCache reads = new(captured.ProjectPath, captured.GetProjectEnumCatalog());
+            errors.AddRange(GeneralDataSchemaValidation.Validate(captured.GeneralSaveData, reads.CreateEnums));
+            foreach ((string key, System.Text.Json.Nodes.JsonObject graph) in captured.GetReferenceSection("CommonFunctions"))
+                errors.AddRange(validation.ValidateFunctionGraph(key, graph, false, out _).Errors
+                    .Select(message => $"CommonFunctions/{key}: {message}"));
+            WorldMapMutationResult worlds = captured.Worlds.ValidateAllWorldMaps();
+            if (!worlds.Success)
+                errors.Add(worlds.Details);
+            if (errors.Count > 0)
+                return new ProjectSaveAttempt(false, true, [], new SaveResult(false, string.Join(Environment.NewLine, errors)));
+            return validateCaptured(captured, validation, ui, !ready && !projectConfig.IsStandalone, false, null, true);
+        });
+    }
+
     private static ProjectSaveAttempt validateCaptured(
         ProjectDataStore captured,
         BlueprintValidationService validation,
         UiAssetValidationService uiValidation,
         bool structuralOnly,
         bool allowInvalidBlueprints,
-        IProgress<EditorOperationProgress>? progress)
+        IProgress<EditorOperationProgress>? progress, bool all = false)
     {
         IReadOnlyList<string> blueprintSchemaErrors = captured.ValidateBlueprintSchemas();
         if (blueprintSchemaErrors.Count != 0)
@@ -208,7 +234,7 @@ public sealed class ProjectSaveService
             };
         }
         IReadOnlyList<BlueprintValidationResult> blueprintResults =
-            validation.ValidateBlueprints(captured.Blueprints.GetModifiedBlueprintKeys(), progress);
+            validation.ValidateBlueprints(all ? captured.Blueprints.BlueprintsData.Keys : captured.Blueprints.GetModifiedBlueprintKeys(), progress);
         IReadOnlyList<BlueprintValidationResult> generalResults =
             validation.ValidateGeneralDataGraphs(captured.GeneralSaveData, progress);
         BlueprintValidationResult[] results = blueprintResults.Concat(generalResults).ToArray();

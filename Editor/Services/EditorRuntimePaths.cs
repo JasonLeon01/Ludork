@@ -20,6 +20,10 @@ public static class EditorRuntimePaths
             ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."))
             : AppContext.BaseDirectory;
 
+    internal static string EditorExecutable => Path.Combine(
+        IsWindowsPackage ? ContentRoot : AppContext.BaseDirectory,
+        OperatingSystem.IsWindows() ? "Ludork.exe" : "Ludork");
+
     internal static string DevelopmentRoot
     {
         get

@@ -1,0 +1,41 @@
+# Working on this Ludork game
+
+Reply in the developer's language. Keep their unsaved work intact. Use the Ludork MCP tools for editor-managed resources so the developer can see your edits in the open project and use its normal history.
+
+## Connect to the right project
+
+1. Discover tools on the `ludork` server. Read `ludork_capabilities` and the input schema for each tool you need.
+2. Call `ludork_project_status` and confirm the project matches this directory's `Main.proj`. Check the project type, current operation and permissions. Read `ludork_project_changes` before editing.
+3. Find the resource with `ludork_resource_list` and inspect the current editor version with `ludork_resource_read`. The file on disk may be older. Preserve unrelated fields and changes.
+
+The local client files are `.codex/config.toml` for Codex and `.mcp.json` for Claude Code. Each launches the editor executable with `--mcp` and `--project` followed by the absolute path to this project's `Main.proj`. After moving the project or editor, update the affected paths in both files and reconnect. Keep these machine-specific files local. Complete the client's usual project trust or server approval process.
+
+Connections start read-only. The developer can append `"--allow", "edit,run"` to the configured argument list to enable editing, saving, building, exporting and running. The `delete` permission also requires `edit`. Importing assets requires `edit` and `"--import-root", "<absolute source directory>"`. Use the minimum permissions needed. Never grant yourself permissions or bypass a denied operation by writing files directly.
+
+## Find the owner
+
+- `Data/` holds managed resources. Use the exact section and extensionless key returned by the editor. For example, `Data/UI/Title.json` has section `UI` and key `Title`.
+- `Assets/` holds media. File operations take project-relative paths such as `Assets/System/icon.png`. Stored asset references use exact case and the prefix `/Game/Assets/`.
+- `Scripts/` holds Lua. Look up signatures with `ludork_api_search`, locate examples with `ludork_source_search`, and check the matching manual with `ludork_docs_search`. C++ Source projects also include native code under `Application/` and `Engine/`.
+- Keep generated data under editor control. Export owns Blueprint `compiledContent`, generated UI modules and runtime data. Construct refreshes native bindings. Never hand-edit those outputs.
+
+## Edit and verify
+
+- To create a resource, validate its proposed fields with `ludork_resource_validate` using `create=true` and `changes`. Pass the approved fields as `value` to `ludork_resource_create`. For existing resources, pass `changes` to validation and `ludork_resource_edit`. Preserve all fields of a nested object or array you replace. Use `ludork_resource_batch` for related edits that must succeed together. Game Variables use individual calls.
+- Supply the current project `revision` for mutations. On conflict, reread the document and change list, then reconcile the developer's edits. If a call times out, inspect the result before retrying. Use `ludork_history` with the intended section, key and action (`undo` or `redo`). Respect history barriers.
+- Check the result with `ludork_resource_read` and `ludork_project_validate`. Review the full list from `ludork_project_changes` before calling `ludork_project_save` with that revision. Save writes **all** pending project changes. Confirm that saving unrelated work is intended.
+- Follow [Build and debug](AgentPrompts/BuildAndDebug.md) when the task requires a running game. Report what changed, what is still unsaved, what you tested and any remaining errors.
+
+## Task prompts
+
+Read the relevant prompt and fill in its bracketed details from the request and project.
+
+- [Inspect a project](AgentPrompts/ProjectOverview.md)
+- [Edit a Blueprint or Common Function](AgentPrompts/Blueprint.md)
+- [Build a map or place Actors](AgentPrompts/MapAndActor.md)
+- [Change General Data, Game Variables or settings](AgentPrompts/GeneralData.md)
+- [Design a UI](AgentPrompts/UI.md)
+- [Author animation and particles](AgentPrompts/AnimationAndParticles.md)
+- [Edit materials](AgentPrompts/Materials.md)
+- [Manage assets and references](AgentPrompts/AssetManagement.md)
+- [Build, export, play and diagnose](AgentPrompts/BuildAndDebug.md)

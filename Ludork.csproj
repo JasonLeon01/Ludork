@@ -57,6 +57,7 @@
     <AvaloniaResource Include="Editor\EditorTutorial\Scenes\**\*.json" />
     <AvaloniaResource Include="Editor\EditorTutorial\Assets\**" />
     <EmbeddedResource Include="Editor\PluginTemplates\**\*" WithCulture="false" />
+    <EmbeddedResource Include="Editor\AgentTemplates\**\*" WithCulture="false" />
     <EmbeddedResource Include="Plugins\OfficialResourceCleanup\BuiltInResourceDirectories.list" LogicalName="Ludork.BuiltInResourceDirectories" />
     <Content Include="Locale\**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="LICENSE.md" CopyToOutputDirectory="PreserveNewest" />
@@ -84,6 +85,7 @@
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="MoonSharp" Version="2.0.0" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageReference Include="SharpCompress" Version="0.50.7" />
     <PackageReference Include="NAudio" Version="2.2.1" Condition="'$(LudorkTargetPlatform)' == 'Windows'" />
     <PackageReference Include="NAudio.Core" Version="2.2.1" />
@@ -267,6 +269,7 @@
       AfterTargets="Build"
       DependsOnTargets="WriteLegalResourceOutput;WriteLudorkDevelopmentPluginMarker"
       Condition="'$(LudorkDevelopmentBundle)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <RemoveDir Directories="$(TargetDir)runtimes/win/lib;$(TargetDir)runtimes/browser/lib" />
     <Exec Command="sh &quot;$(MSBuildProjectDirectory)/tools/editor_macos_development/prepare.sh&quot; &quot;$(TargetDir)&quot; &quot;$(Version)&quot; &quot;$(MSBuildProjectDirectory)/Editor/Assets/icon.png&quot; &quot;$(IntermediateOutputPath)&quot; &quot;$(LudorkToolchainDirectory)&quot;" />
     <ItemGroup>
       <FileWrites Include="$(TargetDir)../Info.plist;$(TargetDir)../Resources/AppIcon.icns;$(TargetDir)../_CodeSignature/CodeResources" />

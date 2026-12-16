@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "ludork": {
+      "type": "stdio",
+      "command": "@LUDORK_EDITOR@",
+      "args": ["--mcp", "--project", "@LUDORK_PROJECT@"]
+    }
+  }
+}

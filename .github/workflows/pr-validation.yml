@@ -104,6 +104,10 @@ jobs:
       - name: Compile macOS editor and referenced projects
         if: runner.os == 'macOS'
         run: dotnet build Ludork.csproj --configuration Release
+      - name: Check MCP tools and AI project templates
+        run: >-
+          python -X utf8 .github/scripts/mcp_check.py
+          "${{ runner.os == 'Windows' && 'bin/Release/net9.0/win-x64/Ludork.exe' || 'bin/Release/net9.0/Ludork.app/Contents/MacOS/Ludork' }}"
 
   server:
     name: Server source template

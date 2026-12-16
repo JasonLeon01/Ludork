@@ -115,14 +115,30 @@ public sealed class GameVariableService : IGameVariableCatalog
 
     public GameVariableSaveResult Create(string name, GameVariableType type)
     {
-        if (!IsValidName(name))
-            return GameVariableSaveResult.Failed("Game variable name is invalid");
         if (!Enum.IsDefined(type))
             return GameVariableSaveResult.Failed("Game variable type is invalid");
-        if (variableIndices.ContainsKey(name))
-            return GameVariableSaveResult.Failed($"Game variable {name} already exists");
-        documents.Capture(Document, "Create game variable");
-        variables.Add(new GameVariableDefinition(name, type, createDefault(type)));
+        return ApplyDefinition(new GameVariableDefinition(name, type, createDefault(type)), true, false);
+    }
+
+    internal GameVariableSaveResult ApplyDefinition(GameVariableDefinition definition, bool create, bool validateOnly)
+    {
+        if (!IsValidName(definition.Name))
+            return GameVariableSaveResult.Failed("Game variable name is invalid");
+        int index = findIndex(definition.Name);
+        if (create && index >= 0)
+            return GameVariableSaveResult.Failed($"Game variable {definition.Name} already exists");
+        if (!create && index < 0)
+            return GameVariableSaveResult.Failed($"Game variable {definition.Name} does not exist");
+        GameVariableLuaCodec.ValidateInitialValue(definition.Type, definition.InitialValue);
+        if (validateOnly || !create && JsonNode.DeepEquals(serializeDefinition(variables[index]), serializeDefinition(definition)))
+            return GameVariableSaveResult.Completed(string.Empty);
+        documents.Capture(Document, create ? "Create game variable" : "Edit game variable");
+        if (!create)
+        {
+            variables[index] = definition;
+            return commitMutation(index);
+        }
+        variables.Add(definition);
         variables.Sort((left, right) => StringComparer.Ordinal.Compare(left.Name, right.Name));
         return commitMutation();
     }
@@ -440,7 +456,7 @@ public sealed class GameVariableService : IGameVariableCatalog
         }
     }
 
-    private static JsonNode createDefault(GameVariableType type)
+    internal static JsonNode createDefault(GameVariableType type)
     {
         return type switch
         {

@@ -1,0 +1,3 @@
+[mcp_servers.ludork]
+command = "@LUDORK_EDITOR@"
+args = ["--mcp", "--project", "@LUDORK_PROJECT@"]

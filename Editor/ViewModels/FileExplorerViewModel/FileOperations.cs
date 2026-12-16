@@ -4,6 +4,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using Ludork.Services;
 using System;
 using System.Collections.Generic;
@@ -12,6 +13,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Ludork.ViewModels;
@@ -199,7 +201,57 @@ public sealed partial class FileExplorerViewModel
         }
     }
 
-    public async Task<FileOperationResult> DeleteAsync(IEnumerable<string> paths, IProgress<EditorOperationProgress>? progress = null)
+    internal async Task<FileOperationResult> TransferResourceAsync(string source, string destination, bool copy)
+    {
+        if (!isEditablePath(source) || !isEditablePath(destination) || !pathExists(source) || pathExists(destination))
+            return FileOperationResult.Empty;
+        (bool handled, string? error) = copy
+            ? await tryCopyManagedPathAsync(source, destination, null)
+            : await tryMoveManagedPathAsync(source, destination, null);
+        if (!handled || error is not null)
+            return new FileOperationResult(false, error is null ? [] : [error]);
+        changed(copy
+            ? new FileExplorerFilesChangedEventArgs([destination], [], [])
+            : new FileExplorerFilesChangedEventArgs([], [(source, destination)], []));
+        return new FileOperationResult(true, []);
+    }
+
+    internal async Task<FileOperationResult> ImportAssetAsync(string source, string destination, CancellationToken token)
+    {
+        string root = Path.Combine(projectPath, "Assets");
+        if (!EditorPathSandbox.IsSameOrChildPath(root, destination) || pathExists(destination))
+            return FileOperationResult.Empty;
+        gameData.AssetPaths.AssertCanWrite([source, destination]);
+        string staging = FilePersistence.CreateTemporaryPath(destination);
+        await using (FileStream input = File.OpenRead(source))
+        {
+            FileStream output = new(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                await using (output)
+                    await input.CopyToAsync(output, token);
+                token.ThrowIfCancellationRequested();
+                if (!EditorPathSandbox.TryResolve(root, destination, out _, allowMissing: true))
+                    throw new IOException(LocaleService.Get("MOVE_FILE_FAILED"));
+                FilePersistence.MoveFile(staging, destination);
+            }
+            catch
+            {
+                FilePersistence.DeleteFile(staging);
+                throw;
+            }
+        }
+        Exception? notification = await applyFileChangesAsync([destination], [], [], null);
+        return new FileOperationResult(true, notification is null ? [] : [notification.Message]);
+    }
+
+    public Task<FileOperationResult> DeleteAsync(IEnumerable<string> paths, IProgress<EditorOperationProgress>? progress = null)
+        => deleteAsync(paths, progress, false);
+
+    internal Task<FileOperationResult> PreviewDeletionAsync(string path) => deleteAsync([path], null, true);
+
+    private async Task<FileOperationResult> deleteAsync(IEnumerable<string> paths, IProgress<EditorOperationProgress>? progress,
+        bool preview)
     {
         IReadOnlyList<string> selected = normalizeTopLevelPaths(paths);
         if (gameData.GetBuiltInPathError(selected) is string deletionError)
@@ -228,13 +280,13 @@ public sealed partial class FileExplorerViewModel
             if (assetPaths.Count != 0)
                 gameData.AssetPaths.AssertCanWrite(assetPaths);
             validation = await FileExplorerDeletionValidation.PrepareAsync(gameData, normalizedPaths, assetPaths,
-                deletionValidation, progress);
+                deletionValidation, progress, preview);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             return new FileOperationResult(false, [exception.Message]);
         }
-        if (validation.Errors.Count != 0)
+        if (preview || validation.Errors.Count != 0)
             return new FileOperationResult(false, validation.Errors);
         List<string> errors = [];
         List<string> deleted = [];
@@ -320,6 +372,11 @@ public sealed partial class FileExplorerViewModel
     {
         if (IsReadOnly)
             return FileOperationResult.Empty;
+        return CreateDirectoryAt(name, targetDirectory);
+    }
+
+    internal FileOperationResult CreateDirectoryAt(string name, string? targetDirectory)
+    {
         string? target = getTargetDirectory(targetDirectory);
         if (target is null)
             return FileOperationResult.Empty;

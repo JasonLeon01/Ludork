@@ -44,21 +44,25 @@ public sealed class ProjectOperationCoordinator : IDisposable
         await runner.StopAsync(generation);
     }
 
-    public async Task ExecuteAsync(EditorProjectOperationKind action)
+    public Task ExecuteAsync(EditorProjectOperationKind action) => ExecuteAsync(action, null);
+
+    internal async Task<ProjectRunResult> ExecuteAsync(EditorProjectOperationKind action,
+        Func<CancellationToken, Task<ProjectRunResult>>? automatedExport)
     {
         if (!canBegin())
-            return;
+            return ProjectRunResult.CancelledResult();
         bool sourceProject = !config.IsStandalone;
         if (action == EditorProjectOperationKind.Construct && !sourceProject)
-            return;
+            return ProjectRunResult.Failed(ProjectRunFailure.ProjectInvalid, "Standalone projects cannot be built.");
         if (action == EditorProjectOperationKind.Play)
         {
             runner.ExportState.RefreshAvailability();
             if (sourceProject)
                 runner.NativeBuildState.RefreshAvailability();
-            if (sourceProject && !runner.NativeBuildState.HasSuccessfulBuild
-                || !runner.ExportState.HasSuccessfulExport)
-                return;
+            if (sourceProject && !runner.NativeBuildState.HasSuccessfulBuild)
+                return ProjectRunResult.Failed(ProjectRunFailure.BuildRequired, runner.NativeBuildState.Detail);
+            if (!runner.ExportState.HasSuccessfulExport)
+                return ProjectRunResult.Failed(ProjectRunFailure.ExportRequired, runner.ExportState.Detail);
         }
         using CancellationTokenSource operationCancellation = new();
         TaskCompletionSource operationCompletion = begin(operationCancellation);
@@ -78,9 +82,9 @@ public sealed class ProjectOperationCoordinator : IDisposable
             interaction.BeginOutput();
             if (action == EditorProjectOperationKind.Export)
             {
-                result = await interaction.ExportAsync(token);
+                result = automatedExport is null ? await interaction.ExportAsync(token) : await automatedExport(token);
                 notifyCompleted(EditorProjectOperationKind.Export, result);
-                return;
+                return result;
             }
             while (true)
             {
@@ -90,20 +94,25 @@ public sealed class ProjectOperationCoordinator : IDisposable
                 if (needsBuild && action == EditorProjectOperationKind.Play)
                 {
                     interaction.RestoreViewport();
+                    if (automatedExport is not null)
+                        return ProjectRunResult.Failed(ProjectRunFailure.BuildRequired, runner.NativeBuildState.Detail);
                     if (!await interaction.ConfirmRebuildAsync(token))
                     {
                         result = ProjectRunResult.CancelledResult();
-                        return;
+                        return result;
                     }
                 }
                 result = null;
                 building = needsBuild;
                 setState(building ? ProjectRunState.Building : ProjectRunState.Preparing);
                 token.ThrowIfCancellationRequested();
-                if (needsBuild && !await interaction.PrepareCompilerAsync(token))
-                    return;
-                if (!await interaction.SaveAsync(needsBuild))
-                    return;
+                if (automatedExport is null)
+                {
+                    if (needsBuild && !await interaction.PrepareCompilerAsync(token))
+                        return ProjectRunResult.CancelledResult();
+                    if (!await interaction.SaveAsync(needsBuild))
+                        return ProjectRunResult.CancelledResult();
+                }
                 token.ThrowIfCancellationRequested();
                 if (needsBuild)
                 {
@@ -113,24 +122,26 @@ public sealed class ProjectOperationCoordinator : IDisposable
                     notifyCompleted(EditorProjectOperationKind.Construct, result);
                     token.ThrowIfCancellationRequested();
                     if (!result.Success || action == EditorProjectOperationKind.Construct)
-                        return;
+                        return result;
                     building = false;
                     setState(ProjectRunState.Preparing);
                 }
                 if (!await runner.ExportState.CheckAsync(token))
                 {
                     interaction.RestoreViewport();
+                    if (automatedExport is not null)
+                        return ProjectRunResult.Failed(ProjectRunFailure.ExportRequired, runner.ExportState.Detail);
                     if (!await interaction.ConfirmReexportAsync(token))
                     {
                         result = ProjectRunResult.CancelledResult();
-                        return;
+                        return result;
                     }
                     setState(ProjectRunState.Exporting);
                     result = await interaction.ExportAsync(token);
                     notifyCompleted(EditorProjectOperationKind.Export, result);
                     token.ThrowIfCancellationRequested();
                     if (!result.Success)
-                        return;
+                        return result;
                     setState(ProjectRunState.Preparing);
                 }
                 ProjectWindowMode mode = interaction.IndividualWindow
@@ -140,28 +151,30 @@ public sealed class ProjectOperationCoordinator : IDisposable
                 if (mode == ProjectWindowMode.Embedded && handle == nint.Zero)
                 {
                     result = ProjectRunResult.Failed(ProjectRunFailure.EmbeddedHandleUnavailable, string.Empty);
-                    return;
+                    return result;
                 }
                 result = await runner.StartAsync(new ProjectRunOptions(
                     config.IsStandalone, mode, handle, interaction.LiveDebugRequested, config.RunLocalServer), token);
                 token.ThrowIfCancellationRequested();
-                if (result.Failure is not (ProjectRunFailure.BuildRequired or ProjectRunFailure.ExportRequired))
-                    return;
+                if (automatedExport is not null || result.Failure is not (ProjectRunFailure.BuildRequired or ProjectRunFailure.ExportRequired))
+                    return result;
             }
         }
         catch (OperationCanceledException)
         {
             result = ProjectRunResult.CancelledResult();
+            return result;
         }
         catch (ProjectStateCheckException exception)
         {
             result = ProjectRunResult.Failed(ProjectRunFailure.LaunchFailed, exception.Message);
+            return result;
         }
         finally
         {
             interaction.EndOutput();
             finish(operationCompletion);
-            if (result is { Success: false, Cancelled: false } && !interaction.IsClosing)
+            if (automatedExport is null && result is { Success: false, Cancelled: false } && !interaction.IsClosing)
                 await interaction.ShowFailureAsync(result, building);
         }
     }

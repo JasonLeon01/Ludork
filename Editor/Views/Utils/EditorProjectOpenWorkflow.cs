@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Ludork.Models;
 using Ludork.Services;
+using Ludork.Services.Mcp;
 using Ludork.Services.Plugins;
 using System;
 using System.IO;
@@ -13,7 +14,7 @@ namespace Ludork.Views.Utils;
 internal static class EditorProjectOpenWorkflow
 {
     public static async Task<ProjectDataStore?> LoadAsync(Window owner, string projectPath,
-        PluginWorkspace? plugins, CancellationToken token)
+        PluginWorkspace? plugins, CancellationToken token, McpOptions? automation = null)
     {
         ProjectConfigService config = new(projectPath);
         EditorOperationProgressWindow dialog = new(LocaleService.Get("OPEN_PROJECT"));
@@ -34,14 +35,18 @@ internal static class EditorProjectOpenWorkflow
             ProjectOpenPreparation preparation = runner.NativeBuildState.HasGeneratedFiles()
                 ? await runner.ExportState.GetOpenPreparationAsync(token)
                 : ProjectOpenPreparation.ConstructAndExport;
+            if (preparation != ProjectOpenPreparation.None && automation is not null && !automation.Allows(McpAccess.Run))
+                throw new McpException("preparation_required", "Open this project in Ludork first or grant run permission to prepare generated files.");
             if (preparation != ProjectOpenPreparation.None
-                && !await prepareAsync(dialog, runner, projectPath, progress, preparation, token))
+                && !await prepareAsync(dialog, runner, projectPath, progress, preparation, token, automation is not null))
                 return null;
             ProjectDataStore data = await loadDataAsync(projectPath, progress, token);
             if (preparation != ProjectOpenPreparation.None || !data.HasBlueprintSchemaLoadErrors)
                 return data;
             string details = string.Join(Environment.NewLine, data.InvalidLoadDetails);
             data.Dispose();
+            if (automation is not null)
+                throw new McpException("rebuild_required", details);
             bool rebuild = await ConfirmationDialog.ShowAsync(dialog,
                 LocaleService.Get("PROJECT_OPEN_REBUILD_TITLE"),
                 LocaleService.Get("PROJECT_OPEN_REBUILD_CONFIRM"), token, details);
@@ -87,7 +92,8 @@ internal static class EditorProjectOpenWorkflow
     }
 
     private static async Task<bool> prepareAsync(Window owner, ProjectRunnerService runner, string projectPath,
-        IProgress<EditorOperationProgress> progress, ProjectOpenPreparation preparation, CancellationToken token)
+        IProgress<EditorOperationProgress> progress, ProjectOpenPreparation preparation, CancellationToken token,
+        bool automated = false)
     {
         bool construct = preparation == ProjectOpenPreparation.ConstructAndExport;
         if (construct && OperatingSystem.IsWindows())
@@ -97,6 +103,8 @@ internal static class EditorProjectOpenWorkflow
             WindowsCompilerStatus status = await WindowsCompilerService.StatusAsync(projectPath, compiler, token);
             if (status.NeedsCleanup)
             {
+                if (automated)
+                    throw new McpException("compiler_change_required", "Confirm compiler changes in Ludork first.");
                 if (!await ProjectCompilerDialog.ConfirmChangeAsync(owner, status.CurrentCompiler, compiler, token))
                     return false;
                 await WindowsCompilerService.SwitchAsync(projectPath, compiler, compiler);
@@ -131,7 +139,8 @@ internal static class EditorProjectOpenWorkflow
             if (export.BlueprintError)
             {
                 writeOutput(export.Detail);
-                await AlertDialog.ShowAsync(owner, LocaleService.Get("EXPORT_FAILED_TITLE"), export.Detail);
+                if (!automated)
+                    await AlertDialog.ShowAsync(owner, LocaleService.Get("EXPORT_FAILED_TITLE"), export.Detail);
                 return true;
             }
             if (!export.Success)

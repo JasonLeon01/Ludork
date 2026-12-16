@@ -28,6 +28,9 @@ Editor package licence texts come unchanged from the source commits identified b
 | `Svg.Controls.Avalonia`, `Svg.Model`, `Svg.SceneGraph`, `ShimSkiaSharp` | [Svg.Skia MIT](EditorPackages/Svg.Skia-LICENSE.txt) | Third-party notices |
 | `Svg.Custom` | [Microsoft Public License](EditorPackages/Svg.Custom-LICENSE.txt) | Third-party notices |
 | `ExCSS` | [MIT](EditorPackages/ExCSS-LICENSE.txt) | Third-party notices |
+| `ModelContextProtocol.Core` 2.4.1 | [Apache-2.0, MIT](EditorPackages/ModelContextProtocol.Core-LICENSE.txt) | [Upstream commit](https://github.com/modelcontextprotocol/csharp-sdk/blob/668a3f817e379f3b74353328ea75b9ac476c56eb/LICENSE) |
+| `Microsoft.Extensions.AI.Abstractions` 10.11.0 | [MIT](DotNetPackages/Microsoft.Extensions.AI.Abstractions-LICENSE.txt) | [Upstream commit](https://github.com/dotnet/extensions/blob/25f07afa51034e37b334210642d7dc5f191c142d/LICENSE) |
+| `.NET` 10.0.13 / 10.0.14 | [MIT](DotNetPackages/DotNetRuntimePackages-10-LICENSE.txt), [Notices](DotNetPackages/DotNetRuntimePackages-10-THIRD-PARTY-NOTICES.txt) | [Upstream commit](https://github.com/dotnet/dotnet/blob/0427b9abbead3fa64c6655eb4290c537397131fa/src/runtime/LICENSE.TXT) |
 | `SharpCompress` 0.50.7 | [MIT](EditorPackages/SharpCompress-LICENSE.txt) | [Upstream commit](https://github.com/adamhathcock/sharpcompress/blob/b4af8afe6683d019d504954a3b4e4f18b06e2cd6/LICENSE.txt) |
 
 Legal texts retain their supplied language and are not rewritten. This index does not replace them.

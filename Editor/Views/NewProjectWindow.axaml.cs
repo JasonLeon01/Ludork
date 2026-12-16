@@ -102,6 +102,9 @@ public partial class NewProjectWindow : Window
         AppNameLabel.Text = LocaleService.Get("NEW_PROJECT_APP_NAME");
         IncludeServerCheckBox.Content = LocaleService.Get("NEW_PROJECT_INCLUDE_SERVER");
         ServerRequirement.Text = LocaleService.Get("LUDORK_SERVER_NODE_REQUIRED");
+        AgentTemplatesTitle.Text = LocaleService.Get("NEW_PROJECT_AGENT_TEMPLATES");
+        Avalonia.Automation.AutomationProperties.SetName(InstallAgentTemplatesCheckBox, AgentTemplatesTitle.Text);
+        AgentTemplatesSummary.Text = LocaleService.Get("NEW_PROJECT_AGENT_TEMPLATES_SUMMARY");
         FfmpegTitle.Text = LocaleService.Get("NEW_PROJECT_FFMPEG");
         FfmpegSummary.Text = LocaleService.Get("NEW_PROJECT_FFMPEG_SUMMARY");
         FinalPathCaption.Text = LocaleService.Get("NEW_PROJECT_FINAL_PATH");
@@ -408,12 +411,20 @@ public partial class NewProjectWindow : Window
         {
             ProjectTemplateService service = new();
             Progress<ProjectTemplateProgress> progress = new(updateProgress);
-            string projectFilePath = await service.CreateAsync(targetPath, AppNameBox.Text ?? string.Empty, standalone,
+            ProjectCreationResult result = await service.CreateAsync(targetPath, AppNameBox.Text ?? string.Empty, standalone,
                 FfmpegToggle.IsChecked == true, progress, cancellation.Token,
                 !standalone && OperatingSystem.IsWindows() ? CompilerSelection.SelectedCompilerPath : null,
-                IncludeServerCheckBox.IsChecked == true, ((GameTemplateOption)GameTemplateList.SelectedItem!).Key);
+                IncludeServerCheckBox.IsChecked == true, ((GameTemplateOption)GameTemplateList.SelectedItem!).Key,
+                InstallAgentTemplatesCheckBox.IsChecked == true);
+            if (result.AgentLinkMissing)
+            {
+                string command = OperatingSystem.IsWindows()
+                    ? "cmd /c mklink CLAUDE.md AGENTS.md" : "ln -s AGENTS.md CLAUDE.md";
+                await AlertDialog.ShowAsync(this, LocaleService.Get("NEW_PROJECT_AGENT_TEMPLATES"),
+                    string.Format(LocaleService.Get("NEW_PROJECT_AGENT_LINK_MISSING"), command));
+            }
             creating = false;
-            Close(projectFilePath);
+            Close(result.ProjectFilePath);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

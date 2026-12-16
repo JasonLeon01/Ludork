@@ -14,12 +14,14 @@ internal sealed class FileExplorerDeletionValidation(ProjectDataStore gameData, 
     internal IReadOnlyList<string> Errors => errors;
 
     internal static async Task<FileExplorerDeletionValidation> PrepareAsync(ProjectDataStore gameData, string[] paths,
-        IReadOnlySet<string> assetPaths, ProjectResourceDeletionValidation savedData, IProgress<EditorOperationProgress>? progress)
+        IReadOnlySet<string> assetPaths, ProjectResourceDeletionValidation savedData, IProgress<EditorOperationProgress>? progress,
+        bool preview = false)
     {
         ProjectOperationSnapshot project = await gameData.CaptureOperationSnapshotAsync(progress);
         FileExplorerDeletionValidation validation = await Task.Run(() =>
         {
-            ReferenceInputFiles inputs = ReferenceInputFiles.Capture(project.ProjectPath, [], includeData: true, includeStubs: true);
+            ReferenceInputFiles inputs = ReferenceInputFiles.Capture(project.ProjectPath,
+                paths.Length == 1 && assetPaths.Contains(paths[0]) ? paths : [], includeData: true, includeStubs: true);
             using ProjectDataStore working = project.CreateStore();
             progress?.Report(new EditorOperationProgress("EDIT_OPERATION_VALIDATING"));
             ReferenceImpact impact = working.ReferenceIndex.GetImpactForPaths(paths);
@@ -41,6 +43,17 @@ internal sealed class FileExplorerDeletionValidation(ProjectDataStore gameData, 
             if (uiIncoming.Length != 0)
                 errors.Add(LocaleService.Get("UI_ASSET_DELETE_REFERENCED")
                     .Replace("{references}", string.Join(Environment.NewLine, uiIncoming), StringComparison.Ordinal));
+            if (preview && assetPaths.Count == 0 && errors.Count == 0)
+            {
+                ProjectDataStore.assertDocumentsUnreferenced(working, paths);
+                foreach (string path in paths)
+                {
+                    if (working.GetDocumentByPath(path) is not { Exists: true } document)
+                        throw new InvalidOperationException(LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED"));
+                    if (document.SavedState.InternalData is not null)
+                        savedData.AssertUnreferenced([document.SavedPath], progress);
+                }
+            }
             if (!inputs.IsCurrent())
                 throw new IOException(LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED"));
             return new FileExplorerDeletionValidation(gameData, project.Revision, inputs, errors);
@@ -75,7 +88,7 @@ internal sealed class FileExplorerDeletionValidation(ProjectDataStore gameData, 
     {
         try
         {
-            if (!inputs.IsCurrent())
+            if (!inputs.IsCurrent() || !EditorPathSandbox.TryResolve(gameData.ProjectPath, path, out _))
                 return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

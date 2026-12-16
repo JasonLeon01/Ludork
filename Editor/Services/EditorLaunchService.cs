@@ -21,6 +21,8 @@ internal sealed class EditorLaunchService : IDisposable
     private SafeFileHandle? lockFile;
     private bool acquired;
     private Task? listener;
+    internal string McpPipeName => pipeName + "-mcp";
+    internal CancellationToken Stopping => stopping.Token;
 
     public EditorLaunchService()
     {

@@ -28,6 +28,9 @@ MinGW 构建的 Windows 游戏保留 [NativeDependencies/MinGW-RUNTIME-NOTICE.md
 | `Svg.Controls.Avalonia`、`Svg.Model`、`Svg.SceneGraph`、`ShimSkiaSharp` | [Svg.Skia MIT](EditorPackages/Svg.Skia-LICENSE.txt) | 第三方声明 |
 | `Svg.Custom` | [Microsoft Public License](EditorPackages/Svg.Custom-LICENSE.txt) | 第三方声明 |
 | `ExCSS` | [MIT](EditorPackages/ExCSS-LICENSE.txt) | 第三方声明 |
+| `ModelContextProtocol.Core` 2.4.1 | [Apache-2.0, MIT](EditorPackages/ModelContextProtocol.Core-LICENSE.txt) | [上游提交](https://github.com/modelcontextprotocol/csharp-sdk/blob/668a3f817e379f3b74353328ea75b9ac476c56eb/LICENSE) |
+| `Microsoft.Extensions.AI.Abstractions` 10.11.0 | [MIT](DotNetPackages/Microsoft.Extensions.AI.Abstractions-LICENSE.txt) | [上游提交](https://github.com/dotnet/extensions/blob/25f07afa51034e37b334210642d7dc5f191c142d/LICENSE) |
+| `.NET` 10.0.13 / 10.0.14 | [MIT](DotNetPackages/DotNetRuntimePackages-10-LICENSE.txt), [Notices](DotNetPackages/DotNetRuntimePackages-10-THIRD-PARTY-NOTICES.txt) | [上游提交](https://github.com/dotnet/dotnet/blob/0427b9abbead3fa64c6655eb4290c537397131fa/src/runtime/LICENSE.TXT) |
 | `SharpCompress` 0.50.7 | [MIT](EditorPackages/SharpCompress-LICENSE.txt) | [上游提交](https://github.com/adamhathcock/sharpcompress/blob/b4af8afe6683d019d504954a3b4e4f18b06e2cd6/LICENSE.txt) |
 
 法律正文保留原始语言，不作改写。本索引不能替代正文。

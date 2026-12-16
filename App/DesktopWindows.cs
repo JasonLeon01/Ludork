@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Ludork.Composition;
 using Ludork.Services;
+using Ludork.Services.Mcp;
 using Ludork.ViewModels;
 using Ludork.Views;
 using Ludork.Views.Utils;
@@ -191,6 +192,28 @@ public partial class App
     }
 
     public async void openProject(Window currentWindow, string projectFilePath)
+        => await openProjectAsync(currentWindow, projectFilePath);
+
+    internal async Task<MainWindow> ConnectProjectAsync(McpOptions options, CancellationToken token)
+    {
+        if (quitDecision is not null || getProjectKey(options.Project) is not string key)
+            throw new McpException("project_unavailable", "The editor is closing or the project is unavailable.");
+        if (openingProjects.TryGetValue(key, out PendingOpen? pending))
+            await pending.Finished.Task.WaitAsync(token);
+        else if (!projectWindows.ContainsKey(key))
+        {
+            StartWindow owner = rootWindows.OfType<StartWindow>().FirstOrDefault(window =>
+                window != pickerOwner && !openingProjects.Values.Any(open => open.Owner == window)
+                && !desktopLifetime!.Windows.Any(dialog => dialog.Owner == window && dialog.IsDialog)) ?? createStartWindow();
+            if (!owner.IsVisible)
+                owner.Show();
+            await openProjectAsync(owner, options.Project, options);
+        }
+        return projectWindows.GetValueOrDefault(key) as MainWindow
+            ?? throw new McpException("open_failed", "Project opening was cancelled or failed.");
+    }
+
+    private async Task openProjectAsync(Window currentWindow, string projectFilePath, McpOptions? automation = null)
     {
         if (quitDecision is not null || getProjectKey(projectFilePath) is not string key
             || !rootWindows.Contains(currentWindow) || activateExistingProject(key, projectFilePath)
@@ -206,12 +229,14 @@ public partial class App
             string? error = ProjectVersionService.GetOpenError(projectFilePath);
             if (error is not null)
             {
+                if (automation is not null)
+                    throw new McpException("invalid_project", error);
                 await showOpenError(currentWindow, error, cancellation.Token);
                 return;
             }
             string directory = Path.GetDirectoryName(Path.GetFullPath(projectFilePath))!;
             ProjectDataStore? data = await EditorProjectOpenWorkflow.LoadAsync(
-                currentWindow, directory, pluginWorkspace, cancellation.Token);
+                currentWindow, directory, pluginWorkspace, cancellation.Token, automation);
             if (data is null)
                 return;
             if (quitDecision is not null)
@@ -222,7 +247,8 @@ public partial class App
                 return;
             }
             showProjectWindow(data, key);
-            editorSettings!.recordOpenedProject(projectFilePath);
+            if (automation is null)
+                editorSettings!.recordOpenedProject(projectFilePath);
             currentWindow.Closed -= cancel;
             if (currentWindow is MainWindow previous)
                 await previous.CloseConfirmedAsync();
@@ -235,6 +261,8 @@ public partial class App
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or System.Text.Json.JsonException or ProjectStateCheckException)
         {
+            if (automation is not null)
+                throw new McpException("open_failed", exception.Message);
             if (!cancellation.IsCancellationRequested)
                 await showOpenError(currentWindow, exception.Message, cancellation.Token);
         }

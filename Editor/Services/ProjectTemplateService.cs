@@ -13,6 +13,8 @@ using Ludork.Plugin.Abstractions;
 
 namespace Ludork.Services;
 
+public sealed record ProjectCreationResult(string ProjectFilePath, bool AgentLinkMissing);
+
 public sealed class ProjectTemplateService
 {
     internal const string EmptyGameTemplate = "EMPTY";
@@ -39,17 +41,18 @@ public sealed class ProjectTemplateService
         this.gameVersion = gameVersion;
     }
 
-    public Task<string> CreateAsync(string targetPath, string appName, bool standalone, bool ffmpeg,
+    public Task<ProjectCreationResult> CreateAsync(string targetPath, string appName, bool standalone, bool ffmpeg,
         IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, string? compiler = null,
-        bool includeServer = false, string gameTemplate = EmptyGameTemplate)
+        bool includeServer = false, string gameTemplate = EmptyGameTemplate, bool installAgentTemplates = false)
     {
         return Task.Run(() => createAsync(Path.GetFullPath(targetPath), appName.Trim(), standalone, ffmpeg,
-            new ThrottledProgress(progress), cancellationToken, compiler, includeServer, gameTemplate), cancellationToken);
+            new ThrottledProgress(progress), cancellationToken, compiler, includeServer, gameTemplate,
+            installAgentTemplates), cancellationToken);
     }
 
-    private async Task<string> createAsync(string targetPath, string appName, bool standalone, bool ffmpeg,
+    private async Task<ProjectCreationResult> createAsync(string targetPath, string appName, bool standalone, bool ffmpeg,
         IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, string? compiler, bool includeServer,
-        string gameTemplate)
+        string gameTemplate, bool installAgentTemplates)
     {
         string? appNameError = ProjectNameValidation.GetAppNameError(appName);
         if (appNameError is not null)
@@ -114,9 +117,11 @@ public sealed class ProjectTemplateService
                 config["compiler"] = Path.GetFullPath(compiler);
             await File.WriteAllTextAsync(Path.Combine(stagingPath, "Main.proj"),
                 config.ToJsonString(new() { WriteIndented = true, NewLine = "\n" }), cancellationToken);
+            bool agentLinkMissing = installAgentTemplates && !await AgentTemplateInstaller.InstallAsync(
+                stagingPath, targetPath, EditorRuntimePaths.EditorExecutable, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(stagingPath, targetPath);
-            return Path.Combine(targetPath, "Main.proj");
+            return new ProjectCreationResult(Path.Combine(targetPath, "Main.proj"), agentLinkMissing);
         }
         finally
         {

@@ -206,7 +206,7 @@ public sealed partial class ProjectDataStore
         return results.SelectMany(errors => errors).ToArray();
     }
 
-    private static IReadOnlyList<string> validateGameAssetPaths(string section, string key, JsonObject data,
+    internal static IReadOnlyList<string> validateGameAssetPaths(string section, string key, JsonObject data,
         IReadOnlyDictionary<string, JsonObject> materials)
     {
         List<string> errors = [];

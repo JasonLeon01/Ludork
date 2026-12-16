@@ -19,6 +19,7 @@ public sealed partial class MapOrderService
     }
 
     public bool IsModified => getActiveScopes().Any(isScopeModified);
+    internal long Revision { get; private set; }
 
     public static string GetScope(string mapKey)
     {
@@ -136,6 +137,7 @@ public sealed partial class MapOrderService
 
     private void setTree(string scope, IReadOnlyList<MapOrderNode> tree)
     {
+        Revision++;
         trees[scope] = tree;
         storedTexts[scope] = serialize(tree);
         store.refreshDocumentStatus();

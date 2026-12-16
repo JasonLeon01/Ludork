@@ -69,6 +69,12 @@ Windows x64 game builds support MSVC, MinGW-w64 GCC and LLVM Clang (`clang-cl.ex
 
 On macOS, the default editor build creates and ad-hoc signs `bin/<configuration>/net9.0/Ludork.app`. `dotnet run --project Ludork.csproj` launches its executable, so system notifications also work during development. Allow notifications for **Ludork Development** when macOS first requests permission; this development identity has separate notification settings from the installed **Ludork** application. IDE launch configurations must run `Ludork.app/Contents/MacOS/Ludork`; launching `Ludork.dll` through `dotnet` does not provide the required macOS application identity. Builds with an explicit runtime identifier or custom output directory retain their normal output layout and do not create this development bundle.
 
+## Local MCP server
+
+Launch the compiled editor with `--mcp --project <absolute-path-to-Main.proj>`. The packaged executable is `Ludork.exe` at the installation root on Windows or `Ludork.app/Contents/MacOS/Ludork` on macOS. The default connection can inspect one project. Enable selected operations with `--allow edit,run,delete` and repeat `--import-root <absolute-directory>` for allowed sources of imported media. Deletion also requires edit access. New Project can install the [project guides](../Editor/AgentTemplates/) and local read-only client settings. See [Connecting AI tools with MCP](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F15).
+
+After building, run `.venv/bin/python .github/scripts/mcp_check.py bin/Debug/net9.0/Ludork.app/Contents/MacOS/Ludork` on macOS or `.venv\Scripts\python.exe .github\scripts\mcp_check.py bin\Debug\net9.0\win-x64\Ludork.exe` for a Windows RID build. The check creates temporary projects, inspects installed agent files and tests real stdio tool discovery and permission enforcement. Use isolated projects for live edits and Play.
+
 ## Website and documentation
 
 Website sources live on `gh-pages`; use a separate worktree and follow [AGENTS.md](../AGENTS.md#documentation-workflow). Maintain development documentation in `documents/trunk/docs` and original source images in `documents/trunk/images-raw` (converted to `documents/trunk/images` on build/commit). Numbered `documents/<major.minor>` directories are frozen release snapshots. The branch's README covers the frontend, dependencies, development server and build hooks.
@@ -242,7 +248,7 @@ PR validation selects additive checks from added, changed, deleted and renamed p
 | Changed inputs | Required check |
 |---|---|
 | Engine/native build | Release plain and FFmpeg templates on Windows x64 and macOS ARM64. |
-| Editor and its project/resource/generator dependencies | Avalonia builds on both platforms, without editor packaging. |
+| Editor and its project/resource/generator dependencies | Avalonia builds, MCP contract checks and optional agent template installation on both platforms. |
 | Lua, EmmyLua configuration, gameplay overlays and previews, Blueprint compiler and metadata inputs, and source data for exported Lua | Compose Empty and the gameplay Source projects, then Export each with `dotnet Ludork.dll --export-project <project>`. For each project run `ludork-assets ui-assets validate <project> --registry <Standalone>/EditorCache/UiPreview.registry.json`, `ludork-check impl-boundary-check <project>`, and pinned `emmylua_check <project> --warnings-as-errors`. The Windows plain-template build supplies the native stubs, matching control registry and host `luac` for Blueprint checks. |
 | Windows installer definitions, helpers, packers and tool versions | Parse PowerShell/WiX XML, compile native actions and compile the real Inno definition with `/O-` on Windows. Full WiX linking and product-payload validation run during release packaging. |
 | Server sources, archive script and tool versions | Verify the archive, extract it and run `npm ci`, `npm run typecheck`, `npm run lint` and `npm run build` with the pinned Server tools. |

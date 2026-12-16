@@ -454,6 +454,8 @@ public partial class MainWindow
 
     private void appendConsoleLine(string line)
     {
+        if (!line.StartsWith(">>> ", StringComparison.Ordinal))
+            mcpTasks?.WriteLine(line);
         lock (consoleOutputSync)
         {
             consoleLogView.AppendLine(line);

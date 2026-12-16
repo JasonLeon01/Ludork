@@ -72,6 +72,7 @@ public partial class App : Application
             startWindow.Opened += (_, _) =>
             {
                 ready = true;
+                Program.ListenForMcp(this);
                 Dispatcher.UIThread.Post(() =>
                 {
                     foreach (string path in initialProjects)

@@ -77,7 +77,7 @@ public sealed partial class ProjectDataStore
             result => result.Success, progress, undo ? "UNDO" : "REDO");
     }
 
-    private async Task<T> runResourceOperationAsync<T>(Func<ProjectDataStore, T> operation,
+    internal async Task<T> runResourceOperationAsync<T>(Func<ProjectDataStore, T> operation,
         Func<T, bool> succeeded, IProgress<EditorOperationProgress>? progress,
         string stage = "EDIT_OPERATION_RENAMING", Action<Exception>? reportNotificationError = null)
     {

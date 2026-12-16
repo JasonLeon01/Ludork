@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using Ludork.Services;
+using Ludork.Services.Mcp;
 using Ludork.Services.Plugins;
 
 namespace Ludork;
@@ -17,6 +18,11 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--mcp")
+        {
+            Environment.ExitCode = McpHost.RunAsync(args).GetAwaiter().GetResult();
+            return;
+        }
         if (args.Length > 0 && args[0] == "--export-project")
         {
             if (args.Length != 2)
@@ -104,6 +110,12 @@ sealed class Program
     internal static void ListenForLaunches(Func<string?, bool> activate)
         => launches?.Listen(async (path, token) => await Dispatcher.UIThread.InvokeAsync(
             () => activate(path), DispatcherPriority.Normal, token));
+
+    internal static void ListenForMcp(App app)
+    {
+        if (launches is not null)
+            McpDesktop.Listen(app, launches.McpPipeName, launches.Stopping);
+    }
 
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()

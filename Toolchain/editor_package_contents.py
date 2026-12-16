@@ -19,15 +19,15 @@ from .runtime_bundle import validate_bundle
 
 
 EDITOR_LICENSE_PATHS = (
+    "EditorPackages/ModelContextProtocol.Core-LICENSE.txt",
+    "DotNetPackages/Microsoft.Extensions.AI.Abstractions-LICENSE.txt",
+    "DotNetPackages/DotNetRuntimePackages-10-LICENSE.txt",
+    "DotNetPackages/DotNetRuntimePackages-10-THIRD-PARTY-NOTICES.txt",
     "DotNet/LICENSE.txt", "DotNet/THIRD-PARTY-NOTICES.txt",
-    "DotNetPackages/Microsoft.Extensions-8.0.0-LICENSE.txt",
-    "DotNetPackages/Microsoft.Extensions-8.0.0-THIRD-PARTY-NOTICES.txt",
     "DotNetPackages/Microsoft.Win32.Registry-and-System.Security-4.7.0-LICENSE.txt",
     "DotNetPackages/Microsoft.Win32.Registry-and-System.Security-4.7.0-THIRD-PARTY-NOTICES.txt",
     "DotNetPackages/System.Collections.Immutable-and-System.Reflection.Metadata-10.0.1-LICENSE.txt",
     "DotNetPackages/System.Collections.Immutable-and-System.Reflection.Metadata-10.0.1-THIRD-PARTY-NOTICES.txt",
-    "DotNetPackages/System.IO.Pipelines-8.0.0-LICENSE.txt",
-    "DotNetPackages/System.IO.Pipelines-8.0.0-THIRD-PARTY-NOTICES.txt",
     "DotNetPackages/System.Memory-4.5.3-LICENSE.txt",
     "DotNetPackages/System.Memory-4.5.3-THIRD-PARTY-NOTICES.txt",
     "DotNetPackages/System.ValueTuple-4.5.0-LICENSE.txt",
@@ -209,6 +209,8 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
     if load_release_version(build_info).dev != (channel == "dev"):
         raise PackError("Editor package channel does not match its build information.")
     validate_payload(package, build_info, content)
+    for assembly in ("ModelContextProtocol.Core.dll", "Microsoft.Extensions.AI.Abstractions.dll"):
+        require_file(binaries / assembly)
     for name in ("Locale/en_GB", "Locale/zh_CN", "Locale/fr_FR", "LICENSE.md", "README.md", "README_zh_CN.md"):
         require_file(content / name)
     require_directory(content / "Licenses")
