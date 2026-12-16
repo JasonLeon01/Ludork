@@ -23,7 +23,19 @@
       "colourMax": [120, 255, 255, 220],
       "texture": "/Game/Assets/Particles/Glint.png",
       "blend": "add",
+      "alignment": "velocityY",
+      "stretchFactor": 0.045,
+      "maxStretch": 4,
+      "colourMode": "gradient",
       "curves": {
+        "gradient": {
+          "type": "vector4Curve",
+          "keys": [
+            { "time": 0, "value": [1, 1, 1, 1] },
+            { "time": 0.5, "value": [0.65, 0.93, 1, 0.5] },
+            { "time": 1, "value": [0.4, 0.47, 1, 0] }
+          ]
+        },
         "alpha": {
           "keys": [
             { "time": 0, "value": 1 },

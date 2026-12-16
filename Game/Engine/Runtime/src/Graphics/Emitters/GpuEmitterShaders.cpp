@@ -83,7 +83,11 @@ std::vector<ShaderCache::Program> GpuEmitterShaders::programs() {
     result.push_back(program("Draw", emitterDrawShader(),
                              emitterFragmentShader(true),
                              particleOptions(true)));
-    result.back().blendModes = {blendMode(false), blendMode(true)};
+    using Mode = EmitterTrackParameters::BlendMode;
+    for (const auto mode : {Mode::Alpha, Mode::Add, Mode::Premultiplied,
+                            Mode::Multiply, Mode::Screen}) {
+        result.back().blendModes.push_back(blendMode(mode));
+    }
     result.push_back(program("Mask", generated::shaders::Emitter::MaskVertex,
                              generated::shaders::Emitter::MaskFragment,
                              std::move(mask)));
@@ -93,13 +97,31 @@ std::vector<ShaderCache::Program> GpuEmitterShaders::programs() {
     return result;
 }
 
-sf::BlendMode GpuEmitterShaders::blendMode(bool additive) {
-    return sf::BlendMode(
-        sf::BlendMode::Factor::SrcAlpha,
-        additive ? sf::BlendMode::Factor::One
-                 : sf::BlendMode::Factor::OneMinusSrcAlpha,
-        sf::BlendMode::Equation::Add, sf::BlendMode::Factor::One,
-        sf::BlendMode::Factor::OneMinusSrcAlpha, sf::BlendMode::Equation::Add);
+sf::BlendMode GpuEmitterShaders::blendMode(
+    EmitterTrackParameters::BlendMode mode) {
+    using Mode = EmitterTrackParameters::BlendMode;
+    using Factor = sf::BlendMode::Factor;
+    sf::BlendMode result = sf::BlendAlpha;
+    switch (mode) {
+        case Mode::Alpha:
+            break;
+        case Mode::Add:
+            result.colorDstFactor = Factor::One;
+            break;
+        case Mode::Premultiplied:
+            result.colorSrcFactor = Factor::One;
+            break;
+        case Mode::Multiply:
+            result.colorSrcFactor = Factor::DstColor;
+            result.alphaSrcFactor = Factor::Zero;
+            result.alphaDstFactor = Factor::One;
+            break;
+        case Mode::Screen:
+            result.colorSrcFactor = Factor::One;
+            result.colorDstFactor = Factor::OneMinusSrcColor;
+            break;
+    }
+    return result;
 }
 
 }  // namespace ludork::runtime::graphics

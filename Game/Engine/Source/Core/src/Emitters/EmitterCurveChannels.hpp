@@ -1,22 +1,34 @@
 #pragma once
 
 #include <Emitters/EmitterCurves.hpp>
-#include <Runtime/Graphics/GpuEmitterCurveLayout.hpp>
 #include <array>
-#include <utility>
 
 namespace ludork::engine::emitters {
 
-inline constexpr std::array<
-    std::pair<const char*, Curve::CurveData EmitterCurves::*>,
-    ludork::runtime::graphics::emitter_curve_layout::ChannelCount>
-    emitterCurveChannels{{{"speed", &EmitterCurves::speed},
-                          {"sizeX", &EmitterCurves::sizeX},
-                          {"sizeY", &EmitterCurves::sizeY},
-                          {"rotation", &EmitterCurves::rotation},
-                          {"red", &EmitterCurves::red},
-                          {"green", &EmitterCurves::green},
-                          {"blue", &EmitterCurves::blue},
-                          {"alpha", &EmitterCurves::alpha}}};
+struct EmitterCurveChannel {
+    const char* name;
+    Curve::CurveData EmitterCurves::* value;
+};
+
+struct EmitterColourChannel {
+    const char* name;
+    Curve::CurveData EmitterCurves::* value;
+    const char* maximumName;
+    std::optional<Curve::CurveData> EmitterCurves::* maximum;
+};
+
+inline constexpr std::array<EmitterCurveChannel, 4> transformChannels{{
+    {"speed", &EmitterCurves::speed},
+    {"sizeX", &EmitterCurves::sizeX},
+    {"sizeY", &EmitterCurves::sizeY},
+    {"rotation", &EmitterCurves::rotation},
+}};
+
+inline constexpr std::array<EmitterColourChannel, 4> colourChannels{{
+    {"red", &EmitterCurves::red, "redMax", &EmitterCurves::redMax},
+    {"green", &EmitterCurves::green, "greenMax", &EmitterCurves::greenMax},
+    {"blue", &EmitterCurves::blue, "blueMax", &EmitterCurves::blueMax},
+    {"alpha", &EmitterCurves::alpha, "alphaMax", &EmitterCurves::alphaMax},
+}};
 
 }  // namespace ludork::engine::emitters

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <RuntimeApi.hpp>
+#include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/Graphics/ShaderCache.hpp>
 
 #include <vector>
@@ -17,7 +18,7 @@ public:
     };
 
     static std::vector<ShaderCache::Program> programs();
-    static sf::BlendMode blendMode(bool additive);
+    static sf::BlendMode blendMode(EmitterTrackParameters::BlendMode mode);
 };
 
 }  // namespace ludork::runtime::graphics

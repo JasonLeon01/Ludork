@@ -576,6 +576,10 @@ public sealed class CurveCanvas : Control
     }
 
     private double evaluate(double time, int component)
+        => Evaluate(keys, defaultValue, preInfinity, postInfinity, time, component);
+
+    internal static double Evaluate(IReadOnlyList<CurveKey> keys, IReadOnlyList<double> defaultValue,
+        string preInfinity, string postInfinity, double time, int component)
     {
         if (keys.Count == 0)
             return defaultValue[component];

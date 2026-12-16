@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ludork::runtime::graphics {
@@ -36,6 +37,9 @@ public:
     };
     std::unique_ptr<Retirement> retirement;
     GpuEmitterConfiguration data;
+    std::vector<std::pair<int, std::size_t>> drawOrder;
+    std::unordered_map<std::string, std::optional<sf::Vector2f>>
+        vectorParameters;
     std::shared_ptr<GpuResourcesImpl> resources;
     std::vector<std::unique_ptr<GpuTrackImpl>> tracks;
     std::unique_ptr<GpuStatisticsImpl> statistics;
@@ -64,6 +68,8 @@ public:
     std::int64_t simulationSample = 0;
     std::int64_t drawSample = 0;
     void prepare();
+    void setVector2Parameter(const std::string& name,
+                             std::optional<sf::Vector2f> value);
     bool needsDrawTargetActivation() const;
     Query* beginQuery(bool simulation);
     void endQuery(Query* query);

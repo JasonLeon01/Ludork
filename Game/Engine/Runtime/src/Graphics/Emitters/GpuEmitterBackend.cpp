@@ -1,5 +1,6 @@
 #include <Runtime/Graphics/GpuEmitterBackend.hpp>
 #include "GpuEmitterBackendImpl.hpp"
+#include <Runtime/Graphics/EmitterForceField.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Window/Context.hpp>
 #include <algorithm>
@@ -26,6 +27,22 @@ void GpuEmitterBackend::setConfiguration(
     GpuEmitterConfiguration configuration) {
     shutdown();
     impl_->data = std::move(configuration);
+    impl_->drawOrder.clear();
+    impl_->vectorParameters.clear();
+    for (const auto& track : impl_->data.tracks) {
+        if (track.enabled) {
+            impl_->drawOrder.emplace_back(track.sortOrder,
+                                          impl_->drawOrder.size());
+        }
+        for (const auto& field : track.forceFields) {
+            if ((field.type == EmitterForceField::Type::Attraction ||
+                 field.type == EmitterForceField::Type::Vortex) &&
+                !field.targetParameter.empty()) {
+                impl_->vectorParameters.try_emplace(field.targetParameter);
+            }
+        }
+    }
+    std::ranges::sort(impl_->drawOrder);
     restart();
 }
 void GpuEmitterBackend::play() {
@@ -104,6 +121,32 @@ float GpuEmitterBackend::getSpeed() const {
 void GpuEmitterBackend::setColour(const sf::Color& colour) {
     impl_->colour = colour;
 }
+void GpuEmitterBackend::setVector2Parameter(const std::string& name,
+                                            sf::Vector2f value) {
+    if (!std::isfinite(value.x) || !std::isfinite(value.y)) {
+        throw std::invalid_argument(
+            "Particle vector parameter must be finite: " + name);
+    }
+    impl_->setVector2Parameter(name, value);
+}
+void GpuEmitterBackend::resetVector2Parameter(const std::string& name) {
+    impl_->setVector2Parameter(name, std::nullopt);
+}
+void GpuEmitterBackend::Impl::setVector2Parameter(
+    const std::string& name, std::optional<sf::Vector2f> value) {
+    const auto found = vectorParameters.find(name);
+    if (found == vectorParameters.end()) {
+        throw std::invalid_argument("Unknown particle vector parameter: " +
+                                    name);
+    }
+    if (found->second == value) {
+        return;
+    }
+    found->second = value;
+    for (auto& track : tracks) {
+        track->setVector2Parameter(name, value);
+    }
+}
 float GpuEmitterBackend::getTime() const {
     return static_cast<float>(impl_->time);
 }
@@ -177,6 +220,13 @@ void GpuEmitterBackend::Impl::prepare() {
                 prepared.push_back(
                     std::make_unique<ludork::runtime::graphics::GpuTrackImpl>(
                         definition, resources));
+            }
+        }
+        for (const auto& [name, value] : vectorParameters) {
+            if (value) {
+                for (auto& track : prepared) {
+                    track->setVector2Parameter(name, value);
+                }
             }
         }
         tracks.swap(prepared);
@@ -395,8 +445,9 @@ void GpuEmitterBackend::draw(sf::RenderTarget& target,
     impl_->prepare();
     Impl::Query* query = impl_->beginQuery(false);
     if (!invisible) {
-        for (auto& track : impl_->tracks) {
-            track->draw(target, states, impl_->host, impl_->colour);
+        for (const auto& entry : impl_->drawOrder) {
+            impl_->tracks[entry.second]->draw(target, states, impl_->host,
+                                              impl_->colour);
         }
     }
     impl_->sampleStatistics();

@@ -7,11 +7,14 @@
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/ConcurrentResourceCache.hpp>
+#include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/Graphics/GpuEmitterCurveLayout.hpp>
 #include <Runtime/Graphics/GpuEmitterShaders.hpp>
 #include <Runtime/Graphics/SceneLighting.hpp>
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <stdexcept>
 
 namespace ludork::runtime::graphics {
@@ -60,7 +63,57 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
           {data.extent.x, data.extent.y, data.gravity.x, data.gravity.y},
           data.colourMin,
           data.colourMax,
+          {0.f,
+           data.alignment != EmitterTrackParameters::Alignment::Free ? 1.f
+                                                                     : 0.f,
+           data.hasDrag ? 1.f : 0.f, 0.f},
       }} {
+    if (data.forceFields.size() > EmitterTrackParameters::MaximumForceFields) {
+        throw std::invalid_argument("Too many particle force fields: " +
+                                    data.name);
+    }
+    std::size_t slot = gpu_particle_layout::FieldStart;
+    for (std::size_t index = 0; index < data.forceFields.size(); ++index) {
+        const auto& field = data.forceFields[index];
+        if (!field.enabled) {
+            continue;
+        }
+        const float type = static_cast<float>(field.type);
+        auto& values = trackUniforms_[slot];
+        auto& options = trackUniforms_[slot + 1];
+        using Type = EmitterForceField::Type;
+        switch (field.type) {
+            case Type::Attraction:
+            case Type::Vortex:
+                values = {type, field.centre.x, field.centre.y, field.strength};
+                options = {
+                    field.radius, field.falloff,
+                    field.targetSpace == EmitterForceField::TargetSpace::World
+                        ? 1.f
+                        : 0.f,
+                    0.f};
+                break;
+            case Type::Noise:
+            case Type::Curl:
+                hasNoise_ = true;
+                values = {type, field.noiseScale, field.noiseSpeed,
+                          field.strength};
+                options[0] = static_cast<float>(index);
+                break;
+            case Type::Sine: {
+                const float angle = sf::degrees(field.direction).asRadians();
+                values = {type, std::cos(angle) * field.amplitude,
+                          std::sin(angle) * field.amplitude,
+                          field.frequency * 2.f * std::numbers::pi_v<float>};
+                options = {sf::degrees(field.phase).asRadians(),
+                           field.randomPhase ? 1.f : 0.f,
+                           static_cast<float>(index), 0.f};
+                break;
+            }
+        }
+        ++trackUniforms_[9][0];
+        slot += gpu_particle_layout::FieldStride;
+    }
     for (unsigned char character : definition.name) {
         seedSalt_ = (seedSalt_ ^ character) * NameHashPrime;
     }
@@ -105,6 +158,24 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
 
 GpuTrackImpl::~GpuTrackImpl() = default;
 
+void GpuTrackImpl::setVector2Parameter(const std::string& name,
+                                       std::optional<sf::Vector2f> value) {
+    std::size_t slot = gpu_particle_layout::FieldStart;
+    for (const auto& field : definition.forceFields) {
+        if (!field.enabled) {
+            continue;
+        }
+        if (field.targetParameter == name &&
+            (field.type == EmitterForceField::Type::Attraction ||
+             field.type == EmitterForceField::Type::Vortex)) {
+            const sf::Vector2f centre = value.value_or(field.centre);
+            trackUniforms_[slot][1] = centre.x;
+            trackUniforms_[slot][2] = centre.y;
+        }
+        slot += gpu_particle_layout::FieldStride;
+    }
+}
+
 sf::Transform GpuTrackImpl::transform(const sf::Transform& host,
                                       sf::Vector2f& shapeScale) const {
     sf::Transform local;
@@ -137,13 +208,20 @@ void GpuTrackImpl::reset() {
                         definition.duration) *
                   definition.duration
             : 0;
-    simulate(0, 0, {}, sf::Transform::Identity, 1, false, true);
+    simulate(0, 0, 0, {}, sf::Transform::Identity, 1, false, true);
 }
-void GpuTrackImpl::simulate(float delta, int count, const sf::Vector2f& motion,
+void GpuTrackImpl::simulate(float time, float delta, int count,
+                            const sf::Vector2f& motion,
                             const sf::Transform& host, int seed, bool draining,
                             bool resetState) {
     sf::Shader& program = *resources->updateShader;
     resources->updateProgram->setSampler("uCurves", curves);
+    const std::uint64_t baseSeed = static_cast<std::uint64_t>(seed) + seedSalt_;
+    if (hasNoise_) {
+        trackUniforms_[9][3] =
+            static_cast<float>(baseSeed % gpu_particle_random::SeedModulus);
+        program.setUniform("uFieldTime", time);
+    }
     if (resources->boundTrackUniforms != trackUniforms_) {
         resources->updateProgram->setUniform(
             "uTrack", sf::rhi::UniformType::Vec4, trackUniforms_.data(),
@@ -153,10 +231,9 @@ void GpuTrackImpl::simulate(float delta, int count, const sf::Vector2f& motion,
     program.setUniform("uDelta", delta);
     program.setUniform("uReset", resetState ? 1.f : 0.f);
     program.setUniform(
-        "uSeed",
-        static_cast<float>((static_cast<std::uint64_t>(seed) + seedSalt_ +
-                            (births / definition.capacity) * GenerationStride) %
-                           gpu_particle_random::SeedModulus));
+        "uSeed", static_cast<float>((baseSeed + (births / definition.capacity) *
+                                                    GenerationStride) %
+                                    gpu_particle_random::SeedModulus));
     program.setUniform("uBirthStart",
                        static_cast<float>(births % definition.capacity));
     program.setUniform("uBirthCount", static_cast<float>(std::min(
@@ -240,7 +317,8 @@ void GpuTrackImpl::step(float previous, float current, float delta,
     if (count > 0) {
         lastBirth = current;
     }
-    simulate(delta, count, motion, host, seed, draining, false);
+    simulate(warmEnd > 0 ? current : warmTime + current, delta, count, motion,
+             host, seed, draining, false);
 }
 void GpuTrackImpl::draw(sf::RenderTarget& target,
                         const sf::RenderStates& states,
@@ -266,6 +344,26 @@ void GpuTrackImpl::draw(sf::RenderTarget& target,
             "sceneDirectLight", sf::rhi::getTexture(*lighting->directLight));
     }
     program.setUniform("uWorld", definition.world ? 1.f : 0.f);
+    program.setUniform(
+        "uAlignment",
+        sf::Glsl::Vec3(static_cast<float>(definition.alignment),
+                       definition.stretchFactor, definition.maxStretch));
+    program.setUniform("uRandomColour", definition.randomColour ? 1.f : 0.f);
+    using Blend = EmitterTrackParameters::BlendMode;
+    program.setUniform(
+        "uPremultiply",
+        sf::Vector2f(definition.blend == Blend::Premultiplied ? 1.f : 0.f,
+                     definition.blend == Blend::Multiply ||
+                             definition.blend == Blend::Screen
+                         ? 1.f
+                         : 0.f));
+    program.setUniform(
+        "uFrameOptions",
+        sf::Vector2f(
+            definition.frameMode == EmitterTrackParameters::FrameMode::Lifetime
+                ? 1.f
+                : 0.f,
+            definition.frameBlend && definition.frameCount > 1 ? 1.f : 0.f));
     program.setUniform("uFrameRate", definition.frameRate);
     program.setUniform("uFrameCount",
                        static_cast<float>(definition.frameCount));
@@ -287,7 +385,7 @@ void GpuTrackImpl::draw(sf::RenderTarget& target,
     }
     sf::rhi::DrawSettings settings;
     settings.shader = resources->drawProgram;
-    settings.blendMode = GpuEmitterShaders::blendMode(definition.additive);
+    settings.blendMode = GpuEmitterShaders::blendMode(definition.blend);
     if (!nativeTarget->commands().drawVertices(
             sf::rhi::getTargetState(target),
             {{buffers[input], 0}, {resources->corners, 0}}, 0,

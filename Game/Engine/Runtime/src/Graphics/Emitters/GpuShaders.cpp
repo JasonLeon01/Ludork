@@ -2,6 +2,7 @@
 #include "GpuParticleLayout.hpp"
 #include "GpuParticleRandom.hpp"
 #include <LudorkGenerated/Shaders/Emitter.hpp>
+#include <Runtime/Graphics/EmitterForceField.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/Graphics/GpuEmitterCurveLayout.hpp>
 #include <Runtime/Graphics/SceneLighting.hpp>
@@ -53,10 +54,25 @@ std::string particleOutputs() {
 }  // namespace
 
 std::string emitterUpdateShader() {
+    using Type = EmitterForceField::Type;
+    const auto fieldType = [](Type value) {
+        return std::to_string(static_cast<int>(value)) + ".0";
+    };
     return expandShader(
         generated::shaders::Emitter::UpdateVertex,
         {{"// LUDORK_COMMON\n", commonVertex(false)},
          {"// LUDORK_OUTPUTS\n", particleOutputs()},
+         {"LUDORK_FIELD_START",
+          std::to_string(gpu_particle_layout::FieldStart)},
+         {"LUDORK_FIELD_STRIDE",
+          std::to_string(gpu_particle_layout::FieldStride)},
+         {"LUDORK_FIELD_LIMIT",
+          std::to_string(EmitterTrackParameters::MaximumForceFields)},
+         {"LUDORK_FIELD_ATTRACTION", fieldType(Type::Attraction)},
+         {"LUDORK_FIELD_VORTEX", fieldType(Type::Vortex)},
+         {"LUDORK_FIELD_NOISE", fieldType(Type::Noise)},
+         {"LUDORK_FIELD_CURL", fieldType(Type::Curl)},
+         {"LUDORK_FIELD_SINE", fieldType(Type::Sine)},
          {"LUDORK_TRACK_COUNT",
           std::to_string(
               std::tuple_size_v<gpu_particle_layout::TrackUniforms>)}});

@@ -8,6 +8,7 @@
 #include <Emitters/Emitter.hpp>
 #include <Emitters/EmitterResource.hpp>
 #include <Runtime/Graphics/EmitterStatistics.hpp>
+#include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
 #include <Utf8Path.hpp>
 
@@ -16,6 +17,7 @@
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/Graphics/View.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -195,7 +197,7 @@ bool ParticlePreviewSession::Impl::Session::seek(double time) {
 RuntimeData ParticlePreviewSession::Impl::Session::frame(
     const std::string& sessionId, std::int64_t generation, bool seeking,
     FrameFiles& frameFiles) {
-    target->clear(sf::Color::Transparent);
+    target->clear(background);
     emitter->draw(*target, sf::RenderStates::Default);
     target->display();
     const RuntimeData statistics = statisticsData(emitter->getStatistics());
@@ -280,6 +282,14 @@ RuntimeData ParticlePreviewSession::Impl::render(
         const EmitterConfiguration configuration =
             ludork::engine::emitters::parseEmitterConfiguration(asset);
         std::unique_ptr<Session> loaded = std::make_unique<Session>();
+        using Blend =
+            ludork::runtime::graphics::EmitterTrackParameters::BlendMode;
+        if (std::ranges::any_of(configuration.tracks, [](const auto& track) {
+                return track.enabled && (track.blend == Blend::Multiply ||
+                                         track.blend == Blend::Screen);
+            })) {
+            loaded->background = sf::Color(128, 128, 128);
+        }
         loaded->configureTarget(size, zoom);
         loaded->emitter = std::make_unique<Emitter>();
         loaded->emitter->setConfiguration(configuration);

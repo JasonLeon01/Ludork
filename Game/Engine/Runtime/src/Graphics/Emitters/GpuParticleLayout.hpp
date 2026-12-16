@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <array>
 #include <cstddef>
 
@@ -18,7 +19,12 @@ inline constexpr std::size_t AgeOffsetBytes =
     ComponentsPerAttribute * sizeof(float);
 inline constexpr unsigned int CornerAttributeIndex = StateAttributeCount;
 inline constexpr char CornerAttributeName[] = "corner";
-using TrackUniforms = std::array<std::array<float, 4>, 9>;
+inline constexpr std::size_t FieldStart = 10;
+inline constexpr std::size_t FieldStride = 2;
+using TrackUniforms =
+    std::array<std::array<float, 4>,
+               FieldStart +
+                   FieldStride * EmitterTrackParameters::MaximumForceFields>;
 
 inline constexpr int QuadVertexCount = 6;
 inline constexpr int QuadComponentsPerVertex = 2;

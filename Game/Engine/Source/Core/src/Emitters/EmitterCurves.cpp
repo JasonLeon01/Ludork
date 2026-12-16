@@ -1,9 +1,9 @@
 #include <Emitters/EmitterCurves.hpp>
-#include "EmitterCurveChannels.hpp"
 
 EmitterCurves::EmitterCurves() {
-    for (const auto& channel : ludork::engine::emitters::emitterCurveChannels) {
-        (this->*channel.second).defaultValue =
-            channel.second == &EmitterCurves::rotation ? 0 : 1;
-    }
+    speed.defaultValue = sizeX.defaultValue = sizeY.defaultValue = 1;
+    red.defaultValue = green.defaultValue = blue.defaultValue =
+        alpha.defaultValue = 1;
+    gradient.defaultValue = gradientMin.defaultValue =
+        gradientMax.defaultValue = {1, 1, 1, 1};
 }

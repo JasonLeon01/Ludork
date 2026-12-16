@@ -8,6 +8,29 @@ namespace Ludork.Services;
 
 public static class ParticleAssetSchema
 {
+    internal const int MaximumForceFields = 8;
+    internal const int MaximumNoiseFields = 2;
+    internal static readonly string[] ForceTypes = ["attraction", "vortex", "noise", "curl", "sine"];
+    internal static readonly string[] Blends = ["alpha", "add", "premultiplied", "multiply", "screen"];
+    internal static readonly string[] Alignments = ["free", "velocityX", "velocityY"];
+    internal static readonly string[] FrameModes = ["rate", "lifetime"];
+    internal static readonly string[] ColourModes = ["channels", "gradient", "randomGradient"];
+    internal static readonly string[] TargetSpaces = ["emitter", "world"];
+    internal static readonly string[] MotionChannels = ["speed", "sizeX", "sizeY", "rotation", "drag"];
+    internal static readonly string[] ColourChannels = ["red", "green", "blue", "alpha"];
+    internal static readonly string[] GradientChannels = ["gradient", "gradientMin", "gradientMax"];
+    private static readonly string[] ColourMaxChannels = ColourChannels.Select(key => key + "Max").ToArray();
+
+    internal static bool IsActiveCurve(string channel, string colourMode) => MotionChannels.Contains(channel) ||
+        colourMode switch
+        {
+            "gradient" => channel == "gradient",
+            "randomGradient" => channel is "gradientMin" or "gradientMax",
+            _ => ColourChannels.Contains(channel) || ColourMaxChannels.Contains(channel),
+        };
+
+    internal static bool IsNoise(string type) => type is "noise" or "curl";
+
     public static JsonObject CreateTrack(string name)
     {
         return new JsonObject
@@ -23,6 +46,9 @@ public static class ParticleAssetSchema
             ["radialAcceleration"] = 0, ["tangentialAcceleration"] = 0, ["damping"] = 0,
             ["texture"] = "", ["textureRect"] = Array(0, 0, 0, 0), ["columns"] = 1, ["rows"] = 1,
             ["frameCount"] = 1, ["frameRate"] = 0, ["randomStartFrame"] = false, ["frameLoop"] = true,
+            ["frameMode"] = "rate", ["frameBlend"] = false, ["colourMode"] = "channels",
+            ["alignment"] = "free", ["stretchFactor"] = 0, ["maxStretch"] = 0, ["sortOrder"] = 0,
+            ["forceFields"] = new JsonArray(),
             ["space"] = "local", ["scaleMode"] = "hierarchy", ["blend"] = "alpha",
             ["offset"] = Array(0, 0), ["rotationOffset"] = 0, ["scale"] = Array(1, 1),
             ["curves"] = new JsonObject(),
@@ -31,13 +57,19 @@ public static class ParticleAssetSchema
 
     public static JsonObject CreateCurve(string channel)
     {
-        double value = channel == "rotation" ? 0 : 1;
+        bool gradient = GradientChannels.Contains(channel);
+        double value = CurveDefault(channel);
+        int components = gradient ? 4 : 1;
         return new JsonObject
         {
-            ["defaultValue"] = value, ["preInfinity"] = "constant", ["postInfinity"] = "constant",
-            ["keys"] = new JsonArray(Key(0, value), Key(1, value)),
+            ["type"] = gradient ? "vector4Curve" : "curve",
+            ["defaultValue"] = AssetDataService.createCurveValue(components, value),
+            ["preInfinity"] = "constant", ["postInfinity"] = "constant",
+            ["keys"] = new JsonArray(Key(0, value, components), Key(1, value, components)),
         };
     }
+
+    internal static double CurveDefault(string channel) => channel is "rotation" or "drag" ? 0 : 1;
 
     public static JsonArray Array(params double[] values)
     {
@@ -47,14 +79,8 @@ public static class ParticleAssetSchema
         return result;
     }
 
-    public static JsonObject Key(double time, double value)
-    {
-        return new JsonObject
-        {
-            ["time"] = time, ["value"] = value, ["interpolation"] = "linear",
-            ["arriveTangent"] = 0, ["leaveTangent"] = 0,
-        };
-    }
+    public static JsonObject Key(double time, double value, int components = 1)
+        => AssetDataService.createCurveKey(time, AssetDataService.createCurveValue(components, value));
 
     public static IReadOnlyList<string> Validate(JsonObject asset, string key)
     {
@@ -90,7 +116,11 @@ public static class ParticleAssetSchema
                 errors.Add(path + ".texture must use a canonical /Game/Assets/ path");
             validateChoice(track, "mode", ["emission", "resident"], path, errors);
             validateChoice(track, "space", ["local", "world"], path, errors);
-            validateChoice(track, "blend", ["alpha", "add"], path, errors);
+            validateChoice(track, "blend", Blends, path, errors);
+            validateChoice(track, "alignment", Alignments, path, errors);
+            validateChoice(track, "frameMode", FrameModes, path, errors);
+            validateChoice(track, "colourMode", ColourModes, path, errors);
+            validateNumber(track, "sortOrder", 0, int.MinValue, int.MaxValue, true, path, errors);
             validateChoice(track, "scaleMode", ["hierarchy", "local", "shape"], path, errors);
             validateChoice(track, "shape", ["point", "line", "rectangle", "disk", "ring"], path, errors);
             foreach (string range in new[] { "lifetime", "speed", "rotation", "angularVelocity" })
@@ -127,12 +157,13 @@ public static class ParticleAssetSchema
             validateNumber(track, "columns", 1, 1, 4096, true, path, errors);
             validateNumber(track, "rows", 1, 1, 4096, true, path, errors);
             validateNumber(track, "frameCount", 1, 1, JsonScalar.Number(track["columns"], 1) * JsonScalar.Number(track["rows"], 1), true, path, errors);
-            foreach (string property in new[] { "delay", "rate", "distanceRate", "radius", "innerRadius", "spread", "damping", "frameRate" })
+            foreach (string property in new[] { "delay", "rate", "distanceRate", "radius", "innerRadius", "spread", "damping", "frameRate", "stretchFactor", "maxStretch" })
                 validateNumber(track, property, JsonScalar.Number(defaults[property]), 0, float.MaxValue, false, path, errors);
             if (track["shape"] is JsonValue shape && shape.TryGetValue<string>(out string? shapeName) && shapeName == "ring"
                 && (float)JsonScalar.Number(track["innerRadius"], 8) > (float)JsonScalar.Number(track["radius"], 16))
                 errors.Add(path + ".innerRadius exceeds ring radius");
             validateBursts(track, path, errors);
+            validateForceFields(track, path, errors);
             validateCurves(track, path, errors);
         }
         return errors;
@@ -159,11 +190,48 @@ public static class ParticleAssetSchema
                 else
                     validateNumber(owner, field.Key, JsonScalar.Number(field.Value), -float.MaxValue, float.MaxValue, false, path, errors);
             }
-            else if (field.Value is JsonArray expected && field.Key is not "bursts" and not "keys"
+            else if (field.Value is JsonArray expected && field.Key is not "bursts" and not "keys" and not "forceFields"
                 && (value is not JsonArray vector || vector.Count != expected.Count
                     || vector.Any(item => !double.IsFinite(JsonScalar.Number(item, double.NaN)) || Math.Abs(JsonScalar.Number(item)) > float.MaxValue)))
                 errors.Add(path + "." + field.Key + " has invalid components");
         }
+    }
+
+    private static void validateForceFields(JsonObject track, string path, ICollection<string> errors)
+    {
+        if (!track.TryGetPropertyValue("forceFields", out JsonNode? fields))
+            return;
+        if (fields is not JsonArray entries || entries.Count > MaximumForceFields)
+        {
+            errors.Add(path + $".forceFields must be an array with at most {MaximumForceFields} entries");
+            return;
+        }
+        JsonObject defaults = new()
+        {
+            ["enabled"] = true, ["centre"] = Array(0, 0), ["targetParameter"] = "",
+            ["radius"] = 0, ["falloff"] = 1, ["strength"] = 0, ["noiseScale"] = 64, ["noiseSpeed"] = 1,
+            ["direction"] = 0, ["amplitude"] = 0, ["frequency"] = 1, ["phase"] = 0, ["randomPhase"] = false,
+        };
+        int noiseCount = 0;
+        for (int index = 0; index < entries.Count; index++)
+        {
+            string entry = path + $".forceFields[{index}]";
+            if (entries[index] is not JsonObject field)
+            {
+                errors.Add(entry + " must be an object");
+                continue;
+            }
+            validateFields(field, defaults, entry, errors);
+            validateChoice(field, "type", ForceTypes, entry, errors);
+            validateChoice(field, "targetSpace", TargetSpaces, entry, errors);
+            foreach (string property in new[] { "radius", "falloff", "amplitude", "frequency", "noiseScale" })
+                validateNumber(field, property, JsonScalar.Number(defaults[property]), 0, float.MaxValue,
+                    false, entry, errors, property == "noiseScale");
+            if (IsNoise(JsonScalar.String(field["type"], "attraction")))
+                noiseCount++;
+        }
+        if (noiseCount > MaximumNoiseFields)
+            errors.Add(path + $".forceFields allows at most {MaximumNoiseFields} noise and curl fields combined");
     }
 
     private static double component(JsonObject owner, JsonObject defaults, string property, int index)
@@ -228,6 +296,12 @@ public static class ParticleAssetSchema
         }
     }
 
+    private static void validateGradientValue(JsonObject owner, string property, string path, ICollection<string> errors)
+    {
+        if (owner[property] is JsonArray values && values.Any(value => (float)JsonScalar.Number(value) is < 0 or > 1))
+            errors.Add(path + "." + property + " must use RGBA components in [0,1]");
+    }
+
     private static void validateCurves(JsonObject track, string path, ICollection<string> errors)
     {
         if (!track.ContainsKey("curves"))
@@ -237,7 +311,7 @@ public static class ParticleAssetSchema
             errors.Add(path + ".curves must be an object");
             return;
         }
-        foreach (string channel in new[] { "speed", "sizeX", "sizeY", "rotation", "red", "green", "blue", "alpha" })
+        foreach (string channel in MotionChannels.Concat(ColourChannels).Concat(ColourMaxChannels).Concat(GradientChannels))
         {
             if (!curves.TryGetPropertyValue(channel, out JsonNode? value))
                 continue;
@@ -249,7 +323,12 @@ public static class ParticleAssetSchema
                 errors.Add(curvePath + " must be a curve object or resource key");
                 continue;
             }
-            validateFields(curve, CreateCurve(channel), curvePath, errors);
+            JsonObject defaults = CreateCurve(channel);
+            validateFields(curve, defaults, curvePath, errors);
+            validateChoice(curve, "type", [defaults["type"]!.GetValue<string>()], curvePath, errors);
+            bool gradient = GradientChannels.Contains(channel);
+            if (gradient)
+                validateGradientValue(curve, "defaultValue", curvePath, errors);
             if (!curve.ContainsKey("keys"))
                 continue;
             if (curve["keys"] is not JsonArray keys)
@@ -265,7 +344,9 @@ public static class ParticleAssetSchema
                     errors.Add(keyPath + " must be an object");
                     continue;
                 }
-                validateFields(entry, Key(0, channel == "rotation" ? 0 : 1), keyPath, errors);
+                validateFields(entry, (JsonObject)defaults["keys"]![0]!, keyPath, errors);
+                if (gradient)
+                    validateGradientValue(entry, "value", keyPath, errors);
                 validateNumber(entry, "time", 0, 0, 1, false, keyPath, errors);
             }
         }

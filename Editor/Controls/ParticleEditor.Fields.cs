@@ -66,27 +66,49 @@ public sealed partial class ParticleEditor
             addVector(initial, current, "sizeMax", [16, 16], 0);
             addVector(initial, current, "rotation", [0, 360]);
             addVector(initial, current, "angularVelocity", [0, 0]);
-            addColour(initial, current, "colourMin");
-            addColour(initial, current, "colourMax");
         }, true);
+        module("PARTICLE_COLOUR", colour => addColourFields(colour, current), true);
         module("PARTICLE_FORCES", forces =>
         {
             addVector(forces, current, "gravity", [0, 0]);
             addNumber(forces, current, "radialAcceleration", 0);
             addNumber(forces, current, "tangentialAcceleration", 0);
             addNumber(forces, current, "damping", 0, 0);
+            addForceFields(forces, current);
         });
         module("PARTICLE_RENDERER", renderer =>
         {
             addTexture(renderer, current);
-            addChoice(renderer, current, "blend", ["alpha", "add"]);
+            addChoice(renderer, current, "blend", ParticleAssetSchema.Blends);
+            addNumber(renderer, current, "sortOrder", 0, int.MinValue, int.MaxValue, 1);
+            renderer.Children.Add(hint("PARTICLE_SORT_HINT"));
+            ComboBox alignment = addChoice(renderer, current, "alignment", ParticleAssetSchema.Alignments);
+            StackPanel stretch = new() { Spacing = 6 };
+            NumericUpDown factor = addNumber(stretch, current, "stretchFactor", 0, 0, increment: 0.01);
+            NumericUpDown limit = addNumber(stretch, current, "maxStretch", 0, 0);
+            TextBlock warning = hint("PARTICLE_STRETCH_WARNING");
+            stretch.Children.Add(warning);
+            renderer.Children.Add(stretch);
+            void updateStretch()
+            {
+                stretch.IsEnabled = alignment.SelectedIndex > 0;
+                warning.IsVisible = factor.Value > 0 && limit.Value == 0;
+            }
+            alignment.SelectionChanged += (_, _) => updateStretch();
+            factor.ValueChanged += (_, _) => updateStretch();
+            limit.ValueChanged += (_, _) => updateStretch();
+            updateStretch();
         }, true);
         module("PARTICLE_SHEET", sheet =>
         {
             addNumber(sheet, current, "columns", 1, 1, 4096, 1);
             addNumber(sheet, current, "rows", 1, 1, 4096, 1);
             addNumber(sheet, current, "frameCount", 1, 1, 16777216, 1);
-            addNumber(sheet, current, "frameRate", 0, 0, 1000);
+            ComboBox frameMode = addChoice(sheet, current, "frameMode", ParticleAssetSchema.FrameModes);
+            NumericUpDown frameRate = addNumber(sheet, current, "frameRate", 0, 0, 1000);
+            frameRate.IsEnabled = frameMode.SelectedIndex == 0;
+            frameMode.SelectionChanged += (_, _) => frameRate.IsEnabled = frameMode.SelectedIndex == 0;
+            addBool(sheet, current, "frameBlend", false);
             addBool(sheet, current, "randomStartFrame", false);
             addBool(sheet, current, "frameLoop", true);
         });
@@ -98,8 +120,20 @@ public sealed partial class ParticleEditor
             addNumber(transform, current, "rotationOffset", 0);
             addVector(transform, current, "scale", [1, 1]);
         });
-        curveHost.Content = new ParticleCurveEditor(gameData, current, commitCurve);
+        showCurves(current);
     }
+
+    private void showCurves(JsonObject current)
+    {
+        string? previous = (curveHost.Content as ParticleCurveEditor)?.Channel;
+        curveHost.Content = new ParticleCurveEditor(gameData, current, commitCurve, previous);
+    }
+
+    private static TextBlock hint(string key) => new()
+    {
+        Text = LocaleService.Get(key), MaxWidth = 272, TextWrapping = TextWrapping.Wrap,
+        HorizontalAlignment = HorizontalAlignment.Left, Foreground = EditorTheme.Brush("TextMuted"),
+    };
 
     private void module(string label, Action<StackPanel> populate, bool expanded = false)
     {
@@ -188,7 +222,7 @@ public sealed partial class ParticleEditor
         field(parent, property, box);
     }
 
-    private void addNumber(StackPanel parent, JsonObject owner, string property, double fallback,
+    private NumericUpDown addNumber(StackPanel parent, JsonObject owner, string property, double fallback,
         double minimum = -1000000, double maximum = 1000000, double increment = 0.1)
     {
         NumericUpDown box = numeric(number(owner[property], fallback), minimum, maximum, increment);
@@ -206,9 +240,13 @@ public sealed partial class ParticleEditor
                 if (number(owner["frameCount"], 1) > frames)
                     owner["frameCount"] = frames;
             }
-            commitFields(owner, property, "count", "frameCount");
+            if (property is "capacity" or "columns" or "rows")
+                commitFields(owner, property, "count", "frameCount");
+            else
+                commitFields(owner, property);
         };
         field(parent, property, box);
+        return box;
     }
 
     private void addVector(StackPanel parent, JsonObject owner, string property, double[] fallback,
@@ -272,7 +310,7 @@ public sealed partial class ParticleEditor
         parent.Children.Add(box);
     }
 
-    private void addChoice(StackPanel parent, JsonObject owner, string property, string[] choices)
+    private ComboBox addChoice(StackPanel parent, JsonObject owner, string property, string[] choices)
     {
         ComboBox box = new() { ItemsSource = choices.Select(choice => LocaleService.Get("PARTICLE_OPTION_" + choice.ToUpperInvariant())).ToArray(),
             SelectedIndex = Math.Max(0, Array.IndexOf(choices, text(owner, property, choices[0]))), HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -286,6 +324,7 @@ public sealed partial class ParticleEditor
                 buildProperties();
         };
         field(parent, property, box);
+        return box;
     }
 
     private void addColour(StackPanel parent, JsonObject owner, string property)

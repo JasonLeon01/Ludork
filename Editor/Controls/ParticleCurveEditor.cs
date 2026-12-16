@@ -1,4 +1,3 @@
-using Ludork.Models;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -15,69 +14,87 @@ namespace Ludork.Controls;
 
 public sealed class ParticleCurveEditor : UserControl
 {
-    private static readonly string[] Channels = ["speed", "sizeX", "sizeY", "rotation", "red", "green", "blue", "alpha"];
+    private readonly string[] channels;
     private readonly ProjectDataStore gameData;
-    private readonly JsonObject track;
-    private readonly Action<string> commit;
-    private readonly CurveCanvas canvas = new() { MinHeight = 170 };
-    private readonly ComboBox channel = new() { Width = 120 };
-    private readonly ComboBox resource = new() { Width = 170 };
+    private readonly CurveCanvas canvas = new() { MinHeight = 128 };
+    private readonly ComboBox channel = new() { Width = 208 };
+    private readonly CheckBox dual = new() { Content = LocaleService.Get("PARTICLE_DUAL_CURVE") };
+    private readonly ComboBox endpoint = new() { ItemsSource = new[] { LocaleService.Get("PARTICLE_MIN"), LocaleService.Get("PARTICLE_MAX") } };
+    private readonly ParticleCurveSource source;
     private readonly NumericUpDown keyTime = EditorInputs.CreateNumericUpDown(0, 0, 1, 0.01m);
     private readonly NumericUpDown keyValue = EditorInputs.CreateNumericUpDown(1, -10000, 10000, 0.05m);
     private readonly ComboBox interpolation = new() { ItemsSource = new[] { "constant", "linear", "cubic" }, Width = 90 };
-    private readonly TextBlock state = new() { Foreground = EditorTheme.Brush("TextMuted") };
-    private JsonObject curve = new();
-    private string[] resourceKeys = [];
+    private readonly TextBlock state = new()
+    {
+        Foreground = EditorTheme.Brush("TextMuted"), TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+    };
     private bool refreshing;
     private long gesture;
     private bool pointerDown;
 
-    public ParticleCurveEditor(ProjectDataStore gameData, JsonObject track, Action<string> commit)
+    public ParticleCurveEditor(ProjectDataStore gameData, JsonObject track, Action<string> commit, string? previousChannel = null)
     {
         this.gameData = gameData;
-        this.track = track;
-        this.commit = commit;
-        channel.ItemsSource = Channels.Select(name => LocaleService.Get("PARTICLE_CURVE_" + name.ToUpperInvariant())).ToArray();
-        channel.SelectedIndex = 0;
-        channel.SelectionChanged += (_, _) => { endGesture(); load(); };
-        resource.SelectionChanged += (_, _) =>
+        channels = JsonScalar.String(track["colourMode"], "channels") == "channels"
+            ? [.. ParticleAssetSchema.MotionChannels, .. ParticleAssetSchema.ColourChannels] : ParticleAssetSchema.MotionChannels;
+        source = new ParticleCurveSource(gameData, track, commit);
+        source.SourceChanged += load;
+        channel.ItemsSource = channels.Select(name => LocaleService.Get("PARTICLE_CURVE_" + name.ToUpperInvariant())).ToArray();
+        channel.SelectedIndex = Math.Max(0, Array.IndexOf(channels, previousChannel));
+        void selectChannel()
         {
-            if (refreshing || resource.SelectedIndex < 0)
+            endGesture();
+            refreshing = true;
+            dual.IsVisible = ParticleAssetSchema.ColourChannels.Contains(Channel);
+            dual.IsChecked = dual.IsVisible && track["curves"]?[Channel + "Max"] is not null;
+            endpoint.IsVisible = dual.IsChecked == true;
+            endpoint.SelectedIndex = 0;
+            refreshing = false;
+            source.Load(Channel);
+        }
+        channel.SelectionChanged += (_, _) => selectChannel();
+        dual.IsCheckedChanged += (_, _) =>
+        {
+            if (refreshing)
                 return;
-            string key = resourceKeys[resource.SelectedIndex];
-            ensureCurves();
-            if (key.Length == 0)
-                curves.Remove(selectedChannel);
+            track["curves"] ??= new JsonObject();
+            JsonObject curves = (JsonObject)track["curves"]!;
+            string maximum = Channel + "Max";
+            if (dual.IsChecked == true)
+                curves[maximum] = curves[Channel]?.DeepClone() ?? ParticleAssetSchema.CreateCurve(Channel);
             else
-                curves[selectedChannel] = key;
-            commit(selectedChannel);
-            load();
+                curves.Remove(maximum);
+            commit(maximum);
+            endpoint.IsVisible = dual.IsChecked == true;
+            endpoint.SelectedIndex = endpoint.IsVisible ? 1 : 0;
+        };
+        endpoint.SelectionChanged += (_, _) =>
+        {
+            if (!refreshing)
+                source.Load(endpoint.SelectedIndex == 1 ? Channel + "Max" : Channel);
         };
         WrapPanel toolbar = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(6) };
         toolbar.Children.Add(channel);
-        toolbar.Children.Add(resource);
-        Button edit = new() { Content = LocaleService.Get("PARTICLE_EDIT_CURVE") };
-        edit.Click += (_, _) =>
-        {
-            ensureCurves();
-            curves[selectedChannel] = curve.DeepClone();
-            commit(selectedChannel);
-            load();
-        };
-        toolbar.Children.Add(edit);
+        toolbar.Children.Add(dual);
+        toolbar.Children.Add(endpoint);
+        toolbar.Children.Add(source);
         Button fit = new() { Content = LocaleService.Get("PARTICLE_FIT_CURVE") };
         fit.Click += (_, _) => canvas.FitView();
         toolbar.Children.Add(fit);
         foreach (Control child in toolbar.Children)
             child.Margin = new Thickness(0, 0, 5, 4);
-        StackPanel inspector = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(6) };
+        StackPanel inspector = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
         keyTime.Width = 84;
         keyValue.Width = 94;
         inspector.Children.Add(new TextBlock { Text = "t", VerticalAlignment = VerticalAlignment.Center });
         inspector.Children.Add(keyTime);
         inspector.Children.Add(keyValue);
         inspector.Children.Add(interpolation);
-        inspector.Children.Add(state);
+        DockPanel details = new() { Margin = new Thickness(6) };
+        DockPanel.SetDock(inspector, Dock.Left);
+        details.Children.Add(inspector);
+        details.Children.Add(state);
         HistoryMergeBehavior.Attach(keyTime, gameData);
         HistoryMergeBehavior.Attach(keyValue, gameData);
         keyTime.ValueChanged += (_, _) => updateKey();
@@ -101,14 +118,13 @@ public sealed class ParticleCurveEditor : UserControl
         root.Children.Add(toolbar);
         Grid.SetRow(canvas, 1);
         root.Children.Add(canvas);
-        Grid.SetRow(inspector, 2);
-        root.Children.Add(inspector);
+        Grid.SetRow(details, 2);
+        root.Children.Add(details);
         Content = root;
-        load();
+        selectChannel();
     }
 
-    private string selectedChannel => Channels[Math.Max(channel.SelectedIndex, 0)];
-    private JsonObject curves => track["curves"] as JsonObject ?? new JsonObject();
+    internal string Channel => channels[Math.Max(channel.SelectedIndex, 0)];
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs args)
     {
@@ -132,32 +148,20 @@ public sealed class ParticleCurveEditor : UserControl
         pointerDown = false;
     }
 
-    private void ensureCurves()
-    {
-        if (track["curves"] is not JsonObject)
-            track["curves"] = new JsonObject();
-    }
-
     private void load()
     {
         refreshing = true;
-        JsonNode? entry = curves[selectedChannel];
-        string? reference = entry is JsonValue value && value.TryGetValue<string>(out string? text) ? text : null;
-        curve = entry is JsonObject inline ? (JsonObject)inline.DeepClone()
-            : reference is not null && gameData.Assets.CurvesData.TryGetValue(reference, out CurveSnapshot? existing)
-                ? existing.ToJson() : ParticleAssetSchema.CreateCurve(selectedChannel);
-        resourceKeys = gameData.Assets.CurvesData.Where(pair => pair.Value.Type == "curve")
-            .Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal).Prepend(string.Empty).ToArray();
-        resource.ItemsSource = resourceKeys.Select(key => key.Length == 0 ? LocaleService.Get("PARTICLE_INLINE_CURVE") : key).ToArray();
-        resource.SelectedIndex = Math.Max(0, Array.IndexOf(resourceKeys, reference ?? string.Empty));
-        canvas.IsEnabled = reference is null;
-        canvas.SetCurveData(curve["keys"] as JsonArray ?? new JsonArray(),
-            [curve["defaultValue"]?.GetValue<double>() ?? (selectedChannel == "rotation" ? 0 : 1)], "constant", "constant", 1);
+        canvas.IsEnabled = !source.IsReference;
+        setCanvas();
         canvas.FitView();
-        state.Text = reference is null ? LocaleService.Get("PARTICLE_CURVE_HINT") : LocaleService.Get("PARTICLE_CURVE_REFERENCE");
+        state.Text = LocaleService.Get(source.IsReference ? "PARTICLE_CURVE_REFERENCE" : "PARTICLE_CURVE_HINT");
         refreshing = false;
         selectKey();
     }
+
+    private void setCanvas() => canvas.SetCurveData(source.Curve["keys"] as JsonArray ?? [],
+        [JsonScalar.Number(source.Curve["defaultValue"], ParticleAssetSchema.CurveDefault(Channel))],
+        JsonScalar.String(source.Curve["preInfinity"], "constant"), JsonScalar.String(source.Curve["postInfinity"], "constant"), 1);
 
     private void selectKey()
     {
@@ -202,13 +206,10 @@ public sealed class ParticleCurveEditor : UserControl
             }
             keys.Add(key.DeepClone());
         }
-        curve["keys"] = keys;
+        source.Curve["keys"] = keys;
         if (normalized)
-            canvas.SetCurveData(keys, [JsonScalar.Number(curve["defaultValue"], selectedChannel == "rotation" ? 0 : 1)],
-                "constant", "constant", 1);
-        ensureCurves();
-        curves[selectedChannel] = curve.DeepClone();
-        commit(selectedChannel);
+            setCanvas();
+        source.Save();
         selectKey();
     }
 }

@@ -2,6 +2,7 @@
 
 #include "Particle/ParticlePreviewSession.hpp"
 
+#include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderTexture.hpp>
 #include <SFML/Window/Context.hpp>
 
@@ -29,6 +30,7 @@ struct ParticlePreviewSession::Impl {
 
         sf::Context context;
         std::unique_ptr<sf::RenderTexture> target;
+        sf::Color background = sf::Color::Transparent;
         std::unique_ptr<Emitter> emitter;
         int simulationRate = 60;
         std::optional<double> seekTime;

@@ -98,6 +98,9 @@
       "space": "local",
       "scaleMode": "hierarchy",
       "blend": "add",
+      "alignment": "velocityY",
+      "stretchFactor": 0.08,
+      "maxStretch": 12,
       "offset": [
         0,
         0
@@ -107,7 +110,31 @@
         1,
         1
       ],
+      "colourMode": "randomGradient",
       "curves": {
+        "drag": {
+          "keys": [
+            { "time": 0, "value": 0 },
+            { "time": 0.35, "value": 0.15 },
+            { "time": 1, "value": 2 }
+          ]
+        },
+        "gradientMin": {
+          "type": "vector4Curve",
+          "keys": [
+            { "time": 0, "value": [1, 0.95, 0.65, 1] },
+            { "time": 0.5, "value": [1, 0.48, 0.16, 0.85] },
+            { "time": 1, "value": [0.78, 0.12, 0.02, 0] }
+          ]
+        },
+        "gradientMax": {
+          "type": "vector4Curve",
+          "keys": [
+            { "time": 0, "value": [1, 1, 1, 1] },
+            { "time": 0.5, "value": [1, 0.95, 0.75, 0.95] },
+            { "time": 1, "value": [1, 0.4, 0.08, 0] }
+          ]
+        },
         "alpha": {
           "type": "curve",
           "defaultValue": 1,

@@ -15,12 +15,21 @@ internal static class ParticlePreviewAssetBuilder
         {
             if (track["curves"] is not JsonObject channels)
                 continue;
+            string colourMode = JsonScalar.String(track["colourMode"], "channels");
             foreach (string channel in channels.Select(pair => pair.Key).ToArray())
             {
+                if (!ParticleAssetSchema.IsActiveCurve(channel, colourMode))
+                {
+                    channels.Remove(channel);
+                    continue;
+                }
                 if (channels[channel] is not JsonValue value || !value.TryGetValue<string>(out string? key))
                     continue;
                 if (!curves.TryGetValue(key, out CurveSnapshot? curve))
                     return new JsonObject { ["previewError"] = "Particle curve was not found: " + key };
+                string expected = ParticleAssetSchema.GradientChannels.Contains(channel) ? "vector4Curve" : "curve";
+                if (curve.Type != expected)
+                    return new JsonObject { ["previewError"] = $"Particle {channel} expects {expected}: {key}" };
                 channels[channel] = curve.ToJson();
             }
         }

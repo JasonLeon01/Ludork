@@ -6,6 +6,7 @@
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderStates.hpp>
 #include <SFML/Graphics/Transform.hpp>
+#include <SFML/System/Vector2.hpp>
 #include <memory>
 #include <string>
 
@@ -31,6 +32,8 @@ public:
     void emit(const std::string& trackName, int count);
     void setSpeed(float speed);
     void setColour(const sf::Color& colour);
+    void setVector2Parameter(const std::string& name, sf::Vector2f value);
+    void resetVector2Parameter(const std::string& name);
     float getSpeed() const;
     float getTime() const;
     bool isPlaying() const;

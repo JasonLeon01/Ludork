@@ -69,6 +69,9 @@
       "radialAcceleration": 0,
       "tangentialAcceleration": 0,
       "damping": 0,
+      "forceFields": [
+        { "type": "sine", "direction": 0, "amplitude": 2, "frequency": 0.75, "randomPhase": true }
+      ],
       "texture": "/Game/Assets/Particles/Glow.png",
       "textureRect": [
         0,
@@ -94,7 +97,26 @@
         1,
         1
       ],
+      "colourMode": "randomGradient",
       "curves": {
+        "gradientMin": {
+          "type": "vector4Curve",
+          "keys": [
+            { "time": 0, "value": [0.5, 0.72, 1, 0] },
+            { "time": 0.3, "value": [0.65, 0.92, 1, 0.95] },
+            { "time": 0.7, "value": [0.95, 0.64, 1, 0.7] },
+            { "time": 1, "value": [1, 0.52, 1, 0] }
+          ]
+        },
+        "gradientMax": {
+          "type": "vector4Curve",
+          "keys": [
+            { "time": 0, "value": [0.7, 1, 1, 0] },
+            { "time": 0.3, "value": [1, 1, 1, 1] },
+            { "time": 0.7, "value": [0.9, 1, 0.92, 0.85] },
+            { "time": 1, "value": [0.65, 1, 0.97, 0] }
+          ]
+        },
         "alpha": {
           "type": "curve",
           "defaultValue": 1,

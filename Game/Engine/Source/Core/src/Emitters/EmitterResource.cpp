@@ -1,6 +1,8 @@
 #include <Emitters/EmitterResource.hpp>
 #include "EmitterCurveChannels.hpp"
 #include <Curve.hpp>
+#include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Vector4CurveData.hpp>
 #include <LudorkGenerated/ResourceFileConstants.hpp>
 #include <utility>
 #include <Runtime/Data.hpp>
@@ -12,6 +14,8 @@
 
 namespace ludork::engine::emitters {
 namespace {
+using ludork::runtime::graphics::EmitterForceField;
+namespace reader = ludork::runtime::value_reader;
 float number(const RuntimeData::Map& map, const std::string& key,
              float fallback) {
     const RuntimeData* value =
@@ -97,7 +101,17 @@ std::array<float, 4> colour(const RuntimeData::Map& map, const std::string& key,
     }
     return result;
 }
-Curve::CurveData curve(const RuntimeData& input, float fallback) {
+float curveValue(const RuntimeData::Map& map, const std::string& key,
+                 float fallback) {
+    return number(map, key, fallback);
+}
+std::array<float, 4> curveValue(const RuntimeData::Map& map,
+                                const std::string& key,
+                                const std::array<float, 4>& fallback) {
+    return vector<4>(map, key, fallback);
+}
+template <typename Data>
+void readCurve(const RuntimeData& input, Data& result) {
     RuntimeData data = input;
     if (const std::string* key = data.getIf<std::string>()) {
         data = loadData(
@@ -106,8 +120,13 @@ Curve::CurveData curve(const RuntimeData& input, float fallback) {
     }
     const RuntimeData::Map& map =
         ludork::runtime::value_reader::requireMap(data, "particle.curve");
-    Curve::CurveData result;
-    result.defaultValue = number(map, "defaultValue", fallback);
+    if (string(map, "type", result.type) != result.type) {
+        throw std::invalid_argument("Particle curve must have type " +
+                                    result.type);
+    }
+    const auto fallback = result.defaultValue;
+    result.name = string(map, "name", result.name);
+    result.defaultValue = curveValue(map, "defaultValue", fallback);
     result.preInfinity = string(map, "preInfinity", result.preInfinity);
     result.postInfinity = string(map, "postInfinity", result.postInfinity);
     if (const RuntimeData* keys =
@@ -118,18 +137,83 @@ Curve::CurveData curve(const RuntimeData& input, float fallback) {
             const RuntimeData::Map& key =
                 ludork::runtime::value_reader::requireMap(entry,
                                                           "particle.curve.key");
-            CurveKey item;
+            auto& item = result.keys.emplace_back();
             item.time = number(key, "time", item.time);
-            item.value = number(key, "value", fallback);
+            item.value = curveValue(key, "value", fallback);
             item.interpolation =
                 string(key, "interpolation", item.interpolation);
             item.arriveTangent =
-                number(key, "arriveTangent", item.arriveTangent);
-            item.leaveTangent = number(key, "leaveTangent", item.leaveTangent);
-            result.keys.push_back(item);
+                curveValue(key, "arriveTangent", item.arriveTangent);
+            item.leaveTangent =
+                curveValue(key, "leaveTangent", item.leaveTangent);
         }
     }
-    return result;
+}
+
+void readCurves(const RuntimeData::Map& values, EmitterTrack& track) {
+    EmitterCurves& curves = track.curves;
+    const auto read = [&](const char* name, auto& curve) {
+        if (const RuntimeData* value = reader::findValue(values, name)) {
+            readCurve(*value, curve);
+        }
+    };
+    for (const auto& [name, member] : transformChannels) {
+        read(name, curves.*member);
+    }
+    read("drag", curves.drag);
+    switch (track.colourMode) {
+        case EmitterTrack::ColourMode::Channels:
+            for (const auto& channel : colourChannels) {
+                read(channel.name, curves.*channel.value);
+                if (const auto* value =
+                        reader::findValue(values, channel.maximumName)) {
+                    auto& maximum = (curves.*channel.maximum).emplace();
+                    maximum.defaultValue = 1;
+                    readCurve(*value, maximum);
+                }
+            }
+            break;
+        case EmitterTrack::ColourMode::Gradient:
+            read("gradient", curves.gradient);
+            break;
+        case EmitterTrack::ColourMode::RandomGradient:
+            read("gradientMin", curves.gradientMin);
+            read("gradientMax", curves.gradientMax);
+            break;
+    }
+}
+
+EmitterForceField readForceField(const RuntimeData& value) {
+    const auto& map = reader::requireMap(value, "particle.forceField");
+    EmitterForceField field;
+    using Type = EmitterForceField::Type;
+    using Space = EmitterForceField::TargetSpace;
+    field.type = choice<Type>(map, "type",
+                              {{"attraction", Type::Attraction},
+                               {"vortex", Type::Vortex},
+                               {"noise", Type::Noise},
+                               {"curl", Type::Curl},
+                               {"sine", Type::Sine}},
+                              field.type);
+    field.enabled = boolean(map, "enabled", field.enabled);
+    field.centre = vector2(map, "centre", field.centre);
+    field.targetSpace =
+        choice<Space>(map, "targetSpace",
+                      {{"emitter", Space::Emitter}, {"world", Space::World}},
+                      field.targetSpace);
+    field.targetParameter =
+        string(map, "targetParameter", field.targetParameter);
+    field.strength = number(map, "strength", field.strength);
+    field.radius = number(map, "radius", field.radius);
+    field.falloff = number(map, "falloff", field.falloff);
+    field.noiseScale = number(map, "noiseScale", field.noiseScale);
+    field.noiseSpeed = number(map, "noiseSpeed", field.noiseSpeed);
+    field.direction = number(map, "direction", field.direction);
+    field.amplitude = number(map, "amplitude", field.amplitude);
+    field.frequency = number(map, "frequency", field.frequency);
+    field.phase = number(map, "phase", field.phase);
+    field.randomPhase = boolean(map, "randomPhase", field.randomPhase);
+    return field;
 }
 }  // namespace
 
@@ -159,7 +243,6 @@ EmitterConfiguration parseEmitterConfiguration(const RuntimeData& data) {
     result.seed = integer(root, "seed", result.seed);
     if (const RuntimeData* tags =
             ludork::runtime::value_reader::findValue(root, "timeTags")) {
-        namespace reader = ludork::runtime::value_reader;
         for (const RuntimeData& entry :
              reader::requireArray(*tags, "particle.timeTags")) {
             const auto& tag = reader::requireMap(entry, "particle.timeTag");
@@ -191,8 +274,37 @@ EmitterConfiguration parseEmitterConfiguration(const RuntimeData& data) {
                          track.resident);
         track.world = choice<bool>(
             map, "space", {{"local", false}, {"world", true}}, track.world);
-        track.additive = choice<bool>(
-            map, "blend", {{"alpha", false}, {"add", true}}, track.additive);
+        using Blend = EmitterTrack::BlendMode;
+        using Alignment = EmitterTrack::Alignment;
+        using Frame = EmitterTrack::FrameMode;
+        using Colour = EmitterTrack::ColourMode;
+        track.blend = choice<Blend>(map, "blend",
+                                    {{"alpha", Blend::Alpha},
+                                     {"add", Blend::Add},
+                                     {"premultiplied", Blend::Premultiplied},
+                                     {"multiply", Blend::Multiply},
+                                     {"screen", Blend::Screen}},
+                                    track.blend);
+        track.sortOrder = integer(map, "sortOrder", track.sortOrder);
+        track.alignment =
+            choice<Alignment>(map, "alignment",
+                              {{"free", Alignment::Free},
+                               {"velocityX", Alignment::VelocityX},
+                               {"velocityY", Alignment::VelocityY}},
+                              track.alignment);
+        track.stretchFactor = number(map, "stretchFactor", track.stretchFactor);
+        track.maxStretch = number(map, "maxStretch", track.maxStretch);
+        track.frameMode = choice<Frame>(
+            map, "frameMode",
+            {{"rate", Frame::Rate}, {"lifetime", Frame::Lifetime}},
+            track.frameMode);
+        track.frameBlend = boolean(map, "frameBlend", track.frameBlend);
+        track.colourMode =
+            choice<Colour>(map, "colourMode",
+                           {{"channels", Colour::Channels},
+                            {"gradient", Colour::Gradient},
+                            {"randomGradient", Colour::RandomGradient}},
+                           track.colourMode);
         track.scaleMode = choice<EmitterTrack::ScaleMode>(
             map, "scaleMode",
             {{"hierarchy", EmitterTrack::ScaleMode::Hierarchy},
@@ -236,6 +348,12 @@ EmitterConfiguration parseEmitterConfiguration(const RuntimeData& data) {
         track.tangentialAcceleration =
             number(map, "tangentialAcceleration", track.tangentialAcceleration);
         track.damping = number(map, "damping", track.damping);
+        if (const auto* fields = reader::findValue(map, "forceFields")) {
+            for (const auto& field :
+                 reader::requireArray(*fields, "particle.forceFields")) {
+                track.forceFields.push_back(readForceField(field));
+            }
+        }
         const auto rect =
             vector<4>(map, "textureRect",
                       {static_cast<float>(track.textureRect.position.x),
@@ -268,14 +386,7 @@ EmitterConfiguration parseEmitterConfiguration(const RuntimeData& data) {
                 ludork::runtime::value_reader::findValue(map, "curves")) {
             const auto& values = ludork::runtime::value_reader::requireMap(
                 *curves, "particle.curves");
-            for (const auto& channel : emitterCurveChannels) {
-                if (const RuntimeData* value =
-                        ludork::runtime::value_reader::findValue(
-                            values, channel.first)) {
-                    Curve::CurveData& definition = track.curves.*channel.second;
-                    definition = curve(*value, definition.defaultValue);
-                }
-            }
+            readCurves(values, track);
         }
         if (const RuntimeData* bursts =
                 ludork::runtime::value_reader::findValue(map, "bursts")) {

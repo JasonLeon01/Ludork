@@ -38,6 +38,10 @@ public:
     void setSpeed(float speed);
     BIND_METHOD()
     void setColour(const sf::Color& colour);
+    BIND_METHOD()
+    void setVector2Parameter(const std::string& name, sf::Vector2f value);
+    BIND_METHOD()
+    void resetVector2Parameter(const std::string& name);
     BIND_METHOD(Pure = true)
     float getSpeed() const;
     BIND_METHOD(Pure = true)

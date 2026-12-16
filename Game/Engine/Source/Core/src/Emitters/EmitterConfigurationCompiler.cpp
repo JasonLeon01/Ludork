@@ -2,8 +2,12 @@
 #include "EmitterCurveChannels.hpp"
 
 #include <Curve.hpp>
+#include <Runtime/Graphics/EmitterForceField.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/Graphics/GpuEmitterCurveLayout.hpp>
+#include <Vector4Curve.hpp>
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
@@ -28,22 +32,61 @@ void requireRange(int value, int minimum, int maximum, const char* name) {
     }
 }
 
-void validateTrackParameters(
-    const ludork::runtime::graphics::EmitterTrackParameters& track) {
-    requireRange(
-        static_cast<int>(track.scaleMode),
-        static_cast<int>(ludork::runtime::graphics::EmitterTrackParameters::
-                             ScaleMode::Hierarchy),
-        static_cast<int>(ludork::runtime::graphics::EmitterTrackParameters::
-                             ScaleMode::Shape),
-        "scaleMode");
-    requireRange(
-        static_cast<int>(track.shape),
-        static_cast<int>(
-            ludork::runtime::graphics::EmitterTrackParameters::Shape::Point),
-        static_cast<int>(
-            ludork::runtime::graphics::EmitterTrackParameters::Shape::Ring),
-        "shape");
+using ludork::runtime::graphics::EmitterForceField;
+using ludork::runtime::graphics::EmitterTrackParameters;
+using CompiledTrack = ludork::runtime::graphics::GpuEmitterConfiguration::Track;
+namespace layout = ludork::runtime::graphics::emitter_curve_layout;
+
+template <class Enum>
+void validateEnum(Enum value, Enum last, const char* name) {
+    requireRange(static_cast<int>(value), 0, static_cast<int>(last), name);
+}
+
+void validateForces(const EmitterTrackParameters& track) {
+    if (track.forceFields.size() > EmitterTrackParameters::MaximumForceFields) {
+        throw std::invalid_argument("Particle force field limit exceeded: " +
+                                    track.name);
+    }
+    std::size_t noiseCount = 0;
+    for (const auto& field : track.forceFields) {
+        using Type = EmitterForceField::Type;
+        validateEnum(field.type, Type::Sine, "forceFields.type");
+        validateEnum(field.targetSpace, EmitterForceField::TargetSpace::World,
+                     "forceFields.targetSpace");
+        if ((field.type == Type::Noise || field.type == Type::Curl) &&
+            ++noiseCount > EmitterTrackParameters::MaximumNoiseFields) {
+            throw std::invalid_argument("Particle Noise/Curl limit exceeded: " +
+                                        track.name);
+        }
+        for (float value :
+             {field.centre.x, field.centre.y, field.strength, field.radius,
+              field.falloff, field.noiseScale, field.noiseSpeed,
+              field.direction, field.amplitude, field.frequency, field.phase}) {
+            if (!std::isfinite(value)) {
+                throw std::invalid_argument(
+                    "Particle force field values must be finite: " +
+                    track.name);
+            }
+        }
+        if (field.radius < 0 || field.falloff < 0 || field.noiseScale <= 0 ||
+            field.amplitude < 0 || field.frequency < 0) {
+            throw std::invalid_argument("Invalid particle force field range: " +
+                                        track.name);
+        }
+    }
+}
+
+void validateTrackParameters(const EmitterTrackParameters& track) {
+    validateEnum(track.scaleMode, EmitterTrack::ScaleMode::Shape, "scaleMode");
+    validateEnum(track.shape, EmitterTrack::Shape::Ring, "shape");
+    validateEnum(track.blend, EmitterTrack::BlendMode::Screen, "blend");
+    validateEnum(track.frameMode, EmitterTrack::FrameMode::Lifetime,
+                 "frameMode");
+    validateEnum(track.alignment, EmitterTrack::Alignment::VelocityY,
+                 "alignment");
+    validateEnum(track.colourMode, EmitterTrack::ColourMode::RandomGradient,
+                 "colourMode");
+    validateForces(track);
     requireRange(track.capacity, 1, MaximumTrackCapacity, "capacity");
     requireRange(track.count, 0, track.capacity, "count");
     requireRange(track.columns, 1, MaximumTextureGridDimension, "columns");
@@ -77,6 +120,8 @@ void validateTrackParameters(
                         track.radialAcceleration,
                         track.tangentialAcceleration,
                         track.damping,
+                        track.stretchFactor,
+                        track.maxStretch,
                         track.frameRate,
                         track.offset.x,
                         track.offset.y,
@@ -107,6 +152,7 @@ void validateTrackParameters(
     }
 
     if (track.duration <= 0 || track.delay < 0 || track.rate < 0 ||
+        track.stretchFactor < 0 || track.maxStretch < 0 ||
         track.distanceRate < 0 || track.damping < 0 || track.radius < 0 ||
         track.innerRadius < 0 ||
         (track.shape ==
@@ -135,24 +181,119 @@ void validateTrackParameters(
     }
 }
 
-void validateCurve(const Curve::CurveData& curve, const char* channel) {
-    if (!std::isfinite(curve.defaultValue)) {
+bool validCurveValue(float value, bool) {
+    return std::isfinite(value);
+}
+
+bool validCurveValue(const std::array<float, 4>& value, bool tangent) {
+    return std::ranges::all_of(value, [tangent](float component) {
+        return std::isfinite(component) &&
+               (tangent || (component >= 0 && component <= 1));
+    });
+}
+
+template <class Data>
+void validateCurve(const Data& curve, const char* channel) {
+    if (!validCurveValue(curve.defaultValue, false)) {
         throw std::invalid_argument(
-            std::string("Particle curve default must be finite: ") + channel);
+            std::string("Invalid particle curve default: ") + channel);
     }
-    for (const CurveKey& key : curve.keys) {
-        if (!std::isfinite(key.time) || !std::isfinite(key.value) ||
-            !std::isfinite(key.arriveTangent) ||
-            !std::isfinite(key.leaveTangent)) {
+    for (const auto& key : curve.keys) {
+        if (!validCurveValue(key.value, false) ||
+            !validCurveValue(key.arriveTangent, true) ||
+            !validCurveValue(key.leaveTangent, true)) {
             throw std::invalid_argument(
-                std::string("Particle curve values must be finite: ") +
-                channel);
+                std::string("Invalid particle curve value: ") + channel);
         }
-        if (key.time < 0 || key.time > 1) {
+        if (!std::isfinite(key.time) || key.time < 0 || key.time > 1) {
             throw std::invalid_argument(
                 std::string(
                     "Particle curve time must be normalised to [0,1]: ") +
                 channel);
+        }
+    }
+}
+
+float sampleTime(std::size_t sample) {
+    return static_cast<float>(sample) /
+           static_cast<float>(layout::SampleCount - 1);
+}
+
+void bakeScalar(CompiledTrack& track, std::size_t row, std::size_t component,
+                const char* name, const Curve::CurveData& data) {
+    validateCurve(data, name);
+    const Curve curve(data);
+    for (std::size_t sample = 0; sample < layout::SampleCount; ++sample) {
+        const float value = curve.evaluate(sampleTime(sample));
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(
+                std::string("Particle curve sample must be finite: ") + name);
+        }
+        track.curveSamples[layout::sampleIndex(
+            row * layout::ComponentsPerTexel + component, sample)] = value;
+    }
+}
+
+void bakeGradient(CompiledTrack& track, std::size_t row, const char* name,
+                  const Vector4CurveData& data) {
+    validateCurve(data, name);
+    const Vector4Curve curve(data);
+    for (std::size_t sample = 0; sample < layout::SampleCount; ++sample) {
+        const auto value = curve.evaluate(sampleTime(sample));
+        const auto index =
+            layout::sampleIndex(row * layout::ComponentsPerTexel, sample);
+        for (std::size_t component = 0; component < value.size(); ++component) {
+            if (!std::isfinite(value[component])) {
+                throw std::invalid_argument(
+                    std::string("Particle gradient sample must be finite: ") +
+                    name);
+            }
+            track.curveSamples[index + component] =
+                std::clamp(value[component], 0.f, 1.f);
+        }
+    }
+}
+
+void bakeCurves(CompiledTrack& track, const EmitterCurves& curves) {
+    for (std::size_t i = 0; i < transformChannels.size(); ++i) {
+        const auto& [name, member] = transformChannels[i];
+        bakeScalar(track, layout::TransformRow, i, name, curves.*member);
+    }
+    track.hasDrag = !curves.drag.keys.empty() || curves.drag.defaultValue != 0;
+    if (track.hasDrag) {
+        bakeScalar(track, layout::DragRow, 0, "drag", curves.drag);
+    }
+
+    if (track.colourMode == EmitterTrack::ColourMode::Gradient) {
+        bakeGradient(track, layout::ColourRow, "gradient", curves.gradient);
+    } else if (track.colourMode == EmitterTrack::ColourMode::RandomGradient) {
+        track.randomColour = true;
+        bakeGradient(track, layout::ColourRow, "gradientMin",
+                     curves.gradientMin);
+        bakeGradient(track, layout::ColourMaxRow, "gradientMax",
+                     curves.gradientMax);
+    } else {
+        for (std::size_t i = 0; i < colourChannels.size(); ++i) {
+            const auto& channel = colourChannels[i];
+            bakeScalar(track, layout::ColourRow, i, channel.name,
+                       curves.*channel.value);
+        }
+        for (std::size_t i = 0; i < colourChannels.size(); ++i) {
+            const auto& channel = colourChannels[i];
+            if (const auto& maximum = curves.*channel.maximum) {
+                if (!track.randomColour) {
+                    constexpr auto rowSize =
+                        layout::SampleCount * layout::ComponentsPerTexel;
+                    std::copy_n(track.curveSamples.begin() +
+                                    layout::ColourRow * rowSize,
+                                rowSize,
+                                track.curveSamples.begin() +
+                                    layout::ColourMaxRow * rowSize);
+                    track.randomColour = true;
+                }
+                bakeScalar(track, layout::ColourMaxRow, i, channel.maximumName,
+                           *maximum);
+            }
         }
     }
 }
@@ -177,36 +318,8 @@ ludork::runtime::graphics::GpuEmitterConfiguration compileEmitterConfiguration(
         }
         validateTrackParameters(track);
         ludork::runtime::graphics::GpuEmitterConfiguration::Track compiled;
-        static_cast<ludork::runtime::graphics::EmitterTrackParameters&>(
-            compiled) =
-            static_cast<
-                const ludork::runtime::graphics::EmitterTrackParameters&>(
-                track);
-        for (std::size_t channel = 0; channel < emitterCurveChannels.size();
-             ++channel) {
-            const auto& [name, member] = emitterCurveChannels[channel];
-            const Curve::CurveData& curveData = track.curves.*member;
-            validateCurve(curveData, name);
-            Curve curve(curveData);
-            for (std::size_t sample = 0;
-                 sample <
-                 ludork::runtime::graphics::emitter_curve_layout::SampleCount;
-                 ++sample) {
-                const float value = curve.evaluate(
-                    static_cast<float>(sample) /
-                    static_cast<float>(ludork::runtime::graphics::
-                                           emitter_curve_layout::SampleCount -
-                                       1));
-                if (!std::isfinite(value)) {
-                    throw std::invalid_argument(
-                        std::string("Particle curve sample must be finite: ") +
-                        name);
-                }
-                compiled.curveSamples[ludork::runtime::graphics::
-                                          emitter_curve_layout::sampleIndex(
-                                              channel, sample)] = value;
-            }
-        }
+        static_cast<EmitterTrackParameters&>(compiled) = track;
+        bakeCurves(compiled, track.curves);
         result.tracks.push_back(std::move(compiled));
     }
     return result;

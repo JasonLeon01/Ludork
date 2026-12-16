@@ -83,6 +83,14 @@ void Emitter::setColour(const sf::Color& colour) {
     impl_->backend.setColour(colour);
 }
 
+void Emitter::setVector2Parameter(const std::string& name, sf::Vector2f value) {
+    impl_->backend.setVector2Parameter(name, value);
+}
+
+void Emitter::resetVector2Parameter(const std::string& name) {
+    impl_->backend.resetVector2Parameter(name);
+}
+
 float Emitter::getSpeed() const {
     return impl_->backend.getSpeed();
 }

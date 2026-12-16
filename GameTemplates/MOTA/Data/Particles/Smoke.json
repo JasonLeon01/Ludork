@@ -6,6 +6,7 @@
   "tracks": [
     {
       "name": "Smoke",
+      "sortOrder": -1,
       "enabled": true,
       "mode": "emission",
       "delay": 0,
@@ -69,6 +70,9 @@
       "radialAcceleration": 0,
       "tangentialAcceleration": 0,
       "damping": 0,
+      "forceFields": [
+        { "type": "curl", "strength": 4, "noiseScale": 30, "noiseSpeed": 0.35 }
+      ],
       "texture": "/Game/Assets/Particles/SmokeFrames.png",
       "textureRect": [
         0,
@@ -79,6 +83,8 @@
       "columns": 4,
       "rows": 2,
       "frameCount": 8,
+      "frameMode": "lifetime",
+      "frameBlend": true,
       "frameRate": 2.4,
       "randomStartFrame": false,
       "frameLoop": false,
@@ -179,6 +185,7 @@
     },
     {
       "name": "Embers",
+      "sortOrder": 1,
       "enabled": true,
       "mode": "emission",
       "delay": 0,

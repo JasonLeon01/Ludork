@@ -6,6 +6,8 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <string>
 
 namespace ludork::runtime::graphics {
 class GpuTrackImpl {
@@ -27,6 +29,8 @@ public:
                  std::shared_ptr<GpuResourcesImpl> gpu);
     ~GpuTrackImpl();
     void reset();
+    void setVector2Parameter(const std::string& name,
+                             std::optional<sf::Vector2f> value);
     void step(float previous, float current, float delta, float distance,
               const sf::Vector2f& motion, const sf::Transform& host, int seed,
               bool draining);
@@ -39,10 +43,11 @@ private:
     static constexpr std::uint32_t GenerationStride = 13u;
 
     gpu_particle_layout::TrackUniforms trackUniforms_;
+    bool hasNoise_ = false;
     std::uint32_t seedSalt_ = NameHashOffset;
-    void simulate(float delta, int count, const sf::Vector2f& motion,
-                  const sf::Transform& host, int seed, bool draining,
-                  bool reset);
+    void simulate(float time, float delta, int count,
+                  const sf::Vector2f& motion, const sf::Transform& host,
+                  int seed, bool draining, bool reset);
     sf::Transform transform(const sf::Transform& host,
                             sf::Vector2f& shapeScale) const;
 };
