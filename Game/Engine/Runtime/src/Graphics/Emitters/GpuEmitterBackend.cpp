@@ -556,21 +556,18 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
     for (const auto& group : impl_->groups) {
         const auto& track = *impl_->tracks[group.parent];
         const auto& data = track.definition;
-        double end;
+        double lastBirth =
+            std::max(track.lastBirth, data.delay + data.duration);
         if (impl_->draining) {
-            const double lastBirth =
+            lastBirth =
                 data.resident && data.loop ? impl_->drainTime : track.lastBirth;
-            end = std::max(lastBirth + data.lifetime.y,
-                           impl_->drainTime + group.childLife);
-        } else {
-            const double lastBirth =
-                std::max(track.lastBirth, data.delay + data.duration);
-            end = lastBirth + std::max(group.childLife,
-                                       data.lifetime.y + group.deathChildLife);
-            if (group.deathChildLife > 0) {
-                end += step;
-            }
         }
+        const double deathTail =
+            group.deathChildLife > 0 ? group.deathChildLife + step : 0.0;
+        const double childStart =
+            impl_->draining ? impl_->drainTime : lastBirth;
+        const double end = std::max(lastBirth + data.lifetime.y + deathTail,
+                                    childStart + group.childLife);
         if ((!impl_->draining && data.loop) || impl_->time < end) {
             finished = false;
             break;

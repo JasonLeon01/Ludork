@@ -52,6 +52,7 @@ private:
 
     gpu_particle_layout::TrackUniforms trackUniforms_;
     double burstCredit_ = 0;
+    bool singleBurst_ = false;
     int lastSpawnCount_ = 0;
     bool hasNoise_ = false;
     std::uint32_t seedSalt_ = NameHashOffset;

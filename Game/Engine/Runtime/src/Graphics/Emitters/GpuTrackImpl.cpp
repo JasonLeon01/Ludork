@@ -7,6 +7,7 @@
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/ConcurrentResourceCache.hpp>
+#include <Runtime/Graphics/EmitterBurst.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
 #include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
@@ -20,6 +21,13 @@
 
 namespace ludork::runtime::graphics {
 namespace {
+double burstEventsBefore(const EmitterBurst& burst, double end) {
+    return burst.interval > 0
+               ? std::clamp(std::ceil((end - burst.time) / burst.interval), 0.0,
+                            static_cast<double>(burst.cycles))
+               : (end > burst.time ? 1.0 : 0.0);
+}
+
 std::shared_ptr<sf::Texture> particleTexture(const std::string& path) {
     static ludork::runtime::ConcurrentResourceCache<sf::Texture> cache;
     return cache.getOrLoad(path, [&path]() {
@@ -70,6 +78,15 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
                                                                      : 0.f,
            data.hasDrag ? 1.f : 0.f, 0.f},
       }} {
+    if (!data.loop && !data.resident && !data.subEmitter) {
+        double events = 0;
+        for (const auto& burst : data.bursts) {
+            if (burst.count > 0) {
+                events += burstEventsBefore(burst, data.duration);
+            }
+        }
+        singleBurst_ = events == 1;
+    }
     if (data.forceFields.size() > EmitterTrackParameters::MaximumForceFields) {
         throw std::invalid_argument("Too many particle force fields: " +
                                     data.name);
@@ -262,14 +279,15 @@ void GpuTrackImpl::simulate(float time, float delta, int count,
         sf::Transform transfer = parent->definition.world
                                      ? sf::Transform::Identity
                                      : parent->transform(host, unused);
+        bool validTransform = true;
         if (!definition.world) {
             const float* m = pose.getMatrix();
-            if (m[0] * m[5] == m[1] * m[4]) {
-                draining = true;
-            } else {
+            validTransform = m[0] * m[5] != m[1] * m[4];
+            if (validTransform) {
                 transfer = pose.getInverse() * transfer;
             }
         }
+        program.setUniform("uParentTransformValid", validTransform ? 1.f : 0.f);
         program.setUniform("uParentToChild",
                            sf::Glsl::Mat4(transfer.getMatrix()));
         program.setUniform("uOnDeath", definition.subEmitter->event ==
@@ -321,12 +339,15 @@ void GpuTrackImpl::step(float previous, float current, float delta,
                 initializedResident = true;
             }
         } else if (emissionScale > 0.f) {
-            const auto accrue = [&](double& balance, double amount) {
-                balance += amount * emissionScale;
-                const double generated = std::floor(balance);
+            const auto addParticles = [&](double generated) {
                 count = static_cast<int>(
                     std::min(static_cast<double>(definition.capacity),
                              count + generated));
+            };
+            const auto accrue = [&](double& balance, double amount) {
+                balance += amount * emissionScale;
+                const double generated = std::floor(balance);
+                addParticles(generated);
                 balance -= generated;
             };
             const float end =
@@ -355,20 +376,21 @@ void GpuTrackImpl::step(float previous, float current, float delta,
                             : std::clamp(
                                   time, 0.0,
                                   static_cast<double>(definition.duration));
-                    const auto events = [&](double end) {
-                        return burst.interval > 0
-                                   ? std::clamp(
-                                         std::ceil((end - burst.time) /
-                                                   burst.interval),
-                                         0.0, static_cast<double>(burst.cycles))
-                                   : (end > burst.time ? 1.0 : 0.0);
-                    };
-                    return cycles * events(definition.duration) +
-                           events(within);
+                    return cycles *
+                               burstEventsBefore(burst, definition.duration) +
+                           burstEventsBefore(burst, within);
                 };
-                const double emitted =
-                    std::max(0.0, eventsBefore(to) - eventsBefore(from));
-                accrue(burstCredit_, emitted * burst.count);
+                const double amount =
+                    (eventsBefore(to) - eventsBefore(from)) * burst.count;
+                if (amount <= 0) {
+                    continue;
+                }
+                if (singleBurst_) {
+                    addParticles(
+                        std::max(1.0, std::round(amount * emissionScale)));
+                } else {
+                    accrue(burstCredit_, amount);
+                }
             }
         }
     }
@@ -414,10 +436,11 @@ void GpuTrackImpl::draw(sf::RenderTarget& target,
             "sceneDirectLight", sf::rhi::getTexture(*lighting->directLight));
     }
     program.setUniform("uWorld", definition.world ? 1.f : 0.f);
-    program.setUniform("uAlignment",
-                       sf::Glsl::Vec4(static_cast<float>(definition.alignment),
-                                      definition.stretchFactor * sizeScale,
-                                      definition.maxStretch, sizeScale));
+    program.setUniform(
+        "uAlignment",
+        sf::Glsl::Vec4(static_cast<float>(definition.alignment),
+                       definition.stretchFactor * sizeScale,
+                       definition.maxStretch * sizeScale, sizeScale));
     program.setUniform("uRandomColour", definition.randomColour ? 1.f : 0.f);
     using Blend = EmitterTrackParameters::BlendMode;
     program.setUniform(

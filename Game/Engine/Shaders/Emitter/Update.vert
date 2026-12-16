@@ -7,7 +7,7 @@ uniform float uDelta, uReset, uSeed, uBirthStart, uBirthCount, uDraining, uField
 uniform vec2 uShapeScale;
 #ifdef LUDORK_CHILD_UPDATE
 uniform mat4 uParentToChild;
-uniform float uOnDeath;
+uniform float uOnDeath, uParentTransformValid;
 #else
 uniform vec2 uMotion;
 #endif
@@ -107,7 +107,7 @@ bool parentEvent(bool scheduled, out vec2 origin, out float generation) {
     origin = (uParentToChild * vec4(position,0.0,1.0)).xy;
     generation = mod(uSeed + (usePrevious ? parentPreviousGeneration : parentCurrentGeneration),
                      LUDORK_EMITTER_SEED_MODULUS);
-    return uDraining < 0.5 && (uOnDeath > 0.5 ? death : birth);
+    return uParentTransformValid > 0.5 && (uOnDeath > 0.5 ? death : (birth && uDraining < 0.5));
 }
 #endif
 void main() {
