@@ -1,6 +1,6 @@
 # Animations et courbes
 
-Créez des animations 2D image par image sous `Data/Animations` et des courbes d’interpolation scalaire sous `Data/Curves` pour les effets de combat, les transitions UI et les pistes de particules.
+Créez des animations 2D image par image sous `Data/Animations` et des courbes scalaires et vectorielles sous `Data/Curves` pour les effets de combat, les transitions UI et les pistes de particules.
 
 ## Animations
 

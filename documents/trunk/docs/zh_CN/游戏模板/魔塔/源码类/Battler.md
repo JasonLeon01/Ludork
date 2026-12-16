@@ -28,4 +28,6 @@
 
 当 `particleKey` 为 `"Sparks"` 时，还会在目标格中心播放 `Audio.sparksHitSE` 指定的打击音（默认为 `SparksHit.wav`，留空则静音）。默认 `Sparks` 发射时长为 `0.2` 秒；音效和剩余粒子均不会延长等待时间。
 
+`Burst` 中每颗粒子自然到期时，会触发 `Embers` 轨道产生一颗短暂的余烬。`dmg` 标签位于第 1/15 秒。调整色调和强度的示例见[单次播放参数](<../../../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/GlobalCore/地图与雾效.md#gamemapbase>)。
+
 读写单个数值属性时应使用 `getAttr`、`setAttr` 和 `addAttr`。`addAttr` 基于 Base 计算，不会把生效中的修饰效果写入基础值。这三个方法会执行原生校验：属性名未知、数值非有限数，或与生成的 `int` / `float` 类型定义不符时均会失败。其余字段可直接从 `attributes` 读取；批量写入、持久化、效果应用与变更监听则应通过 Ability System 完成。

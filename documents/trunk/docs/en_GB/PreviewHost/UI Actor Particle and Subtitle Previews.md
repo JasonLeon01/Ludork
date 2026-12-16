@@ -30,7 +30,11 @@ Material, Actor, map and UI previews receive unsaved material snapshots. The nat
 
 Open a particle from **Database → Common Particle Overview** (`F6`) or **File Explorer**. The preview can isolate the selected track and provides Play/Pause, Stop, Restart, single simulation step, time entry, seeking, playback speed and zoom controls.
 
+When you isolate a child track, its source still simulates while staying hidden. The collapsible parameter panel lists bound names, types and tracks, letting you override values live without restarting playback, modifying the asset or touching undo history. You can reset individual overrides or clear them all; overrides persist across restarts and track switches, keep matching names and types on reload, and clear when the preview closes.
+
 A step advances `1 / simulationRate` seconds. Seeking pauses playback and can take longer for later times. Preview controls leave the saved resource unchanged. Track, property and time tag edits follow the normal Save and Undo workflow. A fixed resource seed supports repeatable authoring on the same runtime and GPU, not cross-device deterministic simulation.
+
+When an enabled track uses `multiply` or `screen`, the standalone particle preview draws on opaque mid-grey so you can see the change in brightness. This background is confined to this preview. The game, map preview and UI use their existing render targets.
 
 Missing resources or unsupported GPU capabilities report an error; particle preview uses the native GPU implementation with no CPU fallback. See [Common Particles](<../Editor User Guide/Common Particles.md>) for resource fields, emission and ownership rules, GPU requirements and feature limits.
 

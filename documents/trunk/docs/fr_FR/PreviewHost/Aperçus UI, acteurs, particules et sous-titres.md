@@ -30,7 +30,11 @@ Les aperçus de matériaux, d’acteurs, de cartes et d’UI reçoivent les inst
 
 Ouvrez une particule depuis **Base de données → Aperçu des particules communes** (`F6`) ou l’**Explorateur de fichiers**. L’aperçu peut isoler la piste sélectionnée et fournit des contrôles Lire/Pause, Arrêter, Redémarrer, pas de simulation unique, saisie du temps, positionnement, vitesse de lecture et zoom.
 
+Isoler une piste enfant masque sa source tout en maintenant sa simulation. Le panneau repliable des paramètres liste les noms, types et pistes associées, et permet de modifier les valeurs en direct sans relancer la lecture ni toucher à la ressource, à l’état du document ou à l’historique d’annulation. Vous pouvez réinitialiser une valeur ou l’ensemble ; les remplacements persistent après un redémarrage ou un changement de piste, conservent les noms et types correspondants au rechargement, et s’effacent à la fermeture de l’aperçu.
+
 Un pas avance de `1 / simulationRate` secondes. Le positionnement met la lecture en pause et peut prendre plus de temps pour les instants éloignés. Ces contrôles ne modifient pas la ressource enregistrée. Les modifications des pistes, des propriétés et des étiquettes temporelles suivent le processus normal Enregistrer et Annuler. Une graine de ressource fixe permet une création reproductible sur le même runtime et le même GPU, mais pas une simulation déterministe entre appareils.
+
+Lorsqu’une piste active utilise `multiply` ou `screen`, l’aperçu de particules autonome dessine sur un fond gris moyen opaque pour rendre visibles les variations de luminosité. Ce fond est réservé à cet aperçu. Le jeu, l’aperçu de carte et l’interface conservent leurs cibles de rendu habituelles.
 
 Des ressources manquantes ou des capacités GPU non prises en charge signalent une erreur ; l’aperçu de particules utilise l’implémentation GPU native, sans solution de secours CPU. Voir [Particules communes](<../Guide de l’éditeur/Particules communes.md>) pour les champs de ressource, les règles d’émission et de propriété, les exigences GPU et les limites de fonctionnalités.
 

@@ -56,7 +56,7 @@ Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation 
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
-| `playParticleOnce` | `particleKey: string`, `worldPosition: sf.Vector2f` | `float`, `Engine.AnimationTimeTag[]` | Joue un cycle à une position fixe en pixels dans le monde. Le sélecteur Blueprint utilise `Enums.Particle`. |
+| `playParticleOnce` | `particleKey: string`, `worldPosition: sf.Vector2f`, `parameters: table<string, number\|sf.Color\|sf.Vector2f> = nil` | `float`, `Engine.AnimationTimeTag[]` | Joue un cycle à une position fixe en pixels dans le monde. Le sélecteur Blueprint utilise `Enums.Particle`. |
 | `generateDataFromMap` | `size: sf.Vector2u`, `materialMap: any[][]`, `smooth: bool` | `sf.Texture` | — |
 | `rebuildPassabilityCache` | `size: sf.Vector2u` | `bool[][]` | — |
 | `updateActorOccupancy` | `actor: Engine.Actor` | — | — |
@@ -72,7 +72,19 @@ Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation 
 | `isActorVisibleOnMap` | `actor: Engine.Actor` | `bool` | Pure. |
 | `getVisibilityRevision` | — | `int` | Pure. |
 
-`playParticleOnce` attend une clé sensible à la casse, relative à `Data/Particles`, sans extension. La méthode désactive la boucle et le préchauffage pour cette instance uniquement, en conservant les réglages des rafales du cycle et de l’animation des textures. Elle renvoie le maximum de `delay + duration` en secondes sur les pistes actives, puis les étiquettes temporelles de l’effet par ordre chronologique. Une clé vide ou un effet sans piste active donne `0` et une liste vide. Une clé non vide invalide ou une coordonnée non finie lève une erreur. Les particules déjà émises restent visibles jusqu’à la fin de leur durée de vie, sauf si la carte change ou si la scène se termine.
+`playParticleOnce` attend une clé sensible à la casse, relative à `Data/Particles`, sans extension. La méthode désactive la boucle et le préchauffage pour cette instance uniquement, en conservant les réglages des rafales du cycle et de l’animation des textures. Elle renvoie le maximum de `delay + duration` en secondes sur les pistes indépendantes actives, puis les étiquettes temporelles de l’effet par ordre chronologique. Une clé vide ou un effet sans piste indépendante active donne `0` et une liste vide. Une clé non vide invalide ou une coordonnée non finie lève une erreur. Les particules déjà émises restent visibles jusqu’à la fin de leur durée de vie, sauf si la carte change ou si la scène se termine.
+
+Le troisième argument facultatif fournit les valeurs initiales des [paramètres nommés](<../Engine/Temps, rendu et particules.md#emitter>) pour cette lecture uniquement. Un nom inconnu, un type incompatible ou une valeur incorrecte déclenche une erreur. Dans le modèle Tour magique, cet appel teinte les étincelles et les braises tout en réduisant de moitié la salve initiale.
+
+```lua
+local duration, tags = map:playParticleOnce("Sparks", position, {
+    HitTint = sf.Color.new(255, 180, 120, 255),
+    Intensity = 0.5,
+    Size = 1.2,
+})
+```
+
+Cet appel ne renvoie aucune référence à l’émetteur. Pour suivre une cible mobile, utilisez le composant `EmitterComponent` d’un acteur ou un `EmitterView` dans l’interface et [mettez à jour la cible nommée](<../Engine/Temps, rendu et particules.md#emitterforcefield>) de son émetteur.
 
 Les méthodes réservées au runtime (`metadata = false`) couvrent les requêtes synchrones de transition de chemin (`_createPathTransitionQuery`), l’état de préparation des régions creuses, `getSparseWorldRegionIndexAt(position)` indexé à partir de 1, ainsi que l’installation et le retrait des régions.
 

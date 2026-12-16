@@ -1,6 +1,6 @@
 # Animations and Curves
 
-Author frame-based 2D animations under `Data/Animations` and scalar interpolation curves under `Data/Curves` for combat effects, UI transitions and particle tracks.
+Author frame-based 2D animations under `Data/Animations` and scalar and vector curves under `Data/Curves` for combat effects, UI transitions and particle tracks.
 
 ## Animations
 

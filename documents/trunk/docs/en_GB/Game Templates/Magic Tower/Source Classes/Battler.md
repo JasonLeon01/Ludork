@@ -28,4 +28,6 @@ Instance methods omit the implicit `self` receiver (`Source.Battler`).
 
 When `particleKey` is `"Sparks"`, `Audio.sparksHitSE` plays at the centre of the target cell (default `SparksHit.wav`; leave empty to mute). The default `Sparks` emission lasts `0.2` seconds; neither the sound nor remaining particles extend the wait.
 
+Each `Burst` particle leaves one short-lived `Embers` particle on natural expiry. The `dmg` tag stays at 1/15 s. See [one-shot parameters](<../../../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/GlobalCore/Map and Fog.md#gamemapbase>) for a tint and intensity example.
+
 Use `getAttr`, `setAttr` and `addAttr` for individual numeric attributes. `addAttr` reads Base, so active modifiers stay separate. These methods enforce native validation: unknown attributes, non-finite values and generated `int` or `float` schema mismatches fail. Read other fields directly from `attributes`, and use the Ability System for batch writes, persistence, Effects and listeners.

@@ -1,6 +1,6 @@
 # Engine: Time, Rendering and Particles
 
-This page documents the frame clock (`Clock`), render state helpers (`RenderStates`), CPU sprite and text particles (`Particle`, `ParticleInfo`, `ParticleBase`, `ParticleSystem`, `TextParticle`) and the GPU particle playback and configuration API (`Emitter`, `EmitterConfiguration`, `EmitterTrack`, `EmitterCurves`, `EmitterBurst`, `EmitterStatistics`, `EmitterComponent`, `EmitterView`).
+This page documents the frame clock (`Clock`), render state helpers (`RenderStates`), CPU sprite and text particles (`Particle`, `ParticleInfo`, `ParticleBase`, `ParticleSystem`, `TextParticle`) and the GPU particle playback and configuration API (`Emitter`, `EmitterConfiguration`, `EmitterTrack`, `EmitterCurves`, `EmitterForceField`, `EmitterSubEmitter`, `EmitterBurst`, `EmitterStatistics`, `EmitterComponent`, `EmitterView`).
 
 Instance method tables omit the implicit `self` receiver, which Blueprint nodes expose as the first target pin (defaulting to the graph owner when unset); constructors and static methods take no receiver.
 
@@ -134,11 +134,18 @@ CPU floating-text particle constructed with `TextParticle.new(parent, moveFuncti
 | `pause` | — | — | Pauses simulation while preserving live particles. |
 | `resume` | — | — | Resumes the existing timeline and resets host-motion history. |
 | `restart` | — | — | Clears playback state, resets time to `0` and replays configured prewarm. |
-| `stop` | `clear: bool = true` | — | Clears and stops when `true`; `false` stops further emission and recycling while letting live particles finish if advancing. |
-| `emit` | `trackName: string`, `count: int` | — | Queues a non-negative manual count on a named emission track and enables playback. Invalid names and resident tracks raise an error; counts clamp to track capacity. |
+| `stop` | `clear: bool = true` | — | With `true`, clears all particles immediately without death events. With `false`, stops source emission and recycling. As playback advances, existing particles can still trigger `death` on expiry and their children finish playing. |
+| `emit` | `trackName: string`, `count: int` | — | Queues a non-negative manual count up to the track capacity and starts playback. Unknown tracks, resident tracks and child tracks raise an error. |
 | `setSpeed` | `speed: float` | — | Sets finite playback multiplier in `[0, 100]` (`0` freezes timeline advancement). |
 | `getSpeed` | — | `float` | — |
 | `setColour` | `colour: sf.Color` | — | Multiplies rendered RGBA by `colour` (`EmitterView` supplies UI presentation colour on draw). |
+| `setColourParameter` | `name: string`, `value: sf.Color` | — | Overrides the named tint. |
+| `resetColourParameter` | `name: string` | — | Restores white. |
+| `setFloatParameter` | `name: string`, `value: float` | — | Overrides a size or automatic emission multiplier. |
+| `resetFloatParameter` | `name: string` | — | Restores `1`. |
+| `setVector2Parameter` | `name: string`, `value: sf.Vector2f` | — | Sets a [force-field target](#emitterforcefield) for the next simulation step. Coordinates must be finite. |
+| `resetVector2Parameter` | `name: string` | — | Removes the override so each field uses its own `centre`. |
+| `resetParameters` | — | — | Clears all named overrides on this emitter, including vectors. |
 | `getTime` | — | `float` | Returns simulated seconds. |
 | `isPlaying` | — | `bool` | Returns playback flag (a hidden host may keep `true` while scene scheduling is frozen). |
 | `getCapacity` | — | `int` | Returns total enabled-track capacity (not live particle count). |
@@ -153,7 +160,9 @@ configuration.seed = 42
 emitter:setConfiguration(configuration)
 ```
 
-- **Native host API:** C++ hosts use `tick(float deltaTime)`, `draw(sf::RenderTarget&, sf::RenderStates = {})`, `setHostTransform(const sf::Transform&)`, `resetHostMotion()`, `shutdown() noexcept` and static `collectGarbage() noexcept` (`deltaTime` must be finite and non-negative).
+The names bound to [track and field parameters](<../../../../Editor User Guide/Common Particles.md#named-parameters>) are case-sensitive. Setters and resets by name reject unknown names and mismatched types. Float values must be finite and non-negative. Updates preserve playback time and live particles, without rebaking curves. Overrides belong to the instance and survive pause, resume and restart. `load` and `setConfiguration` clear them.
+
+- **Native host API:** C++ hosts use `tick(float deltaTime)`, `draw(sf::RenderTarget&, sf::RenderStates = {}, const std::optional<std::string>& onlyTrack = std::nullopt)`, `setHostTransform(const sf::Transform&)`, `resetHostMotion()`, `shutdown() noexcept` and static `collectGarbage() noexcept` (`deltaTime` must be finite and non-negative). For C++ hosts, `setParameters(const ludork::runtime::graphics::EmitterParameters&)` accepts a map of names to `float`, `sf::Color` or `sf::Vector2f` values. Each omitted name reverts to its default. `draw` can restrict drawing to a single named track while keeping the simulation intact.
 - **Scene scheduling:** `EmitterScheduler` calls `beginFrame()`, `registerEmitter(shared_ptr<Emitter>, transform)` for active hosts (weak, deduplicated; re-entry resets distance history), and `advance(deltaTime)` once per scene frame. `shutdown()` stops known instances and collects retired graphics resources with an active context. Runtime scripts should control emitters through their owning Component or View rather than ticking them twice.
 
 ## EmitterConfiguration
@@ -168,7 +177,7 @@ Copyable configuration record (`metadata = false`, omitted from Blueprint metada
 | `tracks` | `Engine.EmitterTrack[]` | `{}` | Ordered tracks with unique names. |
 | `timeTags` | `Engine.AnimationTimeTag[]` | `{}` | [Time tags](<Animation Data and Graphics.md#animationtimetag>) for the entire effect. Each name must contain a non-whitespace character and each time must be finite and non-negative. |
 
-This structure has no `type` property (`"type": "particle"` exists only in resource JSON). Loading a resource resolves curve keys into values, so `getConfiguration()` never retains unresolved curve resource keys.
+The root `type` field (`"particle"`) belongs only to the JSON resource. Loading resolves curve keys and keeps only the selected colour mode’s data. `getConfiguration()` returns values without resource references or runtime parameter overrides. Its track order follows the source array regardless of `sortOrder`.
 
 ## EmitterTrack
 
@@ -180,27 +189,49 @@ Extends `Engine.EmitterTrackParameters` (`ludork::runtime::graphics::EmitterTrac
 |---|---|
 | `mode: "emission"` / `"resident"` | `resident: false` / `true` |
 | `space: "local"` / `"world"` | `world: false` / `true` |
-| `blend: "alpha"` / `"add"` | `additive: false` / `true` |
+| `blend` (`alpha`, `add`, `premultiplied`, `multiply`, `screen`) | `Engine.EmitterBlendMode`: `Alpha = 0`, `Add = 1`, `Premultiplied = 2`, `Multiply = 3`, `Screen = 4` |
+| `alignment` (`free`, `velocityX`, `velocityY`) | `Engine.EmitterAlignment`: `Free = 0`, `VelocityX = 1`, `VelocityY = 2` |
+| `frameMode` (`rate`, `lifetime`) | `Engine.EmitterFrameMode`: `Rate = 0`, `Lifetime = 1` |
+| `colourMode` (`channels`, `gradient`, `randomGradient`) | `Engine.EmitterColourMode`: `Channels = 0`, `Gradient = 1`, `RandomGradient = 2` |
+| `forceFields` | `Engine.EmitterForceField[]` |
+| `subEmitter` | Optional [Engine.EmitterSubEmitter](#emittersubemitter). |
 | `shape: "point"`, `"line"`, `"rectangle"`, `"disk"`, `"ring"` | `Engine.EmitterShape`: `Point = 0`, `Line = 1`, `Rectangle = 2`, `Disk = 3`, `Ring = 4` |
 | `scaleMode: "hierarchy"`, `"local"`, `"shape"` | `Engine.EmitterScaleMode`: `Hierarchy = 0`, `Local = 1`, `Shape = 2` |
 | `colourMin`, `colourMax`: four RGBA values in `[0, 255]` | Four floats in `[0, 1]` (each JSON channel divided by `255`); both default to `{ 1, 1, 1, 1 }`. |
 | Two-component vectors and min/max ranges | `sf.Vector2f` (range minimum is `x`, maximum is `y`). |
 | `textureRect: [x, y, width, height]` | `sf.IntRect` with `position` and `size`. |
 | `bursts` array | `Engine.EmitterBurst[]` |
-| Inline curves or curve resource keys | Resolved `Engine.EmitterCurves` containing eight `Engine.CurveData` values. |
+| Inline curves or curve resource keys | Resolved values in [Engine.EmitterCurves](#emittercurves). |
 
-Use the native enum members (or `Enums.Engine.EmitterShape` and `Enums.Engine.EmitterScaleMode`) in Lua. Typed defaults are `resident = world = additive = false`, `shape = Engine.EmitterShape.Point`, `scaleMode = Engine.EmitterScaleMode.Hierarchy` and `count = 32`.
+In Lua, use the native enum members such as `Engine.EmitterBlendMode.Screen` or the generated modules such as `Enums.Engine.EmitterBlendMode`, `Enums.Engine.EmitterShape` and `Enums.Engine.EmitterScaleMode`. All enum fields default to their first member. Other typed defaults include `resident = world = false` and `count = 32`.
 
 Lowering `capacity` below `32` requires setting a valid `count` explicitly; the JSON loader separately defaults an omitted `count` to `min(32, capacity)`. Validation runs when applying the complete configuration: numeric ranges must be finite and ordered, colours normalised and enum integers valid.
 
 ## EmitterCurves
 
-Holds eight `Engine.CurveData` (`Curve::CurveData` in C++) properties sampled over normalised particle lifetime `[0, 1]`:
+The [colour and lifetime settings](<../../../../Editor User Guide/Common Particles.md#lifetime-colour>) are sampled over each particle’s normalised age in `[0, 1]`. C++ uses `Curve::CurveData` for scalar channels and `Vector4CurveData` for gradients.
 
-- **Multiplier channels (default constant `1`):** `speed`, `sizeX`, `sizeY`, `red`, `green`, `blue`, `alpha`.
-- **Additive rotation (default constant `0`):** `rotation` (adds degrees).
+- `speed`, `sizeX`, `sizeY`, `red`, `green`, `blue` and `alpha` are `Engine.CurveData` multipliers (default `1`).
+- `rotation` and `drag` both use `Engine.CurveData` (default `0`). The first adds degrees and the second adds damping per second.
+- `redMax`, `greenMax`, `blueMax` and `alphaMax` are optional `Engine.CurveData` values. Omit a property or use `nil` for a single curve.
+- `gradient`, `gradientMin` and `gradientMax` are `Engine.Vector4CurveData` with RGBA multipliers, defaulting to `{1, 1, 1, 1}` in `EmitterCurves`.
 
-`setConfiguration` validates and applies curves and restarts playback.
+## EmitterForceField
+
+Each entry of `track.forceFields` has the [force-field settings and limits](<../../../../Editor User Guide/Common Particles.md#force-fields-and-drag>). `centre` is an `sf.Vector2f`. `type` uses `Engine.EmitterForceFieldType` (`Attraction = 0`, `Vortex = 1`, `Noise = 2`, `Curl = 3`, `Sine = 4`). `targetSpace` uses `Engine.EmitterTargetSpace` (`Emitter = 0`, `World = 1`).
+
+To make particles follow a moving player, set `targetSpace` to `world` and `targetParameter` to `"Target"` on an attraction or vortex field. In the update callback, pass the current map position in logical pixels.
+
+```lua
+local emitter = actor.emitterComp:getEmitter()
+emitter:setVector2Parameter("Target", playerPosition)
+```
+
+For UI, obtain the emitter with `emitterView:getEmitter()` and use the parent Canvas’s logical coordinates. All matching fields on the emitter share the same value.
+
+## EmitterSubEmitter
+
+When `subEmitter` is `nil`, the track is independent. For a [child track](<../../../../Editor User Guide/Common Particles.md#child-tracks>), set `sourceTrack` to the source name (`string`), `event` to `Engine.EmitterEvent.Birth` (`0`) or `Engine.EmitterEvent.Death` (`1`), and `count` to the number of children per event (integer, default `1`). `getCapacity()` includes the derived child capacity.
 
 ## EmitterBurst
 

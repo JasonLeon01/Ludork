@@ -28,4 +28,6 @@ Les méthodes d’instance omettent le receveur implicite `self` (`Source.Battle
 
 Lorsque `particleKey` vaut `"Sparks"`, `Audio.sparksHitSE` est joué au centre de la cellule cible (`SparksHit.wav` par défaut ; laissez ce champ vide pour couper ce son). L’émission par défaut de `Sparks` dure `0,2` seconde ; ni le son ni les particules restantes ne prolongent l’attente.
 
+À son expiration naturelle, chaque particule de `Burst` déclenche une brève braise sur `Embers`. L’étiquette `dmg` est placée à 1/15 s. Voir les [paramètres de lecture unique](<../../../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/GlobalCore/Carte et brouillard.md#gamemapbase>) pour un exemple de teinte et d’intensité.
+
 Utilisez `getAttr`, `setAttr` et `addAttr` pour les attributs numériques individuels. `addAttr` lit la valeur de base, de sorte que les modificateurs actifs restent séparés. Ces méthodes appliquent la validation native : les attributs inconnus, les valeurs non finies et les incompatibilités avec le schéma `int` ou `float` généré échouent. Lisez les autres champs directement depuis `attributes`, et utilisez le système de capacités pour les écritures par lots, la persistance, les effets et les écouteurs.

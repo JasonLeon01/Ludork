@@ -4,7 +4,9 @@ Créez des effets de particules simulés par le GPU à partir de pistes ordonné
 
 ## Création et édition
 
-Créez une ressource de particules via **Jeu → Nouvelle particule commune** ou l’explorateur de fichiers, et parcourez toutes les ressources sous `Data/Particles` dans **Base de données → Aperçu des particules communes** (`F6`). L’ordre des pistes définit l’ordre de dessin au sein de l’émetteur. Faites un clic droit sur la liste des pistes pour ajouter une piste, ou faites un clic droit sur une piste précise pour la sélectionner et activer **Dupliquer la piste** et **Supprimer la piste** (les deux sont désactivées dans l’espace vide).
+Créez une ressource de particules via **Jeu → Nouvelle particule commune** ou l’explorateur de fichiers, et parcourez toutes les ressources sous `Data/Particles` dans **Base de données → Aperçu des particules communes** (`F6`). Faites un clic droit sur la liste des pistes pour ajouter une piste, ou faites un clic droit sur une piste précise pour la sélectionner et activer **Dupliquer la piste** et **Supprimer la piste** (les deux sont désactivées dans l’espace vide).
+
+Dans un même `Emitter`, les pistes sont dessinées par `sortOrder` croissant. À valeur égale, elles conservent l’ordre de la liste. Ce réglage ne permet ni de trier plusieurs émetteurs entre eux ni de glisser une piste entre deux acteurs. `beforeActor` place tout l’effet avant ou après son propriétaire sans changer l’ordre des acteurs ou des calques.
 
 ![Éditeur de particules communes montrant un effet résident en boucle](../../../images/editor/common-particle-editor.webp)
 
@@ -20,7 +22,7 @@ Voir [Aperçus de particules](<../PreviewHost/Aperçus UI, acteurs, particules e
 
 Enregistrez les définitions dans `Data/Particles/<key>.json` et référencez-les par une clé sans extension, à casse exacte, avec des séparateurs `/` (par exemple `Combat/Hit`). Les chemins de texture utilisent des chemins logiques canoniques `/Game/Assets/...`. Les définitions n’ont pas de champ de version.
 
-Le schéma JSON ci-dessous utilise des composantes RGBA `0–255`. Voir l’[API de configuration Emitter](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Temps, rendu et particules.md#emittertrack>) pour les types d’exécution correspondants.
+Dans le JSON, `colourMin` et `colourMax` emploient des composantes RGBA de `0` à `255`. Les points de dégradé utilisent des multiplicateurs de `0` à `1`. Voir l’[API de configuration Emitter](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Temps, rendu et particules.md#emittertrack>) pour les types d’exécution correspondants.
 
 ```json
 {
@@ -75,21 +77,92 @@ Cet exemple nécessite `/Game/Assets/Particles/Glow.png` dans le projet (une tex
 | `gravity`, `radialAcceleration`, `tangentialAcceleration`, `damping` | `[0, 0]`, `0`, `0`, `0` (px logiques/s² ; un `damping` non négatif applique une décroissance exponentielle de la vitesse). |
 | `texture`, `textureRect` | `""`, `[0, 0, 0, 0]` (`[x, y, width, height]` ; une largeur et une hauteur à `0` sélectionnent l’image entière, sinon elles doivent être positives et dans les limites). |
 | `columns`, `rows`, `frameCount`, `frameRate` | `1`, `1`, `1`, `0`. Grille `1–4096`, nombre `1–(columns × rows)`, images/s non négatif. |
-| `randomStartFrame`, `frameLoop` | `false`, `true`. Les images défilent de gauche à droite, de haut en bas ; une fréquence d’images à `0` fige l’image initiale ; sans boucle, la dernière image est conservée. |
-| `space`, `scaleMode`, `blend` | `"local"`, `"hierarchy"`, `"alpha"` (le mode de fusion accepte aussi `"add"`). |
+| `randomStartFrame`, `frameLoop` | `false`, `true`. Les images se lisent de gauche à droite, puis de haut en bas. Sans boucle, la dernière image reste affichée. |
+| `frameMode`, `frameBlend` | `"rate"`, `false`. Choisissez `"lifetime"` pour adapter la séquence à la durée de vie de chaque particule. Activez le fondu pour interpoler les images voisines. |
+| `alignment` | `"free"` applique `rotation` et `angularVelocity`. `"velocityX"` ou `"velocityY"` aligne l’axe X ou Y du sprite sur le mouvement. |
+| `stretchFactor`, `maxStretch` | `0`, `0`. Les deux valeurs sont positives ou nulles. Le facteur s’exprime en secondes et la limite en pixels logiques. |
+| `space`, `scaleMode`, `sortOrder` | `"local"`, `"hierarchy"`, `0`. L’ordre de dessin est un entier signé propre à cet émetteur. |
+| `blend` | `"alpha"` par défaut. Accepte aussi `"add"`, `"premultiplied"`, `"multiply"` et `"screen"`. |
+| `forceFields` | `[]`. Huit champs par piste au maximum, dont deux champs de bruit au plus. |
 | `offset`, `rotationOffset`, `scale` | `[0, 0]`, `0` degré, `[1, 1]` (transformation de la piste relative à l’hôte). |
-| `curves` | Canaux de durée de vie facultatifs : `speed`, `sizeX`, `sizeY`, `rotation`, `red`, `green`, `blue`, `alpha`. |
+| `colourMode`, `curves` | `"channels"`, `{}`. Les courbes et les dégradés suivent l’âge normalisé de chaque particule. |
+| `colourParameter`, `sizeParameter`, `emissionParameter` | [Noms de paramètres](#paramètres-nommés) facultatifs, tous vides (`""`) par défaut. |
+| `subEmitter` | Omettez ce champ pour une lecture indépendante. Une [piste enfant](#pistes-enfants) réagit aux événements de sa piste source. |
 
 - **Salves :** chaque entrée est `{ "time": 0, "count": 16, "cycles": 1, "interval": 0 }` avec `time` dans `[0, duration)`, `count` dans `0–1,000,000`, `cycles` dans `1–10,000` et `interval ≥ 0` seconde (strictement positif lorsque `cycles > 1`). Tous les nombres doivent être finis et les couples `[min, max]` ordonnés.
-- **Courbes de durée de vie :** acceptent soit une [courbe](<Animations et courbes.md>) scalaire intégrée (`defaultValue`, `preInfinity`, `postInfinity`, `keys` avec `time`, `value`, `interpolation`, `arriveTangent`, `leaveTangent`), soit une clé `Data/Curves` sans extension, échantillonnée sur l’âge normalisé `[0, 1]`. Les courbes de vitesse, de taille et RGBA multiplient les valeurs de base (par défaut `1`) ; la rotation ajoute des degrés (par défaut `0`). Chaque canal est précalculé dans une table de correspondance GPU de `256` entrées, si bien que les courbes affichées approximent la courbe source.
+
+### Mouvement et fusion des sprites
+
+Choisissez `velocityY` pour une étincelle ou une goutte de pluie verticale et `velocityX` pour un sprite horizontal. Les deux modes suivent le mouvement réel, y compris les oscillations et les changements de vitesse. Ils ignorent la rotation initiale et la vitesse angulaire, mais `curves.rotation` ajoute toujours un décalage en degrés. Une particule immobile garde sa dernière direction valide ou, à la naissance, sa direction d’émission. Les particules locales suivent la transformation actuelle de l’hôte. Celles en espace monde conservent la transformation de naissance, même si l’hôte tourne.
+
+Après application des courbes de taille, l’alignement ajoute une longueur de `vitesse × stretchFactor` sur l’axe choisi sans élargir le sprite. À 150 px/s, le facteur `0.08` ajoute 12 px. Un `maxStretch` positif limite seulement cet allongement. Si l’étirement est actif avec `maxStretch = 0`, l’éditeur signale l’absence de limite.
+
+En mode `rate`, `frameRate = 0` conserve l’image initiale. En mode `lifetime`, `frameRate` est ignoré. Avec un départ aléatoire, chaque particule parcourt les images restantes sans boucle ou un cycle complet en boucle. Pour une fumée qui se dissipe après un passage, désactivez `frameLoop`. En boucle, `frameBlend` assure le fondu de la dernière image vers la première. L’interpolation en couleurs prémultipliées évite les liserés sombres sur les bords transparents.
+
+Utilisez `alpha` pour une image transparente ordinaire et `add` pour une lumière additive. Choisissez `premultiplied` pour un atlas prémultiplié ou une image qui combine lueur et occlusion. Ses composantes RVB intègrent déjà l’opacité et peuvent dépasser l’alpha, ce qui permet de conserver la lueur supplémentaire. `multiply` assombrit les pixels existants et préserve l’alpha de destination. `screen` les éclaircit. Ces deux modes agissent sur les éléments déjà dessinés dans la cible de rendu courante, par exemple les contrôles précédents du même Canvas.
+
+### Couleur au cours de la vie
+
+`curves` accepte des [courbes](<Animations et courbes.md>) intégrées ou des clés sans extension sous `Data/Curves`. Les données scalaires `curve` et les données à quatre composantes `vector4Curve` utilisent `defaultValue`, `preInfinity`, `postInfinity` et `keys`. Chaque clé comporte `time`, `value`, `interpolation`, `arriveTangent` et `leaveTangent`. Les temps vont de `0` à `1`. Le GPU utilise 256 échantillons par canal, d’où une approximation de la courbe source. `speed`, `sizeX` et `sizeY` multiplient les valeurs initiales (par défaut `1`). `rotation` ajoute des degrés (par défaut `0`).
+
+Le sélecteur de couleur règle `colourMode`. Un changement de mode conserve les données des trois modes dans la ressource enregistrée. La recherche de références inclut les réglages inactifs. L’aperçu et le moteur ne résolvent et n’échantillonnent que les données de couleur du mode actif.
+
+| Mode | Entrées dans `curves` |
+|---|---|
+| Courbes par canal `channels` | `red`, `green`, `blue` et `alpha` sont des multiplicateurs scalaires valant `1` par défaut. Activer deux courbes pour le canal choisi copie la première dans `redMax`, `greenMax`, `blueMax` ou `alphaMax`. Revenir à une seule courbe supprime la seconde entrée. Cette opération est annulable. |
+| Dégradé `gradient` | `gradient` est une `vector4Curve` de valeurs RGBA. Ajoutez, déplacez ou supprimez des points de couleur et modifiez leur temps et leur couleur. |
+| Entre deux dégradés aléatoirement `randomGradient` | `gradientMin` et `gradientMax` définissent deux dégradés `vector4Curve` indépendants. |
+
+Chaque particule tire une fraction aléatoire à sa naissance et la garde toute sa vie. À chaque instant, cette même fraction interpole les deux dégradés ou les deux courbes de chaque canal dédoublé. Un canal sans seconde courbe utilise uniquement la première. Pour faire varier seulement l’opacité, associez `alphaMax` à `alpha` et gardez une seule courbe par canal RVB. Le résultat RGBA multiplie la couleur de naissance et la teinte de l’hôte.
+
+### Champs de force et résistance
+
+La liste `forceFields` permet d’ajouter, de dupliquer, de désactiver ou de supprimer des champs. Chaque entrée possède un `type` (par défaut `"attraction"`) et un indicateur `enabled` (par défaut `true`). Les entrées désactivées comptent dans la limite de huit champs par piste, dont deux au maximum pour `noise` et `curl` réunis. Chaque champ de bruit actif entraîne des calculs sur le GPU pour chaque particule à chaque pas.
+
+| `type` | Réglages et valeurs par défaut |
+|---|---|
+| `attraction`, `vortex` | `centre = [0, 0]`, `strength = 0` px/s², `radius = 0` px (portée illimitée), `falloff = 1`. Une intensité négative repousse ou inverse la rotation. Le rayon et l’exposant d’atténuation sont positifs ou nuls. Avec un exposant nul, l’intensité reste constante dans le rayon. |
+| `noise`, `curl` | `strength = 0` px/s², `noiseScale = 64` px (strictement positif), `noiseSpeed = 1`. `noise` perturbe le mouvement de façon continue. `curl` produit des tourbillons. Tous deux suivent le temps de simulation. |
+| `sine` | `direction = 0` et `phase = 0` en degrés, `amplitude = 0` px et `frequency = 1` Hz (positives ou nulles), `randomPhase = false`. Le mouvement oscille dans les limites de l’amplitude choisie. |
+
+Pour l’attraction et le tourbillon, `targetSpace = "emitter"` définit un centre local. En simulation monde, chaque particule conserve son repère de naissance. Choisissez `"world"` pour viser un point commun en pixels de la carte ou en coordonnées logiques du Canvas parent. Une piste locale convertit le point par la transformation inverse courante et ignore ce champ si elle n’est pas inversible. Pour suivre un point mobile, renseignez `targetParameter` (par défaut `""`) et mettez à jour la [cible nommée](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Temps, rendu et particules.md#emitterforcefield>) par script.
+
+`curves.drag` ajoute une résistance à l’amortissement constant `damping`. Tous deux valent `0` par seconde par défaut. La courbe utilise `t = age / lifetime`, calculé pour chaque particule indépendamment du temps de la piste. Pour un pas de `dt` secondes, la vitesse est multipliée par `exp(-(damping + max(0, drag(t))) * dt)`.
+
+### Paramètres nommés
+
+Saisissez directement un nom sur une piste ou un champ de force pour lui associer un paramètre. Chaque `Emitter` possède ses propres noms, sensibles à la casse. Une chaîne vide laisse le réglage sans liaison. Un même nom impose un même type. Par exemple, attribuez `Intensity` à la taille et à l’émission pour les piloter avec un seul nombre.
+
+| Liaison | Valeur par défaut | Effet |
+|---|---|---|
+| `colourParameter` | `sf.Color` blanc | Multiplie la couleur de la particule et la teinte de l’hôte, y compris l’alpha. |
+| `sizeParameter` | `1` | Multiplie les deux dimensions du sprite, son allongement et la limite de cet allongement. Avec `maxStretch = 12` et un multiplicateur de `2`, la limite passe à 24 pixels logiques. Une limite de `0` reste illimitée. |
+| `emissionParameter` | `1` | Multiplie les quantités émises automatiquement selon le temps ou la distance et les salves programmées des pistes d’émission indépendantes. Sur une piste enfant ou résidente, ce champ ne crée aucune liaison, même si le JSON le conserve. |
+| `targetParameter` | `centre` de chaque champ | Fournit un `sf.Vector2f` dans le repère cible du champ d’attraction ou du tourbillon. |
+
+La couleur et la taille s’appliquent aussi aux particules déjà visibles sans modifier leur trajectoire. Les multiplicateurs doivent être finis, positifs ou nuls. Si une piste sans boucle ne comporte qu’une seule salve de quantité positive pendant sa durée, un multiplicateur positif arrondit la quantité à l’entier le plus proche (les demis à l’entier supérieur), avec un minimum d’une particule. Pour les pistes en boucle ou comportant plusieurs salves, les fractions des salves se cumulent séparément de celles de l’émission continue. Une émission à `0` saute les naissances automatiques sans rattrapage. Ce réglage laisse inchangés les appels manuels à `emit`, le nombre de particules résidentes, le nombre d’enfants par événement et la vitesse de lecture. Voir [Emitter](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Temps, rendu et particules.md#emitter>) pour le pilotage par script.
 
 ## Émission, espace et propriété
 
 ### Modes de cycle de vie
 
-- **`emission` :** combine l’émission temporelle, l’émission selon la distance parcourue par l’hôte, les salves et `emit(trackName, count)`. Avec `loop = true`, les cycles se répètent sur `duration` ; désactiver `loop` arrête l’émission automatique après `duration`, tandis que les particules vivantes terminent leur vie. Les emplacements GPU fonctionnent comme un tampon circulaire qui écrase les emplacements les plus anciens une fois `capacity` atteint — la capacité est un budget de simulation, pas une garantie de survie.
+- **`emission` :** une piste indépendante combine l’émission temporelle, l’émission selon la distance parcourue par l’hôte, les salves et `emit(trackName, count)`. Avec `loop = true`, les cycles se répètent sur `duration` ; désactiver `loop` arrête l’émission automatique après `duration`, tandis que les particules vivantes terminent leur vie. Les emplacements GPU fonctionnent comme un tampon circulaire qui écrase les emplacements les plus anciens une fois `capacity` atteint — la capacité est un budget de simulation, pas une garantie de survie.
 - **`resident` :** fait naître `count` particules après `delay`. Avec `loop = true`, chaque particule se recycle sur sa propre durée de vie sans nouvelle émission ; avec `loop = false`, l’ensemble initial expire une seule fois. L’émission temporelle/par distance, les salves et l’`emit` manuel ne s’appliquent pas. L’animation d’images de l’atlas fonctionne indépendamment du mode de la piste.
 - **`prewarm` :** ne s’applique qu’aux pistes en boucle. Avant le début de la lecture, le GPU simule des cycles complets couvrant la durée de vie maximale des particules, l’hôte étant immobile, avec une limite de `120` pas fixes par image. Le temps de lecture public reste à `0` pendant le préchauffage ; un redémarrage rejoue le préchauffage.
+
+### Pistes enfants
+
+Pour laisser une braise à l’endroit où chaque étincelle s’éteint, créez une piste `emission`, activez `subEmitter` et sélectionnez la piste des étincelles. La ressource `Sparks` du modèle Tour magique utilise ce réglage.
+
+```json
+{ "subEmitter": { "sourceTrack": "Burst", "event": "death", "count": 1 } }
+```
+
+Le JSON exige le nom exact d’une autre piste dans `sourceTrack` et la valeur `"birth"` (naissance) ou `"death"` (mort) dans `event`. `count` vaut `1` par défaut et accepte les entiers de `1` à `8`. La source peut être une piste d’émission ou une piste résidente. Une piste enfant ne peut pas servir de source. Désactiver la source désactive ses enfants. Renommer la source dans l’éditeur met à jour les références des enfants. Confirmer la suppression d’une source supprime aussi les pistes enfants indiquées.
+
+La naissance utilise la position après le premier pas de simulation, même lorsqu’une nouvelle particule remplace l’occupante d’un emplacement déjà pris. Une mort naturelle utilise la dernière position valide avant l’expiration. Le recyclage d’une particule résidente en boucle déclenche les deux événements. L’enfant hérite uniquement de la position et conserve son propre mouvement, sa couleur, sa durée de vie et son espace `local` ou `world`. Il suit le préchauffage de la source et ne permet ni émission indépendante, ni appel manuel à `emit`, ni préchauffage autonome. `stop(false)` arrête l’émission et le recyclage sur la piste source. Les particules encore en vie peuvent déclencher `death` à leur expiration et leurs enfants continuent jusqu’à la fin de leur vie. `stop(true)` supprime immédiatement toutes les particules sans déclencher `death`.
+
+Chaque emplacement source réserve `count` emplacements enfants. La capacité enfant vaut `capacité source × count` et ne peut pas dépasser 1 000 000. Un nouveau déclenchement au même emplacement remplace les enfants précédents, même encore vivants. L’éditeur indique la capacité résultante et la mémoire d’état GPU sur la base de 192 octets par emplacement pour les deux tampons.
 
 ### Espace de coordonnées et échelle
 
@@ -106,4 +179,4 @@ Les particules se mettent automatiquement en pause lorsque leur acteur est invis
 
 > **Important :** les particules communes nécessitent un GPU compatible (OpenGL ES 3 sur mobile). Les GPU non pris en charge déclenchent une erreur, sans solution de repli sur CPU.
 
-Les collisions, les traînées, le bruit et les sous-émetteurs sont hors du périmètre de ce système de particules.
+Ce système de particules ne gère ni les collisions ni les traînées.
