@@ -43,8 +43,16 @@ std::string commonVertex(bool draw) {
          {"// LUDORK_ATTRIBUTES", particleAttributes(draw)}});
 }
 
-std::string particleOutputs() {
+std::string updateInterface(bool child) {
     std::string result;
+    if (child) {
+        result += "#define LUDORK_CHILD_UPDATE\n";
+        for (const auto& attribute : gpu_particle_layout::ParentAttributes) {
+            result += attribute.components == 1 ? "IN float " : "IN vec2 ";
+            result += attribute.name;
+            result += ";\n";
+        }
+    }
     for (const char* name : gpu_particle_layout::FeedbackNames) {
         result += "OUT vec4 " + std::string(name) + ";\n";
     }
@@ -53,7 +61,7 @@ std::string particleOutputs() {
 
 }  // namespace
 
-std::string emitterUpdateShader() {
+std::string emitterUpdateShader(bool child) {
     using Type = EmitterForceField::Type;
     const auto fieldType = [](Type value) {
         return std::to_string(static_cast<int>(value)) + ".0";
@@ -61,7 +69,7 @@ std::string emitterUpdateShader() {
     return expandShader(
         generated::shaders::Emitter::UpdateVertex,
         {{"// LUDORK_COMMON\n", commonVertex(false)},
-         {"// LUDORK_OUTPUTS\n", particleOutputs()},
+         {"// LUDORK_OUTPUTS\n", updateInterface(child)},
          {"LUDORK_FIELD_START",
           std::to_string(gpu_particle_layout::FieldStart)},
          {"LUDORK_FIELD_STRIDE",

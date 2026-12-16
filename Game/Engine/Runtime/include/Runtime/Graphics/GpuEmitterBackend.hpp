@@ -1,6 +1,7 @@
 #pragma once
 
 #include <RuntimeApi.hpp>
+#include <Runtime/Graphics/EmitterParameters.hpp>
 #include <Runtime/Graphics/EmitterStatistics.hpp>
 #include <Runtime/Graphics/GpuEmitterConfiguration.hpp>
 #include <SFML/Graphics/Color.hpp>
@@ -8,6 +9,7 @@
 #include <SFML/Graphics/Transform.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace sf {
@@ -32,8 +34,12 @@ public:
     void emit(const std::string& trackName, int count);
     void setSpeed(float speed);
     void setColour(const sf::Color& colour);
-    void setVector2Parameter(const std::string& name, sf::Vector2f value);
-    void resetVector2Parameter(const std::string& name);
+    void setColourParameter(const std::string& name,
+                            std::optional<sf::Color> value);
+    void setFloatParameter(const std::string& name, std::optional<float> value);
+    void setVector2Parameter(const std::string& name,
+                             std::optional<sf::Vector2f> value);
+    void setParameters(const EmitterParameters& parameters);
     float getSpeed() const;
     float getTime() const;
     bool isPlaying() const;
@@ -42,7 +48,8 @@ public:
     void setProfiling(bool enabled);
     void tick(float deltaTime);
     void tick(float deltaTime, bool collectRetired);
-    void draw(sf::RenderTarget& target, sf::RenderStates states);
+    void draw(sf::RenderTarget& target, sf::RenderStates states,
+              const std::optional<std::string>& onlyTrack = std::nullopt);
     void setHostTransform(const sf::Transform& transform);
     void resetHostMotion();
     bool isWarming() const;

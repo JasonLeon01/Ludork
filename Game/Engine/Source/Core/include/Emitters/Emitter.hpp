@@ -3,7 +3,9 @@
 #include <CoreMinimal.hpp>
 #include <EngineRuntimeApi.hpp>
 #include <Emitters/EmitterConfiguration.hpp>
+#include <Runtime/Graphics/EmitterParameters.hpp>
 #include <Runtime/Graphics/EmitterStatistics.hpp>
+#include <optional>
 
 BIND_CLASS()
 class LUDORK_ENGINE_API Emitter : public RuntimeObject {
@@ -39,9 +41,19 @@ public:
     BIND_METHOD()
     void setColour(const sf::Color& colour);
     BIND_METHOD()
+    void setColourParameter(const std::string& name, const sf::Color& value);
+    BIND_METHOD()
+    void resetColourParameter(const std::string& name);
+    BIND_METHOD()
+    void setFloatParameter(const std::string& name, float value);
+    BIND_METHOD()
+    void resetFloatParameter(const std::string& name);
+    BIND_METHOD()
     void setVector2Parameter(const std::string& name, sf::Vector2f value);
     BIND_METHOD()
     void resetVector2Parameter(const std::string& name);
+    BIND_METHOD()
+    void resetParameters();
     BIND_METHOD(Pure = true)
     float getSpeed() const;
     BIND_METHOD(Pure = true)
@@ -56,7 +68,10 @@ public:
     void setProfiling(bool enabled);
 
     void tick(float deltaTime);
-    void draw(sf::RenderTarget& target, sf::RenderStates states = {});
+    void draw(sf::RenderTarget& target, sf::RenderStates states = {},
+              const std::optional<std::string>& onlyTrack = std::nullopt);
+    void setParameters(
+        const ludork::runtime::graphics::EmitterParameters& parameters);
     void setHostTransform(const sf::Transform& transform);
     void resetHostMotion();
     bool isWarming() const;

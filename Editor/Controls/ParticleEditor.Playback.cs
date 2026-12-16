@@ -19,6 +19,7 @@ namespace Ludork.Controls;
 public sealed partial class ParticleEditor
 {
     private readonly ParticlePreviewSurface previewSurface = new();
+    private readonly ParticleDebugPanel debugParameters = new();
     private readonly TextBlock previewStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = EditorTheme.Brush("TextMuted"), Margin = new Thickness(12) };
     private readonly TextBlock statistics = new() { Foreground = EditorTheme.Brush("TextMuted"), Margin = new Thickness(6), TextWrapping = TextWrapping.Wrap };
     private readonly Button playButton = new() { Content = LocaleService.Get("PARTICLE_PLAY") };
@@ -44,12 +45,19 @@ public sealed partial class ParticleEditor
     private double previewSpan;
     private double timelineThumbWidth;
     private long generation;
+    private long sentParameterRevision;
 
     private Control createPreview()
     {
-        Grid root = new();
+        Grid root = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        previewSurface.MinWidth = 0;
+        Grid.SetColumnSpan(previewSurface, 2);
         root.Children.Add(previewSurface);
         root.Children.Add(previewStatus);
+        Grid.SetColumn(debugParameters, 1);
+        root.Children.Add(debugParameters);
+        debugParameters.ExpandedChanged += expanded => Grid.SetColumnSpan(previewSurface, expanded ? 1 : 2);
+        debugParameters.Changed += requestRender;
         previewSurface.Focusable = true;
         previewSurface.PointerPressed += (_, _) => previewSurface.Focus();
         EditorZoomInput.BindReset(previewSurface, () => previewZoom.Value = 1);
@@ -197,11 +205,24 @@ public sealed partial class ParticleEditor
 
     private void requestLoad()
     {
+        debugParameters.Reload(tracks);
         previewSpan = Math.Max(1, timeTags.MaximumTime);
+        ILookup<string, JsonObject> children = tracks.OfType<JsonObject>()
+            .Where(item => item["subEmitter"] is JsonObject && JsonScalar.Bool(item["enabled"], true))
+            .ToLookup(item => JsonScalar.String(item["subEmitter"]!["sourceTrack"], ""), StringComparer.Ordinal);
         foreach (JsonObject item in tracks.OfType<JsonObject>())
         {
+            if (item["subEmitter"] is JsonObject)
+                continue;
             double end = number(item["delay"], 0) + number(item["duration"], 2);
-            previewSpan = Math.Max(previewSpan, JsonScalar.Bool(item["loop"], true) ? Math.Max(10, end) : end);
+            double lifetime = number(item["lifetime"]?[1], 2);
+            double tail = 0;
+            foreach (JsonObject child in children[text(item, "name", "Track")])
+            {
+                double wait = JsonScalar.String(child["subEmitter"]?["event"]) == "death" ? lifetime : 0;
+                tail = Math.Max(tail, wait + number(child["lifetime"]?[1], 2));
+            }
+            previewSpan = Math.Max(previewSpan, JsonScalar.Bool(item["loop"], true) ? Math.Max(10, end + tail) : end + tail);
         }
         syncTimeline();
         if (previewClient is null)
@@ -241,27 +262,25 @@ public sealed partial class ParticleEditor
         JsonObject asset = ParticlePreviewAssetBuilder.Build(data, gameData.Assets.CurvesData);
         if (asset["previewError"] is JsonValue error)
             throw new InvalidOperationException(error.GetValue<string>());
-        JsonArray previewTracks = asset["tracks"] as JsonArray ?? new JsonArray();
-        for (int index = 0; index < previewTracks.Count; index++)
-        {
-            if (previewTracks[index] is not JsonObject item)
-                continue;
-            if (solo.IsChecked == true && index != selectedTrack)
-                item["enabled"] = false;
-        }
         return asset;
     }
 
     private async Task runPreviewAsync(ParticlePreviewClient client, CancellationToken token)
     {
         workerRunning = true;
+        long revision = generation;
         try
         {
             while (!token.IsCancellationRequested && (pendingLoad || pendingSeek || pendingRender || pendingDelta > 0))
             {
-                long revision = generation;
+                revision = generation;
                 string command = pendingLoad ? "load" : pendingSeek ? "seek" : pendingDelta > 0 ? "advance" : "render";
                 JsonObject? asset = command == "load" ? previewAsset() : null;
+                string? soloTrack = asset is not null && solo.IsChecked == true && track is JsonObject selected
+                    ? text(selected, "name", "Track") : null;
+                long parameterRevision = debugParameters.Revision;
+                JsonObject? parameters = asset is not null || parameterRevision != sentParameterRevision
+                    ? debugParameters.Snapshot() : null;
                 double delta = pendingDelta;
                 double target = targetTime;
                 pendingRender = false;
@@ -273,9 +292,10 @@ public sealed partial class ParticleEditor
                 int height = Math.Clamp((int)previewSurface.Bounds.Height, 240, 1080);
                 ParticlePreviewFrame? frame = await client.RenderAsync(command, revision, width, height,
                     (double)(previewZoom.Value ?? 1), (double)(playbackSpeed.Value ?? 1), Key, asset,
-                    target, delta, token);
+                    soloTrack, parameters, target, delta, token);
                 if (revision != generation || frame is null)
                     continue;
+                sentParameterRevision = parameterRevision;
                 if (command == "load" && target > 0)
                     pendingSeek = true;
                 if (command == "seek")
@@ -304,7 +324,7 @@ public sealed partial class ParticleEditor
         }
         catch (Exception exception) when (PreviewHostConnection.IsProtocolException(exception) || exception is InvalidOperationException)
         {
-            if (!token.IsCancellationRequested)
+            if (!token.IsCancellationRequested && (revision == generation || !pendingLoad))
             {
                 pendingLoad = pendingSeek = pendingRender = false;
                 setPlaying(false);
@@ -316,6 +336,8 @@ public sealed partial class ParticleEditor
         finally
         {
             workerRunning = false;
+            if (!token.IsCancellationRequested && pendingLoad)
+                schedulePreview();
         }
     }
 

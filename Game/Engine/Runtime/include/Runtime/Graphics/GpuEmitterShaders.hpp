@@ -14,7 +14,8 @@ public:
         Update,
         Draw,
         Mask,
-        Reduction
+        Reduction,
+        ChildUpdate
     };
 
     static std::vector<ShaderCache::Program> programs();

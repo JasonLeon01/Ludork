@@ -8,6 +8,7 @@
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/ConcurrentResourceCache.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/Graphics/GpuEmitterCurveLayout.hpp>
 #include <Runtime/Graphics/GpuEmitterShaders.hpp>
@@ -50,8 +51,9 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
       resources(std::move(gpu)),
       texture(particleTexture(data.texture)),
       trackUniforms_{{
-          {static_cast<float>(data.capacity), data.resident ? 1.f : 0.f,
-           data.loop ? 1.f : 0.f, data.world ? 1.f : 0.f},
+          {static_cast<float>(data.capacity),
+           data.resident && !data.subEmitter ? 1.f : 0.f, data.loop ? 1.f : 0.f,
+           data.world ? 1.f : 0.f},
           {static_cast<float>(data.shape), data.radius, data.innerRadius,
            data.direction},
           {data.spread, data.damping, data.radialAcceleration,
@@ -122,11 +124,17 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
     const std::size_t stateBytes =
         static_cast<std::size_t>(definition.capacity) *
         gpu_particle_layout::StateStrideBytes;
-    for (auto& buffer : buffers) {
-        buffer = resources->device->createBuffer(stateBytes,
-                                                 sf::rhi::BufferUsage::Dynamic);
-        if (!buffer) {
-            throw std::runtime_error("Cannot allocate GPU particle state");
+    if (data.subEmitter) {
+        resources->prepareChildUpdate();
+    }
+    buffers.resize(data.subEmitter ? data.subEmitter->count : 1);
+    for (auto& group : buffers) {
+        for (auto& buffer : group) {
+            buffer = resources->device->createBuffer(
+                stateBytes, sf::rhi::BufferUsage::Dynamic);
+            if (!buffer) {
+                throw std::runtime_error("Cannot allocate GPU particle state");
+            }
         }
     }
     curves = resources->device->createFloatTexture(
@@ -198,12 +206,14 @@ sf::Transform GpuTrackImpl::transform(const sf::Transform& host,
 void GpuTrackImpl::reset() {
     births = 0;
     credit = 0;
+    burstCredit_ = 0;
+    lastSpawnCount_ = 0;
     pending = 0;
     initializedResident = false;
     lastBirth = 0;
     warmTime = 0;
     warmEnd =
-        definition.prewarm && definition.loop
+        !definition.subEmitter && definition.prewarm && definition.loop
             ? std::ceil(std::max(definition.duration, definition.lifetime.y) /
                         definition.duration) *
                   definition.duration
@@ -213,46 +223,89 @@ void GpuTrackImpl::reset() {
 void GpuTrackImpl::simulate(float time, float delta, int count,
                             const sf::Vector2f& motion,
                             const sf::Transform& host, int seed, bool draining,
-                            bool resetState) {
-    sf::Shader& program = *resources->updateShader;
-    resources->updateProgram->setSampler("uCurves", curves);
+                            bool resetState, const GpuTrackImpl* parent) {
+    auto& update = parent ? resources->childUpdate : resources->update;
+    sf::Shader& program = *update.shader;
+    update.program->setSampler("uCurves", curves);
     const std::uint64_t baseSeed = static_cast<std::uint64_t>(seed) + seedSalt_;
     if (hasNoise_) {
         trackUniforms_[9][3] =
             static_cast<float>(baseSeed % gpu_particle_random::SeedModulus);
         program.setUniform("uFieldTime", time);
     }
-    if (resources->boundTrackUniforms != trackUniforms_) {
-        resources->updateProgram->setUniform(
-            "uTrack", sf::rhi::UniformType::Vec4, trackUniforms_.data(),
-            trackUniforms_.size());
-        resources->boundTrackUniforms = trackUniforms_;
+    if (update.boundTrackUniforms != trackUniforms_) {
+        update.program->setUniform("uTrack", sf::rhi::UniformType::Vec4,
+                                   trackUniforms_.data(),
+                                   trackUniforms_.size());
+        update.boundTrackUniforms = trackUniforms_;
     }
     program.setUniform("uDelta", delta);
     program.setUniform("uReset", resetState ? 1.f : 0.f);
-    program.setUniform(
-        "uSeed", static_cast<float>((baseSeed + (births / definition.capacity) *
-                                                    GenerationStride) %
-                                    gpu_particle_random::SeedModulus));
+    lastSpawnCount_ = std::min(count, definition.capacity);
+    const std::uint64_t start =
+        parent ? parent->births - parent->lastSpawnCount_ : births;
     program.setUniform("uBirthStart",
-                       static_cast<float>(births % definition.capacity));
-    program.setUniform("uBirthCount", static_cast<float>(std::min(
-                                          count, definition.capacity)));
-    program.setUniform("uDraining", draining ? 1.f : 0.f);
-    program.setUniform("uMotion", motion);
+                       static_cast<float>(start % definition.capacity));
+    program.setUniform(
+        "uBirthCount",
+        static_cast<float>(parent ? parent->lastSpawnCount_ : lastSpawnCount_));
     sf::Vector2f shapeScale;
     const sf::Transform pose = transform(host, shapeScale);
     program.setUniform("uShapeScale", shapeScale);
     program.setUniform("uHost", sf::Glsl::Mat4(pose.getMatrix()));
-    if (!resources->device->transformVertices(
-            resources->updateProgram,
-            {{buffers[input], 0}, {resources->indices, 0}},
-            static_cast<std::size_t>(definition.capacity),
-            buffers[1 - input])) {
-        throw std::runtime_error("GPU particle simulation submission failed");
+    std::vector<sf::rhi::VertexBufferBinding> bindings(parent ? 4 : 2);
+    bindings[1].buffer = resources->indices;
+    if (parent) {
+        bindings[2].buffer = parent->buffers.front()[1 - parent->input];
+        bindings[3].buffer = parent->buffers.front()[parent->input];
+        sf::Vector2f unused;
+        sf::Transform transfer = parent->definition.world
+                                     ? sf::Transform::Identity
+                                     : parent->transform(host, unused);
+        if (!definition.world) {
+            const float* m = pose.getMatrix();
+            if (m[0] * m[5] == m[1] * m[4]) {
+                draining = true;
+            } else {
+                transfer = pose.getInverse() * transfer;
+            }
+        }
+        program.setUniform("uParentToChild",
+                           sf::Glsl::Mat4(transfer.getMatrix()));
+        program.setUniform("uOnDeath", definition.subEmitter->event ==
+                                               EmitterSubEmitter::Event::Death
+                                           ? 1.f
+                                           : 0.f);
+    } else {
+        program.setUniform("uMotion", motion);
+    }
+    program.setUniform("uDraining", draining ? 1.f : 0.f);
+    for (std::size_t group = 0; group < buffers.size(); ++group) {
+        const std::uint64_t salt =
+            parent ? group * GroupStride
+                   : (births / definition.capacity) * GenerationStride;
+        program.setUniform(
+            "uSeed", static_cast<float>((baseSeed + salt) %
+                                        gpu_particle_random::SeedModulus));
+        bindings[0].buffer = buffers[group][input];
+        if (!resources->device->transformVertices(
+                update.program, bindings,
+                static_cast<std::size_t>(definition.capacity),
+                buffers[group][1 - input])) {
+            throw std::runtime_error(
+                "GPU particle simulation submission failed");
+        }
     }
     input = 1 - input;
-    births += static_cast<std::uint64_t>(std::min(count, definition.capacity));
+    births += static_cast<std::uint64_t>(lastSpawnCount_);
+}
+
+void GpuTrackImpl::stepChild(const GpuTrackImpl& parent, float time,
+                             float delta, const sf::Transform& host, int seed,
+                             bool draining) {
+    if (delta > 0.f) {
+        simulate(time, delta, 0, {}, host, seed, draining, false, &parent);
+    }
 }
 void GpuTrackImpl::step(float previous, float current, float delta,
                         float distance, const sf::Vector2f& motion,
@@ -267,20 +320,28 @@ void GpuTrackImpl::step(float previous, float current, float delta,
                 count += definition.count;
                 initializedResident = true;
             }
-        } else {
-            const float activeTime =
-                definition.loop
-                    ? std::max(0.f, to) - std::max(0.f, from)
-                    : std::clamp(to, 0.f, definition.duration) -
-                          std::clamp(from, 0.f, definition.duration);
-            if (activeTime > 0) {
-                credit += static_cast<double>(activeTime) * definition.rate +
-                          static_cast<double>(distance) *
-                              definition.distanceRate * activeTime / delta;
-                const double generated = std::floor(credit);
-                count += static_cast<int>(std::min(
-                    generated, static_cast<double>(definition.capacity)));
-                credit -= generated;
+        } else if (emissionScale > 0.f) {
+            const auto accrue = [&](double& balance, double amount) {
+                balance += amount * emissionScale;
+                const double generated = std::floor(balance);
+                count = static_cast<int>(
+                    std::min(static_cast<double>(definition.capacity),
+                             count + generated));
+                balance -= generated;
+            };
+            const float end =
+                definition.loop ? to : std::min(to, definition.duration);
+            const float start = std::max(from, 0.f);
+            if (end > start) {
+                const double fraction =
+                    start == from && end == to
+                        ? 1.0
+                        : std::min(1.0,
+                                   (static_cast<double>(end) - start) / delta);
+                accrue(credit, (static_cast<double>(delta) * definition.rate +
+                                static_cast<double>(distance) *
+                                    definition.distanceRate) *
+                                   fraction);
             }
             for (const EmitterBurst& burst : definition.bursts) {
                 const auto eventsBefore = [&](double time) {
@@ -307,9 +368,7 @@ void GpuTrackImpl::step(float previous, float current, float delta,
                 };
                 const double emitted =
                     std::max(0.0, eventsBefore(to) - eventsBefore(from));
-                count = static_cast<int>(
-                    std::min(static_cast<double>(definition.capacity),
-                             count + emitted * burst.count));
+                accrue(burstCredit_, emitted * burst.count);
             }
         }
     }
@@ -323,8 +382,19 @@ void GpuTrackImpl::step(float previous, float current, float delta,
 void GpuTrackImpl::draw(sf::RenderTarget& target,
                         const sf::RenderStates& states,
                         const sf::Transform& host, const sf::Color& colour) {
+    if (sizeScale == 0.f) {
+        return;
+    }
     sf::Shader& program = *resources->drawShader;
-    program.setUniform("uTint", sf::Glsl::Vec4(colour));
+    sf::Glsl::Vec4 tint(colour);
+    if (parameterColour != sf::Color::White) {
+        const sf::Glsl::Vec4 multiplier(parameterColour);
+        tint.x *= multiplier.x;
+        tint.y *= multiplier.y;
+        tint.z *= multiplier.z;
+        tint.w *= multiplier.w;
+    }
+    program.setUniform("uTint", tint);
     resources->drawProgram->setSampler("uImage", sf::rhi::getTexture(*texture));
     resources->drawProgram->setSampler("uCurves", curves);
     const sf::Transform projection =
@@ -344,10 +414,10 @@ void GpuTrackImpl::draw(sf::RenderTarget& target,
             "sceneDirectLight", sf::rhi::getTexture(*lighting->directLight));
     }
     program.setUniform("uWorld", definition.world ? 1.f : 0.f);
-    program.setUniform(
-        "uAlignment",
-        sf::Glsl::Vec3(static_cast<float>(definition.alignment),
-                       definition.stretchFactor, definition.maxStretch));
+    program.setUniform("uAlignment",
+                       sf::Glsl::Vec4(static_cast<float>(definition.alignment),
+                                      definition.stretchFactor * sizeScale,
+                                      definition.maxStretch, sizeScale));
     program.setUniform("uRandomColour", definition.randomColour ? 1.f : 0.f);
     using Blend = EmitterTrackParameters::BlendMode;
     program.setUniform(
@@ -386,13 +456,17 @@ void GpuTrackImpl::draw(sf::RenderTarget& target,
     sf::rhi::DrawSettings settings;
     settings.shader = resources->drawProgram;
     settings.blendMode = GpuEmitterShaders::blendMode(definition.blend);
-    if (!nativeTarget->commands().drawVertices(
-            sf::rhi::getTargetState(target),
-            {{buffers[input], 0}, {resources->corners, 0}}, 0,
-            gpu_particle_layout::QuadVertexCount,
-            static_cast<std::size_t>(definition.capacity),
-            sf::PrimitiveType::Triangles, settings)) {
-        throw std::runtime_error("GPU particle drawing submission failed");
+    const auto state = sf::rhi::getTargetState(target);
+    std::vector<sf::rhi::VertexBufferBinding> bindings(2);
+    bindings[1].buffer = resources->corners;
+    for (const auto& group : buffers) {
+        bindings[0].buffer = group[input];
+        if (!nativeTarget->commands().drawVertices(
+                state, bindings, 0, gpu_particle_layout::QuadVertexCount,
+                static_cast<std::size_t>(definition.capacity),
+                sf::PrimitiveType::Triangles, settings)) {
+            throw std::runtime_error("GPU particle drawing submission failed");
+        }
     }
 }
 }  // namespace ludork::runtime::graphics

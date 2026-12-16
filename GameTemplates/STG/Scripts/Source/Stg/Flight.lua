@@ -1,6 +1,7 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local GeneralDataKey = require("Enums.GeneralDataKey")
+local Particle = require("Enums.Particle")
 local Data = require("Global.Data")
 local Validation = require("Global.Data.Validation")
 local Stages = require("Source.Configs.Stages")
@@ -9,6 +10,21 @@ local Projectiles = require("Source.Stg.Projectiles")
 local GameSystem = require("Source.System")
 
 local Input = Engine.Input
+
+---@param player  Engine.Actor
+---@param powered boolean
+local function syncStardust(player, powered)
+    local component = player.emitterComp
+    if component == nil or component.resource ~= Particle.Stardust then
+        return
+    end
+    local emitter = assert(component:getEmitter())
+    if powered then
+        emitter:setFloatParameter("Intensity", 1.3)
+    else
+        emitter:resetFloatParameter("Intensity")
+    end
+end
 
 ---@param flight Source.Stg.Flight
 ---@param spawn  Source.Stg.Spawn
@@ -68,6 +84,7 @@ function Flight:init(map, stage, pilot)
     self._player = assert(map:getPlayer())
     self._player:setColor(sf.Color.White)
     self._player:setPosition(sf.Vector2f.new(self.x - 16, self.y - 16))
+    syncStardust(self._player, pilot.remaining > 0)
     self._protection = 0
     self._cooldown = 0
     self.lives = Stages.lives
@@ -191,6 +208,7 @@ function Flight:update(dt)
         self:_confirm()
         return
     end
+    local wasPowered = self.pilot.remaining > 0
     local elapsed = math.min(dt, 0.2)
     local steps = math.max(1, math.ceil(elapsed * 30))
     for _ = 1, steps do
@@ -198,6 +216,10 @@ function Flight:update(dt)
         if not self:isPlaying() then
             break
         end
+    end
+    local powered = self.pilot.remaining > 0
+    if powered ~= wasPowered then
+        syncStardust(self._player, powered)
     end
 end
 

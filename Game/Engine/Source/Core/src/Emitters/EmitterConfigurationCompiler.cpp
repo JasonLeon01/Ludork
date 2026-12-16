@@ -3,6 +3,7 @@
 
 #include <Curve.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/Graphics/GpuEmitterCurveLayout.hpp>
 #include <Vector4Curve.hpp>
@@ -11,7 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
-#include <set>
+#include <unordered_map>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -310,15 +311,41 @@ ludork::runtime::graphics::GpuEmitterConfiguration compileEmitterConfiguration(
     result.simulationRate = configuration.simulationRate;
     result.seed = configuration.seed;
     result.tracks.reserve(configuration.tracks.size());
-    std::set<std::string> names;
+    std::unordered_map<std::string, const EmitterTrack*> sources;
     for (const EmitterTrack& track : configuration.tracks) {
-        if (!names.insert(track.name).second) {
+        if (!sources.emplace(track.name, &track).second) {
             throw std::invalid_argument("Duplicate particle track: " +
                                         track.name);
         }
         validateTrackParameters(track);
+    }
+    for (const EmitterTrack& track : configuration.tracks) {
         ludork::runtime::graphics::GpuEmitterConfiguration::Track compiled;
         static_cast<EmitterTrackParameters&>(compiled) = track;
+        if (const auto& trigger = track.subEmitter) {
+            const auto found = sources.find(trigger->sourceTrack);
+            if (track.resident || trigger->sourceTrack.empty() ||
+                found == sources.end() || found->second->subEmitter) {
+                throw std::invalid_argument(
+                    "Invalid particle sub-emitter source or mode: " +
+                    track.name);
+            }
+            validateEnum(
+                trigger->event,
+                ludork::runtime::graphics::EmitterSubEmitter::Event::Death,
+                "subEmitter.event");
+            requireRange(trigger->count, 1, 8, "subEmitter.count");
+            const auto& parent = *found->second;
+            if (parent.capacity > MaximumTrackCapacity / trigger->count) {
+                throw std::invalid_argument(
+                    "Particle sub-emitter capacity exceeds 1000000: " +
+                    track.name);
+            }
+            compiled.capacity = parent.capacity;
+            compiled.enabled = track.enabled && parent.enabled;
+            compiled.loop = false;
+            compiled.prewarm = false;
+        }
         bakeCurves(compiled, track.curves);
         result.tracks.push_back(std::move(compiled));
     }

@@ -1,11 +1,13 @@
 #include <Runtime/Graphics/GpuEmitterBackend.hpp>
 #include "GpuEmitterBackendImpl.hpp"
 #include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Window/Context.hpp>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -25,24 +27,82 @@ GpuEmitterBackend::~GpuEmitterBackend() {
 }
 void GpuEmitterBackend::setConfiguration(
     GpuEmitterConfiguration configuration) {
-    shutdown();
-    impl_->data = std::move(configuration);
-    impl_->drawOrder.clear();
-    impl_->vectorParameters.clear();
-    for (const auto& track : impl_->data.tracks) {
-        if (track.enabled) {
-            impl_->drawOrder.emplace_back(track.sortOrder,
-                                          impl_->drawOrder.size());
+    decltype(impl_->parameters) parameters;
+    decltype(impl_->drawOrder) order;
+    decltype(impl_->groups) groups;
+    std::unordered_map<std::string, std::size_t> sourceGroups;
+    int capacity = 0;
+    for (const auto& track : configuration.tracks) {
+        const std::size_t index = order.size();
+        const auto bind = [&](const std::string& name,
+                              const EmitterParameterValue& defaultValue) {
+            if (name.empty()) {
+                return;
+            }
+            auto [it, inserted] = parameters.try_emplace(name);
+            auto& parameter = it->second;
+            if (inserted) {
+                parameter.value = defaultValue;
+            } else if (parameter.value.index() != defaultValue.index()) {
+                throw std::invalid_argument(
+                    "Conflicting particle parameter types: " + name);
+            }
+            if (track.enabled && (parameter.tracks.empty() ||
+                                  parameter.tracks.back() != index)) {
+                parameter.tracks.push_back(index);
+            }
+        };
+        bind(track.colourParameter, sf::Color::White);
+        bind(track.sizeParameter, 1.f);
+        if (!track.resident && !track.subEmitter) {
+            bind(track.emissionParameter, 1.f);
         }
         for (const auto& field : track.forceFields) {
-            if ((field.type == EmitterForceField::Type::Attraction ||
-                 field.type == EmitterForceField::Type::Vortex) &&
-                !field.targetParameter.empty()) {
-                impl_->vectorParameters.try_emplace(field.targetParameter);
+            if (field.type == EmitterForceField::Type::Attraction ||
+                field.type == EmitterForceField::Type::Vortex) {
+                bind(field.targetParameter, sf::Vector2f{});
             }
         }
+        if (!track.enabled) {
+            continue;
+        }
+        const int lanes = track.subEmitter ? track.subEmitter->count : 1;
+        if (lanes <= 0 || track.capacity <= 0 ||
+            track.capacity >
+                (std::numeric_limits<int>::max() - capacity) / lanes) {
+            throw std::invalid_argument(
+                "Particle capacity exceeds integer limit");
+        }
+        capacity += track.capacity * lanes;
+        order.emplace_back(track.sortOrder, index);
+        if (!track.subEmitter) {
+            sourceGroups.emplace(track.name, groups.size());
+            groups.push_back({index, {}});
+        }
     }
-    std::ranges::sort(impl_->drawOrder);
+    std::size_t index = 0;
+    for (const auto& track : configuration.tracks) {
+        if (!track.enabled) {
+            continue;
+        }
+        if (const auto& trigger = track.subEmitter) {
+            auto& group = groups.at(sourceGroups.at(trigger->sourceTrack));
+            group.children.push_back(index);
+            group.childLife = std::max(group.childLife, track.lifetime.y);
+            if (trigger->event == EmitterSubEmitter::Event::Death) {
+                group.deathChildLife =
+                    std::max(group.deathChildLife, track.lifetime.y);
+            }
+        }
+        ++index;
+    }
+    std::ranges::sort(order);
+    shutdown();
+    impl_->data = std::move(configuration);
+    impl_->parameters = std::move(parameters);
+    impl_->drawOrder = std::move(order);
+    impl_->groups = std::move(groups);
+    impl_->capacity = capacity;
     restart();
 }
 void GpuEmitterBackend::play() {
@@ -75,6 +135,9 @@ void GpuEmitterBackend::restart() {
     impl_->accumulatedMotion = {};
 }
 void GpuEmitterBackend::stop(bool clear) {
+    if (!impl_->draining) {
+        impl_->drainTime = impl_->time;
+    }
     impl_->draining = true;
     impl_->pending.clear();
     if (clear) {
@@ -99,7 +162,8 @@ void GpuEmitterBackend::emit(const std::string& trackName, int count) {
                      [&](const auto& track) {
                          return track.name == trackName;
                      });
-    if (found == impl_->data.tracks.end() || found->resident) {
+    if (found == impl_->data.tracks.end() || found->resident ||
+        found->subEmitter) {
         throw std::invalid_argument("Unknown emission track: " + trackName);
     }
     int& pending = impl_->pending[trackName];
@@ -121,30 +185,99 @@ float GpuEmitterBackend::getSpeed() const {
 void GpuEmitterBackend::setColour(const sf::Color& colour) {
     impl_->colour = colour;
 }
+void GpuEmitterBackend::setColourParameter(const std::string& name,
+                                           std::optional<sf::Color> value) {
+    impl_->setParameter(name, value);
+}
+void GpuEmitterBackend::setFloatParameter(const std::string& name,
+                                          std::optional<float> value) {
+    impl_->setParameter(name, value);
+}
 void GpuEmitterBackend::setVector2Parameter(const std::string& name,
-                                            sf::Vector2f value) {
-    if (!std::isfinite(value.x) || !std::isfinite(value.y)) {
-        throw std::invalid_argument(
-            "Particle vector parameter must be finite: " + name);
+                                            std::optional<sf::Vector2f> value) {
+    impl_->setParameter(name, value);
+}
+void GpuEmitterBackend::setParameters(const EmitterParameters& parameters) {
+    for (const auto& [name, value] : parameters) {
+        impl_->requireParameter(name, value);
     }
-    impl_->setVector2Parameter(name, value);
+    for (auto& [name, parameter] : impl_->parameters) {
+        const auto found = parameters.find(name);
+        impl_->updateParameter(
+            name, parameter,
+            found != parameters.end() ? &found->second : nullptr);
+    }
 }
-void GpuEmitterBackend::resetVector2Parameter(const std::string& name) {
-    impl_->setVector2Parameter(name, std::nullopt);
-}
-void GpuEmitterBackend::Impl::setVector2Parameter(
-    const std::string& name, std::optional<sf::Vector2f> value) {
-    const auto found = vectorParameters.find(name);
-    if (found == vectorParameters.end()) {
-        throw std::invalid_argument("Unknown particle vector parameter: " +
+
+GpuEmitterBackend::Impl::Parameter& GpuEmitterBackend::Impl::requireParameter(
+    const std::string& name, const EmitterParameterValue& value) {
+    const auto found = parameters.find(name);
+    if (found == parameters.end()) {
+        throw std::invalid_argument("Unknown particle parameter: " + name);
+    }
+    if (found->second.value.index() != value.index()) {
+        throw std::invalid_argument("Incorrect particle parameter type: " +
                                     name);
     }
-    if (found->second == value) {
+    if (const auto* scalar = std::get_if<float>(&value);
+        scalar && (!std::isfinite(*scalar) || *scalar < 0)) {
+        throw std::invalid_argument(
+            "Particle multiplier must be finite and nonnegative: " + name);
+    }
+    if (const auto* point = std::get_if<sf::Vector2f>(&value);
+        point && (!std::isfinite(point->x) || !std::isfinite(point->y))) {
+        throw std::invalid_argument("Particle target must be finite: " + name);
+    }
+    return found->second;
+}
+
+template <typename T>
+void GpuEmitterBackend::Impl::setParameter(const std::string& name,
+                                           const std::optional<T>& value) {
+    const EmitterParameterValue typed = value.value_or(T{});
+    updateParameter(name, requireParameter(name, typed),
+                    value ? &typed : nullptr);
+}
+
+void GpuEmitterBackend::Impl::updateParameter(
+    const std::string& name, Parameter& parameter,
+    const EmitterParameterValue* value) {
+    if (parameter.overridden == (value != nullptr) &&
+        (!value || parameter.value == *value)) {
         return;
     }
-    found->second = value;
-    for (auto& track : tracks) {
-        track->setVector2Parameter(name, value);
+    parameter.overridden = value != nullptr;
+    if (value) {
+        parameter.value = *value;
+    }
+    if (!tracks.empty()) {
+        applyParameter(name, parameter);
+    }
+}
+
+void GpuEmitterBackend::Impl::applyParameter(const std::string& name,
+                                             const Parameter& parameter) {
+    for (const auto index : parameter.tracks) {
+        auto& track = *tracks[index];
+        if (const auto* scalar = std::get_if<float>(&parameter.value)) {
+            const float scale = parameter.overridden ? *scalar : 1.f;
+            if (track.definition.sizeParameter == name) {
+                track.sizeScale = scale;
+            }
+            if (track.definition.emissionParameter == name) {
+                track.emissionScale = scale;
+            }
+        } else if (const auto* tint =
+                       std::get_if<sf::Color>(&parameter.value)) {
+            track.parameterColour =
+                parameter.overridden ? *tint : sf::Color::White;
+        } else {
+            track.setVector2Parameter(
+                name,
+                parameter.overridden
+                    ? std::optional{std::get<sf::Vector2f>(parameter.value)}
+                    : std::nullopt);
+        }
     }
 }
 float GpuEmitterBackend::getTime() const {
@@ -154,13 +287,7 @@ bool GpuEmitterBackend::isPlaying() const {
     return impl_->playing;
 }
 int GpuEmitterBackend::getCapacity() const {
-    int capacity = 0;
-    for (const auto& track : impl_->data.tracks) {
-        if (track.enabled) {
-            capacity += track.capacity;
-        }
-    }
-    return capacity;
+    return impl_->capacity;
 }
 void GpuEmitterBackend::setProfiling(bool enabled) {
     impl_->profiling = enabled;
@@ -222,14 +349,12 @@ void GpuEmitterBackend::Impl::prepare() {
                         definition, resources));
             }
         }
-        for (const auto& [name, value] : vectorParameters) {
-            if (value) {
-                for (auto& track : prepared) {
-                    track->setVector2Parameter(name, value);
-                }
+        tracks.swap(prepared);
+        for (const auto& [name, parameter] : parameters) {
+            if (parameter.overridden) {
+                applyParameter(name, parameter);
             }
         }
-        tracks.swap(prepared);
     }
     if (reset) {
         statistics.reset();
@@ -276,8 +401,10 @@ void GpuEmitterBackend::Impl::sampleStatistics() {
     std::vector<GpuStatisticsImpl::StateBuffer> buffers;
     buffers.reserve(tracks.size());
     for (const auto& track : tracks) {
-        buffers.emplace_back(track->buffers[track->input],
-                             track->definition.capacity);
+        for (const auto& group : track->buffers) {
+            buffers.emplace_back(group[track->input],
+                                 track->definition.capacity);
+        }
     }
     statistics->submit(buffers, time,
                        finished && (!sample || sample->sampleTime < time));
@@ -340,6 +467,20 @@ void GpuEmitterBackend::Impl::pollQueries() {
     }
 }
 
+void GpuEmitterBackend::Impl::stepGroup(const Group& group, float previous,
+                                        float current, float delta,
+                                        sf::Vector2f motion) {
+    auto& parent = *tracks[group.parent];
+    parent.step(previous, current, delta, motion.length(), motion, host,
+                data.seed, draining);
+    const float clock =
+        parent.warmEnd > 0 ? current : parent.warmTime + current;
+    for (const auto child : group.children) {
+        tracks[child]->stepChild(parent, clock, delta, host, data.seed,
+                                 draining);
+    }
+}
+
 void GpuEmitterBackend::tick(float deltaTime) {
     tick(deltaTime, true);
 }
@@ -362,14 +503,14 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
     for (int iteration = 0; iteration < MaximumPrewarmStepsPerFrame;
          ++iteration) {
         warming = false;
-        for (auto& track : impl_->tracks) {
+        for (const auto& group : impl_->groups) {
+            auto& track = impl_->tracks[group.parent];
             if (track->warmTime + PrewarmTimeTolerance < track->warmEnd) {
                 const float previous = track->warmTime;
                 track->warmTime = std::min(track->warmEnd,
                                            previous + static_cast<float>(step));
-                track->step(previous, track->warmTime,
-                            track->warmTime - previous, 0, {}, impl_->host,
-                            impl_->data.seed, false);
+                impl_->stepGroup(group, previous, track->warmTime,
+                                 track->warmTime - previous, {});
                 if (track->warmTime + PrewarmTimeTolerance >= track->warmEnd) {
                     track->lastBirth -= track->warmEnd;
                     track->warmEnd = 0;
@@ -401,10 +542,9 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
     for (int index = 0; index < steps; ++index) {
         const float previous = static_cast<float>(impl_->time);
         impl_->time += step;
-        for (auto& track : impl_->tracks) {
-            track->step(previous, static_cast<float>(impl_->time),
-                        static_cast<float>(step), motion.length(), motion,
-                        impl_->host, impl_->data.seed, impl_->draining);
+        for (const auto& group : impl_->groups) {
+            impl_->stepGroup(group, previous, static_cast<float>(impl_->time),
+                             static_cast<float>(step), motion);
         }
         impl_->remainder -= step;
     }
@@ -413,14 +553,25 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
     }
     impl_->endQuery(query);
     bool finished = true;
-    for (const auto& track : impl_->tracks) {
-        const auto& data = track->definition;
-        const float end =
-            impl_->draining
-                ? track->lastBirth
-                : std::max(track->lastBirth, data.delay + data.duration);
-        if ((!impl_->draining && data.loop) ||
-            impl_->time < end + data.lifetime.y) {
+    for (const auto& group : impl_->groups) {
+        const auto& track = *impl_->tracks[group.parent];
+        const auto& data = track.definition;
+        double end;
+        if (impl_->draining) {
+            const double lastBirth =
+                data.resident && data.loop ? impl_->drainTime : track.lastBirth;
+            end = std::max(lastBirth + data.lifetime.y,
+                           impl_->drainTime + group.childLife);
+        } else {
+            const double lastBirth =
+                std::max(track.lastBirth, data.delay + data.duration);
+            end = lastBirth + std::max(group.childLife,
+                                       data.lifetime.y + group.deathChildLife);
+            if (group.deathChildLife > 0) {
+                end += step;
+            }
+        }
+        if ((!impl_->draining && data.loop) || impl_->time < end) {
             finished = false;
             break;
         }
@@ -430,8 +581,8 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
         impl_->playing = false;
     }
 }
-void GpuEmitterBackend::draw(sf::RenderTarget& target,
-                             sf::RenderStates states) {
+void GpuEmitterBackend::draw(sf::RenderTarget& target, sf::RenderStates states,
+                             const std::optional<std::string>& onlyTrack) {
     if (impl_->data.tracks.empty()) {
         return;
     }
@@ -446,8 +597,10 @@ void GpuEmitterBackend::draw(sf::RenderTarget& target,
     Impl::Query* query = impl_->beginQuery(false);
     if (!invisible) {
         for (const auto& entry : impl_->drawOrder) {
-            impl_->tracks[entry.second]->draw(target, states, impl_->host,
-                                              impl_->colour);
+            const auto& track = impl_->tracks[entry.second];
+            if (!onlyTrack || *onlyTrack == track->definition.name) {
+                track->draw(target, states, impl_->host, impl_->colour);
+            }
         }
     }
     impl_->sampleStatistics();

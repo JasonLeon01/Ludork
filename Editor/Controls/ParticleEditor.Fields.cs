@@ -27,29 +27,44 @@ public sealed partial class ParticleEditor
             curveHost.Content = null;
             return;
         }
+        bool child = current["subEmitter"] is JsonObject;
         module("PARTICLE_MAIN", main =>
         {
             addText(main, current, "name");
             addBool(main, current, "enabled", true);
-            addChoice(main, current, "mode", ["emission", "resident"]);
-            addNumber(main, current, "duration", 2, 0.001, 3600);
-            addNumber(main, current, "delay", 0, 0, 3600);
-            addBool(main, current, "loop", true);
-            addBool(main, current, "prewarm", false);
-            addNumber(main, current, "capacity", 1024, 1, 1000000, 1);
+            if (!child)
+            {
+                addChoice(main, current, "mode", ["emission", "resident"]);
+                addNumber(main, current, "duration", 2, 0.001, 3600);
+                addNumber(main, current, "delay", 0, 0, 3600);
+                addBool(main, current, "loop", true);
+                addBool(main, current, "prewarm", false);
+                int largestChild = childTracks(current).Select(item => (int)number(item["subEmitter"]?["count"], 1)).DefaultIfEmpty(1).Max();
+                addNumber(main, current, "capacity", 1024, 1, ParticleAssetSchema.MaximumCapacity / Math.Max(1, largestChild), 1);
+            }
             addVector(main, current, "lifetime", [1, 2], 0.001, 3600);
         }, true);
-        module("PARTICLE_EMISSION", emission =>
-        {
-            if (text(current, "mode", "emission") == "resident")
-                addNumber(emission, current, "count", 32, 0, number(current["capacity"], 1024), 1);
-            else
+        module("PARTICLE_SUB_EMITTER", panel => addSubEmitter(panel, current), child);
+        if (!child)
+            module("PARTICLE_EMISSION", emission =>
             {
-                addNumber(emission, current, "rate", 30, 0, 100000);
-                addNumber(emission, current, "distanceRate", 0, 0, 100000);
-                addBursts(emission, current);
-            }
-        }, true);
+                if (text(current, "mode", "emission") == "resident")
+                    addNumber(emission, current, "count", 32, 0, number(current["capacity"], 1024), 1);
+                else
+                {
+                    addNumber(emission, current, "rate", 30, 0, 100000);
+                    addNumber(emission, current, "distanceRate", 0, 0, 100000);
+                    addBursts(emission, current);
+                }
+            }, true);
+        module("PARTICLE_PARAMETERS", parameters =>
+        {
+            addText(parameters, current, "colourParameter");
+            addText(parameters, current, "sizeParameter");
+            if (ParticleAssetSchema.UsesEmission(current))
+                addText(parameters, current, "emissionParameter");
+            parameters.Children.Add(hint("PARTICLE_PARAMETERS_HINT"));
+        });
         module("PARTICLE_SHAPE", shape =>
         {
             addChoice(shape, current, "shape", ["point", "line", "rectangle", "disk", "ring"]);
@@ -201,12 +216,19 @@ public sealed partial class ParticleEditor
 
     private void addText(StackPanel parent, JsonObject owner, string property)
     {
+        JsonObject[] children = property == "name" && ReferenceEquals(owner, track) ? childTracks(owner) : [];
         TextBox box = EditorInputs.CreateEditableTextBox(text(owner, property));
         HistoryMergeBehavior.Attach(box, gameData);
         box.TextChanged += (_, _) =>
         {
-            owner[property] = box.Text ?? string.Empty;
-            commitFields(owner, property);
+            string value = box.Text ?? string.Empty;
+            if (value == text(owner, property) || !ReferenceEquals(owner.Root, data))
+                return;
+            owner[property] = value;
+            if (children.Length > 0)
+                renameParent(owner, children, value);
+            else
+                commitFields(owner, property);
         };
         box.LostFocus += (_, _) =>
         {

@@ -18,7 +18,7 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
 
     public async Task<ParticlePreviewFrame?> RenderAsync(
         string command, long generation, int width, int height, double zoom, double speed,
-        string assetKey, JsonObject? asset, double time, double deltaTime,
+        string assetKey, JsonObject? asset, string? soloTrack, JsonObject? parameters, double time, double deltaTime,
         CancellationToken cancellationToken)
     {
         if (!await connection.StartAsync(cancellationToken))
@@ -36,7 +36,11 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
             request["assetKey"] = assetKey;
             request["asset"] = asset.DeepClone();
             request["asset"]!["type"] = "particle";
+            if (soloTrack is not null)
+                request["soloTrack"] = soloTrack;
         }
+        if (parameters is not null)
+            request["parameters"] = parameters;
         JsonObject response = await connection.ExchangeAsync(request, CancellationToken.None);
         cancellationToken.ThrowIfCancellationRequested();
         if (response["type"]?.GetValue<string>() == "particleStale")

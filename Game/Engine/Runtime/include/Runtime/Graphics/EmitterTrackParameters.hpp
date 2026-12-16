@@ -4,10 +4,12 @@
 #include <RuntimeApi.hpp>
 #include <Runtime/Graphics/EmitterBurst.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -74,6 +76,18 @@ struct LUDORK_RUNTIME_API EmitterTrackParameters {
 
     BIND_PROPERTY()
     bool resident = false;
+
+    BIND_PROPERTY()
+    std::optional<EmitterSubEmitter> subEmitter;
+
+    BIND_PROPERTY()
+    std::string colourParameter;
+
+    BIND_PROPERTY()
+    std::string sizeParameter;
+
+    BIND_PROPERTY()
+    std::string emissionParameter;
 
     BIND_PROPERTY()
     bool loop = true;

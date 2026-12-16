@@ -1,6 +1,7 @@
 #pragma once
 #include <Runtime/Graphics/GpuEmitterConfiguration.hpp>
 #include "GpuResourcesImpl.hpp"
+#include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/Graphics/RenderStates.hpp>
 #include <array>
@@ -8,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ludork::runtime::graphics {
 class GpuTrackImpl {
@@ -15,7 +17,7 @@ public:
     GpuEmitterConfiguration::Track definition;
     std::shared_ptr<GpuResourcesImpl> resources;
     std::shared_ptr<sf::Texture> texture;
-    std::array<std::shared_ptr<sf::rhi::Buffer>, 2> buffers;
+    std::vector<std::array<std::shared_ptr<sf::rhi::Buffer>, 2>> buffers;
     std::shared_ptr<sf::rhi::Texture> curves;
     int input = 0;
     std::uint64_t births = 0;
@@ -25,6 +27,9 @@ public:
     float lastBirth = 0;
     float warmTime = 0;
     float warmEnd = 0;
+    sf::Color parameterColour = sf::Color::White;
+    float emissionScale = 1;
+    float sizeScale = 1;
     GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
                  std::shared_ptr<GpuResourcesImpl> gpu);
     ~GpuTrackImpl();
@@ -34,6 +39,8 @@ public:
     void step(float previous, float current, float delta, float distance,
               const sf::Vector2f& motion, const sf::Transform& host, int seed,
               bool draining);
+    void stepChild(const GpuTrackImpl& parent, float time, float delta,
+                   const sf::Transform& host, int seed, bool draining);
     void draw(sf::RenderTarget& target, const sf::RenderStates& states,
               const sf::Transform& host, const sf::Color& colour);
 
@@ -41,13 +48,17 @@ private:
     static constexpr std::uint32_t NameHashOffset = 2166136261u;
     static constexpr std::uint32_t NameHashPrime = 16777619u;
     static constexpr std::uint32_t GenerationStride = 13u;
+    static constexpr std::uint32_t GroupStride = 4099u;
 
     gpu_particle_layout::TrackUniforms trackUniforms_;
+    double burstCredit_ = 0;
+    int lastSpawnCount_ = 0;
     bool hasNoise_ = false;
     std::uint32_t seedSalt_ = NameHashOffset;
     void simulate(float time, float delta, int count,
                   const sf::Vector2f& motion, const sf::Transform& host,
-                  int seed, bool draining, bool reset);
+                  int seed, bool draining, bool reset,
+                  const GpuTrackImpl* parent = nullptr);
     sf::Transform transform(const sf::Transform& host,
                             sf::Vector2f& shapeScale) const;
 };

@@ -12,6 +12,9 @@
   "tracks": [
     {
       "name": "Burst",
+      "colourParameter": "HitTint",
+      "emissionParameter": "Intensity",
+      "sizeParameter": "Size",
       "enabled": true,
       "mode": "emission",
       "delay": 0,
@@ -206,6 +209,35 @@
               "arriveTangent": 0,
               "leaveTangent": 0
             }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Embers",
+      "mode": "emission",
+      "space": "world",
+      "duration": 0.2,
+      "loop": false,
+      "rate": 0,
+      "subEmitter": { "sourceTrack": "Burst", "event": "death", "count": 1 },
+      "colourParameter": "HitTint",
+      "sizeParameter": "Size",
+      "texture": "/Game/Assets/Particles/Glow.png",
+      "blend": "add",
+      "direction": -90,
+      "spread": 50,
+      "speed": [6, 16],
+      "lifetime": [0.16, 0.32],
+      "sizeMin": [4, 4],
+      "sizeMax": [8, 8],
+      "colourMin": [255, 65, 8, 75],
+      "colourMax": [255, 152, 35, 130],
+      "curves": {
+        "alpha": {
+          "keys": [
+            { "time": 0, "value": 1 },
+            { "time": 1, "value": 0 }
           ]
         }
       }

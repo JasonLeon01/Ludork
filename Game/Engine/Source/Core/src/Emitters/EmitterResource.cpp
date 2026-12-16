@@ -2,6 +2,7 @@
 #include "EmitterCurveChannels.hpp"
 #include <Curve.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Vector4CurveData.hpp>
 #include <LudorkGenerated/ResourceFileConstants.hpp>
 #include <utility>
@@ -272,6 +273,25 @@ EmitterConfiguration parseEmitterConfiguration(const RuntimeData& data) {
         track.resident =
             choice<bool>(map, "mode", {{"emission", false}, {"resident", true}},
                          track.resident);
+        track.colourParameter = string(map, "colourParameter", "");
+        track.sizeParameter = string(map, "sizeParameter", "");
+        track.emissionParameter = string(map, "emissionParameter", "");
+        if (const auto* input = reader::findValue(map, "subEmitter")) {
+            const auto& trigger =
+                reader::requireMap(*input, "particle.subEmitter");
+            using Event = ludork::runtime::graphics::EmitterSubEmitter::Event;
+            auto& child = track.subEmitter.emplace();
+            child.sourceTrack = reader::requireString(
+                reader::requireValue(trigger, "sourceTrack",
+                                     "particle.subEmitter"),
+                "particle.subEmitter.sourceTrack");
+            reader::requireValue(trigger, "event", "particle.subEmitter");
+            child.event = choice<Event>(
+                trigger, "event",
+                {{"birth", Event::Birth}, {"death", Event::Death}},
+                child.event);
+            child.count = integer(trigger, "count", child.count);
+        }
         track.world = choice<bool>(
             map, "space", {{"local", false}, {"world", true}}, track.world);
         using Blend = EmitterTrack::BlendMode;

@@ -193,10 +193,10 @@ public sealed partial class ParticleEditor : UserControl
                 duplicateTrack(current);
         };
         MenuItem remove = new() { Header = LocaleService.Get("PARTICLE_REMOVE_TRACK"), IsEnabled = current is not null };
-        remove.Click += (_, _) =>
+        remove.Click += async (_, _) =>
         {
             if (current is not null)
-                removeTrack(current);
+                await removeTrackAsync(current);
         };
         ContextMenu menu = new()
         {
@@ -230,8 +230,7 @@ public sealed partial class ParticleEditor : UserControl
         if (gameData.AssetPaths.TryResolveAsset(glow, out _))
             created["texture"] = glow;
         tracks.Add(created);
-        commit();
-        refreshTracks(tracks.Count - 1);
+        commit(tracks.Count - 1);
     }
 
     private void duplicateTrack(JsonObject current)
@@ -242,18 +241,7 @@ public sealed partial class ParticleEditor : UserControl
         JsonObject copy = (JsonObject)current.DeepClone();
         copy["name"] = uniqueTrackName(text(current, "name") + " (copy)");
         tracks.Insert(index + 1, copy);
-        commit();
-        refreshTracks(index + 1);
-    }
-
-    private void removeTrack(JsonObject current)
-    {
-        int index = tracks.IndexOf(current);
-        if (index < 0)
-            return;
-        tracks.RemoveAt(index);
-        commit();
-        refreshTracks(index);
+        commit(index + 1);
     }
 
     private string uniqueTrackName(string name)
@@ -265,19 +253,24 @@ public sealed partial class ParticleEditor : UserControl
         return result;
     }
 
-    private void commit()
+    private void commit(int? selection = null)
     {
         committing = true;
         gameData.Assets.UpdateParticle(Key, data);
         committing = false;
         documentRevision = document.Revision;
+        if (selection is int index)
+            refreshTracks(index);
         requestLoad();
     }
 
     private void commitFields(JsonObject owner, params string[] properties)
+        => commitEdits(EditorJsonEdits.Properties(data, owner, properties));
+
+    private void commitEdits(IReadOnlyList<JsonDataEdit> edits)
     {
         committing = true;
-        gameData.ApplyDocumentEdits("Particles", Key, EditorJsonEdits.Properties(data, owner, properties), origin: this);
+        gameData.ApplyDocumentEdits("Particles", Key, edits, origin: this);
         committing = false;
         documentRevision = document.Revision;
         requestLoad();

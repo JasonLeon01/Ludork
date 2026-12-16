@@ -1,5 +1,6 @@
 #include "Protocol/PreviewMessageNames.hpp"
 #include "Particle/ParticlePreviewSessionImpl.hpp"
+#include "Map/MapPreviewData.hpp"
 
 #include "Protocol/FrameFiles.hpp"
 #include "Protocol/PreviewProtocol.hpp"
@@ -8,6 +9,7 @@
 #include <Emitters/Emitter.hpp>
 #include <Emitters/EmitterResource.hpp>
 #include <Runtime/Graphics/EmitterStatistics.hpp>
+#include <Runtime/Graphics/EmitterParameters.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
 #include <Utf8Path.hpp>
@@ -30,6 +32,32 @@
 
 namespace ludork::preview_host {
 namespace {
+namespace reader = ludork::runtime::value_reader;
+
+void updateParameters(Emitter& emitter, const RuntimeData::Map& request) {
+    const auto* input = reader::findValue(request, "parameters");
+    if (!input || input->isNil()) {
+        return;
+    }
+    const auto& values =
+        reader::requireMap(*input, "Particle request.parameters");
+    ludork::runtime::graphics::EmitterParameters parameters;
+    for (const auto& [name, value] : values) {
+        if (const auto* components = value.getIf<RuntimeData::Array>()) {
+            if (components->size() == 2) {
+                parameters.emplace(name,
+                                   map_preview_data::vector(values, name));
+            } else {
+                parameters.emplace(name,
+                                   map_preview_data::colour(values, name));
+            }
+        } else {
+            parameters.emplace(name, reader::requireFloat(
+                                         value, "Particle parameter " + name));
+        }
+    }
+    emitter.setParameters(parameters);
+}
 
 const RuntimeData& field(const RuntimeData::Map& request,
                          const std::string& name) {
@@ -198,7 +226,7 @@ RuntimeData ParticlePreviewSession::Impl::Session::frame(
     const std::string& sessionId, std::int64_t generation, bool seeking,
     FrameFiles& frameFiles) {
     target->clear(background);
-    emitter->draw(*target, sf::RenderStates::Default);
+    emitter->draw(*target, sf::RenderStates::Default, soloTrack);
     target->display();
     const RuntimeData statistics = statisticsData(emitter->getStatistics());
     const std::chrono::steady_clock::time_point readbackBegin =
@@ -279,20 +307,42 @@ RuntimeData ParticlePreviewSession::Impl::render(
         ludork::runtime::value_reader::requireString(
             field(request, "assetKey"), "Particle request.assetKey");
         const RuntimeData& asset = field(request, "asset");
-        const EmitterConfiguration configuration =
+        EmitterConfiguration configuration =
             ludork::engine::emitters::parseEmitterConfiguration(asset);
         std::unique_ptr<Session> loaded = std::make_unique<Session>();
+        if (const auto* solo = reader::findValue(request, "soloTrack");
+            solo && !solo->isNil()) {
+            loaded->soloTrack =
+                reader::requireString(*solo, "Particle request.soloTrack");
+            const auto selected = std::ranges::find(
+                configuration.tracks, *loaded->soloTrack, &EmitterTrack::name);
+            if (selected == configuration.tracks.end()) {
+                throw std::invalid_argument("Unknown particle solo track: " +
+                                            *loaded->soloTrack);
+            }
+            for (auto& track : configuration.tracks) {
+                if (&track != &*selected &&
+                    (!selected->subEmitter ||
+                     selected->subEmitter->sourceTrack != track.name)) {
+                    track.enabled = false;
+                }
+            }
+        }
         using Blend =
             ludork::runtime::graphics::EmitterTrackParameters::BlendMode;
-        if (std::ranges::any_of(configuration.tracks, [](const auto& track) {
-                return track.enabled && (track.blend == Blend::Multiply ||
-                                         track.blend == Blend::Screen);
+        if (std::ranges::any_of(configuration.tracks, [&](const auto& track) {
+                return track.enabled &&
+                       (!loaded->soloTrack ||
+                        track.name == *loaded->soloTrack) &&
+                       (track.blend == Blend::Multiply ||
+                        track.blend == Blend::Screen);
             })) {
             loaded->background = sf::Color(128, 128, 128);
         }
         loaded->configureTarget(size, zoom);
         loaded->emitter = std::make_unique<Emitter>();
         loaded->emitter->setConfiguration(configuration);
+        updateParameters(*loaded->emitter, request);
         loaded->emitter->setProfiling(true);
         loaded->simulationRate = configuration.simulationRate;
         loaded->rewind();
@@ -301,6 +351,9 @@ RuntimeData ParticlePreviewSession::Impl::render(
         throw std::invalid_argument("Particle preview session has not loaded");
     }
     Session& session = *sessions.at(sessionId);
+    if (command != protocol::command::Load) {
+        updateParameters(*session.emitter, request);
+    }
     session.configureTarget(size, zoom);
     session.emitter->setSpeed(speed);
     bool seeking = false;

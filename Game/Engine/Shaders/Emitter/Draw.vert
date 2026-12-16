@@ -8,7 +8,7 @@ uniform mat4 uProjection, uHost;
 uniform float uWorld, uFrameRate, uFrameCount, uFrameLoop, uRandomFrame;
 uniform float uRandomColour;
 uniform vec2 uGrid, uFrameOptions;
-uniform vec3 uAlignment;
+uniform vec4 uAlignment;
 uniform vec4 uRect;
 uniform vec4 uTint;
 vec2 frameUv(float frame) {
@@ -58,7 +58,7 @@ vec2 orientSprite(vec2 point, float rotation) {
 void main() {
     float age = clamp(a1.x/a1.y,0.0,1.0);
     vec4 transformCurve=sampleCurves(age,0.0);
-    vec2 point = orientSprite(corner*a2.xy*transformCurve.yz, transformCurve.w*DEGREES_TO_RADIANS);
+    vec2 point = orientSprite(corner*a2.xy*transformCurve.yz*uAlignment.w, transformCurve.w*DEGREES_TO_RADIANS);
     vec2 position;
     if (uWorld > 0.5) position=a0.xy+point;
     else position=(uHost*vec4(a0.xy+point,0.0,1.0)).xy;

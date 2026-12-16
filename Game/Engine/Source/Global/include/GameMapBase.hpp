@@ -9,6 +9,8 @@
 #include <CoreMinimal.hpp>
 #include <Gameplay/Actor.hpp>
 #include <Light.hpp>
+#include <Runtime/Graphics/EmitterParameters.hpp>
+#include <optional>
 #include <tuple>
 
 using ActorPtr = std::shared_ptr<Actor>;
@@ -49,9 +51,11 @@ public:
     /// in seconds and the resource's time tags in chronological order.
     BIND_METHOD(metadata_parameters = {particleKey = {enum = "Enums.Particle",
                                                       valueType = "string"}},
-                returns = "duration,timeTags")
+                defaults = {nil}, returns = "duration,timeTags")
     std::tuple<float, std::vector<AnimationTimeTag>> playParticleOnce(
-        const std::string& particleKey, const sf::Vector2f& worldPosition);
+        const std::string& particleKey, const sf::Vector2f& worldPosition,
+        const std::optional<ludork::runtime::graphics::EmitterParameters>&
+            parameters = std::nullopt);
 
     BIND_METHOD(metadata = false)
     void _drawOneShotParticles(const Camera& camera);

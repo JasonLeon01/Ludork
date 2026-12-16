@@ -31,6 +31,7 @@ struct ParticlePreviewSession::Impl {
         sf::Context context;
         std::unique_ptr<sf::RenderTexture> target;
         sf::Color background = sf::Color::Transparent;
+        std::optional<std::string> soloTrack;
         std::unique_ptr<Emitter> emitter;
         int simulationRate = 60;
         std::optional<double> seekTime;

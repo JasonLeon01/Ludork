@@ -4,7 +4,13 @@
 uniform vec4 uTrack[LUDORK_TRACK_COUNT];
 
 uniform float uDelta, uReset, uSeed, uBirthStart, uBirthCount, uDraining, uFieldTime;
-uniform vec2 uShapeScale, uMotion;
+uniform vec2 uShapeScale;
+#ifdef LUDORK_CHILD_UPDATE
+uniform mat4 uParentToChild;
+uniform float uOnDeath;
+#else
+uniform vec2 uMotion;
+#endif
 uniform mat4 uHost;
 const float FULL_CIRCLE_RADIANS = 6.283185307;
 const float RANDOM_STATE_MULTIPLIER = 251.0;
@@ -55,6 +61,10 @@ void applyFields(inout vec2 acceleration, inout vec2 displacement, float previou
             bool worldTarget = options.z > 0.5;
             if (world && !worldTarget) {
                 centre = s4.xy + basis * centre;
+#ifdef LUDORK_CHILD_UPDATE
+            } else if (!world && !worldTarget) {
+                centre += s4.xy;
+#endif
             } else if (!world && worldTarget) {
                 vec2 x = uHost[0].xy, y = uHost[1].xy;
                 float det = x.x*y.y - x.y*y.x;
@@ -84,6 +94,22 @@ void applyFields(inout vec2 acceleration, inout vec2 displacement, float previou
         }
     }
 }
+#ifdef LUDORK_CHILD_UPDATE
+bool parentEvent(bool scheduled, out vec2 origin, out float generation) {
+    bool previousAlive = parentPreviousAge >= 0.0;
+    bool currentAlive = parentCurrentAge >= 0.0;
+    bool recycled = !scheduled && previousAlive && currentAlive &&
+                    parentPreviousGeneration != parentCurrentGeneration;
+    bool birth = scheduled || recycled;
+    bool death = recycled || (!currentAlive && (previousAlive || scheduled));
+    bool usePrevious = uOnDeath > 0.5 && !scheduled;
+    vec2 position = usePrevious ? parentPreviousPosition : parentCurrentPosition;
+    origin = (uParentToChild * vec4(position,0.0,1.0)).xy;
+    generation = mod(uSeed + (usePrevious ? parentPreviousGeneration : parentCurrentGeneration),
+                     LUDORK_EMITTER_SEED_MODULUS);
+    return uDraining < 0.5 && (uOnDeath > 0.5 ? death : birth);
+}
+#endif
 void main() {
     float uCapacity = uTrack[0].x, uResident = uTrack[0].y, uLoop = uTrack[0].z, uWorld = uTrack[0].w;
     float uShape = uTrack[1].x, uRadius = uTrack[1].y, uInnerRadius = uTrack[1].z, uDirection = uTrack[1].w;
@@ -101,10 +127,18 @@ void main() {
         s2=vec4(0.0); s3=vec4(0.0); s4=vec4(0.0); s5=vec4(1.0,0.0,0.0,1.0);
     } else {
         float birthIndex = mod(id - uBirthStart + uCapacity, uCapacity);
+#ifdef LUDORK_CHILD_UPDATE
+        vec2 origin;
+        float generation;
+        bool born = parentEvent(birthIndex < uBirthCount, origin, generation);
+        if (born) {
+#else
         bool born = birthIndex < uBirthCount;
         bool recycle = uResident > 0.5 && uLoop > 0.5 && uDraining < 0.5 && s1.x >= 0.0 && s1.x + uDelta >= s1.y;
         if (born || recycle) {
             float generation = born ? mod(uSeed + floor(id / LUDORK_EMITTER_SEED_MODULUS), LUDORK_EMITTER_SEED_MODULUS) : mod(s4.w + 1.0, LUDORK_EMITTER_SEED_MODULUS);
+            vec2 origin = uWorld > 0.5 ? uHost[3].xy : vec2(0.0);
+#endif
             float seed = mod(mod(id,LUDORK_EMITTER_SEED_MODULUS) * PARTICLE_ID_SEED_MULTIPLIER + generation,LUDORK_EMITTER_SEED_MODULUS);
             float r1=randomValue(seed), r2=randomValue(seed), r3=randomValue(seed), r4=randomValue(seed);
             float r5=randomValue(seed), r6=randomValue(seed), r7=randomValue(seed), r8=randomValue(seed);
@@ -122,11 +156,18 @@ void main() {
             vec2 velocity = heading * mix(uSpeed.x,uSpeed.y,r6);
             s5=vec4(1.0,0.0,0.0,1.0);
             if (uWorld > 0.5) {
+#ifdef LUDORK_CHILD_UPDATE
+                p = (uHost*vec4(p,0.0,0.0)).xy;
+#else
                 p = (uHost*vec4(p,0.0,1.0)).xy;
                 if (born) p -= uMotion * (1.0 - (birthIndex + 0.5) / max(uBirthCount,1.0));
+#endif
                 velocity = (uHost*vec4(velocity,0.0,0.0)).xy;
                 s5 = vec4(uHost[0].xy,uHost[1].xy);
             }
+#ifdef LUDORK_CHILD_UPDATE
+            p += origin;
+#endif
             s0=vec4(p,velocity);
             s1=vec4(0.0,mix(uLifetime.x,uLifetime.y,r7),
                     mix(uRotation.x,uRotation.y,r8)*DEGREES_TO_RADIANS,
@@ -138,11 +179,15 @@ void main() {
             }
             s2=vec4(mix(uSizeMin,uSizeMax,vec2(r10,r11)),r12,0.0);
             s3=mix(uColourMin,uColourMax,vec4(r13,r14,r15,r16));
-            s4=vec4(uWorld > 0.5 ? (uHost*vec4(0.0,0.0,0.0,1.0)).xy : vec2(0.0),randomValue(seed),generation);
+            s4=vec4(origin,randomValue(seed),generation);
         }
         if (s1.x >= 0.0) {
             float dt = uDelta;
+#ifdef LUDORK_CHILD_UPDATE
+            if (born) dt = 0.0;
+#else
             if (born) dt *= 1.0 - (birthIndex + 0.5) / max(uBirthCount,1.0);
+#endif
             float previousAge = s1.x;
             s1.x += dt;
             if (s1.x >= s1.y && uResident > 0.5 && uLoop > 0.5 && uDraining < 0.5) s1.x=mod(s1.x,s1.y);

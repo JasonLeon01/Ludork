@@ -8,6 +8,17 @@
 #include <vector>
 
 namespace ludork::runtime::graphics {
+namespace {
+GpuResourcesImpl::UpdateProgram makeUpdateProgram(
+    const ShaderCache::Program& source) {
+    auto shader = ShaderCache::instantiate(source);
+    auto program = sf::rhi::getShader(*shader);
+    if (!program) {
+        throw std::runtime_error("GPU Emitter update shader is unavailable");
+    }
+    return {std::move(shader), std::move(program), std::nullopt};
+}
+}  // namespace
 
 GpuResourcesImpl::GpuResourcesImpl(std::shared_ptr<sf::rhi::Device> graphics)
     : device(std::move(graphics)) {
@@ -19,13 +30,12 @@ GpuResourcesImpl::GpuResourcesImpl(std::shared_ptr<sf::rhi::Device> graphics)
             "floating-point textures");
     }
     const auto programs = GpuEmitterShaders::programs();
-    updateShader = ShaderCache::instantiate(
+    update = makeUpdateProgram(
         programs[static_cast<std::size_t>(GpuEmitterShaders::Kind::Update)]);
     drawShader = ShaderCache::instantiate(
         programs[static_cast<std::size_t>(GpuEmitterShaders::Kind::Draw)]);
-    updateProgram = sf::rhi::getShader(*updateShader);
     drawProgram = sf::rhi::getShader(*drawShader);
-    if (!updateProgram || !drawProgram) {
+    if (!drawProgram) {
         throw std::runtime_error(
             "GPU Emitter shader resources are unavailable");
     }
@@ -60,6 +70,14 @@ GpuResourcesImpl::GpuResourcesImpl(std::shared_ptr<sf::rhi::Device> graphics)
                 renderer = "Unknown";
                 break;
         }
+    }
+}
+
+void GpuResourcesImpl::prepareChildUpdate() {
+    if (!childUpdate.program) {
+        childUpdate = makeUpdateProgram(
+            GpuEmitterShaders::programs()[static_cast<std::size_t>(
+                GpuEmitterShaders::Kind::ChildUpdate)]);
     }
 }
 

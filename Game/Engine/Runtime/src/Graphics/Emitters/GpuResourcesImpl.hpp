@@ -12,18 +12,23 @@ namespace ludork::runtime::graphics {
 
 class GpuResourcesImpl {
 public:
+    struct UpdateProgram {
+        std::shared_ptr<sf::Shader> shader;
+        std::shared_ptr<sf::rhi::ShaderProgram> program;
+        std::optional<gpu_particle_layout::TrackUniforms> boundTrackUniforms;
+    };
     std::shared_ptr<sf::rhi::Device> device;
-    std::shared_ptr<sf::Shader> updateShader;
+    UpdateProgram update;
+    UpdateProgram childUpdate;
     std::shared_ptr<sf::Shader> drawShader;
-    std::shared_ptr<sf::rhi::ShaderProgram> updateProgram;
     std::shared_ptr<sf::rhi::ShaderProgram> drawProgram;
     std::shared_ptr<sf::rhi::Buffer> corners;
     std::shared_ptr<sf::rhi::Buffer> indices;
     int indexCapacity = 0;
     std::string renderer;
-    std::optional<gpu_particle_layout::TrackUniforms> boundTrackUniforms;
 
     explicit GpuResourcesImpl(std::shared_ptr<sf::rhi::Device> device);
+    void prepareChildUpdate();
     void reserveIndices(int capacity);
     static std::shared_ptr<GpuResourcesImpl> acquire();
 };

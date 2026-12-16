@@ -6,6 +6,8 @@
   "tracks": [
     {
       "name": "Wake",
+      "emissionParameter": "Intensity",
+      "sizeParameter": "Intensity",
       "mode": "emission",
       "space": "world",
       "capacity": 24,

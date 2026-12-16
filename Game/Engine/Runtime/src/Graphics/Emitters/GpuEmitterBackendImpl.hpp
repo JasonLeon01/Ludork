@@ -1,6 +1,7 @@
 #pragma once
 #include <Runtime/Graphics/GpuEmitterBackend.hpp>
 #include <Runtime/Graphics/GpuEmitterConfiguration.hpp>
+#include <Runtime/Graphics/EmitterParameters.hpp>
 #include "GpuTrackImpl.hpp"
 #include "GpuStatisticsImpl.hpp"
 #include <array>
@@ -38,8 +39,20 @@ public:
     std::unique_ptr<Retirement> retirement;
     GpuEmitterConfiguration data;
     std::vector<std::pair<int, std::size_t>> drawOrder;
-    std::unordered_map<std::string, std::optional<sf::Vector2f>>
-        vectorParameters;
+    struct Parameter {
+        EmitterParameterValue value;
+        bool overridden = false;
+        std::vector<std::size_t> tracks;
+    };
+    struct Group {
+        std::size_t parent;
+        std::vector<std::size_t> children;
+        float childLife = 0;
+        float deathChildLife = 0;
+    };
+    std::unordered_map<std::string, Parameter> parameters;
+    std::vector<Group> groups;
+    int capacity = 0;
     std::shared_ptr<GpuResourcesImpl> resources;
     std::vector<std::unique_ptr<GpuTrackImpl>> tracks;
     std::unique_ptr<GpuStatisticsImpl> statistics;
@@ -50,6 +63,7 @@ public:
     bool hasPosition = false;
     bool playing = false;
     bool draining = false;
+    double drainTime = 0;
     bool reset = true;
     bool profiling = false;
     bool finished = false;
@@ -68,8 +82,15 @@ public:
     std::int64_t simulationSample = 0;
     std::int64_t drawSample = 0;
     void prepare();
-    void setVector2Parameter(const std::string& name,
-                             std::optional<sf::Vector2f> value);
+    Parameter& requireParameter(const std::string& name,
+                                const EmitterParameterValue& value);
+    void applyParameter(const std::string& name, const Parameter& parameter);
+    void updateParameter(const std::string& name, Parameter& parameter,
+                         const EmitterParameterValue* value);
+    template <typename T>
+    void setParameter(const std::string& name, const std::optional<T>& value);
+    void stepGroup(const Group& group, float previous, float current,
+                   float delta, sf::Vector2f motion);
     bool needsDrawTargetActivation() const;
     Query* beginQuery(bool simulation);
     void endQuery(Query* query);

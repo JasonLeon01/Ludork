@@ -83,12 +83,38 @@ void Emitter::setColour(const sf::Color& colour) {
     impl_->backend.setColour(colour);
 }
 
+void Emitter::setColourParameter(const std::string& name,
+                                 const sf::Color& value) {
+    impl_->backend.setColourParameter(name, value);
+}
+
+void Emitter::resetColourParameter(const std::string& name) {
+    impl_->backend.setColourParameter(name, std::nullopt);
+}
+
+void Emitter::setFloatParameter(const std::string& name, float value) {
+    impl_->backend.setFloatParameter(name, value);
+}
+
+void Emitter::resetFloatParameter(const std::string& name) {
+    impl_->backend.setFloatParameter(name, std::nullopt);
+}
+
 void Emitter::setVector2Parameter(const std::string& name, sf::Vector2f value) {
     impl_->backend.setVector2Parameter(name, value);
 }
 
 void Emitter::resetVector2Parameter(const std::string& name) {
-    impl_->backend.resetVector2Parameter(name);
+    impl_->backend.setVector2Parameter(name, std::nullopt);
+}
+
+void Emitter::resetParameters() {
+    setParameters({});
+}
+
+void Emitter::setParameters(
+    const ludork::runtime::graphics::EmitterParameters& parameters) {
+    impl_->backend.setParameters(parameters);
 }
 
 float Emitter::getSpeed() const {
@@ -123,8 +149,9 @@ void Emitter::tickScheduled(float deltaTime) {
     impl_->backend.tick(deltaTime, false);
 }
 
-void Emitter::draw(sf::RenderTarget& target, sf::RenderStates states) {
-    impl_->backend.draw(target, states);
+void Emitter::draw(sf::RenderTarget& target, sf::RenderStates states,
+                   const std::optional<std::string>& onlyTrack) {
+    impl_->backend.draw(target, states, onlyTrack);
 }
 
 void Emitter::setHostTransform(const sf::Transform& transform) {

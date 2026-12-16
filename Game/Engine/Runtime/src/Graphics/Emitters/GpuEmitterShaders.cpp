@@ -94,6 +94,18 @@ std::vector<ShaderCache::Program> GpuEmitterShaders::programs() {
     result.push_back(program(
         "Reduction", generated::shaders::Emitter::ReductionVertex,
         generated::shaders::Emitter::ReductionFragment, std::move(reduction)));
+    auto child = particleOptions(false);
+    child.vertexBindings.insert(child.vertexBindings.end(), 2,
+                                {gpu_particle_layout::StateStrideBytes, 0});
+    unsigned int location = gpu_particle_layout::CornerAttributeIndex + 1;
+    for (const auto& attribute : gpu_particle_layout::ParentAttributes) {
+        child.vertexAttributes.push_back(
+            {attribute.name, location, attribute.binding, attribute.components,
+             attribute.offset, "TEXCOORD", location});
+        ++location;
+    }
+    result.push_back(program("ChildUpdate", emitterUpdateShader(true),
+                             emitterFragmentShader(false), std::move(child)));
     return result;
 }
 

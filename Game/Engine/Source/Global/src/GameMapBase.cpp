@@ -94,7 +94,9 @@ GameMapBase::~GameMapBase() {
 }
 
 std::tuple<float, std::vector<AnimationTimeTag>> GameMapBase::playParticleOnce(
-    const std::string& particleKey, const sf::Vector2f& worldPosition) {
+    const std::string& particleKey, const sf::Vector2f& worldPosition,
+    const std::optional<ludork::runtime::graphics::EmitterParameters>&
+        parameters) {
     if (particleKey.empty()) {
         return {};
     }
@@ -107,12 +109,15 @@ std::tuple<float, std::vector<AnimationTimeTag>> GameMapBase::playParticleOnce(
     for (EmitterTrack& track : configuration.tracks) {
         track.loop = false;
         track.prewarm = false;
-        if (track.enabled) {
+        if (track.enabled && !track.subEmitter) {
             duration = std::max(duration, track.delay + track.duration);
         }
     }
     auto emitter = std::make_shared<Emitter>();
     emitter->setConfiguration(configuration);
+    if (parameters) {
+        emitter->setParameters(*parameters);
+    }
     if (duration == 0.0f) {
         return {};
     }

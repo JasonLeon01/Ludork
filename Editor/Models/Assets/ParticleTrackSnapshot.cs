@@ -9,6 +9,10 @@ public sealed class ParticleTrackSnapshot(JsonObject data) : EditorDataSnapshot(
     public string Name => Text("name", "Track");
     public bool Enabled => Boolean("enabled", true);
     public string Mode => Text("mode", "emission");
+    public ParticleSubEmitterSnapshot? SubEmitter => SnapshotData["subEmitter"] is JsonObject sub ? new ParticleSubEmitterSnapshot(sub) : null;
+    public string ColourParameter => Text("colourParameter");
+    public string SizeParameter => Text("sizeParameter");
+    public string EmissionParameter => Text("emissionParameter");
     public double Duration => Number("duration", 2);
     public double Delay => Number("delay");
     public bool Loop => Boolean("loop", true);

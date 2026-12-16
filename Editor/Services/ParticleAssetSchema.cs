@@ -6,8 +6,11 @@ using System.Text.Json.Nodes;
 
 namespace Ludork.Services;
 
-public static class ParticleAssetSchema
+public static partial class ParticleAssetSchema
 {
+    internal const int MaximumCapacity = 1000000;
+    internal const int MaximumSubEmitterCount = 8;
+    internal static readonly string[] SubEmitterEvents = ["death", "birth"];
     internal const int MaximumForceFields = 8;
     internal const int MaximumNoiseFields = 2;
     internal static readonly string[] ForceTypes = ["attraction", "vortex", "noise", "curl", "sine"];
@@ -49,6 +52,7 @@ public static class ParticleAssetSchema
             ["frameMode"] = "rate", ["frameBlend"] = false, ["colourMode"] = "channels",
             ["alignment"] = "free", ["stretchFactor"] = 0, ["maxStretch"] = 0, ["sortOrder"] = 0,
             ["forceFields"] = new JsonArray(),
+            ["colourParameter"] = "", ["sizeParameter"] = "", ["emissionParameter"] = "",
             ["space"] = "local", ["scaleMode"] = "hierarchy", ["blend"] = "alpha",
             ["offset"] = Array(0, 0), ["rotationOffset"] = 0, ["scale"] = Array(1, 1),
             ["curves"] = new JsonObject(),
@@ -97,7 +101,7 @@ public static class ParticleAssetSchema
             errors.Add(root + ".tracks must be an array");
             return errors;
         }
-        HashSet<string> names = new(StringComparer.Ordinal);
+        Dictionary<string, JsonObject> names = new(StringComparer.Ordinal);
         JsonObject defaults = CreateTrack("Track");
         for (int index = 0; index < tracks.Count; index++)
         {
@@ -109,7 +113,7 @@ public static class ParticleAssetSchema
             }
             validateFields(track, defaults, path, errors);
             string name = track["name"] is JsonValue nameValue && nameValue.TryGetValue<string>(out string? parsedName) ? parsedName : "Track";
-            if (!names.Add(name))
+            if (!names.TryAdd(name, track))
                 errors.Add(path + ".name duplicates another track");
             string? texture = track["texture"] is JsonValue textureValue && textureValue.TryGetValue<string>(out string? parsedTexture) ? parsedTexture : null;
             if (!string.IsNullOrEmpty(texture) && !GameAssetPath.IsCanonical(texture))
@@ -150,7 +154,7 @@ public static class ParticleAssetSchema
             }
             if ((component(track, defaults, "textureRect", 2) == 0) != (component(track, defaults, "textureRect", 3) == 0))
                 errors.Add(path + ".textureRect width and height must both be zero or both be positive");
-            validateNumber(track, "capacity", 1024, 1, 1000000, true, path, errors);
+            validateNumber(track, "capacity", 1024, 1, MaximumCapacity, true, path, errors);
             validateNumber(track, "count", Math.Min(32, JsonScalar.Number(track["capacity"], 1024)), 0,
                 JsonScalar.Number(track["capacity"], 1024), true, path, errors);
             validateNumber(track, "duration", 2, 0, float.MaxValue, false, path, errors, true);
@@ -166,6 +170,8 @@ public static class ParticleAssetSchema
             validateForceFields(track, path, errors);
             validateCurves(track, path, errors);
         }
+        validateSubEmitters(tracks, names, root, errors);
+        CollectParameters(tracks, root, errors);
         return errors;
     }
 
