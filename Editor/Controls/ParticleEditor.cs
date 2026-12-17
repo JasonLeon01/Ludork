@@ -67,7 +67,11 @@ public sealed partial class ParticleEditor : UserControl
     public string Key => document.Key;
     public void PausePreview() => setPlaying(false);
     private JsonArray tracks => data["tracks"] as JsonArray ?? new JsonArray();
+    private JsonArray soundTracks => data["soundTracks"] as JsonArray ?? new JsonArray();
+    private IEnumerable<JsonObject> allTracks => tracks.Concat(soundTracks).OfType<JsonObject>();
     private JsonObject? track => selectedTrack >= 0 && selectedTrack < tracks.Count ? tracks[selectedTrack] as JsonObject : null;
+    private JsonObject? soundTrack => selectedTrack >= tracks.Count && selectedTrack - tracks.Count < soundTracks.Count
+        ? soundTracks[selectedTrack - tracks.Count] as JsonObject : null;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs args)
     {
@@ -114,7 +118,8 @@ public sealed partial class ParticleEditor : UserControl
     {
         Grid root = new() { ColumnDefinitions = new ColumnDefinitions("170,5,*,5,Auto") };
         DockPanel trackPanel = new() { Margin = new Thickness(6) };
-        Control options = createPreviewOptions();
+        ScrollViewer options = new() { Content = createPreviewOptions() };
+        trackPanel.SizeChanged += (_, _) => options.MaxHeight = Math.Max(0, trackPanel.Bounds.Height - 96);
         DockPanel.SetDock(options, Dock.Bottom);
         trackPanel.Children.Add(options);
         trackPanel.Children.Add(trackList);
@@ -169,24 +174,38 @@ public sealed partial class ParticleEditor : UserControl
 
     private void refreshTracks(int selection)
     {
+        int count = tracks.Count + soundTracks.Count;
+        selectedTrack = count == 0 ? -1 : Math.Clamp(selection, 0, count - 1);
+        refreshLabels();
+        buildProperties();
+    }
+
+    private void refreshLabels()
+    {
         refreshing = true;
-        trackList.ItemsSource = tracks.OfType<JsonObject>().Select(item =>
-            (item["enabled"]?.GetValue<bool>() == false ? "○ " : "● ") + text(item, "name")).ToArray();
-        selectedTrack = tracks.Count == 0 ? -1 : Math.Clamp(selection, 0, tracks.Count - 1);
+        trackList.ItemsSource = allTracks.Select(item =>
+        {
+            string symbol = ReferenceEquals(item.Parent, data["soundTracks"]) ? "♪ "
+                : ParticleAssetSchema.IsTrail(item) ? "∿ " : item["ribbon"] is null ? "" : "⌒ ";
+            return (item["enabled"]?.GetValue<bool>() == false ? "○ " : "● ") + symbol + text(item, "name", "Track");
+        }).ToArray();
         trackList.SelectedIndex = selectedTrack;
         refreshing = false;
-        buildProperties();
     }
 
     private void onTrackContextRequested(object? sender, ContextRequestedEventArgs args)
     {
         bool requestedByPointer = args.TryGetPosition(trackList, out Point position);
         int index = requestedByPointer ? getTrackIndexAt(position) : selectedTrack;
-        JsonObject? current = index >= 0 && index < tracks.Count ? tracks[index] as JsonObject : null;
+        JsonObject? current = allTracks.ElementAtOrDefault(index);
         if (current is not null)
             trackList.SelectedIndex = index;
-        MenuItem add = new() { Header = LocaleService.Get("PARTICLE_ADD_TRACK") };
-        add.Click += (_, _) => addTrack();
+        MenuItem add(string kind)
+        {
+            MenuItem item = new() { Header = LocaleService.Get("PARTICLE_ADD_" + kind.ToUpperInvariant()) };
+            item.Click += (_, _) => addTrack(kind);
+            return item;
+        }
         MenuItem duplicate = new() { Header = LocaleService.Get("PARTICLE_DUPLICATE_TRACK"), IsEnabled = current is not null };
         duplicate.Click += (_, _) =>
         {
@@ -201,7 +220,7 @@ public sealed partial class ParticleEditor : UserControl
         };
         ContextMenu menu = new()
         {
-            ItemsSource = new[] { add, duplicate, remove },
+            ItemsSource = new[] { add("track"), add("arc"), add("trail"), add("sound"), duplicate, remove },
             Placement = requestedByPointer ? PlacementMode.Pointer : PlacementMode.Bottom,
         };
         trackList.ContextMenu = menu;
@@ -222,34 +241,49 @@ public sealed partial class ParticleEditor : UserControl
         return -1;
     }
 
-    private void addTrack()
+    private void addTrack(string kind)
     {
-        if (data["tracks"] is not JsonArray)
-            data["tracks"] = new JsonArray();
-        JsonObject created = ParticleAssetSchema.CreateTrack(uniqueTrackName(LocaleService.Get("PARTICLE_TRACK")));
-        string glow = "/Game/Assets/Particles/Glow.png";
-        if (gameData.AssetPaths.TryResolveAsset(glow, out _))
-            created["texture"] = glow;
-        tracks.Add(created);
-        commit(tracks.Count - 1);
+        string name = uniqueTrackName(LocaleService.Get("PARTICLE_" + kind.ToUpperInvariant()));
+        string key = kind == "sound" ? "soundTracks" : "tracks";
+        data[key] ??= new JsonArray();
+        JsonArray list = (JsonArray)data[key]!;
+        JsonObject created;
+        if (kind == "sound")
+            created = new JsonObject { ["name"] = name, ["enabled"] = true, ["events"] = new JsonArray() };
+        else if (kind is "arc" or "trail")
+            created = new JsonObject
+            {
+                ["name"] = name, ["enabled"] = true, ["duration"] = kind == "arc" ? 0.2 : 2,
+                ["space"] = kind == "trail" ? "world" : "local", ["ribbon"] = new JsonObject { ["type"] = kind },
+                ["curves"] = new JsonObject(),
+            };
+        else
+        {
+            created = ParticleAssetSchema.CreateTrack(name);
+            string glow = "/Game/Assets/Particles/Glow.png";
+            if (gameData.AssetPaths.TryResolveAsset(glow, out _))
+                created["texture"] = glow;
+        }
+        list.Add(created);
+        commit((kind == "sound" ? tracks.Count : 0) + list.Count - 1);
     }
 
     private void duplicateTrack(JsonObject current)
     {
-        int index = tracks.IndexOf(current);
-        if (index < 0)
+        if (current.Parent is not JsonArray list || !ReferenceEquals(current.Root, data))
             return;
+        int index = list.IndexOf(current);
         JsonObject copy = (JsonObject)current.DeepClone();
         copy["name"] = uniqueTrackName(text(current, "name") + " (copy)");
-        tracks.Insert(index + 1, copy);
-        commit(index + 1);
+        list.Insert(index + 1, copy);
+        commit((ReferenceEquals(list, data["soundTracks"]) ? tracks.Count : 0) + index + 1);
     }
 
     private string uniqueTrackName(string name)
     {
         string result = name;
         int index = 1;
-        while (tracks.OfType<JsonObject>().Any(track => text(track, "name") == result))
+        while (allTracks.Any(track => text(track, "name", "Track") == result))
             result = name + " " + index++;
         return result;
     }

@@ -96,6 +96,10 @@ public:
         const std::string& filePath, const SoundFilter* filter = nullptr,
         const std::shared_ptr<sf::Transformable>& parent = nullptr);
 
+    static std::shared_ptr<sf::Sound> playSoundAt(
+        const std::string& filePath,
+        const std::optional<sf::Vector2f>& position);
+
     BIND_METHOD()
     static void setSoundParent(
         const std::shared_ptr<sf::Sound>& sound,

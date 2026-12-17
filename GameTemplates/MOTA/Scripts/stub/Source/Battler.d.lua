@@ -27,12 +27,13 @@ function Battler:setAttr(name, value) end
 ---@param delta integer | number
 function Battler:addAttr(name, delta) end
 
---- Starts both effects at the target cell centre. Settlement waits for frame visuals and emission, excluding particle tails.
+--- Starts both effects at the target cell centre. An attacking Actor's cell centre orients arc ribbons.
+--- Settlement waits for frame visuals and emission, excluding particle tails and audio.
 ---@param scene          Source.Scenes.MapSceneBase
 ---@param targetPosition sf.Vector2f
 ---@return GlobalCore.Animation | nil animation
 ---@return number duration
----@return number damageTime Earliest dmg tag in either effect within the attack duration, or zero if none.
+---@return number damageTime                    Earliest dmg tag in either effect within the attack duration, or zero if none.
 function Battler:playAttackAnimationAt(scene, targetPosition) end
 
 return Battler

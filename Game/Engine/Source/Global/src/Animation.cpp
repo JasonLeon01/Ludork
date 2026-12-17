@@ -2,7 +2,6 @@
 #include <AnimSprite.hpp>
 #include <Graphics/AnimationSoundEntry.hpp>
 
-#include <Filters/SoundFilter.hpp>
 #include <Manager/AudioManager.hpp>
 
 #include <SFML/Graphics/Texture.hpp>
@@ -43,17 +42,9 @@ void Animation::playSoundsUpToFrame(int frameIndex) {
             break;
         }
         if (!entry.asset.empty()) {
-            std::shared_ptr<sf::Sound> sound;
-            if (isSpatial_) {
-                const sf::Vector2f position = getPosition();
-                SoundFilter filter;
-                filter.spatial = true;
-                filter.position = sf::Vector3f{position.x, position.y, 0.0f};
-                filter.relativeToListener = false;
-                sound = AudioManager::playSound(entry.asset, &filter);
-            } else {
-                sound = AudioManager::playSound(entry.asset);
-            }
+            auto sound = AudioManager::playSoundAt(
+                entry.asset,
+                isSpatial_ ? std::optional{getPosition()} : std::nullopt);
             if (sound != nullptr && entry.endFrame >= 0 &&
                 entry.stopAtEndFrame.value_or(false)) {
                 playingSounds.push_back({std::move(sound), entry.endFrame});

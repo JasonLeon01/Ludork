@@ -36,8 +36,9 @@ public sealed class ParticleCurveEditor : UserControl
     public ParticleCurveEditor(ProjectDataStore gameData, JsonObject track, Action<string> commit, string? previousChannel = null)
     {
         this.gameData = gameData;
+        string[] motion = ParticleAssetSchema.MotionChannels(track);
         channels = JsonScalar.String(track["colourMode"], "channels") == "channels"
-            ? [.. ParticleAssetSchema.MotionChannels, .. ParticleAssetSchema.ColourChannels] : ParticleAssetSchema.MotionChannels;
+            ? [.. motion, .. ParticleAssetSchema.ColourChannels] : motion;
         source = new ParticleCurveSource(gameData, track, commit);
         source.SourceChanged += load;
         channel.ItemsSource = channels.Select(name => LocaleService.Get("PARTICLE_CURVE_" + name.ToUpperInvariant())).ToArray();
@@ -154,7 +155,8 @@ public sealed class ParticleCurveEditor : UserControl
         canvas.IsEnabled = !source.IsReference;
         setCanvas();
         canvas.FitView();
-        state.Text = LocaleService.Get(source.IsReference ? "PARTICLE_CURVE_REFERENCE" : "PARTICLE_CURVE_HINT");
+        state.Text = LocaleService.Get(source.IsReference ? "PARTICLE_CURVE_REFERENCE" :
+            Channel == "progress" ? "PARTICLE_PROGRESS_HINT" : "PARTICLE_CURVE_HINT");
         refreshing = false;
         selectKey();
     }

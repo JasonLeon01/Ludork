@@ -75,6 +75,10 @@ void Emitter::emit(const std::string& trackName, int count) {
     impl_->backend.emit(trackName, count);
 }
 
+void Emitter::breakTrail(const std::string& trackName) {
+    impl_->backend.breakTrail(trackName);
+}
+
 void Emitter::setSpeed(float speed) {
     impl_->backend.setSpeed(speed);
 }
@@ -122,7 +126,7 @@ float Emitter::getSpeed() const {
 }
 
 float Emitter::getTime() const {
-    return impl_->backend.getTime();
+    return static_cast<float>(impl_->backend.getTime());
 }
 
 bool Emitter::isPlaying() const {
@@ -141,12 +145,60 @@ void Emitter::setProfiling(bool enabled) {
     impl_->backend.setProfiling(enabled);
 }
 
-void Emitter::tick(float deltaTime) {
-    impl_->backend.tick(deltaTime);
+void Emitter::tick(float deltaTime, std::vector<std::string>* sounds,
+                   TrailMotion motion) {
+    advance(deltaTime, true, sounds, motion);
 }
 
-void Emitter::tickScheduled(float deltaTime) {
-    impl_->backend.tick(deltaTime, false);
+void Emitter::advance(float deltaTime, bool collectRetired,
+                      std::vector<std::string>* sounds, TrailMotion motion) {
+    auto& backend = impl_->backend;
+    const double previous = backend.getTime();
+    const double current = backend.tick(deltaTime, collectRetired, motion);
+    const auto& tracks = impl_->configuration.soundTracks;
+    if (!sounds || tracks.empty() || backend.isDraining() ||
+        current <= previous) {
+        return;
+    }
+    struct Hit {
+        double time;
+        const std::string* asset;
+    };
+    std::vector<Hit> hits;
+    constexpr double tolerance = 1e-7;
+    for (const auto& track : tracks) {
+        if (!track.enabled) {
+            continue;
+        }
+        const double period = track.loopPeriod;
+        for (const auto& event : track.events) {
+            double first = event.time;
+            if (previous > 0 && first <= previous + tolerance) {
+                if (period == 0) {
+                    continue;
+                }
+                first +=
+                    (std::floor((previous + tolerance - first) / period) + 1) *
+                    period;
+            }
+            for (double next = first; next <= current + tolerance;
+                 next += period) {
+                hits.push_back({next, &event.asset});
+                if (period == 0) {
+                    break;
+                }
+            }
+        }
+    }
+    std::ranges::stable_sort(hits, {}, &Hit::time);
+    for (const auto& hit : hits) {
+        sounds->push_back(*hit.asset);
+    }
+}
+
+void Emitter::drawRibbonGuides(sf::RenderTarget& target,
+                               const std::optional<std::string>& onlyTrack) {
+    impl_->backend.drawRibbonGuides(target, onlyTrack);
 }
 
 void Emitter::draw(sf::RenderTarget& target, sf::RenderStates states,

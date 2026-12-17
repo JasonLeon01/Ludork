@@ -34,6 +34,13 @@ public sealed partial class ParticleEditor
 
     private async Task removeTrackAsync(JsonObject current)
     {
+        if (current.Parent is JsonArray list && ReferenceEquals(list, data["soundTracks"]))
+        {
+            int position = list.IndexOf(current);
+            list.RemoveAt(position);
+            commit(tracks.Count + position);
+            return;
+        }
         int index = tracks.IndexOf(current);
         if (index < 0)
             return;
@@ -59,7 +66,7 @@ public sealed partial class ParticleEditor
     {
         JsonObject? sub = owner["subEmitter"] as JsonObject;
         JsonObject[] parents = tracks.OfType<JsonObject>().Where(item => !ReferenceEquals(item, owner) &&
-            item["subEmitter"] is null && text(item, "name", "Track").Length > 0).ToArray();
+            item["subEmitter"] is null && item["ribbon"] is null && text(item, "name", "Track").Length > 0).ToArray();
         string[] names = parents.Select(item => text(item, "name", "Track")).ToArray();
         CheckBox enabled = new()
         {

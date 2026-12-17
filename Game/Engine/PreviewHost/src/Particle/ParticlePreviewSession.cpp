@@ -106,6 +106,10 @@ RuntimeData statisticsData(
     RuntimeData::Map result{
         {"capacity",
          RuntimeData(static_cast<std::int64_t>(statistics.capacity))},
+        {"ribbonPointCount",
+         RuntimeData(static_cast<std::int64_t>(statistics.ribbonPointCount))},
+        {"ribbonCapacity",
+         RuntimeData(static_cast<std::int64_t>(statistics.ribbonCapacity))},
         {"time", RuntimeData(statistics.time)}};
     const auto add = [&result](const char* name, const auto& value) {
         if (value.has_value()) {
@@ -235,6 +239,16 @@ void ParticlePreviewSession::Impl::Session::drawBackground(
     target->setView(view);
 }
 
+void ParticlePreviewSession::Impl::Session::tick(float deltaTime,
+                                                 bool playSounds) {
+    static constexpr Emitter::TrailMotion demo = [](double time) {
+        return sf::Vector2f{static_cast<float>(80 * std::sin(time * 3)),
+                            static_cast<float>(32 * std::sin(time * 6))};
+    };
+    emitter->tick(deltaTime, playSounds ? &sounds : nullptr,
+                  trailMotion == "demo" ? demo : nullptr);
+}
+
 void ParticlePreviewSession::Impl::Session::rewind() {
     emitter->restart();
     emitter->pause();
@@ -268,7 +282,7 @@ bool ParticlePreviewSession::Impl::Session::seek(double time) {
             seekSteps = targetSteps;
             break;
         } else {
-            emitter->tick(1.0f / static_cast<float>(simulationRate));
+            tick(1.0f / static_cast<float>(simulationRate));
             ++seekSteps;
         }
         if (elapsedMilliseconds(begin, std::chrono::steady_clock::now()) >=
@@ -287,6 +301,14 @@ RuntimeData ParticlePreviewSession::Impl::Session::frame(
     const std::string& sessionId, std::int64_t generation, bool seeking,
     FrameFiles& frameFiles) {
     emitter->draw(*target, sf::RenderStates::Default, soloTrack);
+    if (ribbonGuides) {
+        emitter->drawRibbonGuides(*target, soloTrack);
+    }
+    RuntimeData::Array events;
+    for (const auto& asset : sounds) {
+        events.emplace_back(asset);
+    }
+    sounds.clear();
     target->display();
     const RuntimeData statistics = statisticsData(emitter->getStatistics());
     const std::chrono::steady_clock::time_point readbackBegin =
@@ -306,6 +328,7 @@ RuntimeData ParticlePreviewSession::Impl::Session::frame(
         {"generation", RuntimeData(generation)},
         {"time", RuntimeData(timeOffset + emitter->getTime())},
         {"seeking", RuntimeData(seeking)},
+        {"soundEvents", RuntimeData(std::move(events))},
         {"stats", statistics},
         {"previewReadbackMs",
          RuntimeData(elapsedMilliseconds(readbackBegin, transferBegin))},
@@ -388,6 +411,31 @@ RuntimeData ParticlePreviewSession::Impl::render(
                 }
             }
         }
+        if (const auto* solo = reader::findValue(request, "soloSoundTrack");
+            solo && !solo->isNil()) {
+            const auto& name =
+                reader::requireString(*solo, "Particle request.soloSoundTrack");
+            if (loaded->soloTrack ||
+                std::ranges::find(configuration.soundTracks, name,
+                                  &EmitterSoundTrack::name) ==
+                    configuration.soundTracks.end()) {
+                throw std::invalid_argument("Invalid solo sound track: " +
+                                            name);
+            }
+            loaded->soloTrack = name;
+            for (auto& track : configuration.soundTracks) {
+                track.enabled = track.enabled && track.name == name;
+            }
+        } else if (loaded->soloTrack) {
+            configuration.soundTracks.clear();
+        }
+        for (const auto& track : configuration.tracks) {
+            if (track.enabled && track.ribbon &&
+                track.ribbon->type ==
+                    ludork::runtime::graphics::EmitterRibbon::Type::Trail) {
+                loaded->trails.push_back(track.name);
+            }
+        }
         using Blend =
             ludork::runtime::graphics::EmitterTrackParameters::BlendMode;
         loaded->previewGrid =
@@ -422,6 +470,22 @@ RuntimeData ParticlePreviewSession::Impl::render(
         updateParameters(*session.emitter, request);
     }
     session.configureTarget(size, zoom);
+    session.sounds.clear();
+    session.ribbonGuides =
+        map_preview_data::boolean(request, "ribbonGuides", false);
+    const auto motion = map_preview_data::text(request, "trailMotion");
+    if (session.trailMotion != motion ||
+        map_preview_data::boolean(request, "trailBreak", false)) {
+        for (const auto& track : session.trails) {
+            session.emitter->breakTrail(track);
+        }
+        session.trailMotion = motion;
+    }
+    sf::Transform host;
+    if (motion == "mouse" && reader::findValue(request, "trailPosition")) {
+        host.translate(map_preview_data::vector(request, "trailPosition"));
+    }
+    session.emitter->setHostTransform(host);
     session.emitter->setSpeed(speed);
     bool seeking = false;
     if (command == AdvanceCommand) {
@@ -431,7 +495,8 @@ RuntimeData ParticlePreviewSession::Impl::render(
         if (!session.emitter->isPlaying()) {
             session.emitter->resume();
         }
-        session.emitter->tick(deltaTime);
+        session.tick(deltaTime,
+                     map_preview_data::boolean(request, "playSounds", false));
     } else if (command == protocol::command::Seek) {
         seeking = session.seek(nonnegativeNumber(request, "time"));
     } else if (command == ResetCommand) {

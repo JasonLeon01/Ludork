@@ -14,7 +14,7 @@ public static partial class ParticleAssetSchema
         internal List<string> Tracks { get; } = [];
     }
 
-    internal static bool UsesEmission(JsonObject track) => track["subEmitter"] is null &&
+    internal static bool UsesEmission(JsonObject track) => track["subEmitter"] is null && track["ribbon"] is null &&
         JsonScalar.String(track["mode"], "emission") == "emission";
 
     internal static Dictionary<string, Parameter> CollectParameters(JsonArray tracks, string root = "", List<string>? errors = null)
@@ -50,7 +50,7 @@ public static partial class ParticleAssetSchema
                 bind(track, "emissionParameter", ParameterKind.Float);
             if (UsesDistortion(track))
                 bind(track["distortion"]!.AsObject(), "strengthParameter", ParameterKind.Float);
-            if (track["forceFields"] is JsonArray fields)
+            if (track["ribbon"] is null && track["forceFields"] is JsonArray fields)
             {
                 foreach (JsonObject field in fields.OfType<JsonObject>())
                     if (JsonScalar.String(field["type"], "attraction") is "attraction" or "vortex")
@@ -80,8 +80,8 @@ public static partial class ParticleAssetSchema
             validateNumber(sub, "count", 1, 1, MaximumSubEmitterCount, true, path, errors);
             string source = JsonScalar.String(sub["sourceTrack"], "");
             if (source.Length == 0 || !names.TryGetValue(source, out JsonObject? parent) ||
-                ReferenceEquals(track, parent) || parent.ContainsKey("subEmitter"))
-                errors.Add(path + ".sourceTrack must refer to another non-child track");
+                ReferenceEquals(track, parent) || parent.ContainsKey("subEmitter") || parent.ContainsKey("ribbon"))
+                errors.Add(path + ".sourceTrack must refer to another non-child sprite track");
             else if (JsonScalar.Number(parent["capacity"], 1024) * JsonScalar.Number(sub["count"], 1) > MaximumCapacity)
                 errors.Add(path + $".count times source capacity must not exceed {MaximumCapacity}");
         }

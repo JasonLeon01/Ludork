@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
+#include <SFML/System/Vector2.hpp>
 #include <array>
 #include <cstddef>
 
@@ -46,5 +47,16 @@ using TrackUniforms =
 inline constexpr int QuadVertexCount = 6;
 inline constexpr int QuadComponentsPerVertex = 2;
 inline constexpr float DistortionRange = 32.f;
+
+struct RibbonVertex {
+    sf::Vector2f centre;
+    sf::Vector2f normal;
+    sf::Vector2f tangent;
+    float age;
+    float u;
+    float side;
+    float colourRandom;
+};
+static_assert(sizeof(RibbonVertex) == 10 * sizeof(float));
 
 }  // namespace ludork::runtime::graphics::gpu_particle_layout

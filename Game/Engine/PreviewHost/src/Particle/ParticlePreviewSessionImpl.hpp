@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 #include <unordered_map>
 
 class Emitter;
@@ -38,6 +39,11 @@ struct ParticlePreviewSession::Impl {
         std::unique_ptr<sf::RenderTexture> backdrop;
         ludork::runtime::graphics::GpuDistortionPass distortion;
         std::optional<std::string> soloTrack;
+        bool ribbonGuides = false;
+        std::string trailMotion;
+        std::vector<std::string> trails;
+        std::vector<std::string> sounds;
+        void tick(float deltaTime, bool playSounds = false);
         std::unique_ptr<Emitter> emitter;
         int simulationRate = 60;
         std::optional<double> seekTime;

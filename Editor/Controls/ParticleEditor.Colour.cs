@@ -24,7 +24,7 @@ public sealed partial class ParticleEditor
                 editors.Children.Add(hint("PARTICLE_CHANNELS_HINT"));
             else
             {
-                foreach (string key in ParticleAssetSchema.GradientChannels.Where(key => ParticleAssetSchema.IsActiveCurve(key, selected)))
+                foreach (string key in ParticleAssetSchema.GradientChannels.Where(key => ParticleAssetSchema.IsColourCurve(key, selected)))
                     addGradient(editors, owner, key);
                 editors.Children.Add(hint("PARTICLE_GRADIENT_HINT"));
             }

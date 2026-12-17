@@ -20,12 +20,20 @@ public static partial class ParticleAssetSchema
     internal static readonly string[] ColourModes = ["channels", "gradient", "randomGradient"];
     internal static readonly string[] TargetSpaces = ["emitter", "world"];
     internal static readonly string[] DistortionTypes = ["directional", "radial", "noise", "texture"];
-    internal static readonly string[] MotionChannels = ["speed", "sizeX", "sizeY", "rotation", "drag", "distortion"];
+    private static readonly string[] SpriteChannels = ["speed", "sizeX", "sizeY", "rotation", "drag", "distortion"];
+    private static readonly string[] ArcChannels = ["progress", "width", "distortion"];
+    private static readonly string[] TrailChannels = ["width", "distortion"];
     internal static readonly string[] ColourChannels = ["red", "green", "blue", "alpha"];
     internal static readonly string[] GradientChannels = ["gradient", "gradientMin", "gradientMax"];
     private static readonly string[] ColourMaxChannels = ColourChannels.Select(key => key + "Max").ToArray();
 
-    internal static bool IsActiveCurve(string channel, string colourMode) => MotionChannels.Contains(channel) ||
+    internal static bool IsTrail(JsonObject track) =>
+        track["ribbon"] is JsonObject ribbon && JsonScalar.String(ribbon["type"]) == "trail";
+
+    internal static string[] MotionChannels(JsonObject track) =>
+        track["ribbon"] is null ? SpriteChannels : IsTrail(track) ? TrailChannels : ArcChannels;
+
+    internal static bool IsColourCurve(string channel, string colourMode) =>
         colourMode switch
         {
             "gradient" => channel == "gradient",
@@ -73,11 +81,11 @@ public static partial class ParticleAssetSchema
             ["type"] = gradient ? "vector4Curve" : "curve",
             ["defaultValue"] = AssetDataService.createCurveValue(components, value),
             ["preInfinity"] = "constant", ["postInfinity"] = "constant",
-            ["keys"] = new JsonArray(Key(0, value, components), Key(1, value, components)),
+            ["keys"] = new JsonArray(Key(0, value, components), Key(1, channel == "progress" ? 1 : value, components)),
         };
     }
 
-    internal static double CurveDefault(string channel) => channel is "rotation" or "drag" ? 0 : 1;
+    internal static double CurveDefault(string channel) => channel is "rotation" or "drag" or "progress" ? 0 : 1;
 
     public static JsonArray Array(params double[] values)
     {
@@ -98,6 +106,7 @@ public static partial class ParticleAssetSchema
         validateNumber(asset, "simulationRate", 60, 1, 240, true, root, errors);
         validateNumber(asset, "seed", 1, 0, 16777215, true, root, errors);
         validateTimeTags(asset, root, errors);
+        validateSoundTracks(asset, root, errors);
         if (!asset.ContainsKey("tracks"))
             return errors;
         if (asset["tracks"] is not JsonArray tracks)
@@ -121,6 +130,7 @@ public static partial class ParticleAssetSchema
                 errors.Add(path + ".name duplicates another track");
             validateTexture(track, path, false, errors);
             validateDistortion(track, path, errors);
+            validateRibbon(track, path, errors);
             validateChoice(track, "mode", ["emission", "resident"], path, errors);
             validateChoice(track, "space", ["local", "world"], path, errors);
             validateChoice(track, "blend", Blends, path, errors);
@@ -169,7 +179,8 @@ public static partial class ParticleAssetSchema
             if (track["shape"] is JsonValue shape && shape.TryGetValue<string>(out string? shapeName) && shapeName == "ring"
                 && (float)JsonScalar.Number(track["innerRadius"], 8) > (float)JsonScalar.Number(track["radius"], 16))
                 errors.Add(path + ".innerRadius exceeds ring radius");
-            validateBursts(track, path, errors);
+            if (track["ribbon"] is null)
+                validateBursts(track, path, errors);
             validateForceFields(track, path, errors);
             validateCurves(track, path, errors);
         }
@@ -348,7 +359,7 @@ public static partial class ParticleAssetSchema
             errors.Add(path + ".curves must be an object");
             return;
         }
-        foreach (string channel in MotionChannels.Concat(ColourChannels).Concat(ColourMaxChannels).Concat(GradientChannels))
+        foreach (string channel in SpriteChannels.Union(ArcChannels).Concat(ColourChannels).Concat(ColourMaxChannels).Concat(GradientChannels))
         {
             if (!curves.TryGetPropertyValue(channel, out JsonNode? value))
                 continue;

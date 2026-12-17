@@ -9,6 +9,7 @@ public sealed class ParticleTrackSnapshot(JsonObject data) : EditorDataSnapshot(
     public string Name => Text("name", "Track");
     public bool Enabled => Boolean("enabled", true);
     public string Mode => Text("mode", "emission");
+    public ParticleRibbonSnapshot? Ribbon => SnapshotData["ribbon"] is JsonObject ribbon ? new ParticleRibbonSnapshot(ribbon) : null;
     public ParticleSubEmitterSnapshot? SubEmitter => SnapshotData["subEmitter"] is JsonObject sub ? new ParticleSubEmitterSnapshot(sub) : null;
     public string ColourParameter => Text("colourParameter");
     public string SizeParameter => Text("sizeParameter");
@@ -52,7 +53,7 @@ public sealed class ParticleTrackSnapshot(JsonObject data) : EditorDataSnapshot(
     public bool FrameBlend => Boolean("frameBlend");
     public bool RandomStartFrame => Boolean("randomStartFrame");
     public bool FrameLoop => Boolean("frameLoop", true);
-    public string Space => Text("space", "local");
+    public string Space => Ribbon?.Type == "trail" ? "world" : Text("space", "local");
     public string ScaleMode => Text("scaleMode", "hierarchy");
     public string Blend => Text("blend", "alpha");
     public ParticleDistortionSnapshot? Distortion => SnapshotData["distortion"] is JsonObject distortion

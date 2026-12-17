@@ -3,6 +3,7 @@ target_sources(LudorkRuntime PRIVATE
     GpuEmitterBackend.cpp
     GpuEmitterShaders.cpp
     GpuResourcesImpl.cpp
+    GpuRibbonImpl.cpp
     GpuShaders.cpp
     GpuStatisticsImpl.cpp
     GpuTrackImpl.cpp)

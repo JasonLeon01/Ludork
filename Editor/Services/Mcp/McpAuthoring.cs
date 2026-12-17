@@ -19,7 +19,13 @@ internal static partial class McpAuthoring
 
     private const string Fields = "Replace only the supplied top-level fields from resource_read. Supply complete arrays and objects. "
         + "For Blueprints use parent, attrs, attrDefs and graph. Never supply generated compiledContent. "
-        + "For Particles supply complete tracks. Each track accepts distortion {enabled, type (directional, radial, noise, texture), "
+        + "For Particles supply complete tracks and/or soundTracks arrays. All track names must be unique. "
+        + "Optional tracks[].ribbon {type (arc, trail), radius, startAngle, endAngle, minDistance, maxInterval, breakDistance, "
+        + "width, tailTime, maxPoints (2..4096), softness (0..0.5), distortionWidth, uvMode (stretch, repeat), repeatLength, "
+        + "innerColour, outerColour} uses scalar curves.width and arc curves.progress (inline or key). No resident, sub-emitter or prewarm. "
+        + "Sound tracks {name, enabled, loopPeriod, events:[{time, asset}]} use seconds and /Game/Assets/ audio paths. "
+        + "Use loopPeriod 0 for one pass or a period of at least 0.001 seconds strictly greater than every event time. "
+        + "Each visual track accepts distortion {enabled, type (directional, radial, noise, texture), "
         + "strength, axisScale [x,y], followRotation, distortionOnly, strengthParameter, texture, noiseScale, noiseSpeed} "
         + "and curves.distortion (scalar curve or key). Enabled texture distortion requires an independent /Game/Assets/ image. "
         + "General merges params and members by name, null removes a parameter or member and events replaces the list. "
@@ -233,8 +239,8 @@ internal static partial class McpAuthoring
         else if (section == "Maps")
             checkErrors(store.getLoadedMapBlueprintErrors([(key, data)]).Values);
         checkErrors(ProjectDataStore.validateGameAssetPaths(section, key, data, store.GetReferenceSection("Materials")));
-        if (section == "Particles" && data["tracks"] is JsonArray tracks)
-            validateDistortionReferences(store, tracks);
+        if (section == "Particles")
+            validateParticleReferences(store, data);
     }
 
     internal static void CheckKey(ProjectDataStore store, string section, string key)

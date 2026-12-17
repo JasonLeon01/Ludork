@@ -12,6 +12,8 @@
 #include <vector>
 
 namespace ludork::runtime::graphics {
+class GpuRibbonImpl;
+
 class GpuTrackImpl {
 public:
     GpuEmitterConfiguration::Track definition;
@@ -42,6 +44,14 @@ public:
               bool draining);
     void stepChild(const GpuTrackImpl& parent, float time, float delta,
                    const sf::Transform& host, int seed, bool draining);
+    void stepRibbon(float previous, float current, const sf::Transform& host,
+                    int seed, bool draining);
+    void breakTrail();
+    static sf::Transform interpolateHost(const sf::Transform& from,
+                                         const sf::Transform& to,
+                                         float progress);
+    std::size_t ribbonPointCount() const;
+    void drawRibbonGuides(sf::RenderTarget& target, const sf::Transform& host);
     void draw(sf::RenderTarget& target, const sf::RenderStates& states,
               const sf::Transform& host, const sf::Color& colour);
     bool hasDistortion() const;
@@ -63,15 +73,18 @@ private:
     bool distortionAvailable_ = false;
     bool distortionActive_ = false;
     std::shared_ptr<sf::Texture> distortionTexture_;
+    std::unique_ptr<GpuRibbonImpl> ribbon_;
     std::uint32_t seedSalt_ = NameHashOffset;
+    void prepareParticles();
     void simulate(float time, float delta, int count,
                   const sf::Vector2f& motion, const sf::Transform& host,
                   int seed, bool draining, bool reset,
                   const GpuTrackImpl* parent = nullptr);
     sf::Transform transform(const sf::Transform& host,
                             sf::Vector2f& shapeScale) const;
-    void drawSprites(sf::RenderTarget& target, const sf::RenderStates& states,
-                     const sf::Transform& host, const sf::Color& colour,
-                     bool distortion);
+    void drawGeometry(sf::RenderTarget& target, const sf::RenderStates& states,
+                      const sf::Transform& host, const sf::Color& colour,
+                      bool distortion);
+    void configureSprite(sf::Shader& program, const sf::Transform& pose) const;
 };
 }  // namespace ludork::runtime::graphics

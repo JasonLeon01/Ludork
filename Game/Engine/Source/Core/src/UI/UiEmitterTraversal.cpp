@@ -16,7 +16,8 @@ void collectUiEmitters(const std::shared_ptr<ControlBase>& root,
     }
     if (EmitterView* view = ludork::Cast<EmitterView>(root.get());
         view != nullptr && !view->isDisposed()) {
-        scheduler.registerEmitter(view->getEmitter(), view->prepareEmitter());
+        scheduler.registerEmitter(view->getEmitter(), view->prepareEmitter(),
+                                  false);
     }
     for (const std::shared_ptr<ControlBase>& child : root->getChildren()) {
         collectUiEmitters(child, scheduler);

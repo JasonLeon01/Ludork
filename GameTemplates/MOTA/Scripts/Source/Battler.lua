@@ -2,9 +2,7 @@ local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local AbilitySystemChangeKind = require("Enums.AbilitySystemChangeKind")
 local MotaEventKey = require("Enums.MotaEventKey")
-local Particle = require("Enums.Particle")
 local Data = require("Global.Data")
-local GameSystem = require("Source.System")
 
 local AbilitySystemComponent = GlobalCore.AbilitySystemComponent
 local Animation = GlobalCore.Animation
@@ -74,21 +72,6 @@ function Battler:addAttr(name, delta)
     self:setAttr(name, self:getAttr(name, true) + delta)
 end
 
----@param position sf.Vector2f
-local function playSparksHit(position)
-    local sound = GameSystem.GetConfigValue("Audio", "sparksHitSE")
-    if bool(sound) then
-        GlobalCore.AudioManager.playSound(
-            sound,
-            Engine.SoundFilter.new({
-                spatial = true,
-                position = sf.Vector3f.new(position.x, position.y, 0.0),
-                relativeToListener = false
-            })
-        )
-    end
-end
-
 ---@param tags      Engine.AnimationTimeTag[]
 ---@param earliest? number
 ---@return number | nil
@@ -103,7 +86,8 @@ end
 
 function Battler:playAttackAnimationAt(scene, targetPosition)
     local halfCell = Engine.GetCellSize() * 0.5
-    local centre = sf.Vector2f.new(targetPosition.x + halfCell, targetPosition.y + halfCell)
+    local centreOffset = sf.Vector2f.new(halfCell, halfCell)
+    local centre = targetPosition + centreOffset
     local duration = 0.0
     ---@type number | nil
     local damageTime
@@ -117,12 +101,16 @@ function Battler:playAttackAnimationAt(scene, targetPosition)
         damageTime = earliestDamageTime(animation:getAllTimeTags())
     end
     if bool(self.attributes.particleKey) then
-        local emissionDuration, tags = scene:getGameMap():playParticleOnce(self.attributes.particleKey, centre)
+        local sourcePosition
+        if Class.isInstance(self, Engine.Actor) then
+            ---@cast self Engine.Actor
+            sourcePosition = self:getPosition() + centreOffset
+        end
+        local emissionDuration, tags = scene
+            :getGameMap()
+            :playParticleOnce(self.attributes.particleKey, centre, nil, sourcePosition)
         duration = math.max(duration, emissionDuration)
         damageTime = earliestDamageTime(tags, damageTime)
-        if self.attributes.particleKey == Particle.Sparks then
-            playSparksHit(centre)
-        end
     end
     if damageTime == nil or damageTime > duration then
         damageTime = 0

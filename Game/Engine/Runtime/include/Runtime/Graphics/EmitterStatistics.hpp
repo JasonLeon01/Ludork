@@ -14,6 +14,12 @@ struct LUDORK_RUNTIME_API EmitterStatistics {
     int capacity = 0;
 
     BIND_PROPERTY()
+    int ribbonPointCount = 0;
+
+    BIND_PROPERTY()
+    int ribbonCapacity = 0;
+
+    BIND_PROPERTY()
     double time = 0;
 
     BIND_PROPERTY()

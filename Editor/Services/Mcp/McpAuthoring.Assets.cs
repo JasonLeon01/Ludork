@@ -1,6 +1,7 @@
 using Avalonia.Media.Imaging;
 using Ludork.Models;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -68,7 +69,7 @@ internal static partial class McpAuthoring
             "CommonFunctions" => ["parent", "nodeGraph", "startNodes"],
             "UI" => ["type", "designSize", "palette", "root", "animations"],
             "Animations" => ["name", "frameRate", "assets", "timeLines", "timeTags"],
-            "Particles" => ["name", "seed", "simulationRate", "timeTags", "tracks"],
+            "Particles" => ["name", "seed", "simulationRate", "timeTags", "tracks", "soundTracks"],
             "Subtitles" => ["type", "sections"],
             "Materials" => ["version", "parameters", "graph", "rendering", "editor"],
             "Curves" => ["type", "name", "defaultValue", "preInfinity", "postInfinity", "keys"],
@@ -108,21 +109,31 @@ internal static partial class McpAuthoring
         || expected.GetValueKind() is JsonValueKind.True or JsonValueKind.False
             && value.GetValueKind() is JsonValueKind.True or JsonValueKind.False;
 
-    private static void validateDistortionReferences(ProjectDataStore store, JsonArray tracks)
+    private static void validateParticleReferences(ProjectDataStore store, JsonObject data)
     {
-        JsonObject[] active = tracks.OfType<JsonObject>().Where(ParticleAssetSchema.UsesDistortion).ToArray();
-        foreach (JsonObject track in active)
+        HashSet<string> assets = new(StringComparer.Ordinal);
+        foreach (JsonObject track in (data["tracks"] as JsonArray ?? []).OfType<JsonObject>())
         {
-            if (JsonScalar.String(track["curves"]?["distortion"]) is string key)
-                require(store.Assets.CurvesData.TryGetValue(key, out CurveSnapshot? curve) && curve.Type == "curve",
-                    $"Distortion requires a scalar curve: {key}.");
+            if (track["ribbon"] is JsonObject && JsonScalar.String(track["texture"]) is { Length: > 0 } texture)
+                assets.Add(texture);
+            bool distortion = ParticleAssetSchema.UsesDistortion(track);
+            if (distortion && JsonScalar.String(track["distortion"]!["type"]) == "texture")
+                assets.Add(text(track["distortion"]!.AsObject(), "texture"));
+            foreach (string channel in ParticleAssetSchema.MotionChannels(track))
+            {
+                if (channel == "distortion" && !distortion)
+                    continue;
+                if (JsonScalar.String(track["curves"]?[channel]) is string key)
+                    require(store.Assets.CurvesData.TryGetValue(key, out CurveSnapshot? curve) && curve.Type == "curve",
+                        $"Particle {channel} requires a scalar curve: {key}.");
+            }
         }
-        string[] textures = active.Select(track => track["distortion"]!.AsObject())
-            .Where(settings => JsonScalar.String(settings["type"]) == "texture")
-            .Select(settings => text(settings, "texture")).Distinct(StringComparer.Ordinal).ToArray();
+        foreach (JsonObject sound in (data["soundTracks"] as JsonArray ?? []).OfType<JsonObject>())
+            foreach (JsonObject item in (sound["events"] as JsonArray ?? []).OfType<JsonObject>())
+                assets.Add(text(item, "asset"));
         ProjectAssetPaths paths = store.AssetPaths;
-        checkErrors(EditorValidationBatch.RunFiles(textures, path =>
-            paths.TryResolveAsset(path, out _) ? "" : $"Cannot resolve distortion texture {path}.")
+        checkErrors(EditorValidationBatch.RunFiles(assets.ToArray(), path =>
+            paths.TryResolveAsset(path, out _) ? "" : $"Cannot resolve particle asset {path}.")
             .Where(error => error.Length > 0));
     }
 

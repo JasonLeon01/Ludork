@@ -58,5 +58,11 @@ struct LUDORK_ENGINE_API EmitterCurves {
     Curve::CurveData drag;
 
     BIND_PROPERTY()
+    Curve::CurveData width;
+
+    BIND_PROPERTY()
+    Curve::CurveData progress;
+
+    BIND_PROPERTY()
     Curve::CurveData distortion;
 };

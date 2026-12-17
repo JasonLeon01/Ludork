@@ -184,6 +184,18 @@ std::shared_ptr<SoundLoadRequest> AudioManager::requestSound(
     return soundResources->request(filePath);
 }
 
+std::shared_ptr<sf::Sound> AudioManager::playSoundAt(
+    const std::string& filePath, const std::optional<sf::Vector2f>& position) {
+    if (!position) {
+        return playSound(filePath);
+    }
+    SoundFilter filter;
+    filter.spatial = true;
+    filter.position = sf::Vector3f{position->x, position->y, 0.f};
+    filter.relativeToListener = false;
+    return playSound(filePath, &filter);
+}
+
 std::shared_ptr<sf::Sound> AudioManager::playSound(
     const std::string& filePath, const SoundFilter* filter,
     const std::shared_ptr<sf::Transformable>& parent) {

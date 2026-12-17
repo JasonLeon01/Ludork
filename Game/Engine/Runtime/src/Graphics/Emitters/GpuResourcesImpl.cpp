@@ -76,12 +76,22 @@ void GpuResourcesImpl::prepareChildUpdate() {
     }
 }
 
-void GpuResourcesImpl::prepareDistortion() {
-    if (!distortion.program) {
-        distortion = makeProgram<DrawProgram>(
-            GpuEmitterShaders::programs()[static_cast<std::size_t>(
-                GpuEmitterShaders::Kind::Distortion)]);
+const GpuResourcesImpl::DrawProgram& GpuResourcesImpl::drawProgram(
+    bool useRibbon, bool useDistortion) {
+    using Kind = GpuEmitterShaders::Kind;
+    if (!useRibbon && !useDistortion) {
+        return draw;
     }
+    auto& pass =
+        useRibbon ? (useDistortion ? ribbonDistortion : ribbon) : distortion;
+    if (!pass.program) {
+        const auto kind =
+            useRibbon ? (useDistortion ? Kind::RibbonDistortion : Kind::Ribbon)
+                      : Kind::Distortion;
+        pass = makeProgram<DrawProgram>(
+            GpuEmitterShaders::programs()[static_cast<std::size_t>(kind)]);
+    }
+    return pass;
 }
 
 void GpuResourcesImpl::reserveIndices(int capacity) {

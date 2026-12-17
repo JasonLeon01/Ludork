@@ -1,0 +1,160 @@
+{
+  "type": "particle",
+  "name": "SwordSlash",
+  "simulationRate": 60,
+  "timeTags": [
+    { "tag": "dmg", "time": 0.06666666666666667 }
+  ],
+  "soundTracks": [
+    {
+      "name": "SlashSound",
+      "events": [
+        { "time": 0, "asset": "/Game/Assets/Sounds/SwordSlash.wav" }
+      ]
+    }
+  ],
+  "tracks": [
+    {
+      "name": "Blade",
+      "duration": 0.2,
+      "loop": false,
+      "sortOrder": 1,
+      "blend": "alpha",
+      "ribbon": {
+        "type": "arc",
+        "radius": 32,
+        "startAngle": -70,
+        "endAngle": 70,
+        "width": 12,
+        "tailTime": 0.12,
+        "softness": 0.09,
+        "innerColour": [100, 0, 16, 20],
+        "outerColour": [255, 255, 255, 255]
+      },
+      "colourMode": "gradient",
+      "curves": {
+        "progress": {
+          "keys": [
+            { "time": 0, "value": 0 },
+            { "time": 0.16666667, "value": 0.15 },
+            { "time": 0.33333333, "value": 0.5 },
+            { "time": 0.5, "value": 0.78 },
+            { "time": 0.75, "value": 0.95 },
+            { "time": 1, "value": 1 }
+          ]
+        },
+        "width": {
+          "keys": [
+            { "time": 0, "value": 0.45 },
+            { "time": 0.12, "value": 1 },
+            { "time": 0.55, "value": 0.62 },
+            { "time": 1, "value": 0 }
+          ]
+        },
+        "gradient": {
+          "type": "vector4Curve",
+          "keys": [
+            { "time": 0, "value": [1, 0.46, 0.38, 1] },
+            { "time": 0.14, "value": [1, 0.09, 0.14, 1] },
+            { "time": 0.55, "value": [0.83, 0, 0.07, 0.95] },
+            { "time": 1, "value": [0.38, 0, 0.08, 0] }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Glow",
+      "duration": 0.2,
+      "loop": false,
+      "blend": "add",
+      "ribbon": {
+        "type": "arc",
+        "radius": 32,
+        "startAngle": -70,
+        "endAngle": 70,
+        "width": 16,
+        "tailTime": 0.15,
+        "softness": 0.45,
+        "innerColour": [128, 0, 24, 70]
+      },
+      "colourMode": "gradient",
+      "curves": {
+        "progress": {
+          "keys": [
+            { "time": 0, "value": 0 },
+            { "time": 0.16666667, "value": 0.15 },
+            { "time": 0.33333333, "value": 0.5 },
+            { "time": 0.5, "value": 0.78 },
+            { "time": 0.75, "value": 0.95 },
+            { "time": 1, "value": 1 }
+          ]
+        },
+        "width": {
+          "keys": [
+            { "time": 0, "value": 0.75 },
+            { "time": 0.15, "value": 1 },
+            { "time": 1, "value": 0 }
+          ]
+        },
+        "gradient": {
+          "type": "vector4Curve",
+          "keys": [
+            { "time": 0, "value": [1, 0.05, 0.08, 0.92] },
+            { "time": 0.5, "value": [0.8, 0, 0.06, 0.72] },
+            { "time": 1, "value": [0.4, 0, 0.02, 0] }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Refraction",
+      "duration": 0.2,
+      "loop": false,
+      "ribbon": {
+        "type": "arc",
+        "radius": 32,
+        "startAngle": -70,
+        "endAngle": 70,
+        "width": 12,
+        "tailTime": 0.12,
+        "softness": 0.28,
+        "distortionWidth": 1.8
+      },
+      "distortion": {
+        "enabled": true,
+        "type": "radial",
+        "strength": 7,
+        "distortionOnly": true,
+        "strengthParameter": "DistortionStrength"
+      },
+      "curves": {
+        "progress": {
+          "keys": [
+            { "time": 0, "value": 0 },
+            { "time": 0.16666667, "value": 0.15 },
+            { "time": 0.33333333, "value": 0.5 },
+            { "time": 0.5, "value": 0.78 },
+            { "time": 0.75, "value": 0.95 },
+            { "time": 1, "value": 1 }
+          ]
+        },
+        "width": {
+          "keys": [
+            { "time": 0, "value": 0.75 },
+            { "time": 0.12, "value": 1 },
+            { "time": 0.55, "value": 0.82 },
+            { "time": 1, "value": 0 }
+          ]
+        },
+        "distortion": {
+          "keys": [
+            { "time": 0, "value": 0.7 },
+            { "time": 0.12, "value": 1 },
+            { "time": 0.55, "value": 0.6 },
+            { "time": 1, "value": 0 }
+          ]
+        }
+      }
+    }
+  ]
+}

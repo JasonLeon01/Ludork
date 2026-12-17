@@ -96,7 +96,8 @@ GameMapBase::~GameMapBase() {
 std::tuple<float, std::vector<AnimationTimeTag>> GameMapBase::playParticleOnce(
     const std::string& particleKey, const sf::Vector2f& worldPosition,
     const std::optional<ludork::runtime::graphics::EmitterParameters>&
-        parameters) {
+        parameters,
+    const std::optional<sf::Vector2f>& sourcePosition) {
     if (particleKey.empty()) {
         return {};
     }
@@ -105,8 +106,27 @@ std::tuple<float, std::vector<AnimationTimeTag>> GameMapBase::playParticleOnce(
     }
     EmitterConfiguration configuration =
         ludork::engine::emitters::loadEmitterConfiguration(particleKey);
+    float direction = 0;
+    if (sourcePosition) {
+        const auto delta = worldPosition - *sourcePosition;
+        if (!std::isfinite(delta.x) || !std::isfinite(delta.y)) {
+            throw std::invalid_argument(
+                "Particle attack direction must be finite");
+        }
+        if (delta != sf::Vector2f{}) {
+            direction = delta.angle().asDegrees();
+        }
+    }
+    for (auto& sound : configuration.soundTracks) {
+        sound.loopPeriod = 0;
+    }
     float duration = 0.0f;
     for (EmitterTrack& track : configuration.tracks) {
+        if (track.ribbon &&
+            track.ribbon->type ==
+                ludork::runtime::graphics::EmitterRibbon::Type::Arc) {
+            track.rotationOffset += direction;
+        }
         track.loop = false;
         track.prewarm = false;
         if (track.enabled && !track.subEmitter) {

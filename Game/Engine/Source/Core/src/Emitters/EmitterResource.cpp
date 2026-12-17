@@ -3,6 +3,7 @@
 #include <Curve.hpp>
 #include <Runtime/Graphics/EmitterDistortion.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Runtime/Graphics/EmitterRibbon.hpp>
 #include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Vector4CurveData.hpp>
 #include <LudorkGenerated/ResourceFileConstants.hpp>
@@ -126,6 +127,7 @@ void readCurve(const RuntimeData& input, Data& result) {
         throw std::invalid_argument("Particle curve must have type " +
                                     result.type);
     }
+    result.keys.clear();
     const auto fallback = result.defaultValue;
     result.name = string(map, "name", result.name);
     result.defaultValue = curveValue(map, "defaultValue", fallback);
@@ -159,10 +161,18 @@ void readCurves(const RuntimeData::Map& values, EmitterTrack& track) {
             readCurve(*value, curve);
         }
     };
-    for (const auto& [name, member] : transformChannels) {
-        read(name, curves.*member);
+    if (track.ribbon) {
+        read("width", curves.width);
+        if (track.ribbon->type ==
+            ludork::runtime::graphics::EmitterRibbon::Type::Arc) {
+            read("progress", curves.progress);
+        }
+    } else {
+        for (const auto& [name, member] : transformChannels) {
+            read(name, curves.*member);
+        }
+        read("drag", curves.drag);
     }
-    read("drag", curves.drag);
     if (track.distortion && track.distortion->enabled) {
         read("distortion", curves.distortion);
     }
@@ -186,6 +196,37 @@ void readCurves(const RuntimeData::Map& values, EmitterTrack& track) {
             read("gradientMax", curves.gradientMax);
             break;
     }
+}
+
+using ludork::runtime::graphics::EmitterRibbon;
+
+EmitterRibbon readRibbon(const RuntimeData& value) {
+    const auto& map = reader::requireMap(value, "particle.ribbon");
+    EmitterRibbon result;
+    using Type = EmitterRibbon::Type;
+    using UvMode = EmitterRibbon::UvMode;
+    result.type = choice<Type>(
+        map, "type", {{"arc", Type::Arc}, {"trail", Type::Trail}}, result.type);
+    result.uvMode = choice<UvMode>(
+        map, "uvMode",
+        {{"stretch", UvMode::Stretch}, {"repeat", UvMode::Repeat}},
+        result.uvMode);
+    result.maxPoints = integer(map, "maxPoints", result.maxPoints);
+    result.radius = number(map, "radius", result.radius);
+    result.startAngle = number(map, "startAngle", result.startAngle);
+    result.endAngle = number(map, "endAngle", result.endAngle);
+    result.width = number(map, "width", result.width);
+    result.tailTime = number(map, "tailTime", result.tailTime);
+    result.softness = number(map, "softness", result.softness);
+    result.distortionWidth =
+        number(map, "distortionWidth", result.distortionWidth);
+    result.minDistance = number(map, "minDistance", result.minDistance);
+    result.maxInterval = number(map, "maxInterval", result.maxInterval);
+    result.breakDistance = number(map, "breakDistance", result.breakDistance);
+    result.repeatLength = number(map, "repeatLength", result.repeatLength);
+    result.innerColour = colour(map, "innerColour", result.innerColour);
+    result.outerColour = colour(map, "outerColour", result.outerColour);
+    return result;
 }
 
 ludork::runtime::graphics::EmitterDistortion readDistortion(
@@ -287,6 +328,27 @@ EmitterConfiguration parseEmitterConfiguration(const RuntimeData& data) {
             });
         }
     }
+    if (const auto* sounds = reader::findValue(root, "soundTracks")) {
+        for (const auto& item :
+             reader::requireArray(*sounds, "particle.soundTracks")) {
+            const auto& map = reader::requireMap(item, "particle.soundTrack");
+            auto& sound = result.soundTracks.emplace_back();
+            sound.name = string(map, "name", {});
+            sound.enabled = boolean(map, "enabled", sound.enabled);
+            sound.loopPeriod = number(map, "loopPeriod", sound.loopPeriod);
+            const auto* events = reader::findValue(map, "events");
+            if (!events) {
+                continue;
+            }
+            for (const auto& event :
+                 reader::requireArray(*events, "particle.soundTrack.events")) {
+                const auto& fields =
+                    reader::requireMap(event, "particle.soundTrack.event");
+                sound.events.push_back(
+                    {number(fields, "time", 0), string(fields, "asset", {})});
+            }
+        }
+    }
     const RuntimeData* tracks =
         ludork::runtime::value_reader::findValue(root, "tracks");
     if (tracks == nullptr) {
@@ -336,6 +398,9 @@ EmitterConfiguration parseEmitterConfiguration(const RuntimeData& data) {
                                      {"screen", Blend::Screen}},
                                     track.blend);
         track.sortOrder = integer(map, "sortOrder", track.sortOrder);
+        if (const auto* ribbon = reader::findValue(map, "ribbon")) {
+            track.ribbon = readRibbon(*ribbon);
+        }
         if (const auto* distortion = reader::findValue(map, "distortion")) {
             track.distortion = readDistortion(*distortion);
         }

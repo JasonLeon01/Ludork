@@ -21,6 +21,11 @@ public sealed partial class ParticleEditor
             addNumber(system, data, "simulationRate", 60, 1, 240, 1);
             addNumber(system, data, "seed", 1, 0, 16777215, 1);
         }, true);
+        if (soundTrack is JsonObject sound)
+        {
+            showSoundTrack(sound);
+            return;
+        }
         if (track is not JsonObject current)
         {
             properties.Children.Add(new TextBlock { Text = LocaleService.Get("PARTICLE_NO_TRACK"), TextWrapping = TextWrapping.Wrap });
@@ -28,24 +33,33 @@ public sealed partial class ParticleEditor
             return;
         }
         bool child = current["subEmitter"] is JsonObject;
+        JsonObject? ribbon = current["ribbon"] as JsonObject;
+        bool trail = ParticleAssetSchema.IsTrail(current);
         module("PARTICLE_MAIN", main =>
         {
             addText(main, current, "name");
             addBool(main, current, "enabled", true);
+            addRendererType(main, current);
             if (!child)
             {
-                addChoice(main, current, "mode", ["emission", "resident"]);
+                if (ribbon is null)
+                    addChoice(main, current, "mode", ["emission", "resident"]);
                 addNumber(main, current, "duration", 2, 0.001, 3600);
                 addNumber(main, current, "delay", 0, 0, 3600);
                 addBool(main, current, "loop", true);
+                if (ribbon is not null)
+                    return;
                 addBool(main, current, "prewarm", false);
                 int largestChild = childTracks(current).Select(item => (int)number(item["subEmitter"]?["count"], 1)).DefaultIfEmpty(1).Max();
                 addNumber(main, current, "capacity", 1024, 1, ParticleAssetSchema.MaximumCapacity / Math.Max(1, largestChild), 1);
             }
             addVector(main, current, "lifetime", [1, 2], 0.001, 3600);
         }, true);
-        module("PARTICLE_SUB_EMITTER", panel => addSubEmitter(panel, current), child);
-        if (!child)
+        if (ribbon is not null)
+            module("PARTICLE_RIBBON", panel => addRibbon(panel, ribbon, trail), true);
+        else
+            module("PARTICLE_SUB_EMITTER", panel => addSubEmitter(panel, current), child);
+        if (!child && ribbon is null)
             module("PARTICLE_EMISSION", emission =>
             {
                 if (text(current, "mode", "emission") == "resident")
@@ -65,6 +79,38 @@ public sealed partial class ParticleEditor
                 addText(parameters, current, "emissionParameter");
             parameters.Children.Add(hint("PARTICLE_PARAMETERS_HINT"));
         });
+        if (ribbon is null)
+            addSpriteMotion(current);
+        module("PARTICLE_COLOUR", colour => addColourFields(colour, current), true);
+        if (ribbon is null)
+            addSpriteForces(current);
+        module("PARTICLE_RENDERER", renderer =>
+        {
+            addTexture(renderer, current);
+            addChoice(renderer, current, "blend", ParticleAssetSchema.Blends);
+            addNumber(renderer, current, "sortOrder", 0, int.MinValue, int.MaxValue, 1);
+            renderer.Children.Add(hint("PARTICLE_SORT_HINT"));
+            if (ribbon is null)
+                addStretch(renderer, current);
+        }, true);
+        module("PARTICLE_DISTORTION", fields => addDistortion(fields, current));
+        if (ribbon is null)
+            addSpriteSheet(current);
+        module("PARTICLE_TRANSFORM", transform =>
+        {
+            if (!trail)
+                addChoice(transform, current, "space", ["local", "world"]);
+            addChoice(transform, current, "scaleMode", ["hierarchy", "local", "shape"]);
+            addVector(transform, current, "offset", [0, 0]);
+            if (!trail)
+                addNumber(transform, current, "rotationOffset", 0);
+            addVector(transform, current, "scale", [1, 1]);
+        });
+        showCurves(current);
+    }
+
+    private void addSpriteMotion(JsonObject current)
+    {
         module("PARTICLE_SHAPE", shape =>
         {
             addChoice(shape, current, "shape", ["point", "line", "rectangle", "disk", "ring"]);
@@ -82,7 +128,10 @@ public sealed partial class ParticleEditor
             addVector(initial, current, "rotation", [0, 360]);
             addVector(initial, current, "angularVelocity", [0, 0]);
         }, true);
-        module("PARTICLE_COLOUR", colour => addColourFields(colour, current), true);
+    }
+
+    private void addSpriteForces(JsonObject current)
+    {
         module("PARTICLE_FORCES", forces =>
         {
             addVector(forces, current, "gravity", [0, 0]);
@@ -91,30 +140,30 @@ public sealed partial class ParticleEditor
             addNumber(forces, current, "damping", 0, 0);
             addForceFields(forces, current);
         });
-        module("PARTICLE_RENDERER", renderer =>
+    }
+
+    private void addStretch(StackPanel renderer, JsonObject current)
+    {
+        ComboBox alignment = addChoice(renderer, current, "alignment", ParticleAssetSchema.Alignments);
+        StackPanel stretch = new() { Spacing = 6 };
+        NumericUpDown factor = addNumber(stretch, current, "stretchFactor", 0, 0, increment: 0.01);
+        NumericUpDown limit = addNumber(stretch, current, "maxStretch", 0, 0);
+        TextBlock warning = hint("PARTICLE_STRETCH_WARNING");
+        stretch.Children.Add(warning);
+        renderer.Children.Add(stretch);
+        void updateStretch()
         {
-            addTexture(renderer, current);
-            addChoice(renderer, current, "blend", ParticleAssetSchema.Blends);
-            addNumber(renderer, current, "sortOrder", 0, int.MinValue, int.MaxValue, 1);
-            renderer.Children.Add(hint("PARTICLE_SORT_HINT"));
-            ComboBox alignment = addChoice(renderer, current, "alignment", ParticleAssetSchema.Alignments);
-            StackPanel stretch = new() { Spacing = 6 };
-            NumericUpDown factor = addNumber(stretch, current, "stretchFactor", 0, 0, increment: 0.01);
-            NumericUpDown limit = addNumber(stretch, current, "maxStretch", 0, 0);
-            TextBlock warning = hint("PARTICLE_STRETCH_WARNING");
-            stretch.Children.Add(warning);
-            renderer.Children.Add(stretch);
-            void updateStretch()
-            {
-                stretch.IsEnabled = alignment.SelectedIndex > 0;
-                warning.IsVisible = factor.Value > 0 && limit.Value == 0;
-            }
-            alignment.SelectionChanged += (_, _) => updateStretch();
-            factor.ValueChanged += (_, _) => updateStretch();
-            limit.ValueChanged += (_, _) => updateStretch();
-            updateStretch();
-        }, true);
-        module("PARTICLE_DISTORTION", fields => addDistortion(fields, current));
+            stretch.IsEnabled = alignment.SelectedIndex > 0;
+            warning.IsVisible = factor.Value > 0 && limit.Value == 0;
+        }
+        alignment.SelectionChanged += (_, _) => updateStretch();
+        factor.ValueChanged += (_, _) => updateStretch();
+        limit.ValueChanged += (_, _) => updateStretch();
+        updateStretch();
+    }
+
+    private void addSpriteSheet(JsonObject current)
+    {
         module("PARTICLE_SHEET", sheet =>
         {
             addNumber(sheet, current, "columns", 1, 1, 4096, 1);
@@ -128,15 +177,6 @@ public sealed partial class ParticleEditor
             addBool(sheet, current, "randomStartFrame", false);
             addBool(sheet, current, "frameLoop", true);
         });
-        module("PARTICLE_TRANSFORM", transform =>
-        {
-            addChoice(transform, current, "space", ["local", "world"]);
-            addChoice(transform, current, "scaleMode", ["hierarchy", "local", "shape"]);
-            addVector(transform, current, "offset", [0, 0]);
-            addNumber(transform, current, "rotationOffset", 0);
-            addVector(transform, current, "scale", [1, 1]);
-        });
-        showCurves(current);
     }
 
     private void showCurves(JsonObject current)
@@ -233,14 +273,8 @@ public sealed partial class ParticleEditor
         };
         box.LostFocus += (_, _) =>
         {
-            if (property == "name" && ReferenceEquals(owner, track))
-            {
-                refreshing = true;
-                trackList.ItemsSource = tracks.OfType<JsonObject>().Select(item =>
-                    (item["enabled"]?.GetValue<bool>() == false ? "○ " : "● ") + text(item, "name")).ToArray();
-                trackList.SelectedIndex = selectedTrack;
-                refreshing = false;
-            }
+            if (property == "name" && ReferenceEquals(owner, track ?? soundTrack))
+                refreshLabels();
         };
         field(parent, property, box);
     }
@@ -329,7 +363,13 @@ public sealed partial class ParticleEditor
     private void addBool(StackPanel parent, JsonObject owner, string property, bool fallback)
     {
         CheckBox box = new() { Content = LocaleService.Get("PARTICLE_FIELD_" + property.ToUpperInvariant()), IsChecked = owner[property]?.GetValue<bool>() ?? fallback };
-        box.IsCheckedChanged += (_, _) => { owner[property] = box.IsChecked == true; commitFields(owner, property); };
+        box.IsCheckedChanged += (_, _) =>
+        {
+            owner[property] = box.IsChecked == true;
+            commitFields(owner, property);
+            if (property == "enabled")
+                refreshLabels();
+        };
         parent.Children.Add(box);
     }
 

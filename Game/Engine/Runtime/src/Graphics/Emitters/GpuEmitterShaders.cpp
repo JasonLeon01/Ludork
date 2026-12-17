@@ -117,6 +117,21 @@ std::vector<ShaderCache::Program> GpuEmitterShaders::programs() {
          "/Game/Assets/Shaders/Builtin/Runtime/Emitter/"
          "DistortionComposite.frag"});
     result.push_back(std::move(composite));
+    using Vertex = gpu_particle_layout::RibbonVertex;
+    sf::rhi::ShaderOptions ribbon;
+    ribbon.vertexBindings = {{sizeof(Vertex), 0}};
+    ribbon.vertexAttributes = {
+        {"a0", 0, 0, 4, offsetof(Vertex, centre), "TEXCOORD", 0},
+        {"a1", 1, 0, 4, offsetof(Vertex, tangent), "TEXCOORD", 1},
+        {"a2", 2, 0, 2, offsetof(Vertex, side), "TEXCOORD", 2}};
+    result.push_back(program("Ribbon", emitterRibbonShader(false),
+                             emitterFragmentShader(true, true), ribbon));
+    result.back().blendModes =
+        result[static_cast<std::size_t>(Kind::Draw)].blendModes;
+    result.push_back(program("RibbonDistortion", emitterRibbonShader(true),
+                             emitterDistortionFragmentShader(true),
+                             std::move(ribbon)));
+    result.back().blendModes.push_back(distortionBlendMode());
     return result;
 }
 

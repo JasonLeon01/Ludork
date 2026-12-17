@@ -84,7 +84,7 @@
         "First": ""
       },
       "animationKey": "",
-      "particleKey": "Sparks"
+      "particleKey": "SwordSlash"
     },
     "Slime": {
       "name": "{SLIME}",

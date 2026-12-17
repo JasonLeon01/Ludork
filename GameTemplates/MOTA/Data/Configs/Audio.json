@@ -131,18 +131,6 @@
         ],
         "value": "/Game/Assets/Sounds/equip.ogg"
     },
-    "sparksHitSE": {
-        "type": "file",
-        "base": "Sounds",
-        "ext": [
-            ".ogg",
-            ".wav",
-            ".mp3",
-            ".aac",
-            ".flac"
-        ],
-        "value": "/Game/Assets/Sounds/SparksHit.wav"
-    },
     "titleBGM": {
         "type": "file",
         "base": "Musics",

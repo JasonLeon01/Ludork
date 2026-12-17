@@ -51,11 +51,16 @@ public sealed partial class ParticleEditor
         Content = LocaleService.Get("PARTICLE_DISTORTION_PREVIEW"), IsChecked = true,
     };
     private string backgroundTexture = "";
+    private int frameWidth => Math.Clamp((int)previewSurface.Bounds.Width, 360, 1920);
+    private int frameHeight => Math.Clamp((int)previewSurface.Bounds.Height, 240, 1080);
 
     private Control createPreviewOptions()
     {
         StackPanel panel = new() { Spacing = 4 };
         panel.Children.Add(solo);
+        mute.IsCheckedChanged += (_, _) => stopSounds();
+        panel.Children.Add(mute);
+        addRibbonPreview(panel);
         distortionPreview.IsCheckedChanged += (_, _) => requestRender();
         panel.Children.Add(distortionPreview);
         AssetFileEditor picker = imagePicker(backgroundTexture, path =>
@@ -148,6 +153,7 @@ public sealed partial class ParticleEditor
         playbackTimer.Tick += (_, _) =>
         {
             double now = playbackClock.Elapsed.TotalSeconds;
+            releaseSounds(now);
             if (playing)
             {
                 pendingDelta += Math.Min(0.25, Math.Max(0, now - lastClockTime));
@@ -222,11 +228,18 @@ public sealed partial class ParticleEditor
         if (value)
             playbackTimer.Start();
         else
+        {
             playbackTimer.Stop();
+            stopSounds();
+        }
     }
 
     private void requestLoad()
     {
+        stopSounds();
+        mute.IsVisible = soundTracks.Count > 0;
+        ribbonGuides.IsVisible = tracks.OfType<JsonObject>().Any(item => item["ribbon"] is JsonObject);
+        motionPanel.IsVisible = tracks.OfType<JsonObject>().Any(ParticleAssetSchema.IsTrail);
         debugParameters.Reload(tracks);
         previewSpan = Math.Max(1, timeTags.MaximumTime);
         ILookup<string, JsonObject> children = tracks.OfType<JsonObject>()
@@ -238,7 +251,7 @@ public sealed partial class ParticleEditor
                 continue;
             double end = number(item["delay"], 0) + number(item["duration"], 2);
             double lifetime = number(item["lifetime"]?[1], 2);
-            double tail = 0;
+            double tail = item["ribbon"] is JsonObject ribbon ? number(ribbon["tailTime"], 0.12) : 0;
             foreach (JsonObject child in children[text(item, "name", "Track")])
             {
                 double wait = JsonScalar.String(child["subEmitter"]?["event"]) == "death" ? lifetime : 0;
@@ -260,6 +273,7 @@ public sealed partial class ParticleEditor
 
     private void requestSeek(double time)
     {
+        stopSounds();
         generation++;
         pendingSeek = true;
         pendingDelta = 0;
@@ -310,11 +324,15 @@ public sealed partial class ParticleEditor
                     pendingLoad = false;
                 if (command == "advance")
                     pendingDelta = 0;
-                int width = Math.Clamp((int)previewSurface.Bounds.Width, 360, 1920);
-                int height = Math.Clamp((int)previewSurface.Bounds.Height, 240, 1080);
-                ParticlePreviewFrame? frame = await client.RenderAsync(command, revision, width, height,
+                string? soloSound = asset is not null && solo.IsChecked == true && soundTrack is JsonObject sound
+                    ? text(sound, "name") : null;
+                long audioRevision = soundRevision;
+                ParticlePreviewOptions options = new(motion, trailPosition.X, trailPosition.Y, trailBreak,
+                    ribbonGuides.IsChecked == true, command == "advance" && playing && mute.IsVisible && mute.IsChecked != true, soloSound);
+                trailBreak = false;
+                ParticlePreviewFrame? frame = await client.RenderAsync(command, revision, frameWidth, frameHeight,
                     (double)(previewZoom.Value ?? 1), (double)(playbackSpeed.Value ?? 1), Key, asset,
-                    soloTrack, parameters, target, delta, token, distortionPreview.IsChecked == true, backgroundTexture);
+                    soloTrack, parameters, target, delta, token, distortionPreview.IsChecked == true, backgroundTexture, options);
                 if (revision != generation || frame is null)
                     continue;
                 sentParameterRevision = parameterRevision;
@@ -326,6 +344,9 @@ public sealed partial class ParticleEditor
                 previewSurface.SetFrame(frame);
                 previewStatus.Text = frame.Seeking ? LocaleService.Get("PARTICLE_SEEKING") : string.Empty;
                 previewStatus.IsVisible = frame.Seeking;
+                if (options.PlaySounds && audioRevision == soundRevision)
+                    foreach (string assetPath in frame.SoundEvents)
+                        playSound(assetPath);
                 syncTimeline();
                 string alive = frame.AliveCount?.ToString() ?? "—";
                 string sampledTime = frame.SampledTime?.ToString("0.00") ?? "—";
@@ -337,6 +358,9 @@ public sealed partial class ParticleEditor
                     .Replace("{simulation}", simulation, StringComparison.Ordinal).Replace("{draw}", draw, StringComparison.Ordinal)
                     .Replace("{readback}", frame.ReadbackMilliseconds.ToString("0.00"), StringComparison.Ordinal)
                     .Replace("{transfer}", frame.TransferMilliseconds.ToString("0.00"), StringComparison.Ordinal);
+                if (frame.RibbonCapacity > 0)
+                    statistics.Text += " · " + LocaleService.Get("PARTICLE_RIBBON_STATS")
+                        .Replace("{count}", frame.RibbonPointCount.ToString()).Replace("{capacity}", frame.RibbonCapacity.ToString());
                 if (pendingSeek)
                     await Task.Yield();
             }

@@ -32,6 +32,8 @@ void GpuEmitterBackend::setConfiguration(
     decltype(impl_->parameters) parameters;
     decltype(impl_->drawOrder) order;
     decltype(impl_->distortionTracks) distortionTracks;
+    decltype(impl_->ribbons) ribbons;
+    int ribbonCapacity = 0;
     decltype(impl_->groups) groups;
     std::unordered_map<std::string, std::size_t> sourceGroups;
     int capacity = 0;
@@ -62,26 +64,38 @@ void GpuEmitterBackend::setConfiguration(
         if (distort) {
             bind(track.distortion->strengthParameter, 1.f);
         }
-        if (!track.resident && !track.subEmitter) {
+        if (!track.ribbon && !track.resident && !track.subEmitter) {
             bind(track.emissionParameter, 1.f);
         }
-        for (const auto& field : track.forceFields) {
-            if (field.type == EmitterForceField::Type::Attraction ||
-                field.type == EmitterForceField::Type::Vortex) {
-                bind(field.targetParameter, sf::Vector2f{});
+        if (!track.ribbon) {
+            for (const auto& field : track.forceFields) {
+                if (field.type == EmitterForceField::Type::Attraction ||
+                    field.type == EmitterForceField::Type::Vortex) {
+                    bind(field.targetParameter, sf::Vector2f{});
+                }
             }
         }
         if (!track.enabled) {
             continue;
         }
-        const int lanes = track.subEmitter ? track.subEmitter->count : 1;
-        if (lanes <= 0 || track.capacity <= 0 ||
-            track.capacity >
-                (std::numeric_limits<int>::max() - capacity) / lanes) {
-            throw std::invalid_argument(
-                "Particle capacity exceeds integer limit");
+        if (track.ribbon) {
+            if (track.ribbon->maxPoints >
+                std::numeric_limits<int>::max() - ribbonCapacity) {
+                throw std::invalid_argument(
+                    "Ribbon capacity exceeds integer limit");
+            }
+            ribbonCapacity += track.ribbon->maxPoints;
+            ribbons.push_back({index, std::nullopt});
+        } else {
+            const int lanes = track.subEmitter ? track.subEmitter->count : 1;
+            if (lanes <= 0 || track.capacity <= 0 ||
+                track.capacity >
+                    (std::numeric_limits<int>::max() - capacity) / lanes) {
+                throw std::invalid_argument(
+                    "Particle capacity exceeds integer limit");
+            }
+            capacity += track.capacity * lanes;
         }
-        capacity += track.capacity * lanes;
         ++activeCount;
         if (distort) {
             distortionTracks.push_back(index);
@@ -89,7 +103,7 @@ void GpuEmitterBackend::setConfiguration(
         if (!distort || !track.distortion->distortionOnly) {
             order.emplace_back(track.sortOrder, index);
         }
-        if (!track.subEmitter) {
+        if (!track.subEmitter && !track.ribbon) {
             sourceGroups.emplace(track.name, groups.size());
             groups.push_back({index, {}});
         }
@@ -118,6 +132,8 @@ void GpuEmitterBackend::setConfiguration(
     impl_->distortionTracks = std::move(distortionTracks);
     impl_->groups = std::move(groups);
     impl_->capacity = capacity;
+    impl_->ribbons = std::move(ribbons);
+    impl_->ribbonCapacity = ribbonCapacity;
     restart();
 }
 void GpuEmitterBackend::play() {
@@ -131,7 +147,7 @@ void GpuEmitterBackend::pause() {
     impl_->accumulatedMotion = {};
 }
 void GpuEmitterBackend::resume() {
-    impl_->playing = true;
+    impl_->playing = !impl_->finished;
     impl_->hasPosition = false;
 }
 void GpuEmitterBackend::restart() {
@@ -146,8 +162,7 @@ void GpuEmitterBackend::restart() {
     impl_->reset = true;
     impl_->playing = true;
     impl_->draining = false;
-    impl_->hasPosition = false;
-    impl_->accumulatedMotion = {};
+    resetHostMotion();
 }
 void GpuEmitterBackend::stop(bool clear) {
     if (!impl_->draining) {
@@ -178,7 +193,7 @@ void GpuEmitterBackend::emit(const std::string& trackName, int count) {
                          return track.name == trackName;
                      });
     if (found == impl_->data.tracks.end() || found->resident ||
-        found->subEmitter) {
+        found->subEmitter || found->ribbon) {
         throw std::invalid_argument("Unknown emission track: " + trackName);
     }
     int& pending = impl_->pending[trackName];
@@ -191,6 +206,9 @@ void GpuEmitterBackend::emit(const std::string& trackName, int count) {
 void GpuEmitterBackend::setSpeed(float speed) {
     if (!std::isfinite(speed) || speed < 0 || speed > MaximumPlaybackSpeed) {
         throw std::invalid_argument("Emitter speed must be in [0,100]");
+    }
+    if (speed == 0 && impl_->speed != 0) {
+        resetHostMotion();
     }
     impl_->speed = speed;
 }
@@ -300,8 +318,11 @@ void GpuEmitterBackend::Impl::applyParameter(const std::string& name,
         }
     }
 }
-float GpuEmitterBackend::getTime() const {
-    return static_cast<float>(impl_->time);
+double GpuEmitterBackend::getTime() const {
+    return impl_->time;
+}
+bool GpuEmitterBackend::isDraining() const {
+    return impl_->draining;
 }
 bool GpuEmitterBackend::isPlaying() const {
     return impl_->playing;
@@ -315,7 +336,34 @@ void GpuEmitterBackend::setProfiling(bool enabled) {
 void GpuEmitterBackend::setHostTransform(const sf::Transform& transform) {
     impl_->host = transform;
 }
+void GpuEmitterBackend::breakTrail(const std::string& trackName) {
+    const auto found = std::ranges::find(impl_->data.tracks, trackName,
+                                         &EmitterTrackParameters::name);
+    if (found == impl_->data.tracks.end() || !found->ribbon ||
+        found->ribbon->type != EmitterRibbon::Type::Trail) {
+        throw std::invalid_argument("Unknown trail track: " + trackName);
+    }
+    if (!impl_->reset) {
+        for (auto& ribbon : impl_->ribbons) {
+            auto& track = *impl_->tracks[ribbon.index];
+            if (track.definition.name == trackName) {
+                ribbon.previousHost.reset();
+                track.breakTrail();
+                break;
+            }
+        }
+    }
+}
+
 void GpuEmitterBackend::resetHostMotion() {
+    for (auto& ribbon : impl_->ribbons) {
+        ribbon.previousHost.reset();
+        if (!impl_->reset &&
+            impl_->tracks[ribbon.index]->definition.ribbon->type ==
+                EmitterRibbon::Type::Trail) {
+            impl_->tracks[ribbon.index]->breakTrail();
+        }
+    }
     impl_->hasPosition = false;
     impl_->accumulatedMotion = {};
 }
@@ -335,6 +383,16 @@ bool GpuEmitterBackend::isWarming() const {
 EmitterStatistics GpuEmitterBackend::getStatistics() const {
     EmitterStatistics result;
     result.capacity = getCapacity();
+    result.ribbonCapacity = impl_->ribbonCapacity;
+    if (!impl_->reset) {
+        for (const auto& ribbon : impl_->ribbons) {
+            result.ribbonPointCount += static_cast<int>(
+                impl_->tracks[ribbon.index]->ribbonPointCount());
+        }
+    }
+    if (result.capacity == 0) {
+        result.aliveCount = 0;
+    }
     result.time = impl_->time;
     if (impl_->resources) {
         result.renderer = impl_->resources->renderer;
@@ -407,7 +465,7 @@ bool GpuEmitterBackend::Impl::needsDrawTargetActivation() const {
            sf::Context::getActiveContextId() == 0;
 }
 void GpuEmitterBackend::Impl::sampleStatistics() {
-    if (!profiling) {
+    if (!profiling || !capacity) {
         return;
     }
     if (!statistics) {
@@ -501,11 +559,60 @@ void GpuEmitterBackend::Impl::stepGroup(const Group& group, float previous,
     }
 }
 
+void GpuEmitterBackend::Impl::stepRibbons(int steps, double step,
+                                          TrailMotion motion) {
+    for (auto& ribbon : ribbons) {
+        auto& track = *tracks[ribbon.index];
+        const auto& config = *track.definition.ribbon;
+        const bool trail = config.type == EmitterRibbon::Type::Trail;
+        const auto at = [&](double clock) {
+            return motion && trail
+                       ? sf::Transform{}.translate(motion(clock)) * host
+                       : host;
+        };
+        const auto next = at(time + steps * step);
+        if (!motion && trail && ribbon.previousHost &&
+            config.breakDistance > 0) {
+            const auto origin = track.definition.offset;
+            if ((next.transformPoint(origin) -
+                 ribbon.previousHost->transformPoint(origin))
+                    .length() > config.breakDistance) {
+                track.breakTrail();
+                ribbon.previousHost.reset();
+            }
+        }
+        if (!ribbon.previousHost) {
+            ribbon.previousHost = at(time);
+            if (trail && !draining) {
+                track.stepRibbon(static_cast<float>(time),
+                                 static_cast<float>(time), *ribbon.previousHost,
+                                 data.seed, false);
+            }
+        }
+        double clock = time;
+        for (int n = 1; n <= steps; ++n) {
+            const float previous = static_cast<float>(clock);
+            clock += step;
+            const auto pose = motion && trail ? at(clock)
+                              : n == steps    ? next
+                                              : GpuTrackImpl::interpolateHost(
+                                                    *ribbon.previousHost, next,
+                                                    static_cast<float>(n) / steps);
+            track.stepRibbon(previous, static_cast<float>(clock), pose,
+                             data.seed, draining);
+        }
+        if (steps > 0) {
+            ribbon.previousHost = next;
+        }
+    }
+}
+
 void GpuEmitterBackend::tick(float deltaTime) {
     tick(deltaTime, true);
 }
 
-void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
+double GpuEmitterBackend::tick(float deltaTime, bool collectRetired,
+                               TrailMotion trailMotion) {
     if (!std::isfinite(deltaTime) || deltaTime < 0) {
         throw std::invalid_argument("Invalid Emitter delta time");
     }
@@ -513,7 +620,7 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
         collectGarbage();
     }
     if (!impl_->playing || impl_->data.tracks.empty()) {
-        return;
+        return impl_->time;
     }
     impl_->prepare();
     ++impl_->frame;
@@ -544,7 +651,7 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
     }
     if (warming) {
         impl_->endQuery(query);
-        return;
+        return impl_->time;
     }
     const sf::Vector2f position = impl_->host.transformPoint({0, 0});
     if (impl_->hasPosition) {
@@ -559,6 +666,9 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
     const sf::Vector2f motion =
         steps > 0 ? impl_->accumulatedMotion / static_cast<float>(steps)
                   : sf::Vector2f{};
+    if (!impl_->ribbons.empty() && impl_->speed > 0) {
+        impl_->stepRibbons(steps, step, trailMotion);
+    }
     for (int index = 0; index < steps; ++index) {
         const float previous = static_cast<float>(impl_->time);
         impl_->time += step;
@@ -572,7 +682,10 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
         impl_->accumulatedMotion = {};
     }
     impl_->endQuery(query);
-    bool finished = true;
+    // A long frame may step beyond the last visual track. The event clock
+    // stops at the visual lifetime even if the fixed-step clock advanced
+    // further.
+    double lastEnd = 0;
     for (const auto& group : impl_->groups) {
         const auto& track = *impl_->tracks[group.parent];
         const auto& data = track.definition;
@@ -589,14 +702,24 @@ void GpuEmitterBackend::tick(float deltaTime, bool collectRetired) {
         const double end = std::max(lastBirth + data.lifetime.y + deathTail,
                                     childStart + group.childLife);
         if ((!impl_->draining && data.loop) || impl_->time < end) {
-            finished = false;
-            break;
+            return impl_->time;
         }
+        lastEnd = std::max(lastEnd, end);
     }
-    if (finished) {
-        impl_->finished = true;
-        impl_->playing = false;
+    for (const auto& ribbon : impl_->ribbons) {
+        const auto& track = *impl_->tracks[ribbon.index];
+        const auto& data = track.definition;
+        if (track.ribbonPointCount() ||
+            (!impl_->draining &&
+             (data.loop || impl_->time < data.delay + data.duration))) {
+            return impl_->time;
+        }
+        lastEnd = std::max(lastEnd, static_cast<double>(data.delay) +
+                                        data.duration + data.ribbon->tailTime);
     }
+    impl_->finished = true;
+    impl_->playing = false;
+    return std::min(impl_->time, lastEnd);
 }
 void GpuEmitterBackend::draw(sf::RenderTarget& target, sf::RenderStates states,
                              const std::optional<std::string>& onlyTrack) {
@@ -622,6 +745,18 @@ void GpuEmitterBackend::draw(sf::RenderTarget& target, sf::RenderStates states,
     }
     impl_->sampleStatistics();
     impl_->endQuery(query);
+}
+void GpuEmitterBackend::drawRibbonGuides(
+    sf::RenderTarget& target, const std::optional<std::string>& onlyTrack) {
+    if (impl_->reset || impl_->finished) {
+        return;
+    }
+    for (const auto& ribbon : impl_->ribbons) {
+        auto& track = *impl_->tracks[ribbon.index];
+        if (!onlyTrack || track.definition.name == *onlyTrack) {
+            track.drawRibbonGuides(target, impl_->host);
+        }
+    }
 }
 bool GpuEmitterBackend::hasDistortion() const {
     return !impl_->distortionTracks.empty() && !impl_->reset &&

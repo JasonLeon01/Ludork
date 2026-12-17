@@ -58,11 +58,12 @@ public:
     /// in seconds and the resource's time tags in chronological order.
     BIND_METHOD(metadata_parameters = {particleKey = {enum = "Enums.Particle",
                                                       valueType = "string"}},
-                defaults = {nil}, returns = "duration,timeTags")
+                defaults = {nil, nil}, returns = "duration,timeTags")
     std::tuple<float, std::vector<AnimationTimeTag>> playParticleOnce(
         const std::string& particleKey, const sf::Vector2f& worldPosition,
         const std::optional<ludork::runtime::graphics::EmitterParameters>&
-            parameters = std::nullopt);
+            parameters = std::nullopt,
+        const std::optional<sf::Vector2f>& sourcePosition = std::nullopt);
 
     BIND_METHOD(metadata = false)
     void _drawOneShotParticles(const Camera& camera);

@@ -18,7 +18,7 @@ internal static class ParticlePreviewAssetBuilder
             string colourMode = JsonScalar.String(track["colourMode"], "channels");
             foreach (string channel in channels.Select(pair => pair.Key).ToArray())
             {
-                if (!ParticleAssetSchema.IsActiveCurve(channel, colourMode)
+                if ((!ParticleAssetSchema.MotionChannels(track).Contains(channel) && !ParticleAssetSchema.IsColourCurve(channel, colourMode))
                     || channel == "distortion" && !ParticleAssetSchema.UsesDistortion(track))
                 {
                     channels.Remove(channel);

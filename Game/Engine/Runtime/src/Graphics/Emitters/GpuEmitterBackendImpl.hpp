@@ -53,6 +53,13 @@ public:
     };
     std::unordered_map<std::string, Parameter> parameters;
     std::vector<Group> groups;
+    struct Ribbon {
+        std::size_t index;
+        std::optional<sf::Transform> previousHost;
+    };
+    std::vector<Ribbon> ribbons;
+    int ribbonCapacity = 0;
+    void stepRibbons(int steps, double step, TrailMotion motion);
     int capacity = 0;
     std::shared_ptr<GpuResourcesImpl> resources;
     std::vector<std::unique_ptr<GpuTrackImpl>> tracks;

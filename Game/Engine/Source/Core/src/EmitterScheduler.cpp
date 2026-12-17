@@ -15,7 +15,8 @@ void EmitterScheduler::beginFrame() {
 }
 
 void EmitterScheduler::registerEmitter(const std::shared_ptr<Emitter>& emitter,
-                                       const sf::Transform& hostTransform) {
+                                       const sf::Transform& hostTransform,
+                                       bool spatial) {
     if (emitter == nullptr) {
         return;
     }
@@ -27,7 +28,9 @@ void EmitterScheduler::registerEmitter(const std::shared_ptr<Emitter>& emitter,
     }
     emitter->setHostTransform(hostTransform);
     known_.insert_or_assign(emitter.get(), emitter);
-    active_.push_back(emitter);
+    active_.push_back(
+        {emitter, spatial ? std::optional{hostTransform.transformPoint({0, 0})}
+                          : std::nullopt});
 }
 
 bool EmitterScheduler::needsGraphicsContext() const noexcept {
@@ -35,16 +38,22 @@ bool EmitterScheduler::needsGraphicsContext() const noexcept {
            ludork::runtime::graphics::GpuEmitterBackend::hasPendingGarbage();
 }
 
-void EmitterScheduler::advance(float deltaTime) {
+void EmitterScheduler::advance(float deltaTime, SoundPlayer playSound) {
     if (!std::isfinite(deltaTime) || deltaTime < 0.0f) {
         throw std::invalid_argument(
             "Emitter delta time must be finite and non-negative");
     }
     Emitter::collectGarbage();
-    for (const std::weak_ptr<Emitter>& entry : active_) {
-        const std::shared_ptr<Emitter> emitter = entry.lock();
+    std::vector<std::string> sounds;
+    for (const auto& entry : active_) {
+        const std::shared_ptr<Emitter> emitter = entry.emitter.lock();
         if (emitter != nullptr && known_.contains(emitter.get())) {
-            emitter->tickScheduled(deltaTime);
+            emitter->advance(deltaTime, false, playSound ? &sounds : nullptr,
+                             nullptr);
+            for (const auto& asset : sounds) {
+                playSound(asset, entry.source);
+            }
+            sounds.clear();
         }
     }
 }

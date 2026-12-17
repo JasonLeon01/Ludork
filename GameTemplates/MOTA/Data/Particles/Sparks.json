@@ -9,6 +9,14 @@
       "time": 0.06666666666666667
     }
   ],
+  "soundTracks": [
+    {
+      "name": "HitSound",
+      "events": [
+        { "time": 0, "asset": "/Game/Assets/Sounds/SparksHit.wav" }
+      ]
+    }
+  ],
   "tracks": [
     {
       "name": "Burst",
@@ -84,7 +92,7 @@
       ],
       "radialAcceleration": 0,
       "tangentialAcceleration": 0,
-      "damping": 1.5,
+      "damping": 6.5,
       "texture": "/Game/Assets/Particles/Spark.png",
       "textureRect": [
         450,
@@ -110,8 +118,8 @@
       ],
       "rotationOffset": 0,
       "scale": [
-        1,
-        1
+        0.6,
+        0.6
       ],
       "colourMode": "randomGradient",
       "curves": {

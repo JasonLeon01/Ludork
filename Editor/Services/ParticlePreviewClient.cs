@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,7 +20,8 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
     public async Task<ParticlePreviewFrame?> RenderAsync(
         string command, long generation, int width, int height, double zoom, double speed,
         string assetKey, JsonObject? asset, string? soloTrack, JsonObject? parameters, double time, double deltaTime,
-        CancellationToken cancellationToken, bool distortionPreview = true, string backgroundTexture = "")
+        CancellationToken cancellationToken, bool distortionPreview = true, string backgroundTexture = "",
+        ParticlePreviewOptions? options = null)
     {
         if (!await connection.StartAsync(cancellationToken))
             throw new InvalidOperationException(connection.StatusMessage);
@@ -32,6 +34,14 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
             ["zoom"] = zoom, ["speed"] = speed, ["time"] = time, ["deltaTime"] = deltaTime,
             ["distortionPreview"] = distortionPreview, ["backgroundTexture"] = backgroundTexture,
         };
+        if (options is not null)
+        {
+            request["trailMotion"] = options.TrailMotion;
+            request["trailPosition"] = new JsonArray(options.TrailX, options.TrailY);
+            request["trailBreak"] = options.TrailBreak;
+            request["ribbonGuides"] = options.RibbonGuides;
+            request["playSounds"] = options.PlaySounds;
+        }
         if (asset is not null)
         {
             request["assetKey"] = assetKey;
@@ -39,6 +49,8 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
             request["asset"]!["type"] = "particle";
             if (soloTrack is not null)
                 request["soloTrack"] = soloTrack;
+            else if (options?.SoloSoundTrack is string sound)
+                request["soloSoundTrack"] = sound;
         }
         if (parameters is not null)
             request["parameters"] = parameters;
@@ -64,7 +76,9 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
             stats["sampledTime"]?.GetValue<double>(),
             stats["gpuSimulationMs"]?.GetValue<double>(), stats["gpuDrawMs"]?.GetValue<double>(),
             response["previewReadbackMs"]?.GetValue<double>() ?? 0,
-            response["previewTransferMs"]?.GetValue<double>() ?? 0);
+            response["previewTransferMs"]?.GetValue<double>() ?? 0,
+            stats["ribbonPointCount"]?.GetValue<int>() ?? 0, stats["ribbonCapacity"]?.GetValue<int>() ?? 0,
+            (response["soundEvents"] as JsonArray)?.OfType<JsonValue>().Select(item => item.GetValue<string>()).ToArray() ?? []);
     }
 
     public ValueTask DisposeAsync() => connection.DisposeAsync();

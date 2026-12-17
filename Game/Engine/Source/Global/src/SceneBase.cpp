@@ -340,7 +340,12 @@ void SceneBase::systemMain() {
                             "Failed to activate the emitter graphics "
                             "context");
                     }
-                    emitterScheduler_->advance(deltaTime);
+                    emitterScheduler_->advance(
+                        deltaTime,
+                        [](const std::string& asset,
+                           const std::optional<sf::Vector2f>& source) {
+                            AudioManager::playSoundAt(asset, source);
+                        });
                 }
             }
             if (profile) {

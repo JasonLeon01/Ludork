@@ -44,13 +44,19 @@ public:
                              std::optional<sf::Vector2f> value);
     void setParameters(const EmitterParameters& parameters);
     float getSpeed() const;
-    float getTime() const;
+    double getTime() const;
+    bool isDraining() const;
     bool isPlaying() const;
     int getCapacity() const;
     EmitterStatistics getStatistics() const;
     void setProfiling(bool enabled);
     void tick(float deltaTime);
-    void tick(float deltaTime, bool collectRetired);
+    using TrailMotion = sf::Vector2f (*)(double);
+    double tick(float deltaTime, bool collectRetired,
+                TrailMotion motion = nullptr);
+    void breakTrail(const std::string& trackName);
+    void drawRibbonGuides(sf::RenderTarget& target,
+                          const std::optional<std::string>& onlyTrack);
     void draw(sf::RenderTarget& target, sf::RenderStates states,
               const std::optional<std::string>& onlyTrack = std::nullopt);
     bool hasDistortion() const;

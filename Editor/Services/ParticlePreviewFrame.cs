@@ -13,4 +13,7 @@ public sealed record ParticlePreviewFrame(
     double? GpuSimulationMilliseconds,
     double? GpuDrawMilliseconds,
     double ReadbackMilliseconds,
-    double TransferMilliseconds);
+    double TransferMilliseconds,
+    int RibbonPointCount,
+    int RibbonCapacity,
+    string[] SoundEvents);

@@ -17,7 +17,9 @@ public:
         Reduction,
         ChildUpdate,
         Distortion,
-        DistortionComposite
+        DistortionComposite,
+        Ribbon,
+        RibbonDistortion
     };
 
     static std::vector<ShaderCache::Program> programs();

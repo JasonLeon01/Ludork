@@ -1,6 +1,7 @@
 #include "GpuParticleLayout.hpp"
 #include "GpuParticleRandom.hpp"
 #include "GpuTrackImpl.hpp"
+#include "GpuRibbonImpl.hpp"
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/Glsl.hpp>
@@ -92,6 +93,44 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
             }
         }
     }
+    for (unsigned char character : definition.name) {
+        seedSalt_ = (seedSalt_ ^ character) * NameHashPrime;
+    }
+    seedSalt_ %= gpu_particle_random::SeedModulus;
+    if (data.ribbon) {
+        ribbon_ = std::make_unique<GpuRibbonImpl>(definition);
+    } else {
+        prepareParticles();
+    }
+    curves = resources->device->createFloatTexture(
+        {emitter_curve_layout::SampleCount,
+         emitter_curve_layout::TextureRowCount},
+        definition.curveSamples.data());
+    if (!curves) {
+        throw std::runtime_error("Cannot create GPU particle curve texture");
+    }
+    const sf::Vector2u size = texture->getSize();
+    if (definition.textureRect.size.x == 0 &&
+        definition.textureRect.size.y == 0) {
+        definition.textureRect = {
+            {0, 0}, {static_cast<int>(size.x), static_cast<int>(size.y)}};
+    }
+    if (definition.textureRect.size.x <= 0 ||
+        definition.textureRect.size.y <= 0 ||
+        static_cast<std::int64_t>(definition.textureRect.position.x) +
+                definition.textureRect.size.x >
+            static_cast<int>(size.x) ||
+        static_cast<std::int64_t>(definition.textureRect.position.y) +
+                definition.textureRect.size.y >
+            static_cast<int>(size.y)) {
+        throw std::invalid_argument("Particle textureRect exceeds texture: " +
+                                    data.name);
+    }
+    reset();
+}
+
+void GpuTrackImpl::prepareParticles() {
+    const auto& data = definition;
     if (!data.loop && !data.resident && !data.subEmitter) {
         double events = 0;
         for (const auto& burst : data.bursts) {
@@ -147,10 +186,6 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
         ++trackUniforms_[9][0];
         slot += gpu_particle_layout::FieldStride;
     }
-    for (unsigned char character : definition.name) {
-        seedSalt_ = (seedSalt_ ^ character) * NameHashPrime;
-    }
-    seedSalt_ %= gpu_particle_random::SeedModulus;
     resources->reserveIndices(definition.capacity);
     const std::size_t stateBytes =
         static_cast<std::size_t>(definition.capacity) *
@@ -168,31 +203,6 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
             }
         }
     }
-    curves = resources->device->createFloatTexture(
-        {emitter_curve_layout::SampleCount,
-         emitter_curve_layout::TextureRowCount},
-        definition.curveSamples.data());
-    if (!curves) {
-        throw std::runtime_error("Cannot create GPU particle curve texture");
-    }
-    const sf::Vector2u size = texture->getSize();
-    if (definition.textureRect.size.x == 0 &&
-        definition.textureRect.size.y == 0) {
-        definition.textureRect = {
-            {0, 0}, {static_cast<int>(size.x), static_cast<int>(size.y)}};
-    }
-    if (definition.textureRect.size.x <= 0 ||
-        definition.textureRect.size.y <= 0 ||
-        static_cast<std::int64_t>(definition.textureRect.position.x) +
-                definition.textureRect.size.x >
-            static_cast<int>(size.x) ||
-        static_cast<std::int64_t>(definition.textureRect.position.y) +
-                definition.textureRect.size.y >
-            static_cast<int>(size.y)) {
-        throw std::invalid_argument("Particle textureRect exceeds texture: " +
-                                    data.name);
-    }
-    reset();
 }
 
 GpuTrackImpl::~GpuTrackImpl() = default;
@@ -244,6 +254,10 @@ void GpuTrackImpl::reset() {
     initializedResident = false;
     lastBirth = 0;
     warmTime = 0;
+    if (ribbon_) {
+        ribbon_->reset();
+        return;
+    }
     warmEnd =
         !definition.subEmitter && definition.prewarm && definition.loop
             ? std::ceil(std::max(definition.duration, definition.lifetime.y) /
@@ -331,6 +345,64 @@ void GpuTrackImpl::simulate(float time, float delta, int count,
     }
     input = 1 - input;
     births += static_cast<std::uint64_t>(lastSpawnCount_);
+}
+
+void GpuTrackImpl::stepRibbon(float previous, float current,
+                              const sf::Transform& host, int seed,
+                              bool draining) {
+    sf::Vector2f shapeScale;
+    const auto pose = transform(host, shapeScale);
+    ribbon_->step(previous, current, pose, shapeScale,
+                  static_cast<std::uint32_t>(seed) + seedSalt_, draining);
+    distortionActive_ = distortionAvailable_ && ribbon_->drawable() &&
+                        definition.ribbon->distortionWidth > 0.f;
+}
+
+void GpuTrackImpl::breakTrail() {
+    if (ribbon_) {
+        ribbon_->breakTrail();
+    }
+}
+
+sf::Transform GpuTrackImpl::interpolateHost(const sf::Transform& from,
+                                            const sf::Transform& to,
+                                            float progress) {
+    if (progress >= 1.f || from == to) {
+        return to;
+    }
+    if (progress <= 0.f) {
+        return from;
+    }
+    const float* a = from.getMatrix();
+    const float* b = to.getMatrix();
+    const auto interpolateAxis = [&](int index) {
+        const sf::Vector2f first{a[index], a[index + 1]};
+        const sf::Vector2f last{b[index], b[index + 1]};
+        const float firstLength = first.length();
+        const float lastLength = last.length();
+        if (firstLength == 0 || lastLength == 0 || first == last) {
+            return first + (last - first) * progress;
+        }
+        return first.rotatedBy(first.angleTo(last) * progress) *
+               (std::lerp(firstLength, lastLength, progress) / firstLength);
+    };
+    const auto x = interpolateAxis(0);
+    const auto y = interpolateAxis(4);
+    return {x.x, y.x, std::lerp(a[12], b[12], progress),
+            x.y, y.y, std::lerp(a[13], b[13], progress),
+            0,   0,   1};
+}
+
+std::size_t GpuTrackImpl::ribbonPointCount() const {
+    return ribbon_ ? ribbon_->pointCount() : 0;
+}
+
+void GpuTrackImpl::drawRibbonGuides(sf::RenderTarget& target,
+                                    const sf::Transform& host) {
+    if (ribbon_) {
+        sf::Vector2f unused;
+        ribbon_->drawGuides(target, transform(host, unused), sizeScale);
+    }
 }
 
 void GpuTrackImpl::stepChild(const GpuTrackImpl& parent, float time,
@@ -427,10 +499,10 @@ void GpuTrackImpl::step(float previous, float current, float delta,
 void GpuTrackImpl::draw(sf::RenderTarget& target,
                         const sf::RenderStates& states,
                         const sf::Transform& host, const sf::Color& colour) {
-    if (sizeScale == 0.f) {
+    if (sizeScale == 0.f || (ribbon_ && !ribbon_->drawable())) {
         return;
     }
-    drawSprites(target, states, host, colour, false);
+    drawGeometry(target, states, host, colour, false);
 }
 
 bool GpuTrackImpl::hasDistortion() const {
@@ -445,19 +517,44 @@ void GpuTrackImpl::drawDistortion(sf::RenderTarget& target,
     if (!hasDistortion() || !colour.a) {
         return;
     }
-    resources->prepareDistortion();
     if (definition.distortion->type == EmitterDistortion::Type::Texture &&
         !distortionTexture_) {
         distortionTexture_ = particleTexture(definition.distortion->texture);
     }
-    drawSprites(target, states, host, colour, true);
+    drawGeometry(target, states, host, colour, true);
 }
 
-void GpuTrackImpl::drawSprites(sf::RenderTarget& target,
-                               const sf::RenderStates& states,
-                               const sf::Transform& host,
-                               const sf::Color& colour, bool distortion) {
-    const auto& pass = distortion ? resources->distortion : resources->draw;
+void GpuTrackImpl::configureSprite(sf::Shader& program,
+                                   const sf::Transform& pose) const {
+    program.setUniform("uHost", sf::Glsl::Mat4(pose.getMatrix()));
+    program.setUniform("uWorld", definition.world ? 1.f : 0.f);
+    program.setUniform(
+        "uAlignment",
+        sf::Glsl::Vec4(static_cast<float>(definition.alignment),
+                       definition.stretchFactor * sizeScale,
+                       definition.maxStretch * sizeScale, sizeScale));
+    program.setUniform(
+        "uFrameOptions",
+        sf::Vector2f(
+            definition.frameMode == EmitterTrackParameters::FrameMode::Lifetime
+                ? 1.f
+                : 0.f,
+            definition.frameBlend && definition.frameCount > 1 ? 1.f : 0.f));
+    program.setUniform("uFrameRate", definition.frameRate);
+    program.setUniform("uFrameCount",
+                       static_cast<float>(definition.frameCount));
+    program.setUniform("uFrameLoop", definition.frameLoop ? 1.f : 0.f);
+    program.setUniform("uRandomFrame", definition.randomStartFrame ? 1.f : 0.f);
+    program.setUniform("uGrid",
+                       sf::Vector2f(static_cast<float>(definition.columns),
+                                    static_cast<float>(definition.rows)));
+}
+
+void GpuTrackImpl::drawGeometry(sf::RenderTarget& target,
+                                const sf::RenderStates& states,
+                                const sf::Transform& host,
+                                const sf::Color& colour, bool distortion) {
+    const auto& pass = resources->drawProgram(ribbon_ != nullptr, distortion);
     sf::Shader& program = *pass.shader;
     sf::Glsl::Vec4 tint(colour);
     if (parameterColour != sf::Color::White) {
@@ -472,18 +569,17 @@ void GpuTrackImpl::drawSprites(sf::RenderTarget& target,
         distortion && distortionTexture_ ? distortionTexture_ : texture;
     pass.program->setSampler("uImage", sf::rhi::getTexture(*image));
     pass.program->setSampler("uCurves", curves);
-    const sf::Transform projection =
+    sf::Transform projection =
         target.getView().getTransform() * states.transform;
     sf::Vector2f unused;
     const sf::Transform pose = transform(host, unused);
+    if (ribbon_) {
+        projection *= ribbon_->drawTransform(pose);
+        ribbon_->configure(program, sizeScale, distortion);
+    } else {
+        configureSprite(program, pose);
+    }
     program.setUniform("uProjection", sf::Glsl::Mat4(projection.getMatrix()));
-    program.setUniform("uHost", sf::Glsl::Mat4(pose.getMatrix()));
-    program.setUniform("uWorld", definition.world ? 1.f : 0.f);
-    program.setUniform(
-        "uAlignment",
-        sf::Glsl::Vec4(static_cast<float>(definition.alignment),
-                       definition.stretchFactor * sizeScale,
-                       definition.maxStretch * sizeScale, sizeScale));
     program.setUniform("uRandomColour", definition.randomColour ? 1.f : 0.f);
     if (distortion) {
         const auto& effect = *definition.distortion;
@@ -530,21 +626,6 @@ void GpuTrackImpl::drawSprites(sf::RenderTarget& target,
                              ? 1.f
                              : 0.f));
     }
-    program.setUniform(
-        "uFrameOptions",
-        sf::Vector2f(
-            definition.frameMode == EmitterTrackParameters::FrameMode::Lifetime
-                ? 1.f
-                : 0.f,
-            definition.frameBlend && definition.frameCount > 1 ? 1.f : 0.f));
-    program.setUniform("uFrameRate", definition.frameRate);
-    program.setUniform("uFrameCount",
-                       static_cast<float>(definition.frameCount));
-    program.setUniform("uFrameLoop", definition.frameLoop ? 1.f : 0.f);
-    program.setUniform("uRandomFrame", definition.randomStartFrame ? 1.f : 0.f);
-    program.setUniform("uGrid",
-                       sf::Vector2f(static_cast<float>(definition.columns),
-                                    static_cast<float>(definition.rows)));
     const auto nativeTarget = sf::rhi::getRenderTarget(target);
     if (!nativeTarget) {
         throw std::runtime_error("GPU Emitter render target is unavailable");
@@ -555,6 +636,11 @@ void GpuTrackImpl::drawSprites(sf::RenderTarget& target,
                              ? GpuEmitterShaders::distortionBlendMode()
                              : GpuEmitterShaders::blendMode(definition.blend);
     const auto state = sf::rhi::getTargetState(target);
+    if (ribbon_) {
+        ribbon_->draw(*resources->device, *nativeTarget, state, settings,
+                      sizeScale);
+        return;
+    }
     std::vector<sf::rhi::VertexBufferBinding> bindings(2);
     bindings[1].buffer = resources->corners;
     for (const auto& group : buffers) {

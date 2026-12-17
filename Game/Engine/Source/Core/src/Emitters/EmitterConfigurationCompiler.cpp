@@ -5,6 +5,9 @@
 #include <Runtime/AssetPath.hpp>
 #include <Runtime/Graphics/EmitterDistortion.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Runtime/Graphics/EmitterRibbon.hpp>
+#include <UnicodeText.hpp>
+#include <unordered_set>
 #include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/Graphics/GpuEmitterCurveLayout.hpp>
@@ -36,6 +39,7 @@ void requireRange(int value, int minimum, int maximum, const char* name) {
 }
 
 using ludork::runtime::graphics::EmitterForceField;
+using ludork::runtime::graphics::EmitterRibbon;
 using ludork::runtime::graphics::EmitterTrackParameters;
 using CompiledTrack = ludork::runtime::graphics::GpuEmitterConfiguration::Track;
 namespace layout = ludork::runtime::graphics::emitter_curve_layout;
@@ -79,6 +83,39 @@ void validateForces(const EmitterTrackParameters& track) {
     }
 }
 
+void validateRibbon(const EmitterTrackParameters& track) {
+    const auto& ribbon = *track.ribbon;
+    validateEnum(ribbon.type, EmitterRibbon::Type::Trail, "ribbon.type");
+    validateEnum(ribbon.uvMode, EmitterRibbon::UvMode::Repeat, "ribbon.uvMode");
+    requireRange(ribbon.maxPoints, 2, 4096, "ribbon.maxPoints");
+    for (float value :
+         {ribbon.radius, ribbon.startAngle, ribbon.endAngle, ribbon.width,
+          ribbon.tailTime, ribbon.softness, ribbon.distortionWidth,
+          ribbon.minDistance, ribbon.maxInterval, ribbon.breakDistance,
+          ribbon.repeatLength}) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument("Non-finite ribbon settings: " +
+                                        track.name);
+        }
+    }
+    if (track.resident || track.subEmitter || track.prewarm ||
+        ribbon.radius <= 0 || ribbon.width <= 0 || ribbon.tailTime <= 0 ||
+        ribbon.softness < 0 || ribbon.softness > .5f ||
+        ribbon.distortionWidth <= 0 || ribbon.minDistance < 0 ||
+        ribbon.maxInterval <= 0 || ribbon.breakDistance < 0 ||
+        ribbon.repeatLength <= 0) {
+        throw std::invalid_argument("Invalid ribbon settings: " + track.name);
+    }
+    for (const auto& colour : {ribbon.innerColour, ribbon.outerColour}) {
+        for (const float component : colour) {
+            if (!(component >= 0 && component <= 1)) {
+                throw std::invalid_argument("Invalid ribbon edge colour: " +
+                                            track.name);
+            }
+        }
+    }
+}
+
 void validateTrackParameters(const EmitterTrackParameters& track) {
     validateEnum(track.scaleMode, EmitterTrack::ScaleMode::Shape, "scaleMode");
     validateEnum(track.shape, EmitterTrack::Shape::Ring, "shape");
@@ -89,7 +126,11 @@ void validateTrackParameters(const EmitterTrackParameters& track) {
                  "alignment");
     validateEnum(track.colourMode, EmitterTrack::ColourMode::RandomGradient,
                  "colourMode");
-    validateForces(track);
+    if (track.ribbon) {
+        validateRibbon(track);
+    } else {
+        validateForces(track);
+    }
     if (const auto& distortion = track.distortion) {
         using Type = ludork::runtime::graphics::EmitterDistortion::Type;
         validateEnum(distortion->type, Type::Texture, "distortion.type");
@@ -192,6 +233,9 @@ void validateTrackParameters(const EmitterTrackParameters& track) {
                                     track.name);
     }
 
+    if (track.ribbon) {
+        return;
+    }
     for (const ludork::runtime::graphics::EmitterBurst& burst : track.bursts) {
         requireRange(burst.count, 0, MaximumBurstCount, "burst.count");
         requireRange(burst.cycles, 1, MaximumBurstCycles, "burst.cycles");
@@ -278,13 +322,21 @@ void bakeGradient(CompiledTrack& track, std::size_t row, const char* name,
 }
 
 void bakeCurves(CompiledTrack& track, const EmitterCurves& curves) {
-    for (std::size_t i = 0; i < transformChannels.size(); ++i) {
-        const auto& [name, member] = transformChannels[i];
-        bakeScalar(track, layout::TransformRow, i, name, curves.*member);
-    }
-    track.hasDrag = !curves.drag.keys.empty() || curves.drag.defaultValue != 0;
-    if (track.hasDrag) {
-        bakeScalar(track, layout::DragRow, 0, "drag", curves.drag);
+    if (track.ribbon) {
+        bakeScalar(track, layout::DragRow, 2, "width", curves.width);
+        if (track.ribbon->type == EmitterRibbon::Type::Arc) {
+            bakeScalar(track, layout::DragRow, 3, "progress", curves.progress);
+        }
+    } else {
+        for (std::size_t i = 0; i < transformChannels.size(); ++i) {
+            const auto& [name, member] = transformChannels[i];
+            bakeScalar(track, layout::TransformRow, i, name, curves.*member);
+        }
+        track.hasDrag =
+            !curves.drag.keys.empty() || curves.drag.defaultValue != 0;
+        if (track.hasDrag) {
+            bakeScalar(track, layout::DragRow, 0, "drag", curves.drag);
+        }
     }
     if (track.distortion && track.distortion->enabled) {
         bakeScalar(track, layout::DragRow, 1, "distortion", curves.distortion);
@@ -344,13 +396,41 @@ ludork::runtime::graphics::GpuEmitterConfiguration compileEmitterConfiguration(
         }
         validateTrackParameters(track);
     }
+    std::unordered_set<std::string> soundNames;
+    for (const auto& track : configuration.soundTracks) {
+        if (ludork::standard::unicode::stripWhitespace(track.name).empty() ||
+            sources.contains(track.name) ||
+            !soundNames.insert(track.name).second ||
+            !std::isfinite(track.loopPeriod) ||
+            (track.loopPeriod != 0 && track.loopPeriod < .001f)) {
+            throw std::invalid_argument(
+                "Invalid particle sound track name or period: " + track.name);
+        }
+        for (const auto& event : track.events) {
+            if (!std::isfinite(event.time) || event.time < 0 ||
+                (track.loopPeriod > 0 && event.time >= track.loopPeriod) ||
+                event.asset.empty()) {
+                throw std::invalid_argument("Invalid particle sound event: " +
+                                            track.name);
+            }
+            (void)ludork::runtime::AssetPath::parse(event.asset);
+        }
+    }
     for (const EmitterTrack& track : configuration.tracks) {
         ludork::runtime::graphics::GpuEmitterConfiguration::Track compiled;
         static_cast<EmitterTrackParameters&>(compiled) = track;
+        if (track.ribbon) {
+            compiled.world =
+                track.world || track.ribbon->type == EmitterRibbon::Type::Trail;
+            compiled.bursts.clear();
+            compiled.forceFields.clear();
+            compiled.emissionParameter.clear();
+        }
         if (const auto& trigger = track.subEmitter) {
             const auto found = sources.find(trigger->sourceTrack);
             if (track.resident || trigger->sourceTrack.empty() ||
-                found == sources.end() || found->second->subEmitter) {
+                found == sources.end() || found->second->subEmitter ||
+                found->second->ribbon) {
                 throw std::invalid_argument(
                     "Invalid particle sub-emitter source or mode: " +
                     track.name);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Emitters/EmitterSoundTrack.hpp>
 #include <Emitters/EmitterTrack.hpp>
 #include <Graphics/AnimationTimeTag.hpp>
 #include <string>
@@ -15,6 +16,8 @@ struct EmitterConfiguration {
     int seed = 1;
     BIND_PROPERTY()
     std::vector<EmitterTrack> tracks;
+    BIND_PROPERTY()
+    std::vector<EmitterSoundTrack> soundTracks;
     BIND_PROPERTY()
     std::vector<AnimationTimeTag> timeTags;
 };

@@ -41,6 +41,8 @@ public:
     BIND_METHOD()
     void emit(const std::string& trackName, int count);
     BIND_METHOD()
+    void breakTrail(const std::string& trackName);
+    BIND_METHOD()
     void setSpeed(float speed);
     BIND_METHOD()
     void setColour(const sf::Color& colour);
@@ -71,7 +73,11 @@ public:
     BIND_METHOD()
     void setProfiling(bool enabled);
 
-    void tick(float deltaTime);
+    using TrailMotion = sf::Vector2f (*)(double);
+    void tick(float deltaTime, std::vector<std::string>* sounds = nullptr,
+              TrailMotion motion = nullptr);
+    void drawRibbonGuides(sf::RenderTarget& target,
+                          const std::optional<std::string>& onlyTrack);
     void draw(sf::RenderTarget& target, sf::RenderStates states = {},
               const std::optional<std::string>& onlyTrack = std::nullopt);
     bool hasDistortion() const;
@@ -89,7 +95,8 @@ public:
 
 private:
     friend class EmitterScheduler;
-    void tickScheduled(float deltaTime);
+    void advance(float deltaTime, bool collectRetired,
+                 std::vector<std::string>* sounds, TrailMotion motion);
 
     struct Impl;
     std::unique_ptr<Impl> impl_;
