@@ -8,7 +8,7 @@ Ordinary maps, the world composition canvas and child-map thumbnails share the g
 
 Open a map or world from the **Map List** to preview it. Painting, selection, Actor transforms, Undo and world placement are described in [Tilesets, Autotiles and Maps](<../Editor User Guide/Tilesets Autotiles and Maps.md>); for runtime preparation and unavailable-host messages, see [Build, Publish and Troubleshooting](<Build Publish and Troubleshooting.md>).
 
-An Actor's configured [Emitter component](<../Editor User Guide/Actor Components/Emitter.md#configuration>) follows its transform and local bounds (including Actors without a texture) with matching anchor, offset, rotation, scale and before/after draw order.
+An Actor's configured [Emitter component](<../Editor User Guide/Actor Components/Emitter.md#configuration>) follows its transform and local bounds (including Actors without a texture) with matching anchor, offset, rotation, scale and before/after draw order. Its [screen distortion](<../Editor User Guide/Common Particles.md#screen-distortion>) acts on the map view, scaled by the Actor’s preview visibility aid and non-current-layer dimming. The map preview draws ribbons alongside the Actor and keeps particle sound tracks silent.
 
 Moving an Actor, panning, zooming and ordinary scene refreshes preserve particle playback. Editing a particle resource or a referenced curve restarts only the affected effects, and Undo/Redo updates the preview; missing or invalid resources produce a preview error.
 

@@ -37,6 +37,10 @@ Controls the map view transform, viewport, Actor attachment, bound map and offsc
 | `mapPixelToCoords` | `point: sf.Vector2i` | `sf.Vector2f` | — |
 | `mapCoordsToPixel` | `point: sf.Vector2f` | `sf.Vector2i` | — |
 | `getRenderTexture` | — | `renderTexture: sf.RenderTexture` | Pure. |
+| `getTexture` | — | `sf.Texture` | Lua and C++ only. The camera’s colour texture. |
+| `getImage` | — | `sf.Image` | Lua and C++ only. A copy of the camera image. |
+
+`Graphics.draw(camera)` applies [particle distortion](<../../../../Editor User Guide/Common Particles.md#screen-distortion>) when drawing to the main Canvas. If you supply a custom shader, the camera composites the distortion first and passes the result to your shader. `getTexture()`, `getImage()` and `getRenderTexture()` all expose the original image before either effect.
 
 ## CommonTipController
 

@@ -10,7 +10,9 @@ Attache directement à un acteur un effet de particule commune GPU — par exemp
 2. Ajoutez ou ouvrez `emitterComp` via le [workflow des composants](<Vue d’ensemble.md#configuration>).
 3. Choisissez `resource` dans l’énumération de chaînes dynamique `Enums.Particle` (clé sans extension telle que `Combat/Hit` ; une valeur vide désactive l’effet).
 4. Réglez `anchor` sur un point normalisé dans les limites locales de l’acteur (par défaut `[0.5, 0.5]`), puis ajustez `offset`, `rotation` et `scale` par rapport à l’acteur.
-5. Laissez `beforeActor` à `false` pour dessiner l’effet immédiatement après le propriétaire, ou activez `true` pour le dessiner immédiatement avant. Les cartes ordinaires et les mondes composites conservent l’ordre de leur liste d’acteurs et de leurs calques ; cette option n’ajoute pas de tri en Y. `sortOrder` ne classe que les pistes de cet émetteur.
+5. Laissez `beforeActor` à `false` pour dessiner les couleurs des particules juste après le propriétaire, ou passez-le à `true` pour les dessiner juste avant. Les cartes ordinaires et les mondes composites conservent l’ordre des acteurs et des calques sans tri en Y ; `sortOrder` ne classe que les pistes de cet émetteur, et aucun de ces deux réglages ne limite la [distorsion](<../Particules communes.md#distorsion>).
 6. Enregistrez le Blueprint ou la carte.
+
+Sur un acteur mobile, utilisez une [traînée](<../Particules communes.md#rubans-et-traînées>) pour suivre l’origine transformée de la piste. Les événements sonores se déclenchent à la position courante de l’émetteur sur la carte.
 
 **Référence API :** [EmitterComponent](<../../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Temps, rendu et particules.md#emittercomponent>)

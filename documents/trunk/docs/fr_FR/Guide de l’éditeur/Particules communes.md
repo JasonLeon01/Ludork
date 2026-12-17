@@ -6,13 +6,13 @@ Créez des effets de particules simulés par le GPU à partir de pistes ordonné
 
 Créez une ressource de particules via **Jeu → Nouvelle particule commune** ou l’explorateur de fichiers, et parcourez toutes les ressources sous `Data/Particles` dans **Base de données → Aperçu des particules communes** (`F6`). Faites un clic droit sur la liste des pistes pour ajouter une piste, ou faites un clic droit sur une piste précise pour la sélectionner et activer **Dupliquer la piste** et **Supprimer la piste** (les deux sont désactivées dans l’espace vide).
 
-Dans un même `Emitter`, les pistes sont dessinées par `sortOrder` croissant. À valeur égale, elles conservent l’ordre de la liste. Ce réglage ne permet ni de trier plusieurs émetteurs entre eux ni de glisser une piste entre deux acteurs. `beforeActor` place tout l’effet avant ou après son propriétaire sans changer l’ordre des acteurs ou des calques.
+Dans un même `Emitter`, les couleurs des pistes sont dessinées par `sortOrder` croissant. À valeur égale, elles conservent l’ordre de la liste. Ce réglage ne permet ni de trier plusieurs émetteurs entre eux ni de glisser une piste entre deux acteurs. `beforeActor` place les couleurs avant ou après le propriétaire sans changer l’ordre des acteurs ou des calques. La [distorsion](#distorsion) agit sur la vue entière de la carte.
 
 ![Éditeur de particules communes montrant un effet résident en boucle](../../../images/editor/common-particle-editor.webp)
 
 *Liste des pistes à gauche, aperçu et courbe de durée de vie au centre, propriétés de la piste à droite.*
 
-Les textures acceptent PNG (`.png`) et JPEG (`.jpg`) ; **Rectangle de texture** permet de découper une sous-région. La miniature de **Texture** montre l’image entière. Cliquez dessus pour ouvrir l’original. Lorsque vous modifiez la position et les dimensions, une seconde miniature montre la zone recadrée avant sa division en images d’animation. Une largeur et une hauteur nulles sélectionnent toute l’image et masquent cette miniature. Un point d’exclamation signale un rectangle incorrect ou une image inaccessible.
+Toute valeur non vide de `texture` ou de `distortion.texture` doit être un chemin canonique `/Game/Assets/...` portant une extension `.png`, `.jpg`, `.jpeg`, `.bmp` ou `.gif` (sans sensibilité à la casse). **Rectangle de texture** permet de découper la texture visible. La miniature de **Texture** montre l’image entière ; cliquez dessus pour ouvrir l’original. Lorsque vous modifiez la position et les dimensions, une seconde miniature montre la zone recadrée avant sa division en images d’animation. Une largeur et une hauteur nulles sélectionnent toute l’image et masquent cette miniature. Un point d’exclamation signale un rectangle incorrect ou une image inaccessible.
 
 Cliquez sur **Ajouter une étiquette temporelle** pour marquer l’instant courant de l’aperçu. Cliquez sur une étiquette au-dessus de la barre de progression pour mettre la lecture en pause et atteindre cet instant. Faites-la glisser pour la déplacer par pas de `1 / simulationRate` seconde. Pour la renommer, double-cliquez dessus ou sélectionnez-la et appuyez sur `F2`. Le menu contextuel permet de renommer ou de supprimer l’étiquette. La touche `Suppr` supprime aussi l’étiquette sélectionnée.
 
@@ -59,7 +59,7 @@ Dans le JSON, `colourMin` et `colourMax` emploient des composantes RGBA de `0` �
 
 Le tableau facultatif `timeTags` se place à la racine de la ressource et vaut `[]` par défaut. Chaque nom `tag` doit contenir au moins un caractère non blanc. Le champ `time` indique un nombre fini de secondes, positif ou nul, depuis le début de l’effet complet, indépendamment du délai de chaque piste. Plusieurs étiquettes peuvent porter le même nom. Elles sont classées par ordre chronologique et conservent leur ordre initial en cas d’égalité. Les scripts déterminent le rôle de chaque étiquette.
 
-Cet exemple nécessite `/Game/Assets/Particles/Glow.png` dans le projet (une texture vide donne un rendu transparent). Au niveau supérieur, `simulationRate` est un entier dans `1–240` (par défaut `60`) ; `seed` est un entier dans `0–16,777,215` (par défaut `1`) ; `tracks` est un tableau ordonné aux valeurs `name` uniques. Une graine fixe produit des résultats reproductibles sur le même runtime et le même GPU, mais la simulation GPU en virgule flottante n’est pas garantie déterministe d’un appareil à l’autre.
+Cet exemple nécessite `/Game/Assets/Particles/Glow.png` dans le projet (un sprite sans texture est transparent). Au niveau supérieur, `simulationRate` est un entier dans `1–240` (par défaut `60`) ; `seed` est un entier dans `0–16,777,215` (par défaut `1`) ; `tracks` est un tableau ordonné aux valeurs `name` uniques. Une graine fixe produit des résultats reproductibles sur le même runtime et le même GPU, mais la simulation GPU en virgule flottante n’est pas garantie déterministe d’un appareil à l’autre.
 
 | Champs de piste | Valeurs par défaut et règles |
 |---|---|
@@ -87,7 +87,9 @@ Cet exemple nécessite `/Game/Assets/Particles/Glow.png` dans le projet (une tex
 | `offset`, `rotationOffset`, `scale` | `[0, 0]`, `0` degré, `[1, 1]` (transformation de la piste relative à l’hôte). |
 | `colourMode`, `curves` | `"channels"`, `{}`. Les courbes et les dégradés suivent l’âge normalisé de chaque particule. |
 | `colourParameter`, `sizeParameter`, `emissionParameter` | [Noms de paramètres](#paramètres-nommés) facultatifs, tous vides (`""`) par défaut. |
+| `distortion` | [Distorsion](#distorsion) facultative, désactivée par défaut. |
 | `subEmitter` | Omettez ce champ pour une lecture indépendante. Une [piste enfant](#pistes-enfants) réagit aux événements de sa piste source. |
+| `ribbon` | Omettez ce champ pour les sprites. Choisissez [un arc ou une traînée](#rubans-et-traînées) pour dessiner une bande continue. |
 
 - **Salves :** chaque entrée est `{ "time": 0, "count": 16, "cycles": 1, "interval": 0 }` avec `time` dans `[0, duration)`, `count` dans `0–1,000,000`, `cycles` dans `1–10,000` et `interval ≥ 0` seconde (strictement positif lorsque `cycles > 1`). Tous les nombres doivent être finis et les couples `[min, max]` ordonnés.
 
@@ -100,6 +102,95 @@ Après application des courbes de taille, l’alignement ajoute une longueur de 
 En mode `rate`, `frameRate = 0` conserve l’image initiale. En mode `lifetime`, `frameRate` est ignoré. Avec un départ aléatoire, chaque particule parcourt les images restantes sans boucle ou un cycle complet en boucle. Pour une fumée qui se dissipe après un passage, désactivez `frameLoop`. En boucle, `frameBlend` assure le fondu de la dernière image vers la première. L’interpolation en couleurs prémultipliées évite les liserés sombres sur les bords transparents.
 
 Utilisez `alpha` pour une image transparente ordinaire et `add` pour une lumière additive. Choisissez `premultiplied` pour un atlas prémultiplié ou une image qui combine lueur et occlusion. Ses composantes RVB intègrent déjà l’opacité et peuvent dépasser l’alpha, ce qui permet de conserver la lueur supplémentaire. `multiply` assombrit les pixels existants et préserve l’alpha de destination. `screen` les éclaircit. Ces deux modes agissent sur les éléments déjà dessinés dans la cible de rendu courante, par exemple les contrôles précédents du même Canvas.
+
+### Rubans et traînées
+
+Dans le menu contextuel de la liste des pistes, choisissez **Ajouter un ruban en arc** pour un coup de lame ou **Ajouter une traînée** pour le sillage d’un acteur en mouvement. **Type de rendu** permet aussi de convertir une piste indépendante ; revenir à **Sprite** supprime les réglages `ribbon` (utilisez **Annuler** pour les rétablir).
+
+Chaque piste dessine une bande continue. Superposez plusieurs pistes pour ajouter une lueur ou élargir la zone de [distorsion](#distorsion), et placez les étincelles sur une piste de sprites distincte. Les rubans acceptent `delay`, `duration` et `loop` en mode émission, mais excluent le préchauffage, le mode résident ainsi que les rôles de parent ou d’enfant d’un sous-émetteur. Les débits de sprites, les salves et les champs de force sont sans effet sur eux.
+
+| Champ de `ribbon` | Valeur par défaut et effet |
+|---|---|
+| `type` | `"arc"` par défaut, ou `"trail"` pour un hôte mobile. |
+| `radius`, `startAngle`, `endAngle` | Arc uniquement. Rayon de `32` pixels logiques (strictement positif) ; angles de `-65` et `65` degrés (inversez-les pour changer le sens de la frappe). |
+| `minDistance`, `maxInterval`, `breakDistance` | Traînée uniquement. Échantillonne tous les `2` pixels parcourus ou toutes les `0.05` s, et ouvre une nouvelle section au-delà de `128` pixels de saut. Les distances sont positives ou nulles (`0` désactive la coupure automatique) et l’intervalle est strictement positif. |
+| `width`, `tailTime`, `maxPoints` | Largeur de `12` pixels logiques et durée de conservation de `0.12` s (strictement positives). Conserve jusqu’à `64` points (entier `2–4096`), en éliminant les plus anciens en premier. |
+| `softness`, `innerColour`, `outerColour` | Adoucit `0.2` de la demi-largeur de chaque côté (`0–0.5`). Les deux teintes de bord sont blanches par défaut, en RGBA `[255, 255, 255, 255]`. |
+| `uvMode`, `repeatLength` | `"stretch"` étire l’image sur chaque section visible ; `"repeat"` la répète tous les `32` pixels logiques (longueur strictement positive). Sans texture, la bande s’affiche avec ses couleurs et ses bords adoucis. |
+| `distortionWidth` | Multiplicateur de largeur strictement positif appliqué uniquement à la passe de distorsion (`1` par défaut). |
+
+**Synchroniser l’impact.** À mi-chemin entre `startAngle` et `endAngle`, l’arc traverse l’origine de la piste ; cet angle médian définit la direction de frappe et le centre du cercle se situe un rayon en retrait. Ajustez l’orientation avec `rotationOffset` et le point d’impact avec `offset`. `curves.progress` convertit le temps écoulé du cycle divisé par `duration` en progression de `0` à `1` (linéaire par défaut) : pour frapper à 1/15 s dans un mouvement de 0,2 s, placez la progression à `0.5` au temps normalisé `1/3`. L’arc suit une courbe précalculée de 256 échantillons — préservant les inversions de sens et les paliers même au sein d’un seul pas de simulation — et subdivise chaque segment à au plus 5° (rotation de l’hôte comprise) dans la limite de `maxPoints`.
+
+**Tracer un sillage.** Une traînée enregistre l’origine transformée de la piste dans l’espace monde (ou dans le repère du Canvas pour l’interface) et interpole le mouvement de l’hôte entre les pas de simulation. `breakDistance` mesure le déplacement de l’origine échantillonnée, décalage `offset` compris ; avec `scaleMode = "local"`, l’échelle de l’hôte est retirée avant d’appliquer le décalage. Masquer ou rattacher l’hôte coupe le tracé, et un script peut aussi ouvrir une nouvelle section avant un saut via `emitter:breakTrail("Wake")` pendant que les sections précédentes s’estompent indépendamment.
+
+**Reprendre après une pause.** Au premier pas de simulation après `resume()`, une traînée ouvre une nouvelle section si son origine échantillonnée s’est déplacée pendant la pause, et un arc en espace monde fait de même si la transformation de son hôte a changé. Les anciennes sections s’estompent naturellement ; en l’absence de changement le tracé se poursuit, et les arcs locaux suivent simplement l’hôte.
+
+**Affiner la pointe.** `curves.width` (`1` par défaut), la couleur et `curves.distortion` s’évaluent selon l’âge de chaque point divisé par `tailTime` — réduisez la largeur et l’alpha vers zéro à l’âge `1` pour une fin nette. Les modes de couleur aléatoires partagent une même fraction par section continue, `colourParameter` teinte la bande et `sizeParameter` multiplie la largeur (ainsi que le rayon sur les arcs). À la fin d’une frappe sans boucle ou après `stop(false)`, l’échantillonnage cesse pendant que les points existants s’estompent ; `stop(true)` et le remplacement de la configuration effacent immédiatement l’historique.
+
+Lorsque `followRotation` est activé, la distorsion directionnelle suit la tangente du ruban et la distorsion radiale repousse le fond vers les deux bords, tandis que le bruit et les cartes de déplacement suivent la bande. Dans le modèle Tour magique, `SwordSlash` règle `distortionWidth = 1.8` sur sa piste `Refraction` afin de déformer une bande pouvant atteindre 21,6 pixels autour d’une lame de 12 pixels.
+
+### Pistes sonores
+
+Choisissez **Ajouter une piste sonore**, puis **Ajouter un son au curseur** pour sélectionner les fichiers audio du projet. Modifiez l’instant de déclenchement ou remplacez le fichier directement sur la ligne (qui affiche la durée de l’extrait), faites un clic droit pour réordonner, dupliquer ou supprimer l’événement, ou cliquez sur **Aller à** pour mettre la lecture en pause à cet instant.
+
+Le tableau facultatif `soundTracks` se place à la racine aux côtés de `tracks`, avec des noms non vides uniques dans l’ensemble des deux listes et `enabled` à `true` par défaut. Toute piste sonore active contenant des événements exige au moins une piste visuelle indépendante active (sprites, arc ou traînée ; une piste limitée à la distorsion compte, une piste enfant non). Une ressource vide, une piste sonore vide ou une configuration dont toutes les pistes sont désactivées restent valides. L’exemple ci-dessous utilise un extrait du modèle Tour magique :
+
+```json
+{
+  "type": "particle",
+  "name": "SlashCue",
+  "tracks": [
+    {
+      "name": "Swing",
+      "duration": 0.2,
+      "loop": false,
+      "ribbon": { "type": "arc" },
+      "curves": {
+        "progress": {
+          "keys": [
+            { "time": 0, "value": 0 },
+            { "time": 0.33333333, "value": 0.5 },
+            { "time": 1, "value": 1 }
+          ]
+        }
+      }
+    }
+  ],
+  "soundTracks": [
+    {
+      "name": "SlashSound",
+      "events": [
+        { "time": 0, "asset": "/Game/Assets/Sounds/SwordSlash.wav" }
+      ]
+    }
+  ]
+}
+```
+
+Chaque événement définit un `time` en secondes positif ou nul depuis le démarrage de l’émetteur (`0` par défaut) et un chemin audio `asset` du projet. `loopPeriod` vaut `0` par défaut pour un seul passage par démarrage ; une période répétitive doit atteindre au moins `0.001` s et dépasser strictement tous les instants des événements. `playParticleOnce` joue toujours un seul passage.
+
+À chaque mise à jour d’un émetteur, le jeu et l’aperçu conservent jusqu’à 16 déclenchements sonores toutes pistes et répétitions confondues. Au-delà de 16, seule la dernière occurrence de chaque événement de chaque piste est retenue (des événements distincts pointant vers le même fichier restent séparés) ; s’il en reste plus de 16, les 16 plus récents l’emportent, les premières entrées gagnant en cas d’égalité. Les extraits sélectionnés jouent par ordre chronologique, puis selon l’ordre des pistes et des événements en cas d’égalité ; les déclenchements écartés ne sont jamais rejoués et la période de boucle reste inchangée.
+
+`setSpeed` adapte les instants de déclenchement sans modifier la hauteur du son, et les multiplicateurs d’émission n’affectent pas le nombre de lectures. La pause, le masquage de l’hôte, le préchauffage et l’arrêt progressif suspendent les nouveaux déclenchements, et la reprise ne rejoue aucun événement passé. Les déclenchements cessent dès la fin de la lecture visuelle, tandis que les extraits déjà lancés se terminent naturellement sans retarder le combat. Sur la carte, les effets d’acteurs et à lecture unique jouent de façon spatialisée à la position courante de l’émetteur, alors que les sons d’interface ne sont pas spatialisés ; tous respectent les réglages audio du jeu.
+
+### Distorsion
+
+Pour créer une onde de choc, activez **Distorsion de l’écran** sur une piste, choisissez `radial` et cochez **Distorsion seule**. Faites grandir l’anneau avec des clés identiques sur `curves.sizeX` et `curves.sizeY`, et atténuez son intensité séparément via `curves.distortion` — c’est la technique utilisée par la piste `Shockwave` de l’effet `Sparks` dans le modèle Tour magique.
+
+| Champ de `distortion` | Valeur par défaut et effet |
+|---|---|
+| `enabled`, `distortionOnly` | Tous deux à `false`. Activée, la piste peut déformer la carte tout en dessinant son sprite ou son ruban ; réglez `distortionOnly` à `true` pour masquer la passe de couleur visible. |
+| `type` | `"directional"` (par défaut) décale les pixels sur l’axe X avec des bords adoucis ; `"radial"` produit un anneau ; `"noise"` anime des ondulations ; `"texture"` lit une carte de déplacement. |
+| `strength`, `axisScale` | `4` pixels logiques et `[1, 1]`. Avant rotation, X positif décale vers la droite et Y positif vers le bas ; en mode radial, une intensité positive repousse les pixels vers l’extérieur et une valeur négative inverse le déplacement. `axisScale` multiplie séparément les composantes X et Y. |
+| `followRotation` | `true`. Aligne la direction du déplacement sur l’orientation du sprite (alignement sur la vitesse compris) ou sur la tangente du ruban. |
+| `noiseScale`, `noiseSpeed` | `2` (fréquence spatiale, strictement positive) et `1` (vitesse d’évolution en temps de simulation). |
+| `texture` | `""`. Obligatoire pour une distorsion `"texture"` active, avec une image distincte sous `/Game/Assets/...` ; les autres modes fonctionnent même sans texture visible. |
+
+Dans une carte de déplacement, le rouge et le vert codent les décalages horizontal et vertical (`128` correspond à un décalage nul) et l’alpha pondère l’effet. Sur une piste de sprites, l’image entière est découpée selon la grille du sprite et partage l’indice et le mélange d’images courants ; le recadrage `textureRect` du sprite visible ne s’applique pas à la carte de déplacement.
+
+La courbe scalaire `curves.distortion` vaut `1` par défaut selon l’âge normalisé de la particule et accepte une courbe intégrée ou une clé sans extension sous `Data/Curves`. Dès qu’une piste possède un objet `distortion`, `curves.distortion` est résolue et validée même si `enabled` vaut `false` ; seule l’activation déclenche le précalcul de la courbe et, en mode `texture`, le chargement de la carte de déplacement.
+
+L’opacité de la particule et celle de l’hôte modulent aussi l’intensité, et les décalages des pistes superposées s’additionnent sur la vue de la carte jusqu’à 32 pixels logiques par direction. La distorsion agit sur la carte, les acteurs, les couleurs des particules qui leur sont attachées, le brouillard et la météo ; les couleurs des effets à lecture unique, les nombres de dégâts et l’interface sont dessinés ensuite et restent nets. `EmitterView` ignore la distorsion, si bien qu’une piste `distortionOnly` est invisible dans l’interface.
 
 ### Couleur au cours de la vie
 
@@ -139,6 +230,7 @@ Saisissez directement un nom sur une piste ou un champ de force pour lui associe
 | `sizeParameter` | `1` | Multiplie les deux dimensions du sprite, son allongement et la limite de cet allongement. Avec `maxStretch = 12` et un multiplicateur de `2`, la limite passe à 24 pixels logiques. Une limite de `0` reste illimitée. |
 | `emissionParameter` | `1` | Multiplie les quantités émises automatiquement selon le temps ou la distance et les salves programmées des pistes d’émission indépendantes. Sur une piste enfant ou résidente, ce champ ne crée aucune liaison, même si le JSON le conserve. |
 | `targetParameter` | `centre` de chaque champ | Fournit un `sf.Vector2f` dans le repère cible du champ d’attraction ou du tourbillon. |
+| `distortion.strengthParameter` (`""`) | `1` | Lie un multiplicateur d’intensité positif ou nul lorsque la distorsion est activée. `0` annule le déplacement des pixels sans arrêter les particules. |
 
 La couleur et la taille s’appliquent aussi aux particules déjà visibles sans modifier leur trajectoire. Les multiplicateurs doivent être finis, positifs ou nuls. Si une piste sans boucle ne comporte qu’une seule salve de quantité positive pendant sa durée, un multiplicateur positif arrondit la quantité à l’entier le plus proche (les demis à l’entier supérieur), avec un minimum d’une particule. Pour les pistes en boucle ou comportant plusieurs salves, les fractions des salves se cumulent séparément de celles de l’émission continue. Une émission à `0` saute les naissances automatiques sans rattrapage. Ce réglage laisse inchangés les appels manuels à `emit`, le nombre de particules résidentes, le nombre d’enfants par événement et la vitesse de lecture. Voir [Emitter](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Temps, rendu et particules.md#emitter>) pour le pilotage par script.
 
@@ -179,4 +271,4 @@ Les particules se mettent automatiquement en pause lorsque leur acteur est invis
 
 > **Important :** les particules communes nécessitent un GPU compatible (OpenGL ES 3 sur mobile). Les GPU non pris en charge déclenchent une erreur, sans solution de repli sur CPU.
 
-Ce système de particules ne gère ni les collisions ni les traînées.
+Les collisions et les traînées propres à chaque particule d’une piste de sprites ne sont pas prises en charge.

@@ -97,7 +97,7 @@ Développez **Propriétés de surface** pour régler `surfaceProperties` même l
 
 ### Engine.EmitterView
 
-Affiche un émetteur de particules GPU dans une disposition UI.
+Affiche un émetteur de particules GPU dans une disposition UI, en découpant les sprites comme les rubans selon le parent. Les événements sonores se jouent sans spatialisation, et les contrôles UI ignorent la [distorsion](<Particules communes.md#distorsion>) ; choisissez donc une piste affichant des couleurs visibles.
 
 | Catégorie | Enfants | Slot | Propriétés clés |
 |---|---|---|---|

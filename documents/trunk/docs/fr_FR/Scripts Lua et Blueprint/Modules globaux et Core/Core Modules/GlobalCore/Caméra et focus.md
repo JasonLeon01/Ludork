@@ -37,6 +37,10 @@ Contrôle la transformation de la vue de la carte, le viewport, l’attachement 
 | `mapPixelToCoords` | `point: sf.Vector2i` | `sf.Vector2f` | — |
 | `mapCoordsToPixel` | `point: sf.Vector2f` | `sf.Vector2i` | — |
 | `getRenderTexture` | — | `renderTexture: sf.RenderTexture` | Pure. |
+| `getTexture` | — | `sf.Texture` | Lua et C++ uniquement. Texture de couleur de la caméra. |
+| `getImage` | — | `sf.Image` | Lua et C++ uniquement. Copie de l’image de la caméra. |
+
+`Graphics.draw(camera)` applique la [distorsion des particules](<../../../../Guide de l’éditeur/Particules communes.md#distorsion>) lors du dessin de la caméra sur le canevas principal. Si vous fournissez un shader personnalisé, la caméra applique d’abord la distorsion et transmet le résultat au shader. `getTexture()`, `getImage()` et `getRenderTexture()` donnent tous accès à l’image d’origine avant ces deux traitements.
 
 ## CommonTipController
 

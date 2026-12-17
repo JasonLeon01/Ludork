@@ -1,6 +1,6 @@
 # Engine : Temps, rendu et particules
 
-Cette page documente l’horloge d’images (`Clock`), les utilitaires d’états de rendu (`RenderStates`), les particules CPU de sprites et de texte (`Particle`, `ParticleInfo`, `ParticleBase`, `ParticleSystem`, `TextParticle`) et l’API de lecture et de configuration des particules GPU (`Emitter`, `EmitterConfiguration`, `EmitterTrack`, `EmitterCurves`, `EmitterForceField`, `EmitterSubEmitter`, `EmitterBurst`, `EmitterStatistics`, `EmitterComponent`, `EmitterView`).
+Cette page documente l’horloge d’images (`Clock`), les utilitaires d’états de rendu (`RenderStates`), les particules CPU de sprites et de texte (`Particle`, `ParticleInfo`, `ParticleBase`, `ParticleSystem`, `TextParticle`) et l’API de lecture et de configuration des particules GPU (`Emitter`, `EmitterConfiguration`, `EmitterTrack`, `EmitterRibbon`, `EmitterSoundTrack`, `EmitterSoundEvent`, `EmitterCurves`, `EmitterDistortion`, `EmitterForceField`, `EmitterSubEmitter`, `EmitterBurst`, `EmitterStatistics`, `EmitterComponent`, `EmitterView`).
 
 Les tableaux de méthodes d’instance omettent le receveur implicite `self`, que les nœuds de Blueprint exposent comme première broche cible (le propriétaire du graphe par défaut lorsqu’elle n’est pas définie) ; les constructeurs et les méthodes statiques ne prennent pas de receveur.
 
@@ -132,23 +132,24 @@ Particule CPU de texte flottant construite avec `TextParticle.new(parent, moveFu
 | `getAllTimeTags` | — | `Engine.AnimationTimeTag[]` | Fonction pure. Renvoie une copie des étiquettes temporelles de l’effet, classées par ordre chronologique. Les étiquettes simultanées conservent leur ordre initial. |
 | `play` | — | — | Démarre depuis le début à l’arrêt ou en pause ; laisse tourner une instance déjà en lecture. |
 | `pause` | — | — | Met la simulation en pause en préservant les particules vivantes. |
-| `resume` | — | — | Reprend la chronologie existante et réinitialise l’historique de déplacement de l’hôte. |
+| `resume` | — | — | Reprend la chronologie sans émettre de particules pour la distance parcourue pendant la pause. Le déplacement peut ouvrir une nouvelle section du [ruban en espace monde](<../../../../Guide de l’éditeur/Particules communes.md#rubans-et-traînées>). |
 | `restart` | — | — | Efface l’état de lecture, remet le temps à `0` et rejoue le préchauffage configuré. |
-| `stop` | `clear: bool = true` | — | Avec `true`, supprime immédiatement toutes les particules sans événement de mort. Avec `false`, arrête l’émission et le recyclage de la source. Si la lecture continue, les particules peuvent encore déclencher `death` à leur expiration et leurs enfants terminent leur vie. |
-| `emit` | `trackName: string`, `count: int` | — | Met en attente une émission manuelle positive ou nulle, limitée à la capacité de la piste, et lance la lecture. Une piste inconnue, résidente ou enfant déclenche une erreur. |
+| `stop` | `clear: bool = true` | — | Avec `true`, efface immédiatement toutes les particules et l’historique des rubans sans événement de mort. Avec `false`, arrête l’émission, le recyclage et la collecte de nouveaux points tout en laissant les particules existantes déclencher `death` à leur expiration et les rubans existants s’estomper. Les deux modes cessent de déclencher de nouveaux sons. |
+| `emit` | `trackName: string`, `count: int` | — | Met en attente une émission manuelle positive ou nulle, limitée à la capacité de la piste, et lance la lecture. Une piste inconnue, résidente, enfant ou de type ruban déclenche une erreur. |
+| `breakTrail` | `trackName: string` | — | Commence une section au point suivant et laisse les précédentes s’estomper. Un nom inconnu, une piste de sprites ou un arc provoque une erreur. |
 | `setSpeed` | `speed: float` | — | Définit un multiplicateur de lecture fini dans `[0, 100]` (`0` fige l’avancement de la chronologie). |
 | `getSpeed` | — | `float` | — |
 | `setColour` | `colour: sf.Color` | — | Multiplie le RGBA rendu par `colour` (`EmitterView` fournit la couleur de présentation UI au dessin). |
 | `setColourParameter` | `name: string`, `value: sf.Color` | — | Remplace la teinte portant ce nom. |
 | `resetColourParameter` | `name: string` | — | Rétablit le blanc. |
-| `setFloatParameter` | `name: string`, `value: float` | — | Remplace un multiplicateur de taille ou d’émission automatique. |
+| `setFloatParameter` | `name: string`, `value: float` | — | Remplace un multiplicateur de taille, de quantité émise automatiquement ou d’intensité de distorsion. |
 | `resetFloatParameter` | `name: string` | — | Rétablit la valeur `1`. |
 | `setVector2Parameter` | `name: string`, `value: sf.Vector2f` | — | Définit une [cible de champ de force](#emitterforcefield) pour le prochain pas de simulation. Les coordonnées doivent être finies. |
 | `resetVector2Parameter` | `name: string` | — | Supprime la valeur de remplacement afin que chaque champ retrouve son propre `centre`. |
 | `resetParameters` | — | — | Efface toutes les valeurs de remplacement de cet émetteur, vecteurs compris. |
 | `getTime` | — | `float` | Renvoie les secondes simulées. |
 | `isPlaying` | — | `bool` | Renvoie l’indicateur de lecture (un hôte masqué peut conserver `true` alors que l’ordonnancement de la scène est figé). |
-| `getCapacity` | — | `int` | Renvoie la capacité totale des pistes activées (pas le nombre de particules vivantes). |
+| `getCapacity` | — | `int` | Renvoie la capacité totale des pistes de sprites actives, enfants compris. Les points des rubans ont un budget séparé. |
 | `setProfiling` | `enabled: bool` | — | Lua/natif uniquement. Active ou désactive le chronométrage GPU asynchrone. |
 | `getStatistics` | — | `Engine.EmitterStatistics` | Lua/natif uniquement. Renvoie un instantané de statistiques où les valeurs facultatives indisponibles valent `nil`, et non `0`. |
 
@@ -162,8 +163,9 @@ emitter:setConfiguration(configuration)
 
 Les [paramètres nommés](<../../../../Guide de l’éditeur/Particules communes.md#paramètres-nommés>) des pistes et des champs sont sensibles à la casse. Les méthodes de réglage et de réinitialisation par nom rejettent les noms inconnus et les types incompatibles. Les valeurs flottantes doivent être finies, positives ou nulles. Les mises à jour conservent le temps de lecture et les particules vivantes sans recalculer les courbes. Les valeurs de remplacement propres à l’instance persistent pendant la pause, la reprise et le redémarrage. `load` et `setConfiguration` les effacent.
 
-- **API hôte native :** les hôtes C++ utilisent `tick(float deltaTime)`, `draw(sf::RenderTarget&, sf::RenderStates = {}, const std::optional<std::string>& onlyTrack = std::nullopt)`, `setHostTransform(const sf::Transform&)`, `resetHostMotion()`, `shutdown() noexcept` et la méthode statique `collectGarbage() noexcept` (`deltaTime` doit être fini et non négatif). En C++, `setParameters(const ludork::runtime::graphics::EmitterParameters&)` accepte une table associant des noms à des valeurs `float`, `sf::Color` ou `sf::Vector2f`. Les noms absents retrouvent leur valeur par défaut. `draw` peut limiter le rendu à une piste nommée tout en conservant la simulation.
-- **Ordonnancement de scène :** `EmitterScheduler` appelle `beginFrame()`, `registerEmitter(shared_ptr<Emitter>, transform)` pour les hôtes actifs (références faibles, dédupliquées ; une nouvelle inscription réinitialise l’historique de distance) et `advance(deltaTime)` une fois par image de scène. `shutdown()` arrête les instances connues et collecte les ressources graphiques retirées avec un contexte actif. Les scripts du runtime doivent contrôler les émetteurs via le Component ou la View qui les détient plutôt que d’appeler leur tick deux fois.
+- **API hôte native :** les hôtes C++ utilisent `tick(float deltaTime, std::vector<std::string>* sounds = nullptr, TrailMotion motion = nullptr)`, `draw(sf::RenderTarget&, sf::RenderStates = {}, const std::optional<std::string>& onlyTrack = std::nullopt)`, `setHostTransform(const sf::Transform&)`, `resetHostMotion()`, `shutdown() noexcept` et la méthode statique `collectGarbage() noexcept` (`deltaTime` doit être fini et non négatif). Passez un vecteur `sounds` à `tick` pour recueillir jusqu’à 16 chemins audio par émetteur et par appel dans [l’ordre de lecture](<../../../../Guide de l’éditeur/Particules communes.md#pistes-sonores>) (ou `nullptr` pour ignorer la collecte), ainsi qu’un rappel facultatif `TrailMotion` (`sf::Vector2f (*)(double)`) fournissant des positions d’aperçu selon le temps simulé en secondes. Pour les surcharges de paramètres, `setParameters(const ludork::runtime::graphics::EmitterParameters&)` accepte une table associant des noms à des valeurs `float`, `sf::Color` ou `sf::Vector2f`, les noms omis retrouvant leur valeur par défaut. `draw` peut limiter le rendu à une piste nommée tout en conservant la simulation.
+- **Passe de distorsion :** pour une caméra native, appelez `ludork::runtime::graphics::GpuDistortionPass::begin(pixelSize, logicalSize)` une fois par vue, puis soumettez chaque émetteur via `drawDistortion(pass, view, opacity, onlyTrack)` (`opacity` vaut `1` par défaut et `onlyTrack` vaut `std::nullopt`) avant la composition. Appelez `finish(sceneTexture)` sur la texture de couleur terminée pour obtenir le shader de composition (un pointeur nul signifie l’absence de déplacement pour cette vue), ou `resolve(sceneTexture)` pour composer dans une cible interne lorsqu’un shader ultérieur ou une relecture CPU attend une texture.
+- **Ordonnancement de scène :** `EmitterScheduler` appelle `beginFrame()`, `registerEmitter(shared_ptr<Emitter>, transform, bool spatial = true)` pour les hôtes actifs (références faibles, dédupliquées ; une nouvelle inscription réinitialise l’historique de distance) et `advance(deltaTime, SoundPlayer playSound = nullptr)` une fois par image de scène. `shutdown()` arrête les instances connues et collecte les ressources graphiques retirées avec un contexte actif. Les scripts du runtime doivent contrôler les émetteurs via le Component ou la View qui les détient plutôt que d’appeler leur tick deux fois.
 
 ## EmitterConfiguration
 
@@ -175,6 +177,7 @@ Enregistrement de configuration copiable (`metadata = false`, omis des métadonn
 | `simulationRate` | `int` | `60` | Cadence de simulation entière dans `1–240`. |
 | `seed` | `int` | `1` | Graine entière du PRNG dans `0–16,777,215`. |
 | `tracks` | `Engine.EmitterTrack[]` | `{}` | Pistes ordonnées aux noms uniques. |
+| `soundTracks` | `Engine.EmitterSoundTrack[]` | `{}` | [Événements sonores](#emittersoundtrack) chronométrés depuis le début de la lecture. Les noms doivent être uniques dans les deux tableaux réunis. |
 | `timeTags` | `Engine.AnimationTimeTag[]` | `{}` | [Étiquettes temporelles](<Données d’animation et graphismes.md#animationtimetag>) de l’effet complet. Chaque nom doit contenir au moins un caractère non blanc. Chaque instant doit être fini, positif ou nul. |
 
 Le champ racine `type` (`"particle"`) existe uniquement dans la ressource JSON. Le chargement résout les clés de courbe et ne retient que le mode de couleur choisi. `getConfiguration()` renvoie des valeurs sans références de ressource ni paramètres de remplacement. L’ordre des pistes suit le tableau source, indépendamment de `sortOrder`.
@@ -194,6 +197,8 @@ Le champ racine `type` (`"particle"`) existe uniquement dans la ressource JSON. 
 | `frameMode` (`rate`, `lifetime`) | `Engine.EmitterFrameMode` : `Rate = 0`, `Lifetime = 1` |
 | `colourMode` (`channels`, `gradient`, `randomGradient`) | `Engine.EmitterColourMode` : `Channels = 0`, `Gradient = 1`, `RandomGradient = 2` |
 | `forceFields` | `Engine.EmitterForceField[]` |
+| `distortion` | [Engine.EmitterDistortion](#emitterdistortion) facultatif. |
+| `ribbon` | [Engine.EmitterRibbon](#emitterribbon) facultatif. |
 | `subEmitter` | [Engine.EmitterSubEmitter](#emittersubemitter) facultatif. |
 | `shape: "point"`, `"line"`, `"rectangle"`, `"disk"`, `"ring"` | `Engine.EmitterShape` : `Point = 0`, `Line = 1`, `Rectangle = 2`, `Disk = 3`, `Ring = 4` |
 | `scaleMode: "hierarchy"`, `"local"`, `"shape"` | `Engine.EmitterScaleMode` : `Hierarchy = 0`, `Local = 1`, `Shape = 2` |
@@ -207,14 +212,31 @@ En Lua, utilisez les membres des énumérations natives, par exemple `Engine.Emi
 
 Abaisser `capacity` sous `32` exige de définir explicitement un `count` valide ; le chargeur JSON applique par ailleurs à un `count` omis la valeur par défaut `min(32, capacity)`. La validation s’exécute lors de l’application de la configuration complète : les plages numériques doivent être finies et ordonnées, les couleurs normalisées et les entiers d’énumération valides.
 
+## EmitterRibbon
+
+Donnez à `track.ribbon` les [paramètres du ruban](<../../../../Guide de l’éditeur/Particules communes.md#rubans-et-traînées>). Utilisez `Engine.EmitterRibbonType` pour `type` (`Arc = 0`, `Trail = 1`) et `Engine.EmitterRibbonUvMode` pour `uvMode` (`Stretch = 0`, `Repeat = 1`). `innerColour` et `outerColour` prennent chacune quatre flottants dans `[0, 1]` et valent blanc par défaut. Omettez `ribbon` pour les sprites.
+
+## EmitterSoundTrack
+
+Chaque [piste sonore](<../../../../Guide de l’éditeur/Particules communes.md#pistes-sonores>) contient `name` (chaîne obligatoire), `enabled` (booléen, `true` par défaut), `loopPeriod` (secondes, `0` par défaut) et `events` (`Engine.EmitterSoundEvent[]`). Une piste active avec des événements exige une piste visuelle active sans `subEmitter`.
+
+## EmitterSoundEvent
+
+Donnez à `asset` le chemin d’un fichier audio du projet et à `time` un nombre de secondes positif ou nul (`0` par défaut). En cas de boucle, `time` doit être strictement inférieur à la période.
+
 ## EmitterCurves
 
 Les [courbes de couleur et de durée de vie](<../../../../Guide de l’éditeur/Particules communes.md#couleur-au-cours-de-la-vie>) sont échantillonnées selon l’âge normalisé de chaque particule dans `[0, 1]`. En C++, les canaux scalaires utilisent `Curve::CurveData` et les dégradés `Vector4CurveData`.
 
-- `speed`, `sizeX`, `sizeY`, `red`, `green`, `blue` et `alpha` sont des multiplicateurs `Engine.CurveData` valant `1` par défaut.
+- `speed`, `sizeX`, `sizeY`, `distortion`, `red`, `green`, `blue` et `alpha` sont des multiplicateurs `Engine.CurveData` valant `1` par défaut.
 - `rotation` et `drag` sont des courbes `Engine.CurveData` qui ajoutent respectivement un angle en degrés et un amortissement par seconde (par défaut `0`).
 - `redMax`, `greenMax`, `blueMax` et `alphaMax` sont des valeurs `Engine.CurveData` facultatives. Omettez le champ ou utilisez `nil` pour garder une seule courbe.
 - `gradient`, `gradientMin` et `gradientMax` sont des courbes `Engine.Vector4CurveData` de multiplicateurs RGBA valant `{1, 1, 1, 1}` par défaut dans `EmitterCurves`.
+- Les rubans utilisent `width` (`Engine.CurveData`, valeur par défaut `1`) en fonction de l’âge normalisé de chaque point. Les arcs utilisent aussi `progress` (`Engine.CurveData`, progression linéaire de `0` à `1` par défaut) en fonction du temps normalisé de la frappe.
+
+## EmitterDistortion
+
+`track.distortion` accepte les [réglages de distorsion](<../../../../Guide de l’éditeur/Particules communes.md#distorsion>). Omettez ce champ ou laissez `enabled` à `false` pour désactiver l’effet ; dès lors que le champ est présent, `curves.distortion` doit rester une valeur ou une référence valide (par défaut `1`). `axisScale` prend un `sf.Vector2f`, et `type` utilise `Engine.EmitterDistortionType` (`Directional = 0`, `Radial = 1`, `Noise = 2`, `Texture = 3`).
 
 ## EmitterForceField
 
@@ -250,7 +272,8 @@ Instantané renvoyé par `Emitter:getStatistics()` (`ludork::runtime::graphics::
 
 | Propriété | Type (C++ / Lua) | Description |
 |---|---|---|
-| `capacity` | `int` / `integer` | Toujours présent ; capacité totale des pistes activées (pas le nombre de particules vivantes). |
+| `capacity` | `int` / `integer` | Capacité totale des pistes de sprites actives, enfants compris. |
+| `ribbonPointCount`, `ribbonCapacity` | `int` / `integer` | Nombre de points conservés et somme des budgets `maxPoints` des rubans actifs. Les deux valeurs sont nulles en l’absence de rubans. |
 | `time` | `double` / `number` | Toujours présent ; temps de lecture en secondes. |
 | `renderer` | `std::optional<std::string>` / `string \| nil` | Identité du moteur de rendu lorsqu’elle est disponible. |
 | `aliveCount` | `std::optional<std::int64_t>` / `integer \| nil` | Nombre différé de particules vivantes GPU, à `sampledTime`. |
@@ -271,7 +294,7 @@ Attaché à `Actor.emitterComp` pour lire un effet de particules GPU ancré à u
 | `offset` | `sf.Vector2f` | `[0, 0]` | Décalage local supplémentaire en pixels logiques. |
 | `rotation` | `float` | `0` | Rotation locale en degrés. |
 | `scale` | `sf.Vector2f` | `[1, 1]` | Échelle locale. |
-| `beforeActor` | `bool` | `false` | Dessine immédiatement avant l’acteur lorsque `true`, ou immédiatement après lorsque `false`. |
+| `beforeActor` | `bool` | `false` | Dessine les couleurs des particules juste avant l’acteur si `true`, juste après si `false`. Ce réglage ne limite pas la distorsion de la carte. |
 
 Règles de propriété et de cycle de vie :
 
@@ -283,7 +306,7 @@ Règles de propriété et de cycle de vie :
 
 **Hérite de :** `Engine.ControlBase`
 
-Contrôle UI visuel sans enfant pour lire un effet de particules GPU dans un `Canvas` ou une `ListView`, suivant la disposition Slot standard, l’ordre du parent et le découpage.
+Contrôle UI visuel sans enfant pour lire un effet de particules GPU dans un `Canvas` ou une `ListView`, suivant la disposition Slot standard, l’ordre du parent et le découpage. L’interface dessine uniquement les couleurs. Les pistes de distorsion avec `distortionOnly` actif n’affichent ni sprite ni ruban. Les événements sonores se jouent sans spatialisation.
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|

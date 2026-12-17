@@ -6,13 +6,13 @@ Author GPU particle effects as ordered tracks under `Data/Particles`. Attach the
 
 Create a particle asset via **Game → New Common Particle** or File Explorer, and browse all assets under `Data/Particles` in **Database → Common Particle Overview** (`F6`). Right-click the track list to add a track, or right-click a specific track to select it and enable **Duplicate Track** and **Remove Track** (both are disabled on empty space).
 
-Within one `Emitter`, tracks draw in ascending `sortOrder`. Ties retain list order. This setting cannot move a track between other Actors or emitters. `beforeActor` places the entire effect before or after its owner without reordering Actors or layers.
+Within one `Emitter`, tracks draw sprites and ribbons in ascending `sortOrder`. Ties retain list order. This setting cannot move a track between other Actors or emitters. `beforeActor` places their colours before or after the owner without reordering Actors or layers. [Screen distortion](#screen-distortion) applies to the whole map view.
 
 ![Common particle editor showing a resident-loop effect](../../../images/editor/common-particle-editor.webp)
 
 *Track list on the left, preview and lifetime curve in the centre, and track properties on the right.*
 
-Textures accept PNG (`.png`) and JPEG (`.jpg`), with **Texture Rect** cropping a sub-region. The **Texture** thumbnail shows the entire image. Click it to open the original. As you edit X, Y, width and height, a second thumbnail shows the crop before the sprite sheet is divided into frames. Setting both dimensions to zero uses the full image and hides the second thumbnail. An exclamation mark indicates an invalid crop or a missing image.
+Every non-empty `texture` or `distortion.texture` must use a canonical `/Game/Assets/...` path with a case-insensitive `.png`, `.jpg`, `.jpeg`, `.bmp` or `.gif` extension. Use **Texture Rect** to crop the visible texture. The **Texture** thumbnail shows the entire image; click it to open the original. As you edit X, Y, width and height, a second thumbnail shows the crop before the sprite sheet is divided into frames. Setting both dimensions to zero uses the full image and hides the second thumbnail. An exclamation mark indicates an invalid crop or a missing image.
 
 Choose **Add Time Tag** to mark the current preview time. Click a tag above the progress bar to pause and seek to it. Dragging snaps to steps of `1 / simulationRate` seconds. Double-click a tag or select it and press `F2` to rename it. Right-click a tag to rename or delete it, or press `Delete` on the selected tag.
 
@@ -59,7 +59,7 @@ In JSON, `colourMin` and `colourMax` use RGBA components in `0–255`. Gradient 
 
 The optional top-level `timeTags` array defaults to `[]`. Each `tag` needs a non-blank name. Its `time` is a finite, non-negative number of seconds from the start of the whole effect, independent of individual track delays. Names may repeat. Tags are ordered by time, keeping their original order for ties. Scripts decide how to use the tags.
 
-This example requires `/Game/Assets/Particles/Glow.png` in the project (an empty texture renders transparent). Top-level `simulationRate` is an integer in `1–240` (default `60`); `seed` is an integer in `0–16,777,215` (default `1`); `tracks` is an ordered array with unique `name` values. Fixed seeds produce repeatable results on the same runtime and GPU, though floating-point GPU simulation is not guaranteed deterministic across devices.
+This example requires `/Game/Assets/Particles/Glow.png` in the project (a sprite without a texture is transparent). Top-level `simulationRate` is an integer in `1–240` (default `60`); `seed` is an integer in `0–16,777,215` (default `1`); `tracks` is an ordered array with unique `name` values. Fixed seeds produce repeatable results on the same runtime and GPU, though floating-point GPU simulation is not guaranteed deterministic across devices.
 
 | Track fields | Defaults and rules |
 |---|---|
@@ -87,7 +87,9 @@ This example requires `/Game/Assets/Particles/Glow.png` in the project (an empty
 | `offset`, `rotationOffset`, `scale` | `[0, 0]`, `0` degrees, `[1, 1]` (track transform relative to host). |
 | `colourMode`, `curves` | `"channels"`, `{}`. Lifetime curves and gradients use each particle’s normalised age. |
 | `colourParameter`, `sizeParameter`, `emissionParameter` | Optional [parameter names](#named-parameters), each defaulting to `""`. |
+| `distortion` | Optional [screen distortion](#screen-distortion), disabled by default. |
 | `subEmitter` | Omit for independent playback. A [child track](#child-tracks) responds to events from a source track. |
+| `ribbon` | Omit for sprites. Choose [an arc or a trail](#ribbons-and-trails) to draw a continuous strip. |
 
 - **Bursts:** Each entry is `{ "time": 0, "count": 16, "cycles": 1, "interval": 0 }` with `time` in `[0, duration)`, `count` in `0–1,000,000`, `cycles` in `1–10,000`, and `interval ≥ 0` seconds (strictly positive when `cycles > 1`). All numbers must be finite and `[min, max]` pairs ordered.
 
@@ -100,6 +102,95 @@ After the size curves apply, alignment adds `speed × stretchFactor` along the s
 In `rate` mode, `frameRate = 0` holds the initial frame. In `lifetime` mode, `frameRate` has no effect. With a random start, each particle plays the remaining frames if looping is off, or a complete cycle if looping is on. For smoke that fades after a single pass, set `frameLoop` to `false`. With looping and `frameBlend` enabled, the last frame blends back into the first. Interpolation uses premultiplied colours to avoid dark fringes on transparent edges.
 
 Use `alpha` for ordinary transparent images and `add` for additive light. For a premultiplied atlas or an image combining glow and occlusion, use `premultiplied`. Its RGB already includes opacity and can exceed alpha, so the shader preserves the extra light. `multiply` darkens existing pixels and preserves destination alpha. `screen` brightens them. Both act on content already drawn to the current target, such as controls in the same Canvas.
+
+### Ribbons and trails
+
+Right-click the track list and choose **Add Arc Ribbon** for a sweeping blade or **Add Trail** for the wake of a moving Actor. **Render type** can also convert an independent track; switching back to **Sprite** removes the `ribbon` settings (use Undo to restore them).
+
+Each track draws one continuous strip. Layer multiple tracks to give a blade an outer glow or a wider band of [distortion](#screen-distortion), and use a separate sprite track for sparks. Ribbons support `delay`, `duration` and `loop` in emission mode, but cannot prewarm, use resident mode or act as either parent or child in a sub-emitter pair. Sprite emission rates, bursts and force fields have no effect on ribbons.
+
+| `ribbon` field | Default and behaviour |
+|---|---|
+| `type` | `"arc"` by default, or `"trail"` for a moving host. |
+| `radius`, `startAngle`, `endAngle` | Arc only. Radius `32` logical pixels (must be positive); angles `-65` and `65` degrees (swap them to reverse the sweep). |
+| `minDistance`, `maxInterval`, `breakDistance` | Trail only. Samples every `2` pixels of travel or `0.05` s, starting a new section on jumps over `128` pixels. Distances must be non-negative (`0` disables automatic jump breaks) and the interval must be positive. |
+| `width`, `tailTime`, `maxPoints` | Width `12` logical pixels and retention time `0.12` s (both positive). Retains up to `64` samples (integer `2–4096`), evicting the oldest first. |
+| `softness`, `innerColour`, `outerColour` | Softens `0.2` of the half-width at each edge (`0–0.5`). Both edge tints default to white RGBA `[255, 255, 255, 255]`. |
+| `uvMode`, `repeatLength` | `"stretch"` maps the image across each visible section; `"repeat"` tiles it every `32` logical pixels (must be positive). Without a texture, the strip renders with its colours and soft edges. |
+| `distortionWidth` | Positive width multiplier for the distortion pass only (default `1`). |
+
+**Time a hit.** The arc passes through the track origin halfway between `startAngle` and `endAngle`, with that midpoint angle defining the attack direction and the circle centre sitting one radius behind the hit. Aim with `rotationOffset` and position the hit with `offset`. `curves.progress` maps elapsed cycle time divided by `duration` to progress from `0` to `1` (linear by default): to hit at 1/15 s in a 0.2 s swing, set progress to `0.5` at normalised time `1/3`. The arc samples a baked 256-point curve—preserving reversals and flat segments even within a single simulation step—and subdivides each segment to at most 5° (including host rotation) within the `maxPoints` budget.
+
+**Trace a path.** A trail records the transformed track origin in world space (or Canvas coordinates for UI) and interpolates host motion across simulation steps. `breakDistance` measures movement of the sampled origin, including `offset`; with `scaleMode = "local"`, host scale is stripped before applying `offset`. Hiding or reattaching the host breaks the line, and scripts can start a new section manually before a jump with `emitter:breakTrail("Wake")` while earlier sections fade independently.
+
+**Resume after a pause.** On the first simulation step after `resume()`, a trail starts a new section if its sampled origin moved during the pause, and a world-space arc does the same if its host transform changed. Earlier sections fade naturally; unchanged hosts continue their current section, while local arcs simply follow the host.
+
+**Taper the tail.** `curves.width` (default `1`), colour and `curves.distortion` evaluate against each point’s age divided by `tailTime`—taper width and alpha towards zero at age `1` for a clean finish. Random colour modes share one random fraction per continuous section, `colourParameter` tints the strip, and `sizeParameter` scales width (plus radius on arcs). When a non-looping sweep finishes or `stop(false)` is called, sampling stops while existing points fade; `stop(true)` and replacing the configuration clear the history immediately.
+
+With `followRotation` enabled, directional distortion follows the strip tangent and radial distortion pushes outwards across the width, while noise and displacement textures map along the strip. In Magic Tower, `SwordSlash` sets `distortionWidth = 1.8` on its `Refraction` track to distort a band up to 21.6 pixels wide around a 12-pixel blade.
+
+### Sound tracks
+
+Choose **Add Sound Track**, then **Add sound at playhead** to pick project audio files. Edit the trigger time or replace a clip inline (each row displays the clip duration), right-click a row to reorder, duplicate or delete it, or click **Go to** to pause at that event.
+
+The optional top-level `soundTracks` array sits alongside `tracks`, with non-empty names unique across both lists and `enabled` defaulting to `true`. Any enabled sound track containing events requires at least one enabled independent visual track (sprite, arc or trail; distortion-only tracks qualify, child tracks do not). Empty assets, empty sound tracks and configurations with all tracks disabled remain valid. The example below uses a clip from Magic Tower:
+
+```json
+{
+  "type": "particle",
+  "name": "SlashCue",
+  "tracks": [
+    {
+      "name": "Swing",
+      "duration": 0.2,
+      "loop": false,
+      "ribbon": { "type": "arc" },
+      "curves": {
+        "progress": {
+          "keys": [
+            { "time": 0, "value": 0 },
+            { "time": 0.33333333, "value": 0.5 },
+            { "time": 1, "value": 1 }
+          ]
+        }
+      }
+    }
+  ],
+  "soundTracks": [
+    {
+      "name": "SlashSound",
+      "events": [
+        { "time": 0, "asset": "/Game/Assets/Sounds/SwordSlash.wav" }
+      ]
+    }
+  ]
+}
+```
+
+Each event specifies a non-negative `time` in seconds from emitter start (default `0`) and a project audio `asset` path. `loopPeriod` defaults to `0` for one pass per start; a repeating period must be at least `0.001` s and strictly greater than every event time. `playParticleOnce` always plays a single pass.
+
+On each emitter update, both the game and the preview keep up to 16 sound triggers across all tracks, including repeats. If an update exceeds 16 triggers, only the latest occurrence of each authored event on each track is kept (separate events referencing the same file remain distinct); if more than 16 still remain, the latest 16 win, breaking ties by earlier authored order. Selected clips play in chronological order, then track and event order for ties. Dropped triggers are never replayed later, and the loop period is unaffected.
+
+`setSpeed` scales trigger timing without changing pitch, and emission multipliers have no effect on sound counts. Pausing, hiding the host, prewarming and draining suppress new triggers, and resuming never replays past events. Triggering stops once visual playback ends, while clips already playing finish naturally without delaying combat. Actor and one-shot map effects play spatially at the emitter’s current map position, whereas UI sounds are non-spatial; both follow the game’s audio settings.
+
+### Screen distortion
+
+To build a shockwave, enable **Screen Distortion** on a track, choose `radial` and tick **Distortion only**. Expand the ring with matching `curves.sizeX` and `curves.sizeY` keys, and fade its strength independently with `curves.distortion`—the `Shockwave` track in Magic Tower’s `Sparks` effect uses this setup.
+
+| `distortion` field | Default and effect |
+|---|---|
+| `enabled`, `distortionOnly` | Both `false`. When enabled, a track can warp the map and still draw its sprite or ribbon; set `distortionOnly` to `true` to hide the visible colour pass. |
+| `type` | `"directional"` (default) shifts pixels along the X axis with soft edges; `"radial"` creates an expanding ring; `"noise"` animates ripples; `"texture"` reads a displacement map. |
+| `strength`, `axisScale` | `4` logical pixels and `[1, 1]`. Before rotation, positive X shifts pixels right and positive Y shifts them down; positive radial strength pushes pixels outwards, and negative strength reverses the offset. `axisScale` multiplies the X and Y components separately. |
+| `followRotation` | `true`. Aligns the displacement direction with the sprite’s orientation (including velocity alignment) or ribbon tangent. |
+| `noiseScale`, `noiseSpeed` | `2` (spatial frequency, must be positive) and `1` (rate of change in simulation time). |
+| `texture` | `""`. Required for enabled `"texture"` distortion using a separate `/Game/Assets/...` image; the other modes work even without a visible texture. |
+
+In a displacement map, red and green encode horizontal and vertical offsets (`128` is neutral) and alpha weights the effect. On a sprite track, the full image is divided using the sprite sheet grid and shares the current frame index and frame blending; the visible sprite’s `textureRect` does not crop the displacement map.
+
+The scalar `curves.distortion` defaults to `1` over normalised particle age and accepts either an inline curve or an extensionless `Data/Curves` key. Whenever a track has a `distortion` object, `curves.distortion` is resolved and validated even if `enabled` is `false`; enabling distortion bakes the curve and, in `texture` mode, loads the displacement map.
+
+Particle and host opacity scale the displacement strength, and overlapping tracks sum across the map view up to 32 logical pixels per direction. Distortion warps the map, Actors, attached particle colours, fog and weather; one-shot particle colours, damage numbers and UI draw afterwards and remain sharp. `EmitterView` skips distortion, so a `distortionOnly` track is invisible in UI.
 
 ### Lifetime colour
 
@@ -139,6 +230,7 @@ Bind a parameter by entering a name on a track or field. Names are case-sensitiv
 | `sizeParameter` | `1` | Scales both sprite dimensions, the extra stretch and its cap. With `maxStretch = 12` and a multiplier of `2`, the cap is 24 logical pixels. A zero cap stays unlimited. |
 | `emissionParameter` | `1` | Multiplies automatic time and distance emission and scheduled burst counts on independent emission tracks. On child or resident tracks this field creates no binding, even when saved in JSON. |
 | `targetParameter` | Each field’s `centre` | Supplies an `sf.Vector2f` in the attraction or vortex field’s target space. |
+| `distortion.strengthParameter` (`""`) | `1` | Binds a non-negative strength multiplier when distortion is enabled. `0` stops the displacement while the particle keeps moving. |
 
 Colour and size also affect particles already on screen without changing their motion. Float multipliers must be finite and non-negative. On a non-looping track with just one positive burst within its duration, a positive multiplier rounds the scaled count to the nearest integer (halves round up), with a minimum of one particle. Looping tracks and tracks with several bursts carry fractional burst counts separately from continuous emission. Setting emission to `0` skips automatic births without a catch-up burst. It leaves manual `emit`, resident counts, children per event and playback speed unchanged. See [Emitter](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Time Rendering and Particles.md#emitter>) for script access.
 
@@ -179,4 +271,4 @@ Particles pause automatically when their Actor is invisible or dormant, or their
 
 > **Important:** Common Particles require a compatible GPU (OpenGL ES 3 on mobile). Unsupported GPUs raise an error with no CPU fallback.
 
-Collision and trails are outside this particle system.
+Collision and separate trails for individual sprite particles are unsupported.

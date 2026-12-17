@@ -56,7 +56,7 @@ Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation 
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
-| `playParticleOnce` | `particleKey: string`, `worldPosition: sf.Vector2f`, `parameters: table<string, number\|sf.Color\|sf.Vector2f> = nil` | `float`, `Engine.AnimationTimeTag[]` | Joue un cycle à une position fixe en pixels dans le monde. Le sélecteur Blueprint utilise `Enums.Particle`. |
+| `playParticleOnce` | `particleKey: string`, `worldPosition: sf.Vector2f`, `parameters: table<string, number\|sf.Color\|sf.Vector2f> = nil`, `sourcePosition: sf.Vector2f = nil` | `float`, `Engine.AnimationTimeTag[]` | Joue un cycle à une position fixe en pixels dans le monde. Le sélecteur Blueprint utilise `Enums.Particle`. |
 | `generateDataFromMap` | `size: sf.Vector2u`, `materialMap: any[][]`, `smooth: bool` | `sf.Texture` | — |
 | `rebuildPassabilityCache` | `size: sf.Vector2u` | `bool[][]` | — |
 | `updateActorOccupancy` | `actor: Engine.Actor` | — | — |
@@ -72,16 +72,23 @@ Fournit aux cartes un cache natif de praticabilité, le suivi de l’occupation 
 | `isActorVisibleOnMap` | `actor: Engine.Actor` | `bool` | Pure. |
 | `getVisibilityRevision` | — | `int` | Pure. |
 
-`playParticleOnce` attend une clé sensible à la casse, relative à `Data/Particles`, sans extension. La méthode désactive la boucle et le préchauffage pour cette instance uniquement, en conservant les réglages des rafales du cycle et de l’animation des textures. Elle renvoie le maximum de `delay + duration` en secondes sur les pistes indépendantes actives, puis les étiquettes temporelles de l’effet par ordre chronologique. Une clé vide ou un effet sans piste indépendante active donne `0` et une liste vide. Une clé non vide invalide ou une coordonnée non finie lève une erreur. Les particules déjà émises restent visibles jusqu’à la fin de leur durée de vie, sauf si la carte change ou si la scène se termine.
+`playParticleOnce` attend une clé sensible à la casse, relative à `Data/Particles`, sans extension. La méthode désactive la boucle et le préchauffage pour cette instance uniquement, en conservant les réglages des rafales du cycle et de l’animation des textures. Elle renvoie le maximum de `delay + duration` en secondes sur les pistes visuelles indépendantes actives, puis les étiquettes temporelles de l’effet par ordre chronologique ; ni la durée des extraits audio ni la disparition progressive d’un ruban ne prolongent la durée renvoyée. Une clé vide ou une ressource valide sans piste visuelle indépendante active renvoie `0` et une liste vide ; une [piste sonore](<../../../../Guide de l’éditeur/Particules communes.md#pistes-sonores>) active avec des événements sans piste visuelle indépendante active lève une erreur, tout comme une clé non vide invalide ou une coordonnée non finie. Les pistes sonores jouent une fois à `worldPosition`, et les particules vivantes se terminent naturellement sauf si la carte change ou si la scène se termine.
 
-Le troisième argument facultatif fournit les valeurs initiales des [paramètres nommés](<../Engine/Temps, rendu et particules.md#emitter>) pour cette lecture uniquement. Un nom inconnu, un type incompatible ou une valeur incorrecte déclenche une erreur. Dans le modèle Tour magique, cet appel teinte les étincelles et les braises tout en réduisant de moitié la salve initiale.
+Le troisième argument facultatif fournit les valeurs initiales des [paramètres nommés](<../Engine/Temps, rendu et particules.md#emitter>) pour cette lecture uniquement ; un nom inconnu, un type incompatible ou une valeur invalide déclenche une erreur. Dans le modèle Tour magique, cet appel teinte les étincelles et les braises tout en réduisant de moitié le nombre d’étincelles et l’intensité de l’onde de choc :
 
 ```lua
 local duration, tags = map:playParticleOnce("Sparks", position, {
     HitTint = sf.Color.new(255, 180, 120, 255),
     Intensity = 0.5,
     Size = 1.2,
+    DistortionStrength = 0.5,
 })
+```
+
+Le quatrième argument facultatif indique l’origine de l’attaque en pixels du monde. Pour les [arcs](<../../../../Guide de l’éditeur/Particules communes.md#rubans-et-traînées>), l’angle de cette origine vers `worldPosition` s’ajoute à `rotationOffset` (omettez-le ou passez la position cible pour conserver la direction configurée ; les sprites gardent leur propre direction). Passez `nil` pour la table de paramètres lorsque seule l’origine est nécessaire :
+
+```lua
+local duration, tags = map:playParticleOnce("SwordSlash", targetCentre, nil, attackerCentre)
 ```
 
 Cet appel ne renvoie aucune référence à l’émetteur. Pour suivre une cible mobile, utilisez le composant `EmitterComponent` d’un acteur ou un `EmitterView` dans l’interface et [mettez à jour la cible nommée](<../Engine/Temps, rendu et particules.md#emitterforcefield>) de son émetteur.
@@ -104,7 +111,7 @@ Les modifications de terrain reconstruisent la connectivité et les sources de r
 
 `GlobalCore.GameMapRenderer` adapte l’état vivant de la carte et des acteurs au `MapRenderer` de Core :
 
-- `renderFrame(ambientLight, time, applyPlayerCover, materialRevision, drawLayerEffects, drawOverlay)` rend les matériaux, l’éclairage, la réflexion, le panorama et le brouillard.
+- `renderFrame(ambientLight, time, applyPlayerCover, materialRevision, drawLayerEffects, drawOverlay)` rend les matériaux, l’éclairage, la réflexion, le panorama et le brouillard. Il recueille aussi les déplacements des émetteurs d’acteurs et des effets à lecture unique pour la [composition de la caméra](<Caméra et focus.md#camera>).
 - `drawLayerEffects(layerName, target, states)` s’exécute une fois par calque et par image, et `drawOverlay()` une fois par image pour les surcouches des composants. Ces deux callbacks dessinent uniquement dans la vue principale et sont exclus des reflets ; le gameplay avance lors des mises à jour normales.
 - `drawContent` préserve les états de rendu fournis pour le dessin hors écran.
 - `prewarm(ambientLight, time)` rend une image éclairée complète vers la cible hors écran du moteur de rendu lorsqu’elle est appelée explicitement (le rendu normal des cartes et des mondes ne l’appelle pas automatiquement) ; `setFogController(controller)` attache le contrôleur de brouillard de la carte et `setLayerOrder(names)` suit les changements de calques du monde.

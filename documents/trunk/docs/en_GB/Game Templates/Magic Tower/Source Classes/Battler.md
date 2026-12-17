@@ -26,8 +26,9 @@ Instance methods omit the implicit `self` receiver (`Source.Battler`).
 
 `duration` is the longer of the frame animation's visual duration and the [particle emission time](<../../../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/GlobalCore/Map and Fog.md#gamemapbase>). `damageTime` is the earliest `dmg` tag from either effect in `[0, duration]`, or `0` if neither has a matching tag in that interval. For `Wizard`, the `WaterRing` tag at `0.26` seconds takes precedence over the `waterspread` tag at about `0.367` seconds.
 
-When `particleKey` is `"Sparks"`, `Audio.sparksHitSE` plays at the centre of the target cell (default `SparksHit.wav`; leave empty to mute). The default `Sparks` emission lasts `0.2` seconds; neither the sound nor remaining particles extend the wait.
+An attacking Actor passes its cell centre as `sourcePosition`. Both `SwordSlash` and `Sparks` last `0.2` s for combat timing, trigger their [sound track](<../../../Editor User Guide/Common Particles.md#sound-tracks>) at time `0` and place `dmg` at 1/15 s:
 
-Each `Burst` particle leaves one short-lived `Embers` particle on natural expiry. The `dmg` tag stays at 1/15 s. See [one-shot parameters](<../../../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/GlobalCore/Map and Fog.md#gamemapbase>) for a tint and intensity example.
+- **`Skeleton` (`SwordSlash`):** Dark red `Blade` and `Glow` arcs sweep through the target while `Refraction` distorts the map behind them, with the metallic strike in `SwordSlash.wav` aligned to `dmg`.
+- **Player (`Sparks`):** `Shockwave` sends one expanding ring through the map behind the sparks, and each `Burst` particle spawns one short-lived `Embers` particle on natural expiry. Disable `HitSound` in `Sparks` to mute `SparksHit.wav`. See [one-shot parameters](<../../../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/GlobalCore/Map and Fog.md#gamemapbase>) for a tint and intensity example.
 
 Use `getAttr`, `setAttr` and `addAttr` for individual numeric attributes. `addAttr` reads Base, so active modifiers stay separate. These methods enforce native validation: unknown attributes, non-finite values and generated `int` or `float` schema mismatches fail. Read other fields directly from `attributes`, and use the Ability System for batch writes, persistence, Effects and listeners.

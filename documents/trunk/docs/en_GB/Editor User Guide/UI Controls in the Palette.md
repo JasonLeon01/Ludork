@@ -97,7 +97,7 @@ Expand **Surface Properties** to edit `surfaceProperties` even when `material` i
 
 ### Engine.EmitterView
 
-Displays a GPU particle emitter inside a UI layout.
+Displays a GPU particle emitter inside a UI layout, clipping both sprites and ribbons to the parent. Sound events play without spatial positioning, and UI controls skip [screen distortion](<Common Particles.md#screen-distortion>), so use a track with visible colour.
 
 | Category | Children | Slot | Key properties |
 |---|---|---|---|

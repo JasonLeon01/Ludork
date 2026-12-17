@@ -56,7 +56,7 @@ Provides native passability caching, Actor occupancy tracking, directional edge 
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
-| `playParticleOnce` | `particleKey: string`, `worldPosition: sf.Vector2f`, `parameters: table<string, number\|sf.Color\|sf.Vector2f> = nil` | `float`, `Engine.AnimationTimeTag[]` | Plays one cycle at a fixed position in world pixels. The Blueprint selector uses `Enums.Particle`. |
+| `playParticleOnce` | `particleKey: string`, `worldPosition: sf.Vector2f`, `parameters: table<string, number\|sf.Color\|sf.Vector2f> = nil`, `sourcePosition: sf.Vector2f = nil` | `float`, `Engine.AnimationTimeTag[]` | Plays one cycle at a fixed position in world pixels. The Blueprint selector uses `Enums.Particle`. |
 | `generateDataFromMap` | `size: sf.Vector2u`, `materialMap: any[][]`, `smooth: bool` | `sf.Texture` | — |
 | `rebuildPassabilityCache` | `size: sf.Vector2u` | `bool[][]` | — |
 | `updateActorOccupancy` | `actor: Engine.Actor` | — | — |
@@ -72,16 +72,23 @@ Provides native passability caching, Actor occupancy tracking, directional edge 
 | `isActorVisibleOnMap` | `actor: Engine.Actor` | `bool` | Pure. |
 | `getVisibilityRevision` | — | `int` | Pure. |
 
-`playParticleOnce` takes a case-sensitive key relative to `Data/Particles` without the extension. It disables looping and prewarming for this instance only, preserving bursts within the cycle and texture frame playback. It returns the largest `delay + duration` in seconds among enabled independent tracks, followed by the effect's time tags in chronological order. An empty key or a resource with no enabled independent tracks returns `0` and an empty list. Invalid non-empty keys and non-finite coordinates raise errors. Live particles finish naturally unless the map changes or the scene exits.
+`playParticleOnce` takes a case-sensitive key relative to `Data/Particles` without the extension. It disables looping and prewarming for this instance only, preserving bursts within the cycle and texture frame playback. It returns the largest `delay + duration` in seconds among enabled independent visual tracks, followed by the effect's time tags in chronological order. Neither sound clip duration nor a fading ribbon tail adds to the returned time. An empty key or a valid resource without enabled independent visual tracks returns `0` and an empty list; an enabled [sound track](<../../../../Editor User Guide/Common Particles.md#sound-tracks>) with events but no such visual track raises an error, as do invalid non-empty keys and non-finite coordinates. Sound tracks play once at `worldPosition`, and live particles finish naturally unless the map changes or the scene exits.
 
-The optional third argument supplies initial [named parameters](<../Engine/Time Rendering and Particles.md#emitter>) for this playback only. An unknown key, a mismatched value type or an invalid value raises an error. In the Magic Tower template, this call tints both the sparks and the embers while halving the initial burst.
+The optional third argument supplies initial [named parameters](<../Engine/Time Rendering and Particles.md#emitter>) for this playback only; an unknown key, mismatched value type or invalid value raises an error. In the Magic Tower template, this call tints the sparks and embers, halves the spark count and reduces the shockwave’s displacement to half strength:
 
 ```lua
 local duration, tags = map:playParticleOnce("Sparks", position, {
     HitTint = sf.Color.new(255, 180, 120, 255),
     Intensity = 0.5,
     Size = 1.2,
+    DistortionStrength = 0.5,
 })
+```
+
+The optional fourth argument gives the attack origin in world pixels. For [arcs](<../../../../Editor User Guide/Common Particles.md#ribbons-and-trails>), the angle from that origin to `worldPosition` is added to `rotationOffset` (omit it or pass the target position to keep the configured direction; sprites keep their own direction). Pass `nil` for the parameter table when only the origin is needed:
+
+```lua
+local duration, tags = map:playParticleOnce("SwordSlash", targetCentre, nil, attackerCentre)
 ```
 
 This call does not return an emitter handle. To update a moving target, use an Actor’s `EmitterComponent` or a UI `EmitterView` and [set a named target](<../Engine/Time Rendering and Particles.md#emitterforcefield>) on its emitter.
@@ -104,7 +111,7 @@ Terrain edits rebuild connectivity and replacement sources. Moving within one re
 
 `GlobalCore.GameMapRenderer` adapts live map and Actor state to Core `MapRenderer`:
 
-- `renderFrame(ambientLight, time, applyPlayerCover, materialRevision, drawLayerEffects, drawOverlay)` renders materials, lighting, reflection, panorama and fog.
+- `renderFrame(ambientLight, time, applyPlayerCover, materialRevision, drawLayerEffects, drawOverlay)` renders materials, lighting, reflection, panorama and fog. It collects the displacement of Actor emitters and one-shot effects for [Camera composition](<Camera and Focus.md#camera>).
 - `drawLayerEffects(layerName, target, states)` runs once per layer per frame, and `drawOverlay()` runs once per frame for component overlays. Both callbacks draw only in the main view and are excluded from reflections; gameplay advances during normal updates.
 - `drawContent` preserves supplied render states for offscreen drawing.
 - `prewarm(ambientLight, time)` renders a full lit frame to the renderer's offscreen target when called explicitly (normal map and world rendering do not invoke it automatically); `setFogController(controller)` attaches the map fog controller and `setLayerOrder(names)` tracks world layer changes.

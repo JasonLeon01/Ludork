@@ -52,6 +52,10 @@ C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 
 1. 用 `ludork_resource_list` 查找资源。读取 `Data/UI/Title.json` 时，向 `ludork_resource_read` 传入 `{"section":"UI","key":"Title"}`。用 `ludork_ui_controls` 查看可用控件，用 `ludork_api_search` 查询声明，用 `ludork_source_search` 查找本地示例，或用 `ludork_docs_search` 查询与编辑器版本及语言对应的在线手册。
 2. 用 `ludork_resource_validate` 校验拟修改的字段。每次编辑都要传入最新的项目修订号 `revision`，包括文件操作。调用 `ludork_resource_edit` 时，通过 `changes` 指定修改。省略的字段保持原值，替换数组或子树需传入完整内容。新建资源用 `ludork_resource_create`。多项修改需要按顺序一起生效时，用 `ludork_resource_batch`。
 
+   编辑 `Particles` 资源时，须提交完整的 `tracks` 数组（按需包含 `distortion`、`curves.distortion`、`ribbon`、`curves.width` 与 `curves.progress`），调整音效事件时须提交完整的 `soundTracks` 数组。两个数组中的轨道名不能重复，图片与音频均使用 `/Game/Assets/` 路径；详见[画面扭曲](<通用粒子.md#画面扭曲>)、[带状轨迹](<通用粒子.md#带状轨迹>)与[音效轨道](<通用粒子.md#音效轨道>)。
+
+   `ludork_resource_validate` 和 `ludork_resource_edit` 都会校验所有非空贴图（含 `distortion.texture`）的[路径与图片扩展名](<通用粒子.md#编辑资源>)，并检查常规贴图、音频文件以及已启用的 `texture` 模式位移贴图是否存在于磁盘上。两项操作还会校验当前生效的曲线引用与类型——标量通道要求 `curve`，渐变要求 `vector4Curve`——且只要轨道包含 `distortion` 对象，即使未启用也会校验 `curves.distortion`。未选中的颜色模式中即使存在未解析引用，也不会阻止编辑。预览背景、扭曲对比开关、辅助线、测试运动及静音仅作用于本地预览，不通过 MCP 写入资源。
+
    `GameVariables` 须逐个编辑。有 `edit` 权限时，`ludork_variable_delete` 可在内存中移除变量。地图操作使用 `ludork_map_layers`、`ludork_map_paint`、`ludork_map_actors` 和 `ludork_world_place`。移除图层也会移除其图块和 Actor。
 3. 项目调用成功时返回 `revision` 和 `data`，失败时返回 `error` 和 `message`。遇到 `revision_conflict` 或连接中断，先重新读取当前状态再决定是否重试。调用 `ludork_history` 时，将 `action` 设为 `undo` 或 `redo`，并传入修改清单中的 `section` 和 `key`。编辑器的历史屏障仍然有效。
 4. 用 `ludork_project_validate` 校验项目，完整检查 `ludork_project_changes` 返回的清单。在同一连接上调用 `ludork_project_save` 并传入清单的修订号。[全局保存](<启动页、工作区与快捷键.md#编辑与保存>)会写入**所有待保存的修改**，包括其他人的编辑。
