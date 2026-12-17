@@ -241,6 +241,55 @@
           ]
         }
       }
+    },
+    {
+      "name": "Shockwave",
+      "mode": "emission",
+      "duration": 0.2,
+      "loop": false,
+      "capacity": 1,
+      "rate": 0,
+      "bursts": [{ "time": 0, "count": 1 }],
+      "emissionParameter": "Intensity",
+      "sizeParameter": "Size",
+      "lifetime": [0.2, 0.2],
+      "speed": [0, 0],
+      "rotation": [0, 0],
+      "sizeMin": [96, 96],
+      "sizeMax": [96, 96],
+      "distortion": {
+        "enabled": true,
+        "type": "radial",
+        "strength": 6,
+        "distortionOnly": true,
+        "strengthParameter": "DistortionStrength"
+      },
+      "curves": {
+        "sizeX": {
+          "keys": [
+            { "time": 0, "value": 0.2 },
+            { "time": 0.25, "value": 1.1 },
+            { "time": 0.55, "value": 1.65 },
+            { "time": 1, "value": 2 }
+          ]
+        },
+        "sizeY": {
+          "keys": [
+            { "time": 0, "value": 0.2 },
+            { "time": 0.25, "value": 1.1 },
+            { "time": 0.55, "value": 1.65 },
+            { "time": 1, "value": 2 }
+          ]
+        },
+        "distortion": {
+          "keys": [
+            { "time": 0, "value": 0 },
+            { "time": 0.3, "value": 1 },
+            { "time": 0.65, "value": 0.8 },
+            { "time": 1, "value": 0 }
+          ]
+        }
+      }
     }
   ]
 }

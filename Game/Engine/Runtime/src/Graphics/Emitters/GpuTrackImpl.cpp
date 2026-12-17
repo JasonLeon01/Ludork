@@ -8,6 +8,7 @@
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/ConcurrentResourceCache.hpp>
 #include <Runtime/Graphics/EmitterBurst.hpp>
+#include <Runtime/Graphics/EmitterDistortion.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
 #include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
@@ -78,6 +79,19 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
                                                                      : 0.f,
            data.hasDrag ? 1.f : 0.f, 0.f},
       }} {
+    if (const auto& effect = data.distortion;
+        effect && effect->enabled && effect->strength != 0 &&
+        effect->axisScale != sf::Vector2f{} && data.colourMax[3] > 0) {
+        namespace layout = emitter_curve_layout;
+        constexpr auto channel =
+            layout::DragRow * layout::ComponentsPerTexel + 1;
+        for (std::size_t i = 0; i < layout::SampleCount; ++i) {
+            if (data.curveSamples[layout::sampleIndex(channel, i)] != 0) {
+                distortionAvailable_ = true;
+                break;
+            }
+        }
+    }
     if (!data.loop && !data.resident && !data.subEmitter) {
         double events = 0;
         for (const auto& burst : data.bursts) {
@@ -221,6 +235,7 @@ sf::Transform GpuTrackImpl::transform(const sf::Transform& host,
     return full;
 }
 void GpuTrackImpl::reset() {
+    distortionActive_ = false;
     births = 0;
     credit = 0;
     burstCredit_ = 0;
@@ -322,6 +337,9 @@ void GpuTrackImpl::stepChild(const GpuTrackImpl& parent, float time,
                              float delta, const sf::Transform& host, int seed,
                              bool draining) {
     if (delta > 0.f) {
+        if (distortionAvailable_ && parent.births > 0) {
+            distortionActive_ = true;
+        }
         simulate(time, delta, 0, {}, host, seed, draining, false, &parent);
     }
 }
@@ -398,6 +416,11 @@ void GpuTrackImpl::step(float previous, float current, float delta,
     if (count > 0) {
         lastBirth = current;
     }
+    if (distortionAvailable_) {
+        distortionActive_ = (births > 0 || count > 0) &&
+                            ((definition.resident && definition.loop) ||
+                             current < lastBirth + definition.lifetime.y);
+    }
     simulate(warmEnd > 0 ? current : warmTime + current, delta, count, motion,
              host, seed, draining, false);
 }
@@ -407,7 +430,35 @@ void GpuTrackImpl::draw(sf::RenderTarget& target,
     if (sizeScale == 0.f) {
         return;
     }
-    sf::Shader& program = *resources->drawShader;
+    drawSprites(target, states, host, colour, false);
+}
+
+bool GpuTrackImpl::hasDistortion() const {
+    return distortionActive_ && sizeScale > 0.f && distortionScale > 0.f &&
+           parameterColour.a != 0;
+}
+
+void GpuTrackImpl::drawDistortion(sf::RenderTarget& target,
+                                  const sf::RenderStates& states,
+                                  const sf::Transform& host,
+                                  const sf::Color& colour) {
+    if (!hasDistortion() || !colour.a) {
+        return;
+    }
+    resources->prepareDistortion();
+    if (definition.distortion->type == EmitterDistortion::Type::Texture &&
+        !distortionTexture_) {
+        distortionTexture_ = particleTexture(definition.distortion->texture);
+    }
+    drawSprites(target, states, host, colour, true);
+}
+
+void GpuTrackImpl::drawSprites(sf::RenderTarget& target,
+                               const sf::RenderStates& states,
+                               const sf::Transform& host,
+                               const sf::Color& colour, bool distortion) {
+    const auto& pass = distortion ? resources->distortion : resources->draw;
+    sf::Shader& program = *pass.shader;
     sf::Glsl::Vec4 tint(colour);
     if (parameterColour != sf::Color::White) {
         const sf::Glsl::Vec4 multiplier(parameterColour);
@@ -417,24 +468,16 @@ void GpuTrackImpl::draw(sf::RenderTarget& target,
         tint.w *= multiplier.w;
     }
     program.setUniform("uTint", tint);
-    resources->drawProgram->setSampler("uImage", sf::rhi::getTexture(*texture));
-    resources->drawProgram->setSampler("uCurves", curves);
+    const auto& image =
+        distortion && distortionTexture_ ? distortionTexture_ : texture;
+    pass.program->setSampler("uImage", sf::rhi::getTexture(*image));
+    pass.program->setSampler("uCurves", curves);
     const sf::Transform projection =
         target.getView().getTransform() * states.transform;
     sf::Vector2f unused;
     const sf::Transform pose = transform(host, unused);
     program.setUniform("uProjection", sf::Glsl::Mat4(projection.getMatrix()));
     program.setUniform("uHost", sf::Glsl::Mat4(pose.getMatrix()));
-    const SceneLightingContext* lighting = currentSceneLighting();
-    const bool lit = lighting && lighting->enabled;
-    program.setUniform("sceneLightingEnabled", lit ? 1.0f : 0.0f);
-    program.setUniform("sceneTargetSize", sf::Vector2f(target.getSize()));
-    if (lit) {
-        resources->drawProgram->setSampler(
-            "sceneAmbientLight", sf::rhi::getTexture(*lighting->ambientLight));
-        resources->drawProgram->setSampler(
-            "sceneDirectLight", sf::rhi::getTexture(*lighting->directLight));
-    }
     program.setUniform("uWorld", definition.world ? 1.f : 0.f);
     program.setUniform(
         "uAlignment",
@@ -442,14 +485,51 @@ void GpuTrackImpl::draw(sf::RenderTarget& target,
                        definition.stretchFactor * sizeScale,
                        definition.maxStretch * sizeScale, sizeScale));
     program.setUniform("uRandomColour", definition.randomColour ? 1.f : 0.f);
-    using Blend = EmitterTrackParameters::BlendMode;
-    program.setUniform(
-        "uPremultiply",
-        sf::Vector2f(definition.blend == Blend::Premultiplied ? 1.f : 0.f,
-                     definition.blend == Blend::Multiply ||
-                             definition.blend == Blend::Screen
-                         ? 1.f
-                         : 0.f));
+    if (distortion) {
+        const auto& effect = *definition.distortion;
+        const auto size = target.getView().getSize();
+        program.setUniform("uScreenAxes", effect.followRotation
+                                              ? sf::Vector2f(size.x, -size.y)
+                                              : sf::Vector2f{});
+        program.setUniform(
+            "uStrength",
+            effect.axisScale * (effect.strength * distortionScale /
+                                gpu_particle_layout::DistortionRange));
+        program.setUniform(
+            "uDistortion",
+            sf::Glsl::Vec3(static_cast<float>(effect.type), effect.noiseScale,
+                           effect.noiseSpeed));
+        program.setUniform("uRect", sf::Glsl::Vec4(0.f, 0.f, 1.f, 1.f));
+    } else {
+        const SceneLightingContext* lighting = currentSceneLighting();
+        const bool lit = lighting && lighting->enabled;
+        program.setUniform("sceneLightingEnabled", lit ? 1.0f : 0.0f);
+        program.setUniform("sceneTargetSize", sf::Vector2f(target.getSize()));
+        if (lit) {
+            pass.program->setSampler(
+                "sceneAmbientLight",
+                sf::rhi::getTexture(*lighting->ambientLight));
+            pass.program->setSampler(
+                "sceneDirectLight",
+                sf::rhi::getTexture(*lighting->directLight));
+        }
+        const sf::Vector2u size = texture->getSize();
+        const auto& rect = definition.textureRect;
+        program.setUniform(
+            "uRect",
+            sf::Glsl::Vec4(static_cast<float>(rect.position.x) / size.x,
+                           static_cast<float>(rect.position.y) / size.y,
+                           static_cast<float>(rect.size.x) / size.x,
+                           static_cast<float>(rect.size.y) / size.y));
+        using Blend = EmitterTrackParameters::BlendMode;
+        program.setUniform(
+            "uPremultiply",
+            sf::Vector2f(definition.blend == Blend::Premultiplied ? 1.f : 0.f,
+                         definition.blend == Blend::Multiply ||
+                                 definition.blend == Blend::Screen
+                             ? 1.f
+                             : 0.f));
+    }
     program.setUniform(
         "uFrameOptions",
         sf::Vector2f(
@@ -465,20 +545,15 @@ void GpuTrackImpl::draw(sf::RenderTarget& target,
     program.setUniform("uGrid",
                        sf::Vector2f(static_cast<float>(definition.columns),
                                     static_cast<float>(definition.rows)));
-    const sf::Vector2u size = texture->getSize();
-    const auto& rect = definition.textureRect;
-    program.setUniform(
-        "uRect", sf::Glsl::Vec4(static_cast<float>(rect.position.x) / size.x,
-                                static_cast<float>(rect.position.y) / size.y,
-                                static_cast<float>(rect.size.x) / size.x,
-                                static_cast<float>(rect.size.y) / size.y));
     const auto nativeTarget = sf::rhi::getRenderTarget(target);
     if (!nativeTarget) {
         throw std::runtime_error("GPU Emitter render target is unavailable");
     }
     sf::rhi::DrawSettings settings;
-    settings.shader = resources->drawProgram;
-    settings.blendMode = GpuEmitterShaders::blendMode(definition.blend);
+    settings.shader = pass.program;
+    settings.blendMode = distortion
+                             ? GpuEmitterShaders::distortionBlendMode()
+                             : GpuEmitterShaders::blendMode(definition.blend);
     const auto state = sf::rhi::getTargetState(target);
     std::vector<sf::rhi::VertexBufferBinding> bindings(2);
     bindings[1].buffer = resources->corners;

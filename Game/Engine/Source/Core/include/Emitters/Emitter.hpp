@@ -7,6 +7,10 @@
 #include <Runtime/Graphics/EmitterStatistics.hpp>
 #include <optional>
 
+namespace ludork::runtime::graphics {
+class GpuDistortionPass;
+}
+
 BIND_CLASS()
 class LUDORK_ENGINE_API Emitter : public RuntimeObject {
 public:
@@ -70,6 +74,11 @@ public:
     void tick(float deltaTime);
     void draw(sf::RenderTarget& target, sf::RenderStates states = {},
               const std::optional<std::string>& onlyTrack = std::nullopt);
+    bool hasDistortion() const;
+    void drawDistortion(
+        ludork::runtime::graphics::GpuDistortionPass& pass,
+        const sf::View& view, float opacity = 1.f,
+        const std::optional<std::string>& onlyTrack = std::nullopt);
     void setParameters(
         const ludork::runtime::graphics::EmitterParameters& parameters);
     void setHostTransform(const sf::Transform& transform);

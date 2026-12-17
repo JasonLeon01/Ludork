@@ -4,6 +4,8 @@
 
 #include <GameMapBase.hpp>
 #include <Gameplay/Actor.hpp>
+#include <Graphics/MapRenderer.hpp>
+#include <Runtime/Graphics/GpuDistortionPass.hpp>
 
 ////////////////////////////////////////////////////////////
 /// \brief Camera with viewport tracking, smooth follow, and off-screen
@@ -281,6 +283,8 @@ public:
 
     BIND_METHOD(metadata = false)
     const sf::Texture& getTexture() const;
+    ludork::runtime::graphics::GpuDistortionPass& beginDistortion(
+        const MapRenderer::View& view);
 
     ////////////////////////////////////////////////////////////
     /// \brief Get the off-screen render target used for map drawing
@@ -340,6 +344,7 @@ private:
         lazyTargetAcquirer_;
     mutable bool lazyTargetAcquired_ = false;
     mutable std::optional<sf::Sprite> renderSprite_;
+    mutable ludork::runtime::graphics::GpuDistortionPass distortion_;
     mutable std::vector<std::shared_ptr<sf::RenderTexture>> canvases_;
     sf::RenderStates renderStates_;
     std::weak_ptr<Actor> parent_;

@@ -76,6 +76,7 @@ public:
     std::function<bool(Actor&, const std::string&)> actorVisibilityFilter;
     std::unordered_map<std::uint64_t, std::shared_ptr<Actor>> actorOwners;
     std::unordered_set<std::uint64_t> spriteHookIds;
+    bool hasActorDistortion = false;
     std::shared_ptr<FogController> fogController;
     MapRenderer renderer;
     std::shared_ptr<sf::RenderTexture> overlay;

@@ -2,7 +2,9 @@
 #include "GpuEmitterBackendImpl.hpp"
 #include <Runtime/Graphics/EmitterForceField.hpp>
 #include <Runtime/Graphics/EmitterSubEmitter.hpp>
+#include <Runtime/Graphics/GpuDistortionPass.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
+#include <SFML/Graphics/RenderTexture.hpp>
 #include <SFML/Window/Context.hpp>
 #include <algorithm>
 #include <atomic>
@@ -29,11 +31,13 @@ void GpuEmitterBackend::setConfiguration(
     GpuEmitterConfiguration configuration) {
     decltype(impl_->parameters) parameters;
     decltype(impl_->drawOrder) order;
+    decltype(impl_->distortionTracks) distortionTracks;
     decltype(impl_->groups) groups;
     std::unordered_map<std::string, std::size_t> sourceGroups;
     int capacity = 0;
+    std::size_t activeCount = 0;
     for (const auto& track : configuration.tracks) {
-        const std::size_t index = order.size();
+        const std::size_t index = activeCount;
         const auto bind = [&](const std::string& name,
                               const EmitterParameterValue& defaultValue) {
             if (name.empty()) {
@@ -54,6 +58,10 @@ void GpuEmitterBackend::setConfiguration(
         };
         bind(track.colourParameter, sf::Color::White);
         bind(track.sizeParameter, 1.f);
+        const bool distort = track.distortion && track.distortion->enabled;
+        if (distort) {
+            bind(track.distortion->strengthParameter, 1.f);
+        }
         if (!track.resident && !track.subEmitter) {
             bind(track.emissionParameter, 1.f);
         }
@@ -74,7 +82,13 @@ void GpuEmitterBackend::setConfiguration(
                 "Particle capacity exceeds integer limit");
         }
         capacity += track.capacity * lanes;
-        order.emplace_back(track.sortOrder, index);
+        ++activeCount;
+        if (distort) {
+            distortionTracks.push_back(index);
+        }
+        if (!distort || !track.distortion->distortionOnly) {
+            order.emplace_back(track.sortOrder, index);
+        }
         if (!track.subEmitter) {
             sourceGroups.emplace(track.name, groups.size());
             groups.push_back({index, {}});
@@ -101,6 +115,7 @@ void GpuEmitterBackend::setConfiguration(
     impl_->data = std::move(configuration);
     impl_->parameters = std::move(parameters);
     impl_->drawOrder = std::move(order);
+    impl_->distortionTracks = std::move(distortionTracks);
     impl_->groups = std::move(groups);
     impl_->capacity = capacity;
     restart();
@@ -263,6 +278,11 @@ void GpuEmitterBackend::Impl::applyParameter(const std::string& name,
             const float scale = parameter.overridden ? *scalar : 1.f;
             if (track.definition.sizeParameter == name) {
                 track.sizeScale = scale;
+            }
+            const auto& distortion = track.definition.distortion;
+            if (distortion && distortion->enabled &&
+                distortion->strengthParameter == name) {
+                track.distortionScale = scale;
             }
             if (track.definition.emissionParameter == name) {
                 track.emissionScale = scale;
@@ -602,6 +622,36 @@ void GpuEmitterBackend::draw(sf::RenderTarget& target, sf::RenderStates states,
     }
     impl_->sampleStatistics();
     impl_->endQuery(query);
+}
+bool GpuEmitterBackend::hasDistortion() const {
+    return !impl_->distortionTracks.empty() && !impl_->reset &&
+           !impl_->finished && !impl_->tracks.empty() && impl_->colour.a != 0;
+}
+void GpuEmitterBackend::drawDistortion(
+    GpuDistortionPass& pass, const sf::View& view, float opacity,
+    const std::optional<std::string>& onlyTrack) {
+    if (!hasDistortion() || opacity <= 0.f) {
+        return;
+    }
+    sf::Color colour = impl_->colour;
+    colour.a = static_cast<std::uint8_t>(colour.a * std::min(1.f, opacity));
+    if (!colour.a) {
+        return;
+    }
+    sf::RenderTexture* target = nullptr;
+    for (const auto index : impl_->distortionTracks) {
+        auto& track = *impl_->tracks[index];
+        if ((onlyTrack && track.definition.name != *onlyTrack) ||
+            !track.hasDistortion()) {
+            continue;
+        }
+        if (!target) {
+            target = &pass.target();
+            target->setView(view);
+        }
+        track.drawDistortion(*target, sf::RenderStates::Default, impl_->host,
+                             colour);
+    }
 }
 void GpuEmitterBackend::shutdown() noexcept {
     if (!impl_ || !impl_->resources) {

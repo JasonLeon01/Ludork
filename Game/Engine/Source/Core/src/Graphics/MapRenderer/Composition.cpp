@@ -258,6 +258,36 @@ void MapRenderer::Impl::renderTo(sf::RenderTexture& output, const Scene& scene,
         }
     }
     output.display();
+    if (hooks.drawDistortion) {
+        const sf::View world = nativeView(view);
+        for (const auto& layer : scene.layerOrder) {
+            const auto found = spriteGroups_.find(layer);
+            if (found == spriteGroups_.end()) {
+                continue;
+            }
+            const float opacity =
+                options.activeLayer.empty() || options.activeLayer == layer
+                    ? 1.f
+                    : std::clamp(options.inactiveLayerOpacity, 0.f, 1.f);
+            if (opacity <= 0.f) {
+                continue;
+            }
+            for (const auto& [priority, indices] : found->second) {
+                for (const auto index : indices) {
+                    const Sprite& sprite = scene.sprites[index];
+                    if (!hooks.hasSpriteHooks ||
+                        hooks.hasSpriteHooks(sprite.id)) {
+                        const float weight = opacity *
+                                             sprite.surfaceProperties.opacity *
+                                             sprite.colour.a / 255.f;
+                        if (weight > 0.f) {
+                            hooks.drawDistortion(sprite.id, world, weight);
+                        }
+                    }
+                }
+            }
+        }
+    }
     statistics_.materialDrawCalls =
         materialPrograms_.bindCount() - materialDraws;
     for (const auto* texture :

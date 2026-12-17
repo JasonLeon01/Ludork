@@ -15,13 +15,18 @@ public:
     struct UpdateProgram {
         std::shared_ptr<sf::Shader> shader;
         std::shared_ptr<sf::rhi::ShaderProgram> program;
-        std::optional<gpu_particle_layout::TrackUniforms> boundTrackUniforms;
+        std::optional<gpu_particle_layout::TrackUniforms> boundTrackUniforms =
+            std::nullopt;
+    };
+    struct DrawProgram {
+        std::shared_ptr<sf::Shader> shader;
+        std::shared_ptr<sf::rhi::ShaderProgram> program;
     };
     std::shared_ptr<sf::rhi::Device> device;
     UpdateProgram update;
     UpdateProgram childUpdate;
-    std::shared_ptr<sf::Shader> drawShader;
-    std::shared_ptr<sf::rhi::ShaderProgram> drawProgram;
+    DrawProgram draw;
+    DrawProgram distortion;
     std::shared_ptr<sf::rhi::Buffer> corners;
     std::shared_ptr<sf::rhi::Buffer> indices;
     int indexCapacity = 0;
@@ -29,6 +34,7 @@ public:
 
     explicit GpuResourcesImpl(std::shared_ptr<sf::rhi::Device> device);
     void prepareChildUpdate();
+    void prepareDistortion();
     void reserveIndices(int capacity);
     static std::shared_ptr<GpuResourcesImpl> acquire();
 };

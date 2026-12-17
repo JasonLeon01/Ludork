@@ -41,6 +41,7 @@ internal sealed class PreviewAssetProjection(ProjectAssetPaths assetPaths)
                 break;
             case "renderParticle":
                 projectParticle(result["asset"] as JsonObject);
+                projectValue(result, "backgroundTexture");
                 break;
             case "renderSubtitle":
                 projectValue(result, "videoPath");
@@ -134,7 +135,11 @@ internal sealed class PreviewAssetProjection(ProjectAssetPaths assetPaths)
     {
         if (particle?["tracks"] is JsonArray tracks)
             foreach (JsonObject track in tracks.OfType<JsonObject>())
+            {
                 projectValue(track, "texture");
+                if (track["distortion"] is JsonObject distortion)
+                    projectValue(distortion, "texture");
+            }
     }
 
     private void projectMaterials(JsonObject? materials)

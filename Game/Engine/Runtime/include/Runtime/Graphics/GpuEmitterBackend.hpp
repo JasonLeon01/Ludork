@@ -14,9 +14,12 @@
 
 namespace sf {
 class RenderTarget;
-}
+class View;
+}  // namespace sf
 
 namespace ludork::runtime::graphics {
+
+class GpuDistortionPass;
 
 class LUDORK_RUNTIME_API GpuEmitterBackend {
 public:
@@ -50,6 +53,10 @@ public:
     void tick(float deltaTime, bool collectRetired);
     void draw(sf::RenderTarget& target, sf::RenderStates states,
               const std::optional<std::string>& onlyTrack = std::nullopt);
+    bool hasDistortion() const;
+    void drawDistortion(GpuDistortionPass& pass, const sf::View& view,
+                        float opacity,
+                        const std::optional<std::string>& onlyTrack);
     void setHostTransform(const sf::Transform& transform);
     void resetHostMotion();
     bool isWarming() const;

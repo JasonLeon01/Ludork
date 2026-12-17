@@ -154,6 +154,16 @@ void Emitter::draw(sf::RenderTarget& target, sf::RenderStates states,
     impl_->backend.draw(target, states, onlyTrack);
 }
 
+bool Emitter::hasDistortion() const {
+    return impl_->backend.hasDistortion();
+}
+
+void Emitter::drawDistortion(ludork::runtime::graphics::GpuDistortionPass& pass,
+                             const sf::View& view, float opacity,
+                             const std::optional<std::string>& onlyTrack) {
+    impl_->backend.drawDistortion(pass, view, opacity, onlyTrack);
+}
+
 void Emitter::setHostTransform(const sf::Transform& transform) {
     impl_->backend.setHostTransform(transform);
 }

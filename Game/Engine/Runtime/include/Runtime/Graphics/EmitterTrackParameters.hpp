@@ -3,6 +3,7 @@
 #include <LudorkRuntimeBinding/Annotations.hpp>
 #include <RuntimeApi.hpp>
 #include <Runtime/Graphics/EmitterBurst.hpp>
+#include <Runtime/Graphics/EmitterDistortion.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
 #include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <SFML/Graphics/Rect.hpp>
@@ -79,6 +80,9 @@ struct LUDORK_RUNTIME_API EmitterTrackParameters {
 
     BIND_PROPERTY()
     std::optional<EmitterSubEmitter> subEmitter;
+
+    BIND_PROPERTY()
+    std::optional<EmitterDistortion> distortion;
 
     BIND_PROPERTY()
     std::string colourParameter;

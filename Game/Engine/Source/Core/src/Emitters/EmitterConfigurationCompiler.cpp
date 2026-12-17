@@ -2,6 +2,8 @@
 #include "EmitterCurveChannels.hpp"
 
 #include <Curve.hpp>
+#include <Runtime/AssetPath.hpp>
+#include <Runtime/Graphics/EmitterDistortion.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
 #include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
@@ -88,6 +90,26 @@ void validateTrackParameters(const EmitterTrackParameters& track) {
     validateEnum(track.colourMode, EmitterTrack::ColourMode::RandomGradient,
                  "colourMode");
     validateForces(track);
+    if (const auto& distortion = track.distortion) {
+        using Type = ludork::runtime::graphics::EmitterDistortion::Type;
+        validateEnum(distortion->type, Type::Texture, "distortion.type");
+        if (!std::isfinite(distortion->strength) ||
+            !std::isfinite(distortion->axisScale.x) ||
+            !std::isfinite(distortion->axisScale.y) ||
+            !std::isfinite(distortion->noiseScale) ||
+            distortion->noiseScale <= 0 ||
+            !std::isfinite(distortion->noiseSpeed)) {
+            throw std::invalid_argument(
+                "Invalid particle distortion settings: " + track.name);
+        }
+        if (distortion->enabled && distortion->type == Type::Texture) {
+            if (distortion->texture.empty()) {
+                throw std::invalid_argument(
+                    "Missing particle distortion texture: " + track.name);
+            }
+            (void)ludork::runtime::AssetPath::parse(distortion->texture);
+        }
+    }
     requireRange(track.capacity, 1, MaximumTrackCapacity, "capacity");
     requireRange(track.count, 0, track.capacity, "count");
     requireRange(track.columns, 1, MaximumTextureGridDimension, "columns");
@@ -263,6 +285,9 @@ void bakeCurves(CompiledTrack& track, const EmitterCurves& curves) {
     track.hasDrag = !curves.drag.keys.empty() || curves.drag.defaultValue != 0;
     if (track.hasDrag) {
         bakeScalar(track, layout::DragRow, 0, "drag", curves.drag);
+    }
+    if (track.distortion && track.distortion->enabled) {
+        bakeScalar(track, layout::DragRow, 1, "distortion", curves.distortion);
     }
 
     if (track.colourMode == EmitterTrack::ColourMode::Gradient) {

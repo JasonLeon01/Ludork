@@ -114,8 +114,9 @@ public sealed partial class ParticleEditor : UserControl
     {
         Grid root = new() { ColumnDefinitions = new ColumnDefinitions("170,5,*,5,Auto") };
         DockPanel trackPanel = new() { Margin = new Thickness(6) };
-        DockPanel.SetDock(solo, Dock.Bottom);
-        trackPanel.Children.Add(solo);
+        Control options = createPreviewOptions();
+        DockPanel.SetDock(options, Dock.Bottom);
+        trackPanel.Children.Add(options);
         trackPanel.Children.Add(trackList);
         Border trackContainer = new()
         {

@@ -106,7 +106,23 @@ std::vector<ShaderCache::Program> GpuEmitterShaders::programs() {
     }
     result.push_back(program("ChildUpdate", emitterUpdateShader(true),
                              emitterFragmentShader(false), std::move(child)));
+    result.push_back(program("Distortion", emitterDrawShader(true),
+                             emitterDistortionFragmentShader(),
+                             particleOptions(true)));
+    result.back().blendModes.push_back(distortionBlendMode());
+    ShaderCache::Program composite;
+    composite.source.stages.push_back(
+        {ShaderTranslator::Stage::Fragment,
+         generated::shaders::Emitter::DistortionCompositeFragment,
+         "/Game/Assets/Shaders/Builtin/Runtime/Emitter/"
+         "DistortionComposite.frag"});
+    result.push_back(std::move(composite));
     return result;
+}
+
+sf::BlendMode GpuEmitterShaders::distortionBlendMode() {
+    return sf::BlendMode(sf::BlendMode::Factor::One,
+                         sf::BlendMode::Factor::One);
 }
 
 sf::BlendMode GpuEmitterShaders::blendMode(

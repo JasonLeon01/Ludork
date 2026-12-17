@@ -114,6 +114,7 @@ public sealed partial class ParticleEditor
             limit.ValueChanged += (_, _) => updateStretch();
             updateStretch();
         }, true);
+        module("PARTICLE_DISTORTION", fields => addDistortion(fields, current));
         module("PARTICLE_SHEET", sheet =>
         {
             addNumber(sheet, current, "columns", 1, 1, 4096, 1);
@@ -245,7 +246,7 @@ public sealed partial class ParticleEditor
     }
 
     private NumericUpDown addNumber(StackPanel parent, JsonObject owner, string property, double fallback,
-        double minimum = -1000000, double maximum = 1000000, double increment = 0.1)
+        double minimum = -1000000, double maximum = 1000000, double increment = 0.1, string? label = null)
     {
         NumericUpDown box = numeric(number(owner[property], fallback), minimum, maximum, increment);
         HistoryMergeBehavior.Attach(box, gameData);
@@ -267,7 +268,7 @@ public sealed partial class ParticleEditor
             else
                 commitFields(owner, property);
         };
-        field(parent, property, box);
+        field(parent, label ?? property, box);
         return box;
     }
 
@@ -332,7 +333,7 @@ public sealed partial class ParticleEditor
         parent.Children.Add(box);
     }
 
-    private ComboBox addChoice(StackPanel parent, JsonObject owner, string property, string[] choices)
+    private ComboBox addChoice(StackPanel parent, JsonObject owner, string property, string[] choices, string? label = null)
     {
         ComboBox box = new() { ItemsSource = choices.Select(choice => LocaleService.Get("PARTICLE_OPTION_" + choice.ToUpperInvariant())).ToArray(),
             SelectedIndex = Math.Max(0, Array.IndexOf(choices, text(owner, property, choices[0]))), HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -345,7 +346,7 @@ public sealed partial class ParticleEditor
             if (property == "mode")
                 buildProperties();
         };
-        field(parent, property, box);
+        field(parent, label ?? property, box);
         return box;
     }
 
@@ -366,23 +367,27 @@ public sealed partial class ParticleEditor
         }));
     }
 
-    private void addTexture(StackPanel parent, JsonObject owner)
+    private AssetFileEditor imagePicker(string current, Func<string, bool> set, string title, bool preview = true) =>
+        new(null, gameData, current, null, FileSelectorDialog.FilesFilter("*.png", "*.jpg"), set,
+            title: LocaleService.Get(title), browseLabel: LocaleService.Get("PARTICLE_BROWSE"), showPreview: preview);
+
+    private void addTexture(StackPanel parent, JsonObject owner, bool distortion = false)
     {
-        ResourcePreview region = new(gameData, ResourcePreview.Kind.Region, thumbnailOnly: true);
+        ResourcePreview? region = distortion ? null : new(gameData, ResourcePreview.Kind.Region, thumbnailOnly: true);
         string current = text(owner, "texture");
-        region.SetRegion(current, owner["textureRect"], zeroIsFull: true);
-        AssetFileEditor texture = new(null, gameData, current, null, FileSelectorDialog.FilesFilter("*.png", "*.jpg"),
-            path =>
-            {
-                if (!ReferenceEquals(owner, track))
-                    return false;
-                owner["texture"] = path;
-                region.SetRegion(path, owner["textureRect"], zeroIsFull: true);
-                commitFields(owner, "texture");
-                return true;
-            }, title: LocaleService.Get("PARTICLE_SELECT_TEXTURE"), browseLabel: LocaleService.Get("PARTICLE_BROWSE"));
-        field(parent, "texture", texture);
-        addVector(parent, owner, "textureRect", [0, 0, 0, 0], 0, 16384, 1, region);
+        region?.SetRegion(current, owner["textureRect"], zeroIsFull: true);
+        AssetFileEditor texture = imagePicker(current, path =>
+        {
+            if (!ReferenceEquals(owner, distortion ? track?["distortion"] : track))
+                return false;
+            owner["texture"] = path;
+            region?.SetRegion(path, owner["textureRect"], zeroIsFull: true);
+            commitFields(owner, "texture");
+            return true;
+        }, distortion ? "PARTICLE_SELECT_DISTORTION_TEXTURE" : "PARTICLE_SELECT_TEXTURE");
+        field(parent, distortion ? "distortionTexture" : "texture", texture);
+        if (region is not null)
+            addVector(parent, owner, "textureRect", [0, 0, 0, 0], 0, 16384, 1, region);
     }
 
     private void addBursts(StackPanel parent, JsonObject owner)

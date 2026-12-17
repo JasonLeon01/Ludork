@@ -48,6 +48,8 @@ public static partial class ParticleAssetSchema
             bind(track, "sizeParameter", ParameterKind.Float);
             if (UsesEmission(track))
                 bind(track, "emissionParameter", ParameterKind.Float);
+            if (UsesDistortion(track))
+                bind(track["distortion"]!.AsObject(), "strengthParameter", ParameterKind.Float);
             if (track["forceFields"] is JsonArray fields)
             {
                 foreach (JsonObject field in fields.OfType<JsonObject>())

@@ -1,6 +1,7 @@
 #include <Emitters/EmitterResource.hpp>
 #include "EmitterCurveChannels.hpp"
 #include <Curve.hpp>
+#include <Runtime/Graphics/EmitterDistortion.hpp>
 #include <Runtime/Graphics/EmitterForceField.hpp>
 #include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Vector4CurveData.hpp>
@@ -162,6 +163,9 @@ void readCurves(const RuntimeData::Map& values, EmitterTrack& track) {
         read(name, curves.*member);
     }
     read("drag", curves.drag);
+    if (track.distortion && track.distortion->enabled) {
+        read("distortion", curves.distortion);
+    }
     switch (track.colourMode) {
         case EmitterTrack::ColourMode::Channels:
             for (const auto& channel : colourChannels) {
@@ -182,6 +186,32 @@ void readCurves(const RuntimeData::Map& values, EmitterTrack& track) {
             read("gradientMax", curves.gradientMax);
             break;
     }
+}
+
+ludork::runtime::graphics::EmitterDistortion readDistortion(
+    const RuntimeData& value) {
+    const auto& map = reader::requireMap(value, "particle.distortion");
+    ludork::runtime::graphics::EmitterDistortion result;
+    using Type = ludork::runtime::graphics::EmitterDistortion::Type;
+    result.enabled = boolean(map, "enabled", result.enabled);
+    result.type = choice<Type>(map, "type",
+                               {{"directional", Type::Directional},
+                                {"radial", Type::Radial},
+                                {"noise", Type::Noise},
+                                {"texture", Type::Texture}},
+                               result.type);
+    result.strength = number(map, "strength", result.strength);
+    result.axisScale = vector2(map, "axisScale", result.axisScale);
+    result.followRotation =
+        boolean(map, "followRotation", result.followRotation);
+    result.distortionOnly =
+        boolean(map, "distortionOnly", result.distortionOnly);
+    result.strengthParameter =
+        string(map, "strengthParameter", result.strengthParameter);
+    result.texture = string(map, "texture", result.texture);
+    result.noiseScale = number(map, "noiseScale", result.noiseScale);
+    result.noiseSpeed = number(map, "noiseSpeed", result.noiseSpeed);
+    return result;
 }
 
 EmitterForceField readForceField(const RuntimeData& value) {
@@ -306,6 +336,9 @@ EmitterConfiguration parseEmitterConfiguration(const RuntimeData& data) {
                                      {"screen", Blend::Screen}},
                                     track.blend);
         track.sortOrder = integer(map, "sortOrder", track.sortOrder);
+        if (const auto* distortion = reader::findValue(map, "distortion")) {
+            track.distortion = readDistortion(*distortion);
+        }
         track.alignment =
             choice<Alignment>(map, "alignment",
                               {{"free", Alignment::Free},

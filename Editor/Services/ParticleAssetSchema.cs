@@ -19,7 +19,8 @@ public static partial class ParticleAssetSchema
     internal static readonly string[] FrameModes = ["rate", "lifetime"];
     internal static readonly string[] ColourModes = ["channels", "gradient", "randomGradient"];
     internal static readonly string[] TargetSpaces = ["emitter", "world"];
-    internal static readonly string[] MotionChannels = ["speed", "sizeX", "sizeY", "rotation", "drag"];
+    internal static readonly string[] DistortionTypes = ["directional", "radial", "noise", "texture"];
+    internal static readonly string[] MotionChannels = ["speed", "sizeX", "sizeY", "rotation", "drag", "distortion"];
     internal static readonly string[] ColourChannels = ["red", "green", "blue", "alpha"];
     internal static readonly string[] GradientChannels = ["gradient", "gradientMin", "gradientMax"];
     private static readonly string[] ColourMaxChannels = ColourChannels.Select(key => key + "Max").ToArray();
@@ -33,6 +34,9 @@ public static partial class ParticleAssetSchema
         };
 
     internal static bool IsNoise(string type) => type is "noise" or "curl";
+
+    internal static bool UsesDistortion(JsonObject track) => track["distortion"] is JsonObject settings &&
+        JsonScalar.Bool(settings["enabled"], false);
 
     public static JsonObject CreateTrack(string name)
     {
@@ -115,9 +119,8 @@ public static partial class ParticleAssetSchema
             string name = track["name"] is JsonValue nameValue && nameValue.TryGetValue<string>(out string? parsedName) ? parsedName : "Track";
             if (!names.TryAdd(name, track))
                 errors.Add(path + ".name duplicates another track");
-            string? texture = track["texture"] is JsonValue textureValue && textureValue.TryGetValue<string>(out string? parsedTexture) ? parsedTexture : null;
-            if (!string.IsNullOrEmpty(texture) && !GameAssetPath.IsCanonical(texture))
-                errors.Add(path + ".texture must use a canonical /Game/Assets/ path");
+            validateTexture(track, path, false, errors);
+            validateDistortion(track, path, errors);
             validateChoice(track, "mode", ["emission", "resident"], path, errors);
             validateChoice(track, "space", ["local", "world"], path, errors);
             validateChoice(track, "blend", Blends, path, errors);
@@ -201,6 +204,34 @@ public static partial class ParticleAssetSchema
                     || vector.Any(item => !double.IsFinite(JsonScalar.Number(item, double.NaN)) || Math.Abs(JsonScalar.Number(item)) > float.MaxValue)))
                 errors.Add(path + "." + field.Key + " has invalid components");
         }
+    }
+
+    private static void validateTexture(JsonObject owner, string path, bool required, ICollection<string> errors)
+    {
+        string texture = JsonScalar.String(owner["texture"], "");
+        if ((required || texture.Length > 0) && !GameAssetPath.IsCanonical(texture))
+            errors.Add(path + ".texture must use a canonical /Game/Assets/ path");
+    }
+
+    private static void validateDistortion(JsonObject track, string path, ICollection<string> errors)
+    {
+        if (!track.TryGetPropertyValue("distortion", out JsonNode? node))
+            return;
+        path += ".distortion";
+        if (node is not JsonObject settings)
+        {
+            errors.Add(path + " must be an object");
+            return;
+        }
+        JsonObject defaults = new()
+        {
+            ["enabled"] = false, ["strength"] = 4, ["axisScale"] = Array(1, 1), ["followRotation"] = true,
+            ["distortionOnly"] = false, ["strengthParameter"] = "", ["texture"] = "", ["noiseSpeed"] = 1,
+        };
+        validateFields(settings, defaults, path, errors);
+        validateChoice(settings, "type", DistortionTypes, path, errors);
+        validateNumber(settings, "noiseScale", 2, 0, float.MaxValue, false, path, errors, true);
+        validateTexture(settings, path, UsesDistortion(track) && JsonScalar.String(settings["type"]) == "texture", errors);
     }
 
     private static void validateForceFields(JsonObject track, string path, ICollection<string> errors)

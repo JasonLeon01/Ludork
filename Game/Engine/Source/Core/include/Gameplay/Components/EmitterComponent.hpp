@@ -43,6 +43,7 @@ public:
     bool beforeActor = false;
 
     void collect(Actor& owner, EmitterScheduler& scheduler);
+    Emitter* drawableEmitter(const Actor& owner) const;
     void draw(Actor& owner, sf::RenderTarget& target, sf::RenderStates states,
               bool before);
     void release() noexcept;

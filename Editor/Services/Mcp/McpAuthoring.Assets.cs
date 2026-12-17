@@ -108,6 +108,24 @@ internal static partial class McpAuthoring
         || expected.GetValueKind() is JsonValueKind.True or JsonValueKind.False
             && value.GetValueKind() is JsonValueKind.True or JsonValueKind.False;
 
+    private static void validateDistortionReferences(ProjectDataStore store, JsonArray tracks)
+    {
+        JsonObject[] active = tracks.OfType<JsonObject>().Where(ParticleAssetSchema.UsesDistortion).ToArray();
+        foreach (JsonObject track in active)
+        {
+            if (JsonScalar.String(track["curves"]?["distortion"]) is string key)
+                require(store.Assets.CurvesData.TryGetValue(key, out CurveSnapshot? curve) && curve.Type == "curve",
+                    $"Distortion requires a scalar curve: {key}.");
+        }
+        string[] textures = active.Select(track => track["distortion"]!.AsObject())
+            .Where(settings => JsonScalar.String(settings["type"]) == "texture")
+            .Select(settings => text(settings, "texture")).Distinct(StringComparer.Ordinal).ToArray();
+        ProjectAssetPaths paths = store.AssetPaths;
+        checkErrors(EditorValidationBatch.RunFiles(textures, path =>
+            paths.TryResolveAsset(path, out _) ? "" : $"Cannot resolve distortion texture {path}.")
+            .Where(error => error.Length > 0));
+    }
+
     private static void validateAnimation(JsonObject candidate)
     {
         require(JsonScalar.FiniteNumber(candidate["frameRate"]) > 0, "frameRate must be positive.");

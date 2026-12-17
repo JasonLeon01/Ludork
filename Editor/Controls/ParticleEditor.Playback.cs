@@ -46,6 +46,28 @@ public sealed partial class ParticleEditor
     private double timelineThumbWidth;
     private long generation;
     private long sentParameterRevision;
+    private readonly CheckBox distortionPreview = new()
+    {
+        Content = LocaleService.Get("PARTICLE_DISTORTION_PREVIEW"), IsChecked = true,
+    };
+    private string backgroundTexture = "";
+
+    private Control createPreviewOptions()
+    {
+        StackPanel panel = new() { Spacing = 4 };
+        panel.Children.Add(solo);
+        distortionPreview.IsCheckedChanged += (_, _) => requestRender();
+        panel.Children.Add(distortionPreview);
+        AssetFileEditor picker = imagePicker(backgroundTexture, path =>
+        {
+            backgroundTexture = path;
+            requestRender();
+            return true;
+        }, "PARTICLE_SELECT_BACKGROUND", preview: false);
+        field(panel, "previewBackground", picker);
+        panel.Children.Add(hint("PARTICLE_PREVIEW_BACKGROUND_HINT"));
+        return panel;
+    }
 
     private Control createPreview()
     {
@@ -292,7 +314,7 @@ public sealed partial class ParticleEditor
                 int height = Math.Clamp((int)previewSurface.Bounds.Height, 240, 1080);
                 ParticlePreviewFrame? frame = await client.RenderAsync(command, revision, width, height,
                     (double)(previewZoom.Value ?? 1), (double)(playbackSpeed.Value ?? 1), Key, asset,
-                    soloTrack, parameters, target, delta, token);
+                    soloTrack, parameters, target, delta, token, distortionPreview.IsChecked == true, backgroundTexture);
                 if (revision != generation || frame is null)
                     continue;
                 sentParameterRevision = parameterRevision;

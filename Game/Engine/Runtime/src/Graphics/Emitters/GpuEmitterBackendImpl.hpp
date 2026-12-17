@@ -39,6 +39,7 @@ public:
     std::unique_ptr<Retirement> retirement;
     GpuEmitterConfiguration data;
     std::vector<std::pair<int, std::size_t>> drawOrder;
+    std::vector<std::size_t> distortionTracks;
     struct Parameter {
         EmitterParameterValue value;
         bool overridden = false;

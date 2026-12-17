@@ -6,6 +6,7 @@
 #include <Gameplay/TileLayer.hpp>
 #include <Graphics/MapRenderer.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
+#include <Runtime/Graphics/GpuDistortionPass.hpp>
 #include <SFML/Window/Context.hpp>
 
 #include <cstdint>
@@ -64,6 +65,8 @@ public:
     std::unique_ptr<sf::Context> context;
     MapRenderer renderer;
     MapEmitterPreviewImpl emitters;
+    ludork::runtime::graphics::GpuDistortionPass distortion;
+    std::unique_ptr<sf::RenderTexture> composite;
     MapRenderer::Scene scene;
     RuntimeData::Map sceneData;
     std::unordered_map<std::string, Layer> layers;

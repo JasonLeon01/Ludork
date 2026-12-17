@@ -19,6 +19,9 @@ internal static partial class McpAuthoring
 
     private const string Fields = "Replace only the supplied top-level fields from resource_read. Supply complete arrays and objects. "
         + "For Blueprints use parent, attrs, attrDefs and graph. Never supply generated compiledContent. "
+        + "For Particles supply complete tracks. Each track accepts distortion {enabled, type (directional, radial, noise, texture), "
+        + "strength, axisScale [x,y], followRotation, distortionOnly, strengthParameter, texture, noiseScale, noiseSpeed} "
+        + "and curves.distortion (scalar curve or key). Enabled texture distortion requires an independent /Game/Assets/ image. "
         + "General merges params and members by name, null removes a parameter or member and events replaces the list. "
         + "For Maps and WorldMaps use name, width, height, fog and panorama. Maps also accept ambientLight, bgm, bgs and their filters. "
         + "For Configs supply setting names and their values. For GameVariables use type (Bool, Int, Float, String, List, Dict), initialValue and remark. "
@@ -230,6 +233,8 @@ internal static partial class McpAuthoring
         else if (section == "Maps")
             checkErrors(store.getLoadedMapBlueprintErrors([(key, data)]).Values);
         checkErrors(ProjectDataStore.validateGameAssetPaths(section, key, data, store.GetReferenceSection("Materials")));
+        if (section == "Particles" && data["tracks"] is JsonArray tracks)
+            validateDistortionReferences(store, tracks);
     }
 
     internal static void CheckKey(ProjectDataStore store, string section, string key)

@@ -45,5 +45,6 @@ using TrackUniforms =
 
 inline constexpr int QuadVertexCount = 6;
 inline constexpr int QuadComponentsPerVertex = 2;
+inline constexpr float DistortionRange = 32.f;
 
 }  // namespace ludork::runtime::graphics::gpu_particle_layout

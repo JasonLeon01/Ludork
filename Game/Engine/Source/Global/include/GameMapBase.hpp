@@ -21,6 +21,10 @@ class Emitter;
 class EmitterScheduler;
 class Camera;
 
+namespace ludork::runtime::graphics {
+class GpuDistortionPass;
+}
+
 namespace ludork::global::game_map_base_impl {
 class ActorRegistryImpl;
 class OccupancyIndexImpl;
@@ -45,6 +49,9 @@ public:
     ~GameMapBase() override;
 
     void collectEmitters(EmitterScheduler& scheduler);
+    void drawOneShotDistortion(
+        ludork::runtime::graphics::GpuDistortionPass& pass,
+        const sf::View& view) const;
     void releaseEmitters() noexcept;
 
     /// Play one cycle at a fixed world position. Return the emission duration

@@ -170,8 +170,24 @@ void MapEmitterPreviewImpl::advance(float delta, bool resetMotion) {
     }
 }
 
-MapRenderer::DrawHooks MapEmitterPreviewImpl::drawHooks() {
+MapRenderer::DrawHooks MapEmitterPreviewImpl::drawHooks(
+    ludork::runtime::graphics::GpuDistortionPass& distortion) {
     MapRenderer::DrawHooks hooks;
+    if (entries_.empty()) {
+        return hooks;
+    }
+    hooks.hasSpriteHooks = [this](std::uint64_t id) {
+        return entries_.contains(id);
+    };
+    if (std::ranges::any_of(entries_, [](const auto& pair) {
+            return pair.second.emitter->hasDistortion();
+        })) {
+        hooks.drawDistortion = [this, &distortion](std::uint64_t id,
+                                                   const sf::View& view,
+                                                   float opacity) {
+            entries_.at(id).emitter->drawDistortion(distortion, view, opacity);
+        };
+    }
     hooks.beforeSprite = [this](std::uint64_t id, sf::RenderTarget& target,
                                 const sf::RenderStates& states) {
         draw(id, target, states, true);

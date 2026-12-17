@@ -97,6 +97,8 @@ public:
                            const sf::RenderStates&)>
             afterLayer;
         std::function<bool(std::uint64_t)> hasSpriteHooks;
+        std::function<void(std::uint64_t, const sf::View&, float)>
+            drawDistortion;
     };
 
     struct Statistics {

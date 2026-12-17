@@ -127,6 +127,14 @@ std::tuple<float, std::vector<AnimationTimeTag>> GameMapBase::playParticleOnce(
     return {duration, emitter->getAllTimeTags()};
 }
 
+void GameMapBase::drawOneShotDistortion(
+    ludork::runtime::graphics::GpuDistortionPass& pass,
+    const sf::View& view) const {
+    for (const OneShotParticle& particle : oneShotParticles_) {
+        particle.emitter->drawDistortion(pass, view);
+    }
+}
+
 void GameMapBase::_drawOneShotParticles(const Camera& camera) {
     if (oneShotParticles_.empty()) {
         return;
@@ -136,8 +144,11 @@ void GameMapBase::_drawOneShotParticles(const Camera& camera) {
         return;
     }
     sf::RenderStates states = canvasRenderStates();
-    if (const auto position = camera.getViewPosition()) {
-        states.transform.translate(-*position);
+    states.transform = camera.getTransform();
+    if (const auto viewport = camera.getViewport()) {
+        states.transform.translate(viewport->size * .5f);
+        states.transform.rotate(-camera.getViewRotation());
+        states.transform.translate(-viewport->getCenter());
     }
     for (const OneShotParticle& particle : oneShotParticles_) {
         particle.emitter->draw(*canvas, states);

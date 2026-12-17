@@ -8,6 +8,8 @@
 
 #include <Emitters/Emitter.hpp>
 #include <Emitters/EmitterResource.hpp>
+#include <Runtime/AssetStore.hpp>
+#include <Runtime/AssetInputStream.hpp>
 #include <Runtime/Graphics/EmitterStatistics.hpp>
 #include <Runtime/Graphics/EmitterParameters.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
@@ -16,6 +18,8 @@
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderStates.hpp>
+#include <SFML/Graphics/Sprite.hpp>
+#include <SFML/Graphics/RectangleShape.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/Graphics/View.hpp>
 
@@ -174,6 +178,63 @@ void ParticlePreviewSession::Impl::Session::configureTarget(
     target->setView(view);
 }
 
+void ParticlePreviewSession::Impl::Session::drawBackground(
+    const RuntimeData::Map& request) {
+    const auto path = map_preview_data::text(request, "backgroundTexture");
+    if (!previewGrid && path.empty()) {
+        backdrop.reset();
+        return;
+    }
+    const auto size = target->getSize();
+    if (!backdrop || backdrop->getSize() != size || backgroundPath != path) {
+        auto next = std::make_unique<sf::RenderTexture>(size);
+        next->clear(sf::Color(44, 51, 63));
+        if (path.empty()) {
+            constexpr float spacing = 20.f;
+            const sf::Vector2f bounds(size);
+            sf::RectangleShape line;
+            line.setFillColor(sf::Color(111, 130, 151));
+            for (float x = std::fmod(bounds.x * .5f, spacing); x < bounds.x;
+                 x += spacing) {
+                line.setSize({1.f, bounds.y});
+                line.setPosition({std::floor(x), 0.f});
+                next->draw(line);
+            }
+            for (float y = std::fmod(bounds.y * .5f, spacing); y < bounds.y;
+                 y += spacing) {
+                line.setSize({bounds.x, 1.f});
+                line.setPosition({0.f, std::floor(y)});
+                next->draw(line);
+            }
+        } else {
+            auto stream = ludork::runtime::assetStore().open(path);
+            const sf::Texture image(*stream);
+            sf::Sprite sprite(image);
+            const auto extent = sf::Vector2f(image.getSize());
+            const auto bounds = sf::Vector2f(size);
+            const float cover =
+                std::max(bounds.x / extent.x, bounds.y / extent.y);
+            sprite.setScale({cover, cover});
+            sprite.setPosition((bounds - extent * cover) * .5f);
+            next->draw(sprite);
+        }
+        next->display();
+        backdrop = std::move(next);
+        backgroundPath = path;
+    }
+    const sf::View view = target->getView();
+    distortion.begin(size, view.getSize());
+    if (previewGrid &&
+        map_preview_data::boolean(request, "distortionPreview", true)) {
+        emitter->drawDistortion(distortion, view, 1.f, soloTrack);
+    }
+    sf::RenderStates states(sf::BlendNone);
+    states.shader = distortion.finish(backdrop->getTexture());
+    target->setView(target->getDefaultView());
+    target->draw(sf::Sprite(backdrop->getTexture()), states);
+    target->setView(view);
+}
+
 void ParticlePreviewSession::Impl::Session::rewind() {
     emitter->restart();
     emitter->pause();
@@ -225,7 +286,6 @@ bool ParticlePreviewSession::Impl::Session::seek(double time) {
 RuntimeData ParticlePreviewSession::Impl::Session::frame(
     const std::string& sessionId, std::int64_t generation, bool seeking,
     FrameFiles& frameFiles) {
-    target->clear(background);
     emitter->draw(*target, sf::RenderStates::Default, soloTrack);
     target->display();
     const RuntimeData statistics = statisticsData(emitter->getStatistics());
@@ -330,6 +390,13 @@ RuntimeData ParticlePreviewSession::Impl::render(
         }
         using Blend =
             ludork::runtime::graphics::EmitterTrackParameters::BlendMode;
+        loaded->previewGrid =
+            std::ranges::any_of(configuration.tracks, [&](const auto& track) {
+                return track.enabled &&
+                       (!loaded->soloTrack ||
+                        track.name == *loaded->soloTrack) &&
+                       track.distortion && track.distortion->enabled;
+            });
         if (std::ranges::any_of(configuration.tracks, [&](const auto& track) {
                 return track.enabled &&
                        (!loaded->soloTrack ||
@@ -370,6 +437,8 @@ RuntimeData ParticlePreviewSession::Impl::render(
     } else if (command == ResetCommand) {
         session.rewind();
     }
+    session.target->clear(session.background);
+    session.drawBackground(request);
     generations.insert_or_assign(sessionId, generation);
     return session.frame(sessionId, generation, seeking, frameFiles);
 }

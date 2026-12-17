@@ -64,14 +64,22 @@ void EmitterComponent::collect(Actor& owner, EmitterScheduler& scheduler) {
     scheduler.registerEmitter(getEmitter(), transform);
 }
 
-void EmitterComponent::draw(Actor& owner, sf::RenderTarget& target,
-                            sf::RenderStates states, bool before) {
-    if (beforeActor != before || emitter_ == nullptr || resource.empty() ||
+Emitter* EmitterComponent::drawableEmitter(const Actor& owner) const {
+    if (emitter_ == nullptr || resource.empty() ||
         loadedResource_ != resource || owner.isDestroyed() ||
         !owner.isVisibleInHierarchy() || owner_.lock().get() != &owner) {
-        return;
+        return nullptr;
     }
-    emitter_->draw(target, states);
+    return emitter_.get();
+}
+
+void EmitterComponent::draw(Actor& owner, sf::RenderTarget& target,
+                            sf::RenderStates states, bool before) {
+    if (beforeActor == before) {
+        if (auto* emitter = drawableEmitter(owner)) {
+            emitter->draw(target, states);
+        }
+    }
 }
 
 void EmitterComponent::release() noexcept {

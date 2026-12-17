@@ -16,6 +16,7 @@
 #include <Utf8Path.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <SFML/Graphics/Image.hpp>
+#include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/MemoryInputStream.hpp>
 
 #include <algorithm>
@@ -702,10 +703,22 @@ RuntimeData MapPreviewSession::Impl::render(const RuntimeData::Map& request,
     }
     const auto renderBegin = std::chrono::steady_clock::now();
     emitters.advance(particleDelta, resetParticleMotion);
+    distortion.begin(view.pixelSize, view.worldRect.size);
     const sf::RenderTexture& output =
-        renderer.render(scene, view, options, emitters.drawHooks());
+        renderer.render(scene, view, options, emitters.drawHooks(distortion));
+    const sf::Texture* frame = &output.getTexture();
+    if (auto* shader = distortion.finish(*frame)) {
+        if (!composite || composite->getSize() != view.pixelSize) {
+            composite = std::make_unique<sf::RenderTexture>(view.pixelSize);
+        }
+        sf::RenderStates states(sf::BlendNone);
+        states.shader = shader;
+        composite->draw(sf::Sprite(*frame), states);
+        composite->display();
+        frame = &composite->getTexture();
+    }
     const auto readbackBegin = std::chrono::steady_clock::now();
-    const sf::Image image = output.getTexture().copyToImage();
+    const sf::Image image = frame->copyToImage();
     const auto transferBegin = std::chrono::steady_clock::now();
     const std::span<std::uint8_t> pixels = frameFiles.acquire(
         static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
@@ -739,6 +752,8 @@ RuntimeData MapPreviewSession::Impl::render(const RuntimeData::Map& request,
 }
 
 void MapPreviewSession::Impl::clearScene(bool releaseEmitterResources) {
+    distortion.reset();
+    composite.reset();
     emitters.clear(releaseEmitterResources);
     renderer.invalidateScene();
     scene = {};

@@ -15,11 +15,14 @@ public:
         Draw,
         Mask,
         Reduction,
-        ChildUpdate
+        ChildUpdate,
+        Distortion,
+        DistortionComposite
     };
 
     static std::vector<ShaderCache::Program> programs();
     static sf::BlendMode blendMode(EmitterTrackParameters::BlendMode mode);
+    static sf::BlendMode distortionBlendMode();
 };
 
 }  // namespace ludork::runtime::graphics

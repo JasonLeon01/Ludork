@@ -30,6 +30,7 @@ public:
     sf::Color parameterColour = sf::Color::White;
     float emissionScale = 1;
     float sizeScale = 1;
+    float distortionScale = 1;
     GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
                  std::shared_ptr<GpuResourcesImpl> gpu);
     ~GpuTrackImpl();
@@ -43,6 +44,10 @@ public:
                    const sf::Transform& host, int seed, bool draining);
     void draw(sf::RenderTarget& target, const sf::RenderStates& states,
               const sf::Transform& host, const sf::Color& colour);
+    bool hasDistortion() const;
+    void drawDistortion(sf::RenderTarget& target,
+                        const sf::RenderStates& states,
+                        const sf::Transform& host, const sf::Color& colour);
 
 private:
     static constexpr std::uint32_t NameHashOffset = 2166136261u;
@@ -55,6 +60,9 @@ private:
     bool singleBurst_ = false;
     int lastSpawnCount_ = 0;
     bool hasNoise_ = false;
+    bool distortionAvailable_ = false;
+    bool distortionActive_ = false;
+    std::shared_ptr<sf::Texture> distortionTexture_;
     std::uint32_t seedSalt_ = NameHashOffset;
     void simulate(float time, float delta, int count,
                   const sf::Vector2f& motion, const sf::Transform& host,
@@ -62,5 +70,8 @@ private:
                   const GpuTrackImpl* parent = nullptr);
     sf::Transform transform(const sf::Transform& host,
                             sf::Vector2f& shapeScale) const;
+    void drawSprites(sf::RenderTarget& target, const sf::RenderStates& states,
+                     const sf::Transform& host, const sf::Color& colour,
+                     bool distortion);
 };
 }  // namespace ludork::runtime::graphics

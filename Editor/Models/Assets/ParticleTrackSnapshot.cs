@@ -55,6 +55,8 @@ public sealed class ParticleTrackSnapshot(JsonObject data) : EditorDataSnapshot(
     public string Space => Text("space", "local");
     public string ScaleMode => Text("scaleMode", "hierarchy");
     public string Blend => Text("blend", "alpha");
+    public ParticleDistortionSnapshot? Distortion => SnapshotData["distortion"] is JsonObject distortion
+        ? new ParticleDistortionSnapshot(distortion) : null;
     public string Alignment => Text("alignment", "free");
     public double StretchFactor => Number("stretchFactor");
     public double MaxStretch => Number("maxStretch");

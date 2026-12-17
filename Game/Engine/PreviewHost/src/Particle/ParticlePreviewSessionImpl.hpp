@@ -2,6 +2,7 @@
 
 #include "Particle/ParticlePreviewSession.hpp"
 
+#include <Runtime/Graphics/GpuDistortionPass.hpp>
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderTexture.hpp>
 #include <SFML/Window/Context.hpp>
@@ -23,6 +24,7 @@ struct ParticlePreviewSession::Impl {
 
         void activate();
         void configureTarget(const sf::Vector2u& size, float zoom);
+        void drawBackground(const RuntimeData::Map& request);
         void rewind();
         bool seek(double time);
         RuntimeData frame(const std::string& sessionId, std::int64_t generation,
@@ -31,6 +33,10 @@ struct ParticlePreviewSession::Impl {
         sf::Context context;
         std::unique_ptr<sf::RenderTexture> target;
         sf::Color background = sf::Color::Transparent;
+        bool previewGrid = false;
+        std::string backgroundPath;
+        std::unique_ptr<sf::RenderTexture> backdrop;
+        ludork::runtime::graphics::GpuDistortionPass distortion;
         std::optional<std::string> soloTrack;
         std::unique_ptr<Emitter> emitter;
         int simulationRate = 60;

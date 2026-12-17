@@ -19,7 +19,7 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
     public async Task<ParticlePreviewFrame?> RenderAsync(
         string command, long generation, int width, int height, double zoom, double speed,
         string assetKey, JsonObject? asset, string? soloTrack, JsonObject? parameters, double time, double deltaTime,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool distortionPreview = true, string backgroundTexture = "")
     {
         if (!await connection.StartAsync(cancellationToken))
             throw new InvalidOperationException(connection.StatusMessage);
@@ -30,6 +30,7 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
             ["type"] = "renderParticle", ["sessionId"] = sessionId, ["generation"] = generation,
             ["command"] = command, ["width"] = width, ["height"] = height,
             ["zoom"] = zoom, ["speed"] = speed, ["time"] = time, ["deltaTime"] = deltaTime,
+            ["distortionPreview"] = distortionPreview, ["backgroundTexture"] = backgroundTexture,
         };
         if (asset is not null)
         {
