@@ -33,6 +33,8 @@ public static partial class ParticleAssetSchema
     internal static string[] MotionChannels(JsonObject track) =>
         track["ribbon"] is null ? SpriteChannels : IsTrail(track) ? TrailChannels : ArcChannels;
 
+    internal static string CurveType(string channel) => GradientChannels.Contains(channel) ? "vector4Curve" : "curve";
+
     internal static bool IsColourCurve(string channel, string colourMode) =>
         colourMode switch
         {
@@ -45,6 +47,10 @@ public static partial class ParticleAssetSchema
 
     internal static bool UsesDistortion(JsonObject track) => track["distortion"] is JsonObject settings &&
         JsonScalar.Bool(settings["enabled"], false);
+
+    internal static JsonObject? ActiveDistortionTexture(JsonObject track) =>
+        UsesDistortion(track) && track["distortion"] is JsonObject settings && JsonScalar.String(settings["type"]) == "texture"
+            ? settings : null;
 
     public static JsonObject CreateTrack(string name)
     {
@@ -73,12 +79,12 @@ public static partial class ParticleAssetSchema
 
     public static JsonObject CreateCurve(string channel)
     {
-        bool gradient = GradientChannels.Contains(channel);
+        string type = CurveType(channel);
         double value = CurveDefault(channel);
-        int components = gradient ? 4 : 1;
+        int components = type == "vector4Curve" ? 4 : 1;
         return new JsonObject
         {
-            ["type"] = gradient ? "vector4Curve" : "curve",
+            ["type"] = type,
             ["defaultValue"] = AssetDataService.createCurveValue(components, value),
             ["preInfinity"] = "constant", ["postInfinity"] = "constant",
             ["keys"] = new JsonArray(Key(0, value, components), Key(1, channel == "progress" ? 1 : value, components)),
@@ -222,6 +228,8 @@ public static partial class ParticleAssetSchema
         string texture = JsonScalar.String(owner["texture"], "");
         if ((required || texture.Length > 0) && !GameAssetPath.IsCanonical(texture))
             errors.Add(path + ".texture must use a canonical /Game/Assets/ path");
+        else if (texture.Length > 0 && !MediaFileTypes.IsParticleTexture(texture))
+            errors.Add($"{path}.texture must match {string.Join(", ", MediaFileTypes.ParticleTexturePatterns)}. Invalid path '{texture}'.");
     }
 
     private static void validateDistortion(JsonObject track, string path, ICollection<string> errors)
@@ -242,7 +250,7 @@ public static partial class ParticleAssetSchema
         validateFields(settings, defaults, path, errors);
         validateChoice(settings, "type", DistortionTypes, path, errors);
         validateNumber(settings, "noiseScale", 2, 0, float.MaxValue, false, path, errors, true);
-        validateTexture(settings, path, UsesDistortion(track) && JsonScalar.String(settings["type"]) == "texture", errors);
+        validateTexture(settings, path, ActiveDistortionTexture(track) is not null, errors);
     }
 
     private static void validateForceFields(JsonObject track, string path, ICollection<string> errors)
@@ -374,7 +382,7 @@ public static partial class ParticleAssetSchema
             JsonObject defaults = CreateCurve(channel);
             validateFields(curve, defaults, curvePath, errors);
             validateChoice(curve, "type", [defaults["type"]!.GetValue<string>()], curvePath, errors);
-            bool gradient = GradientChannels.Contains(channel);
+            bool gradient = CurveType(channel) == "vector4Curve";
             if (gradient)
                 validateGradientValue(curve, "defaultValue", curvePath, errors);
             if (!curve.ContainsKey("keys"))

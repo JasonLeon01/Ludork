@@ -21,6 +21,7 @@ public sealed partial class ParticleEditor
     private readonly CheckBox mute = new() { Content = LocaleService.Get("PARTICLE_MUTE") };
     private readonly List<(IAnimationAudioPlayback Player, double End)> activeSounds = [];
     private readonly Dictionary<string, double?> soundDurations = new(StringComparer.Ordinal);
+    private string? soundError;
     private long soundRevision;
 
     private void showSoundTrack(JsonObject sound)
@@ -186,27 +187,49 @@ public sealed partial class ParticleEditor
     private void playSound(string asset)
     {
         if (!gameData.AssetPaths.TryResolveAsset(asset, out string path))
+        {
+            showSoundError(asset, "PARTICLE_SOUND_MISSING");
             return;
-        if (!soundDurations.TryGetValue(asset, out double? duration))
-            soundDurations[asset] = duration = readSoundDuration(asset);
-        if (duration is not > 0)
-            return;
+        }
+        string failure = "PARTICLE_SOUND_DURATION_FAILED";
         try
         {
+            if (!soundDurations.TryGetValue(asset, out double? duration) || duration is not > 0)
+                soundDurations[asset] = duration = AnimationAudioPlayback.GetDuration(path);
+            if (duration is not > 0 || !double.IsFinite(duration.Value))
+            {
+                showSoundError(asset, failure);
+                return;
+            }
+            failure = "PARTICLE_SOUND_CREATE_FAILED";
             if (AnimationAudioPlayback.Create(path, 0) is IAnimationAudioPlayback playback)
                 activeSounds.Add((playback, playbackClock.Elapsed.TotalSeconds + duration.Value));
+            else
+                showSoundError(asset, failure);
         }
         catch (Exception error) when (isAudioError(error))
         {
-            previewStatus.Text = error.Message;
-            previewStatus.IsVisible = true;
+            showSoundError(asset, failure, error.Message);
         }
+    }
+
+    private void showSoundError(string asset, string reason, string? details = null)
+    {
+        soundError = LocaleService.Get(reason).Replace("{path}", asset, StringComparison.Ordinal);
+        if (!string.IsNullOrWhiteSpace(details))
+            soundError += Environment.NewLine + details;
+        setPreviewStatus(previewMessage);
     }
 
     private void stopSounds()
     {
         soundRevision++;
         releaseSounds(double.PositiveInfinity);
+        if (soundError is not null)
+        {
+            soundError = null;
+            setPreviewStatus(previewMessage);
+        }
     }
 
     private void releaseSounds(double time)

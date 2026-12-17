@@ -44,6 +44,8 @@ private:
     const GpuEmitterConfiguration::Track& track_;
     const EmitterRibbon& ribbon_;
     std::vector<Point> points_;
+    std::vector<double> arcTurns_;
+    double cycleTravel_ = 0;
     std::size_t first_ = 0;
     std::size_t count_ = 0;
     std::size_t connections_ = 0;
@@ -62,9 +64,13 @@ private:
     void removeOldest();
     void append(Point sample, std::uint32_t seed);
     void sampleTrail(float time, const sf::Transform& pose, std::uint32_t seed);
+    void prepareArc();
+    double arcAngle(double phase) const;
+    double arcPhase(double start, double end, double a, double b,
+                    double hostRate, double fraction) const;
     void sampleArc(float previous, float current, const sf::Transform& pose,
                    sf::Vector2f shapeScale, std::uint32_t seed);
-    float curve(float t, std::size_t component) const;
+    double curve(double t, std::size_t component) const;
     void build(float sizeScale);
     void strip(std::size_t first, std::size_t end, float sizeScale);
 };

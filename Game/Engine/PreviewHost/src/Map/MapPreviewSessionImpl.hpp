@@ -66,7 +66,6 @@ public:
     MapRenderer renderer;
     MapEmitterPreviewImpl emitters;
     ludork::runtime::graphics::GpuDistortionPass distortion;
-    std::unique_ptr<sf::RenderTexture> composite;
     MapRenderer::Scene scene;
     RuntimeData::Map sceneData;
     std::unordered_map<std::string, Layer> layers;

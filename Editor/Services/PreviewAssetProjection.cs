@@ -137,7 +137,7 @@ internal sealed class PreviewAssetProjection(ProjectAssetPaths assetPaths)
             foreach (JsonObject track in tracks.OfType<JsonObject>())
             {
                 projectValue(track, "texture");
-                if (track["distortion"] is JsonObject distortion)
+                if (ParticleAssetSchema.ActiveDistortionTexture(track) is JsonObject distortion)
                     projectValue(distortion, "texture");
             }
     }

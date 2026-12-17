@@ -5,9 +5,90 @@
 #include <UnicodeText.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <span>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
+
+namespace {
+constexpr std::size_t MaximumSoundsPerAdvance = 16;
+constexpr double SoundTimeTolerance = 1e-7;
+
+void collectSounds(const std::vector<EmitterSoundTrack>& tracks,
+                   double previous, double current,
+                   std::vector<std::string>& sounds) {
+    struct Hit {
+        double time;
+        std::size_t track;
+        std::size_t event;
+        double occurrences;
+    };
+    std::array<Hit, MaximumSoundsPerAdvance> hits;
+    std::size_t size = 0;
+    double total = 0;
+    const auto authorOrder = [](const Hit& a, const Hit& b) {
+        return std::tie(a.track, a.event) < std::tie(b.track, b.event);
+    };
+    const auto lessImportant = [&](const Hit& a, const Hit& b) {
+        return a.time == b.time ? authorOrder(b, a) : a.time < b.time;
+    };
+
+    // Count by cycle index. Keep just the latest hit of each authored event
+    // until we know whether the entire interval fits the playback budget.
+    for (std::size_t i = 0; i < tracks.size(); ++i) {
+        const auto& track = tracks[i];
+        if (!track.enabled) {
+            continue;
+        }
+        const double period = track.loopPeriod;
+        for (std::size_t j = 0; j < track.events.size(); ++j) {
+            const double start = track.events[j].time;
+            const auto countThrough = [&](double time) {
+                const double elapsed = time + SoundTimeTolerance - start;
+                if (elapsed < 0) {
+                    return 0.0;
+                }
+                return period == 0 ? 1.0 : std::floor(elapsed / period) + 1;
+            };
+            const double end = countThrough(current);
+            const double count =
+                end - (previous > 0 ? countThrough(previous) : 0);
+            if (count <= 0) {
+                continue;
+            }
+            total += count;
+            const Hit hit{start + (end - 1) * period, i, j, count};
+            if (size < hits.size()) {
+                hits[size++] = hit;
+            } else {
+                auto& oldest = *std::ranges::min_element(hits, lessImportant);
+                if (lessImportant(oldest, hit)) {
+                    oldest = hit;
+                }
+            }
+        }
+    }
+    if (total <= MaximumSoundsPerAdvance) {
+        const auto distinct = size;
+        for (std::size_t index = 0; index < distinct; ++index) {
+            const auto& hit = hits[index];
+            const double period = tracks[hit.track].loopPeriod;
+            for (std::size_t n = 1; n < hit.occurrences; ++n) {
+                hits[size++] = {hit.time - n * period, hit.track, hit.event, 1};
+            }
+        }
+    }
+    auto selected = std::span(hits).first(size);
+    std::ranges::sort(selected, [&](const Hit& a, const Hit& b) {
+        return a.time == b.time ? authorOrder(a, b) : a.time < b.time;
+    });
+    for (const auto& hit : selected) {
+        sounds.push_back(tracks[hit.track].events[hit.event].asset);
+    }
+}
+}  // namespace
 
 Emitter::Emitter(const std::string& resourceKey)
     : impl_(std::make_unique<Impl>()) {
@@ -160,40 +241,7 @@ void Emitter::advance(float deltaTime, bool collectRetired,
         current <= previous) {
         return;
     }
-    struct Hit {
-        double time;
-        const std::string* asset;
-    };
-    std::vector<Hit> hits;
-    constexpr double tolerance = 1e-7;
-    for (const auto& track : tracks) {
-        if (!track.enabled) {
-            continue;
-        }
-        const double period = track.loopPeriod;
-        for (const auto& event : track.events) {
-            double first = event.time;
-            if (previous > 0 && first <= previous + tolerance) {
-                if (period == 0) {
-                    continue;
-                }
-                first +=
-                    (std::floor((previous + tolerance - first) / period) + 1) *
-                    period;
-            }
-            for (double next = first; next <= current + tolerance;
-                 next += period) {
-                hits.push_back({next, &event.asset});
-                if (period == 0) {
-                    break;
-                }
-            }
-        }
-    }
-    std::ranges::stable_sort(hits, {}, &Hit::time);
-    for (const auto& hit : hits) {
-        sounds->push_back(*hit.asset);
-    }
+    collectSounds(tracks, previous, current, *sounds);
 }
 
 void Emitter::drawRibbonGuides(sf::RenderTarget& target,

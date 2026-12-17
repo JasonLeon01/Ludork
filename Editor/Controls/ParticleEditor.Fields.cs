@@ -408,7 +408,7 @@ public sealed partial class ParticleEditor
     }
 
     private AssetFileEditor imagePicker(string current, Func<string, bool> set, string title, bool preview = true) =>
-        new(null, gameData, current, null, FileSelectorDialog.FilesFilter("*.png", "*.jpg"), set,
+        new(null, gameData, current, null, FileSelectorDialog.FilesFilter(MediaFileTypes.ParticleTexturePatterns), set,
             title: LocaleService.Get(title), browseLabel: LocaleService.Get("PARTICLE_BROWSE"), showPreview: preview);
 
     private void addTexture(StackPanel parent, JsonObject owner, bool distortion = false)

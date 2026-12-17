@@ -1,6 +1,7 @@
 #include <Runtime/Graphics/GpuEmitterBackend.hpp>
 #include "GpuEmitterBackendImpl.hpp"
 #include <Runtime/Graphics/EmitterForceField.hpp>
+#include <Runtime/Graphics/EmitterRibbon.hpp>
 #include <Runtime/Graphics/EmitterSubEmitter.hpp>
 #include <Runtime/Graphics/GpuDistortionPass.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
@@ -39,6 +40,12 @@ void GpuEmitterBackend::setConfiguration(
     int capacity = 0;
     std::size_t activeCount = 0;
     for (const auto& track : configuration.tracks) {
+        if (track.ribbon &&
+            (track.ribbon->maxPoints < EmitterRibbon::MinimumPoints ||
+             track.ribbon->maxPoints > EmitterRibbon::MaximumPoints)) {
+            throw std::invalid_argument("Invalid ribbon.maxPoints: " +
+                                        track.name);
+        }
         const std::size_t index = activeCount;
         const auto bind = [&](const std::string& name,
                               const EmitterParameterValue& defaultValue) {
@@ -147,8 +154,12 @@ void GpuEmitterBackend::pause() {
     impl_->accumulatedMotion = {};
 }
 void GpuEmitterBackend::resume() {
-    impl_->playing = !impl_->finished;
-    impl_->hasPosition = false;
+    if (!impl_->playing && !impl_->finished) {
+        impl_->playing = true;
+        impl_->hasPosition = false;
+        impl_->accumulatedMotion = {};
+        impl_->checkResumedHost = !impl_->ribbons.empty();
+    }
 }
 void GpuEmitterBackend::restart() {
     ++impl_->generation;
@@ -356,12 +367,15 @@ void GpuEmitterBackend::breakTrail(const std::string& trackName) {
 }
 
 void GpuEmitterBackend::resetHostMotion() {
+    impl_->checkResumedHost = false;
     for (auto& ribbon : impl_->ribbons) {
         ribbon.previousHost.reset();
-        if (!impl_->reset &&
-            impl_->tracks[ribbon.index]->definition.ribbon->type ==
-                EmitterRibbon::Type::Trail) {
-            impl_->tracks[ribbon.index]->breakTrail();
+        if (!impl_->reset) {
+            auto& track = *impl_->tracks[ribbon.index];
+            if (track.definition.world ||
+                track.definition.ribbon->type == EmitterRibbon::Type::Trail) {
+                track.breakTrail();
+            }
         }
     }
     impl_->hasPosition = false;
@@ -551,16 +565,18 @@ void GpuEmitterBackend::Impl::stepGroup(const Group& group, float previous,
     auto& parent = *tracks[group.parent];
     parent.step(previous, current, delta, motion.length(), motion, host,
                 data.seed, draining);
-    const float clock =
-        parent.warmEnd > 0 ? current : parent.warmTime + current;
     for (const auto child : group.children) {
-        tracks[child]->stepChild(parent, clock, delta, host, data.seed,
+        tracks[child]->stepChild(parent, current, delta, host, data.seed,
                                  draining);
     }
 }
 
 void GpuEmitterBackend::Impl::stepRibbons(int steps, double step,
                                           TrailMotion motion) {
+    if (checkResumedHost && steps == 0) {
+        return;
+    }
+    const bool resumed = std::exchange(checkResumedHost, false);
     for (auto& ribbon : ribbons) {
         auto& track = *tracks[ribbon.index];
         const auto& config = *track.definition.ribbon;
@@ -571,12 +587,18 @@ void GpuEmitterBackend::Impl::stepRibbons(int steps, double step,
                        : host;
         };
         const auto next = at(time + steps * step);
-        if (!motion && trail && ribbon.previousHost &&
-            config.breakDistance > 0) {
-            const auto origin = track.definition.offset;
-            if ((next.transformPoint(origin) -
-                 ribbon.previousHost->transformPoint(origin))
-                    .length() > config.breakDistance) {
+        if (ribbon.previousHost) {
+            const auto& previous = *ribbon.previousHost;
+            const bool movedWhilePaused =
+                resumed &&
+                (trail ? track.ribbonOrigin(at(time)) !=
+                             track.ribbonOrigin(previous)
+                       : track.definition.world && at(time) != previous);
+            const bool teleported =
+                !motion && trail && config.breakDistance > 0 &&
+                (track.ribbonOrigin(next) - track.ribbonOrigin(previous))
+                        .length() > config.breakDistance;
+            if (movedWhilePaused || teleported) {
                 track.breakTrail();
                 ribbon.previousHost.reset();
             }
@@ -602,7 +624,7 @@ void GpuEmitterBackend::Impl::stepRibbons(int steps, double step,
                              data.seed, draining);
         }
         if (steps > 0) {
-            ribbon.previousHost = next;
+            ribbon.previousHost = motion && trail ? at(clock) : next;
         }
     }
 }
@@ -759,13 +781,15 @@ void GpuEmitterBackend::drawRibbonGuides(
     }
 }
 bool GpuEmitterBackend::hasDistortion() const {
-    return !impl_->distortionTracks.empty() && !impl_->reset &&
-           !impl_->finished && !impl_->tracks.empty() && impl_->colour.a != 0;
+    return !impl_->reset && !impl_->finished && impl_->colour.a != 0 &&
+           std::ranges::any_of(impl_->distortionTracks, [&](std::size_t index) {
+               return impl_->tracks[index]->hasDistortion();
+           });
 }
 void GpuEmitterBackend::drawDistortion(
     GpuDistortionPass& pass, const sf::View& view, float opacity,
     const std::optional<std::string>& onlyTrack) {
-    if (!hasDistortion() || opacity <= 0.f) {
+    if (!std::isfinite(opacity) || opacity <= 0.f || !hasDistortion()) {
         return;
     }
     sf::Color colour = impl_->colour;
@@ -782,6 +806,11 @@ void GpuEmitterBackend::drawDistortion(
         }
         if (!target) {
             target = &pass.target();
+            if (impl_->needsDrawTargetActivation() &&
+                !target->setActive(true)) {
+                throw std::runtime_error(
+                    "Cannot activate Emitter distortion target");
+            }
             target->setView(view);
         }
         track.drawDistortion(*target, sf::RenderStates::Default, impl_->host,

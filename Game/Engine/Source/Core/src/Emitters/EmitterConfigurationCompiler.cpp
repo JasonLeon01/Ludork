@@ -87,7 +87,8 @@ void validateRibbon(const EmitterTrackParameters& track) {
     const auto& ribbon = *track.ribbon;
     validateEnum(ribbon.type, EmitterRibbon::Type::Trail, "ribbon.type");
     validateEnum(ribbon.uvMode, EmitterRibbon::UvMode::Repeat, "ribbon.uvMode");
-    requireRange(ribbon.maxPoints, 2, 4096, "ribbon.maxPoints");
+    requireRange(ribbon.maxPoints, EmitterRibbon::MinimumPoints,
+                 EmitterRibbon::MaximumPoints, "ribbon.maxPoints");
     for (float value :
          {ribbon.radius, ribbon.startAngle, ribbon.endAngle, ribbon.width,
           ribbon.tailTime, ribbon.softness, ribbon.distortionWidth,
@@ -338,8 +339,13 @@ void bakeCurves(CompiledTrack& track, const EmitterCurves& curves) {
             bakeScalar(track, layout::DragRow, 0, "drag", curves.drag);
         }
     }
-    if (track.distortion && track.distortion->enabled) {
-        bakeScalar(track, layout::DragRow, 1, "distortion", curves.distortion);
+    if (track.distortion) {
+        if (track.distortion->enabled) {
+            bakeScalar(track, layout::DragRow, 1, "distortion",
+                       curves.distortion);
+        } else {
+            validateCurve(curves.distortion, "distortion");
+        }
     }
 
     if (track.colourMode == EmitterTrack::ColourMode::Gradient) {
@@ -415,6 +421,17 @@ ludork::runtime::graphics::GpuEmitterConfiguration compileEmitterConfiguration(
             }
             (void)ludork::runtime::AssetPath::parse(event.asset);
         }
+    }
+    if (std::ranges::any_of(configuration.soundTracks,
+                            [](const auto& sound) {
+                                return sound.enabled && !sound.events.empty();
+                            }) &&
+        std::ranges::none_of(configuration.tracks, [](const auto& track) {
+            return track.enabled && !track.subEmitter;
+        })) {
+        throw std::invalid_argument(
+            "Particle sound events require at least one enabled visual parent "
+            "track");
     }
     for (const EmitterTrack& track : configuration.tracks) {
         ludork::runtime::graphics::GpuEmitterConfiguration::Track compiled;

@@ -20,7 +20,8 @@ public sealed partial class ParticleEditor
 {
     private readonly ParticlePreviewSurface previewSurface = new();
     private readonly ParticleDebugPanel debugParameters = new();
-    private readonly TextBlock previewStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = EditorTheme.Brush("TextMuted"), Margin = new Thickness(12) };
+    private readonly TextBlock previewStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = EditorTheme.Brush("TextMuted"), Margin = new Thickness(12), IsHitTestVisible = false };
+    private string? previewMessage;
     private readonly TextBlock statistics = new() { Foreground = EditorTheme.Brush("TextMuted"), Margin = new Thickness(6), TextWrapping = TextWrapping.Wrap };
     private readonly Button playButton = new() { Content = LocaleService.Get("PARTICLE_PLAY") };
     private readonly Slider timeline = new() { Minimum = 0, Maximum = 10 };
@@ -34,6 +35,7 @@ public sealed partial class ParticleEditor
     private Task previewWorker = Task.CompletedTask;
     private bool workerRunning;
     private bool pendingLoad;
+    private bool invalidPreviewAsset;
     private bool pendingSeek;
     private bool pendingRender;
     private bool playing;
@@ -187,12 +189,18 @@ public sealed partial class ParticleEditor
         syncingTime = false;
     }
 
+    private void setPreviewStatus(string? message)
+    {
+        previewMessage = message;
+        previewStatus.Text = message ?? soundError ?? string.Empty;
+        previewStatus.IsVisible = previewStatus.Text.Length > 0;
+    }
+
     private void initializePlayback()
     {
         previewLifetime = new CancellationTokenSource();
         previewClient = new ParticlePreviewClient(runtime);
-        previewStatus.Text = LocaleService.Get("LOADING");
-        previewStatus.IsVisible = true;
+        setPreviewStatus(LocaleService.Get("LOADING"));
         runtime.Changed += onPreviewRuntimeChanged;
         playbackClock.Restart();
         lastClockTime = 0;
@@ -214,8 +222,7 @@ public sealed partial class ParticleEditor
         {
             setPlaying(false);
             previewSurface.Clear();
-            previewStatus.Text = runtime.StatusMessage;
-            previewStatus.IsVisible = true;
+            setPreviewStatus(runtime.StatusMessage);
         }
     }
 
@@ -296,8 +303,10 @@ public sealed partial class ParticleEditor
     private JsonObject previewAsset()
     {
         JsonObject asset = ParticlePreviewAssetBuilder.Build(data, gameData.Assets.CurvesData);
-        if (asset["previewError"] is JsonValue error)
-            throw new InvalidOperationException(error.GetValue<string>());
+        string? error = JsonScalar.String(asset["previewError"]);
+        invalidPreviewAsset = error is not null;
+        if (error is not null)
+            throw new InvalidOperationException(error);
         return asset;
     }
 
@@ -310,7 +319,7 @@ public sealed partial class ParticleEditor
             while (!token.IsCancellationRequested && (pendingLoad || pendingSeek || pendingRender || pendingDelta > 0))
             {
                 revision = generation;
-                string command = pendingLoad ? "load" : pendingSeek ? "seek" : pendingDelta > 0 ? "advance" : "render";
+                string command = pendingLoad || invalidPreviewAsset ? "load" : pendingSeek ? "seek" : pendingDelta > 0 ? "advance" : "render";
                 JsonObject? asset = command == "load" ? previewAsset() : null;
                 string? soloTrack = asset is not null && solo.IsChecked == true && track is JsonObject selected
                     ? text(selected, "name", "Track") : null;
@@ -342,8 +351,7 @@ public sealed partial class ParticleEditor
                     pendingSeek = frame.Seeking;
                 currentTime = frame.Time;
                 previewSurface.SetFrame(frame);
-                previewStatus.Text = frame.Seeking ? LocaleService.Get("PARTICLE_SEEKING") : string.Empty;
-                previewStatus.IsVisible = frame.Seeking;
+                setPreviewStatus(frame.Seeking ? LocaleService.Get("PARTICLE_SEEKING") : null);
                 if (options.PlaySounds && audioRevision == soundRevision)
                     foreach (string assetPath in frame.SoundEvents)
                         playSound(assetPath);
@@ -375,8 +383,7 @@ public sealed partial class ParticleEditor
                 pendingLoad = pendingSeek = pendingRender = false;
                 setPlaying(false);
                 previewSurface.Clear();
-                previewStatus.Text = exception.Message;
-                previewStatus.IsVisible = true;
+                setPreviewStatus(exception.Message);
             }
         }
         finally

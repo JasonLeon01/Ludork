@@ -25,8 +25,6 @@ namespace Ludork.Views.Utils;
 public sealed class FileSelectorDialog : Window
 {
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-    private static readonly HashSet<string> ImageSuffixes = new(StringComparer.OrdinalIgnoreCase)
-        { "png", "jpg", "jpeg", "bmp", "gif", "webp" };
 
     private static readonly HashSet<string> TextSuffixes = new(StringComparer.OrdinalIgnoreCase)
         { "txt", "json", "py", "md", "ini", "xml", "csv", "log", "yaml", "yml",
@@ -80,8 +78,6 @@ public sealed class FileSelectorDialog : Window
     private readonly ProjectDataStore? _materialData;
     private readonly TabControl? _materialTabs;
     private readonly BlueprintMaterialPreview? _materialPreview;
-
-    internal static bool IsImage(string path) => ImageSuffixes.Contains(Path.GetExtension(path).TrimStart('.'));
 
     public string? SelectedPath => _selectedPath;
     public string SelectedNameFilter => _filterIndex < _filterNames.Length ? _filterNames[_filterIndex] : string.Empty;
@@ -595,7 +591,7 @@ public sealed class FileSelectorDialog : Window
     {
         string path = entry.Path;
         bool isDirectory = entry.IsDirectory;
-        bool isImage = !isDirectory && IsImage(path);
+        bool isImage = !isDirectory && MediaFileTypes.IsImage(path);
         string name = entry.IsEmpty ? LocaleService.Get("FILE_DIALOG_EMPTY") : Path.GetFileName(path);
         string detail = isDirectory || entry.IsEmpty || _materialData is not null ? string.Empty : formatFileSize(entry.Size);
 
@@ -800,7 +796,7 @@ public sealed class FileSelectorDialog : Window
                 _materialTabs.IsVisible = true;
                 _materialPreview!.SetMaterial(GameDataPath.Materials + "/" + material.Key + DataConfig.DataFileExtension);
             }
-            else if (IsImage(path))
+            else if (MediaFileTypes.IsImage(path))
             {
                 EditorThumbnailLease? lease = await _thumbnails.AcquireAsync(readPath(path), 520, token);
                 if (_closed || token.IsCancellationRequested)

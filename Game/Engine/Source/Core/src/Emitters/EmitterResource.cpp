@@ -173,7 +173,7 @@ void readCurves(const RuntimeData::Map& values, EmitterTrack& track) {
         }
         read("drag", curves.drag);
     }
-    if (track.distortion && track.distortion->enabled) {
+    if (track.distortion) {
         read("distortion", curves.distortion);
     }
     switch (track.colourMode) {

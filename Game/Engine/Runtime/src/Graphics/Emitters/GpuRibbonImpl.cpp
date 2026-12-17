@@ -15,6 +15,7 @@ namespace {
 
 constexpr float DistanceEpsilon = 0.0001f;
 constexpr float MaximumArcDegrees = 5.f;
+constexpr std::size_t CurveIntervals = emitter_curve_layout::SampleCount - 1;
 
 sf::Vector2f unit(sf::Vector2f direction) {
     const float length = direction.length();
@@ -50,14 +51,17 @@ sf::Glsl::Vec4 rgba(const std::array<float, 4>& value) {
 GpuRibbonImpl::GpuRibbonImpl(const GpuEmitterConfiguration::Track& definition)
     : track_(definition),
       ribbon_(*definition.ribbon),
-      points_(ribbon_.maxPoints) {}
+      points_(ribbon_.maxPoints) {
+    if (ribbon_.type == EmitterRibbon::Type::Arc) {
+        prepareArc();
+    }
+}
 
 void GpuRibbonImpl::reset() {
     first_ = count_ = connections_ = 0;
     segment_ = 0;
-    disconnected_ = true;
+    breakTrail();
     time_ = 0.f;
-    previousPose_.reset();
     vertices_.clear();
     dirty_ = true;
     uploaded_ = false;
@@ -65,6 +69,8 @@ void GpuRibbonImpl::reset() {
 
 void GpuRibbonImpl::breakTrail() {
     disconnected_ = true;
+    previousPose_.reset();
+    previousScale_ = {1.f, 1.f};
 }
 
 std::size_t GpuRibbonImpl::pointCount() const {
@@ -112,16 +118,16 @@ void GpuRibbonImpl::append(Point sample, std::uint32_t seed) {
     point(count_++) = sample;
 }
 
-float GpuRibbonImpl::curve(float t, std::size_t component) const {
+double GpuRibbonImpl::curve(double t, std::size_t component) const {
     namespace layout = emitter_curve_layout;
     const auto channel =
         layout::DragRow * layout::ComponentsPerTexel + component;
-    const float x = std::clamp(t, 0.f, 1.f) * (layout::SampleCount - 1);
+    const double x = std::clamp(t, 0., 1.) * CurveIntervals;
     const auto left = static_cast<std::size_t>(x);
     const auto right = std::min(left + 1, layout::SampleCount - 1);
     return std::lerp(track_.curveSamples[layout::sampleIndex(channel, left)],
                      track_.curveSamples[layout::sampleIndex(channel, right)],
-                     x - static_cast<float>(left));
+                     x - static_cast<double>(left));
 }
 
 void GpuRibbonImpl::sampleTrail(float time, const sf::Transform& pose,
@@ -155,6 +161,82 @@ void GpuRibbonImpl::sampleTrail(float time, const sf::Transform& pose,
     append(sample, seed);
 }
 
+void GpuRibbonImpl::prepareArc() {
+    double lastPhase = 0;
+    double raw = curve(0, 3);
+    double last = std::clamp(raw, 0., 1.);
+    int direction = 0;
+    const auto visit = [&](double phase, double value) {
+        const int next = (value > last) - (value < last);
+        if (lastPhase > 0 && direction != next) {
+            arcTurns_.push_back(lastPhase);
+        }
+        direction = next;
+        cycleTravel_ += std::abs(value - last);
+        lastPhase = phase;
+        last = value;
+    };
+    for (std::size_t index = 1; index <= CurveIntervals; ++index) {
+        const double phase = static_cast<double>(index) / CurveIntervals;
+        const double value = curve(phase, 3);
+        // Clipping an overshoot can introduce a plateau inside a LUT cell.
+        const auto crossing = [&](double level) {
+            if (std::min(raw, value) < level && level < std::max(raw, value)) {
+                visit((index - 1 + (level - raw) / (value - raw)) /
+                          CurveIntervals,
+                      level);
+            }
+        };
+        crossing(raw < value ? 0. : 1.);
+        crossing(raw < value ? 1. : 0.);
+        visit(phase, std::clamp(value, 0., 1.));
+        raw = value;
+    }
+    cycleTravel_ *=
+        std::abs(static_cast<double>(ribbon_.endAngle) - ribbon_.startAngle);
+}
+
+double GpuRibbonImpl::arcAngle(double phase) const {
+    return std::lerp(static_cast<double>(ribbon_.startAngle),
+                     static_cast<double>(ribbon_.endAngle),
+                     std::clamp(curve(phase, 3), 0., 1.));
+}
+
+double GpuRibbonImpl::arcPhase(double start, double end, double a, double b,
+                               double hostRate, double fraction) const {
+    const double guess = std::lerp(start, end, fraction);
+    if (a == b ||
+        std::abs(arcAngle(guess) - std::lerp(a, b, fraction)) < 1e-5) {
+        return guess;
+    }
+    // Within a monotone run the combined angular travel is piecewise linear.
+    // Locate the target cell first, then invert its slope exactly.
+    const auto travel = [&](double phase) {
+        return std::abs(arcAngle(phase) - a) + hostRate * (phase - start);
+    };
+    const double target =
+        (std::abs(b - a) + hostRate * (end - start)) * fraction;
+    auto left = static_cast<std::size_t>(std::floor(start * CurveIntervals));
+    auto right = static_cast<std::size_t>(std::ceil(end * CurveIntervals));
+    while (right > left + 1) {
+        const auto mid = (left + right) / 2;
+        if (travel(static_cast<double>(mid) / CurveIntervals) < target) {
+            left = mid;
+        } else {
+            right = mid;
+        }
+    }
+    const double lo =
+        std::max(start, static_cast<double>(left) / CurveIntervals);
+    const double hi =
+        std::min(end, static_cast<double>(right) / CurveIntervals);
+    const double lower = travel(lo);
+    const double span = travel(hi) - lower;
+    return span > 0
+               ? std::lerp(lo, hi, std::clamp((target - lower) / span, 0., 1.))
+               : hi;
+}
+
 void GpuRibbonImpl::sampleArc(float previous, float current,
                               const sf::Transform& pose,
                               sf::Vector2f shapeScale, std::uint32_t seed) {
@@ -176,16 +258,10 @@ void GpuRibbonImpl::sampleArc(float previous, float current,
     const double lastCycle =
         track_.loop ? std::max(firstCycle, std::ceil(to / duration) - 1) : 0;
     const float mid = ribbon_.startAngle * 0.5f + ribbon_.endAngle * 0.5f;
-    const auto angle = [&](float phase) {
-        return std::lerp(ribbon_.startAngle, ribbon_.endAngle,
-                         std::clamp(curve(phase, 3), 0.f, 1.f));
-    };
     double cycleBudget = static_cast<double>(points_.size());
     if (lastCycle > firstCycle + 2) {
-        const double travel =
-            std::abs(static_cast<double>(angle(1.f)) - angle(0.f));
         const double steps =
-            std::max(1.0, std::ceil(travel / MaximumArcDegrees));
+            std::max(1.0, std::ceil(cycleTravel_ / MaximumArcDegrees));
         cycleBudget = std::ceil(cycleBudget / steps) + 2;
     }
     const auto cycles =
@@ -225,33 +301,76 @@ void GpuRibbonImpl::sampleArc(float previous, float current,
         append(sample, seed);
     };
 
+    const double hostRate = hostSweep * duration / (current - previous);
+    const double budget = MaximumArcDegrees * points_.size();
+    bool trim = !arcTurns_.empty() && cycleTravel_ > budget &&
+                ribbon_.uvMode == EmitterRibbon::UvMode::Stretch &&
+                beginPose == endPose &&
+                (!previousPose_ || shapeScale == previousScale_);
+    if (trim) {
+        // Only skip points that must be evicted. A run of at least 5 degrees
+        // has chords of at least 2.5 degrees. Bound their length below even
+        // under nonuniform scale, so duplicate rejection cannot erase them.
+        const auto x = transformDirection(endPose, {shapeScale.x, 0});
+        const auto y = transformDirection(endPose, {0, shapeScale.y});
+        trim = ribbon_.radius * std::abs(x.cross(y)) >
+               64.f * DistanceEpsilon * (x.length() + y.length());
+    }
     for (int index = cycles - 1; index >= 0; --index) {
         const double cycleStart = (lastCycle - index) * duration;
-        const double start = std::max(from, cycleStart);
-        const double finish = std::min(to, cycleStart + duration);
-        const float a =
-            angle(static_cast<float>((start - cycleStart) / duration));
-        const float b =
-            angle(static_cast<float>((finish - cycleStart) / duration));
-        if (start == cycleStart) {
-            breakTrail();
+        double start = std::max(0., (from - cycleStart) / duration);
+        const double finish = std::min(1., (to - cycleStart) / duration);
+        if (start >= finish) {
+            continue;
         }
-        if (!count_ || disconnected_) {
-            add(a, start + track_.delay);
+        const auto sample = [&](double phase, double angle) {
+            add(static_cast<float>(angle),
+                cycleStart + phase * duration + track_.delay);
+        };
+        if (start == 0.) {
+            disconnected_ = true;
         }
-        if (finish > start) {
-            const double travel =
-                std::abs(static_cast<double>(b) - a) +
-                hostSweep * (finish - start) / (current - previous);
+        auto turn = std::upper_bound(arcTurns_.begin(), arcTurns_.end(), start);
+        const double originalStart = start;
+        if (trim) {
+            auto cursor = std::lower_bound(turn, arcTurns_.end(), finish);
+            double remaining = budget;
+            double angle = arcAngle(finish);
+            while (cursor != turn) {
+                const double previousAngle = arcAngle(*--cursor);
+                const double span = std::abs(angle - previousAngle);
+                if (span >= MaximumArcDegrees) {
+                    remaining -= span;
+                    if (remaining <= 0) {
+                        start = *cursor;
+                        turn = cursor + 1;
+                        break;
+                    }
+                }
+                angle = previousAngle;
+            }
+        }
+        double a = arcAngle(start);
+        if (!count_ || disconnected_ || start != originalStart) {
+            sample(start, a);
+        }
+        while (start < finish) {
+            const double end =
+                turn != arcTurns_.end() ? std::min(finish, *turn++) : finish;
+            const double b = arcAngle(end);
+            const double travel = std::abs(b - a) + hostRate * (end - start);
             const double steps =
                 std::max(1.0, std::ceil(travel / MaximumArcDegrees));
             const int kept = static_cast<int>(
                 std::min(steps, static_cast<double>(points_.size())));
-            for (int part = kept - 1; part >= 0; --part) {
-                const double fraction = 1.0 - part / steps;
-                add(std::lerp(a, b, static_cast<float>(fraction)),
-                    std::lerp(start, finish, fraction) + track_.delay);
+            for (int part = kept - 1; part > 0; --part) {
+                const double phase =
+                    arcPhase(start, end, a, b, hostRate, 1.0 - part / steps);
+                sample(phase, arcAngle(phase));
             }
+            sample(end, b);
+            start = end;
+            a = b;
         }
     }
 }
@@ -421,7 +540,8 @@ void GpuRibbonImpl::drawGuides(sf::RenderTarget& target,
                             (distortionOnly ? ribbon_.distortionWidth : 1.f);
     const auto boundary = [&](const Vertex& vertex) {
         return vertex.normal *
-               (halfWidth * std::max(0.f, curve(vertex.age, 2)));
+               (halfWidth *
+                std::max(0.f, static_cast<float>(curve(vertex.age, 2))));
     };
     for (std::size_t i = 2; i + 1 < vertices_.size(); i += 2) {
         if (vertices_[i].side > 0.f || vertices_[i - 2].side > 0.f) {

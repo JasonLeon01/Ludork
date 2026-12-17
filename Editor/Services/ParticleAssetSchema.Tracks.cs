@@ -56,10 +56,13 @@ public static partial class ParticleAssetSchema
             return;
         }
         HashSet<string> names = new(StringComparer.Ordinal);
+        bool hasVisual = false;
         if (asset["tracks"] is JsonArray visuals)
-            foreach (JsonNode? visual in visuals)
-                if (visual is JsonObject track)
-                    names.Add(JsonScalar.String(track["name"], "Track"));
+            foreach (JsonObject track in visuals.OfType<JsonObject>())
+            {
+                names.Add(JsonScalar.String(track["name"], "Track"));
+                hasVisual |= JsonScalar.Bool(track["enabled"], true) && track["subEmitter"] is null;
+            }
         for (int index = 0; index < sounds.Count; index++)
         {
             string entry = $"{path}[{index}]";
@@ -83,6 +86,8 @@ public static partial class ParticleAssetSchema
                 errors.Add(entry + ".events must be an array");
                 continue;
             }
+            if (!hasVisual && events.Count > 0 && JsonScalar.Bool(sound["enabled"], true))
+                errors.Add($"{entry} '{name}' has events and requires an enabled non-child visual track");
             for (int number = 0; number < events.Count; number++)
             {
                 string eventPath = $"{entry}.events[{number}]";

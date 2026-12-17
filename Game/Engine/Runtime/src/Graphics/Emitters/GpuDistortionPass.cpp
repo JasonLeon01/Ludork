@@ -3,8 +3,10 @@
 
 #include <Runtime/Graphics/GpuEmitterShaders.hpp>
 #include <Runtime/Graphics/ShaderCache.hpp>
+#include <SFML/Graphics/RenderStates.hpp>
 #include <SFML/Graphics/RenderTexture.hpp>
 #include <SFML/Graphics/Shader.hpp>
+#include <SFML/Graphics/Sprite.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <cmath>
 #include <stdexcept>
@@ -27,6 +29,7 @@ void GpuDistortionPass::reset() {
     begin({}, {});
     composite_.reset();
     vectors_.reset();
+    resolved_.reset();
 }
 
 sf::RenderTexture& GpuDistortionPass::target() {
@@ -69,6 +72,21 @@ sf::Shader* GpuDistortionPass::finish(const sf::Texture& scene) {
         sf::Vector2f(range / logicalSize_.x, -range / logicalSize_.y));
     ready_ = true;
     return composite_.get();
+}
+
+const sf::Texture& GpuDistortionPass::resolve(const sf::Texture& scene) {
+    sf::Shader* shader = finish(scene);
+    if (!shader) {
+        return scene;
+    }
+    if (!resolved_ || resolved_->getSize() != scene.getSize()) {
+        resolved_ = std::make_unique<sf::RenderTexture>(scene.getSize());
+    }
+    sf::RenderStates states(sf::BlendNone);
+    states.shader = shader;
+    resolved_->draw(sf::Sprite(scene), states);
+    resolved_->display();
+    return resolved_->getTexture();
 }
 
 }  // namespace ludork::runtime::graphics

@@ -163,7 +163,7 @@ internal sealed class ResourcePreview : Grid
         Reference = value;
         crop = region;
         bool media = kind == Kind.Asset && MediaFileThumbnail.CanLoad(value);
-        bool supported = value.Length == 0 || kind != Kind.Asset || media || FileSelectorDialog.IsImage(value);
+        bool supported = value.Length == 0 || kind != Kind.Asset || media || MediaFileTypes.IsImage(value);
         tile.IsVisible = supported;
         if (play is not null)
         {

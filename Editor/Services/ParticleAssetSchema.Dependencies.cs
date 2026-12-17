@@ -1,3 +1,4 @@
+using Ludork.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,6 +17,38 @@ public static partial class ParticleAssetSchema
 
     internal static bool UsesEmission(JsonObject track) => track["subEmitter"] is null && track["ribbon"] is null &&
         JsonScalar.String(track["mode"], "emission") == "emission";
+
+    internal static string? ResolveCurveReferences(JsonObject track, IReadOnlyDictionary<string, CurveSnapshot> curves,
+        bool expandForPreview)
+    {
+        if (track["curves"] is not JsonObject channels)
+            return null;
+        string colourMode = JsonScalar.String(track["colourMode"], "channels");
+        string[] motion = MotionChannels(track);
+        foreach ((string channel, JsonNode? value) in channels.ToArray())
+        {
+            bool active = channel == "distortion" ? track["distortion"] is JsonObject
+                : motion.Contains(channel) || IsColourCurve(channel, colourMode);
+            if (!active)
+            {
+                if (expandForPreview)
+                    channels.Remove(channel);
+                continue;
+            }
+            if (JsonScalar.String(value) is not string key)
+                continue;
+            string expected = CurveType(channel);
+            if (!curves.TryGetValue(key, out CurveSnapshot? curve) || curve.Type != expected)
+            {
+                string name = JsonScalar.String(track["name"], "Track");
+                string actual = curve is null ? "not found" : curve.Type;
+                return $"Particle track '{name}' expects {expected} at curves.{channel}. Reference '{key}' ({actual}).";
+            }
+            if (expandForPreview)
+                channels[channel] = curve.ToJson();
+        }
+        return null;
+    }
 
     internal static Dictionary<string, Parameter> CollectParameters(JsonArray tracks, string root = "", List<string>? errors = null)
     {

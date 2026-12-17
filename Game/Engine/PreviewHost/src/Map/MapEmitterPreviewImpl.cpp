@@ -112,13 +112,19 @@ void MapEmitterPreviewImpl::update(const RuntimeData::Map& data,
             map_preview_data::vector(component, "anchor", {0.5f, 0.5f});
         const sf::Vector2f offset =
             map_preview_data::vector(component, "offset");
-        entry.transform = sprite.transform;
-        entry.transform.translate(
+        sf::Transform transform = sprite.transform;
+        transform.translate(
             {bounds.x * anchor.x + offset.x, bounds.y * anchor.y + offset.y});
-        entry.transform.rotate(
+        transform.rotate(
             sf::degrees(map_preview_data::number(component, "rotation", 0)));
-        entry.transform.scale(
-            map_preview_data::vector(component, "scale", {1, 1}));
+        transform.scale(map_preview_data::vector(component, "scale", {1, 1}));
+        entry.moved = entry.transform != transform;
+        entry.transform = transform;
+        const bool visible = map_preview_data::boolean(fields, "visible", true);
+        if (entry.visible != visible) {
+            entry.drawn = false;
+            entry.visible = visible;
+        }
         entry.beforeActor =
             map_preview_data::boolean(component, "beforeActor", false);
         entry.colour = {
@@ -157,10 +163,13 @@ void MapEmitterPreviewImpl::advance(float delta, bool resetMotion) {
     }
     for (auto& [id, entry] : entries_) {
         entry.emitter->setHostTransform(entry.transform);
-        entry.emitter->setColour(entry.colour);
-        if (resetMotion || delta == 0) {
+        // Paused redraws also request a motion reset. Preserve an unchanged
+        // host unless it was hidden or skipped by the previous layer pass.
+        if (!entry.drawn || (entry.moved && (resetMotion || delta == 0))) {
             entry.emitter->resetHostMotion();
         }
+        entry.drawn = false;
+        entry.moved = false;
         if (entry.initialize) {
             entry.emitter->tick(0);
             entry.initialize = false;
@@ -203,7 +212,16 @@ void MapEmitterPreviewImpl::draw(std::uint64_t id, sf::RenderTarget& target,
                                  const sf::RenderStates& states, bool before) {
     const auto found = entries_.find(id);
     if (found != entries_.end() && found->second.beforeActor == before) {
-        found->second.emitter->draw(target, states);
+        Entry& entry = found->second;
+        if (!entry.colour.a) {
+            return;
+        }
+        entry.drawn = true;
+        // MapRenderer includes the presentation opacity in the distortion
+        // weight, so the extra tint belongs only to this colour draw.
+        entry.emitter->setColour(entry.colour);
+        entry.emitter->draw(target, states);
+        entry.emitter->setColour(sf::Color::White);
     }
 }
 

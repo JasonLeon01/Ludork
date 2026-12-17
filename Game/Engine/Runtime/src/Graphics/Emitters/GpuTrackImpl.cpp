@@ -358,6 +358,11 @@ void GpuTrackImpl::stepRibbon(float previous, float current,
                         definition.ribbon->distortionWidth > 0.f;
 }
 
+sf::Vector2f GpuTrackImpl::ribbonOrigin(const sf::Transform& host) const {
+    sf::Vector2f unused;
+    return transform(host, unused).transformPoint({});
+}
+
 void GpuTrackImpl::breakTrail() {
     if (ribbon_) {
         ribbon_->breakTrail();
@@ -405,14 +410,27 @@ void GpuTrackImpl::drawRibbonGuides(sf::RenderTarget& target,
     }
 }
 
+float GpuTrackImpl::simulationTime(float current) const {
+    return warmEnd > 0 ? current : warmTime + current;
+}
+
 void GpuTrackImpl::stepChild(const GpuTrackImpl& parent, float time,
                              float delta, const sf::Transform& host, int seed,
                              bool draining) {
     if (delta > 0.f) {
-        if (distortionAvailable_ && parent.births > 0) {
-            distortionActive_ = true;
+        if (distortionAvailable_) {
+            // Death events can arrive one fixed step after the last parent
+            // lifetime.
+            const float delay =
+                definition.subEmitter->event == EmitterSubEmitter::Event::Death
+                    ? parent.definition.lifetime.y + delta
+                    : 0.f;
+            distortionActive_ =
+                parent.births > 0 &&
+                time < parent.lastBirth + delay + definition.lifetime.y;
         }
-        simulate(time, delta, 0, {}, host, seed, draining, false, &parent);
+        simulate(parent.simulationTime(time), delta, 0, {}, host, seed,
+                 draining, false, &parent);
     }
 }
 void GpuTrackImpl::step(float previous, float current, float delta,
@@ -485,16 +503,18 @@ void GpuTrackImpl::step(float previous, float current, float delta,
         }
     }
     count = std::min(count, definition.capacity);
-    if (count > 0) {
+    // GPU-only Resident recycling can produce a birth on any step until
+    // draining.
+    if (count > 0 ||
+        (definition.resident && definition.loop && !draining && births > 0)) {
         lastBirth = current;
     }
     if (distortionAvailable_) {
         distortionActive_ = (births > 0 || count > 0) &&
-                            ((definition.resident && definition.loop) ||
-                             current < lastBirth + definition.lifetime.y);
+                            current < lastBirth + definition.lifetime.y;
     }
-    simulate(warmEnd > 0 ? current : warmTime + current, delta, count, motion,
-             host, seed, draining, false);
+    simulate(simulationTime(current), delta, count, motion, host, seed,
+             draining, false);
 }
 void GpuTrackImpl::draw(sf::RenderTarget& target,
                         const sf::RenderStates& states,

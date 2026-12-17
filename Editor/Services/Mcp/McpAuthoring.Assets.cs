@@ -111,29 +111,25 @@ internal static partial class McpAuthoring
 
     private static void validateParticleReferences(ProjectDataStore store, JsonObject data)
     {
-        HashSet<string> assets = new(StringComparer.Ordinal);
+        List<(string Path, string Field)> assets = [];
+        IReadOnlyDictionary<string, CurveSnapshot> curves = store.Assets.CurvesData;
         foreach (JsonObject track in (data["tracks"] as JsonArray ?? []).OfType<JsonObject>())
         {
-            if (track["ribbon"] is JsonObject && JsonScalar.String(track["texture"]) is { Length: > 0 } texture)
-                assets.Add(texture);
-            bool distortion = ParticleAssetSchema.UsesDistortion(track);
-            if (distortion && JsonScalar.String(track["distortion"]!["type"]) == "texture")
-                assets.Add(text(track["distortion"]!.AsObject(), "texture"));
-            foreach (string channel in ParticleAssetSchema.MotionChannels(track))
-            {
-                if (channel == "distortion" && !distortion)
-                    continue;
-                if (JsonScalar.String(track["curves"]?[channel]) is string key)
-                    require(store.Assets.CurvesData.TryGetValue(key, out CurveSnapshot? curve) && curve.Type == "curve",
-                        $"Particle {channel} requires a scalar curve: {key}.");
-            }
+            string name = JsonScalar.String(track["name"], "Track");
+            if (JsonScalar.String(track["texture"]) is { Length: > 0 } texture)
+                assets.Add((texture, $"track '{name}' texture"));
+            if (ParticleAssetSchema.ActiveDistortionTexture(track) is JsonObject distortion)
+                assets.Add((text(distortion, "texture"), $"track '{name}' distortion.texture"));
+            if (ParticleAssetSchema.ResolveCurveReferences(track, curves, expandForPreview: false) is string error)
+                throw invalid(error);
         }
         foreach (JsonObject sound in (data["soundTracks"] as JsonArray ?? []).OfType<JsonObject>())
             foreach (JsonObject item in (sound["events"] as JsonArray ?? []).OfType<JsonObject>())
-                assets.Add(text(item, "asset"));
+                assets.Add((text(item, "asset"), $"sound track '{text(sound, "name")}' events[{item.GetElementIndex()}].asset"));
         ProjectAssetPaths paths = store.AssetPaths;
-        checkErrors(EditorValidationBatch.RunFiles(assets.ToArray(), path =>
-            paths.TryResolveAsset(path, out _) ? "" : $"Cannot resolve particle asset {path}.")
+        checkErrors(EditorValidationBatch.RunFiles(assets.GroupBy(asset => asset.Path, StringComparer.Ordinal).ToArray(), group =>
+            paths.TryResolveAsset(group.Key, out _) ? ""
+                : $"Cannot resolve particle asset '{group.Key}' for {string.Join(", ", group.Select(asset => asset.Field))}.")
             .Where(error => error.Length > 0));
     }
 

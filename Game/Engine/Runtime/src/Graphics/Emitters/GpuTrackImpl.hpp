@@ -46,6 +46,7 @@ public:
                    const sf::Transform& host, int seed, bool draining);
     void stepRibbon(float previous, float current, const sf::Transform& host,
                     int seed, bool draining);
+    sf::Vector2f ribbonOrigin(const sf::Transform& host) const;
     void breakTrail();
     static sf::Transform interpolateHost(const sf::Transform& from,
                                          const sf::Transform& to,
@@ -75,6 +76,7 @@ private:
     std::shared_ptr<sf::Texture> distortionTexture_;
     std::unique_ptr<GpuRibbonImpl> ribbon_;
     std::uint32_t seedSalt_ = NameHashOffset;
+    float simulationTime(float current) const;
     void prepareParticles();
     void simulate(float time, float delta, int count,
                   const sf::Vector2f& motion, const sf::Transform& host,

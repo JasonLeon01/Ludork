@@ -27,6 +27,9 @@ private:
         std::string signature;
         sf::Transform transform;
         sf::Color colour = sf::Color::White;
+        bool moved = false;
+        bool visible = true;
+        bool drawn = false;
         bool beforeActor = false;
         bool initialize = true;
     };

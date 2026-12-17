@@ -373,7 +373,7 @@ public sealed class ConfigDictPanel : Border
         bool player = fileName == "System" && fieldNames[value] == "startPlayerBlueprint" && values is null;
         IReadOnlyList<string> extensions = getExtensions(value["ext"]);
         bool asset = isGameAssetFile(value)
-            && (extensions.Count == 0 || extensions.Any(ext => FileSelectorDialog.IsImage(ext) || MediaFileThumbnail.CanLoad(ext)));
+            && (extensions.Count == 0 || extensions.Any(ext => MediaFileTypes.IsImage(ext) || MediaFileThumbnail.CanLoad(ext)));
         string currentPath = initialValue;
         TextBox edit = EditorInputs.CreateReadOnlyTextBox(initialValue);
         ResourcePreview? preview = player || asset

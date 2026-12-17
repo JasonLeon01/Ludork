@@ -1,10 +1,21 @@
 using System;
 using System.IO;
+using System.Linq;
 
 namespace Ludork.Services;
 
 internal static class MediaFileTypes
 {
+    private static readonly string[] ParticleTextureExtensions = [".png", ".jpg", ".jpeg", ".bmp", ".gif"];
+
+    internal static string[] ParticleTexturePatterns => ParticleTextureExtensions.Select(extension => "*" + extension).ToArray();
+
+    public static bool IsParticleTexture(string path) =>
+        ParticleTextureExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsImage(string path) =>
+        IsParticleTexture(path) || path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
+
     public static string? GetContentType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".ogg" or ".oga" => "audio/ogg",

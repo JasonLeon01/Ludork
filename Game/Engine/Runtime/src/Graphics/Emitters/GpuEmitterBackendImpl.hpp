@@ -68,6 +68,7 @@ public:
     sf::Transform host;
     sf::Vector2f previousPosition;
     sf::Vector2f accumulatedMotion;
+    bool checkResumedHost = false;
     bool hasPosition = false;
     bool playing = false;
     bool draining = false;

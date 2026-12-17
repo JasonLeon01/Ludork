@@ -273,8 +273,17 @@ ludork::runtime::graphics::GpuDistortionPass& Camera::beginDistortion(
 void Camera::draw(sf::RenderTarget& target, sf::RenderStates states) const {
     syncDisplayScale();
     states.transform.combine(getTransform());
-    if (!states.shader) {
-        states.shader = distortion_.finish(renderTexture_->getTexture());
+    const sf::Texture& scene = renderTexture_->getTexture();
+    if (states.shader) {
+        const sf::Texture& resolved = distortion_.resolve(scene);
+        if (&resolved != &scene) {
+            sf::Sprite sprite = *renderSprite_;
+            sprite.setTexture(resolved);
+            target.draw(sprite, states);
+            return;
+        }
+    } else {
+        states.shader = distortion_.finish(scene);
     }
     target.draw(*renderSprite_, states);
 }

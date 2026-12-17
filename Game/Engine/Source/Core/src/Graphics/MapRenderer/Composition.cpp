@@ -138,8 +138,8 @@ void MapRenderer::Impl::prepareSprites(const Scene& scene,
             entry.resource.reset();
             entry.parameters.clear();
         }
-        if (visibleLayer &&
-            (entry.resource || hooks.beforeSprite || hooks.afterSprite)) {
+        if (visibleLayer && (entry.resource || hooks.beforeSprite ||
+                             hooks.afterSprite || hooks.drawDistortion)) {
             const auto found = regionPriorities.find(sprite.regionId);
             const int priority =
                 found == regionPriorities.end() ? 0 : found->second;
@@ -277,9 +277,11 @@ void MapRenderer::Impl::renderTo(sf::RenderTexture& output, const Scene& scene,
                     const Sprite& sprite = scene.sprites[index];
                     if (!hooks.hasSpriteHooks ||
                         hooks.hasSpriteHooks(sprite.id)) {
-                        const float weight = opacity *
-                                             sprite.surfaceProperties.opacity *
-                                             sprite.colour.a / 255.f;
+                        const float weight =
+                            opacity *
+                            std::clamp(sprite.presentationOpacity, 0.f, 1.f) *
+                            sprite.surfaceProperties.opacity * sprite.colour.a /
+                            255.f;
                         if (weight > 0.f) {
                             hooks.drawDistortion(sprite.id, world, weight);
                         }

@@ -53,7 +53,7 @@ internal sealed class ParticleCurveSource : StackPanel
         this.channel = channel;
         JsonNode? entry = track["curves"]?[channel];
         string? reference = JsonScalar.String(entry);
-        string type = ParticleAssetSchema.GradientChannels.Contains(channel) ? "vector4Curve" : "curve";
+        string type = ParticleAssetSchema.CurveType(channel);
         CurveSnapshot? shared = null;
         if (reference is not null && gameData.Assets.CurvesData.TryGetValue(reference, out CurveSnapshot? existing) && existing.Type == type)
             shared = existing;

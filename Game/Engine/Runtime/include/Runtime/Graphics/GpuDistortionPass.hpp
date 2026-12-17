@@ -20,6 +20,7 @@ public:
     void reset();
     sf::RenderTexture& target();
     sf::Shader* finish(const sf::Texture& scene);
+    const sf::Texture& resolve(const sf::Texture& scene);
 
 private:
     sf::Vector2u size_;
@@ -27,6 +28,7 @@ private:
     bool active_ = false;
     bool ready_ = false;
     std::unique_ptr<sf::RenderTexture> vectors_;
+    std::unique_ptr<sf::RenderTexture> resolved_;
     std::shared_ptr<sf::Shader> composite_;
 };
 

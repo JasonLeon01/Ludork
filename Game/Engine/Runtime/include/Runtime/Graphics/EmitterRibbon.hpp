@@ -8,6 +8,9 @@ namespace ludork::runtime::graphics {
 
 BIND_CLASS(copyable = true, table_init = true, metadata = false)
 struct LUDORK_RUNTIME_API EmitterRibbon {
+    static constexpr int MinimumPoints = 2;
+    static constexpr int MaximumPoints = 4096;
+
     BIND_ENUM(name = "EmitterRibbonType")
     enum class Type : int {
         Arc = 0,
