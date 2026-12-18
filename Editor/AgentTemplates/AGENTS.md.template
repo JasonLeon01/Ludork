@@ -17,6 +17,7 @@ Connections start read-only. The developer can append `"--allow", "edit,run"` to
 - `Data/` holds managed resources. Use the exact section and extensionless key returned by the editor. For example, `Data/UI/Title.json` has section `UI` and key `Title`.
 - `Assets/` holds media. File operations take project-relative paths such as `Assets/System/icon.png`. Stored asset references use exact case and the prefix `/Game/Assets/`.
 - `Scripts/` holds Lua. Look up signatures with `ludork_api_search`, locate examples with `ludork_source_search`, and check the matching manual with `ludork_docs_search`. C++ Source projects also include native code under `Application/` and `Engine/`.
+- C++ Source projects created with **Include Server** keep server Lua in `Server/lua/`. The source search tool excludes `Server/`. Edit shared modules in `Scripts/Common/` and preserve the relative symlink `Server/lua/Common` → `../../Scripts/Common`. Shared modules ship to players, so keep credentials and private server logic out of them.
 - Keep generated data under editor control. Export owns Blueprint `compiledContent`, generated UI modules and runtime data. Construct refreshes native bindings. Never hand-edit those outputs.
 
 ## Edit and verify

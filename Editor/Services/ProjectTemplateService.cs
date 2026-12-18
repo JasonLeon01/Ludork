@@ -22,21 +22,18 @@ public sealed class ProjectTemplateService
     private static readonly HttpClient downloadClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly HttpClient client;
     private readonly string cacheDirectory;
-    private readonly bool development;
     private readonly string baseVersion;
     private readonly string gameVersion;
 
     public ProjectTemplateService() : this(downloadClient, EditorPaths.TemplateCacheDirectory,
-        EditorVersionService.IsDevelopment, EditorVersionService.BaseVersion, EditorVersionService.GameVersion)
+        EditorVersionService.BaseVersion, EditorVersionService.GameVersion)
     {
     }
 
-    internal ProjectTemplateService(HttpClient client, string cacheDirectory, bool development,
-        string baseVersion, string gameVersion)
+    internal ProjectTemplateService(HttpClient client, string cacheDirectory, string baseVersion, string gameVersion)
     {
         this.client = client;
         this.cacheDirectory = Path.GetFullPath(cacheDirectory);
-        this.development = development;
         this.baseVersion = baseVersion;
         this.gameVersion = gameVersion;
     }
@@ -83,7 +80,7 @@ public sealed class ProjectTemplateService
             {
                 try
                 {
-                    await validateBaseAsync(sourcePath, standalone, ffmpeg, cancellationToken);
+                    await validateBaseAsync(sourcePath, standalone, ffmpeg, includeServer, cancellationToken);
                 }
                 catch (InvalidDataException)
                 {
@@ -91,11 +88,12 @@ public sealed class ProjectTemplateService
                 }
             }
             if (sourcePath is not null)
-                await ProjectTemplateArchive.CopyDirectoryAsync(sourcePath, stagingPath, progress, cancellationToken);
+                await ProjectTemplateArchive.CopyDirectoryAsync(sourcePath, stagingPath, progress, cancellationToken,
+                    standalone ? null : includeServer);
             else
-                await extractReleaseAsync(stagingPath, standalone, ffmpeg, progress, cancellationToken);
-            if (includeServer)
-                await createServerAsync(stagingPath, targetPath, progress, cancellationToken);
+                await extractReleaseAsync(stagingPath, standalone, ffmpeg, includeServer, progress, cancellationToken);
+            if (!includeServer)
+                removeServer(stagingPath);
             if (!string.Equals(gameTemplate, EmptyGameTemplate, StringComparison.OrdinalIgnoreCase))
                 await applyGameTemplateAsync(stagingPath, gameTemplate, includeServer, progress, cancellationToken);
             string entryTemplate = await readEntryTemplateAsync(stagingPath, cancellationToken);
@@ -136,15 +134,19 @@ public sealed class ProjectTemplateService
         return ffmpeg ? name + "-ffmpeg" : name;
     }
 
-    private async Task extractReleaseAsync(string stagingPath, bool standalone, bool ffmpeg,
+    private async Task extractReleaseAsync(string stagingPath, bool standalone, bool ffmpeg, bool includeServer,
         IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken)
     {
         string name = standalone ? "game-standalone" : "game-source";
         if (ffmpeg)
             name += "-ffmpeg";
         string archiveName = name + (standalone ? (OperatingSystem.IsWindows() ? "-windows-x64" : "-macos-arm64") : "") + ".tar.gz";
-        await useArchiveAsync(archiveName, stagingPath, path => extractAndValidateAsync(path, stagingPath,
-            standalone, ffmpeg, progress, cancellationToken), progress, cancellationToken);
+        await useArchiveAsync(archiveName, stagingPath, async archive =>
+        {
+            await ProjectTemplateArchive.ExtractAsync(archive, stagingPath, progress, cancellationToken,
+                standalone ? null : includeServer);
+            await validateBaseAsync(stagingPath, standalone, ffmpeg, includeServer, cancellationToken);
+        }, progress, cancellationToken);
     }
 
     private async Task applyGameTemplateAsync(string stagingPath, string key, bool includeServer, IProgress<ProjectTemplateProgress> progress,
@@ -210,34 +212,12 @@ public sealed class ProjectTemplateService
             throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID") + " " + result.StandardError.Trim());
     }
 
-    private async Task createServerAsync(string stagingPath, string targetPath, IProgress<ProjectTemplateProgress> progress,
-        CancellationToken cancellationToken)
+    private static void removeServer(string stagingPath)
     {
-        string destination = Path.Combine(stagingPath, "Server");
-        async Task copyAsync(string source)
-        {
-            progress.Report(new(ProjectTemplateStage.Copying, 0, null));
-            await runPackAsync(["server-template", source, destination, "--project", targetPath], cancellationToken);
-        }
-
-        if (development)
-        {
-            string source = Path.Combine(EditorRuntimePaths.DevelopmentRoot, "Server");
-            string? local = Directory.Exists(source) ? source : EditorRuntimePaths.FindDirectory(Path.Combine("Templates", "Server"));
-            if (local is not null)
-            {
-                await copyAsync(local);
-                return;
-            }
-        }
-        string extraction = Path.Combine(stagingPath, $".server-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(extraction);
-        await useArchiveAsync($"LudorkServer-{baseVersion}.tar.gz", extraction, async archive =>
-        {
-            await ProjectTemplateArchive.ExtractAsync(archive, extraction, progress, cancellationToken);
-            await copyAsync(Path.Combine(extraction, "LudorkServer"));
-        }, progress, cancellationToken);
-        Directory.Delete(extraction, true);
+        if (!EditorPathSandbox.TryResolve(stagingPath, "Server", out string server, allowMissing: true))
+            throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
+        if (Path.Exists(server))
+            Directory.Delete(server, true);
     }
 
     private async Task useArchiveAsync(string archiveName, string stagingPath, Func<string, Task> extractAsync,
@@ -289,18 +269,42 @@ public sealed class ProjectTemplateService
         await DownloadProgressService.CopyAsync(response, downloadPath, progress, cancellationToken);
     }
 
-    private async Task extractAndValidateAsync(string archivePath, string stagingPath,
-        bool standalone, bool ffmpeg, IProgress<ProjectTemplateProgress> progress,
-        CancellationToken cancellationToken)
+    private static void validateServerTemplate(string root, CancellationToken cancellationToken)
     {
-        await ProjectTemplateArchive.ExtractAsync(archivePath, stagingPath,
-            progress, cancellationToken);
-        await validateBaseAsync(stagingPath, standalone, ffmpeg, cancellationToken);
+        if (!EditorPathSandbox.TryResolve(root, "Scripts/Common", out string common) || !Directory.Exists(common)
+            || !EditorPathSandbox.TryResolve(root, "Server", out string server) || !Directory.Exists(server))
+            throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
+        string commonLink = Path.GetFullPath(ProjectToolConstants.ServerCommonLink, root);
+        bool foundCommon = false;
+        foreach (FileSystemInfo entry in ProjectTemplateArchive.EnumerateEntries(server, cancellationToken))
+        {
+            if (entry.FullName == commonLink && entry is DirectoryInfo && entry.Exists
+                && entry.LinkTarget?.Replace(Path.DirectorySeparatorChar, '/') == ProjectToolConstants.ServerCommonTarget)
+            {
+                foundCommon = true;
+                continue;
+            }
+            if (EditorPathSandbox.IsLink(entry)
+                || ProjectToolConstants.ServerTemplateExcludedNames.Contains(entry.Name, StringComparer.OrdinalIgnoreCase)
+                || entry.Name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
+        }
+        if (!foundCommon)
+            throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
+        EditorValidationBatch.ForEachFile(ProjectToolConstants.ServerTemplateRequiredFiles, file =>
+        {
+            if (!EditorPathSandbox.TryResolve(server, file, out string path)
+                || new FileInfo(path) is not { Exists: true, Length: > 0 })
+                throw new InvalidDataException(LocaleService.Get("LUDORK_SERVER_MISSING") + " " + file);
+        }, cancellationToken);
     }
 
-    private async Task validateBaseAsync(string root, bool standalone, bool ffmpeg, CancellationToken cancellationToken)
+    private async Task validateBaseAsync(string root, bool standalone, bool ffmpeg, bool includeServer,
+        CancellationToken cancellationToken)
     {
         await readEntryTemplateAsync(root, cancellationToken);
+        if (includeServer)
+            validateServerTemplate(root, cancellationToken);
         string projectFile = Path.Combine(root, "Main.proj");
         if (!File.Exists(projectFile))
             throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));

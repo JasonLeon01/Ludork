@@ -110,7 +110,7 @@ jobs:
           "${{ runner.os == 'Windows' && 'bin/Release/net9.0/win-x64/Ludork.exe' || 'bin/Release/net9.0/Ludork.app/Contents/MacOS/Ludork' }}"
 
   server:
-    name: Server source template
+    name: Project server
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
@@ -129,18 +129,19 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ steps.toolchain.outputs.SERVER_PYTHON_VERSION }}
-      - name: Check source template and toolchain
+      - name: Check Server toolchain
+        run: python3 tools/build_toolchain.py verify server
+      - name: Validate Server sources and shared Lua
+        working-directory: Game/Server
         run: |
-          python3 tools/build_toolchain.py verify server
-          python3 tools/pack_server.py build --output obj/server.tar.gz --revision "$GITHUB_SHA"
-          tar -xzf obj/server.tar.gz -C obj
-      - name: Validate extracted Server sources
-        working-directory: obj/LudorkServer
-        run: |
+          test "$(readlink lua/Common)" = ../../Scripts/Common
+          test -d lua/Common
           npm ci
           npm run typecheck
           npm run lint
           npm run build
+          test -d dist/LudorkServer/lua/Common
+          test ! -L dist/LudorkServer/lua/Common
 
   installer:
     name: Windows installer definitions and native actions
@@ -168,6 +169,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -198,7 +203,7 @@ jobs:
           python -X utf8 -m tarfile -e obj/pr-inputs/windows-luac.tar .tools/Lua --filter data
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force obj/pr-inputs/Templates | Out-Null
-          python -X utf8 -m tarfile -e obj/pr-inputs/windows-templates-plain.tar obj/pr-inputs/Templates --filter data
+          & "$env:SystemRoot\System32\tar.exe" -xf obj/pr-inputs/windows-templates-plain.tar -C obj/pr-inputs/Templates
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python .github/scripts/pr_validation.py prepare-scripts obj/pr-inputs/Templates
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -13,7 +13,7 @@ on:
       - '.github/**'
       - 'Toolchain/**'
       - 'tools/**'
-      - 'Server/**'
+      - 'Game/Server/**'
       - 'Game/Scripts/Common/**'
       - 'GameTemplates/**'
       - 'Editor/Assets/GameTemplates/**'
@@ -48,12 +48,6 @@ jobs:
             if (context.eventName === 'push' && context.ref.startsWith('refs/tags/v')) validateReleaseTag(context);
             await shouldRun({ github, context, core }, 'export-package.yml', 'Record successful package');
 
-  server:
-    name: Server source template
-    needs: package_decision
-    if: needs.package_decision.outputs.should_build == 'true'
-    uses: ./.github/workflows/export-server.yml
-
   gameplay:
     name: Archive game template content
     needs: package_decision
@@ -81,7 +75,6 @@ jobs:
     uses: ./.github/workflows/export-package-windows.yml
     with:
       release: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-      skip_server: true
 
   macos:
     name: macOS ARM64
@@ -90,12 +83,11 @@ jobs:
     uses: ./.github/workflows/export-package-macos.yml
     with:
       release: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-      skip_server: true
     secrets: inherit
 
   package_complete:
     name: Record successful package (${{ github.sha }})
-    needs: [package_decision, windows, macos, server, gameplay]
+    needs: [package_decision, windows, macos, gameplay]
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     steps:
@@ -106,7 +98,7 @@ jobs:
 
   release:
     name: Update draft release
-    needs: [windows, macos, server, gameplay]
+    needs: [windows, macos, gameplay]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -131,12 +123,6 @@ jobs:
         with:
           name: Ludork-macos-arm64-${{ github.sha }}
           path: obj/release/assets
-      - name: Download Server package
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.server.outputs.artifact_name }}
-          path: obj/release/assets
-          skip-decompress: true
       - name: Download BuildTools
         uses: actions/download-artifact@v8
         with:

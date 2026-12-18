@@ -10,7 +10,11 @@ The editor runs `node tools/project.mjs local MyGame` inside `Server/`, substitu
 
 ## Shared Lua and gameplay templates
 
-Place portable Lua 5.4 modules in the game's `Scripts/Common/`. For example, both sides load `Scripts/Common/Enums/NetRpc.lua` with `require("Common.Enums.NetRpc")`. New Project and the local samples link `Server/lua/Common` to that directory, while the engine checkout links to `Game/Scripts/Common`. Builds and packaging copy ordinary `.lua` files into `lua/Common/` (excluding `*.d.lua` declarations and symbolic links), so deployed instances have no dependency on the development link. Restart Play after changing scripts, and keep credentials and server-only logic out of `Common` because it ships to players.
+Place portable Lua 5.4 modules in the game's `Scripts/Common/`. For example, both sides load `Scripts/Common/Enums/NetRpc.lua` with `require("Common.Enums.NetRpc")`. Restart Play after changing scripts, and keep credentials and server-only logic out of `Common` because it ships to players.
+
+Both C++ Source templates contain the directory symlink `Server/lua/Common` → `../../Scripts/Common`. Use tools that preserve directory symlinks when copying or extracting the project. Moving or renaming the whole project keeps it valid. On Windows, Git needs `core.symlinks=true` and permission to create symbolic links.
+
+The build checks the link and copies ordinary `.lua` files into `lua/Common/` for deployment. It skips `*.d.lua` declarations and rejects symbolic links inside `Scripts/Common/`.
 
 The Empty template registers no remote modules, whereas Magic Tower and Bullet Hell add guest login and a top-ten leaderboard when created with **Include Server**. On first use, the samples create a random guest identity and save its credentials to `Guest.json` in the application's user data directory, outside save slots; the server stores only a hash of the login token. Reconnecting signs in again without replaying a score submission. Each account retains its highest submitted HP or final score, and the samples trust client-reported scores.
 
@@ -52,11 +56,11 @@ Project names support 1–64 UTF-8 bytes, excluding control characters, slash, b
 
 ## Build from source
 
-The release archive `LudorkServer-<version>.tar.gz` contains the editable source template. Extract it and run the npm commands below inside `LudorkServer/`, or build the repository's `Server/` directory:
+Both C++ Source templates include the editable server. Select **Include Server** when creating the project to keep it. Run the npm commands below in the project’s `Server/` directory. To build the base server from a fresh engine checkout, use the following commands.
 
 ```sh
-git clone https://github.com/JasonLeon01/Ludork.git
-cd Ludork/Server
+git clone -c core.symlinks=true https://github.com/JasonLeon01/Ludork.git
+cd Ludork/Game/Server
 npm ci
 npm run build
 ```

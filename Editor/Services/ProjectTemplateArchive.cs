@@ -16,7 +16,7 @@ internal static class ProjectTemplateArchive
     private static readonly uint[] crc32Table = createCrc32Table();
 
     public static async Task ExtractAsync(string archivePath, string targetPath,
-        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken)
+        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, bool? includeServer = null)
     {
         progress.Report(new(ProjectTemplateStage.Extracting, 0, null));
         List<ArchiveLink> links = [];
@@ -31,48 +31,48 @@ internal static class ProjectTemplateArchive
         {
             throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"), exception);
         }
-        installLinks(targetPath, links, cancellationToken);
+        installLinks(targetPath, links, includeServer, cancellationToken);
         applyDirectoryModes(directoryModes);
     }
 
+    internal static IEnumerable<FileSystemInfo> EnumerateEntries(string sourcePath, CancellationToken cancellationToken)
+    {
+        Stack<DirectoryInfo> directories = new();
+        directories.Push(new DirectoryInfo(sourcePath));
+        while (directories.Count != 0)
+        {
+            foreach (FileSystemInfo entry in directories.Pop().EnumerateFileSystemInfos())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (entry is DirectoryInfo directory && !EditorPathSandbox.IsLink(entry))
+                    directories.Push(directory);
+                yield return entry;
+            }
+        }
+    }
+
     public static async Task CopyDirectoryAsync(string sourcePath, string targetPath,
-        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken)
+        IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, bool? includeServer = null)
     {
         progress.Report(new(ProjectTemplateStage.Copying, 0, null));
         string sourceRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
         if (targetPath.StartsWith(sourceRoot + Path.DirectorySeparatorChar,
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw invalidArchive(targetPath);
-        List<FileSystemInfo> entries = [];
-        Stack<DirectoryInfo> directories = new();
-        directories.Push(new DirectoryInfo(sourcePath));
-        long total = 0;
-        while (directories.Count != 0)
-        {
-            foreach (FileSystemInfo entry in directories.Pop().EnumerateFileSystemInfos())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                entries.Add(entry);
-                if (entry.LinkTarget is not null)
-                    continue;
-                if (entry is DirectoryInfo directory)
-                    directories.Push(directory);
-                else if (entry is FileInfo file)
-                    total += file.Length;
-            }
-        }
         List<ArchiveLink> links = [];
         List<(string Path, UnixFileMode Mode)> directoryModes = [];
         List<(string Source, string Target)> files = [];
+        long total = 0;
         long completed = 0;
-        foreach (FileSystemInfo entry in entries)
+        foreach (FileSystemInfo entry in EnumerateEntries(sourcePath, cancellationToken))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            string relative = Path.GetRelativePath(sourcePath, entry.FullName).Replace('\\', '/');
+            string relative = Path.GetRelativePath(sourcePath, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
             string path = entryPath(targetPath, relative);
             if (entry.LinkTarget is string linkTarget)
             {
-                links.Add(new(path, linkTarget, false));
+                if (entry is DirectoryInfo && relative == ProjectToolConstants.ServerCommonLink)
+                    linkTarget = linkTarget.Replace(Path.DirectorySeparatorChar, '/');
+                links.Add(new(path, relative, linkTarget, false));
                 continue;
             }
             if (entry is DirectoryInfo)
@@ -82,6 +82,7 @@ internal static class ProjectTemplateArchive
                     directoryModes.Add((path, File.GetUnixFileMode(entry.FullName)));
                 continue;
             }
+            total += ((FileInfo)entry).Length;
             files.Add((entry.FullName, path));
         }
         object progressLock = new();
@@ -101,7 +102,7 @@ internal static class ProjectTemplateArchive
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(file.Target, File.GetUnixFileMode(file.Source));
         }, cancellationToken);
-        installLinks(targetPath, links, cancellationToken);
+        installLinks(targetPath, links, includeServer, cancellationToken);
         applyDirectoryModes(directoryModes);
         progress.Report(new(ProjectTemplateStage.Copying, completed, total));
     }
@@ -132,7 +133,7 @@ internal static class ProjectTemplateArchive
             requireFilePath(targetPath, path);
             if (entry.EntryType is TarEntryType.SymbolicLink or TarEntryType.HardLink)
             {
-                links.Add(new(path, entry.LinkName, entry.EntryType == TarEntryType.HardLink));
+                links.Add(new(path, entry.Name, entry.LinkName, entry.EntryType == TarEntryType.HardLink));
                 continue;
             }
             if (entry.EntryType is not TarEntryType.RegularFile and not TarEntryType.V7RegularFile)
@@ -203,9 +204,11 @@ internal static class ProjectTemplateArchive
             throw invalidArchive(path);
     }
 
-    private static void installLinks(string root, List<ArchiveLink> links,
+    private static void installLinks(string root, List<ArchiveLink> links, bool? includeServer,
         CancellationToken cancellationToken)
     {
+        string commonPath = Path.GetFullPath(ProjectToolConstants.ServerCommonLink, root);
+        ArchiveLink? commonLink = null;
         Dictionary<string, ArchiveLink> byPath = new(OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (ArchiveLink link in links)
@@ -214,12 +217,33 @@ internal static class ProjectTemplateArchive
             if (string.IsNullOrWhiteSpace(link.Target) || Path.IsPathRooted(link.Target)
                 || link.Target.Contains('\\') || Path.Exists(link.Path) || !byPath.TryAdd(link.Path, link))
                 throw invalidArchive(link.Path);
+            if (link.Path.Equals(commonPath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (includeServer is null || link.HardLink || link.Name != ProjectToolConstants.ServerCommonLink
+                    || link.Target != ProjectToolConstants.ServerCommonTarget)
+                    throw invalidArchive(link.Path);
+                commonLink = link;
+            }
+            else if (link.Path.StartsWith(commonPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw invalidArchive(link.Path);
         }
+        if (includeServer == true && commonLink is null)
+            throw invalidArchive(commonPath);
         string resolveLink(ArchiveLink link, HashSet<string> visited)
         {
             if (!visited.Add(link.Path))
                 throw invalidArchive(link.Path);
             string basePath = link.HardLink ? root : Path.GetDirectoryName(link.Path)!;
+            if (commonLink is not null)
+            {
+                string current = basePath;
+                foreach (string part in link.Target.Split('/'))
+                {
+                    current = Path.GetFullPath(Path.Combine(current, part));
+                    if (current.Equals(commonPath, StringComparison.OrdinalIgnoreCase))
+                        throw invalidArchive(link.Path);
+                }
+            }
             string target = Path.GetFullPath(Path.Combine(basePath, link.Target));
             requireInsideRoot(root, target);
             if (byPath.TryGetValue(target, out ArchiveLink? next))
@@ -231,12 +255,33 @@ internal static class ProjectTemplateArchive
         foreach (ArchiveLink link in links)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (link == commonLink)
+                continue;
             string source = resolveLink(link, new HashSet<string>(byPath.Comparer));
             Directory.CreateDirectory(Path.GetDirectoryName(link.Path)!);
             if (link.HardLink)
                 File.Copy(source, link.Path);
             else
                 File.CreateSymbolicLink(link.Path, link.Target);
+        }
+        if (commonLink is null)
+            return;
+        string parent = Path.GetDirectoryName(commonLink.Path)!;
+        string targetPath = Path.GetFullPath(commonLink.Target, parent);
+        if (!EditorPathSandbox.TryResolve(root, parent, out _) || !Directory.Exists(parent)
+            || !EditorPathSandbox.TryResolve(root, targetPath, out _) || !Directory.Exists(targetPath))
+            throw invalidArchive(commonLink.Path);
+        if (includeServer == true)
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(commonLink.Path, commonLink.Target.Replace('/', Path.DirectorySeparatorChar));
+            }
+            catch (Exception exception) when (EditorPathSandbox.IsPathFailure(exception))
+            {
+                throw new IOException(LocaleService.Get("LUDORK_SERVER_COMMON_LINK_FAILED") + Environment.NewLine
+                    + exception.Message, exception);
+            }
         }
     }
 
@@ -273,7 +318,7 @@ internal static class ProjectTemplateArchive
         return checksum;
     }
 
-    private sealed record ArchiveLink(string Path, string Target, bool HardLink);
+    private sealed record ArchiveLink(string Path, string Name, string Target, bool HardLink);
 
     private sealed class ChecksumReadStream(Stream source) : Stream
     {

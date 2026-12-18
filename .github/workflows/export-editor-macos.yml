@@ -10,9 +10,6 @@ on:
       release:
         type: boolean
         default: false
-      skip_server:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -26,11 +23,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  server:
-    name: Server package
-    if: ${{ !inputs.skip_server }}
-    uses: ./.github/workflows/export-server.yml
-
   preparation:
     uses: ./.github/workflows/build-templates.yml
     with:

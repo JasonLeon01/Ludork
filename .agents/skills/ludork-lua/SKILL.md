@@ -1,13 +1,13 @@
 ---
 name: ludork-lua
-description: Edit or review Ludork client Lua, Standard globals, EmmyLua declarations, Script Mixins and gameplay templates. For Server/lua use ludork-server.
+description: Edit or review Ludork client Lua, Standard globals, EmmyLua declarations, Script Mixins and gameplay templates. For server Lua use ludork-server.
 ---
 
 # Ludork Lua
 
 ## Identify the Lua environment
 
-For `Server/lua/` use [ludork-server](../ludork-server/SKILL.md). Client class helpers, Standard extensions and the game stub tree are unavailable there. For a change spanning both ends of `Global.Net`, follow the networking contract and apply this skill only to the game side.
+For `Game/Server/lua/` and `GameTemplates/<name>/Server/lua/` use [ludork-server](../ludork-server/SKILL.md). Client class helpers, Standard extensions and the game stub tree are unavailable there. For a change spanning both ends of `Global.Net`, follow the networking contract and apply this skill only to the game side.
 
 ## Load the affected contract
 

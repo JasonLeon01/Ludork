@@ -9,8 +9,11 @@ import sys
 import tarfile
 
 from .configure_project_template import require_empty_template
-from .packaging_constants import CPP_TEMPLATE_NAMES, RUNTIME_SETTINGS_FILES, TEMPLATE_NAMES
+from .packaging_constants import (
+    CPP_TEMPLATE_NAMES, RUNTIME_SETTINGS_FILES, SERVER_COMMON_LINK, SERVER_COMMON_TARGET, TEMPLATE_NAMES,
+)
 from .project_entry import ENTRY_SCRIPT, read_entry_template
+from .template_contents import validate_template_server
 
 
 ARCHIVE_TIMESTAMP = 315532800
@@ -23,6 +26,8 @@ def _entries(root: pathlib.Path, platform: str) -> list[pathlib.Path]:
             raise ValueError(f"Template contains a directory junction: {path}")
         mode = path.lstat().st_mode
         if stat.S_ISLNK(mode):
+            if path == root / SERVER_COMMON_LINK and root.name in CPP_TEMPLATE_NAMES:
+                continue
             target = pathlib.PurePosixPath(os.readlink(path))
             if platform != "macos" or target.is_absolute() or "\\" in str(target):
                 raise ValueError(f"Unsupported template link: {path}")
@@ -44,8 +49,7 @@ def archive_template(root: pathlib.Path, destination: pathlib.Path, platform: st
         raise ValueError(f"Project template was not found: {root}")
     root = root.resolve()
     require_empty_template(root / "Main.proj")
-    if os.path.lexists(root / "Server"):
-        raise ValueError(f"Game templates must exclude Server: {root}")
+    validate_template_server(root)
     if (root / ENTRY_SCRIPT).exists() or (root / "Scripts/Entry.luac").exists():
         raise ValueError(f"Project template must not contain an initialised entry: {root}")
     read_entry_template(root)
@@ -67,6 +71,9 @@ def write_archive(root: pathlib.Path, destination: pathlib.Path, entries: list[p
             entry.uname = entry.gname = ""
             entry.mtime = ARCHIVE_TIMESTAMP
             entry.pax_headers = {}
+            if entry.issym() and entry.name == SERVER_COMMON_LINK:
+                entry.linkname = SERVER_COMMON_TARGET
+                entry.pax_headers["LIBARCHIVE.symlinktype"] = "dir"
             executable = path.name == "build_linux.sh" or path.stat().st_mode & 0o111
             entry.mode = 0o777 if entry.issym() else 0o755 if entry.isdir() or executable else 0o644
             if entry.isfile() or entry.islnk():

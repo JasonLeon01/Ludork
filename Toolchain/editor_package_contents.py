@@ -13,6 +13,7 @@ from .editor_build_metadata import validate_payload
 from .editor_official_plugins import validate as validate_plugins
 from .file_replace import remove_file, remove_tree
 from .pack_error import PackError
+from .packaging_constants import CPP_TEMPLATE_NAMES
 from .packaging_metadata import load_release_version
 from .prune_editor_macos_publish import validatePrunedData
 from .runtime_bundle import validate_bundle
@@ -161,14 +162,22 @@ def stage_build_tools(repository: pathlib.Path, destination: pathlib.Path,
                     shutil.copyfileobj(stream, output)
 
 
+def _server_deploy_scripts(content: pathlib.Path) -> set[pathlib.Path]:
+    return {content / "Templates" / name / "Server/deploy.bat" for name in CPP_TEMPLATE_NAMES}
+
+
 def clean_package(package: pathlib.Path, platform: str, *, templates: bool) -> None:
     patterns = ("*.pyc", "*.pyo", "*.pdb") + (("*.bat", ".DS_Store") if platform == "macos" else ())
+    content = roots(package, platform)[1]
+    deploy_scripts = _server_deploy_scripts(content) if templates else set()
     for path in sorted(package.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+        if path in deploy_scripts:
+            continue
         if path.name == "__pycache__" or any(fnmatchcase(path.name, pattern) for pattern in patterns):
             remove_path(path)
     if templates:
         from .template_contents import purge_template_runtime_state
-        purge_template_runtime_state(roots(package, platform)[1] / "Templates")
+        purge_template_runtime_state(content / "Templates")
 
 
 def validate_layout(package: pathlib.Path, platform: str, channel: str) -> None:
@@ -250,8 +259,9 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
     forbidden = ("__pycache__", "*.py", "*.pyc", "*.pyo", "*.pdb", "*.resources.dll")
     if platform == "macos":
         forbidden += ("*.bat", ".DS_Store")
+    deploy_scripts = _server_deploy_scripts(content) if templates else set()
     for path in package.rglob("*"):
-        if templates and path == content / "Templates/Server/deploy.bat":
+        if path in deploy_scripts:
             continue
         if any(fnmatchcase(path.name, pattern) for pattern in forbidden):
             raise PackError(f"Forbidden package entry was found: {path}")
@@ -266,9 +276,8 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
     elif (content / "GameTemplates").exists() and any((content / "GameTemplates").iterdir()):
         raise PackError("Release editors must download game template content.")
     if templates:
-        from .server_template import validate_source
         from .template_contents import validate_templates
-        validate_source(content / "Templates/Server", exact=True)
+        reject_paths(content / "Templates", SERVER_CONTENT)
         validate_templates(content / "Templates", platform="win32" if platform == "windows" else "darwin",
                            ffmpeg_version=ffmpeg_version, verify_native=verify_native)
     else:

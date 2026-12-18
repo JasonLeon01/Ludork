@@ -18,6 +18,10 @@ from .packaging_constants import (
     NATIVE_LUA_FILES,
     RUNTIME_LEGAL_FILES,
     RUNTIME_SETTINGS_FILES,
+    SERVER_COMMON_LINK,
+    SERVER_COMMON_TARGET,
+    SERVER_TEMPLATE_EXCLUDED_NAMES,
+    SERVER_TEMPLATE_REQUIRED_FILES,
     TEMPLATE_NAMES,
 )
 from .preview import load_preview
@@ -109,7 +113,7 @@ def is_source_entry_excluded(
 ) -> bool:
     path = relative.as_posix()
     name = relative.name
-    if _matches(path, "Server", platform) or _matches(path, "Main.proj", platform):
+    if _matches(path, "Main.proj", platform):
         return True
     if platform != "win32" and name == ".DS_Store":
         return True
@@ -168,12 +172,14 @@ def copy_tree(
     platform: str,
     ignore: Callable[[str, list[str]], set[str]] | None = None,
     dirs_exist_ok: bool = False,
+    directory_link: pathlib.Path | None = None,
 ) -> None:
     if platform != "win32":
         shutil.copytree(source, destination, dirs_exist_ok=dirs_exist_ok, symlinks=True, ignore=ignore)
         return
     # Opening a Windows symlink fails with WinError 123 when its target contains '/'.
-    _copy_tree_following_links(source, source, destination, ignore=ignore, dirs_exist_ok=dirs_exist_ok)
+    _copy_tree_following_links(source, source, destination, ignore=ignore, dirs_exist_ok=dirs_exist_ok,
+                               directory_link=directory_link)
 
 
 def _copy_tree_following_links(
@@ -183,6 +189,7 @@ def _copy_tree_following_links(
     *,
     ignore: Callable[[str, list[str]], set[str]] | None,
     dirs_exist_ok: bool,
+    directory_link: pathlib.Path | None,
 ) -> None:
     if not dirs_exist_ok and destination.exists():
         raise FileExistsError(destination)
@@ -193,14 +200,23 @@ def _copy_tree_following_links(
     for name in names:
         if name in ignored:
             continue
-        followed = _follow_link(physical / name)
         child = destination / name
+        if logical / name == directory_link:
+            child.symlink_to(directory_link.readlink(), target_is_directory=True)
+            continue
+        followed = _follow_link(physical / name)
         if followed.is_dir():
             _copy_tree_following_links(
-                logical / name, followed, child, ignore=ignore, dirs_exist_ok=dirs_exist_ok,
+                logical / name, followed, child, ignore=ignore, dirs_exist_ok=dirs_exist_ok, directory_link=directory_link,
             )
         else:
             shutil.copy2(followed, child)
+
+
+def authored_paths(game: pathlib.Path, scope: str = ".") -> list[str]:
+    files = run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", scope],
+                cwd=game, capture=True).stdout
+    return files.decode("utf-8").split("\0")[:-1]
 
 
 def copy_cpp_template(
@@ -211,9 +227,17 @@ def copy_cpp_template(
     include_ffmpeg: bool,
     ffmpeg_version: str,
 ) -> None:
+    server_entries = {pathlib.Path("Server")}
+    for name in authored_paths(source, "Server"):
+        path = pathlib.Path(name)
+        server_entries.add(path)
+        server_entries.update(path.parents)
+
     def ignore(directory: str, names: list[str]) -> set[str]:
         parent = pathlib.Path(directory)
         relative = parent.relative_to(source)
+        if relative.is_relative_to("Server"):
+            return {name for name in names if relative / name not in server_entries}
         return {
             name for name in names
             if is_source_entry_excluded(
@@ -224,7 +248,13 @@ def copy_cpp_template(
             )
         }
 
-    copy_tree(source, destination, platform=platform, ignore=ignore, dirs_exist_ok=True)
+    validate_server_source(source / "Server")
+    for entry in server_entries:
+        path = source / entry
+        if entry.as_posix() != SERVER_COMMON_LINK and (path.is_symlink() or path.is_junction()):
+            raise ValueError(f"Linked Server source: {path}")
+    copy_tree(source, destination, platform=platform, ignore=ignore, dirs_exist_ok=True,
+              directory_link=source / SERVER_COMMON_LINK)
     if platform == "win32":
         locale_core = source / "Scripts/Source/Locale/Core.lua"
         if locale_core.is_file():
@@ -283,10 +313,11 @@ def copy_prebuilt_templates(source: pathlib.Path, destination: pathlib.Path, *, 
     if source == target or source.is_relative_to(target) or target.is_relative_to(source):
         raise ValueError("Prepared template source and destination must not overlap")
     for name in TEMPLATE_NAMES:
-        _require_absent(source / name / "Server")
+        validate_template_server(source / name)
         copy_tree(
             source / name, destination / name, platform=platform, dirs_exist_ok=True,
             ignore=shutil.ignore_patterns(".DS_Store") if platform != "win32" else None,
+            directory_link=source / name / SERVER_COMMON_LINK if name in CPP_TEMPLATE_NAMES else None,
         )
 
 
@@ -307,6 +338,41 @@ def _require_file(path: pathlib.Path, *, executable: bool = False) -> None:
 def _require_absent(path: pathlib.Path) -> None:
     if _present(path):
         raise ValueError(f"Forbidden template entry was found: {path}")
+
+
+def validate_common_link(project: pathlib.Path) -> None:
+    entry = project / SERVER_COMMON_LINK
+    target = project / "Scripts/Common"
+    if (not entry.is_symlink() or os.readlink(entry).replace(os.sep, "/") != SERVER_COMMON_TARGET
+            or not entry.is_dir() or entry.resolve(strict=True) != project.resolve() / "Scripts/Common"
+            or target.is_symlink() or target.is_junction()):
+        raise ValueError(f"Expected relative directory symlink {entry} -> {SERVER_COMMON_TARGET}")
+
+
+def validate_server_source(server: pathlib.Path) -> None:
+    if server.is_symlink() or server.is_junction() or not server.is_dir():
+        raise ValueError(f"Expected a Server source directory: {server}")
+    validate_common_link(server.parent)
+    for name in SERVER_TEMPLATE_REQUIRED_FILES:
+        path = server / name
+        if not path.is_file() or path.stat().st_size == 0:
+            raise ValueError(f"Missing or empty Server template file: {path}")
+
+
+def validate_template_server(template: pathlib.Path) -> None:
+    server = template / "Server"
+    if template.name not in CPP_TEMPLATE_NAMES:
+        _require_absent(server)
+        return
+    validate_server_source(server)
+    _require_file(template / "Scripts/Common/.gitkeep")
+    for entry in server.rglob("*"):
+        if entry == template / SERVER_COMMON_LINK:
+            continue
+        name = entry.name.casefold()
+        if (entry.is_symlink() or entry.is_junction() or name in SERVER_TEMPLATE_EXCLUDED_NAMES
+                or name.startswith(".env.")):
+            raise ValueError(f"Forbidden Server template entry: {entry}")
 
 
 def validate_asset_notices(project: pathlib.Path) -> None:
@@ -375,7 +441,7 @@ def validate_templates(
         template = templates / name
         require_empty_template(template / "Main.proj")
         _require_file(template / ".luafmt.toml")
-        _require_absent(template / "Server")
+        validate_template_server(template)
         _require_absent(template / ENTRY_SCRIPT)
         _require_absent(template / "Scripts/Entry.luac")
         read_entry_template(template)

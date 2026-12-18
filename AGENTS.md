@@ -24,7 +24,7 @@ Identify the owner before editing. Read the applicable skills below, including w
 | Core bindings, bindgen or Blueprint metadata | [ludork-bindings](.agents/skills/ludork-bindings/SKILL.md) · annotated declarations, handwritten `*_meta.lua` and `Toolchain/core_bindgen/` |
 | Blueprints, Script Mixin classes, Common Functions or General Data member graphs | [ludork-bindings](.agents/skills/ludork-bindings/SKILL.md#blueprint-compilation) · `Editor/Services/BlueprintLuaCompiler/`, `Game/Scripts/Global/Blueprint.lua` and `Game/Engine/Runtime/src/Blueprint/` |
 | Avalonia inputs, game UI assets and icons, Controllers or native UI adapters | [ludork-ui](.agents/skills/ludork-ui/SKILL.md) · `Editor/Views/Utils/EditorInputs.cs`, owning template's `Data/UI/` |
-| Project server, server Lua, game networking or server packaging | [ludork-server](.agents/skills/ludork-server/SKILL.md) · [Server/README.md](Server/README.md), `Server/`, `Game/Engine/Source/Global/`, `Game/Scripts/Global/Net*` |
+| Project server, server Lua, game networking or server packaging | [ludork-server](.agents/skills/ludork-server/SKILL.md) · [Game/Server/README.md](Game/Server/README.md), `Game/Server/`, `Game/Engine/Source/Global/`, `Game/Scripts/Global/Net*` |
 | Create, edit, pack or validate transparent 2D effects | [create-2d-vfx-animation](.agents/skills/create-2d-vfx-animation/SKILL.md) |
 | Choosing or running checks, generators, builds, packages or CI | [ludork-verify](.agents/skills/ludork-verify/SKILL.md) · `Toolchain/`, [tools/README.md](tools/README.md) |
 
@@ -46,7 +46,8 @@ Identify the owner before editing. Read the applicable skills below, including w
 - Build Standalone and C++ Source with and without FFmpeg from `Game/`. New Project defaults to `EMPTY`. Apply only the selected `GameTemplates/<name>/` over the base. Each template owns its client scripts, shared Lua modules and server logic. Matching paths replace whole files, including JSON maps. The horizontal selector displays 96×96 PNGs from `Editor/Assets/GameTemplates/` above names localized by filename stem. Development packages bundle gameplay directories. Missing templates come from the matching release, one cross-platform archive per template.
 - Edit the owning sources. Refresh ignored `.GameTemplatesLocal/` Source projects using [create_game_templates_local.py](tools/create_game_templates_local.py). Export and verify each affected composed project. Review local changes before using `--write-back <name>` to return intended edits and regenerated Blueprint JSON to their owners. Write back shared changes through `Empty` first to avoid unintended overlay copies. Keep this script outside the packaged Toolchain.
 - Track `Game/Scripts/Entry.lua.in` and keep generated `Entry.lua` local. Use `LudorkSample` for the base, `LudorkSample_<UPPERCASE_TEMPLATE_KEY>` for composed projects and the user's application name for New Project. Keep settings and saves isolated.
-- Local template projects enable an independent copy of the server by default. Apply `Server/lua/` overlays only to projects that include the server. Link `Server/lua/Common` to the owning project's `Scripts/Common`, which contains only `.gitkeep` in Empty. Keep shared Lua portable and free of secrets. Write back authored sources only, materialise Common in server packages and exclude Server from clients. Use an isolated server copy for probes.
+- Both C++ Source templates include the editable sources from `Game/Server/`. After copying or extracting the base, remove `Server/` from the new project's staging directory unless **Include Server** is selected. Apply `Server/lua/` overlays only when selected. Exclude `Server/` from Standalone templates, Standalone conversions and player packages.
+- Local samples enable their own server by default. Track `Game/Server/lua/Common` as a directory symlink to `../../Scripts/Common`. Preserve the relative link in both C++ Source templates, their archives, local samples and projects that include the server. Empty tracks only `.gitkeep` in `Scripts/Common/`. Keep shared Lua portable and free of secrets. Write back authored sources only and copy shared Lua files into deployment packages.
 - Keep save writers, readers and declarations on the current schema. Migrate affected development saves once when that schema changes.
 
 ## Documentation workflow
@@ -68,11 +69,11 @@ Identify the owner before editing. Read the applicable skills below, including w
 
 ## Project server
 
-- Use Node.js 24+ and npm with the committed lockfile. Keep `Server/lua/Main.lua` limited to `require("Framework.Net")` with zero remote modules. Use `Server/.emmyrc.json` and `Server/lua/stub/` without client engine globals.
+- Use Node.js 24+ and npm with the committed lockfile. Keep `Game/Server/lua/Main.lua` limited to `require("Framework.Net")` with zero remote modules. Use `Game/Server/.emmyrc.json` and `Game/Server/lua/stub/` without client engine globals.
 - Project Lua verifies players. Only a main VM RPC may bind the current connection after verification. Remote modules require a bound account unless they declare `AllowAnonymous = true`. VM resets retain identity. Disconnection clears it. Keep storage server-only.
 - Preserve binary game values through clients, IPC, Wasmoon and storage. Separate `CallAsync` from unacknowledged `Send`. Never replay calls automatically.
 - Use one instance per local SSD data directory. Preserve project isolation, atomic batches, immediate group commit, sync before acknowledgement and durable checkpoints before reclamation. Refuse unknown or damaged layouts. Never migrate or erase existing data implicitly.
-- Local Play uses loopback. Keep credentials out of source, logs and `Main.proj`. Isolate deployment and recovery tests. Keep the [template manifest](Toolchain/server_template.py) aligned and exclude the server from clients. See [ludork-server](.agents/skills/ludork-server/SKILL.md) for implementation and verification boundaries.
+- Local Play uses loopback. Keep credentials out of source, logs and `Main.proj`. Use an isolated server copy for tests. See [ludork-server](.agents/skills/ludork-server/SKILL.md) for implementation and verification boundaries.
 
 ## Editing conventions
 

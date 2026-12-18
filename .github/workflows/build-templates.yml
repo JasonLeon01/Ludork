@@ -125,6 +125,10 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: 'true'
         with:
           persist-credentials: false
 
@@ -162,7 +166,7 @@ jobs:
         if: matrix.component == 'templates-plain'
         shell: cmd
         working-directory: obj/export-editor-inputs/Templates
-        run: python -X utf8 -m tarfile -c "%GITHUB_WORKSPACE%/windows-templates-plain.tar" Cpp Standalone
+        run: '"%SystemRoot%\System32\tar.exe" -cf "%GITHUB_WORKSPACE%\windows-templates-plain.tar" Cpp Standalone'
 
       - name: Archive Lua compiler
         if: matrix.component == 'templates-plain'
@@ -174,7 +178,7 @@ jobs:
         if: matrix.component == 'templates-ffmpeg'
         shell: cmd
         working-directory: obj/export-editor-inputs/Templates
-        run: python -X utf8 -m tarfile -c "%GITHUB_WORKSPACE%/windows-templates-ffmpeg.tar" Cpp-ffmpeg Standalone-ffmpeg
+        run: '"%SystemRoot%\System32\tar.exe" -cf "%GITHUB_WORKSPACE%\windows-templates-ffmpeg.tar" Cpp-ffmpeg Standalone-ffmpeg'
 
       - name: Upload native component
         uses: actions/upload-artifact@v7

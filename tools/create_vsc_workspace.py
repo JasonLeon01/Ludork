@@ -15,7 +15,7 @@ WORKSPACE_BRANCHES = [
 ]
 
 WORKSPACE_SUBFOLDERS = [
-    "Server",
+    "Game/Server",
 ]
 
 

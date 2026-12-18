@@ -10,9 +10,6 @@ on:
       release:
         type: boolean
         default: false
-      skip_server:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -26,11 +23,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  server:
-    name: Server package
-    if: ${{ !inputs.skip_server }}
-    uses: ./.github/workflows/export-server.yml
-
   preparation:
     uses: ./.github/workflows/build-templates.yml
     with:
@@ -113,9 +105,9 @@ jobs:
           if not exist "obj\editor-inputs\Templates" mkdir "obj\editor-inputs\Templates"
           python -X utf8 -m tarfile -e obj/editor-inputs/artifacts/windows-luac.tar .tools/Lua --filter data
           if errorlevel 1 exit /b 1
-          python -X utf8 -m tarfile -e obj/editor-inputs/artifacts/windows-templates-plain.tar obj/editor-inputs/Templates --filter data
+          "%SystemRoot%\System32\tar.exe" -xf obj/editor-inputs/artifacts/windows-templates-plain.tar -C obj/editor-inputs/Templates
           if errorlevel 1 exit /b 1
-          python -X utf8 -m tarfile -e obj/editor-inputs/artifacts/windows-templates-ffmpeg.tar obj/editor-inputs/Templates --filter data
+          "%SystemRoot%\System32\tar.exe" -xf obj/editor-inputs/artifacts/windows-templates-ffmpeg.tar -C obj/editor-inputs/Templates
           if errorlevel 1 exit /b 1
 
       - name: Build editor launcher
@@ -226,17 +218,12 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content -LiteralPath obj/editor-package-metadata/BuildInfo.json -Raw | ConvertFrom-Json).fullVersion
-          $archiveName = "$env:ARCHIVE_PREFIX-$version-windows-x64.7z"
-          $archivePath = Join-Path $PWD $archiveName
-          Push-Location dist
-          try {
-            & "$env:ProgramFiles\7-Zip\7z.exe" a -t7z -m0=LZMA2 -mx=5 -mmt=on -mtm=off -mtc=off -mta=off $archivePath .\*
-            if ($LASTEXITCODE) { throw "7z archive failed: $LASTEXITCODE" }
-            & "$env:ProgramFiles\7-Zip\7z.exe" t $archivePath
-            if ($LASTEXITCODE) { throw "7z verification failed: $LASTEXITCODE" }
-          } finally {
-            Pop-Location
-          }
+          $archiveName = "$env:ARCHIVE_PREFIX-$version-windows-x64.tar.gz"
+          $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+          & $tar -czf $archiveName -C dist .
+          if ($LASTEXITCODE) { throw "Editor archive failed: $LASTEXITCODE" }
+          & $tar -tzf $archiveName | Out-Null
+          if ($LASTEXITCODE) { throw "Editor archive verification failed: $LASTEXITCODE" }
           "path=$archiveName" >> $env:GITHUB_OUTPUT
 
       - name: Upload editor package

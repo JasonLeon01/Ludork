@@ -62,6 +62,7 @@
   "CONSTRUCT_OPTIONS": "Build options",
   "LUDORK_SERVER_NODE_REQUIRED": "Node.js 24 or newer and npm are required.",
   "LUDORK_SERVER_MISSING": "Server source is missing or incomplete.",
+  "LUDORK_SERVER_COMMON_LINK_FAILED": "Could not link Server/lua/Common to Scripts/Common. Check that the volume supports symbolic links and that you have permission to create them.",
   "LUDORK_SERVER_START_FAILED": "The local server failed to start. See the output log.",
   "LUDORK_SERVER_ENABLE": "Enable Ludork Server",
   "LUDORK_SERVER_URL": "Server URL",

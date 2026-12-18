@@ -62,6 +62,7 @@
   "CONSTRUCT_OPTIONS": "构建选项",
   "LUDORK_SERVER_NODE_REQUIRED": "需要安装 Node.js 24 或更高版本和 npm。",
   "LUDORK_SERVER_MISSING": "找不到完整的服务端源码。",
+  "LUDORK_SERVER_COMMON_LINK_FAILED": "无法创建从 Server/lua/Common 指向 Scripts/Common 的软链接。请确认项目所在磁盘支持软链接，且当前用户有创建权限。",
   "LUDORK_SERVER_START_FAILED": "本地服务器启动失败，请查看输出日志。",
   "LUDORK_SERVER_ENABLE": "启用 Ludork 服务器",
   "LUDORK_SERVER_URL": "服务器 URL",

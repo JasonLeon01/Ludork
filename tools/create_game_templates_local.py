@@ -22,12 +22,13 @@ from Toolchain.configure_project_template import configure_project
 from Toolchain.cpp_dependencies.session import project_lock
 from Toolchain.file_workers import process_worker_count
 from Toolchain.game_template import CONTENT_DIRECTORIES, check_placeholder, content_files, discover, is_content_file, link
-from Toolchain.packaging_constants import NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, PACKAGE_CACHE_DIRECTORIES
+from Toolchain.packaging_constants import (
+    NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, PACKAGE_CACHE_DIRECTORIES, SERVER_COMMON_LINK, SERVER_COMMON_TARGET,
+)
 from tools.locale_xlsx_merge import diff_workbook, is_locale_workbook_path, merge_workbooks
 from Toolchain.project_entry import APP_NAME_TOKEN, ENTRY_SCRIPT, ENTRY_TEMPLATE, read_entry_template
-from Toolchain.server_template import FILES as SERVER_FILES, link_common, validate_source
 from Toolchain.resource_constants import RESOURCE_PACKAGES
-from Toolchain.template_contents import GENERATED_IDE_PATHS, RUNTIME_STATE_PATHS, copy_tree
+from Toolchain.template_contents import GENERATED_IDE_PATHS, RUNTIME_STATE_PATHS, authored_paths, copy_tree, validate_server_source
 
 
 _CONTENT_ROOTS = {name.casefold() for name in CONTENT_DIRECTORIES}
@@ -64,6 +65,29 @@ def safe_path(root: Path, name: str) -> Path:
     return target
 
 
+def link_common(project: Path) -> None:
+    lua = safe_path(project, "Server/lua")
+    common = safe_path(project, "Scripts/Common")
+    if not lua.is_dir() or not common.is_dir():
+        raise ValueError(f"Missing Server/lua or Scripts/Common in {project}")
+    entry = lua / "Common"
+    target = Path(SERVER_COMMON_TARGET)
+    if not os.path.lexists(entry):
+        entry.symlink_to(target, target_is_directory=True)
+        return
+    if not link(entry) or entry.resolve(strict=True) != common:
+        raise ValueError(f"Unexpected Common path: {entry}")
+    if entry.is_symlink() and entry.readlink() == target:
+        return
+    with tempfile.TemporaryDirectory(dir=lua) as temporary:
+        backup = entry.rename(Path(temporary) / "old")
+        try:
+            entry.symlink_to(target, target_is_directory=True)
+        except BaseException:
+            backup.rename(entry)
+            raise
+
+
 def export_outputs(project: Path) -> set[str]:
     record = safe_path(project, "EditorCache/ProjectExport.json")
     if not record.is_file():
@@ -77,10 +101,10 @@ def export_outputs(project: Path) -> set[str]:
 
 def is_authored_file(relative: Path, exported: set[str]) -> bool:
     root = relative.parts[0].casefold()
-    if root == "server":
-        return relative.as_posix().removeprefix("Server/") in SERVER_FILES or is_content_file(relative)
     if root in _LOCAL_STATE or relative.as_posix().casefold() in exported:
         return False
+    if root == "server":
+        return not relative.is_relative_to(SERVER_COMMON_LINK)
     if root in _CONTENT_ROOTS:
         return is_content_file(relative)
     if relative.as_posix() in _PROJECT_DOTFILES:
@@ -94,10 +118,9 @@ def is_authored_file(relative: Path, exported: set[str]) -> bool:
 
 
 def authored_base(game: Path, exported: set[str]) -> dict[str, Path]:
-    output = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."], cwd=game)
     result = {}
-    for name in output.decode("utf-8").split("\0"):
-        if name and not name.startswith("Server/") and is_authored_file(Path(name), exported):
+    for name in authored_paths(game):
+        if is_authored_file(Path(name), exported):
             path = safe_path(game, name)
             if path.is_file():
                 check_placeholder(Path(name), path)
@@ -117,6 +140,8 @@ def local_files(project: Path, known: set[str], exported: set[str]) -> dict[str,
                               and not part.startswith(".") and not link(parent / part)]
             for filename in names:
                 relative = (parent / filename).relative_to(project)
+                if name == "Server/lua" and (relative.suffix != ".lua" or filename.startswith((".", "~$"))):
+                    continue
                 if is_authored_file(relative, exported):
                     key = relative.as_posix()
                     path = safe_path(project, key)
@@ -190,10 +215,10 @@ def create(repository: Path, project: Path, inputs: dict[str, Path], state: Path
         project_file.write_bytes(server_settings(project_file.read_bytes(), project_file))
         entry = entry_bytes(read_entry_template(staging), project.name)
         (staging / ENTRY_SCRIPT).write_bytes(entry)
+        link_common(staging)
         write_state(Path(temporary) / "state", values, hashlib.sha256(entry).hexdigest())
         staging.rename(project)
         try:
-            link_common(project / "Server", project / "Scripts")
             (Path(temporary) / "state").replace(state)
         except BaseException:
             project.rename(staging)
@@ -234,16 +259,14 @@ def publish(changes: list[Change], state: Path, values: dict[str, str], entry_ha
                 if change.source is not None:
                     (staging / str(index)).replace(change.target)
             if project is not None:
-                entry = project / "Server/lua/Common"
-                link_common(project / "Server", project / "Scripts")
+                entry = project / SERVER_COMMON_LINK
+                link_common(project)
                 installed.append((entry, None))
             (staging / "state").replace(state)
         except BaseException:
             for target, backup in reversed(installed):
                 if backup is not None and backup.exists():
                     backup.replace(target)
-                elif target.is_junction():
-                    target.rmdir()
                 else:
                     target.unlink(missing_ok=True)
             raise
@@ -283,13 +306,7 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
                     if current is None and name in base:
                         conflicts.append(f"{name}: inherited from Game and cannot be deleted by an overlay")
                         continue
-                if name.startswith("Server/") and overlay is None:
-                    if name.removeprefix("Server/") not in SERVER_FILES:
-                        conflicts.append(f"{name}: register the new base source in the Server manifest first")
-                        continue
-                    target = safe_path(game.parent, name)
-                else:
-                    target = safe_path(overlay or game, name)
+                target = safe_path(overlay or game, name)
                 if overlay is not None and name in merged_locale_keys and files.get(name) is not None:
                     delta_file = Path(temporary) / ("delta_" + Path(name).name)
                     diff_workbook(base[name], files[name], delta_file)
@@ -328,9 +345,9 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
                 prepared = Path(temporary) / "Main.proj"
                 prepared.write_bytes(settings)
                 changes.append(Change(project_file, hashlib.sha256(content).hexdigest(), prepared, digest(prepared)))
-        needs_link = not write_back and not os.path.lexists(project / "Server/lua/Common")
+        needs_link = not write_back and not os.path.lexists(project / SERVER_COMMON_LINK)
         if not write_back and not needs_link:
-            link_common(project / "Server", project / "Scripts")
+            link_common(project)
         if needs_link or changes or values != record["files"] or record["generatedEntry"] != entry_hash:
             publish(changes, state, values, entry_hash, project if needs_link else None)
             if not write_back:
@@ -357,12 +374,9 @@ def run(repository: Path, selection: str | None = None, *, write_back: bool = Fa
     states = safe_path(output, ".state")
     states.mkdir(parents=True, exist_ok=True)
     with project_lock(output):
+        validate_server_source(game / "Server")
         base_exports = export_outputs(game)
         base = authored_base(game, base_exports)
-        server = repository / "Server"
-        validate_source(server)
-        link_common(server, game / "Scripts")
-        base.update({"Server/" + name: server / name for name in SERVER_FILES})
         for source in choices.values():
             project = safe_path(output, source.name if source else "Empty")
             state = safe_path(states, project.name + ".json")
@@ -383,22 +397,10 @@ def run(repository: Path, selection: str | None = None, *, write_back: bool = Fa
                     create(repository, project, inputs, state)
                     print(f"Created {project / 'Main.proj'}")
                 elif state.is_file() and project.is_dir():
-                    entry = project / "Server"
+                    entry = safe_path(project, "Server")
                     if write_back and not entry.is_dir():
                         raise ValueError(f"Missing Server directory, refresh the project first: {entry}")
-                    legacy = link(entry)
-                    if legacy:
-                        if write_back or not entry.is_symlink() or entry.resolve() != server:
-                            raise ValueError(f"Unexpected Server link, refresh the project first: {entry}")
-                        entry.unlink()
-                    try:
-                        update(project, base, inputs, game, source, state, write_back, exported, merged_locale_keys)
-                    except BaseException:
-                        if legacy:
-                            if entry.is_dir():
-                                shutil.rmtree(entry)
-                            entry.symlink_to(os.path.relpath(server, project), target_is_directory=True)
-                        raise
+                    update(project, base, inputs, game, source, state, write_back, exported, merged_locale_keys)
                 else:
                     raise ValueError(f"Project and synchronization record must exist together: {project} and {state}")
 

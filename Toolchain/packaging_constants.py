@@ -32,6 +32,18 @@ STANDALONE_TEMPLATE_NAMES = ("Standalone", "Standalone-ffmpeg")
 TEMPLATE_NAMES = CPP_TEMPLATE_NAMES + STANDALONE_TEMPLATE_NAMES
 PLAIN_TEMPLATE_NAMES = (CPP_TEMPLATE_NAMES[0], STANDALONE_TEMPLATE_NAMES[0])
 FFMPEG_TEMPLATE_NAMES = (CPP_TEMPLATE_NAMES[1], STANDALONE_TEMPLATE_NAMES[1])
+SERVER_COMMON_LINK = "Server/lua/Common"
+SERVER_COMMON_TARGET = "../../Scripts/Common"
+SERVER_TEMPLATE_REQUIRED_FILES = (
+    ".emmyrc.json", ".gitignore", "README.md", "package.json", "package-lock.json",
+    "tsconfig.json", "tsconfig.build.json", "deploy.bat", "deploy.sh",
+    "backend/main.ts", "frontend/index.html", "frontend/vite.config.ts", "frontend/src/main.tsx",
+    "lua/Main.lua", "lua/Framework/Net.lua", "third-party/README.md",
+    "tools/build.mjs", "tools/common.mjs", "tools/deploy.mjs", "tools/project.mjs", "tools/start.mjs",
+)
+SERVER_TEMPLATE_EXCLUDED_NAMES = (
+    "node_modules", "data", "config", "projects", "logs", "dist", "coverage", ".vite", ".env",
+)
 NATIVE_LUA_FILES = (
     "stub/Engine.d.lua", "stub/GlobalCore.d.lua", "stub/GlobalFunctions.d.lua",
     "stub/LuaSF.d.lua", "Engine_meta.lua", "GlobalCore_meta.lua", "GlobalFunctions_meta.lua",

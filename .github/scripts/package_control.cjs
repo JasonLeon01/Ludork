@@ -90,7 +90,6 @@ async function publishRelease({ github, context, core }, assetDirectory) {
   const buildToolsAssets = new Map(['windows-x64', 'macos-arm64'].map(platform => [
     `Ludork-BuildTools-${platform}.tar.gz`, `Ludork-BuildTools-${version}-${platform}.tar.gz`,
   ]));
-  const serverAsset = 'LudorkServer.tar.gz';
   const previews = fs.readdirSync(path.join(__dirname, '../../Editor/Assets/GameTemplates'), { withFileTypes: true })
     .filter(entry => entry.isFile() && entry.name.toLowerCase().endsWith('.png'))
     .map(entry => path.parse(entry.name).name);
@@ -101,17 +100,17 @@ async function publishRelease({ github, context, core }, assetDirectory) {
   const expected = new Set([
     ...previews.filter(name => name !== 'EMPTY').map(name => `GT_${name.toUpperCase()}.tar.gz`),
     `Ludork-${version}-windows-x64.msi`, `Ludork-${version}-windows-x64.exe`,
-    `Ludork-${version}-macos-arm64.dmg`, ...templateAssets, ...buildToolsAssets.keys(), serverAsset,
+    `Ludork-${version}-macos-arm64.dmg`, ...templateAssets, ...buildToolsAssets.keys(),
   ]);
   if (entries.length !== expected.size || entries.some(entry => !entry.isFile() || !expected.has(entry.name))) {
-    throw new Error('Release assets must contain the installers, Server, six project bases, all game template overlays and both BuildTools archives.');
+    throw new Error('Release assets must contain the installers, six project bases, all game template overlays and both BuildTools archives.');
   }
   const assets = entries.map(entry => {
     const filename = path.join(assetDirectory, entry.name);
     const size = fs.statSync(filename).size;
     if (size === 0) throw new Error(`Release asset is empty: ${entry.name}`);
     fs.accessSync(filename, fs.constants.R_OK);
-    const name = entry.name === serverAsset ? `LudorkServer-${version}.tar.gz` : (buildToolsAssets.get(entry.name) ?? entry.name);
+    const name = buildToolsAssets.get(entry.name) ?? entry.name;
     return { name, filename, size };
   });
 

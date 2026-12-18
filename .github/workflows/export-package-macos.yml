@@ -7,9 +7,6 @@ on:
       release:
         type: boolean
         default: false
-      skip_server:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -22,5 +19,4 @@ jobs:
     with:
       templates: true
       release: ${{ inputs.release == true }}
-      skip_server: ${{ inputs.skip_server == true }}
     secrets: inherit
