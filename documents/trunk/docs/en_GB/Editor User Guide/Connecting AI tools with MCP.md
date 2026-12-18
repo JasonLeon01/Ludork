@@ -42,10 +42,17 @@ By default the client can inspect the project, validate data, search code and do
 | `--allow run` | Build, export, launch and stop the game. These actions can execute project code and plug-in hooks. |
 | `--allow edit,delete` | Also preview and confirm file deletions. `delete` requires `edit`. |
 | `--import-root <absolute-directory>` | Allow media imports from this directory with `edit`. Repeat for each source folder. |
+| `--allow-plugin <id>` | Allow registered tools from this plug-in. Repeat for each exact manifest ID. Each tool still requires its operation permissions. |
 
 When a C++ Source project needs generated files on opening, automatic preparation requires `run`. For `preparation_required`, open the project in Ludork to complete preparation or reconnect with that permission. Confirm compiler changes in the editor.
 
+Plug-in tools are disabled by default. For example, add `"--allow-plugin", "Example.UiTools"` to `args` and reconnect to allow this plug-in's read tools. Add `"--allow", "edit"` for its editing tools. This also enables built-in edits and edits from other allowed plug-ins. Only allow trusted plug-ins. Their code runs with the editor's privileges.
+
+Before the first project call, `tools/list` shows only built-in tools. After `ludork_project_status` connects, Ludork adds eligible tools from loaded global and current-project plug-ins and notifies the client if the list changed. If the client still shows the old list, check `ludork_capabilities` again on the same connection. Compare `allowedPlugins` (authorised IDs) with `tools` (available names and permissions), then ask the client to refresh `tools/list`. Reconnect to the project after an editor restart. See [Registering MCP tools](<../Plug-in Development and Installation/Registration and Hook Reference.md#mcp-tools>).
+
 ## Review and save edits
+
+To check editable fields, call `ludork_resource_schema` with `{"section":"Particles"}`, for example. The result includes field types, constraints and an example. Supply an existing `key` to narrow the result. Without one, `Configs` and `TextConfigs` group their fields by configuration or type in `variants`. You can skip this lookup if you know the fields. Use `ludork_resource_validate` to check actual values.
 
 For resources, assets and UI controls, `offset` starts at 0 and `limit` defaults to 50 (maximum 200). Search with `query`, then read the selected source `path` or documentation `key` from `startLine` (first line 1). Source search skips files larger than 1 MiB, the server directory and build outputs.
 

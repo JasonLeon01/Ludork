@@ -4,9 +4,55 @@ Reference for every registration method, command context, host bridge and lifecy
 
 ## Scope and execution order
 
-- **Active scope:** The start page loads global plug-ins only. A project window combines global plug-ins with that project's plug-ins across menus, map context menus, text hints, display names, Export/Run/Pack hooks and export-participant fingerprints. Each window resolves these registrations against its own project, even when another project window has focus.
-- **Source precedence:** Within each scope, working-directory and user registrations merge by plug-in ID with the working-directory copy winning; only the selected copy contributes commands, providers and hooks.
+- **Active scope:** The start page loads global plug-ins only. A project window combines global plug-ins with that project's plug-ins across menus, MCP tools, map context menus, text hints, display names, Export/Run/Pack hooks and export-participant fingerprints. Each window resolves these registrations against its own project, even when another project window has focus.
+- **Source precedence:** Within each scope, working-directory and user registrations merge by plug-in ID with the working-directory copy winning; only the selected copy contributes commands, tools, providers and hooks.
 - **Ordering and uniqueness:** Global plug-ins run before project plug-ins for providers and hooks. Menu items sort by menu location and `Order` (global commands win ties). Plug-in IDs and command IDs must be unique within the effective global-plus-current-project set — ordinary menu commands and map context-menu commands share one command-ID namespace. Conflicting registrations fail rather than overwriting earlier ones. Independent project scopes may reuse IDs, and one project's load failure never blocks global or other-project plug-ins.
+
+## MCP tools
+
+Call `RegisterToolset(new PluginToolset(name, tools))` inside `Register`. Only explicitly registered tools appear in MCP. Menu commands and hooks stay separate. The following example uses `Ludork.Plugin.Abstractions` and `System.Text.Json.Nodes` to read a UI asset from the editor, including unsaved changes.
+
+```csharp
+public void Register(IPluginRegistrar registrar)
+{
+    JsonObject schema = new()
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject
+        {
+            ["key"] = new JsonObject { ["type"] = "string" }
+        },
+        ["required"] = new JsonArray("key"),
+        ["additionalProperties"] = false
+    };
+    registrar.RegisterToolset(new PluginToolset("ui", [
+        new PluginToolDefinition("read_type", "Read a UI asset's type by key.",
+            PluginToolAccess.Read, schema, async (context, args, token) =>
+            {
+                string key = args["key"]!.GetValue<string>();
+                JsonObject asset = await context.ReadResourceAsync("UI", key, token);
+                return asset["value"]?["type"]?.DeepClone();
+            })
+    ]));
+}
+```
+
+Use names matching `[a-z][a-z0-9_]*` for toolsets and tools. Ludork lowercases the manifest ID and replaces dots and hyphens with underscores. For `Example.UiTools`, the example becomes `ludork_plugin_example_uitools_ui_read_type`. Duplicate tool names after conversion fail registration. [Authorise the plug-in](<../Editor User Guide/Connecting AI tools with MCP.md#choose-permissions>), then pass `{"key":"Title"}` to inspect the Title UI.
+
+Each `PluginToolDefinition` supplies a name, description, `PluginToolAccess`, input schema and asynchronous handler. The input is an object. Set `properties` and `additionalProperties: false` on every object, including nested ones. An optional `required` array lists declared keys once each. The host reserves `revision` and `confirmation` at the top level. Use `type` to declare strings, 32-bit integers, numbers, booleans, objects or arrays with `items`. You can add a non-empty `enum` and a `description`. Unsupported keywords fail registration.
+
+The handler receives a `PluginToolContext`, a `JsonObject` of arguments and a `CancellationToken`, and returns `Task<JsonNode?>`. Pass the token to asynchronous work and use the context only during this call. `ReadResourceAsync(section, key, token)` returns the `data` object from `ludork_resource_read`. Keep credentials and private settings out of results and logs. If the handler throws, `Run` reports a failed task and other calls return `plugin_failed`.
+
+| Access | Handler contract |
+|---|---|
+| `Read` | Return JSON without changing the project. |
+| `Edit` | Return one operation for the editor to apply to its working copy. The client supplies the current `revision` to the outer tool. Leave saving to the separate review and save workflow. |
+| `Run` | Start on an idle project with all edits saved. The client receives a `taskId`. Log progress with `context.WriteLine(message)`. The result appears in `ludork_task_status` as `data.output`. Checking status, reading logs and cancelling require access to the plug-in. Starting and cancelling also require `run`. |
+| `Delete` | Return a project-relative file path as a JSON string during preview. The editor checks references and handles deletion. |
+
+For `Edit`, use `resource_edit`, `resource_create`, `resource_batch`, `map_paint`, `map_layers`, `map_actors` or `world_place`. For example, to change the simulation rate of an existing particle effect, return `{"operation":"resource_edit","arguments":{"section":"Particles","key":"Sparks","changes":{"simulationRate":60}}}`.
+
+For `Delete`, Ludork registers a companion tool with the suffix `_preview`. Call it with the tool arguments and current `revision`. Review the target, then call the matching deletion tool on the same connection with the same arguments, revision and single-use `confirmation` within two minutes. A new preview replaces the previous confirmation on that connection. The editor rechecks the target and deletes it without running the handler again. [Deletion is immediate and cannot be undone](<../Editor User Guide/Connecting AI tools with MCP.md#manage-files>).
 
 ## Menu commands
 

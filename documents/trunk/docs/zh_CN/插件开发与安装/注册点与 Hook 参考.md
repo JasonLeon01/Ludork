@@ -4,9 +4,55 @@
 
 ## 作用域与执行顺序
 
-- **生效作用域**：启动页仅加载全局插件；项目窗口会将全局插件与当前项目插件合并生效，覆盖普通菜单、地图右键菜单、文本提示、显示名称、Export／Run／Pack Hook 与导出参与者指纹。每个窗口都使用自身项目对应的注册，即使另一个项目窗口已获得焦点。
-- **来源优先级**：在各自作用域内，工作目录与用户目录的注册记录按插件 ID 合并，工作目录副本优先；仅有被选中的副本会提供命令、提供器与 Hook。
+- **生效作用域**：启动页仅加载全局插件；项目窗口会将全局插件与当前项目插件合并生效，覆盖普通菜单、MCP 工具、地图右键菜单、文本提示、显示名称、Export／Run／Pack Hook 与导出参与者指纹。每个窗口都使用自身项目对应的注册，即使另一个项目窗口已获得焦点。
+- **来源优先级**：在各自作用域内，工作目录与用户目录的注册记录按插件 ID 合并，工作目录副本优先；仅有被选中的副本会提供命令、工具、提供器与 Hook。
 - **排序与唯一性**：提供器与 Hook 按“先全局插件、后项目插件”的顺序执行；菜单项按菜单位置与 `Order` 排序，排序值相同时全局命令在前。插件 ID 与命令 ID 必须在有效的“全局＋当前项目”集合内唯一——普通菜单命令与地图项右键菜单命令共用同一个命令 ID 命名空间。发生冲突时注册失败且不会覆盖已有注册。不同项目作用域之间允许复用 ID，且单个项目的加载失败不会影响全局插件或其他项目插件。
+
+## MCP 工具
+
+在 `Register` 中调用 `RegisterToolset(new PluginToolset(name, tools))`。只有显式注册的工具才会出现在 MCP 中，菜单命令和 Hook 不会自动开放。下例使用 `Ludork.Plugin.Abstractions` 和 `System.Text.Json.Nodes` 读取编辑器中的 UI 资源，包含未保存的修改。
+
+```csharp
+public void Register(IPluginRegistrar registrar)
+{
+    JsonObject schema = new()
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject
+        {
+            ["key"] = new JsonObject { ["type"] = "string" }
+        },
+        ["required"] = new JsonArray("key"),
+        ["additionalProperties"] = false
+    };
+    registrar.RegisterToolset(new PluginToolset("ui", [
+        new PluginToolDefinition("read_type", "Read a UI asset's type by key.",
+            PluginToolAccess.Read, schema, async (context, args, token) =>
+            {
+                string key = args["key"]!.GetValue<string>();
+                JsonObject asset = await context.ReadResourceAsync("UI", key, token);
+                return asset["value"]?["type"]?.DeepClone();
+            })
+    ]));
+}
+```
+
+工具集名和工具名须匹配 `[a-z][a-z0-9_]*`。Ludork 将清单中的插件 ID 转为小写，并将点号和连字符替换为下划线。若 ID 为 `Example.UiTools`，示例中的工具名为 `ludork_plugin_example_uitools_ui_read_type`。转换后重名会导致注册失败。[授权该插件](<../编辑器用户指南/用 MCP 连接 AI 工具.md#选择权限>)后，传入 `{"key":"Title"}` 即可查看 Title 界面的类型。
+
+每个 `PluginToolDefinition` 包含名称、说明、`PluginToolAccess`、输入结构和异步处理函数。输入须为对象。所有对象（含嵌套对象）都要声明 `properties` 和 `additionalProperties: false`。可用 `required` 数组指定必填字段，仅限已声明的字段且不得重复。宿主保留 `revision` 和 `confirmation` 两个顶层参数名。用 `type` 声明字符串、32 位整数、数字、布尔值、对象或带 `items` 的数组。可以添加非空的 `enum` 数组和 `description`，使用不支持的关键字会导致注册失败。
+
+处理函数接收 `PluginToolContext`、包含参数的 `JsonObject` 和 `CancellationToken`，返回 `Task<JsonNode?>`。执行异步操作时传递取消令牌。上下文仅在本次调用期间有效。`ReadResourceAsync(section, key, token)` 返回 `ludork_resource_read` 结果中的 `data` 对象。请勿在结果和日志中包含凭据或私密设置。若处理函数抛出异常，`Run` 会将任务标记为失败，其他调用返回 `plugin_failed`。
+
+| 权限 | 处理函数约定 |
+|---|---|
+| `Read` | 返回 JSON，保持项目不变。 |
+| `Edit` | 返回一项操作，由编辑器应用到工作副本。客户端调用外层工具时提供当前 `revision`。保存仍需单独审阅变更并显式执行。 |
+| `Run` | 确保项目空闲且已保存全部修改。客户端收到 `taskId`。用 `context.WriteLine(message)` 记录进度。结果保存在 `ludork_task_status` 返回的 `data.output` 中。查询状态、读取日志和取消任务都需要该插件的授权。启动和取消任务还需要 `run` 权限。 |
+| `Delete` | 预检时以 JSON 字符串返回项目相对文件路径。编辑器检查引用并处理删除。 |
+
+`Edit` 支持 `resource_edit`、`resource_create`、`resource_batch`、`map_paint`、`map_layers`、`map_actors` 和 `world_place`。例如，要修改现有粒子效果的模拟频率，可返回 `{"operation":"resource_edit","arguments":{"section":"Particles","key":"Sparks","changes":{"simulationRate":60}}}`。
+
+使用 `Delete` 时，Ludork 会同时注册带 `_preview` 后缀的预检工具。传入工具参数和当前 `revision` 进行预检。核对目标后，在两分钟内通过同一连接调用配对的删除工具，传入相同的参数、版本和一次性 `confirmation`。同一连接上新的预检会使前一次预检的确认凭据失效。编辑器会再次核对目标并删除文件，期间不会再次执行插件处理函数。[删除立即生效且无法撤销](<../编辑器用户指南/用 MCP 连接 AI 工具.md#管理文件>)。
 
 ## 菜单命令
 

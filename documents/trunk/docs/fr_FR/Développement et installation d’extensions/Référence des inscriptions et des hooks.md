@@ -4,9 +4,55 @@ Référence de toutes les méthodes d’inscription, contextes de commande, pass
 
 ## Portée et ordre d’exécution
 
-- **Portée active :** la page de démarrage ne charge que les extensions globales. Une fenêtre de projet combine les extensions globales et celles de ce projet pour les menus, les menus contextuels de carte, les indications de texte, les noms affichés, les hooks Export/Run/Pack et les empreintes des participants à l’exportation. Chaque fenêtre résout ces inscriptions par rapport à son propre projet, même lorsqu’une autre fenêtre de projet a le focus.
-- **Préséance des sources :** dans chaque portée, les inscriptions du répertoire de travail et celles de l’utilisateur fusionnent par ID d’extension, la copie du répertoire de travail l’emportant ; seule la copie sélectionnée contribue des commandes, des fournisseurs et des hooks.
+- **Portée active :** la page de démarrage ne charge que les extensions globales. Une fenêtre de projet combine les extensions globales et celles de ce projet pour les menus, les outils MCP, les menus contextuels de carte, les indications de texte, les noms affichés, les hooks Export/Run/Pack et les empreintes des participants à l’exportation. Chaque fenêtre résout ces inscriptions par rapport à son propre projet, même lorsqu’une autre fenêtre de projet a le focus.
+- **Préséance des sources :** dans chaque portée, les inscriptions du répertoire de travail et celles de l’utilisateur fusionnent par ID d’extension, la copie du répertoire de travail l’emportant ; seule la copie sélectionnée contribue des commandes, des outils, des fournisseurs et des hooks.
 - **Ordre et unicité :** les extensions globales s’exécutent avant les extensions de projet pour les fournisseurs et les hooks. Les éléments de menu sont triés par emplacement de menu et par `Order` (les commandes globales l’emportent en cas d’égalité). Les ID d’extension et les ID de commande doivent être uniques au sein de l’ensemble effectif des extensions globales et du projet actuel — les commandes de menu ordinaires et les commandes de menu contextuel de carte partagent un seul espace de noms d’ID de commande. Les inscriptions en conflit échouent au lieu d’écraser les précédentes. Des portées de projet indépendantes peuvent réutiliser des ID, et l’échec de chargement d’un projet ne bloque jamais les extensions globales ni celles des autres projets.
+
+## Outils MCP
+
+Appelez `RegisterToolset(new PluginToolset(name, tools))` dans `Register`. Seuls les outils explicitement inscrits apparaissent dans MCP. Les commandes de menu et les hooks restent distincts. L’exemple suivant utilise `Ludork.Plugin.Abstractions` et `System.Text.Json.Nodes` pour lire une ressource d’interface dans l’éditeur, y compris les modifications non enregistrées.
+
+```csharp
+public void Register(IPluginRegistrar registrar)
+{
+    JsonObject schema = new()
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject
+        {
+            ["key"] = new JsonObject { ["type"] = "string" }
+        },
+        ["required"] = new JsonArray("key"),
+        ["additionalProperties"] = false
+    };
+    registrar.RegisterToolset(new PluginToolset("ui", [
+        new PluginToolDefinition("read_type", "Read a UI asset's type by key.",
+            PluginToolAccess.Read, schema, async (context, args, token) =>
+            {
+                string key = args["key"]!.GetValue<string>();
+                JsonObject asset = await context.ReadResourceAsync("UI", key, token);
+                return asset["value"]?["type"]?.DeepClone();
+            })
+    ]));
+}
+```
+
+Les noms des ensembles d’outils et des outils doivent respecter le motif `[a-z][a-z0-9_]*`. Ludork convertit l’ID du manifeste en minuscules et remplace les points et traits d’union par des tirets bas. Pour `Example.UiTools`, l’outil de l’exemple se nomme `ludork_plugin_example_uitools_ui_read_type`. Un nom en double après conversion fait échouer l’inscription. [Autorisez l’extension](<../Guide de l’éditeur/Connecter des outils d’IA avec MCP.md#choisir-les-permissions>), puis transmettez `{"key":"Title"}` pour consulter le type de l’interface Title.
+
+Chaque `PluginToolDefinition` fournit un nom, une description, un niveau `PluginToolAccess`, un schéma d’entrée et un gestionnaire asynchrone. L’entrée est un objet. Déclarez `properties` et `additionalProperties: false` sur chaque objet, y compris les objets imbriqués. Le tableau facultatif `required` accepte les champs déclarés, sans doublons. L’hôte réserve `revision` et `confirmation` au premier niveau. Utilisez `type` pour les chaînes, les entiers sur 32 bits, les nombres, les booléens, les objets et les tableaux avec `items`. Vous pouvez ajouter un tableau `enum` non vide et une `description`. Un mot-clé non pris en charge fait échouer l’inscription.
+
+Le gestionnaire reçoit un `PluginToolContext`, un `JsonObject` contenant les arguments et un `CancellationToken`. Il renvoie `Task<JsonNode?>`. Transmettez le jeton d’annulation aux opérations asynchrones. Le contexte est valable uniquement pendant cet appel. `ReadResourceAsync(section, key, token)` renvoie l’objet `data` de `ludork_resource_read`. Excluez les identifiants secrets et les réglages privés des résultats et des journaux. Si le gestionnaire lève une exception, `Run` signale l’échec de la tâche et les autres appels renvoient `plugin_failed`.
+
+| Accès | Contrat du gestionnaire |
+|---|---|
+| `Read` | Renvoyez du JSON sans modifier le projet. |
+| `Edit` | Renvoyez une opération que l’éditeur appliquera à sa copie de travail. Le client fournit la `revision` actuelle à l’outil de l’extension. L’examen des modifications et l’enregistrement restent des étapes distinctes. |
+| `Run` | Le projet doit être disponible et les modifications enregistrées. Le client reçoit un `taskId`. Consignez la progression avec `context.WriteLine(message)`. Le résultat figure dans `data.output` de `ludork_task_status`. L’accès à l’extension est requis pour consulter l’état, lire les journaux ou annuler la tâche. Le lancement et l’annulation exigent aussi `run`. |
+| `Delete` | Lors de la prévisualisation, renvoyez le chemin du fichier relatif au projet sous forme de chaîne JSON. L’éditeur vérifie les références et gère la suppression. |
+
+Pour `Edit`, utilisez `resource_edit`, `resource_create`, `resource_batch`, `map_paint`, `map_layers`, `map_actors` ou `world_place`. Par exemple, pour modifier la fréquence de simulation d’un effet de particules existant, renvoyez `{"operation":"resource_edit","arguments":{"section":"Particles","key":"Sparks","changes":{"simulationRate":60}}}`.
+
+Pour `Delete`, Ludork inscrit aussi un outil de prévisualisation portant le suffixe `_preview`. Appelez-le avec les arguments de l’outil et la `revision` actuelle. Vérifiez la cible, puis appelez l’outil de suppression correspondant dans les deux minutes, sur la même connexion, avec les mêmes arguments, la même révision et la `confirmation` à usage unique. Une nouvelle prévisualisation invalide la confirmation précédente sur la même connexion. L’éditeur vérifie à nouveau la cible et la supprime sans rappeler le gestionnaire. [La suppression est immédiate et irréversible dans l’éditeur](<../Guide de l’éditeur/Connecter des outils d’IA avec MCP.md#gérer-les-fichiers>).
 
 ## Commandes de menu
 

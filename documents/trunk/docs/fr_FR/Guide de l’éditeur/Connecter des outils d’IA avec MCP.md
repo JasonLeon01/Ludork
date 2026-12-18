@@ -42,10 +42,17 @@ Par défaut, le client peut examiner le projet, valider les données, rechercher
 | `--allow run` | Compiler, exporter, lancer et arrêter le jeu. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
 | `--allow edit,delete` | Permettre aussi de prévisualiser et de confirmer des suppressions de fichiers. `delete` exige `edit`. |
 | `--import-root <répertoire-absolu>` | Avec `edit`, autoriser l’importation de médias depuis ce dossier. Répétez l’option pour chaque dossier source. |
+| `--allow-plugin <id>` | Autoriser les outils inscrits par une extension. Répétez l’option pour chaque ID exact du manifeste. Chaque outil exige aussi les permissions correspondant à son action. |
 
 Si un projet C++ Source doit générer des fichiers à l’ouverture, la préparation automatique exige `run`. En cas d’erreur `preparation_required`, ouvrez le projet dans Ludork pour terminer la préparation ou reconnectez le client avec cette permission. Confirmez les changements de compilateur dans l’éditeur.
 
+Les outils des extensions sont désactivés par défaut. Par exemple, ajoutez `"--allow-plugin", "Example.UiTools"` à `args` et reconnectez-vous pour autoriser les outils en lecture seule de cette extension. Ajouter `"--allow", "edit"` active aussi bien ses outils d’édition que ceux des autres extensions autorisées et de l’éditeur. Les extensions s’exécutent avec les privilèges de l’éditeur. N’autorisez que des extensions de confiance.
+
+Avant le premier appel concernant le projet, `tools/list` affiche uniquement les outils intégrés. Une fois la connexion établie par `ludork_project_status`, Ludork ajoute les outils autorisés des extensions globales et de celles du projet actif déjà chargées. Il avertit le client si la liste change. Si le client conserve l’ancienne liste, consultez de nouveau `ludork_capabilities` sur la même connexion. Comparez `allowedPlugins` (ID autorisés) avec `tools` (noms et permissions des outils disponibles), puis demandez au client d’actualiser `tools/list`. Après un redémarrage de l’éditeur, reconnectez-vous au projet. Voir [Inscrire des outils MCP](<../Développement et installation d’extensions/Référence des inscriptions et des hooks.md#outils-mcp>).
+
 ## Vérifier et enregistrer les modifications
+
+Pour connaître les champs modifiables, appelez `ludork_resource_schema` avec, par exemple, `{"section":"Particles"}`. Le résultat contient les types des champs, les contraintes et un exemple. Indiquez la `key` d’une ressource existante pour affiner la réponse. En son absence, `Configs` et `TextConfigs` regroupent les champs par configuration ou par type dans `variants`. Vous pouvez omettre cette consultation si vous connaissez les champs. Vérifiez les valeurs proposées avec `ludork_resource_validate`.
 
 Pour les listes de ressources, de médias et de contrôles UI, `offset` commence à 0 et `limit` vaut 50 par défaut (maximum 200). Recherchez avec `query` puis lisez le fichier source par `path` ou le document par `key` à partir de `startLine` (première ligne 1). La recherche dans les sources ignore les fichiers de plus de 1 Mio, le répertoire du serveur et les produits de compilation.
 

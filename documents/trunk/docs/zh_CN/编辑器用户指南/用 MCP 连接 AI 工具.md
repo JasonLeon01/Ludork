@@ -42,10 +42,17 @@ args = ["--mcp", "--project", "/Users/me/Games/Tower/Main.proj"]
 | `--allow run` | 编译、导出、运行及停止游戏。这些操作可能执行项目代码和插件钩子。 |
 | `--allow edit,delete` | 另可预检并确认删除文件。`delete` 必须与 `edit` 一起使用。 |
 | `--import-root <绝对目录>` | 配合 `edit` 允许从该目录导入媒体。可重复指定多个来源目录。 |
+| `--allow-plugin <id>` | 允许使用指定插件注册的工具。按清单中的 ID 原样填写，每个插件单独指定一次。各工具仍需相应的操作权限。 |
 
 C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 `run` 权限。遇到 `preparation_required` 时，可先在 Ludork 中打开项目完成准备，或授权后重新连接。更换编译器仍需在编辑器中确认。
 
+默认不开放插件工具。例如，在 `args` 中添加 `"--allow-plugin", "Example.UiTools"` 并重新连接，就可以使用该插件的只读工具。再添加 `"--allow", "edit"` 可开放编辑工具，这也会启用内置编辑工具以及其他已授权插件的编辑工具。插件代码以编辑器进程的权限运行，请仅授权可信插件。
+
+首次调用项目工具前，`tools/list` 仅列出内置工具。通过 `ludork_project_status` 连接项目后，Ludork 会加入已加载的全局插件和当前项目插件中获准使用的工具，列表有变化时会通知客户端。如果客户端仍显示旧列表，可在同一连接上再次调用 `ludork_capabilities`，对照 `allowedPlugins` 中的已授权 ID 与 `tools` 中的可用工具名和权限，再让客户端刷新 `tools/list`。编辑器重启后需要重新连接项目。开发插件时可参考[注册 MCP 工具](<../插件开发与安装/注册点与 Hook 参考.md#mcp-工具>)。
+
 ## 检查并保存修改
+
+需要了解可编辑字段时，调用 `ludork_resource_schema`，例如传入 `{"section":"Particles"}` 可查看粒子资源的字段类型、约束和示例。传入现有资源的 `key` 可缩小查询范围。省略时，`Configs` 和 `TextConfigs` 会在 `variants` 中按配置或类型分组列出字段。已知字段时可以跳过这一步。用 `ludork_resource_validate` 校验实际提交的值。
 
 列出资源、素材或 UI 控件时，`offset` 从 0 开始，`limit` 默认为 50，最多 200。用 `query` 搜索，再通过源码 `path` 或文档 `key` 指定要读取的内容，`startLine` 从 1 开始。源码搜索跳过大于 1 MiB 的文件、服务器目录和构建产物。
 
