@@ -34,6 +34,8 @@ The editor looks for a base under `Templates/` and gameplay content under `GameT
 
 Both C++ Source archives work on Windows and macOS and include the editable `Server/` directory. Standalone archives contain platform-specific executables and omit `Server/`.
 
+The full Windows development package (`.tar.gz`) includes both C++ Source templates as directories under `Templates/`. Use an extractor that preserves directory symlinks.
+
 | Template | Windows x64 | macOS ARM64 |
 |---|---|---|
 | C++ Source | `game-source.tar.gz` | `game-source.tar.gz` |
@@ -57,7 +59,7 @@ Windows, Linux and macOS use shared FFmpeg libraries, whereas iOS, HarmonyOS, An
 
 ## Template targets
 
-- **Include Server** is available only for **C++ Source** and is off by default. Install Node.js 24 or newer and npm to enable the checkbox. The project directory name must be valid and fit within 64 UTF-8 bytes, with no slashes, backslashes or control characters. If you select this option, the editor keeps `Server/`, applies the selected game template’s server modules, links the [shared Lua modules](<../Simple Server/Deployment and Editor Settings.md#shared-lua-modules>) and enables [Run Local Server](<../Simple Server/Deployment and Editor Settings.md#configure-the-development-client>). Otherwise, the editor removes `Server/` from the new project after copying or extracting the base and skips the template’s server modules.
+- **Include Server** is available only for **C++ Source** and is off by default. Install Node.js 24 or newer and npm to enable the checkbox. The project directory name must be valid and fit within 64 UTF-8 bytes, with no slashes, backslashes or control characters. If you select this option, the editor keeps `Server/` and its link to the [shared Lua modules](<../Simple Server/Deployment and Editor Settings.md#shared-lua-modules>), applies the selected game template’s server modules and enables [Run Local Server](<../Simple Server/Deployment and Editor Settings.md#configure-the-development-client>). Otherwise, the editor skips the link and server modules, then removes `Server/` from the new project after copying or extracting the base.
 - **Packaging options:** Script compilation, shader encryption, data encryption, save encryption and **Archive Assets, Data and Scripts (.ldpak)** are packaging options rather than template types. See [Run, Debug and Package](<../Editor User Guide/Run Debug and Package.md>) for complete option behaviour.
 - **Excluded generated outputs:** Templates omit the Lua modules and declarations exported from General Data, animations and particles, as well as UI and locale exports (`Scripts/Internal/UI/`, `Scripts/stub/Internal/UI/`, `Scripts/stub/Internal/UIWindows/`, generated locale Lua files and `EditorCache/ProjectExport.json`, all in `.gitignore`), material caches and release `Data/RuntimeSettings.json`/`.ldc`. **C++ Source** also omits `build-web` and `dist`. Run **Export** to generate the project's Lua files. The game [prepares materials at initialisation](<../Editor User Guide/Materials.md#runtime-generation>).
 - **Included authored sources:** Templates include UI JSON, authored material graphs under `Data/Materials`, handwritten Controllers and declarations, `Scripts/Source/Locale/Core.lua`, General Data JSON and the Game Variable Manager's Lua pair, native binding declarations and optional `Data/MaterialCombinations.json` for [additional material combinations](<../Editor User Guide/Materials.md#material-combinations>) (combined at initialisation with map combinations).

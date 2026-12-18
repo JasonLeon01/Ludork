@@ -77,7 +77,9 @@ Le Lua du serveur utilise du Lua 5.4 ordinaire, sans les modules client Standard
 
 Placez le code partagé entre le client et le serveur dans `Scripts/Common/`. Par exemple, définissez et renvoyez une table de constantes dans `Scripts/Common/Enums/NetRpc.lua`, puis chargez-la de chaque côté avec `local NetRpc = require("Common.Enums.NetRpc")`. Utilisez du Lua 5.4 standard, sans globales ni modules natifs propres au client. Chaque côté charge sa propre copie en mémoire, de sorte que modifier une table d’un côté n’affecte jamais l’autre.
 
-Si vous cochez **Inclure le serveur**, l’éditeur crée le lien symbolique `Server/lua/Common` vers le répertoire `../../Scripts/Common`. Ce chemin relatif reste valide quand vous déplacez ou renommez le dossier du projet. Le volume doit prendre en charge les liens symboliques et votre compte doit avoir le droit d’en créer.
+Les deux modèles C++ Source incluent le lien symbolique `Server/lua/Common` vers le répertoire `../../Scripts/Common`. Si vous cochez **Inclure le serveur**, la copie ou l’extraction du modèle préserve ce lien. Le chemin relatif reste valide quand vous déplacez ou renommez le dossier du projet.
+
+En cas d’extraction manuelle, utilisez un outil qui préserve les liens symboliques vers les répertoires. Le volume doit prendre en charge les liens symboliques et votre compte doit avoir le droit d’en créer. Sous Windows, définissez `core.symlinks=true` avant d’extraire les sources du projet avec Git. Sinon, Git enregistre la cible dans un fichier texte et la compilation du serveur échoue.
 
 Modifiez les fichiers sous `Scripts/Common/` puis relancez le jeu pour appliquer vos changements. Comme ces scripts partagés sont empaquetés dans le client, gardez les secrets et la logique propre au serveur hors de ce répertoire.
 

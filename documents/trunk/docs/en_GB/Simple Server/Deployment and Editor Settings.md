@@ -77,7 +77,9 @@ Server Lua uses ordinary Lua 5.4 with no client Standard, `Engine` or `GlobalCor
 
 Keep code shared between client and server in `Scripts/Common/`. For example, define and return a table of constants in `Scripts/Common/Enums/NetRpc.lua`, then load it on either side with `local NetRpc = require("Common.Enums.NetRpc")`. Use plain Lua 5.4 without client-only globals or native modules. Each side loads its own copy into memory, so mutating a table on one side never affects the other.
 
-With **Include Server** selected, the editor creates the directory symlink `Server/lua/Common` using the relative target `../../Scripts/Common`. Moving or renaming the whole project preserves the link. The project volume must support symbolic links and your account must have permission to create them.
+Both C++ Source templates include the directory symlink `Server/lua/Common` with the relative target `../../Scripts/Common`. With **Include Server** selected, copying or extracting the template preserves this link. It remains valid when you move or rename the whole project.
+
+If you extract the archive manually, use a tool that preserves directory symlinks. The project volume must support symbolic links and your account must have permission to create them. When using Git on Windows, set `core.symlinks=true` before checking out the project. Otherwise Git writes the target path to a text file and the server build rejects it.
 
 Edit the files under `Scripts/Common/` and restart Play to pick up changes. Because shared scripts are packaged into the client, keep credentials and server-only logic outside this directory.
 
