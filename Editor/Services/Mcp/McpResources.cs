@@ -23,6 +23,9 @@ internal static class McpResources
             McpAccess.Read, McpSchema.Object(("section", section, false), ("query", query, false),
                 ("offset", offset, false), ("limit", limit, false)),
             (context, args, _) => Task.FromResult(list(context, args)));
+        yield return new("resource_schema", "Describe editable fields, types, constraints and an example for resource creation, editing or validation.",
+            McpAccess.Read, McpSchema.Object(("section", section, true), ("key", McpSchema.String("Existing resource key to resolve variant fields."), false)),
+            (context, args, _) => Task.FromResult(describe(context, args)));
         yield return new("resource_read", "Read the editable working copy. Maps and UI use extensionless keys. GameVariables use variable names.",
             McpAccess.Read, McpSchema.Object(("section", section, true), ("key", McpSchema.String("Resource key"), true)),
             (context, args, _) => Task.FromResult(read(context, args)));
@@ -47,7 +50,7 @@ internal static class McpResources
             (context, args, token) => Task.Run(() => source(context, args), token));
         yield return new("docs_search", "Search the versioned official manual online, or read a page by its document key.",
             McpAccess.Read, McpSchema.Object(("query", query, false), ("key", McpSchema.String("Document key to read"), false),
-                ("startLine", McpSchema.Integer("First line, starting at one"), false), ("limit", limit, false)), docsAsync);
+                ("startLine", McpSchema.Integer("First line, starting at one"), false), ("limit", limit, false)), docsAsync, OpenWorld: true);
     }
 
     private static int skip(JsonObject args) => Math.Max(0, args["offset"]?.GetValue<int>() ?? 0);
@@ -81,20 +84,43 @@ internal static class McpResources
         return new { total, items };
     }
 
+    private static GameVariableDefinition requireVariable(McpContext context, string key)
+    {
+        if (!context.Session.GameVariables.TryGet(key, out GameVariableDefinition? item) || item is null)
+            throw new McpException("not_found", "Unknown game variable.");
+        return item;
+    }
+
+    private static EditorDocument requireDocument(McpContext context, string section, string key)
+    {
+        McpAuthoring.CheckKey(context.Data, section, key);
+        EditorDocument? document = context.Data.GetDocument(section, key);
+        if (document?.InternalData is null || document.Key != key || document.Section != section)
+            throw new McpException("not_found", "Unknown resource. Use resource_list to check spelling and case.");
+        return document;
+    }
+
+    private static object describe(McpContext context, JsonObject args)
+    {
+        string section = args["section"]!.GetValue<string>();
+        string? key = args["key"]?.GetValue<string>();
+        string? type = key is null ? null : section == "GameVariables"
+            ? requireVariable(context, key).Type.ToString()
+            : JsonScalar.String(requireDocument(context, section, key).InternalData!["type"]);
+        return McpAuthoring.DescribeResource(context.Data, section, key, type);
+    }
+
     private static object read(McpContext context, JsonObject args)
     {
         string section = args["section"]!.GetValue<string>();
         string key = args["key"]!.GetValue<string>();
         if (section == "GameVariables")
         {
-            if (!context.Session.GameVariables.TryGet(key, out GameVariableDefinition? item) || item is null)
-                throw new McpException("not_found", "Unknown game variable.");
+            GameVariableDefinition item = requireVariable(context, key);
             return new { section, key, value = new { type = item.Type.ToString(), item.InitialValue, item.Remark } };
         }
-        McpAuthoring.CheckKey(context.Data, section, key);
-        EditorDocument? document = context.Data.GetDocument(section, key);
-        if (document?.Data is not JsonObject value || document.Key != key || document.Section != section)
-            throw new McpException("not_found", "Unknown resource. Use resource_list to check spelling and case.");
+        EditorDocument document = requireDocument(context, section, key);
+        JsonObject value = document.Data!;
         BlueprintContent.Remove(section, value);
         return new { section, key, path = context.Relative(document.Path), value, document.IsModified, document.CanUndo, document.CanRedo };
     }

@@ -12,6 +12,7 @@ namespace Ludork.Services.Mcp;
 
 internal sealed partial class McpContext(MainWindow window, McpOptions options)
 {
+    internal ToolsetRegistry<McpTool> Registry { get; init; } = McpRegistry.BuiltIn;
     internal McpOptions Options { get; } = options;
     internal EditorProjectSession Session { get; } = window.McpSession;
     internal McpTasks Tasks { get; } = window.McpTasks;
@@ -21,13 +22,30 @@ internal sealed partial class McpContext(MainWindow window, McpOptions options)
     internal string? ReviewedRevision { get; set; }
     internal string Relative(string path) => Path.GetRelativePath(Data.ProjectPath, path).Replace('\\', '/');
 
-    internal async Task<JsonObject> InvokeAsync(McpTool tool, JsonObject args, CancellationToken token)
+    internal void CheckOpen()
     {
         if (Data.IsDisposed || !window.IsVisible || window.IsClosingProject)
             throw new McpException("project_closed", "The project was closed. Reconnect to the editor.");
-        bool observe = tool.Name is "project_status" or "task_status" or "task_logs" or "task_cancel";
-        bool exclusive = tool.Writes || tool.Name is "project_validate" or "resource_validate";
-        if (!observe && (Session.EditOperations.IsBusy || (tool.Name == "project_start" || exclusive)
+    }
+
+    internal async Task CheckCurrentAsync(string revision, CancellationToken token)
+    {
+        CheckOpen();
+        if (Session.ProjectSave.HasPendingInputErrors)
+            throw new McpException("invalid_input", string.Join("\n", Session.ProjectSave.PendingInputErrors));
+        if (revision != Revision || !await Task.Run(Session.ExternalChanges.IsCurrent, token) || revision != Revision)
+            throw new McpException("revision_conflict", "Project files changed. Synchronize external changes in Ludork.");
+        CheckOpen();
+        token.ThrowIfCancellationRequested();
+    }
+
+    internal async Task<JsonObject> InvokeAsync(McpTool tool, JsonObject args, CancellationToken token)
+    {
+        CheckOpen();
+        bool observe = tool.Execution == ToolExecution.Observe;
+        bool exclusive = tool.Writes || tool.Execution == ToolExecution.Exclusive;
+        bool start = tool.Execution == ToolExecution.StartTask;
+        if (!observe && (Session.EditOperations.IsBusy || (start || exclusive)
             && (!Session.MainViewModel.CanEdit || Tasks.Busy || window.HasProjectDialog)))
             throw new McpException("busy", "Wait for the active operation or dialog to finish.");
         if (!observe && !Tasks.Busy)
@@ -41,13 +59,9 @@ internal sealed partial class McpContext(MainWindow window, McpOptions options)
             throw new McpException("busy", "An edit is already in progress.");
         try
         {
-            if (tool.Writes || tool.Name == "project_start")
+            if (tool.Writes || start)
             {
-                if (Session.ProjectSave.HasPendingInputErrors)
-                    throw new McpException("invalid_input", string.Join("\n", Session.ProjectSave.PendingInputErrors));
-                string before = Revision;
-                if (!await Task.Run(Session.ExternalChanges.IsCurrent, token) || before != Revision)
-                    throw new McpException("revision_conflict", "Project files changed. Synchronize external changes in Ludork.");
+                await CheckCurrentAsync(Revision, token);
                 if (!exclusive && (Tasks.Busy || !Session.MainViewModel.CanEdit || window.HasProjectDialog))
                     throw new McpException("busy", "Project is no longer available for running.");
             }

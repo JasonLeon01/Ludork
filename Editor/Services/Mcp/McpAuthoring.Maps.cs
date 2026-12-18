@@ -87,9 +87,9 @@ internal static partial class McpAuthoring
             WorldMapValidationService.validateFog(fields, issues);
             checkErrors(issues.Select(issue => issue.Message));
         }
+        onlyResourceFields(fields, section);
         if (section == "WorldMaps")
         {
-            only(fields, "name", "width", "height", "fog", "panorama");
             WorldMapInfo world = create ? new WorldMapInfo { DirectoryName = key, WorldName = key } : store.Worlds.getWorldMapInfo(key)!;
             if (fields.ContainsKey("name")) world.WorldName = text(fields, "name");
             if (fields.ContainsKey("width")) world.Width = integer(fields, "width");
@@ -105,7 +105,6 @@ internal static partial class McpAuthoring
             }
             return;
         }
-        only(fields, "name", "width", "height", "ambientLight", "fog", "panorama", "bgm", "bgs", "bgmFilter", "bgsFilter");
         MapInfo info = create ? new MapInfo { FileName = Path.GetFileName(key), MapName = Path.GetFileName(key) } : store.Maps.getMapInfo(key)!;
         if (fields.ContainsKey("name")) info.MapName = text(fields, "name");
         if (fields.ContainsKey("width")) info.Width = integer(fields, "width");

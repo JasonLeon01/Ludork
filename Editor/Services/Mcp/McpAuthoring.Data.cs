@@ -12,7 +12,7 @@ internal static partial class McpAuthoring
 {
     private static object editVariable(GameVariableService variables, string key, JsonObject changes, bool create, bool validate)
     {
-        only(changes, "type", "initialValue", "remark");
+        onlyResourceFields(changes, "GameVariables");
         variables.TryGet(key, out GameVariableDefinition? current);
         string typeName = changes.ContainsKey("type") ? text(changes, "type")
             : current?.Type.ToString() ?? throw invalid("GameVariables require a type.");
@@ -80,7 +80,7 @@ internal static partial class McpAuthoring
 
     private static void editGeneral(ProjectDataStore store, string key, JsonObject changes)
     {
-        only(changes, "params", "events", "members");
+        onlyResourceFields(changes, "General");
         GeneralDataService service = store.General;
         JsonObject data = store.GetReferenceSection("General")[key];
         JsonObject parameters = data["params"]!.AsObject();

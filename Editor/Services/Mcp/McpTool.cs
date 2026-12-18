@@ -13,11 +13,30 @@ internal enum McpAccess
     Delete
 }
 
-internal sealed record McpTool(string Name, string Description, McpAccess Access, JsonObject Schema,
-    Func<McpContext, JsonObject, CancellationToken, Task<object>> Execute)
+internal enum ToolExecution
 {
-    internal bool Writes => Access is McpAccess.Edit or McpAccess.Delete;
-    internal string FullName => "ludork_" + Name;
+    Standard,
+    Observe,
+    Exclusive,
+    StartTask,
+    Local
+}
+
+internal sealed record McpTool(string Name, string Description, McpAccess Access, JsonObject Schema,
+    Func<McpContext, JsonObject, CancellationToken, Task<object>> Execute,
+    ToolExecution Execution = ToolExecution.Standard, string? PluginId = null, bool OpenWorld = false, bool Preview = false)
+    : ToolDefinition(Name, Description, Access, prepareSchema(Access, Schema), Execution, PluginId, OpenWorld, Preview)
+{
+    private static JsonObject prepareSchema(McpAccess access, JsonObject schema)
+    {
+        if (access is McpAccess.Edit or McpAccess.Delete)
+        {
+            schema["properties"]!.AsObject().Add("revision", McpSchema.String(
+                "Current project revision returned by Ludork. For save, first call ludork_project_changes."));
+            schema["required"]!.AsArray().Add("revision");
+        }
+        return schema;
+    }
 }
 
 internal sealed class McpException(string code, string message) : Exception(message)

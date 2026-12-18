@@ -7,6 +7,7 @@ namespace Ludork.Services.Plugins;
 internal sealed class PluginRegistrar : IPluginRegistrar
 {
     private readonly List<PluginMenuCommand> menuCommands = [];
+    private readonly List<PluginToolset> toolsets = [];
     private readonly List<PluginMapContextMenuCommand> mapContextMenuCommands = [];
     private readonly List<ITextHintProvider> textHintProviders = [];
     private readonly List<IDisplayNameProvider> displayNameProviders = [];
@@ -32,6 +33,14 @@ internal sealed class PluginRegistrar : IPluginRegistrar
     public string EditorLanguage { get; }
 
     public IReadOnlyList<PluginMenuCommand> MenuCommands => menuCommands;
+
+    internal IReadOnlyList<PluginToolset> Toolsets => toolsets;
+
+    public void RegisterToolset(PluginToolset toolset)
+    {
+        ArgumentNullException.ThrowIfNull(toolset);
+        toolsets.Add(toolset);
+    }
 
     public IReadOnlyList<PluginMapContextMenuCommand> MapContextMenuCommands =>
         mapContextMenuCommands;

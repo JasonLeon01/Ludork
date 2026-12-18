@@ -37,7 +37,7 @@ def check_projects(editor, root, project):
         require(not (default / name).exists() and not (default / name).is_symlink(), f"Default project added {name}")
     require((default / ".gitignore").read_text() == "/EditorCache/", "Default project modified .gitignore")
 
-    expected = {"command": str(editor), "args": ["--mcp", "--project", str(project / "Main.proj")]}
+    expected = {"command": str(root / "Editor" / editor.name), "args": ["--mcp", "--project", str(project / "Main.proj")]}
     codex = tomllib.loads((project / ".codex/config.toml").read_text(encoding="utf-8"))
     claude = json.loads((project / ".mcp.json").read_bytes())
     require(codex == {"mcp_servers": {"ludork": expected}}, "Incorrect project-level Codex configuration")
@@ -103,6 +103,7 @@ def check_catalogue(tools, capabilities, contract, permissions):
         require(sorted(values) == sorted(contract[key]), f"Unexpected {key}: {values} vs {contract[key]}")
     for name, tool in entries.items():
         require(re.fullmatch(r"ludork_[a-z][a-z0-9_]*", name) and tool["description"].strip(), f"Invalid tool {name}")
+        require(not name.startswith("ludork_plugin_"), f"Plug-in tool visible before project connection: {name}")
         require(access[name] in permissions, f"{name}: permission leak")
         require(tool["annotations"]["readOnlyHint"] == (access[name] == "read"), f"{name}: incorrect read-only hint")
         schema = tool["inputSchema"]
@@ -110,19 +111,25 @@ def check_catalogue(tools, capabilities, contract, permissions):
         validate_schema(schema, name)
         if access[name] in {"edit", "delete"}:
             require("revision" in schema["required"], f"{name}: missing revision check")
-    for tool in ("resource_list", "resource_read", "resource_validate", "resource_edit", "resource_create", "project_start"):
+    for tool in ("resource_list", "resource_read", "resource_schema", "resource_validate", "resource_edit",
+                 "resource_create", "project_start"):
         name = "ludork_" + tool
         if name in entries:
             field, key = ("operation", "operations") if tool == "project_start" else ("section", "sections")
             choices = entries[name]["inputSchema"]["properties"][field]["enum"]
             require(sorted(choices) == sorted(contract[key]), f"{name}: incomplete {key}")
+    schema = entries["ludork_resource_schema"]["inputSchema"]
+    require(schema["required"] == ["section"] and schema["properties"]["key"]["type"] == "string",
+            "Resource schema must require only the section and accept an optional resource key")
     return access
 
 
-async def exercise(editor, project, contract, permissions):
+async def exercise(editor, project, contract, permissions, plugins=()):
     command = [editor, "--mcp", "--project", project / "Main.proj"]
     if permissions:
         command.extend(["--allow", ",".join(permissions)])
+    for plugin in plugins:
+        command.extend(["--allow-plugin", plugin])
     process = await asyncio.create_subprocess_exec(*command, stdin=asyncio.subprocess.PIPE,
                                                    stdout=asyncio.subprocess.PIPE, limit=2**20)
 
@@ -134,16 +141,21 @@ async def exercise(editor, project, contract, permissions):
         await process.stdin.drain()
         if request_id is None:
             return
-        line = await asyncio.wait_for(process.stdout.readline(), 30)
-        require(line, f"Editor exited before replying to {method}")
-        response = json.loads(line)
-        require(response.get("id") == request_id and "result" in response, f"Invalid {method} reply: {response}")
-        return response["result"]
+        async with asyncio.timeout(30):
+            while True:
+                line = await process.stdout.readline()
+                require(line, f"Editor exited before replying to {method}")
+                response = json.loads(line)
+                if "id" not in response and response.get("method", "").startswith("notifications/"):
+                    continue
+                require(response.get("id") == request_id and "result" in response, f"Invalid {method} reply: {response}")
+                return response["result"]
 
     try:
         server = await send("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
                                            "clientInfo": {"name": "LudorkCheck", "version": "1"}}, 1)
-        require(server["protocolVersion"] == PROTOCOL and "tools" in server["capabilities"], "Invalid handshake")
+        require(server["protocolVersion"] == PROTOCOL and server["capabilities"]["tools"].get("listChanged") is True,
+                "Missing tool list change support")
         await send("notifications/initialized", {})
         tools = (await send("tools/list", {}, 2))["tools"]
         call = {"name": "ludork_capabilities", "arguments": {}}
@@ -151,7 +163,11 @@ async def exercise(editor, project, contract, permissions):
         capabilities = result["structuredContent"]
         require(not result.get("isError") and capabilities["version"] == server["serverInfo"]["version"]
                 and capabilities["project"] == str(project / "Main.proj"), "Invalid session identity")
+        require(sorted(capabilities["allowedPlugins"]) == sorted(plugins), "Unexpected plug-in grants")
         access = check_catalogue(tools, capabilities, contract, {"read", *permissions})
+        if "delete" in permissions:
+            size = len(json.dumps(tools, ensure_ascii=False, separators=(",", ":")).encode())
+            print(f"Full built-in MCP catalogue: {size} bytes")
         bad = await send("tools/call", {**call, "arguments": {"project": "elsewhere"}}, 4)
         require(bad.get("isError") and bad["structuredContent"]["error"] == "invalid_arguments",
                 "Unexpected project override accepted")
@@ -160,6 +176,12 @@ async def exercise(editor, project, contract, permissions):
             bad = await send("tools/call", {"name": name, "arguments": {}}, 5)
             require(bad.get("isError") and bad["structuredContent"]["error"] == "permission_denied",
                     f"Missing permission check for {name}")
+        bad = await send("tools/call", {"name": "ludork_resource_schema", "arguments": {"section": "Unknown"}}, 6)
+        require(bad.get("isError") and bad["structuredContent"]["error"] == "invalid_arguments",
+                "Resource schema accepted an unknown section")
+        bad = await send("tools/call", {"name": "ludork_plugin_example_maps_map_inspect", "arguments": {}}, 7)
+        require(bad.get("isError") and bad["structuredContent"]["error"] == "unknown_tool",
+                "Undiscovered plug-in tool callable before project connection")
         process.stdin.close()
         require(await asyncio.wait_for(process.wait(), 10) == 0, "MCP process failed on EOF")
         return access
@@ -178,12 +200,13 @@ async def main():
         project = root / "测试 project 🚀"
         contract = check_projects(editor, root, project)
         full = await exercise(editor, project, contract, ["edit", "run", "delete"])
-        for permissions in ([], ["edit"]):
-            subset = await exercise(editor, project, contract, permissions)
+        for permissions, plugins in (([], []), (["edit"], []), ([], ["Example.Maps", "Example.Data"])):
+            subset = await exercise(editor, project, contract, permissions, plugins)
             expected = {name: access for name, access in full.items() if access in {"read", *permissions}}
-            require(subset == expected, f"Wrong tools for {permissions}")
-        for name, access in (("project_status", "read"), ("project_save", "edit"), ("file_delete_preview", "delete"),
-                             ("file_delete", "delete"), ("project_start", "run"), ("task_cancel", "run")):
+            require(subset == expected, f"Wrong initial tools for {permissions} and plug-ins {plugins}")
+        for name, access in (("resource_schema", "read"), ("project_status", "read"), ("project_save", "edit"),
+                             ("file_delete_preview", "delete"), ("file_delete", "delete"),
+                             ("project_start", "run"), ("task_cancel", "run")):
             require(full["ludork_" + name] == access, f"Wrong permission for {name}")
         check_prompts(project, full)
         print(f"Verified {len(full)} Ludork MCP tools, project templates and client configurations")

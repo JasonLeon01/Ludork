@@ -1,4 +1,5 @@
 using Ludork.Plugin.Abstractions;
+using Ludork.Services.Mcp;
 using Ludork.Models;
 using System;
 using System.Collections.Generic;
@@ -35,6 +36,9 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
     internal PluginHost? GlobalHost { get; init; }
 
     public bool IsInitialized => initialized;
+
+    internal IEnumerable<McpTool> Tools => runtimePlugins
+        .Where(plugin => plugin.Status == PluginRuntimeStatus.Loaded).SelectMany(plugin => plugin.Tools);
 
     public IReadOnlyList<PluginRuntimeInfo> Plugins =>
         runtimePlugins.Select(plugin => plugin.ToInfo()).ToArray();
@@ -496,6 +500,8 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
                 pluginDataDirectory,
                 editorLanguage);
             instance.Register(registrar);
+            IReadOnlyList<McpTool> tools = PluginTools.Create(package.Manifest.Id, registrar.Toolsets,
+                Tools.Concat(GlobalHost?.Tools ?? []));
             foreach (PluginMenuCommand command in registrar.MenuCommands)
             {
                 if (commandIds.Contains(command.Id))
@@ -518,6 +524,7 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
                 commandIds.Add(command.Id);
             runtime.LoadContext = compilation.LoadContext;
             runtime.Instance = instance;
+            runtime.Tools = tools;
             runtime.MenuCommands = registrar.MenuCommands;
             runtime.MapContextMenuCommands = registrar.MapContextMenuCommands;
             runtime.TextHintProviders = registrar.TextHintProviders;

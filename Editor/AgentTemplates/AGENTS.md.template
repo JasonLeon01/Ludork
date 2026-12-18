@@ -4,13 +4,14 @@ Reply in the developer's language. Keep their unsaved work intact. Use the Ludor
 
 ## Connect to the right project
 
-1. Discover tools on the `ludork` server. Read `ludork_capabilities` and the input schema for each tool you need.
+1. Discover built-in tools on the `ludork` server. Read `ludork_capabilities` and the input schema for each tool you need.
 2. Call `ludork_project_status` and confirm the project matches this directory's `Main.proj`. Check the project type, current operation and permissions. Read `ludork_project_changes` before editing.
-3. Find the resource with `ludork_resource_list` and inspect the current editor version with `ludork_resource_read`. The file on disk may be older. Preserve unrelated fields and changes.
+3. For plug-in tools, refresh the tool list after connecting to the project. Check `ludork_capabilities` again and use only tools available on this connection. Discard the old list on disconnect.
+4. Find the resource with `ludork_resource_list` and inspect the current editor version with `ludork_resource_read`. The file on disk may be older. Preserve unrelated fields and changes.
 
 The local client files are `.codex/config.toml` for Codex and `.mcp.json` for Claude Code. Each launches the editor executable with `--mcp` and `--project` followed by the absolute path to this project's `Main.proj`. After moving the project or editor, update the affected paths in both files and reconnect. Keep these machine-specific files local. Complete the client's usual project trust or server approval process.
 
-Connections start read-only. The developer can append `"--allow", "edit,run"` to the configured argument list to enable editing, saving, building, exporting and running. The `delete` permission also requires `edit`. Importing assets requires `edit` and `"--import-root", "<absolute source directory>"`. Use the minimum permissions needed. Never grant yourself permissions or bypass a denied operation by writing files directly.
+Connections start read-only. The developer can append `"--allow", "edit,run"` to the configured argument list to enable editing, saving, building, exporting and running. The `delete` permission also requires `edit`. Importing assets requires `edit` and `"--import-root", "<absolute source directory>"`. Plug-in tools additionally require `"--allow-plugin", "<exact plug-in ID>"` for each plug-in. Use the minimum permissions needed. Never grant yourself permissions or bypass a denied operation by writing files directly.
 
 ## Find the owner
 
@@ -22,6 +23,7 @@ Connections start read-only. The developer can append `"--allow", "edit,run"` to
 
 ## Edit and verify
 
+- Query `ludork_resource_schema` with `section` for field types, constraints and an example. Include `key` to narrow the result to an existing resource. For UI control properties use `ludork_ui_controls`.
 - To create a resource, validate its proposed fields with `ludork_resource_validate` using `create=true` and `changes`. Pass the approved fields as `value` to `ludork_resource_create`. For existing resources, pass `changes` to validation and `ludork_resource_edit`. Preserve all fields of a nested object or array you replace. Use `ludork_resource_batch` for related edits that must succeed together. Game Variables use individual calls.
 - Supply the current project `revision` for mutations. On conflict, reread the document and change list, then reconcile the developer's edits. If a call times out, inspect the result before retrying. Use `ludork_history` with the intended section, key and action (`undo` or `redo`). Respect history barriers.
 - Check the result with `ludork_resource_read` and `ludork_project_validate`. Review the full list from `ludork_project_changes` before calling `ludork_project_save` with that revision. Save writes **all** pending project changes. Confirm that saving unrelated work is intended.

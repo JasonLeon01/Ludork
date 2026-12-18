@@ -1,4 +1,5 @@
 using Ludork.Plugin.Abstractions;
+using Ludork.Services.Mcp;
 using Ludork.Models;
 using System;
 using System.Collections.Generic;
@@ -23,6 +24,9 @@ public sealed class PluginWorkspace : IEditorPluginRuntime, IDisposable
     }
 
     public PluginHost GlobalHost { get; }
+
+    internal IEnumerable<McpTool> GetTools(string projectPath) =>
+        getHosts(projectPath).SelectMany(host => host.Tools);
 
     public Task InitializeAsync(CancellationToken cancellationToken = default)
     {

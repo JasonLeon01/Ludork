@@ -12,20 +12,27 @@ namespace Ludork.Services.Mcp;
 
 internal static class McpHost
 {
+    private sealed class ToolChanges : McpServerPrimitiveCollection<McpServerTool>
+    {
+        internal void Notify() => RaiseChanged();
+    }
+
     internal static async Task<int> RunAsync(string[] args)
     {
         try
         {
             McpOptions options = McpOptions.Parse(args);
-            using McpConnection connection = new(options);
+            ToolChanges changes = new();
+            using McpConnection connection = new(options, changes.Notify);
             McpServerOptions serverOptions = new()
             {
+                ToolCollection = changes,
                 ServerInfo = new Implementation { Name = "Ludork", Version = EditorVersionService.FullVersion },
                 Handlers = new McpServerHandlers
                 {
                     ListToolsHandler = (_, _) => ValueTask.FromResult(new ListToolsResult
                     {
-                        Tools = McpRegistry.Tools.Values.Where(tool => options.Allows(tool.Access))
+                        Tools = connection.Registry.ListVisible(options.Allows)
                             .Select(tool => new Tool
                             {
                                 Name = tool.FullName,
@@ -34,8 +41,8 @@ internal static class McpHost
                                 Annotations = new ToolAnnotations
                                 {
                                     ReadOnlyHint = tool.Access == McpAccess.Read,
-                                    DestructiveHint = tool.Access == McpAccess.Delete,
-                                    OpenWorldHint = tool.Access == McpAccess.Run || tool.Name == "docs_search"
+                                    DestructiveHint = tool.Access == McpAccess.Delete && !tool.Preview,
+                                    OpenWorldHint = tool.Access == McpAccess.Run || tool.OpenWorld
                                 }
                             }).ToList()
                     }),
@@ -46,9 +53,10 @@ internal static class McpHost
                         {
                             string name = request.Params?.Name ?? string.Empty;
                             JsonObject arguments = JsonSerializer.SerializeToNode(request.Params?.Arguments)?.AsObject() ?? [];
-                            McpTool tool = McpRegistry.Resolve(options, name, arguments);
-                            result = tool.Name == "capabilities" ? McpRegistry.Describe(options)
-                                : await connection.InvokeAsync(name, arguments, token);
+                            ToolsetRegistry<ToolDefinition> registry = connection.Registry;
+                            ToolDefinition tool = registry.Resolve(options.Allows, name, arguments);
+                            result = tool.Execution == ToolExecution.Local ? McpRegistry.Describe(options, registry)
+                                : await connection.InvokeAsync(tool, arguments, token);
                         }
                         catch (Exception error) when (!token.IsCancellationRequested)
                         {

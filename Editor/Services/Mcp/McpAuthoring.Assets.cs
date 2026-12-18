@@ -63,21 +63,7 @@ internal static partial class McpAuthoring
     {
         JsonObject current = store.GetReferenceSection(section)[key];
         JsonObject candidate = (JsonObject)current.DeepClone();
-        string[] names = section switch
-        {
-            "Blueprints" => ["parent", "attrs", "attrDefs", "graph"],
-            "CommonFunctions" => ["parent", "nodeGraph", "startNodes"],
-            "UI" => ["type", "designSize", "palette", "root", "animations"],
-            "Animations" => ["name", "frameRate", "assets", "timeLines", "timeTags"],
-            "Particles" => ["name", "seed", "simulationRate", "timeTags", "tracks", "soundTracks"],
-            "Subtitles" => ["type", "sections"],
-            "Materials" => ["version", "parameters", "graph", "rendering", "editor"],
-            "Curves" => ["type", "name", "defaultValue", "preInfinity", "postInfinity", "keys"],
-            "TextConfigs" => (JsonScalar.String(current["type"]) == "plainTextConfig"
-                ? AssetDataService.createPlainTextConfig(key) : AssetDataService.createRichTextConfig(key)).Select(pair => pair.Key).ToArray(),
-            _ => throw invalid($"Unsupported section {section}.")
-        };
-        only(changes, names);
+        onlyResourceFields(changes, section, JsonScalar.String(current["type"]));
         foreach ((string name, JsonNode? value) in changes)
         {
             if (name == "type" && !JsonNode.DeepEquals(current[name], value))
@@ -169,7 +155,7 @@ internal static partial class McpAuthoring
 
     private static void editTileset(ProjectDataStore store, string section, string key, JsonObject changes)
     {
-        only(changes, "name", "fileName", "metadata");
+        onlyResourceFields(changes, section);
         bool auto = section == "AutoTiles";
         JsonObject current = store.GetReferenceSection(section)[key];
         if (changes.ContainsKey("name"))

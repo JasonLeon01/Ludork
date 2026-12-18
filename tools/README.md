@@ -72,6 +72,8 @@ On macOS, the default editor build creates and ad-hoc signs `bin/<configuration>
 
 Launch the compiled editor with `--mcp --project <absolute-path-to-Main.proj>`. The packaged executable is `Ludork.exe` at the installation root on Windows or `Ludork.app/Contents/MacOS/Ludork` on macOS. The default connection can inspect one project. Enable selected operations with `--allow edit,run,delete` and repeat `--import-root <absolute-directory>` for allowed sources of imported media. Deletion also requires edit access. New Project can install the [project guides](../Editor/AgentTemplates/) and local read-only client settings. See [Connecting AI tools with MCP](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F15).
 
+To expose a trusted plug-in's registered tools, repeat `--allow-plugin <exact-ID>` for each plug-in. Operation permissions still apply. Initial discovery lists built-ins without launching the desktop. Call `ludork_project_status` to connect, then refresh `tools/list` and compare it with `ludork_capabilities` on that connection. For resource fields and constraints, call `ludork_resource_schema` with a section and optionally an existing key.
+
 After building, run `.venv/bin/python .github/scripts/mcp_check.py bin/Debug/net9.0/Ludork.app/Contents/MacOS/Ludork` on macOS or `.venv\Scripts\python.exe .github\scripts\mcp_check.py bin\Debug\net9.0\win-x64\Ludork.exe` for a Windows RID build. The check creates temporary projects, inspects installed agent files and tests real stdio tool discovery and permission enforcement. Use isolated projects for live edits and Play.
 
 ## Website and documentation

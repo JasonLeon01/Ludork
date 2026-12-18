@@ -25,7 +25,7 @@ internal static class McpProjects
                     hasExport = runner.ExportState.HasSuccessfulExport, connected = runner.CanSendCommand,
                     invalidFiles = context.Data.InvalidLoadDetails
                 });
-            });
+            }, ToolExecution.Observe);
         yield return new("project_changes", "Review ALL pending edits including human changes and moves. Use this revision to explicitly save all files.",
             McpAccess.Read, McpSchema.Object(), (context, _, _) =>
             {
@@ -50,7 +50,7 @@ internal static class McpProjects
                 ProjectSaveAttempt result = await service.ValidateProjectAsync();
                 string[] issues = errors(result).Concat(service.PendingInputErrors).ToArray();
                 return new { valid = result.Success && issues.Length == 0, issues, uiRegistryReady = service.UiControlRegistry.IsReady };
-            });
+            }, ToolExecution.Exclusive);
         yield return new("project_save", "Save all modified files including human edits. Requires the revision from project_changes on this connection.",
             McpAccess.Edit, McpSchema.Object(), async (context, _, _) =>
             {

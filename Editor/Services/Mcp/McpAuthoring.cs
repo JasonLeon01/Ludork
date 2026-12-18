@@ -17,31 +17,11 @@ internal static partial class McpAuthoring
         "Animations", "Particles", "Materials", "Subtitles", "Curves", "TextConfigs", "UI", "General", "GameVariables"
     ];
 
-    private const string Fields = "Replace only the supplied top-level fields from resource_read. Supply complete arrays and objects. "
-        + "For Blueprints use parent, attrs, attrDefs and graph. Never supply generated compiledContent. "
-        + "For Particles supply complete tracks and/or soundTracks arrays. All track names must be unique. "
-        + "Each non-empty track texture must resolve under /Game/Assets/. Texture paths must use PNG, JPG, JPEG, BMP or GIF. "
-        + "Curves accept inline data or Data/Curves keys. Active motion and RGBA channels (including Max) require curve. "
-        + "Selected gradients require vector4Curve. A distortion object activates curves.distortion even when disabled. "
-        + "Optional tracks[].ribbon {type (arc, trail), radius, startAngle, endAngle, minDistance, maxInterval, breakDistance, "
-        + "width, tailTime, maxPoints (2..4096), softness (0..0.5), distortionWidth, uvMode (stretch, repeat), repeatLength, "
-        + "innerColour, outerColour} uses scalar curves.width and arc curves.progress (inline or key). No resident, sub-emitter or prewarm. "
-        + "Sound tracks {name, enabled, loopPeriod, events:[{time, asset}]} use seconds and /Game/Assets/ audio paths. "
-        + "An enabled sound track with events requires at least one enabled non-child visual track. "
-        + "Use loopPeriod 0 for one pass or a period of at least 0.001 seconds strictly greater than every event time. "
-        + "Each visual track accepts distortion {enabled, type (directional, radial, noise, texture), "
-        + "strength, axisScale [x,y], followRotation, distortionOnly, strengthParameter, texture, noiseScale, noiseSpeed} "
-        + "and curves.distortion (scalar curve or key). Enabled texture distortion requires an independent /Game/Assets/ image. "
-        + "General merges params and members by name, null removes a parameter or member and events replaces the list. "
-        + "For Maps and WorldMaps use name, width, height, fog and panorama. Maps also accept ambientLight, bgm, bgs and their filters. "
-        + "For Configs supply setting names and their values. For GameVariables use type (Bool, Int, Float, String, List, Dict), initialValue and remark. "
-        + "For Tilesets and AutoTiles use name, fileName and metadata [{property,indices,value}].";
-
     internal static IEnumerable<McpTool> Tools()
     {
         JsonObject key = McpSchema.String("Extensionless resource key with / separators, or the variable name for GameVariables.");
         JsonObject section = McpSchema.String("Resource section.", Sections);
-        JsonObject fields = objectSchema(Fields);
+        JsonObject fields = objectSchema("See ludork_resource_schema for fields and merge rules. Supply complete replacements for arrays and subtrees. Omit compiledContent.");
         JsonObject create = McpSchema.Boolean("Create instead of editing an existing resource.");
         yield return new McpTool("resource_create", "Create an unsaved resource using editor defaults. Blueprints require an Actor parent. "
             + "Curves and TextConfigs accept type. Use World/Child for a child map. Configs are predefined.", McpAccess.Edit,
@@ -53,7 +33,7 @@ internal static partial class McpAuthoring
         yield return new McpTool("resource_validate", "Check an existing resource or proposed fields on a private copy. No changes are applied.",
             McpAccess.Read, McpSchema.Object(("section", section, true), ("key", key, true),
                 ("changes", fields, false), ("create", create, false)),
-            (context, args, token) => resourceAsync(context, args, args["create"]?.GetValue<bool>() == true, true, token));
+            (context, args, token) => resourceAsync(context, args, args["create"]?.GetValue<bool>() == true, true, token), ToolExecution.Exclusive);
         yield return new McpTool("resource_batch", "Apply ordered resource creations or edits together, one revision for the whole batch. "
             + "An error rejects the entire batch. Use individual tools for GameVariables.",
             McpAccess.Edit, McpSchema.Object(("edits", arraySchema(McpSchema.Object(

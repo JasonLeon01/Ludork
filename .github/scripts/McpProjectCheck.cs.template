@@ -22,7 +22,7 @@ PropertyInfo persist = service("EditorDocumentCollection").GetProperty("Persist"
 string[] operations = Enum.GetNames(service("EditorProjectOperationKind"));
 
 Environment.CurrentDirectory = root;
-AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", binaries + Path.DirectorySeparatorChar);
+AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", Path.Combine(root, "Editor") + Path.DirectorySeparatorChar);
 string version = (string)service("EditorVersionService").GetProperty("GameVersion").GetValue(null);
 string template = Path.Combine(root, "Templates", "Standalone");
 Directory.CreateDirectory(Path.Combine(template, "Scripts"));

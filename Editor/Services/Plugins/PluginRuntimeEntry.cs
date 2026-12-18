@@ -1,4 +1,5 @@
 using Ludork.Plugin.Abstractions;
+using Ludork.Services.Mcp;
 using System;
 using System.Collections.Generic;
 
@@ -37,6 +38,7 @@ internal sealed class PluginRuntimeEntry : IDisposable
     public IEditorPlugin? Instance { get; set; }
 
     public IReadOnlyList<PluginMenuCommand> MenuCommands { get; set; } = [];
+    internal IReadOnlyList<McpTool> Tools { get; set; } = [];
 
     public IReadOnlyList<PluginMapContextMenuCommand> MapContextMenuCommands { get; set; } = [];
 
@@ -88,6 +90,7 @@ internal sealed class PluginRuntimeEntry : IDisposable
     {
         Instance = null;
         MenuCommands = [];
+        Tools = [];
         MapContextMenuCommands = [];
         TextHintProviders = [];
         DisplayNameProviders = [];

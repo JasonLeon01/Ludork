@@ -34,6 +34,41 @@ internal static class McpSchema
     internal static JsonObject Integer(string description) => new() { ["type"] = "integer", ["description"] = description };
     internal static JsonObject Boolean(string description) => new() { ["type"] = "boolean", ["description"] = description };
 
+    internal static void CheckPluginInput(JsonObject schema)
+    {
+        if (schema["type"]?.GetValue<string>() != "object" || schema["properties"] is not JsonObject fields
+            || fields.ContainsKey("revision") || fields.ContainsKey("confirmation"))
+            throw new ArgumentException("Expected an object schema without reserved revision or confirmation fields.");
+        checkField(schema);
+    }
+
+    private static void checkField(JsonObject schema)
+    {
+        string? type = schema["type"]?.GetValue<string>();
+        foreach (string key in schema.Select(pair => pair.Key))
+            if (key is not ("type" or "description" or "enum")
+                && !(type == "object" && key is "properties" or "required" or "additionalProperties")
+                && !(type == "array" && key == "items"))
+                throw new ArgumentException($"Unsupported schema keyword: {key}.");
+        if (type == "object" && schema["properties"] is JsonObject fields
+            && schema["additionalProperties"]?.GetValueKind() == JsonValueKind.False)
+        {
+            schema["required"] ??= new JsonArray();
+            JsonArray required = schema["required"]!.AsArray();
+            if (required.Any(item => item is null || !fields.ContainsKey(item.GetValue<string>()))
+                || required.Select(item => item!.GetValue<string>()).Distinct().Count() != required.Count)
+                throw new ArgumentException("Invalid required fields.");
+            foreach (JsonNode? field in fields.Select(pair => pair.Value))
+                checkField(field!.AsObject());
+        }
+        else if (type == "array" && schema["items"] is JsonObject items)
+            checkField(items);
+        else if (type is not ("string" or "integer" or "boolean" or "number"))
+            throw new ArgumentException("Expected a supported field type, closed object or array with items.");
+        if (schema.ContainsKey("enum") && schema["enum"] is not JsonArray { Count: > 0 })
+            throw new ArgumentException("Expected a nonempty enum.");
+    }
+
     internal static void Validate(JsonObject schema, JsonNode? value, string name)
     {
         bool valid = schema["type"]?.GetValue<string>() switch

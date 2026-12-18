@@ -179,16 +179,19 @@ public sealed class ProjectOperationCoordinator : IDisposable
         }
     }
 
-    public async Task PackAsync(Func<CancellationToken, Task> pack)
+    public Task PackAsync(Func<CancellationToken, Task> pack) => ExecuteExclusiveAsync(ProjectRunState.Packing, pack);
+
+    internal async Task<bool> ExecuteExclusiveAsync(ProjectRunState state, Func<CancellationToken, Task> execute)
     {
         if (!canBegin())
-            return;
+            return false;
         using CancellationTokenSource operationCancellation = new();
         TaskCompletionSource operationCompletion = begin(operationCancellation);
         try
         {
-            setState(ProjectRunState.Packing);
-            await pack(operationCancellation.Token);
+            setState(state);
+            await execute(operationCancellation.Token);
+            return true;
         }
         finally
         {

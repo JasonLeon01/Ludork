@@ -3,6 +3,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -57,10 +58,22 @@ internal static class McpDesktop
                     try
                     {
                         JsonObject arguments = request["args"]!.AsObject();
-                        McpTool tool = McpRegistry.Resolve(options, request["tool"]!.GetValue<string>(), arguments);
+                        string name = request["tool"]!.GetValue<string>();
+                        McpTool tool = (context?.Registry ?? McpRegistry.BuiltIn).Resolve(options.Allows, name, arguments);
                         Task<JsonObject> call = await Dispatcher.UIThread.InvokeAsync(async () =>
                         {
-                            context ??= new McpContext(await app.ConnectProjectAsync(options, stopping), options);
+                            if (context is null)
+                            {
+                                Views.MainWindow window = await app.ConnectProjectAsync(options, stopping);
+                                ToolsetRegistry<McpTool> registry = new(McpRegistry.BuiltIn.Tools, app.Plugins?.GetTools(window.ProjectPath) ?? []);
+                                ToolDefinition[] plugins = registry.ListVisible(options.Allows).Where(item => item.PluginId is not null).ToArray<ToolDefinition>();
+                                if (plugins.Length != 0)
+                                {
+                                    JsonObject snapshot = new() { ["pluginTools"] = JsonSerializer.SerializeToNode(plugins) };
+                                    await McpPipe.WriteAsync(pipe, snapshot, stopping);
+                                }
+                                context = new McpContext(window, options) { Registry = registry };
+                            }
                             return await context.InvokeAsync(tool, arguments, stopping);
                         }, DispatcherPriority.Normal, stopping);
                         response = await call;
@@ -75,6 +88,8 @@ internal static class McpDesktop
                     }
                     catch (McpException error)
                     {
+                        if (context is not null)
+                            context.ReviewedRevision = null;
                         await McpPipe.WriteAsync(pipe, McpRegistry.Failure(error), stopping);
                     }
                 }

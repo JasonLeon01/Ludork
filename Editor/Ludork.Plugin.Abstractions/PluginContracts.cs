@@ -18,6 +18,7 @@ public interface IPluginRegistrar
         throw new NotSupportedException(
             "This plugin registrar does not provide an external data directory.");
     string EditorLanguage { get; }
+    void RegisterToolset(PluginToolset toolset);
     void RegisterMenuCommand(PluginMenuCommand command);
     void RegisterMapContextMenuCommand(PluginMapContextMenuCommand command);
     void RegisterTextHintProvider(ITextHintProvider provider);

@@ -36,10 +36,11 @@ internal static partial class McpFiles
             McpAccess.Edit, McpSchema.Object(path, ("name", McpSchema.String("New filename with unchanged extension, no directory."), true)),
             moveAsync);
         yield return new McpTool("file_delete_preview", "Check current and saved references and preview one deletion. Returns a single-use confirmation.",
-            McpAccess.Delete, McpSchema.Object(path), previewDeletionAsync);
+            McpAccess.Delete, McpSchema.Object(path), (context, args, token) =>
+                PreviewDeletionAsync(context, args, token, "file_delete", args["path"]!.GetValue<string>()), Preview: true);
         yield return new McpTool("file_delete", "Delete the previewed file now, discarding unsaved edits. Saved files go to Trash. Editor undo is unavailable.",
             McpAccess.Delete, McpSchema.Object(path, ("confirmation", McpSchema.String("Token from file_delete_preview on this connection."), true)),
-            deleteAsync);
+            (context, args, token) => DeleteAsync(context, args, token, "file_delete"));
     }
 
     private static async Task<object> referencesAsync(McpContext context, JsonObject args, CancellationToken token)

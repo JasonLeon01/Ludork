@@ -11,45 +11,27 @@ namespace Ludork.Services.Mcp;
 internal static class McpRegistry
 {
     internal static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    internal static readonly IReadOnlyDictionary<string, McpTool> Tools = build();
 
-    private static Dictionary<string, McpTool> build()
-    {
-        McpTool capabilities = new("capabilities", "Discover the Ludork version, project, permissions, supported sections and available tools. Does not start the desktop.",
-            McpAccess.Read, McpSchema.Object(), (context, _, _) => Task.FromResult<object>(Describe(context.Options)));
-        Dictionary<string, McpTool> tools = new(StringComparer.Ordinal);
-        foreach (McpTool tool in McpProjects.Tools().Concat(McpResources.Tools()).Concat(McpAuthoring.Tools())
-            .Concat(McpFiles.Tools()).Concat(McpTasks.Tools()).Append(capabilities))
-        {
-            if (tool.Writes)
-            {
-                tool.Schema["properties"]!["revision"] = McpSchema.String(
-                    "Current project revision returned by Ludork. For save, first call ludork_project_changes.");
-                tool.Schema["required"]!.AsArray().Add("revision");
-            }
-            tools.Add(tool.FullName, tool);
-        }
-        return tools;
-    }
+    internal static readonly ToolsetRegistry<McpTool> BuiltIn = new(
+        McpProjects.Tools(),
+        McpResources.Tools(),
+        McpAuthoring.Tools(),
+        McpFiles.Tools(),
+        McpTasks.Tools(),
+        [new McpTool("capabilities", "Discover the Ludork version, project, permissions, supported sections and available tools. Does not start the desktop.",
+            McpAccess.Read, McpSchema.Object(), (context, _, _) => Task.FromResult<object>(Describe(context.Options, context.Registry)), ToolExecution.Local)]);
 
-    internal static JsonObject Describe(McpOptions options) => JsonSerializer.SerializeToNode(new
+    internal static readonly ToolsetRegistry<ToolDefinition> Offline = new(BuiltIn.Tools);
+
+    internal static JsonObject Describe<TTool>(McpOptions options, ToolsetRegistry<TTool> registry)
+        where TTool : ToolDefinition => JsonSerializer.SerializeToNode(new
     {
         version = EditorVersionService.FullVersion, project = options.Project, permissions = options.Allow.Prepend("read"),
-        importRoots = options.ImportRoots, sections = McpAuthoring.Sections,
+        importRoots = options.ImportRoots, allowedPlugins = options.AllowedPlugins, sections = McpAuthoring.Sections,
         operations = McpTasks.Operations,
-        tools = Tools.Values.Where(tool => options.Allows(tool.Access))
+        tools = registry.ListVisible(options.Allows)
             .ToDictionary(tool => tool.FullName, tool => tool.Access.ToString().ToLowerInvariant())
     }, Json)!.AsObject();
-
-    internal static McpTool Resolve(McpOptions options, string name, JsonObject arguments)
-    {
-        if (!Tools.TryGetValue(name, out McpTool? tool))
-            throw new McpException("unknown_tool", "Unknown Ludork tool.");
-        if (!options.Allows(tool.Access))
-            throw new McpException("permission_denied", $"This connection does not grant {tool.Access}.");
-        McpSchema.Validate(tool.Schema, arguments, "arguments");
-        return tool;
-    }
 
     internal static JsonObject Failure(Exception error)
     {

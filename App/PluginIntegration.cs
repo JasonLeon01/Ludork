@@ -17,6 +17,8 @@ namespace Ludork;
 public partial class App
 {
     private PluginWorkspace? pluginWorkspace;
+
+    internal PluginWorkspace? Plugins => pluginWorkspace;
     private readonly HashSet<PluginHost> notifiedPluginHosts = [];
 
     public async Task importPluginAsync(Window owner)

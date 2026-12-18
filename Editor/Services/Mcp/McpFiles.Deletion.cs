@@ -11,17 +11,17 @@ namespace Ludork.Services.Mcp;
 internal sealed partial class McpContext
 {
     internal sealed record FileDeletion(string Confirmation, string Revision, string Path, string? SavedFile,
-        string? Digest, DateTimeOffset Expires);
+        string? Digest, DateTimeOffset Expires, string Tool, JsonObject Arguments);
 
     internal FileDeletion? PendingFileDeletion { get; set; }
 }
 
 internal static partial class McpFiles
 {
-    private static async Task<object> previewDeletionAsync(McpContext context, JsonObject args, CancellationToken token)
+    internal static async Task<object> PreviewDeletionAsync(McpContext context, JsonObject args, CancellationToken token,
+        string tool, string path)
     {
         context.PendingFileDeletion = null;
-        string path = args["path"]!.GetValue<string>();
         string file = resolveFile(context.Data, path, existing: true);
         string? saved = deletionTarget(context.Data, file);
         FileOperationResult result = await explorer(context).PreviewDeletionAsync(file);
@@ -32,7 +32,7 @@ internal static partial class McpFiles
         string confirmation = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         DateTimeOffset expires = DateTimeOffset.UtcNow.AddMinutes(2);
         context.PendingFileDeletion = new McpContext.FileDeletion(confirmation, args["revision"]!.GetValue<string>(),
-            file, saved, digest, expires);
+            file, saved, digest, expires, tool, args);
         return new
         {
             path, confirmation, expires,
@@ -44,21 +44,22 @@ internal static partial class McpFiles
         };
     }
 
-    private static async Task<object> deleteAsync(McpContext context, JsonObject args, CancellationToken token)
+    internal static async Task<object> DeleteAsync(McpContext context, JsonObject args, CancellationToken token, string tool)
     {
         McpContext.FileDeletion? preview = context.PendingFileDeletion;
         context.PendingFileDeletion = null;
-        string path = args["path"]!.GetValue<string>();
+        JsonNode? confirmation = args["confirmation"];
+        args.Remove("confirmation");
         if (preview is null || preview.Expires <= DateTimeOffset.UtcNow
-            || preview.Confirmation != args["confirmation"]!.GetValue<string>()
-            || preview.Revision != args["revision"]!.GetValue<string>() || relative(context.Data, preview.Path) != path)
+            || preview.Confirmation != confirmation?.GetValue<string>() || preview.Tool != tool
+            || preview.Revision != args["revision"]!.GetValue<string>() || !JsonNode.DeepEquals(preview.Arguments, args))
             throw new McpException("invalid_confirmation", "Preview this deletion again on the same connection.");
-        string file = resolveFile(context.Data, path, existing: true);
+        string file = resolveFile(context.Data, context.Relative(preview.Path), existing: true);
         string? saved = deletionTarget(context.Data, file);
         if (file != preview.Path || saved != preview.SavedFile || preview.Digest != await fingerprintAsync(saved, token))
             throw new McpException("stale_confirmation", "The target changed. Preview the deletion again.");
         token.ThrowIfCancellationRequested();
-        return completed(await explorer(context).DeleteAsync([file]), path, false);
+        return completed(await explorer(context).DeleteAsync([file]), context.Relative(file), false);
     }
 
     private static string? deletionTarget(ProjectDataStore data, string file)
