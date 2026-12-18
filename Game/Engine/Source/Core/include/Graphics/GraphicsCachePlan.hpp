@@ -16,25 +16,16 @@ public:
     GraphicsCachePlan(const GraphicsCachePlan&) = delete;
     GraphicsCachePlan& operator=(const GraphicsCachePlan&) = delete;
 
-    /// Return planning, planned, materials, materialsReady, shaders, ready,
+    /// Return planning, planned, shaders, ready,
     /// failed or cancelled.
     BIND_METHOD(metadata = false)
     std::string getStatus() const;
-
-    /// Report whether the planned material cache must be exported.
-    BIND_METHOD(metadata = false)
-    bool needsMaterialExport() const;
 
     /// Report whether any planned shader requires translation or compilation.
     BIND_METHOD(metadata = false)
     bool needsShaderCompilation() const;
 
-    /// Publish the planned material outputs when the request is planned.
-    BIND_METHOD(metadata = false)
-    void startMaterials();
-
-    /// Restore or compile the planned shader programs after materials are
-    /// ready.
+    /// Restore or compile the planned shader programs.
     BIND_METHOD(metadata = false)
     void startShaders();
 

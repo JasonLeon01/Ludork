@@ -9,9 +9,7 @@
 #include <EngineState.hpp>
 #include <Gameplay/TileLayer.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
-#include <Graphics/Materials/MaterialCompiler.hpp>
 #include <Graphics/Materials/MaterialCompileError.hpp>
-#include <Graphics/Materials/MaterialGenerated.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
@@ -135,23 +133,13 @@ void MaterialPreviewSession::Impl::prepare(const RuntimeData& asset,
     materialRevision = revision;
     materialPath = std::move(path);
     material.reset();
-    generatedVertex.clear();
-    generatedFragment.clear();
     compileDiagnostics.clear();
     scene = {};
     view = {};
     sceneMaterialRevision = -1;
     try {
-        const auto resource =
-            ludork::engine::materials::MaterialResource::fromData(asset,
-                                                                  materialPath);
-        const auto sources =
-            ludork::engine::materials::MaterialGenerated::sources(
-                *resource, nullptr,
-                ludork::engine::materials::MaterialCompiler::Pass::Color);
-        generatedVertex = sources.vertex;
-        generatedFragment = sources.fragment;
-        material = resource;
+        material = ludork::engine::materials::MaterialResource::fromData(
+            asset, materialPath);
     } catch (const ludork::engine::materials::MaterialCompileError& exception) {
         compileDiagnostics.push_back(diagnostic(exception));
     } catch (const std::exception& exception) {
@@ -324,10 +312,6 @@ RuntimeData MaterialPreviewSession::Impl::render(
          {"statistics", mapRenderStatistics(statistics)}});
     if (asset != nullptr || diagnosticsChanged) {
         response.emplace("diagnostics", diagnostics);
-    }
-    if (asset != nullptr) {
-        response.emplace("generatedVertex", RuntimeData(generatedVertex));
-        response.emplace("generatedFragment", RuntimeData(generatedFragment));
     }
     return RuntimeData(std::move(response));
 }

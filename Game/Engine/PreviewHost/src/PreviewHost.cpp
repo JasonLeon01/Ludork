@@ -2,7 +2,10 @@
 #include "PreviewHostSession.hpp"
 #include "Protocol/PreviewProtocol.hpp"
 
+#include <Graphics/Materials/MaterialGenerated.hpp>
 #include <Runtime/RuntimeData.hpp>
+#include <Runtime/RuntimeDataReader.hpp>
+#include <FileWorkers.hpp>
 #include <BatchWorkerPool.hpp>
 #include <UI/UiControlAdapterRegistry.hpp>
 #include <Runtime/Json.hpp>
@@ -11,21 +14,95 @@
 #include <SFML/Window/Context.hpp>
 
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
+
+RuntimeData exportMaterials(const RuntimeData& input) {
+    namespace reader = ludork::runtime::value_reader;
+    using namespace ludork::engine::materials;
+    const auto& request = reader::requireMap(input, "material export");
+    const auto& documents = reader::requireMap(
+        reader::requireValue(request, "materials", "material export"),
+        "materials");
+    const bool includeDefault = reader::requireBool(
+        reader::requireValue(request, "includeDefault", "material export"),
+        "includeDefault");
+    std::vector<std::string> paths;
+    for (const auto& [path, document] : documents) {
+        if (path.empty()) {
+            throw std::invalid_argument("Missing material path");
+        }
+        paths.push_back(path);
+    }
+    if (includeDefault) {
+        paths.emplace_back();
+    }
+    std::vector<RuntimeData> results(paths.size());
+    std::vector<std::string> sourceErrors(paths.size());
+    ludork::standard::parallelFiles(paths.size(), [&](std::size_t index) {
+        const auto& path = paths[index];
+        std::shared_ptr<const MaterialResource> material;
+        try {
+            material = MaterialResource::fromData(
+                path.empty() ? MaterialResource::defaultDocument()
+                             : documents.at(path),
+                path);
+        } catch (const std::invalid_argument& error) {
+            if (path.empty()) {
+                throw std::runtime_error(
+                    std::string("Data/DefaultMaterial.json: ") + error.what());
+            }
+            sourceErrors[index] = path + ": " + error.what();
+            return;
+        }
+        results[index] = MaterialGenerated::compile(*material);
+    });
+    RuntimeData::Map output;
+    for (std::size_t index = 0; index < paths.size(); ++index) {
+        if (!sourceErrors[index].empty()) {
+            return RuntimeData(RuntimeData::Map{
+                {"error", RuntimeData(std::move(sourceErrors[index]))},
+                {"materialPath", RuntimeData(paths[index])}});
+        }
+        output.emplace(
+            paths[index].empty() ? "Data/DefaultMaterial.json" : paths[index],
+            std::move(results[index]));
+    }
+    return RuntimeData(
+        RuntimeData::Map{{"materials", RuntimeData(std::move(output))}});
+}
 
 int runPreviewHost(int argc, char** argv, std::optional<sf::Context>& context) {
     if (argc != 2 || (std::string(argv[1]) != "--stdio" &&
                       std::string(argv[1]) != "--describe" &&
+                      std::string(argv[1]) != "--export-materials" &&
                       std::string(argv[1]) != "--build-info")) {
-        std::cerr << "Usage: PreviewHost --stdio|--describe|--build-info\n";
+        std::cerr << "Usage: PreviewHost "
+                     "--stdio|--describe|--build-info|--export-materials\n";
         return 2;
     }
     try {
         ludork::preview_host::configureProtocolStreams();
+        if (std::string(argv[1]) == "--export-materials") {
+            std::string line;
+            std::getline(std::cin, line);
+            try {
+                std::cout << stringifyJSON(exportMaterials(parseJSONText(line)))
+                          << '\n';
+            } catch (const std::exception& error) {
+                std::cout << stringifyJSON(RuntimeData(RuntimeData::Map{
+                                 {"error", RuntimeData(error.what())}}))
+                          << '\n';
+            }
+            std::cout.flush();
+            return std::cout ? 0 : 1;
+        }
         if (std::string(argv[1]) != "--stdio") {
             const std::string_view description =
                 std::string(argv[1]) == "--describe"

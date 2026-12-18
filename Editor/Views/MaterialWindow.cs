@@ -50,7 +50,6 @@ public sealed partial class MaterialWindow : Window, IProjectSaveParticipant
     private MaterialGraphViewModel? graphModel;
     private string? selectedParameterId;
     private bool refreshingParameters;
-    private string generatedShader = string.Empty;
     private string? previewError;
     private bool committing;
     private bool layoutPending;
@@ -291,7 +290,6 @@ public sealed partial class MaterialWindow : Window, IProjectSaveParticipant
             if (closed || requested != generation)
                 return;
             previewError = null;
-            generatedShader = frame.GeneratedShader;
             if (diagnosticsConnectionGeneration != frame.ConnectionGeneration || diagnosticsRevision != frame.DiagnosticsRevision)
             {
                 diagnosticsConnectionGeneration = frame.ConnectionGeneration;
@@ -321,7 +319,6 @@ public sealed partial class MaterialWindow : Window, IProjectSaveParticipant
                 return;
             previewError = exception.Message;
             surface.Clear();
-            generatedShader = string.Empty;
             previewDiagnostics = null;
             diagnosticsConnectionGeneration = -1;
             diagnosticsRevision = -1;

@@ -1,9 +1,7 @@
 #include <Graphics/GraphicsCachePlan.hpp>
 #include "GraphicsCachePlanImpl.hpp"
-#include "Materials/MaterialCachePreparation.hpp"
 #include "Shaders/ShaderCachePreparation.hpp"
 #include <Runtime/Graphics/ShaderCache.hpp>
-#include <PersistentStorage.hpp>
 #include <stdexcept>
 
 namespace ludork::engine {
@@ -28,23 +26,14 @@ void GraphicsCachePlan::Impl::requirePlanned() const {
     }
 }
 
-bool GraphicsCachePlan::needsMaterialExport() const {
-    std::lock_guard lock(impl_->mutex);
-    impl_->requirePlanned();
-    return impl_->materialExport;
-}
-
 bool GraphicsCachePlan::needsShaderCompilation() const {
     std::lock_guard lock(impl_->mutex);
     impl_->requirePlanned();
     return impl_->shaderCompilation;
 }
 
-void GraphicsCachePlan::startMaterials() {
-    impl_->start("planned", "materials");
-}
 void GraphicsCachePlan::startShaders() {
-    impl_->start("materialsReady", "shaders");
+    impl_->start("planned", "shaders");
 }
 
 double GraphicsCachePlan::getProgress() const {
@@ -107,36 +96,18 @@ void GraphicsCachePlan::Impl::waitFor(const char* waiting,
 void GraphicsCachePlan::Impl::run(const std::filesystem::path& root) noexcept {
     using ludork::runtime::graphics::ShaderCache;
     try {
-        ShaderCache::withPreparationLock(stop, [&] {
-            materials::MaterialCachePreparation::prepare(
-                root, stop,
-                [&](double value) {
-                    progress = value;
-                },
-                [&](const ShaderCache::MaterialProjection* projectedMaterials,
-                    const std::function<void()>& publishMaterials) {
-                    shaders::prepareShaderPrograms(
-                        root, {}, stop,
-                        [&](double value) {
-                            progress = value;
-                        },
-                        projectedMaterials,
-                        [&](bool compile) {
-                            {
-                                std::lock_guard lock(mutex);
-                                materialExport = projectedMaterials != nullptr;
-                                shaderCompilation = compile;
-                            }
-                            waitFor("planned", "materials");
-                            publishMaterials();
-                            if (materialExport) {
-                                ludork::standard::persistStorage(root);
-                            }
-                            progress = 1.0;
-                            waitFor("materialsReady", "shaders");
-                        });
-                });
-        });
+        shaders::prepareShaderPrograms(
+            root, {}, stop,
+            [&](double value) {
+                progress = value;
+            },
+            [&](bool compile) {
+                {
+                    std::lock_guard lock(mutex);
+                    shaderCompilation = compile;
+                }
+                waitFor("planned", "shaders");
+            });
         ShaderCache::savePipelineCache();
         std::lock_guard lock(mutex);
         progress = 1.0;

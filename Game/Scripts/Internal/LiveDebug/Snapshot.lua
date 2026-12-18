@@ -214,7 +214,6 @@ function Snapshot.Map(view, actors)
             visible = layer:getVisible(),
             tiles = tiles,
             autoTiles = autoTiles,
-            material = data.material,
         }
     end
     local worldSize = view.gameMap:getSize()

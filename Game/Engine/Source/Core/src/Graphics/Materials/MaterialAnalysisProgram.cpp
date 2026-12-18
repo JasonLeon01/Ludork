@@ -27,10 +27,9 @@ RuntimeData integer(std::size_t value) {
 
 std::size_t MaterialAnalysisProgram::append(Instruction instruction) {
     if (instruction.operation == Operation::Parameter) {
-        std::vector<std::string>& parameters = parameters_[instruction.layer];
-        if (std::find(parameters.begin(), parameters.end(),
-                      instruction.parameter) == parameters.end()) {
-            parameters.push_back(instruction.parameter);
+        if (std::find(parameters_.begin(), parameters_.end(),
+                      instruction.parameter) == parameters_.end()) {
+            parameters_.push_back(instruction.parameter);
         }
     }
     instructions_.push_back(std::move(instruction));
@@ -68,7 +67,6 @@ RuntimeData MaterialAnalysisProgram::serialize() const {
             {"zero", RuntimeData(instruction.value.zero)},
             {"constant", RuntimeData(std::move(constants))},
             {"parameter", RuntimeData(instruction.parameter)},
-            {"layer", RuntimeData(instruction.layer)},
             {"channels", RuntimeData(std::move(channels))}});
     }
     RuntimeData::Array outputs;
@@ -107,8 +105,6 @@ MaterialAnalysisProgram::deserialize(const RuntimeData& data) {
             reader::requireBool(values.at("zero"), "analysis zero");
         instruction.parameter =
             reader::requireString(values.at("parameter"), "analysis parameter");
-        instruction.layer =
-            reader::requireBool(values.at("layer"), "analysis layer");
         for (const RuntimeData& input :
              reader::requireArray(values.at("inputs"), "analysis inputs")) {
             instruction.inputs.push_back(
@@ -220,8 +216,7 @@ void MaterialAnalysisProgram::validate() const {
                 valid = valid && width == instruction.width && width > 0;
             }
         }
-        if (!valid ||
-            (operation == Operation::VertexAdd && instruction.width != 2)) {
+        if (!valid) {
             throw std::invalid_argument(
                 "Invalid generated material analysis types");
         }
@@ -238,7 +233,7 @@ void MaterialAnalysisProgram::validate() const {
 
 MaterialAnalysisProgram::Value MaterialAnalysisProgram::evaluateInstruction(
     const Instruction& instruction, const std::vector<Value>& values,
-    const RuntimeData::Map& parameters, const RuntimeData::Map& layerParameters,
+    const RuntimeData::Map& parameters,
     const SurfaceProperties& surfaceProperties) const {
     const Operation operation = instruction.operation;
     if (operation == Operation::Literal) {
@@ -253,9 +248,7 @@ MaterialAnalysisProgram::Value MaterialAnalysisProgram::evaluateInstruction(
     }
     if (operation == Operation::Parameter) {
         Value result;
-        const RuntimeData& data =
-            (instruction.layer ? layerParameters : parameters)
-                .at(instruction.parameter);
+        const RuntimeData& data = parameters.at(instruction.parameter);
         if (instruction.width == 0) {
             result.zero = !reader::requireBool(data, "material parameter");
             return result;
@@ -348,12 +341,6 @@ MaterialAnalysisProgram::Value MaterialAnalysisProgram::evaluateInstruction(
         return result;
     }
     const Value& b = values[instruction.inputs[1]];
-    if (operation == Operation::VertexAdd) {
-        result = b;
-        result.time = a.time || b.time;
-        result.zero = a.zero && b.zero;
-        return result;
-    }
     if (operation == Operation::HueShift) {
         return {a.time || b.time, a.zero, {}};
     }
@@ -422,13 +409,12 @@ MaterialAnalysisProgram::Value MaterialAnalysisProgram::evaluateInstruction(
 }
 
 MaterialCompiler::Analysis MaterialAnalysisProgram::evaluate(
-    const RuntimeData::Map& parameters, const RuntimeData::Map& layerParameters,
+    const RuntimeData::Map& parameters,
     const SurfaceProperties& surfaceProperties) const {
     std::vector<Value> values;
     values.reserve(instructions_.size());
     for (const Instruction& instruction : instructions_) {
         values.push_back(evaluateInstruction(instruction, values, parameters,
-                                             layerParameters,
                                              surfaceProperties));
     }
     MaterialCompiler::Analysis result;
@@ -463,18 +449,15 @@ MaterialCompiler::Analysis MaterialAnalysisProgram::evaluate(
 }
 
 std::string MaterialAnalysisProgram::parameterKey(
-    const RuntimeData::Map& parameters, const RuntimeData::Map& layerParameters,
+    const RuntimeData::Map& parameters,
     const SurfaceProperties& surfaceProperties) const {
     RuntimeData::Array values;
-    values.reserve(3 + parameters_[0].size() + parameters_[1].size());
+    values.reserve(3 + parameters_.size());
     values.emplace_back(surfaceProperties.lightBlock);
     values.emplace_back(surfaceProperties.lightingWeight);
     values.emplace_back(surfaceProperties.opacity > 0);
-    for (const std::string& parameter : parameters_[0]) {
+    for (const std::string& parameter : parameters_) {
         values.push_back(parameters.at(parameter));
-    }
-    for (const std::string& parameter : parameters_[1]) {
-        values.push_back(layerParameters.at(parameter));
     }
     return stringifyJSON(RuntimeData(std::move(values)));
 }

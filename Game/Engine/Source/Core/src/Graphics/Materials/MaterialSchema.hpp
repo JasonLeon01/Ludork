@@ -77,9 +77,12 @@ inline constexpr std::array<int, 3> composeWidths{2, 3, 4};
 inline constexpr std::string_view positionChannels = "xyzw";
 inline constexpr std::string_view colorChannels = "rgba";
 
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
 RuntimeData::Array nodeDefinitions();
 RuntimeData::Array renderingFields();
 RuntimeData defaultDocument();
+#endif
+
 int valueWidth(const RuntimeData& value);
 int typeWidth(const std::string& type);
 void validateParameterValue(const std::string& type, const RuntimeData& value,

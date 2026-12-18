@@ -28,7 +28,6 @@ internal sealed partial class DocumentReferenceScanner
                         "tileset",
                         $"Maps/{key}.layers.{pair.Key}.layerTileset");
                 }
-                scanGenericReferences(sourceId, layer["material"], $"Maps/{key}.layers.{pair.Key}.material");
                 scanAutoTileReferences(
                     sourceId,
                     layer["autoTiles"],

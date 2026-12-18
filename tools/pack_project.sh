@@ -134,7 +134,7 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
     exit 0
 fi
 
-"$TOOLCHAIN_DIRECTORY/ludork-pack" content validate-blueprints "$PROJECT_DIR"
+"$TOOLCHAIN_DIRECTORY/ludork-pack" content validate-exports "$PROJECT_DIR"
 if [ "$PROJECT_MODE" = "standalone" ]; then
     if [ "$ENCRYPT_SAVES" -eq 1 ]; then
         echo "The --encrypt-saves packaging option requires a C++ Source project. Standalone projects can set SAVE_AS_LDC = true globally before all require calls in Scripts/Entry.lua." >&2

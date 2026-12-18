@@ -1,3 +1,4 @@
+using Ludork.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,7 +11,7 @@ namespace Ludork.Services;
 
 internal sealed class GeneralDataExport
 {
-    private static readonly string[] sections = ["General", "Animations", "Particles", "Blueprints", "CommonFunctions"];
+    private static readonly string[] sections = ["General", "Animations", "Particles", "Blueprints", "CommonFunctions", "Materials"];
 
     internal SortedDictionary<string, string> Inputs { get; } = new(StringComparer.Ordinal);
     internal IReadOnlyDictionary<string, JsonObject> General { get; }
@@ -18,8 +19,9 @@ internal sealed class GeneralDataExport
     internal string[] OutputPaths { get; }
     internal string[] ObsoletePaths { get; }
     internal BlueprintExport Blueprints { get; }
+    internal MaterialExport Materials { get; }
 
-    internal GeneralDataExport(string projectPath, GeneralEnumService generator, CancellationToken token)
+    internal GeneralDataExport(string projectPath, GeneralEnumService generator, PreviewRuntimeSnapshot preview, CancellationToken token)
     {
         Dictionary<string, EditorDocumentCollection> collections = ProjectDataStore.CreateDocumentSections();
         List<(string Section, string Root, string Path)> files = [];
@@ -31,34 +33,35 @@ internal sealed class GeneralDataExport
             if (Directory.Exists(root))
                 collect(section, root, root);
         }
-        BlueprintExport.Document[] contents = EditorValidationBatch.RunFiles(files, input =>
+        EmbeddedContent.Document[] contents = EditorValidationBatch.RunFiles(files, input =>
         {
             byte[] content = File.ReadAllBytes(input.Path);
             string key = Path.ChangeExtension(Path.GetRelativePath(input.Root, input.Path), null)!.Replace('\\', '/');
             (_, JsonObject? data, string? error) = ProjectDataStore.ParseSectionFile(
-                input.Section, key, collections[input.Section], content, forExport: BlueprintContent.IsSource(input.Section));
+                input.Section, key, collections[input.Section], content, forExport: EmbeddedContent.IsSource(input.Section));
             if (data is null)
             {
                 string detail = input.Path + ": " + (string.IsNullOrEmpty(error) ? "Invalid project data" : error);
-                if (input.Section is "Blueprints" or "CommonFunctions")
-                    throw new BlueprintCompilationException(detail);
+                if (input.Section is "Blueprints" or "CommonFunctions" or "Materials")
+                    throw new AssetCompilationException(detail);
                 throw new InvalidDataException(detail);
             }
-            return new BlueprintExport.Document(input.Section, key, relative(input.Path), data, content);
+            return new EmbeddedContent.Document(input.Section, key, relative(input.Path), data, content);
         }, token);
-        foreach (BlueprintExport.Document file in contents)
+        foreach (EmbeddedContent.Document file in contents)
         {
             collections[file.Section].Add(file.Key, file.Data);
             Inputs.Add(file.Path, file.Section switch
             {
-                "General" => BlueprintContent.GeneralHash(file.Data),
-                "Blueprints" or "CommonFunctions" => BlueprintContent.InputHash(file.Section, file.Data),
+                "General" => EmbeddedContent.GeneralHash(file.Data),
+                "Materials" or "Blueprints" or "CommonFunctions" => EmbeddedContent.InputHash(file.Section, file.Data),
                 _ => Convert.ToHexStringLower(SHA256.HashData(file.Content)),
             });
         }
         General = collections["General"];
         Catalog = new ProjectEnumCatalog(General, collections["Animations"].Keys, collections["Particles"].Keys);
-        Blueprints = new BlueprintExport(projectPath, contents, collections["Blueprints"]);
+        Blueprints = new BlueprintExport(projectPath, contents.Where(file => file.Section != "Materials").ToArray(), collections["Blueprints"]);
+        Materials = new MaterialExport(projectPath, preview, contents.Where(file => file.Section == "Materials").ToArray());
         string[] expected = generator.GetOutputPaths(Catalog);
         ObsoletePaths = generator.GetObsoletePaths(expected, token);
         OutputPaths = expected.Concat(ObsoletePaths).Select(relative).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

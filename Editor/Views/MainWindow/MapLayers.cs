@@ -328,14 +328,6 @@ public partial class MainWindow
             renameItem.Click += async (_, _) => await renameLayerAsync(layer.Name);
             MenuItem copyItem = new MenuItem { Header = LocaleService.Get("COPY") };
             copyItem.Click += (_, _) => viewModel.MapWorkspace.copyLayer(layer.Name);
-            MenuItem selectMaterialItem = new MenuItem { Header = LocaleService.Get("SELECT_MATERIAL") };
-            selectMaterialItem.Click += async (_, _) => await selectLayerMaterialAsync(layer.Name);
-            MenuItem clearMaterialItem = new MenuItem
-            {
-                Header = LocaleService.Get("CLEAR_MATERIAL"),
-                IsEnabled = !string.IsNullOrWhiteSpace(viewModel.MapWorkspace.getLayerMaterial(layer.Name)),
-            };
-            clearMaterialItem.Click += (_, _) => viewModel.MapWorkspace.setLayerMaterial(layer.Name, string.Empty);
             MenuItem deleteItem = new MenuItem { Header = LocaleService.Get("DELETE") };
             deleteItem.Click += async (_, _) => await deleteLayerAsync(layer.Name);
             menu.Items.Add(visibilityItem);
@@ -345,9 +337,6 @@ public partial class MainWindow
             menu.Items.Add(new Separator());
             menu.Items.Add(copyItem);
             menu.Items.Add(pasteItem);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(selectMaterialItem);
-            menu.Items.Add(clearMaterialItem);
             menu.Items.Add(new Separator());
             menu.Items.Add(deleteItem);
         }
@@ -383,18 +372,6 @@ public partial class MainWindow
         {
             EditorPanel.refreshSelectedActor();
         }
-    }
-
-    private async System.Threading.Tasks.Task selectLayerMaterialAsync(string layerName)
-    {
-        if (viewModel is null)
-            return;
-        string? material = await FileSelectorDialog.SelectMaterialAsync(
-            this,
-            viewModel.GameData,
-            viewModel.MapWorkspace.getLayerMaterial(layerName));
-        if (material is not null)
-            viewModel.MapWorkspace.setLayerMaterial(layerName, material);
     }
 
     private async System.Threading.Tasks.Task deleteLayerAsync(string layerName)

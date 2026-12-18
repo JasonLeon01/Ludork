@@ -25,23 +25,19 @@ void MapRenderer::Impl::updateReflectionLayers(const Scene& scene) {
             auto& cached = reflectionLayers_[{layer.get(), region.cellOrigin.x,
                                               region.cellOrigin.y}];
             cached.used = true;
-            const auto material = layer->getLayerMaterial();
             sf::Transform transform;
             transform.translate(sf::Vector2f(region.cellOrigin) * cell);
             transform *= layer->getTransform();
-            if (!cached.layer.expired() && cached.material == material &&
-                cached.transform == transform &&
+            if (!cached.layer.expired() && cached.transform == transform &&
                 cached.geometryRevision == layer->getGeometryRevision()) {
                 continue;
             }
             changed = true;
             cached.layer = layer;
-            cached.material = material;
             cached.transform = transform;
             cached.geometryRevision = layer->getGeometryRevision();
             cached.strips.clear();
-            for (const auto& segment :
-                 layer->reflectionSegments(material.get())) {
+            for (const auto& segment : layer->reflectionSegments()) {
                 const sf::FloatRect bounds = transform.transformRect(
                     {{segment.x * cell, segment.top * cell},
                      {cell, (segment.bottom - segment.top) * cell}});

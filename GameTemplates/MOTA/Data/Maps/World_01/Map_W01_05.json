@@ -551,7 +551,6 @@
           null
         ]
       ],
-      "material": "",
       "actors": []
     },
     "default": {
@@ -1071,7 +1070,6 @@
           null
         ]
       ],
-      "material": "",
       "actors": []
     }
   },

@@ -143,20 +143,17 @@ void MapRenderer::Impl::updateOcclusion(const Scene& scene, float time) {
             }
             layer->setAnimationTime(time);
             const auto geometry = layer->getOcclusion();
-            const auto material = layer->getLayerMaterial();
             sf::Transform transform;
             transform.translate(sf::Vector2f(region.cellOrigin) * cell);
             transform *= layer->getTransform();
             LayerOcclusion& state = layerOcclusion_[{
                 layer.get(), region.cellOrigin.x, region.cellOrigin.y}];
             const auto& frames = layer->getOcclusionFrames();
-            if (state.layer.expired() || state.material != material ||
-                state.transform != transform ||
+            if (state.layer.expired() || state.transform != transform ||
                 state.revision != region.revision) {
                 invalidateLayer(state);
                 state.layer = layer;
                 state.geometry = geometry;
-                state.material = material;
                 state.transform = transform;
                 state.displacement = layer->maximumMaterialOffset();
                 state.revision = region.revision;

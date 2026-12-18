@@ -75,16 +75,12 @@ public:
     virtual bool isDirectionPassable(const sf::Vector2i& position,
                                      int directionIndex) const;
 
-    std::shared_ptr<const ludork::engine::materials::MaterialResource>
-    getLayerMaterial() const;
     void drawMaterialPass(
         sf::RenderTarget& target, sf::RenderStates states,
         ludork::engine::materials::MaterialProgramCache& programs,
         ludork::engine::materials::MaterialCompiler::Pass pass,
         ludork::engine::materials::MaterialProgramCache::Context context,
         const ReflectionLookup& reflections = {}) const;
-    std::shared_ptr<const Occlusion> getOcclusion() const;
-    sf::Vector2f maximumMaterialOffset() const;
 
     BIND_METHOD(Pure = true)
     sf::Vector2u getGridSize() const;
@@ -94,10 +90,6 @@ public:
 
     BIND_PROPERTY()
     bool visible = true;
-
-    BIND_PROPERTY(meta(PathRoot = "Data", PathVars = "Data/Materials",
-                       PathFilter = "*.json"))
-    std::string material;
 
 private:
     friend class WorldTerrainLayer;
@@ -133,8 +125,5 @@ private:
     std::vector<std::shared_ptr<sf::Texture>> autoTileTextures_;
     std::vector<int> autoTileFrameCounts_;
     float materialTime_ = 0.0f;
-    mutable std::string cachedLayerMaterialPath_;
-    mutable std::shared_ptr<const ludork::engine::materials::MaterialResource>
-        cachedLayerMaterial_;
     mutable ludork::engine::materials::MaterialProgramCache materialPrograms_;
 };

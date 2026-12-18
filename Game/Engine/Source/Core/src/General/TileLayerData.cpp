@@ -40,28 +40,24 @@ std::size_t requireRectangularWidth(const Grid& grid, const char* name) {
 TileLayerData::TileLayerData(std::string layerName, Tileset layerTileset,
                              TileGrid tiles, AutoTileGrid autoTiles,
                              std::vector<AutoTile> autoTilePool,
-                             std::vector<std::string> autoTileKeys,
-                             std::string material)
+                             std::vector<std::string> autoTileKeys)
     : layerName(std::move(layerName)),
       layerTileset(std::move(layerTileset)),
       tiles(std::move(tiles)),
       autoTiles(std::move(autoTiles)),
       autoTilePool(std::move(autoTilePool)),
-      autoTileKeys(std::move(autoTileKeys)),
-      material(std::move(material)) {}
+      autoTileKeys(std::move(autoTileKeys)) {}
 
 TileLayerData::TileLayerData(std::string layerName, Tileset layerTileset,
                              int width, int height,
                              std::vector<AutoTile> autoTilePool,
-                             std::vector<std::string> autoTileKeys,
-                             std::string material)
+                             std::vector<std::string> autoTileKeys)
     : layerName(std::move(layerName)),
       layerTileset(std::move(layerTileset)),
       tiles(makeTileGrid(width, height)),
       autoTiles(makeAutoTileGrid(width, height)),
       autoTilePool(std::move(autoTilePool)),
-      autoTileKeys(std::move(autoTileKeys)),
-      material(std::move(material)) {}
+      autoTileKeys(std::move(autoTileKeys)) {}
 
 void TileLayerData::writeBlock(int x, int y, const TileGrid& tileBlock,
                                const AutoTileGrid& autoTileBlock) {

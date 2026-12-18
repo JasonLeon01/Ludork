@@ -325,8 +325,7 @@ local function createWorldRegionBuildCoroutine(
             end
             local tileLayerData = Engine.TileLayerData.new(
                 layerData.layerName, layerTileset, nativeTerrain == nil and data.width or 0,
-                nativeTerrain == nil and data.height or 0, autoTilePool, autoTileKeys,
-                tostring(layerData.material or "")
+                nativeTerrain == nil and data.height or 0, autoTilePool, autoTileKeys
             )
             tileLayerData.layerTilesetKey = layerData.layerTileset
             layerResources[#layerResources + 1] = {

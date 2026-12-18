@@ -12,17 +12,20 @@ public sealed partial class AssetDataService
         if (!store.canCreateDocument("Materials", key))
             return false;
         materialDocuments.RecordChange(key);
-        materialDocuments[key] = (JsonObject)template.DeepClone();
+        materialDocuments[key] = MaterialAssetSchema.EditableCopy(template);
         store.refreshModifiedState();
         return true;
     }
 
     public bool UpdateMaterial(string key, JsonObject value)
     {
-        if (!materialDocuments.TryGetValue(key, out JsonObject? current) || JsonNode.DeepEquals(current, value))
+        if (!materialDocuments.TryGetValue(key, out JsonObject? current))
+            return false;
+        JsonObject source = MaterialAssetSchema.EditableCopy(value);
+        if (JsonNode.DeepEquals(current, source))
             return false;
         materialDocuments.RecordChange(key);
-        materialDocuments[key] = (JsonObject)value.DeepClone();
+        materialDocuments[key] = source;
         store.refreshModifiedState();
         return true;
     }

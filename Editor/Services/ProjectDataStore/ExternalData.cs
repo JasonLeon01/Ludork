@@ -77,7 +77,7 @@ public sealed partial class ProjectDataStore
             if (!collection.PreserveType && !forExport)
                 data.Remove("type");
             if (!forExport)
-                BlueprintContent.Remove(section, data);
+                EmbeddedContent.Remove(section, data);
             if (section == "Particles" && ParticleAssetSchema.Validate(data, key).Count != 0)
                 return (key, null, string.Empty);
             return (key, data, null);
@@ -88,9 +88,9 @@ public sealed partial class ProjectDataStore
         }
     }
 
-    internal bool SameBlueprintSource(EditorDocumentState? saved, ExternalFileChange change)
+    internal bool SameEmbeddedSource(EditorDocumentState? saved, ExternalFileChange change)
     {
-        if (saved?.InternalData is null || !BlueprintContent.IsSource(saved.Section)
+        if (saved?.InternalData is null || !EmbeddedContent.IsSource(saved.Section)
             || saved.Path != change.Path || change.Content is null)
             return false;
         (_, JsonObject? data, _) = ParseSectionFile(saved.Section, saved.Key, sections[saved.Section], change.Content);
@@ -134,7 +134,7 @@ public sealed partial class ProjectDataStore
                 return null;
             if (!section.PreserveType)
                 data.Remove("type");
-            BlueprintContent.Remove(sectionName, data);
+            EmbeddedContent.Remove(sectionName, data);
             return data;
         }
         catch (JsonException)

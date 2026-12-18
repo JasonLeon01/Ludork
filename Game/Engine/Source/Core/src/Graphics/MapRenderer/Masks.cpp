@@ -26,7 +26,7 @@ void MapRenderer::Impl::drawSpriteTransmission(const Sprite& sprite,
     context.lighting = false;
     context.reflection = false;
     const auto program = materialPrograms_.bind(
-        *resource, sprite.materialParameters, nullptr, {},
+        *resource, sprite.materialParameters,
         ludork::engine::materials::MaterialCompiler::Pass::Transmission,
         context);
     sf::Sprite drawable(*sprite.texture, sprite.textureRect);

@@ -151,7 +151,7 @@ internal static partial class McpAuthoring
             new { parent = "Source.MapActors.Player" }),
         "Animations" => ("frameRate must be positive. Each timeLines entry needs timeSegments with zero-based asset indices.", new { frameRate = 30 }),
         "Particles" => (ParticleFields, new { seed = 42, simulationRate = 60 }),
-        "Materials" => ("Version must be 1. Supply the full parameters array and graph with nodes. Creating or validating creation requires edit access.",
+        "Materials" => ("Version must be 1. Supply the full parameters array and graph with nodes. Omit generated compiledContent. Creating or validating creation requires edit access.",
             new { version = 1 }),
         "Subtitles" => ("Keep type subtitle. Use non-overlapping sections with 0 <= startTime < endTime and content as lines or lines by language.",
             new { sections = new[] { new { startTime = 0, endTime = 2, content = new[] { "Hello" } } } }),

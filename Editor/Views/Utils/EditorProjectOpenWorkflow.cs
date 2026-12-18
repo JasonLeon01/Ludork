@@ -136,7 +136,7 @@ internal static class EditorProjectOpenWorkflow
             progress.Report(new(stage));
             ProjectExportResult export = await runner.ExportState.ExportAsync(writeOutput, token);
             token.ThrowIfCancellationRequested();
-            if (export.BlueprintError)
+            if (export.AssetCompilationError)
             {
                 writeOutput(export.Detail);
                 if (!automated)

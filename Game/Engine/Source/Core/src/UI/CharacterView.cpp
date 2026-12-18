@@ -216,7 +216,7 @@ void CharacterView::draw(sf::RenderTarget& target,
     context.targetSize = target.getSize();
     context.worldTransform = states.transform * sprite.getTransform();
     const auto program = materialPrograms_.bind(
-        *materialResource_, materialParameters_, nullptr, {},
+        *materialResource_, materialParameters_,
         ludork::engine::materials::MaterialCompiler::Pass::Color, context);
     states.shader = program.get();
     target.draw(sprite, states);

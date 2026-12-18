@@ -72,7 +72,6 @@ public sealed partial class MapDataService
             ["layerTileset"] = store.Assets.TilesetData.Keys.FirstOrDefault() ?? string.Empty,
             ["tiles"] = tiles,
             ["autoTiles"] = autoTiles,
-            ["material"] = string.Empty,
             ["actors"] = new JsonArray(),
         };
     }

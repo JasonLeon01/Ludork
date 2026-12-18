@@ -189,7 +189,7 @@ function SceneMapBuilder.GenerateTilemap(data, layerOrder, width, height)
             autoTileKeys[index + 1] = key
         end
         local tileLayerData = Engine.TileLayerData.new(
-            name, layerTileset, tiles, autoTileGrid, autoTilePool, autoTileKeys, tostring(layerData.material or "")
+            name, layerTileset, tiles, autoTileGrid, autoTilePool, autoTileKeys
         )
         tileLayerData.layerTilesetKey = layerData.layerTileset
         layerDataList[#layerDataList + 1] = tileLayerData

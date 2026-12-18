@@ -30,7 +30,6 @@
 ---@field visible      boolean | nil
 ---@field tiles        Global.GameMap.SerializedTileRow[]
 ---@field autoTiles    Global.GameMap.SerializedAutoTileRow[] | nil
----@field material     string | nil
 
 ---@class Global.GameMap.MapDataBase: Global.Audio.MapAudioData
 ---@field type              "map" | nil

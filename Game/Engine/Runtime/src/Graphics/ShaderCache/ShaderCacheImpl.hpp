@@ -124,7 +124,6 @@ struct ShaderCache::Impl {
                  const std::vector<Program>& inputs, bool encryptSources,
                  bool encryptMetadata, const std::atomic<bool>& stop,
                  const std::function<void(double)>& progress,
-                 const MaterialProjection* projectedMaterials,
                  const std::function<void(bool)>& onPlannedWithLocks);
     void savePipelineCache();
     void markPipelineArchiveForRebuild(const sf::rhi::CacheIdentity& identity);

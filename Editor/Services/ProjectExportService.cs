@@ -1,6 +1,7 @@
 using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -35,6 +36,7 @@ public sealed class ProjectExportService : IDisposable
     private readonly SemaphoreSlim operationLock = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly FileSystemWatcher watcher;
+    private PreviewRuntimeService.SnapshotReadResult? preview;
     private bool disposed;
 
     public ProjectExportService(string projectPath, ProjectStateWorker stateWorker, IEditorPluginRuntime? pluginRuntime = null)
@@ -80,14 +82,15 @@ public sealed class ProjectExportService : IDisposable
                 if (!EditorValidationBatch.RunFiles(files.OutputFiles,
                     path => File.Exists(resolveDeclaredFile(path, cancellation.Token)), cancellation.Token).All(exists => exists))
                     return ProjectOpenPreparation.ConstructAndExport;
-                if (!files.General.Blueprints.HasModifiedOutputs(record.Snapshot.Blueprints))
+                if (!files.General.Blueprints.HasModifiedOutputs(record.Snapshot.Blueprints)
+                    && equalHashes(record.Snapshot.Materials.Outputs, files.General.Materials.Current.Outputs))
                     return ProjectOpenPreparation.None;
                 ExportSnapshot current = captureSnapshot(files, cancellation.Token, includeOutputs: true);
                 return sameInputs(record.Snapshot, current) && sameGeneratedDependencies(record.Snapshot, current)
                     ? ProjectOpenPreparation.Export : ProjectOpenPreparation.None;
             }, cancellation.Token);
         }
-        catch (BlueprintCompilationException)
+        catch (AssetCompilationException)
         {
             return ProjectOpenPreparation.None;
         }
@@ -124,7 +127,7 @@ public sealed class ProjectExportService : IDisposable
             (ExportSnapshot snapshot, GeneralDataExport general) = await captureSnapshotAsync(cancellation.Token);
             bool current = general.ObsoletePaths.Length == 0 && record.Snapshot is not null && sameInputs(record.Snapshot, snapshot)
                 && equalHashes(record.Snapshot.Outputs, snapshot.Outputs)
-                && equalHashes(record.Snapshot.Blueprints.Outputs, snapshot.Blueprints.Outputs);
+                && sameEmbeddedOutputs(record.Snapshot, snapshot);
             return setResult(current, current ? string.Empty : "Export inputs or generated files have changed.");
         }
         catch (Exception exception) when (isExportException(exception) || exception is ProjectStateCheckException)
@@ -163,27 +166,31 @@ public sealed class ProjectExportService : IDisposable
             if (!generation.Success)
                 return ProjectExportResult.Failed(generation.Details);
             (ExportSnapshot after, GeneralDataExport exported) = await captureSnapshotAsync(cancellation.Token);
-            if (!sameInputs(before, after) || !equalHashes(before.Blueprints.Outputs, after.Blueprints.Outputs))
+            if (!sameInputs(before, after) || !sameEmbeddedOutputs(before, after))
                 return ProjectExportResult.Failed("Export inputs changed during export. Export the project again.");
             if (exported.ObsoletePaths.Length != 0)
                 return ProjectExportResult.Failed("Obsolete General Data outputs remain: " + string.Join(", ", exported.ObsoletePaths));
             string[] missing = after.Outputs.Where(pair => pair.Value == "missing").Select(pair => pair.Key).ToArray();
             if (missing.Length != 0)
                 return ProjectExportResult.Failed("Export outputs are missing: " + string.Join(", ", missing));
-            BlueprintExport.Snapshot? cached = previous is { Complete: true }
-                && previous.Snapshot.GeneratorIdentity == after.GeneratorIdentity
-                && sameGeneratedDependencies(previous.Snapshot, after) ? previous.Snapshot.Blueprints : null;
+            ExportSnapshot? prior = previous is { Complete: true } && previous.Snapshot.GeneratorIdentity == after.GeneratorIdentity
+                ? previous.Snapshot : null;
+            BlueprintExport.Snapshot? cached = prior is not null && sameGeneratedDependencies(prior, after)
+                ? prior.Blueprints : null;
             EditorFileSaveBatch batch = new();
             BlueprintExport.Snapshot compiled = await Task.Run(
                 () => exported.Blueprints.CompileAsync(exported, cached, batch, cancellation.Token), cancellation.Token);
+            MaterialExport.Snapshot materials = await Task.Run(() => exported.Materials.CompileAsync(
+                after.Inputs, prior?.Inputs, prior?.Materials, batch, cancellation.Token), cancellation.Token);
             (ExportSnapshot verified, _) = await captureSnapshotAsync(cancellation.Token);
             if (!sameInputs(after, verified) || !equalHashes(after.Outputs, verified.Outputs)
-                || !equalHashes(after.Blueprints.Outputs, verified.Blueprints.Outputs))
+                || !sameEmbeddedOutputs(after, verified))
                 return ProjectExportResult.Failed("Export inputs changed during export. Export the project again.");
-            ExportRecord record = new(RecordVersion, true, after with { Blueprints = compiled });
+            ExportRecord record = new(RecordVersion, true, after with { Blueprints = compiled, Materials = materials });
             batch.Write(recordPath, JsonSerializer.SerializeToUtf8Bytes(record, jsonOptions));
             generation = await Task.Run(() => batch.Execute(cancellationToken: cancellation.Token,
-                canWrite: () => exported.Blueprints.CanWrite(externalChanges, cancellation.Token)), cancellation.Token);
+                canWrite: () => exported.Blueprints.CanWrite(externalChanges, cancellation.Token)
+                    && exported.Materials.CanWrite(externalChanges, cancellation.Token)), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (!generation.Success)
                 return ProjectExportResult.Failed(generation.Details);
@@ -195,9 +202,9 @@ public sealed class ProjectExportService : IDisposable
         {
             return ProjectExportResult.CancelledResult();
         }
-        catch (BlueprintCompilationException exception)
+        catch (AssetCompilationException exception)
         {
-            return ProjectExportResult.Failed(exception.Message) with { BlueprintError = true };
+            return ProjectExportResult.Failed(exception.Message) with { AssetCompilationError = true };
         }
         catch (Exception exception) when (isExportException(exception) || exception is ProjectStateCheckException)
         {
@@ -224,7 +231,7 @@ public sealed class ProjectExportService : IDisposable
             EditorValidationBatch.ForEachFile(files.OutputFiles,
                 path => resolveDeclaredFile(path, cancellationToken), cancellationToken);
         BlueprintExport.Snapshot blueprints = files.General.Blueprints.Capture(files.OutputFiles, cancellationToken);
-        return new ExportSnapshot(files.GeneratorIdentity, files.Participants, files.Inputs, outputs, blueprints);
+        return new ExportSnapshot(files.GeneratorIdentity, files.Participants, files.Inputs, outputs, blueprints, files.General.Materials.Current);
     }
 
     private async Task<TResult> inspectDeclaredFilesAsync<TResult>(Func<ExportFiles, TResult> inspect,
@@ -233,7 +240,10 @@ public sealed class ProjectExportService : IDisposable
         (JsonElement manifest, string toolIdentity) = await stateWorker.ExecuteAsync("ui-manifest", cancellationToken);
         return await Task.Run(() =>
         {
-            GeneralDataExport general = new(projectPath, generalEnums, cancellationToken);
+            preview = PreviewRuntimeService.ReadWithRecovery(projectPath, preview, cancellationToken);
+            if (preview.Snapshot is null)
+                throw new InvalidDataException("Material export requires a current PreviewHost build.");
+            GeneralDataExport general = new(projectPath, generalEnums, preview.Snapshot, cancellationToken);
             SortedDictionary<string, string> inputs = new(general.Inputs, StringComparer.Ordinal);
             foreach (JsonProperty property in manifest.GetProperty("inputs").EnumerateObject())
             {
@@ -244,7 +254,7 @@ public sealed class ProjectExportService : IDisposable
             IReadOnlyList<ProjectExportParticipant> participants = pluginRuntime?.GetExportParticipants(projectPath) ?? [];
             HashSet<string> pluginInputFiles = new(StringComparer.Ordinal);
             List<string> outputFiles = [];
-            HashSet<string> outputOwners = new(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> outputOwners = new(StringComparer.OrdinalIgnoreCase) { MaterialExport.DefaultPath };
             IEnumerable<string> uiOutputs = manifest.GetProperty("outputPaths").EnumerateArray()
                 .Select(value => value.GetString() ?? throw new InvalidDataException("Invalid UI output path"));
             foreach (string path in uiOutputs.Concat(general.OutputPaths))
@@ -327,6 +337,7 @@ public sealed class ProjectExportService : IDisposable
                 && record.Snapshot.GeneratorIdentity is not null && record.Snapshot.Participants is not null
                 && record.Snapshot.Inputs is not null && record.Snapshot.Outputs is not null
                 && record.Snapshot.Blueprints is { Inputs: not null, Dependencies: not null, Outputs: not null }
+                && record.Snapshot.Materials is { BuildId: not null, Outputs: not null }
                 ? record : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
@@ -343,10 +354,15 @@ public sealed class ProjectExportService : IDisposable
 
     private static bool sameInputs(ExportSnapshot first, ExportSnapshot second) =>
         first.GeneratorIdentity == second.GeneratorIdentity
+        && first.Materials.BuildId == second.Materials.BuildId
         && first.Participants.SequenceEqual(second.Participants, StringComparer.Ordinal)
         && equalHashes(first.Inputs, second.Inputs)
         && equalHashes(first.Blueprints.Inputs, second.Blueprints.Inputs)
         && equalHashes(first.Blueprints.Dependencies, second.Blueprints.Dependencies);
+
+    private static bool sameEmbeddedOutputs(ExportSnapshot first, ExportSnapshot second) =>
+        equalHashes(first.Blueprints.Outputs, second.Blueprints.Outputs)
+        && equalHashes(first.Materials.Outputs, second.Materials.Outputs);
 
     private static bool sameGeneratedDependencies(ExportSnapshot first, ExportSnapshot second) =>
         first.Outputs.Keys.Concat(second.Outputs.Keys).Where(BlueprintExport.IsScriptDependency)
@@ -362,7 +378,8 @@ public sealed class ProjectExportService : IDisposable
     }
 
     private static bool isExportException(Exception exception) => exception is IOException or InvalidDataException or UnauthorizedAccessException
-        or JsonException or InvalidOperationException or ArgumentException or KeyNotFoundException or BlueprintCompilationException;
+        or JsonException or InvalidOperationException or ArgumentException or KeyNotFoundException or AssetCompilationException
+        or Win32Exception or FormatException or OverflowException;
 
     private void onFileChanged(object sender, FileSystemEventArgs args)
     {
@@ -398,5 +415,6 @@ public sealed class ProjectExportService : IDisposable
         string[] Participants,
         SortedDictionary<string, string> Inputs,
         SortedDictionary<string, string> Outputs,
-        BlueprintExport.Snapshot Blueprints);
+        BlueprintExport.Snapshot Blueprints,
+        MaterialExport.Snapshot Materials);
 }

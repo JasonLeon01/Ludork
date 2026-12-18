@@ -213,16 +213,28 @@ jobs:
           dotnet build Ludork.csproj --configuration Release -r win-x64 -p:RestoreLockedMode=true --output obj/pr-inputs/editor
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./.tools/Toolchain/ludork-editor.exe editor-official-plugins prepare Plugins obj/pr-inputs/editor
-      - name: Export Blueprints, project data, UI and locale
+      - name: Export Blueprints, materials, project data, UI and locale
         working-directory: obj/pr-inputs/editor
         shell: pwsh
         run: |
+          $template = "$env:GITHUB_WORKSPACE/obj/pr-inputs/Templates/Standalone"
           foreach ($project in Get-ChildItem "$env:GITHUB_WORKSPACE/.GameTemplatesLocal" -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'Main.proj') }) {
-            dotnet Ludork.dll --export-project $project.FullName
+            & "$env:GITHUB_WORKSPACE/.tools/Toolchain/ludork-build.exe" preview copy $template $project.FullName
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $config = Join-Path $project.FullName 'Main.proj'
+            $sourceConfig = [System.IO.File]::ReadAllBytes($config)
+            try {
+              Copy-Item -LiteralPath "$template/Main.proj" -Destination $config -Force
+              dotnet Ludork.dll --export-project $project.FullName
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            } finally {
+              [System.IO.File]::WriteAllBytes($config, $sourceConfig)
+            }
             $record = Get-Content (Join-Path $project.FullName 'EditorCache/ProjectExport.json') -Raw | ConvertFrom-Json -AsHashtable
             if (-not $record.complete -or $null -eq $record.snapshot.blueprints.outputs) { throw "Missing Blueprint export in $project." }
             if ($record.snapshot.blueprints.outputs.Values -contains 'missing') { throw "Incomplete Blueprint export in $project." }
+            $materials = $record.snapshot.materials.outputs
+            if (-not $materials['Data/DefaultMaterial.json'] -or $materials.Values -contains 'missing') { throw "Incomplete material export in $project." }
             foreach ($workbook in 'Data/Locale/Locale.xlsx', 'Data/Locale/NodeLocale.xlsx', 'Data/Locale/LabelLocale.xlsx') {
               if ((Test-Path (Join-Path $project.FullName $workbook)) -and -not $record.snapshot.inputs.Contains($workbook)) { throw "Official Locale Tools did not export $workbook in $project." }
             }

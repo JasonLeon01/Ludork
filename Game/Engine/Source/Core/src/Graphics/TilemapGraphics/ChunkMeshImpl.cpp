@@ -35,16 +35,11 @@ const ChunkMeshImpl::Material& ChunkMeshImpl::Resources::materialAt(
 
 bool ChunkMeshImpl::Resources::autoTileMayBlockLight(std::size_t pool) const {
     return pool < autoMaterials.size() &&
-           baseAnalyses.at(autoMaterials[pool].get()).mayBlockLight;
+           analyses.at(autoMaterials[pool].get()).mayBlockLight;
 }
 
-int ChunkMeshImpl::divisions(
-    const ludork::engine::materials::MaterialResource& base,
-    const ludork::engine::materials::MaterialResource* layer) {
-    const bool displaced =
-        base.maximumVertexOffset() != sf::Vector2f{} ||
-        (layer && layer->maximumVertexOffset() != sf::Vector2f{});
-    return displaced ? 2 : 1;
+int ChunkMeshImpl::divisions(const materials::MaterialResource& material) {
+    return material.maximumVertexOffset() != sf::Vector2f{} ? 2 : 1;
 }
 
 void ChunkMeshImpl::buildAutoTileVertices(const TileChunk::AutoTileBatch& batch,
@@ -160,7 +155,7 @@ void ChunkMeshImpl::buildStaticChunk() {
         chunk.materialRuns.push_back(
             {runStart / 6, (cursor - runStart) / 6, group.material, -1,
              runBounds,
-             resources->baseAnalyses.at(group.material.get()).mayBlockLight});
+             resources->analyses.at(group.material.get()).mayBlockLight});
     }
 }
 
@@ -215,8 +210,7 @@ void ChunkMeshImpl::buildAutoTileBatch(std::size_t pool) {
                                   resources->autoTileMayBlockLight(pool)});
         }
     }
-    buildAutoTileVertices(batch, tileSize,
-                          divisions(*material->resource, layer.get()));
+    buildAutoTileVertices(batch, tileSize, divisions(*material->resource));
 }
 
 std::shared_ptr<const TileOcclusion::Chunk> ChunkMeshImpl::buildOcclusion(
@@ -329,9 +323,8 @@ void ChunkMeshImpl::build() {
         }
     }
     if (prepareOcclusion) {
-        occlusion = buildOcclusion(
-            chunk, resources->tileSize, resources->frameCounts,
-            layer->path().empty() ? resources->baseAnalyses : analyses);
+        occlusion = buildOcclusion(chunk, resources->tileSize,
+                                   resources->frameCounts, resources->analyses);
     }
 }
 }  // namespace ludork::engine::tilemap_graphics_impl

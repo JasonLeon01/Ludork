@@ -2779,5 +2779,4518 @@
       ]
     }
   },
-  "type": "material"
+  "type": "material",
+  "compiledContent": {
+    "vertex": [
+      "#version 150 core",
+      "in vec4 sf_Vertex;",
+      "in vec4 sf_Color;",
+      "in vec4 sf_MultiTexCoord0;",
+      "uniform mat4 sf_ModelViewProjectionMatrix;",
+      "uniform mat4 sf_TextureMatrix;",
+      "uniform mat4 u_worldTransform;",
+      "out vec2 v_texCoord;",
+      "out vec4 v_tint;",
+      "out vec2 v_localPosition;",
+      "out vec2 v_worldPosition;",
+      "out vec4 v_tileSample;",
+      "",
+      "uniform float u_time;",
+      "uniform vec2 u_textureSize;",
+      "uniform vec4 u_textureRect;",
+      "uniform float u_tile;",
+      "uniform float u_cellSize;",
+      "struct MaterialSurface {",
+      "    vec3 BaseColor;",
+      "    float Alpha;",
+      "    vec3 Emission;",
+      "    float LightingWeight;",
+      "    float LightBlock;",
+      "    float ReflectionStrength;",
+      "    bool ReflectionUpwards;",
+      "    vec2 VertexOffset;",
+      "};",
+      "vec3 hueShift(vec3 color, float degrees) {",
+      "    if (abs(degrees) < 0.0001) return color;",
+      "    vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);",
+      "    vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));",
+      "    vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));",
+      "    float d = q.x - min(q.w, q.y);",
+      "    vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 0.0000001)), d / (q.x + 0.0000001), q.x);",
+      "    hsv.x = fract(hsv.x + degrees / 360.0);",
+      "    vec3 rgb = abs(fract(hsv.xxx + vec3(0.0, 0.6666666667, 0.3333333333)) * 6.0 - 3.0);",
+      "    return hsv.z * mix(vec3(1.0), clamp(rgb - 1.0, 0.0, 1.0), hsv.y);",
+      "}",
+      "",
+      "void main() {",
+      "    v_texCoord = (sf_TextureMatrix * sf_MultiTexCoord0).xy;",
+      "    v_tileSample = vec4(sf_MultiTexCoord0.xy, sf_TextureMatrix[0][0], sf_TextureMatrix[1][1]);",
+      "    v_tint = sf_Color;",
+      "    v_localPosition = sf_Vertex.xy;",
+      "    v_worldPosition = (u_worldTransform * sf_Vertex).xy;",
+      "    MaterialSurface surface;",
+      "    surface.VertexOffset = vec2(0.0);",
+      "    surface.VertexOffset = clamp(surface.VertexOffset,-vec2(0.0,0.0),vec2(0.0,0.0));",
+      "",
+      "    vec4 position = sf_Vertex;",
+      "    position.xy += surface.VertexOffset;",
+      "    gl_Position = sf_ModelViewProjectionMatrix * position;",
+      "    v_worldPosition = (u_worldTransform * position).xy;",
+      "}",
+      ""
+    ],
+    "usesLocalPosition": false,
+    "analysis": {
+      "version": 2,
+      "instructions": [
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0,
+            0
+          ]
+        },
+        {
+          "operation": 20,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            0
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0,
+            0
+          ]
+        },
+        {
+          "operation": 22,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 21,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            4
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            6
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 17,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            8,
+            5,
+            7
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            9,
+            10
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 4,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            11
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [
+            1
+          ],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 4,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            13
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [
+            1
+          ],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.40999999642372131
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            15,
+            16
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.69999998807907104
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            17,
+            18
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 9,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            19
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.43000000715255737
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            21,
+            20
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            23,
+            22
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            14,
+            24
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            12,
+            25
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 6,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            26
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.25
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.89999997615814209
+          ]
+        },
+        {
+          "operation": 18,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            28,
+            29,
+            27
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            31,
+            30
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            2.1500000953674316
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            33,
+            34
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.40000000596046448
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            35,
+            36
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 9,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            37
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            32,
+            38
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.81999999284744263
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            39,
+            40
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.28999999165534973
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            42,
+            43
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            3.0999999046325684
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            44,
+            45
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 9,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            46
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.43999999761581421
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            48,
+            47
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            50,
+            49
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            14,
+            51
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            12,
+            52
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 6,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            53
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.20000000298023224
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.75
+          ]
+        },
+        {
+          "operation": 18,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            55,
+            56,
+            54
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            58,
+            57
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1.7300000190734863
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            60,
+            61
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            2.2000000476837158
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            62,
+            63
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 9,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            64
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            59,
+            65
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.37999999523162842
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            66,
+            67
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            41,
+            68
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            -1
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 17,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            69,
+            70,
+            71
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 3,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            72,
+            73
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            74,
+            75
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            9,
+            76
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.29899999499320984,
+            0.58700001239776611,
+            0.11400000005960464
+          ]
+        },
+        {
+          "operation": 16,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            78,
+            79
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1.1000000238418579
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            80,
+            81
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.05000000074505806
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            82,
+            83
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 17,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            84,
+            85,
+            86
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            87
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.02500000037252903,
+            0.23999999463558197,
+            0.34000000357627869
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.51999998092651367,
+            0.94999998807907104,
+            1
+          ]
+        },
+        {
+          "operation": 19,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            89,
+            90,
+            88
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.14000000059604645
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            92
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 19,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            91,
+            94,
+            93
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1.3500000238418579
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            96,
+            97
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 9,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            98
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            100,
+            99
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            102,
+            101
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.059999998658895493
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            103,
+            104
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.92000001668930054
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            106,
+            105
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            3
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            108,
+            109
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            12,
+            110
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.25
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            111,
+            112
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 8,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            113
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            114,
+            115
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 6,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            116
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.045000001788139343
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.17000000178813934
+          ]
+        },
+        {
+          "operation": 18,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            118,
+            119,
+            117
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            121,
+            120
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.11999999731779099
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            122,
+            123
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            107,
+            124
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 4,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            9
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [
+            1
+          ],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.31000000238418579
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            127,
+            128
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            129,
+            130
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 9,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            131
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.62000000476837158
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            133,
+            132
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            135,
+            134
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            126,
+            136
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 6,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            137
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.02500000037252903
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.15999999642372131
+          ]
+        },
+        {
+          "operation": 18,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            139,
+            140,
+            138
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            142,
+            141
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.11999999731779099
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            143,
+            144
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            125,
+            145
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            146
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            95,
+            147
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            -1,
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            149,
+            150
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            151
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1,
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            153,
+            154
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            155
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 14,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            157,
+            158
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0,
+            -1
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            160,
+            161
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            162
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0,
+            1
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            164,
+            165
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            166
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 14,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            168,
+            169
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 14,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            159,
+            170
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            172,
+            171
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            174,
+            173
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1.25
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            175,
+            176
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            178,
+            179
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            181,
+            182
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            180,
+            183
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            -1,
+            -1
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            185,
+            186
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            187
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1,
+            -1
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            189,
+            190
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            191
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            193,
+            194
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            -1,
+            1
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            196,
+            197
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            198
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1,
+            1
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            200,
+            201
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            202
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            204,
+            205
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            195,
+            206
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            184,
+            207
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            208,
+            209
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 17,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            210,
+            211,
+            212
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1.3500000238418579
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            213,
+            214
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            177,
+            215
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 17,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            216,
+            217,
+            218
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            -2,
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            220,
+            221
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            222
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            2,
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            224,
+            225
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            226
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            228,
+            229
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0,
+            -2
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            231,
+            232
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            233
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0,
+            2
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 13,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            235,
+            236
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            77,
+            237
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            239,
+            240
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            230,
+            241
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            243,
+            208
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            242,
+            244
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 17,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            245,
+            246,
+            247
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.57999998331069946
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            248,
+            249
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 17,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            250,
+            251,
+            252
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            219,
+            253
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            254
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.72000002861022949,
+            1,
+            1
+          ]
+        },
+        {
+          "operation": 19,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            148,
+            256,
+            255
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            219
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.070000000298023224,
+            0.14000000059604645,
+            0.15999999642372131
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            259,
+            258
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            257,
+            260
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            262
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            264
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 17,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            261,
+            263,
+            265
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.070000000298023224
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            103,
+            267
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.62000000476837158
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            269,
+            268
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.02500000037252903
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            122,
+            271
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            270,
+            272
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.02500000037252903
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            143,
+            274
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            273,
+            275
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            277,
+            276
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.81999999284744263
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            175,
+            279
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            278,
+            280
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.69999998807907104
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            213,
+            282
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            281,
+            283
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.23999999463558197
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            248,
+            285
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 15,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            284,
+            286
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 17,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            287,
+            288,
+            289
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 0,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": []
+        }
+      ],
+      "outputs": [
+        266,
+        290,
+        291,
+        2,
+        3,
+        292,
+        293,
+        1
+      ]
+    },
+    "uniforms": {
+      "source": [],
+      "color": [],
+      "transmission": []
+    },
+    "source": [
+      "#version 150 core",
+      "out vec4 fragmentColor;",
+      "in vec2 v_texCoord;",
+      "in vec4 v_tint;",
+      "in vec2 v_localPosition;",
+      "in vec2 v_worldPosition;",
+      "in vec4 v_tileSample;",
+      "",
+      "uniform float u_time;",
+      "uniform vec2 u_textureSize;",
+      "uniform vec4 u_textureRect;",
+      "uniform float u_tile;",
+      "uniform float u_cellSize;",
+      "struct MaterialSurface {",
+      "    vec3 BaseColor;",
+      "    float Alpha;",
+      "    vec3 Emission;",
+      "    float LightingWeight;",
+      "    float LightBlock;",
+      "    float ReflectionStrength;",
+      "    bool ReflectionUpwards;",
+      "    vec2 VertexOffset;",
+      "};",
+      "vec3 hueShift(vec3 color, float degrees) {",
+      "    if (abs(degrees) < 0.0001) return color;",
+      "    vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);",
+      "    vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));",
+      "    vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));",
+      "    float d = q.x - min(q.w, q.y);",
+      "    vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 0.0000001)), d / (q.x + 0.0000001), q.x);",
+      "    hsv.x = fract(hsv.x + degrees / 360.0);",
+      "    vec3 rgb = abs(fract(hsv.xxx + vec3(0.0, 0.6666666667, 0.3333333333)) * 6.0 - 3.0);",
+      "    return hsv.z * mix(vec3(1.0), clamp(rgb - 1.0, 0.0, 1.0), hsv.y);",
+      "}",
+      "",
+      "uniform sampler2D u_texture;",
+      "uniform vec4 u_tint;",
+      "uniform float u_hue;",
+      "uniform float u_opacity;",
+      "uniform float u_lightBlock;",
+      "uniform float u_lightingWeight;",
+      "uniform float u_premultipliedSource;",
+      "vec2 materialFrameSize() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);",
+      "}",
+      "vec2 materialFrameOrigin() {",
+      "    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : u_textureRect.xy;",
+      "}",
+      "vec2 materialFrameExtent() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : u_textureRect.zw;",
+      "}",
+      "vec2 materialUV() {",
+      "    vec2 pixel = u_tile > 0.5 ? v_tileSample.xy : v_texCoord * u_textureSize;",
+      "    return (pixel - materialFrameOrigin()) / materialFrameExtent();",
+      "}",
+      "vec4 sampleOriginalSprite() {",
+      "    vec4 sampled = texture(u_texture, v_texCoord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "vec4 sampleSprite(vec2 uv) {",
+      "    vec2 size = materialFrameSize();",
+      "    vec2 halfPixel = vec2(0.5) / size;",
+      "    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);",
+      "    uv = clamp(uv, halfPixel, vec2(1.0) - halfPixel);",
+      "    vec2 pixel = materialFrameOrigin() + uv * materialFrameExtent();",
+      "    vec2 coord = u_tile > 0.5 ? v_texCoord + (pixel - v_tileSample.xy) * v_tileSample.zw : pixel / u_textureSize;",
+      "    vec4 sampled = texture(u_texture, coord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "uniform sampler2D u_ambientLight;",
+      "uniform sampler2D u_directLight;",
+      "uniform sampler2D u_reflectionSource;",
+      "uniform vec4 u_reflectionBounds;",
+      "uniform float u_reflectionAxis;",
+      "uniform vec3 u_uniformAmbient;",
+      "uniform float u_useAmbientTexture;",
+      "uniform vec2 u_targetSize;",
+      "uniform float u_lighting;",
+      "uniform float u_reflection;",
+      "uniform mat4 u_worldToLightUV;",
+      "",
+      "vec3 litBaseColor(vec3 base, float weight, vec2 uv, bool inView) {",
+      "    if (u_lighting <= 0.5 || weight <= 0.0) return base;",
+      "    vec3 light = u_useAmbientTexture > 0.5",
+      "        ? texture(u_ambientLight, gl_FragCoord.xy / u_targetSize).rgb",
+      "        : u_uniformAmbient;",
+      "    if (inView) {",
+      "        light = clamp(light + texture(u_directLight, uv).rgb, 0.0, 1.0);",
+      "    }",
+      "    return base * mix(vec3(1.0), light, weight);",
+      "}",
+      "",
+      "void main() {",
+      "    vec4 original = sampleOriginalSprite();",
+      "    MaterialSurface surface;",
+      "    surface.BaseColor = original.rgb;",
+      "    surface.Alpha = original.a;",
+      "    surface.Emission = vec3(0.0);",
+      "    surface.LightingWeight = u_lightingWeight;",
+      "    surface.LightBlock = u_lightBlock;",
+      "    surface.ReflectionStrength = 0.0;",
+      "    surface.ReflectionUpwards = false;",
+      "    surface.VertexOffset = vec2(0.0);",
+      "    vec2 m_n0 = materialUV();",
+      "    vec2 m_n1 = clamp(m_n0,vec2(0.0),vec2(1.0));",
+      "    vec2 m_n2 = materialFrameSize();",
+      "    vec2 m_n3 = (m_n1*m_n2);",
+      "    float m_n4 = (m_n3).y;",
+      "    float m_n5 = (m_n2).y;",
+      "    float m_n6 = u_time;",
+      "    float m_n7 = (m_n6*0.409999996);",
+      "    float m_n8 = (m_n7+0.699999988);",
+      "    float m_n9 = sin(m_n8);",
+      "    float m_n10 = (0.430000007*m_n9);",
+      "    float m_n11 = (0.5+m_n10);",
+      "    float m_n12 = (m_n5*m_n11);",
+      "    float m_n13 = (m_n4-m_n12);",
+      "    float m_n14 = abs(m_n13);",
+      "    float m_n15 = smoothstep(0.25,0.899999976,m_n14);",
+      "    float m_n16 = (1.0-m_n15);",
+      "    float m_n17 = (m_n6*2.1500001);",
+      "    float m_n18 = (m_n17+0.400000006);",
+      "    float m_n19 = sin(m_n18);",
+      "    float m_n20 = (m_n16*m_n19);",
+      "    float m_n21 = (m_n20*0.819999993);",
+      "    float m_n22 = (m_n6*0.289999992);",
+      "    float m_n23 = (m_n22+3.0999999);",
+      "    float m_n24 = sin(m_n23);",
+      "    float m_n25 = (0.439999998*m_n24);",
+      "    float m_n26 = (0.5+m_n25);",
+      "    float m_n27 = (m_n5*m_n26);",
+      "    float m_n28 = (m_n4-m_n27);",
+      "    float m_n29 = abs(m_n28);",
+      "    float m_n30 = smoothstep(0.200000003,0.75,m_n29);",
+      "    float m_n31 = (1.0-m_n30);",
+      "    float m_n32 = (m_n6*1.73000002);",
+      "    float m_n33 = (m_n32+2.20000005);",
+      "    float m_n34 = sin(m_n33);",
+      "    float m_n35 = (m_n31*m_n34);",
+      "    float m_n36 = (m_n35*0.379999995);",
+      "    float m_n37 = (m_n21+m_n36);",
+      "    float m_n38 = clamp(m_n37,-1.0,1.0);",
+      "    vec2 m_n39 = vec2(m_n38,0.0);",
+      "    vec2 m_n40 = (m_n39/m_n2);",
+      "    vec2 m_n41 = (m_n1+m_n40);",
+      "    vec3 m_n42 = sampleSprite(m_n41).rgb;",
+      "    float m_n43 = dot(m_n42,vec3(0.298999995,0.587000012,0.114));",
+      "    float m_n44 = (m_n43*1.10000002);",
+      "    float m_n45 = (m_n44+0.0500000007);",
+      "    float m_n46 = clamp(m_n45,0.0,1.0);",
+      "    vec3 m_n47 = mix(vec3(0.0250000004,0.239999995,0.340000004),vec3(0.519999981,0.949999988,1.0),vec3(m_n46));",
+      "    vec3 m_n48 = mix(m_n47,m_n42,vec3(0.140000001));",
+      "    float m_n49 = (m_n6*1.35000002);",
+      "    float m_n50 = sin(m_n49);",
+      "    float m_n51 = (0.5*m_n50);",
+      "    float m_n52 = (0.5+m_n51);",
+      "    float m_n53 = (m_n52*0.0599999987);",
+      "    float m_n54 = (0.920000017+m_n53);",
+      "    float m_n55 = (m_n6*3.0);",
+      "    float m_n56 = (m_n4-m_n55);",
+      "    float m_n57 = (m_n56*0.25);",
+      "    float m_n58 = fract(m_n57);",
+      "    float m_n59 = (m_n58-0.5);",
+      "    float m_n60 = abs(m_n59);",
+      "    float m_n61 = smoothstep(0.0450000018,0.170000002,m_n60);",
+      "    float m_n62 = (1.0-m_n61);",
+      "    float m_n63 = (m_n62*0.119999997);",
+      "    float m_n64 = (m_n54+m_n63);",
+      "    float m_n65 = (m_n1).y;",
+      "    float m_n66 = (m_n6*0.310000002);",
+      "    float m_n67 = (m_n66-1.0);",
+      "    float m_n68 = sin(m_n67);",
+      "    float m_n69 = (0.620000005*m_n68);",
+      "    float m_n70 = (0.5+m_n69);",
+      "    float m_n71 = (m_n65-m_n70);",
+      "    float m_n72 = abs(m_n71);",
+      "    float m_n73 = smoothstep(0.0250000004,0.159999996,m_n72);",
+      "    float m_n74 = (1.0-m_n73);",
+      "    float m_n75 = (m_n74*0.119999997);",
+      "    float m_n76 = (m_n64+m_n75);",
+      "    vec3 m_n77 = (m_n48*vec3(m_n76));",
+      "    float m_n78 = sampleSprite(m_n41).a;",
+      "    vec2 m_n79 = (vec2(-1.0,0.0)/m_n2);",
+      "    vec2 m_n80 = (m_n41+m_n79);",
+      "    float m_n81 = sampleSprite(m_n80).a;",
+      "    vec2 m_n82 = (vec2(1.0,0.0)/m_n2);",
+      "    vec2 m_n83 = (m_n41+m_n82);",
+      "    float m_n84 = sampleSprite(m_n83).a;",
+      "    float m_n85 = min(m_n81,m_n84);",
+      "    vec2 m_n86 = (vec2(0.0,-1.0)/m_n2);",
+      "    vec2 m_n87 = (m_n41+m_n86);",
+      "    float m_n88 = sampleSprite(m_n87).a;",
+      "    vec2 m_n89 = (vec2(0.0,1.0)/m_n2);",
+      "    vec2 m_n90 = (m_n41+m_n89);",
+      "    float m_n91 = sampleSprite(m_n90).a;",
+      "    float m_n92 = min(m_n88,m_n91);",
+      "    float m_n93 = min(m_n85,m_n92);",
+      "    float m_n94 = (1.0-m_n93);",
+      "    float m_n95 = (m_n78*m_n94);",
+      "    float m_n96 = (m_n95*1.25);",
+      "    float m_n97 = max(m_n81,m_n84);",
+      "    float m_n98 = max(m_n88,m_n91);",
+      "    float m_n99 = max(m_n97,m_n98);",
+      "    vec2 m_n100 = (vec2(-1.0,-1.0)/m_n2);",
+      "    vec2 m_n101 = (m_n41+m_n100);",
+      "    float m_n102 = sampleSprite(m_n101).a;",
+      "    vec2 m_n103 = (vec2(1.0,-1.0)/m_n2);",
+      "    vec2 m_n104 = (m_n41+m_n103);",
+      "    float m_n105 = sampleSprite(m_n104).a;",
+      "    float m_n106 = max(m_n102,m_n105);",
+      "    vec2 m_n107 = (vec2(-1.0,1.0)/m_n2);",
+      "    vec2 m_n108 = (m_n41+m_n107);",
+      "    float m_n109 = sampleSprite(m_n108).a;",
+      "    vec2 m_n110 = (vec2(1.0,1.0)/m_n2);",
+      "    vec2 m_n111 = (m_n41+m_n110);",
+      "    float m_n112 = sampleSprite(m_n111).a;",
+      "    float m_n113 = max(m_n109,m_n112);",
+      "    float m_n114 = max(m_n106,m_n113);",
+      "    float m_n115 = max(m_n99,m_n114);",
+      "    float m_n116 = (m_n115-m_n78);",
+      "    float m_n117 = clamp(m_n116,0.0,1.0);",
+      "    float m_n118 = (m_n117*1.35000002);",
+      "    float m_n119 = max(m_n96,m_n118);",
+      "    float m_n120 = clamp(m_n119,0.0,1.0);",
+      "    vec2 m_n121 = (vec2(-2.0,0.0)/m_n2);",
+      "    vec2 m_n122 = (m_n41+m_n121);",
+      "    float m_n123 = sampleSprite(m_n122).a;",
+      "    vec2 m_n124 = (vec2(2.0,0.0)/m_n2);",
+      "    vec2 m_n125 = (m_n41+m_n124);",
+      "    float m_n126 = sampleSprite(m_n125).a;",
+      "    float m_n127 = max(m_n123,m_n126);",
+      "    vec2 m_n128 = (vec2(0.0,-2.0)/m_n2);",
+      "    vec2 m_n129 = (m_n41+m_n128);",
+      "    float m_n130 = sampleSprite(m_n129).a;",
+      "    vec2 m_n131 = (vec2(0.0,2.0)/m_n2);",
+      "    vec2 m_n132 = (m_n41+m_n131);",
+      "    float m_n133 = sampleSprite(m_n132).a;",
+      "    float m_n134 = max(m_n130,m_n133);",
+      "    float m_n135 = max(m_n127,m_n134);",
+      "    float m_n136 = max(m_n78,m_n115);",
+      "    float m_n137 = (m_n135-m_n136);",
+      "    float m_n138 = clamp(m_n137,0.0,1.0);",
+      "    float m_n139 = (m_n138*0.579999983);",
+      "    float m_n140 = clamp(m_n139,0.0,1.0);",
+      "    float m_n141 = max(m_n120,m_n140);",
+      "    vec3 m_n142 = mix(m_n77,vec3(0.720000029,1.0,1.0),vec3(m_n141));",
+      "    vec3 m_n143 = (vec3(0.0700000003,0.140000001,0.159999996)*vec3(m_n120));",
+      "    vec3 m_n144 = (m_n142+m_n143);",
+      "    vec3 m_n145 = clamp(m_n144,vec3(0.0),vec3(1.0));",
+      "    float m_n146 = (m_n52*0.0700000003);",
+      "    float m_n147 = (0.620000005+m_n146);",
+      "    float m_n148 = (m_n62*0.0250000004);",
+      "    float m_n149 = (m_n147+m_n148);",
+      "    float m_n150 = (m_n74*0.0250000004);",
+      "    float m_n151 = (m_n149+m_n150);",
+      "    float m_n152 = (m_n78*m_n151);",
+      "    float m_n153 = (m_n95*0.819999993);",
+      "    float m_n154 = max(m_n152,m_n153);",
+      "    float m_n155 = (m_n117*0.699999988);",
+      "    float m_n156 = max(m_n154,m_n155);",
+      "    float m_n157 = (m_n138*0.239999995);",
+      "    float m_n158 = max(m_n156,m_n157);",
+      "    float m_n159 = clamp(m_n158,0.0,1.0);",
+      "    surface.BaseColor = m_n145;",
+      "    surface.Alpha = m_n159;",
+      "    surface.Emission = surface.Emission;",
+      "    surface.LightingWeight = surface.LightingWeight;",
+      "",
+      "    surface.BaseColor = hueShift(surface.BaseColor, u_hue);",
+      "    vec4 tint = v_tint * u_tint;",
+      "    float alpha = clamp(surface.Alpha * u_opacity * tint.a, 0.0, 1.0);",
+      "    float block = clamp(surface.LightBlock, 0.0, 1.0);",
+      "    float weight = clamp(surface.LightingWeight, 0.0, 1.0);",
+      "    vec2 uv = (u_worldToLightUV * vec4(v_worldPosition, 0.0, 1.0)).xy;",
+      "    bool inView = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));",
+      "    vec3 color = litBaseColor(surface.BaseColor, weight, uv, inView);",
+      "    fragmentColor = vec4(clamp((color + surface.Emission) * tint.rgb, 0.0, 1.0), alpha);",
+      "}",
+      ""
+    ],
+    "color": [
+      "#version 150 core",
+      "out vec4 fragmentColor;",
+      "in vec2 v_texCoord;",
+      "in vec4 v_tint;",
+      "in vec2 v_localPosition;",
+      "in vec2 v_worldPosition;",
+      "in vec4 v_tileSample;",
+      "",
+      "uniform float u_time;",
+      "uniform vec2 u_textureSize;",
+      "uniform vec4 u_textureRect;",
+      "uniform float u_tile;",
+      "uniform float u_cellSize;",
+      "struct MaterialSurface {",
+      "    vec3 BaseColor;",
+      "    float Alpha;",
+      "    vec3 Emission;",
+      "    float LightingWeight;",
+      "    float LightBlock;",
+      "    float ReflectionStrength;",
+      "    bool ReflectionUpwards;",
+      "    vec2 VertexOffset;",
+      "};",
+      "vec3 hueShift(vec3 color, float degrees) {",
+      "    if (abs(degrees) < 0.0001) return color;",
+      "    vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);",
+      "    vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));",
+      "    vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));",
+      "    float d = q.x - min(q.w, q.y);",
+      "    vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 0.0000001)), d / (q.x + 0.0000001), q.x);",
+      "    hsv.x = fract(hsv.x + degrees / 360.0);",
+      "    vec3 rgb = abs(fract(hsv.xxx + vec3(0.0, 0.6666666667, 0.3333333333)) * 6.0 - 3.0);",
+      "    return hsv.z * mix(vec3(1.0), clamp(rgb - 1.0, 0.0, 1.0), hsv.y);",
+      "}",
+      "",
+      "uniform sampler2D u_texture;",
+      "uniform vec4 u_tint;",
+      "uniform float u_hue;",
+      "uniform float u_opacity;",
+      "uniform float u_lightBlock;",
+      "uniform float u_lightingWeight;",
+      "uniform float u_premultipliedSource;",
+      "vec2 materialFrameSize() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);",
+      "}",
+      "vec2 materialFrameOrigin() {",
+      "    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : u_textureRect.xy;",
+      "}",
+      "vec2 materialFrameExtent() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : u_textureRect.zw;",
+      "}",
+      "vec2 materialUV() {",
+      "    vec2 pixel = u_tile > 0.5 ? v_tileSample.xy : v_texCoord * u_textureSize;",
+      "    return (pixel - materialFrameOrigin()) / materialFrameExtent();",
+      "}",
+      "vec4 sampleOriginalSprite() {",
+      "    vec4 sampled = texture(u_texture, v_texCoord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "vec4 sampleSprite(vec2 uv) {",
+      "    vec2 size = materialFrameSize();",
+      "    vec2 halfPixel = vec2(0.5) / size;",
+      "    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);",
+      "    uv = clamp(uv, halfPixel, vec2(1.0) - halfPixel);",
+      "    vec2 pixel = materialFrameOrigin() + uv * materialFrameExtent();",
+      "    vec2 coord = u_tile > 0.5 ? v_texCoord + (pixel - v_tileSample.xy) * v_tileSample.zw : pixel / u_textureSize;",
+      "    vec4 sampled = texture(u_texture, coord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "uniform sampler2D u_ambientLight;",
+      "uniform sampler2D u_directLight;",
+      "uniform sampler2D u_reflectionSource;",
+      "uniform vec4 u_reflectionBounds;",
+      "uniform float u_reflectionAxis;",
+      "uniform vec3 u_uniformAmbient;",
+      "uniform float u_useAmbientTexture;",
+      "uniform vec2 u_targetSize;",
+      "uniform float u_lighting;",
+      "uniform float u_reflection;",
+      "uniform mat4 u_worldToLightUV;",
+      "",
+      "vec3 litBaseColor(vec3 base, float weight, vec2 uv, bool inView) {",
+      "    if (u_lighting <= 0.5 || weight <= 0.0) return base;",
+      "    vec3 light = u_useAmbientTexture > 0.5",
+      "        ? texture(u_ambientLight, gl_FragCoord.xy / u_targetSize).rgb",
+      "        : u_uniformAmbient;",
+      "    if (inView) {",
+      "        light = clamp(light + texture(u_directLight, uv).rgb, 0.0, 1.0);",
+      "    }",
+      "    return base * mix(vec3(1.0), light, weight);",
+      "}",
+      "",
+      "void main() {",
+      "    vec4 original = sampleOriginalSprite();",
+      "    MaterialSurface surface;",
+      "    surface.BaseColor = original.rgb;",
+      "    surface.Alpha = original.a;",
+      "    surface.Emission = vec3(0.0);",
+      "    surface.LightingWeight = u_lightingWeight;",
+      "    surface.LightBlock = u_lightBlock;",
+      "    surface.ReflectionStrength = 0.0;",
+      "    surface.ReflectionUpwards = false;",
+      "    surface.VertexOffset = vec2(0.0);",
+      "    vec2 m_n0 = materialUV();",
+      "    vec2 m_n1 = clamp(m_n0,vec2(0.0),vec2(1.0));",
+      "    vec2 m_n2 = materialFrameSize();",
+      "    vec2 m_n3 = (m_n1*m_n2);",
+      "    float m_n4 = (m_n3).y;",
+      "    float m_n5 = (m_n2).y;",
+      "    float m_n6 = u_time;",
+      "    float m_n7 = (m_n6*0.409999996);",
+      "    float m_n8 = (m_n7+0.699999988);",
+      "    float m_n9 = sin(m_n8);",
+      "    float m_n10 = (0.430000007*m_n9);",
+      "    float m_n11 = (0.5+m_n10);",
+      "    float m_n12 = (m_n5*m_n11);",
+      "    float m_n13 = (m_n4-m_n12);",
+      "    float m_n14 = abs(m_n13);",
+      "    float m_n15 = smoothstep(0.25,0.899999976,m_n14);",
+      "    float m_n16 = (1.0-m_n15);",
+      "    float m_n17 = (m_n6*2.1500001);",
+      "    float m_n18 = (m_n17+0.400000006);",
+      "    float m_n19 = sin(m_n18);",
+      "    float m_n20 = (m_n16*m_n19);",
+      "    float m_n21 = (m_n20*0.819999993);",
+      "    float m_n22 = (m_n6*0.289999992);",
+      "    float m_n23 = (m_n22+3.0999999);",
+      "    float m_n24 = sin(m_n23);",
+      "    float m_n25 = (0.439999998*m_n24);",
+      "    float m_n26 = (0.5+m_n25);",
+      "    float m_n27 = (m_n5*m_n26);",
+      "    float m_n28 = (m_n4-m_n27);",
+      "    float m_n29 = abs(m_n28);",
+      "    float m_n30 = smoothstep(0.200000003,0.75,m_n29);",
+      "    float m_n31 = (1.0-m_n30);",
+      "    float m_n32 = (m_n6*1.73000002);",
+      "    float m_n33 = (m_n32+2.20000005);",
+      "    float m_n34 = sin(m_n33);",
+      "    float m_n35 = (m_n31*m_n34);",
+      "    float m_n36 = (m_n35*0.379999995);",
+      "    float m_n37 = (m_n21+m_n36);",
+      "    float m_n38 = clamp(m_n37,-1.0,1.0);",
+      "    vec2 m_n39 = vec2(m_n38,0.0);",
+      "    vec2 m_n40 = (m_n39/m_n2);",
+      "    vec2 m_n41 = (m_n1+m_n40);",
+      "    vec3 m_n42 = sampleSprite(m_n41).rgb;",
+      "    float m_n43 = dot(m_n42,vec3(0.298999995,0.587000012,0.114));",
+      "    float m_n44 = (m_n43*1.10000002);",
+      "    float m_n45 = (m_n44+0.0500000007);",
+      "    float m_n46 = clamp(m_n45,0.0,1.0);",
+      "    vec3 m_n47 = mix(vec3(0.0250000004,0.239999995,0.340000004),vec3(0.519999981,0.949999988,1.0),vec3(m_n46));",
+      "    vec3 m_n48 = mix(m_n47,m_n42,vec3(0.140000001));",
+      "    float m_n49 = (m_n6*1.35000002);",
+      "    float m_n50 = sin(m_n49);",
+      "    float m_n51 = (0.5*m_n50);",
+      "    float m_n52 = (0.5+m_n51);",
+      "    float m_n53 = (m_n52*0.0599999987);",
+      "    float m_n54 = (0.920000017+m_n53);",
+      "    float m_n55 = (m_n6*3.0);",
+      "    float m_n56 = (m_n4-m_n55);",
+      "    float m_n57 = (m_n56*0.25);",
+      "    float m_n58 = fract(m_n57);",
+      "    float m_n59 = (m_n58-0.5);",
+      "    float m_n60 = abs(m_n59);",
+      "    float m_n61 = smoothstep(0.0450000018,0.170000002,m_n60);",
+      "    float m_n62 = (1.0-m_n61);",
+      "    float m_n63 = (m_n62*0.119999997);",
+      "    float m_n64 = (m_n54+m_n63);",
+      "    float m_n65 = (m_n1).y;",
+      "    float m_n66 = (m_n6*0.310000002);",
+      "    float m_n67 = (m_n66-1.0);",
+      "    float m_n68 = sin(m_n67);",
+      "    float m_n69 = (0.620000005*m_n68);",
+      "    float m_n70 = (0.5+m_n69);",
+      "    float m_n71 = (m_n65-m_n70);",
+      "    float m_n72 = abs(m_n71);",
+      "    float m_n73 = smoothstep(0.0250000004,0.159999996,m_n72);",
+      "    float m_n74 = (1.0-m_n73);",
+      "    float m_n75 = (m_n74*0.119999997);",
+      "    float m_n76 = (m_n64+m_n75);",
+      "    vec3 m_n77 = (m_n48*vec3(m_n76));",
+      "    float m_n78 = sampleSprite(m_n41).a;",
+      "    vec2 m_n79 = (vec2(-1.0,0.0)/m_n2);",
+      "    vec2 m_n80 = (m_n41+m_n79);",
+      "    float m_n81 = sampleSprite(m_n80).a;",
+      "    vec2 m_n82 = (vec2(1.0,0.0)/m_n2);",
+      "    vec2 m_n83 = (m_n41+m_n82);",
+      "    float m_n84 = sampleSprite(m_n83).a;",
+      "    float m_n85 = min(m_n81,m_n84);",
+      "    vec2 m_n86 = (vec2(0.0,-1.0)/m_n2);",
+      "    vec2 m_n87 = (m_n41+m_n86);",
+      "    float m_n88 = sampleSprite(m_n87).a;",
+      "    vec2 m_n89 = (vec2(0.0,1.0)/m_n2);",
+      "    vec2 m_n90 = (m_n41+m_n89);",
+      "    float m_n91 = sampleSprite(m_n90).a;",
+      "    float m_n92 = min(m_n88,m_n91);",
+      "    float m_n93 = min(m_n85,m_n92);",
+      "    float m_n94 = (1.0-m_n93);",
+      "    float m_n95 = (m_n78*m_n94);",
+      "    float m_n96 = (m_n95*1.25);",
+      "    float m_n97 = max(m_n81,m_n84);",
+      "    float m_n98 = max(m_n88,m_n91);",
+      "    float m_n99 = max(m_n97,m_n98);",
+      "    vec2 m_n100 = (vec2(-1.0,-1.0)/m_n2);",
+      "    vec2 m_n101 = (m_n41+m_n100);",
+      "    float m_n102 = sampleSprite(m_n101).a;",
+      "    vec2 m_n103 = (vec2(1.0,-1.0)/m_n2);",
+      "    vec2 m_n104 = (m_n41+m_n103);",
+      "    float m_n105 = sampleSprite(m_n104).a;",
+      "    float m_n106 = max(m_n102,m_n105);",
+      "    vec2 m_n107 = (vec2(-1.0,1.0)/m_n2);",
+      "    vec2 m_n108 = (m_n41+m_n107);",
+      "    float m_n109 = sampleSprite(m_n108).a;",
+      "    vec2 m_n110 = (vec2(1.0,1.0)/m_n2);",
+      "    vec2 m_n111 = (m_n41+m_n110);",
+      "    float m_n112 = sampleSprite(m_n111).a;",
+      "    float m_n113 = max(m_n109,m_n112);",
+      "    float m_n114 = max(m_n106,m_n113);",
+      "    float m_n115 = max(m_n99,m_n114);",
+      "    float m_n116 = (m_n115-m_n78);",
+      "    float m_n117 = clamp(m_n116,0.0,1.0);",
+      "    float m_n118 = (m_n117*1.35000002);",
+      "    float m_n119 = max(m_n96,m_n118);",
+      "    float m_n120 = clamp(m_n119,0.0,1.0);",
+      "    vec2 m_n121 = (vec2(-2.0,0.0)/m_n2);",
+      "    vec2 m_n122 = (m_n41+m_n121);",
+      "    float m_n123 = sampleSprite(m_n122).a;",
+      "    vec2 m_n124 = (vec2(2.0,0.0)/m_n2);",
+      "    vec2 m_n125 = (m_n41+m_n124);",
+      "    float m_n126 = sampleSprite(m_n125).a;",
+      "    float m_n127 = max(m_n123,m_n126);",
+      "    vec2 m_n128 = (vec2(0.0,-2.0)/m_n2);",
+      "    vec2 m_n129 = (m_n41+m_n128);",
+      "    float m_n130 = sampleSprite(m_n129).a;",
+      "    vec2 m_n131 = (vec2(0.0,2.0)/m_n2);",
+      "    vec2 m_n132 = (m_n41+m_n131);",
+      "    float m_n133 = sampleSprite(m_n132).a;",
+      "    float m_n134 = max(m_n130,m_n133);",
+      "    float m_n135 = max(m_n127,m_n134);",
+      "    float m_n136 = max(m_n78,m_n115);",
+      "    float m_n137 = (m_n135-m_n136);",
+      "    float m_n138 = clamp(m_n137,0.0,1.0);",
+      "    float m_n139 = (m_n138*0.579999983);",
+      "    float m_n140 = clamp(m_n139,0.0,1.0);",
+      "    float m_n141 = max(m_n120,m_n140);",
+      "    vec3 m_n142 = mix(m_n77,vec3(0.720000029,1.0,1.0),vec3(m_n141));",
+      "    vec3 m_n143 = (vec3(0.0700000003,0.140000001,0.159999996)*vec3(m_n120));",
+      "    vec3 m_n144 = (m_n142+m_n143);",
+      "    vec3 m_n145 = clamp(m_n144,vec3(0.0),vec3(1.0));",
+      "    float m_n146 = (m_n52*0.0700000003);",
+      "    float m_n147 = (0.620000005+m_n146);",
+      "    float m_n148 = (m_n62*0.0250000004);",
+      "    float m_n149 = (m_n147+m_n148);",
+      "    float m_n150 = (m_n74*0.0250000004);",
+      "    float m_n151 = (m_n149+m_n150);",
+      "    float m_n152 = (m_n78*m_n151);",
+      "    float m_n153 = (m_n95*0.819999993);",
+      "    float m_n154 = max(m_n152,m_n153);",
+      "    float m_n155 = (m_n117*0.699999988);",
+      "    float m_n156 = max(m_n154,m_n155);",
+      "    float m_n157 = (m_n138*0.239999995);",
+      "    float m_n158 = max(m_n156,m_n157);",
+      "    float m_n159 = clamp(m_n158,0.0,1.0);",
+      "    surface.BaseColor = m_n145;",
+      "    surface.Alpha = m_n159;",
+      "    surface.Emission = surface.Emission;",
+      "    surface.LightingWeight = surface.LightingWeight;",
+      "    surface.LightBlock = surface.LightBlock;",
+      "    surface.ReflectionStrength = surface.ReflectionStrength;",
+      "    surface.ReflectionUpwards = surface.ReflectionUpwards;",
+      "",
+      "    surface.BaseColor = hueShift(surface.BaseColor, u_hue);",
+      "    vec4 tint = v_tint * u_tint;",
+      "    float alpha = clamp(surface.Alpha * u_opacity * tint.a, 0.0, 1.0);",
+      "    float block = clamp(surface.LightBlock, 0.0, 1.0);",
+      "    float weight = clamp(surface.LightingWeight, 0.0, 1.0);",
+      "",
+      "    vec3 color = litBaseColor(surface.BaseColor, weight, gl_FragCoord.xy / u_targetSize, true);",
+      "    fragmentColor = vec4(clamp((color + surface.Emission) * tint.rgb, 0.0, 1.0), alpha);",
+      "}",
+      ""
+    ],
+    "transmission": [
+      "#version 150 core",
+      "out vec4 fragmentColor;",
+      "in vec2 v_texCoord;",
+      "in vec4 v_tint;",
+      "in vec2 v_localPosition;",
+      "in vec2 v_worldPosition;",
+      "in vec4 v_tileSample;",
+      "",
+      "uniform float u_time;",
+      "uniform vec2 u_textureSize;",
+      "uniform vec4 u_textureRect;",
+      "uniform float u_tile;",
+      "uniform float u_cellSize;",
+      "struct MaterialSurface {",
+      "    vec3 BaseColor;",
+      "    float Alpha;",
+      "    vec3 Emission;",
+      "    float LightingWeight;",
+      "    float LightBlock;",
+      "    float ReflectionStrength;",
+      "    bool ReflectionUpwards;",
+      "    vec2 VertexOffset;",
+      "};",
+      "vec3 hueShift(vec3 color, float degrees) {",
+      "    if (abs(degrees) < 0.0001) return color;",
+      "    vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);",
+      "    vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));",
+      "    vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));",
+      "    float d = q.x - min(q.w, q.y);",
+      "    vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 0.0000001)), d / (q.x + 0.0000001), q.x);",
+      "    hsv.x = fract(hsv.x + degrees / 360.0);",
+      "    vec3 rgb = abs(fract(hsv.xxx + vec3(0.0, 0.6666666667, 0.3333333333)) * 6.0 - 3.0);",
+      "    return hsv.z * mix(vec3(1.0), clamp(rgb - 1.0, 0.0, 1.0), hsv.y);",
+      "}",
+      "",
+      "uniform sampler2D u_texture;",
+      "uniform vec4 u_tint;",
+      "uniform float u_hue;",
+      "uniform float u_opacity;",
+      "uniform float u_lightBlock;",
+      "uniform float u_lightingWeight;",
+      "uniform float u_premultipliedSource;",
+      "vec2 materialFrameSize() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);",
+      "}",
+      "vec2 materialFrameOrigin() {",
+      "    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : u_textureRect.xy;",
+      "}",
+      "vec2 materialFrameExtent() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : u_textureRect.zw;",
+      "}",
+      "vec2 materialUV() {",
+      "    vec2 pixel = u_tile > 0.5 ? v_tileSample.xy : v_texCoord * u_textureSize;",
+      "    return (pixel - materialFrameOrigin()) / materialFrameExtent();",
+      "}",
+      "vec4 sampleOriginalSprite() {",
+      "    vec4 sampled = texture(u_texture, v_texCoord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "vec4 sampleSprite(vec2 uv) {",
+      "    vec2 size = materialFrameSize();",
+      "    vec2 halfPixel = vec2(0.5) / size;",
+      "    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);",
+      "    uv = clamp(uv, halfPixel, vec2(1.0) - halfPixel);",
+      "    vec2 pixel = materialFrameOrigin() + uv * materialFrameExtent();",
+      "    vec2 coord = u_tile > 0.5 ? v_texCoord + (pixel - v_tileSample.xy) * v_tileSample.zw : pixel / u_textureSize;",
+      "    vec4 sampled = texture(u_texture, coord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "uniform sampler2D u_ambientLight;",
+      "uniform sampler2D u_directLight;",
+      "uniform sampler2D u_reflectionSource;",
+      "uniform vec4 u_reflectionBounds;",
+      "uniform float u_reflectionAxis;",
+      "uniform vec3 u_uniformAmbient;",
+      "uniform float u_useAmbientTexture;",
+      "uniform vec2 u_targetSize;",
+      "uniform float u_lighting;",
+      "uniform float u_reflection;",
+      "uniform mat4 u_worldToLightUV;",
+      "",
+      "vec3 litBaseColor(vec3 base, float weight, vec2 uv, bool inView) {",
+      "    if (u_lighting <= 0.5 || weight <= 0.0) return base;",
+      "    vec3 light = u_useAmbientTexture > 0.5",
+      "        ? texture(u_ambientLight, gl_FragCoord.xy / u_targetSize).rgb",
+      "        : u_uniformAmbient;",
+      "    if (inView) {",
+      "        light = clamp(light + texture(u_directLight, uv).rgb, 0.0, 1.0);",
+      "    }",
+      "    return base * mix(vec3(1.0), light, weight);",
+      "}",
+      "",
+      "void main() {",
+      "    vec4 original = sampleOriginalSprite();",
+      "    MaterialSurface surface;",
+      "    surface.BaseColor = original.rgb;",
+      "    surface.Alpha = original.a;",
+      "    surface.Emission = vec3(0.0);",
+      "    surface.LightingWeight = u_lightingWeight;",
+      "    surface.LightBlock = u_lightBlock;",
+      "    surface.ReflectionStrength = 0.0;",
+      "    surface.ReflectionUpwards = false;",
+      "    surface.VertexOffset = vec2(0.0);",
+      "    vec2 m_n0 = materialUV();",
+      "    vec2 m_n1 = clamp(m_n0,vec2(0.0),vec2(1.0));",
+      "    vec2 m_n2 = materialFrameSize();",
+      "    vec2 m_n3 = (m_n1*m_n2);",
+      "    float m_n4 = (m_n3).y;",
+      "    float m_n5 = (m_n2).y;",
+      "    float m_n6 = u_time;",
+      "    float m_n7 = (m_n6*0.409999996);",
+      "    float m_n8 = (m_n7+0.699999988);",
+      "    float m_n9 = sin(m_n8);",
+      "    float m_n10 = (0.430000007*m_n9);",
+      "    float m_n11 = (0.5+m_n10);",
+      "    float m_n12 = (m_n5*m_n11);",
+      "    float m_n13 = (m_n4-m_n12);",
+      "    float m_n14 = abs(m_n13);",
+      "    float m_n15 = smoothstep(0.25,0.899999976,m_n14);",
+      "    float m_n16 = (1.0-m_n15);",
+      "    float m_n17 = (m_n6*2.1500001);",
+      "    float m_n18 = (m_n17+0.400000006);",
+      "    float m_n19 = sin(m_n18);",
+      "    float m_n20 = (m_n16*m_n19);",
+      "    float m_n21 = (m_n20*0.819999993);",
+      "    float m_n22 = (m_n6*0.289999992);",
+      "    float m_n23 = (m_n22+3.0999999);",
+      "    float m_n24 = sin(m_n23);",
+      "    float m_n25 = (0.439999998*m_n24);",
+      "    float m_n26 = (0.5+m_n25);",
+      "    float m_n27 = (m_n5*m_n26);",
+      "    float m_n28 = (m_n4-m_n27);",
+      "    float m_n29 = abs(m_n28);",
+      "    float m_n30 = smoothstep(0.200000003,0.75,m_n29);",
+      "    float m_n31 = (1.0-m_n30);",
+      "    float m_n32 = (m_n6*1.73000002);",
+      "    float m_n33 = (m_n32+2.20000005);",
+      "    float m_n34 = sin(m_n33);",
+      "    float m_n35 = (m_n31*m_n34);",
+      "    float m_n36 = (m_n35*0.379999995);",
+      "    float m_n37 = (m_n21+m_n36);",
+      "    float m_n38 = clamp(m_n37,-1.0,1.0);",
+      "    vec2 m_n39 = vec2(m_n38,0.0);",
+      "    vec2 m_n40 = (m_n39/m_n2);",
+      "    vec2 m_n41 = (m_n1+m_n40);",
+      "    float m_n42 = sampleSprite(m_n41).a;",
+      "    float m_n43 = (m_n6*1.35000002);",
+      "    float m_n44 = sin(m_n43);",
+      "    float m_n45 = (0.5*m_n44);",
+      "    float m_n46 = (0.5+m_n45);",
+      "    float m_n47 = (m_n46*0.0700000003);",
+      "    float m_n48 = (0.620000005+m_n47);",
+      "    float m_n49 = (m_n6*3.0);",
+      "    float m_n50 = (m_n4-m_n49);",
+      "    float m_n51 = (m_n50*0.25);",
+      "    float m_n52 = fract(m_n51);",
+      "    float m_n53 = (m_n52-0.5);",
+      "    float m_n54 = abs(m_n53);",
+      "    float m_n55 = smoothstep(0.0450000018,0.170000002,m_n54);",
+      "    float m_n56 = (1.0-m_n55);",
+      "    float m_n57 = (m_n56*0.0250000004);",
+      "    float m_n58 = (m_n48+m_n57);",
+      "    float m_n59 = (m_n1).y;",
+      "    float m_n60 = (m_n6*0.310000002);",
+      "    float m_n61 = (m_n60-1.0);",
+      "    float m_n62 = sin(m_n61);",
+      "    float m_n63 = (0.620000005*m_n62);",
+      "    float m_n64 = (0.5+m_n63);",
+      "    float m_n65 = (m_n59-m_n64);",
+      "    float m_n66 = abs(m_n65);",
+      "    float m_n67 = smoothstep(0.0250000004,0.159999996,m_n66);",
+      "    float m_n68 = (1.0-m_n67);",
+      "    float m_n69 = (m_n68*0.0250000004);",
+      "    float m_n70 = (m_n58+m_n69);",
+      "    float m_n71 = (m_n42*m_n70);",
+      "    vec2 m_n72 = (vec2(-1.0,0.0)/m_n2);",
+      "    vec2 m_n73 = (m_n41+m_n72);",
+      "    float m_n74 = sampleSprite(m_n73).a;",
+      "    vec2 m_n75 = (vec2(1.0,0.0)/m_n2);",
+      "    vec2 m_n76 = (m_n41+m_n75);",
+      "    float m_n77 = sampleSprite(m_n76).a;",
+      "    float m_n78 = min(m_n74,m_n77);",
+      "    vec2 m_n79 = (vec2(0.0,-1.0)/m_n2);",
+      "    vec2 m_n80 = (m_n41+m_n79);",
+      "    float m_n81 = sampleSprite(m_n80).a;",
+      "    vec2 m_n82 = (vec2(0.0,1.0)/m_n2);",
+      "    vec2 m_n83 = (m_n41+m_n82);",
+      "    float m_n84 = sampleSprite(m_n83).a;",
+      "    float m_n85 = min(m_n81,m_n84);",
+      "    float m_n86 = min(m_n78,m_n85);",
+      "    float m_n87 = (1.0-m_n86);",
+      "    float m_n88 = (m_n42*m_n87);",
+      "    float m_n89 = (m_n88*0.819999993);",
+      "    float m_n90 = max(m_n71,m_n89);",
+      "    float m_n91 = max(m_n74,m_n77);",
+      "    float m_n92 = max(m_n81,m_n84);",
+      "    float m_n93 = max(m_n91,m_n92);",
+      "    vec2 m_n94 = (vec2(-1.0,-1.0)/m_n2);",
+      "    vec2 m_n95 = (m_n41+m_n94);",
+      "    float m_n96 = sampleSprite(m_n95).a;",
+      "    vec2 m_n97 = (vec2(1.0,-1.0)/m_n2);",
+      "    vec2 m_n98 = (m_n41+m_n97);",
+      "    float m_n99 = sampleSprite(m_n98).a;",
+      "    float m_n100 = max(m_n96,m_n99);",
+      "    vec2 m_n101 = (vec2(-1.0,1.0)/m_n2);",
+      "    vec2 m_n102 = (m_n41+m_n101);",
+      "    float m_n103 = sampleSprite(m_n102).a;",
+      "    vec2 m_n104 = (vec2(1.0,1.0)/m_n2);",
+      "    vec2 m_n105 = (m_n41+m_n104);",
+      "    float m_n106 = sampleSprite(m_n105).a;",
+      "    float m_n107 = max(m_n103,m_n106);",
+      "    float m_n108 = max(m_n100,m_n107);",
+      "    float m_n109 = max(m_n93,m_n108);",
+      "    float m_n110 = (m_n109-m_n42);",
+      "    float m_n111 = clamp(m_n110,0.0,1.0);",
+      "    float m_n112 = (m_n111*0.699999988);",
+      "    float m_n113 = max(m_n90,m_n112);",
+      "    vec2 m_n114 = (vec2(-2.0,0.0)/m_n2);",
+      "    vec2 m_n115 = (m_n41+m_n114);",
+      "    float m_n116 = sampleSprite(m_n115).a;",
+      "    vec2 m_n117 = (vec2(2.0,0.0)/m_n2);",
+      "    vec2 m_n118 = (m_n41+m_n117);",
+      "    float m_n119 = sampleSprite(m_n118).a;",
+      "    float m_n120 = max(m_n116,m_n119);",
+      "    vec2 m_n121 = (vec2(0.0,-2.0)/m_n2);",
+      "    vec2 m_n122 = (m_n41+m_n121);",
+      "    float m_n123 = sampleSprite(m_n122).a;",
+      "    vec2 m_n124 = (vec2(0.0,2.0)/m_n2);",
+      "    vec2 m_n125 = (m_n41+m_n124);",
+      "    float m_n126 = sampleSprite(m_n125).a;",
+      "    float m_n127 = max(m_n123,m_n126);",
+      "    float m_n128 = max(m_n120,m_n127);",
+      "    float m_n129 = max(m_n42,m_n109);",
+      "    float m_n130 = (m_n128-m_n129);",
+      "    float m_n131 = clamp(m_n130,0.0,1.0);",
+      "    float m_n132 = (m_n131*0.239999995);",
+      "    float m_n133 = max(m_n113,m_n132);",
+      "    float m_n134 = clamp(m_n133,0.0,1.0);",
+      "    surface.Alpha = m_n134;",
+      "    surface.LightBlock = surface.LightBlock;",
+      "",
+      "    surface.BaseColor = hueShift(surface.BaseColor, u_hue);",
+      "    vec4 tint = v_tint * u_tint;",
+      "    float alpha = clamp(surface.Alpha * u_opacity * tint.a, 0.0, 1.0);",
+      "    float block = clamp(surface.LightBlock, 0.0, 1.0);",
+      "    float weight = clamp(surface.LightingWeight, 0.0, 1.0);",
+      "    fragmentColor = vec4(vec3(1.0 - alpha * block), 1.0);",
+      "}",
+      ""
+    ]
+  }
 }

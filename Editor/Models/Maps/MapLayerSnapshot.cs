@@ -11,7 +11,6 @@ public sealed class MapLayerSnapshot
     internal JsonObject Data { get; }
     public string Name => MapSnapshotValues.Text(Data["layerName"]);
     public string Tileset => MapSnapshotValues.Text(Data["layerTileset"]);
-    public string Material => MapSnapshotValues.Text(Data["material"]);
     public bool Visible => Data["visible"]?.GetValue<bool?>() ?? true;
     internal bool HasOrdinaryTiles => Data["tiles"] is JsonArray rows
         && rows.OfType<JsonArray>().Any(row => row.Any(cell => cell is not null));

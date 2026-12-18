@@ -24,7 +24,6 @@ public:
         std::string name;
         std::string parameter;
         std::string type;
-        bool layer = false;
     };
 
     struct Analysis {
@@ -40,20 +39,16 @@ public:
         std::string vertex;
         std::string fragment;
         std::vector<Uniform> uniforms;
-        Analysis analysis;
         std::shared_ptr<const MaterialAnalysisProgram> analysisProgram;
         bool usesLocalPosition = false;
     };
 
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
     static Sources compile(const MaterialResource& material,
-                           const MaterialResource* layer = nullptr,
                            Pass pass = Pass::Color);
+#endif
     static Analysis analyse(const MaterialResource& material,
-                            const MaterialResource* layer = nullptr);
-    static Analysis analyse(const MaterialResource& material,
-                            const RuntimeData::Map& parameters,
-                            const MaterialResource* layer = nullptr,
-                            const RuntimeData::Map& layerParameters = {},
+                            const RuntimeData::Map& parameters = {},
                             const SurfaceProperties& surfaceProperties = {});
 
 private:

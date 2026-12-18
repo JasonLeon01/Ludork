@@ -232,20 +232,17 @@ std::shared_ptr<TileLayer> MapPreviewSession::Impl::updateLayer(
             }
         }
     }
-    const std::string material = map_preview_data::text(layer, "material");
     const std::string signature = stringifyJSON(RuntimeData(object({
         {"width", RuntimeData(static_cast<std::int64_t>(width))},
         {"height", RuntimeData(static_cast<std::int64_t>(height))},
         {"tilesetKey", RuntimeData(tilesetKey)},
         {"tileset", tilesetValue == nullptr ? RuntimeData() : *tilesetValue},
         {"autoTiles", RuntimeData(std::move(autoSignature))},
-        {"material", RuntimeData(material)},
         {"materialRevision", RuntimeData(materialRevision)},
     })));
     Layer& cached = layers[cacheKey];
     if (!cached.graphics || cached.signature != signature) {
-        TileLayerData data(layerName, tileSet, tileGrid, autoGrid, pool, keys,
-                           material);
+        TileLayerData data(layerName, tileSet, tileGrid, autoGrid, pool, keys);
         data.layerTilesetKey = tilesetKey;
         cached.graphics = std::make_shared<TileLayer>(
             data, texture(tileSet.fileName), autoTextures, frameCounts,

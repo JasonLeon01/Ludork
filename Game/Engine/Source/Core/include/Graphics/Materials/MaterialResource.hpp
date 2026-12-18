@@ -15,8 +15,11 @@
 
 namespace ludork::engine::materials {
 
+struct MaterialGeneratedProgramImpl;
+
 class LUDORK_ENGINE_API MaterialResource {
 public:
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
     class LUDORK_ENGINE_API Overrides {
     public:
         explicit Overrides(RuntimeData::Map documents);
@@ -50,6 +53,7 @@ public:
             std::string, std::optional<ludork::runtime::AssetStore::AssetStat>>
             textureStats_;
     };
+#endif
 
     struct Parameter {
         std::string id;
@@ -66,12 +70,18 @@ public:
     static std::shared_ptr<const MaterialResource> fromData(
         const RuntimeData& data, std::string path = {});
     static std::shared_ptr<const MaterialResource> defaultMaterial();
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
     static RuntimeData defaultDocument();
     static RuntimeData nodeRegistry();
+#endif
+
     static void clearCache();
 
     const std::string& path() const;
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
     const MaterialDefinition* definition() const;
+#endif
+
     const std::vector<Parameter>& parameters() const;
     sf::Vector2f maximumVertexOffset() const;
     const std::string& signature() const;
@@ -81,12 +91,17 @@ public:
 private:
     static constexpr std::size_t PreviewResourceCacheCapacity = 256;
 
+    friend class MaterialGenerated;
     MaterialResource() = default;
+    std::shared_ptr<const MaterialGeneratedProgramImpl> program_;
 
     static std::shared_ptr<MaterialResource> readMetadata(
         const RuntimeData& data, std::string path);
     std::string path_;
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
     std::shared_ptr<const MaterialDefinition> definition_;
+#endif
+
     std::vector<Parameter> parameters_;
     sf::Vector2f maximumVertexOffset_;
     std::string signature_;

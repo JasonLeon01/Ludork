@@ -121,7 +121,7 @@ internal static class McpResources
         }
         EditorDocument document = requireDocument(context, section, key);
         JsonObject value = document.Data!;
-        BlueprintContent.Remove(section, value);
+        EmbeddedContent.Remove(section, value);
         return new { section, key, path = context.Relative(document.Path), value, document.IsModified, document.CanUndo, document.CanRedo };
     }
 

@@ -25,8 +25,7 @@ public:
     };
     using Surface = std::array<Expression, MaterialSurfaceFieldCount>;
 
-    GraphCompilerImpl(const MaterialResource& resource, std::string prefix,
-                      bool vertex, bool layer, Surface incoming,
+    GraphCompilerImpl(const MaterialResource& resource, bool vertex,
                       MaterialAnalysisProgram* analysisProgram = nullptr);
     Surface compile(unsigned int fields = AllMaterialSurfaceFields);
     const std::string& body() const;
@@ -69,9 +68,7 @@ private:
                                const std::string& key,
                                const std::string& fallback) const;
     const MaterialResource& resource_;
-    std::string prefix_;
     bool vertex_;
-    bool layer_;
     Surface incoming_;
     MaterialAnalysisProgram* analysisProgram_ = nullptr;
     std::unordered_map<std::string, const MaterialDefinition::Node*> nodes_;

@@ -113,27 +113,10 @@ ShaderLoader::ShaderSourceResult decodeShader(
     }
 }
 
-ShaderLoader::ShaderSourceResult readShaderSource(
-    const std::string& value,
-    const std::map<std::string, std::string>* projectedSources) {
+ShaderLoader::ShaderSourceResult readShaderSource(const std::string& value) {
     const auto candidates = shaderCandidates(value);
     try {
-        std::optional<ludork::runtime::AssetStore::AssetContents> source;
-        if (projectedSources &&
-            value.starts_with(ludork::runtime::graphics::ShaderCache::
-                                  MaterialProjection::Prefix)) {
-            for (const auto& candidate : candidates) {
-                if (auto found = projectedSources->find(candidate);
-                    found != projectedSources->end()) {
-                    source.emplace(ludork::runtime::AssetStore::AssetContents{
-                        candidate,
-                        {found->second.begin(), found->second.end()}});
-                    break;
-                }
-            }
-        } else {
-            source = ludork::runtime::assetStore().readFirst(candidates);
-        }
+        const auto source = ludork::runtime::assetStore().readFirst(candidates);
         if (!source) {
             return {{}, value, "Shader file not found: " + value};
         }
@@ -193,9 +176,8 @@ ShaderLoadResult loadProgram(
 }  // namespace
 
 ShaderLoader::ShaderSourceResult ShaderLoader::readSource(
-    const std::string& shaderPath,
-    const std::map<std::string, std::string>* projectedSources) {
-    auto result = readShaderSource(shaderPath, projectedSources);
+    const std::string& shaderPath) {
+    auto result = readShaderSource(shaderPath);
     if (result) {
         const std::string marker = "// LUDORK_SCENE_LIGHTING";
         const auto position = result.source.find(marker);

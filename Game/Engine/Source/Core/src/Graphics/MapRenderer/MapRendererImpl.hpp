@@ -27,8 +27,6 @@ public:
     struct LayerOcclusion {
         std::weak_ptr<TileLayer> layer;
         std::shared_ptr<const TileLayerGraphics::Occlusion> geometry;
-        std::shared_ptr<const ludork::engine::materials::MaterialResource>
-            material;
         sf::Transform transform;
         sf::Vector2f displacement;
         std::vector<int> frames;
@@ -71,8 +69,6 @@ public:
     };
     struct ReflectionLayer {
         std::weak_ptr<TileLayer> layer;
-        std::shared_ptr<const ludork::engine::materials::MaterialResource>
-            material;
         sf::Transform transform;
         std::size_t geometryRevision = 0;
         std::vector<ReflectionStrip> strips;

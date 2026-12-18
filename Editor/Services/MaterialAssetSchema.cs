@@ -7,19 +7,22 @@ namespace Ludork.Services;
 
 public static class MaterialAssetSchema
 {
+    internal static JsonObject EditableCopy(JsonObject source) =>
+        new(source.Where(entry => entry.Key != "compiledContent").Select(entry =>
+            new KeyValuePair<string, JsonNode?>(entry.Key, entry.Value?.DeepClone())));
+
     internal static bool ContentEquals(JsonObject? left, JsonObject? right)
     {
         if (ReferenceEquals(left, right))
             return true;
         if (left is null || right is null)
             return false;
-        int leftCount = left.Count - (left.ContainsKey("editor") ? 1 : 0);
-        int rightCount = right.Count - (right.ContainsKey("editor") ? 1 : 0);
-        if (leftCount != rightCount)
+        static bool isSource(string key) => key is not ("editor" or "compiledContent");
+        if (left.Count(entry => isSource(entry.Key)) != right.Count(entry => isSource(entry.Key)))
             return false;
         foreach (KeyValuePair<string, JsonNode?> entry in left)
         {
-            if (entry.Key == "editor")
+            if (!isSource(entry.Key))
                 continue;
             if (!right.TryGetPropertyValue(entry.Key, out JsonNode? value) || !JsonNode.DeepEquals(entry.Value, value))
                 return false;

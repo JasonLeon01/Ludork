@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 namespace ludork::engine::materials::schema {
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
 namespace {
 
 RuntimeData port(const char* id, const char* type, RuntimeData value = {}) {
@@ -291,6 +292,7 @@ RuntimeData defaultDocument() {
         {"rendering",
          RuntimeData(RuntimeData::Map{{"maxVertexOffset", vector({0, 0})}})}});
 }
+#endif
 
 int typeWidth(const std::string& type) {
     if (type == schema::value_type::Float) {

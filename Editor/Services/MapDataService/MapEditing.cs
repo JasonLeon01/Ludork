@@ -362,28 +362,6 @@ public sealed partial class MapDataService
         return true;
     }
 
-    public string getLayerMaterial(string mapKey, string layerName)
-    {
-        return getMap(mapKey)?["layers"]?[layerName]?["material"]?.GetValue<string>() ?? string.Empty;
-    }
-
-    public bool setLayerMaterial(string mapKey, string layerName, string material)
-    {
-        JsonObject? layer = getMap(mapKey)?["layers"]?[layerName] as JsonObject;
-        if (layer is null)
-            return false;
-        string normalizedPath = material ?? string.Empty;
-        if (normalizedPath.Length != 0 && !GameDataPath.TryGetMaterialKey(normalizedPath, out _))
-            return false;
-        if (string.Equals(layer["material"]?.GetValue<string>() ?? string.Empty, normalizedPath, StringComparison.Ordinal))
-            return false;
-        store.RecordMapSnapshot(mapKey);
-        layer["material"] = normalizedPath;
-        store.refreshModifiedState();
-        NotifyMapContentChanged(mapKey);
-        return true;
-    }
-
     public bool SetLayerVisible(string mapKey, string layerName, bool visible)
     {
         JsonObject? layer = getMap(mapKey)?["layers"]?[layerName] as JsonObject;

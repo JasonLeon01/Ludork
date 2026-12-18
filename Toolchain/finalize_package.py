@@ -26,7 +26,7 @@ from .ldpak import (
     validate_runtime_ldpak_layout,
 )
 from .pack_error import DataCodecError, PackError
-from .package_contents import blueprint_files, excluded_entries, reject_blueprint_link
+from .package_contents import compiled_asset_files, excluded_entries, reject_asset_link
 from .package_staging import package_staging
 from .packaging_constants import (
     COMPILE_LUA_DIRECTORIES_ENVIRONMENT,
@@ -253,20 +253,77 @@ def _read_json_data(source_path: pathlib.Path) -> object:
         raise DataCodecError(f"Invalid JSON data file: {source_path}: {exception}") from exception
 
 
-def _blueprint_chunks(data_root: pathlib.Path, path: pathlib.Path) -> tuple[dict, list[tuple[str, dict]]]:
-    reject_blueprint_link(data_root)
+def _material_parameter_types(value: dict, path: pathlib.Path) -> dict[str, str]:
+    parameters = value.get("parameters")
+    if not isinstance(parameters, list):
+        raise DataCodecError(f"Invalid material parameters in {path}. Run editor Export first.")
+    types = {}
+    for index, entry in enumerate(parameters):
+        if not isinstance(entry, dict):
+            raise DataCodecError(f"Invalid material parameters[{index}] in {path}. Run editor Export first.")
+        identifier = entry.get("id")
+        kind = entry.get("type")
+        if (not isinstance(identifier, str) or not identifier or identifier in types
+                or kind not in ("float", "vec2", "vec3", "vec4", "color", "bool", "texture")
+                or "default" not in entry):
+            raise DataCodecError(f"Invalid material parameters[{index}] in {path}. Run editor Export first.")
+        types[identifier] = kind
+    return types
+
+
+def _validate_material(value: dict, path: pathlib.Path, *, is_default: bool) -> None:
+    content = value.get("compiledContent")
+    version = value.get("version")
+    if (value.get("type") != "material" or type(version) is not int or version != 1
+            or not isinstance(content, dict)):
+        raise DataCodecError(f"Invalid or missing material program in {path}. Run editor Export first.")
+    parameter_types = {} if is_default else _material_parameter_types(value, path)
+    passes = ("color", "transmission", "source")
+    for field in ("vertex", *passes):
+        lines = content.get(field)
+        if (not isinstance(lines, list)
+                or not all(isinstance(line, str) and "\n" not in line and "\r" not in line for line in lines)
+                or not any(line.strip() for line in lines)):
+            raise DataCodecError(f"Invalid compiledContent.{field} in {path}. Run editor Export first.")
+    uniforms = content.get("uniforms")
+    analysis = content.get("analysis")
+    if (not isinstance(uniforms, dict) or not all(isinstance(uniforms.get(name), list) for name in passes)
+            or not isinstance(content.get("usesLocalPosition"), bool)
+            or not isinstance(analysis, dict) or not isinstance(analysis.get("instructions"), list)
+            or not isinstance(analysis.get("outputs"), list)):
+        raise DataCodecError(f"Invalid material metadata in {path}. Run editor Export first.")
+    for name in passes:
+        seen = set()
+        for index, uniform in enumerate(uniforms[name]):
+            field = f"compiledContent.uniforms.{name}[{index}]"
+            if not isinstance(uniform, dict):
+                raise DataCodecError(f"Invalid {field} in {path}. Run editor Export first.")
+            uniform_name = uniform.get("name")
+            parameter = uniform.get("parameter")
+            if (not isinstance(uniform_name, str) or not uniform_name or uniform_name in seen
+                    or not isinstance(parameter, str) or parameter not in parameter_types
+                    or uniform.get("type") != parameter_types[parameter]):
+                raise DataCodecError(f"Invalid {field} in {path}. Run editor Export first.")
+            seen.add(uniform_name)
+
+
+def _read_compiled_asset(data_root: pathlib.Path, path: pathlib.Path) -> tuple[dict, list[tuple[str, dict]]]:
+    reject_asset_link(data_root)
     if not path.is_relative_to(data_root):
-        raise DataCodecError(f"Invalid Blueprint resource path: {path}")
+        raise DataCodecError(f"Invalid compiled asset path: {path}")
     relative = path.relative_to(data_root)
     current = data_root
     for part in relative.parts:
         current = current / part
-        reject_blueprint_link(current)
+        reject_asset_link(current)
     if not path.resolve().is_relative_to(data_root.resolve()):
-        raise DataCodecError(f"Invalid Blueprint resource path: {path}")
+        raise DataCodecError(f"Invalid compiled asset path: {path}")
     value = _read_json_data(path)
     if not isinstance(value, dict):
         raise DataCodecError(f"Expected a JSON object: {path}")
+    if relative.parts[0] in ("DefaultMaterial.json", "Materials"):
+        _validate_material(value, path, is_default=relative.parts == ("DefaultMaterial.json",))
+        return value, []
     graphs = []
     if relative.parts[0] == "General":
         members = value.get("members")
@@ -295,41 +352,55 @@ def _blueprint_chunks(data_root: pathlib.Path, path: pathlib.Path) -> tuple[dict
     return value, chunks
 
 
-def validate_blueprint_exports(project: pathlib.Path) -> None:
+def validate_asset_exports(project: pathlib.Path) -> None:
     data_root = project / "Data"
     try:
         if not data_root.is_dir():
             raise PackError(f"Project Data directory is missing: {data_root}", EXIT_PROJECT)
-        prepare_blueprints(data_root)
+        _compiled_assets(data_root)
     except (DataCodecError, OSError) as exception:
         raise PackError(str(exception), EXIT_PROJECT) from exception
 
 
-def prepare_blueprints(data_root: pathlib.Path, *, compile_lua: bool = False) -> int:
-    data_root = data_root.absolute()
-    paths = blueprint_files(data_root)
-    if not paths:
-        return 0
+def _compiled_assets(data_root: pathlib.Path) -> list[tuple[pathlib.Path, dict, list[tuple[str, dict]]]]:
+    paths = compiled_asset_files(data_root)
     with ThreadPoolExecutor(max_workers=min(len(paths), process_worker_count())) as workers:
-        documents = list(workers.map(lambda path: _blueprint_chunks(data_root, path), paths))
-    if not compile_lua:
-        return 0
-    chunks = [(label, content, field) for _, entries in documents
-              for label, content in entries for field in ("lua", "meta")]
-    if not chunks:
-        return 0
-    bytecode = compile_chunks([(f"{label}.compiledContent.{field}", "\n".join(content[field]))
-                              for label, content, field in chunks], resolve_luac())
-    for (_, content, field), data in zip(chunks, bytecode, strict=True):
-        content[field] = base64.b64encode(data).decode("ascii")
+        documents = workers.map(lambda path: _read_compiled_asset(data_root, path), paths)
+        return [(path, value, entries) for path, (value, entries) in zip(paths, documents, strict=True)]
 
-    def write(path: pathlib.Path, value: dict) -> None:
+
+def prepare_staged_assets(data_root: pathlib.Path, *, compile_lua: bool) -> int:
+    data_root = data_root.absolute()
+    documents = _compiled_assets(data_root)
+    chunks = [(label, content, field) for _, _, entries in documents
+              for label, content in entries for field in ("lua", "meta")] if compile_lua else []
+    if chunks:
+        bytecode = compile_chunks([(f"{label}.compiledContent.{field}", "\n".join(content[field]))
+                                   for label, content, field in chunks], resolve_luac())
+        for (_, content, field), data in zip(chunks, bytecode, strict=True):
+            content[field] = base64.b64encode(data).decode("ascii")
+
+    def write(document: tuple[pathlib.Path, dict, list[tuple[str, dict]]]) -> None:
+        path, value, entries = document
+        section = path.relative_to(data_root).parts[0]
+        if section in ("Blueprints", "Materials"):
+            value.pop("graph", None)
+            if section == "Materials":
+                value.pop("editor", None)
+        elif section in ("CommonFunctions", "General"):
+            if not entries:
+                return
+            graphs = [value] if section == "CommonFunctions" else [
+                member["_graph"] for member in value["members"].values() if member.get("_graph") is not None
+            ]
+            for graph in graphs:
+                graph.pop("nodeGraph", None)
+                graph.pop("startNodes", None)
         path.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
                         encoding="utf-8")
 
-    changes = [(path, value) for path, (value, entries) in zip(paths, documents, strict=True) if entries]
-    with ThreadPoolExecutor(max_workers=min(len(changes), process_worker_count())) as workers:
-        list(workers.map(lambda change: write(*change), changes))
+    with ThreadPoolExecutor(max_workers=min(len(documents), process_worker_count())) as workers:
+        list(workers.map(write, documents))
     return len(chunks)
 
 
@@ -558,7 +629,7 @@ def finalize_staged_package(
     if compile_lua_enabled and scripts_directory not in lua_directories:
         lua_directories.append(scripts_directory)
     scripts_compiled = scripts_directory in lua_directories
-    compiled_lua = prepare_blueprints(root / "Data", compile_lua=scripts_compiled)
+    compiled_lua = prepare_staged_assets(root / "Data", compile_lua=scripts_compiled)
     compiled_lua += compile_package_lua(root, tuple(lua_directories))
     encrypted_shaders = (
         encrypt_shaders(root / "Assets" / "Shaders") if encrypt_shaders_enabled else 0
@@ -589,7 +660,7 @@ def finalize_package(
     root = resource_root.expanduser().resolve()
     if not root.is_dir():
         raise RuntimeError(f"Package resource root was not found: {root}")
-    blueprint_files(root / "Data")
+    compiled_asset_files(root / "Data")
     inputs = resolve_finalization_inputs(
         root,
         registry=registry,

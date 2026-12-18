@@ -75,14 +75,11 @@ std::string GraphCompilerImpl::glslType(int width) {
 }
 
 GraphCompilerImpl::GraphCompilerImpl(const MaterialResource& resource,
-                                     std::string prefix, bool vertex,
-                                     bool layer, Surface incoming,
+                                     bool vertex,
                                      MaterialAnalysisProgram* analysisProgram)
     : resource_(resource),
-      prefix_(std::move(prefix)),
       vertex_(vertex),
-      layer_(layer),
-      incoming_(std::move(incoming)),
+      incoming_(initialSurface(vertex ? nullptr : analysisProgram)),
       analysisProgram_(analysisProgram) {
     if (!resource.definition()) {
         throw std::invalid_argument(
@@ -115,7 +112,6 @@ GraphCompilerImpl::Expression GraphCompilerImpl::record(
         compiled.operation = operation;
         compiled.width = expression.width;
         compiled.parameter = std::move(parameter);
-        compiled.layer = layer_;
         compiled.channels = std::move(channels);
         for (const Expression& input : inputs) {
             compiled.inputs.push_back(instruction(*analysisProgram_, input));
@@ -339,8 +335,7 @@ GraphCompilerImpl::Expression GraphCompilerImpl::output(
         throw MaterialCompileError(id, port, error.what());
     }
     if (result.width >= 0) {
-        const std::string variable =
-            prefix_ + "_n" + std::to_string(nextVariable_++);
+        const std::string variable = "m_n" + std::to_string(nextVariable_++);
         body_ += "    " + glslType(result.width) + " " + variable + " = " +
                  result.code + ";\n";
         result.code = variable;
@@ -376,12 +371,12 @@ GraphCompilerImpl::Expression GraphCompilerImpl::evaluate(
                 "Texture access is not available in VertexOffset: " + node.id);
         }
         const std::string name =
-            prefix_ + "_p" + std::to_string(found - parameters.begin());
+            "m_p" + std::to_string(found - parameters.begin());
         if (std::none_of(uniforms_.begin(), uniforms_.end(),
                          [&name](const MaterialCompiler::Uniform& item) {
                              return item.name == name;
                          })) {
-            uniforms_.push_back({name, id, found->type, layer_});
+            uniforms_.push_back({name, id, found->type});
         }
         const bool zero =
             width == 0 && !reader::requireBool(found->defaultValue, id);
@@ -778,13 +773,9 @@ GraphCompilerImpl::Surface GraphCompilerImpl::compile(unsigned int fields) {
         if ((fields & (1u << index)) == 0) {
             continue;
         }
-        Expression fallback = incoming_[index];
-        if (vertex_ && layer_) {
-            fallback = {"vec2(0.0)", 2, false, true, {0, 0}};
-        }
         try {
             result[index] = expect(
-                input(root, surfaceFields()[index], fallback),
+                input(root, surfaceFields()[index], incoming_[index]),
                 incoming_[index].width, root.id + "." + surfaceFields()[index]);
         } catch (const MaterialCompileError&) {
             throw;

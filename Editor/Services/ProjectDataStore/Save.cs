@@ -50,7 +50,7 @@ public sealed partial class ProjectDataStore
         {
             AssetPaths.AddToSaveBatch(batch);
             assetInputs = AssetPaths.CaptureInputs();
-            EditorDocument[] sources = modified.Where(document => BlueprintContent.IsSource(document.Section)
+            EditorDocument[] sources = modified.Where(document => EmbeddedContent.IsSource(document.Section)
                 && document.Exists && document.SavedState.InternalData is not null && document.SavedPath == document.Path).ToArray();
             savedSources = EditorValidationBatch.RunFiles(sources, document =>
                 (document.Id, Data: File.Exists(document.Path) ? ProjectLoadFile.ParseObject(File.ReadAllBytes(document.Path)) : null))
@@ -182,14 +182,14 @@ public sealed partial class ProjectDataStore
         if (section.WriteType && section.ExpectedType is not null)
             payload["type"] = section.ExpectedType;
         if (saved is not null)
-            BlueprintContent.PreserveUnchanged(document.Section, payload, saved);
+            EmbeddedContent.PreserveUnchanged(document.Section, payload, saved);
         else
-            BlueprintContent.Remove(document.Section, payload);
+            EmbeddedContent.Remove(document.Section, payload);
         return new Dictionary<string, byte[]>
         {
             [document.Path] = Encoding.UTF8.GetBytes(payload.ToJsonString(
-                BlueprintContent.Sources(document.Section, payload).Any(pair => pair.Source.ContainsKey("compiledContent"))
-                    ? BlueprintContent.WriteOptions : WriteOptions) + "\n"),
+                EmbeddedContent.Sources(document.Section, payload).Any(pair => pair.Source.ContainsKey("compiledContent"))
+                    ? EmbeddedContent.WriteOptions : WriteOptions) + "\n"),
         };
     }
 
@@ -284,15 +284,6 @@ public sealed partial class ProjectDataStore
         validateAssetPath(map["bgs"], $"Maps/{key}.bgs", errors);
         validateAssetPath(map["fog"], $"Maps/{key}.fog", errors);
         validateAssetPath(map["panorama"], $"Maps/{key}.panorama", errors);
-        if (map["layers"] is not JsonObject layers)
-            return;
-        foreach (KeyValuePair<string, JsonNode?> entry in layers)
-        {
-            if (entry.Value is JsonObject layer)
-            {
-                MaterialAssetSchema.ValidateReference(layer["material"], $"Maps/{key}.layers.{entry.Key}.material", errors);
-            }
-        }
     }
 
     internal static void validateAssetPath(

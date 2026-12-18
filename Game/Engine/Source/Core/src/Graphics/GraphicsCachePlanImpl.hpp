@@ -17,7 +17,6 @@ struct GraphicsCachePlan::Impl {
     ludork::standard::BackgroundTask::Condition changed;
     std::atomic<bool> stop = false;
     std::string status = "planning";
-    bool materialExport = false;
     bool shaderCompilation = false;
     std::atomic<double> progress = 0;
     std::exception_ptr failure;

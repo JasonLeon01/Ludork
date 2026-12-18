@@ -5,7 +5,6 @@
 #include <SFML/Graphics/GraphicsBackend.hpp>
 #include <Sha256.hpp>
 
-#include <algorithm>
 #include <chrono>
 #include <thread>
 #include <stdexcept>
@@ -208,21 +207,7 @@ void ShaderCache::prepare(const std::filesystem::path& userDataRoot,
                           bool encryptShaders, bool encryptData,
                           const std::atomic<bool>& stop,
                           const std::function<void(double)>& progress,
-                          const MaterialProjection* projectedMaterials,
                           const std::function<void(bool)>& onPlannedWithLocks) {
-    const auto work = [&] {
-        impl().prepare(userDataRoot, programs, encryptShaders, encryptData,
-                       stop, progress, projectedMaterials, onPlannedWithLocks);
-    };
-    if (onPlannedWithLocks) {
-        work();
-    } else {
-        withPreparationLock(stop, work);
-    }
-}
-
-void ShaderCache::withPreparationLock(const std::atomic<bool>& stop,
-                                      const std::function<void()>& work) {
 #ifndef __EMSCRIPTEN__
     std::unique_lock guard(impl().preparationMutex, std::defer_lock);
     while (!guard.try_lock()) {
@@ -232,7 +217,8 @@ void ShaderCache::withPreparationLock(const std::atomic<bool>& stop,
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 #endif
-    work();
+    impl().prepare(userDataRoot, programs, encryptShaders, encryptData, stop,
+                   progress, onPlannedWithLocks);
 }
 
 void ShaderCache::savePipelineCache() {
@@ -254,56 +240,6 @@ void ShaderCache::clear() {
     state.programs.clear();
     state.root.clear();
     state.persistedPipelineArchive.reset();
-}
-
-bool ShaderCache::isDerivedFile(const std::string& path,
-                                const std::set<std::string>& sources) {
-    const auto validSuffix = [](std::string_view suffix, bool encrypted) {
-        const std::string_view language = suffix.substr(0, suffix.find('.'));
-        if (language != (encrypted ? "hlslc" : "hlsl") &&
-            language != (encrypted ? "mslc" : "msl") &&
-            language != (encrypted ? "glesc" : "gles")) {
-            return false;
-        }
-        suffix.remove_prefix(language.size());
-        if (suffix.empty()) {
-            return true;
-        }
-        if (suffix == ".dxbc") {
-            return language == "hlsl" || language == "hlslc";
-        }
-        suffix.remove_prefix(1);
-        const auto separator = suffix.find('.');
-        const auto identity = suffix.substr(0, separator);
-        if (identity.size() != 16 ||
-            !std::all_of(identity.begin(), identity.end(), [](char value) {
-                return (value >= '0' && value <= '9') ||
-                       (value >= 'a' && value <= 'f');
-            })) {
-            return false;
-        }
-        return separator == std::string_view::npos ||
-               ((language == "hlsl" || language == "hlslc") &&
-                suffix.substr(separator) == ".dxbc");
-    };
-    for (const auto& source : sources) {
-        if (!(source.ends_with(".vert") || source.ends_with(".vertc") ||
-              source.ends_with(".frag") || source.ends_with(".fragc") ||
-              source.ends_with(".geom") || source.ends_with(".geomc"))) {
-            continue;
-        }
-        const std::string logical =
-            source.back() == 'c' ? source.substr(0, source.size() - 1) : source;
-        for (const bool encrypted : {false, true}) {
-            const std::string prefix = logical + (encrypted ? "c." : ".");
-            if (path.starts_with(prefix) &&
-                validSuffix(std::string_view(path).substr(prefix.size()),
-                            encrypted)) {
-                return true;
-            }
-        }
-    }
-    return false;
 }
 
 }  // namespace ludork::runtime::graphics

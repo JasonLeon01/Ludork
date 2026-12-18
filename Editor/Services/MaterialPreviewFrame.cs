@@ -10,5 +10,4 @@ public sealed record MaterialPreviewFrame(
     long ConnectionGeneration,
     long MaterialRevision,
     long DiagnosticsRevision,
-    JsonArray Diagnostics,
-    string GeneratedShader);
+    JsonArray Diagnostics);

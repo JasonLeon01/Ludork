@@ -33,8 +33,8 @@ internal static partial class McpAuthoring
             McpAccess.Edit, McpSchema.Object(("key", key, true), ("edits", arraySchema(actor), true)),
             (context, args, token) => changeMapAsync(context, args, actors, token));
         JsonObject layerEdit = McpSchema.Object(
-            ("op", McpSchema.String("Operation.", "add", "rename", "remove", "reorder", "visible", "material", "tileset"), true),
-            ("layer", layer, true), ("name", McpSchema.String("New name, reorder target, material path or tileset key."), false),
+            ("op", McpSchema.String("Operation.", "add", "rename", "remove", "reorder", "visible", "tileset"), true),
+            ("layer", layer, true), ("name", McpSchema.String("New name, reorder target or tileset key."), false),
             ("after", McpSchema.String("Optional insertion point for add."), false), ("visible", McpSchema.Boolean("Layer visibility."), false));
         yield return new McpTool("map_layers", "Apply ordered layer operations. Removing a layer also removes its tiles and Actors.",
             McpAccess.Edit, McpSchema.Object(("key", key, true), ("edits", arraySchema(layerEdit), true)),
@@ -193,7 +193,6 @@ internal static partial class McpAuthoring
                 "rename" => maps.renameLayer(key, layer, text(edit, "name")),
                 "remove" => maps.removeLayer(key, layer),
                 "reorder" => maps.reorderLayers(key, layer, text(edit, "name")),
-                "material" => maps.setLayerMaterial(key, layer, stringField(edit, "name")),
                 "tileset" => maps.setLayerTilesetKey(key, layer, text(edit, "name")),
                 "visible" => maps.SetLayerVisible(key, layer, edit["visible"]?.GetValue<bool>() ?? throw invalid("visible is required.")),
                 _ => throw invalid($"Unknown layer operation: {op}.")

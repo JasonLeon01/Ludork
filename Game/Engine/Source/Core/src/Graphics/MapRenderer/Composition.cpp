@@ -117,7 +117,7 @@ void MapRenderer::Impl::prepareSprites(const Scene& scene,
             if (!entry.matchesMaterial(sprite, resource.get())) {
                 const auto analysis =
                     ludork::engine::materials::MaterialCompiler::analyse(
-                        *resource, sprite.materialParameters, nullptr, {},
+                        *resource, sprite.materialParameters,
                         sprite.surfaceProperties);
                 entry.parameters =
                     snapshotParameters(sprite.materialParameters);

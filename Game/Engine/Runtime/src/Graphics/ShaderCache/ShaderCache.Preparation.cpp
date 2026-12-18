@@ -274,7 +274,6 @@ void ShaderCache::Impl::prepare(
     const std::vector<Program>& inputs, bool encryptSources,
     bool encryptMetadata, const std::atomic<bool>& stop,
     const std::function<void(double)>& progress,
-    const MaterialProjection* projectedMaterials,
     const std::function<void(bool)>& onPlannedWithLocks) {
     checkCancelled(stop);
     const auto device = sf::rhi::getDevice();
@@ -361,10 +360,7 @@ void ShaderCache::Impl::prepare(
     const auto directory = userDataRoot / "Assets" / "Shaders";
     static_cast<void>(physical(userDataRoot, "/Game/Assets/Shaders"));
     std::filesystem::create_directories(directory);
-    std::optional<CacheFileLock> fileLock;
-    if (!onPlannedWithLocks) {
-        fileLock.emplace(directory / ".ShaderCache.lock", stop);
-    }
+    CacheFileLock fileLock(directory / ".ShaderCache.lock", stop);
     const auto recordPath =
         directory / (encryptMetadata ? "ShaderCache.ldc" : "ShaderCache.json");
     RuntimeData previous = readRecord(recordPath);
@@ -381,15 +377,6 @@ void ShaderCache::Impl::prepare(
     std::map<std::string, CachedFile> files;
     const auto readFile = [&](const std::string& logical) {
         CachedFile value;
-        if (projectedMaterials &&
-            logical.starts_with(MaterialProjection::Prefix)) {
-            if (auto found = projectedMaterials->artifacts.find(logical);
-                found != projectedMaterials->artifacts.end()) {
-                return CachedFile{true, found->second.bytes,
-                                  found->second.hash};
-            }
-            return value;
-        }
         const auto path = physical(userDataRoot, logical);
         value.exists = std::filesystem::is_regular_file(path);
         if (value.exists) {
@@ -594,7 +581,6 @@ void ShaderCache::Impl::prepare(
     }
     if (onPlannedWithLocks) {
         onPlannedWithLocks(needsCompilation);
-        projectedMaterials = nullptr;
     }
     std::deque<CachedFile> compiledBinaries;
     const double restoreStart =

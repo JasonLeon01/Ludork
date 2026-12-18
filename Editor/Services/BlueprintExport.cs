@@ -11,13 +11,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Document = Ludork.Services.EmbeddedContent.Document;
 
 namespace Ludork.Services;
 
 internal sealed class BlueprintExport
 {
-    internal sealed record Document(string Section, string Key, string Path, JsonObject Data, byte[] Content);
-
     internal sealed record Snapshot(
         SortedDictionary<string, string> Inputs,
         SortedDictionary<string, string> Dependencies,
@@ -38,14 +37,14 @@ internal sealed class BlueprintExport
         this.blueprints = blueprints;
         foreach (Document file in documents)
         {
-            foreach ((string member, JsonObject source) in BlueprintContent.Sources(file.Section, file.Data))
+            foreach ((string member, JsonObject source) in EmbeddedContent.Sources(file.Section, file.Data))
             {
                 string id = file.Section == "General" ? file.Path + "#" + member : file.Path;
                 string key = file.Section == "General" ? file.Key + "/" + member : file.Key;
                 Unit unit = new(file, id, key, source);
                 units.Add(id, unit);
-                inputs.Add(id, BlueprintContent.InputHash(file.Section, source));
-                outputs.Add(id, source["compiledContent"] is JsonObject content ? BlueprintContent.Hash(content) : "missing");
+                inputs.Add(id, EmbeddedContent.InputHash(file.Section, source));
+                outputs.Add(id, source["compiledContent"] is JsonObject content ? EmbeddedContent.Hash(content) : "missing");
             }
         }
     }
@@ -105,7 +104,7 @@ internal sealed class BlueprintExport
         LuaValidationReadCache reads = new(projectPath, general.Catalog, token);
         IReadOnlyList<string> errors = GeneralDataSchemaValidation.Validate(general.General, reads.CreateEnums);
         if (errors.Count != 0)
-            throw new BlueprintCompilationException(string.Join(Environment.NewLine, errors));
+            throw new AssetCompilationException(string.Join(Environment.NewLine, errors));
 
         HashSet<string> changed = dependencies.Keys.Concat(previous?.Dependencies.Keys ?? Enumerable.Empty<string>())
             .Where(path => previous?.Dependencies.GetValueOrDefault(path) != dependencies.GetValueOrDefault(path))
@@ -128,7 +127,7 @@ internal sealed class BlueprintExport
                 catch (Exception exception) when (exception is InvalidDataException or InterpreterException
                     or InvalidOperationException or ArgumentException or KeyNotFoundException or JsonException)
                 {
-                    throw new BlueprintCompilationException(unit.Id + ": " + exception.Message);
+                    throw new AssetCompilationException(unit.Id + ": " + exception.Message);
                 }
             }, worker => worker.Dispose(), token);
 
@@ -148,19 +147,17 @@ internal sealed class BlueprintExport
             if (JsonNode.DeepEquals(unit.Source["compiledContent"], compiled[index]))
                 continue;
             unit.Source["compiledContent"] = compiled[index];
-            updated[unit.Id] = BlueprintContent.Hash(compiled[index]);
+            updated[unit.Id] = EmbeddedContent.Hash(compiled[index]);
             writes.Add(unit.File);
         }
         foreach (Document file in writes.OrderBy(file => file.Path, StringComparer.Ordinal))
-            batch.Write(Path.Combine(projectPath, file.Path), serialize(file));
+            batch.Write(Path.Combine(projectPath, file.Path), EmbeddedContent.Serialize(file.Data, file.Content));
         return new Snapshot(inputs, dependencies, updated);
     }
 
     internal bool CanWrite(ProjectExternalChangeService? externalChanges, CancellationToken token) =>
         EditorValidationBatch.RunFiles(writes.ToArray(), file =>
-        EditorPathSandbox.TryResolve(projectPath, file.Path, out string path)
-        && (externalChanges?.MatchesSavedFile(path, file.Content) ?? true)
-        && File.ReadAllBytes(path).AsSpan().SequenceEqual(file.Content), token).All(current => current);
+            EmbeddedContent.CanWrite(projectPath, file.Path, file.Content, externalChanges), token).All(current => current);
 
     private bool inputsChanged(Unit unit, Snapshot previous, HashSet<string> changed)
     {
@@ -218,28 +215,11 @@ internal sealed class BlueprintExport
                 (writer, cancellation) => writer.WriteAsync(lua.AsMemory(), cancellation), _ => { },
                 line => errors.AppendLine(line), token);
             if (result.ExitCode != 0)
-                throw new BlueprintCompilationException(id + ": " + errors.ToString().Trim());
+                throw new AssetCompilationException(id + ": " + errors.ToString().Trim());
         }
         catch (Exception exception) when (exception is Win32Exception or IOException)
         {
-            throw new BlueprintCompilationException(id + ": " + (errors.Length == 0 ? exception.Message : errors.ToString().Trim()));
+            throw new AssetCompilationException(id + ": " + (errors.Length == 0 ? exception.Message : errors.ToString().Trim()));
         }
-    }
-
-    private static byte[] serialize(Document file)
-    {
-        ReadOnlySpan<byte> content = file.Content;
-        int newline = content.IndexOf((byte)'\n');
-        JsonSerializerOptions format = new(BlueprintContent.WriteOptions);
-        if (newline >= 0 && newline + 1 < content.Length)
-        {
-            ReadOnlySpan<byte> line = content[(newline + 1)..];
-            if (line[0] is (byte)' ' or (byte)'\t')
-            {
-                format.IndentCharacter = (char)line[0];
-                format.IndentSize = Math.Clamp(line.IndexOfAnyExcept(line[0]), 1, 127);
-            }
-        }
-        return Encoding.UTF8.GetBytes(file.Data.ToJsonString(format) + "\n");
     }
 }

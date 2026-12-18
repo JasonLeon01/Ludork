@@ -821,5 +821,1764 @@
       ]
     }
   },
-  "type": "material"
+  "type": "material",
+  "compiledContent": {
+    "vertex": [
+      "#version 150 core",
+      "in vec4 sf_Vertex;",
+      "in vec4 sf_Color;",
+      "in vec4 sf_MultiTexCoord0;",
+      "uniform mat4 sf_ModelViewProjectionMatrix;",
+      "uniform mat4 sf_TextureMatrix;",
+      "uniform mat4 u_worldTransform;",
+      "out vec2 v_texCoord;",
+      "out vec4 v_tint;",
+      "out vec2 v_localPosition;",
+      "out vec2 v_worldPosition;",
+      "out vec4 v_tileSample;",
+      "",
+      "uniform float u_time;",
+      "uniform vec2 u_textureSize;",
+      "uniform vec4 u_textureRect;",
+      "uniform float u_tile;",
+      "uniform float u_cellSize;",
+      "struct MaterialSurface {",
+      "    vec3 BaseColor;",
+      "    float Alpha;",
+      "    vec3 Emission;",
+      "    float LightingWeight;",
+      "    float LightBlock;",
+      "    float ReflectionStrength;",
+      "    bool ReflectionUpwards;",
+      "    vec2 VertexOffset;",
+      "};",
+      "vec3 hueShift(vec3 color, float degrees) {",
+      "    if (abs(degrees) < 0.0001) return color;",
+      "    vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);",
+      "    vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));",
+      "    vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));",
+      "    float d = q.x - min(q.w, q.y);",
+      "    vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 0.0000001)), d / (q.x + 0.0000001), q.x);",
+      "    hsv.x = fract(hsv.x + degrees / 360.0);",
+      "    vec3 rgb = abs(fract(hsv.xxx + vec3(0.0, 0.6666666667, 0.3333333333)) * 6.0 - 3.0);",
+      "    return hsv.z * mix(vec3(1.0), clamp(rgb - 1.0, 0.0, 1.0), hsv.y);",
+      "}",
+      "",
+      "void main() {",
+      "    v_texCoord = (sf_TextureMatrix * sf_MultiTexCoord0).xy;",
+      "    v_tileSample = vec4(sf_MultiTexCoord0.xy, sf_TextureMatrix[0][0], sf_TextureMatrix[1][1]);",
+      "    v_tint = sf_Color;",
+      "    v_localPosition = sf_Vertex.xy;",
+      "    v_worldPosition = (u_worldTransform * sf_Vertex).xy;",
+      "    MaterialSurface surface;",
+      "    surface.VertexOffset = vec2(0.0);",
+      "    surface.VertexOffset = clamp(surface.VertexOffset,-vec2(0.0,0.0),vec2(0.0,0.0));",
+      "",
+      "    vec4 position = sf_Vertex;",
+      "    position.xy += surface.VertexOffset;",
+      "    gl_Position = sf_ModelViewProjectionMatrix * position;",
+      "    v_worldPosition = (u_worldTransform * position).xy;",
+      "}",
+      ""
+    ],
+    "usesLocalPosition": false,
+    "analysis": {
+      "version": 2,
+      "instructions": [
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0,
+            0
+          ]
+        },
+        {
+          "operation": 20,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            0
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0,
+            0
+          ]
+        },
+        {
+          "operation": 22,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 21,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            4
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            6
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 2,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 17,
+          "width": 2,
+          "parameter": "",
+          "inputs": [
+            8,
+            5,
+            7
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 4,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            9
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [
+            1
+          ],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            11,
+            10
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.31999999284744263
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            12,
+            13
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 4,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            9
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [
+            0
+          ],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            20
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            15,
+            16
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            9
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            10,
+            18
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            17,
+            19
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            5.4000000953674316
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            21,
+            22
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            20,
+            23
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 9,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            24
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            26,
+            25
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            28,
+            27
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.37999999523162842
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            29,
+            30
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            14,
+            31
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            8
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            15,
+            33
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            23
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            10,
+            35
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 11,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            34,
+            36
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            3.7000000476837158
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            38,
+            39
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            37,
+            40
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 9,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            41
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            43,
+            42
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            45,
+            44
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.18000000715255737
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            46,
+            47
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            32,
+            48
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": true,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            9
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            50,
+            51
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            13
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            15,
+            53
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            52,
+            54
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 9,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            55
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            57,
+            56
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.5
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            59,
+            58
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.11999999731779099
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            60,
+            61
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            49,
+            62
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 17,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            63,
+            64,
+            65
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            66
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.72000002861022949,
+            0.079999998211860657,
+            0.014999999664723873
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1,
+            0.72000002861022949,
+            0.079999998211860657
+          ]
+        },
+        {
+          "operation": 19,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            68,
+            69,
+            67
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.29899999499320984,
+            0.58700001239776611,
+            0.11400000005960464
+          ]
+        },
+        {
+          "operation": 16,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            71,
+            72
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.62000000476837158
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            73,
+            74
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.68000000715255737
+          ]
+        },
+        {
+          "operation": 10,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            76,
+            75
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            77
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            70,
+            78
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.68000000715255737
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            80
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 19,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            82,
+            79,
+            81
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 12,
+          "width": 1,
+          "parameter": "",
+          "inputs": [
+            60,
+            66
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            84
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            0.23999999463558197,
+            0.064999997615814209,
+            0
+          ]
+        },
+        {
+          "operation": 12,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            86,
+            85
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 10,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            83,
+            87
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            89
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": [
+            1
+          ]
+        },
+        {
+          "operation": 2,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            91
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 17,
+          "width": 3,
+          "parameter": "",
+          "inputs": [
+            88,
+            90,
+            92
+          ],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": false,
+          "channels": [],
+          "constant": []
+        },
+        {
+          "operation": 0,
+          "width": 3,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 1,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": [
+            0
+          ]
+        },
+        {
+          "operation": 0,
+          "width": 0,
+          "parameter": "",
+          "inputs": [],
+          "time": false,
+          "zero": true,
+          "channels": [],
+          "constant": []
+        }
+      ],
+      "outputs": [
+        93,
+        94,
+        95,
+        2,
+        3,
+        96,
+        97,
+        1
+      ]
+    },
+    "uniforms": {
+      "source": [],
+      "color": [],
+      "transmission": []
+    },
+    "source": [
+      "#version 150 core",
+      "out vec4 fragmentColor;",
+      "in vec2 v_texCoord;",
+      "in vec4 v_tint;",
+      "in vec2 v_localPosition;",
+      "in vec2 v_worldPosition;",
+      "in vec4 v_tileSample;",
+      "",
+      "uniform float u_time;",
+      "uniform vec2 u_textureSize;",
+      "uniform vec4 u_textureRect;",
+      "uniform float u_tile;",
+      "uniform float u_cellSize;",
+      "struct MaterialSurface {",
+      "    vec3 BaseColor;",
+      "    float Alpha;",
+      "    vec3 Emission;",
+      "    float LightingWeight;",
+      "    float LightBlock;",
+      "    float ReflectionStrength;",
+      "    bool ReflectionUpwards;",
+      "    vec2 VertexOffset;",
+      "};",
+      "vec3 hueShift(vec3 color, float degrees) {",
+      "    if (abs(degrees) < 0.0001) return color;",
+      "    vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);",
+      "    vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));",
+      "    vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));",
+      "    float d = q.x - min(q.w, q.y);",
+      "    vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 0.0000001)), d / (q.x + 0.0000001), q.x);",
+      "    hsv.x = fract(hsv.x + degrees / 360.0);",
+      "    vec3 rgb = abs(fract(hsv.xxx + vec3(0.0, 0.6666666667, 0.3333333333)) * 6.0 - 3.0);",
+      "    return hsv.z * mix(vec3(1.0), clamp(rgb - 1.0, 0.0, 1.0), hsv.y);",
+      "}",
+      "",
+      "uniform sampler2D u_texture;",
+      "uniform vec4 u_tint;",
+      "uniform float u_hue;",
+      "uniform float u_opacity;",
+      "uniform float u_lightBlock;",
+      "uniform float u_lightingWeight;",
+      "uniform float u_premultipliedSource;",
+      "vec2 materialFrameSize() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);",
+      "}",
+      "vec2 materialFrameOrigin() {",
+      "    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : u_textureRect.xy;",
+      "}",
+      "vec2 materialFrameExtent() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : u_textureRect.zw;",
+      "}",
+      "vec2 materialUV() {",
+      "    vec2 pixel = u_tile > 0.5 ? v_tileSample.xy : v_texCoord * u_textureSize;",
+      "    return (pixel - materialFrameOrigin()) / materialFrameExtent();",
+      "}",
+      "vec4 sampleOriginalSprite() {",
+      "    vec4 sampled = texture(u_texture, v_texCoord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "vec4 sampleSprite(vec2 uv) {",
+      "    vec2 size = materialFrameSize();",
+      "    vec2 halfPixel = vec2(0.5) / size;",
+      "    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);",
+      "    uv = clamp(uv, halfPixel, vec2(1.0) - halfPixel);",
+      "    vec2 pixel = materialFrameOrigin() + uv * materialFrameExtent();",
+      "    vec2 coord = u_tile > 0.5 ? v_texCoord + (pixel - v_tileSample.xy) * v_tileSample.zw : pixel / u_textureSize;",
+      "    vec4 sampled = texture(u_texture, coord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "uniform sampler2D u_ambientLight;",
+      "uniform sampler2D u_directLight;",
+      "uniform sampler2D u_reflectionSource;",
+      "uniform vec4 u_reflectionBounds;",
+      "uniform float u_reflectionAxis;",
+      "uniform vec3 u_uniformAmbient;",
+      "uniform float u_useAmbientTexture;",
+      "uniform vec2 u_targetSize;",
+      "uniform float u_lighting;",
+      "uniform float u_reflection;",
+      "uniform mat4 u_worldToLightUV;",
+      "",
+      "vec3 litBaseColor(vec3 base, float weight, vec2 uv, bool inView) {",
+      "    if (u_lighting <= 0.5 || weight <= 0.0) return base;",
+      "    vec3 light = u_useAmbientTexture > 0.5",
+      "        ? texture(u_ambientLight, gl_FragCoord.xy / u_targetSize).rgb",
+      "        : u_uniformAmbient;",
+      "    if (inView) {",
+      "        light = clamp(light + texture(u_directLight, uv).rgb, 0.0, 1.0);",
+      "    }",
+      "    return base * mix(vec3(1.0), light, weight);",
+      "}",
+      "",
+      "void main() {",
+      "    vec4 original = sampleOriginalSprite();",
+      "    MaterialSurface surface;",
+      "    surface.BaseColor = original.rgb;",
+      "    surface.Alpha = original.a;",
+      "    surface.Emission = vec3(0.0);",
+      "    surface.LightingWeight = u_lightingWeight;",
+      "    surface.LightBlock = u_lightBlock;",
+      "    surface.ReflectionStrength = 0.0;",
+      "    surface.ReflectionUpwards = false;",
+      "    surface.VertexOffset = vec2(0.0);",
+      "    vec3 m_n0 = surface.BaseColor;",
+      "    vec2 m_n1 = materialUV();",
+      "    vec2 m_n2 = clamp(m_n1,vec2(0.0),vec2(1.0));",
+      "    float m_n3 = (m_n2).y;",
+      "    float m_n4 = (1.0-m_n3);",
+      "    float m_n5 = (m_n4*0.319999993);",
+      "    float m_n6 = (m_n2).x;",
+      "    float m_n7 = (m_n6*20.0);",
+      "    float m_n8 = (m_n3*9.0);",
+      "    float m_n9 = (m_n7+m_n8);",
+      "    float m_n10 = u_time;",
+      "    float m_n11 = (m_n10*5.4000001);",
+      "    float m_n12 = (m_n9-m_n11);",
+      "    float m_n13 = sin(m_n12);",
+      "    float m_n14 = (0.5*m_n13);",
+      "    float m_n15 = (0.5+m_n14);",
+      "    float m_n16 = (m_n15*0.379999995);",
+      "    float m_n17 = (m_n5+m_n16);",
+      "    float m_n18 = (m_n6*8.0);",
+      "    float m_n19 = (m_n3*23.0);",
+      "    float m_n20 = (m_n18-m_n19);",
+      "    float m_n21 = (m_n10*3.70000005);",
+      "    float m_n22 = (m_n20+m_n21);",
+      "    float m_n23 = sin(m_n22);",
+      "    float m_n24 = (0.5*m_n23);",
+      "    float m_n25 = (0.5+m_n24);",
+      "    float m_n26 = (m_n25*0.180000007);",
+      "    float m_n27 = (m_n17+m_n26);",
+      "    float m_n28 = (m_n10*9.0);",
+      "    float m_n29 = (m_n6*13.0);",
+      "    float m_n30 = (m_n28+m_n29);",
+      "    float m_n31 = sin(m_n30);",
+      "    float m_n32 = (0.5*m_n31);",
+      "    float m_n33 = (0.5+m_n32);",
+      "    float m_n34 = (m_n33*0.119999997);",
+      "    float m_n35 = (m_n27+m_n34);",
+      "    float m_n36 = clamp(m_n35,0.0,1.0);",
+      "    vec3 m_n37 = mix(vec3(0.720000029,0.0799999982,0.0149999997),vec3(1.0,0.720000029,0.0799999982),vec3(m_n36));",
+      "    float m_n38 = dot(m_n0,vec3(0.298999995,0.587000012,0.114));",
+      "    float m_n39 = (m_n38*0.620000005);",
+      "    float m_n40 = (0.680000007+m_n39);",
+      "    vec3 m_n41 = (m_n37*vec3(m_n40));",
+      "    vec3 m_n42 = mix(m_n0,m_n41,vec3(0.680000007));",
+      "    float m_n43 = (m_n33*m_n36);",
+      "    vec3 m_n44 = (vec3(0.239999995,0.0649999976,0.0)*vec3(m_n43));",
+      "    vec3 m_n45 = (m_n42+m_n44);",
+      "    vec3 m_n46 = clamp(m_n45,vec3(0.0),vec3(1.0));",
+      "    surface.BaseColor = m_n46;",
+      "    surface.Alpha = surface.Alpha;",
+      "    surface.Emission = surface.Emission;",
+      "    surface.LightingWeight = surface.LightingWeight;",
+      "",
+      "    surface.BaseColor = hueShift(surface.BaseColor, u_hue);",
+      "    vec4 tint = v_tint * u_tint;",
+      "    float alpha = clamp(surface.Alpha * u_opacity * tint.a, 0.0, 1.0);",
+      "    float block = clamp(surface.LightBlock, 0.0, 1.0);",
+      "    float weight = clamp(surface.LightingWeight, 0.0, 1.0);",
+      "    vec2 uv = (u_worldToLightUV * vec4(v_worldPosition, 0.0, 1.0)).xy;",
+      "    bool inView = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));",
+      "    vec3 color = litBaseColor(surface.BaseColor, weight, uv, inView);",
+      "    fragmentColor = vec4(clamp((color + surface.Emission) * tint.rgb, 0.0, 1.0), alpha);",
+      "}",
+      ""
+    ],
+    "color": [
+      "#version 150 core",
+      "out vec4 fragmentColor;",
+      "in vec2 v_texCoord;",
+      "in vec4 v_tint;",
+      "in vec2 v_localPosition;",
+      "in vec2 v_worldPosition;",
+      "in vec4 v_tileSample;",
+      "",
+      "uniform float u_time;",
+      "uniform vec2 u_textureSize;",
+      "uniform vec4 u_textureRect;",
+      "uniform float u_tile;",
+      "uniform float u_cellSize;",
+      "struct MaterialSurface {",
+      "    vec3 BaseColor;",
+      "    float Alpha;",
+      "    vec3 Emission;",
+      "    float LightingWeight;",
+      "    float LightBlock;",
+      "    float ReflectionStrength;",
+      "    bool ReflectionUpwards;",
+      "    vec2 VertexOffset;",
+      "};",
+      "vec3 hueShift(vec3 color, float degrees) {",
+      "    if (abs(degrees) < 0.0001) return color;",
+      "    vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);",
+      "    vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));",
+      "    vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));",
+      "    float d = q.x - min(q.w, q.y);",
+      "    vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 0.0000001)), d / (q.x + 0.0000001), q.x);",
+      "    hsv.x = fract(hsv.x + degrees / 360.0);",
+      "    vec3 rgb = abs(fract(hsv.xxx + vec3(0.0, 0.6666666667, 0.3333333333)) * 6.0 - 3.0);",
+      "    return hsv.z * mix(vec3(1.0), clamp(rgb - 1.0, 0.0, 1.0), hsv.y);",
+      "}",
+      "",
+      "uniform sampler2D u_texture;",
+      "uniform vec4 u_tint;",
+      "uniform float u_hue;",
+      "uniform float u_opacity;",
+      "uniform float u_lightBlock;",
+      "uniform float u_lightingWeight;",
+      "uniform float u_premultipliedSource;",
+      "vec2 materialFrameSize() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);",
+      "}",
+      "vec2 materialFrameOrigin() {",
+      "    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : u_textureRect.xy;",
+      "}",
+      "vec2 materialFrameExtent() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : u_textureRect.zw;",
+      "}",
+      "vec2 materialUV() {",
+      "    vec2 pixel = u_tile > 0.5 ? v_tileSample.xy : v_texCoord * u_textureSize;",
+      "    return (pixel - materialFrameOrigin()) / materialFrameExtent();",
+      "}",
+      "vec4 sampleOriginalSprite() {",
+      "    vec4 sampled = texture(u_texture, v_texCoord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "vec4 sampleSprite(vec2 uv) {",
+      "    vec2 size = materialFrameSize();",
+      "    vec2 halfPixel = vec2(0.5) / size;",
+      "    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);",
+      "    uv = clamp(uv, halfPixel, vec2(1.0) - halfPixel);",
+      "    vec2 pixel = materialFrameOrigin() + uv * materialFrameExtent();",
+      "    vec2 coord = u_tile > 0.5 ? v_texCoord + (pixel - v_tileSample.xy) * v_tileSample.zw : pixel / u_textureSize;",
+      "    vec4 sampled = texture(u_texture, coord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "uniform sampler2D u_ambientLight;",
+      "uniform sampler2D u_directLight;",
+      "uniform sampler2D u_reflectionSource;",
+      "uniform vec4 u_reflectionBounds;",
+      "uniform float u_reflectionAxis;",
+      "uniform vec3 u_uniformAmbient;",
+      "uniform float u_useAmbientTexture;",
+      "uniform vec2 u_targetSize;",
+      "uniform float u_lighting;",
+      "uniform float u_reflection;",
+      "uniform mat4 u_worldToLightUV;",
+      "",
+      "vec3 litBaseColor(vec3 base, float weight, vec2 uv, bool inView) {",
+      "    if (u_lighting <= 0.5 || weight <= 0.0) return base;",
+      "    vec3 light = u_useAmbientTexture > 0.5",
+      "        ? texture(u_ambientLight, gl_FragCoord.xy / u_targetSize).rgb",
+      "        : u_uniformAmbient;",
+      "    if (inView) {",
+      "        light = clamp(light + texture(u_directLight, uv).rgb, 0.0, 1.0);",
+      "    }",
+      "    return base * mix(vec3(1.0), light, weight);",
+      "}",
+      "",
+      "void main() {",
+      "    vec4 original = sampleOriginalSprite();",
+      "    MaterialSurface surface;",
+      "    surface.BaseColor = original.rgb;",
+      "    surface.Alpha = original.a;",
+      "    surface.Emission = vec3(0.0);",
+      "    surface.LightingWeight = u_lightingWeight;",
+      "    surface.LightBlock = u_lightBlock;",
+      "    surface.ReflectionStrength = 0.0;",
+      "    surface.ReflectionUpwards = false;",
+      "    surface.VertexOffset = vec2(0.0);",
+      "    vec3 m_n0 = surface.BaseColor;",
+      "    vec2 m_n1 = materialUV();",
+      "    vec2 m_n2 = clamp(m_n1,vec2(0.0),vec2(1.0));",
+      "    float m_n3 = (m_n2).y;",
+      "    float m_n4 = (1.0-m_n3);",
+      "    float m_n5 = (m_n4*0.319999993);",
+      "    float m_n6 = (m_n2).x;",
+      "    float m_n7 = (m_n6*20.0);",
+      "    float m_n8 = (m_n3*9.0);",
+      "    float m_n9 = (m_n7+m_n8);",
+      "    float m_n10 = u_time;",
+      "    float m_n11 = (m_n10*5.4000001);",
+      "    float m_n12 = (m_n9-m_n11);",
+      "    float m_n13 = sin(m_n12);",
+      "    float m_n14 = (0.5*m_n13);",
+      "    float m_n15 = (0.5+m_n14);",
+      "    float m_n16 = (m_n15*0.379999995);",
+      "    float m_n17 = (m_n5+m_n16);",
+      "    float m_n18 = (m_n6*8.0);",
+      "    float m_n19 = (m_n3*23.0);",
+      "    float m_n20 = (m_n18-m_n19);",
+      "    float m_n21 = (m_n10*3.70000005);",
+      "    float m_n22 = (m_n20+m_n21);",
+      "    float m_n23 = sin(m_n22);",
+      "    float m_n24 = (0.5*m_n23);",
+      "    float m_n25 = (0.5+m_n24);",
+      "    float m_n26 = (m_n25*0.180000007);",
+      "    float m_n27 = (m_n17+m_n26);",
+      "    float m_n28 = (m_n10*9.0);",
+      "    float m_n29 = (m_n6*13.0);",
+      "    float m_n30 = (m_n28+m_n29);",
+      "    float m_n31 = sin(m_n30);",
+      "    float m_n32 = (0.5*m_n31);",
+      "    float m_n33 = (0.5+m_n32);",
+      "    float m_n34 = (m_n33*0.119999997);",
+      "    float m_n35 = (m_n27+m_n34);",
+      "    float m_n36 = clamp(m_n35,0.0,1.0);",
+      "    vec3 m_n37 = mix(vec3(0.720000029,0.0799999982,0.0149999997),vec3(1.0,0.720000029,0.0799999982),vec3(m_n36));",
+      "    float m_n38 = dot(m_n0,vec3(0.298999995,0.587000012,0.114));",
+      "    float m_n39 = (m_n38*0.620000005);",
+      "    float m_n40 = (0.680000007+m_n39);",
+      "    vec3 m_n41 = (m_n37*vec3(m_n40));",
+      "    vec3 m_n42 = mix(m_n0,m_n41,vec3(0.680000007));",
+      "    float m_n43 = (m_n33*m_n36);",
+      "    vec3 m_n44 = (vec3(0.239999995,0.0649999976,0.0)*vec3(m_n43));",
+      "    vec3 m_n45 = (m_n42+m_n44);",
+      "    vec3 m_n46 = clamp(m_n45,vec3(0.0),vec3(1.0));",
+      "    surface.BaseColor = m_n46;",
+      "    surface.Alpha = surface.Alpha;",
+      "    surface.Emission = surface.Emission;",
+      "    surface.LightingWeight = surface.LightingWeight;",
+      "    surface.LightBlock = surface.LightBlock;",
+      "    surface.ReflectionStrength = surface.ReflectionStrength;",
+      "    surface.ReflectionUpwards = surface.ReflectionUpwards;",
+      "",
+      "    surface.BaseColor = hueShift(surface.BaseColor, u_hue);",
+      "    vec4 tint = v_tint * u_tint;",
+      "    float alpha = clamp(surface.Alpha * u_opacity * tint.a, 0.0, 1.0);",
+      "    float block = clamp(surface.LightBlock, 0.0, 1.0);",
+      "    float weight = clamp(surface.LightingWeight, 0.0, 1.0);",
+      "",
+      "    vec3 color = litBaseColor(surface.BaseColor, weight, gl_FragCoord.xy / u_targetSize, true);",
+      "    fragmentColor = vec4(clamp((color + surface.Emission) * tint.rgb, 0.0, 1.0), alpha);",
+      "}",
+      ""
+    ],
+    "transmission": [
+      "#version 150 core",
+      "out vec4 fragmentColor;",
+      "in vec2 v_texCoord;",
+      "in vec4 v_tint;",
+      "in vec2 v_localPosition;",
+      "in vec2 v_worldPosition;",
+      "in vec4 v_tileSample;",
+      "",
+      "uniform float u_time;",
+      "uniform vec2 u_textureSize;",
+      "uniform vec4 u_textureRect;",
+      "uniform float u_tile;",
+      "uniform float u_cellSize;",
+      "struct MaterialSurface {",
+      "    vec3 BaseColor;",
+      "    float Alpha;",
+      "    vec3 Emission;",
+      "    float LightingWeight;",
+      "    float LightBlock;",
+      "    float ReflectionStrength;",
+      "    bool ReflectionUpwards;",
+      "    vec2 VertexOffset;",
+      "};",
+      "vec3 hueShift(vec3 color, float degrees) {",
+      "    if (abs(degrees) < 0.0001) return color;",
+      "    vec4 K = vec4(0.0, -0.3333333333, 0.6666666667, -1.0);",
+      "    vec4 p = mix(vec4(color.bg, K.wz), vec4(color.gb, K.xy), step(color.b, color.g));",
+      "    vec4 q = mix(vec4(p.xyw, color.r), vec4(color.r, p.yzx), step(p.x, color.r));",
+      "    float d = q.x - min(q.w, q.y);",
+      "    vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 0.0000001)), d / (q.x + 0.0000001), q.x);",
+      "    hsv.x = fract(hsv.x + degrees / 360.0);",
+      "    vec3 rgb = abs(fract(hsv.xxx + vec3(0.0, 0.6666666667, 0.3333333333)) * 6.0 - 3.0);",
+      "    return hsv.z * mix(vec3(1.0), clamp(rgb - 1.0, 0.0, 1.0), hsv.y);",
+      "}",
+      "",
+      "uniform sampler2D u_texture;",
+      "uniform vec4 u_tint;",
+      "uniform float u_hue;",
+      "uniform float u_opacity;",
+      "uniform float u_lightBlock;",
+      "uniform float u_lightingWeight;",
+      "uniform float u_premultipliedSource;",
+      "vec2 materialFrameSize() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);",
+      "}",
+      "vec2 materialFrameOrigin() {",
+      "    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : u_textureRect.xy;",
+      "}",
+      "vec2 materialFrameExtent() {",
+      "    return u_tile > 0.5 ? vec2(u_cellSize) : u_textureRect.zw;",
+      "}",
+      "vec2 materialUV() {",
+      "    vec2 pixel = u_tile > 0.5 ? v_tileSample.xy : v_texCoord * u_textureSize;",
+      "    return (pixel - materialFrameOrigin()) / materialFrameExtent();",
+      "}",
+      "vec4 sampleOriginalSprite() {",
+      "    vec4 sampled = texture(u_texture, v_texCoord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "vec4 sampleSprite(vec2 uv) {",
+      "    vec2 size = materialFrameSize();",
+      "    vec2 halfPixel = vec2(0.5) / size;",
+      "    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);",
+      "    uv = clamp(uv, halfPixel, vec2(1.0) - halfPixel);",
+      "    vec2 pixel = materialFrameOrigin() + uv * materialFrameExtent();",
+      "    vec2 coord = u_tile > 0.5 ? v_texCoord + (pixel - v_tileSample.xy) * v_tileSample.zw : pixel / u_textureSize;",
+      "    vec4 sampled = texture(u_texture, coord);",
+      "    if (u_premultipliedSource > 0.5 && sampled.a > 0.0) sampled.rgb /= sampled.a;",
+      "    return sampled;",
+      "}",
+      "uniform sampler2D u_ambientLight;",
+      "uniform sampler2D u_directLight;",
+      "uniform sampler2D u_reflectionSource;",
+      "uniform vec4 u_reflectionBounds;",
+      "uniform float u_reflectionAxis;",
+      "uniform vec3 u_uniformAmbient;",
+      "uniform float u_useAmbientTexture;",
+      "uniform vec2 u_targetSize;",
+      "uniform float u_lighting;",
+      "uniform float u_reflection;",
+      "uniform mat4 u_worldToLightUV;",
+      "",
+      "vec3 litBaseColor(vec3 base, float weight, vec2 uv, bool inView) {",
+      "    if (u_lighting <= 0.5 || weight <= 0.0) return base;",
+      "    vec3 light = u_useAmbientTexture > 0.5",
+      "        ? texture(u_ambientLight, gl_FragCoord.xy / u_targetSize).rgb",
+      "        : u_uniformAmbient;",
+      "    if (inView) {",
+      "        light = clamp(light + texture(u_directLight, uv).rgb, 0.0, 1.0);",
+      "    }",
+      "    return base * mix(vec3(1.0), light, weight);",
+      "}",
+      "",
+      "void main() {",
+      "    vec4 original = sampleOriginalSprite();",
+      "    MaterialSurface surface;",
+      "    surface.BaseColor = original.rgb;",
+      "    surface.Alpha = original.a;",
+      "    surface.Emission = vec3(0.0);",
+      "    surface.LightingWeight = u_lightingWeight;",
+      "    surface.LightBlock = u_lightBlock;",
+      "    surface.ReflectionStrength = 0.0;",
+      "    surface.ReflectionUpwards = false;",
+      "    surface.VertexOffset = vec2(0.0);",
+      "    surface.Alpha = surface.Alpha;",
+      "    surface.LightBlock = surface.LightBlock;",
+      "",
+      "    surface.BaseColor = hueShift(surface.BaseColor, u_hue);",
+      "    vec4 tint = v_tint * u_tint;",
+      "    float alpha = clamp(surface.Alpha * u_opacity * tint.a, 0.0, 1.0);",
+      "    float block = clamp(surface.LightBlock, 0.0, 1.0);",
+      "    float weight = clamp(surface.LightingWeight, 0.0, 1.0);",
+      "    fragmentColor = vec4(vec3(1.0 - alpha * block), 1.0);",
+      "}",
+      ""
+    ]
+  }
 }

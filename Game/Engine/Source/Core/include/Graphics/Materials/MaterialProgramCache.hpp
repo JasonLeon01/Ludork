@@ -64,8 +64,6 @@ public:
 
     std::shared_ptr<sf::Shader> bind(const MaterialResource& material,
                                      const RuntimeData::Map& parameters,
-                                     const MaterialResource* layer,
-                                     const RuntimeData::Map& layerParameters,
                                      MaterialCompiler::Pass pass,
                                      const Context& context);
     bool canBatchSprites(const MaterialResource& material,

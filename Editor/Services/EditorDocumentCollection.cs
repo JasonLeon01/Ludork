@@ -31,6 +31,7 @@ internal sealed class EditorDocumentCollection : IDictionary<string, JsonObject>
     public string? ExpectedType { get; }
     public bool WriteType { get; }
     public bool PreserveType { get; }
+    internal bool RequireType { get; init; }
     public bool Persist { get; } = true;
     private readonly Dictionary<string, JsonObject> data = new(StringComparer.Ordinal);
     private Action<string, string?, HistoryMarker?>? record;
@@ -94,7 +95,7 @@ internal sealed class EditorDocumentCollection : IDictionary<string, JsonObject>
         if (acceptedTypes is not null)
             return type is not null && acceptedTypes.Contains(type);
         return ExpectedType is null
-            || type is null
+            || type is null && !RequireType
             || string.Equals(type, ExpectedType, StringComparison.Ordinal);
     }
 }

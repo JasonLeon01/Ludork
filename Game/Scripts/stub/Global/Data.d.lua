@@ -36,7 +36,7 @@
 ---@class Global.Data.GraphData
 ---@field compiledContent Global.Blueprint.Content
 ---@field parent          string | nil
----@field nodeGraph       table<string, { nodes: table[], links: table[] }>
+---@field nodeGraph?      table<string, { nodes: table[], links: table[] }>
 ---@field eventParams     table<string, string[]> | nil
 ---@field startNodes      table | nil
 

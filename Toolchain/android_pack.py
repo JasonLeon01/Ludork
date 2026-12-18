@@ -22,6 +22,7 @@ from .android_sdk import AndroidSdk, android_sdk_at, host_binary, lowest_package
 from . import tool_process
 from . import server_config
 from .fetchcontent_cache import cached_dependency_sources
+from .finalize_package import validate_asset_exports
 from .package_contents import is_excluded
 from .package_resources import prepare_runtime_resources
 from .tool_paths import resolve_toolchain_directory
@@ -1801,6 +1802,7 @@ def main(arguments: list[str] | None = None) -> int:
             packaging_kind = "signed" if signing is not None else "unsigned"
             print(f"Android {packaging_kind} APK packaging check passed.")
             return 0
+        validate_asset_exports(context.project_dir)
         context = replace(context, ui_registry=prepare_registry(context.project_dir, context.toolchain_directory))
         prepare_runtime_resources(
             context.project_dir,

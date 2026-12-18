@@ -64,7 +64,7 @@ internal sealed class BlueprintMaterialPreviewService(ProjectDataStore gameData,
         ObjectDisposedException.ThrowIf(disposed, this);
         if (!GameDataPath.TryGetMaterialKey(path, out string key)
             || gameData.GetDocument("Materials", key) is not { Exists: true } document)
-            throw new InvalidDataException(string.Format(LocaleService.Get("MATERIAL_COMBINATION_MISSING"), path));
+            throw new InvalidDataException(string.Format(LocaleService.Get("MATERIAL_MISSING"), path));
 
         Source source = new(path, document.Id, document.LastContentChangeRevision,
             runtime.ResourceRevision, runtime.Current?.BuildId);

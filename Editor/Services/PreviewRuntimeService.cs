@@ -26,8 +26,7 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
     private readonly object connectionSync = new();
     private readonly HashSet<PreviewHostConnection> connections = [];
     private Task connectionShutdown = Task.CompletedTask;
-    private string? manifestHash;
-    private string? sourceStamp;
+    private SnapshotReadResult? published;
     private string? recoveryAttemptStamp;
     private string? recoveryError;
     private bool sourceUnavailable = true;
@@ -49,7 +48,7 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
     internal PreviewAssetProjection? CreateAssetProjection() => assetPaths is null ? null : new PreviewAssetProjection(assetPaths);
 
     public string ProjectPath { get; }
-    public PreviewRuntimeSnapshot? Current { get; private set; }
+    public PreviewRuntimeSnapshot? Current => published?.Snapshot;
     public bool IsReady => !disposed && !IsSuspended && Current is not null && !sourceUnavailable;
     internal bool IsSuspended => Volatile.Read(ref suspensionCount) != 0;
     public string StatusMessage { get; private set; } = string.Empty;
@@ -76,8 +75,8 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
                 return;
             try
             {
-                SnapshotReadResult next =
-                    await Task.Run(readCurrentWithRecovery, cancellationToken).ConfigureAwait(false);
+                SnapshotReadResult next = await Task.Run(() => ReadWithRecovery(
+                    ProjectPath, published, cancellationToken, this), cancellationToken).ConfigureAwait(false);
                 applyState(next, next.Building ? LocaleService.Get("UI_PREVIEW_BUILD_REQUIRED")
                     : next.Snapshot is null ? LocaleService.Get("UI_PREVIEW_COMPILE_REQUIRED") : string.Empty);
             }
@@ -148,9 +147,7 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
 
     private void clearSnapshot()
     {
-        Current = null;
-        manifestHash = null;
-        sourceStamp = null;
+        published = null;
         recoveryAttemptStamp = null;
         recoveryError = null;
         sourceUnavailable = true;
@@ -172,9 +169,7 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
         }
         if (next?.Snapshot is not null)
         {
-            manifestHash = next.Hash;
-            sourceStamp = next.Stamp;
-            Current = next.Snapshot;
+            published = next;
             recoveryAttemptStamp = null;
             recoveryError = null;
         }
@@ -234,28 +229,31 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
             await RefreshAsync();
     }
 
-    private SnapshotReadResult readCurrentWithRecovery()
+    internal static SnapshotReadResult ReadWithRecovery(string projectPath, SnapshotReadResult? previous,
+        CancellationToken cancellationToken, PreviewRuntimeService? runtime = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         SnapshotReadResult next;
         try
         {
-            next = readCurrent();
+            next = readPublished(projectPath, previous);
         }
         catch (Exception exception) when (IsSnapshotException(exception))
         {
-            if (!recoverStandaloneRegistry())
+            if (!recoverStandaloneRegistry(projectPath, runtime, cancellationToken))
                 throw;
-            return readCurrent();
+            return readPublished(projectPath, null);
         }
-        return next.MetadataMissing && recoverStandaloneRegistry() ? readCurrent() : next;
+        return next.MetadataMissing && recoverStandaloneRegistry(projectPath, runtime, cancellationToken)
+            ? readPublished(projectPath, null) : next;
     }
 
-    private SnapshotReadResult readCurrent()
+    private static SnapshotReadResult readPublished(string projectPath, SnapshotReadResult? previous)
     {
-        string metadataRoot = Path.Combine(ProjectPath, ProjectToolConstants.EditorCacheDirectory);
+        string metadataRoot = Path.Combine(projectPath, ProjectToolConstants.EditorCacheDirectory);
         if (OperatingSystem.IsWindows())
         {
-            string projectFile = Path.Combine(ProjectPath, "Main.proj");
+            string projectFile = Path.Combine(projectPath, "Main.proj");
             if (File.Exists(projectFile))
             {
                 using JsonDocument project = JsonDocument.Parse(File.ReadAllText(projectFile));
@@ -266,7 +264,7 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
                     if (!File.Exists(ownershipPath))
                         return new SnapshotReadResult(null, null, null, Building: true);
                     using JsonDocument ownership = JsonDocument.Parse(File.ReadAllText(ownershipPath));
-                    string? selected = ProjectConfigService.ReadCompilerPath(ProjectPath);
+                    string? selected = ProjectConfigService.ReadCompilerPath(projectPath);
                     if (!ownership.RootElement.TryGetProperty("compiler", out JsonElement compiler)
                         || compiler.ValueKind != JsonValueKind.String
                         || !WindowsCompilerService.SameCompiler(selected, compiler.GetString())
@@ -295,14 +293,14 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
         requireFields(manifestData, ["formatVersion", "buildId", "platform", "architecture", "configuration",
             "files", "registryHash", "adapterFingerprint", "runtimeDirectory"]);
         require(manifestData["formatVersion"]?.GetValue<int>() == 1, "Unsupported UI preview manifest version.");
-        string root = resolveRuntimeDirectory(readString(manifestData, "runtimeDirectory"));
-        if (Current is not null && nextHash == manifestHash)
+        string root = resolveRuntimeDirectory(projectPath, readString(manifestData, "runtimeDirectory"));
+        if (previous?.Snapshot is not null && nextHash == previous.Hash)
         {
-            string stamp = createSourceStamp(root, Current.Files, registryPath);
-            if (stamp == sourceStamp)
+            string stamp = createSourceStamp(root, previous.Snapshot.Files, registryPath);
+            if (stamp == previous.Stamp)
                 return Path.Exists(buildingPath)
                     ? new SnapshotReadResult(null, null, null, Building: true)
-                    : new SnapshotReadResult(nextHash, stamp, Current);
+                    : previous;
         }
         (PreviewRuntimeSnapshot snapshot, string verifiedStamp) = readSnapshot(root, registryPath, manifestData);
         if (Path.Exists(buildingPath))
@@ -412,13 +410,13 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
         return (new PreviewRuntimeSnapshot(buildId, hostPath, registryHash, fingerprint, descriptors, files), verifiedStamp);
     }
 
-    private string resolveRuntimeDirectory(string relativePath)
+    private static string resolveRuntimeDirectory(string projectPath, string relativePath)
     {
         string[] parts = relativePath.Split('/');
         require(!Path.IsPathRooted(relativePath) && !relativePath.Contains('\\')
             && !string.Equals(parts[0], ProjectToolConstants.EditorCacheDirectory, StringComparison.OrdinalIgnoreCase)
             && parts.All(isSafeFileName), "UI preview runtime directory must be a safe project-relative path.");
-        string path = ProjectPath;
+        string path = projectPath;
         foreach (string part in parts)
         {
             path = Path.Combine(path, part);
@@ -427,63 +425,72 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
         return path;
     }
 
-    private bool recoverStandaloneRegistry()
+    private static bool recoverStandaloneRegistry(string projectPath, PreviewRuntimeService? runtime,
+        CancellationToken cancellationToken)
     {
-        if (disposed)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (runtime?.disposed == true)
             return false;
-        string metadataRoot = Path.Combine(ProjectPath, ProjectToolConstants.EditorCacheDirectory);
+        string metadataRoot = Path.Combine(projectPath, ProjectToolConstants.EditorCacheDirectory);
+        requireNotLink(metadataRoot);
         string buildingPath = Path.Combine(metadataRoot, "Preview.building");
+        requireNotLink(buildingPath);
         if (Path.Exists(buildingPath))
             return false;
-        string configPath = Path.Combine(ProjectPath, "Main.proj");
+        string configPath = Path.Combine(projectPath, "Main.proj");
+        requireNotLink(configPath);
         if (!File.Exists(configPath))
             return false;
         JsonObject config = readObject(File.ReadAllBytes(configPath));
         if (config["Cpp"] is not JsonValue cppValue || !cppValue.TryGetValue(out bool cpp) || cpp)
             return false;
-        string binaryRoot = Path.Combine(ProjectPath, "Binaries");
+        string binaryRoot = Path.Combine(projectPath, "Binaries");
         requireNotLink(binaryRoot);
         string? toolPath = EditorRuntimePaths.FindToolchainTool(ToolchainTool.Build);
         string manifestPath = Path.Combine(metadataRoot, "Preview.json");
         string registryPath = Path.Combine(metadataRoot, RegistryFileName);
-        List<string> paths = [configPath, manifestPath, registryPath];
-        if (toolPath is not null)
-            paths.Add(toolPath);
-        if (Directory.Exists(binaryRoot))
-            paths.AddRange(Directory.EnumerateFiles(binaryRoot));
+        requireNotLink(manifestPath);
+        requireNotLink(registryPath);
         string createRecoveryStamp()
         {
+            List<string> paths = [configPath, manifestPath, registryPath];
+            if (toolPath is not null)
+                paths.Add(toolPath);
+            if (Directory.Exists(binaryRoot))
+                paths.AddRange(Directory.EnumerateFiles(binaryRoot));
             string[] sortedPaths = paths.Order(Utf8NameComparer.Instance).ToArray();
-            return string.Concat(EditorValidationBatch.RunFiles(sortedPaths, path => fileStamp(path, new FileInfo(path))));
+            return string.Concat(EditorValidationBatch.RunFiles(sortedPaths, path => fileStamp(path, new FileInfo(path)), cancellationToken));
         }
-        string nextStamp = createRecoveryStamp();
-        if (recoveryAttemptStamp == nextStamp)
+        if (runtime is not null && runtime.recoveryAttemptStamp == createRecoveryStamp())
         {
-            require(recoveryError is null, recoveryError ?? string.Empty);
+            require(runtime.recoveryError is null, runtime.recoveryError ?? string.Empty);
             return false;
         }
-        recoveryAttemptStamp = nextStamp;
         try
         {
             require(toolPath is not null, "Toolchain was not found in the editor installation.");
-            if (disposed || Path.Exists(buildingPath))
+            if (runtime?.disposed == true || Path.Exists(buildingPath))
                 return false;
             ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(
-                ToolchainTool.Build, ["preview", "ensure", ProjectPath], ProjectPath);
-            ToolProcessResult result = ToolProcessRunner.CaptureAsync(startInfo, CancellationToken.None).GetAwaiter().GetResult();
+                ToolchainTool.Build, ["preview", "ensure", projectPath], projectPath);
+            ToolProcessResult result = ToolProcessRunner.CaptureAsync(startInfo, cancellationToken).GetAwaiter().GetResult();
             string outputText = result.StandardOutput.Trim();
             string errorText = result.StandardError.Trim();
             require(result.ExitCode == 0, errorText.Length != 0 ? errorText
                 : outputText.Length != 0 ? outputText : "Standalone UI preview recovery failed.");
             require(Path.Exists(buildingPath) || File.Exists(manifestPath) && File.Exists(registryPath),
                 "Standalone UI preview recovery did not produce its metadata files.");
-            recoveryError = null;
+            if (runtime is not null)
+            {
+                runtime.recoveryAttemptStamp = createRecoveryStamp();
+                runtime.recoveryError = null;
+            }
             return true;
         }
-        catch (Exception exception) when (IsSnapshotException(exception))
+        catch (Exception exception) when (runtime is not null && IsSnapshotException(exception))
         {
-            recoveryAttemptStamp = createRecoveryStamp();
-            recoveryError = exception.Message;
+            runtime.recoveryAttemptStamp = createRecoveryStamp();
+            runtime.recoveryError = exception.Message;
             throw;
         }
     }
@@ -667,7 +674,7 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
         }
     }
 
-    private sealed record SnapshotReadResult(
+    internal sealed record SnapshotReadResult(
         string? Hash,
         string? Stamp,
         PreviewRuntimeSnapshot? Snapshot,

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -17,7 +16,6 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
     private JsonObject? snapshot;
     private long diagnosticsRevision = -1;
     private JsonArray diagnostics = [];
-    private string generatedShader = string.Empty;
 
     public async Task<JsonObject> DescribeAsync(CancellationToken cancellationToken)
     {
@@ -36,10 +34,8 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
     {
         if (snapshot is null || materialRevision != nextMaterialRevision || materialPath != nextMaterialPath)
         {
-            snapshot = new JsonObject();
-            foreach (KeyValuePair<string, JsonNode?> entry in asset)
-                if (entry.Key != "editor")
-                    snapshot[entry.Key] = entry.Value?.DeepClone();
+            snapshot = MaterialAssetSchema.EditableCopy(asset);
+            snapshot.Remove("editor");
             snapshot["type"] = "material";
             materialRevision = nextMaterialRevision;
             materialPath = nextMaterialPath;
@@ -91,20 +87,14 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
             nextDiagnostics = diagnostics;
         else
             throw new InvalidDataException("Material preview diagnostics are missing");
-        string nextShader = generatedShader;
-        if (response["generatedVertex"] is JsonValue vertex && response["generatedFragment"] is JsonValue fragment)
-            nextShader = vertex.GetValue<string>() + "\n\n" + fragment.GetValue<string>();
-        else if (sendSnapshot || response.ContainsKey("generatedVertex") || response.ContainsKey("generatedFragment"))
-            throw new InvalidDataException("Material preview shader sources are missing");
         byte[] pixels = connection.ReadPixels(response, checked(stride * height));
         response.Remove("diagnostics");
         connectionGeneration = nextConnectionGeneration;
         diagnosticsRevision = nextDiagnosticsRevision;
         diagnostics = nextDiagnostics;
-        generatedShader = nextShader;
         synchronized = true;
         return new MaterialPreviewFrame(width, height, stride, pixels, connectionGeneration, materialRevision,
-            diagnosticsRevision, diagnostics, generatedShader);
+            diagnosticsRevision, diagnostics);
     }
 
     public ValueTask DisposeAsync() => connection.DisposeAsync();

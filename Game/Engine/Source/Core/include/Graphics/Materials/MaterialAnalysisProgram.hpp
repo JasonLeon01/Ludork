@@ -34,7 +34,6 @@ public:
         Smoothstep,
         Lerp,
         VertexClamp,
-        VertexAdd,
         LightBlock,
         LightingWeight
     };
@@ -51,7 +50,6 @@ public:
         std::vector<std::size_t> inputs;
         Value value;
         std::string parameter;
-        bool layer = false;
         std::vector<int> channels;
     };
 
@@ -62,11 +60,9 @@ public:
         const RuntimeData& data);
     MaterialCompiler::Analysis evaluate(
         const RuntimeData::Map& parameters,
-        const RuntimeData::Map& layerParameters = {},
         const SurfaceProperties& surfaceProperties = {}) const;
     std::string parameterKey(
         const RuntimeData::Map& parameters,
-        const RuntimeData::Map& layerParameters,
         const SurfaceProperties& surfaceProperties = {}) const;
 
 private:
@@ -76,12 +72,11 @@ private:
     Value evaluateInstruction(const Instruction& instruction,
                               const std::vector<Value>& values,
                               const RuntimeData::Map& parameters,
-                              const RuntimeData::Map& layerParameters,
                               const SurfaceProperties& surfaceProperties) const;
     void validate() const;
     std::vector<Instruction> instructions_;
     std::array<std::size_t, MaterialSurfaceFieldCount> outputs_{};
-    std::array<std::vector<std::string>, 2> parameters_;
+    std::vector<std::string> parameters_;
 };
 
 }  // namespace ludork::engine::materials

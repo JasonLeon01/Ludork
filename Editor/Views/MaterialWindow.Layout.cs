@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Ludork.Controls;
 using Ludork.Services;
 using Ludork.Views.Utils;
@@ -25,7 +24,7 @@ public sealed partial class MaterialWindow
 
         Grid pages = new() { RowDefinitions = new RowDefinitions("*,Auto") };
         tabs.Items.Add(new TabItem { Header = LocaleService.Get("PREVIEW"), Content = buildPreviewPage() });
-        tabs.Items.Add(new TabItem { Header = LocaleService.Get("MATERIAL_NODE_GRAPH"), Content = buildGraphPage() });
+        tabs.Items.Add(new TabItem { Header = LocaleService.Get("MATERIAL_NODE_GRAPH"), Content = graph });
         tabs.SelectedIndex = 0;
         pages.Children.Add(tabs);
         ScrollViewer errors = scroll(diagnostics);
@@ -90,26 +89,6 @@ public sealed partial class MaterialWindow
         DockPanel.SetDock(settings, Dock.Bottom);
         page.Children.Add(settings);
         page.Children.Add(surface);
-        return page;
-    }
-
-    private Control buildGraphPage()
-    {
-        DockPanel page = new();
-        Button source = new() { Content = LocaleService.Get("MATERIAL_GENERATED_SHADER"), Margin = new Thickness(8) };
-        source.Click += (_, _) =>
-        {
-            Window window = new()
-            {
-                Title = LocaleService.Get("MATERIAL_GENERATED_SHADER"), Width = 1000, Height = 700,
-                Content = new TextBox { Text = generatedShader, IsReadOnly = true, AcceptsReturn = true,
-                    FontFamily = EditorTheme.MonoFontFamily, TextWrapping = TextWrapping.NoWrap },
-            };
-            window.Show(this);
-        };
-        DockPanel.SetDock(source, Dock.Top);
-        page.Children.Add(source);
-        page.Children.Add(graph);
         return page;
     }
 

@@ -44,7 +44,7 @@ public sealed partial class ProjectDataStore : IDisposable
         ["Blueprints"] = new("blueprint", true),
         ["Animations"] = new("animation", true),
         ["Particles"] = new("particle", true),
-        ["Materials"] = new("material", true),
+        ["Materials"] = new("material", true) { RequireType = true },
         ["Subtitles"] = new([SubtitleAssetSchema.AssetType]),
         ["Curves"] = new(["curve", "vector2Curve", "vector3Curve", "vector4Curve"]),
         ["TextConfigs"] = new(["plainTextConfig", "richTextConfig"]),

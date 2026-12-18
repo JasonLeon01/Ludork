@@ -4,6 +4,10 @@
 
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/Data.hpp>
+#include <Graphics/Materials/MaterialGenerated.hpp>
+#include <Runtime/DataStore.hpp>
+#include <DataFile.hpp>
+#include <Utf8Path.hpp>
 #include <Runtime/Graphics/BuiltinShaders.hpp>
 #include <Runtime/Graphics/GpuEmitterShaders.hpp>
 #include <Runtime/Graphics/SceneLighting.hpp>
@@ -13,11 +17,73 @@
 #include <FileWorkers.hpp>
 
 #include <algorithm>
+#include <array>
 #include <set>
 #include <stdexcept>
 
 namespace ludork::engine::shaders {
 namespace {
+
+void collectDocuments(const std::filesystem::path& directory,
+                      std::set<std::string>& documents,
+                      const std::function<void()>& check) {
+    check();
+    auto& store = ludork::runtime::dataStore();
+    const auto status = store.stat(directory);
+    if (!status) {
+        return;
+    }
+    if (!status->directory) {
+        throw std::runtime_error("Material input directory is a file: " +
+                                 ludork::standard::pathToUtf8(directory));
+    }
+    for (const auto& child : store.listDirectory(directory)) {
+        const auto path = directory / child;
+        const auto entry = store.stat(path);
+        if (!entry) {
+            throw std::runtime_error("Material input changed during scanning");
+        }
+        if (entry->directory) {
+            collectDocuments(path, documents, check);
+        } else if (path.extension() == ".json" || path.extension() == ".ldc") {
+            documents.insert(ludork::standard::pathToGenericUtf8(
+                ludork::standard::logicalDataPath(path)));
+        }
+    }
+}
+
+void appendMaterials(
+    std::vector<ludork::runtime::graphics::ShaderCache::Program>& programs,
+    const std::atomic<bool>& stop, bool encrypted) {
+    using namespace ludork::engine::materials;
+    const auto check = [&] {
+        if (stop.load()) {
+            throw std::runtime_error("Shader preparation was cancelled");
+        }
+    };
+    std::set<std::string> documents{""};
+    collectDocuments("Data/Materials", documents, check);
+    std::vector<std::string> paths(documents.begin(), documents.end());
+    constexpr std::array passes{MaterialCompiler::Pass::Color,
+                                MaterialCompiler::Pass::Transmission,
+                                MaterialCompiler::Pass::Source};
+    const auto start = programs.size();
+    programs.resize(start + paths.size() * passes.size());
+    ludork::standard::parallelFiles(paths.size(), [&](std::size_t index) {
+        check();
+        const auto material = MaterialResource::load(paths[index]);
+        for (std::size_t n = 0; n < passes.size(); ++n) {
+            const auto pass = passes[n];
+            auto& program = programs[start + index * passes.size() + n];
+            program = MaterialGenerated::shaderProgram(*material, pass);
+            if (encrypted) {
+                for (const auto& stage : program.source.stages) {
+                    program.encryptedStages.insert(stage.stage);
+                }
+            }
+        }
+    });
+}
 
 std::string logicalShaderPath(const std::string& path) {
     for (const std::string_view extension : {".vertc", ".fragc", ".geomc"}) {
@@ -140,8 +206,6 @@ void prepareShaderPrograms(
     const std::filesystem::path& userDataRoot,
     const std::vector<std::vector<std::string>>& additionalPrograms,
     const std::atomic<bool>& stop, const std::function<void(double)>& progress,
-    const ludork::runtime::graphics::ShaderCache::MaterialProjection*
-        projectedMaterials,
     const std::function<void(bool)>& onPlanned) {
     bool encryptShaders = false;
     bool encryptData = false;
@@ -159,20 +223,13 @@ void prepareShaderPrograms(
                                                         settingsPath),
             settingsPath);
     }
-    constexpr auto materialPrefix =
-        ludork::runtime::graphics::ShaderCache::MaterialProjection::Prefix;
     std::set<std::string> sources;
-    if (projectedMaterials) {
-        for (const auto& [path, bytes] : projectedMaterials->sources) {
-            sources.insert(logicalShaderPath(path));
-        }
-    }
     for (const auto& path :
          ludork::runtime::assetStore().listFiles("/Game/Assets/Shaders")) {
         if (stop.load()) {
             throw std::runtime_error("Shader preparation was cancelled");
         }
-        if ((projectedMaterials && path.starts_with(materialPrefix)) ||
+        if (path.starts_with("/Game/Assets/Shaders/MaterialGenerated/") ||
             path.starts_with("/Game/Assets/Shaders/.ShaderCache-") ||
             path.starts_with("/Game/Assets/Shaders/.MaterialGenerated-")) {
             continue;
@@ -198,9 +255,7 @@ void prepareShaderPrograms(
         if (stop.load()) {
             throw std::runtime_error("Shader preparation was cancelled");
         }
-        results[i] = ShaderLoader::readSource(
-            paths[i],
-            projectedMaterials ? &projectedMaterials->sources : nullptr);
+        results[i] = ShaderLoader::readSource(paths[i]);
         if (!results[i]) {
             throw std::runtime_error(results[i].error);
         }
@@ -214,11 +269,7 @@ void prepareShaderPrograms(
         if (!path.ends_with(".frag") || explicitStages.contains(path)) {
             continue;
         }
-        const auto directory = path.substr(0, path.rfind('/') + 1);
-        const auto vertex =
-            path.starts_with("/Game/Assets/Shaders/MaterialGenerated/")
-                ? directory + "vertex.vert"
-                : path.substr(0, path.size() - 5) + ".vert";
+        const auto vertex = path.substr(0, path.size() - 5) + ".vert";
         if (sources.contains(vertex) && !explicitStages.contains(vertex)) {
             programs.push_back(readProgram({vertex, path}, contents));
             pairedVertices.insert(vertex);
@@ -254,6 +305,7 @@ void prepareShaderPrograms(
         }
         programs.push_back(readProgram(paths, contents));
     }
+    appendMaterials(programs, stop, encryptData);
     std::set<std::string> keys;
     std::erase_if(programs, [&](const auto& program) {
         return !keys.insert(
@@ -261,9 +313,9 @@ void prepareShaderPrograms(
                     .second;
     });
     progress(0.1);
-    ludork::runtime::graphics::ShaderCache::prepare(
-        userDataRoot, programs, encryptShaders, encryptData, stop, progress,
-        projectedMaterials, onPlanned);
+    ludork::runtime::graphics::ShaderCache::prepare(userDataRoot, programs,
+                                                    encryptShaders, encryptData,
+                                                    stop, progress, onPlanned);
 }
 
 }  // namespace ludork::engine::shaders

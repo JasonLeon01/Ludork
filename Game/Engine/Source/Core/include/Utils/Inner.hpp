@@ -4,7 +4,6 @@
 
 #include <EngineRuntimeApi.hpp>
 #include <Graphics/GraphicsCachePlan.hpp>
-#include <Graphics/Materials/MaterialCacheRequest.hpp>
 #include <Graphics/Shaders/ShaderCacheRequest.hpp>
 #include <vector>
 
@@ -22,19 +21,12 @@ BIND_FUNCTION(name = "getUserDataPath")
 std::string getUserDataPath(
     const std::optional<std::string>& appNameOverride = std::nullopt);
 
-/// Prepare generated material programs in the current application's user data.
-BIND_FUNCTION(name = "prepareMaterialCache", metadata = false,
-              nonnull_return = true)
-std::shared_ptr<ludork::engine::materials::MaterialCacheRequest>
-prepareMaterialCache();
-
-/// Plan material export and shader compilation together before displaying
-/// startup progress.
+/// Plan shader compilation before displaying startup progress.
 BIND_FUNCTION(name = "planGraphicsCaches", metadata = false,
               nonnull_return = true)
 std::shared_ptr<ludork::engine::GraphicsCachePlan> planGraphicsCaches();
 
-/// Translate and prepare all game shader programs after material generation.
+/// Translate and prepare all game shader programs.
 BIND_FUNCTION(name = "prepareShaderCache", metadata = false,
               nonnull_return = true)
 std::shared_ptr<ludork::engine::shaders::ShaderCacheRequest> prepareShaderCache(

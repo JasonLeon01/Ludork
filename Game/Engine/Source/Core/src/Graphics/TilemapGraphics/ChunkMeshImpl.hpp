@@ -14,7 +14,8 @@ struct ChunkMeshImpl {
     using Analyses = std::unordered_map<const TileMaterial*, Analysis>;
     struct Resources {
         int tileSize = 0;
-        Analyses baseAnalyses;
+        Analyses analyses;
+        bool hasLightBlockingMaterial = false;
         Material defaultMaterial;
         std::unordered_map<int, Material> materials;
         std::vector<bool> passable;
@@ -29,8 +30,6 @@ struct ChunkMeshImpl {
         bool autoTileMayBlockLight(std::size_t pool) const;
     };
     std::shared_ptr<const Resources> resources;
-    std::shared_ptr<const materials::MaterialResource> layer;
-    Analyses analyses;
     bool prepareOcclusion = false;
     std::vector<std::optional<int>> tileIds;
     int tileCount = 0;
@@ -43,12 +42,12 @@ struct ChunkMeshImpl {
     static std::shared_ptr<const TileOcclusion::Chunk> buildOcclusion(
         const TileChunk& chunk, int tileSize,
         const std::vector<int>& frameCounts, const Analyses& analyses);
-    static int divisions(const materials::MaterialResource& base,
-                         const materials::MaterialResource* layer);
+    static int divisions(const materials::MaterialResource& material);
+
+private:
     static void buildAutoTileVertices(const TileChunk::AutoTileBatch& batch,
                                       int tileSize, int divisions);
 
-private:
     void buildStaticChunk();
     void buildAutoTileChunk();
     void buildAutoTileBatch(std::size_t pool);

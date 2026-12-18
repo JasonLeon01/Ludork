@@ -40,14 +40,12 @@ TileLayer::TileLayer(
                         displaySource, std::move(graphicsTiles),
                         std::move(graphicsAutoTiles)),
       visible(visible),
-      material(data.material),
       data_(std::move(data)),
       width_(layerWidth(data_)),
       height_(layerHeight(data_)),
       texture_(std::move(texture)),
       autoTileTextures_(normalizeAutoTileTextures(data_, autoTileTextures)),
       autoTileFrameCounts_(normalizeFrameCounts(data_, autoTileFrameCounts)) {
-    getLayerMaterial();
     if (!deferred) {
         buildAllChunks();
     }
@@ -80,9 +78,7 @@ std::optional<std::string> TileLayer::getAutoTileKey(int poolIndex) const {
 }
 
 TileLayerData TileLayer::getData() const {
-    TileLayerData result = data_;
-    result.material = material;
-    return result;
+    return data_;
 }
 
 void TileLayer::writeBlock(int x, int y, const TileGrid& tileBlock,
@@ -236,20 +232,6 @@ bool TileLayer::isDirectionPassable(const sf::Vector2i& position,
     return directions[static_cast<std::size_t>(directionIndex)];
 }
 
-std::shared_ptr<const ludork::engine::materials::MaterialResource>
-TileLayer::getLayerMaterial() const {
-    if (cachedLayerMaterial_ != nullptr &&
-        cachedLayerMaterialPath_ == material) {
-        return cachedLayerMaterial_;
-    }
-    const auto resource =
-        ludork::engine::materials::MaterialResource::load(material);
-    prepareOcclusionMaterial(resource);
-    cachedLayerMaterial_ = resource;
-    cachedLayerMaterialPath_ = material;
-    return cachedLayerMaterial_;
-}
-
 void TileLayer::drawMaterialPass(
     sf::RenderTarget& target, sf::RenderStates states,
     ludork::engine::materials::MaterialProgramCache& programs,
@@ -257,20 +239,8 @@ void TileLayer::drawMaterialPass(
     ludork::engine::materials::MaterialProgramCache::Context context,
     const ReflectionLookup& reflections) const {
     context.time = materialTime_;
-    const auto layer = getLayerMaterial();
-    TileLayerGraphics::drawMaterial(target, states, programs, layer.get(), pass,
-                                    context, reflections);
-}
-
-std::shared_ptr<const TileLayerGraphics::Occlusion> TileLayer::getOcclusion()
-    const {
-    getLayerMaterial();
-    return getPreparedOcclusion();
-}
-
-sf::Vector2f TileLayer::maximumMaterialOffset() const {
-    return TileLayerGraphics::maximumMaterialOffset() +
-           getLayerMaterial()->maximumVertexOffset();
+    TileLayerGraphics::drawMaterial(target, states, programs, pass, context,
+                                    reflections);
 }
 
 void TileLayer::draw(sf::RenderTarget& target, sf::RenderStates states) const {

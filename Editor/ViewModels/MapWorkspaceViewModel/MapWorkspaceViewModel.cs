@@ -216,18 +216,6 @@ public sealed partial class MapWorkspaceViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    public string getLayerMaterial(string layerName)
-    {
-        return SelectedMap is null ? string.Empty : GameData.Maps.getLayerMaterial(SelectedMap.Key, layerName);
-    }
-
-    public bool setLayerMaterial(string layerName, string material)
-    {
-        if (!CanEdit)
-            return false;
-        return SelectedMap is not null && GameData.Maps.setLayerMaterial(SelectedMap.Key, layerName, material);
-    }
-
     public bool layerNameExists(string name, string? except = null)
     {
         return LayerTabs.Any(item => !item.IsOverview && item.Name == name && item.Name != except);

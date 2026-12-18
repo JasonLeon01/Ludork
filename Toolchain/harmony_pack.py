@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from . import tool_process
 from . import server_config
 from .fetchcontent_cache import cached_dependency_sources
+from .finalize_package import validate_asset_exports
 from .package_contents import is_excluded
 from .package_resources import prepare_runtime_resources
 from .tool_paths import resolve_toolchain_directory
@@ -1524,6 +1525,7 @@ def main(arguments: list[str] | None = None) -> int:
         if parsed.check:
             print("HarmonyOS packaging check passed.")
             return 0
+        validate_asset_exports(context.project_dir)
         context = replace(context, ui_registry=prepare_registry(context.project_dir, context.toolchain_directory))
         runtime_hash = prepare_stage(context)
         validate_generated_project(context, context.stage_dir)

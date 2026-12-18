@@ -27,6 +27,7 @@ from .apple_signing import (
 )
 from . import server_config
 from .fetchcontent_cache import cached_dependency_sources
+from .finalize_package import validate_asset_exports
 from .package_resources import prepare_runtime_resources
 from .tool_paths import resolve_toolchain_directory
 from .pack_error import PackError
@@ -692,6 +693,7 @@ def package(
     if arguments.check:
         print("iOS packaging prerequisites are ready.", flush=True)
         return 0
+    validate_asset_exports(context.project_dir)
     app_path = configure_and_build(context, device)
     verify_app(context, app_path)
     create_ipa(context, app_path)

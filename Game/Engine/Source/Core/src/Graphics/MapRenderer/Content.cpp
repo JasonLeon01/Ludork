@@ -72,7 +72,7 @@ void MapRenderer::Impl::flushSpriteBatch(
     context.targetSize = target.getSize();
     context.worldTransform = baseStates.transform;
     const auto program = materialPrograms_.bind(
-        *batch.resource, batch.parameters, nullptr, {}, pass, context);
+        *batch.resource, batch.parameters, pass, context);
     sf::RenderStates batchStates = baseStates;
     batchStates.texture = batch.sprite->texture.get();
     batchStates.coordinateType = sf::CoordinateType::Pixels;
@@ -109,9 +109,8 @@ void MapRenderer::Impl::drawSprite(const Sprite& value,
     context.targetSize = target.getSize();
     context.worldTransform = spriteStates.transform;
     const auto draw = [&] {
-        const auto program =
-            materialPrograms_.bind(*resource, value.materialParameters, nullptr,
-                                   {}, materialPass_, context);
+        const auto program = materialPrograms_.bind(
+            *resource, value.materialParameters, materialPass_, context);
         spriteStates.shader = program.get();
         target.draw(sprite, spriteStates);
     };

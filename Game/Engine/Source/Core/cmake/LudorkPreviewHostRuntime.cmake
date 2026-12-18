@@ -9,7 +9,6 @@ function(ludork_add_preview_host_runtime target)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Graphics/Materials/*.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Graphics/TilemapGraphics/*.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/*.cpp")
-    list(FILTER preview_runtime_sources EXCLUDE REGEX "/MaterialCacheRequest[^/]*\\.cpp$")
     list(APPEND preview_runtime_sources
         "${CMAKE_CURRENT_SOURCE_DIR}/src/AnimSprite.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Emitters/Emitter.cpp"
@@ -42,8 +41,8 @@ function(ludork_add_preview_host_runtime target)
     add_library(Ludork::PreviewHostRuntime ALIAS ${target})
     target_compile_definitions(${target} PRIVATE
         LUDORK_ENGINE_EXPORTS=1
-        LUDORK_PREVIEW_HOST_RUNTIME=1
         LUDORK_PLATFORM="${LUDORK_PLATFORM}")
+    target_compile_definitions(${target} PUBLIC LUDORK_PREVIEW_HOST_RUNTIME=1)
     target_include_directories(${target}
         PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
     ludork_add_core_shared(${target})

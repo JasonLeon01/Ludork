@@ -29,8 +29,6 @@ struct MaterialPreviewSession::Impl {
     std::int64_t sceneMaterialRevision = -1;
     std::int64_t diagnosticsRevision = 0;
     std::string materialPath;
-    std::string generatedVertex;
-    std::string generatedFragment;
     RuntimeData::Array compileDiagnostics;
     RuntimeData diagnostics{RuntimeData::Array{}};
     std::shared_ptr<sf::Texture> source;

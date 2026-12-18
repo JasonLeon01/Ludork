@@ -26,7 +26,9 @@ namespace {
 
 namespace reader = ludork::runtime::value_reader;
 
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
 thread_local std::vector<const MaterialResource::ScopedOverrides*> overrides;
+#endif
 
 ludork::runtime::ConcurrentResourceCache<const MaterialResource, true>&
 resourceCache() {
@@ -36,6 +38,7 @@ resourceCache() {
     return cache;
 }
 
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
 ludork::runtime::ConcurrentResourceCache<const MaterialResource, true>&
 previewResourceCache() {
     static ludork::runtime::ConcurrentResourceCache<const MaterialResource,
@@ -69,6 +72,7 @@ std::string previewKey(const std::string& path) {
                               time.time_since_epoch())
                               .count());
 }
+#endif
 
 const RuntimeData& required(const RuntimeData::Map& map,
                             const std::string& key) {
@@ -161,6 +165,7 @@ std::string sourceSignature(const RuntimeData& value) {
 std::shared_ptr<const MaterialResource> MaterialResource::load(
     const std::string& path) {
     static_cast<void>(MaterialGenerated::resourceDirectory(path));
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
     for (auto scope = overrides.rbegin(); scope != overrides.rend(); ++scope) {
         if (const auto found = (*scope)->resources_.find(path);
             found != (*scope)->resources_.end()) {
@@ -190,29 +195,26 @@ std::shared_ptr<const MaterialResource> MaterialResource::load(
         overrides.back()->resources_.emplace(path, resource);
         return resource;
     }
+#endif
+
     return resourceCache().getOrLoad(path, [&path]() {
-        const RuntimeData data = MaterialGenerated::loadMetadata(
-            MaterialGenerated::resourceDirectory(path) + "/resource.json");
-        const RuntimeData::Map& root =
-            reader::requireMap(data, "generated material");
-        if (text(root, "type") != "materialResource" ||
-            reader::requireInt(required(root, "version"),
-                               "generated material.version") != 1 ||
-            text(root, "generator") != "Ludork Material Compiler" ||
-            text(root, "material") != path) {
-            throw std::invalid_argument(
-                "Invalid generated material metadata: " + path);
+        const std::string file =
+            path.empty() ? "Data/DefaultMaterial.json" : path;
+        try {
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
+            return fromData(path.empty() ? defaultDocument() : loadData(file),
+                            path);
+#else
+            return fromData(loadData(file), path);
+#endif
+        } catch (const std::exception& error) {
+            throw std::runtime_error("Failed to load material " + file + ": " +
+                                     error.what() + ". Run project Export.");
         }
-        const auto resource = readMetadata(data, path);
-        resource->signature_ = text(root, "signature");
-        if (resource->signature_.empty()) {
-            throw std::invalid_argument(
-                "Generated material signature is empty: " + path);
-        }
-        return resource;
     });
 }
 
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
 MaterialResource::Overrides::Overrides(RuntimeData::Map documents)
     : documents_(std::move(documents)) {
     for (const auto& [path, data] : documents_) {
@@ -250,12 +252,18 @@ MaterialResource::ScopedOverrides::textureStat(const std::string& path) {
     }
     return found->second;
 }
+#endif
 
 std::shared_ptr<MaterialResource> MaterialResource::readMetadata(
     const RuntimeData& data, std::string path) {
     const RuntimeData::Map& root = reader::requireMap(data, "material");
     std::shared_ptr<MaterialResource> result(new MaterialResource());
     result->path_ = std::move(path);
+#ifndef LUDORK_PREVIEW_HOST_RUNTIME
+    if (result->path_.empty()) {
+        return result;
+    }
+#endif
     std::unordered_set<std::string> parameterIds;
     for (const RuntimeData& entry : reader::requireArray(
              required(root, "parameters"), "material.parameters")) {
@@ -328,6 +336,7 @@ std::shared_ptr<const MaterialResource> MaterialResource::fromData(
             "Material requires type material and version 1");
     }
     const auto result = readMetadata(data, std::move(path));
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
     result->definition_ = MaterialDefinition::fromData(data);
     RuntimeData::Array parameters;
     for (const RuntimeData& value : reader::requireArray(
@@ -342,7 +351,10 @@ std::shared_ptr<const MaterialResource> MaterialResource::fromData(
         {"graph", required(root, "graph")},
         {"parameters", RuntimeData(std::move(parameters))},
         {"rendering", RuntimeData(optionalMap(root, "rendering"))}}));
-    static_cast<void>(MaterialCompiler::compile(*result));
+#else
+    result->signature_ = sourceSignature(required(root, "compiledContent"));
+#endif
+    MaterialGenerated::prepare(*result, root);
     return result;
 }
 
@@ -350,6 +362,7 @@ std::shared_ptr<const MaterialResource> MaterialResource::defaultMaterial() {
     return load("");
 }
 
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
 RuntimeData MaterialResource::defaultDocument() {
     return schema::defaultDocument();
 }
@@ -408,18 +421,23 @@ RuntimeData MaterialResource::nodeRegistry() {
                                     RuntimeData(schema::value_type::Color)})},
         {"parameterDefaults", RuntimeData(std::move(defaults))}});
 }
+#endif
 
 void MaterialResource::clearCache() {
     resourceCache().clear();
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
     previewResourceCache().clear();
-    MaterialGenerated::clearCache();
+#endif
 }
 const std::string& MaterialResource::path() const {
     return path_;
 }
+#ifdef LUDORK_PREVIEW_HOST_RUNTIME
 const MaterialDefinition* MaterialResource::definition() const {
     return definition_.get();
 }
+#endif
+
 const std::vector<MaterialResource::Parameter>& MaterialResource::parameters()
     const {
     return parameters_;

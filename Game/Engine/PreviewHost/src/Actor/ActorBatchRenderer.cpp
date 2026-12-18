@@ -353,7 +353,7 @@ void ActorBatchRenderer::Impl::renderVisual(sf::RenderTexture& target,
         context.worldTransform = source.getTransform();
         context.targetSize = target.getSize();
         const std::shared_ptr<sf::Shader> program = materials_.bind(
-            *packed.material, packed.visual.materialParameters, nullptr, {},
+            *packed.material, packed.visual.materialParameters,
             ludork::engine::materials::MaterialCompiler::Pass::Color, context);
         sf::RenderStates states(sf::BlendNone);
         states.shader = program.get();

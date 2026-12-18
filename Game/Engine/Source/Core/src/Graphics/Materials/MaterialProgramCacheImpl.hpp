@@ -28,7 +28,7 @@ public:
         using Value =
             std::variant<std::monostate, bool, float, sf::Vector2f,
                          sf::Vector3f, sf::Glsl::Vec4, TextureBinding>;
-        bool active = false;
+        MaterialCompiler::Uniform uniform;
         std::size_t parameterIndex = 0;
         Value cachedValue;
     };
@@ -86,20 +86,17 @@ public:
 
     struct Program {
         std::shared_ptr<sf::Shader> shader;
-        MaterialCompiler::Sources sources;
+        bool usesLocalPosition = false;
         std::unordered_set<std::string> activeUniforms;
         ActiveContextUniforms activeContext;
         std::vector<CachedParameter> cachedParameters;
         ContextState contextState;
         std::string materialSignature;
-        std::string layerSignature;
     };
 
     struct ProgramPointerKey {
         const MaterialResource* material = nullptr;
-        const MaterialResource* layer = nullptr;
         std::uint8_t pass = 0;
-        bool preview = false;
 
         bool operator==(const ProgramPointerKey& other) const = default;
     };
@@ -108,12 +105,8 @@ public:
         std::size_t operator()(const ProgramPointerKey& key) const noexcept {
             std::size_t seed =
                 std::hash<const MaterialResource*>{}(key.material);
-            seed ^= std::hash<const MaterialResource*>{}(key.layer) +
-                    0x9e3779b9u + (seed << 6) + (seed >> 2);
             seed ^= std::hash<std::uint8_t>{}(key.pass) + 0x9e3779b9u +
                     (seed << 6) + (seed >> 2);
-            seed ^= std::hash<bool>{}(key.preview) + 0x9e3779b9u + (seed << 6) +
-                    (seed >> 2);
             return seed;
         }
     };
@@ -124,13 +117,10 @@ public:
     };
 
     Program& program(const MaterialResource& material,
-                     const MaterialResource* layer,
                      MaterialCompiler::Pass pass);
     std::shared_ptr<sf::Texture> texture(const std::string& path);
     void parameters(Program& program, const MaterialResource& material,
-                    const RuntimeData::Map& overrides,
-                    const MaterialResource* layer,
-                    const RuntimeData::Map& layerOverrides);
+                    const RuntimeData::Map& overrides);
     void context(Program& program, const Context& context);
 
     static TextureBinding textureBinding(const sf::Texture& value) {

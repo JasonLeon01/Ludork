@@ -73,7 +73,7 @@ public sealed class ProjectExternalChangeService : IDisposable
                     return true;
                 EditorDocumentState?[] saved = changes.Select(change => gameData.Documents.FindByPath(change.Path)?.SavedState).ToArray();
                 bool[] unchanged = await Task.Run(() => EditorValidationBatch.Run(Enumerable.Range(0, changes.Length).ToArray(),
-                    index => gameData.SameBlueprintSource(saved[index], changes[index]), token), token);
+                    index => gameData.SameEmbeddedSource(saved[index], changes[index]), token), token);
                 if (gameData.Documents.Revision != documentRevision)
                     continue;
                 lock (sync)

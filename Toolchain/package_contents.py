@@ -86,23 +86,27 @@ def copy_ignore(source_root: pathlib.Path) -> Callable[[str, list[str]], set[str
     return ignore
 
 
-def reject_blueprint_link(path: pathlib.Path) -> None:
+def reject_asset_link(path: pathlib.Path) -> None:
     if path.is_symlink() or path.is_junction():
-        raise DataCodecError(f"Blueprint resources must not contain links or junctions: {path}")
+        raise DataCodecError(f"Compiled assets must not contain links or junctions: {path}")
 
 
-def blueprint_files(data_root: pathlib.Path) -> list[pathlib.Path]:
-    reject_blueprint_link(data_root)
-    files = []
-    for section in ("Blueprints", "CommonFunctions", "General"):
+def compiled_asset_files(data_root: pathlib.Path) -> list[pathlib.Path]:
+    reject_asset_link(data_root)
+    default = data_root / "DefaultMaterial.json"
+    reject_asset_link(default)
+    if not default.is_file():
+        raise DataCodecError(f"Missing {default}. Run editor Export first.")
+    files = [default]
+    for section in ("Blueprints", "CommonFunctions", "General", "Materials"):
         directory = data_root / section
-        reject_blueprint_link(directory)
+        reject_asset_link(directory)
         if not directory.exists():
             continue
         pending = [directory]
         while pending:
             for path in pending.pop().iterdir():
-                reject_blueprint_link(path)
+                reject_asset_link(path)
                 if path.is_dir():
                     pending.append(path)
                 elif path.suffix.lower() == DATA_EXTENSION and path.is_file():
@@ -116,7 +120,7 @@ def copy_package_inputs(
     licenses: bool = True,
     third_party: bool = False,
 ) -> None:
-    blueprint_files(project_dir / DATA_GROUP)
+    compiled_asset_files(project_dir / DATA_GROUP)
     for name in PACKAGE_RESOURCE_DIRECTORIES:
         source = project_dir / name
         if not source.is_dir():

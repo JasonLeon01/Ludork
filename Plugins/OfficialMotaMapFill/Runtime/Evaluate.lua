@@ -56,12 +56,6 @@ local function evaluate()
     assert(Class.isInstance(save.playerKeys, "table") and #save.playerKeys > 0, "Save has no player keys")
     assert(Class.isInstance(save.players, "table"), "Save players must be an object")
 
-    local materials = Engine.prepareMaterialCache()
-    while materials:getStatus() == "pending" do
-        sf.sleep(sf.milliseconds(10))
-    end
-    materials:getResult()
-
     local GlobalData = require("Global.Data")
     local Data = require("Source.Data")
     local SourceSystem = require("Source.System")
@@ -101,7 +95,7 @@ local function evaluate()
             name = player:getDisplayName(),
             hp = player:getAttr("HP"),
             attack = player:getAttr("ATK"),
-            defense = player:getAttr("DEF")
+            defense = player:getAttr("DEF"),
         }
         if key == selectedPlayerKey then
             selectedPlayer = player
@@ -163,7 +157,7 @@ local function evaluate()
         error = "",
         selectedPlayerKey = selectedPlayerKey,
         players = players,
-        blueprints = blueprints
+        blueprints = blueprints,
     }
 end
 

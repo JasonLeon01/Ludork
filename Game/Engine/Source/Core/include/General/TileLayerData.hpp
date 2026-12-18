@@ -42,10 +42,6 @@ struct LUDORK_ENGINE_API TileLayerData {
     BIND_PROPERTY()
     std::string layerTilesetKey = "";  ///< Editor-side tileset data key
 
-    BIND_PROPERTY(meta(PathRoot = "Data", PathVars = "Data/Materials",
-                       PathFilter = "*.json"))
-    std::string material = "";  ///< Material data resource path
-
     ////////////////////////////////////////////////////////////
     /// \brief Construct layer data
     ///
@@ -55,15 +51,13 @@ struct LUDORK_ENGINE_API TileLayerData {
     /// - \param autoTiles Autotile assignment grid
     /// - \param autoTilePool Autotile lookup pool
     /// - \param autoTileKeys Autotile data keys matching the pool
-    /// - \param material Material data resource path
     ////////////////////////////////////////////////////////////
     BIND_INIT()
     TileLayerData(
         std::string layerName = "", Tileset layerTileset = Tileset(),
         TileGrid tiles = TileGrid(), AutoTileGrid autoTiles = AutoTileGrid(),
         std::vector<AutoTile> autoTilePool = std::vector<AutoTile>(),
-        std::vector<std::string> autoTileKeys = std::vector<std::string>(),
-        std::string material = "");
+        std::vector<std::string> autoTileKeys = std::vector<std::string>());
 
     ////////////////////////////////////////////////////////////
     /// \brief Construct preallocated layer data for incremental writes
@@ -74,14 +68,12 @@ struct LUDORK_ENGINE_API TileLayerData {
     /// - \param height Grid height in cells
     /// - \param autoTilePool Autotile lookup pool
     /// - \param autoTileKeys Autotile data keys matching the pool
-    /// - \param material Material data resource path
     ////////////////////////////////////////////////////////////
     BIND_INIT()
     TileLayerData(
         std::string layerName, Tileset layerTileset, int width, int height,
         std::vector<AutoTile> autoTilePool = std::vector<AutoTile>(),
-        std::vector<std::string> autoTileKeys = std::vector<std::string>(),
-        std::string material = "");
+        std::vector<std::string> autoTileKeys = std::vector<std::string>());
 
     ////////////////////////////////////////////////////////////
     /// \brief Replace one rectangular block in both preallocated grids

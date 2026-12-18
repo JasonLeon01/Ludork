@@ -16,7 +16,7 @@ from .fetchcontent_cache import cached_dependency_sources
 from .file_replace import replace_path
 from .ldpak import validate_ldpak_source
 from .linux_wsl import WslDistribution, create_appimage, prepare_linux_tools, resolve_wsl
-from .finalize_package import validate_blueprint_exports
+from .finalize_package import validate_asset_exports
 from .pack_error import PackError
 from .package_resources import copy_package_legal_files, prepare_runtime_resources
 from .packaging_constants import COMPILE_LUA_DIRECTORIES_ENVIRONMENT, EXIT_PROJECT, EXIT_TOOLCHAIN
@@ -109,7 +109,7 @@ def pack(args: argparse.Namespace, wsl: WslDistribution) -> None:
     project = args.project.expanduser().resolve()
     ffmpeg = _validate_project(project)
     if not args.check and not args.prepare:
-        validate_blueprint_exports(project)
+        validate_asset_exports(project)
     metadata = read_package_metadata(project, args.version, args.dev)
     dist = pathlib.Path(os.path.abspath(args.dist.expanduser())) if args.dist else project / "dist"
     destination = dist / f"{metadata.package_name}-linux-x86_64.AppImage"
