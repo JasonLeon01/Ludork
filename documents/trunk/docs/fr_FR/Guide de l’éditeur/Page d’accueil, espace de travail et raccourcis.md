@@ -56,7 +56,7 @@ Les éditeurs Windows et macOS stockent les données persistantes sous `~/Ludork
 |---|---|
 | Préférences, projets récents et dispositions de fenêtres | `Ludork.plist` (macOS) ou `Ludork.ini` (autres plateformes) |
 | Extensions globales et de projet, enregistrements et données conservées | `Plugins/` et `plugins.json` |
-| Modèles de jeu et de serveur téléchargés | `Templates/v<base-version>/` |
+| Modèles de projet téléchargés | `Templates/v<base-version>/` |
 | Index des profils de signature | `macos-signing.json`, `ios-signing.json`, `harmony-signing.json`, `android-signing.json` |
 | Journaux Console du projet | `Log/<project-key>/Ludork.log` |
 | Données du navigateur intégré de Windows | `WebView2/` |

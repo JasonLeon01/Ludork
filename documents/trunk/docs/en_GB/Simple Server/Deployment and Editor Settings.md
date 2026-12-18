@@ -12,7 +12,7 @@ Set **Game port** (default `6666`) and **Management port** (default `3333`) to t
 
 For `MyGame` version `1.0.0`, the output is `dist/MyGame-Server-1.0.0.tar.gz`. It contains the compiled backend, management website, project Lua scripts, locked production dependency manifests, notices and startup scripts. The file `config/project.json` contains the project name, both ports and credential hashes. The editor keeps credentials out of `Main.proj` and only replaces an existing archive after a successful build. Use the project key when [configuring the client](#configure-a-packaged-client).
 
-[GitHub Releases](https://github.com/JasonLeon01/Ludork/releases) distributes the **source template** as `LudorkServer-<editor-version>.tar.gz` (temporary CI archives use the repository commit SHA in place of the version). To build manually, extract the template and enter `LudorkServer/` — or work directly in the repository's [Server directory](https://github.com/JasonLeon01/Ludork/blob/main/Server/README.md) — then run `npm ci` and `npm run build` with Node.js 24 or newer to compile the backend and bundle the management website with Vite. Copy `dist/LudorkServer/` to a separate deployment directory and initialise a project with the deploy script below.
+To build manually, open the project's `Server/` directory or the engine repository's [Game/Server/ directory](https://github.com/JasonLeon01/Ludork/blob/main/Game/Server/README.md). With Node.js 24 or newer and npm, run `npm ci` and then `npm run build` to compile the backend and bundle the management website with Vite. Copy `dist/LudorkServer/` to a separate deployment directory and initialise the project with the deploy script below.
 
 > **Important:** Deploy and start scripts refuse to run inside a source checkout, and rebuilding refuses to overwrite output containing `config/`, `data/`, `projects/` or `logs/`. Always keep deployed instances outside `dist/LudorkServer`.
 
@@ -77,9 +77,11 @@ Server Lua uses ordinary Lua 5.4 with no client Standard, `Engine` or `GlobalCor
 
 Keep code shared between client and server in `Scripts/Common/`. For example, define and return a table of constants in `Scripts/Common/Enums/NetRpc.lua`, then load it on either side with `local NetRpc = require("Common.Enums.NetRpc")`. Use plain Lua 5.4 without client-only globals or native modules. Each side loads its own copy into memory, so mutating a table on one side never affects the other.
 
-Creating a project with **Include Server** links `Server/lua/Common` to the project's `Scripts/Common` (using a directory junction on Windows); in the engine repository, the server build links to `Game/Scripts/Common`. Edit the files under `Scripts/Common/` and restart Play to pick up changes. Because shared scripts are packaged into the client, keep credentials and server-only logic outside this directory.
+With **Include Server** selected, the editor creates the directory symlink `Server/lua/Common` using the relative target `../../Scripts/Common`. Moving or renaming the whole project preserves the link. The project volume must support symbolic links and your account must have permission to create them.
 
-Server builds and deployment archives copy ordinary `.lua` files into `lua/Common/` (excluding `*.d.lua` declarations and symbolic links), so deployed instances have no dependency on the development link. Package and deploy the client and server together whenever shared definitions change.
+Edit the files under `Scripts/Common/` and restart Play to pick up changes. Because shared scripts are packaged into the client, keep credentials and server-only logic outside this directory.
+
+Server builds copy ordinary `.lua` files into `lua/Common/`, so deployments work without the development link. The build skips `*.d.lua` declarations and rejects symbolic links inside `Scripts/Common/`. Package and deploy the client and server together whenever shared definitions change.
 
 ## Configure runtime limits
 

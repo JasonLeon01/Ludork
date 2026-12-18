@@ -56,7 +56,7 @@ Windows and macOS editors store persistent data under `~/Ludork` (`C:\Users\<use
 |---|---|
 | Preferences, recent projects and window layouts | `Ludork.plist` (macOS) or `Ludork.ini` (other platforms) |
 | Global and project plug-ins, registrations and retained data | `Plugins/` and `plugins.json` |
-| Downloaded game and server templates | `Templates/v<base-version>/` |
+| Downloaded project templates | `Templates/v<base-version>/` |
 | Signing profile indexes | `macos-signing.json`, `ios-signing.json`, `harmony-signing.json`, `android-signing.json` |
 | Project Console logs | `Log/<project-key>/Ludork.log` |
 | Windows embedded-browser data | `WebView2/` |
