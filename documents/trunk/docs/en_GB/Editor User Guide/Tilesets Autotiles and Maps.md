@@ -100,7 +100,7 @@ See [Viewport options](<../PreviewHost/Map and World Previews.md#viewport-option
 
 ## Layers and painting
 
-Tile mode supports creating, renaming, reordering, copying, pasting and deleting layers, and assigning a [layer material](<Materials.md#create-and-assign>).
+Tile mode supports creating, renaming, reordering, copying, pasting and deleting layers.
 
 New layers use the first available tileset. Switching tabs with the mouse or keyboard only browses the palette. To paint with a different tileset, right-click its tab and choose **Bind to Current Layer**. If the layer contains ordinary tiles, confirm the change. The tiles keep their indices, so their appearance and passability may change.
 

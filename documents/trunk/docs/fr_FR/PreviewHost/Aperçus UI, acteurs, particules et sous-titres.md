@@ -24,7 +24,7 @@ Voir [Placement des acteurs et Infos acteur](<../Guide de l’éditeur/Blueprint
 
 ## Aperçus de matériaux
 
-Les aperçus de matériaux, d’acteurs, de cartes et d’UI reçoivent les instantanés de matériaux non enregistrés. L’hôte natif les compile en mémoire sans modifier le cache de matériaux du runtime du jeu. Un aperçu invalide affiche une erreur au lieu de montrer une ancienne image réussie. Voir [Aperçu et diagnostic](<../Guide de l’éditeur/Matériaux.md#aperçu-et-diagnostic>) pour le compilateur partagé, les contrôles d’aperçu, la navigation entre erreurs et la vue GLSL.
+Les aperçus de matériaux, d’acteurs, de cartes et d’UI reçoivent les instantanés de matériaux non enregistrés, que l’hôte natif compile en mémoire sans modifier les fichiers exportés. Un aperçu invalide affiche une erreur plutôt qu’un rendu obsolète. Voir [Aperçu et diagnostic](<../Guide de l’éditeur/Matériaux.md#aperçu-et-diagnostic>) pour le compilateur partagé, les contrôles d’aperçu et la navigation entre erreurs.
 
 ## Aperçus de particules
 

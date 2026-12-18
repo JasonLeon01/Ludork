@@ -24,7 +24,7 @@ See [Actor placement and Actor Info](<../Editor User Guide/Blueprints Common Fun
 
 ## Material previews
 
-Material, Actor, map and UI previews receive unsaved material snapshots. The native host compiles them in memory without modifying the game's runtime material cache. An invalid preview displays an error instead of showing a stale successful image. See [Preview and diagnose](<../Editor User Guide/Materials.md#preview-and-diagnose>) for the shared compiler, preview controls, error navigation and GLSL view.
+Material, Actor, map and UI previews receive unsaved material snapshots, which the native host compiles in memory without modifying exported files. An invalid preview displays an error rather than a stale render. See [Preview and diagnose](<../Editor User Guide/Materials.md#preview-and-diagnose>) for the shared compiler, preview controls and error navigation.
 
 ## Particle previews
 

@@ -9,7 +9,7 @@ The main toolbar orders its workflow actions as **Construct → Export → Play*
 | Action | What it does | When to run |
 |---|---|---|
 | **Construct** | Saves the project and builds the Debug executable, native bindings and preview runtime without launching the game. | C++ Source projects before the first Play, and after native C++ or binding changes. |
-| **Export** | Saves the project, runs Export plug-in hooks and generates runtime Lua and declarations from saved project data. | Before the first Play, and after changes to Blueprints, Common Functions, node metadata, General Data, animations, particles, UI assets, localisation workbooks, exported files or the generator. |
+| **Export** | Saves the project, runs Export plug-in hooks and generates runtime Lua, declarations and material programs from saved project data. | Before the first Play, and after changes to Blueprints, materials, Common Functions, node metadata, General Data, animations, particles, UI assets, localisation workbooks, exported files or the generator. |
 | **Play** / **Stop** | Launches the game after validation. Becomes **Stop** while preparing or running to cancel preparation or terminate the game. | After the first successful Export (and Debug build for C++ Source). |
 
 A bare CMake build does not enable **Play**; build Debug through **Construct** or `ludork-build native-build`. A failed or cancelled Export does not count as a successful export, and any export failure blocks **Play**, game packaging and Standalone conversion until the first validation, hook or generation error is resolved.
@@ -17,15 +17,19 @@ A bare CMake build does not enable **Play**; build Debug through **Construct** o
 - **Save** writes changes to the project's source files, including the Game Variable Manager's Lua pair. **Export** refreshes runtime modules and embeds generated Lua in the corresponding JSON files; see [Blueprint compilation](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>).
 - For a full export from the command line, run `Ludork --export-project <project-directory>` after saving your source files. This runs the configured Export hooks and writes the editor export record on success. The lower-level `ui-assets generate` command generates UI files only.
 - For AI clients, [run a project with MCP](<Connecting AI tools with MCP.md#run-a-project>) describes how to start operations on saved data and follow their logs.
-- **Materials and previews:** Materials prepare during [game initialisation](<Materials.md#runtime-generation>), not during Export. Preview runtime setup is covered in [PreviewHost: Build, Publish and Troubleshooting](<../PreviewHost/Build Publish and Troubleshooting.md>).
+- **Materials and previews:** Export generates GLSL for each material; see [Exporting materials](<Materials.md#exporting-materials>). Preview runtime setup is covered in [PreviewHost: Build, Publish and Troubleshooting](<../PreviewHost/Build Publish and Troubleshooting.md>).
 
 ### Automatic preparation on project open
 
 When opening a C++ Source project, the editor checks generated native bindings, build and preview outputs, and exported project data, UI and plug-in files before validating project data. Missing files or preparation records automatically trigger a Debug build followed by Export using the files already on disk, without saving partially loaded project data.
 
-If those files are present and the last Export succeeded, the editor repairs missing or damaged `compiledContent` by running **Export** alone whenever the saved inputs and dependencies still match that export. If you edited a graph or dependency, open the project and run **Export** manually when ready.
+If those files are present and the last Export succeeded, the editor repairs missing or damaged `compiledContent` by running **Export** alone whenever the saved inputs and dependencies still match that export. If you edited a graph or dependency, open the project and run **Export** manually when ready. With current native outputs and a successful Export record, a material parse error alone does not trigger **Construct**.
 
-A progress dialog tracks the active step, and full logs are written to `~/Ludork/Log/<project-key>/Ludork.log` (keyed by the project's absolute path). If a Blueprint fails to compile, the editor displays the error and still opens the project so you can fix the graph and export again; other build or export failures cancel opening and report the log path. Source edits alone do not trigger automatic rebuilding on open. Deleting `EditorCache` triggers fresh preparation on the next open for C++ Source projects; Standalone projects require an explicit Export before Play.
+A progress dialog tracks the active step, and full logs are written to `~/Ludork/Log/<project-key>/Ludork.log` (keyed by the project's absolute path).
+
+If a Blueprint or material graph fails to compile during automatic Export, the editor reports the error and opens the project so you can fix the graph and export again. It skips unreadable material JSON files and leaves them untouched. Build and export tool failures stop the project from opening and show the log path.
+
+Source edits alone do not trigger automatic rebuilding on open. Deleting `EditorCache` triggers fresh preparation on the next open for C++ Source projects; Standalone projects require an explicit Export before Play.
 
 If generated files exist but Blueprint fields or map Actor overrides fail schema validation, the editor offers **Rebuild and Export Project**. Confirm to rebuild, export, reload and validate once more; choose **Cancel** to exit the application. Errors persisting after that attempt appear in the standard invalid-data dialog without repeating the prompt. Invalid JSON alone does not trigger this recovery.
 
@@ -128,7 +132,7 @@ In the right pane, the upper section lists the options applicable to the selecte
 - **`APP_NAME` validation:** Game packages require a valid entry script and compatible template. `Scripts/Entry.lua` (initialised by [New Project](<../Getting Started/Project Templates.md#template-reference>)) must contain one top-level `local APP_NAME` as a non-empty static string literal with no reassignment, decoding per Lua rules into valid UTF-8 and a single directory name (not `.` or `..`, and without `/`, `\`, `:` or control characters).
   - Syntax errors (malformed strings, long comments or numeric literals) report file, line and column. Pack Project checks on open and focus; missing, invalid or computed values disable **Confirm** (hover for the reason).
 - **Display name vs. identity:** Linux, macOS and mobile display names use the raw `title.value` from `Data/Configs/System.json` (non-empty, no control characters; localisation keys are not resolved). `APP_NAME` supplies stable application/bundle identifiers and the sanitised `<game-name>` filename prefix. Changing title or version preserves installation identity; changing `APP_NAME` can require new signing or provisioning setup.
-- **Export and hooks:** Game packaging and Standalone conversion each run one complete Export (including Export hooks and project data generation). Game packaging then runs before-Pack hooks (Standalone conversion skips them; Official Locale Tools uses its before-Pack hook solely to exclude `Data/Locale`). Command-line run and pack consume existing exported files without running Export. Material programs generate during game initialisation and require no exported files or preflight.
+- **Export and hooks:** Game packaging and Standalone conversion each run one complete Export (including Export hooks and project data generation). Game packaging then runs before-Pack hooks (Standalone conversion skips them; Official Locale Tools uses its before-Pack hook solely to exclude `Data/Locale`). Command-line run and pack consume existing exported files without running Export.
 - **Staging:** After Export, the packager applies bytecode conversion, encryption and archiving only to a staging copy. Preview registry rules are in [PreviewHost packaging rules](<../PreviewHost/Build Publish and Troubleshooting.md#editable-templates-and-final-packages>).
 - **Mobile resource replacement:** Android, HarmonyOS and iOS replace prepared build resources only after conversion and validation succeed. Failure or cancellation beforehand keeps prior resources; failure during replacement that cannot restore them reports the retained recovery directory; cancellation or cleanup failure afterwards keeps the new resources (no rollback) and reports any leftover recovery or staging directory.
 
@@ -140,7 +144,8 @@ For native game packages, **Encrypt game data** controls script compilation plus
 
 - **Save encryption:** **Encrypt save contents** sets the native C++ Source runtime default; Standalone projects configure `SAVE_AS_LDC` in `Scripts/Entry.lua`. See [Saves](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#save-format-encryption-and-ui-contract>).
 - **Data encryption:** Converts staged JSON to compressed, obfuscated binary `.ldc` while keeping source JSON editable. Rebuild packages containing the legacy compressed-JSON LDC format.
-- **Runtime settings:** Shader encryption covers authored `Assets/Shaders`; data encryption covers packaged Data. Packaging writes `Data/RuntimeSettings.json` (`encryptShaders`, `encryptData`) into staging (processed with Data encryption and `.ldpak` without touching source files) to govern generated material shaders and metadata. When absent (as in development projects), both default to `false`; an invalid file fails preparation. Templates and Standalone conversions omit this file (see [Runtime generation](<Materials.md#runtime-generation>)).
+- **Shader encryption:** Covers standalone shader files in `Assets/Shaders`. GLSL embedded in a material follows data encryption; enabling only shader encryption leaves materials as JSON files containing readable GLSL.
+- **Runtime settings:** The packager writes `encryptShaders` and `encryptData` to `Data/RuntimeSettings.json` before data encryption and archiving so the game can prepare shader caches consistently. Both default to `false` when the file is absent, and invalid settings halt preparation. Editable projects and templates omit this file.
 
 > **Important:** Keep signing keys, certificates, keystores and provisioning profiles outside the project and repository. Paths must be absolute, readable and free of NUL, CR and LF characters; aliases and passwords cannot contain NUL or line breaks.
 >
@@ -161,9 +166,11 @@ Embedded Blueprint code is also compiled when a before-Pack hook calls `CompileL
 | Off | On | `.ldc` | Array of Lua source lines |
 | On | On | `.ldc` | One Base64 string per field |
 
-- **Preserved definitions and targets:** Every combination retains the original nodes and links, so bytecode compilation alone does not hide the authored graph structure. WebGL supports the two JSON combinations, editable Standalone conversions retain JSON with Lua source, and native `.ldpak` archiving runs after these transformations.
-- **No symbolic links:** Keep `Data`, its `Blueprints`, `CommonFunctions` and `General` directories and all nested folders and files beneath them free of symbolic links and directory junctions.
-- **Pre-build validation:** The Windows, macOS, WebGL and Linux packagers validate exported Blueprints before building. Run `ludork-pack content validate-blueprints <project>` to check paths and generated field formats directly. WebGL and Linux `--check` and Linux `--prepare` inspect or prepare prerequisites without validating these fields.
+Every player package removes editable graphs from the staging copy before data encryption and archiving. Blueprints lose `graph`, materials lose `graph` and `editor`, and Common Functions and General Data member graphs lose `nodeGraph` and `startNodes`. Each asset retains its existing `type`, other resource fields and `compiledContent` at the original location, including `members.<ID>._graph.compiledContent`. Editable projects and templates retain the graphs.
+
+- **Targets and formats:** WebGL supports the two JSON combinations, editable Standalone conversions retain JSON with Lua source, and native `.ldpak` archiving runs after these transformations.
+- **No symbolic links:** Keep `Data`, its `Blueprints`, `CommonFunctions`, `Materials` and `General` directories and all nested folders and files beneath them free of symbolic links and directory junctions. The same applies to `Data/DefaultMaterial.json`.
+- **Pre-build validation:** The Windows, macOS, WebGL, Linux, Android, iOS and HarmonyOS packagers validate exported Blueprints and materials before building. Run `ludork-pack content validate-exports <project>` to check paths and generated field formats directly. On mobile platforms, failed export validation stops packaging with exit code `23`. `--check` on WebGL, Linux and mobile platforms and `--prepare` on Linux only inspect or prepare prerequisites, skipping export validation.
 
 ### Packaged and excluded files
 
@@ -174,7 +181,7 @@ The following entries are always excluded, and packaging fails if any of them (o
 - `.DS_Store`, `.git`, `.vs`, `.idea`, `.vscode`, `.emmyrc.json`, `.luafmt.toml`, `.gitignore` and editor animation caches (`*.anim.json`) at any depth
 - Project-root `EditorCache`, `Cache`, `Intermediate`, `Log` and `Scripts/stub`
 - [Map List order](<Tilesets Autotiles and Maps.md#map-list-and-composite-worlds>) files `Data/Maps/_info.json` and `Data/Maps/<world>/_info.json`
-- `Assets/Shaders/MaterialGenerated`, build tools and preview components
+- Build tools and preview components
 - Files excluded by before-Pack hooks
 
 Packaging also strips UI `editor` design data. UI asset keys stay extensionless and Controller references keep their logical Lua module paths across JSON, `.ldc` and `.ldpak`. Directories named `EditorCache` or `Cache` inside `Assets`, `Data` or `Scripts`, and `_info.json` files elsewhere in `Data`, are packaged as ordinary project content.
@@ -209,7 +216,7 @@ WebGL packaging requires a C++ Source project, Emscripten SDK **7.0.0**, CMake a
 
 With a C++ Source project open on Windows or macOS, select **Standalone project** in **Pack Project** to build a Release runtime and matching preview components for the host platform and output an editable project at `dist/<source-directory-name>-standalone`.
 
-- **Export and content:** Saves and runs a complete Export (including Export hooks), skipping before-Pack hooks. Preserves editable `Assets`, `Data`, `Scripts`, exported runtime Lua, material graphs, `Data/MaterialCombinations.json`, UI design data, Lua declarations, localisation workbook, licences, third-party source, `.emmyrc.json` and VS Code Lua/EmmyLua settings.
+- **Export and content:** Saves and runs a complete Export (including Export hooks), skipping before-Pack hooks. Preserves editable `Assets`, `Data`, `Scripts`, exported runtime Lua, material graphs, UI design data, Lua declarations, localisation workbook, licences, third-party source, `.emmyrc.json` and VS Code Lua/EmmyLua settings.
   - Excludes native sources, build directories, Git, saves, logs and local caches; `EditorCache` holds published preview metadata only.
 - **`Main.proj` updates:** Copies `Main.proj`, sets `Cpp`, `IncludeServer`, `RunLocalServer` and `packaging.dev` to `false`, removes `compiler`, and preserves project version, FFmpeg flag, release version and other keys without modifying the source project's release/dev preferences (a confirmed Windows compiler switch updates the source project per [Windows project compiler](#windows-project-compiler)).
   - Release-version, dev, encryption, Lua compilation and `.ldpak` controls are hidden. Existing exports allow direct launch, but `EditorCache/ProjectExport.json` is neither copied nor fabricated, so the first editor Play can require Export.

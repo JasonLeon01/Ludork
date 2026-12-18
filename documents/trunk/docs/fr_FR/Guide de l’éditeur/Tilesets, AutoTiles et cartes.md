@@ -100,7 +100,7 @@ Voir [Options de la fenêtre d’affichage](<../PreviewHost/Aperçus de carte et
 
 ## Calques et peinture
 
-Le mode tuile permet de créer, renommer, réordonner, copier, coller et supprimer des calques, et d’assigner un [matériau de calque](<Matériaux.md#créer-et-affecter>).
+Le mode tuile permet de créer, renommer, réordonner, copier, coller et supprimer des calques.
 
 Les nouveaux calques utilisent le premier tileset disponible. Changer d’onglet à la souris ou au clavier permet de parcourir la palette sans modifier la carte. Pour peindre avec un autre tileset, faites un clic droit sur son onglet et choisissez **Associer au calque actif**. Si le calque contient des tuiles ordinaires, l’éditeur demande confirmation. Ces tuiles conservent leurs indices, ce qui peut modifier leur apparence et les règles de passage.
 

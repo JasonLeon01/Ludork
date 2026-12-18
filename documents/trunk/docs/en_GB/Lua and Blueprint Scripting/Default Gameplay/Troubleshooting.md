@@ -16,7 +16,7 @@ Inspect the Console starting from the first reported error:
 
 - **Build and export order**: **Play** checks **Construct** (when required) before **Export**. Export validation failures, plug-in errors and failing before-Run hooks all block launch.
 - **Scripts and modules**: Verify the Lua files produced by **Export**, native modules, the [startup script](<../Lua Runtime and Modules.md#entry-and-module-order>), Core module load order and runtime protocol diagnostics.
-- **Material cache failures**: If `SceneInit` halts during material preparation, inspect its first generation or cache error. The runtime cache lives under the game's user data directory; see [Runtime generation](<../../Editor User Guide/Materials.md#runtime-generation>).
+- **Material errors**: For missing or invalid programs, inspect the named material, fix any graph errors, run **Export** and rebuild any affected package. See [Exporting materials](<../../Editor User Guide/Materials.md#exporting-materials>).
 
 ## A node is missing
 

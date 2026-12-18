@@ -125,7 +125,7 @@ public void Register(IPluginRegistrar registrar)
 `RunProjectScriptAsync` 以项目根目录为工作目录，调用项目自身的游戏可执行文件运行已存在的绝对路径 `.lua` 或 `.luac` 入口脚本，并传入独立的 `JsonObject` 请求（不调用常规 `Entry`，也不保存项目文档）。
 
 - **前置条件**：存在未保存的非地图项目文档时请求会被拒绝；C++ Source 项目须具备最新的原生构建。若无法从 `Scripts/Entry.lua` 解析 `APP_NAME`，执行也会失败。
-- **参数与初始化**：入口脚本通过 `arg[1]` 获取临时请求 JSON 路径、通过 `arg[2]` 获取必须写入的结果 JSON 路径、通过 `arg[3]` 获取解析后的 `APP_NAME`。加载项目模块前请先调用 `Engine.setAppName(arg[3])`，以确保用户数据与资源覆盖正常生效。若脚本需要创建 Actor 或依赖材质的图形对象，还须先完成[材质缓存准备](<../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/地图与材质.md#材质缓存准备>)。
+- **参数与初始化**：入口脚本通过 `arg[1]` 获取临时请求 JSON 路径、通过 `arg[2]` 获取必须写入的结果 JSON 路径、通过 `arg[3]` 获取解析后的 `APP_NAME`。加载项目模块前请先调用 `Engine.setAppName(arg[3])`，以确保用户数据与资源覆盖正常生效。运行依赖材质的脚本前，请先导出材质。
 - **结果契约与限制**：退出前须向 `arg[2]` 写入单个 JSON 对象。`PluginProjectScriptResult.Success` 表示进程执行与结果解码成功，`Data` 保存返回的 JSON 对象，`Error` 描述宿主层错误（插件自定义载荷字段由插件自行处理）。结果超过 32 MiB、JSON 缺失或无效、进程以非零退出码结束，或执行期间检测到项目输入文件变更，都会导致请求失败。
 - **进程生命周期**：宿主捕获标准输出与标准错误，在收到取消信号或超过 60 秒后终止子进程，并自动清理临时请求／结果目录。由于脚本在完整子进程而非受限沙箱中运行，其加载内容由脚本自行决定；官方插件 [Mota Map Fill](<官方插件/Mota Map Fill.md>) 即借助此入口在不启动场景的情况下解码存档并计算战斗预览。
 

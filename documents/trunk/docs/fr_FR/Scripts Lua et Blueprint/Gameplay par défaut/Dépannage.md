@@ -16,7 +16,7 @@ Inspectez la Console en partant de la première erreur signalée :
 
 - **Ordre de compilation et d’exportation :** **Lancer** exécute **Compiler** (si nécessaire) avant **Exporter**. Les échecs de validation de l’exportation, les erreurs d’extensions et les échecs des hooks d’avant-exécution bloquent tous le lancement.
 - **Scripts et modules :** vérifiez les fichiers Lua produits par **Exporter**, les modules natifs, le [script de démarrage](<../Runtime Lua et modules.md#entrée-et-ordre-des-modules>), l’ordre de chargement des modules Core et les diagnostics de protocole du runtime.
-- **Échecs du cache de matériaux :** si `SceneInit` s’arrête pendant la préparation des matériaux, inspectez sa première erreur de génération ou de cache. Le cache d’exécution réside sous le répertoire de données utilisateur du jeu ; voir [Génération à l’exécution](<../../Guide de l’éditeur/Matériaux.md#génération-à-lexécution>).
+- **Erreurs de matériau :** si un programme manque ou est invalide, vérifiez le matériau indiqué, corrigez les erreurs du graphe, lancez **Exporter** et recréez tout paquet concerné. Voir [Exportation des matériaux](<../../Guide de l’éditeur/Matériaux.md#exportation-des-matériaux>).
 
 ## Un nœud est manquant
 

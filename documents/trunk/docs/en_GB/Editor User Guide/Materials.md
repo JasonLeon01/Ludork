@@ -1,6 +1,6 @@
 # Materials
 
-Author 2D materials in a visual node graph to control sprite colour, alpha, local emission, scene lighting response, light blocking, reflection strength and vertex displacement. Actors, `CharacterView` controls, tiles, autotiles and tile layers reference material assets beneath `Data/Materials`.
+Author 2D materials in a visual node graph to control sprite colour, alpha, local emission, scene lighting response, light blocking, reflection strength and vertex displacement. Actors, `CharacterView` controls, tiles and autotiles reference material assets beneath `Data/Materials`.
 
 Each Actor, `CharacterView`, tile or autotile accepts at most one custom material. Leave `material` empty (`""`) for ordinary drawing, which uses the source texture with scene lighting and no emission, reflection, light blocking or displacement. Expand **Surface Properties** (`surfaceProperties`) to adjust four built-in values that remain active even when you change or clear `material`:
 
@@ -22,7 +22,7 @@ The material editor opens on the **Preview** tab with the parameter list on the 
 - **Assignment paths:** Set `material` to a full `Data/Materials/...json` path. Recognised material and texture references participate in reference checks, renames and deletion guards under the shared [save and Undo rules](<Start Page Workspace and Shortcuts.md#editing-and-saving>); maintain dynamically constructed script paths manually.
 - **Inheritance:** Child Blueprints and map instances inherit their parent’s `material` and each `surfaceProperties` field independently. Overriding `opacity` alone still lets later changes to the parent’s `hue` reach the instance; restoring a field re-inherits its value without disturbing other overrides (in a multi-selection, each Actor restores its own inherited value). Choose **Clear** to override an inherited material back to `""`, or remove the material override to inherit the parent’s material again; previews reflect the resolved settings.
 - **Parameter overrides (`materialParameters`):** Check an exposed parameter to override it in `materialParameters`, or uncheck it to use the resource default. Changing the material clears the previous graph’s overrides in the same edit while preserving all four built-in surface properties. A child Blueprint that changes material stores an empty dictionary to block the old graph’s inherited overrides; resetting the full instance restores inheritance.
-- **Tiles, autotiles and layers:** [Edit a tile or autotile](<Tilesets Autotiles and Maps.md#editing-tile-properties>) to apply the same settings everywhere it appears. On a tile layer, the renderer runs the tile or autotile graph first and the layer graph second; Actors on that layer use only their own settings.
+- **Tiles and autotiles:** [Edit a tile or autotile](<Tilesets Autotiles and Maps.md#editing-tile-properties>) to apply the same settings everywhere it appears.
 
 ## Exposed parameters
 
@@ -37,10 +37,6 @@ Edit the selected parameter's default value, display name, group and optional nu
 ## Edit the graph
 
 Open **Node Graph** and right-click the canvas background to open **Add Node**, choose a category and node type, drag headers to move nodes, and drag between ports to connect values. Material-wide settings, including maximum vertex displacement, live in the initially collapsed **Rendering** section below the parameter pane.
-
-![Reflection graph with three exposed parameters and two connected reflection outputs](../../../images/editor/material-editor-nodegraph.webp)
-
-*Click **View Generated Shader** above the canvas to inspect the compiled vertex and fragment GLSL.*
 
 ### Editing and navigation
 
@@ -66,7 +62,7 @@ The native runtime's node registry supplies available nodes (surface inputs, exp
 | `ReflectionUpwards` | `false` reflects the scene above downwards; `true` reflects the scene below upwards. |
 | `VertexOffset` | Additional local vertex displacement in pixels. |
 
-`SurfaceInput` initially receives the sprite’s RGB and alpha together with `lightBlock` and `lightingWeight`. Unconnected channels pass through unchanged, while connected outputs replace the incoming values. After both graphs run, `hue` shifts `BaseColor` once before lighting and reflection, and `opacity` multiplies the graph’s `Alpha` alongside the tint alpha. Fully transparent pixels neither block light nor receive reflections.
+`SurfaceInput` initially receives the sprite’s RGB and alpha together with `lightBlock` and `lightingWeight`. Unconnected channels pass through unchanged, while connected outputs replace the incoming values. After the graph runs, `hue` shifts `BaseColor` once before lighting and reflection, and `opacity` multiplies the graph’s `Alpha` alongside the tint alpha. Fully transparent pixels neither block light nor receive reflections.
 
 An unconnected `VertexOffset` adds zero displacement. Set `rendering.maxVertexOffset` to non-negative `[x, y]` bounds enclosing every possible displacement (including parameter ranges) for culling and preview framing. Texture sampling is fragment-only; invalid stage connections report compiler diagnostics.
 
@@ -93,47 +89,19 @@ On **Preview**, pick a **Preview Texture** and set integer frame bounds (`X`, `Y
 
 *Adjust the preview frame rectangle, ambient light and optional point light in **Preview Settings**.*
 
-Compilation diagnostics appear below the right-hand tabs and highlight the offending node when identifiable; click an error to jump to **Node Graph** and focus it. **View Generated Shader** displays the generated vertex and fragment GLSL. Graphs compile to GLSL through the native compiler and do not accept raw shader source; normal maps, graph inheritance and subgraphs are not supported.
+Compilation diagnostics appear below the right-hand tabs and highlight the offending node when identifiable; click an error to jump to **Node Graph** and focus it. Graphs compile to GLSL through the native compiler and do not accept raw shader source; normal maps, graph inheritance and subgraphs are not supported.
 
-## Material combinations
+## Exporting materials
 
-Map tile-plus-layer combinations are discovered automatically during game initialisation. Open **Game → Material Combinations** only to register additional combinations used dynamically by scripts (such as assigning layer materials or building maps at runtime). Switching an Actor or UI control between individual materials, or changing built-in properties or parameter values, requires no extra entry.
+Run **Export** after editing the graph, parameters or **Rendering** settings. **Save** keeps the editable graph and clears outdated `compiledContent`, whereas moving nodes or changing the view alone preserves it. Previews compile unsaved changes in memory.
 
-| List | Contents |
-|---|---|
-| **Material** | All materials under `Data/Materials`, with **Default Material** first (evaluated before the layer). |
-| **Layer** | The same materials without an empty/default entry. |
-| **Existing Combinations** | Additional saved combinations only (`Material + Layer`); auto-detected map combinations are omitted. |
+Export writes `compiledContent` into each material JSON file and generates the built-in default at `Data/DefaultMaterial.json`; keep these files in version control. `vertex`, `color`, `transmission` and `source` each store an array of GLSL lines, with the three fragment programs sharing the vertex program. `uniforms`, `usesLocalPosition` and `analysis` record parameter bindings, local-coordinate usage and per-instance behaviour.
 
-The lists show paths relative to `Data/Materials`, keeping subdirectories and omitting `.json`. The reflection material appears as `Reflection`. Select one entry each from **Material** and **Layer**, then click **Add**. The button stays disabled until both entries are selected and the ordered pair is new. `A + B` and `B + A` are distinct, and a material may combine with itself. Select a saved entry to enable **Delete**. Hover over a material thumbnail to preview its animation. Each saved pair shows the base and layer thumbnails side by side so you can inspect each effect separately.
-
-Each addition or deletion saves immediately (opening or selecting writes nothing; failed saves show an error and preserve the list). Missing saved references are flagged and stay removable; runtime preparation reports missing references with their source location.
-
-The editor manages `Data/MaterialCombinations.json` automatically (do not edit by hand), creating it on the first addition and deleting it when empty. Each `additionalCombinations` item stores full `Data/Materials/...json` paths in `material` (empty string for default) and `layer`. Templates and game packages include this file; updates take effect on the next material-cache preparation.
-
-## Runtime generation
-
-Save material changes before running the game. During `SceneInit`, the native material compiler generates GLSL shaders and metadata under `<user-data>/Assets/Shaders/MaterialGenerated` (independent of editor **Export**). Desktop previews compile unsaved snapshots in memory with the same compiler without writing the runtime cache.
-
-- **Discovered programs:** Preparation compiles every individual material (plus the built-in default) and the deduplicated, path-sorted union of [additional combinations](#material-combinations) and map usage. Source reads follow [user-directory resource priority](<Project Settings and Asset Layout.md#runtime-resource-lookup>).
-- **Map scanning:** Preparation recursively scans all ordinary maps under `Data/Maps` (including world-map children) regardless of startup map or visibility. Each layer with a material is paired with the base materials of tiles and autotiles placed on that layer (unassigned tiles use default; unused tileset entries are skipped). Scripts are not scanned or executed.
-- **Cache layout:** `Data/Materials/Reflection.json` maps to `Assets/Shaders/MaterialGenerated/Materials/Reflection/`, and the built-in default maps to `Assets/Shaders/MaterialGenerated/Builtin/Default/`.
-
-| Entry | Contents |
-|---|---|
-| `resource.json` | Parameter declarations, defaults and `maxVertexOffset`. |
-| `single/` | Base material without a layer. |
-| `layers/<relative path without .json>/` | Base material combined with the specified layer material. |
-
-Every program directory contains `vertex.vert`, `color.frag`, `transmission.frag`, `source.frag` and `program.json` metadata (conflicting output mappings are rejected). Logical filenames map to encrypted shader suffixes and `.ldc` metadata when enabled by [packaging encryption settings](<Run Debug and Package.md#packaging>).
-
-- **Cache validation:** Reused only when input content, generator version, encryption settings and generated-file hashes match; changed, missing or damaged files regenerate. Replacements build and verify atomically before publication (no partial output on failure or cancellation), pruning obsolete combinations and plaintext/encrypted forms on success.
-- **Cache storage:** Always stored as loose files (even with `.ldpak`), excluded from templates and packages, and safe to delete while the game is stopped (recreated on next launch).
-- **Initialisation order:** The default [initialisation scene](<../Lua and Blueprint Scripting/Default Gameplay/Default Template Overview.md#entry-and-modules>) finishes material preparation before creating shaders or material-dependent UI/graphics; custom initialisation scenes must do the same. See [Material cache preparation](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Maps and Materials.md#material-cache-preparation>). Drawing binds prepared runtime files and parameters directly.
+The game reads the exported programs directly and prepares shaders for the target graphics API. If a program is missing or invalid, export the project again and rebuild any affected package.
 
 ## File format
 
-Material JSON is fixed at version `1`:
+Example of an editable material before Export (version `1`):
 
 ```json
 {

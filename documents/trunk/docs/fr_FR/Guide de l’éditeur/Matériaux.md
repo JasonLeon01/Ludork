@@ -1,6 +1,6 @@
 # Matériaux
 
-Créez des matériaux 2D dans un graphe de nœuds visuel pour contrôler la couleur des sprites, l’alpha, l’émission locale, la réponse à l’éclairage de la scène, le blocage de la lumière, l’intensité de réflexion et le déplacement des sommets. Les acteurs, les contrôles `CharacterView`, les tuiles, les AutoTiles et les calques de tuiles référencent des ressources de matériau sous `Data/Materials`.
+Créez des matériaux 2D dans un graphe de nœuds visuel pour contrôler la couleur des sprites, l’alpha, l’émission locale, la réponse à l’éclairage de la scène, le blocage de la lumière, l’intensité de réflexion et le déplacement des sommets. Les acteurs, les contrôles `CharacterView`, les tuiles et les AutoTiles référencent des ressources de matériau sous `Data/Materials`.
 
 Chaque acteur, contrôle `CharacterView`, tuile ou AutoTile accepte un matériau personnalisé facultatif. Lorsque `material` est vide (`""`), la surface affiche sa texture d’origine sous l’éclairage de la scène, sans émission, reflet, blocage de la lumière ni déplacement des sommets. Développez **Propriétés de surface** (`surfaceProperties`) pour régler les quatre propriétés de surface intégrées ci-dessous, qui restent actives lorsque vous changez ou effacez le matériau :
 
@@ -22,7 +22,7 @@ L’éditeur de matériaux s’ouvre sur l’onglet **Aperçu**, avec la liste d
 - **Chemins d’affectation :** renseignez `material` avec un chemin complet `Data/Materials/...json`. Les références de matériau et de texture reconnues participent aux vérifications de références, aux renommages et aux protections de suppression selon les [règles communes d’enregistrement et d’annulation](<Page d’accueil, espace de travail et raccourcis.md#édition-et-enregistrement>) ; les chemins construits dynamiquement par script restent à maintenir manuellement.
 - **Héritage :** un Blueprint enfant hérite séparément du `material` et de chaque champ de `surfaceProperties` de son parent, tout comme une instance de carte avec son Blueprint. Si vous surchargez uniquement `opacity`, les changements ultérieurs de `hue` du parent continuent de s’appliquer ; rétablir un champ reprend sa valeur héritée sans modifier les autres surcharges (dans une sélection multiple, chaque acteur retrouve sa propre valeur héritée). Choisissez **Effacer** pour ramener un matériau hérité à `""`, ou supprimez la surcharge du matériau pour retrouver celui du parent ; l’aperçu reflète les réglages effectifs.
 - **Surcharges de paramètres (`materialParameters`) :** cochez un paramètre exposé pour le surcharger dans `materialParameters`, ou décochez-le pour reprendre la valeur par défaut de la ressource. Changer de matériau efface les surcharges du graphe précédent dans la même opération tout en conservant les quatre propriétés de surface intégrées. Un Blueprint enfant qui change de matériau enregistre un dictionnaire vide afin de bloquer les surcharges héritées de l’ancien graphe ; réinitialiser toute l’instance rétablit l’héritage.
-- **Tuiles, AutoTiles et calques :** [modifiez une tuile ou un AutoTile](<Tilesets, AutoTiles et cartes.md#modification-des-propriétés-des-tuiles>) pour appliquer les mêmes réglages à toutes ses occurrences. Sur un calque de tuiles, le moteur de rendu exécute d’abord le graphe de la tuile ou de l’AutoTile, puis celui du calque ; les acteurs présents sur ce calque utilisent uniquement leurs propres réglages.
+- **Tuiles et AutoTiles :** [modifiez une tuile ou un AutoTile](<Tilesets, AutoTiles et cartes.md#modification-des-propriétés-des-tuiles>) pour appliquer les mêmes réglages à toutes ses occurrences.
 
 ## Paramètres exposés
 
@@ -37,10 +37,6 @@ Modifiez sous la liste la valeur par défaut, le nom d’affichage, le groupe et
 ## Modifier le graphe
 
 Ouvrez **Graphe de nœuds** et faites un clic droit sur le fond du canevas pour ouvrir **Ajouter un nœud**, choisissez une catégorie et un type de nœud, faites glisser les en-têtes pour déplacer les nœuds et faites glisser entre les ports pour connecter les valeurs. Les réglages globaux du matériau, dont le déplacement maximal des sommets, se trouvent dans la section **Rendu**, initialement repliée, sous le panneau des paramètres.
-
-![Graphe de Reflection avec trois paramètres exposés et deux sorties de réflexion reliées](../../../images/editor/material-editor-nodegraph.webp)
-
-*Cliquez sur **Afficher le shader généré** au-dessus du canevas pour inspecter le GLSL de sommets et de fragments compilé.*
 
 ### Modification et navigation
 
@@ -66,7 +62,7 @@ Le registre de nœuds du runtime natif fournit les nœuds disponibles (entrées 
 | `ReflectionUpwards` | `false` renvoie vers le bas la scène située au-dessus ; `true` renvoie vers le haut la scène située en dessous. |
 | `VertexOffset` | Déplacement local supplémentaire des sommets, en pixels. |
 
-Au départ, `SurfaceInput` reçoit le RVB et l’alpha du sprite ainsi que `lightBlock` et `lightingWeight`. Les canaux non connectés passent tels quels, tandis que les sorties connectées remplacent les valeurs reçues. Après l’exécution des deux graphes, `hue` décale une seule fois la teinte de `BaseColor` avant l’éclairage et les reflets, et `opacity` multiplie l’`Alpha` du graphe en plus de l’alpha de la teinte. Un pixel totalement transparent ne bloque aucune lumière et ne reçoit aucun reflet.
+Au départ, `SurfaceInput` reçoit le RVB et l’alpha du sprite ainsi que `lightBlock` et `lightingWeight`. Les canaux non connectés passent tels quels, tandis que les sorties connectées remplacent les valeurs reçues. Après l’exécution du graphe, `hue` décale une seule fois la teinte de `BaseColor` avant l’éclairage et les reflets, et `opacity` multiplie l’`Alpha` du graphe en plus de l’alpha de la teinte. Un pixel totalement transparent ne bloque aucune lumière et ne reçoit aucun reflet.
 
 Un `VertexOffset` non connecté n’ajoute aucun déplacement. Réglez `rendering.maxVertexOffset` sur des bornes `[x, y]` non négatives englobant tous les déplacements possibles (y compris les plages de paramètres), pour le culling et le cadrage de l’aperçu. L’échantillonnage de texture est réservé au stade fragment. Les connexions non valides entre stades produisent des diagnostics du compilateur.
 
@@ -93,47 +89,19 @@ Dans **Aperçu**, choisissez une **Texture d’aperçu** et définissez les born
 
 *Réglez le rectangle de l’image d’aperçu, la lumière ambiante et la lumière ponctuelle facultative dans **Paramètres d’aperçu**.*
 
-Les diagnostics de compilation apparaissent sous les onglets de droite et mettent en évidence le nœud fautif lorsqu’il est identifiable ; cliquez sur une erreur pour passer à **Graphe de nœuds** et le cibler. **Afficher le shader généré** affiche le GLSL de sommets et de fragments généré. Les graphes sont compilés en GLSL par le compilateur natif et n’acceptent pas de code source de shader brut ; les cartes de normales, l’héritage de graphe et les sous-graphes ne sont pas pris en charge.
+Les diagnostics de compilation apparaissent sous les onglets de droite et mettent en évidence le nœud fautif lorsqu’il est identifiable ; cliquez sur une erreur pour passer à **Graphe de nœuds** et le cibler. Les graphes sont compilés en GLSL par le compilateur natif et n’acceptent pas de code source de shader brut ; les cartes de normales, l’héritage de graphe et les sous-graphes ne sont pas pris en charge.
 
-## Combinaisons de matériaux
+## Exportation des matériaux
 
-Les combinaisons tuile + calque des cartes sont découvertes automatiquement pendant l’initialisation du jeu. N’ouvrez **Jeu → Combinaisons de matériaux** que pour enregistrer des combinaisons supplémentaires utilisées dynamiquement par des scripts (par exemple pour affecter des matériaux de calque ou construire des cartes à l’exécution). Changer le matériau individuel d’un acteur ou d’un contrôle UI, ou modifier les propriétés intégrées ou les valeurs de paramètres, ne nécessite aucune entrée supplémentaire.
+Après avoir modifié le graphe, les paramètres ou les réglages de **Rendu**, lancez **Exporter**. **Enregistrer** conserve le graphe modifiable et efface le `compiledContent` périmé, tandis qu’un simple déplacement des nœuds ou un changement de vue le conserve. Les aperçus compilent les modifications non enregistrées en mémoire.
 
-| Liste | Contenu |
-|---|---|
-| **Matériau** | Tous les matériaux sous `Data/Materials`, avec **Matériau par défaut** en premier (évalué avant le calque). |
-| **Calque** | Les mêmes matériaux, sans entrée vide/par défaut. |
-| **Combinaisons existantes** | Uniquement les combinaisons supplémentaires enregistrées (`Material + Layer`) ; les combinaisons de carte détectées automatiquement sont omises. |
+L’exportation écrit `compiledContent` dans chaque fichier JSON de matériau et génère le matériau par défaut intégré dans `Data/DefaultMaterial.json` ; conservez ces fichiers sous contrôle de version. Les champs `vertex`, `color`, `transmission` et `source` contiennent chacun un tableau de lignes GLSL, les trois programmes de fragments partageant le programme de sommets. `uniforms`, `usesLocalPosition` et `analysis` décrivent les liaisons de paramètres, l’utilisation des coordonnées locales et le comportement par instance.
 
-Les listes affichent les chemins relatifs à `Data/Materials`, en conservant les sous-répertoires et en omettant l’extension `.json`. Le matériau de réflexion apparaît sous le nom `Reflection`. Sélectionnez une entrée dans **Matériau** et dans **Calque**, puis cliquez sur **Ajouter**. Le bouton reste désactivé si une entrée manque ou si la paire ordonnée existe déjà. `A + B` et `B + A` sont deux paires distinctes. Un matériau peut se combiner avec lui-même. Sélectionnez une entrée enregistrée pour activer **Supprimer**. Survolez une miniature pour voir le matériau en mouvement. Chaque paire enregistrée affiche côte à côte les miniatures du matériau de base et du matériau du calque pour examiner chaque effet séparément.
-
-Chaque ajout ou suppression est enregistré immédiatement (ouvrir la fenêtre ou sélectionner n’écrit rien ; un échec d’enregistrement affiche une erreur et conserve la liste). Les références enregistrées manquantes sont signalées et restent supprimables ; la préparation à l’exécution signale les références manquantes avec leur emplacement source.
-
-L’éditeur gère `Data/MaterialCombinations.json` automatiquement (ne le modifiez pas à la main) : il le crée au premier ajout et le supprime quand il est vide. Chaque élément de `additionalCombinations` enregistre des chemins complets `Data/Materials/...json` dans `material` (chaîne vide pour le matériau par défaut) et `layer`. Les modèles et les paquets de jeu incluent ce fichier ; les modifications prennent effet à la prochaine préparation du cache de matériaux.
-
-## Génération à l’exécution
-
-Enregistrez les modifications de matériau avant d’exécuter le jeu. Pendant `SceneInit`, le compilateur de matériaux natif génère les shaders GLSL et les métadonnées sous `<user-data>/Assets/Shaders/MaterialGenerated` (indépendamment de **Exporter** dans l’éditeur). Les aperçus sur ordinateur compilent les instantanés non enregistrés en mémoire avec le même compilateur, sans écrire le cache d’exécution.
-
-- **Programmes découverts :** la préparation compile chaque matériau individuel (plus le matériau intégré par défaut) ainsi que l’union dédupliquée et triée par chemin des [combinaisons supplémentaires](#combinaisons-de-matériaux) et de l’utilisation dans les cartes. La lecture des sources suit la [priorité des ressources du répertoire utilisateur](<Paramètres du projet et organisation des ressources.md#résolution-des-ressources-au-runtime>).
-- **Analyse des cartes :** la préparation parcourt récursivement toutes les cartes ordinaires sous `Data/Maps` (y compris les cartes enfants de la carte du monde), quelle que soit la carte de démarrage ou leur visibilité. Chaque calque doté d’un matériau est associé aux matériaux de base des tuiles et AutoTiles posés sur ce calque (les tuiles sans matériau utilisent le matériau par défaut ; les entrées de tileset inutilisées sont ignorées). Les scripts ne sont ni analysés ni exécutés.
-- **Structure du cache :** `Data/Materials/Reflection.json` correspond à `Assets/Shaders/MaterialGenerated/Materials/Reflection/`, et le matériau intégré par défaut à `Assets/Shaders/MaterialGenerated/Builtin/Default/`.
-
-| Entrée | Contenu |
-|---|---|
-| `resource.json` | Déclarations de paramètres, valeurs par défaut et `maxVertexOffset`. |
-| `single/` | Matériau de base sans calque. |
-| `layers/<chemin relatif sans .json>/` | Matériau de base combiné au matériau de calque indiqué. |
-
-Chaque répertoire de programme contient `vertex.vert`, `color.frag`, `transmission.frag`, `source.frag` et les métadonnées `program.json` (les correspondances de sortie en conflit sont rejetées). Les noms de fichiers logiques correspondent à des suffixes de shader chiffrés et à des métadonnées `.ldc` lorsque les [paramètres de chiffrement de l’empaquetage](<Exécution, débogage et empaquetage.md#empaquetage>) les activent.
-
-- **Validation du cache :** le cache n’est réutilisé que si le contenu d’entrée, la version du générateur, les paramètres de chiffrement et les hachages des fichiers générés correspondent ; les fichiers modifiés, manquants ou endommagés sont régénérés. Les remplacements sont construits et vérifiés de façon atomique avant publication (aucune sortie partielle en cas d’échec ou d’annulation) ; en cas de succès, les combinaisons obsolètes et les formes en clair/chiffrées sont purgées.
-- **Stockage du cache :** toujours stocké sous forme de fichiers non archivés (même avec `.ldpak`), exclu des modèles et des paquets, et supprimable sans risque lorsque le jeu est arrêté (recréé au prochain lancement).
-- **Ordre d’initialisation :** la [scène d’initialisation](<../Scripts Lua et Blueprint/Gameplay par défaut/Vue d’ensemble du modèle par défaut.md#entrée-et-modules>) par défaut termine la préparation des matériaux avant de créer des shaders ou des éléments UI/graphiques dépendant des matériaux ; les scènes d’initialisation personnalisées doivent faire de même. Voir [Préparation du cache de matériaux](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Cartes et matériaux.md#préparation-du-cache-de-matériaux>). Lors du dessin, les fichiers d’exécution préparés et les paramètres sont liés directement.
+Le jeu lit directement les programmes exportés et prépare les shaders pour l’API graphique cible. Si un programme manque ou est invalide, exportez de nouveau le projet et recréez le paquet concerné.
 
 ## Format de fichier
 
-Le JSON de matériau est fixé à la version `1` :
+Exemple de matériau modifiable avant l’exportation (version `1`) :
 
 ```json
 {

@@ -24,7 +24,7 @@ Le démarrage appelle explicitement les fonctions ci-dessous — charger leurs m
 À chaque lancement, `SceneInit` fait apparaître en fondu une image de démarrage plein écran affichant `"Made With Ludork Engine"` en blanc, centré sur un fond gris :
 
 - **Durée :** apparition en fondu sur `0.30` seconde, visibilité complète pendant au moins `0.20` seconde (ou plus longtemps, jusqu’à la fin des vérifications initiales du cache), puis disparition en fondu sur `0.25` seconde avant d’afficher l’arrière-plan Init, la barre de progression et le libellé d’étape.
-- **Étapes de préparation :** pendant le fondu d’apparition, `SceneInit` détermine quels matériaux doivent être exportés, quels shaders doivent être compilés et quelles animations doivent être compressées. Sa [tâche requise](<../../Premiers pas/Ludork Lua avancé.md#tâches-coopératives-et-lots-de-fichiers>) exécute ces trois étapes dans l’ordre (en sautant celles qui n’ont rien à faire), puis charge les données de jeu partagées.
+- **Étapes de préparation :** pendant le fondu d’apparition, `SceneInit` détermine quels shaders doivent être compilés et quelles animations doivent être compressées. Sa [tâche requise](<../../Premiers pas/Ludork Lua avancé.md#tâches-coopératives-et-lots-de-fichiers>) restaure ou compile les shaders, compresse les animations en attente puis charge les données de jeu partagées.
 - **Progression et achèvement :** chaque étape active occupe une part égale de la barre de progression, avec un libellé localisé en dessous. Lorsque tous les caches sont à jour, le seul libellé est `"Loading game data..."`. L’achèvement de la tâche ouvre la scène de titre ; tout échec d’une opération requise arrête le démarrage. Voir [Planification des caches graphiques](<../Modules globaux et Core/Core Modules/Engine/Cartes et matériaux.md#planification-des-caches-graphiques>).
 
 Le comportement en arrière-plan et à la reprise sur mobile suit le [cycle de vie SceneBase](<../Modules globaux et Core/Core Modules/GlobalCore/Scènes et système.md#scenebase>).
@@ -41,7 +41,7 @@ Le comportement en arrière-plan et à la reprise sur mobile suit le [cycle de v
 | `Scripts/Internal/UI` | Views Lua générées depuis `Data/UI` par **Exporter**. Les fichiers UI et de locale générés sont omis des modèles et du contrôle de version ; exportez le projet avant de l’exécuter pour la première fois (voir [Processus de création de l’UI déclarative](<../UI déclarative/Processus de création.md>)). |
 | `Scripts/Mixins` | Modules de Mixin de script directement attachables et leurs fichiers compagnons `_meta.lua`. |
 | `Data/Blueprints` | Définitions des classes d’acteurs et code Lua généré lors de la [Compilation des Blueprints](<../Scripts Blueprint/Flux d’exécution, événements et variables.md#compilation-des-blueprints>). |
-| `Data/Materials` | Graphes de matériaux créés ; `SceneInit` génère les shaders d’exécution et les métadonnées dans le répertoire de données utilisateur (les modèles livrent les graphes sources, pas les caches). |
+| `Data/Materials` | Graphes de matériaux modifiables et programmes GLSL exportés (`compiledContent`) ; le runtime lit directement les programmes intégrés. |
 | `Data/General` | Bases de données générales pour les objets, ennemis, équipements, classes, joueurs, états et effets spéciaux. |
 | `Data/Maps`, `Data/Tilesets` | Cartes jouables et définitions de tilesets. |
 | `Engine/` | Runtime C++ natif, modules et dépendances. |

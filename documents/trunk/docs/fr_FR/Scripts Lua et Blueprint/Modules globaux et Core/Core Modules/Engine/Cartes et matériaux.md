@@ -46,7 +46,6 @@ Obtenez les textures d’AutoTile via `TextureManager.requestAutoTile` avant de 
 | Champ | Type | Valeur par défaut | Notes |
 |---|---|---|---|
 | `visible` | `bool` | `true` | — |
-| `material` | `string` | — | — |
 
 ### Fonctions et événements
 
@@ -133,9 +132,8 @@ Chaque acteur et chaque `CharacterView` possède son propre objet `surfaceProper
 Les matériaux déclarés résident sous `Data/Materials/<name>.json` avec `type: "material"` et `version: 1`.
 
 - **Valeurs par défaut et chemins :** un chemin vide (`""`) utilise la surface intégrée pour un acteur, un contrôle `CharacterView`, une tuile ou un AutoTile, chacun acceptant un seul matériau personnalisé. Un chemin non vide invalide provoque une erreur. Les textures auxiliaires utilisent des chemins canoniques `/Game/Assets/...`, et l’hôte fournit la texture du sprite, l’image actuelle, la transformation et le temps.
-- **Cache d’exécution préparé :** l’initialisation génère les shaders et les métadonnées d’exécution dans le répertoire de données utilisateur, et le rendu charge ces fichiers préparés (y compris leurs formes chiffrées). La préparation couvre chaque matériau individuel ainsi que les combinaisons base/calque découvertes dans les cartes enregistrées et les [combinaisons supplémentaires](<../../../../Guide de l’éditeur/Matériaux.md#combinaisons-de-matériaux>) de l’éditeur.
-- **Combinaisons dynamiques :** enregistrez à l’avance les combinaisons qui n’apparaissent que dans des cartes construites dynamiquement ou lors de changements de matériau de calque à l’exécution (les changements de matériau d’acteur ou d’UI et les modifications de paramètres ne nécessitent aucune entrée supplémentaire). Dessiner une combinaison non préparée échoue au lieu de compiler pendant le rendu.
-- **Surcharges d’aperçu en C++ natif :** `MaterialResource::load` charge les ressources d’exécution préparées, tandis que `MaterialResource::fromData` construit une ressource à partir d’une définition de graphe pour la génération du cache ou la compilation d’aperçu. Les intégrations d’aperçu peuvent conserver un instantané `MaterialResource::Overrides` et l’activer par requête via `ScopedOverrides` sur le même thread d’aperçu (remplacez-le quand les documents changent ; les portées ne persistent pas entre les requêtes). Voir [Génération à l’exécution](<../../../../Guide de l’éditeur/Matériaux.md#génération-à-lexécution>).
+- **Programmes d’exécution :** le rendu lit `compiledContent` dans la ressource de matériau ; voir [Exportation des matériaux](<../../../../Guide de l’éditeur/Matériaux.md#exportation-des-matériaux>).
+- **Surcharges d’aperçu en C++ natif :** `MaterialResource::load` charge les ressources d’exécution préparées, tandis que `MaterialResource::fromData` construit une ressource à partir d’une définition de graphe pour l’aperçu ou l’exportation dans PreviewHost. Les intégrations d’aperçu peuvent conserver un instantané `MaterialResource::Overrides` et l’activer par requête via `ScopedOverrides` sur le même thread d’aperçu (remplacez-le quand les documents changent ; les portées ne persistent pas entre les requêtes).
 
 | Section du fichier | Contenu |
 |---|---|
@@ -154,20 +152,18 @@ Après avoir défini le nom de l’application, appelez `Engine.planGraphicsCach
 | Statut | Action |
 |---|---|
 | `"planning"` | Attendez la fin des vérifications des entrées et du cache. |
-| `"planned"` | Lisez `needsMaterialExport()` et `needsShaderCompilation()` pour choisir les libellés de progression, puis appelez `startMaterials()` même en cas de succès de cache. |
-| `"materials"` | La publication des matériaux est en cours. |
-| `"materialsReady"` | Appelez `startShaders()` (les succès de cache restaurent tout de même les programmes de shader préparés). |
+| `"planned"` | Consultez `needsShaderCompilation()` pour le libellé de progression, puis appelez `startShaders()` même si le cache est valide afin de restaurer les programmes GPU. |
 | `"shaders"` | La restauration ou la compilation des shaders est en cours. |
 | `"ready"` | Appelez `getResult()` pour terminer. |
 | `"failed"` ou `"cancelled"` | `getResult()` lève l’erreur d’échec ou l’erreur d’état d’annulation stockée. |
 
-`getProgress()` renvoie la fraction de l’étape active dans `0–1`. Ne démarrez chaque étape que depuis son état d’attente, et ne lisez les deux indicateurs de travail qu’après le succès de la planification.
+`getProgress()` indique la progression de l’étape en cours dans `0–1`. Attendez que la planification réussisse pour appeler `needsShaderCompilation()` et `startShaders()`.
 
-> **Important :** le plan détient le verrou de préparation graphique tant qu’il attend dans `"planned"` et `"materialsReady"`, ce qui bloque les autres préparations. Appelez toujours `cancel()` pour arrêter le worker et libérer le verrou si vous abandonnez le plan ou quittez la scène prématurément. Pour des combinaisons d’étapes personnalisées, utilisez la [préparation des shaders](#préparation-des-shaders-en-mrb).
+> **Important :** le plan détient le verrou de préparation graphique tant qu’il attend dans `"planned"`, ce qui bloque les autres préparations. Appelez toujours `cancel()` pour arrêter le worker et libérer le verrou si vous abandonnez le plan ou quittez la scène prématurément. Pour des combinaisons d’étapes personnalisées, utilisez la [préparation des shaders](#préparation-des-shaders-en-mrb).
 
-### Préparation du cache de matériaux
+### Préparation des shaders en MRB
 
-`Engine.prepareMaterialCache()` démarre la préparation des matériaux en arrière-plan et renvoie un `Engine.MaterialCacheRequest` réservé à Lua (aucun nœud Blueprint). Appelez-la après avoir défini le nom de l’application et terminez-la avant de créer des éléments graphiques dépendant des matériaux ; elle produit le GLSL et les métadonnées d’exécution sans précompiler les programmes GPU.
+`Engine.prepareShaderCache(additionalPrograms = {})` renvoie un `Engine.ShaderCacheRequest` réservé à Lua (aucun nœud Blueprint). Appelez-la après avoir défini le nom de l’application, avant de charger les shaders du jeu ou de construire des éléments graphiques qui en ont besoin (le `SceneInit` par défaut utilise la [planification des caches graphiques](#planification-des-caches-graphiques)).
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
@@ -176,11 +172,7 @@ Après avoir défini le nom de l’application, appelez `Engine.planGraphicsCach
 | `getResult` | — | — | Lua uniquement. Ne renvoie rien sur Ready, relance l’erreur stockée sur Failed, ou lève une erreur d’état sur Pending/Cancelled. |
 | `cancel` | — | — | Lua uniquement. Demande l’annulation et attend la fin du worker. |
 
-Interrogez la requête au fil des images pour que l’écran d’initialisation puisse se mettre à jour, appelez `getResult()` sur Ready ou Failed pour propager les erreurs, et annulez la requête en quittant la scène d’initialisation. Voir [Génération à l’exécution](<../../../../Guide de l’éditeur/Matériaux.md#génération-à-lexécution>) pour la politique de cache et les paramètres de chiffrement.
-
-### Préparation des shaders en MRB
-
-`Engine.prepareShaderCache(additionalPrograms = {})` renvoie un `Engine.ShaderCacheRequest` réservé à Lua (aucun nœud Blueprint) qui partage le contrat `getStatus`, `getProgress`, `getResult` et `cancel` de la [Préparation du cache de matériaux](#préparation-du-cache-de-matériaux). Appelez-la après avoir défini le nom de l’application et terminé le cache de matériaux, avant de charger les shaders du jeu ou de construire des éléments graphiques qui en ont besoin (le `SceneInit` par défaut utilise la [planification des caches graphiques](#planification-des-caches-graphiques)).
+Interrogez la requête au fil des images pour que l’écran d’initialisation puisse se mettre à jour, appelez `getResult()` sur Ready ou Failed pour propager les erreurs, et annulez la requête en quittant la scène d’initialisation.
 
 - **Format de la liste de programmes :** `additionalPrograms` est un tableau de tableaux de chemins, chacun déclarant un programme avec des chemins `/Game/Assets/...` en `.vert`, `.geom` et `.frag` (en conservant les suffixes sources pour les ressources chiffrées).
 - **Entrées automatiques et explicites :** la préparation par défaut couvre les programmes du moteur, les passes de matériau, les ressources autonomes et les paires vertex/fragment de même nom. Enregistrez les paires de noms différents, les programmes complets avec stade de géométrie, ou tout stade qui doit aussi se charger indépendamment de sa paire de même nom. Les entrées explicites excluent leurs chemins de l’appariement automatique et de l’inférence à stade unique ; listez donc chaque programme complet ou autonome que vous comptez charger.
@@ -213,7 +205,7 @@ Règles d’évaluation du graphe et des nœuds :
 - **Nœuds officiels :** `Constant`, `Parameter` (`properties.id` sélectionne un paramètre exposé), `Time`, `LocalUV`, `TextureUV`, `LocalPosition`, `WorldPosition`, `FrameSize`, `SurfaceInput`, `SampleSprite`, `SampleTexture`, l’arithmétique scalaire/vectorielle, `Dot`, `Abs`, `Floor`, `Fract`, `Sin`, `Clamp`, `Smoothstep`, `Lerp`, `Compose`, `Swizzle` et `HueShift` (en degrés).
 - **Coordonnées UV :** `LocalUV` fournit les coordonnées normalisées dans l’image courante, tandis que `TextureUV` les fournit sur toute la texture liée (les deux renvoient un `vec2` au stade fragment uniquement). Reliez `TextureUV.Value` à `SampleTexture.UV` pour échantillonner un atlas de masques reprenant la disposition du sprite.
 - **Échantillonnage de sprite :** `SampleSprite` prend des UV locales à l’image et renvoie `Color`, `Alpha` et `RGBA`, en renvoyant transparent en dehors de l’image actuelle. Divisez les décalages en pixels par `FrameSize` avant de les ajouter à `LocalUV` ; l’échantillonnage d’AutoTile couvre la cellule complète assemblée, au-delà des jointures de demi-cellules.
-- **Déplacement des sommets et empilement des calques :** la branche `VertexOffset` peut utiliser des positions, le temps, des paramètres et des calculs, mais ne peut pas échantillonner de textures ; la sortie est bornée à `maxVertexOffset` et le culling tient compte de cette marge. Les matériaux de tuile s’exécutent avant les matériaux de calque, les deux décalages étant calculés depuis les coordonnées d’origine puis additionnés. Les matériaux de calque ne modifient que les sorties connectées et n’affectent jamais les acteurs posés sur ce calque (ainsi `WaterWind` déplace les tuiles tout en préservant les propriétés de surface de chaque tuile).
+- **Déplacement des sommets :** la branche `VertexOffset` peut utiliser des positions, le temps, des paramètres et des calculs, mais ne peut pas échantillonner de textures ; la sortie est bornée à `maxVertexOffset` et le culling tient compte de cette marge.
 
 ### Paramètres d’acteur
 
@@ -248,7 +240,6 @@ Enregistrement de données de construction pour construire un `Engine.TileLayer`
 | `autoTilePool` | `Engine.AutoTile[]` | — | — |
 | `autoTileKeys` | `string[]` | — | — |
 | `layerTilesetKey` | `string` | `""` | — |
-| `material` | `string` | `""` | — |
 
 ### Fonctions et événements
 

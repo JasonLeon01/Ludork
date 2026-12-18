@@ -4,7 +4,7 @@ La fenêtre d’affichage de carte, le canevas de composition du monde et les mi
 
 ## Vue de carte native
 
-Les cartes ordinaires, le canevas de composition du monde et les miniatures des cartes enfants partagent le moteur de rendu du jeu, y compris les tuiles et acteurs animés, les composants Emitter, les matériaux de tuiles, de calques et d’acteurs, l’éclairage, le brouillard et le panorama. L’aperçu résout les données actuelles en mémoire de la carte, des Blueprints, des matériaux, des particules et des courbes — y compris les modifications non enregistrées et les surcharges d’instance — dans les limites de la [frontière aperçu/gameplay](<Vue d’ensemble.md#aperçu-et-gameplay>).
+Les cartes ordinaires, le canevas de composition du monde et les miniatures des cartes enfants partagent le moteur de rendu du jeu, y compris les tuiles et acteurs animés, les composants Emitter, les matériaux de tuiles, d’AutoTiles et d’acteurs, l’éclairage, le brouillard et le panorama. L’aperçu résout les données actuelles en mémoire de la carte, des Blueprints, des matériaux, des particules et des courbes — y compris les modifications non enregistrées et les surcharges d’instance — dans les limites de la [frontière aperçu/gameplay](<Vue d’ensemble.md#aperçu-et-gameplay>).
 
 Ouvrez une carte ou un monde depuis la **Liste des cartes** pour en afficher l’aperçu. La peinture, la sélection, les transformations d’acteurs, Annuler et le placement dans le monde sont décrits dans [Tilesets, AutoTiles et cartes](<../Guide de l’éditeur/Tilesets, AutoTiles et cartes.md>) ; pour la préparation du runtime et les messages d’hôte indisponible, voir [Compilation, publication et dépannage](<Compilation, publication et dépannage.md>).
 

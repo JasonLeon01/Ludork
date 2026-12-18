@@ -4,7 +4,7 @@ The map viewport, world composition canvas and child-map thumbnails share Ludork
 
 ## Native map view
 
-Ordinary maps, the world composition canvas and child-map thumbnails share the game renderer, including animated tiles and Actors, Emitter components, tile, layer and Actor materials, lighting, fog and panorama. Previewing resolves current in-memory map, Blueprint, material, particle and curve data—including unsaved changes and instance overrides—within the [preview/gameplay boundary](<Overview.md#preview-and-gameplay>).
+Ordinary maps, the world composition canvas and child-map thumbnails share the game renderer, including animated tiles and Actors, Emitter components, tile, autotile and Actor materials, lighting, fog and panorama. Previewing resolves current in-memory map, Blueprint, material, particle and curve data—including unsaved changes and instance overrides—within the [preview/gameplay boundary](<Overview.md#preview-and-gameplay>).
 
 Open a map or world from the **Map List** to preview it. Painting, selection, Actor transforms, Undo and world placement are described in [Tilesets, Autotiles and Maps](<../Editor User Guide/Tilesets Autotiles and Maps.md>); for runtime preparation and unavailable-host messages, see [Build, Publish and Troubleshooting](<Build Publish and Troubleshooting.md>).
 

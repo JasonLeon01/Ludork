@@ -46,7 +46,6 @@ Obtain autotile textures through `TextureManager.requestAutoTile` before constru
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `visible` | `bool` | `true` | — |
-| `material` | `string` | — | — |
 
 ### Functions and events
 
@@ -133,9 +132,8 @@ Each Actor and `CharacterView` owns a single `surfaceProperties` object, and rea
 Authored materials live under `Data/Materials/<name>.json` with `type: "material"` and `version: 1`.
 
 - **Defaults and paths:** An empty path (`""`) uses the built-in surface on an Actor, `CharacterView`, tile or autotile, each accepting at most one custom material; an invalid non-empty path raises an error. Auxiliary textures use canonical `/Game/Assets/...` paths, while the host supplies the sprite texture, current frame, transform and time.
-- **Prepared runtime cache:** Initialisation generates shaders and runtime metadata in the user data directory, and rendering loads those prepared files (including encrypted forms). Preparation covers every individual material plus base/layer combinations discovered from saved maps and the editor's [additional combinations](<../../../../Editor User Guide/Materials.md#material-combinations>).
-- **Dynamic combinations:** Register combinations in advance if they only appear in dynamically constructed maps or runtime layer-material changes (Actor/UI material switches and parameter edits need no extra entry). Drawing an unprepared combination fails rather than compiling during rendering.
-- **Native C++ preview overrides:** `MaterialResource::load` loads prepared runtime resources, while `MaterialResource::fromData` builds a resource from a graph definition for cache generation or preview compilation. Preview integrations can keep a `MaterialResource::Overrides` snapshot and activate it per request via `ScopedOverrides` on the same preview thread (replace when documents change; scopes do not persist between requests). See [Runtime generation](<../../../../Editor User Guide/Materials.md#runtime-generation>).
+- **Runtime programs:** Rendering reads `compiledContent` from the material asset; see [Exporting materials](<../../../../Editor User Guide/Materials.md#exporting-materials>).
+- **Native C++ preview overrides:** `MaterialResource::load` loads prepared runtime resources, while `MaterialResource::fromData` builds a resource from a graph definition for preview or export in PreviewHost. Preview integrations can keep a `MaterialResource::Overrides` snapshot and activate it per request via `ScopedOverrides` on the same preview thread (replace when documents change; scopes do not persist between requests).
 
 | File section | Contents |
 |---|---|
@@ -154,20 +152,18 @@ After setting the application name, call `Engine.planGraphicsCaches()` to inspec
 | Status | Action |
 |---|---|
 | `"planning"` | Wait for input and cache checks to finish. |
-| `"planned"` | Read `needsMaterialExport()` and `needsShaderCompilation()` to select progress labels, then call `startMaterials()` even on a cache hit. |
-| `"materials"` | Material publication is running. |
-| `"materialsReady"` | Call `startShaders()` (cache hits still restore prepared shader programs). |
+| `"planned"` | Check `needsShaderCompilation()` for the progress label, then call `startShaders()` even on a cache hit to restore GPU programs. |
 | `"shaders"` | Shader restoration or compilation is running. |
 | `"ready"` | Call `getResult()` to finish. |
 | `"failed"` or `"cancelled"` | `getResult()` raises the stored failure or cancellation state error. |
 
-`getProgress()` returns the active stage's fraction in `0–1`. Start each stage only from its waiting state, and read both work flags only after planning succeeds.
+`getProgress()` returns the current stage's progress in `0–1`. Only call `needsShaderCompilation()` and `startShaders()` once planning succeeds.
 
-> **Important:** The plan holds the graphics preparation lock while waiting in `"planned"` and `"materialsReady"`, blocking other preparations. Always call `cancel()` to stop the worker and release the lock if you abandon the plan or leave the scene early. For custom stage combinations, use [shader preparation](#shader-preparation-in-mrb).
+> **Important:** The plan holds the graphics preparation lock while waiting in `"planned"`, blocking other preparations. Always call `cancel()` to stop the worker and release the lock if you abandon the plan or leave the scene early. For custom stage combinations, use [shader preparation](#shader-preparation-in-mrb).
 
-### Material cache preparation
+### Shader preparation in MRB
 
-`Engine.prepareMaterialCache()` starts background material preparation and returns a Lua-only `Engine.MaterialCacheRequest` (no Blueprint nodes). Call it after setting the application name and finish before creating material-dependent graphics; it produces GLSL and runtime metadata without precompiling GPU programs.
+`Engine.prepareShaderCache(additionalPrograms = {})` returns a Lua-only `Engine.ShaderCacheRequest` (no Blueprint node). Call it after setting the application name, before loading game shaders or constructing graphics that need them (the default `SceneInit` uses [graphics cache planning](#planning-graphics-caches)).
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
@@ -176,11 +172,7 @@ After setting the application name, call `Engine.planGraphicsCaches()` to inspec
 | `getResult` | — | — | Lua only. Returns nothing on Ready, rethrows the stored error on Failed, or raises a state error on Pending/Cancelled. |
 | `cancel` | — | — | Lua only. Requests cancellation and waits for the worker to finish. |
 
-Poll across frames so the initialisation screen can update, call `getResult()` on Ready or Failed to propagate errors, and cancel the request when leaving the initialisation scene. See [Runtime generation](<../../../../Editor User Guide/Materials.md#runtime-generation>) for cache policy and encryption settings.
-
-### Shader preparation in MRB
-
-`Engine.prepareShaderCache(additionalPrograms = {})` returns a Lua-only `Engine.ShaderCacheRequest` (no Blueprint node) sharing the `getStatus`, `getProgress`, `getResult` and `cancel` contract from [Material cache preparation](#material-cache-preparation). Call it after setting the application name and completing the material cache, before loading game shaders or constructing graphics that need them (the default `SceneInit` uses [graphics cache planning](#planning-graphics-caches)).
+Poll across frames so the initialisation screen can update, call `getResult()` on Ready or Failed to propagate errors, and cancel the request when leaving the initialisation scene.
 
 - **Program list format:** `additionalPrograms` is an array of path arrays, each declaring one program with `.vert`, `.geom` and `.frag` `/Game/Assets/...` paths (keeping source suffixes for encrypted assets).
 - **Automatic vs explicit entries:** Default preparation covers engine programs, material passes, standalone assets and matching-name vertex/fragment pairs. Register non-matching pairs, complete geometry programs, or any stage that must also load independently of its matching-name pair. Explicit entries exclude their paths from automatic pairing and single-stage inference, so list every full or standalone program you intend to load.
@@ -213,7 +205,7 @@ Graph evaluation and node rules:
 - **Official nodes:** `Constant`, `Parameter` (`properties.id` selects an exposed parameter), `Time`, `LocalUV`, `TextureUV`, `LocalPosition`, `WorldPosition`, `FrameSize`, `SurfaceInput`, `SampleSprite`, `SampleTexture`, scalar/vector arithmetic, `Dot`, `Abs`, `Floor`, `Fract`, `Sin`, `Clamp`, `Smoothstep`, `Lerp`, `Compose`, `Swizzle` and `HueShift` (degrees).
 - **UV coordinates:** `LocalUV` returns normalised coordinates within the current frame, whereas `TextureUV` returns normalised coordinates across the entire bound texture (both output `vec2` in the fragment stage only). Connect `TextureUV.Value` to `SampleTexture.UV` to sample a mask atlas matching the sprite's layout.
 - **Sprite sampling:** `SampleSprite` takes frame-local UV and returns `Color`, `Alpha` and `RGBA`, returning transparent outside the current frame. Divide pixel offsets by `FrameSize` before adding to `LocalUV`; autotile sampling spans the assembled full cell across half-cell seams.
-- **Vertex displacement and layer stacking:** The `VertexOffset` branch may use positions, time, parameters and maths, but cannot sample textures; output clamps to `maxVertexOffset` and culling accounts for that margin. Tile materials run before layer materials, with both offsets computed from original coordinates and summed. Layer materials alter only connected outputs and never affect Actors on that layer (so `WaterWind` displaces tiles while preserving each tile's surface properties).
+- **Vertex displacement:** The `VertexOffset` branch may use positions, time, parameters and maths, but cannot sample textures; output clamps to `maxVertexOffset` and culling accounts for that margin.
 
 ### Actor parameters
 
@@ -248,7 +240,6 @@ Builder data record for constructing an `Engine.TileLayer`. The incremental cons
 | `autoTilePool` | `Engine.AutoTile[]` | — | — |
 | `autoTileKeys` | `string[]` | — | — |
 | `layerTilesetKey` | `string` | `""` | — |
-| `material` | `string` | `""` | — |
 
 ### Functions and events
 
