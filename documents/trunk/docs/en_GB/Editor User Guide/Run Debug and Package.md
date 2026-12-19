@@ -126,6 +126,8 @@ In the right pane, the upper section lists the options applicable to the selecte
 
 **Enable Virtual Joystick** is available when packaging a C++ Source game for Android, iOS, HarmonyOS or WebGL, enabling the [on-screen joystick](<../Lua and Blueprint Scripting/Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>) in mobile players (phones and tablets on HarmonyOS) as well as desktop and mobile browsers. The checkbox resets to unchecked each time **Pack Project** opens. On the command line, pass `--enable-virtual-joystick` to `android-pack`, `ios-pack`, `harmony-pack` or `web-pack` for that build.
 
+On iOS, HarmonyOS and Android, checking the device export option immediately probes for a connected, compatible device; if none is ready, the editor clears and disables that checkbox without an alert until **Pack Project** is reopened.
+
 ### Prerequisites, identity and hooks
 
 - **macOS Xcode check:** On macOS, C++ Source projects require a [full Xcode installation](<../Getting Started/Project Templates.md#template-reference>) for macOS, iOS and Standalone conversion. Pack Project checks once on open; if absent, those targets display **Get Xcode** instead of **Confirm** (opening Xcode on the Mac App Store without saving or packing). Close and reopen Pack Project after installation to recheck; switching targets or refocussing the window does not repeat the check. Existing Standalone projects, Android and HarmonyOS skip this check.
@@ -294,11 +296,12 @@ For a **C++ Source** project, **Pack Project** shows **Android** when it detects
 
 Install a stable SDK Platform from API `33` through `37.0` (including `36.1`), Build Tools `36.0.0` or newer, and NDK `r26` or newer. The packer selects the lowest complete, compatible installation of each component and lists its choices in the build log. Cross-compilation also requires host CMake `3.28` or newer and Ninja on Windows or Make on macOS. Windows projects with FFmpeg enabled additionally need Git Bash and GNU Make. See [Mobile and Web builds](<../Native C++ Development/Build and Module Layout.md#mobile-and-web-builds>) for native compiler details.
 
-The selected SDK Platform supplies the Android APIs available at compile time. The APK targets API `36` and runs on Android `7.0` / API `24` or newer in either landscape orientation. Packaging writes the APK and can run without a connected device.
+The selected SDK Platform supplies the Android APIs available at compile time. The APK targets API `36` and runs on Android `7.0` / API `24` or newer in either landscape orientation. By default, packaging writes the APK without requiring a connected device.
 
 **Sign APK** is clear by default, publishing `dist/<game-name>-<full-version>-android-arm64-v8a-unsigned.apk`. Select it to publish only `dist/<game-name>-<full-version>-android-arm64-v8a-signed.apk` using either your own keystore or a temporary key:
 
 - **Own keystore (default):** Leave **Use a temporary signing key** clear, select a JKS or PKCS12 keystore (`.jks`, `.keystore`, `.p12`, `.pfx` or `.pkcs12`; format is detected automatically), and enter its alias and passwords (the key password defaults to the keystore password). You can save the path and alias in `~/Ludork/android-signing.json` and restore them by selecting the same keystore again.
 - **Temporary key:** Select **Use a temporary signing key** to skip the keystore fields. The editor generates a fresh key for that build and deletes the temporary keystore when packaging finishes, fails or is cancelled.
+- **Device export:** Select **Export to connected Android device** (CLI `--export-to-device` with `--sign`) to sign, install and launch on one connected `arm64-v8a` device running Android `7.0` / API `24` or newer with Developer options and USB debugging enabled and authorised. Selecting a detected device enables and locks **Sign APK** (allowing either your own keystore or a temporary key) and uses `platform-tools/adb` from the selected Android SDK. If the device already has the game installed under a different signing key, installation stops with a signature-mismatch diagnostic without uninstalling existing app data.
 
 > **Warning:** Android requires updates to an installed app to be signed with the same certificate. Devices reject updates signed with a different key, so an APK built with a temporary key cannot update a previously installed build.
