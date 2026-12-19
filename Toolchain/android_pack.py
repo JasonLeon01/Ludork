@@ -18,6 +18,14 @@ import zipfile
 from dataclasses import dataclass, replace
 from typing import BinaryIO, TextIO
 
+from .android_device import (
+    AndroidDevice,
+    install_and_launch_apk,
+    probe_android_devices,
+    redact_device_diagnostic,
+    require_adb,
+    select_android_device,
+)
 from .android_sdk import AndroidSdk, android_sdk_at, host_binary, lowest_package, package_properties
 from . import tool_process
 from . import server_config
@@ -29,6 +37,7 @@ from .tool_paths import resolve_toolchain_directory
 from .pack_error import PackError
 from .packaging_constants import (
     MOBILE_PROJECT_DIRECTORIES,
+    EXIT_DEVICE,
     EXIT_PROJECT,
     EXIT_SIGNING,
     EXIT_TOOLCHAIN,
@@ -538,13 +547,17 @@ def application_id(game_name: str) -> str:
     return f"com.ludork.g{slug}.h{digest}"
 
 
-def create_context(arguments: argparse.Namespace) -> PackContext:
+def require_supported_host() -> None:
     if not ((sys.platform == "darwin" and platform.machine() == "arm64")
             or (os.name == "nt" and platform.machine().lower() in ("amd64", "x86_64"))):
         raise PackError(
             "Android packaging requires x64 Windows or Apple Silicon macOS.",
             EXIT_TOOLCHAIN,
         )
+
+
+def create_context(arguments: argparse.Namespace) -> PackContext:
+    require_supported_host()
     project_dir, requires_ffmpeg = resolve_project(arguments.project_folder)
     metadata = read_package_metadata(project_dir, arguments.version, arguments.dev)
     if arguments.use_ldpak:
@@ -1764,6 +1777,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ludork-pack android-pack")
     add_package_arguments(parser)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--probe-device", action="store_true")
+    parser.add_argument("--export-to-device", action="store_true")
     parser.add_argument("--compile-lua", action="store_true")
     parser.add_argument("--enable-virtual-joystick", action="store_true")
     parser.add_argument("--encrypt-shaders", action="store_true")
@@ -1773,7 +1788,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--sign", action="store_true")
     parser.add_argument("--keystore", type=pathlib.Path)
     parser.add_argument("--key-alias")
-    parser.add_argument("project_folder", type=pathlib.Path)
+    parser.add_argument("project_folder", type=pathlib.Path, nargs="?")
     parser.add_argument("dist_folder", type=pathlib.Path, nargs="?")
     return parser
 
@@ -1781,9 +1796,28 @@ def create_parser() -> argparse.ArgumentParser:
 def main(arguments: list[str] | None = None) -> int:
     parser = create_parser()
     parsed = parser.parse_args(arguments)
+    if not parsed.probe_device and parsed.project_folder is None:
+        parser.error("the following arguments are required: project_folder")
     signing: AndroidSigningOptions | None = None
+    device: AndroidDevice | None = None
     try:
+        if parsed.probe_device:
+            require_supported_host()
+            sdk_root = resolve_android_sdk_root()
+            adb = require_adb(sdk_root)
+            probe_env = os.environ.copy()
+            probe_env["ANDROID_SDK_ROOT"] = str(sdk_root)
+            probe_env["ANDROID_HOME"] = str(sdk_root)
+            if not probe_android_devices(adb, probe_env, ANDROID_MIN_SDK, ANDROID_ABI):
+                raise PackError("No compatible connected Android device was found.", EXIT_DEVICE)
+            print(json.dumps({"connected": True}), flush=True)
+            return 0
         signing = read_signing_options(parsed, sys.stdin)
+        if parsed.export_to_device and signing is None:
+            raise PackError(
+                "Exporting to an Android device requires APK signing (--sign).",
+                EXIT_SIGNING,
+            )
         context = create_context(parsed)
         validate_template_source(context)
         print(f"Android Studio: {context.studio.app}")
@@ -1796,6 +1830,16 @@ def main(arguments: list[str] | None = None) -> int:
         print(f"System CMake: {context.cmake.executable} ({cmake_version})")
         print(f"{NATIVE_GENERATOR}: {context.make}")
         print(f"Application ID: {context.application_id}")
+        adb_tool: pathlib.Path | None = None
+        if parsed.export_to_device:
+            adb_tool = require_adb(context.sdk.root)
+            device = select_android_device(
+                adb_tool,
+                context.environment,
+                ANDROID_MIN_SDK,
+                ANDROID_ABI,
+            )
+            print(f"Android device: {device.model} (API {device.sdk_int}, {ANDROID_ABI})")
         if signing is not None:
             validate_signing_credentials(context, signing)
         if parsed.check:
@@ -1830,11 +1874,25 @@ def main(arguments: list[str] | None = None) -> int:
             else sign_validate_and_publish_apk(context, apk, manifest, signing)
         )
         print(f"Pack complete: {output}")
+        if device is not None and adb_tool is not None:
+            install_and_launch_apk(
+                adb_tool,
+                context.environment,
+                device,
+                output,
+                context.application_id,
+                ANDROID_ACTIVITY_NAME,
+                ANDROID_MIN_SDK,
+                ANDROID_ABI,
+            )
+            print(f"Installed and launched {context.game_name} on {device.model}.")
         return 0
     except PackError as exception:
         message = str(exception)
         if signing is not None:
             message = redact_signing_diagnostic(message, signing)
+        if device is not None:
+            message = redact_device_diagnostic(message, device.serial)
         print(message, file=sys.stderr)
         return exception.exit_code
     except (LdPakError, UiAssetError) as exception:
@@ -1844,10 +1902,13 @@ def main(arguments: list[str] | None = None) -> int:
         message = str(exception)
         if signing is not None:
             message = redact_signing_diagnostic(message, signing)
+        if device is not None:
+            message = redact_device_diagnostic(message, device.serial)
         print(message, file=sys.stderr)
         return 1
     finally:
-        server_config.cleanup(parsed.project_folder.expanduser())
+        if parsed.project_folder is not None:
+            server_config.cleanup(parsed.project_folder.expanduser())
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ public enum ProjectPackFailure
     HarmonySigningUnavailable,
     HarmonyProjectUnsupported,
     AndroidToolchainUnavailable,
+    AndroidDeviceUnavailable,
     AndroidSigningUnavailable,
     AndroidProjectUnsupported,
     WebToolchainUnavailable,
@@ -117,6 +118,7 @@ public sealed record ProjectPackOptions(
     public bool EnableVirtualJoystick { get; init; }
     public bool ExportToIPhone { get; init; }
     public bool ExportToHarmonyDevice { get; init; }
+    public bool ExportToAndroidDevice { get; init; }
     public string? WslDistribution { get; init; }
     public AndroidSigningOptions? AndroidSigning { get; init; }
     public bool UseTemporaryAndroidSigning { get; init; }
@@ -187,6 +189,34 @@ public sealed class ProjectPackService
         catch (Exception exception) when (exception is Win32Exception or IOException or InvalidOperationException or JsonException)
         {
             return null;
+        }
+    }
+
+    internal static async Task<bool> DetectConnectedDeviceAsync(
+        ProjectPackPlatform platform,
+        CancellationToken cancellationToken)
+    {
+        string? subcommand = platform switch
+        {
+            ProjectPackPlatform.IOS when OperatingSystem.IsMacOS() => "ios-pack",
+            ProjectPackPlatform.HarmonyOS when OperatingSystem.IsMacOS() => "harmony-pack",
+            ProjectPackPlatform.Android when OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() => "android-pack",
+            _ => null,
+        };
+        if (subcommand is null)
+            return false;
+        try
+        {
+            ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(
+                ToolchainTool.Pack, [subcommand, "--probe-device"]);
+            ToolProcessResult result = await ToolProcessRunner.CaptureAsync(
+                startInfo, cancellationToken, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            return result.ExitCode == 0;
+        }
+        catch (Exception exception) when (exception is Win32Exception or IOException
+            or InvalidOperationException or TimeoutException)
+        {
+            return false;
         }
     }
 
@@ -302,8 +332,8 @@ public sealed class ProjectPackService
         }
         bool exportToIPhone = options.Platform == ProjectPackPlatform.IOS
             && options.ExportToIPhone;
-        bool exportToHarmonyDevice = options.Platform == ProjectPackPlatform.HarmonyOS
-            && options.ExportToHarmonyDevice;
+        bool exportToDevice = (options.Platform == ProjectPackPlatform.HarmonyOS && options.ExportToHarmonyDevice)
+            || (options.Platform == ProjectPackPlatform.Android && options.ExportToAndroidDevice);
         PackSigning signing = createSigning(options);
         bool requiresPreflight = standalone || options.Platform == ProjectPackPlatform.IOS
             || options.Platform == ProjectPackPlatform.HarmonyOS
@@ -319,7 +349,7 @@ public sealed class ProjectPackService
             command, tool,
             mode,
             exportToIPhone,
-            exportToHarmonyDevice,
+            exportToDevice,
             signing,
             packaging,
             options,
@@ -417,7 +447,7 @@ public sealed class ProjectPackService
                 return ProjectPackResult.Failed(ProjectPackFailure.PlatformUnsupported, options.Platform.ToString());
             if (options.UseLuac || options.EncryptShaders || options.EncryptData
                 || options.EncryptSaves || options.UseLdPak || options.Dev
-                || options.ExportToIPhone || options.ExportToHarmonyDevice)
+                || options.ExportToIPhone || options.ExportToHarmonyDevice || options.ExportToAndroidDevice)
                 return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid, "Standalone conversion does not support game package options.");
         }
         if (options.Platform == ProjectPackPlatform.Linux)
@@ -485,12 +515,13 @@ public sealed class ProjectPackService
         }
         if (options.Platform == ProjectPackPlatform.Android)
         {
-            if (!options.UseTemporaryAndroidSigning && options.AndroidSigning is { } android
-                && (!SigningInput.IsReadableFile(android.KeystorePath)
-                    || string.IsNullOrWhiteSpace(android.KeyAlias)
-                    || SigningInput.HasInvalidCharacters(android.KeyAlias)
-                    || !SigningInput.IsNonEmptySingleLine(android.KeystorePassword)
-                    || !SigningInput.IsNonEmptySingleLine(android.KeyPassword)))
+            if ((options.ExportToAndroidDevice && !options.UseTemporaryAndroidSigning && options.AndroidSigning is null)
+                || (!options.UseTemporaryAndroidSigning && options.AndroidSigning is { } android
+                    && (!SigningInput.IsReadableFile(android.KeystorePath)
+                        || string.IsNullOrWhiteSpace(android.KeyAlias)
+                        || SigningInput.HasInvalidCharacters(android.KeyAlias)
+                        || !SigningInput.IsNonEmptySingleLine(android.KeystorePassword)
+                        || !SigningInput.IsNonEmptySingleLine(android.KeyPassword))))
             {
                 return ProjectPackResult.Failed(
                     ProjectPackFailure.AndroidSigningUnavailable,
@@ -677,7 +708,7 @@ public sealed class ProjectPackService
         string tool,
         string? mode,
         bool exportToIPhone,
-        bool exportToHarmonyDevice,
+        bool exportToDevice,
         PackSigning signing,
         ProjectPackaging packaging,
         ProjectPackOptions options,
@@ -687,7 +718,7 @@ public sealed class ProjectPackService
             command, tool,
             mode,
             exportToIPhone,
-            exportToHarmonyDevice,
+            exportToDevice,
             signing,
             packaging,
             options);
@@ -700,7 +731,7 @@ public sealed class ProjectPackService
             + (options.EncryptSaves ? " --encrypt-saves" : string.Empty)
             + (options.UseLdPak ? " --use-ldpak" : string.Empty)
             + (exportToIPhone ? " --export-to-iphone" : string.Empty)
-            + (exportToHarmonyDevice ? " --export-to-device" : string.Empty)
+            + (exportToDevice ? " --export-to-device" : string.Empty)
             + (signing.Android is not null || signing.Harmony is not null ? " --sign" : string.Empty);
         if (options.Platform == ProjectPackPlatform.Linux)
             optionText += $" --distribution \"{options.WslDistribution}\"";
@@ -810,6 +841,7 @@ public sealed class ProjectPackService
             ProjectPackFailure failure = execution.ExitCode switch
             {
                 ProjectToolConstants.ToolchainExitCode => ProjectPackFailure.AndroidToolchainUnavailable,
+                ProjectToolConstants.DeviceExitCode => ProjectPackFailure.AndroidDeviceUnavailable,
                 ProjectToolConstants.SigningExitCode => ProjectPackFailure.AndroidSigningUnavailable,
                 ProjectToolConstants.ProjectExitCode => ProjectPackFailure.AndroidProjectUnsupported,
                 _ => ProjectPackFailure.PackFailed,
@@ -885,7 +917,7 @@ public sealed class ProjectPackService
         string tool,
         string? mode,
         bool exportToIPhone,
-        bool exportToHarmonyDevice,
+        bool exportToDevice,
         PackSigning signing,
         ProjectPackaging packaging,
         ProjectPackOptions options)
@@ -935,7 +967,7 @@ public sealed class ProjectPackService
             startInfo.ArgumentList.Add("--use-ldpak");
         if (exportToIPhone)
             startInfo.ArgumentList.Add("--export-to-iphone");
-        if (exportToHarmonyDevice)
+        if (exportToDevice)
             startInfo.ArgumentList.Add("--export-to-device");
         if (signing.Android is { } androidSigning)
         {

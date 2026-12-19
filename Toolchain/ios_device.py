@@ -32,6 +32,29 @@ def require_device_tools(environment: dict[str, str]) -> dict[str, str]:
     return values
 
 
+def has_available_iphone(environment: dict[str, str], timeout_seconds: int = 1) -> bool:
+    result = run_capture(
+        ["xcrun", "xcdevice", "list", "--timeout", str(timeout_seconds)],
+        environment=environment,
+        timeout=max(10, timeout_seconds + 8),
+    )
+    if result.returncode != 0:
+        return False
+    try:
+        devices = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(devices, list):
+        return False
+    return any(
+        isinstance(device, dict)
+        and device.get("simulator") is False
+        and device.get("platform") == IPHONE_PLATFORM
+        and device.get("available") is True
+        for device in devices
+    )
+
+
 def select_iphone(environment: dict[str, str]) -> dict[str, object]:
     result = run_capture(
         ["xcrun", "xcdevice", "list", "--timeout", "12"],

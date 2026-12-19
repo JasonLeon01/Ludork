@@ -63,6 +63,7 @@ public partial class PackLogDialog : Window
                 ProjectPackFailure.HarmonySigningUnavailable => LocaleService.Get("PACK_HARMONY_SIGNING_UNAVAILABLE"),
                 ProjectPackFailure.HarmonyProjectUnsupported => LocaleService.Get("PACK_HARMONY_PROJECT_UNSUPPORTED"),
                 ProjectPackFailure.AndroidToolchainUnavailable => LocaleService.Get("PACK_ANDROID_TOOLCHAIN_UNAVAILABLE"),
+                ProjectPackFailure.AndroidDeviceUnavailable => LocaleService.Get("PACK_ANDROID_DEVICE_UNAVAILABLE"),
                 ProjectPackFailure.AndroidSigningUnavailable => LocaleService.Get("PACK_ANDROID_SIGNING_UNAVAILABLE"),
                 ProjectPackFailure.AndroidProjectUnsupported => LocaleService.Get("PACK_ANDROID_PROJECT_UNSUPPORTED"),
                 ProjectPackFailure.WebToolchainUnavailable => LocaleService.Get("PACK_WEB_TOOLCHAIN_UNAVAILABLE"),

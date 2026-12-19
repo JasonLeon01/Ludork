@@ -5,6 +5,7 @@ using Avalonia.Platform;
 using Ludork.Services;
 using Ludork.Views.Utils;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -41,6 +42,9 @@ public partial class PackSelectionDialog : Window
     private bool? xcodeInstalled;
     private bool openingXcode;
     private string? wslDistribution;
+    private readonly HashSet<ProjectPackPlatform> probingDevicePlatforms = [];
+    private readonly HashSet<ProjectPackPlatform> unavailableDevicePlatforms = [];
+    private bool updatingDeviceExportOption;
 
     public PackSelectionDialog() : this(null)
     {
@@ -122,6 +126,7 @@ public partial class PackSelectionDialog : Window
         ExportToHarmonyDeviceOption.Content = LocaleService.Get("PACK_EXPORT_TO_HARMONY_DEVICE");
         AndroidSigningOption.Content = LocaleService.Get("PACK_ANDROID_SIGN_APK");
         TemporaryAndroidSigningOption.Content = LocaleService.Get("PACK_ANDROID_TEMPORARY_SIGNING");
+        ExportToAndroidDeviceOption.Content = LocaleService.Get("PACK_EXPORT_TO_ANDROID_DEVICE");
         ExportToIPhoneOption.Content = LocaleService.Get("PACK_EXPORT_TO_IPHONE");
         EncryptionOptionsTitle.Text = LocaleService.Get("PACK_ENCRYPT_GAME_DATA");
         LuacOption.Content = LocaleService.Get("PACK_USE_LUAC");
@@ -142,7 +147,12 @@ public partial class PackSelectionDialog : Window
         HarmonySigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
         AndroidSigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
         TemporaryAndroidSigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
-        ExportToHarmonyDeviceOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
+        ExportToIPhoneOption.IsCheckedChanged += async (_, _) =>
+            await onDeviceExportOptionChangedAsync(ProjectPackPlatform.IOS, ExportToIPhoneOption);
+        ExportToHarmonyDeviceOption.IsCheckedChanged += async (_, _) =>
+            await onDeviceExportOptionChangedAsync(ProjectPackPlatform.HarmonyOS, ExportToHarmonyDeviceOption);
+        ExportToAndroidDeviceOption.IsCheckedChanged += async (_, _) =>
+            await onDeviceExportOptionChangedAsync(ProjectPackPlatform.Android, ExportToAndroidDeviceOption);
         EncryptGameDataOption.Click += (_, _) => toggleEncryptionOptions();
         LuacOption.IsCheckedChanged += (_, _) => updateEncryptionOptionsState();
         EncryptShadersOption.IsCheckedChanged += (_, _) => updateEncryptionOptionsState();
@@ -435,6 +445,7 @@ public partial class PackSelectionDialog : Window
         ConfirmButton.IsEnabled = !closed && !confirming && !openingXcode
             && (convertsToStandalone || (appNameValid && versionValid))
             && selectedPlatform is not null && signingValid
+            && (selectedPlatform is not ProjectPackPlatform currentPlatform || !probingDevicePlatforms.Contains(currentPlatform))
             && (!CompilerSelection.IsVisible || CompilerSelection.HasSelection && !CompilerSelection.IsBusy);
         ToolTip.SetTip(ConfirmButtonHint, convertsToStandalone || appNameValid ? null : appNameError);
     }
@@ -527,10 +538,13 @@ public partial class PackSelectionDialog : Window
                 Version = VersionBox.Text ?? string.Empty,
                 Dev = !convertsToStandalone && !isStandalone && DevOption.IsChecked == true,
                 EnableVirtualJoystick = VirtualJoystickOption.IsVisible && VirtualJoystickOption.IsChecked == true,
-                ExportToIPhone = platform == ProjectPackPlatform.IOS && ExportToIPhoneOption.IsChecked == true,
+                ExportToIPhone = platform == ProjectPackPlatform.IOS
+                    && exportsToDevice(ProjectPackPlatform.IOS, ExportToIPhoneOption),
                 WslDistribution = platform == ProjectPackPlatform.Linux ? wslDistribution : null,
                 ExportToHarmonyDevice = platform == ProjectPackPlatform.HarmonyOS
-                    && ExportToHarmonyDeviceOption.IsChecked == true,
+                    && exportsToDevice(ProjectPackPlatform.HarmonyOS, ExportToHarmonyDeviceOption),
+                ExportToAndroidDevice = platform == ProjectPackPlatform.Android
+                    && exportsToDevice(ProjectPackPlatform.Android, ExportToAndroidDeviceOption),
                 AndroidSigning = androidOptions,
                 UseTemporaryAndroidSigning = signsAndroidApk && TemporaryAndroidSigningOption.IsChecked == true,
                 HarmonySigning = harmonyOptions,
@@ -631,9 +645,17 @@ public partial class PackSelectionDialog : Window
         IosPanel.IsVisible = platform == ProjectPackPlatform.IOS;
         HarmonyPanel.IsVisible = platform == ProjectPackPlatform.HarmonyOS;
         AndroidPanel.IsVisible = platform == ProjectPackPlatform.Android;
-        if (ExportToHarmonyDeviceOption.IsChecked == true)
+        ExportToIPhoneOption.IsEnabled = canUseDeviceExport(ProjectPackPlatform.IOS);
+        ExportToHarmonyDeviceOption.IsEnabled = canUseDeviceExport(ProjectPackPlatform.HarmonyOS);
+        ExportToAndroidDeviceOption.IsEnabled = canUseDeviceExport(ProjectPackPlatform.Android);
+        bool exportToHarmony = exportsToDevice(ProjectPackPlatform.HarmonyOS, ExportToHarmonyDeviceOption);
+        if (exportToHarmony)
             HarmonySigningOption.IsChecked = true;
-        HarmonySigningOption.IsEnabled = ExportToHarmonyDeviceOption.IsChecked != true;
+        HarmonySigningOption.IsEnabled = !exportToHarmony;
+        bool exportToAndroid = exportsToDevice(ProjectPackPlatform.Android, ExportToAndroidDeviceOption);
+        if (exportToAndroid)
+            AndroidSigningOption.IsChecked = true;
+        AndroidSigningOption.IsEnabled = !exportToAndroid;
         MacOSSigningHost.IsVisible = MacOSPanel.IsVisible && MacOSSigningOption.IsChecked == true;
         IOSSigningHost.IsVisible = IosPanel.IsVisible && IosSigningOption.IsChecked == true;
         HarmonySigningHost.IsVisible = HarmonyPanel.IsVisible && HarmonySigningOption.IsChecked == true;
@@ -643,6 +665,65 @@ public partial class PackSelectionDialog : Window
             || HarmonyPanel.IsVisible || AndroidPanel.IsVisible;
         updateConfirmState();
     }
+
+    private async Task onDeviceExportOptionChangedAsync(ProjectPackPlatform platform, CheckBox option)
+    {
+        if (updatingDeviceExportOption || closed)
+            return;
+        if (option.IsChecked != true)
+        {
+            updatePlatformOptions();
+            return;
+        }
+        if (unavailableDevicePlatforms.Contains(platform))
+        {
+            setDeviceExportChecked(option, false);
+            updatePlatformOptions();
+            return;
+        }
+        probingDevicePlatforms.Add(platform);
+        updatePlatformOptions();
+        try
+        {
+            bool connected = await ProjectPackService.DetectConnectedDeviceAsync(platform, lifetimeCancellation.Token);
+            if (closed)
+                return;
+            if (!connected)
+            {
+                unavailableDevicePlatforms.Add(platform);
+                setDeviceExportChecked(option, false);
+            }
+        }
+        catch (OperationCanceledException) when (closed)
+        {
+            return;
+        }
+        finally
+        {
+            probingDevicePlatforms.Remove(platform);
+            if (!closed)
+                updatePlatformOptions();
+        }
+    }
+
+    private void setDeviceExportChecked(CheckBox option, bool isChecked)
+    {
+        updatingDeviceExportOption = true;
+        try
+        {
+            option.IsChecked = isChecked;
+        }
+        finally
+        {
+            updatingDeviceExportOption = false;
+        }
+    }
+
+    private bool canUseDeviceExport(ProjectPackPlatform platform) =>
+        !probingDevicePlatforms.Contains(platform) && !unavailableDevicePlatforms.Contains(platform);
+
+    private bool exportsToDevice(ProjectPackPlatform platform, CheckBox option) =>
+        option.IsChecked == true && canUseDeviceExport(platform);
 
     private void onCancel(object? sender, RoutedEventArgs args)
     {

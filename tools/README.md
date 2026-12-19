@@ -28,7 +28,7 @@ The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` crea
 | `ludork-pack web-pack` | Build a C++ Source game as a WebGL 2 website with Emscripten |
 | `ludork-pack ios-pack` | Build an iOS 16.3-or-newer IPA on macOS, with optional manual signing |
 | `ludork-pack harmony-pack` | Build a HarmonyOS API 22 arm64-v8a HAP on macOS, with optional signing and device export |
-| `ludork-pack android-pack` | Build an Android arm64-v8a Release APK on Windows or macOS, unsigned by default with optional signing |
+| `ludork-pack android-pack` | Build an Android arm64-v8a Release APK on Windows or macOS, unsigned by default with optional signing and device export |
 | `ludork-editor package --repository-root .` | Publish and validate the self-contained Windows x64 editor or the macOS Apple Silicon editor DMG |
 | `ludork-editor package-validate <directory> --platform windows --channel <dev\|release> --phase layout` | Check the directory layout of a Windows editor package |
 | `tools/installer/build_installer.ps1 -Format msi` or `-Format exe` | Build Windows installers from the same release editor package |
@@ -549,7 +549,7 @@ Run `ludork-pack android-pack <project> [dist]` on Windows or macOS. The packer 
 
 Set `LUDORK_CMAKE` to override the host CMake executable. Windows uses Ninja on `PATH` and macOS uses `/usr/bin/make`. Keep the Gradle wrapper, its JAR, configuration and notices under the project's `Engine/PlatformHosts/Android`. Windows templates include `gradlew.bat`, and macOS templates retain the executable `gradlew`. The wrapper uses Gradle 9.5.0 with Android Gradle Plugin 9.3.0.
 
-Android signing uses `--sign --keystore <absolute-path> --key-alias <alias>` and the same two-password stdin protocol. `--check` validates without publishing. Signed output is verified before publication, credentials are not persisted, and the command never installs or launches the APK. Reuse the same signing key for application updates.
+Android signing uses `--sign --keystore <absolute-path> --key-alias <alias>` and the same two-password stdin protocol. `--check` validates without publishing. Signed output is verified before publication and credentials are not persisted. Add `--export-to-device` with `--sign` to install and launch the signed APK through `platform-tools/adb` on one connected, authorised `arm64-v8a` Android 7.0+ (API 24+) device (`--check --export-to-device --sign` checks device eligibility without building or installing); without `--export-to-device`, the command never installs or launches the APK. `ios-pack`, `harmony-pack` and `android-pack` also accept `--probe-device` without a project directory, printing `{"connected": true}` and exiting `0` when at least one eligible device is ready or exiting `21` otherwise. Reuse the same signing key for application updates.
 
 ## WebGL game packages
 

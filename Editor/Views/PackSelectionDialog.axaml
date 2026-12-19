@@ -102,6 +102,7 @@
                         <CheckBox x:Name="VirtualJoystickOption" IsVisible="False" IsChecked="False" />
                         <CheckBox x:Name="ExportToIPhoneOption" IsVisible="{Binding #IosPanel.IsVisible}" IsChecked="False" />
                         <CheckBox x:Name="ExportToHarmonyDeviceOption" IsVisible="{Binding #HarmonyPanel.IsVisible}" IsChecked="False" />
+                        <CheckBox x:Name="ExportToAndroidDeviceOption" IsVisible="{Binding #AndroidPanel.IsVisible}" IsChecked="False" />
                     </StackPanel>
                     <Border x:Name="SigningSeparator" Height="1" IsVisible="False" Background="{DynamicResource Editor.BorderBrush}" />
                     <StackPanel x:Name="MacOSPanel" IsVisible="False" Spacing="8">

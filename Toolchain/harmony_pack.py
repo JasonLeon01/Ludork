@@ -1482,6 +1482,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ludork-pack harmony-pack")
     add_package_arguments(parser)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--probe-device", action="store_true")
     parser.add_argument("--export-to-device", action="store_true")
     parser.add_argument("--sign", action="store_true")
     parser.add_argument("--keystore", type=pathlib.Path)
@@ -1494,7 +1495,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--encrypt-data", action="store_true")
     parser.add_argument("--encrypt-saves", action="store_true")
     parser.add_argument("--use-ldpak", action="store_true")
-    parser.add_argument("project_folder", type=pathlib.Path)
+    parser.add_argument("project_folder", type=pathlib.Path, nargs="?")
     parser.add_argument("dist_folder", type=pathlib.Path, nargs="?")
     return parser
 
@@ -1502,8 +1503,24 @@ def create_parser() -> argparse.ArgumentParser:
 def main(arguments: list[str] | None = None) -> int:
     parser = create_parser()
     parsed = parser.parse_args(arguments)
+    if not parsed.probe_device and parsed.project_folder is None:
+        parser.error("the following arguments are required: project_folder")
     signing: HarmonySigningOptions | None = None
     try:
+        if parsed.probe_device:
+            if sys.platform != "darwin" or platform.machine() != "arm64":
+                raise PackError("HarmonyOS packaging requires Apple Silicon macOS.", EXIT_TOOLCHAIN)
+            tools = resolve_deveco_tools()
+            require_device_export_tools(tools)
+            matching = [
+                device
+                for device in connected_harmony_devices(tools)
+                if device.device_type in (*HARMONY_DEVICE_TYPES, "default")
+            ]
+            if not matching:
+                raise PackError("No supported HarmonyOS device was found.", EXIT_DEVICE)
+            print(json.dumps({"connected": True}), flush=True)
+            return 0
         signing = read_signing_options(parsed, sys.stdin, parsed.project_folder.expanduser().resolve())
         context = create_context(parsed)
         print(f"DevEco Studio: {context.tools.app}")
@@ -1551,7 +1568,8 @@ def main(arguments: list[str] | None = None) -> int:
             return exception.exit_code
         return EXIT_PROJECT if isinstance(exception, (LdPakError, UiAssetError)) else 1
     finally:
-        server_config.cleanup(parsed.project_folder.expanduser())
+        if parsed.project_folder is not None:
+            server_config.cleanup(parsed.project_folder.expanduser())
 
 
 if __name__ == "__main__":

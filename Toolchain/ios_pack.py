@@ -32,6 +32,7 @@ from .package_resources import prepare_runtime_resources
 from .tool_paths import resolve_toolchain_directory
 from .pack_error import PackError
 from .packaging_constants import (
+    EXIT_DEVICE,
     EXIT_PROJECT,
     EXIT_SIGNING,
     EXIT_TOOLCHAIN,
@@ -49,6 +50,7 @@ from .ldpak import (
     validate_runtime_ldpak_layout,
 )
 from .ios_device import device_identifier
+from .ios_device import has_available_iphone
 from .ios_device import install_and_launch as install_and_launch_on_device
 from .ios_device import require_device_tools
 from .ios_device import requires_developer_trust
@@ -182,6 +184,7 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="ludork-pack ios-pack")
     add_package_arguments(parser)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--probe-device", action="store_true")
     parser.add_argument("--compile-lua", action="store_true")
     parser.add_argument("--enable-virtual-joystick", action="store_true")
     parser.add_argument("--encrypt-shaders", action="store_true")
@@ -198,9 +201,12 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Ignore the LUDORK_* signing environment variables and use only the command-line options",
     )
-    parser.add_argument("project_folder")
+    parser.add_argument("project_folder", nargs="?")
     parser.add_argument("dist_folder", nargs="?")
-    return parser.parse_args(arguments)
+    parsed = parser.parse_args(arguments)
+    if not parsed.probe_device and not parsed.project_folder:
+        parser.error("the following arguments are required: project_folder")
+    return parsed
 
 
 def resolve_signing_options(
@@ -708,6 +714,17 @@ def package(
 def main(arguments: list[str] | None = None) -> int:
     arguments = parse_arguments(arguments)
     try:
+        if arguments.probe_device:
+            if sys.platform != "darwin" or platform.machine() != "arm64":
+                raise PackError("iOS packaging requires Apple Silicon macOS.", EXIT_TOOLCHAIN)
+            developer_dir = resolve_developer_dir()
+            environment = os.environ.copy()
+            environment["DEVELOPER_DIR"] = str(developer_dir)
+            require_device_tools(environment)
+            if not has_available_iphone(environment):
+                raise PackError("No available physical iPhone was found.", EXIT_DEVICE)
+            print(json.dumps({"connected": True}), flush=True)
+            return 0
         source = OptionSource(arguments.ignore_environment)
         signing = resolve_signing_options(arguments, source)
         if signing is None:
@@ -724,7 +741,8 @@ def main(arguments: list[str] | None = None) -> int:
         print("iOS packaging cancelled.", file=sys.stderr, flush=True)
         return 130
     finally:
-        server_config.cleanup(pathlib.Path(arguments.project_folder).expanduser())
+        if arguments.project_folder:
+            server_config.cleanup(pathlib.Path(arguments.project_folder).expanduser())
 
 
 if __name__ == "__main__":
