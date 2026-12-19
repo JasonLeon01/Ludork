@@ -14,7 +14,9 @@ Project creation substitutes `APP_NAME` into the template's `Scripts/Entry.lua.i
 
 When developing the templates in the engine repository, edit `Game/Scripts/Entry.lua.in`. The local `Game/Scripts/Entry.lua` uses `LudorkSample` and is ignored by Git. Running `python tools/create_game_templates_local.py` gives the projects in `.GameTemplatesLocal/` their own entries with `LudorkSample_EMPTY`, `LudorkSample_MOTA` and `LudorkSample_STG`, so each sample has its own settings and save directory.
 
-These repository samples enable [Run Local Server](<../Simple Server/Deployment and Editor Settings.md#configure-the-development-client>) by default. Each sample keeps its own copy of `Server/` sources and local data, with `Server/lua/Common` linked to that sample's `Scripts/Common`. If you turn off **Run Local Server** in the editor, refreshing the samples keeps your choice.
+Creating or refreshing these C++ Source samples enables [FFmpeg video playback](#ffmpeg-option) automatically; after refreshing an older sample to add video support, run **Construct** and **Export** in the editor.
+
+Each sample also includes its own `Server/` sources and local data, with `Server/lua/Common` linked to its `Scripts/Common`. [Run Local Server](<../Simple Server/Deployment and Editor Settings.md#configure-the-development-client>) is enabled by default, and refreshing preserves your choice if you turn it off in the editor.
 
 | Template | Native source | Native compiler required | Use when |
 |---|---|---|---|

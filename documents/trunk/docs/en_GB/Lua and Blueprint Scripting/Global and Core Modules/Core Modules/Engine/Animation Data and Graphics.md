@@ -17,7 +17,7 @@ This page documents `Engine` graphics helpers, incremental animation compression
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `new` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationCompressionRequest` | Static. Lua only. Starts a compression request with the same source and format semantics as `compressAnimation`. |
-| `step` | `milliseconds: number` | `bool` | Lua only. Call on the game thread with a positive, finite budget. Advances frame measurement, GPU capture and background encoding, returning `false` while work or encoded frames remain pending (a single GPU capture may exceed the budget) and `true` once ready. |
+| `step` | `milliseconds: number` | `bool` | Lua only. Call on the game thread with a positive, finite time budget. Advances frame measurement, GPU capture and encoding: native platforms encode in the background, whereas WebGL encodes frames synchronously while time remains (a single GPU capture or WebGL frame encode may exceed the budget). Returns `false` while work remains pending and `true` once ready. |
 | `takeResult` | — | `Engine.AnimationData` | Lua only. Consumes and returns the completed `AnimationData` once, closing the request. Raises an error if compression is incomplete or the request is already closed. |
 | `cancel` | — | — | Lua only. Cancels pending encoding tasks, discards any partial or completed result and closes the request (safe to call repeatedly). |
 

@@ -17,7 +17,7 @@ Cette page documente les fonctions utilitaires graphiques d’`Engine`, la compr
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
 | `new` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationCompressionRequest` | Statique. Lua uniquement. Démarre une requête de compression avec les mêmes sémantiques de source et de format que `compressAnimation`. |
-| `step` | `milliseconds: number` | `bool` | Lua uniquement. À appeler sur le thread de jeu avec un budget positif et fini. Fait avancer la mesure des images, la capture GPU et l’encodage en arrière-plan, en renvoyant `false` tant qu’il reste du travail ou des images encodées en attente (une seule capture GPU peut dépasser le budget) et `true` une fois prêt. |
+| `step` | `milliseconds: number` | `bool` | Lua uniquement. À appeler sur le thread de jeu avec un budget de temps positif et fini. Fait avancer la mesure des images, la capture GPU et l’encodage : les plateformes natives encodent en arrière-plan, tandis que WebGL encode les images de façon synchrone tant qu’il reste du budget (une seule capture GPU ou l’encodage d’une image sur WebGL peut dépasser le budget). Renvoie `false` tant qu’il reste du travail en attente et `true` une fois prêt. |
 | `takeResult` | — | `Engine.AnimationData` | Lua uniquement. Consomme et renvoie une seule fois l’`AnimationData` terminé, en fermant la requête. Lève une erreur si la compression n’est pas terminée ou si la requête est déjà fermée. |
 | `cancel` | — | — | Lua uniquement. Annule les tâches d’encodage en attente, jette tout résultat partiel ou terminé et ferme la requête (peut être appelée plusieurs fois sans danger). |
 

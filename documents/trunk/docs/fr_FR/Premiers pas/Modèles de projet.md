@@ -14,7 +14,9 @@ Lors de la création du projet, `APP_NAME` est substitué dans le fichier `Scrip
 
 Pour développer les modèles dans le dépôt du moteur, modifiez `Game/Scripts/Entry.lua.in`. Le fichier local `Game/Scripts/Entry.lua`, ignoré par Git, utilise le nom d’application `LudorkSample`. La commande `python tools/create_game_templates_local.py` génère dans `.GameTemplatesLocal/` les projets des modèles Vide, Tour magique et Tir en barrage, avec les noms `LudorkSample_EMPTY`, `LudorkSample_MOTA` et `LudorkSample_STG`. Chacun dispose ainsi de son propre répertoire de réglages et de sauvegardes.
 
-Les exemples du dépôt activent par défaut l’option [Exécuter le serveur local](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#configurer-le-client-de-développement>). Chaque exemple conserve sa propre copie des sources et des données locales dans `Server/`, avec `Server/lua/Common` lié au répertoire `Scripts/Common` de cet exemple. Si vous désactivez cette option dans l’éditeur, la mise à jour des exemples conserve votre choix.
+La création ou la mise à jour de ces exemples C++ Source active automatiquement la [lecture vidéo avec FFmpeg](#option-ffmpeg) ; après avoir mis à jour un exemple existant pour y ajouter la prise en charge vidéo, exécutez **Compiler** et **Exporter** dans l’éditeur.
+
+Chaque exemple conserve également sa propre copie des sources et des données locales dans `Server/`, avec `Server/lua/Common` lié à son répertoire `Scripts/Common`. L’option [Exécuter le serveur local](<../Serveur simple/Déploiement et paramètres de l’éditeur.md#configurer-le-client-de-développement>) est activée par défaut, et la mise à jour des exemples conserve votre choix si vous la désactivez dans l’éditeur.
 
 | Modèle | Source native | Compilateur natif requis | Cas d’utilisation |
 |---|---|---|---|
