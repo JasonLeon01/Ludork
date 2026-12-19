@@ -1,4 +1,4 @@
-"""Build or update editable Source projects with independent local servers."""
+"""Build or update editable Source projects with video playback and independent local servers."""
 
 from __future__ import annotations
 
@@ -19,7 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from Toolchain.configure_project_template import configure_project
-from Toolchain.cpp_dependencies.session import project_lock
+from Toolchain.cpp_dependencies.catalog import dependency
+from Toolchain.cpp_dependencies.prepare import RecoveryError, publish_sources
+from Toolchain.cpp_dependencies.session import PreparationSession, project_lock
+from Toolchain.file_replace import remove_tree
 from Toolchain.file_workers import process_worker_count
 from Toolchain.game_template import CONTENT_DIRECTORIES, check_placeholder, content_files, discover, is_content_file, link
 from Toolchain.packaging_constants import (
@@ -28,7 +31,10 @@ from Toolchain.packaging_constants import (
 from tools.locale_xlsx_merge import diff_workbook, is_locale_workbook_path, merge_workbooks
 from Toolchain.project_entry import APP_NAME_TOKEN, ENTRY_SCRIPT, ENTRY_TEMPLATE, read_entry_template
 from Toolchain.resource_constants import RESOURCE_PACKAGES
-from Toolchain.template_contents import GENERATED_IDE_PATHS, RUNTIME_STATE_PATHS, authored_paths, copy_tree, validate_server_source
+from Toolchain.template_contents import (
+    FFMPEG_LICENSE_FILES, GENERATED_IDE_PATHS, RUNTIME_STATE_PATHS, authored_paths, copy_tree, validate_server_source,
+)
+from Toolchain.versions import read_versions
 
 
 _CONTENT_ROOTS = {name.casefold() for name in CONTENT_DIRECTORIES}
@@ -165,14 +171,63 @@ def entry_bytes(template: str, name: str) -> bytes:
     return template.replace(APP_NAME_TOKEN, json.dumps("LudorkSample_" + name.upper())).encode("utf-8")
 
 
-def server_settings(content: bytes, path: Path) -> bytes:
+def project_settings(content: bytes, path: Path) -> bytes:
     config = json.loads(content)
     if not isinstance(config, dict) or config.get("Cpp") is not True:
         raise ValueError(f"Expected a C++ Source project: {path}")
-    if config.get("IncludeServer") is True and isinstance(config.get("RunLocalServer"), bool):
+    if config.get("IncludeServer") is not True or not isinstance(config.get("RunLocalServer"), bool):
+        config.update(IncludeServer=True, RunLocalServer=True)
+    elif config.get("ffmpeg") is True:
         return content
-    config.update(IncludeServer=True, RunLocalServer=True)
+    config["ffmpeg"] = True
     return (json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def sync_ffmpeg(game: Path, project: Path) -> None:
+    spec = dependency("ffmpeg", read_versions(game.parent / "versions.conf"))
+    sources = "Engine/ThirdParty/ffmpeg"
+    archive = f"ThirdPartySource/{spec.archive_name}"
+    files = {archive: game / archive}
+    for name in FFMPEG_LICENSE_FILES:
+        relative = f"Licenses/FFmpeg/{name}"
+        files[relative] = game.parent / relative
+    markers = {f"{sources}/{name}": game / sources / name for name in spec.targets[0].required_files}
+    checks = files | markers
+    required = hashes(checks)
+    for name, checksum in required.items():
+        if checksum is None:
+            raise ValueError(f"Missing FFmpeg input: {checks[name]}")
+    if (game / sources / "RELEASE").read_text(encoding="utf-8").strip() != spec.release_version:
+        raise ValueError(f"Expected FFmpeg {spec.release_version} in {game / sources}")
+
+    current = hashes({name: safe_path(project, name) for name in checks})
+    changed = {name for name in checks if current[name] != required[name]}
+    if not changed:
+        return
+    pending = {name: source for name, source in files.items() if name in changed}
+    if archive in changed or changed.intersection(markers):
+        pending[sources] = game / sources
+
+    work = Path(tempfile.mkdtemp(prefix=".ffmpeg-", dir=project.parent))
+
+    def prepare(name: str) -> tuple[Path, Path]:
+        staged = work / name
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        if name == sources:
+            copy_tree(pending[name], staged, platform=sys.platform)
+        else:
+            shutil.copy2(pending[name], staged)
+        return staged, safe_path(project, name)
+
+    preserve_work = False
+    try:
+        publish_sources(batch(list(pending), prepare), work, PreparationSession())
+    except RecoveryError:
+        preserve_work = True
+        raise
+    finally:
+        if not preserve_work:
+            remove_tree(work)
 
 
 def copy_support(game: Path, project: Path) -> None:
@@ -181,6 +236,7 @@ def copy_support(game: Path, project: Path) -> None:
         def ignore(directory: str, names: list[str]) -> set[str]:
             omitted = {".git", ".DS_Store", "__pycache__"}
             if Path(directory) == third_party:
+                # sync_ffmpeg installs this tree together with its source archive and licences.
                 omitted.add("ffmpeg")
             if Path(directory) == third_party / "SFML":
                 omitted.add("test")
@@ -210,9 +266,10 @@ def create(repository: Path, project: Path, inputs: dict[str, Path], state: Path
             return relative, digest(target)
         values = dict(batch(list(inputs.items()), copy))
         copy_support(repository / "Game", staging)
+        sync_ffmpeg(repository / "Game", staging)
         project_file = staging / "Main.proj"
-        configure_project(project_file, repository / "versions.conf", cpp=True, ffmpeg=False, template=False)
-        project_file.write_bytes(server_settings(project_file.read_bytes(), project_file))
+        configure_project(project_file, repository / "versions.conf", cpp=True, ffmpeg=True, template=False)
+        project_file.write_bytes(project_settings(project_file.read_bytes(), project_file))
         entry = entry_bytes(read_entry_template(staging), project.name)
         (staging / ENTRY_SCRIPT).write_bytes(entry)
         link_common(staging)
@@ -340,7 +397,8 @@ def update(project: Path, base: dict[str, Path], inputs: dict[str, Path], game: 
         if not write_back:
             project_file = safe_path(project, "Main.proj")
             content = project_file.read_bytes()
-            settings = server_settings(content, project_file)
+            settings = project_settings(content, project_file)
+            sync_ffmpeg(game, project)
             if settings != content:
                 prepared = Path(temporary) / "Main.proj"
                 prepared.write_bytes(settings)

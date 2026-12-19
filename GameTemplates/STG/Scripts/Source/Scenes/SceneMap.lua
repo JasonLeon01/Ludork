@@ -64,10 +64,14 @@ function Scene:_tickMap(deltaTime)
     if self._leaderboard ~= nil then
         return
     end
-    if not self._windows:canOpenMenu() or self._mapInputBlockFrames > 0 or self:isInputBlocked()
-        or not Engine.Input.isFocused() or Transition.isInTransition() or Transition.isTransitionPending() then
+    local paused = not self._windows:canOpenMenu() or self._mapInputBlockFrames > 0
+        or self:isInputBlocked() or Transition.isInTransition()
+        or Transition.isTransitionPending()
+    if paused or not Engine.Input.isFocused() then
         self._flight.movement:reset()
-        return
+        if paused or PLATFORM ~= "web" then
+            return
+        end
     end
     MapSceneBase._tickMap(self, deltaTime)
     self._flight:update(deltaTime)

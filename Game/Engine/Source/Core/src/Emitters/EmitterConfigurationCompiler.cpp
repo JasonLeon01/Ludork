@@ -254,7 +254,7 @@ bool validCurveValue(float value, bool) {
 }
 
 bool validCurveValue(const std::array<float, 4>& value, bool tangent) {
-    return std::ranges::all_of(value, [tangent](float component) {
+    return std::all_of(value.begin(), value.end(), [tangent](float component) {
         return std::isfinite(component) &&
                (tangent || (component >= 0 && component <= 1));
     });
@@ -422,13 +422,15 @@ ludork::runtime::graphics::GpuEmitterConfiguration compileEmitterConfiguration(
             (void)ludork::runtime::AssetPath::parse(event.asset);
         }
     }
-    if (std::ranges::any_of(configuration.soundTracks,
-                            [](const auto& sound) {
-                                return sound.enabled && !sound.events.empty();
-                            }) &&
-        std::ranges::none_of(configuration.tracks, [](const auto& track) {
-            return track.enabled && !track.subEmitter;
-        })) {
+    if (std::any_of(configuration.soundTracks.begin(),
+                    configuration.soundTracks.end(),
+                    [](const auto& sound) {
+                        return sound.enabled && !sound.events.empty();
+                    }) &&
+        std::none_of(configuration.tracks.begin(), configuration.tracks.end(),
+                     [](const auto& track) {
+                         return track.enabled && !track.subEmitter;
+                     })) {
         throw std::invalid_argument(
             "Particle sound events require at least one enabled visual parent "
             "track");

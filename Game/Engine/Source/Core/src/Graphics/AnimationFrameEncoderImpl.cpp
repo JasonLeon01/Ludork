@@ -260,9 +260,12 @@ bool AnimationFrameEncoderImpl::advance(std::optional<double> milliseconds) {
             enqueueFrame();
         } else if (!pending_.empty()) {
             const auto& pending = pending_.front();
+#ifndef __EMSCRIPTEN__
             if (milliseconds && !pending.task->ready()) {
                 return false;
             }
+#endif
+            // On WebGL wait() runs queued work on this thread within the step.
             pending.task->wait();
             result_.frames[pending.index] = std::move(*pending.bytes);
             pending_.pop_front();

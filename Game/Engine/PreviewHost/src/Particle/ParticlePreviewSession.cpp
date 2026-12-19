@@ -397,8 +397,11 @@ RuntimeData ParticlePreviewSession::Impl::render(
             solo && !solo->isNil()) {
             loaded->soloTrack =
                 reader::requireString(*solo, "Particle request.soloTrack");
-            const auto selected = std::ranges::find(
-                configuration.tracks, *loaded->soloTrack, &EmitterTrack::name);
+            const auto selected = std::find_if(
+                configuration.tracks.begin(), configuration.tracks.end(),
+                [&](const auto& track) {
+                    return track.name == *loaded->soloTrack;
+                });
             if (selected == configuration.tracks.end()) {
                 throw std::invalid_argument("Unknown particle solo track: " +
                                             *loaded->soloTrack);
@@ -416,9 +419,11 @@ RuntimeData ParticlePreviewSession::Impl::render(
             const auto& name =
                 reader::requireString(*solo, "Particle request.soloSoundTrack");
             if (loaded->soloTrack ||
-                std::ranges::find(configuration.soundTracks, name,
-                                  &EmitterSoundTrack::name) ==
-                    configuration.soundTracks.end()) {
+                std::none_of(configuration.soundTracks.begin(),
+                             configuration.soundTracks.end(),
+                             [&name](const auto& track) {
+                                 return track.name == name;
+                             })) {
                 throw std::invalid_argument("Invalid solo sound track: " +
                                             name);
             }
@@ -438,20 +443,22 @@ RuntimeData ParticlePreviewSession::Impl::render(
         }
         using Blend =
             ludork::runtime::graphics::EmitterTrackParameters::BlendMode;
-        loaded->previewGrid =
-            std::ranges::any_of(configuration.tracks, [&](const auto& track) {
+        loaded->previewGrid = std::any_of(
+            configuration.tracks.begin(), configuration.tracks.end(),
+            [&](const auto& track) {
                 return track.enabled &&
                        (!loaded->soloTrack ||
                         track.name == *loaded->soloTrack) &&
                        track.distortion && track.distortion->enabled;
             });
-        if (std::ranges::any_of(configuration.tracks, [&](const auto& track) {
-                return track.enabled &&
-                       (!loaded->soloTrack ||
-                        track.name == *loaded->soloTrack) &&
-                       (track.blend == Blend::Multiply ||
-                        track.blend == Blend::Screen);
-            })) {
+        if (std::any_of(configuration.tracks.begin(),
+                        configuration.tracks.end(), [&](const auto& track) {
+                            return track.enabled &&
+                                   (!loaded->soloTrack ||
+                                    track.name == *loaded->soloTrack) &&
+                                   (track.blend == Blend::Multiply ||
+                                    track.blend == Blend::Screen);
+                        })) {
             loaded->background = sf::Color(128, 128, 128);
         }
         loaded->configureTarget(size, zoom);

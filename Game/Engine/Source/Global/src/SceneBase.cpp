@@ -23,10 +23,6 @@
 #include <VideoPlayback.hpp>
 #include <BackgroundTask.hpp>
 
-#ifdef SFML_SYSTEM_EMSCRIPTEN
-#include <emscripten/html5.h>
-#endif
-
 #include <algorithm>
 #include <chrono>
 #include <exception>
@@ -34,22 +30,6 @@
 #include <utility>
 
 using ludork::global::scene_base_impl::durationMilliseconds;
-
-#ifdef SFML_SYSTEM_EMSCRIPTEN
-namespace {
-
-bool canAdvanceWebScene(bool focused, bool gainedFocus) {
-    // A visible WebView can start the game before it grants the canvas input
-    // focus.
-    static bool hasReceivedFocus = false;
-    hasReceivedFocus = hasReceivedFocus || focused || gainedFocus;
-    EmscriptenVisibilityChangeEvent visibility{};
-    emscripten_get_visibility_status(&visibility);
-    return !visibility.hidden && (focused || !hasReceivedFocus);
-}
-
-}  // namespace
-#endif
 
 SceneBase::SceneBase()
     : uiManager_(std::make_shared<UIManager>()),
@@ -228,13 +208,8 @@ void SceneBase::systemMain() {
                 break;
             }
 #if defined(SFML_SYSTEM_ANDROID) || defined(SFML_SYSTEM_IOS) || \
-    defined(SFML_SYSTEM_HARMONY) || defined(SFML_SYSTEM_EMSCRIPTEN)
-#ifdef SFML_SYSTEM_EMSCRIPTEN
-            const bool active = canAdvanceWebScene(
-                dispatchSceneInput, inputService().isFocusGained());
-#else
+    defined(SFML_SYSTEM_HARMONY)
             const bool active = inputService().isFocused();
-#endif
             resumed = active && (suspended || inputService().isFocusLost());
             suspended = !active;
             if (suspended) {

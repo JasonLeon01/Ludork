@@ -131,7 +131,7 @@ void GpuEmitterBackend::setConfiguration(
         }
         ++index;
     }
-    std::ranges::sort(order);
+    std::sort(order.begin(), order.end());
     shutdown();
     impl_->data = std::move(configuration);
     impl_->parameters = std::move(parameters);
@@ -348,9 +348,12 @@ void GpuEmitterBackend::setHostTransform(const sf::Transform& transform) {
     impl_->host = transform;
 }
 void GpuEmitterBackend::breakTrail(const std::string& trackName) {
-    const auto found = std::ranges::find(impl_->data.tracks, trackName,
-                                         &EmitterTrackParameters::name);
-    if (found == impl_->data.tracks.end() || !found->ribbon ||
+    const auto& tracks = impl_->data.tracks;
+    const auto found = std::find_if(tracks.begin(), tracks.end(),
+                                    [&trackName](const auto& track) {
+                                        return track.name == trackName;
+                                    });
+    if (found == tracks.end() || !found->ribbon ||
         found->ribbon->type != EmitterRibbon::Type::Trail) {
         throw std::invalid_argument("Unknown trail track: " + trackName);
     }
@@ -782,9 +785,10 @@ void GpuEmitterBackend::drawRibbonGuides(
 }
 bool GpuEmitterBackend::hasDistortion() const {
     return !impl_->reset && !impl_->finished && impl_->colour.a != 0 &&
-           std::ranges::any_of(impl_->distortionTracks, [&](std::size_t index) {
-               return impl_->tracks[index]->hasDistortion();
-           });
+           std::any_of(impl_->distortionTracks.begin(),
+                       impl_->distortionTracks.end(), [&](std::size_t index) {
+                           return impl_->tracks[index]->hasDistortion();
+                       });
 }
 void GpuEmitterBackend::drawDistortion(
     GpuDistortionPass& pass, const sf::View& view, float opacity,

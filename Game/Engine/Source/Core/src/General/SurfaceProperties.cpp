@@ -94,10 +94,11 @@ RuntimeData::Map SurfaceProperties::asDict() const {
 SurfaceProperties SurfaceProperties::fromData(const RuntimeData::Map& data) {
     SurfaceProperties result;
     for (const auto& [name, value] : data) {
-        const auto field = std::find_if(fields.begin(), fields.end(),
-                                        [&name](const Field& candidate) {
-                                            return name == candidate.name;
-                                        });
+        const auto field =
+            std::find_if(fields.begin(), fields.end(),
+                         [&fieldName = name](const Field& candidate) {
+                             return fieldName == candidate.name;
+                         });
         if (field == fields.end()) {
             throw std::invalid_argument("Unknown surface property: " + name);
         }

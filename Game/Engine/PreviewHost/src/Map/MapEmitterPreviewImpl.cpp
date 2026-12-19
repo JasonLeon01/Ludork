@@ -188,7 +188,7 @@ MapRenderer::DrawHooks MapEmitterPreviewImpl::drawHooks(
     hooks.hasSpriteHooks = [this](std::uint64_t id) {
         return entries_.contains(id);
     };
-    if (std::ranges::any_of(entries_, [](const auto& pair) {
+    if (std::any_of(entries_.begin(), entries_.end(), [](const auto& pair) {
             return pair.second.emitter->hasDistortion();
         })) {
         hooks.drawDistortion = [this, &distortion](std::uint64_t id,

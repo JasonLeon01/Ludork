@@ -63,7 +63,8 @@ void collectSounds(const std::vector<EmitterSoundTrack>& tracks,
             if (size < hits.size()) {
                 hits[size++] = hit;
             } else {
-                auto& oldest = *std::ranges::min_element(hits, lessImportant);
+                auto& oldest =
+                    *std::min_element(hits.begin(), hits.end(), lessImportant);
                 if (lessImportant(oldest, hit)) {
                     oldest = hit;
                 }
@@ -81,9 +82,10 @@ void collectSounds(const std::vector<EmitterSoundTrack>& tracks,
         }
     }
     auto selected = std::span(hits).first(size);
-    std::ranges::sort(selected, [&](const Hit& a, const Hit& b) {
-        return a.time == b.time ? authorOrder(a, b) : a.time < b.time;
-    });
+    std::sort(selected.begin(), selected.end(),
+              [&](const Hit& a, const Hit& b) {
+                  return a.time == b.time ? authorOrder(a, b) : a.time < b.time;
+              });
     for (const auto& hit : selected) {
         sounds.push_back(tracks[hit.track].events[hit.event].asset);
     }
@@ -117,7 +119,11 @@ void Emitter::setConfiguration(const EmitterConfiguration& configuration) {
                 tag.tag);
         }
     }
-    std::ranges::stable_sort(saved.timeTags, {}, &AnimationTimeTag::time);
+    std::stable_sort(
+        saved.timeTags.begin(), saved.timeTags.end(),
+        [](const AnimationTimeTag& left, const AnimationTimeTag& right) {
+            return left.time < right.time;
+        });
     auto compiled =
         ludork::engine::emitters::compileEmitterConfiguration(saved);
     impl_->backend.setConfiguration(std::move(compiled));

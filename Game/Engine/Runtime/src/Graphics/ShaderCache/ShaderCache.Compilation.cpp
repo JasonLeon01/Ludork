@@ -36,6 +36,23 @@ double ShaderCache::Impl::compilePrograms(
         const double start = completedProgress;
         completedProgress += (0.9 - start) * static_cast<double>(count) /
                              static_cast<double>(count + plans.size());
+        const auto reportProgress = [&](std::size_t completed) {
+            progress(start + (completedProgress - start) *
+                                 static_cast<double>(completed) /
+                                 static_cast<double>(count));
+        };
+#ifdef __EMSCRIPTEN__
+        // Only a background task can yield inside the cooperative pool.
+        if (ludork::standard::BackgroundTask::isInTask()) {
+            pool.run(count, [&](std::size_t index) {
+                checkCancelled(stop);
+                work(index);
+                reportProgress(index + 1);
+            });
+            checkCancelled(stop);
+            return;
+        }
+#endif
         const auto width = 2 * ludork::standard::fileWorkerCount();
         for (std::size_t first = 0; first < count;) {
             const auto size = std::min(count - first, width);
@@ -45,9 +62,7 @@ double ShaderCache::Impl::compilePrograms(
             });
             first += size;
             checkCancelled(stop);
-            progress(start + (completedProgress - start) *
-                                 static_cast<double>(first) /
-                                 static_cast<double>(count));
+            reportProgress(first);
             ludork::standard::BackgroundTask::yield();
         }
     };

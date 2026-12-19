@@ -30,10 +30,12 @@ VideoPlaybackWindowScope::VideoPlaybackWindowScope(
 
 VideoPlaybackWindowScope::~VideoPlaybackWindowScope() {
     inputService().finishModalInput();
+#ifndef SFML_SYSTEM_EMSCRIPTEN
     const std::shared_ptr<sf::RenderWindow> window = Display::getWindow();
     if (restore_ && window != nullptr && window->isOpen()) {
         window->requestFocus();
     }
+#endif
 }
 
 VideoPlayerImpl::VideoPlayerImpl(std::string path, bool mute, bool skipable,
@@ -90,14 +92,9 @@ void VideoPlayerImpl::play() {
     double lastElapsed = 0.0;
 
 #if defined(SFML_SYSTEM_ANDROID) || defined(SFML_SYSTEM_IOS) || \
-    defined(SFML_SYSTEM_HARMONY) || defined(SFML_SYSTEM_EMSCRIPTEN)
+    defined(SFML_SYSTEM_HARMONY)
     bool suspended = false;
     bool resumeClock = false;
-#endif
-#if defined(SFML_SYSTEM_EMSCRIPTEN)
-    sf::Time silentTimeBeforeEvents;
-    double soundTimeBeforeEvents = 0.0;
-    bool soundWasPlaying = false;
 #endif
     try {
         while (System::isActive()) {
@@ -121,7 +118,7 @@ void VideoPlayerImpl::play() {
             }
             TimeManager::update();
 #if defined(SFML_SYSTEM_ANDROID) || defined(SFML_SYSTEM_IOS) || \
-    defined(SFML_SYSTEM_HARMONY) || defined(SFML_SYSTEM_EMSCRIPTEN)
+    defined(SFML_SYSTEM_HARMONY)
             if (!inputService().isFocused() || inputService().isFocusLost()) {
                 if (!suspended) {
                     suspended = true;
@@ -187,24 +184,6 @@ void VideoPlayerImpl::play() {
                 }
             }
             const auto sampleTime = std::chrono::steady_clock::now();
-#if defined(SFML_SYSTEM_EMSCRIPTEN)
-            // Decoding and presentation can yield before focus loss is
-            // consumed. Keep raw clock checkpoints for the existing pause-time
-            // rollback.
-            silentTimeBeforeEvents = silentClock.getElapsedTime();
-            soundTimeBeforeEvents =
-                usingAudioClock ? audioStream_->mediaTime() : 0.0;
-            soundWasPlaying =
-                usingAudioClock &&
-                audioStream_->getStatus() == sf::SoundSource::Status::Playing;
-            const double elapsed =
-                usingAudioClock
-                    ? soundTimeBeforeEvents
-                    : audioClockBase +
-                          static_cast<double>(
-                              (silentTimeBeforeEvents - excludedSilentTime)
-                                  .asSeconds());
-#else
             const double elapsed =
                 usingAudioClock
                     ? audioStream_->mediaTime()
@@ -212,7 +191,6 @@ void VideoPlayerImpl::play() {
                           static_cast<double>((silentClock.getElapsedTime() -
                                                excludedSilentTime)
                                                   .asSeconds());
-#endif
             lastElapsed = std::max(lastElapsed, elapsed);
             const bool firstFrame = !sprite_;
             const bool newFrame = update(lastElapsed);

@@ -17,6 +17,7 @@
 #include <Utf8Path.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <stdexcept>
 
 namespace ludork::runtime::graphics {
@@ -459,8 +460,20 @@ void ShaderCache::Impl::prepare(
     std::vector<ProgramPreparation> plans;
     plans.reserve(inputs.size());
     bool needsCompilation = false;
+#ifdef __EMSCRIPTEN__
+    auto sliceStart = std::chrono::steady_clock::now();
+    const auto yieldIfNeeded = [&sliceStart] {
+        if (std::chrono::steady_clock::now() - sliceStart >=
+            std::chrono::milliseconds(4)) {
+            ludork::standard::BackgroundTask::yield();
+            sliceStart = std::chrono::steady_clock::now();
+        }
+    };
+#else
+    const auto yieldIfNeeded = ludork::standard::BackgroundTask::yield;
+#endif
     for (const auto& input : inputs) {
-        ludork::standard::BackgroundTask::yield();
+        yieldIfNeeded();
         checkCancelled(stop);
         if (input.source.stages.empty()) {
             throw std::invalid_argument(
@@ -590,7 +603,7 @@ void ShaderCache::Impl::prepare(
             : 0.1;
     std::size_t completed = 0;
     for (auto& plan : plans) {
-        ludork::standard::BackgroundTask::yield();
+        yieldIfNeeded();
         checkCancelled(stop);
         const auto& input = inputs[completed];
         const auto& programKey = plan.key;
