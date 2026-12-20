@@ -39,7 +39,7 @@ Par défaut, le client peut examiner le projet, valider les données, rechercher
 | Option | Effet |
 |---|---|
 | `--allow edit` | Modifier les ressources, utiliser l’historique, gérer les fichiers et enregistrer toutes les modifications du projet. |
-| `--allow run` | Compiler, exporter, lancer et arrêter le jeu. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
+| `--allow run` | Compiler, exporter, empaqueter pour WebGL, lancer et arrêter le jeu. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
 | `--allow edit,delete` | Permettre aussi de prévisualiser et de confirmer des suppressions de fichiers. `delete` exige `edit`. |
 | `--import-root <répertoire-absolu>` | Avec `edit`, autoriser l’importation de médias depuis ce dossier. Répétez l’option pour chaque dossier source. |
 | `--allow-plugin <id>` | Autoriser les outils inscrits par une extension. Répétez l’option pour chaque ID exact du manifeste. Chaque outil exige aussi les permissions correspondant à son action. |
@@ -79,4 +79,8 @@ Parcourez chaque dossier avec `ludork_asset_list`. Les outils de gestion de fich
 
 `ludork_project_start` utilise les données enregistrées. Résolvez `save_required` avant de lancer une tâche. Transmettez une seule `operation` à la fois dans l’[ordre de compilation](<Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>) — `construct` pour C++ Source si nécessaire, `export`, puis `play`. Une compilation ou une exportation obsolète empêche le lancement et renvoie `BuildRequired` ou `ExportRequired`.
 
-Transmettez le `taskId` obtenu à `ludork_task_status`. Vérifiez `finished` et `success` pour savoir si la tâche s’est terminée avec succès. Pendant le jeu, `connected` indique que l’éditeur peut communiquer avec le jeu. Consultez `ludork_task_logs` en passant `nextCursor` comme prochain `cursor`. L’éditeur conserve la dernière tâche et les 2 000 lignes les plus récentes, limitées à 4 096 caractères chacune. Il renvoie par défaut 100 lignes par appel (maximum 500). Si `truncated` vaut vrai, les lignes précédentes ne sont plus disponibles. Appelez `ludork_task_cancel` avec cet identifiant pour annuler la préparation ou arrêter le jeu.
+Sous Windows ou macOS, la permission `run` autorise aussi `ludork_project_start` à [empaqueter un projet C++ Source pour WebGL](<Exécution, débogage et empaquetage.md#webgl>) — par exemple avec `{"operation":"web-pack","enableH5motaApi":true}` pour activer l’intégration h5mota. L’éditeur exécute l’exportation et les hooks avant empaquetage, puis écrit le paquet dans le dossier `dist` du projet selon la version de publication et le réglage de test interne (dev) enregistrés, avec le serveur Ludork désactivé. Aucun identifiant ni chemin de sortie personnalisé n’est accepté.
+
+Seule l’opération `web-pack` accepte les booléens facultatifs `enableH5motaApi`, `compileLua` et `enableVirtualJoystick` (tous à `false` par défaut). Transmettre l’un de ces paramètres à une autre opération renvoie `invalid_arguments`.
+
+Transmettez le `taskId` obtenu à `ludork_task_status` et vérifiez `finished` et `success` pour suivre l’avancement. Pendant le jeu, `connected` indique que l’éditeur peut communiquer avec le jeu. Consultez `ludork_task_logs` en passant `nextCursor` comme prochain `cursor`. L’éditeur conserve la dernière tâche et jusqu’à 2 000 lignes récentes de 4 096 caractères chacune, en renvoyant par défaut 100 lignes par page (maximum 500) ; `truncated` vaut vrai lorsque des lignes plus anciennes ont quitté le tampon. Appelez `ludork_task_cancel` avec cet identifiant pour annuler la préparation ou l’empaquetage, ou pour arrêter le jeu.

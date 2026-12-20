@@ -11,6 +11,7 @@
 | 函数 | 参数 | 返回值 | 说明 |
 |---|---|---|---|
 | `GotoMap` | `mapPath: string = ""`, `blockTransition: bool = false`, `position: sf.Vector2i` | — | 传送至 `mapPath` 的 `position` 处。`Transfer` 元数据将 `position` 与 `mapPath` 关联。 |
+| `GameClear` | — | `Engine.AsyncOperation` | 潜伏节点（Latent）。分支：`Finished`（`true`）。运行项目的通关结算流程，不自动切换场景；未启用 h5mota 接入时，[默认实现](<../默认玩法/新游戏、标题与场景流程.md#h5mota>)立即完成。 |
 | `AddTimer` | `interval: float`, `blocking: bool = false` | `Engine.AsyncOperation` | 潜伏节点（Latent）。分支：`TimeUp`（`true`）。等待 `interval` 秒。 |
 | `LockCamera` | — | — | 锁定场景摄像机。 |
 | `UnlockCamera` | — | — | 解锁场景摄像机。 |

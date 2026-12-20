@@ -39,7 +39,7 @@ By default the client can inspect the project, validate data, search code and do
 | Option | Effect |
 |---|---|
 | `--allow edit` | Change resources, use history, manage files and save all project changes. |
-| `--allow run` | Build, export, launch and stop the game. These actions can execute project code and plug-in hooks. |
+| `--allow run` | Build, export, package for WebGL, launch and stop the game. These actions can execute project code and plug-in hooks. |
 | `--allow edit,delete` | Also preview and confirm file deletions. `delete` requires `edit`. |
 | `--import-root <absolute-directory>` | Allow media imports from this directory with `edit`. Repeat for each source folder. |
 | `--allow-plugin <id>` | Allow registered tools from this plug-in. Repeat for each exact manifest ID. Each tool still requires its operation permissions. |
@@ -79,4 +79,8 @@ Browse each folder with `ludork_asset_list`. File tools take project-relative pa
 
 `ludork_project_start` uses saved data. Resolve `save_required` before starting a task. Pass one `operation` at a time in [build order](<Run Debug and Package.md#construct-export-and-play>) — `construct` for C++ Source when needed, `export`, then `play`. A stale build or export stops Play with `BuildRequired` or `ExportRequired`.
 
-Use the returned `taskId` with `ludork_task_status`. Check `finished` and `success` for completion. During Play, `connected` indicates that the editor can communicate with the game. Read `ludork_task_logs` using `nextCursor` as the next `cursor`. The editor keeps the latest task and up to 2,000 recent lines of 4,096 characters each. The default page contains up to 100 lines (maximum 500). If `truncated` is true, earlier lines have dropped out of the buffer. Use `ludork_task_cancel` with that ID to cancel preparation or stop the game.
+On Windows or macOS, `ludork_project_start` can also [package a C++ Source project for WebGL](<Run Debug and Package.md#webgl>) when `run` permission is granted—for example, `{"operation":"web-pack","enableH5motaApi":true}` to enable h5mota integration. The editor runs Export and before-Pack hooks, then writes the package to the project's `dist` directory using the saved release version and Dev setting, with Ludork Server disabled. Credentials and custom output paths are not accepted.
+
+Only `web-pack` accepts the optional boolean flags `enableH5motaApi`, `compileLua` and `enableVirtualJoystick` (all default to `false`). Passing any of them to another operation returns `invalid_arguments`.
+
+Use the returned `taskId` with `ludork_task_status` and check `finished` and `success` for completion. During Play, `connected` indicates that the editor can communicate with the game. Read `ludork_task_logs` using `nextCursor` as the next `cursor`. The editor keeps the latest task and up to 2,000 recent lines of 4,096 characters each, returning up to 100 lines per page by default (maximum 500); `truncated` is true when earlier lines have dropped out of the buffer. Call `ludork_task_cancel` with that ID to cancel preparation or packaging, or to stop the game.
