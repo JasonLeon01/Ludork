@@ -31,7 +31,7 @@
                 "replace": "Enums.$1"
             },
             {
-                "pattern": "^Scripts[.](Global[.]WorldMapConstants|Global[.]Data[.]LoadSpecs|Source[.]Configs[.](Leaderboard|BlueprintTypes|HotKey|MapConstants|Tutorial|GameplayConstants|RegionDict))$",
+                "pattern": "^Scripts[.](Global[.]WorldMapConstants|Global[.]Data[.]LoadSpecs|Source[.]Configs[.](Leaderboard|BlueprintTypes|HotKey|MapConstants|Tutorial|GameplayConstants|RegionDict|H5MotaBoards))$",
                 "replace": "$1"
             }
         ],

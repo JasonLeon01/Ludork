@@ -61,6 +61,12 @@ function Scene.AddTimer(interval, blocking)
     return operation
 end
 
+function Scene.GameClear()
+    local GameClear = require("Source.GameClear")
+
+    return GameClear.Run()
+end
+
 function Scene.LockCamera()
     local gameMap = loadContext().RequireSceneMap():getGameMap()
     if gameMap ~= nil then

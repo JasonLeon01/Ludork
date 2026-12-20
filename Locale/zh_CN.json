@@ -707,6 +707,7 @@
   "PACK_PLATFORM_NOT_IMPLEMENTED": "暂未实现",
   "PACK_EXPORT_TO_IPHONE": "导出到 iPhone",
   "PACK_USE_LUAC": "使用 luac 编译脚本",
+  "PACK_ENABLE_H5MOTA_API": "接入h5mota API",
   "PACK_ENABLE_VIRTUAL_JOYSTICK": "启用虚拟摇杆",
   "PACK_ENCRYPT_GAME_DATA": "加密游戏数据",
   "PACK_ENCRYPT_SHADERS": "加密着色器代码",

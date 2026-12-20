@@ -26,6 +26,7 @@ from .tool_paths import repository_for_tools, resolve_toolchain_directory, resol
 from .tool_process import cancellation_signals
 from .ui_asset_generation import generate_assets
 from .ui_property_values import UiAssetError
+from .web_h5mota import H5MOTA_PLACEHOLDER, H5MotaPackage, read_h5mota_package
 from .web_toolchain import ffmpeg_tools, resolve_web_toolchain
 
 _WEB_ASSETS_PATTERN = re.compile(r"/\*LUDORK_WEB_ASSETS\*/.*?/\*LUDORK_WEB_ASSETS\*/", re.DOTALL)
@@ -41,6 +42,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--compile-lua", action="store_true")
     parser.add_argument("--enable-virtual-joystick", action="store_true")
+    parser.add_argument("--enable-h5mota-api", action="store_true",
+                        help="Enable h5mota statistics and score submission using the project's APP_NAME.")
     parser.add_argument("--initial-heap-mib", type=int, metavar="MIB",
                         help="Set the initial dynamic Wasm heap in MiB. The heap can still grow.")
     add_package_arguments(parser)
@@ -63,7 +66,7 @@ def _validate_output(project: pathlib.Path, destination: pathlib.Path) -> None:
         raise PackError(f"Web package output is not a directory: {destination}", EXIT_PROJECT)
 
 
-def _validate_project(project: pathlib.Path) -> bool:
+def _validate_project(project: pathlib.Path, *, enable_h5mota_api: bool = False) -> bool:
     _ordinary_path(project)
     data = json.loads((project / "Main.proj").read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict) or data.get("Cpp") is not True:
@@ -83,6 +86,15 @@ def _validate_project(project: pathlib.Path) -> bool:
             "Engine/PlatformHosts/Web/index.html is outdated and lacks the web asset placeholder. Update project sources before packaging.",
             EXIT_PROJECT,
         )
+    if enable_h5mota_api:
+        if index_html.count(H5MOTA_PLACEHOLDER) != 1:
+            raise PackError("Update Engine/PlatformHosts/Web/index.html before enabling the h5mota API.", EXIT_PROJECT)
+        for relative in ("Engine/PlatformHosts/Web/main.js", "Engine/Standard/src/Bindings/H5MotaBinding.cpp",
+                         "Engine/Standard/src/Bindings/H5Mota.js"):
+            path = project / relative
+            _ordinary_path(path)
+            if not path.is_file() or path.stat().st_size == 0:
+                raise PackError(f"Missing h5mota input: {relative}. Update project sources before packaging.", EXIT_PROJECT)
     for name in ("Assets", "Data", "Scripts"):
         root = project / name
         if not root.is_dir():
@@ -111,7 +123,7 @@ def _file_content_hash(path: pathlib.Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()[:12]
 
 
-def _stage_web_runtime(output: pathlib.Path, staging: pathlib.Path) -> None:
+def _stage_web_runtime(output: pathlib.Path, staging: pathlib.Path, h5mota: H5MotaPackage | None = None) -> None:
     asset_map: dict[str, str] = {}
     for name in _HASHED_RUNTIME_FILES:
         source = output / name
@@ -124,6 +136,8 @@ def _stage_web_runtime(output: pathlib.Path, staging: pathlib.Path) -> None:
     index_text, count = _WEB_ASSETS_PATTERN.subn(lambda _: replacement, index_source)
     if count != 1:
         raise PackError("Engine/PlatformHosts/Web/index.html must contain exactly one web asset placeholder.", EXIT_PROJECT)
+    if h5mota is not None:
+        index_text = h5mota.stage(staging, index_text)
     (staging / "index.html").write_text(index_text, encoding="utf-8")
 
 
@@ -164,10 +178,11 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
     if args.initial_heap_mib is not None and args.initial_heap_mib < 1:
         raise PackError("--initial-heap-mib must be a positive integer.", EXIT_PROJECT)
     project = pathlib.Path(os.path.abspath(args.project.expanduser()))
-    ffmpeg = _validate_project(project)
+    ffmpeg = _validate_project(project, enable_h5mota_api=args.enable_h5mota_api)
     if not args.check:
         validate_asset_exports(project)
     metadata = read_package_metadata(project, args.version, args.dev)
+    h5mota = read_h5mota_package(project, metadata.app_name) if args.enable_h5mota_api else None
     dist = pathlib.Path(os.path.abspath(args.dist.expanduser())) if args.dist else project / "dist"
     destination = dist / (metadata.package_name + "-webgl")
     _validate_output(project, destination)
@@ -207,6 +222,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
                  f"-DLUDORK_RUNTIME_OUTPUT_DIRECTORY={(build / 'bin').as_posix()}",
                  "-DLUDORK_SAVE_AS_LDC=OFF",
                  f"-DLUDORK_ENABLE_VIRTUAL_JOYSTICK={'ON' if args.enable_virtual_joystick else 'OFF'}",
+                 f"-DLUDORK_ENABLE_H5MOTA_API={'ON' if args.enable_h5mota_api else 'OFF'}",
                  f"-DLUDORK_WEB_APP_NAME={metadata.app_name}"]
     if args.initial_heap_mib is None:
         configure.append("-ULUDORK_WEB_INITIAL_HEAP_MIB")
@@ -231,7 +247,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
             raise PackError("The Web runtime output is not a WebAssembly module.")
         with package_staging(destination) as staging:
             staging.mkdir()
-            _stage_web_runtime(output, staging)
+            _stage_web_runtime(output, staging, h5mota)
             copy_package_legal_files(project, staging, ffmpeg, repository)
     finally:
         server_config.cleanup(project)

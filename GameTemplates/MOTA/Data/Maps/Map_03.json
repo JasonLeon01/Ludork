@@ -1127,6 +1127,14 @@
         ]
       },
       {
+        "tag": "GameClear",
+        "bp": "Data.Blueprints.Actors.BP_Actor_GameClear",
+        "position": [
+          9,
+          9
+        ]
+      },
+      {
         "tag": "Upstair",
         "bp": "Data.Blueprints.Teleportations.BP_Upstair",
         "position": [

@@ -20,6 +20,10 @@ function Scene.GotoMap(mapPath, blockTransition, position) end
 ---@return Engine.AsyncOperation
 function Scene.AddTimer(interval, blocking) end
 
+---@brief Run the project's successful ending and resume at Finished, without changing scenes.
+---@return Engine.AsyncOperation
+function Scene.GameClear() end
+
 ---@brief Lock the current map camera to the player.
 function Scene.LockCamera() end
 

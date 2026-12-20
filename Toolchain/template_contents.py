@@ -484,6 +484,9 @@ def validate_templates(
                 _require_absent(template / relative)
             _require_file(template / "Engine/PreviewHost/CMakeLists.txt")
             _require_file(template / "Engine/PlatformHosts/Web/index.html")
+            _require_file(template / "Engine/PlatformHosts/Web/main.js")
+            _require_file(template / "Engine/Standard/src/Bindings/H5MotaBinding.cpp")
+            _require_file(template / "Engine/Standard/src/Bindings/H5Mota.js")
             _require_file(template / "Engine/cmake/LudorkWebApplication.cmake")
             if platform == "win32":
                 _require_file(template / "Engine/cmake/LudorkLinuxPlayer.cmake")

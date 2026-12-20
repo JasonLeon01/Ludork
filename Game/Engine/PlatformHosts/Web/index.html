@@ -85,6 +85,7 @@
     }
     var Module = {
       canvas,
+      ludorkH5Mota: /*LUDORK_WEB_H5MOTA*/null,
       print: line => console.log(line),
       printErr: line => console.error(line),
       locateFile(path, prefix = '') {
@@ -151,7 +152,12 @@
         '此游戏需要 WebAssembly JSPI。请使用 Chrome 或 Edge 137 及以上、Firefox 153 及以上，或 Safari 27 及以上版本。'));
     } else {
       const script = document.createElement('script');
-      script.src = assetPath('Main.js');
+      if (Module.ludorkH5Mota) {
+        script.dataset.runtime = assetPath('Main.js');
+        script.src = 'main.js';
+      } else {
+        script.src = assetPath('Main.js');
+      }
       script.onerror = () => Module.ludorkError(text('Unable to load the game.', '无法加载游戏文件。'));
       document.body.appendChild(script);
     }

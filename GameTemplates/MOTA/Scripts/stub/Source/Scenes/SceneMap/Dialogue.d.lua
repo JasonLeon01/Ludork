@@ -13,8 +13,7 @@
 
 ---@class Source.Scenes.SceneMap.Dialogue.SelectionLocaleSource
 ---@field kind    "selection"
----@field context Source.Scenes.SceneMap.Dialogue.LocaleContext
----@field content string[]
+---@field resolve fun(): string, string[]
 
 ---@class Source.Scenes.SceneMap.Dialogue
 ---@field new              fun(scene: Source.Scenes.SceneMap.SceneMap): Source.Scenes.SceneMap.Dialogue
@@ -41,8 +40,9 @@ function Dialogue.CaptureLocalVars() end
 ---@param refActor   Engine.Actor | nil
 ---@param localeArgs table<string, any> | nil
 ---@param localVars  table<string, any>
+---@param waiting?   boolean                  Only the owning operation can dismiss a waiting message.
 ---@return Engine.AsyncOperation
-function Dialogue:showMessage(name, message, refActor, localeArgs, localVars) end
+function Dialogue:showMessage(name, message, refActor, localeArgs, localVars, waiting) end
 
 --- Stop the exact voice started by this dialogue when it finishes or is cancelled.
 ---@param name          string
@@ -64,6 +64,13 @@ function Dialogue:showVoiceMessage(name, message, voiceFileName, refActor, minDi
 ---@return Engine.AsyncOperation
 function Dialogue:showSelection(name, options, refActor, allowCancel, localeArgs, localVars) end
 
+--- Resolve final title and option text on open and language changes without parsing it again.
+---@param resolve      fun(): string, string[]
+---@param refActor?    Engine.Actor
+---@param allowCancel? boolean
+---@return Engine.AsyncOperation
+function Dialogue:showResolvedSelection(resolve, refActor, allowCancel) end
+
 ---@return boolean
 function Dialogue:isBlocking() end
 
@@ -73,7 +80,8 @@ function Dialogue:update() end
 function Dialogue:refreshLocale() end
 
 --- Cancel the operation without completion outputs, stop its voice and restore its original player once.
-function Dialogue:cancel() end
+---@param expected? Engine.AsyncOperation Only dismiss this exact operation if provided.
+function Dialogue:cancel(expected) end
 
 function Dialogue:dispose() end
 

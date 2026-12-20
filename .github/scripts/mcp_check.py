@@ -29,6 +29,7 @@ def check_projects(editor, root, project):
     subprocess.run(["dotnet", "run", "--project", probe, "--", editor, root, project],
                    cwd=ROOT, check=True, timeout=120)
     contract = json.loads((root / "contract.json").read_bytes())
+    contract["operations"].append("web-pack")
     checkbox = next(node for node in ET.parse(ROOT / "Editor/Views/NewProjectWindow.axaml").iter()
                     if node.get("{http://schemas.microsoft.com/winfx/2006/xaml}Name") == "InstallAgentTemplatesCheckBox")
     require(checkbox.get("IsChecked") == "False", "New projects must default to AI templates off")
@@ -121,6 +122,12 @@ def check_catalogue(tools, capabilities, contract, permissions):
     schema = entries["ludork_resource_schema"]["inputSchema"]
     require(schema["required"] == ["section"] and schema["properties"]["key"]["type"] == "string",
             "Resource schema must require only the section and accept an optional resource key")
+    if "ludork_project_start" in entries:
+        schema = entries["ludork_project_start"]["inputSchema"]
+        require(schema["required"] == ["operation"] and all(
+            schema["properties"][field]["type"] == "boolean"
+            for field in ("enableH5motaApi", "compileLua", "enableVirtualJoystick")),
+            "Missing optional WebGL packaging flags")
     return access
 
 
@@ -182,6 +189,13 @@ async def exercise(editor, project, contract, permissions, plugins=()):
         bad = await send("tools/call", {"name": "ludork_plugin_example_maps_map_inspect", "arguments": {}}, 7)
         require(bad.get("isError") and bad["structuredContent"]["error"] == "unknown_tool",
                 "Undiscovered plug-in tool callable before project connection")
+        args = {"operation": "web-pack", "enableH5motaApi": True}
+        if "run" in permissions:
+            args["dist"] = "elsewhere"
+        bad = await send("tools/call", {"name": "ludork_project_start", "arguments": args}, 8)
+        expected = "invalid_arguments" if "run" in permissions else "permission_denied"
+        require(bad.get("isError") and bad["structuredContent"]["error"] == expected,
+                "WebGL packaging accepted an output override or bypassed run permissions")
         process.stdin.close()
         require(await asyncio.wait_for(process.wait(), 10) == 0, "MCP process failed on EOF")
         return access

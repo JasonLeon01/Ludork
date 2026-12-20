@@ -52,6 +52,13 @@ local _METADATA = {
                 },
             },
         },
+        GameClear = {
+            type = "function",
+            parameters = {},
+            ["return"] = { "return", ["return"] = { "Engine", "AsyncOperation" } },
+            Latent = true,
+            LatentStates = { "Finished", Finished = { true } },
+        },
         LockCamera = {
             type = "function",
             parameters = {},

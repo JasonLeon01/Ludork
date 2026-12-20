@@ -707,6 +707,7 @@
   "PACK_PLATFORM_NOT_IMPLEMENTED": "Not implemented yet",
   "PACK_EXPORT_TO_IPHONE": "Export to iPhone",
   "PACK_USE_LUAC": "Compile scripts with luac",
+  "PACK_ENABLE_H5MOTA_API": "Enable h5mota API",
   "PACK_ENABLE_VIRTUAL_JOYSTICK": "Enable Virtual Joystick",
   "PACK_ENCRYPT_GAME_DATA": "Encrypt game data",
   "PACK_ENCRYPT_SHADERS": "Encrypt shader code",

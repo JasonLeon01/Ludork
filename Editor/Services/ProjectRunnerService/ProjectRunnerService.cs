@@ -40,6 +40,7 @@ public enum ProjectRunFailure
     GameFailed,
     EmbeddedHandleUnavailable,
     ProtocolMismatch,
+    PackFailed,
 }
 
 public enum ProjectWindowMode

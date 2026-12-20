@@ -34,7 +34,10 @@ function Save.LoadGame(filePath)
     if instance == nil then
         return 1
     end
-    loadContext().RequireSceneMap().inst = instance
+    local scene = loadContext().RequireSceneMap()
+    scene.inst:endPlayTime()
+    scene.inst = instance
+    instance:beginPlayTime()
     return 0
 end
 

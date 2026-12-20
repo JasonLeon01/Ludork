@@ -68,16 +68,6 @@ local function formatMessage(source)
     return formatText(source.context.name, source.context), formatText(source.content, source.context)
 end
 
----@param source Source.Scenes.SceneMap.Dialogue.SelectionLocaleSource
----@return string, string[]
-local function formatSelection(source)
-    local options = {}
-    for _, option in ipairs(source.content) do
-        options[#options + 1] = formatText(option, source.context)
-    end
-    return formatText(source.context.name, source.context), options
-end
-
 ---@param self Source.Scenes.SceneMap.Dialogue
 local function release(self)
     local released = { voice = self._voice, restore = self._restoreMovement }
@@ -126,7 +116,7 @@ function Dialogue.CaptureLocalVars()
     return result
 end
 
-function Dialogue:showMessage(name, message, refActor, localeArgs, localVars)
+function Dialogue:showMessage(name, message, refActor, localeArgs, localVars, waiting)
     self:cancel()
     local refPosition = nil
     if refActor ~= nil then
@@ -154,7 +144,8 @@ function Dialogue:showMessage(name, message, refActor, localeArgs, localVars)
         self._operation = nil
         release(self)
         operation:complete(true)
-    end)
+    end, waiting
+    )
     return operation
 end
 
@@ -180,6 +171,18 @@ function Dialogue:showVoiceMessage(name, message, voiceFileName, refActor, minDi
 end
 
 function Dialogue:showSelection(name, options, refActor, allowCancel, localeArgs, localVars)
+    local context = createLocaleContext(self._scene:getGameInstance(), name, localeArgs, localVars)
+    local content = copy(options)
+    return self:showResolvedSelection(function ()
+        local formatted = {}
+        for index, option in ipairs(content) do
+            formatted[index] = formatText(option, context)
+        end
+        return formatText(context.name, context), formatted
+    end, refActor, allowCancel)
+end
+
+function Dialogue:showResolvedSelection(resolve, refActor, allowCancel)
     self:cancel()
     if allowCancel == nil then
         allowCancel = true
@@ -194,10 +197,9 @@ function Dialogue:showSelection(name, options, refActor, allowCancel, localeArgs
     ---@type Source.Scenes.SceneMap.Dialogue.SelectionLocaleSource
     local source = {
         kind = "selection",
-        context = createLocaleContext(self._scene:getGameInstance(), name, localeArgs, localVars),
-        content = copy(options),
+        resolve = resolve,
     }
-    local formattedName, formattedOptions = formatSelection(source)
+    local formattedName, formattedOptions = resolve()
     local window = self._window:get()
     local operation = Engine.AsyncOperation.new()
     self._operation = operation
@@ -237,7 +239,7 @@ function Dialogue:refreshLocale()
     end
     if self._localeSource.kind == "selection" then
         ---@cast self._localeSource Source.Scenes.SceneMap.Dialogue.SelectionLocaleSource
-        local name, options = formatSelection(self._localeSource)
+        local name, options = self._localeSource.resolve()
         window:refreshSelection(name, options)
     else
         ---@cast self._localeSource Source.Scenes.SceneMap.Dialogue.MessageLocaleSource
@@ -246,7 +248,10 @@ function Dialogue:refreshLocale()
     end
 end
 
-function Dialogue:cancel()
+function Dialogue:cancel(expected)
+    if expected ~= nil and self._operation ~= expected then
+        return
+    end
     local cancelled = { operation = self._operation }
     self._operation = nil
     if cancelled.operation ~= nil then

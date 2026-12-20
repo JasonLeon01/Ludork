@@ -12,7 +12,7 @@ local Display = GlobalCore.Display
 local TextLayout = Engine.TextLayout
 local Input = Engine.Input
 
-local ContentMode = { MESSAGE = 0, SELECTION = 1 }
+local ContentMode = { MESSAGE = 0, SELECTION = 1, WAITING = 2 }
 
 ---@class Source.Windows.WindowMessage.Controller
 local Controller = {}
@@ -58,7 +58,7 @@ function Controller:_setupMessageAdvancer()
         text = "",
         onConfirm = function (_itemSelf, _kwargs)
             self:_resolveSelection(0)
-        end
+        end,
     })
     self._messageAdvancer = controller.ui.root
     self._messageAdvancer:setVisible(false)
@@ -81,9 +81,11 @@ function Controller:onTick(deltaTime)
     if self._pendingFadeIn then
         self._pendingFadeIn = false
         self.host:showWithAnimation("FadeIn", function ()
-            self.host:setActive(true)
-            self.host:requestKeyboardFocus()
-            self:_onFadeInComplete()
+            if self._contentMode ~= ContentMode.WAITING then
+                self.host:setActive(true)
+                self.host:requestKeyboardFocus()
+                self:_onFadeInComplete()
+            end
         end)
     end
     if self._contentMode ~= ContentMode.SELECTION then
@@ -180,15 +182,15 @@ function Controller:_refreshName(name)
     self:_setSpeakerName(WindowMessageLayout.NormaliseText(name))
 end
 
-function Controller:setMessage(refPosition, name, message, onFinished)
+function Controller:setMessage(refPosition, name, message, onFinished, waiting)
     self:_beginDialogue(refPosition, name, true, onFinished)
-    self._contentMode = ContentMode.MESSAGE
+    self._contentMode = waiting and ContentMode.WAITING or ContentMode.MESSAGE
     self:showMessageList()
     self.host.index = 0
     self:setMessageVisible(true)
     self:resetTextColour()
     self:_setMessageText(WindowMessageLayout.NormaliseText(message))
-    self:setConfirmLayerActive(true)
+    self:setConfirmLayerActive(not waiting)
     self:_finishDialogueSetup()
 end
 
@@ -210,7 +212,7 @@ function Controller:setSelection(refPosition, name, options, allowCancel, onFini
 end
 
 function Controller:refreshMessage(name, message)
-    assert(self._contentMode == ContentMode.MESSAGE, "Dialogue is not showing a message")
+    assert(self._contentMode ~= ContentMode.SELECTION, "Dialogue is not showing a message")
     self:_refreshName(name)
     self:_setMessageText(WindowMessageLayout.NormaliseText(message))
     self._pendingLayout = true
@@ -225,7 +227,7 @@ end
 
 ---@param selectionResult integer
 function Controller:_resolveSelection(selectionResult)
-    if self._selectionResult ~= nil then
+    if self._contentMode == ContentMode.WAITING or self._selectionResult ~= nil then
         return
     end
     self.host:hidePauseMark()
@@ -336,7 +338,7 @@ function Controller:showSelectionList(options, onConfirm, onCancel)
             end,
             onCancel = function (_itemSelf, _kwargs)
                 onCancel()
-            end
+            end,
         })
     end
     self._selectionRows:layout()
@@ -422,7 +424,7 @@ function Controller:updateLayoutByTextSize()
     local textHeight = math.max(
         1, math.ceil(self.ui.controls["MessageText"]:getLocalBounds().size.y) + self._textPadding.y * 2
     )
-    local pauseMarkSize = self.host:getPauseMarkSize()
+    local pauseMarkSize = self._contentMode == ContentMode.WAITING and 0 or self.host:getPauseMarkSize()
     local contentWidth = math.min(maxContentWidth, math.max(textWidth, nameSize.x, pauseMarkSize))
     self:_layoutContent(contentWidth, textHeight + pauseMarkSize, nameSize)
 end

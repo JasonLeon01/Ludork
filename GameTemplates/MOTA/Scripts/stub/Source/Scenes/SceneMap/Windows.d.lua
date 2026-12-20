@@ -8,7 +8,7 @@
 ---@field operation Engine.AsyncOperation
 
 ---@alias Source.Scenes.SceneMap.Windows.AsyncWindow Source.Windows.WindowShop | Source.Windows.WindowAttrShop | Source.Windows.WindowPlayerName
----@alias Source.Scenes.SceneMap.Windows.BlockingWindow Source.Windows.WindowShop | Source.Windows.WindowAttrShop | Source.Windows.WindowEnemyBook | Source.Windows.WindowEnemyEncyclopedia | Source.Windows.WindowFloorTeleporter | Source.Windows.WindowPlayerName | Source.Windows.WindowItem | Source.Windows.WindowEquip | Source.Windows.WindowSaveLoad | Source.Windows.ConfigWindow | Source.Windows.WindowShopRecords
+---@alias Source.Scenes.SceneMap.Windows.BlockingWindow Source.Windows.WindowShop | Source.Windows.WindowAttrShop | Source.Windows.WindowEnemyBook | Source.Windows.WindowEnemyEncyclopedia | Source.Windows.WindowFloorTeleporter | Source.Windows.WindowPlayerName | Source.Windows.WindowH5MotaName | Source.Windows.WindowItem | Source.Windows.WindowEquip | Source.Windows.WindowSaveLoad | Source.Windows.ConfigWindow | Source.Windows.WindowShopRecords
 
 ---@class Source.Scenes.SceneMap.Windows.QuickSave
 ---@field scan?           Engine.SavePreviewReader
@@ -21,6 +21,7 @@
 ---@class Source.Scenes.SceneMap.Windows: Source.Scenes.SceneMap.SaveWindows
 ---@field new                              fun(scene: Source.Scenes.SceneMap.SceneMap): Source.Scenes.SceneMap.Windows
 ---@field _scene                           Source.Scenes.SceneMap.SceneMap
+---@field _windowH5MotaName                Internal.UIBase.LazyWindow<Source.Windows.WindowH5MotaName>
 ---@field _windowPlayerName                Internal.UIBase.LazyWindow<Source.Windows.WindowPlayerName>
 ---@field _windowItem                      Internal.UIBase.LazyWindow<Source.Windows.WindowItem>
 ---@field _windowEquip                     Internal.UIBase.LazyWindow<Source.Windows.WindowEquip>
@@ -47,7 +48,7 @@
 ---@field _floorTeleporterMovement         Source.Scenes.SceneMap.Windows.Movement | nil
 ---@field _shopRecordsMovement             Source.Scenes.SceneMap.Windows.Movement | nil
 ---@field _remoteShopActor                 Engine.Actor | nil
----@field private _FOCUS_GROUP_NAME        { MENU: Source.Scenes.SceneMap.Windows.FocusGroupName, ITEM: Source.Scenes.SceneMap.Windows.FocusGroupName, EQUIP_SLOT: Source.Scenes.SceneMap.Windows.FocusGroupName, EQUIP_SELECT: Source.Scenes.SceneMap.Windows.FocusGroupName, SHOP_ITEM: Source.Scenes.SceneMap.Windows.FocusGroupName, SHOP_RECORDS: Source.Scenes.SceneMap.Windows.FocusGroupName, FLOOR_COMMAND: Source.Scenes.SceneMap.Windows.FocusGroupName, FLOOR_PREVIEW: Source.Scenes.SceneMap.Windows.FocusGroupName, SAVE_SLOT: Source.Scenes.SceneMap.Windows.FocusGroupName, PLAYER_NAME: Source.Scenes.SceneMap.Windows.FocusGroupName }
+---@field private _FOCUS_GROUP_NAME        { MENU: Source.Scenes.SceneMap.Windows.FocusGroupName, ITEM: Source.Scenes.SceneMap.Windows.FocusGroupName, EQUIP_SLOT: Source.Scenes.SceneMap.Windows.FocusGroupName, EQUIP_SELECT: Source.Scenes.SceneMap.Windows.FocusGroupName, SHOP_ITEM: Source.Scenes.SceneMap.Windows.FocusGroupName, SHOP_RECORDS: Source.Scenes.SceneMap.Windows.FocusGroupName, FLOOR_COMMAND: Source.Scenes.SceneMap.Windows.FocusGroupName, FLOOR_PREVIEW: Source.Scenes.SceneMap.Windows.FocusGroupName, SAVE_SLOT: Source.Scenes.SceneMap.Windows.FocusGroupName, PLAYER_NAME: Source.Scenes.SceneMap.Windows.FocusGroupName, H5MOTA_NAME: Source.Scenes.SceneMap.Windows.FocusGroupName }
 ---@field private _SAVE_PREVIEW_MAX_WIDTH  integer
 ---@field private _SAVE_PREVIEW_MAX_HEIGHT integer
 local Windows = {}
@@ -64,6 +65,7 @@ Windows._FOCUS_GROUP_NAME = {
     FLOOR_PREVIEW = "floor-preview",
     SAVE_SLOT = "save-slot",
     PLAYER_NAME = "player-name",
+    H5MOTA_NAME = "h5mota-name",
 }
 
 --- Register lazy factories and focus groups without constructing windows.
@@ -123,6 +125,12 @@ function Windows:onShopRecordsClose() end
 ---@param mapPath string
 ---@param tag     string
 function Windows:onShopRecordConfirm(mapPath, tag) end
+
+function Windows:dismissH5MotaName() end
+
+--- Request a score signature. Empty text submits anonymously and nil cancels.
+---@return Engine.AsyncOperation
+function Windows:openH5MotaName() end
 
 ---@return Engine.AsyncOperation
 function Windows:openPlayerName() end

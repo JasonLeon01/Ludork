@@ -70,6 +70,7 @@ public partial class PackSelectionDialog : Window
         androidSigning.StateChanged += (_, _) => updateConfirmState();
         VersionLabel.Text = LocaleService.Get("PACK_RELEASE_VERSION");
         DevOption.Content = LocaleService.Get("PACK_DEV");
+        H5motaApiOption.Content = LocaleService.Get("PACK_ENABLE_H5MOTA_API");
         VirtualJoystickOption.Content = LocaleService.Get("PACK_ENABLE_VIRTUAL_JOYSTICK");
         EditorInputs.ApplyEditable(VersionBox);
         VersionBox.Text = projectConfig?.PackagingVersion ?? "1.0.0";
@@ -537,6 +538,7 @@ public partial class PackSelectionDialog : Window
                 Kind = selectedKind,
                 Version = VersionBox.Text ?? string.Empty,
                 Dev = !convertsToStandalone && !isStandalone && DevOption.IsChecked == true,
+                EnableH5motaApi = H5motaApiOption.IsVisible && H5motaApiOption.IsChecked == true,
                 EnableVirtualJoystick = VirtualJoystickOption.IsVisible && VirtualJoystickOption.IsChecked == true,
                 ExportToIPhone = platform == ProjectPackPlatform.IOS
                     && exportsToDevice(ProjectPackPlatform.IOS, ExportToIPhoneOption),
@@ -633,7 +635,8 @@ public partial class PackSelectionDialog : Window
         ReleaseOptionsPanel.IsVisible = !convertsToStandalone;
         GameEncryptionPanel.IsVisible = supportsEncryptionAndArchives;
         UseLdPakOption.IsVisible = supportsEncryptionAndArchives;
-        WebLuacOption.IsVisible = platform == ProjectPackPlatform.WebGL;
+        WebLuacOption.IsVisible = selectedKind == ProjectPackKind.Game && platform == ProjectPackPlatform.WebGL;
+        H5motaApiOption.IsVisible = WebLuacOption.IsVisible;
         VirtualJoystickOption.IsVisible = ProjectPackOptions.SupportsVirtualJoystick(selectedKind, platform);
         macOSSigning.SupportsNotarization = !convertsToStandalone;
         MacOSSigningOption.Content = LocaleService.Get(convertsToStandalone

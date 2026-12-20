@@ -10,7 +10,8 @@ namespace Ludork.Services.Mcp;
 
 internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoordinator coordinator, Action<string> output)
 {
-    internal static readonly string[] Operations = ["construct", "export", "play"];
+    private const string WebPack = "web-pack";
+    internal static readonly string[] Operations = ["construct", "export", "play", WebPack];
     internal string SessionId { get; } = Guid.NewGuid().ToString("N");
     internal bool Busy => coordinator.IsPending || coordinator.State != ProjectRunState.Idle;
     internal string State => coordinator.State.ToString();
@@ -24,9 +25,12 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
 
     internal static IEnumerable<McpTool> Tools()
     {
-        yield return new("project_start", "Start one operation on saved data. Construct is Debug for Source only. Play requires current build and export. Poll task_status and task_logs.",
-            McpAccess.Run, McpSchema.Object(("operation", McpSchema.String("Operation", Operations), true)),
-            (context, args, _) => Task.FromResult(context.Tasks.start(args["operation"]!.GetValue<string>())), ToolExecution.StartTask);
+        yield return new("project_start", "Start one operation on saved data. Construct is Debug for Source only. Play requires current build and export. web-pack exports and packages a C++ Source project into dist using the saved version and Dev setting, without Ludork Server. Poll task_status and task_logs.",
+            McpAccess.Run, McpSchema.Object(("operation", McpSchema.String("Operation", Operations), true),
+                ("enableH5motaApi", McpSchema.Boolean("web-pack only. Enable the h5mota API using APP_NAME. Default false."), false),
+                ("compileLua", McpSchema.Boolean("web-pack only. Compile scripts with luac. Default false."), false),
+                ("enableVirtualJoystick", McpSchema.Boolean("web-pack only. Enable the virtual joystick. Default false."), false)),
+            (context, args, _) => Task.FromResult(context.Tasks.startProject(args)), ToolExecution.StartTask);
         yield return new("task_status", "Inspect the latest project task and runtime connection readiness. Only the latest task is retained.",
             McpAccess.Read, McpSchema.Object(("taskId", McpSchema.String("Expected task ID"), false)),
             (context, args, _) => Task.FromResult(context.Tasks.status(context.Options, args)), ToolExecution.Observe);
@@ -43,7 +47,33 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
     internal object StartPlugin(string owner, string name, Func<CancellationToken, Task<JsonNode?>> run) =>
         start(name, owner, run);
 
-    private object start(string action, string? owner = null, Func<CancellationToken, Task<JsonNode?>>? run = null)
+    private object startProject(JsonObject args)
+    {
+        string action = args["operation"]!.GetValue<string>();
+        if (action != WebPack)
+        {
+            if (args.Count != 1)
+                throw new McpException("invalid_arguments", "Packaging options require the web-pack operation.");
+            return start(action);
+        }
+        if (session.ProjectConfig.IsStandalone || !(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
+            throw new McpException("unsupported", "WebGL packaging requires a C++ Source project on Windows or macOS.");
+        if (!EditorPathSandbox.TryResolve(session.ProjectPath, "dist", out _, allowMissing: true)
+            || !EditorPathSandbox.TryResolve(session.ProjectPath, "build-web", out _, allowMissing: true))
+            throw new McpException("invalid_path", "WebGL build or output directory is inaccessible or linked.");
+        ProjectPackOptions pack = new(ProjectPackPlatform.WebGL, args["compileLua"]?.GetValue<bool>() ?? false,
+            false, false, false, false)
+        {
+            Version = session.ProjectConfig.PackagingVersion,
+            Dev = session.ProjectConfig.PackagingDev,
+            EnableH5motaApi = args["enableH5motaApi"]?.GetValue<bool>() ?? false,
+            EnableVirtualJoystick = args["enableVirtualJoystick"]?.GetValue<bool>() ?? false,
+        };
+        return start(action, pack: pack);
+    }
+
+    private object start(string action, string? owner = null, Func<CancellationToken, Task<JsonNode?>>? run = null,
+        ProjectPackOptions? pack = null)
     {
         if (Busy || id is not null && result is null)
             throw new McpException("busy", "Another operation is active.");
@@ -61,15 +91,17 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
             first = 0;
             log.Clear();
         }
-        _ = runAsync(action, run);
+        _ = runAsync(action, run, pack);
         return currentStatus();
     }
 
-    private async Task runAsync(string action, Func<CancellationToken, Task<JsonNode?>>? run)
+    private async Task runAsync(string action, Func<CancellationToken, Task<JsonNode?>>? run, ProjectPackOptions? pack)
     {
         try
         {
-            if (run is null)
+            if (pack is not null)
+                result = await packAsync(pack);
+            else if (run is null)
                 result = await coordinator.ExecuteAsync(Enum.Parse<EditorProjectOperationKind>(action, true), exportAsync);
             else
             {
@@ -99,6 +131,25 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
         ProjectExportResult export = await session.ProjectRunner.ExportState.ExportAsync(output, token, session.ExternalChanges);
         return export.Success ? ProjectRunResult.Completed() : export.Cancelled ? ProjectRunResult.CancelledResult()
             : ProjectRunResult.Failed(ProjectRunFailure.ExportFailed, export.Detail);
+    }
+
+    private async Task<ProjectRunResult> packAsync(ProjectPackOptions options)
+    {
+        ProjectPackResult? package = null;
+        await coordinator.PackAsync(async token =>
+        {
+            await using IAsyncDisposable? suspension = OperatingSystem.IsWindows()
+                ? await session.PreviewService.Runtime.SuspendAsync() : null;
+            ProjectExportService export = session.ProjectRunner.ExportState;
+            ProjectPackService service = new(session.ProjectPath, export,
+                (write, exportToken) => export.ExportAsync(write, exportToken, session.ExternalChanges));
+            service.OutputReceived += (_, text) => output(text);
+            package = await service.PackAsync(options, token);
+        });
+        if (package is null || package.Failure == ProjectPackFailure.Cancelled)
+            return ProjectRunResult.CancelledResult();
+        return package.Success ? ProjectRunResult.Completed()
+            : ProjectRunResult.Failed(ProjectRunFailure.PackFailed, $"{package.Failure} {package.Detail}".TrimEnd());
     }
 
     internal void WriteLine(string line)

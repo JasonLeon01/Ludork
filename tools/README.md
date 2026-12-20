@@ -72,6 +72,8 @@ On macOS, the default editor build creates and ad-hoc signs `bin/<configuration>
 
 Launch the compiled editor with `--mcp --project <absolute-path-to-Main.proj>`. The packaged executable is `Ludork.exe` at the installation root on Windows or `Ludork.app/Contents/MacOS/Ludork` on macOS. The default connection can inspect one project. Enable selected operations with `--allow edit,run,delete` and repeat `--import-root <absolute-directory>` for allowed sources of imported media. Deletion also requires edit access. New Project can install the [project guides](../Editor/AgentTemplates/) and local read-only client settings. See [Connecting AI tools with MCP](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F15).
 
+With `--allow run`, `ludork_project_start` accepts `{"operation":"web-pack","enableH5motaApi":true}` for a saved C++ Source project. The editor runs Export and the before-Pack hooks, uses the saved version and Dev setting, and writes to the project's `dist` directory with Ludork Server disabled. The WebGL-only flags `enableH5motaApi`, `compileLua` and `enableVirtualJoystick` default to `false`. Track the returned `taskId` with `ludork_task_status` and `ludork_task_logs`, or pass it to `ludork_task_cancel`.
+
 To expose a trusted plug-in's registered tools, repeat `--allow-plugin <exact-ID>` for each plug-in. Operation permissions still apply. Initial discovery lists built-ins without launching the desktop. Call `ludork_project_status` to connect, then refresh `tools/list` and compare it with `ludork_capabilities` on that connection. For resource fields and constraints, call `ludork_resource_schema` with a section and optionally an existing key.
 
 After building, run `.venv/bin/python .github/scripts/mcp_check.py bin/Debug/net9.0/Ludork.app/Contents/MacOS/Ludork` on macOS or `.venv\Scripts\python.exe .github\scripts\mcp_check.py bin\Debug\net9.0\win-x64\Ludork.exe` for a Windows RID build. The check creates temporary projects, inspects installed agent files and tests real stdio tool discovery and permission enforcement. Use isolated projects for live edits and Play.
@@ -484,6 +486,7 @@ Desktop game preferences and saves use `~/<APP_NAME>/` in editor Play, IDE launc
 | `--encrypt-data` | Convert staged JSON, including embedded material GLSL, to binary `.ldc` independently of Lua compilation. WebGL uses JSON. |
 | `--encrypt-shaders` | Encrypt standalone shader files in `Assets/Shaders`. Materials remain readable JSON when data encryption is off. |
 | `--enable-virtual-joystick` | Include the on-screen stick in `android-pack`, `ios-pack`, `harmony-pack` or `web-pack` builds. Defaults to off. It is visible on title, menu and map screens on mobile devices and in browsers. The default game uses its four directions for map movement. |
+| `--enable-h5mota-api` | Enable [h5mota integration](#webgl-game-packages) for this `web-pack` build. Defaults to off and works independently of Ludork Server. |
 | `--encrypt-saves` | Build a native C++ Source player with `LUDORK_SAVE_AS_LDC=ON`; Standalone rejects this option. |
 | `--use-ldpak` | Archive complete staged Assets/Data/pruned Scripts after encryption for native player packages. |
 
@@ -554,6 +557,8 @@ Android signing uses `--sign --keystore <absolute-path> --key-alias <alias>` and
 ## WebGL game packages
 
 Run `ludork-pack web-pack <project> [dist]` on Windows or macOS. Use `--tools-directory <tools>` to override the checkout or installed tools directory. Before entering Lua, the Web host downloads the complete `Main.data` containing the staged `Assets`, `Data` and `Scripts`, including videos. The player uses plain save files. Choose `--release` or `--dev`, and optionally pass `--compile-lua` for Lua bytecode. Server settings use the existing process environment and Web targets accept HTTP or HTTPS. Use `--check` for prerequisite validation and `--emsdk <directory>` to select an installed SDK explicitly.
+
+For [h5mota statistics and score submission](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=08%2F01%2F00#h5mota-api), run `ludork-pack web-pack --enable-h5mota-api <project> [dist]`. The API uses the exact `APP_NAME` from `Scripts/Entry.lua` as the registered game name. Deploy the fixed lowercase `main.js` alongside the hashed runtime files and any generated `project/` files. Include the same flag with `--check` to validate the project's h5mota support and metadata before building.
 
 Use `--initial-heap-mib 64`, for example, to reserve a 64 MiB dynamic Wasm heap at startup. Omitting the option selects the SDK default on each build. Static data and the main stack are additional, and memory can grow in either configuration.
 

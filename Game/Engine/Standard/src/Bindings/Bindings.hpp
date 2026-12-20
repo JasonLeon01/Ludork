@@ -11,6 +11,7 @@ void registerContainers(lua_glue::StateView lua);
 void registerConfigParser(lua_glue::StateView lua);
 void registerCodecs(lua_glue::StateView lua);
 void registerSystemServices(lua_glue::StateView lua);
+void registerH5Mota(lua_glue::StateView lua);
 void registerAsyncio(lua_glue::StateView lua);
 void registerFileBatch(lua_glue::StateView lua);
 void registerString(lua_glue::StateView lua);

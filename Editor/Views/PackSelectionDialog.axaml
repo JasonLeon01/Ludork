@@ -79,6 +79,7 @@
                                   IsVisible="False"
                                   Content="{Binding #LuacOption.Content}"
                                   IsChecked="{Binding #LuacOption.IsChecked, Mode=TwoWay}" />
+                        <CheckBox x:Name="H5motaApiOption" IsVisible="False" IsChecked="False" />
                         <CheckBox x:Name="UseLdPakOption"
                                   IsChecked="False" />
                         <utils:LudorkServerInputs x:Name="ServerOptions" IsVisible="False" />

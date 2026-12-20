@@ -1,3 +1,4 @@
+local H5Mota = require("Global.H5Mota")
 local GameVariables = require("Source.Configs.GameVariables")
 local GameInstanceRecords = require("Source.Utils.GameInstance.Records")
 local GameInstanceSaveCodec = require("Source.Utils.GameInstance.SaveCodec")
@@ -5,7 +6,6 @@ local GameInstanceWorldPersistence = require("Source.Utils.GameInstance.WorldPer
 local MapPath = require("Global.Utils.MapPath")
 ---@class (partial) Source.MapGameInstance
 local MapGameInstance = {}
-
 
 function MapGameInstance:init(skipDefaultPlayer)
     self._playerKeys = {}
@@ -20,6 +20,7 @@ function MapGameInstance:init(skipDefaultPlayer)
     self._cachedDestroyedActors = {}
     self._cachedTerrainDestructions = {}
     self._screenshot = nil
+    self._newGame = not skipDefaultPlayer
     if skipDefaultPlayer then
         return
     end
@@ -33,12 +34,39 @@ function MapGameInstance:init(skipDefaultPlayer)
     self._cachedMaps[GameInstanceRecords.RequirePlayerKey(firstPlayer)] = MapPath.Normalise(GameSystem.GetStartMap())
 end
 
+function MapGameInstance:beginPlayTime()
+    if not H5Mota.IsEnabled() or self._timing then
+        return
+    end
+    local hard = self._variables.H5MotaDifficulty
+    if not Class.isInstance(hard, "string") then
+        hard = ""
+    end
+    ---@cast hard string
+    local ms = self._variables.H5MotaPlayMs
+    if not math.isFinite(ms) then
+        ms = 0
+    end
+    ---@cast ms number
+    H5Mota.BeginGame(self._newGame, hard, math.max(0, math.floor(ms)))
+    self._newGame = false
+    self._timing = true
+end
+
+function MapGameInstance:endPlayTime()
+    if self._timing then
+        H5Mota.EndGame()
+        self._variables.H5MotaPlayMs = H5Mota.GetPlayTime()
+        self._timing = false
+    end
+end
+
 function MapGameInstance:asDict(includeScreenshot)
     local screenshot
     if includeScreenshot ~= false then
         screenshot = self:getScreenshot()
     end
-    return GameInstanceSaveCodec.Encode({
+    local data = GameInstanceSaveCodec.Encode({
         playerKeys = self._playerKeys,
         players = self._players,
         currentRegion = self._currentRegion,
@@ -49,8 +77,12 @@ function MapGameInstance:asDict(includeScreenshot)
         worldMovedActors = self._cachedWorldMovedActors,
         destroyedActors = self._cachedDestroyedActors,
         terrainDestructions = self._cachedTerrainDestructions,
-        screenshot = screenshot
+        screenshot = screenshot,
     })
+    if self._timing then
+        data.variables.H5MotaPlayMs = H5Mota.GetPlayTime()
+    end
+    return data
 end
 
 function MapGameInstance.FromDict(data)
@@ -63,6 +95,7 @@ end
 function MapGameInstance:restoreFromData(data)
     local state = GameInstanceSaveCodec.Decode(data)
     GameInstanceWorldPersistence.ValidateWorldActorRecordTags(state.addedActors, state.worldMovedActors)
+    self._newGame = false
     self._playerKeys = state.playerKeys
     self._players = state.players
     self._currentRegion = state.currentRegion
@@ -280,7 +313,9 @@ function MapGameInstance:getActorPositions(mapPath)
     return GameInstanceWorldPersistence.GetActorPositions(self, mapPath)
 end
 
-function MapGameInstance:recordWorldMovedActor(worldPath, actor, definitionRegion, currentRegion, layerName, actorPosition)
+function MapGameInstance:recordWorldMovedActor(
+    worldPath, actor, definitionRegion, currentRegion, layerName, actorPosition
+)
     return GameInstanceWorldPersistence.RecordWorldMovedActor(
         self, worldPath, actor, definitionRegion, currentRegion, layerName, actorPosition
     )

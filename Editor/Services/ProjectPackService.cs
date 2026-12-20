@@ -115,6 +115,7 @@ public sealed record ProjectPackOptions(
     public ProjectPackKind Kind { get; init; } = ProjectPackKind.Game;
     public string Version { get; init; } = "1.0.0";
     public bool Dev { get; init; }
+    public bool EnableH5motaApi { get; init; }
     public bool EnableVirtualJoystick { get; init; }
     public bool ExportToIPhone { get; init; }
     public bool ExportToHarmonyDevice { get; init; }
@@ -245,6 +246,9 @@ public sealed class ProjectPackService
         ProjectPackOptions options,
         CancellationToken cancellationToken = default)
     {
+        if (options.EnableH5motaApi && (options.Kind != ProjectPackKind.Game || options.Platform != ProjectPackPlatform.WebGL))
+            return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid,
+                "The h5mota API requires a WebGL game package.");
         if (options.Kind == ProjectPackKind.Server)
         {
             ProjectPackResult? failure = inspectProject(Path.Combine(projectPath, "Main.proj"),
@@ -725,6 +729,7 @@ public sealed class ProjectPackService
         string optionText = options.Kind == ProjectPackKind.Standalone ? string.Empty : " --version " + options.Version
             + (options.Dev ? " --dev" : " --release")
             + (options.UseLuac ? " --compile-lua" : string.Empty)
+            + (options.EnableH5motaApi ? " --enable-h5mota-api" : string.Empty)
             + (options.EnableVirtualJoystick ? " --enable-virtual-joystick" : string.Empty)
             + (options.EncryptShaders ? " --encrypt-shaders" : string.Empty)
             + (options.EncryptData ? " --encrypt-data" : string.Empty)
@@ -955,6 +960,8 @@ public sealed class ProjectPackService
         }
         if (options.UseLuac)
             startInfo.ArgumentList.Add("--compile-lua");
+        if (options.EnableH5motaApi)
+            startInfo.ArgumentList.Add("--enable-h5mota-api");
         if (options.EnableVirtualJoystick)
             startInfo.ArgumentList.Add("--enable-virtual-joystick");
         if (options.EncryptShaders)

@@ -93,7 +93,8 @@ function Controller:getSelectionResult() end
 ---@param name        string
 ---@param message     string
 ---@param onFinished  fun() | nil
-function Controller:setMessage(refPosition, name, message, onFinished) end
+---@param waiting?    boolean           Keep the message visible without a confirmation action or pause mark.
+function Controller:setMessage(refPosition, name, message, onFinished, waiting) end
 
 ---@brief Show a selection dialogue.
 ---

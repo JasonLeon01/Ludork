@@ -32,6 +32,7 @@ end
 
 function Scene:onEnter()
     self._environment:enter(self:getGameMap(), self.player)
+    self.inst:beginPlayTime()
     Transition.setTransition()
 end
 
@@ -191,6 +192,7 @@ function Scene:_cancelPendingRequests()
 end
 
 function Scene:onQuit()
+    self.inst:endPlayTime()
     self:_cancelPendingRequests()
     self:_cancelInteractions()
     ManagerFunctions.stopVoice()
@@ -270,9 +272,11 @@ end
 function Scene:applyLoadedGame(inst)
     self:_cancelPendingRequests()
     self:_cancelInteractions()
+    self.inst:endPlayTime()
     self.inst = inst
     self:_bindPlayer()
     self:gotoMapAndPos(inst:getCurrentMapPath() or GameSystem.GetStartMap(), self.player:getMapCell())
+    inst:beginPlayTime()
 end
 
 function Scene:_bindPlayer()

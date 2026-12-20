@@ -13,6 +13,17 @@ LUDORK_DESKTOP = LUDORK_DESKTOP or false
 ---@type boolean
 LUDORK_ENABLE_VIRTUAL_JOYSTICK = LUDORK_ENABLE_VIRTUAL_JOYSTICK or false
 
+---@class Ludork.H5MotaBridge
+---@field enabled   boolean
+---@field beginGame fun(newGame: boolean, hard: string, elapsedMs: integer)
+---@field endGame   fun()
+---@field playTime  fun(): number
+---@field submit    fun(fields: string): integer
+---@field poll      fun(id: integer): integer
+
+---@type Ludork.H5MotaBridge
+_LUDORK_H5MOTA = {}
+
 --- Whether standard save slots use encrypted LDC files instead of plain JSON.
 ---@type boolean
 SAVE_AS_LDC = SAVE_AS_LDC or false

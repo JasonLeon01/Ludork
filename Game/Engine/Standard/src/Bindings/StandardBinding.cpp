@@ -75,6 +75,7 @@ void initialize(lua_State* state, int cjsonIndex) {
     binding::registerConfigParser(lua);
     binding::registerCodecs(lua);
     binding::registerSystemServices(lua);
+    binding::registerH5Mota(lua);
     binding::registerAsyncio(lua);
     binding::registerFileBatch(lua);
     initializeMath(state);

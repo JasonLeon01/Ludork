@@ -33,18 +33,18 @@
 ---@field tileID   integer | string | lightuserdata
 
 ---@class Source.MapGameInstance.SaveData
----@field version            integer
----@field region             string
----@field playerKeys         string[]
----@field players            table<string, Source.MapActors.Player.SaveData>
----@field variables          table<string, Source.GameInstance.RecordValue>
----@field map                table<string, string>
----@field addedActors        table<string, Source.GameInstance.SavedAddedActorRecord[]>
----@field actorPositions     table<string, table<string, integer[]>>
+---@field version          integer
+---@field region           string
+---@field playerKeys       string[]
+---@field players          table<string, Source.MapActors.Player.SaveData>
+---@field variables        table<string, Source.GameInstance.RecordValue>
+---@field map              table<string, string>
+---@field addedActors      table<string, Source.GameInstance.SavedAddedActorRecord[]>
+---@field actorPositions   table<string, table<string, integer[]>>
 ---@field worldMovedActors table<string, Source.GameInstance.SavedWorldMovedActorRecord[]>
----@field destroyedActors    table<string, string[]>
----@field destroyedTerrain   table<string, table<string, Source.GameInstance.SavedTerrainChangeRecord[]>>
----@field screenshot         integer[] | nil
+---@field destroyedActors  table<string, string[]>
+---@field destroyedTerrain table<string, table<string, Source.GameInstance.SavedTerrainChangeRecord[]>>
+---@field screenshot       integer[] | nil
 
 ---@brief Persistent game state container that survives across scene transitions.
 ---
@@ -52,6 +52,8 @@
 --- and destroyed actor tracking. Added, moved and destroyed Actor records use
 --- the stable map-placement tag returned by `actor:getMapTag()`, not `actor.tag`.
 ---@class Source.MapGameInstance
+---@field _newGame                    boolean
+---@field _timing                     boolean | nil
 ---@field _playerKeys                 string[]
 ---@field _players                    table<string, Source.MapActors.Player.Player>
 ---@field _currentRegion              string
@@ -88,6 +90,13 @@
 ---@field recordDestroyedActor        fun(self: Source.GameInstance.GameInstance, mapPath: string, actor: Engine.Actor)
 ---@field setCurrentRegion            fun(self: Source.GameInstance.GameInstance, region: string)
 local GameInstance = {}
+
+--- Start this map session's clock. Report only the first entry into a new game.
+--- Missing, invalid, negative or non-finite saved times resume from zero.
+function GameInstance:beginPlayTime() end
+
+--- Stop this instance's clock and retain its current time for the next resume.
+function GameInstance:endPlayTime() end
 
 ---@param data Source.GameInstance.SaveData
 function GameInstance:restoreFromData(data) end
