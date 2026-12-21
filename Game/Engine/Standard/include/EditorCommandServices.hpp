@@ -8,8 +8,6 @@ struct lua_State;
 
 namespace ludork::standard {
 
-inline constexpr std::int64_t EditorBridgeProtocolVersion = 1;
-
 LUDORK_STANDARD_API std::uint64_t editorConnectionId();
 LUDORK_STANDARD_API bool sendEditorMessage(std::uint64_t connectionId,
                                            std::string_view message);

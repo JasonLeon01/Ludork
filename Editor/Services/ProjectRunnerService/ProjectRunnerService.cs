@@ -86,10 +86,10 @@ public sealed record ProjectRunResult(
 
 public sealed partial class ProjectRunnerService : IDisposable
 {
-    private const int BridgeProtocolVersion = 1;
-    private const int MaximumBridgeMessageSize = 64 * 1024;
-    private const int MaximumInputEventsPerBatch = 128;
-    private const string PerformanceSamplePrefix = "__LUDORK_PERF__:";
+    private const int BridgeProtocolVersion = RuntimeConstants.BridgeVersion;
+    private const int MaximumBridgeMessageSize = RuntimeConstants.BridgeMessageBytes;
+    private const int MaximumInputEventsPerBatch = RuntimeConstants.BridgeInputBatch;
+    private const string PerformanceSamplePrefix = RuntimeConstants.ProfilerPrefix;
     private static readonly UTF8Encoding utf8 = new(false);
     private static readonly JsonSerializerOptions bridgeJsonOptions = new()
     {
@@ -107,7 +107,7 @@ public sealed partial class ProjectRunnerService : IDisposable
     private long connectionGeneration;
     private bool disposed;
     private NativeBuildStateService? nativeBuildState;
-    private readonly ProjectStateWorker stateWorker;
+    internal ProjectStateWorker StateWorker { get; }
     public ProjectExportService ExportState { get; }
 
     public ProjectRunnerService(string projectPath, IEditorPluginRuntime? pluginRuntime = null)
@@ -116,13 +116,13 @@ public sealed partial class ProjectRunnerService : IDisposable
             throw new ArgumentException(nameof(projectPath));
         this.projectPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectPath));
         operationPipeline = new ProjectOperationPipeline(this.projectPath, pluginRuntime);
-        stateWorker = new ProjectStateWorker(this.projectPath);
-        ExportState = new ProjectExportService(this.projectPath, stateWorker, pluginRuntime);
+        StateWorker = new ProjectStateWorker(this.projectPath);
+        ExportState = new ProjectExportService(this.projectPath, StateWorker, pluginRuntime);
     }
 
     public ProjectRunState State { get; private set; }
     public bool CanSendCommand { get; private set; }
-    public NativeBuildStateService NativeBuildState => nativeBuildState ??= new(projectPath, stateWorker);
+    public NativeBuildStateService NativeBuildState => nativeBuildState ??= new(projectPath, StateWorker);
     public long RunGeneration => Interlocked.Read(ref runGeneration);
     public long ConnectionGeneration => Interlocked.Read(ref connectionGeneration);
     public event EventHandler<string>? OutputReceived;
@@ -287,7 +287,7 @@ public sealed partial class ProjectRunnerService : IDisposable
             || line.Length == 0 || line.Contains('\r') || line.Contains('\n'))
             return false;
 
-        BridgeMessage message = new(BridgeProtocolVersion, "command", line);
+        BridgeMessage message = new(BridgeProtocolVersion, RuntimeConstants.BridgeCommand, line);
         return await sendBridgeMessageAsync(message, expectedRunGeneration);
     }
 
@@ -299,8 +299,8 @@ public sealed partial class ProjectRunnerService : IDisposable
             return false;
         BridgeMessage message = new(
             BridgeProtocolVersion,
-            "control",
-            Name: "performanceMonitor",
+            RuntimeConstants.BridgeControl,
+            Name: RuntimeConstants.BridgePerformanceMonitor,
             Enabled: enabled);
         return await sendBridgeMessageAsync(message, expectedRunGeneration);
     }
@@ -318,7 +318,7 @@ public sealed partial class ProjectRunnerService : IDisposable
             RuntimeInputEvent[] batch = new RuntimeInputEvent[count];
             for (int index = 0; index < count; index++)
                 batch[index] = events[offset + index];
-            BridgeMessage message = new(BridgeProtocolVersion, "input", Events: batch);
+            BridgeMessage message = new(BridgeProtocolVersion, RuntimeConstants.BridgeInput, Events: batch);
             if (!await sendBridgeMessageAsync(message, expectedRunGeneration, expectedConnectionGeneration))
                 return false;
         }
@@ -349,7 +349,7 @@ public sealed partial class ProjectRunnerService : IDisposable
 
         bool sent = State == ProjectRunState.Running
             && await sendBridgeMessageAsync(
-                new(BridgeProtocolVersion, "shutdown"),
+                new(BridgeProtocolVersion, RuntimeConstants.BridgeShutdown),
                 expectedRunGeneration);
         if (sent)
         {
@@ -456,7 +456,7 @@ public sealed partial class ProjectRunnerService : IDisposable
         Stop();
         nativeBuildState?.Dispose();
         ExportState.Dispose();
-        stateWorker.Dispose();
+        StateWorker.Dispose();
     }
 
     private string? validateProject(bool standalone)
@@ -689,7 +689,7 @@ public sealed partial class ProjectRunnerService : IDisposable
         try
         {
             using JsonDocument document = JsonDocument.Parse(line);
-            return validateBridgeEnvelope(document.RootElement, "ready");
+            return validateBridgeEnvelope(document.RootElement, RuntimeConstants.BridgeReady);
         }
         catch (JsonException exception)
         {

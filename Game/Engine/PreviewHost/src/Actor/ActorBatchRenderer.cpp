@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "Actor/ActorBatchRendererImpl.hpp"
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <LudorkGenerated/Shaders/Preview.hpp>
@@ -136,7 +137,7 @@ RuntimeData ActorBatchRenderer::Impl::render(const RuntimeData::Map& request,
         items.emplace_back(std::move(item));
     }
     return RuntimeData(object({
-        {"type", RuntimeData(FrameResponse)},
+        {"type", RuntimeData(generated::editor::PreviewActorFrame)},
         {"generation", RuntimeData(generation)},
         {"pixelFormat", RuntimeData(preview_pixels::Format)},
         {"pages", RuntimeData(std::move(pages))},

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 
@@ -30,10 +31,13 @@ internal sealed class ProjectLoadFile(string path, FileFingerprintCache cache, b
         return content;
     }
 
-    internal static JsonObject? ParseObject(byte[] content)
+    internal static JsonObject? ParseObject(byte[] content, bool ui = false)
     {
         using MemoryStream stream = new(content, false);
         using StreamReader reader = new(stream, Encoding.UTF8, true);
-        return JsonNode.Parse(reader.ReadToEnd()) as JsonObject;
+        return ParseObject(reader.ReadToEnd(), ui);
     }
+
+    internal static JsonObject? ParseObject(string text, bool ui)
+        => JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = !ui }) as JsonObject;
 }

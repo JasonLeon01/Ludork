@@ -21,8 +21,8 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
     {
         if (!await connection.StartAsync(cancellationToken))
             throw new InvalidOperationException(connection.StatusMessage);
-        JsonObject response = await connection.ExchangeAsync(new JsonObject { ["type"] = "describeMaterials" }, cancellationToken);
-        if (response["registry"] is not JsonObject registry)
+        JsonObject response = await connection.ExchangeAsync(new JsonObject { ["type"] = RuntimeConstants.PreviewDescribeMaterials }, cancellationToken);
+        if (JsonScalar.String(response["type"]) != RuntimeConstants.PreviewMaterialDescription || response["registry"] is not JsonObject registry)
             throw new InvalidDataException(response["message"]?.GetValue<string>() ?? "Material registry is unavailable");
         if (registry["defaultMaterial"] is null && response["defaultMaterial"] is JsonObject template)
             registry["defaultMaterial"] = template.DeepClone();
@@ -48,7 +48,7 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
         long nextConnectionGeneration = connection.ConnectionGeneration;
         bool sendSnapshot = !synchronized || connectionGeneration != nextConnectionGeneration;
         synchronized = false;
-        request["type"] = "renderMaterial";
+        request["type"] = RuntimeConstants.PreviewRenderMaterial;
         request["materialRevision"] = nextMaterialRevision;
         if (sendSnapshot)
         {
@@ -58,7 +58,7 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
         JsonObject response = await connection.ExchangeAsync(request, cancellationToken);
         if (!connection.IsReady || connection.ConnectionGeneration != nextConnectionGeneration)
             throw new IOException("Material preview connection changed.");
-        if (response["type"]?.GetValue<string>() != "materialFrame"
+        if (response["type"]?.GetValue<string>() != RuntimeConstants.PreviewMaterialFrame
             || response["generation"]?.GetValue<long>() != request["generation"]!.GetValue<long>()
             || response["materialRevision"]?.GetValue<long>() != nextMaterialRevision)
             throw new InvalidDataException(response["message"]?.GetValue<string>() ?? "Invalid material preview response");

@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "EmbeddedTextInputHostImpl.hpp"
 
 #include <EditorCommandServices.hpp>
@@ -31,7 +32,7 @@ bool EmbeddedTextInputHostImpl::begin(
     id_ = id;
     connectionId_ = ludork::standard::editorConnectionId();
     caretRect_ = request.caretRect;
-    return send("begin", &caretRect_);
+    return send(ludork::generated::editor::BridgeTextBegin, &caretRect_);
 }
 
 void EmbeddedTextInputHostImpl::update(ludork::engine::text_input::SessionId id,
@@ -41,7 +42,7 @@ void EmbeddedTextInputHostImpl::update(ludork::engine::text_input::SessionId id,
         return;
     }
     caretRect_ = caretRect;
-    if (!send("update", &caretRect_)) {
+    if (!send(ludork::generated::editor::BridgeTextUpdate, &caretRect_)) {
         connectionId_ = 0;
     }
 }
@@ -50,7 +51,7 @@ void EmbeddedTextInputHostImpl::end(ludork::engine::text_input::SessionId id) {
     if (id == 0 || id != id_) {
         return;
     }
-    send("end", nullptr);
+    send(ludork::generated::editor::BridgeTextEnd, nullptr);
     id_ = 0;
     connectionId_ = 0;
 }
@@ -58,8 +59,8 @@ void EmbeddedTextInputHostImpl::end(ludork::engine::text_input::SessionId id) {
 bool EmbeddedTextInputHostImpl::send(std::string_view action,
                                      const sf::FloatRect* caretRect) {
     RuntimeData::Map message{
-        {"v", RuntimeData(ludork::standard::EditorBridgeProtocolVersion)},
-        {"type", RuntimeData("textInput")},
+        {"v", RuntimeData(ludork::generated::editor::BridgeVersion)},
+        {"type", RuntimeData(ludork::generated::editor::BridgeTextInput)},
         {"action", RuntimeData(std::string(action))},
         {"session", RuntimeData(std::to_string(id_))},
     };

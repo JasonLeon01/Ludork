@@ -50,16 +50,63 @@ public static class MaterialAssetSchema
             return;
         }
         if (!GameDataPath.TryGetMaterialKey(JsonScalar.String(material), out string key)
-            || !materials.TryGetValue(key, out JsonObject? asset) || asset["parameters"] is not JsonArray parameters)
+            || materials.GetValueOrDefault(key)?["parameters"] is not JsonArray parameters)
         {
             errors.Add(path + " requires an existing material");
             return;
         }
+        validateOverrides(key, overrides, path,
+            id => parameters.OfType<JsonObject>().FirstOrDefault(item => JsonScalar.String(item["id"]) == id),
+            (field, message) => errors.Add(field + " " + message));
+    }
+
+    internal static void ValidateUiParameters(string key, JsonArray? parameters, JsonObject? overrides, string path,
+        Func<string, bool> textureExists, Action<string, string> report)
+    {
+        string materialPath = path + ".material.parameters";
+        if (parameters is null)
+        {
+            report(materialPath, "must be an array");
+            return;
+        }
+        Dictionary<string, JsonObject> declared = new(StringComparer.Ordinal);
+        for (int index = 0; index < parameters.Count; index++)
+        {
+            string source = $"{materialPath}[{index}]";
+            if (parameters[index] is not JsonObject descriptor
+                || JsonScalar.String(descriptor["id"]) is not { Length: > 0 } id
+                || !declared.TryAdd(id, descriptor))
+            {
+                report(source + ".id", "must be a non-empty unique string");
+                return;
+            }
+            string? type = JsonScalar.String(descriptor["type"]);
+            if (type is null || type is not ("bool" or "texture") && !UiValidationSchema.Current.MaterialWidths.ContainsKey(type))
+            {
+                report(source + ".type", "is not a material parameter type");
+                return;
+            }
+            if (!descriptor.ContainsKey("default"))
+            {
+                report(source + ".default", "is required");
+                return;
+            }
+        }
+        if (overrides is not null)
+            validateOverrides(key, overrides, path + ".materialParameters", id => declared.GetValueOrDefault(id), report, textureExists);
+    }
+
+    private static void validateOverrides(string key, JsonObject overrides, string path,
+        Func<string, JsonObject?> resolve, Action<string, string> report, Func<string, bool>? textureExists = null)
+    {
         foreach ((string id, JsonNode? value) in overrides)
         {
-            JsonObject? descriptor = parameters.OfType<JsonObject>().FirstOrDefault(item => JsonScalar.String(item["id"]) == id);
+            JsonObject? descriptor = resolve(id);
             if (descriptor is null || !validParameter(descriptor, value))
-                errors.Add($"{path}.{id} is invalid for {key}");
+                report($"{path}.{id}", $"is invalid for {key}");
+            else if (textureExists is not null && JsonScalar.String(descriptor["type"]) == "texture"
+                     && JsonScalar.String(value) is { Length: > 0 } texture && !textureExists(texture))
+                report($"{path}.{id}", $"texture was not found: {texture}");
         }
     }
 
@@ -70,13 +117,20 @@ public static class MaterialAssetSchema
             return JsonScalar.TryGetString(value, out string texture) && (texture.Length == 0 || GameAssetPath.IsCanonical(texture));
         if (type == "bool")
             return value is JsonValue boolean && boolean.TryGetValue<bool>(out _);
-        bool inRange(JsonNode? node) => JsonScalar.TryGetFiniteNumber(node, out double number)
+        static bool numeric(JsonNode? node, out double number) =>
+            JsonScalar.TryGetFiniteNumber(node, out number) && number is >= -float.MaxValue and <= float.MaxValue;
+        double minimum = -float.MaxValue;
+        double maximum = float.MaxValue;
+        if (parameter.ContainsKey("min") && !numeric(parameter["min"], out minimum)
+            || parameter.ContainsKey("max") && !numeric(parameter["max"], out maximum))
+            return false;
+        bool inRange(JsonNode? node) => numeric(node, out double number)
             && (type != "color" || number is >= 0 and <= 1)
-            && number >= JsonScalar.Number(parameter["min"], double.NegativeInfinity)
-            && number <= JsonScalar.Number(parameter["max"], double.PositiveInfinity);
-        if (type == "float")
+            && number >= minimum && number <= maximum;
+        if (type is null || !UiValidationSchema.Current.MaterialWidths.TryGetValue(type, out int count))
+            return false;
+        if (count == 1)
             return inRange(value);
-        int count = type switch { "vec2" => 2, "vec3" => 3, "vec4" or "color" => 4, _ => -1 };
         return value is JsonArray array && array.Count == count && array.All(inRange);
     }
 

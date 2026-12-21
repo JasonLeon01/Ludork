@@ -32,7 +32,7 @@ internal static class EditorProjectOpenWorkflow
             if (config.IsStandalone)
                 return await loadDataAsync(projectPath, progress, token);
             using ProjectRunnerService runner = new(projectPath);
-            ProjectOpenPreparation preparation = runner.NativeBuildState.HasGeneratedFiles()
+            ProjectOpenPreparation preparation = await runner.NativeBuildState.HasGeneratedFilesAsync(token)
                 ? await runner.ExportState.GetOpenPreparationAsync(token)
                 : ProjectOpenPreparation.ConstructAndExport;
             if (preparation != ProjectOpenPreparation.None && automation is not null && !automation.Allows(McpAccess.Run))

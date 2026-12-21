@@ -6,6 +6,7 @@ import pathlib
 import re
 from concurrent.futures import ThreadPoolExecutor
 
+from . import editor_protocols as protocols
 from . import resource_constants as resources
 from . import runtime_formats as formats
 from .file_workers import process_worker_count
@@ -132,7 +133,62 @@ def _lighting_limit(path: pathlib.Path) -> int:
     return value
 
 
+def _resource_constants() -> dict[str, str | int]:
+    return {
+        "MaterialAnalysisVersion": formats.MATERIAL_ANALYSIS_VERSION,
+        "AssetPathRoot": resources.ASSET_PATH_ROOT,
+        "GeneratedMaterialPrefix": resources.GENERATED_MATERIAL_PREFIX,
+        "ScriptEntryTemplate": resources.SCRIPT_ENTRY_TEMPLATE,
+        "RuntimeSettingsPath": resources.RUNTIME_SETTINGS_FILES[0],
+        "EncryptedRuntimeSettingsPath": resources.RUNTIME_SETTINGS_FILES[1],
+        "DefaultMaterialPath": resources.DEFAULT_MATERIAL_PATH,
+        "MapOrderFile": resources.MAP_ORDER_FILE,
+        "AssetGroup": resources.ASSET_GROUP,
+        "DataGroup": resources.DATA_GROUP,
+        "ScriptGroup": resources.SCRIPT_GROUP,
+        "PackageExtension": resources.PACKAGE_EXTENSION,
+        "AssetPathPrefix": resources.ASSET_PATH_PREFIX,
+        "DataPathPrefix": resources.DATA_PATH_PREFIX,
+        "ScriptPathPrefix": resources.SCRIPT_PATH_PREFIX,
+        "LuaSourceExtension": resources.LUA_SOURCE_EXTENSION,
+        "LuaCompiledExtension": resources.LUA_COMPILED_EXTENSION,
+        "MetadataModuleSuffix": resources.METADATA_MODULE_SUFFIX,
+        "MetadataSourceSuffix": resources.METADATA_SOURCE_SUFFIX,
+        "MetadataCompiledSuffix": resources.METADATA_COMPILED_SUFFIX,
+        "MixinScriptPathPrefix": resources.MIXIN_SCRIPT_PATH_PREFIX,
+        "ScriptEntrySource": resources.SCRIPT_ENTRY_PATHS[0],
+        "ScriptEntryCompiled": resources.SCRIPT_ENTRY_PATHS[1],
+        "DataExtension": resources.DATA_EXTENSION,
+        "EncryptedDataExtension": resources.ENCRYPTED_DATA_EXTENSION,
+        "AnimationCacheSuffix": resources.ANIMATION_CACHE_SUFFIX,
+        "EncryptedAnimationCacheSuffix": resources.ENCRYPTED_ANIMATION_CACHE_SUFFIX,
+    }
+
+
+def _cpp_constants(values: dict[str, str | int]) -> list[str]:
+    return [
+        f"inline constexpr char {name}[] = {json.dumps(value)};" if isinstance(value, str)
+        else _integer("std::int64_t" if name.endswith("Version") else "std::size_t", name, value)
+        for name, value in values.items()
+    ]
+
+
+def _csharp(path: pathlib.Path) -> None:
+    from .ui_schema import csharp_schema
+
+    lines = [_GENERATED_MARKER, "namespace Ludork.Services;", "", "internal static class RuntimeConstants", "{"]
+    for name, value in (_resource_constants() | protocols.NATIVE | protocols.WORKER).items():
+        kind = "string" if isinstance(value, str) else "int"
+        lines.append(f"    public const {kind} {name} = {json.dumps(value)};")
+    lines.append("    public static readonly (string Source, string Encrypted)[] ShaderExtensions = [")
+    lines.extend(f'        ("{source}", "{encrypted}"),' for source, encrypted in resources.SHADER_EXTENSIONS.items())
+    lines.extend(("    ];", "    " + csharp_schema(), "}", ""))
+    write_if_different(path, "\n".join(lines).encode("utf-8"))
+
+
 def generate(project: pathlib.Path, output: pathlib.Path) -> None:
+    from .ui_schema import cpp_limits
+
     shader_root = project / "Engine/Shaders"
     lighting_limit = _lighting_limit(shader_root / "Lighting/UnoccludedLightPass.frag")
     shaders = _shader_headers(shader_root)
@@ -175,28 +231,7 @@ def generate(project: pathlib.Path, output: pathlib.Path) -> None:
         _integer("std::uint8_t", "ArrayTag", formats.DATA_ARRAY_TAG),
         _integer("std::uint8_t", "MapTag", formats.DATA_MAP_TAG),
     ]
-    names = {
-        "AssetGroup": resources.ASSET_GROUP,
-        "DataGroup": resources.DATA_GROUP,
-        "ScriptGroup": resources.SCRIPT_GROUP,
-        "PackageExtension": resources.PACKAGE_EXTENSION,
-        "AssetPathPrefix": resources.ASSET_PATH_PREFIX,
-        "DataPathPrefix": resources.DATA_PATH_PREFIX,
-        "ScriptPathPrefix": resources.SCRIPT_PATH_PREFIX,
-        "LuaSourceExtension": resources.LUA_SOURCE_EXTENSION,
-        "LuaCompiledExtension": resources.LUA_COMPILED_EXTENSION,
-        "MetadataModuleSuffix": resources.METADATA_MODULE_SUFFIX,
-        "MetadataSourceSuffix": resources.METADATA_SOURCE_SUFFIX,
-        "MetadataCompiledSuffix": resources.METADATA_COMPILED_SUFFIX,
-        "MixinScriptPathPrefix": resources.MIXIN_SCRIPT_PATH_PREFIX,
-        "ScriptEntrySource": resources.SCRIPT_ENTRY_PATHS[0],
-        "ScriptEntryCompiled": resources.SCRIPT_ENTRY_PATHS[1],
-        "DataExtension": resources.DATA_EXTENSION,
-        "EncryptedDataExtension": resources.ENCRYPTED_DATA_EXTENSION,
-        "AnimationCacheSuffix": resources.ANIMATION_CACHE_SUFFIX,
-        "EncryptedAnimationCacheSuffix": resources.ENCRYPTED_ANIMATION_CACHE_SUFFIX,
-    }
-    resource_values = [f"inline constexpr char {name}[] = {json.dumps(value)};" for name, value in names.items()]
+    resource_values = _cpp_constants(_resource_constants())
     resource_values.extend((
         "struct ShaderExtension { std::string_view source; std::string_view encrypted; };",
         f"inline constexpr std::array<ShaderExtension, {len(resources.SHADER_EXTENSIONS)}> ShaderExtensions = {{{{",
@@ -204,6 +239,8 @@ def generate(project: pathlib.Path, output: pathlib.Path) -> None:
         "}};",
     ))
     files = {
+        "EditorProtocolConstants.hpp": _header("editor", _cpp_constants(protocols.NATIVE)),
+        "UiLimits.hpp": cpp_limits(),
         "LdPakFormatConstants.hpp": _header("ldpak", archive),
         "EncryptedPayloadConstants.hpp": _header("encrypted", encrypted),
         "BinaryDataFormatConstants.hpp": _header("data", data),
@@ -230,16 +267,19 @@ def main(arguments: list[str] | None = None) -> int:
     cpp = languages.add_parser("cpp")
     cpp.add_argument("project_root", type=pathlib.Path)
     cpp.add_argument("output_directory", type=pathlib.Path)
+    cs = languages.add_parser("csharp")
+    cs.add_argument("output", type=pathlib.Path)
     ts = languages.add_parser("ts")
     ts.add_argument("project_root", type=pathlib.Path)
     ts.add_argument("--check", action="store_true", help="Fail if the generated Server protocol constants are stale.")
     parsed = parser.parse_args(arguments)
     try:
-        project = parsed.project_root.resolve()
-        if parsed.language == "cpp":
-            generate(project, parsed.output_directory.resolve())
+        if parsed.language == "csharp":
+            _csharp(parsed.output.resolve())
+        elif parsed.language == "cpp":
+            generate(parsed.project_root.resolve(), parsed.output_directory.resolve())
         else:
-            _server_protocol(project, check=parsed.check)
+            _server_protocol(parsed.project_root.resolve(), check=parsed.check)
     except (OSError, ValueError) as exception:
         parser.exit(1, f"{exception}\n")
     return 0

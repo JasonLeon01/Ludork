@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -10,11 +11,15 @@ import sys
 import tempfile
 
 from .file_workers import process_worker_count
-from .packaging_constants import NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, RUNTIME_SETTINGS_FILES
+from .packaging_constants import (
+    EXIT_PROJECT, NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, RUNTIME_SETTINGS_FILES, TEMPLATE_NAMES,
+)
 from .path_utils import is_link
-from .resource_constants import GENERATED_MATERIAL_DIRECTORY, RESOURCE_GROUPS
+from .resource_constants import GENERATED_MATERIAL_DIRECTORY, RESOURCE_GROUPS, SCRIPT_ENTRY_PATHS, SCRIPT_PATH_PREFIX
 from .template_archive import write_archive
-from .template_contents import EXPORT_DIRECTORIES, EXPORT_FILES, GENERAL_DATA_ENUM_DIRECTORY, validate_asset_notices
+from .template_contents import (
+    EXPORT_DIRECTORIES, EXPORT_FILES, GENERAL_DATA_ENUM_DIRECTORY, validate_asset_notices, validate_project_template,
+)
 
 
 CONTENT_FILES = {".emmyrc.json", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES_zh_CN.md"}
@@ -23,7 +28,7 @@ _GENERATED_DIRECTORIES = tuple(PurePosixPath(name.casefold()) for name in (
     *("Scripts/" + name for name in NATIVE_ENUM_DIRECTORIES),
 ))
 _GENERATED_FILES = {name.casefold() for name in (
-    *EXPORT_FILES, *RUNTIME_SETTINGS_FILES, "Scripts/Entry.lua", "Scripts/Entry.luac",
+    *EXPORT_FILES, *RUNTIME_SETTINGS_FILES, *(SCRIPT_PATH_PREFIX + name for name in SCRIPT_ENTRY_PATHS),
     "Data/BuildInfo.json", *("Scripts/" + name for name in NATIVE_LUA_FILES),
 )}
 PLACEHOLDERS = {"Assets/Musics/.gitkeep", "Scripts/Common/.gitkeep"}
@@ -173,6 +178,11 @@ def main(arguments: list[str] | None = None) -> int:
     apply_parser.add_argument("--skip", action="append", default=[], help="Project-relative path handled by an external merge hook")
     validation = commands.add_parser("validate", help="Validate an extracted game template")
     validation.add_argument("source", type=Path)
+    project = commands.add_parser("validate-project", help="Validate the project template before or after overlays")
+    project.add_argument("source", type=Path)
+    project.add_argument("--template", choices=TEMPLATE_NAMES, required=True)
+    project.add_argument("--stage", choices=("base", "composed"), required=True)
+    project.add_argument("--include-server", action="store_true")
     archive_parser = commands.add_parser("archive", help="Archive the game templates listed by the editor previews")
     archive_parser.add_argument("repository", type=Path)
     archive_parser.add_argument("destination", type=Path)
@@ -182,9 +192,17 @@ def main(arguments: list[str] | None = None) -> int:
             apply(options.source, options.project, skip=tuple(options.skip), include_server=options.include_server)
         elif options.command == "validate":
             content_files(options.source)
+        elif options.command == "validate-project":
+            entry = validate_project_template(
+                options.source, name=options.template, include_server=options.include_server,
+                composed=options.stage == "composed",
+            )
+            print(json.dumps(entry))
         else:
             archive(options.repository, options.destination)
     except (ValueError, OSError) as error:
         print(error, file=sys.stderr)
+        if options.command in ("validate", "validate-project") and isinstance(error, ValueError):
+            return EXIT_PROJECT
         return 1
     return 0

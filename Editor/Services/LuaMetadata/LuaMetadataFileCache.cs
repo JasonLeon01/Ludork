@@ -37,7 +37,7 @@ internal sealed class LuaMetadataFileCache
         this.readCache = readCache;
         this.dependencyCapture = dependencyCapture;
         ProjectPath = Path.GetFullPath(projectPath);
-        scriptsPath = Path.Combine(ProjectPath, "Scripts");
+        scriptsPath = Path.Combine(ProjectPath, RuntimeConstants.ScriptGroup);
     }
 
     public string ProjectPath { get; }
@@ -241,12 +241,12 @@ internal sealed class LuaMetadataFileCache
         string root = ScriptMixinPaths.GetMixinsRoot(ProjectPath);
         if (!Directory.Exists(root))
             yield break;
-        string[] paths = Directory.GetFiles(root, "*_meta.lua", SearchOption.AllDirectories);
+        string[] paths = Directory.GetFiles(root, "*" + RuntimeConstants.MetadataSourceSuffix, SearchOption.AllDirectories);
         Dictionary<string, MetadataSource> sources = prepareSources(paths, scriptMixinCache.ContainsKey, token);
         foreach (string path in paths)
         {
             token.ThrowIfCancellationRequested();
-            string scriptPath = Path.GetRelativePath(root, path)[..^"_meta.lua".Length] + ".lua";
+            string scriptPath = Path.GetRelativePath(root, path)[..^RuntimeConstants.MetadataSourceSuffix.Length] + RuntimeConstants.LuaSourceExtension;
             if (loadScriptMixinMetadata(scriptPath, sources.GetValueOrDefault(path)) is LuaTypeMetadata metadata)
                 yield return metadata;
         }
@@ -367,7 +367,7 @@ internal sealed class LuaMetadataFileCache
                 .EnumerateDirectories(scriptsPath, "*", SearchOption.AllDirectories)
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase));
             paths.AddRange(Directory
-                .EnumerateFiles(scriptsPath, "*_meta.lua", SearchOption.AllDirectories)
+                .EnumerateFiles(scriptsPath, "*" + RuntimeConstants.MetadataSourceSuffix, SearchOption.AllDirectories)
                 .Where(path => !isScriptMixinMetadata(Path.GetRelativePath(scriptsPath, path)))
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase));
         }
@@ -385,7 +385,7 @@ internal sealed class LuaMetadataFileCache
     private string getModuleName(string path)
     {
         string relativePath = Path.GetRelativePath(scriptsPath, path);
-        return relativePath[..^"_meta.lua".Length]
+        return relativePath[..^RuntimeConstants.MetadataSourceSuffix.Length]
             .Replace(Path.DirectorySeparatorChar, '.')
             .Replace(Path.AltDirectorySeparatorChar, '.');
     }
@@ -402,7 +402,7 @@ internal sealed class LuaMetadataFileCache
 
     public string GetMetadataPath(string moduleName)
     {
-        string relativePath = moduleName.Replace('.', Path.DirectorySeparatorChar) + "_meta.lua";
+        string relativePath = moduleName.Replace('.', Path.DirectorySeparatorChar) + RuntimeConstants.MetadataSourceSuffix;
         return Path.Combine(scriptsPath, relativePath);
     }
 

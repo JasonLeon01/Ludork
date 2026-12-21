@@ -16,6 +16,8 @@ UINT64 = _little_endian("Q")
 UINT32_MAX = (1 << (8 * UINT32.size)) - 1
 UINT64_MAX = (1 << (8 * UINT64.size)) - 1
 
+MATERIAL_ANALYSIS_VERSION = 1
+
 LDPK_MAGIC = b"LDPK"
 LDPK_VERSION = 1
 LDPK_FLAGS = 0

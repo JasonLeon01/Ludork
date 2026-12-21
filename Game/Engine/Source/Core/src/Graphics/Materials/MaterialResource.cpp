@@ -1,3 +1,4 @@
+#include <LudorkGenerated/ResourceFileConstants.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <Graphics/Materials/MaterialCompiler.hpp>
 #include <Graphics/Materials/MaterialGenerated.hpp>
@@ -191,7 +192,8 @@ std::shared_ptr<const MaterialResource> MaterialResource::load(
 
     return resourceCache().getOrLoad(path, [&path]() {
         const std::string file =
-            path.empty() ? "Data/DefaultMaterial.json" : path;
+            path.empty() ? ludork::generated::resources::DefaultMaterialPath
+                         : path;
         try {
 #ifdef LUDORK_PREVIEW_HOST_RUNTIME
             return fromData(path.empty() ? defaultDocument() : loadData(file),

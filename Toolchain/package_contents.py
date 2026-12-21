@@ -15,8 +15,10 @@ from .packaging_constants import (
 )
 from .path_utils import is_link
 from .preview import PREVIEW_DIRECTORY, is_preview_development_path
+from .project_entry import ENTRY_TEMPLATE
 from .resource_constants import (
-    ANIMATION_CACHE_SUFFIX, DATA_EXTENSION, DATA_GROUP, GENERATED_MATERIAL_DIRECTORY, MAP_ORDER_FILE, RESOURCE_GROUPS,
+    ANIMATION_CACHE_SUFFIX, DATA_EXTENSION, DATA_GROUP, DEFAULT_MATERIAL_FILE, GENERATED_MATERIAL_DIRECTORY,
+    MAP_ORDER_FILE, RESOURCE_GROUPS,
 )
 
 
@@ -41,7 +43,7 @@ EXCLUDED_PATHS = (
     "Server",
     "Log",
     "Scripts/stub",
-    "Scripts/Entry.lua.in",
+    ENTRY_TEMPLATE,
     GENERATED_MATERIAL_DIRECTORY,
     *(f"{PREVIEW_DIRECTORY.as_posix()}/{name}" for name in GAME_BUILD_TOOL_FILES),
     f"{DATA_GROUP}/Maps/{MAP_ORDER_FILE}",
@@ -99,7 +101,7 @@ def reject_asset_link(path: pathlib.Path) -> None:
 
 def compiled_asset_files(data_root: pathlib.Path) -> list[pathlib.Path]:
     reject_asset_link(data_root)
-    default = data_root / "DefaultMaterial.json"
+    default = data_root / DEFAULT_MATERIAL_FILE
     reject_asset_link(default)
     if not default.is_file():
         raise DataCodecError(f"Missing {default}. Run editor Export first.")

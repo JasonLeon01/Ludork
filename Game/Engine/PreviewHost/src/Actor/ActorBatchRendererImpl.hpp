@@ -44,7 +44,6 @@ struct ActorBatchRenderer::Impl {
     RuntimeData render(const RuntimeData::Map& request, FrameFiles& frameFiles);
 
 private:
-    static constexpr char FrameResponse[] = "actorFrame";
     static constexpr unsigned int maximumAtlasSize = 2048;
     static constexpr unsigned int atlasGutter = 1;
 

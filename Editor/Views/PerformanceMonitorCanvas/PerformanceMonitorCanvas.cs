@@ -58,7 +58,6 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
     };
     private double? lockedFrameTime;
     private (double Minimum, double Maximum)? frozenRange;
-    private bool showWorldStreaming;
     private double? hoveredFrameTime;
     private Rect graphBounds;
     private Rect liveActionBounds;
@@ -134,12 +133,6 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
 
     private void updateHistory()
     {
-        bool streaming = hasWorldStreaming();
-        if (showWorldStreaming != streaming)
-        {
-            showWorldStreaming = streaming;
-            InvalidateArrange();
-        }
         if (mainFrames.Count == 0)
         {
             frozenRange = null;
@@ -195,7 +188,7 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        double dividerY = getDividerY(new Rect(finalSize), showWorldStreaming);
+        double dividerY = getDividerY(new Rect(finalSize));
         double height = history.DesiredSize.Height;
         history.Arrange(new Rect(GraphLeft, dividerY - height, Math.Max(1, finalSize.Width - GraphLeft - GraphRight), height));
         return finalSize;
@@ -206,7 +199,7 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
         base.Render(context);
         Rect bounds = new(Bounds.Size);
         context.FillRectangle(backgroundBrush, bounds);
-        double dividerY = getDividerY(bounds, showWorldStreaming);
+        double dividerY = getDividerY(bounds);
         graphBounds = new Rect(
             GraphLeft,
             GraphTop,

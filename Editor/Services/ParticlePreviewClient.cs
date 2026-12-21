@@ -29,7 +29,7 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
             throw new InvalidOperationException(LocaleService.Get("PARTICLE_PREVIEW_UNAVAILABLE"));
         JsonObject request = new()
         {
-            ["type"] = "renderParticle", ["sessionId"] = sessionId, ["generation"] = generation,
+            ["type"] = RuntimeConstants.PreviewRenderParticle, ["sessionId"] = sessionId, ["generation"] = generation,
             ["command"] = command, ["width"] = width, ["height"] = height,
             ["zoom"] = zoom, ["speed"] = speed, ["time"] = time, ["deltaTime"] = deltaTime,
             ["distortionPreview"] = distortionPreview, ["backgroundTexture"] = backgroundTexture,
@@ -56,9 +56,9 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
             request["parameters"] = parameters;
         JsonObject response = await connection.ExchangeAsync(request, CancellationToken.None);
         cancellationToken.ThrowIfCancellationRequested();
-        if (response["type"]?.GetValue<string>() == "particleStale")
+        if (response["type"]?.GetValue<string>() == RuntimeConstants.PreviewParticleStale)
             return null;
-        if (response["type"]?.GetValue<string>() != "particleFrame")
+        if (response["type"]?.GetValue<string>() != RuntimeConstants.PreviewParticleFrame)
             throw new InvalidDataException(response["message"]?.GetValue<string>() ?? "Invalid particle preview response");
         if (response["generation"]?.GetValue<long>() != generation)
             return null;

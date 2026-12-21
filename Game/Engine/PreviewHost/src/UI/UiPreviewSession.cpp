@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include <LudorkGenerated/ResourceFileConstants.hpp>
 #include "UI/UiPreviewSession.hpp"
 #include <UI/UiAssetInstance.hpp>
@@ -239,7 +240,8 @@ RuntimeData UiPreviewSession::render(const RuntimeData::Map& request,
     designSize_ = design;
     renderSize_ = targetSpec.size;
     renderScale_ = targetSpec.renderScale;
-    RuntimeData::Map response{{"type", RuntimeData(FrameResponse)}};
+    RuntimeData::Map response{
+        {"type", RuntimeData(generated::editor::PreviewFrame)}};
     const runtime::StructuredArchive::Writer writer(response, "UI frame");
     writer.field("generation", generation);
     writer.field("designWidth", design.x);
@@ -326,7 +328,7 @@ RuntimeData UiPreviewSession::hitTest(const RuntimeData::Map& request) const {
         }
     }
     return RuntimeData(object({
-        {"type", RuntimeData(HitTestResponse)},
+        {"type", RuntimeData(generated::editor::PreviewHitTest)},
         {"generation", RuntimeData(generation)},
         {"nodeName", std::move(nodeName)},
     }));

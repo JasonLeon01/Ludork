@@ -23,7 +23,7 @@ internal sealed class ProjectScriptRunner(
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!Path.IsPathFullyQualified(scriptPath) || !File.Exists(scriptPath)
-            || Path.GetExtension(scriptPath).ToLowerInvariant() is not ".lua" and not ".luac")
+            || Path.GetExtension(scriptPath).ToLowerInvariant() is not RuntimeConstants.LuaSourceExtension and not RuntimeConstants.LuaCompiledExtension)
             return failed("The project evaluation script must be an existing absolute Lua file path.");
         if (await hasUnsavedInputsAsync())
             return failed("Save the project's Blueprint, script and data changes before evaluating Actors.");

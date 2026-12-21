@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import math
 
+from .ui_schema import TYPES
+
 INT32_MIN = -(2**31)
 INT32_MAX = 2**31 - 1
 UINT32_MAX = 2**32 - 1
 FLOAT32_MAX = 3.4028234663852886e38
+INTEGER_BOUNDS = {"int": (INT32_MIN, INT32_MAX), "uint": (0, UINT32_MAX), "byte": (0, 255)}
 
 
 class UiAssetError(RuntimeError):
@@ -46,25 +49,6 @@ def _integer(value: object, label: str) -> int:
     return value
 
 
-def _validate_integer_array(
-    value: object,
-    count: int,
-    label: str,
-    colour: bool = False,
-    unsigned: bool = False,
-) -> None:
-    if not isinstance(value, list) or len(value) != count:
-        raise UiAssetError(f"{label} must be a {count}-item array")
-    for index, item in enumerate(value):
-        number = _integer(item, f"{label}[{index}]")
-        if colour and (number < 0 or number > 255):
-            raise UiAssetError(f"{label}[{index}] must be between 0 and 255")
-        if unsigned and (number < 0 or number > UINT32_MAX):
-            raise UiAssetError(f"{label}[{index}] must be an unsigned 32-bit integer")
-        if not colour and not unsigned and (number < INT32_MIN or number > INT32_MAX):
-            raise UiAssetError(f"{label}[{index}] must be a signed 32-bit integer")
-
-
 def _validate_json_value(value: object, label: str) -> None:
     if value is None or isinstance(value, (str, bool)):
         return
@@ -82,69 +66,76 @@ def _validate_json_value(value: object, label: str) -> None:
         raise UiAssetError(f"{label} must contain only JSON data")
 
 
+def _validate_scalar(value: object, kind: str, label: str) -> None:
+    if kind == "float":
+        _float_number(value, label)
+    elif kind in INTEGER_BOUNDS:
+        low, high = INTEGER_BOUNDS[kind]
+        if not low <= _integer(value, label) <= high:
+            raise UiAssetError(f"{label} must be between {low} and {high}")
+    elif not ((kind == "bool" and isinstance(value, bool))
+              or (kind == "string" and isinstance(value, str))):
+        raise UiAssetError(f"{label} must be a {kind}")
+
+
+def _validate_bounds(bounds: object, value_type: str, label: str) -> None:
+    rule = TYPES.get(value_type, {})
+    kind = rule.get("element", rule.get("kind"))
+    if kind == "surface":
+        kind = "float"
+    if kind != "float" and kind not in INTEGER_BOUNDS:
+        raise UiAssetError(f"{label} is not supported for {value_type}")
+    if not isinstance(bounds, list) or len(bounds) != 2:
+        raise UiAssetError(f"{label} must contain two bounds")
+    low, high = (_float_number(bound, label) for bound in bounds)
+    if low > high:
+        raise UiAssetError(f"{label} minimum exceeds maximum")
+    if kind in INTEGER_BOUNDS:
+        minimum, maximum = INTEGER_BOUNDS[kind]
+        if not low.is_integer() or not high.is_integer() or low < minimum or high > maximum:
+            raise UiAssetError(f"{label} requires {kind} bounds")
+
+
+def _validate_range(value: object, bounds: list[float] | tuple[float, float], label: str) -> None:
+    low, high = bounds
+    for component in value if isinstance(value, list) else (value,):
+        if not low <= _finite_number(component, label) <= high:
+            raise UiAssetError(f"{label} must be between {low:g} and {high:g}")
+
+
 def _validate_property_type(
     value: object,
     value_type: str,
     label: str,
-    nullable: bool,
+    limits: dict[str, list[float]] | None = None,
 ) -> None:
-    if value is None and nullable:
+    rule = TYPES.get(value_type)
+    if rule is None:
+        raise UiAssetError(f"{label} uses unsupported property type {value_type}")
+    if value is None and rule.get("nullable"):
         return
-    if value_type == "bool":
-        if not isinstance(value, bool):
-            raise UiAssetError(f"{label} must be a boolean")
-    elif value_type == "int":
-        number = _integer(value, label)
-        if number < INT32_MIN or number > INT32_MAX:
-            raise UiAssetError(f"{label} must be a signed 32-bit integer")
-    elif value_type == "float":
-        _float_number(value, label)
-    elif value_type == "string":
-        if not isinstance(value, str):
-            raise UiAssetError(f"{label} must be a string")
-    elif value_type == "sf.Text.LineAlignment":
-        if not isinstance(value, str) or value not in {
-            "default",
-            "left",
-            "center",
-            "right",
-        }:
-            raise UiAssetError(f"{label} must be default, left, center or right")
-    elif value_type == "Engine.TextGradientDirection":
-        if not isinstance(value, str) or value not in {"vertical", "horizontal"}:
-            raise UiAssetError(f"{label} must be vertical or horizontal")
-    elif value_type == "Engine.ImageDrawAs":
-        if not isinstance(value, str) or value not in {"Image", "Tile"}:
-            raise UiAssetError(
-                f"{label} must name an Engine.ImageDrawAs member: Image or Tile"
-            )
-    elif value_type == "Engine.SurfaceProperties":
+    kind = rule["kind"]
+    if kind == "enum":
+        if value not in rule["values"]:
+            raise UiAssetError(f"{label} must name a {value_type} member")
+    elif kind == "surface":
         if not isinstance(value, dict):
             raise UiAssetError(f"{label} must be a surface properties object")
         for field, item in value.items():
-            if field not in {"hue", "opacity", "lightBlock", "lightingWeight"}:
+            if not limits or field not in limits:
                 raise UiAssetError(f"{label} has unknown surface property {field}")
-            minimum, maximum = (-360, 360) if field == "hue" else (0, 1)
-            if not minimum <= _float_number(item, f"{label}.{field}") <= maximum:
-                raise UiAssetError(
-                    f"{label}.{field} must be between {minimum} and {maximum}"
-                )
-    elif value_type == "string[]":
-        if not isinstance(value, list) or any(
-            not isinstance(item, str) for item in value
-        ):
-            raise UiAssetError(f"{label} must be a string array")
-    elif value_type == "Dict[string, any]":
+            _float_number(item, f"{label}.{field}")
+            _validate_range(item, limits[field], f"{label}.{field}")
+    elif kind == "dictionary":
         if not isinstance(value, dict):
             raise UiAssetError(f"{label} must be a string-keyed dictionary")
         _validate_json_value(value, label)
-    elif value_type == "sf.Vector2f":
-        _pair(value, label)
-    elif value_type == "sf.Vector2u":
-        _validate_integer_array(value, 2, label, unsigned=True)
-    elif value_type == "sf.IntRect":
-        _validate_integer_array(value, 4, label)
-    elif value_type == "sf.Color":
-        _validate_integer_array(value, 4, label, colour=True)
+    elif kind == "array":
+        if not isinstance(value, list) or ("length" in rule and len(value) != rule["length"]):
+            raise UiAssetError(f"{label} must be a {value_type} array")
+        for index, item in enumerate(value):
+            _validate_scalar(item, rule["element"], f"{label}[{index}]")
     else:
-        raise UiAssetError(f"{label} uses unsupported property type {value_type}")
+        _validate_scalar(value, kind, label)
+    if limits and "value" in limits:
+        _validate_range(value, limits["value"], label)

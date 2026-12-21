@@ -18,7 +18,6 @@ public sealed record ProjectCreationResult(string ProjectFilePath, bool AgentLin
 public sealed class ProjectTemplateService
 {
     internal const string EmptyGameTemplate = "EMPTY";
-    private const string appNamePlaceholder = "@LUDORK_APP_NAME@";
     private static readonly HttpClient downloadClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly HttpClient client;
     private readonly string cacheDirectory;
@@ -96,11 +95,12 @@ public sealed class ProjectTemplateService
                 removeServer(stagingPath);
             if (!string.Equals(gameTemplate, EmptyGameTemplate, StringComparison.OrdinalIgnoreCase))
                 await applyGameTemplateAsync(stagingPath, gameTemplate, includeServer, progress, cancellationToken);
-            string entryTemplate = await readEntryTemplateAsync(stagingPath, cancellationToken);
-            await File.WriteAllTextAsync(Path.Combine(stagingPath, "Scripts", "Entry.lua"),
-                entryTemplate.Replace(appNamePlaceholder, LuaStringLiteral.Quote(appName), StringComparison.Ordinal),
+            string entryTemplate = await validateTemplateAsync(stagingPath, templateName, "composed", includeServer, cancellationToken);
+            string scripts = Path.Combine(stagingPath, RuntimeConstants.ScriptGroup);
+            await File.WriteAllTextAsync(Path.Combine(scripts, RuntimeConstants.ScriptEntrySource),
+                entryTemplate.Replace(ProjectToolConstants.AppNameToken, LuaStringLiteral.Quote(appName), StringComparison.Ordinal),
                 cancellationToken);
-            File.Delete(Path.Combine(stagingPath, "Scripts", "Entry.lua.in"));
+            File.Delete(Path.Combine(scripts, RuntimeConstants.ScriptEntryTemplate));
             JsonObject config = new()
             {
                 ["version"] = gameVersion,
@@ -204,12 +204,15 @@ public sealed class ProjectTemplateService
         }
     }
 
-    private static async Task runPackAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    private static async Task<string> runPackAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         ToolProcessResult result = await ToolProcessRunner.CaptureAsync(
             ToolchainProcess.CreateStartInfo(ToolchainTool.Pack, arguments), cancellationToken);
-        if (result.ExitCode != 0)
+        if (result.ExitCode == ProjectToolConstants.ProjectExitCode)
             throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID") + " " + result.StandardError.Trim());
+        if (result.ExitCode != 0)
+            throw new IOException($"ludork-pack ({result.ExitCode}) {result.StandardError.Trim()}");
+        return result.StandardOutput;
     }
 
     private static void removeServer(string stagingPath)
@@ -269,42 +272,28 @@ public sealed class ProjectTemplateService
         await DownloadProgressService.CopyAsync(response, downloadPath, progress, cancellationToken);
     }
 
-    private static void validateServerTemplate(string root, CancellationToken cancellationToken)
+    private static async Task<string> validateTemplateAsync(string root, string templateName, string stage,
+        bool includeServer, CancellationToken cancellationToken)
     {
-        if (!EditorPathSandbox.TryResolve(root, "Scripts/Common", out string common) || !Directory.Exists(common)
-            || !EditorPathSandbox.TryResolve(root, "Server", out string server) || !Directory.Exists(server))
-            throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
-        string commonLink = Path.GetFullPath(ProjectToolConstants.ServerCommonLink, root);
-        bool foundCommon = false;
-        foreach (FileSystemInfo entry in ProjectTemplateArchive.EnumerateEntries(server, cancellationToken))
+        List<string> arguments = ["game-template", "validate-project", root, "--template", templateName, "--stage", stage];
+        if (includeServer)
+            arguments.Add("--include-server");
+        string output = await runPackAsync(arguments, cancellationToken);
+        try
         {
-            if (entry.FullName == commonLink && entry is DirectoryInfo && entry.Exists
-                && entry.LinkTarget?.Replace(Path.DirectorySeparatorChar, '/') == ProjectToolConstants.ServerCommonTarget)
-            {
-                foundCommon = true;
-                continue;
-            }
-            if (EditorPathSandbox.IsLink(entry)
-                || ProjectToolConstants.ServerTemplateExcludedNames.Contains(entry.Name, StringComparer.OrdinalIgnoreCase)
-                || entry.Name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
+            return JsonSerializer.Deserialize<string>(output)
+                ?? throw new IOException("Missing entry template from ludork-pack.");
         }
-        if (!foundCommon)
-            throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
-        EditorValidationBatch.ForEachFile(ProjectToolConstants.ServerTemplateRequiredFiles, file =>
+        catch (JsonException exception)
         {
-            if (!EditorPathSandbox.TryResolve(server, file, out string path)
-                || new FileInfo(path) is not { Exists: true, Length: > 0 })
-                throw new InvalidDataException(LocaleService.Get("LUDORK_SERVER_MISSING") + " " + file);
-        }, cancellationToken);
+            throw new IOException("Invalid response from ludork-pack.", exception);
+        }
     }
 
     private async Task validateBaseAsync(string root, bool standalone, bool ffmpeg, bool includeServer,
         CancellationToken cancellationToken)
     {
-        await readEntryTemplateAsync(root, cancellationToken);
-        if (includeServer)
-            validateServerTemplate(root, cancellationToken);
+        await validateTemplateAsync(root, GetLocalTemplateName(standalone, ffmpeg), "base", includeServer, cancellationToken);
         string projectFile = Path.Combine(root, "Main.proj");
         if (!File.Exists(projectFile))
             throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
@@ -329,20 +318,6 @@ public sealed class ProjectTemplateService
         {
             throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"), exception);
         }
-    }
-
-    private static async Task<string> readEntryTemplateAsync(string root, CancellationToken cancellationToken)
-    {
-        string scripts = Path.Combine(root, "Scripts");
-        string templatePath = Path.Combine(scripts, "Entry.lua.in");
-        if (!File.Exists(templatePath) || Path.Exists(Path.Combine(scripts, "Entry.lua"))
-            || Path.Exists(Path.Combine(scripts, "Entry.luac")))
-            throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
-        string template = await File.ReadAllTextAsync(templatePath, cancellationToken);
-        int placeholder = template.IndexOf(appNamePlaceholder, StringComparison.Ordinal);
-        if (placeholder < 0 || placeholder != template.LastIndexOf(appNamePlaceholder, StringComparison.Ordinal))
-            throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID"));
-        return template;
     }
 
     private sealed class ThrottledProgress(IProgress<ProjectTemplateProgress> progress) : IProgress<ProjectTemplateProgress>

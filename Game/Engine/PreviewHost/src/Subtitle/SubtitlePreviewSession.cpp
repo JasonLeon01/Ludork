@@ -1,4 +1,4 @@
-#include "Protocol/PreviewMessageNames.hpp"
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "SubtitlePreviewSessionImpl.hpp"
 
 #include <EngineState.hpp>
@@ -218,7 +218,8 @@ RuntimeData SubtitlePreviewSession::Impl::Session::frame(
     const sf::Image image = target->getTexture().copyToImage();
     const auto& framePath =
         frameFiles.write(bgraFromPremultipliedRgba(image, size));
-    RuntimeData::Map response{{"type", RuntimeData(FrameResponse)}};
+    RuntimeData::Map response{
+        {"type", RuntimeData(generated::editor::PreviewSubtitleFrame)}};
     const runtime::StructuredArchive::Writer writer(response, "Subtitle frame");
     writer.field("sessionId", sessionId);
     writer.field("generation", generation);
@@ -247,18 +248,20 @@ RuntimeData SubtitlePreviewSession::Impl::render(
     if (previous != generations.end() &&
         (generation < previous->second ||
          (!sessions.contains(id) && generation == previous->second &&
-          command != protocol::command::Close))) {
-        return status(StaleResponse, id, generation);
+          command != generated::editor::PreviewClose))) {
+        return status(generated::editor::PreviewSubtitleStale, id, generation);
     }
-    if (command == protocol::command::Close) {
+    if (command == generated::editor::PreviewClose) {
         sessions.erase(id);
         generations.insert_or_assign(id, generation);
-        return status(ClosedResponse, id, generation);
+        return status(generated::editor::PreviewSubtitleClosed, id, generation);
     }
-    if (command != protocol::command::Load &&
-        command != protocol::command::Render && command != PlayCommand &&
-        command != PauseCommand && command != protocol::command::Seek &&
-        command != StopCommand) {
+    if (command != generated::editor::PreviewLoad &&
+        command != generated::editor::PreviewRender &&
+        command != generated::editor::PreviewPlay &&
+        command != generated::editor::PreviewPause &&
+        command != generated::editor::PreviewSeek &&
+        command != generated::editor::PreviewStop) {
         throw std::invalid_argument("Unknown subtitle preview command: " +
                                     command);
     }
@@ -266,7 +269,7 @@ RuntimeData SubtitlePreviewSession::Impl::render(
                                 field(request, "width"), "Subtitle width"),
                             StructuredArchive::read<unsigned int>(
                                 field(request, "height"), "Subtitle height")};
-    if (command == protocol::command::Load) {
+    if (command == generated::editor::PreviewLoad) {
         auto loaded = std::make_unique<Session>();
         loaded->track =
             ludork::video::SubtitleTrack::parse(field(request, "asset"));
@@ -285,7 +288,7 @@ RuntimeData SubtitlePreviewSession::Impl::render(
     }
     Session& session = *sessions.at(id);
     session.configureTarget(size);
-    if (command != protocol::command::Load) {
+    if (command != generated::editor::PreviewLoad) {
         if (const RuntimeData* asset =
                 runtime::value_reader::findValue(request, "asset")) {
             session.track = ludork::video::SubtitleTrack::parse(*asset);
@@ -300,14 +303,14 @@ RuntimeData SubtitlePreviewSession::Impl::render(
             runtime::value_reader::findValue(request, "mute")) {
         session.mute = StructuredArchive::read<bool>(*mute, "Subtitle mute");
     }
-    if (command == PlayCommand) {
+    if (command == generated::editor::PreviewPlay) {
         session.play();
-    } else if (command == PauseCommand) {
+    } else if (command == generated::editor::PreviewPause) {
         session.pause();
-    } else if (command == StopCommand) {
+    } else if (command == generated::editor::PreviewStop) {
         session.pause();
         session.seek(0);
-    } else if (command == protocol::command::Seek) {
+    } else if (command == generated::editor::PreviewSeek) {
         const double time = StructuredArchive::read<double>(
             field(request, "time"), "Subtitle time");
         if (time < 0) {

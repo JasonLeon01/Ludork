@@ -1,3 +1,4 @@
+#include <LudorkGenerated/ResourceFileConstants.hpp>
 #include <Graphics/Shaders/ShaderCacheRequest.hpp>
 #include "ShaderCacheRequestImpl.hpp"
 #include "ShaderCachePreparation.hpp"
@@ -209,7 +210,8 @@ void prepareShaderPrograms(
     const std::function<void(bool)>& onPlanned) {
     bool encryptShaders = false;
     bool encryptData = false;
-    const std::string settingsPath = "Data/RuntimeSettings.json";
+    const std::string settingsPath =
+        ludork::generated::resources::RuntimeSettingsPath;
     if (dataExists(settingsPath)) {
         const auto settings = loadData(settingsPath);
         const auto& fields =
@@ -228,7 +230,8 @@ void prepareShaderPrograms(
         if (stop.load()) {
             throw std::runtime_error("Shader preparation was cancelled");
         }
-        if (path.starts_with("/Game/Assets/Shaders/MaterialGenerated/") ||
+        if (path.starts_with(
+                ludork::generated::resources::GeneratedMaterialPrefix) ||
             path.starts_with("/Game/Assets/Shaders/.ShaderCache-") ||
             path.starts_with("/Game/Assets/Shaders/.MaterialGenerated-")) {
             continue;

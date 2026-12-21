@@ -81,7 +81,6 @@ public:
     bool hasScene = false;
 
 private:
-    static constexpr char FrameResponse[] = "mapFrame";
     static constexpr float MaximumParticleDeltaSeconds = 0.25f;
     static constexpr float DefaultLightRadius = 16.0f;
     static constexpr int AnimatedTileFrameCount = 3;

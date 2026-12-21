@@ -12,39 +12,7 @@ namespace Ludork.Services;
 
 public sealed class UiAssetValidationService
 {
-    private static readonly HashSet<string> AssetFields = new HashSet<string>(
-        ["type", "designSize", "palette", "root", "animations"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> DesignSizeFields = new HashSet<string>(
-        ["width", "height"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> PaletteFields = new HashSet<string>(
-        ["exposed", "displayName", "category"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> NodeFields = new HashSet<string>(
-        ["name", "controlId", "properties", "slot", "editor", "children"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> CanvasSlotFields = new HashSet<string>(
-        ["anchors", "offsets", "alignment", "autoSize", "zOrder"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> AnchorFields = new HashSet<string>(
-        ["min", "max"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> OffsetFields = new HashSet<string>(
-        ["left", "top", "right", "bottom"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> EditorFields = new HashSet<string>(
-        ["previewText"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> AnimationFields = new HashSet<string>(
-        ["name", "target", "duration", "pivot", "tracks"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> AnimationTrackFields = new HashSet<string>(
-        ["translation", "rotation", "scale", "colour"],
-        StringComparer.Ordinal);
-    private static readonly HashSet<string> AnimationKeyFields = new HashSet<string>(
-        ["time", "value"],
-        StringComparer.Ordinal);
+    private static readonly UiValidationSchema Schema = UiValidationSchema.Current;
 
     private readonly ProjectDataStore gameData;
     private readonly UiControlRegistryService? controlRegistry;
@@ -181,7 +149,7 @@ public sealed class UiAssetValidationService
             .GroupBy(descriptor => descriptor.ControlId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         return new ValidationInputs(controls, gameData.AssetPaths,
-            gameData.Assets.MaterialsData.Keys.ToHashSet(StringComparer.Ordinal),
+            gameData.Assets.MaterialsData,
             gameData.Assets.TextConfigsData.ToDictionary(pair => pair.Key, pair => pair.Value.Type, StringComparer.Ordinal),
             gameData.Assets.ParticlesData.Keys.ToHashSet(StringComparer.Ordinal),
             gameData.Assets.CurvesData.ToDictionary(pair => pair.Key, pair => pair.Value.Type, StringComparer.Ordinal));
@@ -195,11 +163,11 @@ public sealed class UiAssetValidationService
         bool structuralOnly,
         UiAssetDependencyGraph dependencies)
     {
-        rejectUnknownFields(data, AssetFields, string.Empty, issues);
+        rejectUnknownFields(data, Schema.Fields["asset"], string.Empty, issues);
         if (getString(data["type"]) != UiAssetSchema.UiAssetType)
             add(issues, "assetType", "type", "UI asset type must be uiAsset");
-        validateDesignSize(data["designSize"], issues);
-        validatePalette(data["palette"], issues);
+        validateRecord(data["designSize"], "designSize", "designSize", issues);
+        validateRecord(data["palette"], "palette", "palette", issues);
         if (data["root"] is not JsonObject root)
         {
             add(issues, "root", "root", "UI asset root must be an object");
@@ -225,7 +193,7 @@ public sealed class UiAssetValidationService
         bool structuralOnly,
         UiAssetDependencyGraph dependencies)
     {
-        rejectUnknownFields(node, NodeFields, path, issues);
+        rejectUnknownFields(node, Schema.Fields["node"], path, issues);
         string? name = getString(node["name"]);
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -246,7 +214,7 @@ public sealed class UiAssetValidationService
             if (structuralOnly && node["slot"] is JsonObject slot)
             {
                 if (slot.Count != 0)
-                    validateCanvasSlot(slot, path + ".slot", issues);
+                    validateRecord(slot, "canvasSlot", path + ".slot", issues);
             }
             else
             {
@@ -345,7 +313,7 @@ public sealed class UiAssetValidationService
         }
         else
         {
-            rejectUnknownFields(editor, EditorFields, path + ".editor", issues);
+            rejectUnknownFields(editor, Schema.Fields["editor"], path + ".editor", issues);
             if (editor.ContainsKey("previewText"))
                 validatePropertyType(editor["previewText"], "string", path + ".editor.previewText", issues);
         }
@@ -395,13 +363,18 @@ public sealed class UiAssetValidationService
                 add(issues, "unknownProperty", path + "." + pair.Key, $"Unknown property for {descriptor.ControlId}");
                 continue;
             }
-            validatePropertyType(pair.Value, property.Type, path + "." + pair.Key, issues);
-            validatePropertySemantics(
-                descriptor.ControlId,
-                pair.Key,
-                pair.Value,
-                path + "." + pair.Key,
-                issues);
+            string propertyPath = path + "." + pair.Key;
+            if (!isPropertyValueValid(pair.Value, property.Type, property.Limits))
+                add(issues, "propertyType", propertyPath, $"Value must match declared type {property.Type}");
+            else if (pair.Value is not null && property.Limits?.TryGetValue("value", out double[]? range) == true
+                     && !withinRange(pair.Value, range))
+                add(issues, "propertyRange", propertyPath, $"Value must be between {range[0]:g} and {range[1]:g}");
+            if (pair.Value is JsonArray array
+                && Schema.MinItems.TryGetValue(descriptor.ControlId + "." + pair.Key, out int minimum)
+                && array.Count < minimum)
+            {
+                add(issues, "propertyRange", propertyPath, $"Array requires at least {minimum} items");
+            }
             validatePropertyReference(
                 descriptor.ControlId,
                 pair.Key,
@@ -415,16 +388,31 @@ public sealed class UiAssetValidationService
             if (property.Required && !properties.ContainsKey(property.Id))
                 add(issues, "requiredProperty", path + "." + property.Id, "Required property is missing");
         }
-        if (tryGetBoolean(properties["gradientEnabled"], out bool gradientEnabled)
-            && gradientEnabled
-            && string.IsNullOrEmpty(getString(properties["gradientCurve"])))
+        foreach ((string required, string condition) in Schema.RequiredIf)
         {
-            add(
-                issues,
-                "requiredProperty",
-                path + ".gradientCurve",
-                "Gradient Curve is required when Gradient Enabled is true");
+            if (JsonScalar.Bool(properties[condition]) && string.IsNullOrEmpty(getString(properties[required])))
+                add(issues, "requiredProperty", path + "." + required, $"{required} is required when {condition} is true");
         }
+        if (!propertyLookup.ContainsKey("material"))
+            return;
+        string? reference = getString(properties["material"]);
+        JsonObject? overrides = descriptor.ControlId == "Engine.CharacterView"
+            ? properties["materialParameters"] as JsonObject : null;
+        if (string.IsNullOrEmpty(reference))
+        {
+            if (overrides is { Count: > 0 })
+                add(issues, "materialParameter", path + ".materialParameters", "An existing material is required");
+            return;
+        }
+        if (!GameDataPath.TryGetMaterialKey(reference, out string key)
+            || !inputs.Materials.TryGetValue(key, out MaterialSnapshot? material))
+        {
+            add(issues, "material", path + ".material", "Material must reference an existing Data/Materials/*.json file");
+            return;
+        }
+        MaterialAssetSchema.ValidateUiParameters(key, material.ToJson()["parameters"] as JsonArray, overrides, path,
+            texture => inputs.AssetPaths.TryResolveAsset(texture, out _),
+            (field, message) => add(issues, "materialParameter", field, message));
     }
 
     private static void validateEditor(
@@ -433,7 +421,7 @@ public sealed class UiAssetValidationService
         string path,
         ICollection<UiValidationIssue> issues)
     {
-        rejectUnknownFields(editor, EditorFields, path, issues);
+        rejectUnknownFields(editor, Schema.Fields["editor"], path, issues);
         if (!editor.TryGetPropertyValue("previewText", out JsonNode? previewText))
             return;
         UiControlPropertyDescriptor? previewProperty = descriptor.Properties
@@ -465,7 +453,7 @@ public sealed class UiAssetValidationService
         }
         if (parent?.SlotType == "canvas")
         {
-            validateCanvasSlot(slot, path, issues);
+            validateRecord(slot, "canvasSlot", path, issues);
             return;
         }
         if (parent?.SlotType == "list")
@@ -477,65 +465,56 @@ public sealed class UiAssetValidationService
         add(issues, "slotType", path, "Parent control does not provide a valid slot type");
     }
 
-    private static void validateCanvasSlot(
-        JsonObject slot,
+    private static void validateRecord(
+        JsonNode? value,
+        string kind,
         string path,
         ICollection<UiValidationIssue> issues)
     {
-        rejectUnknownFields(slot, CanvasSlotFields, path, issues);
-        if (slot["anchors"] is not JsonObject anchors)
+        if (value is not JsonObject record)
         {
-            add(issues, "anchors", path + ".anchors", "Canvas slot anchors must be an object");
+            add(issues, kind, path, $"{path} must be an object");
+            return;
         }
-        else
+        Dictionary<string, string> fields = Schema.Objects[kind];
+        rejectUnknownFields(record, fields.Keys, path, issues);
+        foreach ((string field, string rule) in fields)
         {
-            rejectUnknownFields(anchors, AnchorFields, path + ".anchors", issues);
-            double[]? minimum = validatePair(anchors["min"], path + ".anchors.min", false, issues);
-            double[]? maximum = validatePair(anchors["max"], path + ".anchors.max", false, issues);
-            if (minimum is not null && maximum is not null)
+            JsonNode? item = record[field];
+            string source = path + "." + field;
+            if (Schema.Objects.ContainsKey(rule))
             {
-                for (int index = 0; index < 2; index++)
+                validateRecord(item, rule, source, issues);
+                continue;
+            }
+            bool valid = rule switch
+            {
+                "nonempty" => !string.IsNullOrWhiteSpace(getString(item)),
+                "dimension" => tryGetFloatNumber(item, out double number) && number is > 0 and <= int.MaxValue,
+                "unitPair" => isPropertyValueValid(item, "sf.Vector2f") && withinRange(item, UnitRange),
+                _ => isPropertyValueValid(item, rule),
+            };
+            if (!valid)
+                add(issues, kind, source, rule switch
                 {
-                    if (minimum[index] < 0.0 || maximum[index] > 1.0)
-                    {
-                        add(issues, "anchorRange", path + ".anchors", "Anchors must stay within 0..1");
-                        break;
-                    }
-                    if (minimum[index] > maximum[index])
-                    {
-                        add(issues, "anchorOrder", path + ".anchors", "Anchor minimum must not exceed maximum");
-                        break;
-                    }
-                }
-            }
+                    "dimension" => $"Value must be positive and not exceed {int.MaxValue}",
+                    "unitPair" => "Both components must stay within 0..1",
+                    "nonempty" => "Value must be a non-empty string",
+                    _ => $"Value must match declared type {rule}",
+                });
         }
-        if (slot["offsets"] is not JsonObject offsets)
-        {
-            add(issues, "offsets", path + ".offsets", "Canvas slot offsets must be an object");
-        }
-        else
-        {
-            rejectUnknownFields(offsets, OffsetFields, path + ".offsets", issues);
-            foreach (string key in OffsetFields)
-            {
-                if (!tryGetFloatNumber(offsets[key], out double _))
-                    add(issues, "offset", path + ".offsets." + key, "Offset must be a finite number");
-            }
-        }
-        double[]? alignment = validatePair(slot["alignment"], path + ".alignment", false, issues);
-        if (alignment is not null
-            && alignment.Any(component => component < 0.0 || component > 1.0))
-        {
-            add(issues, "alignmentRange", path + ".alignment", "Alignment must stay within 0..1");
-        }
-        if (!tryGetBoolean(slot["autoSize"], out bool _))
-            add(issues, "autoSize", path + ".autoSize", "autoSize must be a boolean");
-        if (!tryGetInteger(slot["zOrder"], out long zOrder)
-            || zOrder < int.MinValue
-            || zOrder > int.MaxValue)
-        {
-            add(issues, "zOrder", path + ".zOrder", "zOrder must be a signed 32-bit integer");
-        }
+        if (kind == "anchor" && record["min"] is JsonArray { Count: 2 } min && record["max"] is JsonArray { Count: 2 } max
+            && (getNumber(min[0]) > getNumber(max[0]) || getNumber(min[1]) > getNumber(max[1])))
+            add(issues, "anchorOrder", path, "Anchor minimum must not exceed maximum");
+    }
+
+    private static readonly double[] UnitRange = [0, 1];
+
+    private static bool withinRange(JsonNode? value, double[] bounds)
+    {
+        bool check(JsonNode? item) => tryGetFiniteNumber(item, out double number)
+            && number >= bounds[0] && number <= bounds[1];
+        return value is JsonArray array ? array.All(check) : check(value);
     }
 
     private static void validatePropertyType(
@@ -544,112 +523,48 @@ public sealed class UiAssetValidationService
         string path,
         ICollection<UiValidationIssue> issues)
     {
-        if (!IsPropertyValueValid(value, type))
+        if (!isPropertyValueValid(value, type))
             add(issues, "propertyType", path, $"Value must match declared type {type}");
     }
 
-    internal static bool IsPropertyValueValid(JsonNode? value, string type)
+    private static bool isPropertyValueValid(JsonNode? value, string type,
+        IReadOnlyDictionary<string, double[]>? limits = null)
     {
-        return type switch
+        if (!Schema.Types.TryGetValue(type, out UiValidationSchema.ValueRule? rule))
+            return false;
+        if (rule.Nullable && value is null)
+            return true;
+        return rule.Kind switch
         {
-            "bool" => tryGetBoolean(value, out bool _),
-            "int" => tryGetInteger(value, out long integer)
-                && integer >= int.MinValue
-                && integer <= int.MaxValue,
-            "float" => tryGetFloatNumber(value, out double _),
-            "string" => getString(value) is not null,
-            "sf.Text.LineAlignment" => getString(value) is "default" or "left" or "center" or "right",
-            "Engine.TextGradientDirection" => getString(value) is "vertical" or "horizontal",
-            "Engine.ImageDrawAs" => getString(value) is "Image" or "Tile",
-            "Engine.SurfaceProperties" => value is JsonObject surface
-                && surface.All(pair => SurfacePropertyFields.IsValidValue(pair.Key, pair.Value)),
-            "string[]" => value is JsonArray strings
-                && strings.All(item => getString(item) is not null),
-            "sf.Vector2f" => validatePair(value, string.Empty, false, null) is not null,
-            "sf.Vector2u" => validatePair(value, string.Empty, true, null) is not null,
-            "sf.IntRect" => value is null || validateIntegerArray(value, 4, false),
-            "sf.Color" => validateIntegerArray(value, 4, true),
-            "Dict[string, any]" => value is JsonObject materialValues && materialValues.All(pair => isMaterialValue(pair.Value)),
-            _ => false,
+            "enum" => getString(value) is string name && rule.Values!.Contains(name, StringComparer.Ordinal),
+            "surface" => value is JsonObject surface && surface.All(pair =>
+                (limits ?? Schema.Surface).TryGetValue(pair.Key, out double[]? bounds)
+                && tryGetFloatNumber(pair.Value, out _) && withinRange(pair.Value, bounds)),
+            "array" => value is JsonArray array && (rule.Length is null || rule.Length == array.Count)
+                && array.All(item => validScalar(item, rule.Element!)),
+            "dictionary" => value is JsonObject && validJson(value),
+            _ => validScalar(value, rule.Kind),
         };
     }
 
-    private static bool isMaterialValue(JsonNode? value)
+    private static bool validScalar(JsonNode? value, string kind) => kind switch
     {
-        if (value is JsonArray array)
-            return array.Count is >= 2 and <= 4 && array.All(item => tryGetFloatNumber(item, out _));
-        return value is JsonValue scalar && (scalar.TryGetValue<bool>(out _) || scalar.TryGetValue<string>(out _) || tryGetFloatNumber(scalar, out _));
-    }
+        "bool" => tryGetBoolean(value, out _),
+        "string" => getString(value) is not null,
+        "float" => tryGetFloatNumber(value, out _),
+        "int" => tryGetInteger(value, out long number) && number is >= int.MinValue and <= int.MaxValue,
+        "uint" => tryGetInteger(value, out long number) && number is >= 0 and <= uint.MaxValue,
+        "byte" => tryGetInteger(value, out long number) && number is >= 0 and <= byte.MaxValue,
+        _ => false,
+    };
 
-    private static void validatePropertySemantics(
-        string controlId,
-        string propertyId,
-        JsonNode? value,
-        string path,
-        ICollection<UiValidationIssue> issues)
+    private static bool validJson(JsonNode? value) => value switch
     {
-        if (controlId == "Engine.WrapBox"
-            && propertyId == "count"
-            && tryGetInteger(value, out long count)
-            && count < 0)
-        {
-            add(issues, "propertyRange", path, "WrapBox count cannot be negative");
-        }
-        if (controlId == "Engine.ListView"
-            && propertyId == "columns"
-            && tryGetInteger(value, out long columns)
-            && columns >= int.MinValue
-            && columns <= int.MaxValue
-            && columns <= 0)
-        {
-            add(issues, "propertyRange", path, "ListView columns must be positive");
-        }
-        if (controlId == "Engine.TabView"
-            && propertyId == "items"
-            && value is JsonArray items
-            && items.Count == 0)
-        {
-            add(issues, "propertyRange", path, "TabView items must not be empty");
-        }
-        if (controlId is "Engine.Canvas" or "Engine.Window"
-            && propertyId == "size"
-            && value is JsonArray size
-            && size.Any(component =>
-                tryGetInteger(component, out long number)
-                && number > int.MaxValue))
-        {
-            add(issues, "propertyRange", path, $"Canvas and Window size components must not exceed {int.MaxValue}");
-        }
-        if ((propertyId == "scale" || controlId == "Engine.WrapBox" && propertyId == "size")
-            && value is JsonArray scale
-            && scale.Any(component =>
-                tryGetFloatNumber(component, out double number)
-                && number < 0.0))
-        {
-            add(issues, "propertyRange", path, "Components cannot be negative");
-        }
-        (double Minimum, double Maximum)? range = propertyId switch
-        {
-            "characterSize" => (1.0, 512.0),
-            "slantAngle" => (-45.0, 45.0),
-            "letterSpacing" => (0.1, 10.0),
-            "lineSpacing" => (0.1, 10.0),
-            "outlineThickness" => (0.0, 32.0),
-            "glowRadius" => (0.0, 64.0),
-            "glowIntensity" => (0.0, 1.0),
-            _ => null,
-        };
-        if (range is (double Minimum, double Maximum) limits
-            && tryGetFloatNumber(value, out double number)
-            && (number < limits.Minimum || number > limits.Maximum))
-        {
-            add(
-                issues,
-                "propertyRange",
-                path,
-                $"Value must be between {limits.Minimum:g} and {limits.Maximum:g}");
-        }
-    }
+        null => true,
+        JsonObject obj => obj.All(entry => validJson(entry.Value)),
+        JsonArray array => array.All(validJson),
+        _ => getString(value) is not null || tryGetBoolean(value, out _) || tryGetFiniteNumber(value, out _),
+    };
 
     private static void validatePropertyReference(
         string controlId,
@@ -662,28 +577,20 @@ public sealed class UiAssetValidationService
         string? text = getString(value);
         if (text is null || text.Length == 0)
             return;
-        if (propertyId is not ("texture" or "backgroundTexture" or "fillTexture"
-            or "windowSkin" or "lineTexture" or "handleTexture"
-            or "font" or "material" or "textConfig" or "opacityCurve" or "gradientCurve" or "particle"))
-        {
+        if (!Schema.References.TryGetValue(propertyId, out string? section) || section == "material")
             return;
-        }
         if (text != text.Trim() || text.Contains('\\'))
         {
             add(issues, "resourcePath", path, "UI resources must use a canonical project-relative path");
             return;
         }
-        if (propertyId is "texture"
-            or "backgroundTexture"
-            or "fillTexture"
-            or "windowSkin"
-            or "lineTexture"
-            or "handleTexture"
-            or "font")
+        if (section is "asset" or "shader")
         {
-            if (!GameAssetPath.IsCanonical(text))
+            if (!GameAssetPath.TryGetRelativePath(text, out string relative)
+                || section == "shader" && !relative.StartsWith("Shaders/", StringComparison.Ordinal))
             {
-                add(issues, "assetPath", path, "UI asset resources must use a canonical /Game/Assets/ path");
+                string root = section == "shader" ? GameAssetPath.Root + "/Shaders/" : GameAssetPath.Root + "/";
+                add(issues, "assetPath", path, $"UI asset resources must use a canonical {root} path");
                 return;
             }
             if (!inputs.AssetPaths.TryResolveAsset(text, out _))
@@ -692,13 +599,7 @@ public sealed class UiAssetValidationService
             }
             return;
         }
-        if (propertyId == "material")
-        {
-            if (!GameDataPath.TryGetMaterialKey(text, out string materialKey) || !inputs.Materials.Contains(materialKey))
-                add(issues, "material", path, "Material must reference an existing Data/Materials/*.json file");
-            return;
-        }
-        if (propertyId == "textConfig")
+        if (section == "TextConfigs")
         {
             if (!tryGetCanonicalDataKey(text, "TextConfigs", out string key))
                 add(issues, "textConfigKey", path, "Text config must use a canonical TextConfigs key without an extension");
@@ -708,7 +609,7 @@ public sealed class UiAssetValidationService
                 validateTextConfigType(controlId, textConfigType, path, issues, inputs.Controls);
             return;
         }
-        if (propertyId == "particle")
+        if (section == "Particles")
         {
             if (!tryGetCanonicalDataKey(text, "Particles", out string key))
                 add(issues, "particleKey", path, "Particle must use a canonical Particles key without an extension");
@@ -716,14 +617,14 @@ public sealed class UiAssetValidationService
                 add(issues, "missingParticle", path, $"Particle \"{text}\" was not found");
             return;
         }
-        if (propertyId is "opacityCurve" or "gradientCurve")
+        if (section == "Curves")
         {
             if (!tryGetCanonicalDataKey(text, "Curves", out string key))
                 add(issues, "curveKey", path, "Curve must use a canonical Curves key without an extension");
             else if (!inputs.CurveTypes.TryGetValue(key, out string? curveType))
                 add(issues, "missingCurve", path, $"Curve \"{text}\" was not found");
-            else if (curveType != "curve")
-                add(issues, "curveType", path, $"{propertyId} must reference a scalar curve");
+            else if (curveType != Schema.CurveTypes[propertyId])
+                add(issues, "curveType", path, $"{propertyId} must reference a {Schema.CurveTypes[propertyId]}");
         }
     }
 
@@ -747,48 +648,6 @@ public sealed class UiAssetValidationService
         }
     }
 
-    private static void validateDesignSize(
-        JsonNode? value,
-        ICollection<UiValidationIssue> issues)
-    {
-        if (value is not JsonObject designSize)
-        {
-            add(issues, "designSize", "designSize", "designSize must be an object");
-            return;
-        }
-        rejectUnknownFields(designSize, DesignSizeFields, "designSize", issues);
-        if (!tryGetFloatNumber(designSize["width"], out double width)
-            || width <= 0.0
-            || width > int.MaxValue)
-        {
-            add(issues, "designWidth", "designSize.width", $"Design width must be positive and not exceed {int.MaxValue}");
-        }
-        if (!tryGetFloatNumber(designSize["height"], out double height)
-            || height <= 0.0
-            || height > int.MaxValue)
-        {
-            add(issues, "designHeight", "designSize.height", $"Design height must be positive and not exceed {int.MaxValue}");
-        }
-    }
-
-    private static void validatePalette(
-        JsonNode? value,
-        ICollection<UiValidationIssue> issues)
-    {
-        if (value is not JsonObject palette)
-        {
-            add(issues, "palette", "palette", "palette must be an object");
-            return;
-        }
-        rejectUnknownFields(palette, PaletteFields, "palette", issues);
-        if (!tryGetBoolean(palette["exposed"], out bool _))
-            add(issues, "paletteExposed", "palette.exposed", "palette.exposed must be a boolean");
-        if (string.IsNullOrWhiteSpace(getString(palette["displayName"])))
-            add(issues, "paletteDisplayName", "palette.displayName", "Palette display name must be non-empty");
-        if (string.IsNullOrWhiteSpace(getString(palette["category"])))
-            add(issues, "paletteCategory", "palette.category", "Palette category must be non-empty");
-    }
-
     private static void validateAnimations(
         JsonNode? value,
         ISet<string> nodeNames,
@@ -801,7 +660,7 @@ public sealed class UiAssetValidationService
             add(issues, "animations", "animations", "animations must be an array");
             return;
         }
-        HashSet<string> bindings = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<(string Target, string Name)> bindings = [];
         for (int index = 0; index < animations.Count; index++)
         {
             string path = $"animations[{index}]";
@@ -810,7 +669,7 @@ public sealed class UiAssetValidationService
                 add(issues, "animation", path, "Animation must be an object");
                 continue;
             }
-            rejectUnknownFields(animation, AnimationFields, path, issues);
+            rejectUnknownFields(animation, Schema.Fields["animation"], path, issues);
             string? name = getString(animation["name"]);
             if (string.IsNullOrWhiteSpace(name))
                 add(issues, "animationName", path + ".name", "Animation name must be non-empty");
@@ -829,7 +688,7 @@ public sealed class UiAssetValidationService
                     targetKey = target;
             }
             if (!string.IsNullOrWhiteSpace(name)
-                && !bindings.Add(targetKey + "\u001f" + name))
+                && !bindings.Add((targetKey, name)))
             {
                 add(issues, "duplicateAnimation", path + ".name", "Animation name must be unique for its target");
             }
@@ -840,25 +699,23 @@ public sealed class UiAssetValidationService
                 add(issues, "animationDuration", path + ".duration", "Animation duration must be positive");
             if (animation.ContainsKey("pivot"))
             {
-                double[]? pivot = validatePair(animation["pivot"], path + ".pivot", false, issues);
-                if (pivot is not null
-                    && (pivot[0] < 0.0 || pivot[0] > 1.0 || pivot[1] < 0.0 || pivot[1] > 1.0))
-                {
+                if (!isPropertyValueValid(animation["pivot"], "sf.Vector2f") || !withinRange(animation["pivot"], UnitRange))
                     add(issues, "animationPivot", path + ".pivot", "Animation pivot components must stay within 0..1");
-                }
             }
             if (animation["tracks"] is not JsonObject tracks)
             {
                 add(issues, "animationTracks", path + ".tracks", "Animation tracks must be an object");
                 continue;
             }
-            rejectUnknownFields(tracks, AnimationTrackFields, path + ".tracks", issues);
+            rejectUnknownFields(tracks, Schema.Fields["animationTrack"], path + ".tracks", issues);
             foreach (KeyValuePair<string, JsonNode?> pair in tracks)
             {
+                if (!Schema.Tracks.TryGetValue(pair.Key, out string? trackType))
+                    continue;
                 validateAnimationTrack(
                     pair.Value,
                     path + ".tracks." + pair.Key,
-                    pair.Key is "translation" or "scale",
+                    trackType,
                     pair.Key,
                     validDuration ? duration : 0.0,
                     issues);
@@ -869,7 +726,7 @@ public sealed class UiAssetValidationService
     private static void validateAnimationTrack(
         JsonNode? value,
         string path,
-        bool vector,
+        string trackType,
         string track,
         double duration,
         ICollection<UiValidationIssue> issues)
@@ -888,7 +745,7 @@ public sealed class UiAssetValidationService
                 add(issues, "animationKey", keyPath, "Animation key must be an object");
                 continue;
             }
-            rejectUnknownFields(key, AnimationKeyFields, keyPath, issues);
+            rejectUnknownFields(key, Schema.Fields["animationKey"], keyPath, issues);
             if (!tryGetFloatNumber(key["time"], out double time)
                 || time < 0.0
                 || time > duration
@@ -900,77 +757,11 @@ public sealed class UiAssetValidationService
             {
                 previous = time;
             }
-            if (track == "colour")
-            {
-                if (!validateIntegerArray(key["value"], 4, true))
-                {
-                    add(issues, "animationColour", keyPath + ".value", "Animation colour must contain four integer RGBA components within 0..255");
-                }
-            }
-            else if (vector)
-            {
-                double[]? components = validatePair(key["value"], keyPath + ".value", false, issues);
-                if (track == "scale"
-                    && components is not null
-                    && (components[0] < 0.0 || components[1] < 0.0))
-                {
-                    add(issues, "animationScale", keyPath + ".value", "Animation scale cannot be negative");
-                }
-            }
-            else if (!tryGetFloatNumber(key["value"], out double scalar))
-            {
-                add(issues, "animationValue", keyPath + ".value", "Animation key value must be a finite number");
-            }
+            if (!isPropertyValueValid(key["value"], trackType))
+                add(issues, "animationValue", keyPath + ".value", $"Animation key must match {trackType}");
+            else if (Schema.Ranges.TryGetValue(track, out double[]? bounds) && !withinRange(key["value"], bounds))
+                add(issues, "animationRange", keyPath + ".value", $"Animation key must be between {bounds[0]} and {bounds[1]}");
         }
-    }
-
-    private static double[]? validatePair(
-        JsonNode? value,
-        string path,
-        bool unsignedInteger,
-        ICollection<UiValidationIssue>? issues)
-    {
-        if (value is not JsonArray array || array.Count != 2)
-        {
-            if (issues is not null)
-                add(issues, "pair", path, "Value must be a two-item array");
-            return null;
-        }
-        double[] result = new double[2];
-        for (int index = 0; index < 2; index++)
-        {
-            bool valid = unsignedInteger
-                ? tryGetInteger(array[index], out long integer)
-                    && integer >= 0
-                    && integer <= uint.MaxValue
-                : tryGetFloatNumber(array[index], out double _);
-            if (!valid)
-            {
-                if (issues is not null)
-                    add(issues, "pairValue", $"{path}[{index}]", "Component has an invalid numeric value");
-                return null;
-            }
-            result[index] = unsignedInteger
-                ? getInteger(array[index])
-                : getNumber(array[index]);
-        }
-        return result;
-    }
-
-    private static bool validateIntegerArray(JsonNode? value, int count, bool colour)
-    {
-        if (value is not JsonArray array || array.Count != count)
-            return false;
-        foreach (JsonNode? item in array)
-        {
-            if (!tryGetInteger(item, out long number)
-                || colour && (number < 0 || number > 255)
-                || !colour && (number < int.MinValue || number > int.MaxValue))
-            {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static bool tryGetCanonicalDataKey(
@@ -983,6 +774,7 @@ public sealed class UiAssetValidationService
             || value.StartsWith("/", StringComparison.Ordinal)
             || value.EndsWith("/", StringComparison.Ordinal)
             || value.Contains("//", StringComparison.Ordinal)
+            || value.Contains(':') || value.Contains('\0')
             || value.StartsWith(section + "/", StringComparison.Ordinal)
             || value.StartsWith("Data." + section + ".", StringComparison.Ordinal)
             || Path.GetExtension(value).Length != 0)
@@ -998,7 +790,7 @@ public sealed class UiAssetValidationService
 
     private static void rejectUnknownFields(
         JsonObject value,
-        ISet<string> allowed,
+        ICollection<string> allowed,
         string path,
         ICollection<UiValidationIssue> issues)
     {
@@ -1063,12 +855,6 @@ public sealed class UiAssetValidationService
         return false;
     }
 
-    private static long getInteger(JsonNode? value)
-    {
-        tryGetInteger(value, out long result);
-        return result;
-    }
-
     private static bool tryGetFloatNumber(JsonNode? value, out double result)
     {
         return tryGetFiniteNumber(value, out result)
@@ -1106,7 +892,7 @@ public sealed class UiAssetValidationService
     private sealed record ValidationInputs(
         IReadOnlyDictionary<string, UiControlDescriptor> Controls,
         ProjectAssetPaths AssetPaths,
-        IReadOnlySet<string> Materials,
+        IReadOnlyDictionary<string, MaterialSnapshot> Materials,
         IReadOnlyDictionary<string, string> TextConfigTypes,
         IReadOnlySet<string> Particles,
         IReadOnlyDictionary<string, string> CurveTypes);

@@ -5,8 +5,10 @@ import pathlib
 import re
 from dataclasses import dataclass, field
 
+from .editor_protocols import UI_REGISTRY_VERSION
 from .json_utils import strict_json
-from .ui_property_values import UiAssetError, _validate_property_type
+from .ui_property_values import UiAssetError, _validate_bounds, _validate_property_type
+from .ui_schema import RANGES, SURFACE, TEXT_PROPERTIES
 
 
 class UiRegistryError(UiAssetError):
@@ -87,7 +89,7 @@ def read_registry(data: bytes) -> UiControlRegistry:
         {"formatVersion", "adapterFingerprint", "controls"},
         "UI registry",
     )
-    if type(document["formatVersion"]) is not int or document["formatVersion"] != 1:
+    if type(document["formatVersion"]) is not int or document["formatVersion"] != UI_REGISTRY_VERSION:
         raise UiRegistryError(
             "Unsupported UI registry format; rebuild the project preview"
         )
@@ -149,6 +151,7 @@ def read_registry(data: bytes) -> UiControlRegistry:
                     "default",
                     "editorOnly",
                     "adapterProperty",
+                    "limits",
                 },
                 f"{control_id} property",
             )
@@ -173,12 +176,20 @@ def read_registry(data: bytes) -> UiControlRegistry:
                 raise UiRegistryError(
                     f"Editor-only property cannot belong to the adapter: {control_id}.{property_id}"
                 )
-            _validate_property_type(
-                prop["default"],
-                prop["type"],
-                f"{control_id}.{property_id} default",
-                prop["type"] == "sf.IntRect",
-            )
+            expected = set()
+            if prop["type"] == "Engine.SurfaceProperties":
+                expected = set(SURFACE)
+            elif (prop["limits"] or property_id in TEXT_PROPERTIES
+                  or property_id in RANGES or f"{control_id}.{property_id}" in RANGES):
+                expected = {"value"}
+            label = f"{control_id}.{property_id}"
+            limits = require_fields(prop["limits"], expected, f"{label} limits")
+            try:
+                for field, pair in limits.items():
+                    _validate_bounds(pair, prop["type"], f"{label}.limits.{field}")
+                _validate_property_type(prop["default"], prop["type"], f"{label} default", limits)
+            except UiAssetError as error:
+                raise UiRegistryError(str(error)) from error
         if control["textKind"] is not None and "textConfig" not in property_ids:
             raise UiRegistryError(
                 f"Text control has no textConfig property: {control_id}"

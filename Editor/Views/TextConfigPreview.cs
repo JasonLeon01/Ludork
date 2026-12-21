@@ -137,7 +137,7 @@ internal sealed class TextConfigPreview : Border
         double measuredLineHeight = lineHeight(fontFamily, defaultStyle);
         double slantAngle = defaultStyle.Italic
             ? 0
-            : Math.Clamp(JsonScalar.Number(data["slantAngle"]), -45, 45);
+            : TextConfigValues.SlantAngle(data);
         string normalizedText = text
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n');

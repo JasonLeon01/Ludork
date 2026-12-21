@@ -34,6 +34,8 @@ add_custom_target(RuntimeConstantsGenerate
         ${ludork_shader_headers}
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/BinaryDataFormatConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/NetProtocolConstants.hpp"
+        "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/EditorProtocolConstants.hpp"
+        "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/UiLimits.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/LdPakFormatConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/EncryptedPayloadConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/ResourceFileConstants.hpp"

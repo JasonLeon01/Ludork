@@ -12,9 +12,8 @@ from .configure_project_template import require_empty_template
 from .packaging_constants import (
     CPP_TEMPLATE_NAMES, RUNTIME_SETTINGS_FILES, SERVER_COMMON_LINK, SERVER_COMMON_TARGET, TEMPLATE_NAMES,
 )
-from .project_entry import ENTRY_SCRIPT, read_entry_template
 from .resource_constants import GENERATED_MATERIAL_DIRECTORY
-from .template_contents import validate_template_server
+from .template_contents import validate_project_template
 
 
 ARCHIVE_TIMESTAMP = 315532800
@@ -50,10 +49,7 @@ def archive_template(root: pathlib.Path, destination: pathlib.Path, platform: st
         raise ValueError(f"Project template was not found: {root}")
     root = root.resolve()
     require_empty_template(root / "Main.proj")
-    validate_template_server(root)
-    if (root / ENTRY_SCRIPT).exists() or (root / "Scripts/Entry.luac").exists():
-        raise ValueError(f"Project template must not contain an initialised entry: {root}")
-    read_entry_template(root)
+    validate_project_template(root, name=root.name, include_server=root.name in CPP_TEMPLATE_NAMES)
     if destination.resolve().is_relative_to(root):
         raise ValueError("Template archives must be outside their input template.")
     entries = _entries(root, platform)

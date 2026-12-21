@@ -68,7 +68,7 @@ public sealed partial class ProjectDataStore
         bool reportTypeError = section is "TextConfigs" or "UI" or "Subtitles" or "Blueprints" or "Materials";
         try
         {
-            if (ProjectLoadFile.ParseObject(content) is not JsonObject data)
+            if (ProjectLoadFile.ParseObject(content, section == "UI") is not JsonObject data)
                 return (key, null, reportTypeError ? "Data must be a JSON object" : null);
             string? type = data["type"] is JsonValue value && value.TryGetValue(out string? parsedType)
                 ? parsedType : null;
@@ -124,7 +124,7 @@ public sealed partial class ProjectDataStore
         EditorDocumentCollection section = sections[sectionName];
         try
         {
-            if (JsonNode.Parse(File.ReadAllText(path)) is not JsonObject data)
+            if (ProjectLoadFile.ParseObject(File.ReadAllText(path), sectionName == "UI") is not JsonObject data)
                 return null;
             string? type = data["type"] is JsonValue typeValue
                 && typeValue.TryGetValue<string>(out string? parsedType)

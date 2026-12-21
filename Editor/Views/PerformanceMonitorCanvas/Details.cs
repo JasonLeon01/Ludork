@@ -14,6 +14,7 @@ internal sealed partial class PerformanceMonitorCanvas
         new("Runtime", new SolidColorBrush(Color.Parse("#42a5f5")), value => value.Runtime),
         new("Scene Ops", new SolidColorBrush(Color.Parse("#7e57c2")), value => value.SceneOps),
         new("Input", new SolidColorBrush(Color.Parse("#26c6da")), value => value.Input),
+        new("Texture Upload", new SolidColorBrush(Color.Parse("#efafdd")), value => value.TextureUpload),
         new("UI Update", new SolidColorBrush(Color.Parse("#ab47bc")), value => value.UiUpdate),
         new("Render CPU", new SolidColorBrush(Color.Parse("#ffa726")), value => value.RenderCpu),
         new("Present/VSync", new SolidColorBrush(Color.Parse("#ef5350")), value => value.PresentWait),
@@ -49,8 +50,7 @@ internal sealed partial class PerformanceMonitorCanvas
         context.DrawText(createText(summary, 9, whiteBrush), new Point(10, dividerY + 7.0));
 
         double panelTop = dividerY + 27.0;
-        double minimumPanelHeight = logic.WorldStreaming is null ? 96.0 : 144.0;
-        double panelBottom = Math.Max(panelTop + minimumPanelHeight, bounds.Bottom - 25.0);
+        double panelBottom = Math.Max(panelTop + 156.0, bounds.Bottom - 25.0);
         double availableWidth = Math.Max(1.0, bounds.Width - 30.0);
         double mainWidth = Math.Max(1.0, availableWidth * 0.62);
         Rect mainPanel = new(10.0, panelTop, mainWidth, Math.Max(1.0, panelBottom - panelTop));
@@ -70,7 +70,7 @@ internal sealed partial class PerformanceMonitorCanvas
         context.DrawRectangle(panelBrush, panelPen, panel, 4, 4);
         string heading = LocaleService.Get("PERFORMANCE_MONITOR_MAIN_THREAD")
             .Replace("{active:.2f}", duration(frame.Active).ToString("F2", CultureInfo.CurrentCulture), StringComparison.Ordinal);
-        context.DrawText(createText(heading, 9, whiteBrush), new Point(panel.Left + 8.0, panel.Top + 6.0));
+        drawPanelText(context, panel, heading, 9, whiteBrush, 6.0);
         StageValue[] values = new StageValue[mainStages.Length];
         for (int index = 0; index < mainStages.Length; index += 1)
         {
@@ -79,7 +79,44 @@ internal sealed partial class PerformanceMonitorCanvas
         }
         Rect bar = new(panel.Left + 8.0, panel.Top + 24.0, Math.Max(1.0, panel.Width - 16.0), 11.0);
         drawStageBar(context, bar, values, duration(frame.Active));
-        drawStageValues(context, panel, values, panel.Top + 42.0, 2);
+        drawStageValues(context, panel, values, panel.Top + 42.0, 3);
+        if (frame.TextureStreaming is TextureStreamingTiming textures)
+            drawTextureStreaming(context, panel, textures);
+    }
+
+    private static void drawTextureStreaming(DrawingContext context, Rect panel, TextureStreamingTiming textures)
+    {
+        const double mib = 1024.0 * 1024.0;
+        drawStreamingLine(context, panel, 0, LocaleService.Get("PERFORMANCE_MONITOR_TEXTURE_TOTALS"),
+            textures.CacheHits, textures.MergedRequests, textures.DecodedCount);
+        drawStreamingLine(context, panel, 1, LocaleService.Get("PERFORMANCE_MONITOR_TEXTURE_OUTCOMES"),
+            textures.UploadedCount, textures.FailedCount, textures.CancelledCount);
+        drawStreamingLine(context, panel, 2, LocaleService.Get("PERFORMANCE_MONITOR_TEXTURE_TIMES"),
+            formatTime(textures.DecodeMilliseconds), formatTime(textures.UploadMilliseconds), textures.UploadedBytes / mib);
+        drawStreamingLine(context, panel, 3, LocaleService.Get("PERFORMANCE_MONITOR_TEXTURE_QUEUE"),
+            textures.PendingRequests, textures.DecodingRequests, textures.ReadyRequests);
+        drawStreamingLine(context, panel, 4, LocaleService.Get("PERFORMANCE_MONITOR_TEXTURE_MEMORY"),
+            textures.ReadyBytes / mib, textures.PeakReadyBytes / mib);
+    }
+
+    private static string formatTime(double milliseconds) =>
+        milliseconds.ToString(milliseconds < 1e12 ? "F2" : "G12", CultureInfo.CurrentCulture);
+
+    private static void drawStreamingLine(
+        DrawingContext context, Rect panel, int row, string format, params object[] values)
+    {
+        string text = string.Format(CultureInfo.CurrentCulture, format, values);
+        drawPanelText(context, panel, text, 8, mutedBrush, 92.0 + row * 12.5);
+    }
+
+    private static void drawPanelText(
+        DrawingContext context, Rect panel, string text, double size, IBrush brush, double top)
+    {
+        FormattedText line = createText(text, size, brush);
+        double available = Math.Max(1.0, panel.Width - 16.0);
+        if (line.Width > available)
+            line = createText(text, size * available / line.Width, brush);
+        context.DrawText(line, new Point(panel.Left + 8.0, panel.Top + top));
     }
 
     private void drawLogicThreadPanel(
@@ -96,7 +133,7 @@ internal sealed partial class PerformanceMonitorCanvas
                 .Replace("{iteration:.2f}", logic.Iteration.ToString("F2", CultureInfo.CurrentCulture), StringComparison.Ordinal);
         if (droppedTicks > 0)
             heading += " | " + LocaleService.Get("PERFORMANCE_MONITOR_INCOMPLETE");
-        context.DrawText(createText(heading, 9, whiteBrush), new Point(panel.Left + 8.0, panel.Top + 6.0));
+        drawPanelText(context, panel, heading, 9, whiteBrush, 6.0);
         StageValue[] values = new StageValue[logicStages.Length];
         for (int index = 0; index < logicStages.Length; index += 1)
         {
@@ -113,7 +150,7 @@ internal sealed partial class PerformanceMonitorCanvas
                 + LocaleService.Get("PERFORMANCE_MONITOR_DROPPED_LOGIC_TICKS")
                     .Replace("{count}", droppedTicks.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal);
         }
-        context.DrawText(createText(footer, 8, labelBrush), new Point(panel.Left + 8.0, panel.Top + 78.0));
+        drawPanelText(context, panel, footer, 8, labelBrush, 77.0);
         drawWorldStreaming(context, panel, logic.WorldStreaming);
     }
 
@@ -124,21 +161,16 @@ internal sealed partial class PerformanceMonitorCanvas
     {
         if (streaming is null)
             return;
-        string states = LocaleService.Get("PERFORMANCE_MONITOR_WORLD_STREAMING_STATES")
-            .Replace("{queue}", streaming.QueueDepth.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{reading}", streaming.Reading.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{prepared}", streaming.Prepared.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{active}", streaming.Active.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{dormant}", streaming.Dormant.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal);
-        string cache = LocaleService.Get("PERFORMANCE_MONITOR_WORLD_STREAMING_CACHE")
-            .Replace("{cache:.2f}", (streaming.CacheBytes / (1024.0 * 1024.0)).ToString("F2", CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{chunks}", streaming.VisibleTileChunks.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{actors}", streaming.ActiveActors.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal);
-        string publish = LocaleService.Get("PERFORMANCE_MONITOR_WORLD_STREAMING_PUBLISH")
-            .Replace("{publish:.2f}", streaming.PublishMilliseconds.ToString("F2", CultureInfo.CurrentCulture), StringComparison.Ordinal);
-        context.DrawText(createText(states, 7, mutedBrush), new Point(panel.Left + 8.0, panel.Top + 94.0));
-        context.DrawText(createText(cache, 7, mutedBrush), new Point(panel.Left + 8.0, panel.Top + 110.0));
-        context.DrawText(createText(publish, 7, mutedBrush), new Point(panel.Left + 8.0, panel.Top + 126.0));
+        drawStreamingLine(context, panel, 0, LocaleService.Get("PERFORMANCE_MONITOR_WORLD_STREAMING_QUEUE"),
+            streaming.QueueDepth, streaming.Reading);
+        drawStreamingLine(context, panel, 1, LocaleService.Get("PERFORMANCE_MONITOR_WORLD_STREAMING_STATES"),
+            streaming.Prepared, streaming.Active, streaming.Dormant);
+        drawStreamingLine(context, panel, 2, LocaleService.Get("PERFORMANCE_MONITOR_WORLD_STREAMING_CACHE"),
+            streaming.CacheBytes / (1024.0 * 1024.0));
+        drawStreamingLine(context, panel, 3, LocaleService.Get("PERFORMANCE_MONITOR_WORLD_STREAMING_VISIBLE"),
+            streaming.VisibleTileChunks, streaming.ActiveActors);
+        drawStreamingLine(context, panel, 4, LocaleService.Get("PERFORMANCE_MONITOR_WORLD_STREAMING_PUBLISH"),
+            formatTime(streaming.PublishMilliseconds));
     }
 
     private static void drawStageBar(
@@ -230,20 +262,9 @@ internal sealed partial class PerformanceMonitorCanvas
         return new LogicAggregate(count, iteration, update, maintenance, fixedUpdate, sleep, fixedSteps, worldStreaming);
     }
 
-    private bool hasWorldStreaming()
+    private static double getDividerY(Rect bounds)
     {
-        foreach (LogicTickTiming tick in logicTicks)
-        {
-            if (tick.WorldStreaming is not null)
-                return true;
-        }
-        return false;
-    }
-
-    private static double getDividerY(Rect bounds, bool hasWorldStreaming)
-    {
-        double detailReserve = hasWorldStreaming ? 196.0 : 148.0;
-        double maximum = Math.Max(125.0, bounds.Height - detailReserve);
+        double maximum = Math.Max(125.0, bounds.Height - 208.0);
         return Math.Clamp(bounds.Height * 0.5, 125.0, maximum);
     }
 

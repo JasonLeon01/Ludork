@@ -716,7 +716,7 @@
     ],
     "usesLocalPosition": false,
     "analysis": {
-      "version": 2,
+      "version": 1,
       "instructions": [
         {
           "operation": 0,

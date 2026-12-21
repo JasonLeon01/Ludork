@@ -42,7 +42,7 @@ internal sealed class MapPreviewClient(PreviewRuntimeService runtime) : IDisposa
                 request["sceneChanges"] = MapPreviewSceneDelta.Create(acceptedScene!, nextScene);
             if (!wasReady || resourceRevision != nextResourceRevision || materialRevision != nextMaterialRevision)
                 request["materials"] = materials.DeepClone();
-            request["type"] = "renderMap";
+            request["type"] = RuntimeConstants.PreviewRenderMap;
             request["sessionId"] = sessionId;
             acceptedScene = null;
             materialRevision = -1;
@@ -69,7 +69,7 @@ internal sealed class MapPreviewClient(PreviewRuntimeService runtime) : IDisposa
     private async Task<(Bitmap Bitmap, JsonObject Response)> renderAsync(JsonObject request, CancellationToken cancellationToken)
     {
         JsonObject response = await connection.ExchangeAsync(request, cancellationToken).ConfigureAwait(false);
-        if (response["type"]?.GetValue<string>() != "mapFrame"
+        if (response["type"]?.GetValue<string>() != RuntimeConstants.PreviewMapFrame
             || response["sessionId"]?.GetValue<string>() != sessionId
             || response["generation"]?.GetValue<long>() != request["generation"]!.GetValue<long>())
         {
@@ -99,9 +99,9 @@ internal sealed class MapPreviewClient(PreviewRuntimeService runtime) : IDisposa
             sceneKey = null;
             JsonObject response = await connection.ExchangeAsync(new JsonObject
             {
-                ["type"] = "closeMap", ["sessionId"] = sessionId, ["sceneKey"] = key,
+                ["type"] = RuntimeConstants.PreviewCloseMap, ["sessionId"] = sessionId, ["sceneKey"] = key,
             }, CancellationToken.None);
-            if (response["type"]?.GetValue<string>() != "mapClosed"
+            if (response["type"]?.GetValue<string>() != RuntimeConstants.PreviewMapClosed
                 || response["sessionId"]?.GetValue<string>() != sessionId
                 || response["sceneKey"]?.GetValue<string>() != key)
                 throw new InvalidDataException("Invalid map preview close response.");

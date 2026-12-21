@@ -3,9 +3,11 @@ from __future__ import annotations
 import argparse
 import pathlib
 
+from .resource_constants import SCRIPT_ENTRY_PATHS, SCRIPT_ENTRY_TEMPLATE, SCRIPT_PATH_PREFIX
 
-ENTRY_TEMPLATE = "Scripts/Entry.lua.in"
-ENTRY_SCRIPT = "Scripts/Entry.lua"
+
+ENTRY_TEMPLATE = SCRIPT_PATH_PREFIX + SCRIPT_ENTRY_TEMPLATE
+ENTRY_SCRIPT = SCRIPT_PATH_PREFIX + SCRIPT_ENTRY_PATHS[0]
 APP_NAME_TOKEN = "@LUDORK_APP_NAME@"
 
 

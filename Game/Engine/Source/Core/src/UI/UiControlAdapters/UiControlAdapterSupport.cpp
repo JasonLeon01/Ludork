@@ -1,5 +1,5 @@
 #include <UI/TextGradientConfig.hpp>
-#include <CoreShared/TextConfigLimits.hpp>
+#include <LudorkGenerated/UiLimits.hpp>
 #include "TextureLoadScope.hpp"
 #include "UiControlAdapterSupportImpl.hpp"
 #include "UiControlAdapterSupport.hpp"
@@ -280,7 +280,12 @@ std::shared_ptr<PlainTextConfig> plainTextControlConfig(
         colorProperty(properties, "outlineColor", sf::Color::Black);
     result->outline.thickness =
         floatProperty(properties, "outlineThickness", 0.0f);
-    if (result->outline.thickness < 0.0f || result->outline.thickness > 32.0f) {
+    if (result->outline.thickness <
+            static_cast<float>(
+                ludork::engine::text_config::MinimumOutlineThickness) ||
+        result->outline.thickness >
+            static_cast<float>(
+                ludork::engine::text_config::MaximumOutlineThickness)) {
         throw std::invalid_argument(
             "outlineThickness must be between 0 and 32");
     }
@@ -289,8 +294,18 @@ std::shared_ptr<PlainTextConfig> plainTextControlConfig(
         colorProperty(properties, "glowColor", sf::Color::Transparent);
     result->glow.radius = floatProperty(properties, "glowRadius", 0.0f);
     result->glow.intensity = floatProperty(properties, "glowIntensity", 0.0f);
-    if (result->glow.radius < 0.0f || result->glow.radius > 64.0f ||
-        result->glow.intensity < 0.0f || result->glow.intensity > 1.0f) {
+    if (result->glow.radius <
+            static_cast<float>(
+                ludork::engine::text_config::MinimumGlowRadius) ||
+        result->glow.radius >
+            static_cast<float>(
+                ludork::engine::text_config::MaximumGlowRadius) ||
+        result->glow.intensity <
+            static_cast<float>(
+                ludork::engine::text_config::MinimumGlowIntensity) ||
+        result->glow.intensity >
+            static_cast<float>(
+                ludork::engine::text_config::MaximumGlowIntensity)) {
         throw std::invalid_argument(
             "glowRadius must be between 0 and 64 and glowIntensity between 0 "
             "and 1");

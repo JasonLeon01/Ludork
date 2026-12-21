@@ -1,4 +1,4 @@
-#include "Protocol/PreviewMessageNames.hpp"
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "Particle/ParticlePreviewSessionImpl.hpp"
 #include "Map/MapPreviewData.hpp"
 
@@ -301,7 +301,7 @@ RuntimeData ParticlePreviewSession::Impl::Session::frame(
         std::chrono::steady_clock::now();
     RuntimeData::Map response;
     const StructuredArchive::Writer writer(response, "Particle frame");
-    writer.field("type", std::string(FrameResponse));
+    writer.field("type", std::string(generated::editor::PreviewParticleFrame));
     writer.field("sessionId", sessionId);
     writer.field("generation", generation);
     writer.field("time", timeOffset + emitter->getTime());
@@ -331,18 +331,23 @@ RuntimeData ParticlePreviewSession::Impl::render(
     const auto iterator = sessions.find(sessionId);
     if (previousGeneration != generations.end() &&
         (generation < previousGeneration->second ||
-         (iterator == sessions.end() && command != protocol::command::Close &&
+         (iterator == sessions.end() &&
+          command != generated::editor::PreviewClose &&
           generation == previousGeneration->second))) {
-        return statusResponse(StaleResponse, sessionId, generation);
+        return statusResponse(generated::editor::PreviewParticleStale,
+                              sessionId, generation);
     }
-    if (command == protocol::command::Close) {
+    if (command == generated::editor::PreviewClose) {
         sessions.erase(sessionId);
         generations.insert_or_assign(sessionId, generation);
-        return statusResponse(ClosedResponse, sessionId, generation);
+        return statusResponse(generated::editor::PreviewParticleClosed,
+                              sessionId, generation);
     }
-    if (command != protocol::command::Load &&
-        command != protocol::command::Render && command != AdvanceCommand &&
-        command != protocol::command::Seek && command != ResetCommand) {
+    if (command != generated::editor::PreviewLoad &&
+        command != generated::editor::PreviewRender &&
+        command != generated::editor::PreviewAdvance &&
+        command != generated::editor::PreviewSeek &&
+        command != generated::editor::PreviewReset) {
         throw std::invalid_argument("Unknown particle preview command: " +
                                     command);
     }
@@ -350,7 +355,7 @@ RuntimeData ParticlePreviewSession::Impl::render(
                             input.required<unsigned int>("height")};
     const float zoom = static_cast<float>(positiveNumber(input, "zoom", 1.0));
     const float speed = static_cast<float>(positiveNumber(input, "speed", 1.0));
-    if (command == protocol::command::Load) {
+    if (command == generated::editor::PreviewLoad) {
         static_cast<void>(input.required<std::string>("assetKey"));
         const RuntimeData& asset =
             reader::requireValue(request, "asset", "Particle request");
@@ -436,7 +441,7 @@ RuntimeData ParticlePreviewSession::Impl::render(
         throw std::invalid_argument("Particle preview session has not loaded");
     }
     Session& session = *sessions.at(sessionId);
-    if (command != protocol::command::Load) {
+    if (command != generated::editor::PreviewLoad) {
         updateParameters(*session.emitter, request);
     }
     session.configureTarget(size, zoom);
@@ -458,7 +463,7 @@ RuntimeData ParticlePreviewSession::Impl::render(
     session.emitter->setHostTransform(host);
     session.emitter->setSpeed(speed);
     bool seeking = false;
-    if (command == AdvanceCommand) {
+    if (command == generated::editor::PreviewAdvance) {
         const float deltaTime =
             static_cast<float>(nonnegativeNumber(input, "deltaTime"));
         session.seekTime.reset();
@@ -467,9 +472,9 @@ RuntimeData ParticlePreviewSession::Impl::render(
         }
         session.tick(deltaTime,
                      map_preview_data::boolean(request, "playSounds", false));
-    } else if (command == protocol::command::Seek) {
+    } else if (command == generated::editor::PreviewSeek) {
         seeking = session.seek(nonnegativeNumber(input, "time"));
-    } else if (command == ResetCommand) {
+    } else if (command == generated::editor::PreviewReset) {
         session.rewind();
     }
     session.target->clear(session.background);

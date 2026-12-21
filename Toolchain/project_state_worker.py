@@ -7,19 +7,20 @@ import pathlib
 import sys
 
 from Toolchain import native_build_state
+from Toolchain.editor_protocols import WORKER_NATIVE_CHECK, WORKER_PREVIEW, WORKER_READY, WORKER_UI_MANIFEST, WORKER_VERSION
+from Toolchain.preview import PreviewState
 from Toolchain.ui_asset_generation import generation_manifest
 
 
-PROTOCOL_VERSION = 1
-
-
-def execute(project: pathlib.Path, request: dict) -> dict:
-    if request.get("version") != PROTOCOL_VERSION:
+def execute(project: pathlib.Path, request: dict, preview: PreviewState) -> dict:
+    if type(request.get("version")) is not int or request["version"] != WORKER_VERSION:
         raise ValueError("Unsupported project state protocol version.")
     operation = request.get("operation")
-    if operation == "ready":
+    if operation == WORKER_READY:
         return {}
-    if operation == "native-check":
+    if operation == WORKER_PREVIEW:
+        return preview.read()
+    if operation == WORKER_NATIVE_CHECK:
         configuration = request.get("configuration")
         if configuration not in ("Debug", "Release"):
             raise ValueError("Invalid native build configuration.")
@@ -27,7 +28,7 @@ def execute(project: pathlib.Path, request: dict) -> dict:
             raise ValueError(f"CMakeLists.txt was not found: {project}")
         current, detail = native_build_state.check(project, configuration)
         return {"current": current, "detail": detail}
-    if operation == "ui-manifest":
+    if operation == WORKER_UI_MANIFEST:
         return generation_manifest(project)
     raise ValueError(f"Unknown project state operation: {operation}")
 
@@ -40,6 +41,7 @@ def main(arguments: list[str] | None = None) -> int:
     if not project.is_dir():
         print(f"Project directory was not found: {project}", file=sys.stderr)
         return 2
+    preview = PreviewState(project)
     for line in sys.stdin:
         request_id = None
         try:
@@ -48,7 +50,7 @@ def main(arguments: list[str] | None = None) -> int:
                 raise ValueError("Project state requests require an integer id.")
             request_id = request["id"]
             with contextlib.redirect_stdout(sys.stderr):
-                result = execute(project, request)
+                result = execute(project, request, preview)
             response = {"id": request_id, "result": result}
         except Exception as error:
             response = {"id": request_id, "error": str(error)}

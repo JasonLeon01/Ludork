@@ -48,10 +48,10 @@ internal static partial class McpAuthoring
                 throw invalid("Expected a qualified project type.");
             if (parts.Length > 1)
             {
-                string module = Path.Combine("Scripts", string.Join('/', parts[..^1]));
-                if (!EditorPathSandbox.TryResolve(store.ProjectPath, module + "_meta.lua", out _, allowMissing: true)
+                string module = Path.Combine(RuntimeConstants.ScriptGroup, string.Join('/', parts[..^1]));
+                if (!EditorPathSandbox.TryResolve(store.ProjectPath, module + RuntimeConstants.MetadataSourceSuffix, out _, allowMissing: true)
                     || !EditorPathSandbox.TryResolve(store.ProjectPath, Path.Combine(module, parts[^1])
-                        + (type.Kind == LuaMetadataTypeKind.Enum ? ".lua" : "_meta.lua"), out _, allowMissing: true))
+                        + (type.Kind == LuaMetadataTypeKind.Enum ? RuntimeConstants.LuaSourceExtension : RuntimeConstants.MetadataSourceSuffix), out _, allowMissing: true))
                     throw invalid("Type metadata paths cannot contain links.");
             }
         }

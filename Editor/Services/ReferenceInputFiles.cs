@@ -27,9 +27,9 @@ internal sealed class ReferenceInputFiles
         bool includeData = false, bool includeStubs = false, CancellationToken cancellationToken = default)
     {
         string[] paths = mapPaths.Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToArray();
-        string scripts = Path.Combine(projectPath, "Scripts");
+        string scripts = Path.Combine(projectPath, RuntimeConstants.ScriptGroup);
         IEnumerable<string> metadata = Directory.Exists(scripts)
-            ? Directory.EnumerateFiles(scripts, "*_meta.lua", SearchOption.AllDirectories) : [];
+            ? Directory.EnumerateFiles(scripts, "*" + RuntimeConstants.MetadataSourceSuffix, SearchOption.AllDirectories) : [];
         string enumRoot = Path.Combine(scripts, "Enums");
         IEnumerable<string> enums = Directory.Exists(enumRoot)
             ? Directory.EnumerateFiles(enumRoot, "*.lua", SearchOption.AllDirectories) : [];

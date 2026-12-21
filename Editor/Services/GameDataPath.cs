@@ -6,16 +6,16 @@ namespace Ludork.Services;
 
 public static class GameDataPath
 {
-    public const string Root = "Data";
+    public const string Root = RuntimeConstants.DataGroup;
     public const string Subtitles = Root + "/Subtitles";
     public const string Materials = Root + "/Materials";
 
     public static bool TryGetMaterialKey(string? value, out string key)
     {
         key = string.Empty;
-        if (!IsCanonical(value, Materials) || !value!.EndsWith(".json", StringComparison.Ordinal))
+        if (!IsCanonical(value, Materials) || !value!.EndsWith(RuntimeConstants.DataExtension, StringComparison.Ordinal))
             return false;
-        key = value[(Materials.Length + 1)..^5];
+        key = value[(Materials.Length + 1)..^RuntimeConstants.DataExtension.Length];
         return key.Length != 0;
     }
 
@@ -32,9 +32,9 @@ public static class GameDataPath
     {
         key = string.Empty;
         if (!IsCanonical(value, Subtitles)
-            || !value!.EndsWith(".json", StringComparison.Ordinal))
+            || !value!.EndsWith(RuntimeConstants.DataExtension, StringComparison.Ordinal))
             return false;
-        key = value[(Subtitles.Length + 1)..^".json".Length];
+        key = value[(Subtitles.Length + 1)..^RuntimeConstants.DataExtension.Length];
         return key.Length != 0 && !key.EndsWith("/", StringComparison.Ordinal);
     }
 
@@ -73,7 +73,7 @@ public static class GameDataPath
             && !value.Contains('\\')
             && !value.Contains(':')
             && !value.Any(char.IsControl)
-            && (value == Root || value.StartsWith(Root + "/", StringComparison.Ordinal))
+            && (value == Root || value.StartsWith(RuntimeConstants.DataPathPrefix, StringComparison.Ordinal))
             && value.Split('/').All(part => part.Length != 0 && part is not "." and not "..");
     }
 }

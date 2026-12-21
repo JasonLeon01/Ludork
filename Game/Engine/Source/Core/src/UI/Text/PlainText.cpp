@@ -1,5 +1,5 @@
 #include <numbers>
-#include <CoreShared/TextConfigLimits.hpp>
+#include <LudorkGenerated/UiLimits.hpp>
 #include "PlainTextImpl.hpp"
 #include <Vector4CurveData.hpp>
 #include <UI/PlainText.hpp>

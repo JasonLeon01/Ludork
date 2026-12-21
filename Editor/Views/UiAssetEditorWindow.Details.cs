@@ -254,6 +254,12 @@ public partial class UiAssetEditorWindow
             ? document.SetNodeEditorProperty(nodeName, property.Id, nextValue)
             : document.SetNodeProperty(nodeName, property.Id, nextValue);
         void commit(JsonNode? nextValue) => setValue(nextValue);
+        if (UiValidationSchema.Current.Types.GetValueOrDefault(property.Type)?.Values is string[] choices)
+        {
+            addChoiceField(property.DisplayName, getString(value), choices, next => commit(JsonValue.Create(next)));
+            return;
+        }
+        double[]? limits = property.Limits?.GetValueOrDefault("value");
         switch (property.Type)
         {
             case "string" when property.Id == "particle":
@@ -261,27 +267,6 @@ public partial class UiAssetEditorWindow
                     property.DisplayName,
                     getString(value),
                     gameData.Assets.ParticlesData.Keys.Prepend(string.Empty).OrderBy(key => key, StringComparer.Ordinal).ToArray(),
-                    next => commit(JsonValue.Create(next)));
-                break;
-            case "sf.Text.LineAlignment":
-                addChoiceField(
-                    property.DisplayName,
-                    getString(value),
-                    ["default", "left", "center", "right"],
-                    next => commit(JsonValue.Create(next)));
-                break;
-            case "Engine.TextGradientDirection":
-                addChoiceField(
-                    property.DisplayName,
-                    getString(value),
-                    ["vertical", "horizontal"],
-                    next => commit(JsonValue.Create(next)));
-                break;
-            case "Engine.ImageDrawAs":
-                addChoiceField(
-                    property.DisplayName,
-                    getString(value),
-                    ["Image", "Tile"],
                     next => commit(JsonValue.Create(next)));
                 break;
             case "string" when controlId == "Engine.Button" && property.Id == "gamepadButton":
@@ -296,12 +281,7 @@ public partial class UiAssetEditorWindow
                     new AssetFileEditor(this, gameData, getString(value), "Fonts", FileSelectorDialog.FilesFilter("*.ttf", "*.otf"),
                         path => setValue(JsonValue.Create(path)), showPreview: false)));
                 break;
-            case "string" when property.Id is "texture"
-                or "backgroundTexture"
-                or "fillTexture"
-                or "windowSkin"
-                or "lineTexture"
-                or "handleTexture":
+            case "string" when UiValidationSchema.Current.References.GetValueOrDefault(property.Id) == "asset":
                 DetailsPanel.Children.Add(createField(property.DisplayName,
                     new AssetFileEditor(this, gameData, getString(value), null, FileSelectorDialog.ImageFilesFilter(),
                         path => setValue(JsonValue.Create(path)))));
@@ -319,8 +299,8 @@ public partial class UiAssetEditorWindow
                 addNumericField(
                     property.DisplayName,
                     getDouble(value, 0),
-                    controlId == "Engine.WrapBox" && property.Id == "count" ? 0 : -2147483648,
-                    2147483647,
+                    limits?[0] ?? int.MinValue,
+                    limits?[1] ?? int.MaxValue,
                     1,
                     next => commit(JsonValue.Create((int)Math.Round(next))));
                 break;
@@ -328,8 +308,8 @@ public partial class UiAssetEditorWindow
                 addNumericField(
                     property.DisplayName,
                     getDouble(value, 0),
-                    -1000000000,
-                    1000000000,
+                    limits?[0] ?? -1000000000,
+                    limits?[1] ?? 1000000000,
                     0.1,
                     next => commit(JsonValue.Create(next)));
                 break;
@@ -345,29 +325,9 @@ public partial class UiAssetEditorWindow
                 DetailsPanel.Children.Add(surface);
                 break;
             case "sf.Vector2f":
-                addNumberArrayField(property.DisplayName, value, 2, false, commit);
-                break;
             case "sf.Vector2u":
-                double? unsignedMaximum =
-                    string.Equals(property.Id, "size", StringComparison.Ordinal)
-                    && (string.Equals(
-                            controlId,
-                            "Engine.Canvas",
-                            StringComparison.Ordinal)
-                        || string.Equals(
-                            controlId,
-                            "Engine.Window",
-                            StringComparison.Ordinal))
-                        ? int.MaxValue
-                        : null;
-                addNumberArrayField(
-                    property.DisplayName,
-                    value,
-                    2,
-                    true,
-                    commit,
-                    false,
-                    unsignedMaximum);
+                addNumberArrayField(property.DisplayName, value, 2, property.Type == "sf.Vector2u",
+                    commit, limits: limits);
                 break;
             case "sf.IntRect" when property.Id is "textureRect" or "backgroundTextureRect" or "fillTextureRect":
                 string texture = getString(document.FindNode(nodeName)?["properties"]?[property.Id[..^4]]);
@@ -377,10 +337,10 @@ public partial class UiAssetEditorWindow
                 {
                     if (setValue(next))
                         region.SetRegion(texture, next);
-                }, integral: true, region: region);
+                }, integral: true, limits: limits, region: region);
                 break;
             case "sf.IntRect":
-                addNumberArrayField(property.DisplayName, value, 4, false, commit, true);
+                addNumberArrayField(property.DisplayName, value, 4, false, commit, true, limits);
                 break;
             case "sf.Color":
                 addColorField(property.DisplayName, value, commit);
@@ -724,6 +684,14 @@ public partial class UiAssetEditorWindow
         DetailsPanel.Children.Add(createField(label, row));
     }
 
+    private static NumericUpDown createNumericInput(double value, double minimum, double maximum, double increment)
+    {
+        decimal lower = JsonScalar.ToDecimal(minimum);
+        decimal upper = Math.Max(lower, JsonScalar.ToDecimal(maximum));
+        return EditorInputs.CreateNumericUpDown(
+            Math.Clamp(JsonScalar.ToDecimal(value), lower, upper), lower, upper, JsonScalar.ToDecimal(increment));
+    }
+
     private void addNumericField(
         string label,
         double value,
@@ -732,11 +700,7 @@ public partial class UiAssetEditorWindow
         double increment,
         Action<double> commit)
     {
-        NumericUpDown box = EditorInputs.CreateNumericUpDown(
-            (decimal)Math.Clamp(value, minimum, maximum),
-            (decimal)minimum,
-            (decimal)maximum,
-            (decimal)increment);
+        NumericUpDown box = createNumericInput(value, minimum, maximum, increment);
         box.ValueChanged += (_, _) =>
         {
             if (!refreshing && box.Value is decimal number)
@@ -771,7 +735,7 @@ public partial class UiAssetEditorWindow
         bool unsigned,
         Action<JsonNode?> commit,
         bool integral = false,
-        double? explicitMaximum = null,
+        double[]? limits = null,
         ResourcePreview? region = null)
     {
         double[] values = readArray(value, count);
@@ -794,8 +758,8 @@ public partial class UiAssetEditorWindow
                 }
                 commit(result);
             },
-            null,
-            explicitMaximum,
+            limits?[0],
+            limits?[1],
             region: region);
     }
 
@@ -849,29 +813,20 @@ public partial class UiAssetEditorWindow
             Grid.SetRowSpan(region, 2);
             grid.Children.Add(region);
         }
-        NumericUpDown[] boxes = new NumericUpDown[values.Length];
         double minimum = explicitMinimum ?? (unsigned ? 0 : -1000000000);
         double maximum = explicitMaximum ?? (unsigned ? uint.MaxValue : 1000000000);
         double increment = explicitIncrement ?? (integral || unsigned ? 1 : 0.1);
-        for (int index = 0; index < boxes.Length; index++)
+        for (int index = 0; index < values.Length; index++)
         {
-            NumericUpDown box = EditorInputs.CreateNumericUpDown(
-                (decimal)Math.Clamp(values[index], minimum, maximum),
-                (decimal)minimum,
-                (decimal)maximum,
-                (decimal)increment);
+            NumericUpDown box = createNumericInput(values[index], minimum, maximum, increment);
             int valueIndex = index;
             box.ValueChanged += (_, _) =>
             {
                 if (refreshing || box.Value is not decimal number)
                     return;
-                double[] next = boxes
-                    .Select(candidate => (double)(candidate.Value ?? 0))
-                    .ToArray();
-                next[valueIndex] = (double)number;
-                commitDetailsField(() => commit(next));
+                values[valueIndex] = (double)number;
+                commitDetailsField(() => commit(values));
             };
-            boxes[index] = box;
             Control editor = box;
             if (componentLabels is not null
                 && index < componentLabels.Count)

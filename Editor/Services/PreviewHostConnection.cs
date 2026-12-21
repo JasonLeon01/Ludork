@@ -27,15 +27,15 @@ public enum PreviewHostConnectionState
 
 public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
 {
-    public const int ProtocolVersion = 1;
+    public const int ProtocolVersion = RuntimeConstants.PreviewVersion;
 
     private sealed class RequestLengthException()
-        : IOException("PreviewHost requests must contain between 1 byte and 64 MiB.")
+        : IOException($"PreviewHost requests must contain between 1 byte and {RuntimeConstants.PreviewMessageBytes / (1024 * 1024)} MiB.")
     {
     }
 
     private static readonly JsonFrameProtocol protocol = new(
-        64 * 1024 * 1024,
+        RuntimeConstants.PreviewMessageBytes,
         "PreviewHost returned an invalid message length.",
         "PreviewHost returned invalid JSON.",
         static () => new RequestLengthException(),
@@ -171,7 +171,7 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         }
         JsonObject request = new()
         {
-            ["type"] = "handshake",
+            ["type"] = RuntimeConstants.PreviewHandshake,
             ["protocolVersion"] = ProtocolVersion,
             ["adapterFingerprint"] = snapshot.AdapterFingerprint,
             ["registryHash"] = snapshot.RegistryHash,
@@ -180,7 +180,7 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         try
         {
             JsonObject response = await ExchangeAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!string.Equals(getString(response, "type"), "handshake", StringComparison.Ordinal)
+            if (!string.Equals(getString(response, "type"), RuntimeConstants.PreviewHandshake, StringComparison.Ordinal)
                 || response["accepted"]?.GetValue<bool>() != true
                 || response["protocolVersion"]?.GetValue<int>() != ProtocolVersion
                 || !string.Equals(

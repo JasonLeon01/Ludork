@@ -22,12 +22,12 @@ public sealed partial class ProjectRunnerService
         string requestId = Interlocked.Increment(ref nextLiveDebugRequest).ToString(CultureInfo.InvariantCulture);
         JsonObject message = (JsonObject)request.DeepClone();
         message["v"] = BridgeProtocolVersion;
-        message["type"] = "liveDebug";
+        message["type"] = RuntimeConstants.BridgeLiveDebug;
         message["run"] = generation.ToString(CultureInfo.InvariantCulture);
         message["requestId"] = requestId;
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(message);
         if (json.Length > MaximumBridgeMessageSize)
-            return new JsonObject { ["success"] = false, ["error"] = "Live Debug request exceeds the 64 KiB message limit." };
+            return new JsonObject { ["success"] = false, ["error"] = $"Live Debug request exceeds the {MaximumBridgeMessageSize / 1024} KiB message limit." };
         LiveDebugRequest pending = new(generation, connection);
         liveDebugRequests[requestId] = pending;
         try
@@ -52,7 +52,7 @@ public sealed partial class ProjectRunnerService
 
     private string? receiveLiveDebugMessage(JsonElement message, long generation, long connection)
     {
-        string? error = validateBridgeEnvelope(message, "liveDebug");
+        string? error = validateBridgeEnvelope(message, RuntimeConstants.BridgeLiveDebug);
         if (error is not null)
             return error;
         if (!message.TryGetProperty("requestId", out JsonElement requestId)
@@ -71,15 +71,20 @@ public sealed partial class ProjectRunnerService
             || !message.TryGetProperty("chunkCount", out JsonElement countValue)
             || countValue.ValueKind != JsonValueKind.Number
             || !countValue.TryGetInt32(out int count)
-            || count < 1 || count > 16384 || index != pending.NextChunk || index >= count
+            || count < 1 || count > RuntimeConstants.LiveDebugMaxChunks || index != pending.NextChunk || index >= count
             || pending.ChunkCount is int previousCount && previousCount != count
             || !message.TryGetProperty("payload", out JsonElement payload)
             || payload.ValueKind != JsonValueKind.String)
             return "invalid Live Debug response chunk";
-        pending.ChunkCount = count;
-        pending.Payload.Append(payload.GetString());
-        if (pending.Payload.Length > 64 * 1024 * 1024)
+        string chunk = payload.GetString()!;
+        int bytes = utf8.GetByteCount(chunk);
+        if (bytes == 0 || index + 1 < count && bytes < RuntimeConstants.LiveDebugMinNonfinalBytes)
+            return "invalid Live Debug response chunk length";
+        if (bytes > RuntimeConstants.LiveDebugChunkBytes || bytes > RuntimeConstants.LiveDebugResponseBytes - pending.PayloadBytes)
             return "Live Debug response exceeds the size limit";
+        pending.ChunkCount = count;
+        pending.PayloadBytes += bytes;
+        pending.Payload.Append(chunk);
         pending.NextChunk++;
         if (pending.NextChunk == count)
         {
@@ -103,6 +108,7 @@ public sealed partial class ProjectRunnerService
         public long Connection { get; } = connection;
         public int NextChunk { get; set; }
         public int? ChunkCount { get; set; }
+        public int PayloadBytes { get; set; }
         public StringBuilder Payload { get; } = new();
         public TaskCompletionSource<JsonObject?> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

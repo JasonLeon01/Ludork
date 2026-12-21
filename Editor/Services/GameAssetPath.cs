@@ -6,8 +6,8 @@ namespace Ludork.Services;
 
 public static class GameAssetPath
 {
-    public const string Root = "/Game/Assets";
-    private const string Prefix = Root + "/";
+    public const string Root = RuntimeConstants.AssetPathRoot;
+    private const string Prefix = RuntimeConstants.AssetPathPrefix;
 
     public static bool IsCanonical(string? value)
     {
@@ -230,7 +230,7 @@ public static class GameAssetPath
         assetsRoot = string.Empty;
         if (string.IsNullOrWhiteSpace(projectDirectory))
             return false;
-        return EditorPathSandbox.TryResolve(projectDirectory, "Assets", out assetsRoot, allowMissing: true);
+        return EditorPathSandbox.TryResolve(projectDirectory, RuntimeConstants.AssetGroup, out assetsRoot, allowMissing: true);
     }
 
     private static bool isCanonicalRelativePath(string value)
@@ -244,7 +244,7 @@ public static class GameAssetPath
             return false;
         }
         string[] parts = value.Split('/');
-        return !parts[0].EndsWith(".ldpak", StringComparison.OrdinalIgnoreCase)
+        return !parts[0].EndsWith(RuntimeConstants.PackageExtension, StringComparison.OrdinalIgnoreCase)
             && parts.All(part => part.Length != 0
             && part is not "." and not ".."
             && !part.Contains('\0'));
@@ -287,7 +287,7 @@ public static class GameAssetPath
                 && Directory.EnumerateDirectories(project)
                     .Any(path => string.Equals(
                         Path.GetFileName(path),
-                        "Assets",
+                        RuntimeConstants.AssetGroup,
                         StringComparison.Ordinal));
         }
         catch (Exception exception) when (exception is IOException

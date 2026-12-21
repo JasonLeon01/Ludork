@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "MaterialPreviewSessionImpl.hpp"
 
 #include "Map/MapPreviewData.hpp"
@@ -296,7 +297,7 @@ RuntimeData MaterialPreviewSession::Impl::render(
     const auto& file = frameFiles.write(bgraFromPremultipliedRgba(image, size));
     RuntimeData::Map response;
     const StructuredArchive::Writer writer(response, "Material frame");
-    writer.field("type", std::string(FrameResponse));
+    writer.field("type", std::string(generated::editor::PreviewMaterialFrame));
     writer.field("generation",
                  fields.valueOr("generation", RuntimeData(std::int64_t{0})));
     writer.field("materialRevision", materialRevision);
@@ -322,7 +323,7 @@ void MaterialPreviewSession::reset() {
 }
 RuntimeData MaterialPreviewSession::describe() {
     return RuntimeData(object(
-        {{"type", RuntimeData(DescriptionResponse)},
+        {{"type", RuntimeData(generated::editor::PreviewMaterialDescription)},
          {"registry",
           ludork::engine::materials::MaterialResource::nodeRegistry()},
          {"defaultMaterial",

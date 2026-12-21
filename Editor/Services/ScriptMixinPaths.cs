@@ -12,8 +12,8 @@ public static class ScriptMixinPaths
             return string.Empty;
         if (Path.IsPathRooted(normalized)
             || normalized.Contains(':', StringComparison.Ordinal)
-            || !normalized.EndsWith(".lua", StringComparison.Ordinal)
-            || normalized.EndsWith("_meta.lua", StringComparison.Ordinal))
+            || !normalized.EndsWith(RuntimeConstants.LuaSourceExtension, StringComparison.Ordinal)
+            || normalized.EndsWith(RuntimeConstants.MetadataSourceSuffix, StringComparison.Ordinal))
             throw new InvalidDataException("scriptPath must be a relative .lua path");
 
         string[] parts = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -24,7 +24,7 @@ public static class ScriptMixinPaths
 
     public static string GetScriptsRoot(string projectPath)
     {
-        return Path.GetFullPath(Path.Combine(projectPath, "Scripts"));
+        return Path.GetFullPath(Path.Combine(projectPath, RuntimeConstants.ScriptGroup));
     }
 
     public static string GetMixinsRoot(string projectPath)
@@ -52,13 +52,13 @@ public static class ScriptMixinPaths
         string scriptFullPath = GetScriptPath(projectPath, scriptPath);
         return string.IsNullOrEmpty(scriptFullPath)
             ? string.Empty
-            : scriptFullPath[..^".lua".Length] + "_meta.lua";
+            : scriptFullPath[..^RuntimeConstants.LuaSourceExtension.Length] + RuntimeConstants.MetadataSourceSuffix;
     }
 
     public static string GetModuleName(string scriptPath)
     {
         string normalized = Normalize(scriptPath);
-        return "Mixins." + normalized[..^".lua".Length].Replace('/', '.');
+        return "Mixins." + normalized[..^RuntimeConstants.LuaSourceExtension.Length].Replace('/', '.');
     }
 
     public static string GetTypeName(string scriptPath)

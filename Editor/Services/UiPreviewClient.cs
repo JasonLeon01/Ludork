@@ -117,7 +117,7 @@ public sealed class UiPreviewClient : IAsyncDisposable
         }
         JsonObject request = new()
         {
-            ["type"] = "render",
+            ["type"] = RuntimeConstants.PreviewRender,
             ["generation"] = requestGeneration,
             ["assetKey"] = normalizedAssetKey,
             ["asset"] = asset.DeepClone(),
@@ -150,7 +150,7 @@ public sealed class UiPreviewClient : IAsyncDisposable
             }
             if (cancellationToken.IsCancellationRequested || !connection.IsReady)
                 return null;
-            if (!string.Equals(getString(response, "type"), "frame", StringComparison.Ordinal))
+            if (!string.Equals(getString(response, "type"), RuntimeConstants.PreviewFrame, StringComparison.Ordinal))
             {
                 throw new InvalidDataException(
                     getString(response, "message", "PreviewHost returned an invalid response."));
@@ -188,7 +188,7 @@ public sealed class UiPreviewClient : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
         JsonObject request = new()
         {
-            ["type"] = "hitTest",
+            ["type"] = RuntimeConstants.PreviewHitTest,
             ["generation"] = frameGeneration,
             ["x"] = x,
             ["y"] = y,
@@ -198,7 +198,7 @@ public sealed class UiPreviewClient : IAsyncDisposable
             JsonObject response = await connection.ExchangeAsync(request, CancellationToken.None);
             if (cancellationToken.IsCancellationRequested || !connection.IsReady)
                 return null;
-            if (!string.Equals(getString(response, "type"), "hitTest", StringComparison.Ordinal)
+            if (!string.Equals(getString(response, "type"), RuntimeConstants.PreviewHitTest, StringComparison.Ordinal)
                 || response["generation"]?.GetValue<long>() != frameGeneration)
             {
                 return null;
@@ -233,7 +233,7 @@ public sealed class UiPreviewClient : IAsyncDisposable
             dependencyData[pair.Key] = pair.Value.DeepClone();
         JsonObject request = new()
         {
-            ["type"] = "resolveReparent",
+            ["type"] = RuntimeConstants.PreviewResolveReparent,
             ["assetKey"] = assetKey,
             ["asset"] = asset.DeepClone(),
             ["dependencies"] = dependencyData,
@@ -247,7 +247,7 @@ public sealed class UiPreviewClient : IAsyncDisposable
             JsonObject response = await connection.ExchangeAsync(request, CancellationToken.None);
             if (cancellationToken.IsCancellationRequested || !connection.IsReady)
                 return null;
-            if (getString(response, "type") != "reparentSlot" || response["slot"] is not JsonObject slot)
+            if (getString(response, "type") != RuntimeConstants.PreviewReparentSlot || response["slot"] is not JsonObject slot)
             {
                 setState(UiPreviewClientState.Faulted,
                     getString(response, "message", "PreviewHost returned an invalid reparent Slot."));

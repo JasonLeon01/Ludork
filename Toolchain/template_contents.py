@@ -31,8 +31,8 @@ from .packaging_constants import (
 )
 from .path_utils import is_link
 from .preview import load_preview
-from .project_entry import ENTRY_SCRIPT, ENTRY_TEMPLATE, read_entry_template
-from .resource_constants import GENERATED_MATERIAL_DIRECTORY
+from .project_entry import ENTRY_TEMPLATE, read_entry_template
+from .resource_constants import GENERATED_MATERIAL_DIRECTORY, SCRIPT_ENTRY_PATHS, SCRIPT_GROUP, SCRIPT_PATH_PREFIX
 
 
 RUNTIME_LICENSE_DIRECTORIES = (
@@ -128,7 +128,7 @@ def is_source_entry_excluded(
         return True
     if _matches(relative.parent.as_posix(), GENERAL_DATA_ENUM_DIRECTORY, platform) and _matches(name, "*.lua", platform):
         return True
-    if any(_matches(path, entry, platform) for entry in (ENTRY_SCRIPT, "Scripts/Entry.luac")):
+    if any(_matches(path, SCRIPT_PATH_PREFIX + entry, platform) for entry in SCRIPT_ENTRY_PATHS):
         return True
     locale_path = path.casefold() if platform == "win32" else path
     locale_prefix = "scripts/source/locale/" if platform == "win32" else "Scripts/Source/Locale/"
@@ -320,7 +320,7 @@ def copy_prebuilt_templates(source: pathlib.Path, destination: pathlib.Path, *, 
     if source == target or source.is_relative_to(target) or target.is_relative_to(source):
         raise ValueError("Prepared template source and destination must not overlap")
     for name in TEMPLATE_NAMES:
-        validate_template_server(source / name)
+        validate_template_server(source / name, required=name in CPP_TEMPLATE_NAMES)
         copy_tree(
             source / name, destination / name, platform=platform, dirs_exist_ok=True,
             ignore=shutil.ignore_patterns(".DS_Store") if platform != "win32" else None,
@@ -366,13 +366,14 @@ def validate_server_source(server: pathlib.Path) -> None:
             raise ValueError(f"Missing or empty Server template file: {path}")
 
 
-def validate_template_server(template: pathlib.Path) -> None:
+def validate_template_server(template: pathlib.Path, *, required: bool, base: bool = True) -> None:
     server = template / "Server"
-    if template.name not in CPP_TEMPLATE_NAMES:
+    if not required:
         _require_absent(server)
         return
     validate_server_source(server)
-    _require_file(template / "Scripts/Common/.gitkeep")
+    if base:
+        _require_file(template / "Scripts/Common/.gitkeep")
     for entry in server.rglob("*"):
         if entry == template / SERVER_COMMON_LINK:
             continue
@@ -380,6 +381,22 @@ def validate_template_server(template: pathlib.Path) -> None:
         if (is_link(entry) or name in SERVER_TEMPLATE_EXCLUDED_NAMES
                 or name.startswith(".env.")):
             raise ValueError(f"Forbidden Server template entry: {entry}")
+
+
+def validate_project_template(
+    template: pathlib.Path, *, name: str, include_server: bool, composed: bool = False,
+) -> str:
+    if name not in TEMPLATE_NAMES or include_server and name not in CPP_TEMPLATE_NAMES:
+        raise ValueError(f"Invalid project template or Server selection: {name}")
+    scripts = template / SCRIPT_GROUP
+    if is_link(template) or is_link(scripts) or is_link(template / ENTRY_TEMPLATE):
+        raise ValueError(f"Template entry must be an ordinary file inside the project: {template / ENTRY_TEMPLATE}")
+    if composed or include_server or name not in CPP_TEMPLATE_NAMES:
+        validate_template_server(template, required=include_server, base=not composed)
+    for entry in SCRIPT_ENTRY_PATHS:
+        _require_absent(scripts / entry)
+    _require_file(template / ENTRY_TEMPLATE)
+    return read_entry_template(template)
 
 
 def validate_asset_notices(project: pathlib.Path) -> None:
@@ -448,10 +465,7 @@ def validate_templates(
         template = templates / name
         require_empty_template(template / "Main.proj")
         _require_file(template / ".luafmt.toml")
-        validate_template_server(template)
-        _require_absent(template / ENTRY_SCRIPT)
-        _require_absent(template / "Scripts/Entry.luac")
-        read_entry_template(template)
+        validate_project_template(template, name=name, include_server=name in CPP_TEMPLATE_NAMES)
         validate_ldpak_source(template, expected_entry=pathlib.PurePosixPath(ENTRY_TEMPLATE).name)
         for relative in RUNTIME_LEGAL_FILES:
             _require_file(template / relative)

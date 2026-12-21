@@ -20,7 +20,8 @@ public sealed record UiControlPropertyDescriptor(
     bool Required,
     JsonNode? Default,
     bool EditorOnly = false,
-    bool AdapterProperty = false
+    bool AdapterProperty = false,
+    IReadOnlyDictionary<string, double[]>? Limits = null
 );
 
 public sealed record UiControlDescriptor(

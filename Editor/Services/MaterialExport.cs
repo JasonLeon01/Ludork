@@ -16,7 +16,7 @@ namespace Ludork.Services;
 
 internal sealed class MaterialExport
 {
-    internal const string DefaultPath = "Data/DefaultMaterial.json";
+    internal const string DefaultPath = RuntimeConstants.DefaultMaterialPath;
     internal sealed record Snapshot(string BuildId, SortedDictionary<string, string> Outputs);
 
     private readonly string projectPath;
@@ -148,7 +148,9 @@ internal sealed class MaterialExport
     {
         if (!results.Remove(path, out JsonNode? node) || node is not JsonObject content
             || content["usesLocalPosition"] is not JsonValue flag || !flag.TryGetValue<bool>(out _)
-            || content["analysis"] is null || content["uniforms"] is not JsonObject uniforms)
+            || content["analysis"] is not JsonObject analysis || analysis["version"] is not JsonValue version
+            || !version.TryGetValue<int>(out int analysisVersion) || analysisVersion != RuntimeConstants.MaterialAnalysisVersion
+            || content["uniforms"] is not JsonObject uniforms)
             throw new InvalidDataException("Invalid material program: " + path);
         foreach (string stage in new[] { "vertex", "color", "transmission", "source" })
         {

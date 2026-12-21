@@ -11,7 +11,7 @@ namespace Ludork.Services;
 
 public sealed partial class MapOrderService
 {
-    internal const string FileName = "_info.json";
+    internal const string FileName = RuntimeConstants.MapOrderFile;
     private IReadOnlyList<MapOrderWrite> lastWrites = [];
 
     internal static bool IsOrderFile(string path) =>

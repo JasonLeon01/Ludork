@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "UI/UiPreviewSession.hpp"
 
 #include "Protocol/PreviewProtocol.hpp"
@@ -291,7 +292,7 @@ RuntimeData UiPreviewSession::resolveReparent(const RuntimeData::Map& request) {
     RuntimeData& nodeSlot = mutableMap(*node)["slot"];
     if (registry.slotType(parentId) == UiControlSlotType::List) {
         return RuntimeData(object({
-            {"type", RuntimeData(ReparentResponse)},
+            {"type", RuntimeData(generated::editor::PreviewReparentSlot)},
             {"slot", RuntimeData(RuntimeData::Map{})},
         }));
     }
@@ -320,7 +321,7 @@ RuntimeData UiPreviewSession::resolveReparent(const RuntimeData::Map& request) {
     }
     preservePosition(slot, before.bounds.position, *after.control);
     return RuntimeData(object({
-        {"type", RuntimeData(ReparentResponse)},
+        {"type", RuntimeData(generated::editor::PreviewReparentSlot)},
         {"slot", std::move(slot)},
     }));
 }

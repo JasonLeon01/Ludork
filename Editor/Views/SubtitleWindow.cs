@@ -116,7 +116,7 @@ public sealed partial class SubtitleWindow : Window, IProjectSaveParticipant
     public IReadOnlyList<string> PendingInputErrors => inputErrors.Values.Distinct().ToArray();
     public IReadOnlyList<string> PendingInputPaths => inputErrors.Count == 0 ? [] : [document.Path];
     public void FlushPendingChanges() { }
-    public void PausePreview() => requestPreview("pause");
+    public void PausePreview() => requestPreview(RuntimeConstants.PreviewPause);
     private JsonArray sections => data["sections"] as JsonArray ?? new JsonArray();
     private JsonObject? section => selected >= 0 && selected < sections.Count ? sections[selected] as JsonObject : null;
     private static string L(string key) => LocaleService.Get(key);
@@ -315,7 +315,7 @@ public sealed partial class SubtitleWindow : Window, IProjectSaveParticipant
         updateValidation();
         projectSave.NotifyPendingInputsChanged();
         binding?.Refresh();
-        requestPreview("render");
+        requestPreview(RuntimeConstants.PreviewRender);
     }
 
     private void commit(int? changedSection = null)
@@ -327,7 +327,7 @@ public sealed partial class SubtitleWindow : Window, IProjectSaveParticipant
         timeline.RefreshContent(changedSection);
         updateValidation();
         assetDirty = true;
-        requestPreview("render");
+        requestPreview(RuntimeConstants.PreviewRender);
     }
 
     private void updateValidation()
@@ -374,7 +374,7 @@ public sealed partial class SubtitleWindow : Window, IProjectSaveParticipant
         select(Math.Min(selected, sections.Count - 1));
         updateValidation();
         assetDirty = true;
-        requestPreview("render");
+        requestPreview(RuntimeConstants.PreviewRender);
     }
 
     private void onDiskReloaded(object? sender, EventArgs args)

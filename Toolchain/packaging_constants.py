@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 
+from .resource_constants import RUNTIME_SETTINGS_FILES
+
 
 EXIT_TOOLCHAIN = 20
 EXIT_DEVICE = 21
@@ -12,7 +14,6 @@ PACKAGE_CACHE_DIRECTORIES = (EDITOR_CACHE_DIRECTORY, "Cache")
 IDE_DIRECTORIES = (".vs", ".idea")
 PROJECT_METADATA_DIRECTORIES = (".git", *IDE_DIRECTORIES)
 NATIVE_BUILD_DIRECTORIES = ("build", "bin", "Intermediate")
-RUNTIME_SETTINGS_FILES = ("Data/RuntimeSettings.json", "Data/RuntimeSettings.ldc")
 GAME_BUILD_TOOL_FILES = ("LudorkNativeStubDump", "LudorkNativeStubDump.exe")
 COMPILE_LUA_DIRECTORIES_ENVIRONMENT = "LUDORK_PACK_COMPILE_LUA_DIRECTORIES"
 PROCESSOR_COUNT_ENVIRONMENT = "LUDORK_PACK_PROCESSOR_COUNT"

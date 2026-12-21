@@ -1,6 +1,8 @@
+using Ludork.Models;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -13,8 +15,13 @@ namespace Ludork.Services;
 
 public sealed class ProjectStateWorker : IDisposable
 {
-    private const int ProtocolVersion = 1;
     private static readonly FileFingerprintCache toolFiles = new(StringComparer.Ordinal);
+    private static readonly JsonSerializerOptions snapshotOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+    };
     private readonly string projectPath;
     private readonly SemaphoreSlim requestLock = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
@@ -22,6 +29,7 @@ public sealed class ProjectStateWorker : IDisposable
     private Task<string>? errorOutput;
     private string? toolPath;
     private string? toolIdentity;
+    private PreviewRuntimeSnapshot? preview;
     private long requestId;
     private volatile bool disposed;
 
@@ -31,8 +39,35 @@ public sealed class ProjectStateWorker : IDisposable
         _ = warmUpAsync();
     }
 
-    public async Task<(JsonElement Result, string ToolIdentity)> ExecuteAsync(
+    internal sealed record PreviewResult(PreviewRuntimeSnapshot? Snapshot, bool Building = false, string? Error = null);
+
+    internal Task<PreviewResult> ReadPreviewAsync(CancellationToken cancellationToken)
+        => executeAsync(RuntimeConstants.WorkerPreview, cancellationToken, null, readPreview);
+
+    private PreviewResult readPreview(JsonElement result, string _)
+    {
+        PreviewResult next = result.GetProperty("status").GetString() switch
+        {
+            RuntimeConstants.WorkerReady => new(result.GetProperty("snapshot").Deserialize<PreviewRuntimeSnapshot>(snapshotOptions)
+                ?? throw new InvalidDataException("Project state checker returned an empty preview snapshot.")),
+            RuntimeConstants.WorkerUnchanged => new(preview ?? throw new InvalidDataException(
+                "Project state checker reported an unchanged preview without a current snapshot.")),
+            RuntimeConstants.WorkerBuilding => new(null, Building: true),
+            RuntimeConstants.WorkerMissing => new(null),
+            RuntimeConstants.WorkerInvalid => new(null, Error: result.GetProperty("detail").GetString()
+                ?? throw new InvalidDataException("Project state checker returned an empty preview error.")),
+            _ => throw new InvalidDataException("Project state checker returned an invalid preview status."),
+        };
+        preview = next.Snapshot;
+        return next;
+    }
+
+    public Task<(JsonElement Result, string ToolIdentity)> ExecuteAsync(
         string operation, CancellationToken cancellationToken, string? configuration = null)
+        => executeAsync(operation, cancellationToken, configuration, static (result, identity) => (result.Clone(), identity));
+
+    private async Task<T> executeAsync<T>(string operation, CancellationToken cancellationToken,
+        string? configuration, Func<JsonElement, string, T> readResult)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
@@ -50,27 +85,30 @@ public sealed class ProjectStateWorker : IDisposable
             Process active = process!;
             using CancellationTokenRegistration registration = cancellation.Token.Register(() => stopProcess(active));
             long id = ++requestId;
-            string request = JsonSerializer.Serialize(new { version = ProtocolVersion, id, operation, configuration });
+            string request = JsonSerializer.Serialize(new { version = RuntimeConstants.WorkerVersion, id, operation, configuration });
             await active.StandardInput.WriteLineAsync(request.AsMemory(), cancellation.Token).ConfigureAwait(false);
             await active.StandardInput.FlushAsync(cancellation.Token).ConfigureAwait(false);
             string? line = await active.StandardOutput.ReadLineAsync(cancellation.Token).ConfigureAwait(false);
             if (line is null)
             {
-                string detail = errorOutput is { IsCompletedSuccessfully: true } ? errorOutput.Result.Trim() : string.Empty;
-                throw new IOException("Project state checker exited without a response. " + detail);
+                string detail = errorOutput is not null && (active.HasExited || errorOutput.IsCompletedSuccessfully)
+                    ? (await errorOutput.WaitAsync(cancellation.Token).ConfigureAwait(false)).Trim()
+                    : string.Empty;
+                throw new IOException(("Project state checker exited without a response. " + detail).TrimEnd());
             }
             using JsonDocument document = JsonDocument.Parse(line);
             JsonElement response = document.RootElement;
-            if (response.GetProperty("id").GetInt64() != id)
-                throw new InvalidDataException("Project state checker returned an unexpected response.");
+            if (response.ValueKind != JsonValueKind.Object || !response.TryGetProperty("id", out JsonElement responseId)
+                || responseId.ValueKind != JsonValueKind.Number || !responseId.TryGetInt64(out long received) || received != id)
+                throw new InvalidDataException("Project state checker returned an invalid response ID.");
             if (response.TryGetProperty("error", out JsonElement error))
                 throw new InvalidDataException(error.GetString());
-            JsonElement result = response.GetProperty("result").Clone();
+            JsonElement result = response.GetProperty("result");
             validateResult(operation, result);
             if (await hashToolAsync(path, cancellation.Token).ConfigureAwait(false) != identity)
                 throw new IOException("Toolchain changed during the check. Try the operation again.");
             cancellation.Token.ThrowIfCancellationRequested();
-            return (result, identity);
+            return readResult(result, identity);
         }
         catch (OperationCanceledException)
         {
@@ -83,7 +121,7 @@ public sealed class ProjectStateWorker : IDisposable
         {
             resetProcess();
             cancellation.Token.ThrowIfCancellationRequested();
-            throw new ProjectStateCheckException("Project state check failed: " + exception.Message, exception);
+            throw new ProjectStateCheckException($"Project state check failed ({operation}): {exception.Message}", exception);
         }
         finally
         {
@@ -95,13 +133,13 @@ public sealed class ProjectStateWorker : IDisposable
     {
         if (result.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Project state checker returned an invalid result.");
-        if (operation == "native-check")
+        if (operation == RuntimeConstants.WorkerNativeCheck)
         {
             result.GetProperty("current").GetBoolean();
             if (result.GetProperty("detail").ValueKind != JsonValueKind.String)
                 throw new InvalidDataException("Project state checker returned an invalid native build detail.");
         }
-        else if (operation == "ui-manifest")
+        else if (operation == RuntimeConstants.WorkerUiManifest)
         {
             foreach (JsonProperty input in result.GetProperty("inputs").EnumerateObject())
             {
@@ -120,7 +158,7 @@ public sealed class ProjectStateWorker : IDisposable
     {
         try
         {
-            await ExecuteAsync("ready", lifetime.Token).ConfigureAwait(false);
+            await ExecuteAsync(RuntimeConstants.WorkerReady, lifetime.Token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is OperationCanceledException or ProjectStateCheckException or ObjectDisposedException)
         {
@@ -130,24 +168,11 @@ public sealed class ProjectStateWorker : IDisposable
     private void startProcess(string path, string identity, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        UTF8Encoding utf8 = new(false);
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = path,
-            WorkingDirectory = projectPath,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = utf8,
-            StandardOutputEncoding = utf8,
-            StandardErrorEncoding = utf8,
-        };
-        startInfo.ArgumentList.Add("project-state-worker");
-        startInfo.ArgumentList.Add(projectPath);
-        startInfo.Environment["PYTHONUTF8"] = "1";
-        startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
+        ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(path, ["project-state-worker", projectPath], projectPath);
+        startInfo.RedirectStandardInput = true;
+        startInfo.StandardInputEncoding = new UTF8Encoding(false);
+        startInfo.Environment[ProjectToolConstants.ProcessorCountEnvironment] =
+            EditorValidationBatch.FileWorkers.ToString(CultureInfo.InvariantCulture);
         process = new Process { StartInfo = startInfo };
         process.Start();
         errorOutput = process.StandardError.ReadToEndAsync();
@@ -187,6 +212,7 @@ public sealed class ProjectStateWorker : IDisposable
             process.Dispose();
         }
         process = null;
+        preview = null;
         errorOutput = null;
         toolPath = null;
         toolIdentity = null;

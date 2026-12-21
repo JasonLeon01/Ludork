@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "MapPreviewSessionImpl.hpp"
 
 #include "MapPreviewData.hpp"
@@ -715,7 +716,7 @@ RuntimeData MapPreviewSession::Impl::render(const RuntimeData::Map& request,
     const auto end = std::chrono::steady_clock::now();
     RuntimeData::Map response;
     const StructuredArchive::Writer writer(response, "Map frame");
-    writer.field("type", std::string(FrameResponse));
+    writer.field("type", std::string(generated::editor::PreviewMapFrame));
     writer.field("sessionId", sessionId);
     writer.field("generation", generation);
     writeFrameFields(response, width, height, path);

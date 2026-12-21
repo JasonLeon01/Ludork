@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "EditorLiveDebugImpl.hpp"
 
 #include "EditorConsoleImpl.hpp"
@@ -15,21 +16,21 @@
 namespace ludork::standard::runtime {
 namespace {
 
-constexpr std::size_t chunkSize = 8 * 1024;
-constexpr std::size_t maximumPendingSize = 32 * 1024 * 1024;
-constexpr std::size_t maximumIdentifierSize = 128;
-
 std::string readString(lua_State* state, int index, const char* key) {
     lua_getfield(state, index, key);
     std::size_t length{};
     const char* value = lua_type(state, -1) == LUA_TSTRING
                             ? lua_tolstring(state, -1, &length)
                             : nullptr;
-    if (value == nullptr || length == 0 || length > maximumIdentifierSize) {
+    if (value == nullptr || length == 0 ||
+        length > ludork::generated::editor::LiveDebugIdentifierBytes) {
         lua_pop(state, 1);
         throw std::invalid_argument(
             std::string("Live debug ") + key +
-            " must be a non-empty string of at most 128 bytes");
+            " must be a non-empty string of at most " +
+            std::to_string(
+                ludork::generated::editor::LiveDebugIdentifierBytes) +
+            " bytes");
     }
     std::string result(value, length);
     lua_pop(state, 1);
@@ -69,14 +70,19 @@ void queueResponse(lua_State* state, EditorConsoleImpl& runtime,
                    const std::string& requestId, const std::string& run,
                    const std::string& payload) {
     ludork::standard::detail::validateUtf8(payload, "Live debug response");
-    if (payload.size() > maximumPendingSize) {
+    if (payload.size() > ludork::generated::editor::LiveDebugResponseBytes) {
         throw std::runtime_error(
-            "Live debug response exceeds the 32 MiB limit");
+            "Live debug response exceeds the " +
+            std::to_string(ludork::generated::editor::LiveDebugResponseBytes /
+                           (1024 * 1024)) +
+            " MiB limit");
     }
     std::vector<std::string_view> chunks;
     std::size_t offset = 0;
     while (offset < payload.size()) {
-        std::size_t end = std::min(payload.size(), offset + chunkSize);
+        std::size_t end =
+            std::min(payload.size(),
+                     offset + ludork::generated::editor::LiveDebugChunkBytes);
         if (end < payload.size()) {
             while ((static_cast<unsigned char>(payload[end]) & 0xC0) == 0x80) {
                 --end;
@@ -85,13 +91,17 @@ void queueResponse(lua_State* state, EditorConsoleImpl& runtime,
         chunks.emplace_back(payload.data() + offset, end - offset);
         offset = end;
     }
+    if (chunks.empty() ||
+        chunks.size() > ludork::generated::editor::LiveDebugMaxChunks) {
+        throw std::runtime_error("Invalid Live Debug response chunk count");
+    }
     std::vector<std::string> messages;
     std::size_t totalSize = 0;
     for (std::size_t index = 0; index < chunks.size(); ++index) {
         lua_createtable(state, 0, 7);
-        lua_pushinteger(state, EditorBridgeProtocolVersion);
+        lua_pushinteger(state, ludork::generated::editor::BridgeVersion);
         lua_setfield(state, -2, "v");
-        setString(state, "type", "liveDebug");
+        setString(state, "type", ludork::generated::editor::BridgeLiveDebug);
         setString(state, "requestId", requestId);
         setString(state, "run", run);
         lua_pushinteger(state, static_cast<lua_Integer>(index));
@@ -102,9 +112,13 @@ void queueResponse(lua_State* state, EditorConsoleImpl& runtime,
         messages.push_back(encodeValue(state, runtime, -1));
         lua_pop(state, 1);
         totalSize += messages.back().size() + 1;
-        if (runtime.liveDebugOutputSize + totalSize > maximumPendingSize) {
+        if (runtime.liveDebugOutputSize + totalSize >
+            ludork::generated::editor::LiveDebugQueueBytes) {
             throw std::runtime_error(
-                "Live debug output exceeds the 32 MiB limit");
+                "Live debug output exceeds the " +
+                std::to_string(ludork::generated::editor::LiveDebugQueueBytes /
+                               (1024 * 1024)) +
+                " MiB limit");
         }
     }
     for (std::string& message : messages) {

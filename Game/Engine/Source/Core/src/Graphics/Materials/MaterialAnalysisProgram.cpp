@@ -1,6 +1,7 @@
 #include <Graphics/Materials/MaterialSurfaceField.hpp>
 #include <Graphics/Materials/MaterialAnalysisProgram.hpp>
 
+#include <LudorkGenerated/ResourceFileConstants.hpp>
 #include <Runtime/Json.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
 #include <Runtime/StructuredArchive.hpp>
@@ -13,8 +14,8 @@ namespace ludork::engine::materials {
 namespace {
 
 namespace reader = ludork::runtime::value_reader;
+using ludork::generated::resources::MaterialAnalysisVersion;
 using ludork::runtime::StructuredArchive;
-constexpr int analysisVersion = 2;
 
 bool allZero(const std::vector<float>& values) {
     return std::all_of(values.begin(), values.end(), [](float value) {
@@ -60,7 +61,7 @@ RuntimeData MaterialAnalysisProgram::serialize() const {
     }
     RuntimeData::Map fields;
     const StructuredArchive::Writer writer(fields, "material analysis");
-    writer.field("version", analysisVersion);
+    writer.field("version", MaterialAnalysisVersion);
     writer.field("instructions", RuntimeData(std::move(instructions)));
     writer.field("outputs", outputs_);
     return RuntimeData(std::move(fields));
@@ -72,7 +73,7 @@ MaterialAnalysisProgram::deserialize(const RuntimeData& data) {
         reader::requireMap(data, "material analysis");
     if (StructuredArchive::read<int>(fields.at("version"),
                                      "material analysis.version") !=
-        analysisVersion) {
+        MaterialAnalysisVersion) {
         throw std::invalid_argument(
             "Unsupported generated material analysis version");
     }

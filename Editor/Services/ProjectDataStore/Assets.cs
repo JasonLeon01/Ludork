@@ -158,7 +158,7 @@ public sealed partial class ProjectDataStore
                 return null;
             try
             {
-                if (JsonNode.Parse(File.ReadAllText(readPath)) is not JsonObject file)
+                if (ProjectLoadFile.ParseObject(File.ReadAllText(readPath), uiFile) is not JsonObject file)
                 {
                     return textConfigFile
                         ? new DataFileInfo("invalidTextConfig", key)

@@ -235,8 +235,9 @@ MaterialGenerated::shaderProgram(const MaterialResource& material,
                                  MaterialCompiler::Pass pass) {
     const auto& stage = sources(material, pass);
     using namespace ludork::runtime::graphics;
-    const std::string directory = "/Game/Assets/Shaders/MaterialGenerated/" +
-                                  resourceDirectory(material.path());
+    const std::string directory =
+        ludork::generated::resources::GeneratedMaterialPrefix +
+        resourceDirectory(material.path());
     ShaderCache::Program input;
     input.source.stages = {
         {ShaderTranslator::Stage::Vertex, stage.vertex,

@@ -29,13 +29,13 @@ public sealed partial class GamePanel
     {
         if (!OperatingSystem.IsWindows() || NativeHandle == nint.Zero)
             return;
-        if (message.Action == "end")
+        if (message.Action == RuntimeConstants.BridgeTextEnd)
         {
             if (textInputSession == message.Session)
                 resetTextInputSession();
             return;
         }
-        if (message.Action == "begin")
+        if (message.Action == RuntimeConstants.BridgeTextBegin)
         {
             if (!canForwardOrdinaryInput(NativeHandle) || GetFocus() != NativeHandle)
                 return;
@@ -43,7 +43,7 @@ public sealed partial class GamePanel
             textInputSession = message.Session;
             ImmAssociateContext(NativeHandle, textInputContext);
         }
-        else if (message.Action != "update" || textInputSession != message.Session)
+        else if (message.Action != RuntimeConstants.BridgeTextUpdate || textInputSession != message.Session)
         {
             return;
         }

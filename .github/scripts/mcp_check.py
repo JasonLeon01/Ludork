@@ -21,6 +21,7 @@ def require(condition, reason):
 
 
 def check_projects(editor, root, project):
+    shutil.copytree(ROOT / ".tools" / "Toolchain", root / ".tools" / "Toolchain", symlinks=True)
     probe = root / "Check.csproj"
     probe.write_text(
         '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>'

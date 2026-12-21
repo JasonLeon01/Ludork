@@ -4,6 +4,8 @@
 #include "UiControlAdapters/UiControlPropertyCodec.hpp"
 
 #include <Runtime/Json.hpp>
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
+#include <LudorkGenerated/UiLimits.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -108,10 +110,45 @@ void appendStringField(std::string& output, std::string_view name,
     appendField(output, name, RuntimeData(std::string(value)));
 }
 
+void appendLimits(std::string& output, std::string_view control,
+                  const UiControlPropertyDescriptor& property) {
+    namespace limits = ludork::engine::ui_limits;
+    output += ",\"limits\":{";
+    const auto append = [&](std::string_view name, const limits::Range& range) {
+        appendField(
+            output, name,
+            RuntimeData(RuntimeData::Array{RuntimeData(range.minimum),
+                                           RuntimeData(range.maximum)}));
+    };
+    if (property.type == "Engine.SurfaceProperties") {
+        for (const auto& range : limits::Surface) {
+            append(range.name, range);
+        }
+    } else {
+        const auto qualified =
+            std::string(control) + "." + std::string(property.id);
+        const limits::Range* selected = nullptr;
+        for (const auto& range : limits::Properties) {
+            if (range.name == qualified) {
+                selected = &range;
+                break;
+            }
+            if (range.name == property.id) {
+                selected = &range;
+            }
+        }
+        if (selected != nullptr) {
+            append("value", *selected);
+        }
+    }
+    output.push_back('}');
+}
+
 std::string describeRegistry() {
     static_cast<void>(UiControlAdapterRegistry::instance());
     std::string output = "{";
-    appendField(output, "formatVersion", RuntimeData(std::int64_t{1}));
+    appendField(output, "formatVersion",
+                RuntimeData(ludork::generated::editor::UiRegistryVersion));
     appendStringField(output, "adapterFingerprint",
                       uiControlAdapterFingerprint());
     output += ",\"controls\":[";
@@ -152,6 +189,7 @@ std::string describeRegistry() {
             appendField(output, "editorOnly", RuntimeData(property.editorOnly));
             appendField(output, "adapterProperty",
                         RuntimeData(property.adapterProperty));
+            appendLimits(output, descriptor.controlId, property);
             output.push_back('}');
         }
         output += "]}";

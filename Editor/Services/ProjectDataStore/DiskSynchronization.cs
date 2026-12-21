@@ -352,7 +352,7 @@ public sealed partial class ProjectDataStore
         JsonObject data;
         try
         {
-            data = JsonNode.Parse(Encoding.UTF8.GetString(content).TrimStart('\uFEFF')) as JsonObject
+            data = ProjectLoadFile.ParseObject(Encoding.UTF8.GetString(content).TrimStart('\uFEFF'), section == "UI")
                 ?? throw new InvalidDataException($"The data file must contain an object: {path}");
         }
         catch (JsonException exception)

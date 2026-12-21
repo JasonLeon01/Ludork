@@ -2,7 +2,6 @@ using Ludork.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -12,10 +11,10 @@ public sealed class UiControlRegistryService : IDisposable
 {
     private readonly ProjectDataStore gameData;
 
-    public UiControlRegistryService(ProjectDataStore gameData)
+    public UiControlRegistryService(ProjectDataStore gameData, ProjectStateWorker stateWorker)
     {
         this.gameData = gameData;
-        Runtime = new PreviewRuntimeService(gameData.ProjectPath, gameData);
+        Runtime = new PreviewRuntimeService(gameData, stateWorker);
     }
 
     public PreviewRuntimeService Runtime { get; }
@@ -88,36 +87,6 @@ public sealed class UiControlRegistryService : IDisposable
                 designSize));
         }
         return descriptors;
-    }
-
-    internal static string CreateAdapterFingerprint(IReadOnlyList<UiControlDescriptor> descriptors)
-    {
-        StringBuilder source = new StringBuilder();
-        foreach (UiControlDescriptor descriptor in descriptors
-                     .OrderBy(item => item.ControlId, CodePointComparer.Instance))
-        {
-            source.Append(descriptor.ControlId);
-            source.Append('|');
-            source.Append(descriptor.Adapter ?? string.Empty);
-            source.Append('|');
-            source.Append(descriptor.ChildPolicy);
-            source.Append('|');
-            source.Append(descriptor.SlotType ?? string.Empty);
-            source.Append('|');
-            foreach (UiControlPropertyDescriptor propertyDescriptor in
-                     descriptor.Properties.Where(property => !property.EditorOnly))
-            {
-                source.Append(propertyDescriptor.Id);
-                source.Append(':');
-                source.Append(propertyDescriptor.Type);
-                source.Append(':');
-                source.Append(propertyDescriptor.Required ? "true" : "false");
-                source.Append(';');
-            }
-            source.Append('\n');
-        }
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(source.ToString()));
-        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     private sealed class CodePointComparer : IComparer<string>

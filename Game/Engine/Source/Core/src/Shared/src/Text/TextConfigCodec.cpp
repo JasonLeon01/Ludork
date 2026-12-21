@@ -1,5 +1,5 @@
 #include <LudorkGenerated/ResourceFileConstants.hpp>
-#include <CoreShared/TextConfigLimits.hpp>
+#include <LudorkGenerated/UiLimits.hpp>
 #include "TextConfigCodecImpl.hpp"
 #include <CoreShared/TextConfigCodec.hpp>
 #include <Runtime/AssetInputStream.hpp>
@@ -158,9 +158,9 @@ TextOutlineConfig outlineValue(const RuntimeData& value,
     onlyFields(map, {"color", "thickness"}, source);
     return {
         .color = colorValue(required(map, "color", source), source + ".color"),
-        .thickness =
-            static_cast<float>(numberValue(required(map, "thickness", source),
-                                           source + ".thickness", 0.0, 32.0)),
+        .thickness = static_cast<float>(numberValue(
+            required(map, "thickness", source), source + ".thickness",
+            MinimumOutlineThickness, MaximumOutlineThickness)),
     };
 }
 
@@ -171,11 +171,12 @@ TextGlowConfig glowValue(const RuntimeData& value, const std::string& source) {
         .enabled = StructuredArchive::read<bool>(
             required(map, "enabled", source), source + ".enabled"),
         .color = colorValue(required(map, "color", source), source + ".color"),
-        .radius = static_cast<float>(numberValue(
-            required(map, "radius", source), source + ".radius", 0.0, 64.0)),
-        .intensity =
-            static_cast<float>(numberValue(required(map, "intensity", source),
-                                           source + ".intensity", 0.0, 1.0)),
+        .radius = static_cast<float>(
+            numberValue(required(map, "radius", source), source + ".radius",
+                        MinimumGlowRadius, MaximumGlowRadius)),
+        .intensity = static_cast<float>(numberValue(
+            required(map, "intensity", source), source + ".intensity",
+            MinimumGlowIntensity, MaximumGlowIntensity)),
     };
 }
 
@@ -253,8 +254,9 @@ std::shared_ptr<TextStyle> richStyle(const RuntimeData& value,
             configError(source + ".outline", "Missing colour");
         }
         if (const auto thickness = findValue(outlineMap, "thickness")) {
-            result->outlineThickness = static_cast<float>(numberValue(
-                *thickness, source + ".outline.thickness", 0.0, 32.0));
+            result->outlineThickness = static_cast<float>(
+                numberValue(*thickness, source + ".outline.thickness",
+                            MinimumOutlineThickness, MaximumOutlineThickness));
         } else if (requireAll) {
             configError(source + ".outline", "Missing thickness");
         }

@@ -36,7 +36,6 @@ public sealed class ProjectExportService : IDisposable
     private readonly SemaphoreSlim operationLock = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly FileSystemWatcher watcher;
-    private PreviewRuntimeService.SnapshotReadResult? preview;
     private bool disposed;
 
     public ProjectExportService(string projectPath, ProjectStateWorker stateWorker, IEditorPluginRuntime? pluginRuntime = null)
@@ -67,8 +66,8 @@ public sealed class ProjectExportService : IDisposable
 
     internal async Task<ProjectOpenPreparation> GetOpenPreparationAsync(CancellationToken cancellationToken = default)
     {
-        if (disposed)
-            return ProjectOpenPreparation.ConstructAndExport;
+        cancellationToken.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(disposed, this);
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         await operationLock.WaitAsync(cancellation.Token);
         try
@@ -94,9 +93,9 @@ public sealed class ProjectExportService : IDisposable
         {
             return ProjectOpenPreparation.None;
         }
-        catch (Exception exception) when (isExportException(exception) || exception is ProjectStateCheckException)
+        catch (Exception exception) when (isExportException(exception))
         {
-            return ProjectOpenPreparation.ConstructAndExport;
+            throw new ProjectStateCheckException("Export state check failed: " + exception.Message, exception);
         }
         finally
         {
@@ -237,12 +236,12 @@ public sealed class ProjectExportService : IDisposable
     private async Task<TResult> inspectDeclaredFilesAsync<TResult>(Func<ExportFiles, TResult> inspect,
         CancellationToken cancellationToken)
     {
-        (JsonElement manifest, string toolIdentity) = await stateWorker.ExecuteAsync("ui-manifest", cancellationToken);
+        (JsonElement manifest, string toolIdentity) = await stateWorker.ExecuteAsync(RuntimeConstants.WorkerUiManifest, cancellationToken);
+        ProjectStateWorker.PreviewResult preview = await stateWorker.ReadPreviewAsync(cancellationToken);
+        if (preview.Snapshot is null)
+            throw new InvalidDataException(preview.Error ?? "Material export requires a current PreviewHost build.");
         return await Task.Run(() =>
         {
-            preview = PreviewRuntimeService.ReadWithRecovery(projectPath, preview, cancellationToken);
-            if (preview.Snapshot is null)
-                throw new InvalidDataException("Material export requires a current PreviewHost build.");
             GeneralDataExport general = new(projectPath, generalEnums, preview.Snapshot, cancellationToken);
             SortedDictionary<string, string> inputs = new(general.Inputs, StringComparer.Ordinal);
             foreach (JsonProperty property in manifest.GetProperty("inputs").EnumerateObject())

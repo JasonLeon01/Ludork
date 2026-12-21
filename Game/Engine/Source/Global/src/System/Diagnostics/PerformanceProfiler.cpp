@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "PerformanceProfiler.hpp"
 
 #include <SystemServices.hpp>
@@ -100,14 +101,17 @@ void PerformanceProfiler::recordMainFrame(
             batchStart_ = measurement.start;
         }
         mainFrames_.push_back(record);
-        if (mainFrames_.size() == sampleFrameCount_) {
+        if (mainFrames_.size() ==
+            ludork::generated::editor::ProfilerSampleFrames) {
             const double elapsedSeconds =
                 seconds(measurement.end - *batchStart_);
             Batch batch;
             batch.generation = generation_.load(std::memory_order_relaxed);
             batch.fps =
                 elapsedSeconds > 0.0
-                    ? static_cast<double>(sampleFrameCount_) / elapsedSeconds
+                    ? static_cast<double>(
+                          ludork::generated::editor::ProfilerSampleFrames) /
+                          elapsedSeconds
                     : 0.0;
             batch.memoryMegabytes = ludork::standard::processMemoryMegabytes();
             batch.targetFps = measurement.targetFps;
@@ -135,7 +139,8 @@ void PerformanceProfiler::recordLogicTick(
         measurement.start < epoch_) {
         return;
     }
-    if (logicTicks_.size() >= maximumLogicTickCount_) {
+    if (logicTicks_.size() >=
+        ludork::generated::editor::ProfilerMaxLogicTicks) {
         ++droppedLogicTicks_;
         return;
     }
@@ -203,10 +208,13 @@ void PerformanceProfiler::emit(Batch batch) {
         return std::isfinite(value) ? std::max(0.0, value) : 0.0;
     };
     std::ostringstream output;
-    output << std::setprecision(10)
-           << "__LUDORK_PERF__:{\"v\":1,\"fps\":" << finite(batch.fps)
+    output << std::setprecision(10) << ludork::generated::editor::ProfilerPrefix
+           << "{\"v\":" << ludork::generated::editor::ProfilerVersion
+           << ",\"fps\":" << finite(batch.fps)
            << ",\"memory\":" << finite(batch.memoryMegabytes)
-           << ",\"sampleFrames\":" << sampleFrameCount_ << ",\"targetFps\":";
+           << ",\"sampleFrames\":"
+           << ludork::generated::editor::ProfilerSampleFrames
+           << ",\"targetFps\":";
     if (batch.targetFps > 0) {
         output << batch.targetFps;
     } else {
@@ -223,16 +231,17 @@ void PerformanceProfiler::emit(Batch batch) {
                << ",\"active\":" << finite(record.activeMilliseconds)
                << ",\"runtime\":" << finite(record.runtimeMilliseconds)
                << ",\"sceneOps\":" << finite(record.sceneOperationsMilliseconds)
-               << ",\"input\":" << finite(record.inputMilliseconds)
-               << ",\"textureUpload\":"
-               << finite(record.textureUploadMilliseconds)
+               << ",\"input\":" << finite(record.inputMilliseconds) << ",\""
+               << ludork::generated::editor::ProfilerTextureUpload
+               << "\":" << finite(record.textureUploadMilliseconds)
                << ",\"uiUpdate\":" << finite(record.uiUpdateMilliseconds)
                << ",\"renderCpu\":" << finite(record.renderCpuMilliseconds)
                << ",\"presentWait\":" << finite(record.presentWaitMilliseconds)
                << ",\"lateUpdate\":" << finite(record.lateUpdateMilliseconds)
                << ",\"audio\":" << finite(record.audioMilliseconds);
         const TextureManager::Statistics& textures = record.textureStreaming;
-        output << ",\"textureStreaming\":{\"cacheHits\":" << textures.cacheHits
+        output << ",\"" << ludork::generated::editor::ProfilerTextureStreaming
+               << "\":{\"cacheHits\":" << textures.cacheHits
                << ",\"mergedRequests\":" << textures.mergedRequests
                << ",\"decodedCount\":" << textures.decodedCount
                << ",\"uploadedCount\":" << textures.uploadedCount

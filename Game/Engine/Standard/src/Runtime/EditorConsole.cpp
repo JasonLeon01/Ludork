@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "EditorConsole.hpp"
 #include "EditorConsoleImpl.hpp"
 #include "EditorLiveDebugImpl.hpp"
@@ -31,9 +32,6 @@ namespace ludork::standard::runtime {
 namespace {
 
 std::unique_ptr<EditorConsoleImpl> editorConsole;
-constexpr lua_Integer protocolVersion = EditorBridgeProtocolVersion;
-constexpr std::size_t maximumMessageSize = 64 * 1024;
-constexpr std::size_t maximumOutputSize = 1024 * 1024;
 std::uint64_t nextConnectionId = 0;
 
 std::optional<unsigned short> readCommandPort() {
@@ -204,7 +202,12 @@ bool injectInputEvents(lua_State* state, EditorConsoleImpl& runtime,
         return false;
     }
     int eventsIndex = lua_absindex(state, -1);
-    std::size_t eventCount = lua_rawlen(state, eventsIndex);
+    const std::size_t eventCount = lua_rawlen(state, eventsIndex);
+    if (eventCount > ludork::generated::editor::BridgeInputBatch) {
+        lua_pop(state, 1);
+        std::cerr << "[EditorBridge] Too many input events." << std::endl;
+        return false;
+    }
     for (std::size_t index = 1; index <= eventCount; ++index) {
         lua_rawgeti(state, eventsIndex, static_cast<lua_Integer>(index));
         if (!lua_istable(state, -1)) {
@@ -286,8 +289,9 @@ bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
 
     int messageIndex = lua_absindex(state, -1);
     lua_getfield(state, messageIndex, "v");
-    bool versionValid = lua_type(state, -1) == LUA_TNUMBER &&
-                        lua_tonumber(state, -1) == protocolVersion;
+    bool versionValid =
+        lua_type(state, -1) == LUA_TNUMBER &&
+        lua_tonumber(state, -1) == ludork::generated::editor::BridgeVersion;
     lua_pop(state, 1);
     if (!versionValid) {
         std::cerr << "[EditorBridge] Protocol version mismatch." << std::endl;
@@ -300,7 +304,7 @@ bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
     std::string_view type = rawType == nullptr ? std::string_view{} : rawType;
     lua_pop(state, 1);
 
-    if (type == "command") {
+    if (type == ludork::generated::editor::BridgeCommand) {
         lua_getfield(state, messageIndex, "command");
         std::size_t commandLength{};
         const char* command = lua_type(state, -1) == LUA_TSTRING
@@ -313,13 +317,13 @@ bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
                       << std::endl;
         }
         lua_pop(state, 1);
-    } else if (type == "input") {
+    } else if (type == ludork::generated::editor::BridgeInput) {
         injectInputEvents(state, runtime, messageIndex);
-    } else if (type == "shutdown") {
+    } else if (type == ludork::generated::editor::BridgeShutdown) {
         requestShutdown(state, runtime);
-    } else if (type == "control") {
+    } else if (type == ludork::generated::editor::BridgeControl) {
         applyBoolControl(state, runtime, messageIndex);
-    } else if (type == "liveDebug") {
+    } else if (type == ludork::generated::editor::BridgeLiveDebug) {
         processEditorLiveDebugMessage(state, runtime, messageIndex);
     } else {
         std::cerr << "[EditorBridge] Unknown message type." << std::endl;
@@ -337,7 +341,7 @@ bool processMessages(lua_State* state, EditorConsoleImpl& runtime) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
-        if (line.size() > maximumMessageSize) {
+        if (line.size() > ludork::generated::editor::BridgeMessageBytes) {
             std::cerr << "[EditorBridge] Message exceeds the size limit."
                       << std::endl;
             return false;
@@ -347,7 +351,7 @@ bool processMessages(lua_State* state, EditorConsoleImpl& runtime) {
         }
         newline = runtime.input.find('\n');
     }
-    if (runtime.input.size() > maximumMessageSize) {
+    if (runtime.input.size() > ludork::generated::editor::BridgeMessageBytes) {
         std::cerr << "[EditorBridge] Message exceeds the size limit."
                   << std::endl;
         return false;
@@ -393,11 +397,12 @@ bool flushOutput(EditorConsoleImpl& runtime) {
 
 bool queueMessage(EditorConsoleImpl& runtime, std::string_view message) {
     if (!runtime.connected || message.empty() ||
-        message.size() > maximumMessageSize ||
+        message.size() > ludork::generated::editor::BridgeMessageBytes ||
         message.find_first_of("\r\n") != std::string_view::npos) {
         return false;
     }
-    if (runtime.outputSize + message.size() + 1 > maximumOutputSize) {
+    if (runtime.outputSize + message.size() + 1 >
+        ludork::generated::editor::BridgeOutputBytes) {
         std::cerr << "[EditorBridge] Output exceeds the size limit."
                   << std::endl;
         disconnectClient(runtime);
@@ -476,8 +481,12 @@ void updateEditorConsole(lua_State* state) {
         runtime.connectionId = ++nextConnectionId;
         runtime.input.clear();
         runtime.client.setBlocking(false);
-        queueMessage(runtime, "{\"v\":" + std::to_string(protocolVersion) +
-                                  ",\"type\":\"ready\"}");
+        queueMessage(
+            runtime,
+            "{\"v\":" +
+                std::to_string(ludork::generated::editor::BridgeVersion) +
+                ",\"type\":\"" + ludork::generated::editor::BridgeReady +
+                "\"}");
     }
 
     std::array<char, 4096> buffer{};
@@ -503,7 +512,8 @@ void updateEditorConsole(lua_State* state) {
     }
     while (runtime.connected && !runtime.liveDebugOutput.empty()) {
         const std::string& message = runtime.liveDebugOutput.front();
-        if (runtime.outputSize + message.size() + 1 > maximumOutputSize) {
+        if (runtime.outputSize + message.size() + 1 >
+            ludork::generated::editor::BridgeOutputBytes) {
             break;
         }
         const std::size_t messageSize = message.size() + 1;

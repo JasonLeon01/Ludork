@@ -1,4 +1,4 @@
-#include "Protocol/PreviewMessageNames.hpp"
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "Protocol/PreviewProtocol.hpp"
 #include "Rendering/PixelConversion.hpp"
 
@@ -19,11 +19,6 @@
 #endif
 
 namespace ludork::preview_host {
-namespace {
-
-constexpr std::uint32_t maximumMessageSize = 64u * 1024u * 1024u;
-
-}  // namespace
 
 RuntimeData::Map object(
     std::initializer_list<std::pair<const std::string, RuntimeData>> values) {
@@ -40,7 +35,7 @@ RuntimeData number(float value) {
 
 RuntimeData errorResponse(const std::string& message) {
     return RuntimeData(object({
-        {"type", RuntimeData(protocol::response::Error)},
+        {"type", RuntimeData(generated::editor::PreviewError)},
         {"message", RuntimeData(message)},
     }));
 }
@@ -85,7 +80,7 @@ std::optional<std::string> readMessage() {
     }
     const auto length =
         standard::MemoryReader(lengthBytes).read<std::uint32_t>();
-    if (length == 0 || length > maximumMessageSize) {
+    if (length == 0 || length > generated::editor::PreviewMessageBytes) {
         throw std::runtime_error("Invalid preview protocol message length");
     }
     std::string message(length, '\0');
@@ -98,7 +93,8 @@ std::optional<std::string> readMessage() {
 
 void writeMessage(const RuntimeData& value) {
     const std::string message = stringifyJSON(value);
-    if (message.empty() || message.size() > maximumMessageSize) {
+    if (message.empty() ||
+        message.size() > generated::editor::PreviewMessageBytes) {
         throw std::runtime_error(
             "Preview protocol response has an invalid size");
     }

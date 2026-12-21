@@ -70,9 +70,9 @@ internal sealed class ProjectResourceDeletionValidation(string projectPath) : ID
             ? Directory.EnumerateFiles(data, "*.json", SearchOption.AllDirectories)
                 .Where(path => !DataConfig.isAnimationCache(path))
             : [];
-        string scripts = Path.Combine(projectPath, "Scripts");
+        string scripts = Path.Combine(projectPath, RuntimeConstants.ScriptGroup);
         if (Directory.Exists(scripts))
-            files = files.Concat(Directory.EnumerateFiles(scripts, "*_meta.lua", SearchOption.AllDirectories));
+            files = files.Concat(Directory.EnumerateFiles(scripts, "*" + RuntimeConstants.MetadataSourceSuffix, SearchOption.AllDirectories));
         string enums = Path.Combine(scripts, "Enums");
         if (Directory.Exists(enums))
             files = files.Concat(Directory.EnumerateFiles(enums, "*.lua", SearchOption.AllDirectories));

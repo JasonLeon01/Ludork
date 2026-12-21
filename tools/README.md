@@ -136,7 +136,9 @@ Each output is published only after FFmpeg succeeds. Batch export continues afte
 
 Checks compare first-party native sources (including built-in shaders under `Engine/Shaders`), CMake/resources, the `Main.proj` FFmpeg switch, Windows icon and executable/library identity. Lua, UI, locale, generated files and third-party trees are excluded. Records are specific to configuration, platform and architecture; editor Play requires Debug. Run `ludork-build native-build` after third-party or external CMake changes, or after a direct `cmake --build`, to publish the result for Play. Restoring unchanged source contents can reuse a successful record when no build is pending.
 
-`ludork-build project-state-worker <project>` provides read-only JSON Lines requests over stdin/stdout. Each request has `version:1`, integer `id`, and `operation`: `ready`, `native-check` (with `configuration:Debug` or `Release`), or `ui-manifest`. Responses echo `id` with `result` or `error`; diagnostics use stderr. It reads current files on every request and writes no build/export records. The editor serialises requests and restarts the worker after bundle changes or process exit, stopping it on cancellation or project close.
+`ludork-build project-state-worker <project>` serves JSON Lines requests over stdin/stdout. Each request specifies an integer `id`, `version:1` and an `operation` (`ready`, `native-check` with `configuration` set to `Debug` or `Release`, `ui-manifest` or `preview`); responses echo `id` with `result` or `error`, and diagnostics go to stderr. The editor serialises requests, restarts the worker after bundle changes or process exit and stops it on cancellation or project close.
+
+`preview` returns a validated snapshot with status `ready`, `unchanged` (reusing the previous snapshot in that session), `building`, `missing` or `invalid`. The worker writes no build or export records; for Standalone projects it may regenerate preview metadata from the installed host, whereas Source projects require a native build.
 
 ### IDE entry points
 
@@ -389,7 +391,7 @@ When generation is needed, the script prepares its private `.tools/luasf-python`
 
 ### Packaging metadata
 
-`Toolchain/packaging_constants.py` owns shared lists and exit codes; `packaging_names.py` owns static `APP_NAME` parsing and filenames; `packaging_metadata.py` owns release settings and the per-invocation timestamp. `resource_constants.py` owns resource groups, prefixes and extensions. Edit these sources and rebuild Toolchain; generated C# constants are build outputs.
+`Toolchain/packaging_constants.py` owns shared lists and exit codes; `packaging_names.py` owns static `APP_NAME` parsing and filenames; `packaging_metadata.py` owns release settings and the per-invocation timestamp; `resource_constants.py` owns resource groups, prefixes and extensions. Rebuild Toolchain after editing these sources (or `editor_protocols.py` / `ui_schema.py`); MSBuild generates the corresponding C# constants in its intermediate directory.
 
 Package metadata, content queries and output preparation have separate commands:
 
@@ -416,14 +418,16 @@ Additional Toolchain commands:
 | `ludork-editor editor-build-metadata csharp <versions.conf> <output.cs> [--build-info <snapshot>]` | Generate assembly metadata; without a snapshot, use development metadata. |
 | `ludork-editor editor-build-metadata validate-payload <root> --build-info <snapshot> [--content-root <directory>]` | Validate dev/release BuildInfo placement. |
 | `ludork-pack game-template archive <repository> <output-directory>` | Archive each gameplay overlay once for all platforms. |
+| `ludork-pack game-template validate-project <root> --template <name> --stage <stage> [--include-server]` | Validate a base template (`base`) or a staged project after applying a gameplay overlay (`composed`), returning the entry template as a JSON string and exiting with code 23 when invalid. |
 | `ludork-pack game-template apply <overlay> <project>` | Copy gameplay files over a staged project by relative path. |
 | `ludork-pack template-archive <templates-root> <output-directory> --platform windows\|macos` | Archive all four game templates. |
 | `ludork-pack configure-project-template <Main.proj> <cpp:true\|false> <ffmpeg:true\|false> --versions-config <versions.conf> [--version X.Y.Z]` | Configure template version metadata. |
 | `ludork-codegen engine-constants <EngineState.hpp> <output.cs>` | Generate editor constants during .NET builds; C++ owns the cell size. |
-| `ludork-codegen runtime-constants cpp <project-root> <output-directory>` | Generate neutral headers under `LudorkGenerated`, including `NetProtocolConstants.hpp`. |
+| `ludork-codegen runtime-constants csharp <output.cs>` | Generate `Ludork.Services.RuntimeConstants` during MSBuild from the shared resource, editor-protocol and UI-schema definitions. |
+| `ludork-codegen runtime-constants cpp <project-root> <output-directory>` | Generate neutral headers under `LudorkGenerated`, including `NetProtocolConstants.hpp`, `EditorProtocolConstants.hpp`, `ResourceFileConstants.hpp` and `UiLimits.hpp`. |
 | `ludork-codegen runtime-constants ts Game [--check]` | Generate `Game/Server/backend/net-protocol.generated.ts` from `Toolchain/runtime_formats.py`. Keep this file with the server sources. Pass `--check` to report missing or stale output without writing. |
 
-`runtime_formats.py` owns archive, encrypted-payload and network-protocol definitions. Runtime constants also read the single decimal `LUDORK_MAX_SHADER_LIGHTS` definition (1–256) in `Engine/Shaders/Lighting/UnoccludedLightPass.frag`. CMake generates headers for game, preview and no-Lua builds under Intermediate, without rewriting identical output. Rebuild Toolchain and native code after changing Python definitions. Rebuild native code after changing built-in shaders or the light limit.
+`runtime_formats.py` owns archive, encrypted-payload, network-protocol and embedded material-analysis version definitions; `editor_protocols.py` owns Bridge, Profiler, PreviewHost and ProjectStateWorker constants; `ui_schema.py` owns native UI limits and the shared editor schema. Runtime constants also read the single decimal `LUDORK_MAX_SHADER_LIGHTS` definition (1–256) in `Engine/Shaders/Lighting/UnoccludedLightPass.frag`. CMake generates headers for game, preview and no-Lua builds under Intermediate, without rewriting identical output. Rebuild Toolchain and native code after changing Python definitions, and rebuild native code after changing built-in shaders or the light limit.
 
 The same command embeds GLSL from `Engine/Shaders/<Module>/` into `LudorkGenerated/Shaders/<Module>.hpp`. Use PascalCase directory and file names. A `.vert` or `.frag` file becomes a `Vertex` or `Fragment` symbol in the module namespace. Nested directories add namespaces. Register complete programs explicitly and use shared fragments only when assembling their consumers. Project shaders under `Assets/Shaders` remain runtime assets.
 
@@ -435,7 +439,7 @@ See [UI Authoring Workflow](https://jasonleon01.github.io/Ludork/docs/trunk/?lan
 |---|---|
 | `ludork-assets ui-assets generate <project-root> [--check]` | Generate Lua Views and window declarations; `--check` reports missing, stale or obsolete output without writing. |
 | `ludork-assets ui-assets manifest <project-root>` | Read-only JSON of input paths/SHA-256 hashes and expected/existing output paths, including window modules and Controller declarations. |
-| `ludork-assets ui-assets validate <project-root> [--structure-only]` | Validate assets; structural mode needs no preview registry. |
+| `ludork-assets ui-assets validate <project-root> [--registry <path>] [--structure-only]` | Validate UI assets; full validation requires source JSON for referenced data, whereas structural validation needs no preview registry. |
 | `ludork-check ui-adapter-check <project-root>` | Check native adapter consistency. |
 | `ludork-build preview validate <project-root>` | Check published preview artefacts. |
 | `ludork-build preview ensure <project-root>` | Recover missing or mismatched Standalone preview JSON. |
@@ -447,7 +451,7 @@ See [UI Authoring Workflow](https://jasonleon01.github.io/Ludork/docs/trunk/?lan
 
 UI generation reads assets and declarations without executing Lua or requiring a Host. Window modules need direct `require` imports and one final `return Ui.DefineWindow(...)`; the optional native base defaults to `Engine.Canvas`. Conflicts are checked before writes; unchanged files retain timestamps and only obsolete generator-marked files are removed. Neither `generate` nor `manifest` runs plug-in hooks or publishes a complete editor Export record. Low-level builds/run/pack commands consume existing project exports; mobile `--check` is preflight only.
 
-System descriptors belong to the project's `Engine/Source/Core/include/UI/UiControlAdapterDescriptors.hpp` and are exported by `PreviewHost --describe`; tools read project JSON rather than an embedded control table. Publication combines `--describe` with `--build-info`, writing only `EditorCache/Preview.json` and `EditorCache/UiPreview.registry.json`. Manifest v3 records a safe project-relative runtime directory, binary names, configuration and registry identity. The build ID hashes declared binaries and exact UTF-8 registry bytes, including the final LF under the fixed registry filename. Identical content is not rewritten.
+System descriptors belong to the project's `Engine/Source/Core/include/UI/UiControlAdapterDescriptors.hpp` and are exported by `PreviewHost --describe`; tools read project JSON rather than an embedded control table. Publication combines `--describe` with `--build-info`, writing only `EditorCache/Preview.json` and `EditorCache/UiPreview.registry.json`. Both files use `formatVersion` 1; each registry property includes a `limits` object, and the manifest records a safe project-relative runtime directory, binary names, configuration and registry identity. The build ID hashes declared binaries and exact UTF-8 registry bytes, including the final LF under the fixed registry filename. Identical content is not rewritten.
 
 Preview copy preserves unrelated cache content and identical shared libraries, rejecting dependency mismatches. Standalone recovery replaces only the two JSON files and is blocked by `Preview.building`; Source metadata requires a rebuild. Staging validation passes `--registry <source-project>/EditorCache/UiPreview.registry.json` explicitly. Native caches need current publication metadata before reuse; no old-path fallback is provided.
 

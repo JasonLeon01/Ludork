@@ -1,3 +1,4 @@
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "PreviewHostSession.hpp"
 
 #include "Protocol/PreviewProtocol.hpp"
@@ -39,26 +40,26 @@ RuntimeData PreviewHostSession::handle(const RuntimeData& requestValue) {
         requestValue, "Preview request");
     const runtime::StructuredArchive::Reader input(request, "Preview request");
     const auto type = input.required<std::string>("type");
-    if (type == HandshakeRequest) {
+    if (type == generated::editor::PreviewHandshake) {
         return handshake(request);
     }
     if (!accepted_) {
         throw std::runtime_error(
             "Preview protocol handshake has not completed");
     }
-    if (type == CloseMapRequest) {
+    if (type == generated::editor::PreviewCloseMap) {
         const runtime::StructuredArchive::Reader close(request,
                                                        "Close map request");
         const auto sessionId = close.required<std::string>("sessionId");
         const auto sceneKey = close.required<std::string>("sceneKey");
         mapSession_.close(sceneKey);
         return RuntimeData(object({
-            {"type", RuntimeData(MapClosedResponse)},
+            {"type", RuntimeData(generated::editor::PreviewMapClosed)},
             {"sessionId", RuntimeData(sessionId)},
             {"sceneKey", RuntimeData(sceneKey)},
         }));
     }
-    if (type == RenderMapRequest) {
+    if (type == generated::editor::PreviewRenderMap) {
         engineState().setScale(1.0f);
         return mapSession_.render(request, frameFiles_);
     }
@@ -71,31 +72,31 @@ RuntimeData PreviewHostSession::handle(const RuntimeData& requestValue) {
                                     *materials, "Preview request.materials"));
     const ludork::engine::materials::MaterialResource::ScopedOverrides
         materialScope(materialDocuments);
-    if (type == DescribeMaterialsRequest) {
+    if (type == generated::editor::PreviewDescribeMaterials) {
         return MaterialPreviewSession::describe();
     }
-    if (type == RenderMaterialRequest) {
+    if (type == generated::editor::PreviewRenderMaterial) {
         engineState().setScale(1.0f);
         return materialSession_.render(request, frameFiles_);
     }
-    if (type == RenderUiRequest) {
+    if (type == generated::editor::PreviewRender) {
         return uiSession_.render(request, frameFiles_);
     }
-    if (type == HitTestRequest) {
+    if (type == generated::editor::PreviewHitTest) {
         return uiSession_.hitTest(request);
     }
-    if (type == ResolveReparentRequest) {
+    if (type == generated::editor::PreviewResolveReparent) {
         return uiSession_.resolveReparent(request);
     }
-    if (type == RenderActorBatchRequest) {
+    if (type == generated::editor::PreviewRenderActorBatch) {
         engineState().setScale(1.0f);
         return actorRenderer_.render(request, frameFiles_);
     }
-    if (type == RenderParticleRequest) {
+    if (type == generated::editor::PreviewRenderParticle) {
         engineState().setScale(1.0f);
         return particleSession_.render(request, frameFiles_);
     }
-    if (type == RenderSubtitleRequest) {
+    if (type == generated::editor::PreviewRenderSubtitle) {
         return subtitleSession_.render(request, frameFiles_);
     }
     throw std::invalid_argument("Unknown preview request type: " + type);
@@ -115,7 +116,7 @@ RuntimeData PreviewHostSession::handshake(const RuntimeData::Map& request) {
     const auto requestedFingerprint =
         input.required<std::string>("adapterFingerprint");
     const bool accepted =
-        requestedProtocol == protocolVersion &&
+        requestedProtocol == generated::editor::PreviewVersion &&
         requestedFingerprint == adapterFingerprint_ &&
         input.required<std::string>("registryHash") == registryHash_;
     std::string message;
@@ -151,9 +152,9 @@ RuntimeData PreviewHostSession::handshake(const RuntimeData::Map& request) {
     capabilities.emplace_back(RuntimeData("mapMaterialSnapshots"));
     capabilities.emplace_back(RuntimeData("persistentFrames"));
     return RuntimeData(object({
-        {"type", RuntimeData(HandshakeResponse)},
+        {"type", RuntimeData(generated::editor::PreviewHandshake)},
         {"accepted", RuntimeData(accepted)},
-        {"protocolVersion", RuntimeData(protocolVersion)},
+        {"protocolVersion", RuntimeData(generated::editor::PreviewVersion)},
         {"adapterFingerprint", RuntimeData(adapterFingerprint_)},
         {"registryHash", RuntimeData(registryHash_)},
         {"capabilities", RuntimeData(std::move(capabilities))},

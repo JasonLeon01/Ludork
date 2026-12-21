@@ -4,6 +4,7 @@
 
 #include <CustomParticles/CommonTipController.hpp>
 #include <EditorCommandServices.hpp>
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include <Panorama/PanoramaController.hpp>
 #include <Manager/ActorAudioBridge.hpp>
 #include <Manager/AudioManager.hpp>
@@ -29,12 +30,13 @@ void registerEditorCommands(lua_State* state) {
         state, "GlobalCore", "System", "exit",
         ludork::standard::EditorCommandHandler::Shutdown);
     ludork::standard::registerEditorCommandBoolControlHandler(
-        state, "performanceMonitor", &PerformanceProfiler::setEnabled);
+        state, ludork::generated::editor::BridgePerformanceMonitor,
+        &PerformanceProfiler::setEnabled);
 }
 
 void unregisterEditorCommands(lua_State* state) noexcept {
     ludork::standard::unregisterEditorCommandBoolControlHandler(
-        state, "performanceMonitor");
+        state, ludork::generated::editor::BridgePerformanceMonitor);
     ludork::standard::unregisterEditorCommandModule(
         state, "GlobalCore", ludork::standard::EditorCommandHandler::Shutdown);
 }

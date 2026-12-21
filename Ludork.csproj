@@ -103,7 +103,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <LudorkToolchainInput Include="$(LudorkToolchainDirectory)/**/*" />
+    <LudorkCodegenInput Include="$(LudorkToolchainDirectory)/**/*;$(MSBuildProjectFullPath);Toolchain/generated_files.py" />
+    <EngineConstantsInput Include="Game/Engine/Source/Core/include/EngineState.hpp;Toolchain/engine_constants.py" />
+    <ProjectToolConstantsInput Include="Toolchain/packaging_constants.py;Toolchain/project_tool_constants.py;Toolchain/project_entry.py;Toolchain/resource_constants.py" />
+    <RuntimeConstantsInput Include="Toolchain/runtime_constants.py;Toolchain/resource_constants.py;Toolchain/editor_protocols.py;Toolchain/ui_schema.py;Toolchain/runtime_formats.py" />
   </ItemGroup>
 
   <Target
@@ -173,13 +176,11 @@
 
   <Target
       Name="GenerateEngineConstants"
-      Inputs="$(MSBuildProjectDirectory)/Game/Engine/Source/Core/include/EngineState.hpp;$(MSBuildProjectDirectory)/Toolchain/engine_constants.py;@(LudorkToolchainInput);$(MSBuildProjectFullPath)"
-      Outputs="$(IntermediateOutputPath)EngineConstants.g.cs">
+      Inputs="@(LudorkCodegenInput);@(EngineConstantsInput);$(IntermediateOutputPath)EngineConstants.g.cs"
+      Outputs="$(IntermediateOutputPath)EngineConstants.g.cs.stamp">
     <Error Condition="!Exists('$(LudorkCodegenTool)')" Text="Toolchain was not found. Run tools/init for this platform first." />
     <Exec Command="&quot;$(LudorkCodegenTool)&quot; engine-constants &quot;$(MSBuildProjectDirectory)/Game/Engine/Source/Core/include/EngineState.hpp&quot; &quot;$(IntermediateOutputPath)EngineConstants.g.cs&quot;" />
-    <ItemGroup>
-      <FileWrites Include="$(IntermediateOutputPath)EngineConstants.g.cs" />
-    </ItemGroup>
+    <Touch Files="$(IntermediateOutputPath)EngineConstants.g.cs.stamp" AlwaysCreate="true" />
   </Target>
 
   <Target
@@ -188,18 +189,17 @@
       DependsOnTargets="GenerateEngineConstants">
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)EngineConstants.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)EngineConstants.g.cs;$(IntermediateOutputPath)EngineConstants.g.cs.stamp" />
     </ItemGroup>
   </Target>
 
   <Target
       Name="GenerateProjectToolConstants"
       DependsOnTargets="GenerateEngineConstants"
-      Inputs="$(MSBuildProjectDirectory)/Toolchain/packaging_constants.py;$(MSBuildProjectDirectory)/Toolchain/project_tool_constants.py;@(LudorkToolchainInput);$(MSBuildProjectFullPath)"
-      Outputs="$(IntermediateOutputPath)ProjectToolConstants.g.cs">
+      Inputs="@(LudorkCodegenInput);@(ProjectToolConstantsInput);$(IntermediateOutputPath)ProjectToolConstants.g.cs"
+      Outputs="$(IntermediateOutputPath)ProjectToolConstants.g.cs.stamp">
     <Exec Command="&quot;$(LudorkCodegenTool)&quot; project-tool-constants &quot;$(IntermediateOutputPath)ProjectToolConstants.g.cs&quot;" />
-    <ItemGroup>
-      <FileWrites Include="$(IntermediateOutputPath)ProjectToolConstants.g.cs" />
-    </ItemGroup>
+    <Touch Files="$(IntermediateOutputPath)ProjectToolConstants.g.cs.stamp" AlwaysCreate="true" />
   </Target>
 
   <Target
@@ -208,6 +208,26 @@
       DependsOnTargets="GenerateProjectToolConstants">
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)ProjectToolConstants.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)ProjectToolConstants.g.cs;$(IntermediateOutputPath)ProjectToolConstants.g.cs.stamp" />
+    </ItemGroup>
+  </Target>
+
+  <Target
+      Name="GenerateRuntimeConstants"
+      DependsOnTargets="GenerateEngineConstants"
+      Inputs="@(LudorkCodegenInput);@(RuntimeConstantsInput);$(IntermediateOutputPath)RuntimeConstants.g.cs"
+      Outputs="$(IntermediateOutputPath)RuntimeConstants.g.cs.stamp">
+    <Exec Command="&quot;$(LudorkCodegenTool)&quot; runtime-constants csharp &quot;$(IntermediateOutputPath)RuntimeConstants.g.cs&quot;" />
+    <Touch Files="$(IntermediateOutputPath)RuntimeConstants.g.cs.stamp" AlwaysCreate="true" />
+  </Target>
+
+  <Target
+      Name="IncludeRuntimeConstants"
+      BeforeTargets="BeforeCompile"
+      DependsOnTargets="GenerateRuntimeConstants">
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)RuntimeConstants.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)RuntimeConstants.g.cs;$(IntermediateOutputPath)RuntimeConstants.g.cs.stamp" />
     </ItemGroup>
   </Target>
 

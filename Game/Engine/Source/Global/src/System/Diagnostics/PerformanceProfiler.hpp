@@ -123,8 +123,6 @@ private:
     static double seconds(
         std::chrono::steady_clock::duration duration) noexcept;
 
-    static constexpr std::size_t sampleFrameCount_ = 30;
-    static constexpr std::size_t maximumLogicTickCount_ = 256;
     static std::atomic_bool enabled_;
     static std::atomic_uint64_t generation_;
     static std::mutex mutex_;

@@ -49,7 +49,7 @@ public sealed partial class ActorPreviewService
         }
         JsonObject request = new()
         {
-            ["type"] = "renderActorBatch",
+            ["type"] = RuntimeConstants.PreviewRenderActorBatch,
             ["generation"] = requestGeneration,
             ["time"] = elapsed.TotalSeconds,
             ["items"] = items,
@@ -57,7 +57,7 @@ public sealed partial class ActorPreviewService
         };
         JsonObject response = await connection.ExchangeAsync(request, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!string.Equals(getString(response, "type"), "actorFrame", StringComparison.Ordinal))
+        if (!string.Equals(getString(response, "type"), RuntimeConstants.PreviewActorFrame, StringComparison.Ordinal))
             throw new InvalidDataException(getString(response, "message", "PreviewHost returned an invalid actor frame."));
         long responseGeneration = response["generation"]?.GetValue<long>() ?? 0;
         if (responseGeneration != requestGeneration)

@@ -39,9 +39,6 @@ struct MaterialPreviewSession::Impl {
     std::string sourcePath;
     std::optional<ludork::runtime::AssetStore::AssetStat> sourceStamp;
     std::optional<sf::Color> backgroundColour;
-
-private:
-    static constexpr char FrameResponse[] = "materialFrame";
 };
 
 }  // namespace ludork::preview_host

@@ -52,8 +52,8 @@ internal sealed class BlueprintExport
     internal bool HasModifiedOutputs(Snapshot previous) => outputs.Any(pair =>
         previous.Outputs.TryGetValue(pair.Key, out string? hash) && hash != pair.Value);
 
-    internal static bool IsScriptDependency(string path) => path.EndsWith("_meta.lua", StringComparison.Ordinal)
-        || path.StartsWith("Scripts/Enums/", StringComparison.Ordinal) && path.EndsWith(".lua", StringComparison.Ordinal)
+    internal static bool IsScriptDependency(string path) => path.EndsWith(RuntimeConstants.MetadataSourceSuffix, StringComparison.Ordinal)
+        || path.StartsWith("Scripts/Enums/", StringComparison.Ordinal) && path.EndsWith(RuntimeConstants.LuaSourceExtension, StringComparison.Ordinal)
         || path.StartsWith("Scripts/stub/", StringComparison.Ordinal) && path.EndsWith(".d.lua", StringComparison.Ordinal);
 
     internal Snapshot Capture(IEnumerable<string> generatedPaths, CancellationToken token)
@@ -61,7 +61,7 @@ internal sealed class BlueprintExport
         if (units.Count != 0)
         {
             HashSet<string> generated = generatedPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string scripts = Path.Combine(projectPath, "Scripts");
+            string scripts = Path.Combine(projectPath, RuntimeConstants.ScriptGroup);
             if (!EditorPathSandbox.TryResolve(projectPath, scripts, out _))
                 throw new InvalidDataException("Missing or invalid Scripts directory: " + scripts);
             List<string> paths = [];
@@ -90,7 +90,7 @@ internal sealed class BlueprintExport
                     }
                     string relative = Path.GetRelativePath(projectPath, entry).Replace('\\', '/');
                     if (!generated.Contains(relative) && (IsScriptDependency(relative)
-                        || relative.StartsWith("Scripts/Mixins/", StringComparison.Ordinal) && relative.EndsWith(".lua", StringComparison.Ordinal)))
+                        || relative.StartsWith(RuntimeConstants.MixinScriptPathPrefix, StringComparison.Ordinal) && relative.EndsWith(RuntimeConstants.LuaSourceExtension, StringComparison.Ordinal)))
                         paths.Add(relative);
                 }
             }
@@ -109,7 +109,7 @@ internal sealed class BlueprintExport
         HashSet<string> changed = dependencies.Keys.Concat(previous?.Dependencies.Keys ?? Enumerable.Empty<string>())
             .Where(path => previous?.Dependencies.GetValueOrDefault(path) != dependencies.GetValueOrDefault(path))
             .ToHashSet(StringComparer.Ordinal);
-        bool all = previous is null || changed.Any(path => !path.StartsWith("Scripts/Mixins/", StringComparison.Ordinal));
+        bool all = previous is null || changed.Any(path => !path.StartsWith(RuntimeConstants.MixinScriptPathPrefix, StringComparison.Ordinal));
         Unit[] pending = units.Values.Where(unit => all || outputs[unit.Id] == "missing"
             || previous!.Outputs.GetValueOrDefault(unit.Id) != outputs[unit.Id]
             || inputsChanged(unit, previous, changed)).OrderBy(unit => unit.Id, StringComparer.Ordinal).ToArray();
@@ -180,8 +180,8 @@ internal sealed class BlueprintExport
                 {
                     return true;
                 }
-                if (path.Length != 0 && (changed.Contains("Scripts/Mixins/" + path)
-                    || changed.Contains("Scripts/Mixins/" + path[..^4] + "_meta.lua")))
+                if (path.Length != 0 && (changed.Contains(RuntimeConstants.MixinScriptPathPrefix + path)
+                    || changed.Contains(RuntimeConstants.MixinScriptPathPrefix + path[..^RuntimeConstants.LuaSourceExtension.Length] + RuntimeConstants.MetadataSourceSuffix)))
                     return true;
             }
             if (unit.Source["parent"] is not JsonValue parent || !parent.TryGetValue(out string? reference)

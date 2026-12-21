@@ -27,6 +27,7 @@ from .ldpak import (
     validate_ldpak_source,
     validate_runtime_ldpak_layout,
 )
+from .material_parameters import material_parameter_declarations
 from .pack_error import DataCodecError, PackError
 from .package_contents import compiled_asset_files, excluded_entries, reject_asset_link
 from .package_staging import package_staging
@@ -36,13 +37,14 @@ from .packaging_constants import (
     EXIT_PROJECT,
     RUNTIME_SETTINGS_FILES,
 )
-from .resource_constants import DATA_EXTENSION, ENCRYPTED_DATA_EXTENSION, RESOURCE_PACKAGES, SHADER_EXTENSIONS
+from .resource_constants import DATA_EXTENSION, DEFAULT_MATERIAL_FILE, ENCRYPTED_DATA_EXTENSION, RESOURCE_PACKAGES, SHADER_EXTENSIONS
 from .runtime_formats import (
     DATA_MAGIC,
     ENCRYPTED_HEADER as HEADER,
     ENCRYPTED_VERSION as VERSION,
     ENCRYPTED_ZLIB_FLAG as FLAG_ZLIB,
     KEY_SEED,
+    MATERIAL_ANALYSIS_VERSION,
     MAX_DATA_SIZE,
     MAX_SHADER_SIZE,
     SHADER_MAGIC,
@@ -230,21 +232,11 @@ def _read_json_data(source_path: pathlib.Path) -> object:
 
 
 def _material_parameter_types(value: dict, path: pathlib.Path) -> dict[str, str]:
-    parameters = value.get("parameters")
-    if not isinstance(parameters, list):
-        raise DataCodecError(f"Invalid material parameters in {path}. Run editor Export first.")
-    types = {}
-    for index, entry in enumerate(parameters):
-        if not isinstance(entry, dict):
-            raise DataCodecError(f"Invalid material parameters[{index}] in {path}. Run editor Export first.")
-        identifier = entry.get("id")
-        kind = entry.get("type")
-        if (not isinstance(identifier, str) or not identifier or identifier in types
-                or kind not in ("float", "vec2", "vec3", "vec4", "color", "bool", "texture")
-                or "default" not in entry):
-            raise DataCodecError(f"Invalid material parameters[{index}] in {path}. Run editor Export first.")
-        types[identifier] = kind
-    return types
+    try:
+        declarations = material_parameter_declarations(value, str(path))
+    except ValueError as error:
+        raise DataCodecError(f"{error}. Run editor Export first.") from error
+    return {identifier: entry["type"] for identifier, entry in declarations.items()}
 
 
 def _validate_material(value: dict, path: pathlib.Path, *, is_default: bool) -> None:
@@ -265,7 +257,8 @@ def _validate_material(value: dict, path: pathlib.Path, *, is_default: bool) -> 
     analysis = content.get("analysis")
     if (not isinstance(uniforms, dict) or not all(isinstance(uniforms.get(name), list) for name in passes)
             or not isinstance(content.get("usesLocalPosition"), bool)
-            or not isinstance(analysis, dict) or not isinstance(analysis.get("instructions"), list)
+            or not isinstance(analysis, dict) or type(analysis.get("version")) is not int
+            or analysis["version"] != MATERIAL_ANALYSIS_VERSION or not isinstance(analysis.get("instructions"), list)
             or not isinstance(analysis.get("outputs"), list)):
         raise DataCodecError(f"Invalid material metadata in {path}. Run editor Export first.")
     for name in passes:
@@ -297,8 +290,8 @@ def _read_compiled_asset(data_root: pathlib.Path, path: pathlib.Path) -> tuple[d
     value = _read_json_data(path)
     if not isinstance(value, dict):
         raise DataCodecError(f"Expected a JSON object: {path}")
-    if relative.parts[0] in ("DefaultMaterial.json", "Materials"):
-        _validate_material(value, path, is_default=relative.parts == ("DefaultMaterial.json",))
+    if relative.parts[0] in (DEFAULT_MATERIAL_FILE, "Materials"):
+        _validate_material(value, path, is_default=relative.parts == (DEFAULT_MATERIAL_FILE,))
         return value, []
     graphs = []
     if relative.parts[0] == "General":

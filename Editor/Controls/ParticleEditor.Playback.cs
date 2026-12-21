@@ -319,8 +319,11 @@ public sealed partial class ParticleEditor
             while (!token.IsCancellationRequested && (pendingLoad || pendingSeek || pendingRender || pendingDelta > 0))
             {
                 revision = generation;
-                string command = pendingLoad || invalidPreviewAsset ? "load" : pendingSeek ? "seek" : pendingDelta > 0 ? "advance" : "render";
-                JsonObject? asset = command == "load" ? previewAsset() : null;
+                string command = pendingLoad || invalidPreviewAsset ? RuntimeConstants.PreviewLoad
+                    : pendingSeek ? RuntimeConstants.PreviewSeek
+                    : pendingDelta > 0 ? RuntimeConstants.PreviewAdvance
+                    : RuntimeConstants.PreviewRender;
+                JsonObject? asset = command == RuntimeConstants.PreviewLoad ? previewAsset() : null;
                 string? soloTrack = asset is not null && solo.IsChecked == true && track is JsonObject selected
                     ? text(selected, "name", "Track") : null;
                 long parameterRevision = debugParameters.Revision;
@@ -329,15 +332,16 @@ public sealed partial class ParticleEditor
                 double delta = pendingDelta;
                 double target = targetTime;
                 pendingRender = false;
-                if (command == "load")
+                if (command == RuntimeConstants.PreviewLoad)
                     pendingLoad = false;
-                if (command == "advance")
+                if (command == RuntimeConstants.PreviewAdvance)
                     pendingDelta = 0;
                 string? soloSound = asset is not null && solo.IsChecked == true && soundTrack is JsonObject sound
                     ? text(sound, "name") : null;
                 long audioRevision = soundRevision;
                 ParticlePreviewOptions options = new(motion, trailPosition.X, trailPosition.Y, trailBreak,
-                    ribbonGuides.IsChecked == true, command == "advance" && playing && mute.IsVisible && mute.IsChecked != true, soloSound);
+                    ribbonGuides.IsChecked == true,
+                    command == RuntimeConstants.PreviewAdvance && playing && mute.IsVisible && mute.IsChecked != true, soloSound);
                 trailBreak = false;
                 ParticlePreviewFrame? frame = await client.RenderAsync(command, revision, frameWidth, frameHeight,
                     (double)(previewZoom.Value ?? 1), (double)(playbackSpeed.Value ?? 1), Key, asset,
@@ -345,9 +349,9 @@ public sealed partial class ParticleEditor
                 if (revision != generation || frame is null)
                     continue;
                 sentParameterRevision = parameterRevision;
-                if (command == "load" && target > 0)
+                if (command == RuntimeConstants.PreviewLoad && target > 0)
                     pendingSeek = true;
-                if (command == "seek")
+                if (command == RuntimeConstants.PreviewSeek)
                     pendingSeek = frame.Seeking;
                 currentTime = frame.Time;
                 previewSurface.SetFrame(frame);

@@ -53,16 +53,16 @@ public sealed partial class SubtitleWindow
         Grid result = new();
         result.Children.Add(preview);
         result.Children.Add(previewStatus);
-        preview.SizeChanged += (_, _) => requestPreview("render");
+        preview.SizeChanged += (_, _) => requestPreview(RuntimeConstants.PreviewRender);
         return result;
     }
 
     private Control createPlaybackToolbar(ScrollViewer timelineScroll)
     {
         WrapPanel toolbar = new() { Margin = new Thickness(8) };
-        play.Click += (_, _) => requestPreview(desiredPlaying ? "pause" : "play");
+        play.Click += (_, _) => requestPreview(desiredPlaying ? RuntimeConstants.PreviewPause : RuntimeConstants.PreviewPlay);
         toolbar.Children.Add(play);
-        toolbar.Children.Add(button("SUBTITLE_STOP", () => requestPreview("stop")));
+        toolbar.Children.Add(button("SUBTITLE_STOP", () => requestPreview(RuntimeConstants.PreviewStop)));
         position.Width = 105;
         position.FormatString = "0.###";
         position.ValueChanged += (_, _) =>
@@ -70,7 +70,7 @@ public sealed partial class SubtitleWindow
             if (syncingPosition || position.Value is not decimal time)
                 return;
             seekTarget = (double)time;
-            requestPreview("seek");
+            requestPreview(RuntimeConstants.PreviewSeek);
         };
         toolbar.Children.Add(position);
         toolbar.Children.Add(new TextBlock { Text = "s", VerticalAlignment = VerticalAlignment.Center });
@@ -81,14 +81,14 @@ public sealed partial class SubtitleWindow
             videoLabel.Text = string.Empty;
             videoDuration = 0;
             updateTimelineDuration();
-            requestPreview("load");
+            requestPreview(RuntimeConstants.PreviewLoad);
         }));
         toolbar.Children.Add(videoLabel);
-        mute.IsCheckedChanged += (_, _) => requestPreview("render");
+        mute.IsCheckedChanged += (_, _) => requestPreview(RuntimeConstants.PreviewRender);
         toolbar.Children.Add(mute);
         toolbar.Children.Add(new TextBlock { Text = L("SUBTITLE_PREVIEW_LANGUAGE"), VerticalAlignment = VerticalAlignment.Center });
         previewLanguage.Width = 100;
-        previewLanguage.TextChanged += (_, _) => requestPreview("render");
+        previewLanguage.TextChanged += (_, _) => requestPreview(RuntimeConstants.PreviewRender);
         toolbar.Children.Add(previewLanguage);
         toolbar.Children.Add(new TextBlock { Text = L("SUBTITLE_ZOOM"), VerticalAlignment = VerticalAlignment.Center });
         NumericUpDown zoom = EditorInputs.CreateNumericUpDown(1, 0.05m, 20, 0.25m);
@@ -130,7 +130,7 @@ public sealed partial class SubtitleWindow
         }
         videoPath = path;
         videoLabel.Text = Path.GetFileName(path);
-        requestPreview("load");
+        requestPreview(RuntimeConstants.PreviewLoad);
     }
 
     private void initializePreview()
@@ -139,10 +139,10 @@ public sealed partial class SubtitleWindow
         client = new SubtitlePreviewClient(runtime);
         runtime.Changed += runtimeChanged;
         previewTimer.Tick += previewTick;
-        requestPreview("load");
+        requestPreview(RuntimeConstants.PreviewLoad);
     }
 
-    private void previewTick(object? sender, EventArgs args) => requestPreview("render");
+    private void previewTick(object? sender, EventArgs args) => requestPreview(RuntimeConstants.PreviewRender);
 
     private void runtimeChanged(object? sender, EventArgs args)
     {
@@ -152,7 +152,7 @@ public sealed partial class SubtitleWindow
             return;
         }
         if (runtime.IsReady)
-            requestPreview("load");
+            requestPreview(RuntimeConstants.PreviewLoad);
         else
         {
             previewLoaded = false;
@@ -169,22 +169,22 @@ public sealed partial class SubtitleWindow
         {
             resumeAfterScrub = desiredPlaying;
             scrubbing = true;
-            requestPreview("pause");
+            requestPreview(RuntimeConstants.PreviewPause);
         }
         seekTarget = time;
         currentTime = time;
         timeline.CurrentTime = time;
-        requestPreview("seek");
+        requestPreview(RuntimeConstants.PreviewSeek);
         if (finished)
         {
             scrubbing = false;
-            requestPreview(resumeAfterScrub ? "play" : "pause");
+            requestPreview(resumeAfterScrub ? RuntimeConstants.PreviewPlay : RuntimeConstants.PreviewPause);
         }
     }
 
     private void requestPreview(string command)
     {
-        if (command == "load")
+        if (command == RuntimeConstants.PreviewLoad)
         {
             pendingLoad = true;
             pendingSeek = false;
@@ -193,9 +193,9 @@ public sealed partial class SubtitleWindow
             seekTarget = 0;
             assetDirty = true;
         }
-        else if (command is "play" or "pause")
+        else if (command is RuntimeConstants.PreviewPlay or RuntimeConstants.PreviewPause)
         {
-            desiredPlaying = command == "play";
+            desiredPlaying = command == RuntimeConstants.PreviewPlay;
             pendingState = true;
             if (desiredPlaying && timeline.Duration > 0 && currentTime >= timeline.Duration)
             {
@@ -203,16 +203,16 @@ public sealed partial class SubtitleWindow
                 pendingSeek = true;
             }
         }
-        else if (command == "stop")
+        else if (command == RuntimeConstants.PreviewStop)
         {
             desiredPlaying = false;
             pendingState = true;
             seekTarget = 0;
             pendingSeek = true;
         }
-        else if (command == "seek")
+        else if (command == RuntimeConstants.PreviewSeek)
             pendingSeek = true;
-        if (command != "render" || assetDirty)
+        if (command != RuntimeConstants.PreviewRender || assetDirty)
             generation++;
         pendingRender = true;
         if (client is not null && !workerRunning && previewLifetime is { IsCancellationRequested: false })
@@ -238,7 +238,7 @@ public sealed partial class SubtitleWindow
                     previewTimer.Stop();
                     play.Content = L("SUBTITLE_PLAY");
                     if (previewLoaded)
-                        await activeClient.RenderAsync("pause", generation, 640, 480, null,
+                        await activeClient.RenderAsync(RuntimeConstants.PreviewPause, generation, 640, 480, null,
                             previewLanguage.Text ?? "en_GB", videoPath, mute.IsChecked == true, currentTime, token);
                     if (invalidRevision != generation || pendingRender)
                         continue;
@@ -246,17 +246,21 @@ public sealed partial class SubtitleWindow
                     break;
                 }
                 long revision = generation;
-                string command = pendingLoad ? "load" : pendingState && !desiredPlaying ? "pause" : pendingSeek ? "seek" : pendingState ? "play" : "render";
-                JsonObject? asset = assetDirty || command == "load" ? (JsonObject)data.DeepClone() : null;
+                string command = pendingLoad ? RuntimeConstants.PreviewLoad
+                    : pendingState && !desiredPlaying ? RuntimeConstants.PreviewPause
+                    : pendingSeek ? RuntimeConstants.PreviewSeek
+                    : pendingState ? RuntimeConstants.PreviewPlay
+                    : RuntimeConstants.PreviewRender;
+                JsonObject? asset = assetDirty || command == RuntimeConstants.PreviewLoad ? (JsonObject)data.DeepClone() : null;
                 assetDirty = false;
                 pendingRender = false;
-                if (command == "load") pendingLoad = false;
-                if (command == "seek") pendingSeek = false;
-                if (command is "play" or "pause") pendingState = false;
+                if (command == RuntimeConstants.PreviewLoad) pendingLoad = false;
+                if (command == RuntimeConstants.PreviewSeek) pendingSeek = false;
+                if (command is RuntimeConstants.PreviewPlay or RuntimeConstants.PreviewPause) pendingState = false;
                 SubtitlePreviewFrame? frame = await activeClient.RenderAsync(command, revision,
                     Math.Clamp((int)preview.Bounds.Width, 360, 1920), Math.Clamp((int)preview.Bounds.Height, 240, 1080),
                     asset, previewLanguage.Text ?? "en_GB", videoPath, mute.IsChecked == true, seekTarget, token);
-                if (command == "load" && frame is not null)
+                if (command == RuntimeConstants.PreviewLoad && frame is not null)
                     previewLoaded = true;
                 if (frame is null || revision != generation)
                     continue;

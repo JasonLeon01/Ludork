@@ -6,53 +6,30 @@ import pathlib
 import re
 
 from .json_utils import strict_json
+from .material_parameters import material_parameter_declarations
 from .path_utils import is_link
-from .resource_constants import ASSET_PATH_PREFIX, PACKAGE_EXTENSION
+from .resource_constants import (
+    ASSET_GROUP, ASSET_PATH_PREFIX, DATA_EXTENSION, DATA_GROUP, DATA_PATH_PREFIX,
+    PACKAGE_EXTENSION,
+)
+from .ui_schema import (
+    CURVE_TYPES, FIELDS, MATERIAL_WIDTHS, MIN_ITEMS, OBJECTS,
+    RANGES, REFERENCES, REQUIRED_IF, TRACKS,
+)
 from .ui_control_registry import UiControlRegistry, load_registry
 from .ui_property_values import (
+    FLOAT32_MAX,
     INT32_MAX,
-    INT32_MIN,
     UiAssetError,
-    _finite_number,
     _float_number,
-    _integer,
     _pair,
-    _validate_integer_array,
+    _validate_range,
     _validate_property_type,
 )
 
 
-ASSETS_RELATIVE_PATH = pathlib.Path("Data") / "UI"
-ASSET_FIELDS = {
-    "type",
-    "designSize",
-    "palette",
-    "root",
-    "animations",
-}
-DESIGN_SIZE_FIELDS = {"width", "height"}
-PALETTE_FIELDS = {"exposed", "displayName", "category"}
-NODE_FIELDS = {
-    "name",
-    "controlId",
-    "properties",
-    "slot",
-    "editor",
-    "children",
-}
-EDITOR_FIELDS = {"previewText"}
-CANVAS_SLOT_FIELDS = {
-    "anchors",
-    "offsets",
-    "alignment",
-    "autoSize",
-    "zOrder",
-}
-ANCHOR_FIELDS = {"min", "max"}
-OFFSET_FIELDS = {"left", "top", "right", "bottom"}
-ANIMATION_FIELDS = {"name", "target", "duration", "pivot", "tracks"}
-ANIMATION_TRACK_FIELDS = {"translation", "rotation", "scale", "colour"}
-ANIMATION_KEY_FIELDS = {"time", "value"}
+ASSETS_RELATIVE_PATH = pathlib.Path(DATA_GROUP) / "UI"
+ALLOWED = {name: set(fields) for name, fields in FIELDS.items()}
 
 
 def _load_json(path: pathlib.Path) -> dict[str, object]:
@@ -85,9 +62,9 @@ def _validate_asset_key(value: object, label: str) -> str:
     if "." in key.name:
         raise UiAssetError(f"{label} must not include an extension")
     prefixes = (
-        "Assets",
+        ASSET_GROUP,
         "UI",
-        "Data/UI",
+        ASSETS_RELATIVE_PATH.as_posix(),
     )
     if any(value == prefix or value.startswith(prefix + "/") for prefix in prefixes):
         raise UiAssetError(
@@ -109,75 +86,12 @@ def _asset_key_from_path(
 
 def _reject_unknown_fields(
     value: dict[str, object],
-    allowed: set[str],
+    allowed: set[str] | dict[str, str],
     label: str,
 ) -> None:
-    unknown = sorted(set(value) - allowed)
+    unknown = sorted(value.keys() - allowed)
     if unknown:
         raise UiAssetError(f"{label} has unknown field {unknown[0]}")
-
-
-def _validate_property_semantics(
-    control_id: str,
-    property_id: str,
-    value: object,
-    label: str,
-) -> None:
-    if (
-        control_id == "Engine.ListView"
-        and property_id == "columns"
-        and _integer(value, label) <= 0
-    ):
-        raise UiAssetError(f"{label} must be positive")
-    if (
-        control_id == "Engine.TabView"
-        and property_id == "items"
-        and isinstance(value, list)
-        and not value
-    ):
-        raise UiAssetError(f"{label} must not be empty")
-    if (
-        control_id == "Engine.WrapBox"
-        and property_id == "count"
-        and _integer(value, label) < 0
-    ):
-        raise UiAssetError(f"{label} cannot be negative")
-    if (
-        control_id in {"Engine.Canvas", "Engine.Window"}
-        and property_id == "size"
-        and isinstance(value, list)
-        and any(
-            _integer(component, f"{label}[{index}]") > INT32_MAX
-            for index, component in enumerate(value)
-        )
-    ):
-        raise UiAssetError(f"{label} components must not exceed {INT32_MAX}")
-    if (
-        (
-            property_id == "scale"
-            or control_id == "Engine.WrapBox" and property_id == "size"
-        )
-        and isinstance(value, list)
-        and any(
-            _float_number(component, f"{label}[{index}]") < 0.0
-            for index, component in enumerate(value)
-        )
-    ):
-        raise UiAssetError(f"{label} components cannot be negative")
-    ranges = {
-        "characterSize": (1.0, 512.0),
-        "slantAngle": (-45.0, 45.0),
-        "letterSpacing": (0.1, 10.0),
-        "lineSpacing": (0.1, 10.0),
-        "outlineThickness": (0.0, 32.0),
-        "glowRadius": (0.0, 64.0),
-        "glowIntensity": (0.0, 1.0),
-    }
-    if property_id in ranges:
-        minimum, maximum = ranges[property_id]
-        number = _finite_number(value, label)
-        if number < minimum or number > maximum:
-            raise UiAssetError(f"{label} must be between {minimum:g} and {maximum:g}")
 
 
 def _safe_project_path(
@@ -217,22 +131,17 @@ def _game_asset_path(
         raise UiAssetError(f"{label} must use a canonical /Game/Assets/ path")
     path = _safe_project_path(
         project_root,
-        str(pathlib.PurePosixPath("Assets", relative)),
+        str(pathlib.PurePosixPath(ASSET_GROUP, relative)),
         label,
     )
     return path, relative
 
 
-def _is_exact_case_asset_file(
+def _is_exact_case_file(
     project_root: pathlib.Path,
     relative: pathlib.PurePosixPath,
 ) -> bool:
-    current = project_root / "Assets"
-    if not project_root.is_dir() or not any(
-        child.name == "Assets" and not is_link(child) and child.is_dir()
-        for child in project_root.iterdir()
-    ):
-        return False
+    current = project_root
     for part in relative.parts:
         if not current.is_dir():
             return False
@@ -243,6 +152,25 @@ def _is_exact_case_asset_file(
     return current.is_file()
 
 
+def _require_asset(project_root: pathlib.Path, value: str, label: str, *, shader: bool = False) -> None:
+    _, relative = _game_asset_path(project_root, value, label)
+    if shader and relative.parts[0] != "Shaders":
+        raise UiAssetError(f"{label} must use a canonical /Game/Assets/Shaders/ path")
+    if not _is_exact_case_file(project_root, pathlib.PurePosixPath(ASSET_GROUP, relative)):
+        raise UiAssetError(f"{label} resource was not found: {value}")
+
+
+def _source_data(
+    project_root: pathlib.Path, source: pathlib.PurePosixPath, expected: str | None, label: str
+) -> dict:
+    if not _is_exact_case_file(project_root, source):
+        raise UiAssetError(f"{label} source JSON was not found: {source}")
+    data = _load_json(project_root / source)
+    if expected and data.get("type") != expected:
+        raise UiAssetError(f"{label} must reference a {expected}: {source}")
+    return data
+
+
 def _validate_property_reference(
     project_root: pathlib.Path,
     registry: UiControlRegistry,
@@ -250,94 +178,100 @@ def _validate_property_reference(
     property_id: str,
     value: object,
     label: str,
-) -> None:
+) -> dict[str, dict] | None:
     if not isinstance(value, str) or value == "":
         return
-    text = value
-    if property_id in {
-        "texture",
-        "backgroundTexture",
-        "fillTexture",
-        "windowSkin",
-        "lineTexture",
-        "handleTexture",
-        "font",
-    }:
-        path, relative = _game_asset_path(project_root, text, label)
-        if not path.is_file() or not _is_exact_case_asset_file(project_root, relative):
-            raise UiAssetError(f"{label} resource was not found: {text}")
+    section = REFERENCES.get(property_id)
+    if section is None:
         return
-    if property_id == "shader":
-        path, key = _game_asset_path(project_root, text, label)
-        if not key.parts or key.parts[0] != "Shaders":
-            raise UiAssetError(
-                f"{label} must use a canonical /Game/Assets/Shaders/ path"
-            )
-        if not path.is_file() or not _is_exact_case_asset_file(project_root, key):
-            raise UiAssetError(f"{label} shader was not found: {text}")
+    if value.strip() != value or "\\" in value or "\0" in value:
+        raise UiAssetError(f"{label} must use a canonical resource path")
+    if section in ("asset", "shader"):
+        _require_asset(project_root, value, label, shader=section == "shader")
         return
-    if property_id in {"textConfig", "opacityCurve", "gradientCurve"}:
-        section = "TextConfigs" if property_id == "textConfig" else "Curves"
-        key = pathlib.PurePosixPath(text)
+    key = pathlib.PurePosixPath(value)
+    if (not key.parts or key.is_absolute() or str(key) != value or ":" in value
+            or any(part in {".", ".."} for part in key.parts)):
+        raise UiAssetError(f"{label} must be a project-relative path")
+    if section == "material":
         if (
-            key.is_absolute()
-            or str(key) != text
-            or "." in key.name
-            or any(part in {".", ".."} for part in key.parts)
-            or text.startswith(f"{section}/")
-            or text.startswith(f"Data.{section}.")
+            not value.startswith(f"{DATA_PATH_PREFIX}Materials/")
+            or key.suffix != DATA_EXTENSION
+            or any(ord(c) < 32 for c in value)
         ):
-            raise UiAssetError(
-                f"{label} must use a canonical {section} key without an extension"
-            )
-        relative = pathlib.PurePosixPath("Data", section, key)
-        path = _safe_project_path(project_root, str(relative), label)
-        candidates = (
-            path.with_suffix(".json"),
-            path.with_suffix(".ldc"),
-        )
-        if not any(candidate.is_file() for candidate in candidates):
-            raise UiAssetError(f"{label} {section} resource was not found: {text}")
-        json_path = candidates[0]
-        if not json_path.is_file():
-            return
-        data = _load_json(json_path)
-        if property_id == "textConfig":
-            text_kind = registry.text_kind(control_id)
-            expected_type = None if text_kind is None else text_kind + "TextConfig"
-            if expected_type is not None and data.get("type") != expected_type:
-                raise UiAssetError(f"{label} must reference a {expected_type}")
-        elif data.get("type") != "curve":
-            raise UiAssetError(f"{label} must reference a scalar curve")
+            raise UiAssetError(f"{label} must reference an existing Data/Materials/*.json file")
+        data = _source_data(project_root, key, "material", label)
+        try:
+            return material_parameter_declarations(data, label)
+        except ValueError as error:
+            raise UiAssetError(str(error)) from error
+    if "." in key.name or value.startswith((f"{section}/", f"Data.{section}.")):
+        raise UiAssetError(f"{label} must use a canonical {section} key without an extension")
+    relative = pathlib.PurePosixPath(DATA_PATH_PREFIX, section, key)
+    source = relative.with_suffix(DATA_EXTENSION)
+    expected = CURVE_TYPES.get(property_id)
+    if section == "Particles":
+        expected = "particle"
+    elif section == "TextConfigs" and (text_kind := registry.text_kind(control_id)):
+        expected = text_kind + "TextConfig"
+    _source_data(project_root, source, expected, label)
 
 
-def _validate_canvas_slot(slot: dict[str, object], label: str) -> None:
-    _reject_unknown_fields(slot, CANVAS_SLOT_FIELDS, label)
-    anchors = slot.get("anchors")
-    offsets = slot.get("offsets")
-    if not isinstance(anchors, dict):
-        raise UiAssetError(f"{label}.anchors must be an object")
-    _reject_unknown_fields(anchors, ANCHOR_FIELDS, f"{label}.anchors")
-    minimum = _pair(anchors.get("min"), f"{label}.anchors.min")
-    maximum = _pair(anchors.get("max"), f"{label}.anchors.max")
-    for index in range(2):
-        if minimum[index] < 0.0 or maximum[index] > 1.0:
-            raise UiAssetError(f"{label}.anchors must stay within 0..1")
-        if minimum[index] > maximum[index]:
-            raise UiAssetError(f"{label}.anchors.min must not exceed max")
-    if not isinstance(offsets, dict):
-        raise UiAssetError(f"{label}.offsets must be an object")
-    _reject_unknown_fields(offsets, OFFSET_FIELDS, f"{label}.offsets")
-    for key in ("left", "top", "right", "bottom"):
-        _float_number(offsets.get(key), f"{label}.offsets.{key}")
-    alignment = _pair(slot.get("alignment"), f"{label}.alignment")
-    if any(component < 0.0 or component > 1.0 for component in alignment):
-        raise UiAssetError(f"{label}.alignment must stay within 0..1")
-    if not isinstance(slot.get("autoSize"), bool):
-        raise UiAssetError(f"{label}.autoSize must be a boolean")
-    z_order = _integer(slot.get("zOrder"), f"{label}.zOrder")
-    if z_order < INT32_MIN or z_order > INT32_MAX:
-        raise UiAssetError(f"{label}.zOrder must be a signed 32-bit integer")
+def _validate_material_parameters(
+    project_root: pathlib.Path, properties: dict, declarations: dict[str, dict] | None, label: str
+) -> None:
+    overrides = properties.get("materialParameters")
+    if not isinstance(overrides, dict) or not overrides:
+        return
+    if declarations is None:
+        raise UiAssetError(f"{label} requires an existing material")
+    for name, value in overrides.items():
+        source = f"{label}.{name}"
+        parameter = declarations.get(name)
+        if parameter is None:
+            raise UiAssetError(f"{source} is not declared by {properties['material']}")
+        kind = parameter.get("type")
+        if kind == "texture":
+            _validate_property_type(value, "string", source)
+            if value:
+                _require_asset(project_root, value, source)
+        elif kind == "bool":
+            _validate_property_type(value, "bool", source)
+        else:
+            width = MATERIAL_WIDTHS.get(kind) if isinstance(kind, str) else None
+            if width is None or (width > 1 and (not isinstance(value, list) or len(value) != width)):
+                raise UiAssetError(f"{source} must match {kind}")
+            low = _float_number(parameter.get("min", -FLOAT32_MAX), source)
+            high = _float_number(parameter.get("max", FLOAT32_MAX), source)
+            if kind == "color":
+                low, high = max(low, 0), min(high, 1)
+            for item in (value,) if width == 1 else value:
+                _validate_range(_float_number(item, source), (low, high), source)
+
+
+def _validate_record(value: object, kind: str, label: str) -> None:
+    if not isinstance(value, dict):
+        raise UiAssetError(f"{label} must be an object")
+    fields = OBJECTS[kind]
+    _reject_unknown_fields(value, fields, label)
+    for field, rule in fields.items():
+        item = value.get(field)
+        source = f"{label}.{field}"
+        if rule in OBJECTS:
+            _validate_record(item, rule, source)
+        elif rule == "unitPair":
+            _pair(item, source)
+            _validate_range(item, (0, 1), source)
+        elif rule == "dimension":
+            if not 0 < _float_number(item, source) <= INT32_MAX:
+                raise UiAssetError(f"{source} must be positive and not exceed {INT32_MAX}")
+        elif rule == "nonempty":
+            if not isinstance(item, str) or not item.strip():
+                raise UiAssetError(f"{source} must be a non-empty string")
+        else:
+            _validate_property_type(item, rule, source)
+    if kind == "anchor" and any(a > b for a, b in zip(value["min"], value["max"])):
+        raise UiAssetError(f"{label}.min must not exceed max")
 
 
 def _validate_node(
@@ -352,7 +286,7 @@ def _validate_node(
 ) -> None:
     if not isinstance(node, dict):
         raise UiAssetError(f"{path} must be an object")
-    _reject_unknown_fields(node, NODE_FIELDS, path)
+    _reject_unknown_fields(node, ALLOWED["node"], path)
     name = node.get("name")
     if not isinstance(name, str) or not name.strip():
         raise UiAssetError(f"{path}.name must be a non-empty string")
@@ -383,9 +317,9 @@ def _validate_node(
         slot_type = None if parent is None else parent.get("slotType")
         if registry is None:
             if slot:
-                _validate_canvas_slot(slot, f"{path}.slot")
+                _validate_record(slot, "canvasSlot", f"{path}.slot")
         elif slot_type == "canvas":
-            _validate_canvas_slot(slot, f"{path}.slot")
+            _validate_record(slot, "canvasSlot", f"{path}.slot")
         elif slot_type == "list":
             if slot:
                 raise UiAssetError(f"{path}.slot must be empty under ListView")
@@ -424,11 +358,12 @@ def _validate_node(
             for property_data in property_descriptors
             if isinstance(property_data, dict)
         }
+        declarations = None
         for property_id, property_value in properties.items():
             property_data = property_lookup.get(property_id)
             if property_data is None:
                 raise UiAssetError(
-                    f"{path}.properties has unknown property {property_id}"
+                    f"{path}.properties.{property_id} is an unknown property"
                 )
             if property_data.get("editorOnly") is True:
                 raise UiAssetError(f"{path}.properties.{property_id} is editor-only")
@@ -436,15 +371,12 @@ def _validate_node(
                 property_value,
                 str(property_data["type"]),
                 f"{path}.properties.{property_id}",
-                property_data["type"] == "sf.IntRect",
+                property_data["limits"],
             )
-            _validate_property_semantics(
-                control_id,
-                property_id,
-                property_value,
-                f"{path}.properties.{property_id}",
-            )
-            _validate_property_reference(
+            minimum = MIN_ITEMS.get(f"{control_id}.{property_id}")
+            if minimum and isinstance(property_value, list) and len(property_value) < minimum:
+                raise UiAssetError(f"{path}.properties.{property_id} must contain at least {minimum} items")
+            parameters = _validate_property_reference(
                 project_root,
                 registry,
                 control_id,
@@ -452,6 +384,8 @@ def _validate_node(
                 property_value,
                 f"{path}.properties.{property_id}",
             )
+            if parameters is not None:
+                declarations = parameters
         for property_id, property_data in property_lookup.items():
             if (
                 property_data.get("editorOnly") is not True
@@ -459,19 +393,18 @@ def _validate_node(
                 and property_id not in properties
             ):
                 raise UiAssetError(
-                    f"{path}.properties is missing required property {property_id}"
+                    f"{path}.properties.{property_id} is required"
                 )
-        if properties.get("gradientEnabled") is True and not properties.get(
-            "gradientCurve"
-        ):
-            raise UiAssetError(
-                f"{path}.properties.gradientCurve is required when gradientEnabled is true"
-            )
+        for required, condition in REQUIRED_IF.items():
+            if properties.get(condition) is True and not properties.get(required):
+                raise UiAssetError(f"{path}.properties.{required} is required when {condition} is true")
+        if control_id == "Engine.CharacterView":
+            _validate_material_parameters(project_root, properties, declarations, f"{path}.properties.materialParameters")
     editor = node.get("editor")
     if "editor" in node:
         if not isinstance(editor, dict):
             raise UiAssetError(f"{path}.editor must be an object")
-        _reject_unknown_fields(editor, EDITOR_FIELDS, f"{path}.editor")
+        _reject_unknown_fields(editor, ALLOWED["editor"], f"{path}.editor")
         if descriptor.get("source") == "project" and editor:
             raise UiAssetError(f"{path} nested asset cannot override editor data")
         has_preview_text = "previewText" in editor
@@ -497,7 +430,7 @@ def _validate_node(
                 preview_text,
                 str(preview_property["type"]),
                 f"{path}.editor.previewText",
-                False,
+                preview_property["limits"],
             )
     child_policy = descriptor.get("childPolicy")
     if child_policy == "none" and children:
@@ -532,7 +465,6 @@ def _validate_animation_track(
     value: object,
     label: str,
     duration: float,
-    vector: bool,
     track: str,
 ) -> None:
     if not isinstance(value, list) or not value:
@@ -542,23 +474,17 @@ def _validate_animation_track(
         key_label = f"{label}[{index}]"
         if not isinstance(key_value, dict):
             raise UiAssetError(f"{key_label} must be an object")
-        _reject_unknown_fields(key_value, ANIMATION_KEY_FIELDS, key_label)
+        _reject_unknown_fields(key_value, ALLOWED["animationKey"], key_label)
         time = _float_number(key_value.get("time"), f"{key_label}.time")
         if time < 0.0 or time > duration or time <= previous:
             raise UiAssetError(
                 f"{key_label}.time must be strictly ordered within duration"
             )
         previous = time
-        if track == "colour":
-            _validate_integer_array(
-                key_value.get("value"), 4, f"{key_label}.value", colour=True
-            )
-        elif vector:
-            components = _pair(key_value.get("value"), f"{key_label}.value")
-            if track == "scale" and any(component < 0.0 for component in components):
-                raise UiAssetError(f"{key_label}.value cannot be negative")
-        else:
-            _float_number(key_value.get("value"), f"{key_label}.value")
+        item = key_value.get("value")
+        _validate_property_type(item, TRACKS[track], f"{key_label}.value")
+        if track in RANGES:
+            _validate_range(item, RANGES[track], f"{key_label}.value")
 
 
 def _validate_animations(
@@ -575,7 +501,7 @@ def _validate_animations(
         animation_label = f"{label}[{index}]"
         if not isinstance(animation_value, dict):
             raise UiAssetError(f"{animation_label} must be an object")
-        _reject_unknown_fields(animation_value, ANIMATION_FIELDS, animation_label)
+        _reject_unknown_fields(animation_value, ALLOWED["animation"], animation_label)
         name = animation_value.get("name")
         if not isinstance(name, str) or not name.strip():
             raise UiAssetError(f"{animation_label}.name must be non-empty")
@@ -607,14 +533,13 @@ def _validate_animations(
         if not isinstance(tracks, dict):
             raise UiAssetError(f"{animation_label}.tracks must be an object")
         _reject_unknown_fields(
-            tracks, ANIMATION_TRACK_FIELDS, f"{animation_label}.tracks"
+            tracks, ALLOWED["animationTrack"], f"{animation_label}.tracks"
         )
         for track, keys in tracks.items():
             _validate_animation_track(
                 keys,
                 f"{animation_label}.tracks.{track}",
                 duration,
-                track in {"translation", "scale"},
                 track,
             )
 
@@ -625,35 +550,11 @@ def _validate_asset(
     project_root: pathlib.Path,
     registry: UiControlRegistry | None,
 ) -> list[str]:
-    _reject_unknown_fields(value, ASSET_FIELDS, str(path))
+    _reject_unknown_fields(value, ALLOWED["asset"], str(path))
     if value.get("type") != "uiAsset":
         raise UiAssetError(f"UI asset type must be uiAsset: {path}")
-    design_size = value.get("designSize")
-    if not isinstance(design_size, dict):
-        raise UiAssetError(f"{path}.designSize must be an object")
-    _reject_unknown_fields(
-        design_size,
-        DESIGN_SIZE_FIELDS,
-        f"{path}.designSize",
-    )
-    width = _float_number(design_size.get("width"), f"{path}.designSize.width")
-    height = _float_number(
-        design_size.get("height"),
-        f"{path}.designSize.height",
-    )
-    if width <= 0.0 or height <= 0.0 or width > INT32_MAX or height > INT32_MAX:
-        raise UiAssetError(
-            f"{path}.designSize must be positive and not exceed {INT32_MAX}"
-        )
-    palette = value.get("palette")
-    if not isinstance(palette, dict):
-        raise UiAssetError(f"{path}.palette must be an object")
-    _reject_unknown_fields(palette, PALETTE_FIELDS, f"{path}.palette")
-    if not isinstance(palette.get("exposed"), bool):
-        raise UiAssetError(f"{path}.palette.exposed must be a boolean")
-    for key in ("displayName", "category"):
-        if not isinstance(palette.get(key), str) or not palette[key].strip():
-            raise UiAssetError(f"{path}.palette.{key} must be non-empty")
+    for field in ("designSize", "palette"):
+        _validate_record(value.get(field), field, f"{path}.{field}")
     references: list[str] = []
     node_names: set[str] = set()
     _validate_node(
@@ -728,11 +629,11 @@ def validate_assets(
             path
             for path in assets_root.rglob("*")
             if path.is_file()
-            and (path.suffix.lower() == ".json" or path.name.lower() == ".json")
+            and (path.suffix.lower() == DATA_EXTENSION or path.name.lower() == DATA_EXTENSION)
         )
         for path in candidates:
-            if (path.suffix.lower() == ".json" and path.suffix != ".json") or (
-                path.name.lower() == ".json" and path.name != ".json"
+            if (path.suffix.lower() == DATA_EXTENSION and path.suffix != DATA_EXTENSION) or (
+                path.name.lower() == DATA_EXTENSION and path.name != DATA_EXTENSION
             ):
                 raise UiAssetError(
                     f"UI asset file extension must be lowercase .json: {path}"

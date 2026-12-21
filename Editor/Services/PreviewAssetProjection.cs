@@ -32,29 +32,29 @@ internal sealed class PreviewAssetProjection(ProjectAssetPaths assetPaths)
         projectMaterials(result["materials"] as JsonObject);
         switch (JsonScalar.String(result["type"]))
         {
-            case "render":
-            case "resolveReparent":
+            case RuntimeConstants.PreviewRender:
+            case RuntimeConstants.PreviewResolveReparent:
                 projectUi(result["asset"] as JsonObject);
                 if (result["dependencies"] is JsonObject dependencies)
                     foreach (JsonObject dependency in dependencies.Select(pair => pair.Value).OfType<JsonObject>())
                         projectUi(dependency);
                 break;
-            case "renderParticle":
+            case RuntimeConstants.PreviewRenderParticle:
                 projectParticle(result["asset"] as JsonObject);
                 projectValue(result, "backgroundTexture");
                 break;
-            case "renderSubtitle":
+            case RuntimeConstants.PreviewRenderSubtitle:
                 projectValue(result, "videoPath");
                 break;
-            case "renderMaterial":
+            case RuntimeConstants.PreviewRenderMaterial:
                 projectValue(result, "texturePath");
                 projectMaterial(result["asset"] as JsonObject);
                 projectParameters(result["parameters"] as JsonObject, result["asset"] as JsonObject);
                 break;
-            case "renderActorBatch":
+            case RuntimeConstants.PreviewRenderActorBatch:
                 projectSprites(result["items"] as JsonArray);
                 break;
-            case "renderMap":
+            case RuntimeConstants.PreviewRenderMap:
                 projectScene(result["scene"] as JsonObject);
                 if (result["sceneChanges"] is JsonObject changes)
                 {

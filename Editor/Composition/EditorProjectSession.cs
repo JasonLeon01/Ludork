@@ -22,7 +22,7 @@ public sealed class EditorProjectSession : IDisposable
         GameConfig = new GameConfigService(ProjectPath);
         ProjectRunner = new ProjectRunnerService(ProjectPath);
         BlueprintValidation = new BlueprintValidationService(GameData, Metadata, BlueprintClasses);
-        ProjectSave = new ProjectSaveService(GameData, GameVariables, ProjectConfig);
+        ProjectSave = new ProjectSaveService(GameData, GameVariables, ProjectConfig, ProjectRunner.StateWorker);
         ReferenceIndex = GameData.ReferenceIndex;
         ReferenceIndex.EnableBackgroundUpdates();
         BlueprintCreation = new BlueprintCreationService(GameData, Metadata, BlueprintClasses);
@@ -86,9 +86,9 @@ public sealed class EditorProjectSession : IDisposable
         MapWorkspace.Dispose();
         FileExplorers.Dispose();
         TileSelect.Dispose();
-        ProjectRunner.Dispose();
         PreviewService.Dispose();
         UiControlRegistry.Dispose();
+        ProjectRunner.Dispose();
         GameData.Dispose();
     }
 }

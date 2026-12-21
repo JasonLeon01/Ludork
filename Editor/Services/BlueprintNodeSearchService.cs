@@ -53,7 +53,7 @@ public sealed class BlueprintNodeSearchService : IDisposable
         enumModules = gameData.GetProjectEnumCatalog().Definitions.Keys.ToHashSet(StringComparer.Ordinal);
         gameData.Documents.ContentChanged += onDocumentsChanged;
         gameData.DataReloaded += onDataReloaded;
-        string scripts = Path.Combine(gameData.ProjectPath, "Scripts");
+        string scripts = Path.Combine(gameData.ProjectPath, RuntimeConstants.ScriptGroup);
         if (!Directory.Exists(scripts))
             return;
         watcher = new FileSystemWatcher(scripts)
@@ -71,10 +71,10 @@ public sealed class BlueprintNodeSearchService : IDisposable
 
     private bool affectsTypes(string path)
     {
-        string relative = Path.GetRelativePath(Path.Combine(gameData.ProjectPath, "Scripts"), path).Replace('\\', '/');
-        return relative.EndsWith("_meta.lua", StringComparison.OrdinalIgnoreCase)
+        string relative = Path.GetRelativePath(Path.Combine(gameData.ProjectPath, RuntimeConstants.ScriptGroup), path).Replace('\\', '/');
+        return relative.EndsWith(RuntimeConstants.MetadataSourceSuffix, StringComparison.OrdinalIgnoreCase)
             || relative.StartsWith("stub/", StringComparison.OrdinalIgnoreCase) && relative.EndsWith(".d.lua", StringComparison.OrdinalIgnoreCase)
-            || relative.StartsWith("Enums/", StringComparison.OrdinalIgnoreCase) && relative.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
+            || relative.StartsWith("Enums/", StringComparison.OrdinalIgnoreCase) && relative.EndsWith(RuntimeConstants.LuaSourceExtension, StringComparison.OrdinalIgnoreCase)
             || !Path.HasExtension(relative);
     }
 

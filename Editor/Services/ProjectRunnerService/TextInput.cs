@@ -27,14 +27,14 @@ public sealed partial class ProjectRunnerService
             if (root.ValueKind == JsonValueKind.Object
                 && root.TryGetProperty("type", out JsonElement messageType)
                 && messageType.ValueKind == JsonValueKind.String
-                && messageType.GetString() == "liveDebug")
+                && messageType.GetString() == RuntimeConstants.BridgeLiveDebug)
                 return receiveLiveDebugMessage(root, generation, connection);
-            string? error = validateBridgeEnvelope(root, "textInput");
+            string? error = validateBridgeEnvelope(root, RuntimeConstants.BridgeTextInput);
             if (error is not null)
                 return error;
             if (!root.TryGetProperty("action", out JsonElement actionValue)
                 || actionValue.ValueKind != JsonValueKind.String
-                || actionValue.GetString() is not ("begin" or "update" or "end"))
+                || actionValue.GetString() is not (RuntimeConstants.BridgeTextBegin or RuntimeConstants.BridgeTextUpdate or RuntimeConstants.BridgeTextEnd))
             {
                 return "invalid text input action";
             }
@@ -50,7 +50,7 @@ public sealed partial class ProjectRunnerService
             double y = 0;
             double width = 0;
             double height = 0;
-            if (action != "end"
+            if (action != RuntimeConstants.BridgeTextEnd
                 && (!readCoordinate(root, "x", out x)
                     || !readCoordinate(root, "y", out y)
                     || !readCoordinate(root, "width", out width)

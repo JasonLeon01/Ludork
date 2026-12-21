@@ -6,8 +6,8 @@ namespace Ludork.Services;
 
 public static class DataConfig
 {
-    public const string DataFileExtension = ".json";
-    public const string AnimationCacheFileSuffix = ".anim.json";
+    public const string DataFileExtension = RuntimeConstants.DataExtension;
+    public const string AnimationCacheFileSuffix = RuntimeConstants.AnimationCacheSuffix;
 
     private static readonly string[] HiddenExtensions =
     [

@@ -13,12 +13,17 @@ import sys
 import tempfile
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cache
 
 from . import tool_process
 from .editor_cache import PREVIEW_BUILDING, PREVIEW_FILES, PREVIEW_MANIFEST, PREVIEW_REGISTRY
+from .editor_protocols import WORKER_BUILDING, WORKER_INVALID, WORKER_MISSING, WORKER_READY, WORKER_UNCHANGED
 from .file_replace import replace_path, wait_until_writable
+from .file_workers import process_worker_count
+from .json_utils import strict_json
 from .packaging_constants import EDITOR_CACHE_DIRECTORY
 from .path_utils import is_link
 from .tool_paths import resolve_tool
@@ -31,7 +36,7 @@ from .ui_control_registry import (
     require_fields,
 )
 from .ui_property_values import UiAssetError
-from .windows_toolchain import project_compiler, toolchain_status
+from .windows_toolchain import project_compiler, read_state, state_path, toolchain_status
 from .windows_file_locks import describe_locks
 
 
@@ -159,10 +164,26 @@ def _relative_runtime_directory(project: pathlib.Path, directory: pathlib.Path) 
     return relative
 
 
+class PreviewBuildRequired(UiRegistryError):
+    pass
+
+
+def _project_config(path: pathlib.Path) -> dict | None:
+    if not path.is_file():
+        return None
+    try:
+        config = strict_json(path.read_text(encoding="utf-8-sig"))
+    except ValueError as error:
+        raise UiRegistryError(f"Invalid Main.proj JSON: {error}") from error
+    if not isinstance(config, dict):
+        raise UiRegistryError("Main.proj must contain a JSON object")
+    return config
+
+
 def _require_not_building(project: pathlib.Path) -> None:
     marker = _artifact_root(project, METADATA_DIRECTORY) / PREVIEW_BUILDING
     if os.path.lexists(marker):
-        raise UiRegistryError(
+        raise PreviewBuildRequired(
             "Project preview build has not completed; rebuild the C++ project"
         )
 
@@ -260,9 +281,10 @@ def runtime_digest(
         raise UiRegistryError(
             f"Preview registry must be a regular file: {registry_file}"
         )
-    for name in sorted(names + [PREVIEW_REGISTRY], key=lambda name: name.encode("utf-8")):
+
+    def entry(name: str) -> bytes:
         path = registry_file if name == PREVIEW_REGISTRY else directory / name
-        digest.update(name.encode("utf-8") + b"\0")
+        prefix = name.encode("utf-8") + b"\0"
         if path.is_symlink():
             target = _check_relative_link(path, directory)
             if (
@@ -270,11 +292,15 @@ def runtime_digest(
                 or path.resolve().name not in names
             ):
                 raise UiRegistryError(f"Preview link target is not listed: {path}")
-            digest.update(b"L\0" + target.encode("utf-8") + b"\0")
-        elif path.is_file() and not is_link(path):
-            digest.update(b"F\0" + _sha256_file(path).encode("ascii") + b"\0")
-        else:
-            raise UiRegistryError(f"Unexpected preview runtime entry: {path}")
+            return prefix + b"L\0" + target.encode("utf-8") + b"\0"
+        if path.is_file() and not is_link(path):
+            return prefix + b"F\0" + _sha256_file(path).encode("ascii") + b"\0"
+        raise UiRegistryError(f"Unexpected preview runtime entry: {path}")
+
+    ordered = sorted(names + [PREVIEW_REGISTRY], key=lambda name: name.encode("utf-8"))
+    with ThreadPoolExecutor(max_workers=min(len(ordered), process_worker_count())) as workers:
+        for data in workers.map(entry, ordered):
+            digest.update(data)
     return digest.hexdigest()
 
 
@@ -286,10 +312,41 @@ class PreviewSnapshot:
     registry_path: pathlib.Path
     registry: UiControlRegistry
     manifest: dict[str, object]
+    stamp: tuple | None = None
+
+
+def _file_stamp(path: pathlib.Path) -> tuple:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return (path, None)
+    return (path, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+@cache
+def _stamp_workers() -> ThreadPoolExecutor:
+    return ThreadPoolExecutor(max_workers=process_worker_count())
+
+
+def _file_stamps(paths: list[pathlib.Path]) -> tuple:
+    return tuple(_stamp_workers().map(_file_stamp, paths))
+
+
+def _preview_stamp(project: pathlib.Path, directory: pathlib.Path, files: list[str], manifest: bytes) -> tuple:
+    metadata = _artifact_root(project, METADATA_DIRECTORY)
+    paths = [project / "Main.proj", metadata / PREVIEW_REGISTRY]
+    if sys.platform == "win32" and paths[0].is_file():
+        paths.extend((state_path(project), project / "build/CMakeCache.txt"))
+        compiler = project_compiler(project)
+        if compiler:
+            paths.append(pathlib.Path(compiler))
+    paths.extend(directory / name for name in files)
+    return (manifest, _file_stamps(paths))
 
 
 def load_preview(
-    project: pathlib.Path, *, require_host_platform: bool = True, check_windows_compiler: bool = True
+    project: pathlib.Path, *, require_host_platform: bool = True, check_windows_compiler: bool = True,
+    track_changes: bool = False,
 ) -> PreviewSnapshot:
     _require_not_building(project)
     root = _artifact_root(project, METADATA_DIRECTORY)
@@ -297,15 +354,15 @@ def load_preview(
     try:
         if is_link(current):
             raise UiRegistryError(f"Preview manifest must not be a link: {current}")
-        manifest = require_fields(
-            parse_ui_json(current.read_bytes()), MANIFEST_FIELDS, "Preview manifest"
-        )
+        data = current.read_bytes()
+        manifest = require_fields(parse_ui_json(data), MANIFEST_FIELDS, "Preview manifest")
     except OSError as error:
         raise UiRegistryError(
             f"Project preview is unavailable: {current}. Build the C++ project or update the Standalone preview."
         ) from error
     return _read_snapshot(
-        project, manifest, require_host_platform=require_host_platform, check_windows_compiler=check_windows_compiler
+        project, manifest, require_host_platform=require_host_platform, check_windows_compiler=check_windows_compiler,
+        manifest_data=data if track_changes else None,
     )
 
 
@@ -315,14 +372,15 @@ def _read_snapshot(
     *,
     require_host_platform: bool = True,
     check_windows_compiler: bool = True,
+    manifest_data: bytes | None = None,
 ) -> PreviewSnapshot:
     project_file = project / "Main.proj"
-    if check_windows_compiler and sys.platform == "win32" and project_file.is_file():
-        config = parse_ui_json(project_file.read_bytes())
-        if isinstance(config, dict) and config.get("Cpp") is True:
+    if check_windows_compiler and sys.platform == "win32":
+        config = _project_config(project_file)
+        if config is not None and config.get("Cpp") is True:
             try:
                 if toolchain_status(project, project_compiler(project))["needsCleanup"]:
-                    raise UiRegistryError("The preview compiler differs from Main.proj. Change the project compiler and rebuild.")
+                    raise PreviewBuildRequired("The preview compiler differs from Main.proj. Change the project compiler and rebuild.")
             except ValueError as error:
                 raise UiRegistryError(str(error)) from error
     root = _artifact_root(project, METADATA_DIRECTORY)
@@ -356,6 +414,7 @@ def _read_snapshot(
     registry_file = root / PREVIEW_REGISTRY
     if is_link(registry_file):
         raise UiRegistryError("Preview registry must not be a link")
+    stamp = _preview_stamp(project, directory, files, manifest_data) if manifest_data is not None else None
     registry = load_registry(registry_file)
     if (
         registry.digest != manifest["registryHash"]
@@ -371,7 +430,7 @@ def _read_snapshot(
         raise UiRegistryError(
             "Preview runtime files do not match their immutable build; rebuild the project preview"
         )
-    return PreviewSnapshot(root, directory, host, registry_file, registry, manifest)
+    return PreviewSnapshot(root, directory, host, registry_file, registry, manifest, stamp)
 
 
 def reseal_signed_preview(
@@ -561,11 +620,8 @@ def _copy_entry(source: pathlib.Path, destination: pathlib.Path) -> None:
 def _remove_obsolete_project_binaries(
     project: pathlib.Path, snapshot: PreviewSnapshot
 ) -> None:
-    project_file = project / "Main.proj"
-    if not project_file.is_file():
-        return
-    config = parse_ui_json(project_file.read_bytes())
-    if not isinstance(config, dict) or config.get("Cpp") is not True:
+    config = _project_config(project / "Main.proj")
+    if config is None or config.get("Cpp") is not True:
         return
     old_root = _artifact_root(project)
     if (
@@ -850,22 +906,21 @@ def begin_build(
         _wait_for_runtime_release(runtime_directory)
 
 
-def ensure_preview(project: pathlib.Path) -> PreviewSnapshot:
+def ensure_preview(project: pathlib.Path, *, track_changes: bool = False) -> PreviewSnapshot:
     project = project.expanduser().resolve()
     _require_not_building(project)
     root = _artifact_root(project, METADATA_DIRECTORY)
     paths = [root / name for name in PREVIEW_FILES]
     try:
-        return load_preview(project)
+        return load_preview(project, track_changes=track_changes)
     except (UiRegistryError, OSError):
-        project_file = project / "Main.proj"
-        config = parse_ui_json(project_file.read_bytes()) if project_file.is_file() else None
-        if not isinstance(config, dict) or config.get("Cpp") is not False:
+        config = _project_config(project / "Main.proj")
+        if config is None or config.get("Cpp") is not False:
             raise
     with _metadata_lock(project):
         _require_not_building(project)
         try:
-            return load_preview(project)
+            return load_preview(project, track_changes=track_changes)
         except (UiRegistryError, OSError):
             pass
         for path in paths:
@@ -873,16 +928,101 @@ def ensure_preview(project: pathlib.Path) -> PreviewSnapshot:
                 raise UiRegistryError(
                     f"Preview metadata must be a regular file: {path}"
                 )
-        for path in paths:
-            path.unlink(missing_ok=True)
         snapshot = _describe_snapshot(project, _artifact_root(project))
-        return _install_snapshot(
+        installed = _install_snapshot(
             project,
             snapshot.runtime_directory,
             snapshot.registry,
             snapshot.manifest,
             shared_game_files=False,
         )
+        return load_preview(project, track_changes=True) if track_changes else installed
+
+
+class PreviewState:
+    def __init__(self, project: pathlib.Path):
+        self.project = project
+        self.snapshot: PreviewSnapshot | None = None
+        self.failed_stamp: tuple | None = None
+        self.error = ""
+
+    def _recovery_stamp(self) -> tuple:
+        directory = _artifact_root(self.project)
+        metadata = _artifact_root(self.project, METADATA_DIRECTORY)
+        paths = [self.project / "Main.proj", *(metadata / name for name in PREVIEW_FILES)]
+        if directory.is_dir():
+            paths.extend(sorted(directory.iterdir()))
+        return _file_stamps(paths)
+
+    def _current_stamp(self, snapshot: PreviewSnapshot, manifest: pathlib.Path) -> tuple:
+        directory = _runtime_directory(self.project, snapshot.manifest["runtimeDirectory"])
+        files = _runtime_files(snapshot.manifest["files"])
+        return _preview_stamp(self.project, directory, files, manifest.read_bytes())
+
+    def _read(self) -> dict:
+        project = self.project
+        metadata = _artifact_root(project, METADATA_DIRECTORY)
+        config = project / "Main.proj"
+        manifest = metadata / PREVIEW_MANIFEST
+        registry = metadata / PREVIEW_REGISTRY
+        for path in (config, manifest, registry):
+            if is_link(path):
+                raise UiRegistryError(f"Preview input must not be a link: {path}")
+        settings = _project_config(config)
+        if self.snapshot is not None and manifest.is_file():
+            if self.snapshot.stamp == self._current_stamp(self.snapshot, manifest):
+                return {"status": WORKER_UNCHANGED}
+        self.snapshot = None
+        if sys.platform == "win32" and settings is not None and settings.get("Cpp") is True:
+            if is_link(state_path(project)):
+                raise UiRegistryError("The Windows toolchain record must not be a link")
+            compiler = project_compiler(project)
+            if not isinstance(read_state(project).get("compiler"), str) or (compiler and not pathlib.Path(compiler).is_file()):
+                return {"status": WORKER_BUILDING}
+        standalone = settings is not None and settings.get("Cpp") is False
+        if standalone:
+            if self.failed_stamp is not None and self._recovery_stamp() == self.failed_stamp:
+                return {"status": WORKER_INVALID, "detail": self.error}
+        elif not manifest.is_file() or not registry.is_file():
+            return {"status": WORKER_MISSING}
+        self.failed_stamp = None
+        try:
+            snapshot = ensure_preview(project, track_changes=True)
+            if snapshot.stamp != self._current_stamp(snapshot, manifest):
+                raise PreviewBuildRequired("Preview files changed during validation.")
+        except (UiAssetError, OSError, ValueError) as error:
+            if standalone:
+                self.failed_stamp = self._recovery_stamp()
+                self.error = str(error)
+            raise
+        self.snapshot = snapshot
+        return {
+            "status": WORKER_READY,
+            "snapshot": {
+                "buildId": snapshot.manifest["buildId"],
+                "configuration": snapshot.manifest["configuration"],
+                "runtimeDirectory": snapshot.manifest["runtimeDirectory"],
+                "hostPath": str(snapshot.host_path),
+                "registryHash": snapshot.registry.digest,
+                "adapterFingerprint": snapshot.registry.fingerprint,
+                "controls": snapshot.registry.controls,
+                "files": snapshot.manifest["files"],
+            },
+        }
+
+    def read(self) -> dict:
+        try:
+            _require_not_building(self.project)
+            result = self._read()
+            _require_not_building(self.project)
+            return result
+        except PreviewBuildRequired:
+            self.snapshot = None
+            self.failed_stamp = None
+            return {"status": WORKER_BUILDING}
+        except (UiAssetError, OSError, ValueError, subprocess.SubprocessError) as error:
+            self.snapshot = None
+            return {"status": WORKER_INVALID, "detail": str(error)}
 
 
 def main(arguments: list[str] | None = None) -> int:

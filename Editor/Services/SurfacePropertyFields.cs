@@ -10,11 +10,17 @@ internal static class SurfacePropertyFields
 
     public static readonly (string Id, double Default, BlueprintVariableRange Range)[] Fields =
     [
-        ("hue", SurfaceProperties.Default.Hue, new(-360, 360, 1)),
-        ("opacity", SurfaceProperties.Default.Opacity, new(0, 1, 0.01)),
-        ("lightBlock", SurfaceProperties.Default.LightBlock, new(0, 1, 0.01)),
-        ("lightingWeight", SurfaceProperties.Default.LightingWeight, new(0, 1, 0.01)),
+        ("hue", SurfaceProperties.Default.Hue, range("hue", 1)),
+        ("opacity", SurfaceProperties.Default.Opacity, range("opacity", 0.01)),
+        ("lightBlock", SurfaceProperties.Default.LightBlock, range("lightBlock", 0.01)),
+        ("lightingWeight", SurfaceProperties.Default.LightingWeight, range("lightingWeight", 0.01)),
     ];
+
+    private static BlueprintVariableRange range(string id, double step)
+    {
+        double[] bounds = UiValidationSchema.Current.Surface[id];
+        return new(bounds[0], bounds[1], step);
+    }
 
     public static BlueprintVariableRange? GetRange(string id)
     {

@@ -22,7 +22,7 @@ public sealed class SubtitlePreviewClient : IAsyncDisposable
             throw new InvalidOperationException(LocaleService.Get("SUBTITLE_PREVIEW_UNAVAILABLE"));
         JsonObject request = new()
         {
-            ["type"] = "renderSubtitle", ["sessionId"] = sessionId, ["generation"] = generation,
+            ["type"] = RuntimeConstants.PreviewRenderSubtitle, ["sessionId"] = sessionId, ["generation"] = generation,
             ["command"] = command, ["width"] = width, ["height"] = height,
             ["language"] = language, ["videoPath"] = videoPath, ["mute"] = mute, ["time"] = time,
         };
@@ -30,9 +30,9 @@ public sealed class SubtitlePreviewClient : IAsyncDisposable
             request["asset"] = asset.DeepClone();
         JsonObject response = await connection.ExchangeAsync(request, CancellationToken.None);
         cancellationToken.ThrowIfCancellationRequested();
-        if (response["type"]?.GetValue<string>() == "subtitleStale")
+        if (response["type"]?.GetValue<string>() == RuntimeConstants.PreviewSubtitleStale)
             return null;
-        if (response["type"]?.GetValue<string>() != "subtitleFrame")
+        if (response["type"]?.GetValue<string>() != RuntimeConstants.PreviewSubtitleFrame)
             throw new InvalidDataException(response["message"]?.GetValue<string>() ?? "Invalid subtitle preview response");
         if (response["generation"]?.GetValue<long>() != generation)
             return null;

@@ -180,8 +180,6 @@ public sealed class TextConfigEditorWindow : Window
             LocaleService.Get("TEXT_CONFIG_CHARACTER_SIZE"),
             target,
             "characterSize",
-            1,
-            512,
             1);
         JsonObject style = ensureObject(target, "style");
         addCheckField(LocaleService.Get("TEXT_CONFIG_BOLD"), style, "bold");
@@ -195,8 +193,6 @@ public sealed class TextConfigEditorWindow : Window
                 LocaleService.Get("TEXT_CONFIG_SLANT_ANGLE"),
                 target,
                 "slantAngle",
-                -45,
-                45,
                 1);
             slantAngle.IsEnabled = italic.IsChecked != true;
             italic.IsCheckedChanged += (_, _) =>
@@ -209,15 +205,11 @@ public sealed class TextConfigEditorWindow : Window
             LocaleService.Get("TEXT_CONFIG_LETTER_SPACING"),
             target,
             "letterSpacing",
-            0.1,
-            10,
             0.1);
         addNumberField(
             LocaleService.Get("TEXT_CONFIG_LINE_SPACING"),
             target,
             "lineSpacing",
-            0.1,
-            10,
             0.1);
         JsonObject outline = ensureObject(target, "outline");
         addSubsection(LocaleService.Get("TEXT_CONFIG_OUTLINE"));
@@ -226,9 +218,8 @@ public sealed class TextConfigEditorWindow : Window
             LocaleService.Get("TEXT_CONFIG_OUTLINE_THICKNESS"),
             outline,
             "thickness",
-            0,
-            32,
-            0.25);
+            0.25,
+            "outlineThickness");
     }
 
     private void addGlowFields()
@@ -237,8 +228,8 @@ public sealed class TextConfigEditorWindow : Window
         addSection(LocaleService.Get("TEXT_CONFIG_GLOW"));
         addCheckField(LocaleService.Get("TEXT_CONFIG_ENABLED"), glow, "enabled");
         addColourField(LocaleService.Get("TEXT_CONFIG_COLOR"), glow, "color", Colors.Transparent);
-        addNumberField(LocaleService.Get("TEXT_CONFIG_RADIUS"), glow, "radius", 0, 64, 0.25);
-        addNumberField(LocaleService.Get("TEXT_CONFIG_INTENSITY"), glow, "intensity", 0, 1, 0.05);
+        addNumberField(LocaleService.Get("TEXT_CONFIG_RADIUS"), glow, "radius", 0.25, "glowRadius");
+        addNumberField(LocaleService.Get("TEXT_CONFIG_INTENSITY"), glow, "intensity", 0.05, "glowIntensity");
     }
 
     private void addGradientFields()
@@ -387,8 +378,6 @@ public sealed class TextConfigEditorWindow : Window
             target,
             "characterSize",
             22,
-            1,
-            512,
             1);
         addOptionalFlag(panel, LocaleService.Get("TEXT_CONFIG_BOLD"), target, "bold");
         addOptionalFlag(panel, LocaleService.Get("TEXT_CONFIG_ITALIC"), target, "italic");
@@ -401,8 +390,6 @@ public sealed class TextConfigEditorWindow : Window
             target,
             "letterSpacing",
             1,
-            0.1,
-            10,
             0.1);
         addOptionalNumber(
             panel,
@@ -410,8 +397,6 @@ public sealed class TextConfigEditorWindow : Window
             target,
             "lineSpacing",
             1,
-            0.1,
-            10,
             0.1);
         addOptionalOutline(panel, target);
         return panel;
@@ -423,10 +408,9 @@ public sealed class TextConfigEditorWindow : Window
         JsonObject target,
         string field,
         double fallback,
-        double minimum,
-        double maximum,
         double increment)
     {
+        double[] limits = UiValidationSchema.Current.Text[field];
         bool hasValue = target.ContainsKey(field);
         CheckBox enabled = new()
         {
@@ -435,8 +419,8 @@ public sealed class TextConfigEditorWindow : Window
         };
         NumericUpDown input = EditorInputs.CreateNumericUpDown(
             JsonScalar.Decimal(target[field], fallback),
-            (decimal)minimum,
-            (decimal)maximum,
+            (decimal)limits[0],
+            (decimal)limits[1],
             (decimal)increment);
         input.IsEnabled = hasValue;
         enabled.IsCheckedChanged += (_, _) =>
@@ -551,10 +535,11 @@ public sealed class TextConfigEditorWindow : Window
         };
         StackPanel fields = new() { Spacing = 6, IsEnabled = hasOutline };
         Button colour = createColourButton(TextConfigValues.Colour(outline?["color"], Colors.Black));
+        double[] limits = UiValidationSchema.Current.Text["outlineThickness"];
         NumericUpDown thickness = EditorInputs.CreateNumericUpDown(
             JsonScalar.Decimal(outline?["thickness"], 0),
-            0,
-            32,
+            (decimal)limits[0],
+            (decimal)limits[1],
             0.25m);
         fields.Children.Add(compactRow(LocaleService.Get("TEXT_CONFIG_OUTLINE_COLOR"), colour));
         fields.Children.Add(compactRow(LocaleService.Get("TEXT_CONFIG_OUTLINE_THICKNESS"), thickness));
@@ -693,20 +678,20 @@ public sealed class TextConfigEditorWindow : Window
         string label,
         JsonObject target,
         string field,
-        double minimum,
-        double maximum,
-        double increment)
+        double increment,
+        string? property = null)
     {
+        double[] limits = UiValidationSchema.Current.Text[property ?? field];
         NumericUpDown input = EditorInputs.CreateNumericUpDown(
-            JsonScalar.Decimal(target[field], minimum),
-            (decimal)minimum,
-            (decimal)maximum,
+            JsonScalar.Decimal(target[field], limits[0]),
+            (decimal)limits[0],
+            (decimal)limits[1],
             (decimal)increment);
         input.ValueChanged += (_, _) =>
         {
             if (syncing)
                 return;
-            target[field] = (double)(input.Value ?? (decimal)minimum);
+            target[field] = (double)(input.Value ?? (decimal)limits[0]);
             applyChanges();
         };
         addRow(label, input);
@@ -1056,10 +1041,7 @@ public sealed class TextConfigEditorWindow : Window
         {
             normalizeStyle(data);
             setDefault(data, "slantAngle", 0.0);
-            data["slantAngle"] = Math.Clamp(
-                JsonScalar.Number(data["slantAngle"]),
-                -45,
-                45);
+            data["slantAngle"] = TextConfigValues.SlantAngle(data);
         }
         JsonObject glow = ensureObject(data, "glow");
         setDefault(glow, "enabled", false);

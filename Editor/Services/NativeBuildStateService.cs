@@ -46,12 +46,13 @@ public sealed class NativeBuildStateService : IDisposable
     public string Detail { get; private set; } = string.Empty;
     public event EventHandler? Changed;
 
-    public bool HasGeneratedFiles()
+    public async Task<bool> HasGeneratedFilesAsync(CancellationToken cancellationToken)
     {
-        if (disposed || !File.Exists(Path.Combine(projectPath, "build", "CMakeCache.txt"))
+        cancellationToken.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!File.Exists(Path.Combine(projectPath, "build", "CMakeCache.txt"))
             || !Directory.Exists(Path.Combine(projectPath, "Intermediate"))
-            || File.Exists(Path.Combine(cacheDirectory, "NativeBuild-Debug.pending.json"))
-            || File.Exists(Path.Combine(cacheDirectory, "Preview.building")))
+            || File.Exists(Path.Combine(cacheDirectory, "NativeBuild-Debug.pending.json")))
             return false;
         string[] modules = ["Engine", "GlobalCore", "GlobalFunctions"];
         try
@@ -59,20 +60,19 @@ public sealed class NativeBuildStateService : IDisposable
             string buildPath = Path.Combine(projectPath, "build").Replace('\\', '/');
             string buildHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(buildPath)))[..8];
             string intermediate = Path.Combine(projectPath, "Intermediate", "build-" + buildHash);
-            List<string> required = [Path.Combine(projectPath, "Scripts", "stub", "LuaSF.d.lua"),
-                Path.Combine(cacheDirectory, "UiPreview.registry.json")];
+            List<string> required = [Path.Combine(projectPath, RuntimeConstants.ScriptGroup, "stub", "LuaSF.d.lua")];
             foreach (string module in modules)
             {
-                required.Add(Path.Combine(projectPath, "Scripts", module + "_meta.lua"));
-                required.Add(Path.Combine(projectPath, "Scripts", "stub", module + ".d.lua"));
+                required.Add(Path.Combine(projectPath, RuntimeConstants.ScriptGroup, module + RuntimeConstants.MetadataSourceSuffix));
+                required.Add(Path.Combine(projectPath, RuntimeConstants.ScriptGroup, "stub", module + ".d.lua"));
                 required.Add(Path.Combine(intermediate, module, "generated-bindings", module + ".bindings.stamp"));
-                required.Add(Path.Combine(intermediate, module, "generated-declarations", module + "_meta.lua"));
+                required.Add(Path.Combine(intermediate, module, "generated-declarations", module + RuntimeConstants.MetadataSourceSuffix));
             }
             if (!filesExist(required))
                 return false;
             using JsonDocument build = JsonDocument.Parse(File.ReadAllText(successfulBuildPath));
             JsonElement record = build.RootElement;
-            if (!isCurrentContext(record, false)
+            if (!isCurrentContext(record)
                 || !record.TryGetProperty("artifacts", out JsonElement artifacts)
                 || artifacts.ValueKind != JsonValueKind.Object)
                 return false;
@@ -82,46 +82,28 @@ public sealed class NativeBuildStateService : IDisposable
             if (!artifacts.TryGetProperty(executable, out _) || !names.All(isFileName)
                 || !filesExist(names.Select(name => Path.Combine(runtimeDirectory, name)).ToArray()))
                 return false;
-            using JsonDocument preview = JsonDocument.Parse(File.ReadAllText(Path.Combine(cacheDirectory, "Preview.json")));
-            JsonElement manifest = preview.RootElement;
-            if (!isCurrentContext(manifest, true)
-                || !manifest.TryGetProperty("runtimeDirectory", out JsonElement previewDirectory)
-                || previewDirectory.ValueKind != JsonValueKind.String
-                || previewDirectory.GetString() != "bin/Debug"
-                || !manifest.TryGetProperty("files", out JsonElement files)
-                || files.ValueKind != JsonValueKind.Array)
-                return false;
-            string host = OperatingSystem.IsWindows() ? "PreviewHost.exe" : "PreviewHost";
-            bool hasHost = false;
-            List<string> previewFiles = [];
-            foreach (JsonElement file in files.EnumerateArray())
-            {
-                if (file.ValueKind != JsonValueKind.String || file.GetString() is not string name || !isFileName(name))
-                    return false;
-                previewFiles.Add(Path.Combine(name == "UiPreview.registry.json" ? cacheDirectory : runtimeDirectory, name));
-                hasHost |= name == host;
-            }
-            return hasHost && filesExist(previewFiles);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or JsonException)
         {
             return false;
         }
+        ProjectStateWorker.PreviewResult preview = await stateWorker.ReadPreviewAsync(cancellationToken).ConfigureAwait(false);
+        return preview.Snapshot is { Configuration: "Debug", RuntimeDirectory: "bin/Debug" };
     }
 
     private static bool filesExist(IReadOnlyList<string> paths)
         => EditorValidationBatch.RunFiles(paths, File.Exists).All(exists => exists);
 
-    private static bool isCurrentContext(JsonElement record, bool preview)
+    private static bool isCurrentContext(JsonElement record)
     {
         string platform = OperatingSystem.IsWindows() ? "win32"
             : OperatingSystem.IsMacOS() ? "darwin" : OperatingSystem.IsLinux() ? "linux" : string.Empty;
         string architecture = RuntimeInformation.ProcessArchitecture switch
         {
-            Architecture.X64 => preview ? "x64" : OperatingSystem.IsWindows() ? "amd64" : "x86_64",
-            Architecture.Arm64 => !preview && OperatingSystem.IsLinux() ? "aarch64" : "arm64",
-            Architecture.X86 => preview ? "x86" : OperatingSystem.IsWindows() ? "x86" : "i686",
-            Architecture.Arm => preview ? "arm" : "armv7l",
+            Architecture.X64 => OperatingSystem.IsWindows() ? "amd64" : "x86_64",
+            Architecture.Arm64 => OperatingSystem.IsLinux() ? "aarch64" : "arm64",
+            Architecture.X86 => OperatingSystem.IsWindows() ? "x86" : "i686",
+            Architecture.Arm => "armv7l",
             _ => string.Empty,
         };
         return platform.Length != 0 && architecture.Length != 0 && record.ValueKind == JsonValueKind.Object
@@ -146,7 +128,7 @@ public sealed class NativeBuildStateService : IDisposable
         await checkLock.WaitAsync(cancellation.Token);
         try
         {
-            (JsonElement result, _) = await stateWorker.ExecuteAsync("native-check", cancellation.Token, "Debug");
+            (JsonElement result, _) = await stateWorker.ExecuteAsync(RuntimeConstants.WorkerNativeCheck, cancellation.Token, "Debug");
             bool current = result.GetProperty("current").GetBoolean();
             string detail = result.GetProperty("detail").GetString() ?? string.Empty;
             return setResult(current, detail);

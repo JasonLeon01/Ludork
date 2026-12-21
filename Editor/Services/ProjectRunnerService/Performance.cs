@@ -1,17 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
-using System.IO;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
+using System.Linq;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Threading;
-using System.Threading.Tasks;
-using Ludork.Plugin.Abstractions;
 
 namespace Ludork.Services;
 
@@ -19,16 +10,19 @@ public sealed partial class ProjectRunnerService
 {
     private void writeOutput(string line)
     {
-        if (tryParsePerformanceSample(line, out PerformanceSample sample))
+        if (tryParsePerformanceSample(line, out PerformanceSample sample, out string? diagnostic))
         {
+            if (diagnostic is not null)
+                OutputReceived?.Invoke(this, diagnostic);
             PerformanceSampleReceived?.Invoke(this, sample);
             return;
         }
         OutputReceived?.Invoke(this, line);
     }
 
-    private static bool tryParsePerformanceSample(string line, out PerformanceSample sample)
+    private static bool tryParsePerformanceSample(string line, out PerformanceSample sample, out string? diagnostic)
     {
+        diagnostic = null;
         sample = null!;
         if (!line.StartsWith(PerformanceSamplePrefix, StringComparison.Ordinal))
             return false;
@@ -42,13 +36,13 @@ public sealed partial class ProjectRunnerService
                 || version != PerformanceSample.CurrentProtocolVersion
                 || !tryReadDouble(root, "fps", out double fps)
                 || !tryReadDouble(root, "memory", out double memory)
-                || !tryReadMainFrames(root, out IReadOnlyList<MainFrameTiming> mainFrames)
+                || !tryReadMainFrames(root, out IReadOnlyList<MainFrameTiming> mainFrames, out diagnostic)
                 || !tryReadLogicTicks(root, out IReadOnlyList<LogicTickTiming> logicTicks))
             {
                 return false;
             }
 
-            int sampleFrames = 30;
+            int sampleFrames = RuntimeConstants.ProfilerSampleFrames;
             if (root.TryGetProperty("sampleFrames", out JsonElement sampleFramesElement)
                 && (!tryReadInteger(sampleFramesElement, out sampleFrames) || sampleFrames <= 0))
             {
@@ -137,46 +131,90 @@ public sealed partial class ProjectRunnerService
 
     private static bool tryReadMainFrames(
         JsonElement root,
-        out IReadOnlyList<MainFrameTiming> frames)
+        out IReadOnlyList<MainFrameTiming> frames,
+        out string? diagnostic)
     {
+        diagnostic = null;
         frames = Array.Empty<MainFrameTiming>();
         if (!root.TryGetProperty("mainFrames", out JsonElement values))
             return true;
         if (values.ValueKind != JsonValueKind.Array)
             return false;
+
         List<MainFrameTiming> result = new(values.GetArrayLength());
-        foreach (JsonElement value in values.EnumerateArray())
+        Dictionary<string, List<int>>? errors = null;
+        int index = -1;
+        bool invalid;
+        foreach (JsonElement frame in values.EnumerateArray())
         {
-            if (value.ValueKind != JsonValueKind.Object
-                || !tryReadDuration(value, "time", out double time)
-                || !tryReadDuration(value, "interval", out double interval)
-                || !tryReadDuration(value, "active", out double active)
-                || !tryReadDuration(value, "runtime", out double runtime)
-                || !tryReadDuration(value, "sceneOps", out double sceneOps)
-                || !tryReadDuration(value, "input", out double input)
-                || !tryReadDuration(value, "uiUpdate", out double uiUpdate)
-                || !tryReadDuration(value, "renderCpu", out double renderCpu)
-                || !tryReadDuration(value, "presentWait", out double presentWait)
-                || !tryReadDuration(value, "lateUpdate", out double lateUpdate)
-                || !tryReadDuration(value, "audio", out double audio))
+            index++;
+            invalid = false;
+            if (frame.ValueKind != JsonValueKind.Object)
             {
+                report("");
                 continue;
             }
-            result.Add(new MainFrameTiming(
-                time,
-                interval,
-                active,
-                runtime,
-                sceneOps,
-                input,
-                uiUpdate,
-                renderCpu,
-                presentWait,
-                lateUpdate,
-                audio));
+            MainFrameTiming timing = new(
+                duration(frame, "time"), duration(frame, "interval"), duration(frame, "active"),
+                duration(frame, "runtime"), duration(frame, "sceneOps"), duration(frame, "input"),
+                duration(frame, "uiUpdate"), duration(frame, "renderCpu"), duration(frame, "presentWait"),
+                duration(frame, "lateUpdate"), duration(frame, "audio"),
+                duration(frame, RuntimeConstants.ProfilerTextureUpload), readStreaming(frame));
+            if (!invalid)
+                result.Add(timing);
+        }
+        if (errors is not null)
+        {
+            string fields = string.Join(", ", errors.Select(pair =>
+                $"mainFrames[{string.Join(",", pair.Value)}]{pair.Key}"));
+            diagnostic = string.Format(CultureInfo.CurrentCulture,
+                LocaleService.Get("PERFORMANCE_MONITOR_INVALID_FRAMES"), PerformanceSample.CurrentProtocolVersion,
+                values.GetArrayLength() - result.Count) + " | " + fields;
         }
         frames = result;
         return true;
+
+        void report(string suffix)
+        {
+            invalid = true;
+            errors ??= new(StringComparer.Ordinal);
+            if (!errors.TryGetValue(suffix, out List<int>? indices))
+                errors[suffix] = indices = [];
+            indices.Add(index);
+        }
+
+        double duration(JsonElement obj, string name, bool streaming = false)
+        {
+            if (tryReadDuration(obj, name, out double value))
+                return value;
+            report(streaming ? "." + RuntimeConstants.ProfilerTextureStreaming + "." + name : "." + name);
+            return 0;
+        }
+
+        TextureStreamingTiming? readStreaming(JsonElement frame)
+        {
+            if (!frame.TryGetProperty(RuntimeConstants.ProfilerTextureStreaming, out JsonElement obj)
+                || obj.ValueKind != JsonValueKind.Object)
+            {
+                report("." + RuntimeConstants.ProfilerTextureStreaming);
+                return null;
+            }
+            return new TextureStreamingTiming(
+                count("cacheHits"), count("mergedRequests"), count("decodedCount"), count("uploadedCount"),
+                count("failedCount"), count("cancelledCount"), count("uploadedBytes"),
+                duration(obj, "decodeMilliseconds", true), duration(obj, "uploadMilliseconds", true),
+                count("pendingRequests"), count("decodingRequests"), count("readyRequests"),
+                count("readyBytes"), count("peakReadyBytes"));
+
+            ulong count(string name)
+            {
+                if (obj.TryGetProperty(name, out JsonElement field)
+                    && field.ValueKind == JsonValueKind.Number && field.TryGetUInt64(out ulong value))
+                    return value;
+                report("." + RuntimeConstants.ProfilerTextureStreaming + "." + name);
+                return 0;
+            }
+        }
     }
 
     private static bool tryReadLogicTicks(

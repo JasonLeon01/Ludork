@@ -1,3 +1,4 @@
+#include <LudorkGenerated/ResourceFileConstants.hpp>
 #include "PreviewBuildInfo.hpp"
 #include "PreviewHostSession.hpp"
 #include "Protocol/PreviewProtocol.hpp"
@@ -56,7 +57,9 @@ RuntimeData exportMaterials(const RuntimeData& input) {
         } catch (const std::invalid_argument& error) {
             if (path.empty()) {
                 throw std::runtime_error(
-                    std::string("Data/DefaultMaterial.json: ") + error.what());
+                    std::string(
+                        ludork::generated::resources::DefaultMaterialPath) +
+                    ": " + error.what());
             }
             sourceErrors[index] = path + ": " + error.what();
             return;
@@ -70,9 +73,10 @@ RuntimeData exportMaterials(const RuntimeData& input) {
                 {"error", RuntimeData(std::move(sourceErrors[index]))},
                 {"materialPath", RuntimeData(paths[index])}});
         }
-        output.emplace(
-            paths[index].empty() ? "Data/DefaultMaterial.json" : paths[index],
-            std::move(results[index]));
+        output.emplace(paths[index].empty()
+                           ? ludork::generated::resources::DefaultMaterialPath
+                           : paths[index],
+                       std::move(results[index]));
     }
     return RuntimeData(
         RuntimeData::Map{{"materials", RuntimeData(std::move(output))}});

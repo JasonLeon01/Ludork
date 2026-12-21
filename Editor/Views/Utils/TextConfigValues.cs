@@ -7,6 +7,12 @@ namespace Ludork.Views.Utils;
 
 internal static class TextConfigValues
 {
+    public static double SlantAngle(JsonObject data)
+    {
+        double[] limits = UiValidationSchema.Current.Text["slantAngle"];
+        return Math.Clamp(JsonScalar.Number(data["slantAngle"]), limits[0], limits[1]);
+    }
+
     public static Color Colour(JsonNode? node, Color fallback)
     {
         if (node is not JsonArray values || values.Count < 4)

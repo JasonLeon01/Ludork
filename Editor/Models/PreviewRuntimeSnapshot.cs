@@ -4,6 +4,8 @@ namespace Ludork.Models;
 
 public sealed record PreviewRuntimeSnapshot(
     string BuildId,
+    string Configuration,
+    string RuntimeDirectory,
     string HostPath,
     string RegistryHash,
     string AdapterFingerprint,

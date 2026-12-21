@@ -14,16 +14,16 @@ internal static class ResourceCleanupFileSystem
     public static string NormalizeKeepPath(string path)
     {
         string normalized = path.Trim().Replace('\\', '/').TrimEnd('/');
-        if (normalized.StartsWith("/Game/Assets/", StringComparison.Ordinal))
-            normalized = normalized["/Game/".Length..];
-        if (normalized == "/Game/Assets")
-            normalized = "Assets";
+        if (normalized.StartsWith(RuntimeConstants.AssetPathPrefix, StringComparison.Ordinal))
+            normalized = RuntimeConstants.AssetGroup + normalized[RuntimeConstants.AssetPathRoot.Length..];
+        if (normalized == RuntimeConstants.AssetPathRoot)
+            normalized = RuntimeConstants.AssetGroup;
         if (normalized.Length == 0 || normalized.Any(char.IsControl) || Path.IsPathRooted(normalized)
             || normalized.Split('/').Any(part => part.Length == 0 || part is "." or ".."
                 || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            || normalized is not "Assets" and not "Data"
-                && !normalized.StartsWith("Assets/", StringComparison.Ordinal)
-                && !normalized.StartsWith("Data/", StringComparison.Ordinal))
+            || normalized is not RuntimeConstants.AssetGroup and not RuntimeConstants.DataGroup
+                && !normalized.StartsWith(RuntimeConstants.AssetGroup + "/", StringComparison.Ordinal)
+                && !normalized.StartsWith(RuntimeConstants.DataPathPrefix, StringComparison.Ordinal))
         {
             throw new InvalidDataException($"Keep paths must be project-relative Data or Assets paths: {path}");
         }
@@ -49,7 +49,7 @@ internal static class ResourceCleanupFileSystem
         CancellationToken token)
     {
         List<string> files = [];
-        string[] roots = ["Data", "Assets", "Scripts"];
+        string[] roots = [RuntimeConstants.DataGroup, RuntimeConstants.AssetGroup, RuntimeConstants.ScriptGroup];
         List<string> directories = [.. roots];
         List<ResourceCleanupIssue> directoryIssues = [];
         bool optionalRoots = true;
@@ -106,7 +106,7 @@ internal static class ResourceCleanupFileSystem
             else if (present)
             {
                 files.Add(relative);
-                if (relative.EndsWith(".ldpak", StringComparison.Ordinal))
+                if (relative.EndsWith(RuntimeConstants.PackageExtension, StringComparison.Ordinal))
                     issues.Add(new ResourceCleanupIssue(relative, "Resource cleanup requires loose authoring files."));
             }
         }

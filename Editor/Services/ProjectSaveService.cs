@@ -53,12 +53,13 @@ public sealed class ProjectSaveService
     public ProjectSaveService(
         ProjectDataStore gameData,
         GameVariableService gameVariables,
-        ProjectConfigService projectConfig)
+        ProjectConfigService projectConfig,
+        ProjectStateWorker stateWorker)
     {
         this.gameData = gameData;
         this.projectConfig = projectConfig;
         this.gameVariables = gameVariables;
-        uiControlRegistry = new UiControlRegistryService(gameData);
+        uiControlRegistry = new UiControlRegistryService(gameData, stateWorker);
         uiAssetValidation = new UiAssetValidationService(gameData, uiControlRegistry);
     }
 
