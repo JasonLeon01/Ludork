@@ -2,27 +2,18 @@
 #include <UI/TextGradientConfig.hpp>
 #include "UiControlPropertyCodec.hpp"
 
-#include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/Graphics/StructuredTypes.hpp>
 #include <Runtime/Json.hpp>
 
 #include <algorithm>
 #include <cstdint>
 #include <stdexcept>
+#include <vector>
 
 namespace ui_control_adapter_detail {
 namespace {
 
-const RuntimeData::Array& arrayValue(const RuntimeData& value,
-                                     const std::string& source,
-                                     std::size_t length) {
-    const RuntimeData::Array& result =
-        ludork::runtime::value_reader::requireArray(value, source);
-    if (result.size() != length) {
-        throw std::invalid_argument(source + " must contain " +
-                                    std::to_string(length) + " values");
-    }
-    return result;
-}
+using ludork::runtime::StructuredArchive;
 
 UiControlPropertyValue propertyValue(const RuntimeData& value,
                                      std::string_view type,
@@ -31,26 +22,25 @@ UiControlPropertyValue propertyValue(const RuntimeData& value,
         return std::monostate{};
     }
     if (type == "Dict[string, any]") {
-        return ludork::runtime::value_reader::requireMap(value, source);
+        return StructuredArchive::read<RuntimeData::Map>(value, source);
     }
     if (type == "Engine.SurfaceProperties") {
-        return SurfaceProperties::fromData(
-            ludork::runtime::value_reader::requireMap(value, source));
+        return StructuredArchive::read<SurfaceProperties>(value, source);
     }
     if (type == "bool") {
-        return ludork::runtime::value_reader::requireBool(value, source);
+        return StructuredArchive::read<bool>(value, source);
     }
     if (type == "int") {
         return static_cast<std::int64_t>(
-            ludork::runtime::value_reader::requireInt(value, source));
+            StructuredArchive::read<int>(value, source));
     }
     if (type == "float") {
         return static_cast<double>(
-            ludork::runtime::value_reader::requireFloat(value, source));
+            StructuredArchive::read<float>(value, source));
     }
     if (type == "Engine.ImageDrawAs") {
-        const std::string& name =
-            ludork::runtime::value_reader::requireString(value, source);
+        const std::string name =
+            StructuredArchive::read<std::string>(value, source);
         if (name == "Image") {
             return Image::DrawAs::Image;
         }
@@ -61,62 +51,24 @@ UiControlPropertyValue propertyValue(const RuntimeData& value,
     }
     if (type == "string" || type == "sf.Text.LineAlignment" ||
         type == "Engine.TextGradientDirection") {
-        return ludork::runtime::value_reader::requireString(value, source);
+        return StructuredArchive::read<std::string>(value, source);
     }
     if (type == "string[]") {
-        const RuntimeData::Array& values =
-            ludork::runtime::value_reader::requireArray(value, source);
-        std::vector<std::string> result;
-        result.reserve(values.size());
-        for (std::size_t index = 0; index < values.size(); ++index) {
-            result.push_back(ludork::runtime::value_reader::requireString(
-                values[index], source + "[" + std::to_string(index) + "]"));
-        }
-        return result;
+        return StructuredArchive::read<std::vector<std::string>>(value, source);
     }
     if (type == "sf.Vector2f") {
-        const RuntimeData::Array& values = arrayValue(value, source, 2);
-        return sf::Vector2f{ludork::runtime::value_reader::requireFloat(
-                                values[0], source + "[0]"),
-                            ludork::runtime::value_reader::requireFloat(
-                                values[1], source + "[1]")};
+        return StructuredArchive::read<sf::Vector2f>(value, source);
     }
     if (type == "sf.Vector2u") {
-        const RuntimeData::Array& values = arrayValue(value, source, 2);
-        return sf::Vector2u{ludork::runtime::value_reader::requireUnsigned(
-                                values[0], source + "[0]"),
-                            ludork::runtime::value_reader::requireUnsigned(
-                                values[1], source + "[1]")};
+        return StructuredArchive::read<sf::Vector2u>(value, source);
     }
     if (type == "sf.IntRect") {
-        const RuntimeData::Array& values = arrayValue(value, source, 4);
-        return sf::IntRect{{ludork::runtime::value_reader::requireInt(
-                                values[0], source + "[0]"),
-                            ludork::runtime::value_reader::requireInt(
-                                values[1], source + "[1]")},
-                           {ludork::runtime::value_reader::requireInt(
-                                values[2], source + "[2]"),
-                            ludork::runtime::value_reader::requireInt(
-                                values[3], source + "[3]")}};
+        return StructuredArchive::read<sf::IntRect>(value, source);
     }
     if (type == "sf.Color") {
-        const RuntimeData::Array& values =
-            ludork::runtime::value_reader::requireArray(value, source);
-        if (values.size() != 3 && values.size() != 4) {
-            throw std::invalid_argument(
-                source + " must contain three or four integer channels");
-        }
-        auto channel = [&](std::size_t index) {
-            const int number = ludork::runtime::value_reader::requireInt(
-                values[index], source + "[" + std::to_string(index) + "]");
-            if (number < 0 || number > 255) {
-                throw std::invalid_argument(
-                    source + " channels must be between 0 and 255");
-            }
-            return static_cast<std::uint8_t>(number);
-        };
-        return sf::Color{channel(0), channel(1), channel(2),
-                         values.size() == 4 ? channel(3) : std::uint8_t{255}};
+        using Channels = ludork::runtime::StructuredCodec<sf::Color>::Channels;
+        return StructuredArchive::read<sf::Color>(value, source,
+                                                  Channels::RgbOrRgba);
     }
     throw std::logic_error("Unsupported UI property schema: " +
                            std::string(type));

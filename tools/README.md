@@ -254,11 +254,11 @@ PR validation selects additive checks from added, changed, deleted and renamed p
 
 | Changed inputs | Required check |
 |---|---|
-| Engine/native build | Release plain and FFmpeg templates on Windows x64 and macOS ARM64. |
+| Engine/native build or `tools/runtime_formats/` | Release plain and FFmpeg templates on Windows x64 and macOS ARM64. The Windows plain job also compares the C++ and Python binary codecs against fixed samples. |
 | Editor and its project/resource/generator dependencies | Avalonia builds, MCP contract checks and optional agent template installation on both platforms. |
 | Lua, EmmyLua configuration, gameplay overlays and previews, Blueprint and material compiler inputs, and source data for exported Lua and GLSL | Compose Empty and the gameplay Source projects, then Export each with `dotnet Ludork.dll --export-project <project>`. For each project run `ludork-assets ui-assets validate <project> --registry <Standalone>/EditorCache/UiPreview.registry.json`, `ludork-check impl-boundary-check <project>`, and pinned `emmylua_check <project> --warnings-as-errors`. The Windows plain-template build supplies the native stubs, matching control registry, PreviewHost and host `luac`. The CI job uses the Standalone preview and project configuration during Export, then restores the Source configuration. |
 | Windows installer definitions, helpers, packers and tool versions | Parse PowerShell/WiX XML, compile native actions and compile the real Inno definition with `/O-` on Windows. Full WiX linking and product-payload validation run during release packaging. |
-| Server sources, shared Lua and tool versions | In `Game/Server/`, run `npm ci`, `npm run typecheck`, `npm run lint` and `npm run build` with the pinned Server tools. Check the relative `lua/Common` link and the deployed directory. |
+| Server sources, shared Lua and tool versions | Check the generated protocol constants. In `Game/Server/`, run `npm ci`, `npm run typecheck`, `npm run lint` and `npm run build` with the pinned Server tools. Check the relative `lua/Common` link and the deployed directory. |
 | Shared build/CI inputs | Every affected category. |
 | Every PR | GlobalFunctions declaration and module-scope `require` check. |
 
@@ -420,7 +420,8 @@ Additional Toolchain commands:
 | `ludork-pack template-archive <templates-root> <output-directory> --platform windows\|macos` | Archive all four game templates. |
 | `ludork-pack configure-project-template <Main.proj> <cpp:true\|false> <ffmpeg:true\|false> --versions-config <versions.conf> [--version X.Y.Z]` | Configure template version metadata. |
 | `ludork-codegen engine-constants <EngineState.hpp> <output.cs>` | Generate editor constants during .NET builds; C++ owns the cell size. |
-| `ludork-codegen runtime-constants cpp <project-root> <output-directory>` | Generate neutral headers under `LudorkGenerated`. |
+| `ludork-codegen runtime-constants cpp <project-root> <output-directory>` | Generate neutral headers under `LudorkGenerated`, including `NetProtocolConstants.hpp`. |
+| `ludork-codegen runtime-constants ts Game [--check]` | Generate `Game/Server/backend/net-protocol.generated.ts` from `Toolchain/runtime_formats.py`. Keep this file with the server sources. Pass `--check` to report missing or stale output without writing. |
 
 `runtime_formats.py` owns archive/encrypted-format values. Runtime constants also read the single decimal `LUDORK_MAX_SHADER_LIGHTS` definition (1–256) in `Engine/Shaders/Lighting/UnoccludedLightPass.frag`. CMake generates headers for game, preview and no-Lua builds under Intermediate, without rewriting identical output. Rebuild Toolchain and native code after changing Python definitions. Rebuild native code after changing built-in shaders or the light limit.
 
@@ -469,6 +470,18 @@ The checker discovers same-name C++ host/directory and Lua host/module pairs, ex
 Run project **Export** to compile each graph into `compiledContent` in its material JSON and generate `Data/DefaultMaterial.json`. Keep the exported files in version control. PreviewHost compiles unsaved snapshots in memory. The game reads exported GLSL and prepares platform shaders at startup. See [Materials](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F14#exporting-materials).
 
 The package finaliser writes `Data/RuntimeSettings.json` with `encryptShaders` and `encryptData` in staging before data encryption and archiving. The runtime uses these options to prepare platform shader caches. Without the settings file both default to false. Editable projects and templates omit it.
+
+### Binary format checks
+
+Run `python -m tools.runtime_formats.golden_test` to check the Python toolchain alone. To include native readers and writers, use the prepared checkout and an MSVC developer shell on Windows. Run these commands at the repository root.
+
+```sh
+cmake -S tools/runtime_formats -B obj/runtime-formats -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build obj/runtime-formats --config Release --target LudorkRuntimeFormatsTest
+python -X utf8 -m tools.runtime_formats.golden_test obj/runtime-formats/bin/Release/LudorkRuntimeFormatsTest.exe
+```
+
+The test builds the runtime without Lua and checks LDC data, shader payloads and LDPak archives. Compare the header and uncompressed content independently when zlib versions produce different compressed bytes. Review changes to the fixed vectors against the file format before editing them. Running the test never rewrites them.
 
 ## Game packaging options
 

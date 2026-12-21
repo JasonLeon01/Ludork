@@ -12,6 +12,7 @@
 
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <UI/UIState.hpp>
 #include <UI/UiVector4CurveResource.hpp>
 #include <Runtime/Data.hpp>
@@ -32,13 +33,10 @@ namespace ludork::engine::text_config {
 
 namespace {
 
+using ludork::runtime::StructuredArchive;
 using ludork::runtime::value_reader::findValue;
 using ludork::runtime::value_reader::requireArray;
-using ludork::runtime::value_reader::requireBool;
 using ludork::runtime::value_reader::requireMap;
-using ludork::runtime::value_reader::requireNumber;
-using ludork::runtime::value_reader::requireString;
-using ludork::runtime::value_reader::requireValue;
 
 [[noreturn]] void configError(const std::string& source,
                               const std::string& message) {
@@ -67,7 +65,7 @@ const RuntimeData& required(const RuntimeData::Map& value,
 
 std::string stringValue(const RuntimeData& value, const std::string& source,
                         bool allowEmpty) {
-    const std::string& result = requireString(value, source);
+    std::string result = StructuredArchive::read<std::string>(value, source);
     if (!allowEmpty && result.empty()) {
         configError(source, "Expected a non-empty string");
     }
@@ -76,7 +74,7 @@ std::string stringValue(const RuntimeData& value, const std::string& source,
 
 double numberValue(const RuntimeData& value, const std::string& source,
                    double minimum, double maximum) {
-    const double result = requireNumber(value, source);
+    const double result = StructuredArchive::read<double>(value, source);
     if (result < minimum) {
         configError(source, "Expected a number greater than or equal to " +
                                 std::to_string(minimum));
@@ -90,7 +88,7 @@ double numberValue(const RuntimeData& value, const std::string& source,
 
 std::int64_t integerValue(const RuntimeData& value, const std::string& source,
                           std::int64_t minimum, std::int64_t maximum) {
-    const double result = requireNumber(value, source);
+    const double result = StructuredArchive::read<double>(value, source);
     if (std::floor(result) != result || result < static_cast<double>(minimum) ||
         result > static_cast<double>(maximum)) {
         configError(source, "Expected an integer between " +
@@ -114,32 +112,30 @@ sf::Color colorValue(const RuntimeData& value, const std::string& source) {
             channels.size() == 4 ? channel(3) : std::uint8_t{255}};
 }
 
-StyleFlags styleFlags(const RuntimeData& value, const std::string& source,
-                      bool requireAll) {
-    const RuntimeData::Map& flags = requireMap(value, source);
+template <typename Style>
+void readStyleFlags(const RuntimeData& value, const std::string& source,
+                    bool requireAll, Style& result) {
+    const auto& flags = requireMap(value, source);
     onlyFields(flags, {"bold", "italic", "underlined", "strikeThrough"},
                source);
-    StyleFlags result;
-    const auto read = [&](const std::string& name, bool& target) {
-        const auto setting = findValue(flags, name);
-        if (!setting) {
-            if (requireAll) {
-                configError(source, "Missing " + name);
-            }
-            return false;
+    const StructuredArchive::Reader reader(flags, source);
+    const auto read = [&](const std::string& name, auto& target) {
+        bool setting;
+        if (reader.optional(name, setting)) {
+            target = setting;
+        } else if (requireAll) {
+            configError(source, "Missing " + name);
         }
-        target = requireBool(*setting, source + "." + name);
-        return true;
     };
     read("bold", result.bold);
     read("italic", result.italic);
     read("underlined", result.underlined);
     read("strikeThrough", result.strikeThrough);
-    return result;
 }
 
 std::uint32_t plainStyle(const RuntimeData& value, const std::string& source) {
-    const StyleFlags flags = styleFlags(value, source, true);
+    StyleFlags flags;
+    readStyleFlags(value, source, true, flags);
     std::uint32_t result = sf::Text::Regular;
     if (flags.bold) {
         result |= sf::Text::Bold;
@@ -172,8 +168,8 @@ TextGlowConfig glowValue(const RuntimeData& value, const std::string& source) {
     const RuntimeData::Map& map = requireMap(value, source);
     onlyFields(map, {"enabled", "color", "radius", "intensity"}, source);
     return {
-        .enabled =
-            requireBool(required(map, "enabled", source), source + ".enabled"),
+        .enabled = StructuredArchive::read<bool>(
+            required(map, "enabled", source), source + ".enabled"),
         .color = colorValue(required(map, "color", source), source + ".color"),
         .radius = static_cast<float>(numberValue(
             required(map, "radius", source), source + ".radius", 0.0, 64.0)),
@@ -188,8 +184,8 @@ TextGradientConfig gradientValue(const RuntimeData& value,
     const RuntimeData::Map& map = requireMap(value, source);
     onlyFields(map, {"enabled", "direction", "curve"}, source);
     TextGradientConfig result;
-    result.enabled =
-        requireBool(required(map, "enabled", source), source + ".enabled");
+    result.enabled = StructuredArchive::read<bool>(
+        required(map, "enabled", source), source + ".enabled");
     result.direction = stringValue(required(map, "direction", source),
                                    source + ".direction", false);
     if (result.direction != TextGradientConfig::HORIZONTAL &&
@@ -224,22 +220,7 @@ std::shared_ptr<TextStyle> richStyle(const RuntimeData& value,
         configError(source, "Missing characterSize");
     }
     if (const auto style = findValue(map, "style")) {
-        const RuntimeData::Map& flags = requireMap(*style, source + ".style");
-        onlyFields(flags, {"bold", "italic", "underlined", "strikeThrough"},
-                   source + ".style");
-        const auto assign = [&](const std::string& name,
-                                std::optional<bool>& target) {
-            const auto setting = findValue(flags, name);
-            if (setting != nullptr) {
-                target = requireBool(*setting, source + ".style." + name);
-            } else if (requireAll) {
-                configError(source + ".style", "Missing " + name);
-            }
-        };
-        assign("bold", result->bold);
-        assign("italic", result->italic);
-        assign("underlined", result->underlined);
-        assign("strikeThrough", result->strikeThrough);
+        readStyleFlags(*style, source + ".style", requireAll, *result);
     } else if (requireAll) {
         configError(source, "Missing style");
     }

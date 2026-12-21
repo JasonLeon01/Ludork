@@ -1,12 +1,15 @@
 #include "LdPakEntryReader.hpp"
 #include <BatchWorkerPool.hpp>
+#include <Compression.hpp>
 #include <FileBatchData.hpp>
+#include <FileReadError.hpp>
 #include <LudorkGenerated/LdPakFormatConstants.hpp>
-#include <zlib.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstring>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 
 namespace format = ludork::generated::ldpak;
@@ -23,16 +26,25 @@ void processBlock(const std::atomic_bool* cancelled, Work&& work) {
                        return cancelled->load();
                    },
                    work)) {
-        throw std::runtime_error("File batch read cancelled");
+        throw standard::detail::FileReadError(
+            standard::detail::FileReadStatus::Cancelled, {},
+            "File batch read cancelled");
     }
 }
 }  // namespace
 
 LdPakEntryReader::LdPakEntryReader(const std::filesystem::path& source,
                                    const LdPakEntry& entry)
-    : entry_(entry), stream_(source, std::ios::binary) {
+    : entry_(entry) {
+    errno = 0;
+    stream_.open(source, std::ios::binary);
     if (!stream_) {
-        throw std::runtime_error("Failed to open LDPak entry: " + entry.path);
+        const auto error = errno
+                               ? std::error_code(errno, std::generic_category())
+                               : std::make_error_code(std::errc::io_error);
+        throw standard::detail::FileReadError(
+            standard::detail::FileReadStatus::OpenFailed, error,
+            "Failed to open LDPak entry: " + entry.path);
     }
 }
 
@@ -68,29 +80,19 @@ void LdPakEntryReader::decodeBlock(std::size_t index, std::size_t size,
     const auto& block = entry_.blocks[index];
     if (block.flags == format::BlockZlibFlag) {
         buffer_.resize(size);
-        z_stream decoder{};
-        decoder.next_in = stored.data();
-        decoder.avail_in = static_cast<uInt>(stored.size());
-        decoder.next_out = buffer_.data();
-        decoder.avail_out = static_cast<uInt>(buffer_.size());
-        if (inflateInit(&decoder) != Z_OK) {
+        const auto result = standard::decompressZlibExact(stored, buffer_);
+        if (result == standard::ZlibDecodeResult::InitializationFailed) {
             throw std::runtime_error(
                 "Failed to initialise LDPak decompression");
         }
-        const int status = inflate(&decoder, Z_FINISH);
-        const bool valid = status == Z_STREAM_END && decoder.avail_in == 0 &&
-                           decoder.total_out == size;
-        inflateEnd(&decoder);
-        if (!valid) {
+        if (result != standard::ZlibDecodeResult::Success) {
             throw std::runtime_error("Invalid LDPak compressed block: " +
                                      entry_.path);
         }
     } else {
         buffer_ = std::move(stored);
     }
-    if (static_cast<std::uint32_t>(
-            crc32(0L, buffer_.data(), static_cast<uInt>(buffer_.size()))) !=
-        block.crc) {
+    if (standard::crc32Bytes(buffer_) != block.crc) {
         throw std::runtime_error("LDPak block CRC mismatch: " + entry_.path);
     }
     cachedBlock_ = index;
@@ -122,8 +124,7 @@ void LdPakEntryReader::read(std::uint64_t position, void* data,
         processBlock(cancelled, [&] {
             std::memcpy(output, buffer_.data() + offset, count);
             if (checkedPosition == position) {
-                checksum = static_cast<std::uint32_t>(
-                    crc32(checksum, output, static_cast<uInt>(count)));
+                checksum = standard::crc32Bytes({output, count}, checksum);
                 checkedPosition += count;
             }
         });

@@ -16,6 +16,7 @@ from itertools import groupby
 from operator import itemgetter
 from typing import BinaryIO
 
+from .binary_archive import MemoryReader, MemoryWriter, decompress_zlib
 from .file_workers import process_worker_count
 from .package_contents import is_excluded
 from .packaging_constants import FILE_BUFFER_SIZE
@@ -38,7 +39,10 @@ from .runtime_formats import (
     LDPK_HEADER as HEADER,
     LDPK_MAGIC as MAGIC,
     LDPK_VERSION as VERSION,
+    UINT32_MAX,
+    UINT64_MAX,
 )
+
 
 class LdPakError(RuntimeError):
     pass
@@ -118,7 +122,7 @@ def _validate_group_name(group_name: str) -> bytes:
             f"Asset directory names must not end with .ldpak: {group_name}"
         )
     group_bytes = _encode_utf8(group_name, "Asset package group name")
-    if len(group_bytes) > 0xFFFFFFFF:
+    if len(group_bytes) > UINT32_MAX:
         raise LdPakError(f"Asset package group name is too long: {group_name!r}")
     return group_bytes
 
@@ -166,7 +170,7 @@ def _scan_group(group_root: pathlib.Path) -> list[_SourceEntry]:
             relative_path = "/".join(relative_parts)
             _validate_relative_path(relative_path)
             path_bytes = _encode_utf8(relative_path, "Asset package entry path")
-            if len(path_bytes) > 0xFFFFFFFF:
+            if len(path_bytes) > UINT32_MAX:
                 raise LdPakError(
                     f"Asset package entry path is too long: {relative_path!r}"
                 )
@@ -196,7 +200,7 @@ def _scan_group(group_root: pathlib.Path) -> list[_SourceEntry]:
                 f"{previous!r} and {entry.relative_path!r}"
             )
         folded_paths[folded] = entry.relative_path
-    if len(entries) > 0xFFFFFFFF:
+    if len(entries) > UINT32_MAX:
         raise LdPakError(f"Asset package contains too many entries: {group_root}")
     return entries
 
@@ -304,7 +308,7 @@ def write_ldpak(group_root: pathlib.Path, destination: pathlib.Path) -> int:
                         stored_size += block.index.stored_size
                         data_crc32 = block.file_crc32
                         blocks.append(block.index)
-                if data_size > 0xFFFFFFFFFFFFFFFF or len(blocks) > 0xFFFFFFFF:
+                if data_size > UINT64_MAX or len(blocks) > UINT32_MAX:
                     raise LdPakError(
                         f"Asset package entry is too large: {entry.relative_path}"
                     )
@@ -316,31 +320,29 @@ def write_ldpak(group_root: pathlib.Path, destination: pathlib.Path) -> int:
                         data_offset,
                         data_size,
                         stored_size,
-                        data_crc32 & 0xFFFFFFFF,
+                        data_crc32,
                         tuple(blocks),
                     )
                 )
 
             _write_padding(stream, _align(stream.tell()))
             index_offset = stream.tell()
-            index = bytearray()
+            index = MemoryWriter()
             for entry in archive_entries:
-                index.extend(
-                    ENTRY.pack(
-                        len(entry.path_bytes),
-                        entry.flags,
-                        entry.data_offset,
-                        entry.data_size,
-                        entry.stored_size,
-                        entry.data_crc32,
-                        len(entry.blocks),
-                    )
+                index.write(
+                    ENTRY,
+                    len(entry.path_bytes),
+                    entry.flags,
+                    entry.data_offset,
+                    entry.data_size,
+                    entry.stored_size,
+                    entry.data_crc32,
+                    len(entry.blocks),
                 )
-                index.extend(entry.path_bytes)
+                index.write_bytes(entry.path_bytes)
                 for block in entry.blocks:
-                    index.extend(BLOCK.pack(block.stored_size, block.flags, block.data_crc32))
-            index_size = len(index)
-            stream.write(index)
+                    index.write(BLOCK, block.stored_size, block.flags, block.data_crc32)
+            stream.write(index.buffer)
             header = HEADER.pack(
                 MAGIC,
                 VERSION,
@@ -348,8 +350,8 @@ def write_ldpak(group_root: pathlib.Path, destination: pathlib.Path) -> int:
                 len(group_bytes),
                 len(archive_entries),
                 index_offset,
-                index_size,
-                zlib.crc32(index) & 0xFFFFFFFF,
+                len(index.buffer),
+                zlib.crc32(index.buffer),
                 0,
             )
             stream.seek(0)
@@ -455,17 +457,15 @@ def _validate_ldpak_entries(
         )
         stream.seek(index_offset)
         index = _read_exact(stream, index_size, "index")
-        if zlib.crc32(index) & 0xFFFFFFFF != index_crc32:
+        if zlib.crc32(index) != index_crc32:
             raise LdPakError("Asset package index checksum does not match")
 
         archive_entries: list[_ArchiveEntry] = []
-        index_position = 0
+        reader = MemoryReader(index, LdPakError)
         previous_path_bytes: bytes | None = None
         folded_paths: dict[str, str] = {}
         declared_types: dict[str, bool] = {}
         for _ in range(entry_count):
-            if index_position + ENTRY.size > len(index):
-                raise LdPakError("Asset package index entry is truncated")
             (
                 path_size,
                 entry_flags,
@@ -474,12 +474,10 @@ def _validate_ldpak_entries(
                 stored_size,
                 data_crc32,
                 block_count,
-            ) = ENTRY.unpack_from(index, index_position)
-            index_position += ENTRY.size
-            if path_size == 0 or index_position + path_size > len(index):
+            ) = reader.read(ENTRY, "Asset package index entry is truncated")
+            if path_size == 0:
                 raise LdPakError("Asset package index path is truncated")
-            path_bytes = bytes(index[index_position : index_position + path_size])
-            index_position += path_size
+            path_bytes = bytes(reader.take(path_size, "Asset package index path is truncated"))
             try:
                 relative_path = path_bytes.decode("utf-8")
             except UnicodeDecodeError as exception:
@@ -542,13 +540,10 @@ def _validate_ldpak_entries(
                 raise LdPakError(
                     f"Asset package block count is invalid: {relative_path}"
                 )
-            if block_count > (len(index) - index_position) // BLOCK.size:
-                raise LdPakError("Asset package block table is truncated")
+            block_table = reader.take(block_count * BLOCK.size, "Asset package block table is truncated")
             blocks: list[_ArchiveBlock] = []
             block_total = 0
-            for block_index in range(block_count):
-                block_size, block_flags, block_crc32 = BLOCK.unpack_from(index, index_position)
-                index_position += BLOCK.size
+            for block_index, (block_size, block_flags, block_crc32) in enumerate(BLOCK.iter_unpack(block_table)):
                 original_size = min(BLOCK_SIZE, data_size - block_index * BLOCK_SIZE)
                 if (
                     block_flags not in (0, BLOCK_ZLIB_FLAG)
@@ -577,7 +572,7 @@ def _validate_ldpak_entries(
                     tuple(blocks),
                 )
             )
-        if index_position != len(index):
+        if reader.remaining:
             raise LdPakError("Asset package index has trailing data")
 
         expected_offset = data_start
@@ -605,28 +600,22 @@ def _validate_ldpak_entries(
                 )
                 if block.flags & BLOCK_ZLIB_FLAG:
                     original_size = min(BLOCK_SIZE, entry.data_size - block_index * BLOCK_SIZE)
-                    inflater = zlib.decompressobj()
                     try:
-                        chunk = inflater.decompress(chunk, original_size + 1)
+                        chunk = decompress_zlib(chunk, original_size)
                     except zlib.error as exception:
                         raise LdPakError(
                             f"Asset package block cannot be decompressed: {entry.relative_path}"
                         ) from exception
-                    if (
-                        len(chunk) != original_size
-                        or not inflater.eof
-                        or inflater.unused_data
-                        or inflater.unconsumed_tail
-                    ):
+                    except ValueError as exception:
                         raise LdPakError(
                             f"Asset package compressed block is invalid: {entry.relative_path}"
-                        )
-                if zlib.crc32(chunk) & 0xFFFFFFFF != block.data_crc32:
+                        ) from exception
+                if zlib.crc32(chunk) != block.data_crc32:
                     raise LdPakError(
                         f"Asset package block checksum does not match: {entry.relative_path}"
                     )
                 checksum = zlib.crc32(chunk, checksum)
-            if checksum & 0xFFFFFFFF != entry.data_crc32:
+            if checksum != entry.data_crc32:
                 raise LdPakError(
                     f"Asset package file checksum does not match: {entry.relative_path}"
                 )

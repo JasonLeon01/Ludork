@@ -1,55 +1,27 @@
 #include "BinaryData.hpp"
 
+#include <Archive/MemoryReader.hpp>
+#include <Archive/MemoryWriter.hpp>
 #include <Runtime/Data.hpp>
 #include <LudorkGenerated/BinaryDataFormatConstants.hpp>
 #include <LudorkGenerated/EncryptedPayloadConstants.hpp>
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
 
 namespace {
 
-void requireBytes(std::string_view bytes, std::size_t position,
-                  std::size_t count) {
-    if (position > bytes.size() || count > bytes.size() - position) {
-        throw std::runtime_error("Binary data is truncated at byte " +
-                                 std::to_string(position));
-    }
-}
-
-std::uint64_t readUnsigned(std::string_view bytes, std::size_t& position,
-                           std::size_t width) {
-    requireBytes(bytes, position, width);
-    std::uint64_t value = 0;
-    for (std::size_t index = 0; index < width; ++index) {
-        value |= static_cast<std::uint64_t>(
-                     static_cast<unsigned char>(bytes[position++]))
-                 << (index * 8);
-    }
-    return value;
-}
-
-std::string readString(std::string_view bytes, std::size_t& position) {
-    const std::size_t length = readUnsigned(bytes, position, 4);
-    requireBytes(bytes, position, length);
-    std::string value(bytes.substr(position, length));
-    position += length;
-    return value;
-}
-
-RuntimeData readValue(std::string_view bytes, std::size_t& position,
+RuntimeData readValue(ludork::standard::MemoryReader& reader,
                       std::size_t depth) {
     if (depth > ludork::generated::data::MaximumDepth) {
         throw std::runtime_error(
             "Binary data exceeds the maximum nesting depth");
     }
-    const std::uint64_t tag = readUnsigned(bytes, position, 1);
+    const auto tag = reader.read<std::uint8_t>();
     switch (tag) {
         case ludork::generated::data::NullTag:
             return RuntimeData();
@@ -58,37 +30,35 @@ RuntimeData readValue(std::string_view bytes, std::size_t& position,
         case ludork::generated::data::TrueTag:
             return RuntimeData(true);
         case ludork::generated::data::IntegerTag:
-            return RuntimeData(
-                std::bit_cast<std::int64_t>(readUnsigned(bytes, position, 8)));
+            return RuntimeData(reader.read<std::int64_t>());
         case ludork::generated::data::FloatTag: {
-            const double value =
-                std::bit_cast<double>(readUnsigned(bytes, position, 8));
+            const double value = reader.read<double>();
             if (!std::isfinite(value)) {
                 throw std::runtime_error("Binary data requires finite numbers");
             }
             return RuntimeData(value);
         }
         case ludork::generated::data::StringTag:
-            return RuntimeData(readString(bytes, position));
+            return RuntimeData(reader.readString());
         case ludork::generated::data::ArrayTag: {
-            const std::size_t count = readUnsigned(bytes, position, 4);
-            requireBytes(bytes, position, count);
+            const std::size_t count = reader.read<std::uint32_t>();
+            reader.require(count);
             RuntimeData::Array values;
             for (std::size_t index = 0; index < count; ++index) {
-                values.push_back(readValue(bytes, position, depth + 1));
+                values.push_back(readValue(reader, depth + 1));
             }
             return RuntimeData(std::move(values));
         }
         case ludork::generated::data::MapTag: {
-            const std::size_t count = readUnsigned(bytes, position, 4);
-            if (count > (bytes.size() - position) / 5) {
+            const std::size_t count = reader.read<std::uint32_t>();
+            if (count > reader.remaining() / 5) {
                 throw std::runtime_error(
                     "Binary data map count exceeds its payload");
             }
             RuntimeData::Map values;
             for (std::size_t index = 0; index < count; ++index) {
-                std::string key = readString(bytes, position);
-                RuntimeData item = readValue(bytes, position, depth + 1);
+                std::string key = reader.readString();
+                RuntimeData item = readValue(reader, depth + 1);
                 if (!values.emplace(std::move(key), std::move(item)).second) {
                     throw std::runtime_error(
                         "Binary data contains a duplicate map key");
@@ -98,74 +68,44 @@ RuntimeData readValue(std::string_view bytes, std::size_t& position,
         }
         default:
             throw std::runtime_error("Invalid binary data tag at byte " +
-                                     std::to_string(position - 1));
+                                     std::to_string(reader.tell() - 1));
     }
 }
 
-void checkCapacity(const std::string& output, std::size_t count) {
-    if (count > ludork::generated::encrypted::MaximumDataSize - output.size()) {
-        throw std::invalid_argument(
-            "Binary data exceeds the maximum payload size");
-    }
-}
-
-void writeUnsigned(std::string& output, std::uint64_t value,
-                   std::size_t width) {
-    checkCapacity(output, width);
-    for (std::size_t index = 0; index < width; ++index) {
-        output.push_back(static_cast<char>((value >> (index * 8)) & 0xff));
-    }
-}
-
-void writeCount(std::string& output, std::size_t value) {
-    if (value > std::numeric_limits<std::uint32_t>::max()) {
-        throw std::invalid_argument("Binary data length exceeds uint32");
-    }
-    writeUnsigned(output, value, 4);
-}
-
-void writeString(std::string& output, const std::string& value) {
-    writeCount(output, value.size());
-    checkCapacity(output, value.size());
-    output.append(value);
-}
-
-void writeValue(std::string& output, const RuntimeData& value,
-                std::size_t depth) {
+void writeValue(ludork::standard::MemoryWriter& writer,
+                const RuntimeData& value, std::size_t depth) {
     if (depth > ludork::generated::data::MaximumDepth) {
         throw std::invalid_argument(
             "Binary data exceeds the maximum nesting depth");
     }
     if (value.isNil()) {
-        writeUnsigned(output, ludork::generated::data::NullTag, 1);
+        writer.write(ludork::generated::data::NullTag);
     } else if (const bool* item = value.getIf<bool>()) {
-        writeUnsigned(output,
-                      *item ? ludork::generated::data::TrueTag
-                            : ludork::generated::data::FalseTag,
-                      1);
+        writer.write(*item ? ludork::generated::data::TrueTag
+                           : ludork::generated::data::FalseTag);
     } else if (const std::int64_t* item = value.getIf<std::int64_t>()) {
-        writeUnsigned(output, ludork::generated::data::IntegerTag, 1);
-        writeUnsigned(output, std::bit_cast<std::uint64_t>(*item), 8);
+        writer.write(ludork::generated::data::IntegerTag);
+        writer.write(*item);
     } else if (const double* item = value.getIf<double>()) {
         if (!std::isfinite(*item)) {
             throw std::invalid_argument("Binary data requires finite numbers");
         }
-        writeUnsigned(output, ludork::generated::data::FloatTag, 1);
-        writeUnsigned(output, std::bit_cast<std::uint64_t>(*item), 8);
+        writer.write(ludork::generated::data::FloatTag);
+        writer.write(*item);
     } else if (const std::string* item = value.getIf<std::string>()) {
-        writeUnsigned(output, ludork::generated::data::StringTag, 1);
-        writeString(output, *item);
+        writer.write(ludork::generated::data::StringTag);
+        writer.writeString(*item);
     } else if (const RuntimeData::Array* items =
                    value.getIf<RuntimeData::Array>()) {
-        writeUnsigned(output, ludork::generated::data::ArrayTag, 1);
-        writeCount(output, items->size());
+        writer.write(ludork::generated::data::ArrayTag);
+        writer.writeCount(items->size());
         for (const RuntimeData& item : *items) {
-            writeValue(output, item, depth + 1);
+            writeValue(writer, item, depth + 1);
         }
     } else if (const RuntimeData::Map* items =
                    value.getIf<RuntimeData::Map>()) {
-        writeUnsigned(output, ludork::generated::data::MapTag, 1);
-        writeCount(output, items->size());
+        writer.write(ludork::generated::data::MapTag);
+        writer.writeCount(items->size());
         std::vector<const RuntimeData::Map::value_type*> ordered;
         ordered.reserve(items->size());
         for (const auto& item : *items) {
@@ -181,8 +121,8 @@ void writeValue(std::string& output, const RuntimeData& value,
                           });
                   });
         for (const auto* item : ordered) {
-            writeString(output, item->first);
-            writeValue(output, item->second, depth + 1);
+            writer.writeString(item->first);
+            writeValue(writer, item->second, depth + 1);
         }
     }
 }
@@ -194,9 +134,9 @@ RuntimeData parseBinaryData(std::string_view bytes) {
         throw std::runtime_error(
             "Binary data exceeds the maximum payload size");
     }
-    std::size_t position = 0;
-    RuntimeData result = readValue(bytes, position, 0);
-    if (position != bytes.size()) {
+    ludork::standard::MemoryReader reader(bytes);
+    RuntimeData result = readValue(reader, 0);
+    if (reader.remaining() != 0) {
         throw std::runtime_error("Binary data contains trailing bytes");
     }
     return result;
@@ -204,6 +144,8 @@ RuntimeData parseBinaryData(std::string_view bytes) {
 
 std::string ludork::runtime::encodeBinaryData(const RuntimeData& value) {
     std::string output;
-    writeValue(output, value, 0);
+    ludork::standard::MemoryWriter writer(
+        output, ludork::generated::encrypted::MaximumDataSize);
+    writeValue(writer, value, 0);
     return output;
 }

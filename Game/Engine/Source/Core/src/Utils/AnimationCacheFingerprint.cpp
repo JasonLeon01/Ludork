@@ -1,11 +1,14 @@
 #include <Utils/Inner.hpp>
 
+#include <Archive/MemoryWriter.hpp>
 #include <DataFile.hpp>
+#include <FileAccess.hpp>
 #include <Runtime/AssetStore.hpp>
 #include <Sha256.hpp>
 #include <Utf8Path.hpp>
 #ifdef __EMSCRIPTEN__
 #include <Runtime/Json.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #endif
 
 #include <filesystem>
@@ -22,11 +25,13 @@ const std::string* packagedDigest(const std::string& path) {
     if (!inputs) {
         throw std::runtime_error("Invalid Web animation input manifest");
     }
-    const auto found = inputs->find(path);
-    if (found == inputs->end()) {
+    const auto found =
+        ludork::runtime::StructuredArchive::Reader(*inputs, "Animation")
+            .find(path);
+    if (!found) {
         return nullptr;
     }
-    const auto* digest = found->second.getIf<std::string>();
+    const auto* digest = found->getIf<std::string>();
     if (!digest || digest->size() != 64) {
         throw std::runtime_error("Invalid Web animation input digest: " + path);
     }
@@ -71,12 +76,14 @@ std::string frameDigest(const std::string& path) {
 std::string getAnimationCacheFingerprint(
     const std::string& sourcePath,
     const std::vector<std::string>& frameAssets) {
-    std::string identity = "png+zlib:1";
-    identity += definitionDigest(sourcePath);
+    std::string identity;
+    ludork::standard::MemoryWriter writer(identity, identity.max_size());
+    writer.writeBytes("png+zlib:1");
+    writer.writeBytes(definitionDigest(sourcePath));
     for (const auto& path : std::set(frameAssets.begin(), frameAssets.end())) {
-        identity += path;
-        identity.push_back('\0');
-        identity += frameDigest(path);
+        writer.writeBytes(path);
+        writer.write(std::uint8_t{0});
+        writer.writeBytes(frameDigest(path));
     }
     return ludork::standard::sha256(identity);
 }

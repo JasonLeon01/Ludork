@@ -4,12 +4,15 @@
 #include "MaterialSchema.hpp"
 
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <LudorkGenerated/ResourceFileConstants.hpp>
 
 #include <algorithm>
+#include <array>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 
 namespace ludork::engine::materials {
 namespace {
@@ -17,6 +20,13 @@ namespace {
 constexpr std::string_view materialsPrefix = "Data/Materials/";
 using schema::passNames;
 namespace reader = ludork::runtime::value_reader;
+using ludork::runtime::StructuredArchive;
+using Uniform = MaterialCompiler::Uniform;
+constexpr std::array uniformFields{std::pair{"name", &Uniform::name},
+                                   std::pair{"parameter", &Uniform::parameter},
+                                   std::pair{"type", &Uniform::type}};
+constexpr auto programSource = "generated material program";
+
 #ifdef LUDORK_PREVIEW_HOST_RUNTIME
 RuntimeData lines(const std::string& source) {
     RuntimeData::Array result;
@@ -38,13 +48,7 @@ RuntimeData lines(const std::string& source) {
 #else
 const RuntimeData& required(const RuntimeData::Map& fields,
                             const std::string& name) {
-    return ludork::runtime::value_reader::requireValue(
-        fields, name, "generated material program");
-}
-
-std::string text(const RuntimeData::Map& fields, const std::string& name) {
-    return ludork::runtime::value_reader::requireString(
-        required(fields, name), "generated material program." + name);
+    return reader::requireValue(fields, name, programSource);
 }
 
 std::string sourceText(const RuntimeData::Map& fields,
@@ -72,13 +76,14 @@ std::vector<MaterialCompiler::Uniform> readUniforms(
     const RuntimeData& value, const MaterialResource& material) {
     std::vector<MaterialCompiler::Uniform> result;
     std::unordered_set<std::string> names;
-    for (const RuntimeData& entry : ludork::runtime::value_reader::requireArray(
-             value, "material uniforms")) {
-        const auto& fields = ludork::runtime::value_reader::requireMap(
-            entry, "material uniform");
-        MaterialCompiler::Uniform uniform{text(fields, "name"),
-                                          text(fields, "parameter"),
-                                          text(fields, "type")};
+    for (const RuntimeData& entry :
+         reader::requireArray(value, "material uniforms")) {
+        const StructuredArchive::Reader fields(
+            reader::requireMap(entry, "material uniform"), programSource);
+        Uniform uniform;
+        for (const auto& [name, member] : uniformFields) {
+            uniform.*member = fields.required<std::string>(name);
+        }
         if (uniform.name.empty() || !names.insert(uniform.name).second) {
             throw std::invalid_argument("Invalid generated material uniform: " +
                                         uniform.name);
@@ -113,11 +118,14 @@ std::size_t passIndex(MaterialCompiler::Pass pass) {
 RuntimeData uniformMetadata(
     const std::vector<MaterialCompiler::Uniform>& uniforms) {
     RuntimeData::Array result;
+    result.reserve(uniforms.size());
     for (const MaterialCompiler::Uniform& uniform : uniforms) {
-        result.emplace_back(
-            RuntimeData::Map{{"name", RuntimeData(uniform.name)},
-                             {"parameter", RuntimeData(uniform.parameter)},
-                             {"type", RuntimeData(uniform.type)}});
+        RuntimeData::Map values;
+        const StructuredArchive::Writer fields(values, programSource);
+        for (const auto& [name, member] : uniformFields) {
+            fields.field(name, uniform.*member);
+        }
+        result.emplace_back(std::move(values));
     }
     return RuntimeData(std::move(result));
 }
@@ -174,7 +182,7 @@ void MaterialGenerated::prepare(MaterialResource& material,
     const auto vertex = sourceText(fields, "vertex");
     const auto analysis =
         MaterialAnalysisProgram::deserialize(required(fields, "analysis"));
-    const auto local = reader::requireBool(
+    const auto local = StructuredArchive::read<bool>(
         required(fields, "usesLocalPosition"), "usesLocalPosition");
     static_cast<void>(analysis->evaluate(material.resolveParameters({})));
 #else
@@ -200,17 +208,19 @@ void MaterialGenerated::prepare(MaterialResource& material,
 #ifdef LUDORK_PREVIEW_HOST_RUNTIME
 RuntimeData MaterialGenerated::compile(const MaterialResource& material) {
     const auto& passes = material.program_->passes;
-    RuntimeData::Map content{
-        {"vertex", lines(passes.front().vertex)},
-        {"analysis", passes.front().analysisProgram->serialize()},
-        {"usesLocalPosition", RuntimeData(passes.front().usesLocalPosition)}};
+    RuntimeData::Map content;
+    const StructuredArchive::Writer program(content, programSource);
+    program.field("vertex", lines(passes.front().vertex));
+    program.field("analysis", passes.front().analysisProgram->serialize());
+    program.field("usesLocalPosition", passes.front().usesLocalPosition);
     RuntimeData::Map uniforms;
+    const StructuredArchive::Writer bindings(uniforms, "material uniforms");
     for (std::size_t index = 0; index < passes.size(); ++index) {
-        content.emplace(passNames[index], lines(passes[index].fragment));
-        uniforms.emplace(passNames[index],
-                         uniformMetadata(passes[index].uniforms));
+        program.field(passNames[index], lines(passes[index].fragment));
+        bindings.field(passNames[index],
+                       uniformMetadata(passes[index].uniforms));
     }
-    content.emplace("uniforms", RuntimeData(std::move(uniforms)));
+    program.field("uniforms", RuntimeData(std::move(uniforms)));
     return RuntimeData(std::move(content));
 }
 #endif

@@ -1,8 +1,9 @@
 #include "ShaderCacheImpl.hpp"
+#include "ShaderCacheRecord.hpp"
+#include <Runtime/StructuredArchive.hpp>
 
 #include <DataFile.hpp>
 #include <EncryptedPayload.hpp>
-#include <LudorkGenerated/EncryptedPayloadConstants.hpp>
 #include <Runtime/AssetPath.hpp>
 #include <Runtime/CacheFileLock.hpp>
 #include <Runtime/CacheFiles.hpp>
@@ -21,10 +22,6 @@
 
 namespace ludork::runtime::graphics {
 namespace {
-
-constexpr ludork::standard::EncryptedPayloadFormat shaderFormat{
-    ludork::generated::encrypted::ShaderMagic,
-    ludork::generated::encrypted::MaximumShaderSize, "shader"};
 
 void requireParents(const std::filesystem::path& root,
                     const std::filesystem::path& destination) {
@@ -45,24 +42,8 @@ void requireParents(const std::filesystem::path& root,
     }
 }
 
-const RuntimeData& recordField(const RuntimeData& record,
-                               const std::string& name) {
-    static const RuntimeData missing;
-    const auto* fields = record.getIf<RuntimeData::Map>();
-    if (!fields) {
-        return missing;
-    }
-    const auto found = fields->find(name);
-    return found == fields->end() ? missing : found->second;
-}
-
-std::string recordText(const RuntimeData& record, const std::string& name) {
-    const auto* text = recordField(record, name).getIf<std::string>();
-    return text ? *text : std::string{};
-}
-
 bool needsPipelineRebuild(const RuntimeData& record) {
-    const auto* rebuild = recordField(record, "rebuild").getIf<bool>();
+    const auto* rebuild = cache_record::find<bool>(record, "rebuild");
     return rebuild && *rebuild;
 }
 
@@ -74,9 +55,10 @@ std::string pipelineArchivePath(bool encrypted) {
 
 bool matchesPipelineDevice(const RuntimeData& record,
                            const sf::rhi::CacheIdentity& identity) {
-    return recordText(record, "device") == identity.device &&
-           recordText(record, "driver") == identity.driver &&
-           recordText(record, "translator") == ShaderTranslator::fingerprint();
+    return cache_record::text(record, "device") == identity.device &&
+           cache_record::text(record, "driver") == identity.driver &&
+           cache_record::text(record, "translator") ==
+               ShaderTranslator::fingerprint();
 }
 
 }  // namespace
@@ -97,11 +79,8 @@ std::string ShaderCache::Impl::encode(const std::string& bytes,
     if (!encrypted) {
         return bytes;
     }
-    const auto nonce = std::stoull(
-        ludork::standard::sha256(identity + '\0' + bytes).substr(0, 16),
-        nullptr, 16);
     const auto result = ludork::standard::encodeEncryptedPayload(
-        bytes, nonce, shaderFormat, identity, "shader cache");
+        bytes, identity, standard::shaderFormat(), identity, "shader cache");
     return {reinterpret_cast<const char*>(result.data()), result.size()};
 }
 
@@ -113,7 +92,7 @@ std::string ShaderCache::Impl::decode(const std::string& bytes,
     }
     return ludork::standard::decodeEncryptedPayload(
         {reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()},
-        shaderFormat, identity);
+        standard::shaderFormat(), identity);
 }
 
 RuntimeData ShaderCache::Impl::readRecord(const std::filesystem::path& path) {
@@ -176,7 +155,9 @@ void ShaderCache::Impl::publish(const std::filesystem::path& root,
                 (std::to_string(index++) +
                  ludork::standard::pathToUtf8(output.path.extension()));
             if (output.record) {
-                ludork::runtime::writeDataFile(staged, *output.record);
+                ludork::runtime::writeDataFile(
+                    staged, *output.record,
+                    output.path.lexically_relative(root));
             } else {
                 ludork::standard::writeFileBytes(staged, output.bytes);
             }
@@ -270,13 +251,13 @@ void ShaderCache::loadPipelineCache(const std::filesystem::path& userDataRoot) {
             directory / (encrypted ? "ShaderPipelineCache.ldc"
                                    : "ShaderPipelineCache.json"));
         try {
-            const auto* cipher = recordField(record, "encrypted").getIf<bool>();
+            const auto* cipher = cache_record::find<bool>(record, "encrypted");
             if (!cipher || needsPipelineRebuild(record) ||
                 !matchesPipelineDevice(record, identity)) {
                 continue;
             }
             const auto logical = pipelineArchivePath(*cipher);
-            if (recordText(record, "path") != logical) {
+            if (cache_record::text(record, "path") != logical) {
                 continue;
             }
             const auto path = Impl::physical(userDataRoot, logical);
@@ -285,7 +266,7 @@ void ShaderCache::loadPipelineCache(const std::filesystem::path& userDataRoot) {
             }
             auto bytes = CacheFiles::read(path);
             const auto storedHash = ludork::standard::sha256(bytes);
-            if (storedHash != recordText(record, "hash")) {
+            if (storedHash != cache_record::text(record, "hash")) {
                 continue;
             }
             if (*cipher) {
@@ -293,7 +274,7 @@ void ShaderCache::loadPipelineCache(const std::filesystem::path& userDataRoot) {
             }
             const auto contentHash =
                 *cipher ? ludork::standard::sha256(bytes) : storedHash;
-            if (contentHash != recordText(record, "contentHash")) {
+            if (contentHash != cache_record::text(record, "contentHash")) {
                 continue;
             }
             if (sf::loadPipelineCacheFromMemory(bytes.data(), bytes.size())) {
@@ -321,21 +302,22 @@ void ShaderCache::Impl::markPipelineArchiveForRebuild(
          {"ShaderPipelineCache.json", "ShaderPipelineCache.ldc"}) {
         const auto path = directory / name;
         const auto record = readRecord(path);
-        const auto* cipher = recordField(record, "encrypted").getIf<bool>();
+        const auto* cipher = cache_record::find<bool>(record, "encrypted");
         if (!cipher || needsPipelineRebuild(record) ||
-            recordText(record, "contentHash") !=
+            cache_record::text(record, "contentHash") !=
                 persistedPipelineArchive->contentHash ||
             !matchesPipelineDevice(record, identity)) {
             continue;
         }
         const auto expectedPath = pipelineArchivePath(*cipher);
-        if (recordText(record, "path") != expectedPath ||
+        if (cache_record::text(record, "path") != expectedPath ||
             !validFile(physical(root, expectedPath),
-                       recordText(record, "hash"))) {
+                       cache_record::text(record, "hash"))) {
             continue;
         }
         auto fields = *record.getIf<RuntimeData::Map>();
-        fields.insert_or_assign("rebuild", RuntimeData(true));
+        StructuredArchive::Writer(fields, "Shader pipeline")
+            .field("rebuild", true);
         outputs.push_back({path, {}, RuntimeData(std::move(fields))});
     }
     publish(root, outputs, {}, stop);
@@ -353,7 +335,8 @@ void ShaderCache::Impl::savePipelineCache() {
     }
     const auto data = sf::getPipelineCacheData();
     const bool exceedsEncryptedLimit =
-        data && encryptShaders && data->size() > shaderFormat.maximumSourceSize;
+        data && encryptShaders &&
+        data->size() > standard::shaderFormat().maximumSourceSize;
     // Metal can return a multi-gigabyte expansion of a previously small
     // archive. Rebuild large increments before copying them. A fresh
     // unencrypted archive can still store the complete working set at its
@@ -363,7 +346,7 @@ void ShaderCache::Impl::savePipelineCache() {
         persistedPipelineArchive->root == root &&
         data->size() > persistedPipelineArchive->size &&
         data->size() - persistedPipelineArchive->size >
-            shaderFormat.maximumSourceSize;
+            standard::shaderFormat().maximumSourceSize;
     if (!data || data->empty() || exceedsEncryptedLimit || excessiveGrowth) {
         failedPipelineExportDevice = device;
         if (exceedsEncryptedLimit || excessiveGrowth) {
@@ -394,13 +377,14 @@ void ShaderCache::Impl::savePipelineCache() {
     std::atomic<bool> stop = false;
     CacheFileLock fileLock(directory / ".ShaderCache.lock", stop);
     RuntimeData previous = readRecord(recordPath);
-    if (recordText(previous, "path").empty()) {
+    if (cache_record::text(previous, "path").empty()) {
         previous = readRecord(alternateRecord);
     }
     const std::string_view content(reinterpret_cast<const char*>(data->data()),
                                    data->size());
     const auto contentHash = ludork::standard::sha256(content);
-    const auto previousContentHash = recordText(previous, "contentHash");
+    const auto previousContentHash =
+        cache_record::text(previous, "contentHash");
     // An unchanged writer must respect another process's rebuild or
     // replacement.
     if (persistedPipelineArchive && persistedPipelineArchive->root == root &&
@@ -418,11 +402,12 @@ void ShaderCache::Impl::savePipelineCache() {
     std::vector<Output> outputs;
     std::string hash;
     const auto* previousEncryption =
-        recordField(previous, "encrypted").getIf<bool>();
+        cache_record::find<bool>(previous, "encrypted");
     if (encryptShaders && previousEncryption && *previousEncryption &&
-        recordText(previous, "path") == logical &&
-        recordText(previous, "contentHash") == contentHash &&
-        !existingHash.empty() && recordText(previous, "hash") == existingHash) {
+        cache_record::text(previous, "path") == logical &&
+        cache_record::text(previous, "contentHash") == contentHash &&
+        !existingHash.empty() &&
+        cache_record::text(previous, "hash") == existingHash) {
         hash = existingHash;
     } else {
         const std::string bytes =
@@ -433,14 +418,16 @@ void ShaderCache::Impl::savePipelineCache() {
             outputs.push_back({path, bytes, {}});
         }
     }
-    const RuntimeData record(RuntimeData::Map{
-        {"device", RuntimeData(identity.device)},
-        {"driver", RuntimeData(identity.driver)},
-        {"translator", RuntimeData(ShaderTranslator::fingerprint())},
-        {"path", RuntimeData(logical)},
-        {"hash", RuntimeData(hash)},
-        {"contentHash", RuntimeData(contentHash)},
-        {"encrypted", RuntimeData(encryptShaders)}});
+    RuntimeData::Map fields;
+    const StructuredArchive::Writer writer(fields, "Shader pipeline");
+    writer.field("device", identity.device);
+    writer.field("driver", identity.driver);
+    writer.field("translator", ShaderTranslator::fingerprint());
+    writer.field("path", logical);
+    writer.field("hash", hash);
+    writer.field("contentHash", contentHash);
+    writer.field("encrypted", encryptShaders);
+    const RuntimeData record(std::move(fields));
     if (!record.equals(previous) ||
         !std::filesystem::is_regular_file(recordPath)) {
         outputs.push_back({recordPath, {}, record});

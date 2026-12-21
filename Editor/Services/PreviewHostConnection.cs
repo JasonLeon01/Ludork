@@ -1,7 +1,6 @@
 using Ludork.Models;
 using Microsoft.Win32.SafeHandles;
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -29,6 +28,18 @@ public enum PreviewHostConnectionState
 public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
 {
     public const int ProtocolVersion = 1;
+
+    private sealed class RequestLengthException()
+        : IOException("PreviewHost requests must contain between 1 byte and 64 MiB.")
+    {
+    }
+
+    private static readonly JsonFrameProtocol protocol = new(
+        64 * 1024 * 1024,
+        "PreviewHost returned an invalid message length.",
+        "PreviewHost returned invalid JSON.",
+        static () => new RequestLengthException(),
+        "PreviewHost closed the protocol stream.");
 
     private readonly string projectPath;
     private readonly PreviewRuntimeService runtime;
@@ -211,7 +222,9 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         catch (Exception exception) when (IsProtocolException(exception))
         {
             await stopProcessAsync().ConfigureAwait(false);
-            setState(PreviewHostConnectionState.Faulted, exception.Message);
+            setState(exception is RequestLengthException
+                ? PreviewHostConnectionState.Unavailable
+                : PreviewHostConnectionState.Faulted, exception.Message);
             return false;
         }
         if (!runtime.IsReady || snapshot.BuildId != runtime.Current?.BuildId
@@ -243,21 +256,11 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
             }
             long exchangeStarted = Stopwatch.GetTimestamp();
             byte[] payload = Encoding.UTF8.GetBytes((assetProjection?.Project(request) ?? request).ToJsonString());
-            byte[] length = new byte[sizeof(int)];
-            BinaryPrimitives.WriteInt32LittleEndian(length, payload.Length);
             double serializeMilliseconds = Stopwatch.GetElapsedTime(exchangeStarted).TotalMilliseconds;
-            await currentInput.WriteAsync(length, cancellationToken).ConfigureAwait(false);
-            await currentInput.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+            await protocol.WriteAsync(currentInput, payload, cancellationToken).ConfigureAwait(false);
             await currentInput.FlushAsync(cancellationToken).ConfigureAwait(false);
 
-            await readExactlyAsync(currentOutput, length, cancellationToken).ConfigureAwait(false);
-            int responseLength = BinaryPrimitives.ReadInt32LittleEndian(length);
-            if (responseLength <= 0 || responseLength > 64 * 1024 * 1024)
-                throw new InvalidDataException("PreviewHost returned an invalid message length.");
-            byte[] responsePayload = new byte[responseLength];
-            await readExactlyAsync(currentOutput, responsePayload, cancellationToken).ConfigureAwait(false);
-            JsonObject response = JsonNode.Parse(responsePayload) as JsonObject
-                ?? throw new InvalidDataException("PreviewHost returned invalid JSON.");
+            JsonObject response = await protocol.ReadAsync(currentOutput, cancellationToken).ConfigureAwait(false);
             response["previewSerializeMs"] = serializeMilliseconds;
             response["previewExchangeMs"] = Stopwatch.GetElapsedTime(exchangeStarted).TotalMilliseconds;
             double pixelReadMilliseconds = await Task.Run(() =>
@@ -269,7 +272,7 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
             response["previewPixelReadMs"] = pixelReadMilliseconds;
             return response;
         }
-        catch (Exception exception) when (IsProtocolException(exception))
+        catch (Exception exception) when (exception is not RequestLengthException && IsProtocolException(exception))
         {
             setState(PreviewHostConnectionState.Faulted, exception.Message);
             throw;
@@ -456,21 +459,6 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
             or OverflowException
             or ObjectDisposedException
             or EndOfStreamException;
-    }
-
-    private static async Task readExactlyAsync(
-        Stream stream,
-        Memory<byte> target,
-        CancellationToken cancellationToken)
-    {
-        int offset = 0;
-        while (offset < target.Length)
-        {
-            int count = await stream.ReadAsync(target[offset..], cancellationToken).ConfigureAwait(false);
-            if (count == 0)
-                throw new EndOfStreamException("PreviewHost closed the protocol stream.");
-            offset += count;
-        }
     }
 
     private async Task stopProcessAsync()

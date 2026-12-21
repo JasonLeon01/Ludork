@@ -14,7 +14,7 @@
 #include <Runtime/Graphics/EmitterParameters.hpp>
 #include <Runtime/Graphics/EmitterTrackParameters.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
-#include <Utf8Path.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderStates.hpp>
@@ -37,6 +37,7 @@
 namespace ludork::preview_host {
 namespace {
 namespace reader = ludork::runtime::value_reader;
+using runtime::StructuredArchive;
 
 void updateParameters(Emitter& emitter, const RuntimeData::Map& request) {
     const auto* input = reader::findValue(request, "parameters");
@@ -56,27 +57,16 @@ void updateParameters(Emitter& emitter, const RuntimeData::Map& request) {
                                    map_preview_data::colour(values, name));
             }
         } else {
-            parameters.emplace(name, reader::requireFloat(
+            parameters.emplace(name, StructuredArchive::read<float>(
                                          value, "Particle parameter " + name));
         }
     }
     emitter.setParameters(parameters);
 }
 
-const RuntimeData& field(const RuntimeData::Map& request,
-                         const std::string& name) {
-    return ludork::runtime::value_reader::requireValue(request, name,
-                                                       "Particle request");
-}
-
-double positiveNumber(const RuntimeData::Map& request, const std::string& name,
-                      double defaultValue) {
-    const RuntimeData* value =
-        ludork::runtime::value_reader::findValue(request, name);
-    const double result = value == nullptr
-                              ? defaultValue
-                              : ludork::runtime::value_reader::requireNumber(
-                                    *value, "Particle request." + name);
+double positiveNumber(const StructuredArchive::Reader& request,
+                      const std::string& name, double defaultValue) {
+    const double result = request.valueOr(name, defaultValue);
     if (result <= 0.0 || result > std::numeric_limits<float>::max()) {
         throw std::invalid_argument("Particle request." + name +
                                     " must be positive and within float range");
@@ -84,10 +74,9 @@ double positiveNumber(const RuntimeData::Map& request, const std::string& name,
     return result;
 }
 
-double nonnegativeNumber(const RuntimeData::Map& request,
+double nonnegativeNumber(const StructuredArchive::Reader& request,
                          const std::string& name) {
-    const double result = ludork::runtime::value_reader::requireNumber(
-        field(request, name), "Particle request." + name);
+    const double result = request.required<double>(name);
     if (result < 0.0 || result > std::numeric_limits<float>::max()) {
         throw std::invalid_argument(
             "Particle request." + name +
@@ -103,26 +92,19 @@ double elapsedMilliseconds(std::chrono::steady_clock::time_point begin,
 
 RuntimeData statisticsData(
     const ludork::runtime::graphics::EmitterStatistics& statistics) {
-    RuntimeData::Map result{
-        {"capacity",
-         RuntimeData(static_cast<std::int64_t>(statistics.capacity))},
-        {"ribbonPointCount",
-         RuntimeData(static_cast<std::int64_t>(statistics.ribbonPointCount))},
-        {"ribbonCapacity",
-         RuntimeData(static_cast<std::int64_t>(statistics.ribbonCapacity))},
-        {"time", RuntimeData(statistics.time)}};
-    const auto add = [&result](const char* name, const auto& value) {
-        if (value.has_value()) {
-            result.emplace(name, RuntimeData(*value));
-        }
-    };
-    add("renderer", statistics.renderer);
-    add("aliveCount", statistics.aliveCount);
-    add("sampledTime", statistics.sampledTime);
-    add("gpuSimulationMs", statistics.gpuSimulationMs);
-    add("simulationSample", statistics.simulationSample);
-    add("gpuDrawMs", statistics.gpuDrawMs);
-    add("drawSample", statistics.drawSample);
+    RuntimeData::Map result;
+    const StructuredArchive::Writer writer(result, "Particle statistics");
+    writer.field("capacity", statistics.capacity);
+    writer.field("ribbonPointCount", statistics.ribbonPointCount);
+    writer.field("ribbonCapacity", statistics.ribbonCapacity);
+    writer.field("time", statistics.time);
+    writer.present("renderer", statistics.renderer);
+    writer.present("aliveCount", statistics.aliveCount);
+    writer.present("sampledTime", statistics.sampledTime);
+    writer.present("gpuSimulationMs", statistics.gpuSimulationMs);
+    writer.present("simulationSample", statistics.simulationSample);
+    writer.present("gpuDrawMs", statistics.gpuDrawMs);
+    writer.present("drawSample", statistics.drawSample);
     return RuntimeData(std::move(result));
 }
 
@@ -304,11 +286,6 @@ RuntimeData ParticlePreviewSession::Impl::Session::frame(
     if (ribbonGuides) {
         emitter->drawRibbonGuides(*target, soloTrack);
     }
-    RuntimeData::Array events;
-    for (const auto& asset : sounds) {
-        events.emplace_back(asset);
-    }
-    sounds.clear();
     target->display();
     const RuntimeData statistics = statisticsData(emitter->getStatistics());
     const std::chrono::steady_clock::time_point readbackBegin =
@@ -322,39 +299,30 @@ RuntimeData ParticlePreviewSession::Impl::Session::frame(
     const std::filesystem::path& framePath = frameFiles.write(pixels);
     const std::chrono::steady_clock::time_point transferEnd =
         std::chrono::steady_clock::now();
-    return RuntimeData(object({
-        {"type", RuntimeData(FrameResponse)},
-        {"sessionId", RuntimeData(sessionId)},
-        {"generation", RuntimeData(generation)},
-        {"time", RuntimeData(timeOffset + emitter->getTime())},
-        {"seeking", RuntimeData(seeking)},
-        {"soundEvents", RuntimeData(std::move(events))},
-        {"stats", statistics},
-        {"previewReadbackMs",
-         RuntimeData(elapsedMilliseconds(readbackBegin, transferBegin))},
-        {"previewTransferMs",
-         RuntimeData(elapsedMilliseconds(transferBegin, transferEnd))},
-        {"width", RuntimeData(static_cast<std::int64_t>(size.x))},
-        {"height", RuntimeData(static_cast<std::int64_t>(size.y))},
-        {"stride", RuntimeData(static_cast<std::int64_t>(size.x) *
-                               preview_pixels::BytesPerPixel)},
-        {"sharedMemory",
-         RuntimeData(object({
-             {"filePath", RuntimeData(ludork::standard::pathToUtf8(framePath))},
-             {"offset", RuntimeData(std::int64_t{0})},
-         }))},
-    }));
+    RuntimeData::Map response;
+    const StructuredArchive::Writer writer(response, "Particle frame");
+    writer.field("type", std::string(FrameResponse));
+    writer.field("sessionId", sessionId);
+    writer.field("generation", generation);
+    writer.field("time", timeOffset + emitter->getTime());
+    writer.field("seeking", seeking);
+    writer.field("soundEvents", sounds);
+    sounds.clear();
+    writer.field("stats", statistics);
+    writer.field("previewReadbackMs",
+                 elapsedMilliseconds(readbackBegin, transferBegin));
+    writer.field("previewTransferMs",
+                 elapsedMilliseconds(transferBegin, transferEnd));
+    writeFrameFields(response, size.x, size.y, framePath);
+    return RuntimeData(std::move(response));
 }
 
 RuntimeData ParticlePreviewSession::Impl::render(
     const RuntimeData::Map& request, FrameFiles& frameFiles) {
-    const std::string& sessionId = ludork::runtime::value_reader::requireString(
-        field(request, "sessionId"), "Particle request.sessionId");
-    const std::int64_t generation =
-        ludork::runtime::value_reader::requireInteger(
-            field(request, "generation"), "Particle request.generation");
-    const std::string& command = ludork::runtime::value_reader::requireString(
-        field(request, "command"), "Particle request.command");
+    const StructuredArchive::Reader input(request, "Particle request");
+    const auto sessionId = input.required<std::string>("sessionId");
+    const auto generation = input.required<std::int64_t>("generation");
+    const auto command = input.required<std::string>("command");
     if (sessionId.empty() || generation < 0) {
         throw std::invalid_argument(
             "Particle sessionId must be nonempty and generation nonnegative");
@@ -378,25 +346,20 @@ RuntimeData ParticlePreviewSession::Impl::render(
         throw std::invalid_argument("Unknown particle preview command: " +
                                     command);
     }
-    const sf::Vector2u size{
-        ludork::runtime::value_reader::requireUnsigned(
-            field(request, "width"), "Particle request.width"),
-        ludork::runtime::value_reader::requireUnsigned(
-            field(request, "height"), "Particle request.height")};
-    const float zoom = static_cast<float>(positiveNumber(request, "zoom", 1.0));
-    const float speed =
-        static_cast<float>(positiveNumber(request, "speed", 1.0));
+    const sf::Vector2u size{input.required<unsigned int>("width"),
+                            input.required<unsigned int>("height")};
+    const float zoom = static_cast<float>(positiveNumber(input, "zoom", 1.0));
+    const float speed = static_cast<float>(positiveNumber(input, "speed", 1.0));
     if (command == protocol::command::Load) {
-        ludork::runtime::value_reader::requireString(
-            field(request, "assetKey"), "Particle request.assetKey");
-        const RuntimeData& asset = field(request, "asset");
+        static_cast<void>(input.required<std::string>("assetKey"));
+        const RuntimeData& asset =
+            reader::requireValue(request, "asset", "Particle request");
         EmitterConfiguration configuration =
             ludork::engine::emitters::parseEmitterConfiguration(asset);
         std::unique_ptr<Session> loaded = std::make_unique<Session>();
-        if (const auto* solo = reader::findValue(request, "soloTrack");
-            solo && !solo->isNil()) {
-            loaded->soloTrack =
-                reader::requireString(*solo, "Particle request.soloTrack");
+        if (const auto solo = input.find("soloTrack"); solo && !solo->isNil()) {
+            loaded->soloTrack = StructuredArchive::read<std::string>(
+                *solo, "Particle request.soloTrack");
             const auto selected = std::find_if(
                 configuration.tracks.begin(), configuration.tracks.end(),
                 [&](const auto& track) {
@@ -414,10 +377,10 @@ RuntimeData ParticlePreviewSession::Impl::render(
                 }
             }
         }
-        if (const auto* solo = reader::findValue(request, "soloSoundTrack");
+        if (const auto solo = input.find("soloSoundTrack");
             solo && !solo->isNil()) {
-            const auto& name =
-                reader::requireString(*solo, "Particle request.soloSoundTrack");
+            const auto& name = StructuredArchive::read<std::string>(
+                *solo, "Particle request.soloSoundTrack");
             if (loaded->soloTrack ||
                 std::none_of(configuration.soundTracks.begin(),
                              configuration.soundTracks.end(),
@@ -497,7 +460,7 @@ RuntimeData ParticlePreviewSession::Impl::render(
     bool seeking = false;
     if (command == AdvanceCommand) {
         const float deltaTime =
-            static_cast<float>(nonnegativeNumber(request, "deltaTime"));
+            static_cast<float>(nonnegativeNumber(input, "deltaTime"));
         session.seekTime.reset();
         if (!session.emitter->isPlaying()) {
             session.emitter->resume();
@@ -505,7 +468,7 @@ RuntimeData ParticlePreviewSession::Impl::render(
         session.tick(deltaTime,
                      map_preview_data::boolean(request, "playSounds", false));
     } else if (command == protocol::command::Seek) {
-        seeking = session.seek(nonnegativeNumber(request, "time"));
+        seeking = session.seek(nonnegativeNumber(input, "time"));
     } else if (command == ResetCommand) {
         session.rewind();
     }

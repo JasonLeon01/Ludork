@@ -9,8 +9,10 @@ import { isSharedLuaDirectory } from './lua-files.ts';
 import { Writer } from './binary.ts';
 import { ApiError } from './errors.ts';
 import { encodeArgs, encodeSnapshot, handlerError, installBridge, pushPayload, readText } from './lua-bridge.ts';
+import { maxNameBytes } from './net-protocol.generated.ts';
+import { errorMessage, replyPayloadLimit } from './net-protocol.ts';
 import type { Failure, Invocation, NetEvent, OnlineSession } from './net-protocol.ts';
-import { maxFrameBytes, networkName } from './wire.ts';
+import { networkName } from './wire.ts';
 
 interface Init {
   type: 'init';
@@ -82,7 +84,7 @@ async function mount(factory: LuaFactory, directory: string): Promise<void> {
 function failure(error: unknown): Failure {
   return {
     code: error instanceof ApiError ? error.code : 'ServerFailure',
-    message: error instanceof Error ? error.message.slice(0, 4096) : 'The Lua handler failed.',
+    message: error instanceof Error ? errorMessage(error.message) : 'The Lua handler failed.',
     retryAfterSeconds: error instanceof ApiError ? error.retryAfterSeconds : undefined
   };
 }
@@ -159,7 +161,7 @@ class LuaWorker {
       if (lua.lua_type(address, -1) !== LuaType.Table) throw new Error('Lua setup must return a module list.');
       lua.lua_pushnil(address);
       while (lua.lua_next(address, -2)) {
-        const name = networkName(readText(thread, -2, 128), 'Module');
+        const name = networkName(readText(thread, -2, maxNameBytes), 'Module');
         if (lua.lua_type(address, -1) !== LuaType.Table) throw new Error('Invalid module settings.');
         thread.pushValue('interval');
         if (lua.lua_rawget(address, -2) !== LuaType.Number) throw new Error('Missing tick interval.');
@@ -237,7 +239,7 @@ class LuaWorker {
     const reference = global.lua.luaL_ref(global.address, LUA_REGISTRYINDEX);
     const job: Job = {
       id, thread, reference, kind: request.type,
-      outputLimit: maxFrameBytes - ('id' in request ? request.id.length + 2 : 0),
+      outputLimit: replyPayloadLimit(request),
       deadline: performance.now() + (deadline - Date.now()), remaining: 500, hostId: 0, events: [], eventBytes: 0
     };
     this.jobs.set(id, job);

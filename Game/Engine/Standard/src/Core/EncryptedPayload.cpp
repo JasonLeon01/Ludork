@@ -1,10 +1,12 @@
 #include <EncryptedPayload.hpp>
+#include <Archive/MemoryReader.hpp>
+#include <Archive/MemoryWriter.hpp>
+#include <Compression.hpp>
 #include <LudorkGenerated/EncryptedPayloadConstants.hpp>
-
-#include <zlib.h>
+#include <Sha256.hpp>
 
 #include <algorithm>
-#include <limits>
+#include <array>
 #include <stdexcept>
 
 namespace ludork::standard {
@@ -12,35 +14,23 @@ namespace format = ludork::generated::encrypted;
 
 namespace {
 
+struct PayloadHeader {
+    std::array<std::uint8_t, 4> magic;
+    std::uint8_t version = format::Version;
+    std::uint8_t flags = format::ZlibFlag;
+    std::uint16_t reserved = 0;
+    std::uint32_t sourceSize;
+    std::uint32_t checksum;
+    std::uint64_t nonce;
+
+    void serialize(auto& stream) {
+        Archive::serialize(stream, magic, version, flags, reserved, sourceSize,
+                           checksum, nonce);
+    }
+};
+
 std::string message(std::string_view prefix, std::string_view context) {
     return std::string(prefix) + ": " + std::string(context);
-}
-
-void appendUint32(std::vector<std::uint8_t>& data, std::uint32_t value) {
-    for (std::size_t index = 0; index < 4; ++index) {
-        data.push_back(static_cast<std::uint8_t>(value >> (index * 8U)));
-    }
-}
-
-void appendUint64(std::vector<std::uint8_t>& data, std::uint64_t value) {
-    for (std::size_t index = 0; index < 8; ++index) {
-        data.push_back(static_cast<std::uint8_t>(value >> (index * 8U)));
-    }
-}
-
-std::uint32_t readUint32(const std::uint8_t* data) {
-    return static_cast<std::uint32_t>(data[0]) |
-           static_cast<std::uint32_t>(data[1]) << 8U |
-           static_cast<std::uint32_t>(data[2]) << 16U |
-           static_cast<std::uint32_t>(data[3]) << 24U;
-}
-
-std::uint64_t readUint64(const std::uint8_t* data) {
-    std::uint64_t value = 0;
-    for (std::size_t index = 0; index < 8; ++index) {
-        value |= static_cast<std::uint64_t>(data[index]) << (index * 8U);
-    }
-    return value;
 }
 
 void applyStream(std::vector<std::uint8_t>& data, std::uint64_t nonce) {
@@ -70,50 +60,45 @@ std::string encryptedPrefix(const EncryptedPayloadFormat& format) {
 
 }  // namespace
 
-std::vector<std::uint8_t> encodeEncryptedPayload(
-    std::string_view source, std::uint64_t nonce,
-    const EncryptedPayloadFormat& format, std::string_view context,
-    std::string_view sourceName) {
-    return encodeEncryptedPayload(source, nonce, format, context, sourceName,
-                                  Z_BEST_COMPRESSION);
+const EncryptedPayloadFormat& shaderFormat() noexcept {
+    static constexpr EncryptedPayloadFormat shader{
+        format::ShaderMagic, format::MaximumShaderSize, "shader"};
+    return shader;
 }
 
 std::vector<std::uint8_t> encodeEncryptedPayload(
-    std::string_view source, std::uint64_t nonce,
+    std::string_view source, std::string_view logicalPath,
     const EncryptedPayloadFormat& format, std::string_view context,
     std::string_view sourceName, int compressionLevel) {
     if (source.size() > format.maximumSourceSize) {
         throw std::runtime_error(
             message(std::string(sourceName) + " is too large", context));
     }
-    uLongf compressedSize = compressBound(static_cast<uLong>(source.size()));
-    std::vector<std::uint8_t> compressed(compressedSize);
-    const int result =
-        compress2(compressed.data(), &compressedSize,
-                  reinterpret_cast<const Bytef*>(source.data()),
-                  static_cast<uLong>(source.size()), compressionLevel);
-    if (result != Z_OK) {
+    const std::span bytes(reinterpret_cast<const std::uint8_t*>(source.data()),
+                          source.size());
+    std::vector<std::uint8_t> compressed;
+    try {
+        compressed = compressZlib(bytes, compressionLevel);
+    } catch (const std::runtime_error&) {
         throw std::runtime_error(
             message("Failed to compress " + std::string(sourceName), context));
     }
-    compressed.resize(compressedSize);
+    const auto digest =
+        sha256Digest({logicalPath, std::string_view("\0", 1), source});
+    const auto nonce = MemoryReader(digest).read<std::uint64_t>();
     applyStream(compressed, nonce);
 
-    uLong checksum = crc32(0L, Z_NULL, 0);
-    checksum = crc32(checksum, reinterpret_cast<const Bytef*>(source.data()),
-                     static_cast<uInt>(source.size()));
-
     std::vector<std::uint8_t> encoded;
-    encoded.reserve(format::HeaderSize + compressed.size());
-    encoded.insert(encoded.end(), format.magic.begin(), format.magic.end());
-    encoded.push_back(format::Version);
-    encoded.push_back(format::ZlibFlag);
-    encoded.push_back(0);
-    encoded.push_back(0);
-    appendUint32(encoded, static_cast<std::uint32_t>(source.size()));
-    appendUint32(encoded, static_cast<std::uint32_t>(checksum));
-    appendUint64(encoded, nonce);
-    encoded.insert(encoded.end(), compressed.begin(), compressed.end());
+    const auto size = format::HeaderSize + compressed.size();
+    encoded.reserve(size);
+    MemoryWriter writer(encoded, size);
+    PayloadHeader header{
+        .magic = format.magic,
+        .sourceSize = static_cast<std::uint32_t>(source.size()),
+        .checksum = crc32Bytes(bytes),
+        .nonce = nonce};
+    header.serialize(writer);
+    writer.writeBytes(compressed);
     return encoded;
 }
 
@@ -125,31 +110,25 @@ std::string decodeEncryptedPayload(std::span<const std::uint8_t> encoded,
         throw std::runtime_error(
             message(prefix + " header is truncated", context));
     }
-    if (!std::equal(format.magic.begin(), format.magic.end(),
-                    encoded.begin())) {
+    MemoryReader reader(encoded.first(format::HeaderSize));
+    PayloadHeader header{};
+    header.serialize(reader);
+    if (header.magic != format.magic) {
         throw std::runtime_error(
             message(prefix + " magic is invalid", context));
     }
-    if (encoded[format::HeaderVersionOffset] != format::Version) {
-        throw std::runtime_error(
-            "Unsupported encrypted " + std::string(format.formatName) +
-            " version: " +
-            std::to_string(encoded[format::HeaderVersionOffset]) + " in " +
-            std::string(context));
+    if (header.version != format::Version) {
+        throw std::runtime_error("Unsupported encrypted " +
+                                 std::string(format.formatName) +
+                                 " version: " + std::to_string(header.version) +
+                                 " in " + std::string(context));
     }
-    if (encoded[format::HeaderFlagsOffset] != format::ZlibFlag ||
-        encoded[format::HeaderReservedOffset] != 0 ||
-        encoded[format::HeaderReservedOffset + 1] != 0) {
+    if (header.flags != format::ZlibFlag || header.reserved != 0) {
         throw std::runtime_error(
             message(prefix + " flags are invalid", context));
     }
 
-    const std::uint32_t sourceSize =
-        readUint32(encoded.data() + format::HeaderSourceSizeOffset);
-    const std::uint32_t expectedChecksum =
-        readUint32(encoded.data() + format::HeaderChecksumOffset);
-    const std::uint64_t nonce =
-        readUint64(encoded.data() + format::HeaderNonceOffset);
+    const auto sourceSize = header.sourceSize;
     if (sourceSize > format.maximumSourceSize) {
         throw std::runtime_error(
             message(prefix + " source is too large", context));
@@ -161,29 +140,20 @@ std::string decodeEncryptedPayload(std::span<const std::uint8_t> encoded,
         throw std::runtime_error(
             message(prefix + " payload is empty", context));
     }
-    applyStream(compressed, nonce);
-    if (compressed.size() > std::numeric_limits<uLong>::max()) {
+    applyStream(compressed, header.nonce);
+    std::string source(sourceSize, '\0');
+    const std::span bytes(reinterpret_cast<std::uint8_t*>(source.data()),
+                          source.size());
+    const auto result = decompressZlibExact(compressed, bytes);
+    if (result == ZlibDecodeResult::TooLarge) {
         throw std::runtime_error(
             message(prefix + " payload is too large", context));
     }
-
-    std::string source(std::max<std::size_t>(1, sourceSize), '\0');
-    uLongf destinationSize = static_cast<uLongf>(sourceSize);
-    uLong compressedSize = static_cast<uLong>(compressed.size());
-    const int result =
-        uncompress2(reinterpret_cast<Bytef*>(source.data()), &destinationSize,
-                    compressed.data(), &compressedSize);
-    if (result != Z_OK || destinationSize != sourceSize ||
-        compressedSize != compressed.size()) {
+    if (result != ZlibDecodeResult::Success) {
         throw std::runtime_error(
             message(prefix + " payload could not be decompressed", context));
     }
-    source.resize(sourceSize);
-
-    uLong checksum = crc32(0L, Z_NULL, 0);
-    checksum = crc32(checksum, reinterpret_cast<const Bytef*>(source.data()),
-                     static_cast<uInt>(source.size()));
-    if (static_cast<std::uint32_t>(checksum) != expectedChecksum) {
+    if (crc32Bytes(bytes) != header.checksum) {
         throw std::runtime_error(
             message(prefix + " checksum does not match", context));
     }

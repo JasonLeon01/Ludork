@@ -9,6 +9,7 @@ import { invalid, maxFrameBytes } from './wire.ts';
 import { clientAddress, proxyAddresses } from './client-address.ts';
 import type { BlockList } from 'node:net';
 import { AccessLimits } from './access-limits.ts';
+import { protocolVersion } from './net-protocol.generated.ts';
 import { decodeRequest, errorFrame, successFrame } from './net-protocol.ts';
 import { allowLocalRequest, localProject, root } from './config.ts';
 import type { ServerConfig } from './config.ts';
@@ -131,7 +132,7 @@ export class NetServer {
             reset: (scope, modules) => this.reset(current, scope, modules)
           }, () => {
             current.ready = true;
-            this.send(current, { type: 'ready', version: 1 });
+            this.send(current, { type: 'ready', version: protocolVersion });
           }).catch(() => socket.close(1011, 'The session could not be initialised.'));
         } catch { socket.close(4401, 'Project authentication failed.'); }
         return;

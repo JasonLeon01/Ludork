@@ -12,7 +12,7 @@
 #include <Runtime/Graphics/GpuEmitterShaders.hpp>
 #include <Runtime/Graphics/SceneLighting.hpp>
 #include <Runtime/Graphics/ShaderCache.hpp>
-#include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <Utils/ShaderLoader.hpp>
 #include <FileWorkers.hpp>
 
@@ -213,15 +213,14 @@ void prepareShaderPrograms(
     if (dataExists(settingsPath)) {
         const auto settings = loadData(settingsPath);
         const auto& fields =
-            ludork::runtime::value_reader::requireMap(settings, settingsPath);
-        encryptShaders = ludork::runtime::value_reader::requireBool(
-            ludork::runtime::value_reader::requireValue(
-                fields, "encryptShaders", settingsPath),
-            settingsPath);
-        encryptData = ludork::runtime::value_reader::requireBool(
-            ludork::runtime::value_reader::requireValue(fields, "encryptData",
-                                                        settingsPath),
-            settingsPath);
+            runtime::value_reader::requireMap(settings, settingsPath);
+        const auto flag = [&](const std::string& key) {
+            return runtime::StructuredArchive::read<bool>(
+                runtime::value_reader::requireValue(fields, key, settingsPath),
+                settingsPath);
+        };
+        encryptShaders = flag("encryptShaders");
+        encryptData = flag("encryptData");
     }
     std::set<std::string> sources;
     for (const auto& path :

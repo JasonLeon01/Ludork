@@ -317,6 +317,16 @@ std::optional<AssetStore::AssetStat> AssetStore::stat(
                      entry.fromUserData};
 }
 
+std::unique_ptr<AssetInputStream> AssetStore::Impl::openStream(
+    const asset_store_impl::StoreEntry& entry) {
+    if (entry.archive) {
+        return std::unique_ptr<AssetInputStream>(
+            new AssetInputStream(entry.archive, entry.archivePath));
+    }
+    return std::unique_ptr<AssetInputStream>(
+        new AssetInputStream(entry.source, 0, entry.size));
+}
+
 std::unique_ptr<AssetInputStream> AssetStore::open(
     const std::string& assetPath) const {
     std::shared_lock lock(impl_->mutex);
@@ -324,13 +334,7 @@ std::unique_ptr<AssetInputStream> AssetStore::open(
     if (!resolved || resolved->second.directory) {
         throw std::runtime_error("Asset file not found: " + assetPath);
     }
-    const asset_store_impl::StoreEntry& entry = resolved->second;
-    if (entry.archive) {
-        return std::unique_ptr<AssetInputStream>(
-            new AssetInputStream(entry.archive, entry.archivePath));
-    }
-    return std::unique_ptr<AssetInputStream>(
-        new AssetInputStream(entry.source, 0, entry.size));
+    return Impl::openStream(resolved->second);
 }
 
 std::vector<std::uint8_t> AssetStore::readAll(
@@ -350,11 +354,7 @@ std::optional<AssetStore::AssetContents> AssetStore::readFirst(
     if (entry.directory) {
         throw std::runtime_error("Asset is not a file: " + path);
     }
-    std::unique_ptr<AssetInputStream> stream =
-        entry.archive ? std::unique_ptr<AssetInputStream>(new AssetInputStream(
-                            entry.archive, entry.archivePath))
-                      : std::unique_ptr<AssetInputStream>(
-                            new AssetInputStream(entry.source, 0, entry.size));
+    auto stream = Impl::openStream(entry);
     lock.unlock();
     return AssetContents{path, readStream(*stream, path)};
 }

@@ -3,13 +3,13 @@ import { invalid, maxNodes } from './wire.ts';
 
 export const nil = Buffer.from([tag.nil]);
 export function boolean(value: boolean): Buffer { return Buffer.from([value ? tag.yes : tag.no]); }
-export function bytes(value: Buffer): Buffer { return new Writer().u8(tag.bytes).bytes(value).end(); }
-export function string(value: string): Buffer { return new Writer().u8(tag.bytes).text(value).end(); }
+export function bytes(value: Buffer): Buffer { return new Writer().scalar(value).end(); }
+export function string(value: string): Buffer { return new Writer().scalar(value).end(); }
 
 export function array(values: Buffer[]): Buffer {
   if (values.length * 2 + 1 > maxNodes) invalid('Too many elements. Request a smaller page.');
   const writer = new Writer().u8(tag.table).u32(values.length);
-  for (const [index, value] of values.entries()) writer.u8(tag.int).i64(BigInt(index + 1)).raw(value);
+  for (const [index, value] of values.entries()) writer.scalar(BigInt(index + 1)).raw(value);
   return writer.end();
 }
 
@@ -19,27 +19,33 @@ export function record(fields: Record<string, Buffer | undefined>): Buffer {
   let count = 0;
   for (const [name, value] of Object.entries(fields)) {
     if (!value || value[0] === tag.nil) continue;
-    writer.u8(tag.bytes).text(name).raw(value);
+    writer.scalar(name).raw(value);
     ++count;
   }
   writer.endTable(start, count);
   return writer.end();
 }
 
+function payload(value: Buffer, expected: number, message: string): Reader {
+  const reader = new Reader(value);
+  if (reader.u8() !== expected) invalid(message);
+  return reader;
+}
+
 export function textValue(value: Buffer, label = 'Argument'): string {
-  if (value[0] !== tag.bytes) invalid(label + ' must be a string.');
-  return new Reader(value.subarray(1)).text();
+  return payload(value, tag.bytes, label + ' must be a string.').text();
 }
 
 export function byteValue(value: Buffer, limit: number): Buffer {
-  if (value[0] !== tag.bytes || value.length - 5 > limit) invalid('Invalid byte string or length.');
-  return value.subarray(5);
+  const message = 'Invalid byte string or length.';
+  const data = payload(value, tag.bytes, message).bytes();
+  if (data.length > limit) invalid(message);
+  return data;
 }
 
 export function countValue(value: Buffer, fallback: bigint, maximum: bigint, label: string): bigint {
   if (value[0] === tag.nil) return fallback;
-  if (value[0] !== tag.int) invalid(label + ' must be an integer.');
-  const count = value.readBigInt64LE(1);
+  const count = payload(value, tag.int, label + ' must be an integer.').i64();
   if (count < 0n || count > maximum) invalid(label + ' is outside the supported range.');
   return count;
 }

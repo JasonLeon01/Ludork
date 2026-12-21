@@ -4,6 +4,7 @@
 #include <Graphics/Materials/MaterialCompileError.hpp>
 
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -16,6 +17,7 @@ namespace ludork::engine::materials {
 namespace {
 
 namespace reader = ludork::runtime::value_reader;
+using ludork::runtime::StructuredArchive;
 
 std::string number(float value) {
     std::ostringstream text;
@@ -237,10 +239,8 @@ void GraphCompilerImpl::visit(const std::string& id,
 std::string GraphCompilerImpl::propertyString(
     const MaterialDefinition::Node& node, const std::string& key,
     const std::string& fallback) const {
-    const auto found = node.properties.find(key);
-    return found == node.properties.end()
-               ? fallback
-               : reader::requireString(found->second, node.id + "." + key);
+    return StructuredArchive::Reader(node.properties, node.id)
+        .valueOr(key, fallback);
 }
 
 GraphCompilerImpl::Expression GraphCompilerImpl::expect(
@@ -277,7 +277,8 @@ GraphCompilerImpl::Expression GraphCompilerImpl::value(
     const RuntimeData& data) {
     const int width = schema::valueWidth(data);
     if (width == 0) {
-        const bool enabled = *data.getIf<bool>();
+        const bool enabled =
+            StructuredArchive::read<bool>(data, "material literal");
         return {enabled ? "true" : "false", 0, false, !enabled};
     }
     if (width < 0) {
@@ -285,12 +286,12 @@ GraphCompilerImpl::Expression GraphCompilerImpl::value(
             "Texture literals must use an exposed texture parameter");
     }
     if (width == 1) {
-        return scalar(reader::requireFloat(data, "material literal"));
+        return scalar(StructuredArchive::read<float>(data, "material literal"));
     }
     Expression result{glslType(width) + "(", width, false, true};
     for (const RuntimeData& component : *data.getIf<RuntimeData::Array>()) {
         const float numberValue =
-            reader::requireFloat(component, "material literal");
+            StructuredArchive::read<float>(component, "material literal");
         if (result.code.back() != '(') {
             result.code += ',';
         }
@@ -378,8 +379,8 @@ GraphCompilerImpl::Expression GraphCompilerImpl::evaluate(
                          })) {
             uniforms_.push_back({name, id, found->type});
         }
-        const bool zero =
-            width == 0 && !reader::requireBool(found->defaultValue, id);
+        const bool zero = width == 0 && !StructuredArchive::read<bool>(
+                                            found->defaultValue, id);
         return record({name, width, false, zero},
                       MaterialAnalysisProgram::Operation::Parameter, {}, id);
     }
@@ -471,11 +472,8 @@ GraphCompilerImpl::Expression GraphCompilerImpl::evaluate(
         }
     }
     if (type == schema::node_type::Compose) {
-        int width = 3;
-        if (const auto found = node.properties.find("size");
-            found != node.properties.end()) {
-            width = reader::requireInt(found->second, node.id + ".size");
-        }
+        const int width = StructuredArchive::Reader(node.properties, node.id)
+                              .valueOr("size", 3);
         if (std::find(schema::composeWidths.begin(),
                       schema::composeWidths.end(),
                       width) == schema::composeWidths.end()) {

@@ -9,7 +9,9 @@
 namespace ludork::standard {
 namespace {
 constexpr std::size_t DecompressionChunkSize = 32 * 1024;
-}
+static_assert(BestZlibCompression == Z_BEST_COMPRESSION);
+static_assert(DetectZlibOrGzipWindowBits == MAX_WBITS + 32);
+}  // namespace
 
 std::vector<std::uint8_t> compressZlib(std::span<const std::uint8_t> bytes,
                                        int level) {
@@ -53,6 +55,41 @@ std::vector<std::uint8_t> decompressZlib(std::span<const std::uint8_t> bytes,
         throw std::runtime_error("Failed to decompress zlib data");
     }
     return result;
+}
+
+ZlibDecodeResult decompressZlibExact(
+    std::span<const std::uint8_t> bytes,
+    std::span<std::uint8_t> destination) noexcept {
+    if (bytes.size() > std::numeric_limits<uLong>::max() ||
+        destination.size() > std::numeric_limits<uLongf>::max()) {
+        return ZlibDecodeResult::TooLarge;
+    }
+
+    // uncompress2 does not report bytes produced when the output limit is zero.
+    std::uint8_t emptyProbe{};
+    uLongf produced =
+        destination.empty() ? 1 : static_cast<uLongf>(destination.size());
+    uLong consumed = static_cast<uLong>(bytes.size());
+    const int status =
+        uncompress2(destination.empty() ? &emptyProbe : destination.data(),
+                    &produced, bytes.data(), &consumed);
+    if (status == Z_MEM_ERROR || status == Z_VERSION_ERROR) {
+        return ZlibDecodeResult::InitializationFailed;
+    }
+    if (status != Z_OK || consumed != bytes.size() ||
+        produced != destination.size()) {
+        return ZlibDecodeResult::InvalidData;
+    }
+    return ZlibDecodeResult::Success;
+}
+
+std::uint32_t crc32Bytes(std::span<const std::uint8_t> bytes,
+                         std::uint32_t seed) noexcept {
+    if (bytes.empty()) {
+        return seed;
+    }
+    return static_cast<std::uint32_t>(
+        crc32_z(seed, bytes.data(), bytes.size()));
 }
 
 }  // namespace ludork::standard

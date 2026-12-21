@@ -1,11 +1,13 @@
 import { isUtf8 } from 'node:buffer';
 import { decorateFunction, LuaType } from 'wasmoon';
 import type { LuaGlobal, LuaThread } from 'wasmoon';
-import { Reader, tag, Writer } from './binary.ts';
+import { checkValueLimits, Reader, tag, Writer } from './binary.ts';
 import { ApiError } from './errors.ts';
 import { identifier } from './identity.ts';
+import { maxNameBytes } from './net-protocol.generated.ts';
+import { eventWriter, failureCode } from './net-protocol.ts';
 import type { NetEvent } from './net-protocol.ts';
-import { invalid, maxDepth, maxFrameBytes, maxNodes, networkName } from './wire.ts';
+import { invalid, maxDepth, maxFrameBytes, networkName } from './wire.ts';
 
 // Wasmoon's string conversions assume NUL-terminated UTF-8. Read a view into the
 // Lua string instead and consume it before any call which can grow WASM memory.
@@ -40,7 +42,7 @@ export function handlerError(thread: LuaThread): Error {
     const message = field('message');
     const retry = field('retryAfterSeconds');
     if (typeof code === 'string' && typeof message === 'string') {
-      return new ApiError(500, /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(code) ? code : 'ServerFailure', message,
+      return new ApiError(500, failureCode(code), message,
         typeof retry === 'number' && Number.isSafeInteger(retry) && retry > 0 ? retry : undefined);
     }
   }
@@ -116,15 +118,16 @@ function writeValues(thread: LuaThread, writer: Writer, count: number, packed: b
   let nodes = 0;
   const active = new Set<number>();
   const write = (index: number, depth: number): void => {
-    if (++nodes > maxNodes || depth > maxDepth) invalid('Lua data exceeds the depth or node limit.');
+    checkValueLimits(++nodes, depth);
     switch (lua.lua_type(address, index)) {
-      case LuaType.Nil: writer.u8(tag.nil); return;
-      case LuaType.Boolean: writer.u8(lua.lua_toboolean(address, index) ? tag.yes : tag.no); return;
+      case LuaType.Nil: writer.scalar(null); return;
+      case LuaType.Boolean: writer.scalar(!!lua.lua_toboolean(address, index)); return;
       case LuaType.Number:
-        if (lua.lua_isinteger(address, index)) writer.u8(tag.int).i64(lua.lua_tointegerx(address, index, null));
-        else writer.u8(tag.float).f64(lua.lua_tonumberx(address, index, null));
+        writer.scalar(lua.lua_isinteger(address, index)
+          ? lua.lua_tointegerx(address, index, null)
+          : lua.lua_tonumberx(address, index, null));
         return;
-      case LuaType.String: writer.u8(tag.bytes).bytes(bytes(thread, index, maxFrameBytes)); return;
+      case LuaType.String: writer.scalar(bytes(thread, index, maxFrameBytes)); return;
       case LuaType.Table: {
         const pointer = lua.lua_topointer(address, index);
         if (active.has(pointer) || lua.lua_getmetatable(address, index)) invalid('Metatables and cyclic tables cannot cross the network.');
@@ -198,9 +201,9 @@ function readEvent(thread: LuaThread): NetEvent {
     if (kind === 'send' && targets.length !== 1) throw new Error('One session is required.');
     targets.forEach(sessionId);
   } else if (kind !== 'broadcast' || targets.length !== 0) throw new Error('Invalid notification target.');
-  const module = networkName(readText(thread, 3, 128), 'Module');
-  const event = networkName(readText(thread, 4, 128), 'Event');
-  const frame = encodeArgs(thread, thread.getTop() - 4, new Writer().u8(7).name(module).name(event));
+  const module = networkName(readText(thread, 3, maxNameBytes), 'Module');
+  const event = networkName(readText(thread, 4, maxNameBytes), 'Event');
+  const frame = encodeArgs(thread, thread.getTop() - 4, eventWriter(module, event));
   return { kind, targets, frame };
 }
 

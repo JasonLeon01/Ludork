@@ -5,6 +5,7 @@
 #include <Utf8Path.hpp>
 #include <Runtime/Data.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -18,11 +19,12 @@ namespace {
 
 std::vector<std::string> parseLines(const RuntimeData& value,
                                     const std::string& source) {
+    const auto& lines = runtime::value_reader::requireArray(value, source);
     std::vector<std::string> result;
-    for (const RuntimeData& line :
-         ludork::runtime::value_reader::requireArray(value, source)) {
+    result.reserve(lines.size());
+    for (const auto& line : lines) {
         result.push_back(
-            ludork::runtime::value_reader::requireString(line, source));
+            runtime::StructuredArchive::read<std::string>(line, source));
     }
     return result;
 }
@@ -32,9 +34,8 @@ std::vector<std::string> parseLines(const RuntimeData& value,
 SubtitleTrack SubtitleTrack::parse(const RuntimeData& asset) {
     namespace reader = ludork::runtime::value_reader;
     const RuntimeData::Map& root = reader::requireMap(asset, "Subtitle asset");
-    if (reader::requireString(
-            reader::requireValue(root, "type", "Subtitle asset"),
-            "Subtitle asset.type") != "subtitle") {
+    const runtime::StructuredArchive::Reader fields(root, "Subtitle asset");
+    if (fields.required<std::string>("type") != "subtitle") {
         throw std::invalid_argument("Subtitle asset.type must be subtitle");
     }
     SubtitleTrack result;
@@ -43,16 +44,12 @@ SubtitleTrack SubtitleTrack::parse(const RuntimeData& asset) {
         "Subtitle asset.sections");
     for (std::size_t index = 0; index < sections.size(); ++index) {
         const std::string source =
-            "Subtitle sections[" + std::to_string(index) + "]";
-        const RuntimeData::Map& value =
-            reader::requireMap(sections[index], source);
+            runtime::StructuredArchive::elementPath("Subtitle sections", index);
+        const auto& value = reader::requireMap(sections[index], source);
+        const runtime::StructuredArchive::Reader input(value, source);
         Section section;
-        section.startTime = reader::requireNumber(
-            reader::requireValue(value, "startTime", source),
-            source + ".startTime");
-        section.endTime = reader::requireNumber(
-            reader::requireValue(value, "endTime", source),
-            source + ".endTime");
+        section.startTime = input.required<double>("startTime");
+        section.endTime = input.required<double>("endTime");
         if (section.startTime < 0 || section.endTime <= section.startTime) {
             throw std::invalid_argument(
                 source + " must satisfy 0 <= startTime < endTime");

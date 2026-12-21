@@ -1,8 +1,11 @@
 #include <Sha256.hpp>
+#include <Archive/MemoryWriter.hpp>
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <vector>
+#include <cstring>
+#include <span>
 
 namespace ludork::standard {
 namespace {
@@ -24,27 +27,16 @@ constexpr std::array<std::uint32_t, 64> sha256Constants = {
 
 }  // namespace
 
-std::string sha256(std::string_view value) {
-    std::vector<std::uint8_t> message(value.begin(), value.end());
-    const std::uint64_t bitLength =
-        static_cast<std::uint64_t>(message.size()) * 8u;
-    message.push_back(0x80u);
-    while (message.size() % 64u != 56u) {
-        message.push_back(0u);
-    }
-    for (int shift = 56; shift >= 0; shift -= 8) {
-        message.push_back(
-            static_cast<std::uint8_t>((bitLength >> shift) & 0xffu));
-    }
-
+std::array<std::uint8_t, 32> sha256Digest(
+    std::initializer_list<std::string_view> parts) {
     std::array<std::uint32_t, 8> hash = {
         0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
         0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u,
     };
-    for (std::size_t block = 0; block < message.size(); block += 64u) {
+    const auto transform = [&hash](const std::uint8_t* message) {
         std::array<std::uint32_t, 64> schedule{};
         for (std::size_t index = 0; index < 16u; ++index) {
-            const std::size_t offset = block + index * 4u;
+            const std::size_t offset = index * 4u;
             schedule[index] =
                 (static_cast<std::uint32_t>(message[offset]) << 24u) |
                 (static_cast<std::uint32_t>(message[offset + 1u]) << 16u) |
@@ -91,15 +83,52 @@ std::string sha256(std::string_view value) {
         for (std::size_t index = 0; index < hash.size(); ++index) {
             hash[index] += state[index];
         }
-    }
+    };
 
+    std::array<std::uint8_t, 64> block{};
+    std::size_t used = 0;
+    std::uint64_t bitLength = 0;
+    for (auto part : parts) {
+        bitLength += static_cast<std::uint64_t>(part.size()) * 8u;
+        while (!part.empty()) {
+            if (used == 0 && part.size() >= block.size()) {
+                transform(reinterpret_cast<const std::uint8_t*>(part.data()));
+                part.remove_prefix(block.size());
+                continue;
+            }
+            const auto count = std::min(block.size() - used, part.size());
+            std::memcpy(block.data() + used, part.data(), count);
+            used += count;
+            part.remove_prefix(count);
+            if (used == block.size()) {
+                transform(block.data());
+                used = 0;
+            }
+        }
+    }
+    block[used++] = 0x80u;
+    std::fill(block.begin() + used, block.end(), 0);
+    if (used > block.size() - sizeof(bitLength)) {
+        transform(block.data());
+        block.fill(0);
+    }
+    MemoryWriter length(std::span{block}.last<sizeof(bitLength)>());
+    length.write<std::uint64_t, std::endian::big>(bitLength);
+    transform(block.data());
+    std::array<std::uint8_t, 32> digest;
+    MemoryWriter writer(digest);
+    Archive::serialize<std::endian::big>(writer, hash);
+    return digest;
+}
+
+std::string sha256(std::string_view value) {
+    const auto digest = sha256Digest({value});
     constexpr std::string_view digits = "0123456789abcdef";
     std::string result;
-    result.reserve(hash.size() * 8u);
-    for (const std::uint32_t word : hash) {
-        for (int shift = 28; shift >= 0; shift -= 4) {
-            result.push_back(digits[(word >> shift) & 0x0fu]);
-        }
+    result.reserve(digest.size() * 2u);
+    for (const auto byte : digest) {
+        result.push_back(digits[byte >> 4u]);
+        result.push_back(digits[byte & 0x0fu]);
     }
     return result;
 }

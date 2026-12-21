@@ -3,6 +3,7 @@
 
 #include <EngineState.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <UI/UiAssetInstance.hpp>
 #include <UI/UiAssetRuntime.hpp>
 
@@ -16,14 +17,10 @@ sf::Vector2u designSize(const RuntimeData::Map& asset) {
         ludork::runtime::value_reader::requireValue(asset, "designSize",
                                                     "UI asset"),
         "UI asset.designSize");
-    const double width = ludork::runtime::value_reader::requireNumber(
-        ludork::runtime::value_reader::requireValue(size, "width",
-                                                    "UI asset.designSize"),
-        "UI asset.designSize.width");
-    const double height = ludork::runtime::value_reader::requireNumber(
-        ludork::runtime::value_reader::requireValue(size, "height",
-                                                    "UI asset.designSize"),
-        "UI asset.designSize.height");
+    const runtime::StructuredArchive::Reader fields(size,
+                                                    "UI asset.designSize");
+    const double width = fields.required<double>("width");
+    const double height = fields.required<double>("height");
     if (width <= 0.0 || height <= 0.0 ||
         width > static_cast<double>(std::numeric_limits<unsigned int>::max()) ||
         height >

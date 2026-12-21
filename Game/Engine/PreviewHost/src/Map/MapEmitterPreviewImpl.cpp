@@ -4,6 +4,7 @@
 
 #include <Emitters/EmitterResource.hpp>
 #include <Runtime/Json.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <algorithm>
 #include <stdexcept>
@@ -12,6 +13,7 @@
 
 namespace ludork::preview_host {
 namespace {
+using runtime::StructuredArchive;
 
 const RuntimeData& particleAsset(const RuntimeData::Map& particles,
                                  const std::string& key) {
@@ -25,17 +27,19 @@ const RuntimeData& particleAsset(const RuntimeData::Map& particles,
     if (!error.empty()) {
         throw std::invalid_argument(error);
     }
-    if (const RuntimeData* tracks =
-            map_preview_data::optional(data, "tracks")) {
-        for (const RuntimeData& value : map_preview_data::array(*tracks)) {
-            const RuntimeData::Map& track = map_preview_data::map(value);
-            const RuntimeData* curves =
-                map_preview_data::optional(track, "curves");
-            if (curves == nullptr) {
+    if (const auto* tracks = map_preview_data::optional(data, "tracks")) {
+        for (const RuntimeValueView value :
+             StructuredArchive::read<RuntimeArrayView>(*tracks,
+                                                       "Map preview array")) {
+            const auto track = StructuredArchive::read<RuntimeMapView>(
+                value, "Map preview object");
+            const auto curves = track.find("curves");
+            if (!curves) {
                 continue;
             }
             for (const auto& [channel, curve] :
-                 map_preview_data::map(*curves)) {
+                 StructuredArchive::read<RuntimeMapView>(
+                     *curves, "Map preview object")) {
                 if (curve.getIf<std::string>() != nullptr) {
                     throw std::invalid_argument(
                         "Map particle curve must be an inline snapshot: " +

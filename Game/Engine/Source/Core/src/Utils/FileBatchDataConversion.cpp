@@ -3,8 +3,8 @@
 #include <Gameplay/WorldTerrainLayer.hpp>
 #include <Runtime/Data.hpp>
 #include <Runtime/FileBatchDocument.hpp>
-#include <Runtime/Json.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <memory>
 #include <optional>
@@ -21,21 +21,15 @@ standard::FileBatchParsedData parseFileBatchDataDocument(
         throw std::invalid_argument("Unknown file batch data layout: " +
                                     layout);
     }
-    RuntimeData value =
-        binary ? parseBinaryData(content) : parseJSONText(content);
+    RuntimeData value = runtime::parseDataPayload(content, binary);
     std::optional<runtime::FileBatchDocument::ObjectField> objects;
     if (layout == "mapDisplayName") {
-        const auto* root = value.getIf<RuntimeData::Map>();
-        if (!root) {
-            throw std::invalid_argument("Map data must be an object");
-        }
-        const auto type = root->find("type");
-        const auto* name =
-            type == root->end() ? nullptr : type->second.getIf<std::string>();
-        auto field =
-            root->find(name && *name == "worldMap" ? "worldName" : "mapName");
-        const auto* title =
-            field == root->end() ? nullptr : field->second.getIf<std::string>();
+        const runtime::StructuredArchive::Reader fields(
+            runtime::StructuredArchive::read<RuntimeMapView>(value, "Map data"),
+            "Map data");
+        const auto* type = fields.findAs<std::string>("type");
+        const auto* title = fields.findAs<std::string>(
+            type && *type == "worldMap" ? "worldName" : "mapName");
         return std::make_shared<runtime::FileBatchDocument>(
             RuntimeData(title ? *title : std::string{}));
     }
@@ -45,10 +39,10 @@ standard::FileBatchParsedData parseFileBatchDataDocument(
         if (!root) {
             throw std::invalid_argument("World region must be an object");
         }
-        const int width = reader::requireInt(
+        const int width = runtime::StructuredArchive::read<int>(
             reader::requireValue(*root, "width", "World region"),
             "World region width");
-        const int height = reader::requireInt(
+        const int height = runtime::StructuredArchive::read<int>(
             reader::requireValue(*root, "height", "World region"),
             "World region height");
         auto layersField = root->find("layers");

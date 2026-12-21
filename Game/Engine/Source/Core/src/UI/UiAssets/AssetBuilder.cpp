@@ -1,6 +1,7 @@
 #include "AssetBuilder.hpp"
 
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <UI/UiControlAdapterRegistry.hpp>
 
 #include <stdexcept>
@@ -11,9 +12,7 @@ namespace {
 constexpr const char* ProjectControlPrefix = "Project:";
 
 using ludork::runtime::value_reader::findValue;
-using ludork::runtime::value_reader::requireFloat;
 using ludork::runtime::value_reader::requireMap;
-using ludork::runtime::value_reader::requireString;
 
 }  // namespace
 
@@ -33,20 +32,17 @@ std::string nestedAssetKey(const std::string& controlId) {
 
 sf::Vector2f parseDesignSize(const RuntimeData::Map& asset,
                              const std::string& source) {
-    const auto value = findValue(asset, "designSize");
-    if (!value) {
-        throw std::invalid_argument(source + " is missing designSize");
-    }
-    const RuntimeData::Map& size = requireMap(*value, source + ".designSize");
+    const std::string path = source + ".designSize";
+    const auto& size = requireMap(
+        runtime::value_reader::requireValue(asset, "designSize", source), path);
     const auto width = findValue(size, "width");
     const auto height = findValue(size, "height");
     if (!width || !height) {
-        throw std::invalid_argument(source +
-                                    ".designSize requires width and height");
+        throw std::invalid_argument(path + " requires width and height");
     }
     const sf::Vector2f result{
-        requireFloat(*width, source + ".designSize.width"),
-        requireFloat(*height, source + ".designSize.height")};
+        runtime::StructuredArchive::read<float>(*width, path + ".width"),
+        runtime::StructuredArchive::read<float>(*height, path + ".height")};
     if (result.x <= 0.0f || result.y <= 0.0f) {
         throw std::invalid_argument(source + ".designSize must be positive");
     }
@@ -74,20 +70,15 @@ RuntimeData::Map effectiveProperties(const RuntimeData::Map& node,
     }
     const UiControlAdapterRegistry& registry =
         UiControlAdapterRegistry::instance();
-    if (!registry.supportsProperty(controlId, "text") &&
-        registry.supportsProperty(controlId, "previewText")) {
-        result.insert_or_assign(
-            "previewText", RuntimeData(requireString(
-                               *previewText, source + ".editor.previewText")));
-        return result;
-    }
-    if (!registry.supportsProperty(controlId, "text")) {
+    const bool supportsText = registry.supportsProperty(controlId, "text");
+    if (!supportsText && !registry.supportsProperty(controlId, "previewText")) {
         throw std::invalid_argument(
             source + ".editor.previewText is only valid on text controls");
     }
     result.insert_or_assign(
-        "text", RuntimeData(requireString(*previewText,
-                                          source + ".editor.previewText")));
+        supportsText ? "text" : "previewText",
+        RuntimeData(runtime::StructuredArchive::read<std::string>(
+            *previewText, source + ".editor.previewText")));
     return result;
 }
 

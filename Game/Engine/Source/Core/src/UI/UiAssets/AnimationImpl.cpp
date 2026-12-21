@@ -4,11 +4,12 @@
 
 #include <LuaError.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/Graphics/StructuredTypes.hpp>
 #include <UI/Canvas.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cctype>
+#include <concepts>
 #include <cstdint>
 #include <cmath>
 #include <iostream>
@@ -22,10 +23,7 @@ namespace {
 
 using ludork::runtime::value_reader::findValue;
 using ludork::runtime::value_reader::requireArray;
-using ludork::runtime::value_reader::requireFloat;
-using ludork::runtime::value_reader::requireInt;
 using ludork::runtime::value_reader::requireMap;
-using ludork::runtime::value_reader::requireString;
 
 std::string definitionKey(const std::string& name,
                           const std::optional<std::string>& target) {
@@ -39,90 +37,65 @@ bool isBlank(const std::string& value) {
            });
 }
 
-template <typename Key, bool ReadBeforeTimeValidation, typename Read,
-          typename Validate>
-std::vector<Key> parseKeys(const RuntimeData& value, float duration,
-                           const std::string& source, Read read,
-                           Validate validate) {
-    const RuntimeData::Array& values = requireArray(value, source);
-    if (values.empty()) {
-        throw std::invalid_argument(source + " must contain at least one key");
+template <typename Key>
+void parseTrack(const RuntimeData::Map& tracks, const std::string& name,
+                const std::string& source, float duration,
+                std::vector<Key>& keys) {
+    const auto* track = findValue(tracks, name);
+    if (!track) {
+        return;
     }
-    std::vector<Key> result;
-    result.reserve(values.size());
+    using Value = decltype(Key::value);
+    const std::string path = source + "." + name;
+    const RuntimeData::Array& values = requireArray(*track, path);
+    if (values.empty()) {
+        throw std::invalid_argument(path + " must contain at least one key");
+    }
+    keys.reserve(values.size());
     float previous = -1.0f;
     for (std::size_t index = 0; index < values.size(); ++index) {
         const std::string keySource =
-            source + "[" + std::to_string(index) + "]";
-        const RuntimeData::Map& key = requireMap(values[index], keySource);
-        requireOnlyKeys(key, {"time", "value"}, keySource);
-        const auto timeValue = findValue(key, "time");
-        const auto dataValue = findValue(key, "value");
-        if (!timeValue || !dataValue) {
+            runtime::StructuredArchive::elementPath(path, index);
+        const auto& fields = requireMap(values[index], keySource);
+        requireOnlyKeys(fields, {"time", "value"}, keySource);
+        const auto* time = findValue(fields, "time");
+        const auto* value = findValue(fields, "value");
+        if (!time || !value) {
             throw std::invalid_argument(keySource + " requires time and value");
         }
-        const float time = requireFloat(*timeValue, keySource + ".time");
+        Key key;
+        key.time =
+            runtime::StructuredArchive::read<float>(*time, keySource + ".time");
         const auto validateTime = [&] {
-            if (time < 0.0f || time > duration || time <= previous) {
+            if (key.time < 0.0f || key.time > duration ||
+                key.time <= previous) {
                 throw std::invalid_argument(
                     keySource +
                     ".time must be strictly ordered within duration");
             }
         };
-        if constexpr (!ReadBeforeTimeValidation) {
+        if constexpr (std::same_as<Value, sf::Color>) {
             validateTime();
         }
-        const auto data = read(*dataValue, keySource + ".value");
-        if constexpr (ReadBeforeTimeValidation) {
+        if constexpr (std::same_as<Value, sf::Vector2f>) {
+            key.value = runtime::StructuredArchive::read<Value>(
+                *value, keySource + ".value", VectorSizeError);
+        } else {
+            key.value = runtime::StructuredArchive::read<Value>(
+                *value, keySource + ".value");
+        }
+        if constexpr (!std::same_as<Value, sf::Color>) {
             validateTime();
         }
-        validate(data, keySource + ".value");
-        result.push_back({time, data});
-        previous = time;
-    }
-    return result;
-}
-
-std::vector<AnimationDefinition::AnimationScalarKey> parseScalarKeys(
-    const RuntimeData& value, float duration, const std::string& source,
-    const std::function<void(float, const std::string&)>& validate) {
-    return parseKeys<AnimationDefinition::AnimationScalarKey, true>(
-        value, duration, source, requireFloat<RuntimeData>, validate);
-}
-
-std::vector<AnimationDefinition::AnimationVectorKey> parseVectorKeys(
-    const RuntimeData& value, float duration, const std::string& source,
-    const std::function<void(const sf::Vector2f&, const std::string&)>&
-        validate) {
-    return parseKeys<AnimationDefinition::AnimationVectorKey, true>(
-        value, duration, source, requireVector2f, validate);
-}
-
-sf::Color requireColour(const RuntimeData& value, const std::string& source) {
-    const RuntimeData::Array& components = requireArray(value, source);
-    if (components.size() != 4) {
-        throw std::invalid_argument(source + " must contain four RGBA values");
-    }
-    std::array<int, 4> channels;
-    for (std::size_t channel = 0; channel < channels.size(); ++channel) {
-        channels[channel] = requireInt(
-            components[channel], source + "[" + std::to_string(channel) + "]");
-        if (channels[channel] < 0 || channels[channel] > 255) {
-            throw std::invalid_argument(
-                source + " components must be between 0 and 255");
+        if constexpr (std::same_as<Value, sf::Vector2f>) {
+            if (name == "scale" && (key.value.x < 0.0f || key.value.y < 0.0f)) {
+                throw std::invalid_argument(keySource +
+                                            ".value cannot be negative");
+            }
         }
+        keys.push_back(key);
+        previous = key.time;
     }
-    return sf::Color(static_cast<std::uint8_t>(channels[0]),
-                     static_cast<std::uint8_t>(channels[1]),
-                     static_cast<std::uint8_t>(channels[2]),
-                     static_cast<std::uint8_t>(channels[3]));
-}
-
-std::vector<AnimationDefinition::AnimationColourKey> parseColourKeys(
-    const RuntimeData& value, float duration, const std::string& source) {
-    return parseKeys<AnimationDefinition::AnimationColourKey, false>(
-        value, duration, source, requireColour,
-        [](const sf::Color&, const std::string&) {});
 }
 
 template <typename Key, typename Value, typename Interpolate>
@@ -368,14 +341,16 @@ void parseAnimations(const RuntimeData::Map& asset, AssetImpl& impl,
 
         std::shared_ptr<AnimationDefinition> definition =
             std::make_shared<AnimationDefinition>();
-        definition->name = requireString(*nameValue, animationSource + ".name");
+        definition->name = runtime::StructuredArchive::read<std::string>(
+            *nameValue, animationSource + ".name");
         if (isBlank(definition->name)) {
             throw std::invalid_argument(animationSource +
                                         ".name cannot be empty");
         }
-        if (!targetValue->isNil()) {
-            definition->target =
-                requireString(*targetValue, animationSource + ".target");
+        definition->target =
+            runtime::StructuredArchive::read<std::optional<std::string>>(
+                *targetValue, animationSource + ".target");
+        if (definition->target) {
             if (definition->target->empty() ||
                 (!impl.controls.contains(*definition->target) &&
                  !impl.nestedImpls.contains(*definition->target))) {
@@ -383,15 +358,14 @@ void parseAnimations(const RuntimeData::Map& asset, AssetImpl& impl,
                                             ".target is not a local UI node");
             }
         }
-        definition->duration =
-            requireFloat(*durationValue, animationSource + ".duration");
+        definition->duration = runtime::StructuredArchive::read<float>(
+            *durationValue, animationSource + ".duration");
         if (definition->duration <= 0.0f) {
             throw std::invalid_argument(animationSource +
                                         ".duration must be positive");
         }
-        if (const auto pivotValue = findValue(data, "pivot")) {
-            definition->pivot =
-                requireVector2f(*pivotValue, animationSource + ".pivot");
+        const runtime::StructuredArchive::Reader fields(data, animationSource);
+        if (fields.optional("pivot", definition->pivot, VectorSizeError)) {
             if (definition->pivot.x < 0.0f || definition->pivot.x > 1.0f ||
                 definition->pivot.y < 0.0f || definition->pivot.y > 1.0f) {
                 throw std::invalid_argument(animationSource +
@@ -399,37 +373,18 @@ void parseAnimations(const RuntimeData::Map& asset, AssetImpl& impl,
             }
         }
 
-        const RuntimeData::Map& tracks =
-            requireMap(*tracksValue, animationSource + ".tracks");
+        const std::string tracksPath = animationSource + ".tracks";
+        const auto& tracks = requireMap(*tracksValue, tracksPath);
         requireOnlyKeys(tracks, {"translation", "rotation", "scale", "colour"},
-                        animationSource + ".tracks");
-        if (const auto translation = findValue(tracks, "translation")) {
-            definition->translation =
-                parseVectorKeys(*translation, definition->duration,
-                                animationSource + ".tracks.translation",
-                                [](const sf::Vector2f&, const std::string&) {});
-        }
-        if (const auto rotation = findValue(tracks, "rotation")) {
-            definition->rotation =
-                parseScalarKeys(*rotation, definition->duration,
-                                animationSource + ".tracks.rotation",
-                                [](float, const std::string&) {});
-        }
-        if (const auto scale = findValue(tracks, "scale")) {
-            definition->scale = parseVectorKeys(
-                *scale, definition->duration, animationSource + ".tracks.scale",
-                [](const sf::Vector2f& value, const std::string& field) {
-                    if (value.x < 0.0f || value.y < 0.0f) {
-                        throw std::invalid_argument(field +
-                                                    " cannot be negative");
-                    }
-                });
-        }
-        if (const auto colour = findValue(tracks, "colour")) {
-            definition->colour =
-                parseColourKeys(*colour, definition->duration,
-                                animationSource + ".tracks.colour");
-        }
+                        tracksPath);
+        parseTrack(tracks, "translation", tracksPath, definition->duration,
+                   definition->translation);
+        parseTrack(tracks, "rotation", tracksPath, definition->duration,
+                   definition->rotation);
+        parseTrack(tracks, "scale", tracksPath, definition->duration,
+                   definition->scale);
+        parseTrack(tracks, "colour", tracksPath, definition->duration,
+                   definition->colour);
 
         const std::string key =
             definitionKey(definition->name, definition->target);

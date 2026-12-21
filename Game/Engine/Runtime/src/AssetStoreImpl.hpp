@@ -36,6 +36,8 @@ struct AssetStore::Impl {
 
     std::optional<std::pair<std::string, asset_store_impl::StoreEntry>> resolve(
         const std::vector<std::string>& candidatePaths) const;
+    static std::unique_ptr<AssetInputStream> openStream(
+        const asset_store_impl::StoreEntry& entry);
 };
 
 }  // namespace ludork::runtime

@@ -20,6 +20,7 @@ from .packaging_constants import (
     RUNTIME_SETTINGS_FILES,
     SERVER_COMMON_LINK,
     SERVER_COMMON_TARGET,
+    SERVER_PROTOCOL_SOURCE,
     SERVER_TEMPLATE_EXCLUDED_NAMES,
     SERVER_TEMPLATE_REQUIRED_FILES,
     TEMPLATE_NAMES,
@@ -353,7 +354,7 @@ def validate_server_source(server: pathlib.Path) -> None:
     if server.is_symlink() or server.is_junction() or not server.is_dir():
         raise ValueError(f"Expected a Server source directory: {server}")
     validate_common_link(server.parent)
-    for name in SERVER_TEMPLATE_REQUIRED_FILES:
+    for name in (*SERVER_TEMPLATE_REQUIRED_FILES, SERVER_PROTOCOL_SOURCE):
         path = server / name
         if not path.is_file() or path.stat().st_size == 0:
             raise ValueError(f"Missing or empty Server template file: {path}")

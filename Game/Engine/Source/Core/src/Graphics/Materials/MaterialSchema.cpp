@@ -2,7 +2,7 @@
 #include "MaterialSchema.hpp"
 
 #include <Runtime/AssetPath.hpp>
-#include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <stdexcept>
 
@@ -329,12 +329,11 @@ int valueWidth(const RuntimeData& value) {
                 "Material vector must have two to four components");
         }
         for (const RuntimeData& item : *array) {
-            ludork::runtime::value_reader::requireFloat(item,
-                                                        "material vector");
+            runtime::StructuredArchive::read<float>(item, "material vector");
         }
         return static_cast<int>(array->size());
     }
-    ludork::runtime::value_reader::requireFloat(value, "material scalar");
+    runtime::StructuredArchive::read<float>(value, "material scalar");
     return 1;
 }
 
@@ -353,7 +352,7 @@ void validateParameterValue(const std::string& type, const RuntimeData& value,
     if (type == schema::value_type::Color) {
         for (const RuntimeData& item : *value.getIf<RuntimeData::Array>()) {
             const float channel =
-                ludork::runtime::value_reader::requireFloat(item, source);
+                runtime::StructuredArchive::read<float>(item, source);
             if (channel < 0 || channel > 1) {
                 throw std::invalid_argument(
                     source + " colour channels must be in [0, 1]");

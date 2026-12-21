@@ -34,6 +34,7 @@ PLAIN_TEMPLATE_NAMES = (CPP_TEMPLATE_NAMES[0], STANDALONE_TEMPLATE_NAMES[0])
 FFMPEG_TEMPLATE_NAMES = (CPP_TEMPLATE_NAMES[1], STANDALONE_TEMPLATE_NAMES[1])
 SERVER_COMMON_LINK = "Server/lua/Common"
 SERVER_COMMON_TARGET = "../../Scripts/Common"
+SERVER_PROTOCOL_SOURCE = "backend/net-protocol.generated.ts"
 SERVER_TEMPLATE_REQUIRED_FILES = (
     ".emmyrc.json", ".gitignore", "README.md", "package.json", "package-lock.json",
     "tsconfig.json", "tsconfig.build.json", "deploy.bat", "deploy.sh",

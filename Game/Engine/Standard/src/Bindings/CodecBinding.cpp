@@ -4,7 +4,6 @@
 #include <Compression.hpp>
 
 #include <LuaGlue/LuaGlue.hpp>
-#include <zlib.h>
 
 #include <cstdint>
 #include <span>
@@ -14,18 +13,14 @@
 #include <vector>
 
 namespace ludork::standard::binding {
-namespace {
-constexpr int DetectZlibOrGzipWindowBits = MAX_WBITS + 32;
-}
 
 void registerCodecs(lua_glue::StateView lua) {
     lua_glue::Table zlib = lua.create_table();
     zlib.set_function("compress", [](const std::string& value) {
-        const std::vector<std::uint8_t> bytes = compressZlib(
-            std::span<const std::uint8_t>(
+        const std::vector<std::uint8_t> bytes =
+            compressZlib(std::span<const std::uint8_t>(
                 reinterpret_cast<const std::uint8_t*>(value.data()),
-                value.size()),
-            Z_DEFAULT_COMPRESSION);
+                value.size()));
         return std::string(bytes.begin(), bytes.end());
     });
     zlib.set_function("decompress", [](const std::string& value) {

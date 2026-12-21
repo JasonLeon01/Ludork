@@ -3,6 +3,7 @@
 #include <RuntimeApi.hpp>
 
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,15 @@ public:
         Geometry,
         Fragment
     };
+
+    friend void validateArchiveEnum(Stage stage, const std::string& source) {
+        if (stage != Stage::Vertex && stage != Stage::Geometry &&
+            stage != Stage::Fragment) {
+            throw std::invalid_argument(source +
+                                        " has an invalid shader stage");
+        }
+    }
+
     enum class Language {
         Hlsl,
         Msl,

@@ -1,8 +1,9 @@
 #include "NetTransportImpl.hpp"
 #include "NetValueCodecImpl.hpp"
 
+#include <LudorkGenerated/NetProtocolConstants.hpp>
 #include <Runtime/Json.hpp>
-#include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <Runtime/RuntimeReference.hpp>
 
 #if defined(LUDORK_SERVER_AVAILABLE) && !defined(__EMSCRIPTEN__)
@@ -18,6 +19,8 @@
 #include <vector>
 
 namespace ludork::global::net_impl {
+namespace protocol = generated::net;
+
 namespace {
 
 constexpr std::size_t MaxQueueCount = 256;
@@ -38,15 +41,18 @@ void captureFailure(std::exception_ptr& failure, Callback&& callback) {
     }
 }
 
-const RuntimeData& field(const RuntimeData::Map& object, const char* key) {
-    return ludork::runtime::value_reader::requireValue(object, key,
-                                                       "Network message");
-}
+using runtime::StructuredArchive;
 
-std::string textField(const RuntimeData::Map& object, const char* key) {
-    return ludork::runtime::value_reader::requireString(field(object, key),
-                                                        "Network message");
+#if defined(LUDORK_SERVER_AVAILABLE)
+std::string controlMessage(const std::string& type, const std::string& field,
+                           const std::string& value) {
+    RuntimeData::Map message;
+    const StructuredArchive::Writer writer(message, "Network message");
+    writer.field("type", type);
+    writer.field(field, value);
+    return stringifyJSON(RuntimeData(std::move(message)));
 }
+#endif
 
 bool validResetToken(const std::string& token) {
     if (token.size() != 36) {
@@ -82,7 +88,7 @@ void validateJsonDepth(const std::string& bytes) {
         } else if (byte == '"') {
             quoted = true;
         } else if (byte == '[' || byte == '{') {
-            if (++depth > NetValueCodecImpl::MaxDepth * 3 + 16) {
+            if (++depth > protocol::MaxDepth * 3 + 16) {
                 throw std::invalid_argument(
                     "Network JSON nesting exceeds its limit.");
             }
@@ -211,8 +217,7 @@ void NetTransportImpl::startConnection() {
     socket_ = std::make_unique<NetSocketImpl>(
         (secure ? "wss://" : "ws://") + url.substr(schemeLength) +
             "/api/v1/net",
-        generation, NetValueCodecImpl::MaxMessageBytes,
-        [this](Notification notification) {
+        generation, protocol::MaxFrameBytes, [this](Notification notification) {
             queueNotification(std::move(notification));
         });
     reconnectPending_ = false;
@@ -223,7 +228,7 @@ void NetTransportImpl::startConnection() {
 
 bool NetTransportImpl::enqueue(const std::shared_ptr<Pending>& pending) {
     ensureStarted();
-    if (pending->bytes.size() > NetValueCodecImpl::MaxMessageBytes) {
+    if (pending->bytes.size() > protocol::MaxFrameBytes) {
         pending->errorCode = "InvalidArgument";
         pending->errorMessage = "The network request exceeds 2 MiB.";
     } else if (authenticationFailed_) {
@@ -498,10 +503,8 @@ std::function<void()> NetTransportImpl::process(
         generation_ = notification.generation;
         ready_ = false;
 #if defined(LUDORK_SERVER_AVAILABLE)
-        const std::string authentication =
-            stringifyJSON(RuntimeData(RuntimeData::Map{
-                {"type", RuntimeData("auth")},
-                {"key", RuntimeData(ludork::generated::server::Key)}}));
+        const auto authentication =
+            controlMessage("auth", "key", ludork::generated::server::Key);
         if (!socket_ || !socket_->sendText(authentication)) {
             return [this] {
                 connectionFailure(
@@ -541,10 +544,11 @@ std::function<void()> NetTransportImpl::processMessage(
     const RuntimeData decoded = parseJSONText(bytes);
     const RuntimeData::Map& message =
         ludork::runtime::value_reader::requireMap(decoded, "Network message");
-    const std::string type = textField(message, "type");
+    const StructuredArchive::Reader input(message, "Network message");
+    const auto type = input.required<std::string>("type");
     if (type == "ready") {
-        if (ready_ || ludork::runtime::value_reader::requireInteger(
-                          field(message, "version"), "Network version") != 1) {
+        if (ready_ || input.required<std::int64_t>("version") !=
+                          protocol::ProtocolVersion) {
             throw std::invalid_argument(
                 "Unsupported network protocol version.");
         }
@@ -609,7 +613,7 @@ std::function<void()> NetTransportImpl::processBinary(
     RuntimeIdentityPtr value;
     if (opcode == NetValueCodecImpl::Opcode::Error) {
         const auto code = codec.readName();
-        if (code.size() > 64 ||
+        if (code.size() > protocol::MaxErrorCodeBytes ||
             !std::all_of(code.begin(), code.end(),
                          [](unsigned char c) {
                              return (c >= 'a' && c <= 'z') ||
@@ -650,29 +654,33 @@ std::function<void()> NetTransportImpl::processBinary(
 
 std::function<void()> NetTransportImpl::processReset(
     const RuntimeData::Map& message) {
-    const std::string scope = textField(message, "scope");
-    const std::string token = textField(message, "token");
-    const RuntimeData::Array& names =
-        ludork::runtime::value_reader::requireArray(field(message, "modules"),
-                                                    "Reset modules");
-    if (!validResetToken(token) || names.size() > NetValueCodecImpl::MaxNodes ||
+    const StructuredArchive::Reader input(message, "Network message");
+    const auto scope = input.required<std::string>("scope");
+    const auto token = input.required<std::string>("token");
+    const auto& moduleList = runtime::value_reader::requireValue(
+        message, "modules", "Network message");
+    const auto names =
+        StructuredArchive::read<RuntimeArrayView>(moduleList, "Reset modules");
+    if (!validResetToken(token) || names.size() > protocol::MaxNodes ||
         scope != (names.empty() ? "project" : "child")) {
         throw std::invalid_argument("Invalid network reset.");
     }
     std::unordered_set<std::string> modules;
-    for (const RuntimeData& entry : names) {
-        const std::string& name =
-            ludork::runtime::value_reader::requireString(entry, "Reset module");
+    for (const auto entry : names) {
+        const auto& name =
+            runtime::value_reader::requireString(entry, "Reset module");
         NetValueCodecImpl::validateName(name);
         if (!modules.insert(name).second) {
             throw std::invalid_argument("Duplicate network reset module.");
         }
     }
-    const RuntimeValue payload = RuntimeData(RuntimeData::Map{
-        {"scope", RuntimeData(scope)}, {"modules", RuntimeData(names)}});
+    RuntimeData::Map fields;
+    const StructuredArchive::Writer writer(fields, "Network reset");
+    writer.field("scope", scope);
+    writer.field("modules", moduleList);
+    const RuntimeValue payload = RuntimeData(std::move(fields));
 #if defined(LUDORK_SERVER_AVAILABLE)
-    const std::string reply = stringifyJSON(RuntimeData(RuntimeData::Map{
-        {"type", RuntimeData("reset_ack")}, {"token", RuntimeData(token)}}));
+    const auto reply = controlMessage("reset_ack", "token", token);
     if (!socket_ || socket_->bufferedAmount() > MaxQueueBytes - reply.size() ||
         !socket_->sendText(reply)) {
         return [this] {

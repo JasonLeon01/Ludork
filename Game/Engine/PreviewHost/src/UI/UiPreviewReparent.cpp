@@ -5,6 +5,7 @@
 
 #include <EngineState.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <UI/UiAssetInstance.hpp>
 #include <UI/UiControlAdapterRegistry.hpp>
 
@@ -43,9 +44,8 @@ RuntimeData::Array& mutableChildren(RuntimeData::Map& node) {
 }
 
 std::string nodeString(const RuntimeData::Map& node, const std::string& key) {
-    return ludork::runtime::value_reader::requireString(
-        ludork::runtime::value_reader::requireValue(node, key, "UI node"),
-        "UI node." + key);
+    return runtime::StructuredArchive::Reader(node, "UI node")
+        .required<std::string>(key);
 }
 
 RuntimeData::Map* findNode(RuntimeData& value, const std::string& name) {
@@ -125,10 +125,8 @@ RuntimeData fixedSlot(const sf::Vector2f& size) {
 }
 
 bool autoSized(const RuntimeData::Map& slot) {
-    const RuntimeData* value =
-        ludork::runtime::value_reader::findValue(slot, "autoSize");
-    return value != nullptr &&
-           ludork::runtime::value_reader::requireBool(*value, "Slot.autoSize");
+    return runtime::StructuredArchive::Reader(slot, "Slot")
+        .valueOr("autoSize", false);
 }
 
 bool stretched(const RuntimeData::Map& slot, std::size_t axis) {
@@ -139,22 +137,18 @@ bool stretched(const RuntimeData::Map& slot, std::size_t axis) {
     }
     const RuntimeData::Map& values =
         ludork::runtime::value_reader::requireMap(*anchors, "Slot.anchors");
-    const RuntimeData* minimum =
-        ludork::runtime::value_reader::findValue(values, "min");
-    const RuntimeData* maximum =
-        ludork::runtime::value_reader::findValue(values, "max");
-    const float start = minimum == nullptr
-                            ? 0.0f
-                            : ludork::runtime::value_reader::requireFloat(
-                                  ludork::runtime::value_reader::requireArray(
-                                      *minimum, "Slot.anchors.min")[axis],
-                                  "Slot.anchors.min");
-    const float end = maximum == nullptr
-                          ? 0.0f
-                          : ludork::runtime::value_reader::requireFloat(
-                                ludork::runtime::value_reader::requireArray(
-                                    *maximum, "Slot.anchors.max")[axis],
-                                "Slot.anchors.max");
+    const runtime::StructuredArchive::Reader fields(values, "Slot.anchors");
+    const auto coordinate = [&](const std::string& name) {
+        const auto value = fields.find(name);
+        if (!value) {
+            return 0.0f;
+        }
+        const std::string source = "Slot.anchors." + name;
+        return runtime::StructuredArchive::read<float>(
+            runtime::value_reader::requireArray(*value, source)[axis], source);
+    };
+    const float start = coordinate("min");
+    const float end = coordinate("max");
     return std::abs(end - start) > AnchorStretchTolerance;
 }
 
@@ -169,11 +163,8 @@ RuntimeData::Map& slotOffsets(RuntimeData& slot) {
 }
 
 float offset(const RuntimeData::Map& offsets, const std::string& name) {
-    const RuntimeData* value =
-        ludork::runtime::value_reader::findValue(offsets, name);
-    return value == nullptr ? 0.0f
-                            : ludork::runtime::value_reader::requireFloat(
-                                  *value, "Slot.offsets." + name);
+    return runtime::StructuredArchive::Reader(offsets, "Slot.offsets")
+        .valueOr(name, 0.0f);
 }
 
 bool preserveFixedSize(RuntimeData& slot, const ControlBase& before,
@@ -251,10 +242,9 @@ RuntimeData UiPreviewSession::resolveReparent(const RuntimeData::Map& request) {
     const std::string assetKey = nodeString(request, "assetKey");
     const std::string nodeName = nodeString(request, "nodeName");
     const std::string parentName = nodeString(request, "parentName");
-    const std::int64_t index = ludork::runtime::value_reader::requireInteger(
-        ludork::runtime::value_reader::requireValue(request, "index",
-                                                    "Reparent request"),
-        "Reparent request.index");
+    const auto index =
+        runtime::StructuredArchive::Reader(request, "Reparent request")
+            .required<std::int64_t>("index");
     const RuntimeData& asset = ludork::runtime::value_reader::requireValue(
         request, "asset", "Reparent request");
     const RuntimeData::Map& dependencies =

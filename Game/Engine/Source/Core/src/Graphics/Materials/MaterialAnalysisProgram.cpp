@@ -3,6 +3,7 @@
 
 #include <Runtime/Json.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -12,15 +13,13 @@ namespace ludork::engine::materials {
 namespace {
 
 namespace reader = ludork::runtime::value_reader;
+using ludork::runtime::StructuredArchive;
+constexpr int analysisVersion = 2;
 
 bool allZero(const std::vector<float>& values) {
     return std::all_of(values.begin(), values.end(), [](float value) {
         return value == 0;
     });
-}
-
-RuntimeData integer(std::size_t value) {
-    return RuntimeData(static_cast<std::int64_t>(value));
 }
 
 }  // namespace
@@ -44,47 +43,36 @@ void MaterialAnalysisProgram::setOutputs(
 
 RuntimeData MaterialAnalysisProgram::serialize() const {
     RuntimeData::Array instructions;
+    instructions.reserve(instructions_.size());
     for (const Instruction& instruction : instructions_) {
-        RuntimeData::Array inputs;
-        RuntimeData::Array constants;
-        RuntimeData::Array channels;
-        for (const std::size_t input : instruction.inputs) {
-            inputs.emplace_back(integer(input));
-        }
-        for (const float constant : instruction.value.constant) {
-            constants.emplace_back(static_cast<double>(constant));
-        }
-        for (const int channel : instruction.channels) {
-            channels.emplace_back(static_cast<std::int64_t>(channel));
-        }
-        instructions.emplace_back(RuntimeData::Map{
-            {"operation",
-             integer(static_cast<std::size_t>(instruction.operation))},
-            {"width",
-             RuntimeData(static_cast<std::int64_t>(instruction.width))},
-            {"inputs", RuntimeData(std::move(inputs))},
-            {"time", RuntimeData(instruction.value.time)},
-            {"zero", RuntimeData(instruction.value.zero)},
-            {"constant", RuntimeData(std::move(constants))},
-            {"parameter", RuntimeData(instruction.parameter)},
-            {"channels", RuntimeData(std::move(channels))}});
+        RuntimeData::Map fields;
+        const StructuredArchive::Writer writer(fields,
+                                               "material analysis instruction");
+        writer.field("operation", instruction.operation);
+        writer.field("width", instruction.width);
+        writer.field("inputs", instruction.inputs);
+        writer.field("time", instruction.value.time);
+        writer.field("zero", instruction.value.zero);
+        writer.field("constant", instruction.value.constant);
+        writer.field("parameter", instruction.parameter);
+        writer.field("channels", instruction.channels);
+        instructions.emplace_back(std::move(fields));
     }
-    RuntimeData::Array outputs;
-    for (const std::size_t output : outputs_) {
-        outputs.emplace_back(integer(output));
-    }
-    return RuntimeData(
-        RuntimeData::Map{{"version", integer(2)},
-                         {"instructions", RuntimeData(std::move(instructions))},
-                         {"outputs", RuntimeData(std::move(outputs))}});
+    RuntimeData::Map fields;
+    const StructuredArchive::Writer writer(fields, "material analysis");
+    writer.field("version", analysisVersion);
+    writer.field("instructions", RuntimeData(std::move(instructions)));
+    writer.field("outputs", outputs_);
+    return RuntimeData(std::move(fields));
 }
 
 std::shared_ptr<const MaterialAnalysisProgram>
 MaterialAnalysisProgram::deserialize(const RuntimeData& data) {
     const RuntimeData::Map& fields =
         reader::requireMap(data, "material analysis");
-    if (reader::requireInt(fields.at("version"), "material analysis.version") !=
-        2) {
+    if (StructuredArchive::read<int>(fields.at("version"),
+                                     "material analysis.version") !=
+        analysisVersion) {
         throw std::invalid_argument(
             "Unsupported generated material analysis version");
     }
@@ -95,30 +83,30 @@ MaterialAnalysisProgram::deserialize(const RuntimeData& data) {
         const RuntimeData::Map& values =
             reader::requireMap(item, "material analysis instruction");
         Instruction instruction;
-        instruction.operation = static_cast<Operation>(
-            reader::requireInt(values.at("operation"), "analysis operation"));
+        instruction.operation = StructuredArchive::read<Operation>(
+            values.at("operation"), "analysis operation");
         instruction.width =
-            reader::requireInt(values.at("width"), "analysis width");
+            StructuredArchive::read<int>(values.at("width"), "analysis width");
         instruction.value.time =
-            reader::requireBool(values.at("time"), "analysis time");
+            StructuredArchive::read<bool>(values.at("time"), "analysis time");
         instruction.value.zero =
-            reader::requireBool(values.at("zero"), "analysis zero");
-        instruction.parameter =
-            reader::requireString(values.at("parameter"), "analysis parameter");
+            StructuredArchive::read<bool>(values.at("zero"), "analysis zero");
+        instruction.parameter = StructuredArchive::read<std::string>(
+            values.at("parameter"), "analysis parameter");
         for (const RuntimeData& input :
              reader::requireArray(values.at("inputs"), "analysis inputs")) {
             instruction.inputs.push_back(
-                reader::requireUnsigned(input, "analysis input"));
+                StructuredArchive::read<unsigned int>(input, "analysis input"));
         }
         for (const RuntimeData& constant : reader::requireArray(
                  values.at("constant"), "analysis constants")) {
             instruction.value.constant.push_back(
-                reader::requireFloat(constant, "analysis constant"));
+                StructuredArchive::read<float>(constant, "analysis constant"));
         }
         for (const RuntimeData& channel :
              reader::requireArray(values.at("channels"), "analysis channels")) {
             instruction.channels.push_back(
-                reader::requireInt(channel, "analysis channel"));
+                StructuredArchive::read<int>(channel, "analysis channel"));
         }
         program->append(std::move(instruction));
     }
@@ -129,8 +117,8 @@ MaterialAnalysisProgram::deserialize(const RuntimeData& data) {
             "Invalid generated material analysis output count");
     }
     for (std::size_t index = 0; index < outputs.size(); ++index) {
-        program->outputs_[index] =
-            reader::requireUnsigned(outputs[index], "analysis output");
+        program->outputs_[index] = StructuredArchive::read<unsigned int>(
+            outputs[index], "analysis output");
     }
     program->validate();
     return program;
@@ -140,9 +128,8 @@ void MaterialAnalysisProgram::validate() const {
     for (std::size_t index = 0; index < instructions_.size(); ++index) {
         const Instruction& instruction = instructions_[index];
         const Operation operation = instruction.operation;
-        bool valid = operation >= Operation::Literal &&
-                     operation <= Operation::LightingWeight &&
-                     instruction.width >= -1 && instruction.width <= 4;
+        validateArchiveEnum(operation, {});
+        bool valid = instruction.width >= -1 && instruction.width <= 4;
         for (const std::size_t input : instruction.inputs) {
             valid = valid && input < index;
         }
@@ -250,12 +237,13 @@ MaterialAnalysisProgram::Value MaterialAnalysisProgram::evaluateInstruction(
         Value result;
         const RuntimeData& data = parameters.at(instruction.parameter);
         if (instruction.width == 0) {
-            result.zero = !reader::requireBool(data, "material parameter");
+            result.zero =
+                !StructuredArchive::read<bool>(data, "material parameter");
             return result;
         }
         if (instruction.width == 1) {
             result.constant = {
-                reader::requireFloat(data, "material parameter")};
+                StructuredArchive::read<float>(data, "material parameter")};
         } else if (instruction.width > 1) {
             const RuntimeData::Array& components =
                 reader::requireArray(data, "material parameter");
@@ -265,7 +253,7 @@ MaterialAnalysisProgram::Value MaterialAnalysisProgram::evaluateInstruction(
                     "Invalid generated material analysis parameter width");
             }
             for (const RuntimeData& component : components) {
-                result.constant.push_back(reader::requireFloat(
+                result.constant.push_back(StructuredArchive::read<float>(
                     component, "material parameter component"));
             }
         }

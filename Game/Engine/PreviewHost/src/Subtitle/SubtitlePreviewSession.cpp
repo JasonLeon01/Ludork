@@ -3,7 +3,7 @@
 
 #include <EngineState.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
-#include <Utf8Path.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <VideoAudio.hpp>
 
 #include "Protocol/FrameFiles.hpp"
@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace ludork::preview_host {
 namespace {
@@ -217,34 +218,27 @@ RuntimeData SubtitlePreviewSession::Impl::Session::frame(
     const sf::Image image = target->getTexture().copyToImage();
     const auto& framePath =
         frameFiles.write(bgraFromPremultipliedRgba(image, size));
-    return RuntimeData(
-        object({{"type", RuntimeData(FrameResponse)},
-                {"sessionId", RuntimeData(sessionId)},
-                {"generation", RuntimeData(generation)},
-                {"time", RuntimeData(time)},
-                {"duration", RuntimeData(duration())},
-                {"videoDuration", RuntimeData(videoDuration)},
-                {"playing", RuntimeData(playing)},
-                {"width", RuntimeData(static_cast<std::int64_t>(size.x))},
-                {"height", RuntimeData(static_cast<std::int64_t>(size.y))},
-                {"stride", RuntimeData(static_cast<std::int64_t>(size.x) *
-                                       preview_pixels::BytesPerPixel)},
-                {"sharedMemory",
-                 RuntimeData(object(
-                     {{"filePath",
-                       RuntimeData(ludork::standard::pathToUtf8(framePath))},
-                      {"offset", RuntimeData(std::int64_t{0})}}))}}));
+    RuntimeData::Map response{{"type", RuntimeData(FrameResponse)}};
+    const runtime::StructuredArchive::Writer writer(response, "Subtitle frame");
+    writer.field("sessionId", sessionId);
+    writer.field("generation", generation);
+    writer.field("time", time);
+    writer.field("duration", duration());
+    writer.field("videoDuration", videoDuration);
+    writer.field("playing", playing);
+    writeFrameFields(response, size.x, size.y, framePath);
+    return RuntimeData(std::move(response));
 }
 
 RuntimeData SubtitlePreviewSession::Impl::render(
     const RuntimeData::Map& request, FrameFiles& frameFiles) {
-    namespace reader = ludork::runtime::value_reader;
-    const std::string& id = reader::requireString(field(request, "sessionId"),
-                                                  "Subtitle sessionId");
-    const std::int64_t generation = reader::requireInteger(
+    using runtime::StructuredArchive;
+    const auto id = StructuredArchive::read<std::string>(
+        field(request, "sessionId"), "Subtitle sessionId");
+    const auto generation = StructuredArchive::read<std::int64_t>(
         field(request, "generation"), "Subtitle generation");
-    const std::string& command =
-        reader::requireString(field(request, "command"), "Subtitle command");
+    const auto command = StructuredArchive::read<std::string>(
+        field(request, "command"), "Subtitle command");
     if (id.empty() || generation < 0) {
         throw std::invalid_argument(
             "Subtitle sessionId must be nonempty and generation nonnegative");
@@ -268,9 +262,10 @@ RuntimeData SubtitlePreviewSession::Impl::render(
         throw std::invalid_argument("Unknown subtitle preview command: " +
                                     command);
     }
-    const sf::Vector2u size{
-        reader::requireUnsigned(field(request, "width"), "Subtitle width"),
-        reader::requireUnsigned(field(request, "height"), "Subtitle height")};
+    const sf::Vector2u size{StructuredArchive::read<unsigned int>(
+                                field(request, "width"), "Subtitle width"),
+                            StructuredArchive::read<unsigned int>(
+                                field(request, "height"), "Subtitle height")};
     if (command == protocol::command::Load) {
         auto loaded = std::make_unique<Session>();
         loaded->track =
@@ -278,10 +273,12 @@ RuntimeData SubtitlePreviewSession::Impl::render(
         loaded->logicalSize = previewGameSize();
         loaded->configureTarget(size);
         configureUiResources();
-        const RuntimeData* path = reader::findValue(request, "videoPath");
-        loaded->loadVideo(path == nullptr ? ""
-                                          : reader::requireString(
-                                                *path, "Subtitle videoPath"));
+        const RuntimeData* path =
+            runtime::value_reader::findValue(request, "videoPath");
+        loaded->loadVideo(path == nullptr
+                              ? ""
+                              : StructuredArchive::read<std::string>(
+                                    *path, "Subtitle videoPath"));
         sessions.insert_or_assign(id, std::move(loaded));
     } else if (!sessions.contains(id)) {
         throw std::invalid_argument("Subtitle preview session has not loaded");
@@ -289,16 +286,19 @@ RuntimeData SubtitlePreviewSession::Impl::render(
     Session& session = *sessions.at(id);
     session.configureTarget(size);
     if (command != protocol::command::Load) {
-        if (const RuntimeData* asset = reader::findValue(request, "asset")) {
+        if (const RuntimeData* asset =
+                runtime::value_reader::findValue(request, "asset")) {
             session.track = ludork::video::SubtitleTrack::parse(*asset);
         }
     }
-    if (const RuntimeData* language = reader::findValue(request, "language")) {
-        session.language =
-            reader::requireString(*language, "Subtitle language");
+    if (const RuntimeData* language =
+            runtime::value_reader::findValue(request, "language")) {
+        session.language = StructuredArchive::read<std::string>(
+            *language, "Subtitle language");
     }
-    if (const RuntimeData* mute = reader::findValue(request, "mute")) {
-        session.mute = reader::requireBool(*mute, "Subtitle mute");
+    if (const RuntimeData* mute =
+            runtime::value_reader::findValue(request, "mute")) {
+        session.mute = StructuredArchive::read<bool>(*mute, "Subtitle mute");
     }
     if (command == PlayCommand) {
         session.play();
@@ -308,8 +308,8 @@ RuntimeData SubtitlePreviewSession::Impl::render(
         session.pause();
         session.seek(0);
     } else if (command == protocol::command::Seek) {
-        const double time =
-            reader::requireNumber(field(request, "time"), "Subtitle time");
+        const double time = StructuredArchive::read<double>(
+            field(request, "time"), "Subtitle time");
         if (time < 0) {
             throw std::invalid_argument("Subtitle time must be nonnegative");
         }

@@ -1,6 +1,7 @@
 #include <Runtime/Json.hpp>
 
 #include <DataFile.hpp>
+#include <FileAccess.hpp>
 #include <Utf8Path.hpp>
 
 #include <cmath>
@@ -14,7 +15,7 @@ namespace {
 
 class JsonParser {
 public:
-    explicit JsonParser(std::string text) : text_(std::move(text)) {}
+    explicit JsonParser(const std::string& text) : text_(text) {}
 
     RuntimeData parse() {
         skipWhitespace();
@@ -288,7 +289,7 @@ private:
                                  std::to_string(position_));
     }
 
-    std::string text_;
+    const std::string& text_;
     std::size_t position_ = 0;
 };
 

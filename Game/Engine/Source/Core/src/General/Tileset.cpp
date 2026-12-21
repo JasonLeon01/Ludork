@@ -1,5 +1,6 @@
 #include <General/Tileset.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <charconv>
 #include <stdexcept>
@@ -7,6 +8,13 @@
 
 namespace {
 namespace reader = ludork::runtime::value_reader;
+using ludork::runtime::StructuredArchive;
+
+template <typename Archive, typename TileSet>
+void tilesetNames(const Archive& archive, TileSet& tileset) {
+    archive.optional("name", tileset.name);
+    archive.optional("fileName", tileset.fileName);
+}
 
 const RuntimeData::Array& array(const RuntimeData& value,
                                 const std::string& name) {
@@ -25,7 +33,7 @@ void readSparse(const RuntimeData::Map& data, const std::string& name,
     if (!entries) {
         return;
     }
-    const std::string source = "Tileset." + name;
+    const std::string source = StructuredArchive::fieldPath("Tileset", name);
     for (const auto& [key, value] : reader::requireMap(*entries, source)) {
         int index = -1;
         const auto parsed =
@@ -35,7 +43,7 @@ void readSparse(const RuntimeData::Map& data, const std::string& name,
             throw std::invalid_argument("Invalid tile number in " + source +
                                         ": " + key);
         }
-        read(index, value, source + "." + key);
+        read(index, value, StructuredArchive::fieldPath(source, key));
     }
 }
 
@@ -78,31 +86,22 @@ RuntimeData::Map Tileset::asDict() const {
         }
         references.emplace(tileKey(index), RuntimeData(path));
     }
-    RuntimeData::Array passability;
-    for (const bool value : passable) {
-        passability.emplace_back(value);
-    }
-    RuntimeData::Array directions;
-    for (const auto& value : dir4) {
-        RuntimeData::Array entry;
-        for (const bool direction : value) {
-            entry.emplace_back(direction);
-        }
-        directions.emplace_back(std::move(entry));
-    }
-    RuntimeData::Map result{{"name", RuntimeData(name)},
-                            {"fileName", RuntimeData(fileName)},
-                            {"passable", RuntimeData(std::move(passability))},
-                            {"materials", RuntimeData(std::move(references))},
-                            {"dir4", RuntimeData(std::move(directions))}};
+    RuntimeData::Map result;
+    const StructuredArchive::Writer writer(result, "Tileset");
+    tilesetNames(writer, *this);
+    writer.field("passable", passable);
+    writer.field("materials", RuntimeData(std::move(references)));
+    writer.field("dir4", dir4);
     RuntimeData::Map surfaces;
     for (const auto& [index, surface] : surfaceProperties) {
         if (surface != SurfaceProperties{}) {
-            surfaces.emplace(tileKey(index), RuntimeData(surface.asDict()));
+            surfaces.emplace(
+                tileKey(index),
+                StructuredArchive::write(surface, "Tileset.surfaceProperties"));
         }
     }
     if (!surfaces.empty()) {
-        result.emplace("surfaceProperties", RuntimeData(std::move(surfaces)));
+        writer.field("surfaceProperties", RuntimeData(std::move(surfaces)));
     }
     RuntimeData::Map overrides;
     for (const auto& [index, values] : materialParameters) {
@@ -112,37 +111,38 @@ RuntimeData::Map Tileset::asDict() const {
         }
     }
     if (!overrides.empty()) {
-        result.emplace("materialParameters", RuntimeData(std::move(overrides)));
+        writer.field("materialParameters", RuntimeData(std::move(overrides)));
     }
     return result;
 }
 
 Tileset Tileset::fromData(const RuntimeData::Map& data) {
     Tileset result;
-    if (const auto found = data.find("name"); found != data.end()) {
-        result.name = reader::requireString(found->second, "Tileset.name");
-    }
-    if (const auto found = data.find("fileName"); found != data.end()) {
-        result.fileName =
-            reader::requireString(found->second, "Tileset.fileName");
-    }
-    if (const auto found = data.find("passable"); found != data.end()) {
-        for (const auto& value : array(found->second, "Tileset.passable")) {
+    tilesetNames(StructuredArchive::Reader(data, "Tileset"), result);
+    if (const auto* found = reader::findValue(data, "passable")) {
+        const std::string source = "Tileset.passable";
+        const auto& values = array(*found, source);
+        result.passable.reserve(values.size());
+        for (const auto& value : values) {
             result.passable.push_back(
-                reader::requireBool(value, "Tileset.passable"));
+                StructuredArchive::read<bool>(value, source));
         }
     }
-    if (const auto found = data.find("dir4"); found != data.end()) {
-        for (const auto& value : array(found->second, "Tileset.dir4")) {
-            const auto& values = array(value, "Tileset.dir4 entry");
+    if (const auto* found = reader::findValue(data, "dir4")) {
+        const std::string entrySource = "Tileset.dir4 entry";
+        const std::string directionSource = "Tileset.dir4 direction";
+        const auto& entries = array(*found, "Tileset.dir4");
+        result.dir4.reserve(entries.size());
+        for (const auto& value : entries) {
+            const auto& values = array(value, entrySource);
             if (values.size() != 4) {
                 throw std::invalid_argument(
                     "Tileset.dir4 requires four directions per entry");
             }
             std::array<bool, 4> entry;
             for (std::size_t index = 0; index < 4; ++index) {
-                entry[index] = reader::requireBool(values[index],
-                                                   "Tileset.dir4 direction");
+                entry[index] = StructuredArchive::read<bool>(values[index],
+                                                             directionSource);
             }
             result.dir4.push_back(entry);
         }
@@ -150,17 +150,17 @@ Tileset Tileset::fromData(const RuntimeData::Map& data) {
     readSparse(
         data, "materials",
         [&](int index, const RuntimeData& value, const std::string& source) {
-            const std::string& path = reader::requireString(value, source);
+            auto path = StructuredArchive::read<std::string>(value, source);
             if (path.empty()) {
                 throw std::invalid_argument(source + " must not be empty");
             }
-            result.materials.emplace(index, path);
+            result.materials.emplace(index, std::move(path));
         });
     readSparse(
         data, "surfaceProperties",
         [&](int index, const RuntimeData& value, const std::string& source) {
             const auto surface =
-                SurfaceProperties::fromData(reader::requireMap(value, source));
+                StructuredArchive::read<SurfaceProperties>(value, source);
             if (surface != SurfaceProperties{}) {
                 result.surfaceProperties.emplace(index, surface);
             }
@@ -168,10 +168,11 @@ Tileset Tileset::fromData(const RuntimeData::Map& data) {
     readSparse(
         data, "materialParameters",
         [&](int index, const RuntimeData& value, const std::string& source) {
-            const auto& values = reader::requireMap(value, source);
+            auto values =
+                StructuredArchive::read<RuntimeData::Map>(value, source);
             if (!values.empty()) {
                 requireMaterial(result, index);
-                result.materialParameters.emplace(index, values);
+                result.materialParameters.emplace(index, std::move(values));
             }
         });
     return result;

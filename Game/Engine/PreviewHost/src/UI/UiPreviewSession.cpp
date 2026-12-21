@@ -1,5 +1,4 @@
 #include <LudorkGenerated/ResourceFileConstants.hpp>
-#include "Rendering/PixelConversion.hpp"
 #include "UI/UiPreviewSession.hpp"
 #include <UI/UiAssetInstance.hpp>
 
@@ -14,6 +13,7 @@
 #include <Runtime/Json.hpp>
 #include <ReadOnlyFileProvider.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <UI/EmitterView.hpp>
 #include <UI/UiAssetRuntime.hpp>
 #include <UI/UiEmitterTraversal.hpp>
@@ -149,15 +149,9 @@ void UiPreviewSession::resetContent() noexcept {
 
 RuntimeData UiPreviewSession::render(const RuntimeData::Map& request,
                                      FrameFiles& frameFiles) {
-    const std::int64_t generation =
-        ludork::runtime::value_reader::requireInteger(
-            ludork::runtime::value_reader::requireValue(request, "generation",
-                                                        "Render request"),
-            "Render request.generation");
-    const std::string& assetKey = ludork::runtime::value_reader::requireString(
-        ludork::runtime::value_reader::requireValue(request, "assetKey",
-                                                    "Render request"),
-        "Render request.assetKey");
+    const runtime::StructuredArchive::Reader fields(request, "Render request");
+    const auto generation = fields.required<std::int64_t>("generation");
+    const auto assetKey = fields.required<std::string>("assetKey");
     const RuntimeData& asset = ludork::runtime::value_reader::requireValue(
         request, "asset", "Render request");
     const RuntimeData::Map& assetMap =
@@ -169,54 +163,30 @@ RuntimeData UiPreviewSession::render(const RuntimeData::Map& request,
                                                         "Render request"),
             "Render request.dependencies");
     const sf::Vector2u design = designSize(assetMap);
-    const double requestedScale = ludork::runtime::value_reader::requireNumber(
-        ludork::runtime::value_reader::requireValue(request, "renderScale",
-                                                    "Render request"),
-        "Render request.renderScale");
+    const double requestedScale = fields.required<double>("renderScale");
     const RenderTargetSpec targetSpec =
         renderTargetSpec(design, requestedScale);
     std::string animationName;
     std::optional<std::string> animationTarget;
     float animationTime = DefaultAnimationSampleTime;
-    if (const RuntimeData* animationNameValue =
-            ludork::runtime::value_reader::findValue(request,
-                                                     "animationName")) {
-        const std::string& name = ludork::runtime::value_reader::requireString(
-            *animationNameValue, "Render request.animationName");
-        const RuntimeData& targetValue =
-            ludork::runtime::value_reader::requireValue(
-                request, "animationTarget", "Render request");
-        std::optional<std::string> target;
-        if (!targetValue.isNil()) {
-            target = ludork::runtime::value_reader::requireString(
-                targetValue, "Render request.animationTarget");
-        }
-        animationTime = ludork::runtime::value_reader::requireFloat(
-            ludork::runtime::value_reader::requireValue(
-                request, "animationTime", "Render request"),
-            "Render request.animationTime");
-        animationName = name;
-        animationTarget = target;
+    if (fields.optional("animationName", animationName)) {
+        animationTarget =
+            fields.required<std::optional<std::string>>("animationTarget");
+        animationTime = fields.required<float>("animationTime");
     }
-    double particleTime = animationTime;
-    if (const RuntimeData* time =
-            ludork::runtime::value_reader::findValue(request, "particleTime")) {
-        particleTime = ludork::runtime::value_reader::requireNumber(
-            *time, "Render request.particleTime");
-    }
+    const double particleTime =
+        fields.valueOr<double>("particleTime", animationTime);
     if (particleTime < 0.0 || animationTime < 0.0f) {
         throw std::invalid_argument(
             "UI preview sample time must be nonnegative");
     }
+    const auto* materials =
+        runtime::value_reader::findValue(request, "materials");
     const std::string snapshot = stringifyJSON(RuntimeData(object({
         {"assetKey", RuntimeData(assetKey)},
         {"asset", asset},
         {"dependencies", RuntimeData(dependencies)},
-        {"materials",
-         ludork::runtime::value_reader::findValue(request, "materials") !=
-                 nullptr
-             ? *ludork::runtime::value_reader::findValue(request, "materials")
-             : RuntimeData(RuntimeData::Map{})},
+        {"materials", materials ? *materials : RuntimeData(RuntimeData::Map{})},
         {"renderScale", number(targetSpec.renderScale)},
         {"animationName", RuntimeData(animationName)},
         {"animationTarget", animationTarget.has_value()
@@ -269,28 +239,20 @@ RuntimeData UiPreviewSession::render(const RuntimeData::Map& request,
     designSize_ = design;
     renderSize_ = targetSpec.size;
     renderScale_ = targetSpec.renderScale;
-    return RuntimeData(object({
-        {"type", RuntimeData(FrameResponse)},
-        {"generation", RuntimeData(generation)},
-        {"designWidth", RuntimeData(static_cast<std::int64_t>(design.x))},
-        {"designHeight", RuntimeData(static_cast<std::int64_t>(design.y))},
-        {"width", RuntimeData(static_cast<std::int64_t>(renderSize_.x))},
-        {"height", RuntimeData(static_cast<std::int64_t>(renderSize_.y))},
-        {"stride", RuntimeData(static_cast<std::int64_t>(renderSize_.x) *
-                               preview_pixels::BytesPerPixel)},
-        {"renderScale", number(renderScale_)},
-        {"particleSeeking", RuntimeData(particleSeeking)},
-        {"particleTime",
-         RuntimeData(static_cast<double>(particleSteps_) /
-                     static_cast<double>(ParticleSimulationRate))},
-        {"sharedMemory",
-         RuntimeData(object({
-             {"filePath", RuntimeData(ludork::standard::pathToUtf8(framePath))},
-             {"offset", RuntimeData(std::int64_t{0})},
-         }))},
-        {"nodes",
-         RuntimeData(nodeGeometry(instance_, renderSize_, renderScale_))},
-    }));
+    RuntimeData::Map response{{"type", RuntimeData(FrameResponse)}};
+    const runtime::StructuredArchive::Writer writer(response, "UI frame");
+    writer.field("generation", generation);
+    writer.field("designWidth", design.x);
+    writer.field("designHeight", design.y);
+    writeFrameFields(response, renderSize_.x, renderSize_.y, framePath);
+    writer.field("renderScale", renderScale_);
+    writer.field("particleSeeking", particleSeeking);
+    writer.field("particleTime",
+                 static_cast<double>(particleSteps_) /
+                     static_cast<double>(ParticleSimulationRate));
+    response.emplace("nodes", RuntimeData(nodeGeometry(instance_, renderSize_,
+                                                       renderScale_)));
+    return RuntimeData(std::move(response));
 }
 
 bool UiPreviewSession::sampleParticles(double time) {
@@ -349,20 +311,11 @@ bool UiPreviewSession::sampleParticles(double time) {
 }
 
 RuntimeData UiPreviewSession::hitTest(const RuntimeData::Map& request) const {
-    const std::int64_t generation =
-        ludork::runtime::value_reader::requireInteger(
-            ludork::runtime::value_reader::requireValue(request, "generation",
-                                                        "Hit test request"),
-            "Hit test request.generation");
-    const sf::Vector2f logicalPoint{
-        ludork::runtime::value_reader::requireFloat(
-            ludork::runtime::value_reader::requireValue(request, "x",
-                                                        "Hit test request"),
-            "Hit test request.x"),
-        ludork::runtime::value_reader::requireFloat(
-            ludork::runtime::value_reader::requireValue(request, "y",
-                                                        "Hit test request"),
-            "Hit test request.y")};
+    const runtime::StructuredArchive::Reader fields(request,
+                                                    "Hit test request");
+    const auto generation = fields.required<std::int64_t>("generation");
+    const sf::Vector2f logicalPoint{fields.required<float>("x"),
+                                    fields.required<float>("y")};
     RuntimeData nodeName;
     if (instance_ != nullptr && generation == generation_) {
         engineState().setScale(renderScale_);

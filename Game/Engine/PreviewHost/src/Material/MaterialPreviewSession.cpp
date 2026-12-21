@@ -13,7 +13,7 @@
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
-#include <Utf8Path.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +21,8 @@
 
 namespace ludork::preview_host {
 namespace {
+
+using runtime::StructuredArchive;
 
 RuntimeData diagnostic(const std::exception& exception) {
     return RuntimeData(object({{"nodeId", RuntimeData("")},
@@ -47,8 +49,8 @@ sf::IntRect frameRectangle(const RuntimeData::Map& request, sf::Vector2u size) {
     }
     int fields[4];
     for (std::size_t index = 0; index < 4; ++index) {
-        fields[index] = ludork::runtime::value_reader::requireInt(
-            values[index], "Material frameRect");
+        fields[index] =
+            StructuredArchive::read<int>(values[index], "Material frameRect");
     }
     if (fields[0] < 0 || fields[1] < 0 || fields[2] <= 0 || fields[3] <= 0 ||
         static_cast<std::uint64_t>(fields[0]) + fields[2] > size.x ||
@@ -149,11 +151,11 @@ void MaterialPreviewSession::Impl::prepare(const RuntimeData& asset,
 
 void MaterialPreviewSession::Impl::updateScene(const RuntimeData::Map& request,
                                                sf::Vector2u size) {
-    const RuntimeData* parameterValues =
-        map_preview_data::optional(request, "parameters");
-    const RuntimeData parameters = parameterValues == nullptr
-                                       ? RuntimeData(RuntimeData::Map{})
-                                       : *parameterValues;
+    const StructuredArchive::Reader fields(request, "Map preview");
+    const auto parameterValues = fields.find("parameters");
+    const RuntimeData parameters = parameterValues
+                                       ? parameterValues->toData()
+                                       : RuntimeData(RuntimeData::Map{});
     const RuntimeData::Map& values = map_preview_data::map(parameters);
     const std::shared_ptr<sf::Texture> nextTexture =
         texture(map_preview_data::text(request, "texturePath"));
@@ -163,7 +165,7 @@ void MaterialPreviewSession::Impl::updateScene(const RuntimeData::Map& request,
         map_preview_data::colour(request, "ambient", sf::Color(90, 90, 90));
     const sf::Color colour =
         map_preview_data::colour(request, "background", sf::Color(24, 28, 36));
-    const bool light = map_preview_data::boolean(request, "light", true);
+    const bool light = fields.valueOr("light", true);
     if (sceneMaterialRevision == materialRevision && view.pixelSize == size &&
         !scene.sprites.empty() &&
         scene.sprites.front().texture == nextTexture &&
@@ -231,10 +233,10 @@ void MaterialPreviewSession::Impl::updateScene(const RuntimeData::Map& request,
 
 RuntimeData MaterialPreviewSession::Impl::render(
     const RuntimeData::Map& request, FrameFiles& frameFiles) {
-    const std::int64_t nextRevision =
-        ludork::runtime::value_reader::requireInteger(
-            map_preview_data::required(request, "materialRevision"),
-            "Material request.materialRevision");
+    const StructuredArchive::Reader fields(request, "Map preview");
+    const std::int64_t nextRevision = StructuredArchive::read<std::int64_t>(
+        map_preview_data::required(request, "materialRevision"),
+        "Material request.materialRevision");
     if (nextRevision < 0) {
         throw std::invalid_argument(
             "Material preview revision must be nonnegative");
@@ -245,15 +247,15 @@ RuntimeData MaterialPreviewSession::Impl::render(
             "Material preview revision requires a complete asset snapshot");
     }
     if (asset != nullptr) {
-        const std::string& path = ludork::runtime::value_reader::requireString(
+        const std::string& path = runtime::value_reader::requireString(
             map_preview_data::required(request, "materialPath"),
             "Material request.materialPath");
         if (materialRevision != nextRevision || materialPath != path) {
             prepare(*asset, path, nextRevision);
         }
     }
-    const int width = map_preview_data::integer(request, "width", 640);
-    const int height = map_preview_data::integer(request, "height", 300);
+    const int width = fields.valueOr("width", 640);
+    const int height = fields.valueOr("height", 300);
     const int limit = static_cast<int>(sf::Texture::getMaximumSize());
     if (width <= 0 || height <= 0 || width > limit || height > limit) {
         throw std::invalid_argument(
@@ -292,26 +294,18 @@ RuntimeData MaterialPreviewSession::Impl::render(
         ++diagnosticsRevision;
     }
     const auto& file = frameFiles.write(bgraFromPremultipliedRgba(image, size));
-    const RuntimeData* generation =
-        map_preview_data::optional(request, "generation");
-    RuntimeData::Map response = object(
-        {{"type", RuntimeData(FrameResponse)},
-         {"generation",
-          generation == nullptr ? RuntimeData(std::int64_t{0}) : *generation},
-         {"materialRevision", RuntimeData(materialRevision)},
-         {"diagnosticsRevision", RuntimeData(diagnosticsRevision)},
-         {"width", RuntimeData(static_cast<std::int64_t>(width))},
-         {"height", RuntimeData(static_cast<std::int64_t>(height))},
-         {"stride", RuntimeData(static_cast<std::int64_t>(width) *
-                                preview_pixels::BytesPerPixel)},
-         {"pixelFormat", RuntimeData(preview_pixels::Format)},
-         {"sharedMemory",
-          RuntimeData(object(
-              {{"filePath", RuntimeData(ludork::standard::pathToUtf8(file))},
-               {"offset", RuntimeData(std::int64_t{0})}}))},
-         {"statistics", mapRenderStatistics(statistics)}});
+    RuntimeData::Map response;
+    const StructuredArchive::Writer writer(response, "Material frame");
+    writer.field("type", std::string(FrameResponse));
+    writer.field("generation",
+                 fields.valueOr("generation", RuntimeData(std::int64_t{0})));
+    writer.field("materialRevision", materialRevision);
+    writer.field("diagnosticsRevision", diagnosticsRevision);
+    writeFrameFields(response, width, height, file);
+    writer.field("pixelFormat", std::string(preview_pixels::Format));
+    writer.field("statistics", mapRenderStatistics(statistics));
     if (asset != nullptr || diagnosticsChanged) {
-        response.emplace("diagnostics", diagnostics);
+        writer.field("diagnostics", diagnostics);
     }
     return RuntimeData(std::move(response));
 }

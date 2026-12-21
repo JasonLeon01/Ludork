@@ -1,5 +1,5 @@
 #include <General/SurfaceProperties.hpp>
-#include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <algorithm>
 #include <array>
@@ -81,12 +81,11 @@ RuntimeData::Map SurfaceProperties::asDict() const {
     validate();
     RuntimeData::Map values;
     constexpr SurfaceProperties defaults;
+    const ludork::runtime::StructuredArchive::Writer writer(
+        values, "SurfaceProperties");
     for (const Field& field : fields) {
-        if (this->*field.member != defaults.*field.member) {
-            values.emplace(
-                field.name,
-                RuntimeData(static_cast<double>(this->*field.member)));
-        }
+        writer.defaulted(field.name, this->*field.member,
+                         defaults.*field.member);
     }
     return values;
 }
@@ -103,7 +102,7 @@ SurfaceProperties SurfaceProperties::fromData(const RuntimeData::Map& data) {
             throw std::invalid_argument("Unknown surface property: " + name);
         }
         result.*field->member =
-            ludork::runtime::value_reader::requireFloat(value, name);
+            ludork::runtime::StructuredArchive::read<float>(value, name);
     }
     result.validate();
     return result;

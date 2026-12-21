@@ -4,6 +4,7 @@ import type { FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { crc32 } from 'node:zlib';
+import { tag } from './binary.ts';
 import { ApiError } from './errors.ts';
 import { StorageIndex } from './storage-index.ts';
 import type { Location, RecordData } from './storage-index.ts';
@@ -115,7 +116,7 @@ export class StorageProject {
     if (this.loading.has(previous)) this.invalidated.add(previous);
     else if (!this.cache.has(previous)) return;
     this.evict(previous);
-    if (value[0] !== 0 && value.length <= this.capacity) {
+    if (value[0] !== tag.nil && value.length <= this.capacity) {
       const copy = Buffer.allocUnsafeSlow(value.length);
       value.copy(copy);
       this.remember(next, copy);

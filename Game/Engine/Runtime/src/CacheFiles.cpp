@@ -1,7 +1,7 @@
 #include <Runtime/CacheFiles.hpp>
+#include <FileAccess.hpp>
 #include <Utf8Path.hpp>
 
-#include <fstream>
 #include <stdexcept>
 #include <chrono>
 #include <thread>
@@ -82,18 +82,8 @@ void CacheFiles::remove(const std::filesystem::path& path,
 
 std::string CacheFiles::read(const std::filesystem::path& path) {
     requireOrdinary(path);
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) {
-        throw std::runtime_error("Cannot read cache: " +
-                                 ludork::standard::pathToUtf8(path));
-    }
-    std::string bytes{std::istreambuf_iterator<char>(stream),
-                      std::istreambuf_iterator<char>()};
-    if (stream.bad()) {
-        throw std::runtime_error("Cannot read complete cache: " +
-                                 ludork::standard::pathToUtf8(path));
-    }
-    return bytes;
+    return standard::readPhysicalFileBytes(
+        path, "Cannot read cache: ", "Cannot read complete cache: ");
 }
 
 bool CacheFiles::requireOrdinary(const std::filesystem::path& path) {

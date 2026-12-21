@@ -152,6 +152,16 @@ jobs:
         shell: cmd
         run: python -X utf8 -m tarfile -e obj/native-environment/windows-native-environment.tar . --filter data
 
+      - name: Check C++ and Python runtime formats
+        if: matrix.component == 'templates-plain' && github.event_name == 'pull_request'
+        shell: cmd
+        run: |
+          cmake -S tools/runtime_formats -B obj/runtime-formats -DCMAKE_BUILD_TYPE=Release
+          if errorlevel 1 exit /b 1
+          cmake --build obj/runtime-formats --config Release --target LudorkRuntimeFormatsTest
+          if errorlevel 1 exit /b 1
+          python -X utf8 -m tools.runtime_formats.golden_test obj/runtime-formats/bin/Release/LudorkRuntimeFormatsTest.exe
+
       - name: Build templates without FFmpeg
         if: matrix.component == 'templates-plain'
         shell: cmd

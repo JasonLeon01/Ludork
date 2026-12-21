@@ -6,6 +6,7 @@
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <UI/UiControlAdapterRegistry.hpp>
 #include <UI/UiResources.hpp>
 #include <UI/UiVector4CurveResource.hpp>
@@ -36,10 +37,8 @@ PreviewHostSession::~PreviewHostSession() noexcept {
 RuntimeData PreviewHostSession::handle(const RuntimeData& requestValue) {
     const RuntimeData::Map& request = ludork::runtime::value_reader::requireMap(
         requestValue, "Preview request");
-    const std::string& type = ludork::runtime::value_reader::requireString(
-        ludork::runtime::value_reader::requireValue(request, "type",
-                                                    "Preview request"),
-        "Preview request.type");
+    const runtime::StructuredArchive::Reader input(request, "Preview request");
+    const auto type = input.required<std::string>("type");
     if (type == HandshakeRequest) {
         return handshake(request);
     }
@@ -48,16 +47,10 @@ RuntimeData PreviewHostSession::handle(const RuntimeData& requestValue) {
             "Preview protocol handshake has not completed");
     }
     if (type == CloseMapRequest) {
-        const std::string& sessionId =
-            ludork::runtime::value_reader::requireString(
-                ludork::runtime::value_reader::requireValue(
-                    request, "sessionId", "Close map request"),
-                "Close map request.sessionId");
-        const std::string& sceneKey =
-            ludork::runtime::value_reader::requireString(
-                ludork::runtime::value_reader::requireValue(
-                    request, "sceneKey", "Close map request"),
-                "Close map request.sceneKey");
+        const runtime::StructuredArchive::Reader close(request,
+                                                       "Close map request");
+        const auto sessionId = close.required<std::string>("sessionId");
+        const auto sceneKey = close.required<std::string>("sceneKey");
         mapSession_.close(sceneKey);
         return RuntimeData(object({
             {"type", RuntimeData(MapClosedResponse)},
@@ -116,33 +109,22 @@ RuntimeData PreviewHostSession::handshake(const RuntimeData::Map& request) {
     clearUiVector4CurveResourceCache();
     accepted_ = false;
     uiSession_.reset();
-    const std::int64_t requestedProtocol =
-        ludork::runtime::value_reader::requireInteger(
-            ludork::runtime::value_reader::requireValue(
-                request, "protocolVersion", "Handshake"),
-            "Handshake.protocolVersion");
-    const std::string& requestedFingerprint =
-        ludork::runtime::value_reader::requireString(
-            ludork::runtime::value_reader::requireValue(
-                request, "adapterFingerprint", "Handshake"),
-            "Handshake.adapterFingerprint");
-    const bool accepted = requestedProtocol == protocolVersion &&
-                          requestedFingerprint == adapterFingerprint_ &&
-                          ludork::runtime::value_reader::requireString(
-                              ludork::runtime::value_reader::requireValue(
-                                  request, "registryHash", "Handshake"),
-                              "Handshake.registryHash") == registryHash_;
+    const runtime::StructuredArchive::Reader input(request, "Handshake");
+    const auto requestedProtocol =
+        input.required<std::int64_t>("protocolVersion");
+    const auto requestedFingerprint =
+        input.required<std::string>("adapterFingerprint");
+    const bool accepted =
+        requestedProtocol == protocolVersion &&
+        requestedFingerprint == adapterFingerprint_ &&
+        input.required<std::string>("registryHash") == registryHash_;
     std::string message;
     if (!accepted) {
         message =
             "PreviewHost protocol, adapter fingerprint or registry hash is "
             "incompatible.";
     } else {
-        const std::string& projectPath =
-            ludork::runtime::value_reader::requireString(
-                ludork::runtime::value_reader::requireValue(
-                    request, "projectPath", "Handshake"),
-                "Handshake.projectPath");
+        const auto projectPath = input.required<std::string>("projectPath");
         const std::filesystem::path project = std::filesystem::weakly_canonical(
             ludork::standard::pathFromUtf8(projectPath));
         if (!std::filesystem::is_directory(project)) {

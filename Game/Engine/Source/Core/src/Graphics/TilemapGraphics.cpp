@@ -3,6 +3,7 @@
 #include <Graphics/AutoTileAtlas.hpp>
 #include <Graphics/TilemapGraphics.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include "TilemapGraphics/ChunkBuilder.hpp"
 #include "TilemapGraphics/ChunkMeshImpl.hpp"
 #include "TileLayerGraphicsImpl.hpp"
@@ -35,26 +36,27 @@ const T& tileValue(const std::unordered_map<int, T>& entries, int index) {
 }
 
 auto materialKey(const TileMaterial& material) {
-    namespace reader = ludork::runtime::value_reader;
+    using ludork::runtime::StructuredArchive;
     const auto& surface = material.surfaceProperties;
     std::vector<std::variant<float, bool, std::string>> values;
     // Use declaration order and shader precision, including inherited defaults.
     for (const auto& parameter : material.resource->parameters()) {
-        const auto* overrideValue =
-            reader::findValue(material.parameters, parameter.id);
+        const auto* overrideValue = ludork::runtime::value_reader::findValue(
+            material.parameters, parameter.id);
         const auto& value =
             overrideValue ? *overrideValue : parameter.defaultValue;
         if (const auto* array = value.getIf<RuntimeData::Array>()) {
             for (const auto& component : *array) {
                 values.emplace_back(
-                    reader::requireFloat(component, parameter.id));
+                    StructuredArchive::read<float>(component, parameter.id));
             }
         } else if (const auto* texture = value.getIf<std::string>()) {
             values.emplace_back(*texture);
         } else if (const auto* flag = value.getIf<bool>()) {
             values.emplace_back(*flag);
         } else {
-            values.emplace_back(reader::requireFloat(value, parameter.id));
+            values.emplace_back(
+                StructuredArchive::read<float>(value, parameter.id));
         }
     }
     return std::tuple{material.resource,      surface.hue,

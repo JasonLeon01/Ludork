@@ -1,13 +1,21 @@
 #pragma once
 
+#include <FileAccess.hpp>
 #include <StandardApi.hpp>
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
 namespace ludork::standard {
 
+LUDORK_STANDARD_API std::optional<std::string> decodeBinaryPayload(
+    std::string_view bytes, bool encrypted, std::string_view context);
+
+LUDORK_STANDARD_API bool isEncryptedDataPath(const std::filesystem::path& path);
+LUDORK_STANDARD_API std::optional<std::filesystem::path>
+encryptedDataAlternative(const std::filesystem::path& path);
 LUDORK_STANDARD_API std::filesystem::path resolveDataPath(
     const std::filesystem::path& path);
 
@@ -16,9 +24,6 @@ LUDORK_STANDARD_API std::filesystem::path logicalDataPath(
 
 LUDORK_STANDARD_API bool dataFileExists(const std::filesystem::path& path);
 
-LUDORK_STANDARD_API bool fileExists(const std::filesystem::path& path);
-LUDORK_STANDARD_API std::string readFileBytes(
-    const std::filesystem::path& path);
 LUDORK_STANDARD_API void writeFileBytes(const std::filesystem::path& path,
                                         std::string_view bytes);
 LUDORK_STANDARD_API void replaceFileBytes(const std::filesystem::path& path,

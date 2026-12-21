@@ -7,6 +7,7 @@
 #include <Runtime/Data.hpp>
 #include <Runtime/Json.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/Graphics/StructuredTypes.hpp>
 #include <DataFile.hpp>
 #include <ReadOnlyFileProvider.hpp>
 #include <Utf8Path.hpp>
@@ -25,6 +26,7 @@ namespace ludork::engine::materials {
 namespace {
 
 namespace reader = ludork::runtime::value_reader;
+using ludork::runtime::StructuredArchive;
 
 #ifdef LUDORK_PREVIEW_HOST_RUNTIME
 thread_local std::vector<const MaterialResource::ScopedOverrides*> overrides;
@@ -79,17 +81,6 @@ const RuntimeData& required(const RuntimeData::Map& map,
     return reader::requireValue(map, key, "material");
 }
 
-std::string text(const RuntimeData::Map& map, const std::string& key) {
-    return reader::requireString(required(map, key), "material." + key);
-}
-
-RuntimeData::Map optionalMap(const RuntimeData::Map& map,
-                             const std::string& key) {
-    const RuntimeData* value = reader::findValue(map, key);
-    return value ? reader::requireMap(*value, "material." + key)
-                 : RuntimeData::Map{};
-}
-
 void identifier(const std::string& value, const std::string& source) {
     if (value.empty()) {
         throw std::invalid_argument(source + " must not be empty");
@@ -101,7 +92,8 @@ void checkRange(const MaterialResource::Parameter& parameter,
     schema::validateParameterValue(parameter.type, value,
                                    "material parameter " + parameter.id);
     const auto check = [&parameter](const RuntimeData& component) {
-        const float number = reader::requireFloat(component, parameter.id);
+        const float number =
+            StructuredArchive::read<float>(component, parameter.id);
         if ((parameter.minimum && number < *parameter.minimum) ||
             (parameter.maximum && number > *parameter.maximum)) {
             throw std::invalid_argument(
@@ -267,31 +259,26 @@ std::shared_ptr<MaterialResource> MaterialResource::readMetadata(
     std::unordered_set<std::string> parameterIds;
     for (const RuntimeData& entry : reader::requireArray(
              required(root, "parameters"), "material.parameters")) {
-        const RuntimeData::Map& fields =
-            reader::requireMap(entry, "material parameter");
+        const auto& fields = reader::requireMap(entry, "material parameter");
+        const StructuredArchive::Reader identity(fields, "material");
+        const StructuredArchive::Reader options(fields, "parameter");
         Parameter parameter;
-        parameter.id = text(fields, "id");
+        parameter.id = identity.required<std::string>("id");
         identifier(parameter.id, "material parameter id");
         if (!parameterIds.insert(parameter.id).second) {
             throw std::invalid_argument("Duplicate material parameter: " +
                                         parameter.id);
         }
-        parameter.type = text(fields, "type");
-        const RuntimeData* displayName =
-            reader::findValue(fields, "displayName");
-        parameter.displayName =
-            displayName
-                ? reader::requireString(*displayName, "parameter.displayName")
-                : parameter.id;
-        parameter.defaultValue = required(fields, "default");
-        if (const RuntimeData* group = reader::findValue(fields, "group")) {
-            parameter.group = reader::requireString(*group, "parameter.group");
+        parameter.type = identity.required<std::string>("type");
+        options.defaulted("displayName", parameter.displayName, parameter.id);
+        parameter.defaultValue = identity.required<RuntimeData>("default");
+        options.optional("group", parameter.group);
+        float bound;
+        if (options.optional("min", bound)) {
+            parameter.minimum = bound;
         }
-        if (const RuntimeData* minimum = reader::findValue(fields, "min")) {
-            parameter.minimum = reader::requireFloat(*minimum, "parameter.min");
-        }
-        if (const RuntimeData* maximum = reader::findValue(fields, "max")) {
-            parameter.maximum = reader::requireFloat(*maximum, "parameter.max");
+        if (options.optional("max", bound)) {
+            parameter.maximum = bound;
         }
         if (parameter.minimum && parameter.maximum &&
             *parameter.minimum > *parameter.maximum) {
@@ -307,15 +294,17 @@ std::shared_ptr<MaterialResource> MaterialResource::readMetadata(
         checkRange(parameter, parameter.defaultValue);
         result->parameters_.push_back(std::move(parameter));
     }
-    const RuntimeData::Map rendering = optionalMap(root, "rendering");
-    if (const RuntimeData* offset =
-            reader::findValue(rendering, "maxVertexOffset")) {
+    const auto* rendering = reader::findValue(root, "rendering");
+    const auto* offset =
+        rendering ? reader::findValue(
+                        reader::requireMap(*rendering, "material.rendering"),
+                        "maxVertexOffset")
+                  : nullptr;
+    if (offset) {
         schema::validateParameterValue(schema::value_type::Vec2, *offset,
                                        "material.rendering.maxVertexOffset");
-        const auto& values = *offset->getIf<RuntimeData::Array>();
-        result->maximumVertexOffset_ = {
-            reader::requireFloat(values[0], "maxVertexOffset.x"),
-            reader::requireFloat(values[1], "maxVertexOffset.y")};
+        result->maximumVertexOffset_ = StructuredArchive::read<sf::Vector2f>(
+            *offset, "material.rendering.maxVertexOffset");
         if (result->maximumVertexOffset_.x < 0 ||
             result->maximumVertexOffset_.y < 0) {
             throw std::invalid_argument(
@@ -329,9 +318,9 @@ std::shared_ptr<const MaterialResource> MaterialResource::fromData(
     const RuntimeData& data, std::string path) {
     static_cast<void>(MaterialGenerated::resourceDirectory(path));
     const RuntimeData::Map& root = reader::requireMap(data, "material");
-    if (text(root, "type") != "material" ||
-        reader::requireInt(required(root, "version"), "material.version") !=
-            1) {
+    const StructuredArchive::Reader fields(root, "material");
+    if (fields.required<std::string>("type") != "material" ||
+        fields.required<int>("version") != 1) {
         throw std::invalid_argument(
             "Material requires type material and version 1");
     }
@@ -350,7 +339,8 @@ std::shared_ptr<const MaterialResource> MaterialResource::fromData(
     result->signature_ = sourceSignature(RuntimeData(RuntimeData::Map{
         {"graph", required(root, "graph")},
         {"parameters", RuntimeData(std::move(parameters))},
-        {"rendering", RuntimeData(optionalMap(root, "rendering"))}}));
+        {"rendering",
+         fields.valueOr("rendering", RuntimeData(RuntimeData::Map{}))}}));
 #else
     result->signature_ = sourceSignature(required(root, "compiledContent"));
 #endif

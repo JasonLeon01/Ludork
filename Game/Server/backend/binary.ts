@@ -1,8 +1,17 @@
 import { isUtf8 } from 'node:buffer';
+import { tag } from './net-protocol.generated.ts';
 import { invalid, maxDepth, maxFrameBytes, maxNodes, networkName } from './wire.ts';
 import type { WireValue } from './wire.ts';
 
-export const tag = { nil: 0, no: 1, yes: 2, int: 3, float: 4, bytes: 5, table: 6 } as const;
+export { tag };
+
+export function asBuffer(value: Uint8Array): Buffer {
+  return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+}
+
+export function checkValueLimits(nodes: number, depth: number): void {
+  if (nodes > maxNodes || depth > maxDepth) invalid('Lua data exceeds the depth or node limit.');
+}
 
 export class Reader {
   private readonly data: Buffer;
@@ -58,7 +67,7 @@ export class Reader {
   }
 
   tag(depth: number, key: boolean): number {
-    if (++this.nodes > maxNodes || depth > maxDepth) invalid('Lua data exceeds the depth or node limit.');
+    checkValueLimits(++this.nodes, depth);
     const type = this.u8();
     if (type > tag.table || (key && type === tag.table) || (depth && type === tag.nil)) invalid('Invalid Lua value or key.');
     return type;
@@ -201,6 +210,15 @@ export class Writer {
   }
 
   text(value: string): this { return this.bytes(Buffer.from(value, 'utf8')); }
+
+  scalar(value: null | boolean | bigint | number | string | Buffer): this {
+    if (value === null) return this.u8(tag.nil);
+    if (typeof value === 'boolean') return this.u8(value ? tag.yes : tag.no);
+    if (typeof value === 'bigint') return this.u8(tag.int).i64(value);
+    if (typeof value === 'number') return this.u8(tag.float).f64(value);
+    this.u8(tag.bytes);
+    return typeof value === 'string' ? this.text(value) : this.bytes(value);
+  }
 
   beginTable(): number {
     this.u8(tag.table);

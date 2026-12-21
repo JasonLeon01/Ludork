@@ -4,7 +4,6 @@
 #include <SFML/Graphics/GraphicsBackend.hpp>
 #include <StringUtils.hpp>
 #include <Sha256.hpp>
-#include <LudorkGenerated/EncryptedPayloadConstants.hpp>
 #include <LudorkGenerated/ResourceFileConstants.hpp>
 
 #include <EncryptedPayload.hpp>
@@ -20,12 +19,6 @@
 #include <utility>
 
 namespace {
-
-constexpr ludork::standard::EncryptedPayloadFormat ShaderFormat{
-    .magic = ludork::generated::encrypted::ShaderMagic,
-    .maximumSourceSize = ludork::generated::encrypted::MaximumShaderSize,
-    .formatName = "shader",
-};
 
 bool isEncryptedExtension(const std::string& extension) {
     const auto& extensions = ludork::generated::resources::ShaderExtensions;
@@ -101,8 +94,8 @@ std::vector<std::string> shaderCandidates(const std::string& value) {
 ShaderLoader::ShaderSourceResult decodeShader(
     const std::string& path, const std::vector<std::uint8_t>& encoded) {
     try {
-        return {ludork::standard::decodeEncryptedPayload(encoded, ShaderFormat,
-                                                         path),
+        return {ludork::standard::decodeEncryptedPayload(
+                    encoded, ludork::standard::shaderFormat(), path),
                 path,
                 {},
                 ludork::standard::sha256(std::string_view(

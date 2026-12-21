@@ -1,5 +1,5 @@
 #include <General/AutoTile.hpp>
-#include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <stdexcept>
 #include <utility>
@@ -11,6 +11,17 @@ void checkMaterial(const AutoTile& tile) {
         throw std::invalid_argument(
             "AutoTile material parameters require a material");
     }
+}
+
+template <typename Archive, typename Tile>
+void tileFields(const Archive& archive, Tile& tile) {
+    archive.optional("name", tile.name);
+    archive.optional("fileName", tile.fileName);
+    archive.optional("passable", tile.passable);
+    archive.optional("material", tile.material);
+    archive.defaulted("surfaceProperties", tile.surfaceProperties,
+                      SurfaceProperties{});
+    archive.omitEmpty("materialParameters", tile.materialParameters);
 }
 
 }  // namespace
@@ -27,45 +38,16 @@ AutoTile::AutoTile(std::string name, std::string fileName, bool passable,
 
 RuntimeData::Map AutoTile::asDict() const {
     checkMaterial(*this);
-    RuntimeData::Map result{
-        {"name", RuntimeData(name)},
-        {"fileName", RuntimeData(fileName)},
-        {"passable", RuntimeData(passable)},
-        {"material", RuntimeData(material)},
-    };
-    if (surfaceProperties != SurfaceProperties{}) {
-        result.emplace("surfaceProperties",
-                       RuntimeData(surfaceProperties.asDict()));
-    }
-    if (!materialParameters.empty()) {
-        result.emplace("materialParameters", RuntimeData(materialParameters));
-    }
+    RuntimeData::Map result;
+    tileFields(ludork::runtime::StructuredArchive::Writer(result, "AutoTile"),
+               *this);
     return result;
 }
 
 AutoTile AutoTile::fromData(const RuntimeData::Map& data) {
-    namespace reader = ludork::runtime::value_reader;
     AutoTile autoTile;
-    if (const auto* value = reader::findValue(data, "name")) {
-        autoTile.name = reader::requireString(*value, "AutoTile.name");
-    }
-    if (const auto* value = reader::findValue(data, "fileName")) {
-        autoTile.fileName = reader::requireString(*value, "AutoTile.fileName");
-    }
-    if (const auto* value = reader::findValue(data, "passable")) {
-        autoTile.passable = reader::requireBool(*value, "AutoTile.passable");
-    }
-    if (const auto* value = reader::findValue(data, "material")) {
-        autoTile.material = reader::requireString(*value, "AutoTile.material");
-    }
-    if (const auto* value = reader::findValue(data, "surfaceProperties")) {
-        autoTile.surfaceProperties = SurfaceProperties::fromData(
-            reader::requireMap(*value, "AutoTile.surfaceProperties"));
-    }
-    if (const auto* value = reader::findValue(data, "materialParameters")) {
-        autoTile.materialParameters =
-            reader::requireMap(*value, "AutoTile.materialParameters");
-    }
+    tileFields(ludork::runtime::StructuredArchive::Reader(data, "AutoTile"),
+               autoTile);
     checkMaterial(autoTile);
     return autoTile;
 }

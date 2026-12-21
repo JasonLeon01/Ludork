@@ -3,8 +3,11 @@
 #if defined(LUDORK_SERVER_AVAILABLE)
 #if !defined(__EMSCRIPTEN__)
 #include "WebSocketFramesImpl.hpp"
+#include <Archive/MemoryWriter.hpp>
 #include <ixwebsocket/IXUrlParser.h>
 #include <algorithm>
+#include <bit>
+#include <string_view>
 #endif
 #include <limits>
 #include <stdexcept>
@@ -148,11 +151,11 @@ void NetSocketImpl::close(unsigned short code, const char* reason) {
     {
         const std::lock_guard lock(mutex_);
         if (state_.compare_exchange_strong(expected, State::Closing)) {
-            std::string body{static_cast<char>(code >> 8),
-                             static_cast<char>(code & 255)};
-            body.append(reason,
-                        std::min<std::size_t>(
-                            123, std::char_traits<char>::length(reason)));
+            std::string body;
+            standard::MemoryWriter writer(body, 125);
+            writer.write<std::uint16_t, std::endian::big>(code);
+            writer.writeBytes(
+                std::string_view(reason).substr(0, writer.remaining()));
             outgoing_.push_front({8, std::move(body)});
         } else if (expected == State::Connecting) {
             cancelled_ = true;
@@ -246,7 +249,14 @@ void NetSocketImpl::communicate() {
             auto message = frames.next();
             if (!message) {
                 if (!buffered_.load() && state_ != State::Closing) {
-                    stream_->wait(pingAt);
+                    auto waitUntil = pingAt;
+#if defined(_WIN32)
+                    // A loopback wake can be lost while the first frame is
+                    // queued.
+                    waitUntil = std::min(
+                        pingAt, Clock::now() + std::chrono::milliseconds(250));
+#endif
+                    stream_->wait(waitUntil);
                 }
                 break;
             }

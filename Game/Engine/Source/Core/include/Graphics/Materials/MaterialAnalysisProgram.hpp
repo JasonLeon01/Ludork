@@ -7,6 +7,8 @@
 
 #include <array>
 #include <memory>
+#include <stdexcept>
+#include <string>
 
 namespace ludork::engine::materials {
 
@@ -37,6 +39,14 @@ public:
         LightBlock,
         LightingWeight
     };
+
+    friend void validateArchiveEnum(Operation operation, const std::string&) {
+        if (operation < Operation::Literal ||
+            operation > Operation::LightingWeight) {
+            throw std::invalid_argument(
+                "Invalid generated material analysis instruction");
+        }
+    }
 
     struct Value {
         bool time = false;

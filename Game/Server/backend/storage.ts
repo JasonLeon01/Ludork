@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads';
+import { asBuffer, tag } from './binary.ts';
 import { ApiError } from './errors.ts';
 import type { StorageProject } from './storage-project.ts';
 import type { WireValue } from './wire.ts';
@@ -60,8 +61,6 @@ export type StorageRequest =
 
 interface Pending { resolve: (value: unknown) => void; reject: (error: Error) => void }
 type Reply = { id: number; data: unknown; error?: { status: number; code: string; message: string; retryAfterSeconds?: number } };
-
-function asBuffer(value: Uint8Array): Buffer { return Buffer.from(value.buffer, value.byteOffset, value.byteLength); }
 
 // One storage worker shares a disk concurrency budget across all projects.
 // Each project owns its writer queue, commit sequence, index and cache.
@@ -149,7 +148,7 @@ export class Storage {
 
   async readField(project: string, account: string, category: string, field: string, signal?: AbortSignal): Promise<{ found: boolean; value: Buffer }> {
     const value = await this.request<Uint8Array | null>({ op: 'readField', project, account, category, field }, signal);
-    return { found: value !== null, value: value === null ? Buffer.from([0]) : asBuffer(value) };
+    return { found: value !== null, value: value === null ? Buffer.from([tag.nil]) : asBuffer(value) };
   }
 
   async listFields(project: string, account: string, category: string, before: string | undefined, limit: number, signal?: AbortSignal): Promise<{ entries: { key: string; value: Buffer }[]; nextCursor: string | null }> {

@@ -1,5 +1,6 @@
 import { Reader, Writer } from './binary.ts';
-import { invalid } from './wire.ts';
+import { maxErrorCodeBytes, maxErrorMessageBytes, opcode } from './net-protocol.generated.ts';
+import { invalid, maxFrameBytes } from './wire.ts';
 
 export type NetRequest =
   | { type: 'snapshot'; id: string; module: string; params: Buffer }
@@ -31,19 +32,39 @@ export interface Failure { code: string; message: string; retryAfterSeconds?: nu
 export function decodeRequest(bytes: Buffer): NetRequest {
   const input = new Reader(bytes);
   const kind = input.u8();
-  if (kind === 3) return { type: 'send', module: input.name(), name: input.name(), args: input.raw() };
+  if (kind === opcode.send) return { type: 'send', module: input.name(), name: input.name(), args: input.raw() };
   const id = input.name(), module = input.name();
-  if (kind === 1) return { type: 'snapshot', id, module, params: input.raw() };
-  if (kind === 2) return { type: 'rpc', id, module, name: input.name(), args: input.raw() };
+  if (kind === opcode.snapshot) return { type: 'snapshot', id, module, params: input.raw() };
+  if (kind === opcode.rpc) return { type: 'rpc', id, module, name: input.name(), args: input.raw() };
   return invalid('Unknown request type.');
 }
 
+export function replyPayloadLimit(request: Invocation['request']): number {
+  // One opcode byte and one length byte precede the ASCII request ID.
+  return 'id' in request ? maxFrameBytes - 2 - request.id.length : maxFrameBytes;
+}
+
 export function successFrame(request: Exclude<NetRequest, {type: 'send'}>, data: Buffer): Buffer {
-  return new Writer().u8(request.type === 'snapshot' ? 4 : 5).name(request.id).raw(data).end();
+  const kind = request.type === 'snapshot' ? opcode.snapshotSuccess : opcode.rpcSuccess;
+  return new Writer().u8(kind).name(request.id).raw(data).end();
+}
+
+export function eventWriter(module: string, event: string): Writer {
+  return new Writer().u8(opcode.event).name(module).name(event);
+}
+
+export function failureCode(code: string): string {
+  return code.length <= maxErrorCodeBytes && /^[A-Za-z][A-Za-z0-9]*$/.test(code) ? code : 'ServerFailure';
+}
+
+export function errorMessage(message: string): string {
+  if (Buffer.byteLength(message, 'utf8') <= maxErrorMessageBytes) return message;
+  const bytes = Buffer.allocUnsafe(maxErrorMessageBytes);
+  const length = bytes.write(message, 'utf8');
+  return bytes.toString('utf8', 0, length);
 }
 
 export function errorFrame(id: string, failure: Failure): Buffer {
-  const code = /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(failure.code) ? failure.code : 'ServerFailure';
   const retry = Math.max(0, Math.min(0xffffffff, failure.retryAfterSeconds ?? 0));
-  return new Writer().u8(6).name(id).name(code).text(failure.message.slice(0, 4096)).u32(retry).end();
+  return new Writer().u8(opcode.error).name(id).name(failureCode(failure.code)).text(errorMessage(failure.message)).u32(retry).end();
 }

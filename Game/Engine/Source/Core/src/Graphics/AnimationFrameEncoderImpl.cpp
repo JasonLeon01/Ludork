@@ -4,9 +4,8 @@
 #include <Graphics/AnimationSourceData.hpp>
 #include <Graphics/AnimationSoundEntry.hpp>
 
-#include <Base64.hpp>
+#include <CoreShared/AnimationFrameCodec.hpp>
 #include <BatchWorkerPool.hpp>
-#include <Compression.hpp>
 #include <FileWorkers.hpp>
 #include <Runtime/AssetStore.hpp>
 
@@ -98,18 +97,9 @@ std::string encodeFrame(
     if (!memory.has_value()) {
         throw std::runtime_error("Failed to encode animation frame");
     }
-    std::vector<std::uint8_t> compressed;
-    try {
-        compressed = ludork::standard::compressZlib(*memory, 9);
-    } catch (const std::exception&) {
-        throw std::runtime_error("Failed to compress animation frame");
-    }
-    if (output == ludork::engine::animation_compression::
-                      AnimationFrameEncoderImpl::Output::Base64) {
-        return ludork::standard::encodeBase64(compressed);
-    }
-    return {reinterpret_cast<const char*>(compressed.data()),
-            compressed.size()};
+    return ludork::engine::animation_format::encodeFrame(
+        *memory, output == ludork::engine::animation_compression::
+                               AnimationFrameEncoderImpl::Output::Base64);
 }
 
 template <typename Visitor>

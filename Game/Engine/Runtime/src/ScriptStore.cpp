@@ -6,6 +6,7 @@
 #include "ScriptModuleShape.hpp"
 #include "LdPakArchive.hpp"
 #include "ResourceStorePaths.hpp"
+#include <FileAccess.hpp>
 #include <Utf8Path.hpp>
 
 extern "C" {
@@ -15,8 +16,6 @@ extern "C" {
 
 #include <algorithm>
 #include <cstdlib>
-#include <fstream>
-#include <iterator>
 #include <mutex>
 #include <set>
 #include <shared_mutex>
@@ -148,23 +147,6 @@ std::string validateScriptPath(const std::string& scriptPath) {
     return relative;
 }
 
-std::vector<std::uint8_t> readPhysicalFile(const std::filesystem::path& path) {
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        throw std::runtime_error("Failed to open Script file: " +
-                                 ludork::standard::pathToUtf8(path));
-    }
-    std::vector<std::uint8_t> result{
-        std::istreambuf_iterator<char>(input),
-        std::istreambuf_iterator<char>(),
-    };
-    if (!input.eof() && input.fail()) {
-        throw std::runtime_error("Failed to read Script file: " +
-                                 ludork::standard::pathToUtf8(path));
-    }
-    return result;
-}
-
 void addScriptEntry(
     std::unordered_map<std::string, script_store_impl::ScriptEntry>& entries,
     std::unordered_map<std::string, std::string>& foldedPaths,
@@ -246,7 +228,7 @@ int loadScriptEntry(lua_State* state, const std::string& relative,
                     const char* mode) {
     const std::vector<std::uint8_t> source =
         entry.archive ? entry.archive->readAll(entry.archivePath)
-                      : readPhysicalFile(entry.source);
+                      : standard::readPhysicalFile(entry.source, "Script");
     const std::string chunkName = "@Scripts/" + relative;
     const char* sourceData =
         source.empty() ? "" : reinterpret_cast<const char*>(source.data());
@@ -820,8 +802,10 @@ ScriptStore::ReloadSnapshot ScriptStore::prepareReload() const {
         if (snapshot.sources.contains(key)) {
             continue;
         }
-        const std::vector<std::uint8_t> bytes = readPhysicalFile(entry.source);
-        snapshot.sources.emplace(key, std::string(bytes.begin(), bytes.end()));
+        snapshot.sources.emplace(
+            key, standard::readPhysicalFileBytes(
+                     entry.source, "Failed to open Script file: ",
+                     "Failed to read Script file: "));
         const std::string name = moduleName(path);
         if (!name.empty()) {
             snapshot.modules.emplace(name, key);

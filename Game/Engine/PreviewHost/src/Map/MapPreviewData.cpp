@@ -1,22 +1,20 @@
 #include "MapPreviewData.hpp"
 
+#include <Runtime/Graphics/StructuredTypes.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <algorithm>
-#include <limits>
+#include <array>
 #include <stdexcept>
 
 namespace ludork::preview_host::map_preview_data {
+using runtime::StructuredArchive;
 namespace {
 
-float scalar(const RuntimeData& value) {
-    return ludork::runtime::value_reader::requireFloat(value,
-                                                       "Map preview value");
-}
-
-template <typename Grid, typename Reader>
+template <typename T, typename Grid>
 void readGrid(const RuntimeData::Map& layer, const std::string& key, Grid& grid,
-              Reader reader) {
+              const std::string& cellSource) {
     const RuntimeData* source = optional(layer, key);
     if (source == nullptr || source->isNil()) {
         return;
@@ -30,7 +28,7 @@ void readGrid(const RuntimeData::Map& layer, const std::string& key, Grid& grid,
         for (std::size_t x = 0; x < std::min(cells.size(), grid[y].size());
              ++x) {
             if (!cells[x].isNil()) {
-                grid[y][x] = reader(cells[x]);
+                grid[y][x] = StructuredArchive::read<T>(cells[x], cellSource);
             }
         }
     }
@@ -62,23 +60,21 @@ const RuntimeData* optional(const RuntimeData::Map& value,
 float number(const RuntimeData::Map& value, const std::string& key,
              float fallback) {
     const RuntimeData* item = optional(value, key);
-    return item == nullptr ? fallback : scalar(*item);
+    return item == nullptr
+               ? fallback
+               : StructuredArchive::read<float>(*item, "Map preview value");
 }
 
 int integer(const RuntimeData::Map& value, const std::string& key,
             int fallback) {
-    const RuntimeData* item = optional(value, key);
-    return item == nullptr ? fallback
-                           : ludork::runtime::value_reader::requireInt(
-                                 *item, "Map preview." + key);
+    return StructuredArchive::Reader(value, "Map preview")
+        .valueOr(key, fallback);
 }
 
 bool boolean(const RuntimeData::Map& value, const std::string& key,
              bool fallback) {
-    const RuntimeData* item = optional(value, key);
-    return item == nullptr ? fallback
-                           : ludork::runtime::value_reader::requireBool(
-                                 *item, "Map preview." + key);
+    return StructuredArchive::Reader(value, "Map preview")
+        .valueOr(key, fallback);
 }
 
 std::string text(const RuntimeData::Map& value, const std::string& key,
@@ -86,8 +82,8 @@ std::string text(const RuntimeData::Map& value, const std::string& key,
     const RuntimeData* item = optional(value, key);
     return item == nullptr || item->isNil()
                ? fallback
-               : ludork::runtime::value_reader::requireString(
-                     *item, "Map preview." + key);
+               : StructuredArchive::read<std::string>(*item,
+                                                      "Map preview." + key);
 }
 
 sf::Vector2f vector(const RuntimeData::Map& value, const std::string& key,
@@ -96,12 +92,10 @@ sf::Vector2f vector(const RuntimeData::Map& value, const std::string& key,
     if (item == nullptr) {
         return fallback;
     }
-    const RuntimeData::Array& values = array(*item);
-    if (values.size() != 2) {
-        throw std::invalid_argument(
-            "Map preview vector must have two elements");
-    }
-    return {scalar(values[0]), scalar(values[1])};
+    static_cast<void>(array(*item));
+    return StructuredArchive::read<sf::Vector2f>(*item, "Map preview vector",
+                                                 " must have two elements",
+                                                 "Map preview value");
 }
 
 sf::Color colour(const RuntimeData::Map& value, const std::string& key,
@@ -110,25 +104,24 @@ sf::Color colour(const RuntimeData::Map& value, const std::string& key,
     if (item == nullptr) {
         return fallback;
     }
-    const RuntimeData::Array& values = array(*item);
-    if (values.size() != 4) {
-        throw std::invalid_argument(
-            "Map preview colour must have four elements");
-    }
+    static_cast<void>(array(*item));
+    const auto values = StructuredArchive::read<std::array<float, 4>>(
+        *item, "Map preview colour", " must have four elements",
+        "Map preview value");
     std::uint8_t channels[4];
     for (std::size_t index = 0; index < 4; ++index) {
-        channels[index] = static_cast<std::uint8_t>(
-            std::clamp(scalar(values[index]), 0.0f, 255.0f));
+        channels[index] =
+            static_cast<std::uint8_t>(std::clamp(values[index], 0.0f, 255.0f));
     }
     return {channels[0], channels[1], channels[2], channels[3]};
 }
 
 Tileset tileset(const RuntimeData& value) {
-    return Tileset::fromData(map(value));
+    return StructuredArchive::read<Tileset>(value, "Map preview object");
 }
 
 AutoTile autoTile(const RuntimeData& value) {
-    return AutoTile::fromData(map(value));
+    return StructuredArchive::read<AutoTile>(value, "Map preview object");
 }
 
 MapFogSettings fog(const RuntimeData::Map& value) {
@@ -156,20 +149,13 @@ MapFogSettings fog(const RuntimeData::Map& value) {
 
 TileGrid tiles(const RuntimeData::Map& layer, int width, int height) {
     TileGrid result(height, std::vector<std::optional<int>>(width));
-    readGrid(layer, "tiles", result, [](const RuntimeData& value) {
-        return ludork::runtime::value_reader::requireInt(value,
-                                                         "Map tile index");
-    });
+    readGrid<int>(layer, "tiles", result, "Map tile index");
     return result;
 }
 
 AutoTileGrid autoTiles(const RuntimeData::Map& layer, int width, int height) {
     AutoTileGrid result(height, std::vector<AutoTileCell>(width));
-    readGrid(layer, "autoTiles", result,
-             [](const RuntimeData& value) -> AutoTileCell {
-                 return ludork::runtime::value_reader::requireString(
-                     value, "Map autotile key");
-             });
+    readGrid<std::string>(layer, "autoTiles", result, "Map autotile key");
     return result;
 }
 

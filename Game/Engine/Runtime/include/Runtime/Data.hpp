@@ -9,10 +9,13 @@
 
 namespace ludork::runtime {
 
+LUDORK_RUNTIME_API RuntimeData parseDataPayload(const std::string& bytes,
+                                                bool binary);
 LUDORK_RUNTIME_API RuntimeData loadExactData(const std::filesystem::path& path);
 
-LUDORK_RUNTIME_API void writeDataFile(const std::filesystem::path& path,
-                                      const RuntimeData& value);
+LUDORK_RUNTIME_API void writeDataFile(
+    const std::filesystem::path& path, const RuntimeData& value,
+    const std::filesystem::path& logicalPath = {});
 LUDORK_RUNTIME_API void writeSaveFile(const std::filesystem::path& path,
                                       const RuntimeData& value);
 

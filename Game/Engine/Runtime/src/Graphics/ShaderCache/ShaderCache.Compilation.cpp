@@ -2,6 +2,7 @@
 
 #include <Runtime/Graphics/ShaderCompiler.hpp>
 #include <Runtime/Json.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <BackgroundTask.hpp>
 #include <BatchWorkerPool.hpp>
 #include <FileWorkers.hpp>
@@ -15,10 +16,8 @@ namespace ludork::runtime::graphics {
 std::string ShaderCache::Impl::compilationIdentity(
     const std::string& compiler, ShaderTranslator::Stage stage,
     const std::string& entry, const std::string& contentHash) {
-    return ludork::standard::sha256(stringifyJSON(RuntimeData(
-        RuntimeData::Array{RuntimeData(compiler),
-                           RuntimeData(static_cast<std::int64_t>(stage)),
-                           RuntimeData(entry), RuntimeData(contentHash)})));
+    return ludork::standard::sha256(stringifyJSON(StructuredArchive::tuple(
+        "Shader compilation", compiler, stage, entry, contentHash)));
 }
 
 double ShaderCache::Impl::compilePrograms(

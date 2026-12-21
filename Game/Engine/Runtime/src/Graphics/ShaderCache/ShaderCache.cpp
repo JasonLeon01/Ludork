@@ -2,6 +2,7 @@
 #include "ShaderCacheImpl.hpp"
 
 #include <Runtime/Json.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <SFML/Graphics/GraphicsBackend.hpp>
 #include <Sha256.hpp>
 
@@ -24,63 +25,46 @@ RuntimeData ShaderCache::Impl::describe(const Program& program,
           ShaderTranslator::Stage::Fragment}) {
         for (const auto& source : program.source.stages) {
             if (source.stage == stage) {
-                RuntimeData::Array value{
-                    RuntimeData(static_cast<std::int64_t>(stage)),
-                    RuntimeData(source.name)};
-                if (includeText) {
-                    value.emplace_back(ludork::standard::sha256(source.text));
-                }
-                stages.emplace_back(std::move(value));
+                stages.push_back(includeText
+                                     ? StructuredArchive::tuple(
+                                           "stage", stage, source.name,
+                                           standard::sha256(source.text))
+                                     : StructuredArchive::tuple("stage", stage,
+                                                                source.name));
             }
         }
     }
     RuntimeData::Array bindings;
     for (const auto& binding : program.options.vertexBindings) {
-        bindings.emplace_back(RuntimeData::Array{
-            RuntimeData(static_cast<std::int64_t>(binding.stride)),
-            RuntimeData(static_cast<std::int64_t>(binding.stepRate))});
+        bindings.push_back(StructuredArchive::tuple("binding", binding.stride,
+                                                    binding.stepRate));
     }
     RuntimeData::Array attributes;
     for (const auto& attribute : program.options.vertexAttributes) {
-        attributes.emplace_back(RuntimeData::Array{
-            RuntimeData(attribute.name),
-            RuntimeData(static_cast<std::int64_t>(attribute.location)),
-            RuntimeData(static_cast<std::int64_t>(attribute.binding)),
-            RuntimeData(static_cast<std::int64_t>(attribute.components)),
-            RuntimeData(static_cast<std::int64_t>(attribute.offset)),
-            RuntimeData(attribute.semantic),
-            RuntimeData(static_cast<std::int64_t>(attribute.semanticIndex))});
+        attributes.push_back(StructuredArchive::tuple(
+            "attribute", attribute.name, attribute.location, attribute.binding,
+            attribute.components, attribute.offset, attribute.semantic,
+            attribute.semanticIndex));
     }
     RuntimeData::Array outputs;
     for (const auto& output : program.options.transformOutputs) {
-        outputs.emplace_back(RuntimeData::Array{
-            RuntimeData(output.name), RuntimeData(output.semantic),
-            RuntimeData(static_cast<std::int64_t>(output.semanticIndex)),
-            RuntimeData(static_cast<std::int64_t>(output.components))});
+        outputs.push_back(
+            StructuredArchive::tuple("output", output.name, output.semantic,
+                                     output.semanticIndex, output.components));
     }
     RuntimeData::Array sourceAttributes;
     for (const auto& attribute : program.source.attributes) {
-        sourceAttributes.emplace_back(RuntimeData::Array{
-            RuntimeData(attribute.name),
-            RuntimeData(static_cast<std::int64_t>(attribute.location)),
-            RuntimeData(attribute.semantic)});
+        sourceAttributes.push_back(StructuredArchive::tuple(
+            "input", attribute.name, attribute.location, attribute.semantic));
     }
-    RuntimeData::Array capturedOutputs;
-    for (const auto& output : program.source.capturedOutputs) {
-        capturedOutputs.emplace_back(output);
-    }
-    return RuntimeData(RuntimeData::Array{
-        RuntimeData(std::move(stages)),
-        RuntimeData(program.source.sfmlVertexLayout),
+    return StructuredArchive::tuple(
+        "program", RuntimeData(std::move(stages)),
+        program.source.sfmlVertexLayout,
         RuntimeData(std::move(sourceAttributes)),
-        RuntimeData(std::move(capturedOutputs)),
-        RuntimeData(std::move(bindings)), RuntimeData(std::move(attributes)),
-        RuntimeData(std::move(outputs)),
-        RuntimeData(static_cast<std::int64_t>(program.options.transformStride)),
-        RuntimeData(
-            static_cast<std::int64_t>(program.options.metalOutputBufferIndex)),
-        RuntimeData(static_cast<std::int64_t>(
-            program.options.metalIndirectBufferIndex))});
+        program.source.capturedOutputs, RuntimeData(std::move(bindings)),
+        RuntimeData(std::move(attributes)), RuntimeData(std::move(outputs)),
+        program.options.transformStride, program.options.metalOutputBufferIndex,
+        program.options.metalIndirectBufferIndex);
 }
 
 std::string ShaderCache::key(const Program& program) {

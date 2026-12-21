@@ -3,19 +3,15 @@
 
 #include <Runtime/ConcurrentResourceCache.hpp>
 #include <Curve.hpp>
-#include <CurveKey.hpp>
 #include <Vector4Curve.hpp>
 #include <Vector4CurveData.hpp>
-#include <Vector4CurveKey.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <Runtime/Data.hpp>
 
 #include <Utf8Path.hpp>
 
-#include <array>
 #include <stdexcept>
-#include <utility>
-#include <vector>
 
 namespace {
 
@@ -30,130 +26,39 @@ vector4CurveCache() {
     return cache;
 }
 
-using ludork::runtime::value_reader::findValue;
-using ludork::runtime::value_reader::requireArray;
-using ludork::runtime::value_reader::requireFloat;
-using ludork::runtime::value_reader::requireMap;
-using ludork::runtime::value_reader::requireString;
-
-std::array<float, 4> requireVector4(const RuntimeData& value,
-                                    const std::string& source) {
-    const RuntimeData::Array& array = requireArray(value, source);
-    if (array.size() != 4) {
-        throw std::invalid_argument(source + " must have four components");
+template <typename Data, typename... Options>
+Data readCurve(const RuntimeData& value, const std::string& source,
+               const char* invalidType, const Options&... componentOptions) {
+    using ludork::runtime::StructuredArchive;
+    namespace reader = ludork::runtime::value_reader;
+    const auto& fields = reader::requireMap(value, source);
+    const StructuredArchive::Reader archive(fields, source);
+    Data result;
+    std::string type;
+    if (!archive.optional("type", type) || type != result.type) {
+        throw std::invalid_argument(invalidType + source);
     }
-    return {
-        requireFloat(array[0], source + "[0]"),
-        requireFloat(array[1], source + "[1]"),
-        requireFloat(array[2], source + "[2]"),
-        requireFloat(array[3], source + "[3]"),
-    };
-}
-
-float floatValue(const RuntimeData::Map& values, const std::string& name,
-                 float fallback, const std::string& source) {
-    const RuntimeData* value = findValue(values, name);
-    return value == nullptr ? fallback
-                            : requireFloat(*value, source + "." + name);
-}
-
-std::string stringValue(const RuntimeData::Map& values, const std::string& name,
-                        const std::string& fallback,
-                        const std::string& source) {
-    const RuntimeData* value = findValue(values, name);
-    return value == nullptr ? fallback
-                            : requireString(*value, source + "." + name);
-}
-
-std::array<float, 4> vector4Value(const RuntimeData::Map& values,
-                                  const std::string& name,
-                                  const std::array<float, 4>& fallback,
-                                  const std::string& source) {
-    const RuntimeData* value = findValue(values, name);
-    return value == nullptr ? fallback
-                            : requireVector4(*value, source + "." + name);
-}
-
-CurveKey scalarCurveKey(const RuntimeData& value, const std::string& source) {
-    const RuntimeData::Map& values = requireMap(value, source);
-    CurveKey result;
-    result.time = floatValue(values, "time", result.time, source);
-    result.value = floatValue(values, "value", result.value, source);
-    result.interpolation =
-        stringValue(values, "interpolation", result.interpolation, source);
-    result.arriveTangent =
-        floatValue(values, "arriveTangent", result.arriveTangent, source);
-    result.leaveTangent =
-        floatValue(values, "leaveTangent", result.leaveTangent, source);
-    return result;
-}
-
-Curve::CurveData scalarCurveData(const RuntimeData& value,
-                                 const std::string& source) {
-    const RuntimeData::Map& values = requireMap(value, source);
-    const RuntimeData* type = findValue(values, "type");
-    if (type == nullptr || requireString(*type, source + ".type") != "curve") {
-        throw std::invalid_argument("UI curve must have type curve: " + source);
-    }
-    Curve::CurveData result;
-    result.name = stringValue(values, "name", result.name, source);
-    result.defaultValue =
-        floatValue(values, "defaultValue", result.defaultValue, source);
-    result.preInfinity =
-        stringValue(values, "preInfinity", result.preInfinity, source);
-    result.postInfinity =
-        stringValue(values, "postInfinity", result.postInfinity, source);
-    if (const RuntimeData* keys = findValue(values, "keys")) {
-        const RuntimeData::Array& array = requireArray(*keys, source + ".keys");
+    archive.optional("name", result.name);
+    archive.optional("defaultValue", result.defaultValue, componentOptions...);
+    archive.optional("preInfinity", result.preInfinity);
+    archive.optional("postInfinity", result.postInfinity);
+    if (const RuntimeData* keys = reader::findValue(fields, "keys")) {
+        const auto keyPath = StructuredArchive::fieldPath(source, "keys");
+        const auto& array = reader::requireArray(*keys, keyPath);
         result.keys.reserve(array.size());
-        for (std::size_t index = 0; index < array.size(); ++index) {
-            result.keys.push_back(scalarCurveKey(
-                array[index], source + ".keys[" + std::to_string(index) + "]"));
-        }
-    }
-    return result;
-}
-
-Vector4CurveKey vector4CurveKey(const RuntimeData& value,
-                                const std::string& source) {
-    const RuntimeData::Map& values = requireMap(value, source);
-    Vector4CurveKey result;
-    if (const RuntimeData* time = findValue(values, "time")) {
-        result.time = requireFloat(*time, source + ".time");
-    }
-    result.value = vector4Value(values, "value", result.value, source);
-    result.interpolation =
-        stringValue(values, "interpolation", result.interpolation, source);
-    result.arriveTangent =
-        vector4Value(values, "arriveTangent", result.arriveTangent, source);
-    result.leaveTangent =
-        vector4Value(values, "leaveTangent", result.leaveTangent, source);
-    return result;
-}
-
-Vector4CurveData vector4CurveData(const RuntimeData& value,
-                                  const std::string& source) {
-    const RuntimeData::Map& values = requireMap(value, source);
-    const RuntimeData* type = findValue(values, "type");
-    if (type == nullptr ||
-        requireString(*type, source + ".type") != "vector4Curve") {
-        throw std::invalid_argument(
-            "UI gradient curve must have type vector4Curve: " + source);
-    }
-    Vector4CurveData result;
-    result.name = stringValue(values, "name", result.name, source);
-    result.defaultValue =
-        vector4Value(values, "defaultValue", result.defaultValue, source);
-    result.preInfinity =
-        stringValue(values, "preInfinity", result.preInfinity, source);
-    result.postInfinity =
-        stringValue(values, "postInfinity", result.postInfinity, source);
-    if (const RuntimeData* keys = findValue(values, "keys")) {
-        const RuntimeData::Array& array = requireArray(*keys, source + ".keys");
-        result.keys.reserve(array.size());
-        for (std::size_t index = 0; index < array.size(); ++index) {
-            result.keys.push_back(vector4CurveKey(
-                array[index], source + ".keys[" + std::to_string(index) + "]"));
+        for (const auto& item : array) {
+            const auto path =
+                StructuredArchive::elementPath(keyPath, result.keys.size());
+            const StructuredArchive::Reader entry(
+                reader::requireMap(item, path), path);
+            auto& key = result.keys.emplace_back();
+            entry.optional("time", key.time);
+            entry.optional("value", key.value, componentOptions...);
+            entry.optional("interpolation", key.interpolation);
+            entry.optional("arriveTangent", key.arriveTangent,
+                           componentOptions...);
+            entry.optional("leaveTangent", key.leaveTangent,
+                           componentOptions...);
         }
     }
     return result;
@@ -239,7 +144,8 @@ std::shared_ptr<Curve> loadUiCurveResource(
         curvePath(std::filesystem::weakly_canonical(projectRoot), assetKey);
     const std::string cacheKey = ludork::standard::pathToUtf8(path);
     return scalarCurveCache().getOrLoad(cacheKey, [&]() {
-        return Curve::fromData(scalarCurveData(loadData(path), cacheKey));
+        return Curve::fromData(readCurve<Curve::CurveData>(
+            loadData(path), cacheKey, "UI curve must have type curve: "));
     });
 }
 
@@ -258,8 +164,10 @@ std::shared_ptr<Vector4Curve> loadUiVector4CurveResource(
         curvePath(std::filesystem::weakly_canonical(projectRoot), assetKey);
     const std::string cacheKey = ludork::standard::pathToUtf8(path);
     return vector4CurveCache().getOrLoad(cacheKey, [&]() {
-        return Vector4Curve::fromData(
-            vector4CurveData(loadData(path), cacheKey));
+        return Vector4Curve::fromData(readCurve<Vector4CurveData>(
+            loadData(path), cacheKey,
+            "UI gradient curve must have type vector4Curve: ",
+            " must have four components"));
     });
 }
 

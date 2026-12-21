@@ -1,5 +1,8 @@
 #pragma once
 
+#include <Archive/MemoryReader.hpp>
+#include <Archive/MemoryWriter.hpp>
+#include <LudorkGenerated/NetProtocolConstants.hpp>
 #include <Runtime/RuntimeReference.hpp>
 
 #include <cstddef>
@@ -12,19 +15,7 @@ namespace ludork::global::net_impl {
 
 class NetValueCodecImpl {
 public:
-    static constexpr std::size_t MaxDepth = 64;
-    static constexpr std::size_t MaxNodes = 65536;
-    static constexpr std::size_t MaxMessageBytes = 2 * 1024 * 1024;
-
-    enum class Opcode : std::uint8_t {
-        Snapshot = 1,
-        Call,
-        Send,
-        SnapshotSuccess,
-        CallSuccess,
-        Error,
-        Event
-    };
+    using Opcode = generated::net::Opcode;
 
     explicit NetValueCodecImpl(std::string_view input = {});
     static void validateName(std::string_view name);
@@ -43,28 +34,16 @@ public:
     void requireEnd() const;
 
 private:
-    enum class Tag : std::uint8_t {
-        Nil,
-        FalseValue,
-        TrueValue,
-        Integer,
-        Float,
-        String,
-        Table
-    };
+    using Tag = generated::net::Tag;
 
     void encodeValue(const RuntimeValue& value, std::size_t depth,
                      bool key = false);
     RuntimeValue decodeValue(std::size_t depth, bool key = false);
     void consume(std::size_t depth);
-    void write(std::uint64_t value, std::size_t width);
-    void append(std::string_view bytes);
-    std::uint64_t read(std::size_t width);
-    std::string_view take(std::size_t bytes);
-
     std::size_t nodes_ = 0;
-    std::string_view input_;
+    standard::MemoryReader input_;
     std::string output_;
+    standard::MemoryWriter writer_;
     std::vector<RuntimeIdentityPtr> active_;
 };
 

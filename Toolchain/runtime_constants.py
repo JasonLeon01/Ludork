@@ -4,13 +4,13 @@ import argparse
 import json
 import pathlib
 import re
-import struct
 from concurrent.futures import ThreadPoolExecutor
 
 from . import resource_constants as resources
 from . import runtime_formats as formats
 from .file_workers import process_worker_count
-from .generated_files import remove_generated_file, write_if_different
+from .generated_files import remove_generated_file, write_generated_file, write_if_different
+from .packaging_constants import SERVER_PROTOCOL_SOURCE
 
 
 _SHADER_STAGES = {".vert": "Vertex", ".frag": "Fragment"}
@@ -33,6 +33,38 @@ def _integer(kind: str, name: str, value: int) -> str:
     return f"inline constexpr {kind} {name} = {value}{'ULL' if kind == 'std::uint64_t' else ''};"
 
 
+def _net_header() -> str:
+    declarations = [
+        _integer("std::int64_t", "ProtocolVersion", formats.NET_VERSION),
+        *(_integer("std::size_t", name, value) for name, value in formats.NET_LIMITS.items()),
+    ]
+    for name, members in formats.NET_ENUMS.items():
+        declarations.extend((
+            "", f"enum class {name} : std::uint8_t {{",
+            *(f"    {cpp} = {value}," for cpp, _, value in members),
+            "};",
+        ))
+    return _header("net", declarations)
+
+
+def _server_protocol(project: pathlib.Path, *, check: bool) -> None:
+    path = project / "Server" / SERVER_PROTOCOL_SOURCE
+    lines = [
+        _GENERATED_MARKER,
+        f"export const protocolVersion = {formats.NET_VERSION};",
+        *(f"export const {name[0].lower()}{name[1:]} = {value};" for name, value in formats.NET_LIMITS.items()),
+    ]
+    for name, members in formats.NET_ENUMS.items():
+        items = ", ".join(f"{ts}: {value}" for _, ts, value in members)
+        lines.append(f"export const {name.lower()} = {{ {items} }} as const;")
+    contents = ("\n".join(lines) + "\n").encode("utf-8")
+    if check:
+        if not path.is_file() or path.read_bytes() != contents:
+            raise ValueError(f"Missing or stale {path}. Run ludork-codegen runtime-constants ts \"{project}\".")
+    else:
+        write_generated_file(path, contents, marker=_GENERATED_MARKER.encode(), exact_line=True)
+
+
 def _magic(name: str, value: bytes) -> str:
     return f"inline constexpr std::array<std::uint8_t, {len(value)}> {name} = {{{', '.join(str(byte) for byte in value)}}};"
 
@@ -40,12 +72,11 @@ def _magic(name: str, value: bytes) -> str:
 def _layout(
     name: str, fields: tuple[tuple[str, str], ...], size_name: str | None = None,
 ) -> list[str]:
-    declarations = []
-    codes = "<"
-    for field, code in fields:
-        declarations.append(_integer("std::size_t", f"{name}{field}Offset", struct.calcsize(codes)))
-        codes += code
-    declarations.append(_integer("std::size_t", size_name or f"{name}Size", struct.calcsize(codes)))
+    declarations = [
+        _integer("std::size_t", f"{name}{field}Offset", formats.layout(fields[:index]).size)
+        for index, (field, _) in enumerate(fields)
+    ]
+    declarations.append(_integer("std::size_t", size_name or f"{name}Size", formats.layout(fields).size))
     return declarations
 
 
@@ -176,6 +207,7 @@ def generate(project: pathlib.Path, output: pathlib.Path) -> None:
         "LdPakFormatConstants.hpp": _header("ldpak", archive),
         "EncryptedPayloadConstants.hpp": _header("encrypted", encrypted),
         "BinaryDataFormatConstants.hpp": _header("data", data),
+        "NetProtocolConstants.hpp": _net_header(),
         "ResourceFileConstants.hpp": _header("resources", resource_values),
         "LightingConstants.hpp": _header("lighting", [_integer("int", "MaximumShaderLights", lighting_limit)]),
     }
@@ -194,12 +226,20 @@ def generate(project: pathlib.Path, output: pathlib.Path) -> None:
 
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ludork-codegen runtime-constants")
-    parser.add_argument("language", choices=("cpp",))
-    parser.add_argument("project_root", type=pathlib.Path)
-    parser.add_argument("output_directory", type=pathlib.Path)
+    languages = parser.add_subparsers(dest="language", required=True)
+    cpp = languages.add_parser("cpp")
+    cpp.add_argument("project_root", type=pathlib.Path)
+    cpp.add_argument("output_directory", type=pathlib.Path)
+    ts = languages.add_parser("ts")
+    ts.add_argument("project_root", type=pathlib.Path)
+    ts.add_argument("--check", action="store_true", help="Fail if the generated Server protocol constants are stale.")
     parsed = parser.parse_args(arguments)
     try:
-        generate(parsed.project_root.resolve(), parsed.output_directory.resolve())
+        project = parsed.project_root.resolve()
+        if parsed.language == "cpp":
+            generate(project, parsed.output_directory.resolve())
+        else:
+            _server_protocol(project, check=parsed.check)
     except (OSError, ValueError) as exception:
         parser.exit(1, f"{exception}\n")
     return 0

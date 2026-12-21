@@ -6,7 +6,7 @@
 
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/AssetStore.hpp>
-#include <Runtime/RuntimeDataReader.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <SFML/Graphics/Image.hpp>
 #include <Runtime/Graphics/ShaderCache.hpp>
 #include <SFML/Graphics/RHI/Device.hpp>
@@ -223,6 +223,7 @@ std::shared_ptr<sf::Texture> MaterialProgramCache::Impl::texture(
 void MaterialProgramCache::Impl::parameters(Program& program,
                                             const MaterialResource& material,
                                             const RuntimeData::Map& overrides) {
+    using ludork::runtime::StructuredArchive;
     const bool hasOverrides = !overrides.empty();
     RuntimeData::Map resolvedMaterial;
     if (hasOverrides) {
@@ -248,15 +249,16 @@ void MaterialProgramCache::Impl::parameters(Program& program,
                 cached.cachedValue = next;
             }
         } else if (uniform.type == schema::value_type::Boolean) {
-            const bool v = *value.getIf<bool>();
+            const bool v =
+                StructuredArchive::read<bool>(value, uniform.parameter);
             const CachedParameter::Value next = v;
             if (!useCache || !equalsCachedValue(cached.cachedValue, next)) {
                 program.shader->setUniform(uniform.name, v);
                 cached.cachedValue = next;
             }
         } else if (uniform.type == schema::value_type::Float) {
-            const float v = ludork::runtime::value_reader::requireFloat(
-                value, uniform.parameter);
+            const float v =
+                StructuredArchive::read<float>(value, uniform.parameter);
             const CachedParameter::Value next = v;
             if (!useCache || !equalsCachedValue(cached.cachedValue, next)) {
                 program.shader->setUniform(uniform.name, v);
@@ -268,7 +270,7 @@ void MaterialProgramCache::Impl::parameters(Program& program,
             float values[4]{};
             for (std::size_t component = 0; component < array.size();
                  ++component) {
-                values[component] = ludork::runtime::value_reader::requireFloat(
+                values[component] = StructuredArchive::read<float>(
                     array[component], uniform.parameter);
             }
             if (array.size() == 2) {

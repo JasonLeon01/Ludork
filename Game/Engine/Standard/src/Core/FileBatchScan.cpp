@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <exception>
 #include <string>
 #include <string_view>
@@ -83,9 +84,7 @@ void appendExactFile(const FileBatchSpec& spec, ScanResult& result) {
             }
             return;
         }
-        const bool encrypted =
-            lowercase(pathToUtf8(path.extension())) ==
-            ludork::generated::resources::EncryptedDataExtension;
+        const bool encrypted = isEncryptedDataPath(path);
         result.entries.push_back({result.entries.size() + 1, spec.category,
                                   path, relativePath, size, json || encrypted,
                                   shouldParse(spec, relativePath), encrypted,
@@ -93,6 +92,48 @@ void appendExactFile(const FileBatchSpec& spec, ScanResult& result) {
     } catch (const std::exception& exception) {
         result.error = providerError("scan", spec, path, exception.what());
     }
+}
+
+std::optional<ManifestEntry> directoryEntry(const FileBatchSpec& spec,
+                                            const std::filesystem::path& path,
+                                            bool fromProvider) {
+    const auto relative = path.lexically_relative(spec.root);
+    const bool encrypted = path.extension() ==
+                           ludork::generated::resources::EncryptedDataExtension;
+    const bool logicalJson = jsonSuffix(spec.suffix);
+    if (encrypted && !logicalJson && !spec.suffix.empty() &&
+        !suffixMatches(spec.suffix,
+                       ludork::generated::resources::EncryptedDataExtension)) {
+        return std::nullopt;
+    }
+    const std::string relativePath = pathToGenericUtf8(
+        encrypted && logicalJson ? logicalDataPath(relative) : relative);
+    const bool json = jsonSuffix(relativePath);
+    std::filesystem::path selected = path;
+    if (fromProvider && logicalJson && (json || encrypted)) {
+        selected = resolveDataPath(logicalDataPath(path));
+        if (selected.extension() != path.extension()) {
+            return std::nullopt;
+        }
+    }
+    if (!suffixMatches(relativePath, spec.suffix) ||
+        (!spec.excludeSuffix.empty() &&
+         suffixMatches(relativePath, spec.excludeSuffix))) {
+        return std::nullopt;
+    }
+    const bool dataFile =
+        json ||
+        suffixMatches(relativePath,
+                      ludork::generated::resources::EncryptedDataExtension);
+    return ManifestEntry{0,
+                         spec.category,
+                         std::move(selected),
+                         relativePath,
+                         0,
+                         dataFile,
+                         shouldParse(spec, relativePath),
+                         encrypted,
+                         spec.dataLayout};
 }
 
 template <typename Iterator>
@@ -120,48 +161,15 @@ bool appendDirectoryEntries(const FileBatchSpec& spec,
             return false;
         }
         if (regular) {
-            const std::filesystem::path relative =
-                iterator->path().lexically_relative(spec.root);
-            const std::string storedRelativePath = pathToGenericUtf8(relative);
-            const bool encryptedData =
-                iterator->path().extension() ==
-                ludork::generated::resources::EncryptedDataExtension;
-            const bool includeEncryptedData =
-                encryptedData &&
-                (jsonSuffix(spec.suffix) ||
-                 suffixMatches(
-                     spec.suffix,
-                     ludork::generated::resources::EncryptedDataExtension) ||
-                 spec.suffix.empty());
-            const std::string relativePath =
-                (encryptedData && jsonSuffix(spec.suffix))
-                    ? pathToGenericUtf8(logicalDataPath(relative))
-                    : storedRelativePath;
-            if (suffixMatches(relativePath, spec.suffix) &&
-                (spec.excludeSuffix.empty() ||
-                 !suffixMatches(relativePath, spec.excludeSuffix)) &&
-                (!encryptedData || includeEncryptedData)) {
+            if (auto entry = directoryEntry(spec, iterator->path(), false)) {
                 std::error_code sizeError;
-                const std::uintmax_t fileSize = iterator->file_size(sizeError);
+                entry->fileSize = iterator->file_size(sizeError);
                 if (sizeError) {
                     error = filesystemError("scan", spec, iterator->path(),
                                             sizeError);
                     return false;
                 }
-                entries.push_back({
-                    0,
-                    spec.category,
-                    iterator->path(),
-                    relativePath,
-                    fileSize,
-                    (jsonSuffix(relativePath) ||
-                     suffixMatches(
-                         relativePath,
-                         ludork::generated::resources::EncryptedDataExtension)),
-                    shouldParse(spec, relativePath),
-                    encryptedData,
-                    spec.dataLayout,
-                });
+                entries.push_back(std::move(*entry));
             }
         }
         iterator.increment(iteratorError);
@@ -213,55 +221,14 @@ bool appendReadOnlyDirectoryEntries(const FileBatchSpec& spec,
                 }
                 continue;
             }
-            const std::filesystem::path relative =
-                child.lexically_relative(spec.root);
-            const std::string storedRelativePath = pathToGenericUtf8(relative);
-            const bool encryptedData =
-                child.extension() ==
-                ludork::generated::resources::EncryptedDataExtension;
-            const bool includeEncryptedData =
-                encryptedData &&
-                (jsonSuffix(spec.suffix) ||
-                 suffixMatches(
-                     spec.suffix,
-                     ludork::generated::resources::EncryptedDataExtension) ||
-                 spec.suffix.empty());
-            const std::string relativePath =
-                (encryptedData && jsonSuffix(spec.suffix))
-                    ? pathToGenericUtf8(logicalDataPath(relative))
-                    : storedRelativePath;
-            std::filesystem::path selectedPath = child;
-            if (jsonSuffix(spec.suffix) &&
-                (jsonSuffix(storedRelativePath) || encryptedData)) {
-                try {
-                    selectedPath = resolveDataPath(logicalDataPath(child));
-                } catch (const std::exception& exception) {
-                    error =
-                        providerError("scan", spec, child, exception.what());
-                    return false;
+            try {
+                if (auto entry = directoryEntry(spec, child, true)) {
+                    entry->fileSize = status.size;
+                    entries.push_back(std::move(*entry));
                 }
-                if (selectedPath.extension() != child.extension()) {
-                    continue;
-                }
-            }
-            if (suffixMatches(relativePath, spec.suffix) &&
-                (spec.excludeSuffix.empty() ||
-                 !suffixMatches(relativePath, spec.excludeSuffix)) &&
-                (!encryptedData || includeEncryptedData)) {
-                entries.push_back({
-                    0,
-                    spec.category,
-                    selectedPath,
-                    relativePath,
-                    status.size,
-                    (jsonSuffix(relativePath) ||
-                     suffixMatches(
-                         relativePath,
-                         ludork::generated::resources::EncryptedDataExtension)),
-                    shouldParse(spec, relativePath),
-                    encryptedData,
-                    spec.dataLayout,
-                });
+            } catch (const std::exception& exception) {
+                error = providerError("scan", spec, child, exception.what());
+                return false;
             }
         }
     }

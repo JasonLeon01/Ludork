@@ -26,6 +26,7 @@ NATIVE_INPUTS = (
     "Game/Main.*",
     "Game/Assets/System/icon.ico",
     "tools/build_standalone.*",
+    "tools/runtime_formats/*",
 )
 MANAGED_INPUTS = (
     "*.cs",

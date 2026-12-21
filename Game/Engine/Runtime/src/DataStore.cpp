@@ -6,17 +6,18 @@
 #include "ResourceFileInfo.hpp"
 #include "ResourceStorePaths.hpp"
 #include <ReadOnlyFileProvider.hpp>
-#include <StringUtils.hpp>
+#include <DataFile.hpp>
+#include <FileAccess.hpp>
+#include <FileReadError.hpp>
 #include <Utf8Path.hpp>
 
 #include <algorithm>
-#include <fstream>
-#include <iterator>
 #include <mutex>
 #include <map>
 #include <shared_mutex>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 
@@ -38,23 +39,6 @@ void validateGroup(const std::string& group) {
             ludork::generated::resources::PackageExtension)) {
         throw std::runtime_error("Invalid Data group: " + group);
     }
-}
-
-std::vector<std::uint8_t> readPhysicalFile(const std::filesystem::path& path) {
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        throw std::runtime_error("Failed to open Data file: " +
-                                 ludork::standard::pathToUtf8(path));
-    }
-    std::vector<std::uint8_t> result{
-        std::istreambuf_iterator<char>(input),
-        std::istreambuf_iterator<char>(),
-    };
-    if (!input.eof() && input.fail()) {
-        throw std::runtime_error("Failed to read Data file: " +
-                                 ludork::standard::pathToUtf8(path));
-    }
-    return result;
 }
 
 void addEntry(
@@ -400,12 +384,9 @@ std::filesystem::path DataStore::resolve(
         throw std::invalid_argument("Path is outside Data");
     }
     std::vector<std::string> candidates{*key};
-    if (ludork::standard::lowercase(ludork::standard::pathToUtf8(
-            path.extension())) == ludork::generated::resources::DataExtension) {
-        std::filesystem::path encrypted = ludork::standard::pathFromUtf8(*key);
-        encrypted.replace_extension(
-            ludork::generated::resources::EncryptedDataExtension);
-        candidates.push_back(ludork::standard::pathToGenericUtf8(encrypted));
+    if (const auto encrypted =
+            standard::encryptedDataAlternative(standard::pathFromUtf8(*key))) {
+        candidates.push_back(standard::pathToGenericUtf8(*encrypted));
     }
     for (const bool user : {true, false}) {
         if (user && !usesUserData(path)) {
@@ -490,12 +471,15 @@ std::vector<std::uint8_t> DataStore::readAll(
     std::shared_lock lock(impl_->mutex);
     const auto entry = impl_->find(path);
     if (!entry || entry->stat.directory) {
-        throw std::runtime_error("Data file not found: " +
-                                 ludork::standard::pathToUtf8(path));
+        throw standard::detail::FileReadError(
+            standard::detail::FileReadStatus::OpenFailed,
+            std::make_error_code(!entry ? std::errc::no_such_file_or_directory
+                                        : std::errc::is_a_directory),
+            "Data file not found: " + ludork::standard::pathToUtf8(path));
     }
     lock.unlock();
     return entry->archive ? entry->archive->readAll(entry->archivePath)
-                          : readPhysicalFile(entry->source);
+                          : standard::readPhysicalFile(entry->source, "Data");
 }
 
 DataStore& dataStore() {

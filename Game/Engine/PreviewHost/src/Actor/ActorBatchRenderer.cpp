@@ -10,7 +10,7 @@
 #include <Runtime/AssetPath.hpp>
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
-#include <Utf8Path.hpp>
+#include <Runtime/StructuredArchive.hpp>
 
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderTexture.hpp>
@@ -68,15 +68,10 @@ void ActorBatchRenderer::Impl::reset(const std::filesystem::path& projectPath) {
 
 RuntimeData ActorBatchRenderer::Impl::render(const RuntimeData::Map& request,
                                              FrameFiles& frameFiles) {
-    const std::int64_t generation =
-        ludork::runtime::value_reader::requireInteger(
-            ludork::runtime::value_reader::requireValue(request, "generation",
-                                                        "Actor render request"),
-            "Actor render request.generation");
-    const float time = ludork::runtime::value_reader::requireFloat(
-        ludork::runtime::value_reader::requireValue(request, "time",
-                                                    "Actor render request"),
-        "Actor render request.time");
+    const runtime::StructuredArchive::Reader input(request,
+                                                   "Actor render request");
+    const auto generation = input.required<std::int64_t>("generation");
+    const auto time = input.required<float>("time");
     const RuntimeData::Array& itemValues =
         ludork::runtime::value_reader::requireArray(
             ludork::runtime::value_reader::requireValue(request, "items",
@@ -107,53 +102,38 @@ RuntimeData ActorBatchRenderer::Impl::render(const RuntimeData::Map& request,
             renderPage(layouts[pageIndex], visuals, pageIndex, time));
     }
     std::vector<std::uint8_t> sharedPixels;
-    RuntimeData::Array pages;
-    for (std::size_t pageIndex = 0; pageIndex < layouts.size(); ++pageIndex) {
-        const AtlasLayout& layout = layouts[pageIndex];
-        const std::int64_t offset =
-            static_cast<std::int64_t>(sharedPixels.size());
-        const std::vector<std::uint8_t>& pixels = pagePixels[pageIndex];
+    for (const auto& pixels : pagePixels) {
         sharedPixels.insert(sharedPixels.end(), pixels.begin(), pixels.end());
-        pages.emplace_back(object({
-            {"width", RuntimeData(static_cast<std::int64_t>(layout.size.x))},
-            {"height", RuntimeData(static_cast<std::int64_t>(layout.size.y))},
-            {"stride", RuntimeData(static_cast<std::int64_t>(layout.size.x) *
-                                   preview_pixels::BytesPerPixel)},
-            {"sharedMemory", RuntimeData(object({
-                                 {"filePath", RuntimeData(std::string())},
-                                 {"offset", RuntimeData(offset)},
-                             }))},
-        }));
     }
-    const std::filesystem::path& framePath = frameFiles.write(sharedPixels);
-    for (RuntimeData& pageValue : pages) {
-        RuntimeData::Map& page = *pageValue.getMutableIf<RuntimeData::Map>();
-        RuntimeData::Map& sharedMemory =
-            *page["sharedMemory"].getMutableIf<RuntimeData::Map>();
-        sharedMemory["filePath"] =
-            RuntimeData(ludork::standard::pathToUtf8(framePath));
+    const auto& framePath = frameFiles.write(sharedPixels);
+    RuntimeData::Array pages;
+    pages.reserve(layouts.size());
+    std::int64_t offset = 0;
+    for (std::size_t i = 0; i < layouts.size(); ++i) {
+        RuntimeData::Map page;
+        writeFrameFields(page, layouts[i].size.x, layouts[i].size.y, framePath,
+                         offset);
+        pages.emplace_back(std::move(page));
+        offset += static_cast<std::int64_t>(pagePixels[i].size());
     }
     RuntimeData::Array items;
     items.reserve(visuals.size());
     for (const PackedActorVisual& visual : visuals) {
-        items.emplace_back(object({
-            {"id", RuntimeData(visual.visual.id)},
-            {"page", RuntimeData(static_cast<std::int64_t>(visual.page))},
-            {"x", RuntimeData(static_cast<std::int64_t>(visual.position.x))},
-            {"y", RuntimeData(static_cast<std::int64_t>(visual.position.y))},
-            {"width",
-             RuntimeData(static_cast<std::int64_t>(
-                 visual.visual.textureRect.size.x + visual.padding.x * 2))},
-            {"height",
-             RuntimeData(static_cast<std::int64_t>(
-                 visual.visual.textureRect.size.y + visual.padding.y * 2))},
-            {"offsetX",
-             RuntimeData(-static_cast<std::int64_t>(visual.padding.x))},
-            {"offsetY",
-             RuntimeData(-static_cast<std::int64_t>(visual.padding.y))},
-            {"materialError", RuntimeData(visual.materialError)},
-            {"error", RuntimeData(visual.error)},
-        }));
+        RuntimeData::Map item;
+        const runtime::StructuredArchive::Writer writer(item, "Actor frame");
+        writer.field("id", visual.visual.id);
+        writer.field("page", visual.page);
+        writer.field("x", visual.position.x);
+        writer.field("y", visual.position.y);
+        writer.field("width",
+                     visual.visual.textureRect.size.x + visual.padding.x * 2);
+        writer.field("height",
+                     visual.visual.textureRect.size.y + visual.padding.y * 2);
+        writer.field("offsetX", -static_cast<std::int64_t>(visual.padding.x));
+        writer.field("offsetY", -static_cast<std::int64_t>(visual.padding.y));
+        writer.field("materialError", visual.materialError);
+        writer.field("error", visual.error);
+        items.emplace_back(std::move(item));
     }
     return RuntimeData(object({
         {"type", RuntimeData(FrameResponse)},
@@ -169,67 +149,29 @@ ActorBatchRenderer::Impl::parseVisual(const RuntimeData& value,
                                       std::size_t index) const {
     const std::string source =
         "Actor render request.items[" + std::to_string(index) + "]";
-    const RuntimeData::Map& item =
-        ludork::runtime::value_reader::requireMap(value, source);
-    const RuntimeData::Map& rect = ludork::runtime::value_reader::requireMap(
-        ludork::runtime::value_reader::requireValue(item, "textureRect",
-                                                    source),
-        source + ".textureRect");
-    const int width = ludork::runtime::value_reader::requireInt(
-        ludork::runtime::value_reader::requireValue(rect, "width",
-                                                    source + ".textureRect"),
-        source + ".textureRect.width");
-    const int height = ludork::runtime::value_reader::requireInt(
-        ludork::runtime::value_reader::requireValue(rect, "height",
-                                                    source + ".textureRect"),
-        source + ".textureRect.height");
+    const runtime::StructuredArchive::Reader item(
+        runtime::value_reader::requireMap(value, source), source);
+    const auto rect = item.record("textureRect");
+    const auto width = rect.required<int>("width");
+    const auto height = rect.required<int>("height");
     if (width <= 0 || height <= 0) {
         throw std::invalid_argument(source +
                                     ".textureRect must have positive size");
     }
-    const RuntimeData* materialValue =
-        ludork::runtime::value_reader::findValue(item, "material");
-    const std::string material =
-        materialValue == nullptr ? std::string{}
-                                 : ludork::runtime::value_reader::requireString(
-                                       *materialValue, source + ".material");
-    const RuntimeData* parametersValue =
-        ludork::runtime::value_reader::findValue(item, "materialParameters");
-    const RuntimeData::Map parameters =
-        parametersValue == nullptr
-            ? RuntimeData::Map{}
-            : ludork::runtime::value_reader::requireMap(
-                  *parametersValue, source + ".materialParameters");
+    auto material = item.valueOr<std::string>("material", {});
+    auto parameters = item.valueOr<RuntimeData::Map>("materialParameters", {});
     actor_batch_detail::ActorVisualRequest visual{
-        ludork::runtime::value_reader::requireString(
-            ludork::runtime::value_reader::requireValue(item, "id", source),
-            source + ".id"),
-        actorTexturePath(ludork::runtime::value_reader::requireString(
-            ludork::runtime::value_reader::requireValue(item, "texturePath",
-                                                        source),
-            source + ".texturePath")),
-        sf::IntRect({ludork::runtime::value_reader::requireInt(
-                         ludork::runtime::value_reader::requireValue(
-                             rect, "x", source + ".textureRect"),
-                         source + ".textureRect.x"),
-                     ludork::runtime::value_reader::requireInt(
-                         ludork::runtime::value_reader::requireValue(
-                             rect, "y", source + ".textureRect"),
-                         source + ".textureRect.y")},
+        item.required<std::string>("id"),
+        actorTexturePath(item.required<std::string>("texturePath")),
+        sf::IntRect({rect.required<int>("x"), rect.required<int>("y")},
                     {width, height}),
-        material,
-        parameters,
+        std::move(material),
+        std::move(parameters),
         {}};
     PackedActorVisual packed;
     packed.visual = std::move(visual);
     try {
-        if (const RuntimeData* surface =
-                ludork::runtime::value_reader::findValue(item,
-                                                         "surfaceProperties")) {
-            packed.visual.surfaceProperties = SurfaceProperties::fromData(
-                ludork::runtime::value_reader::requireMap(
-                    *surface, source + ".surfaceProperties"));
-        }
+        item.optional("surfaceProperties", packed.visual.surfaceProperties);
         packed.material = ludork::engine::materials::MaterialResource::load(
             packed.visual.material);
         packed.material->validateParameters(packed.visual.materialParameters);

@@ -1,7 +1,12 @@
 #include "Protocol/PreviewMessageNames.hpp"
 #include "Protocol/PreviewProtocol.hpp"
+#include "Rendering/PixelConversion.hpp"
 
+#include <Archive/MemoryReader.hpp>
+#include <Archive/MemoryWriter.hpp>
 #include <Runtime/Json.hpp>
+#include <Runtime/StructuredArchive.hpp>
+#include <Utf8Path.hpp>
 
 #include <array>
 #include <cstdio>
@@ -17,15 +22,6 @@ namespace ludork::preview_host {
 namespace {
 
 constexpr std::uint32_t maximumMessageSize = 64u * 1024u * 1024u;
-
-std::array<std::uint8_t, 4> littleEndian(std::uint32_t value) {
-    return {
-        static_cast<std::uint8_t>(value & 0xffu),
-        static_cast<std::uint8_t>((value >> 8u) & 0xffu),
-        static_cast<std::uint8_t>((value >> 16u) & 0xffu),
-        static_cast<std::uint8_t>((value >> 24u) & 0xffu),
-    };
-}
 
 }  // namespace
 
@@ -47,6 +43,21 @@ RuntimeData errorResponse(const std::string& message) {
         {"type", RuntimeData(protocol::response::Error)},
         {"message", RuntimeData(message)},
     }));
+}
+
+void writeFrameFields(RuntimeData::Map& response, std::int64_t width,
+                      std::int64_t height, const std::filesystem::path& path,
+                      std::int64_t offset) {
+    const runtime::StructuredArchive::Writer frame(response, "Preview frame");
+    frame.field("width", width);
+    frame.field("height", height);
+    frame.field("stride", width * preview_pixels::BytesPerPixel);
+    RuntimeData::Map memory;
+    const runtime::StructuredArchive::Writer shared(
+        memory, "Preview frame.sharedMemory");
+    shared.field("filePath", standard::pathToUtf8(path));
+    shared.field("offset", offset);
+    frame.field("sharedMemory", RuntimeData(std::move(memory)));
 }
 
 void configureProtocolStreams() {
@@ -72,11 +83,8 @@ std::optional<std::string> readMessage() {
     if (std::cin.gcount() != static_cast<std::streamsize>(lengthBytes.size())) {
         throw std::runtime_error("Truncated preview protocol length");
     }
-    const std::uint32_t length =
-        static_cast<std::uint32_t>(lengthBytes[0]) |
-        (static_cast<std::uint32_t>(lengthBytes[1]) << 8u) |
-        (static_cast<std::uint32_t>(lengthBytes[2]) << 16u) |
-        (static_cast<std::uint32_t>(lengthBytes[3]) << 24u);
+    const auto length =
+        standard::MemoryReader(lengthBytes).read<std::uint32_t>();
     if (length == 0 || length > maximumMessageSize) {
         throw std::runtime_error("Invalid preview protocol message length");
     }
@@ -94,8 +102,8 @@ void writeMessage(const RuntimeData& value) {
         throw std::runtime_error(
             "Preview protocol response has an invalid size");
     }
-    const auto length =
-        littleEndian(static_cast<std::uint32_t>(message.size()));
+    std::array<std::uint8_t, 4> length{};
+    standard::MemoryWriter(length).writeCount(message.size());
     std::cout.write(reinterpret_cast<const char*>(length.data()),
                     static_cast<std::streamsize>(length.size()));
     std::cout.write(message.data(),

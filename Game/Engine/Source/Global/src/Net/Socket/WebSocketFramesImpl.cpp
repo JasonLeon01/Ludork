@@ -3,7 +3,10 @@
 #if defined(LUDORK_SERVER_AVAILABLE) && !defined(__EMSCRIPTEN__)
 #include "WebSocketFramesImpl.hpp"
 
+#include <Archive/MemoryReader.hpp>
+#include <Archive/MemoryWriter.hpp>
 #include <Base64.hpp>
+#include <bit>
 #include <UnicodeText.hpp>
 #include <ixwebsocket/IXWebSocketHandshakeKeyGen.h>
 
@@ -108,21 +111,12 @@ int checkUpgrade(std::string_view headers, const std::string& key) {
     return status;
 }
 
-std::uint64_t unsignedBigEndian(std::string_view data) {
-    std::uint64_t result = 0;
-    for (const char byte : data) {
-        result = (result << 8) | static_cast<unsigned char>(byte);
-    }
-    return result;
-}
-
 std::array<std::uint8_t, 4> randomBytes() {
     thread_local std::random_device device;
     const auto bits = std::uniform_int_distribution<std::uint32_t>()(device);
-    return {static_cast<std::uint8_t>(bits),
-            static_cast<std::uint8_t>(bits >> 8),
-            static_cast<std::uint8_t>(bits >> 16),
-            static_cast<std::uint8_t>(bits >> 24)};
+    std::array<std::uint8_t, 4> bytes;
+    standard::MemoryWriter(bytes).write(bits);
+    return bytes;
 }
 
 }  // namespace
@@ -189,21 +183,25 @@ int WebSocketFramesImpl::upgrade(const std::string& authority,
 void WebSocketFramesImpl::write(std::uint8_t opcode, std::string_view payload) {
     std::string frame;
     frame.reserve(payload.size() + 14);
-    frame.push_back(static_cast<char>(0x80 | opcode));
+    standard::MemoryWriter writer(frame, frame.max_size());
+    writer.write<std::uint8_t>(0x80 | opcode);
     if (payload.size() < 126) {
-        frame.push_back(static_cast<char>(0x80 | payload.size()));
+        writer.write<std::uint8_t>(
+            static_cast<std::uint8_t>(0x80 | payload.size()));
+    } else if (payload.size() <= 65535) {
+        writer.write<std::uint8_t>(254);
+        writer.write<std::uint16_t, std::endian::big>(
+            static_cast<std::uint16_t>(payload.size()));
     } else {
-        const auto length = static_cast<std::uint64_t>(payload.size());
-        const bool extended = length > 65535;
-        frame.push_back(static_cast<char>(extended ? 255 : 254));
-        for (int shift = extended ? 56 : 8; shift >= 0; shift -= 8) {
-            frame.push_back(static_cast<char>((length >> shift) & 255));
-        }
+        writer.write<std::uint8_t>(255);
+        writer.write<std::uint64_t, std::endian::big>(payload.size());
     }
     const auto mask = randomBytes();
-    frame.append(reinterpret_cast<const char*>(mask.data()), mask.size());
+    writer.writeBytes(mask);
+    const auto start = writer.tell();
+    writer.writeBytes(payload);
     for (std::size_t i = 0; i < payload.size(); ++i) {
-        frame.push_back(static_cast<char>(payload[i] ^ mask[i % 4]));
+        frame[start + i] ^= mask[i % mask.size()];
     }
     if (!stream_.send(frame, Clock::now() + std::chrono::seconds(10))) {
         throw std::runtime_error("WebSocket send failed.");
@@ -236,9 +234,13 @@ std::optional<WebSocketFramesImpl::Message> WebSocketFramesImpl::next() {
             }
             continue;
         }
-        const auto length = header == 2
-                                ? marker
-                                : unsignedBigEndian(data.substr(2, header - 2));
+        std::uint64_t length = marker;
+        const standard::MemoryReader frame(data);
+        if (header == 4) {
+            length = frame.readAt<std::uint16_t, std::endian::big>(2);
+        } else if (header == 10) {
+            length = frame.readAt<std::uint64_t, std::endian::big>(2);
+        }
         if ((header == 4 && length < 126) || (header == 10 && length < 65536)) {
             throw std::runtime_error("Invalid WebSocket payload length.");
         }
@@ -266,7 +268,7 @@ std::optional<WebSocketFramesImpl::Message> WebSocketFramesImpl::next() {
                 int status = 1005;
                 if (!bytes.empty()) {
                     status =
-                        static_cast<int>(unsignedBigEndian(bytes.substr(0, 2)));
+                        frame.readAt<std::uint16_t, std::endian::big>(header);
                     if (status < 1000 || status == 1004 || status == 1005 ||
                         status == 1006 || (status > 1014 && status < 3000) ||
                         status >= 5000) {

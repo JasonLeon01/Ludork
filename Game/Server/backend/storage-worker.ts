@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
+import { asBuffer } from './binary.ts';
 import { ApiError } from './errors.ts';
 import { encodeName } from './identity.ts';
 import type { StorageRequest } from './storage.ts';
@@ -44,7 +45,7 @@ async function run(request: StorageRequest, signal: AbortSignal): Promise<unknow
     case 'readCategory': return project.read(() => inspectCategory(project, request.account, request.category, request.options));
     case 'search': return project.read(() => search(project, request.options));
     case 'write':
-      for (const item of request.changes) item.value = Buffer.from(item.value.buffer, item.value.byteOffset, item.value.byteLength);
+      for (const item of request.changes) item.value = asBuffer(item.value);
       return project.write(request.changes, signal);
   }
 }

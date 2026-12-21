@@ -131,6 +131,8 @@ jobs:
           python-version: ${{ steps.toolchain.outputs.SERVER_PYTHON_VERSION }}
       - name: Check Server toolchain
         run: python3 tools/build_toolchain.py verify server
+      - name: Check generated network protocol constants
+        run: python3 -m Toolchain.cli.codegen runtime-constants ts Game --check
       - name: Validate Server sources and shared Lua
         working-directory: Game/Server
         run: |

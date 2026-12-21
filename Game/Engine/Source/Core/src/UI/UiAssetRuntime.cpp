@@ -9,6 +9,7 @@
 #include "UiAssets/NodeViewCollector.hpp"
 #include "UiAssets/AssetImpl.hpp"
 
+#include <Runtime/Graphics/StructuredTypes.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
 #include <UI/UiControlAdapterRegistry.hpp>
 #include <UI/UiLayoutEngine.hpp>
@@ -39,80 +40,46 @@ const RuntimeData& BuildContext::Resources::loadAsset(
 
 namespace {
 
+using ludork::engine::ui_asset_runtime_impl::effectiveProperties;
+using ludork::engine::ui_asset_runtime_impl::isProjectControl;
+using ludork::engine::ui_asset_runtime_impl::nestedAssetKey;
+using ludork::engine::ui_asset_runtime_impl::parseDesignSize;
+using ludork::engine::ui_asset_runtime_impl::requireOnlyKeys;
+using ludork::engine::ui_asset_runtime_impl::VectorSizeError;
+using ludork::runtime::StructuredArchive;
 using ludork::runtime::value_reader::findValue;
 using ludork::runtime::value_reader::requireArray;
-using ludork::runtime::value_reader::requireBool;
-using ludork::runtime::value_reader::requireFloat;
-using ludork::runtime::value_reader::requireInt;
 using ludork::runtime::value_reader::requireMap;
-using ludork::runtime::value_reader::requireString;
-
-bool isProjectControl(const std::string& controlId) {
-    return ludork::engine::ui_asset_runtime_impl::isProjectControl(controlId);
-}
-
-std::string nestedAssetKey(const std::string& controlId) {
-    return ludork::engine::ui_asset_runtime_impl::nestedAssetKey(controlId);
-}
-
-sf::Vector2f parseDesignSize(const RuntimeData::Map& asset,
-                             const std::string& source) {
-    return ludork::engine::ui_asset_runtime_impl::parseDesignSize(asset,
-                                                                  source);
-}
 
 UiCanvasSlotData parseCanvasSlot(const RuntimeData& value,
                                  const std::string& source) {
     const RuntimeData::Map& slot = requireMap(value, source);
-    ludork::engine::ui_asset_runtime_impl::requireOnlyKeys(
-        slot, {"anchors", "offsets", "alignment", "autoSize", "zOrder"},
-        source);
+    requireOnlyKeys(slot,
+                    {"anchors", "offsets", "alignment", "autoSize", "zOrder"},
+                    source);
     UiCanvasSlotData result;
     if (const auto anchors = findValue(slot, "anchors")) {
-        const RuntimeData::Map& map = requireMap(*anchors, source + ".anchors");
-        ludork::engine::ui_asset_runtime_impl::requireOnlyKeys(
-            map, {"min", "max"}, source + ".anchors");
-        if (const auto minimum = findValue(map, "min")) {
-            result.anchorMinimum =
-                ludork::engine::ui_asset_runtime_impl::requireVector2f(
-                    *minimum, source + ".anchors.min");
-        }
-        if (const auto maximum = findValue(map, "max")) {
-            result.anchorMaximum =
-                ludork::engine::ui_asset_runtime_impl::requireVector2f(
-                    *maximum, source + ".anchors.max");
-        }
+        const std::string path = source + ".anchors";
+        const auto& map = requireMap(*anchors, path);
+        requireOnlyKeys(map, {"min", "max"}, path);
+        const StructuredArchive::Reader reader(map, path);
+        reader.optional("min", result.anchorMinimum, VectorSizeError);
+        reader.optional("max", result.anchorMaximum, VectorSizeError);
     }
     if (const auto offsets = findValue(slot, "offsets")) {
-        const RuntimeData::Map& map = requireMap(*offsets, source + ".offsets");
-        ludork::engine::ui_asset_runtime_impl::requireOnlyKeys(
-            map, {"left", "top", "right", "bottom"}, source + ".offsets");
-        if (const auto left = findValue(map, "left")) {
-            result.offsetLeft = requireFloat(*left, source + ".offsets.left");
-        }
-        if (const auto top = findValue(map, "top")) {
-            result.offsetTop = requireFloat(*top, source + ".offsets.top");
-        }
-        if (const auto right = findValue(map, "right")) {
-            result.offsetRight =
-                requireFloat(*right, source + ".offsets.right");
-        }
-        if (const auto bottom = findValue(map, "bottom")) {
-            result.offsetBottom =
-                requireFloat(*bottom, source + ".offsets.bottom");
-        }
+        const std::string path = source + ".offsets";
+        const auto& map = requireMap(*offsets, path);
+        requireOnlyKeys(map, {"left", "top", "right", "bottom"}, path);
+        const StructuredArchive::Reader reader(map, path);
+        reader.optional("left", result.offsetLeft);
+        reader.optional("top", result.offsetTop);
+        reader.optional("right", result.offsetRight);
+        reader.optional("bottom", result.offsetBottom);
     }
-    if (const auto alignment = findValue(slot, "alignment")) {
-        result.alignment =
-            ludork::engine::ui_asset_runtime_impl::requireVector2f(
-                *alignment, source + ".alignment");
-    }
-    if (const auto autoSize = findValue(slot, "autoSize")) {
-        result.autoSize = requireBool(*autoSize, source + ".autoSize");
-    }
-    if (const auto zOrder = findValue(slot, "zOrder")) {
-        result.zOrder = requireInt(*zOrder, source + ".zOrder");
-    }
+    const StructuredArchive::Reader reader(slot, source);
+    reader.optional("alignment", result.alignment, VectorSizeError);
+    reader.optional("autoSize", result.autoSize);
+    reader.optional("zOrder", result.zOrder);
 
     auto unit = [&](float number, const std::string& field) {
         if (number < 0.0f || number > 1.0f) {
@@ -173,7 +140,8 @@ void registerTemplateNames(const RuntimeData& value, const std::string& source,
     if (!nameValue || !childrenValue) {
         throw std::invalid_argument(source + " requires name and children");
     }
-    const std::string name = requireString(*nameValue, source + ".name");
+    const std::string name =
+        StructuredArchive::read<std::string>(*nameValue, source + ".name");
     if (!localNames.insert(name).second) {
         throw std::invalid_argument("Duplicate UI node name " + name);
     }
@@ -253,36 +221,25 @@ void attachChildren(const std::shared_ptr<UiRuntimeNode>& node,
 void applyCommonProperties(UiRuntimeNode& node,
                            const RuntimeData::Map& properties,
                            const std::string& source) {
-    if (const auto visible = findValue(properties, "visible")) {
-        node.control->setVisible(requireBool(*visible, source + ".visible"));
+    const StructuredArchive::Reader reader(properties, source);
+    bool visible;
+    if (reader.optional("visible", visible)) {
+        node.control->setVisible(visible);
     }
-    if (const auto rotation = findValue(properties, "rotation")) {
-        node.control->setRotationDegrees(
-            requireFloat(*rotation, source + ".rotation"));
+    float rotation;
+    if (reader.optional("rotation", rotation)) {
+        node.control->setRotationDegrees(rotation);
     }
-    if (const auto scale = findValue(properties, "scale")) {
-        node.renderScale =
-            ludork::engine::ui_asset_runtime_impl::requireVector2f(
-                *scale, source + ".scale");
+    if (reader.optional("scale", node.renderScale, VectorSizeError)) {
         if (node.renderScale.x < 0.0f || node.renderScale.y < 0.0f) {
             throw std::invalid_argument(source + ".scale cannot be negative");
         }
         node.control->setScale(node.renderScale);
     }
-    if (const auto origin = findValue(properties, "origin")) {
-        node.control->setOrigin(
-            ludork::engine::ui_asset_runtime_impl::requireVector2f(
-                *origin, source + ".origin"));
+    sf::Vector2f origin;
+    if (reader.optional("origin", origin, VectorSizeError)) {
+        node.control->setOrigin(origin);
     }
-}
-
-RuntimeData::Map effectiveProperties(const RuntimeData::Map& node,
-                                     const RuntimeData::Map& properties,
-                                     const std::string& controlId,
-                                     bool designMode,
-                                     const std::string& source) {
-    return ludork::engine::ui_asset_runtime_impl::effectiveProperties(
-        node, properties, controlId, designMode, source);
 }
 
 std::shared_ptr<UiRuntimeNode> buildNode(
@@ -291,7 +248,7 @@ std::shared_ptr<UiRuntimeNode> buildNode(
     ludork::engine::ui_asset_runtime_impl::BuildContext& context,
     std::unordered_set<std::string>& localNames, bool root) {
     const RuntimeData::Map& data = requireMap(value, source);
-    ludork::engine::ui_asset_runtime_impl::requireOnlyKeys(
+    requireOnlyKeys(
         data, {"name", "controlId", "properties", "slot", "editor", "children"},
         source);
     const auto nameValue = findValue(data, "name");
@@ -304,8 +261,10 @@ std::shared_ptr<UiRuntimeNode> buildNode(
     }
 
     std::shared_ptr<UiRuntimeNode> result = std::make_shared<UiRuntimeNode>();
-    result->name = requireString(*nameValue, source + ".name");
-    result->controlId = requireString(*controlIdValue, source + ".controlId");
+    result->name =
+        StructuredArchive::read<std::string>(*nameValue, source + ".name");
+    result->controlId = StructuredArchive::read<std::string>(
+        *controlIdValue, source + ".controlId");
     if (result->name.empty() || result->controlId.empty()) {
         throw std::invalid_argument(source +
                                     " name and controlId cannot be empty");
@@ -470,14 +429,13 @@ std::shared_ptr<UiAssetInstanceState> buildAsset(
     try {
         const RuntimeData::Map& asset =
             requireMap(value, "UI asset " + expectedAssetKey);
-        ludork::engine::ui_asset_runtime_impl::requireOnlyKeys(
-            asset, {"type", "designSize", "palette", "root", "animations"},
-            "UI asset " + expectedAssetKey);
-        const auto type = findValue(asset, "type");
+        requireOnlyKeys(asset,
+                        {"type", "designSize", "palette", "root", "animations"},
+                        "UI asset " + expectedAssetKey);
+        const StructuredArchive::Reader fields(asset, expectedAssetKey);
         const auto paletteValue = findValue(asset, "palette");
         const auto rootValue = findValue(asset, "root");
-        if (!type ||
-            requireString(*type, expectedAssetKey + ".type") != "uiAsset") {
+        if (fields.valueOr<std::string>("type", {}) != "uiAsset") {
             throw std::invalid_argument(expectedAssetKey +
                                         " must be a uiAsset");
         }
@@ -488,9 +446,9 @@ std::shared_ptr<UiAssetInstanceState> buildAsset(
         const RuntimeData::Map& palette =
             requireMap(*paletteValue, expectedAssetKey + ".palette");
         if (nested) {
-            const auto exposed = findValue(palette, "exposed");
-            if (!exposed ||
-                !requireBool(*exposed, expectedAssetKey + ".palette.exposed")) {
+            const StructuredArchive::Reader paletteFields(
+                palette, expectedAssetKey + ".palette");
+            if (!paletteFields.valueOr("exposed", false)) {
                 throw std::invalid_argument(
                     "Nested UI asset must be exposed: " +
                     assetReferenceChain(context));

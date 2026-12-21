@@ -11,9 +11,10 @@
 #include <Graphics/AutoTileAtlas.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
 #include <Runtime/AssetStore.hpp>
+#include <Runtime/Graphics/StructuredTypes.hpp>
 #include <Runtime/Json.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
-#include <Utf8Path.hpp>
+#include <Runtime/StructuredArchive.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/System/MemoryInputStream.hpp>
@@ -25,29 +26,24 @@
 #include <set>
 #include <span>
 #include <stdexcept>
+#include <utility>
 
 namespace ludork::preview_host {
+using runtime::StructuredArchive;
 namespace {
 
 std::int64_t revision(const RuntimeData::Map& request,
                       const std::string& name) {
-    return ludork::runtime::value_reader::requireInteger(
+    return StructuredArchive::read<std::int64_t>(
         map_preview_data::required(request, name), "Map request." + name);
 }
 
 sf::IntRect textureRect(const RuntimeData::Map& value) {
-    const RuntimeData::Array& fields = map_preview_data::array(
-        map_preview_data::required(value, "textureRect"));
-    if (fields.size() != 4) {
-        throw std::invalid_argument(
-            "Map sprite textureRect must have four elements");
-    }
-    int parts[4];
-    for (std::size_t index = 0; index < 4; ++index) {
-        parts[index] = ludork::runtime::value_reader::requireInt(
-            fields[index], "Map textureRect");
-    }
-    return {{parts[0], parts[1]}, {parts[2], parts[3]}};
+    const RuntimeData& rect = map_preview_data::required(value, "textureRect");
+    static_cast<void>(map_preview_data::array(rect));
+    return StructuredArchive::read<sf::IntRect>(rect, "Map sprite textureRect",
+                                                " must have four elements",
+                                                "Map textureRect");
 }
 
 double milliseconds(std::chrono::steady_clock::time_point begin,
@@ -232,14 +228,18 @@ std::shared_ptr<TileLayer> MapPreviewSession::Impl::updateLayer(
             }
         }
     }
-    const std::string signature = stringifyJSON(RuntimeData(object({
-        {"width", RuntimeData(static_cast<std::int64_t>(width))},
-        {"height", RuntimeData(static_cast<std::int64_t>(height))},
-        {"tilesetKey", RuntimeData(tilesetKey)},
-        {"tileset", tilesetValue == nullptr ? RuntimeData() : *tilesetValue},
-        {"autoTiles", RuntimeData(std::move(autoSignature))},
-        {"materialRevision", RuntimeData(materialRevision)},
-    })));
+    RuntimeData::Map signatureFields;
+    const StructuredArchive::Writer signatureWriter(signatureFields,
+                                                    "Map layer");
+    signatureWriter.field("width", width);
+    signatureWriter.field("height", height);
+    signatureWriter.field("tilesetKey", tilesetKey);
+    signatureWriter.field(
+        "tileset", tilesetValue == nullptr ? RuntimeData() : *tilesetValue);
+    signatureWriter.field("autoTiles", RuntimeData(std::move(autoSignature)));
+    signatureWriter.field("materialRevision", materialRevision);
+    const std::string signature =
+        stringifyJSON(RuntimeData(std::move(signatureFields)));
     Layer& cached = layers[cacheKey];
     if (!cached.graphics || cached.signature != signature) {
         TileLayerData data(layerName, tileSet, tileGrid, autoGrid, pool, keys);
@@ -309,15 +309,16 @@ void MapPreviewSession::Impl::updateSprite(std::size_t index,
         map_preview_data::number(fields, "presentationOpacity", 1);
     if (const RuntimeData* surface =
             map_preview_data::optional(fields, "surfaceProperties")) {
-        sprite.surfaceProperties =
-            SurfaceProperties::fromData(map_preview_data::map(*surface));
+        sprite.surfaceProperties = StructuredArchive::read<SurfaceProperties>(
+            *surface, "Map preview object");
     }
     sprite.affectsLighting = map_preview_data::boolean(fields, "visible", true);
     sprite.visible = true;
     sprite.material = map_preview_data::text(fields, "material");
     if (const RuntimeData* parameters =
             map_preview_data::optional(fields, "materialParameters")) {
-        sprite.materialParameters = map_preview_data::map(*parameters);
+        sprite.materialParameters = StructuredArchive::read<RuntimeData::Map>(
+            *parameters, "Map preview object");
     }
     sprite.materialResource =
         ludork::engine::materials::MaterialResource::load(sprite.material);
@@ -462,8 +463,8 @@ void MapPreviewSession::Impl::updateScene(const RuntimeData::Map& data) {
     scene.layerOrder.clear();
     for (const RuntimeData& value : map_preview_data::array(
              map_preview_data::required(data, "layerOrder"))) {
-        scene.layerOrder.push_back(ludork::runtime::value_reader::requireString(
-            value, "Map layer order"));
+        scene.layerOrder.push_back(
+            StructuredArchive::read<std::string>(value, "Map layer order"));
     }
     const RuntimeData::Map& tilesetData =
         map_preview_data::map(map_preview_data::required(data, "tilesets"));
@@ -533,10 +534,10 @@ RuntimeData MapPreviewSession::Impl::render(const RuntimeData::Map& request,
                                             FrameFiles& frameFiles) {
     activate();
     const auto applyBegin = std::chrono::steady_clock::now();
-    const float particleDelta = ludork::runtime::value_reader::requireFloat(
+    const float particleDelta = StructuredArchive::read<float>(
         map_preview_data::required(request, "particleDelta"),
         "Map request.particleDelta");
-    const bool resetParticleMotion = ludork::runtime::value_reader::requireBool(
+    const bool resetParticleMotion = StructuredArchive::read<bool>(
         map_preview_data::required(request, "resetParticleMotion"),
         "Map request.resetParticleMotion");
     if (particleDelta < 0 || particleDelta > MaximumParticleDeltaSeconds) {
@@ -712,29 +713,21 @@ RuntimeData MapPreviewSession::Impl::render(const RuntimeData::Map& request,
     bgraFromPremultipliedRgba(image, output.getSize(), pixels);
     const std::filesystem::path& path = frameFiles.path();
     const auto end = std::chrono::steady_clock::now();
-    return RuntimeData(object({
-        {"type", RuntimeData(FrameResponse)},
-        {"sessionId", RuntimeData(sessionId)},
-        {"generation", RuntimeData(generation)},
-        {"width", RuntimeData(static_cast<std::int64_t>(width))},
-        {"height", RuntimeData(static_cast<std::int64_t>(height))},
-        {"stride", RuntimeData(static_cast<std::int64_t>(width) *
-                               preview_pixels::BytesPerPixel)},
-        {"pixelFormat", RuntimeData(preview_pixels::Format)},
-        {"previewSceneApplyMs",
-         RuntimeData(milliseconds(applyBegin, applyEnd))},
-        {"renderMilliseconds",
-         RuntimeData(milliseconds(renderBegin, readbackBegin))},
-        {"previewReadbackMs",
-         RuntimeData(milliseconds(readbackBegin, transferBegin))},
-        {"previewTransferMs", RuntimeData(milliseconds(transferBegin, end))},
-        {"statistics", mapRenderStatistics(renderer.statistics())},
-        {"sharedMemory",
-         RuntimeData(object({
-             {"filePath", RuntimeData(ludork::standard::pathToUtf8(path))},
-             {"offset", RuntimeData(std::int64_t{0})},
-         }))},
-    }));
+    RuntimeData::Map response;
+    const StructuredArchive::Writer writer(response, "Map frame");
+    writer.field("type", std::string(FrameResponse));
+    writer.field("sessionId", sessionId);
+    writer.field("generation", generation);
+    writeFrameFields(response, width, height, path);
+    writer.field("pixelFormat", std::string(preview_pixels::Format));
+    writer.field("previewSceneApplyMs", milliseconds(applyBegin, applyEnd));
+    writer.field("renderMilliseconds",
+                 milliseconds(renderBegin, readbackBegin));
+    writer.field("previewReadbackMs",
+                 milliseconds(readbackBegin, transferBegin));
+    writer.field("previewTransferMs", milliseconds(transferBegin, end));
+    writer.field("statistics", mapRenderStatistics(renderer.statistics()));
+    return RuntimeData(std::move(response));
 }
 
 void MapPreviewSession::Impl::clearScene(bool releaseEmitterResources) {

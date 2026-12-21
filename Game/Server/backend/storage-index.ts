@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { crc32 } from 'node:zlib';
+import { tag } from './binary.ts';
 import { invalid, maxNodes } from './wire.ts';
 import type { PageOptions } from './storage.ts';
 
@@ -180,7 +181,7 @@ export class StorageIndex {
 
   atCheckpoint(file: string, item: Field): Location | undefined {
     const category = this.get(item.account, item.category)!;
-    const live = item.value[0] === 0 ? category.marker : category.fields.get(item.field);
+    const live = item.value[0] === tag.nil ? category.marker : category.fields.get(item.field);
     if (live && live.file === file && live.offset === item.position) return live;
     return this.frozen!.previous.get(file + ':' + item.position);
   }
@@ -195,7 +196,7 @@ export class StorageIndex {
         replace?.(previous, location, value);
         group.size -= previous.length;
       }
-      if (value[0] === 0) {
+      if (value[0] === tag.nil) {
         if (previous) { --this.fieldCount; group.names.delete(field); group.fields.delete(field); }
       } else {
         if (!previous) { ++this.fieldCount; group.names.add(field); }
@@ -206,7 +207,7 @@ export class StorageIndex {
         if (group.marker) this.retire(group.marker);
         // Keep a deletion if it carries the category's most recent timestamp,
         // even when no fields remain.
-        group.marker = value[0] === 0 ? location : undefined;
+        group.marker = value[0] === tag.nil ? location : undefined;
         group.sequence = record.sequence;
         group.updated = record.time;
       }
