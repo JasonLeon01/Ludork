@@ -235,6 +235,8 @@ Chaque **message applicatif** occupe un message WebSocket binaire. Le premier oc
 
 L’ID, le module, les noms de gestionnaire et d’événement ainsi que le code d’erreur s’encodent chacun avec une longueur en octets au format `u8` suivie des octets ASCII. Les ID et les noms contiennent de 1 à 128 lettres, chiffres, points, traits de soulignement ou traits d’union. Un code d’erreur comporte de 1 à 64 caractères alphanumériques et commence par une lettre. Le message d’erreur contient une longueur en octets au format `u32` suivie d’au plus 16 Kio de texte UTF-8. Le délai avant une nouvelle tentative est un nombre entier de secondes au format `u32`. Zéro signifie qu’aucun délai n’a été fourni.
 
+Si un message d’erreur dépasse cette limite, le serveur envoie le plus long préfixe possible sans couper de caractère UTF-8 ; la longueur ne compte que les octets du message. Le client natif rejette les messages trop longs et les séquences UTF-8 invalides.
+
 Associez chaque réponse à une requête en attente par son ID. Un ID déjà en attente ou un en-tête de requête mal formé ferme la connexion avec le code `1008`. Les résultats d’une RPC réussie précèdent les événements mis en file par cet appel. `Send` n’a pas d’ID et ne produit aucune réponse, même en cas de refus. Un gestionnaire à sens unique peut néanmoins émettre des événements en cas de succès.
 
 - Chaque connexion accepte jusqu’à 256 requêtes en attente pour un total de 8 Mio, messages à sens unique inclus. Son tampon de sortie est limité à 8 Mio. Le serveur ferme les connexions lentes et utilise les trames ping/pong pour détecter les connexions interrompues. Les [limites du projet et des gestionnaires](<Déploiement et paramètres de l’éditeur.md#configurer-les-limites-du-serveur>) sont configurables.

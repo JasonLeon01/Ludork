@@ -43,6 +43,47 @@ Returning a shared native object first reuses its existing Lua owner. Once that 
 - **Borrowed views:** Read containers via `value.view().array()` or `.map()`, which return optional borrowed views. Array indexing and iteration yield `RuntimeValueView`, and `Map::find` distinguishes a missing key from a stored `nil`. Keep the owning source alive and unmodified while any view or borrowed string is in use. Views cannot be obtained from temporary owning values; call `toValue()`, `toArray()` or `toMap()` when ownership is needed.
 - **Mutation and pure-data conversion:** `getMutableIf<Array/Map>()` materialises or detaches the container being modified. `toData()` shares an existing `RuntimeData` branch or recursively converts bridge containers, rejecting native objects and handles.
 
+## Structured fields in C++
+
+Use `ludork::runtime::StructuredArchive` to convert a record to and from a `RuntimeData` tree. Define `serialize` in the record’s namespace. The reader supplies a mutable record and the writer supplies a const record. Both use the same field names.
+
+```cpp
+#include <Runtime/StructuredArchive.hpp>
+
+struct Label {
+    std::string text;
+    float opacity = 1.f;
+};
+
+template <typename T>
+    requires std::same_as<std::remove_const_t<T>, Label>
+void serialize(auto& archive, T& label) {
+    archive.field("text", label.text);
+    archive.defaulted("opacity", label.opacity, 1.f);
+}
+
+Label roundTrip(const Label& label) {
+    using ludork::runtime::StructuredArchive;
+    RuntimeData data = StructuredArchive::write(label, "Label");
+    return StructuredArchive::read<Label>(data, "Label");
+}
+```
+
+| Helper | On read | On write |
+|---|---|---|
+| `field(name, value)` | Requires the key to be present | Writes the field |
+| `optional(name, value)` | Leaves the member unchanged if the key is absent | Writes the member even when equal to its initial value (writes `null` for an empty `std::optional<T>`) |
+| `defaulted(name, value, fallback)` | Assigns `fallback` if the key is absent | Omits the field when equal to `fallback` |
+| `present(name, opt)` | Resets `std::optional<T>` if the key is absent or `null` | Omits the key when empty; writes values including `false` and zero |
+| `omitEmpty(name, container)` | Clears the container if the key is absent | Omits the key when the container is empty |
+
+An explicit `null` still goes through type checking unless the member is `std::optional<T>`: for example, a missing `opacity` becomes `1.f`, zero stays zero and `null` fails; likewise `AutoTile.materialParameters` accepts an object and rejects `null`.
+
+- **Direct map access:** Construct `StructuredArchive::Reader` from a borrowed `RuntimeMapView` or `StructuredArchive::Writer` from a writable `RuntimeData::Map`, followed by a diagnostic source name (which adds no field to the output and appears in nested error paths such as `Window.labels[0].text`). Only requested fields are read. Use `reader.record("fonts").required<RuntimeArrayView>("value")` to borrow a required nested array without copying, `valueOr<T>(name, fallback)` to fall back only when a key is absent, `find(name)` to get an optional borrowed view distinguishing absent keys from explicit `null`, and `findAs<T>(name)` to get a borrowed pointer for an exact storage type (`nullptr` on a missing key or type mismatch, useful when both indicate a cache miss). Keep the source alive and unchanged while using these views and pointers.
+- **Tuples:** `StructuredArchive::tuple(source, a, b, c)` builds a `RuntimeData` array in argument order (order matters when the array forms part of a cache key).
+- **Supported types:** Use `std::vector<T>` for arrays, `std::array<T, N>` for fixed lengths and `std::unordered_map<std::string, T>` for objects. `RuntimeNumber` preserves the distinction between integers and floating-point values. The integer codec accepts `std::int8_t` and `std::uint8_t`, whereas character types (`char`, `wchar_t`, `char8_t`, `char16_t`, `char32_t`) require an explicit codec.
+- **Scoped enums and SFML types:** To store a scoped enum `E` as its underlying integer, define `void validateArchiveEnum(E value, const std::string& source)` in its namespace or as a friend of the enclosing class. It runs on both reads and writes and must throw `std::invalid_argument` for any value outside the allowed set (including gaps between members); otherwise provide a `StructuredCodec<E>` specialisation or compilation fails. Include `<Runtime/Graphics/StructuredTypes.hpp>` for SFML vectors, rectangles and colours (four integer RGBA channels in `0..255`; pass `StructuredCodec<sf::Color>::Channels::RgbOrRgba` as the third argument to `read<sf::Color>` to accept RGB with an implicit alpha of 255).
+
 ## Lua references and session lifetime
 
 Ordinary argument and result passing preserves `RuntimeValue` directly. For explicit conversion and Lua-reference operations, include `<Runtime/RuntimeReference.hpp>`:

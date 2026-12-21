@@ -43,6 +43,47 @@ Renvoyer un objet natif partagé réutilise d’abord son propriétaire Lua exis
 - **Vues empruntées :** Lisez les conteneurs via `value.view().array()` ou `.map()`, qui renvoient des vues empruntées optionnelles. L’indexation et l’itération des tableaux produisent `RuntimeValueView`, et `Map::find` distingue une clé absente d’un `nil` stocké. Gardez la source propriétaire vivante et non modifiée tant qu’une vue ou une chaîne empruntée est utilisée. Les vues ne peuvent pas être obtenues à partir de valeurs propriétaires temporaires ; appelez `toValue()`, `toArray()` ou `toMap()` lorsque la possession est nécessaire.
 - **Modification et conversion en données pures :** `getMutableIf<Array/Map>()` matérialise ou détache le conteneur en cours de modification. `toData()` partage une branche `RuntimeData` existante ou convertit récursivement les conteneurs passerelle, en rejetant les objets natifs et les handles.
 
+## Champs structurés en C++
+
+Utilisez `ludork::runtime::StructuredArchive` pour convertir une structure C++ en arbre `RuntimeData` et inversement. Définissez `serialize` dans l’espace de noms de la structure. La lecture reçoit une structure modifiable et l’écriture une structure constante. Les deux utilisent la même déclaration de champs.
+
+```cpp
+#include <Runtime/StructuredArchive.hpp>
+
+struct Label {
+    std::string text;
+    float opacity = 1.f;
+};
+
+template <typename T>
+    requires std::same_as<std::remove_const_t<T>, Label>
+void serialize(auto& archive, T& label) {
+    archive.field("text", label.text);
+    archive.defaulted("opacity", label.opacity, 1.f);
+}
+
+Label roundTrip(const Label& label) {
+    using ludork::runtime::StructuredArchive;
+    RuntimeData data = StructuredArchive::write(label, "Label");
+    return StructuredArchive::read<Label>(data, "Label");
+}
+```
+
+| Méthode | En lecture | En écriture |
+|---|---|---|
+| `field(name, value)` | Exige la présence de la clé | Écrit le champ |
+| `optional(name, value)` | Laisse le membre inchangé si la clé manque | Écrit le membre même s’il a sa valeur initiale (écrit `null` pour un `std::optional<T>` vide) |
+| `defaulted(name, value, fallback)` | Affecte `fallback` si la clé manque | Omet le champ s’il est égal à `fallback` |
+| `present(name, opt)` | Réinitialise `std::optional<T>` si la clé manque ou vaut `null` | Omet la clé si vide ; écrit toute valeur présente, y compris `false` et zéro |
+| `omitEmpty(name, container)` | Vide le conteneur si la clé manque | Omet la clé si le conteneur est vide |
+
+Une valeur `null` explicite reste soumise au contrôle de type sauf si le membre est un `std::optional<T>` : par exemple, un champ `opacity` absent donne `1.f`, zéro reste zéro et `null` déclenche une erreur ; de même, `AutoTile.materialParameters` accepte un objet et refuse `null`.
+
+- **Accès direct à un dictionnaire :** Construisez `StructuredArchive::Reader` à partir d’une vue empruntée `RuntimeMapView` ou `StructuredArchive::Writer` à partir d’un `RuntimeData::Map` modifiable, suivi d’un nom de source pour le diagnostic (absent des données écrites et affiché dans les chemins d’erreur tels que `Window.labels[0].text`). Seuls les champs demandés sont lus. Utilisez `reader.record("fonts").required<RuntimeArrayView>("value")` pour emprunter un tableau imbriqué obligatoire sans copie, `valueOr<T>(name, fallback)` pour n’utiliser la valeur de repli qu’en l’absence de clé, `find(name)` pour obtenir une vue empruntée facultative distinguant clé absente et `null` explicite, et `findAs<T>(name)` pour obtenir un pointeur emprunté sur un type stocké exact (`nullptr` si la clé manque ou si le type diffère, utile lorsque les deux cas indiquent un défaut de cache). Gardez la source vivante et inchangée tant que ces vues et pointeurs sont utilisés.
+- **Tuples :** `StructuredArchive::tuple(source, a, b, c)` construit un tableau `RuntimeData` dans l’ordre des arguments (cet ordre compte lorsque le tableau entre dans le calcul d’une clé de cache).
+- **Types pris en charge :** Utilisez `std::vector<T>` pour les tableaux, `std::array<T, N>` pour les longueurs fixes et `std::unordered_map<std::string, T>` pour les objets. `RuntimeNumber` préserve la distinction entre entiers et nombres à virgule flottante. Le codec des entiers accepte `std::int8_t` et `std::uint8_t`, tandis que les types de caractères (`char`, `wchar_t`, `char8_t`, `char16_t`, `char32_t`) nécessitent un codec explicite.
+- **Énumérations à portée limitée et types SFML :** Pour stocker une énumération à portée limitée `E` sous forme d’entier sous-jacent, définissez `void validateArchiveEnum(E value, const std::string& source)` dans son espace de noms ou comme fonction amie de la classe englobante. Appelée en lecture comme en écriture, elle doit lever `std::invalid_argument` pour toute valeur hors de l’ensemble autorisé (y compris les écarts entre membres) ; sinon, fournissez une spécialisation de `StructuredCodec<E>` pour que le code compile. Incluez `<Runtime/Graphics/StructuredTypes.hpp>` pour les vecteurs, rectangles et couleurs SFML (quatre canaux RGBA entiers dans `0..255` ; passez `StructuredCodec<sf::Color>::Channels::RgbOrRgba` en troisième argument de `read<sf::Color>` pour accepter le format RGB avec un alpha implicite de 255).
+
 ## Références Lua et durée de vie de la session
 
 Le passage ordinaire d’arguments et de résultats préserve `RuntimeValue` directement. Pour les opérations explicites de conversion et de référence Lua, incluez `<Runtime/RuntimeReference.hpp>` :

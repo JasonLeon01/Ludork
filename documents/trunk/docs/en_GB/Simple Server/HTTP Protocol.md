@@ -235,6 +235,8 @@ Connect to `ws://host:7100/api/v1/net` for the [example deployment](<Deployment 
 
 ID, module, handler name, event name and error code each use a `u8` byte count followed by ASCII bytes. IDs and names contain 1–128 letters, digits, dots, underscores or hyphens. Error codes contain 1–64 alphanumeric characters and start with a letter. An error message uses a `u32` byte count followed by up to 16 KiB of UTF-8. The retry delay is a `u32` number of whole seconds, with zero indicating no delay was supplied.
 
+If an error message exceeds this limit, the server sends the longest prefix that fits without splitting a UTF-8 character; the byte count covers only the message bytes. The native client rejects oversized messages and invalid UTF-8.
+
 Match each response to a pending request by ID. A duplicate pending ID or malformed request header closes the connection with code `1008`. Successful RPC results precede events queued by that call. `Send` has no ID and produces no response, even when rejected. A successful one-way handler can still emit events.
 
 - Each connection allows 256 outstanding requests and 8 MiB of request data, including one-way messages. Its outgoing buffer is limited to 8 MiB. The server closes slow connections and uses ping/pong to detect dead peers. Project and handler budgets are [configurable](<Deployment and Editor Settings.md#configure-runtime-limits>).
