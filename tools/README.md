@@ -423,7 +423,7 @@ Additional Toolchain commands:
 | `ludork-codegen runtime-constants cpp <project-root> <output-directory>` | Generate neutral headers under `LudorkGenerated`, including `NetProtocolConstants.hpp`. |
 | `ludork-codegen runtime-constants ts Game [--check]` | Generate `Game/Server/backend/net-protocol.generated.ts` from `Toolchain/runtime_formats.py`. Keep this file with the server sources. Pass `--check` to report missing or stale output without writing. |
 
-`runtime_formats.py` owns archive/encrypted-format values. Runtime constants also read the single decimal `LUDORK_MAX_SHADER_LIGHTS` definition (1–256) in `Engine/Shaders/Lighting/UnoccludedLightPass.frag`. CMake generates headers for game, preview and no-Lua builds under Intermediate, without rewriting identical output. Rebuild Toolchain and native code after changing Python definitions. Rebuild native code after changing built-in shaders or the light limit.
+`runtime_formats.py` owns archive, encrypted-payload and network-protocol definitions. Runtime constants also read the single decimal `LUDORK_MAX_SHADER_LIGHTS` definition (1–256) in `Engine/Shaders/Lighting/UnoccludedLightPass.frag`. CMake generates headers for game, preview and no-Lua builds under Intermediate, without rewriting identical output. Rebuild Toolchain and native code after changing Python definitions. Rebuild native code after changing built-in shaders or the light limit.
 
 The same command embeds GLSL from `Engine/Shaders/<Module>/` into `LudorkGenerated/Shaders/<Module>.hpp`. Use PascalCase directory and file names. A `.vert` or `.frag` file becomes a `Vertex` or `Fragment` symbol in the module namespace. Nested directories add namespaces. Register complete programs explicitly and use shared fragments only when assembling their consumers. Project shaders under `Assets/Shaders` remain runtime assets.
 
@@ -473,7 +473,7 @@ The package finaliser writes `Data/RuntimeSettings.json` with `encryptShaders` a
 
 ### Binary format checks
 
-Run `python -m tools.runtime_formats.golden_test` to check the Python toolchain alone. To include native readers and writers, use the prepared checkout and an MSVC developer shell on Windows. Run these commands at the repository root.
+Run `python -m tools.runtime_formats.golden_test` to check the Python toolchain alone. To include native readers and writers, run these commands from the repository root in an MSVC developer shell on a prepared Windows checkout:
 
 ```sh
 cmake -S tools/runtime_formats -B obj/runtime-formats -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -481,7 +481,7 @@ cmake --build obj/runtime-formats --config Release --target LudorkRuntimeFormats
 python -X utf8 -m tools.runtime_formats.golden_test obj/runtime-formats/bin/Release/LudorkRuntimeFormatsTest.exe
 ```
 
-The test builds the runtime without Lua and checks LDC data, shader payloads and LDPak archives. Compare the header and uncompressed content independently when zlib versions produce different compressed bytes. Review changes to the fixed vectors against the file format before editing them. Running the test never rewrites them.
+The test builds the runtime without Lua and checks LDC data, shader payloads and LDPak archives against fixed vectors. When zlib versions produce different compressed bytes, it compares the header and uncompressed content independently. Review any vector changes against the format specification before editing; running the test never rewrites them.
 
 ## Game packaging options
 

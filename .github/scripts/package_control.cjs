@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 
 const templateAssets = [
   'game-source.tar.gz', 'game-source-ffmpeg.tar.gz',
@@ -27,6 +28,35 @@ async function shouldRun({ github, context, core }, workflow, markerName) {
     throw new Error('Scheduled packages must run on the default branch.');
   }
 
+  let latestPackage;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      latestPackage = await findLatestPackage(github, context, workflow, markerName, defaultBranch);
+      break;
+    } catch (error) {
+      const retryable = !error.status || [404, 408, 429].includes(error.status) || error.status >= 500;
+      if (!retryable || attempt >= 3) {
+        core.warning(`Cannot verify the last successful package. Building anyway. ${error.message}`);
+        core.setOutput('should_build', true);
+        return true;
+      }
+      core.warning(`Refreshing package history after a failed lookup: ${error.message}`);
+      await delay(1000 * attempt);
+    }
+  }
+
+  if (latestPackage) {
+    const { run } = latestPackage;
+    core.info(`Latest successful default-branch package: ${run.head_sha} (run ${run.id}).`);
+  } else {
+    core.info('No previous successful default-branch package found.');
+  }
+  const build = !latestPackage || latestPackage.run.head_sha !== context.sha;
+  core.setOutput('should_build', build);
+  return build;
+}
+
+async function findLatestPackage(github, context, workflow, markerName, defaultBranch) {
   let latestPackage;
   for (let page = 1; ; page++) {
     const { data } = await github.rest.actions.listWorkflowRuns({
@@ -67,17 +97,7 @@ async function shouldRun({ github, context, core }, workflow, markerName) {
     if (data.workflow_runs.length < 100) break;
   }
 
-  if (latestPackage) {
-    const { run } = latestPackage;
-    const build = run.head_sha !== context.sha;
-    core.info(`Latest successful default-branch package: ${run.head_sha} (run ${run.id}).`);
-    core.setOutput('should_build', build);
-    return build;
-  }
-
-  core.info('No previous successful default-branch package found.');
-  core.setOutput('should_build', true);
-  return true;
+  return latestPackage;
 }
 
 async function publishRelease({ github, context, core }, assetDirectory) {

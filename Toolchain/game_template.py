@@ -11,14 +11,15 @@ import tempfile
 
 from .file_workers import process_worker_count
 from .packaging_constants import NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, RUNTIME_SETTINGS_FILES
+from .path_utils import is_link
+from .resource_constants import GENERATED_MATERIAL_DIRECTORY, RESOURCE_GROUPS
 from .template_archive import write_archive
 from .template_contents import EXPORT_DIRECTORIES, EXPORT_FILES, GENERAL_DATA_ENUM_DIRECTORY, validate_asset_notices
 
 
-CONTENT_DIRECTORIES = {"Assets", "Data", "Scripts"}
 CONTENT_FILES = {".emmyrc.json", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES_zh_CN.md"}
 _GENERATED_DIRECTORIES = tuple(PurePosixPath(name.casefold()) for name in (
-    *EXPORT_DIRECTORIES, GENERAL_DATA_ENUM_DIRECTORY, "Assets/Shaders/MaterialGenerated",
+    *EXPORT_DIRECTORIES, GENERAL_DATA_ENUM_DIRECTORY, GENERATED_MATERIAL_DIRECTORY,
     *("Scripts/" + name for name in NATIVE_ENUM_DIRECTORIES),
 ))
 _GENERATED_FILES = {name.casefold() for name in (
@@ -38,7 +39,7 @@ def is_content_file(relative: Path) -> bool:
     if spelling.startswith("Server/lua/"):
         return (relative.suffix == ".lua" and folded.parts[2] not in {"framework", "common"}
                 and "stub" not in folded.parts[2:] and not folded.name.endswith(".d.lua"))
-    if not relative.parts or relative.parts[0] not in CONTENT_DIRECTORIES:
+    if not relative.parts or relative.parts[0] not in RESOURCE_GROUPS:
         return False
     if folded.as_posix() in _GENERATED_FILES or any(folded.is_relative_to(path) for path in _GENERATED_DIRECTORIES):
         return False
@@ -49,17 +50,13 @@ def is_content_file(relative: Path) -> bool:
     return not folded.name.endswith((".anim.json", ".luac", ".pyc", ".log"))
 
 
-def link(path: Path) -> bool:
-    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
-
-
 def check_placeholder(relative: Path, source: Path) -> None:
     if relative.as_posix() in PLACEHOLDERS and source.stat().st_size:
         raise ValueError(f"Game template directory placeholder must be empty: {source}")
 
 
 def content_files(source: Path) -> dict[str, Path]:
-    if link(source) or not source.is_dir():
+    if is_link(source) or not source.is_dir():
         raise ValueError(f"Game template directory was not found: {source}")
     files = {}
     spellings = set()
@@ -70,7 +67,7 @@ def content_files(source: Path) -> dict[str, Path]:
                 raise ValueError(f"Unexpected game template directory: {directory / name}")
         for name in [*directories, *names]:
             item = directory / name
-            if link(item):
+            if is_link(item):
                 raise ValueError(f"Game template contains a link: {item}")
             spelling = item.relative_to(source).as_posix().casefold()
             if spelling in spellings:
@@ -111,7 +108,7 @@ def discover(repository: Path) -> dict[str, Path]:
         if folder.name == ".DS_Store":
             continue
         key = folder.name.upper()
-        if not folder.is_dir() or link(folder) or key == "EMPTY" or key in sources:
+        if not folder.is_dir() or is_link(folder) or key == "EMPTY" or key in sources:
             raise ValueError(f"Invalid game template source: {folder}")
         sources[key] = folder
     expected = set(cards) - {"EMPTY"}
@@ -121,7 +118,7 @@ def discover(repository: Path) -> dict[str, Path]:
 
 
 def apply(source: Path, project: Path, *, skip: tuple[str, ...] = (), include_server: bool = False) -> None:
-    if link(project) or not project.is_dir():
+    if is_link(project) or not project.is_dir():
         raise ValueError(f"Missing destination project directory: {project}")
     root = project.resolve()
     if root.is_relative_to(source.resolve()) or source.resolve().is_relative_to(root):
@@ -133,7 +130,7 @@ def apply(source: Path, project: Path, *, skip: tuple[str, ...] = (), include_se
     }
     for name in entries:
         target = root / name
-        if target.resolve() != target or link(target) or target.is_dir():
+        if target.resolve() != target or is_link(target) or target.is_dir():
             raise ValueError(f"Game template file conflicts with a directory or link: {target}")
         for parent in target.parents:
             if parent == root:

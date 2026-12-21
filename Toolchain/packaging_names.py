@@ -8,7 +8,9 @@ from .file_replace import remove_tree
 from .lua_syntax.lexer import tokenize
 from .lua_syntax.syntax_error import LuaSyntaxError
 from .pack_error import PackError
-from .packaging_constants import EXIT_PROJECT
+from .packaging_constants import EXIT_PROJECT, NATIVE_BUILD_DIRECTORIES, PACKAGE_CACHE_DIRECTORIES
+from .path_utils import is_link
+from .resource_constants import RESOURCE_GROUPS
 
 
 _ARTIFACT_NAME_PATTERN = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*;]+')
@@ -108,12 +110,13 @@ def prepare_directory(project: pathlib.Path, output: pathlib.Path) -> pathlib.Pa
     project = project.expanduser().resolve()
     output = output.expanduser().absolute()
     for path in (output, *output.parents):
-        if path.is_symlink() or path.is_junction():
+        if is_link(path):
             raise PackError(f"Package output path must not contain a link: {path}", EXIT_PROJECT)
     output = output.resolve()
     if output == project or output in project.parents:
         raise PackError(f"Package output overlaps the source project: {output}", EXIT_PROJECT)
-    for name in ("Assets", "Data", "Scripts", "Binaries", "EditorCache", "Cache", "bin", "build", "Licenses", "ThirdPartySource", "Engine", "Application", "Intermediate"):
+    for name in (*RESOURCE_GROUPS, "Binaries", *PACKAGE_CACHE_DIRECTORIES, *NATIVE_BUILD_DIRECTORIES,
+                 "Licenses", "ThirdPartySource", "Engine", "Application"):
         if output.is_relative_to(project / name):
             raise PackError(f"Package output overlaps project content: {output}", EXIT_PROJECT)
     if output.exists():

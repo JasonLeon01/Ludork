@@ -20,7 +20,8 @@ from .package_resources import copy_package_legal_files, prepare_runtime_resourc
 from .package_staging import package_staging
 from .packaging_constants import EXIT_PROJECT, EXIT_TOOLCHAIN
 from .packaging_metadata import add_package_arguments, read_package_metadata
-from .resource_constants import ASSET_PATH_PREFIX
+from .path_utils import is_link
+from .resource_constants import ASSET_PATH_PREFIX, RESOURCE_GROUPS
 from .preview import prepare_registry
 from .tool_paths import repository_for_tools, resolve_toolchain_directory, resolve_tools_directory
 from .tool_process import cancellation_signals
@@ -52,7 +53,7 @@ def create_parser() -> argparse.ArgumentParser:
 
 def _ordinary_path(path: pathlib.Path) -> None:
     for parent in (path, *path.parents):
-        if parent.is_symlink() or parent.is_junction():
+        if is_link(parent):
             raise PackError(f"Web package paths must not contain links: {parent}", EXIT_PROJECT)
 
 
@@ -95,12 +96,12 @@ def _validate_project(project: pathlib.Path, *, enable_h5mota_api: bool = False)
             _ordinary_path(path)
             if not path.is_file() or path.stat().st_size == 0:
                 raise PackError(f"Missing h5mota input: {relative}. Update project sources before packaging.", EXIT_PROJECT)
-    for name in ("Assets", "Data", "Scripts"):
+    for name in RESOURCE_GROUPS:
         root = project / name
         if not root.is_dir():
             raise PackError(f"Project resource directory is missing: {root}", EXIT_PROJECT)
         for path in (root, *root.rglob("*")):
-            if path.is_symlink() or path.is_junction():
+            if is_link(path):
                 raise PackError(f"Web package resources must not contain links: {path}", EXIT_PROJECT)
     dependencies = project / "Engine/ThirdParty"
     sfml = (dependencies / "SFML/CMakeLists.txt").read_text(encoding="utf-8-sig")

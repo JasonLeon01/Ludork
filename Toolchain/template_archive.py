@@ -13,6 +13,7 @@ from .packaging_constants import (
     CPP_TEMPLATE_NAMES, RUNTIME_SETTINGS_FILES, SERVER_COMMON_LINK, SERVER_COMMON_TARGET, TEMPLATE_NAMES,
 )
 from .project_entry import ENTRY_SCRIPT, read_entry_template
+from .resource_constants import GENERATED_MATERIAL_DIRECTORY
 from .template_contents import validate_template_server
 
 
@@ -22,7 +23,7 @@ ARCHIVE_TIMESTAMP = 315532800
 def _entries(root: pathlib.Path, platform: str) -> list[pathlib.Path]:
     entries = sorted(root.rglob("*"), key=lambda path: path.relative_to(root).as_posix().encode("utf-8"))
     for path in entries:
-        if getattr(path, "is_junction", lambda: False)():
+        if path.is_junction():
             raise ValueError(f"Template contains a directory junction: {path}")
         mode = path.lstat().st_mode
         if stat.S_ISLNK(mode):
@@ -39,7 +40,7 @@ def _entries(root: pathlib.Path, platform: str) -> list[pathlib.Path]:
             raise ValueError(f"Generated build information must not be in a template: {path}")
         if path.relative_to(root).as_posix() in RUNTIME_SETTINGS_FILES:
             raise ValueError(f"Package runtime settings must not be in a template: {path}")
-        if path.relative_to(root).is_relative_to("Assets/Shaders/MaterialGenerated"):
+        if path.relative_to(root).is_relative_to(GENERATED_MATERIAL_DIRECTORY):
             raise ValueError(f"Generated materials must not be in a template: {path}")
     return entries
 

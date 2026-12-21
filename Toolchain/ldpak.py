@@ -20,6 +20,7 @@ from .binary_archive import MemoryReader, MemoryWriter, decompress_zlib
 from .file_workers import process_worker_count
 from .package_contents import is_excluded
 from .packaging_constants import FILE_BUFFER_SIZE
+from .path_utils import is_link
 from .resource_constants import (
     PACKAGE_EXTENSION,
     RESOURCE_GROUPS,
@@ -87,13 +88,6 @@ def _align(value: int) -> int:
     return (value + ALIGNMENT - 1) & ~(ALIGNMENT - 1)
 
 
-def _is_link(path: pathlib.Path) -> bool:
-    if path.is_symlink():
-        return True
-    is_junction = getattr(path, "is_junction", None)
-    return bool(is_junction is not None and is_junction())
-
-
 def _discard_tree(path: pathlib.Path) -> None:
     try:
         shutil.rmtree(path)
@@ -142,7 +136,7 @@ def _validate_relative_path(relative_path: str) -> None:
 
 
 def _scan_group(group_root: pathlib.Path) -> list[_SourceEntry]:
-    if _is_link(group_root):
+    if is_link(group_root):
         raise LdPakError(
             f"Asset package group must not be a symbolic link: {group_root}"
         )
@@ -160,7 +154,7 @@ def _scan_group(group_root: pathlib.Path) -> list[_SourceEntry]:
             ) from exception
         for child in children:
             source_path = pathlib.Path(child.path)
-            if child.is_symlink() or _is_link(source_path):
+            if is_link(source_path):
                 raise LdPakError(
                     f"Asset packages must not contain symbolic links: {source_path}"
                 )
@@ -218,7 +212,7 @@ def _read_blocks(entries: list[_SourceEntry]) -> Iterator[tuple[_SourceEntry, by
         if entry.is_directory:
             yield entry, b"", 0
             continue
-        if _is_link(entry.source_path):
+        if is_link(entry.source_path):
             raise LdPakError(f"Asset packages must not contain symbolic links: {entry.source_path}")
         with entry.source_path.open("rb") as source:
             chunk = source.read(BLOCK_SIZE)
@@ -395,7 +389,7 @@ def _validate_ldpak_entries(
     require_matching_filename: bool = True,
 ) -> tuple[_ArchiveEntry, ...]:
     package_path = pathlib.Path(package_path)
-    if _is_link(package_path) or not package_path.is_file():
+    if is_link(package_path) or not package_path.is_file():
         raise LdPakError(f"Asset package was not found: {package_path}")
     file_size = package_path.stat().st_size
     if file_size < HEADER.size:
@@ -707,7 +701,7 @@ def validate_ldpak_source(
     expected_entry: str | None = None,
 ) -> tuple[pathlib.Path, ...]:
     runtime_root = pathlib.Path(runtime_root)
-    if _is_link(runtime_root):
+    if is_link(runtime_root):
         raise LdPakError(f"Runtime root must not be a symbolic link: {runtime_root}")
     if not runtime_root.is_dir():
         raise LdPakError(f"Runtime root was not found: {runtime_root}")
@@ -808,7 +802,7 @@ def validate_runtime_ldpak_layout(
     expected_entry: str | None = None,
 ) -> bool:
     runtime_root = pathlib.Path(runtime_root)
-    if _is_link(runtime_root) or not runtime_root.is_dir():
+    if is_link(runtime_root) or not runtime_root.is_dir():
         raise LdPakError(
             f"Runtime root was not found or is a symbolic link: {runtime_root}"
         )

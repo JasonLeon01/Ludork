@@ -24,23 +24,25 @@ from Toolchain.cpp_dependencies.prepare import RecoveryError, publish_sources
 from Toolchain.cpp_dependencies.session import PreparationSession, project_lock
 from Toolchain.file_replace import remove_tree
 from Toolchain.file_workers import process_worker_count
-from Toolchain.game_template import CONTENT_DIRECTORIES, check_placeholder, content_files, discover, is_content_file, link
+from Toolchain.game_template import check_placeholder, content_files, discover, is_content_file
 from Toolchain.packaging_constants import (
-    NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, PACKAGE_CACHE_DIRECTORIES, SERVER_COMMON_LINK, SERVER_COMMON_TARGET,
+    NATIVE_BUILD_DIRECTORIES, NATIVE_ENUM_DIRECTORIES, NATIVE_LUA_FILES, PACKAGE_CACHE_DIRECTORIES,
+    SERVER_COMMON_LINK, SERVER_COMMON_TARGET,
 )
+from Toolchain.path_utils import is_link
 from tools.locale_xlsx_merge import diff_workbook, is_locale_workbook_path, merge_workbooks
 from Toolchain.project_entry import APP_NAME_TOKEN, ENTRY_SCRIPT, ENTRY_TEMPLATE, read_entry_template
-from Toolchain.resource_constants import RESOURCE_PACKAGES
+from Toolchain.resource_constants import RESOURCE_GROUPS, RESOURCE_PACKAGES
 from Toolchain.template_contents import (
     FFMPEG_LICENSE_FILES, GENERATED_IDE_PATHS, RUNTIME_STATE_PATHS, authored_paths, copy_tree, validate_server_source,
 )
 from Toolchain.versions import read_versions
 
 
-_CONTENT_ROOTS = {name.casefold() for name in CONTENT_DIRECTORIES}
+_CONTENT_ROOTS = {name.casefold() for name in RESOURCE_GROUPS}
 _LOCAL_STATE = {name.casefold() for name in (
     *RUNTIME_STATE_PATHS, *PACKAGE_CACHE_DIRECTORIES, *GENERATED_IDE_PATHS, *RESOURCE_PACKAGES,
-    "Main.proj", "Main.sln", "Binaries", "Intermediate", "build", "build-web", "bin", "obj",
+    "Main.proj", "Main.sln", "Binaries", *NATIVE_BUILD_DIRECTORIES, "build-web", "obj",
     "dist", "dist-luac", "ThirdPartySource",
 )}
 _BUILD_DIRS = {"thirdparty", "__pycache__", "build", "bin", "obj"}
@@ -66,7 +68,7 @@ def safe_path(root: Path, name: str) -> Path:
     if relative.is_absolute() or relative.drive or ".." in relative.parts or relative.as_posix() != name:
         raise ValueError(f"Invalid project path: {name}")
     target = root / relative
-    if target.resolve() != target or link(target):
+    if target.resolve() != target or is_link(target):
         raise ValueError(f"Linked project files cannot be synchronized: {target}")
     return target
 
@@ -81,7 +83,7 @@ def link_common(project: Path) -> None:
     if not os.path.lexists(entry):
         entry.symlink_to(target, target_is_directory=True)
         return
-    if not link(entry) or entry.resolve(strict=True) != common:
+    if not is_link(entry) or entry.resolve(strict=True) != common:
         raise ValueError(f"Unexpected Common path: {entry}")
     if entry.is_symlink() and entry.readlink() == target:
         return
@@ -136,14 +138,14 @@ def authored_base(game: Path, exported: set[str]) -> dict[str, Path]:
 
 def local_files(project: Path, known: set[str], exported: set[str]) -> dict[str, Path]:
     files = {name: path for name in known if (path := safe_path(project, name)).is_file()}
-    roots = [*sorted(CONTENT_DIRECTORIES), "Application", "Engine", "Server/lua"]
+    roots = [*sorted(RESOURCE_GROUPS), "Application", "Engine", "Server/lua"]
     for name in roots:
         directory = safe_path(project, name)
         for folder, directories, names in os.walk(directory):
             parent = Path(folder)
             # Build products and prepared native dependencies are outside authored sources.
             directories[:] = [part for part in directories if part.casefold() not in _BUILD_DIRS
-                              and not part.startswith(".") and not link(parent / part)]
+                              and not part.startswith(".") and not is_link(parent / part)]
             for filename in names:
                 relative = (parent / filename).relative_to(project)
                 if name == "Server/lua" and (relative.suffix != ".lua" or filename.startswith((".", "~$"))):

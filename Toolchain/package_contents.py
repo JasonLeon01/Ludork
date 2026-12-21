@@ -7,9 +7,17 @@ from collections.abc import Callable
 from fnmatch import fnmatchcase
 
 from .pack_error import DataCodecError
-from .packaging_constants import GAME_BUILD_TOOL_FILES, PACKAGE_CACHE_DIRECTORIES, RUNTIME_LEGAL_FILES
+from .packaging_constants import (
+    GAME_BUILD_TOOL_FILES,
+    PACKAGE_CACHE_DIRECTORIES,
+    PROJECT_METADATA_DIRECTORIES,
+    RUNTIME_LEGAL_FILES,
+)
+from .path_utils import is_link
 from .preview import PREVIEW_DIRECTORY, is_preview_development_path
-from .resource_constants import ANIMATION_CACHE_SUFFIX, DATA_EXTENSION, DATA_GROUP, MAP_ORDER_FILE, RESOURCE_GROUPS
+from .resource_constants import (
+    ANIMATION_CACHE_SUFFIX, DATA_EXTENSION, DATA_GROUP, GENERATED_MATERIAL_DIRECTORY, MAP_ORDER_FILE, RESOURCE_GROUPS,
+)
 
 
 PACKAGE_RESOURCE_DIRECTORIES = RESOURCE_GROUPS
@@ -19,9 +27,7 @@ PACKAGE_LEGAL_FILES = RUNTIME_LEGAL_FILES
 
 EXCLUDED_NAMES = (
     ".DS_Store",
-    ".git",
-    ".vs",
-    ".idea",
+    *PROJECT_METADATA_DIRECTORIES,
     ".vscode",
     ".emmyrc.json",
     ".luafmt.toml",
@@ -36,7 +42,7 @@ EXCLUDED_PATHS = (
     "Log",
     "Scripts/stub",
     "Scripts/Entry.lua.in",
-    "Assets/Shaders/MaterialGenerated",
+    GENERATED_MATERIAL_DIRECTORY,
     *(f"{PREVIEW_DIRECTORY.as_posix()}/{name}" for name in GAME_BUILD_TOOL_FILES),
     f"{DATA_GROUP}/Maps/{MAP_ORDER_FILE}",
     f"{DATA_GROUP}/Maps/*/{MAP_ORDER_FILE}",
@@ -87,7 +93,7 @@ def copy_ignore(source_root: pathlib.Path) -> Callable[[str, list[str]], set[str
 
 
 def reject_asset_link(path: pathlib.Path) -> None:
-    if path.is_symlink() or path.is_junction():
+    if is_link(path):
         raise DataCodecError(f"Compiled assets must not contain links or junctions: {path}")
 
 

@@ -16,9 +16,13 @@ from .tool_process import cancellation_signals, run as run_tool
 from .file_replace import remove_file, remove_tree, replace_path, wait_until_writable
 from .finalize_package import validate_asset_exports
 from .pack_error import PackError
-from .packaging_constants import EXIT_PROJECT, EXIT_TOOLCHAIN, RUNTIME_SETTINGS_FILES
+from .packaging_constants import (
+    EDITOR_CACHE_DIRECTORY, EXIT_PROJECT, EXIT_TOOLCHAIN, NATIVE_BUILD_DIRECTORIES, RUNTIME_SETTINGS_FILES,
+)
+from .path_utils import is_link
 from .tool_paths import resolve_tools_directory
 from .preview import load_preview, verify_preview_host
+from .resource_constants import GENERATED_MATERIAL_DIRECTORY, RESOURCE_GROUPS, RESOURCE_PACKAGES
 from .ui_asset_generation import generate_assets
 from .ui_property_values import UiAssetError
 
@@ -38,7 +42,7 @@ def create_parser() -> argparse.ArgumentParser:
 
 def require_unlinked(path: pathlib.Path) -> None:
     for current in (path, *path.parents):
-        if current.is_symlink() or current.is_junction():
+        if is_link(current):
             raise PackError(f"Standalone paths must not contain links or junctions: {current}", EXIT_PROJECT)
 
 
@@ -84,13 +88,13 @@ def validate_source(project: pathlib.Path) -> None:
     for relative in ("CMakeLists.txt", "Scripts/Entry.lua", "Data/Configs/System.json"):
         if not (project / relative).is_file():
             raise PackError(f"Required Source project file was not found: {relative}", EXIT_PROJECT)
-    for name in ("Assets", "Data", "Scripts"):
+    for name in RESOURCE_GROUPS:
         root = project / name
         if not root.is_dir():
             raise PackError(f"Required project directory was not found: {root}", EXIT_PROJECT)
         require_unlinked(root)
         for path in root.rglob("*"):
-            if path.is_symlink() or path.is_junction():
+            if is_link(path):
                 raise PackError(f"Editable project resources must not contain links: {path}", EXIT_PROJECT)
     for name in ("Main.proj", ".emmyrc.json", ".luafmt.toml", ".vscode", "Licenses", "ThirdPartySource"):
         require_unlinked(project / name)
@@ -108,7 +112,7 @@ def validate_exports(project: pathlib.Path) -> None:
 def prepare_project(project: pathlib.Path, destination: pathlib.Path) -> None:
     for relative in RUNTIME_SETTINGS_FILES:
         remove_file(destination / relative, missing_ok=True)
-    generated_materials = destination / "Assets/Shaders/MaterialGenerated"
+    generated_materials = destination / GENERATED_MATERIAL_DIRECTORY
     if generated_materials.exists():
         remove_tree(generated_materials)
     config = read_object(project / "Main.proj")
@@ -176,9 +180,9 @@ def validate_output(destination: pathlib.Path) -> None:
     for name in executables:
         if not (destination / name).is_file():
             raise PackError(f"Standalone output is missing {name}.")
-    for name in (*RUNTIME_SETTINGS_FILES, "Assets/Shaders/MaterialGenerated",
-                 "Engine", "Application", "Server", "build", "bin", "Intermediate", "Cache", "Save", "Log", ".git",
-                 "Assets.ldpak", "Data.ldpak", "Scripts.ldpak", "EditorCache/ProjectExport.json"):
+    for name in (*RUNTIME_SETTINGS_FILES, GENERATED_MATERIAL_DIRECTORY,
+                 "Engine", "Application", "Server", *NATIVE_BUILD_DIRECTORIES, "Cache", "Save", "Log", ".git",
+                 *RESOURCE_PACKAGES, f"{EDITOR_CACHE_DIRECTORY}/ProjectExport.json"):
         if os.path.lexists(destination / name):
             raise PackError(f"Unexpected development or packed content in Standalone: {name}")
     validate_exports(destination)

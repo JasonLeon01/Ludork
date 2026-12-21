@@ -11,7 +11,7 @@ from .lua_syntax.lexer import tokenize
 from .lua_syntax.literals import NEWLINE
 from .lua_syntax.lua_token import LuaToken
 from .lua_syntax.syntax_error import LuaSyntaxError
-from .ui_assets import _is_link
+from .path_utils import is_link
 from .ui_property_values import UiAssetError
 
 
@@ -263,7 +263,7 @@ def window_outputs(
             continue
         for item in (path, *path.relative_to(project_root).parents):
             target = item if item.is_absolute() else project_root / item
-            if _is_link(target):
+            if is_link(target):
                 raise UiAssetError(f"UI generation does not follow links: {target}")
         text = _read_source(path)
         if "DefineWindow" not in text:
@@ -286,7 +286,7 @@ def window_outputs(
         stub = scripts / "stub" / relative.with_suffix(".d.lua")
         for item in (stub, *stub.relative_to(project_root).parents):
             target = item if item.is_absolute() else project_root / item
-            if _is_link(target):
+            if is_link(target):
                 raise UiAssetError(f"UI generation does not follow links: {target}")
         inputs[path.relative_to(project_root)] = path.read_bytes()
         inputs[stub.relative_to(project_root)] = stub.read_bytes() if stub.is_file() else None

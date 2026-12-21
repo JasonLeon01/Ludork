@@ -15,10 +15,10 @@ from .generated_files import (
     prepare_generated_file,
     remove_generated_file,
 )
+from .path_utils import is_link
 from .ui_assets import (
     ASSETS_RELATIVE_PATH,
     _asset_key_from_path,
-    _is_link,
     _load_json,
     _reference_nodes,
     validate_assets,
@@ -160,7 +160,7 @@ def _check_path(root: pathlib.Path, relative: pathlib.Path) -> None:
     current = root
     for index, part in enumerate(relative.parts):
         current /= part
-        if _is_link(current):
+        if is_link(current):
             raise UiAssetError(f"UI generation does not follow links: {current}")
         if current.exists() and index + 1 < len(relative.parts) and not current.is_dir():
             raise UiAssetError(f"UI generation directory is occupied by a file: {current}")
@@ -209,7 +209,7 @@ def _output_changes(root: pathlib.Path, outputs: dict[pathlib.Path, bytes]) -> d
             raise UiAssetError(f"UI generation directory is occupied by a file: {output_root}")
         for path in sorted(output_root.rglob("*"), key=lambda path: path.as_posix()):
             relative = path.relative_to(root)
-            if _is_link(path):
+            if is_link(path):
                 raise UiAssetError(f"UI generation does not follow links: {path}")
             if relative in outputs or not path.is_file() or path.suffix != ".lua":
                 continue
@@ -316,7 +316,7 @@ def _prepare_generation(project_root: pathlib.Path) -> tuple[pathlib.Path, dict[
         if assets_root.exists() and not assets_root.is_dir():
             raise UiAssetError(f"UI asset directory is occupied by a file: {assets_root}")
         for path in assets_root.rglob("*"):
-            if _is_link(path):
+            if is_link(path):
                 raise UiAssetError(f"UI generation does not follow links: {path}")
         validate_assets(root, structure_only=True)
         assets: dict[str, dict[str, object]] = {}
@@ -356,7 +356,7 @@ def generation_manifest(project_root: pathlib.Path) -> dict[str, object]:
     for relative_root in (*OUTPUT_ROOTS, *LEGACY_OUTPUT_ROOTS):
         _check_path(root, relative_root)
         for path in (root / relative_root).rglob("*"):
-            if _is_link(path):
+            if is_link(path):
                 raise UiAssetError(f"UI generation does not follow links: {path}")
             if path.is_file():
                 output_paths.add(path.relative_to(root))

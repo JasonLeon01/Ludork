@@ -7,6 +7,7 @@ import shutil
 from collections.abc import Callable
 
 from .configure_project_template import require_empty_template
+from .editor_cache import PREVIEW_FILES
 from .file_replace import remove_file, remove_tree
 from .legal_resources import copy_resources
 from .ldpak import validate_ldpak_source
@@ -14,8 +15,11 @@ from .package_process import run
 from .packaging_constants import (
     CPP_TEMPLATE_NAMES,
     EDITOR_CACHE_DIRECTORY,
+    IDE_DIRECTORIES,
+    NATIVE_BUILD_DIRECTORIES,
     NATIVE_ENUM_DIRECTORIES,
     NATIVE_LUA_FILES,
+    PACKAGE_CACHE_DIRECTORIES,
     RUNTIME_LEGAL_FILES,
     RUNTIME_SETTINGS_FILES,
     SERVER_COMMON_LINK,
@@ -25,8 +29,10 @@ from .packaging_constants import (
     SERVER_TEMPLATE_REQUIRED_FILES,
     TEMPLATE_NAMES,
 )
+from .path_utils import is_link
 from .preview import load_preview
 from .project_entry import ENTRY_SCRIPT, ENTRY_TEMPLATE, read_entry_template
+from .resource_constants import GENERATED_MATERIAL_DIRECTORY
 
 
 RUNTIME_LICENSE_DIRECTORIES = (
@@ -57,7 +63,8 @@ RUNTIME_STATE_PATHS = (
     "Log", "Save", "Main.ini", "Main.plist", "Ludork.ini", "Ludork.plist",
     "Ludork-startup-error.log",
 )
-GENERATED_IDE_PATHS = (".vs", ".idea", "cmake-build-ludork-debug", "CMakeUserPresets.json")
+_GENERATED_IDE_DIRECTORIES = (*IDE_DIRECTORIES, "cmake-build-ludork-debug")
+GENERATED_IDE_PATHS = (*_GENERATED_IDE_DIRECTORIES, "CMakeUserPresets.json")
 SOURCE_IDE_FILES = ("generate_vs2022.bat", "generate_clion.bat", "generate_clion.sh")
 EXPORT_DIRECTORIES = (
     "Scripts/Internal/UI", "Scripts/stub/Internal/UI", "Scripts/stub/Internal/UIWindows",
@@ -73,13 +80,12 @@ ANDROID_WRAPPER_FILES = (
     "gradle/wrapper/LICENSE.txt", "gradle/wrapper/NOTICE.md",
 )
 _ROOT_EXCLUDED_DIRECTORIES = (
-    "Binaries", EDITOR_CACHE_DIRECTORY, "Cache", "Save", "dist", "Engine/ThirdParty/SFML/test",
-    "Assets/Shaders/MaterialGenerated",
+    "Binaries", *PACKAGE_CACHE_DIRECTORIES, "Save", "dist", "Engine/ThirdParty/SFML/test",
+    GENERATED_MATERIAL_DIRECTORY,
     *EXPORT_DIRECTORIES,
 )
 _BUILD_DIRECTORY_NAMES = (
-    ".venv", "build", "build-web", "Intermediate", "bin", "Log", ".vs", ".idea",
-    "cmake-build-ludork-debug", "ThirdPartySource",
+    ".venv", *NATIVE_BUILD_DIRECTORIES, "build-web", "Log", *_GENERATED_IDE_DIRECTORIES, "ThirdPartySource",
 )
 _EXCLUDED_FILE_PATTERNS = (
     "*.anim.json", "*.py", "*.pyc", "*.pyo", "*.log", "BuildInfo.json", "Main.ini",
@@ -252,7 +258,7 @@ def copy_cpp_template(
     validate_server_source(source / "Server")
     for entry in server_entries:
         path = source / entry
-        if entry.as_posix() != SERVER_COMMON_LINK and (path.is_symlink() or path.is_junction()):
+        if entry.as_posix() != SERVER_COMMON_LINK and is_link(path):
             raise ValueError(f"Linked Server source: {path}")
     copy_tree(source, destination, platform=platform, ignore=ignore, dirs_exist_ok=True,
               directory_link=source / SERVER_COMMON_LINK)
@@ -346,12 +352,12 @@ def validate_common_link(project: pathlib.Path) -> None:
     target = project / "Scripts/Common"
     if (not entry.is_symlink() or os.readlink(entry).replace(os.sep, "/") != SERVER_COMMON_TARGET
             or not entry.is_dir() or entry.resolve(strict=True) != project.resolve() / "Scripts/Common"
-            or target.is_symlink() or target.is_junction()):
+            or is_link(target)):
         raise ValueError(f"Expected relative directory symlink {entry} -> {SERVER_COMMON_TARGET}")
 
 
 def validate_server_source(server: pathlib.Path) -> None:
-    if server.is_symlink() or server.is_junction() or not server.is_dir():
+    if is_link(server) or not server.is_dir():
         raise ValueError(f"Expected a Server source directory: {server}")
     validate_common_link(server.parent)
     for name in (*SERVER_TEMPLATE_REQUIRED_FILES, SERVER_PROTOCOL_SOURCE):
@@ -371,7 +377,7 @@ def validate_template_server(template: pathlib.Path) -> None:
         if entry == template / SERVER_COMMON_LINK:
             continue
         name = entry.name.casefold()
-        if (entry.is_symlink() or entry.is_junction() or name in SERVER_TEMPLATE_EXCLUDED_NAMES
+        if (is_link(entry) or name in SERVER_TEMPLATE_EXCLUDED_NAMES
                 or name.startswith(".env.")):
             raise ValueError(f"Forbidden Server template entry: {entry}")
 
@@ -424,7 +430,7 @@ def validate_standalone_runtime_layout(
     cache = template / EDITOR_CACHE_DIRECTORY
     if cache.is_dir():
         for path in cache.iterdir():
-            if path.name not in ("Preview.json", "UiPreview.registry.json"):
+            if path.name not in PREVIEW_FILES:
                 raise ValueError(f"Unexpected template {EDITOR_CACHE_DIRECTORY} entry: {path}")
 
 
@@ -455,7 +461,7 @@ def validate_templates(
         for directory in NON_RUNTIME_LICENSE_DIRECTORIES:
             _require_absent(template / "Licenses" / directory)
         for relative in (*RUNTIME_STATE_PATHS, *EXPORT_DIRECTORIES, *EXPORT_FILES, *RUNTIME_SETTINGS_FILES,
-                         "Assets/Shaders/MaterialGenerated", "Cache", "BuildInfo.json", "Data/BuildInfo.json"):
+                         GENERATED_MATERIAL_DIRECTORY, "Cache", "BuildInfo.json", "Data/BuildInfo.json"):
             _require_absent(template / relative)
         locale = template / "Scripts/Source/Locale"
         if locale.is_dir():
@@ -481,7 +487,8 @@ def validate_templates(
         else:
             _require_absent(template / "Licenses/FFmpeg")
         if name in CPP_TEMPLATE_NAMES:
-            for relative in ("Binaries", EDITOR_CACHE_DIRECTORY, "build", "build-web", "bin", "dist", "Intermediate", *GENERATED_IDE_PATHS):
+            for relative in ("Binaries", EDITOR_CACHE_DIRECTORY, *NATIVE_BUILD_DIRECTORIES,
+                             "build-web", "dist", *GENERATED_IDE_PATHS):
                 _require_absent(template / relative)
             _require_file(template / "Engine/PreviewHost/CMakeLists.txt")
             _require_file(template / "Engine/PlatformHosts/Web/index.html")

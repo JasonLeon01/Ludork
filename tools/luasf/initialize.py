@@ -18,6 +18,7 @@ from Toolchain.cpp_dependencies.prepare import RecoveryError, publish_sources
 from Toolchain.cpp_dependencies.session import PreparationSession, project_lock
 from Toolchain.file_replace import remove_tree
 from Toolchain.file_workers import process_worker_count
+from Toolchain.path_utils import is_link
 
 
 MARKER = '.ludork-version'
@@ -86,7 +87,7 @@ def initialize(project: Path) -> None:
     root = project / 'Engine' / 'ThirdParty'
     include = root / 'SFML' / 'include'
     for path in (project / 'Engine', root, root / 'SFML', include, *(root / name for name in PROJECTS)):
-        if path.is_symlink() or path.is_junction():
+        if is_link(path):
             raise ValueError(f'Unexpected link in native dependency layout: {path}')
     if not (include / 'SFML' / 'Config.hpp').is_file():
         raise ValueError(f'SFML-ME headers not found at {include}. Prepare the SFML source dependency first.')

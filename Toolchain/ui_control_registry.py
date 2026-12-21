@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import pathlib
 import re
 from dataclasses import dataclass, field
 
+from .json_utils import strict_json
 from .ui_property_values import UiAssetError, _validate_property_type
 
 
@@ -13,25 +13,10 @@ class UiRegistryError(UiAssetError):
     pass
 
 
-def strict_json(data: bytes) -> object:
-    def constant(value: str) -> None:
-        raise UiRegistryError(f"Invalid JSON constant: {value}")
-
-    def object_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
-        result: dict[str, object] = {}
-        for key, value in pairs:
-            if key in result:
-                raise UiRegistryError(f"Duplicate JSON field: {key}")
-            result[key] = value
-        return result
-
+def parse_ui_json(data: bytes) -> object:
     try:
-        return json.loads(
-            data.decode("utf-8"),
-            parse_constant=constant,
-            object_pairs_hook=object_pairs,
-        )
-    except (UnicodeError, ValueError) as error:
+        return strict_json(data.decode("utf-8"))
+    except ValueError as error:
         raise UiRegistryError(f"Invalid UI registry JSON: {error}") from error
 
 
@@ -98,7 +83,7 @@ class UiControlRegistry:
 
 def read_registry(data: bytes) -> UiControlRegistry:
     document = require_fields(
-        strict_json(data),
+        parse_ui_json(data),
         {"formatVersion", "adapterFingerprint", "controls"},
         "UI registry",
     )

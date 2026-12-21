@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 from Toolchain.editor_user_environment import currentUserProfile, requireEditorClosed
+from Toolchain.packaging_constants import PROJECT_METADATA_DIRECTORIES
 
 
 OFFICIAL_PLUGIN_DIRECTORIES = (
@@ -29,9 +30,7 @@ EXCLUDED_DIRECTORY_NAMES = frozenset(
         ".data",
         "bin",
         "obj",
-        ".git",
-        ".vs",
-        ".idea",
+        *PROJECT_METADATA_DIRECTORIES,
         ".cache",
         "__pycache__",
     )

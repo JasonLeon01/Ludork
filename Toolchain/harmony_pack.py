@@ -45,7 +45,7 @@ from .packaging_constants import (
 )
 from .packaging_names import read_app_name
 from .packaging_metadata import PackageMetadata, add_package_arguments, read_package_metadata
-from .resource_constants import RESOURCE_PACKAGES
+from .resource_constants import PACKAGE_EXTENSION, RESOURCE_PACKAGES
 from .ui_property_values import UiAssetError
 from Toolchain.compile_lua import resolve_luac
 from Toolchain.preview import prepare_registry
@@ -491,7 +491,7 @@ def write_deterministic_zip(source: pathlib.Path, destination: pathlib.Path) -> 
             info.external_attr = 0o100644 << 16
             compression = (
                 zipfile.ZIP_STORED
-                if path.suffix.casefold() == ".ldpak"
+                if path.suffix.casefold() == PACKAGE_EXTENSION
                 else zipfile.ZIP_DEFLATED
             )
             info.compress_type = compression
@@ -555,7 +555,7 @@ def validate_runtime_zip(
         compressed_ldpak = sorted(
             info.filename
             for info in file_infos
-            if info.filename.casefold().endswith(".ldpak")
+            if info.filename.casefold().endswith(PACKAGE_EXTENSION)
             and info.compress_type != zipfile.ZIP_STORED
         )
         if compressed_ldpak:

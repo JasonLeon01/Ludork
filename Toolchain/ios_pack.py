@@ -40,7 +40,7 @@ from .packaging_constants import (
 )
 from .packaging_names import artifact_name, read_app_name
 from .packaging_metadata import PackageMetadata, add_package_arguments, read_package_metadata
-from .resource_constants import RESOURCE_GROUPS
+from .resource_constants import RESOURCE_GROUPS, RESOURCE_PACKAGES
 from .compile_lua import resolve_luac
 from .ui_property_values import UiAssetError
 from .preview import prepare_registry
@@ -53,10 +53,8 @@ from .ios_device import device_identifier
 from .ios_device import has_available_iphone
 from .ios_device import install_and_launch as install_and_launch_on_device
 from .ios_device import require_device_tools
-from .ios_device import requires_developer_trust
 from .ios_device import select_iphone
 from .ios_toolchain import ProvisioningProfile
-from .ios_toolchain import choose_team_id
 from .ios_toolchain import install_provisioning_profile
 from .ios_toolchain import read_provisioning_profile
 from .ios_toolchain import require_cmake
@@ -67,7 +65,6 @@ from .ios_toolchain import run_capture
 from .ios_toolchain import run_streaming
 from .ios_toolchain import select_team_id
 from .ios_toolchain import validate_provisioning_profile
-from .ios_toolchain import xcode_account_team_ids
 
 
 @dataclass(frozen=True)
@@ -522,11 +519,9 @@ def configure_and_build(
         use_ldpak=context.use_ldpak,
     )
     resource_options: list[str] = []
-    for name in RESOURCE_GROUPS:
+    for name, package in zip(RESOURCE_GROUPS, RESOURCE_PACKAGES, strict=True):
         source_dir = "" if context.use_ldpak else str(resources_dir / name)
-        package_file = (
-            str(resources_dir / f"{name}.ldpak") if context.use_ldpak else ""
-        )
+        package_file = str(resources_dir / package) if context.use_ldpak else ""
         resource_options.extend((
             f"-DLUDORK_{name.upper()}_SOURCE_DIR={source_dir}",
             f"-DLUDORK_{name.upper()}_PACKAGE_FILE={package_file}",

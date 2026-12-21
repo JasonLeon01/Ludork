@@ -9,8 +9,10 @@ import platform
 import sys
 import tempfile
 
-from .packaging_constants import EDITOR_CACHE_DIRECTORY
 from . import server_config
+from .editor_cache import native_build_paths
+from .packaging_constants import PACKAGE_CACHE_DIRECTORIES, PROJECT_METADATA_DIRECTORIES
+from .resource_constants import RESOURCE_GROUPS
 from .windows_toolchain import project_compiler, toolchain_status
 
 
@@ -20,11 +22,12 @@ SOURCE_EXTENSIONS = {
 }
 EXCLUDED_DIRECTORIES = {
     "thirdparty", "thirdpartysource", "build", "build-web", "bin", ".cache",
-    ".git", ".vs", ".idea", ".tools", ".venv", "obj", "dist",
+    *PROJECT_METADATA_DIRECTORIES, ".tools", ".venv", "obj", "dist",
 }
 EXCLUDED_ROOT_DIRECTORIES = {
-    "assets", "data", "scripts", "intermediate", EDITOR_CACHE_DIRECTORY.casefold(), "cache",
-    "log", "save", "binaries", "server",
+    name.lower() for name in (
+        *RESOURCE_GROUPS, "Intermediate", *PACKAGE_CACHE_DIRECTORIES, "Log", "Save", "Binaries", "Server",
+    )
 }
 
 
@@ -117,14 +120,6 @@ def _context(configuration: str) -> dict:
     }
 
 
-def _paths(project: pathlib.Path, configuration: str) -> tuple[pathlib.Path, pathlib.Path]:
-    directory = project / EDITOR_CACHE_DIRECTORY
-    return (
-        directory / f"NativeBuild-{configuration}.json",
-        directory / f"NativeBuild-{configuration}.pending.json",
-    )
-
-
 def _write(path: pathlib.Path, value: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
@@ -142,13 +137,13 @@ def _write(path: pathlib.Path, value: dict) -> None:
 
 
 def begin(project: pathlib.Path, configuration: str) -> None:
-    _, pending_path = _paths(project, configuration)
+    _, pending_path = native_build_paths(project, configuration)
     _write(pending_path, _context(configuration))
     _write(pending_path, {**_context(configuration), "inputs": _inputs(project, configuration)})
 
 
 def complete(project: pathlib.Path, configuration: str) -> bool:
-    complete_path, pending_path = _paths(project, configuration)
+    complete_path, pending_path = native_build_paths(project, configuration)
     pending = json.loads(pending_path.read_text(encoding="utf-8"))
     current = _inputs(project, configuration)
     if pending != {**_context(configuration), "inputs": current}:
@@ -166,7 +161,7 @@ def complete(project: pathlib.Path, configuration: str) -> bool:
 def check(project: pathlib.Path, configuration: str) -> tuple[bool, str]:
     if sys.platform == "win32" and toolchain_status(project, project_compiler(project))["needsCleanup"]:
         return False, "The Windows compiler changed; explicitly clean and rebuild the project."
-    complete_path, pending_path = _paths(project, configuration)
+    complete_path, pending_path = native_build_paths(project, configuration)
     if pending_path.exists() or not complete_path.is_file():
         return False, "Compile the project successfully before playing."
     saved = json.loads(complete_path.read_text(encoding="utf-8"))

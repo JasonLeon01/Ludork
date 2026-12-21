@@ -15,14 +15,15 @@ from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 
 from . import tool_process
+from .editor_cache import PREVIEW_BUILDING, PREVIEW_FILES, PREVIEW_MANIFEST, native_build_paths
 from .file_replace import remove_file, remove_tree, replace_path, wait_until_writable
-from .packaging_constants import EDITOR_CACHE_DIRECTORY
+from .packaging_constants import EDITOR_CACHE_DIRECTORY, EXIT_TOOLCHAIN
+from .path_utils import is_link
 from .windows_file_locks import describe_locks
 
 
 MANAGED_COMPILER = pathlib.Path.home() / "Ludork/Toolchains/WinLibs-14.2.0-ucrt-r2/mingw64/bin/g++.exe"
 STATE_NAME = "WindowsNativeToolchain.json"
-EXIT_TOOLCHAIN = 20
 
 
 @dataclass(frozen=True)
@@ -411,7 +412,7 @@ def require_safe_path(project: pathlib.Path, path: pathlib.Path) -> None:
     if absolute == project or not absolute.is_relative_to(project):
         raise ValueError(f"Refusing to alter a path outside the project: {path}")
     for item in (absolute, *absolute.parents):
-        if item.is_symlink() or item.is_junction():
+        if is_link(item):
             raise ValueError(f"Linked build paths are not supported: {item}")
 
 
@@ -511,7 +512,7 @@ def owned_paths(project: pathlib.Path) -> tuple[set[pathlib.Path], set[pathlib.P
         directories.add(project / "Intermediate" / ("build-" + build_hash))
     metadata = project / EDITOR_CACHE_DIRECTORY
     for configuration in ("Debug", "Release"):
-        record = metadata / f"NativeBuild-{configuration}.json"
+        record, pending = native_build_paths(project, configuration)
         if record.is_file():
             value = json.loads(record.read_text(encoding="utf-8"))
             if value.get("platform") == "win32":
@@ -521,10 +522,9 @@ def owned_paths(project: pathlib.Path) -> tuple[set[pathlib.Path], set[pathlib.P
                     files.add(project / "bin" / configuration / name)
                     files.add(project / "bin" / configuration / pathlib.Path(name).with_suffix(".pdb"))
                 files.add(record)
-        pending = metadata / f"NativeBuild-{configuration}.pending.json"
         if pending.is_file():
             files.add(pending)
-    preview = metadata / "Preview.json"
+    preview = metadata / PREVIEW_MANIFEST
     if preview.is_file():
         value = json.loads(preview.read_text(encoding="utf-8"))
         if value.get("platform") == "win32" and value.get("runtimeDirectory") in ("bin/Debug", "bin/Release"):
@@ -533,7 +533,7 @@ def owned_paths(project: pathlib.Path) -> tuple[set[pathlib.Path], set[pathlib.P
                     raise ValueError("Invalid preview artefact name.")
                 files.add(project / value["runtimeDirectory"] / name)
                 files.add(project / value["runtimeDirectory"] / pathlib.Path(name).with_suffix(".pdb"))
-            files.update(metadata / name for name in ("Preview.json", "UiPreview.registry.json", "Preview.building"))
+            files.update(metadata / name for name in (*PREVIEW_FILES, PREVIEW_BUILDING))
     directories = {path for path in directories if not any(
         parent in directories for parent in path.parents)}
     files = {path for path in files if not any(parent in directories for parent in path.parents)}

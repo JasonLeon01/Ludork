@@ -19,11 +19,13 @@ from .package_process import run
 from .tool_process import cancellation_signals
 from .packaging_constants import (
     CPP_TEMPLATE_NAMES,
-    EDITOR_CACHE_DIRECTORY,
+    NATIVE_BUILD_DIRECTORIES,
     NATIVE_ENUM_DIRECTORIES,
     NATIVE_LUA_FILES,
+    PACKAGE_CACHE_DIRECTORIES,
     STANDALONE_TEMPLATE_NAMES,
 )
+from .path_utils import is_link
 from .preview import copy_preview, load_preview
 from .template_contents import (
     RUNTIME_LICENSE_DIRECTORIES,
@@ -57,13 +59,9 @@ class TemplatePair:
     ffmpeg: bool
 
 
-def _is_link(path: pathlib.Path) -> bool:
-    return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
-
-
 def _check_directory_ancestors(path: pathlib.Path) -> None:
     for current in (path, *path.parents):
-        if _is_link(current) or current.exists() and not current.is_dir():
+        if is_link(current) or current.exists() and not current.is_dir():
             raise ValueError(f"Unsafe cache/template path: {current}")
 
 
@@ -91,7 +89,7 @@ def _validate_cache_paths(build: TemplateBuild) -> None:
         path = cache / variant / build.configuration
         if build.platform == "win32":
             _check_directory_ancestors(path)
-        elif _is_link(path) or _is_link(path.parent):
+        elif is_link(path) or is_link(path.parent):
             raise ValueError(f"Native cache entries must not be symbolic links: {path}")
 
 
@@ -154,7 +152,7 @@ def _configure(build: TemplateBuild, project: pathlib.Path, *, cpp: bool, ffmpeg
 
 def _prepare_pair(build: TemplateBuild, pair: TemplatePair) -> None:
     for target in (pair.source, pair.standalone):
-        if _is_link(target):
+        if is_link(target):
             raise ValueError(f"Template output must not be a link: {target}")
         if target.exists():
             remove_tree(target)
@@ -213,7 +211,7 @@ def _finalize_pair(build: TemplateBuild, pair: TemplatePair) -> None:
         _copy_native_outputs(build, pair.source, cache)
         _validate_native_cache(build, cache)
         print(f"Saved native cache: {cache}", flush=True)
-    for relative in ("build", "bin", "Intermediate", EDITOR_CACHE_DIRECTORY, "Cache", "Binaries"):
+    for relative in (*NATIVE_BUILD_DIRECTORIES, *PACKAGE_CACHE_DIRECTORIES, "Binaries"):
         path = pair.source / relative
         if path.exists():
             remove_tree(path)
@@ -253,7 +251,7 @@ def create_templates(build: TemplateBuild, variant: str) -> None:
         for path in (pair.source, pair.standalone):
             if _overlaps(path.resolve(), build.source.resolve()):
                 raise ValueError(f"Template output overlaps Game: {path}")
-            if _is_link(path) or path.exists() and not path.is_dir():
+            if is_link(path) or path.exists() and not path.is_dir():
                 raise ValueError(f"Template output must be a normal directory: {path}")
         cache = _cache_entry(build, pair.ffmpeg)
         if cache is not None and cache.exists():

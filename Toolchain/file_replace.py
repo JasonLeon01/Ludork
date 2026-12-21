@@ -7,6 +7,9 @@ import stat
 import time
 from collections.abc import Callable
 
+from .path_utils import is_link
+
+
 _RETRY_SECONDS = 10
 _INITIAL_DELAY = 0.05
 _MAXIMUM_DELAY = 0.4
@@ -72,7 +75,7 @@ def wait_until_writable(
 
     def check_files() -> None:
         for path in files if files is not None else directory.rglob("*"):
-            if path.is_file() and not _is_link(path):
+            if path.is_file() and not is_link(path):
                 # Mapped binaries can survive a directory rename but cannot be opened for writing.
                 with path.open("r+b"):
                     pass
@@ -85,7 +88,7 @@ def package_lock_candidates(root: pathlib.Path) -> list[pathlib.Path]:
         path
         for path in root.rglob("*")
         if path.is_file()
-        and not _is_link(path)
+        and not is_link(path)
         and path.suffix.lower() in _PACKAGE_LOCK_SUFFIXES
     ]
 
@@ -94,15 +97,8 @@ def copy_file(source: str, destination: str) -> None:
     retry_file_operation(lambda: shutil.copy2(source, destination))
 
 
-def _is_link(path: pathlib.Path) -> bool:
-    if path.is_symlink():
-        return True
-    is_junction = getattr(path, "is_junction", None)
-    return bool(is_junction is not None and is_junction())
-
-
 def _clear_readonly_file(path: pathlib.Path) -> None:
-    if os.name != "nt" or _is_link(path) or not path.is_file():
+    if os.name != "nt" or is_link(path) or not path.is_file():
         return
     mode = path.stat().st_mode
     if not mode & stat.S_IWRITE:
@@ -119,7 +115,7 @@ def _clear_readonly_entry(
         raise exception
     target = pathlib.Path(path)
     try:
-        if not _is_link(target):
+        if not is_link(target):
             target.chmod(stat.S_IWRITE)
     except OSError:
         pass

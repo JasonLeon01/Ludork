@@ -5,7 +5,9 @@ import json
 import pathlib
 import re
 
-from .resource_constants import ASSET_PATH_PREFIX
+from .json_utils import strict_json
+from .path_utils import is_link
+from .resource_constants import ASSET_PATH_PREFIX, PACKAGE_EXTENSION
 from .ui_control_registry import UiControlRegistry, load_registry
 from .ui_property_values import (
     INT32_MAX,
@@ -21,15 +23,6 @@ from .ui_property_values import (
 
 
 ASSETS_RELATIVE_PATH = pathlib.Path("Data") / "UI"
-
-
-def _is_link(path: pathlib.Path) -> bool:
-    if path.is_symlink():
-        return True
-    is_junction = getattr(path, "is_junction", None)
-    return bool(is_junction is not None and is_junction())
-
-
 ASSET_FIELDS = {
     "type",
     "designSize",
@@ -62,18 +55,11 @@ ANIMATION_TRACK_FIELDS = {"translation", "rotation", "scale", "colour"}
 ANIMATION_KEY_FIELDS = {"time", "value"}
 
 
-def _reject_json_constant(value: str) -> None:
-    raise ValueError(f"Invalid JSON constant: {value}")
-
-
 def _load_json(path: pathlib.Path) -> dict[str, object]:
     try:
-        value = json.loads(
-            path.read_text(encoding="utf-8-sig"),
-            parse_constant=_reject_json_constant,
-        )
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exception:
-        raise UiAssetError(f"Invalid JSON file: {path}") from exception
+        value = strict_json(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exception:
+        raise UiAssetError(f"Invalid JSON file: {path}: {exception}") from exception
     if not isinstance(value, dict):
         raise UiAssetError(f"JSON root must be an object: {path}")
     return value
@@ -225,7 +211,7 @@ def _game_asset_path(
         or str(relative) != relative_text
         or not relative.suffix
         or not relative.parts
-        or relative.parts[0].casefold().endswith(".ldpak")
+        or relative.parts[0].casefold().endswith(PACKAGE_EXTENSION)
         or any(part in {"", ".", ".."} or "\0" in part for part in relative.parts)
     ):
         raise UiAssetError(f"{label} must use a canonical /Game/Assets/ path")
@@ -243,7 +229,7 @@ def _is_exact_case_asset_file(
 ) -> bool:
     current = project_root / "Assets"
     if not project_root.is_dir() or not any(
-        child.name == "Assets" and not _is_link(child) and child.is_dir()
+        child.name == "Assets" and not is_link(child) and child.is_dir()
         for child in project_root.iterdir()
     ):
         return False
@@ -251,7 +237,7 @@ def _is_exact_case_asset_file(
         if not current.is_dir():
             return False
         match = next((child for child in current.iterdir() if child.name == part), None)
-        if match is None or _is_link(match):
+        if match is None or is_link(match):
             return False
         current = match
     return current.is_file()

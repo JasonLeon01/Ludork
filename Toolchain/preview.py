@@ -17,16 +17,18 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from . import tool_process
+from .editor_cache import PREVIEW_BUILDING, PREVIEW_FILES, PREVIEW_MANIFEST, PREVIEW_REGISTRY
 from .file_replace import replace_path, wait_until_writable
 from .packaging_constants import EDITOR_CACHE_DIRECTORY
+from .path_utils import is_link
 from .tool_paths import resolve_tool
 from .ui_control_registry import (
     UiControlRegistry,
     UiRegistryError,
     load_registry,
+    parse_ui_json,
     read_registry,
     require_fields,
-    strict_json,
 )
 from .ui_property_values import UiAssetError
 from .windows_toolchain import project_compiler, toolchain_status
@@ -35,9 +37,6 @@ from .windows_file_locks import describe_locks
 
 PREVIEW_DIRECTORY = pathlib.Path("Binaries")
 METADATA_DIRECTORY = pathlib.Path(EDITOR_CACHE_DIRECTORY)
-MANIFEST_NAME = "Preview.json"
-REGISTRY_NAME = "UiPreview.registry.json"
-BUILDING_NAME = "Preview.building"
 PREVIEW_SOURCE_DIRECTORIES = (
     pathlib.PurePosixPath("Engine/PreviewHost"),
     pathlib.PurePosixPath("Engine/UiPreviewHost"),
@@ -68,9 +67,8 @@ def is_preview_development_file(name: str) -> bool:
         in {
             "PreviewHost",
             "PreviewHost.exe",
-            MANIFEST_NAME,
-            REGISTRY_NAME,
-            BUILDING_NAME,
+            *PREVIEW_FILES,
+            PREVIEW_BUILDING,
             "PreviewHostRuntime.dll",
             "UiPreviewHost",
             "UiPreviewHost.exe",
@@ -116,7 +114,7 @@ def _runtime_files(value: object) -> list[str]:
             or any(c in name for c in '/\\:\0<>"|?*')
             or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in name)
             or name.casefold() in seen
-            or name.casefold() in (MANIFEST_NAME.casefold(), REGISTRY_NAME.casefold())
+            or name.casefold() in (PREVIEW_MANIFEST.casefold(), PREVIEW_REGISTRY.casefold())
         ):
             raise UiRegistryError(f"Invalid or duplicate preview filename: {name!r}")
         stem = name.split(".")[0].upper()
@@ -128,10 +126,6 @@ def _runtime_files(value: object) -> list[str]:
     return sorted(value, key=lambda name: name.encode("utf-8"))
 
 
-def _is_link(path: pathlib.Path) -> bool:
-    return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
-
-
 def _artifact_root(
     project: pathlib.Path, directory: pathlib.Path = PREVIEW_DIRECTORY
 ) -> pathlib.Path:
@@ -139,7 +133,7 @@ def _artifact_root(
     current = root
     for name in directory.parts:
         current /= name
-        if _is_link(current):
+        if is_link(current):
             raise UiRegistryError(f"Preview output must not be a link: {current}")
     return current
 
@@ -166,7 +160,7 @@ def _relative_runtime_directory(project: pathlib.Path, directory: pathlib.Path) 
 
 
 def _require_not_building(project: pathlib.Path) -> None:
-    marker = _artifact_root(project, METADATA_DIRECTORY) / BUILDING_NAME
+    marker = _artifact_root(project, METADATA_DIRECTORY) / PREVIEW_BUILDING
     if os.path.lexists(marker):
         raise UiRegistryError(
             "Project preview build has not completed; rebuild the C++ project"
@@ -177,11 +171,11 @@ def _require_not_building(project: pathlib.Path) -> None:
 def _metadata_lock(project: pathlib.Path) -> Iterator[None]:
     identity = os.path.normcase(str(project.expanduser().resolve())).encode("utf-8")
     lock_root = pathlib.Path(tempfile.gettempdir()) / "LudorkPreviewLocks"
-    if _is_link(lock_root):
+    if is_link(lock_root):
         raise UiRegistryError(f"Preview lock directory must not be a link: {lock_root}")
     lock_root.mkdir(exist_ok=True)
     path = lock_root / (hashlib.sha256(identity).hexdigest() + ".lock")
-    if _is_link(path):
+    if is_link(path):
         raise UiRegistryError(f"Preview lock must not be a link: {path}")
     with path.open("a+b") as lock:
         if lock.tell() == 0:
@@ -262,12 +256,12 @@ def runtime_digest(
 ) -> str:
     digest = hashlib.sha256()
     names = _runtime_files(files)
-    if _is_link(registry_file) or not registry_file.is_file():
+    if is_link(registry_file) or not registry_file.is_file():
         raise UiRegistryError(
             f"Preview registry must be a regular file: {registry_file}"
         )
-    for name in sorted(names + [REGISTRY_NAME], key=lambda name: name.encode("utf-8")):
-        path = registry_file if name == REGISTRY_NAME else directory / name
+    for name in sorted(names + [PREVIEW_REGISTRY], key=lambda name: name.encode("utf-8")):
+        path = registry_file if name == PREVIEW_REGISTRY else directory / name
         digest.update(name.encode("utf-8") + b"\0")
         if path.is_symlink():
             target = _check_relative_link(path, directory)
@@ -277,7 +271,7 @@ def runtime_digest(
             ):
                 raise UiRegistryError(f"Preview link target is not listed: {path}")
             digest.update(b"L\0" + target.encode("utf-8") + b"\0")
-        elif path.is_file() and not _is_link(path):
+        elif path.is_file() and not is_link(path):
             digest.update(b"F\0" + _sha256_file(path).encode("ascii") + b"\0")
         else:
             raise UiRegistryError(f"Unexpected preview runtime entry: {path}")
@@ -299,12 +293,12 @@ def load_preview(
 ) -> PreviewSnapshot:
     _require_not_building(project)
     root = _artifact_root(project, METADATA_DIRECTORY)
-    current = root / MANIFEST_NAME
+    current = root / PREVIEW_MANIFEST
     try:
-        if _is_link(current):
+        if is_link(current):
             raise UiRegistryError(f"Preview manifest must not be a link: {current}")
         manifest = require_fields(
-            strict_json(current.read_bytes()), MANIFEST_FIELDS, "Preview manifest"
+            parse_ui_json(current.read_bytes()), MANIFEST_FIELDS, "Preview manifest"
         )
     except OSError as error:
         raise UiRegistryError(
@@ -324,7 +318,7 @@ def _read_snapshot(
 ) -> PreviewSnapshot:
     project_file = project / "Main.proj"
     if check_windows_compiler and sys.platform == "win32" and project_file.is_file():
-        config = strict_json(project_file.read_bytes())
+        config = parse_ui_json(project_file.read_bytes())
         if isinstance(config, dict) and config.get("Cpp") is True:
             try:
                 if toolchain_status(project, project_compiler(project))["needsCleanup"]:
@@ -359,8 +353,8 @@ def _read_snapshot(
         raise UiRegistryError(f"Preview runtime is missing: {directory}")
     if _host_name(manifest["platform"]) not in files:
         raise UiRegistryError("Preview files must include the Host")
-    registry_file = root / REGISTRY_NAME
-    if _is_link(registry_file):
+    registry_file = root / PREVIEW_REGISTRY
+    if is_link(registry_file):
         raise UiRegistryError("Preview registry must not be a link")
     registry = load_registry(registry_file)
     if (
@@ -371,7 +365,7 @@ def _read_snapshot(
             "Preview manifest and registry do not match; rebuild the project preview"
         )
     host = directory / _host_name(manifest["platform"])
-    if _is_link(host) or not host.is_file():
+    if is_link(host) or not host.is_file():
         raise UiRegistryError(f"Preview Host is missing: {host}")
     if runtime_digest(directory, files, registry_file) != manifest["buildId"]:
         raise UiRegistryError(
@@ -386,13 +380,13 @@ def reseal_signed_preview(
     project = project.expanduser().resolve()
     with _metadata_lock(project):
         _require_not_building(project)
-        current = _artifact_root(project, METADATA_DIRECTORY) / MANIFEST_NAME
-        if _is_link(current) or require_fields(
-            strict_json(current.read_bytes()), MANIFEST_FIELDS, "Preview manifest"
+        current = _artifact_root(project, METADATA_DIRECTORY) / PREVIEW_MANIFEST
+        if is_link(current) or require_fields(
+            parse_ui_json(current.read_bytes()), MANIFEST_FIELDS, "Preview manifest"
         ) != snapshot.manifest:
             raise UiRegistryError("Preview metadata changed during code signing")
         if (
-            _is_link(snapshot.registry_path)
+            is_link(snapshot.registry_path)
             or snapshot.registry_path.read_bytes() != snapshot.registry.raw
         ):
             raise UiRegistryError("Preview registry changed during code signing")
@@ -464,7 +458,7 @@ def describe_host(host: pathlib.Path, project: pathlib.Path) -> UiControlRegistr
 
 
 def _query_host(host: pathlib.Path, project: pathlib.Path, option: str) -> bytes:
-    if _is_link(host) or not host.is_file():
+    if is_link(host) or not host.is_file():
         raise UiRegistryError(
             f"Preview Host is missing or is not a regular file: {host}"
         )
@@ -490,7 +484,7 @@ def _query_host(host: pathlib.Path, project: pathlib.Path, option: str) -> bytes
 
 def _build_info(host: pathlib.Path, project: pathlib.Path) -> dict[str, object]:
     info = require_fields(
-        strict_json(_query_host(host, project, "--build-info")),
+        parse_ui_json(_query_host(host, project, "--build-info")),
         BUILD_INFO_FIELDS,
         "Preview build info",
     )
@@ -540,7 +534,7 @@ def _remove_legacy_output(project: pathlib.Path) -> None:
     legacy = tools / "UiPreview"
     if not os.path.lexists(legacy):
         return
-    if _is_link(tools) or _is_link(legacy) or not legacy.is_dir():
+    if is_link(tools) or is_link(legacy) or not legacy.is_dir():
         raise UiRegistryError(
             f"Obsolete preview output is not a regular directory: {legacy}"
         )
@@ -558,7 +552,7 @@ def _copy_entry(source: pathlib.Path, destination: pathlib.Path) -> None:
         destination.unlink()
     if source.is_symlink():
         destination.symlink_to(os.readlink(source))
-    elif source.is_file() and not _is_link(source):
+    elif source.is_file() and not is_link(source):
         shutil.copy2(source, destination)
     else:
         raise UiRegistryError(f"Unexpected preview runtime dependency: {source}")
@@ -570,7 +564,7 @@ def _remove_obsolete_project_binaries(
     project_file = project / "Main.proj"
     if not project_file.is_file():
         return
-    config = strict_json(project_file.read_bytes())
+    config = parse_ui_json(project_file.read_bytes())
     if not isinstance(config, dict) or config.get("Cpp") is not True:
         return
     old_root = _artifact_root(project)
@@ -598,7 +592,7 @@ def _remove_obsolete_project_binaries(
 def _entry_identity(path: pathlib.Path) -> tuple[str, str]:
     if path.is_symlink():
         return ("L", os.readlink(path).replace("\\", "/"))
-    if path.is_file() and not _is_link(path):
+    if path.is_file() and not is_link(path):
         return ("F", _sha256_file(path))
     raise UiRegistryError(f"Unexpected runtime dependency: {path}")
 
@@ -616,10 +610,10 @@ def _install_snapshot(
     metadata_root = _artifact_root(project, METADATA_DIRECTORY)
     files = _runtime_files(manifest["files"])
     data = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    current = metadata_root / MANIFEST_NAME
-    for name in (REGISTRY_NAME, MANIFEST_NAME):
+    current = metadata_root / PREVIEW_MANIFEST
+    for name in reversed(PREVIEW_FILES):
         path = metadata_root / name
-        if os.path.lexists(path) and (_is_link(path) or not path.is_file()):
+        if os.path.lexists(path) and (is_link(path) or not path.is_file()):
             raise UiRegistryError(f"Preview metadata must be a regular file: {path}")
     if current.is_file() and current.read_bytes() == data:
         try:
@@ -643,15 +637,15 @@ def _install_snapshot(
             if not root.is_dir():
                 raise UiRegistryError(f"Binaries is not a directory: {root}")
             for path in root.rglob("*"):
-                if bool(getattr(path, "is_junction", lambda: False)()):
+                if path.is_junction():
                     raise UiRegistryError(f"Binaries contains a junction: {path}")
             shutil.copytree(root, staging, symlinks=True)
         elif copy_binaries:
             staging.mkdir()
-        for name in (REGISTRY_NAME, MANIFEST_NAME) if copy_binaries else ():
+        for name in reversed(PREVIEW_FILES) if copy_binaries else ():
             obsolete = staging / name
             if os.path.lexists(obsolete):
-                if _is_link(obsolete) or not obsolete.is_file():
+                if is_link(obsolete) or not obsolete.is_file():
                     raise UiRegistryError(
                         f"Obsolete preview metadata is not a regular file: {obsolete}"
                     )
@@ -670,7 +664,7 @@ def _install_snapshot(
                         f"Game and preview dependency do not match: {name}. Build them together."
                     )
             _copy_entry(source, destination)
-        registry_file = transaction / REGISTRY_NAME
+        registry_file = transaction / PREVIEW_REGISTRY
         registry_file.write_bytes(registry.raw)
         if runtime_digest(staging, files, registry_file) != manifest["buildId"]:
             raise UiRegistryError("Preview files changed while preparing Binaries")
@@ -681,7 +675,7 @@ def _install_snapshot(
             raise UiRegistryError(
                 "Shared preview runtime does not describe the same registry"
             )
-        manifest_file = transaction / MANIFEST_NAME
+        manifest_file = transaction / PREVIEW_MANIFEST
         with manifest_file.open("wb") as output:
             output.write(data)
             output.flush()
@@ -689,7 +683,7 @@ def _install_snapshot(
         metadata_root.mkdir(parents=True, exist_ok=True)
         try:
             if current.exists():
-                previous = transaction / ("previous-" + MANIFEST_NAME)
+                previous = transaction / ("previous-" + PREVIEW_MANIFEST)
                 _replace(current, previous)
                 backups.append((previous, current))
             if copy_binaries and root.exists():
@@ -700,9 +694,9 @@ def _install_snapshot(
                 root.parent.mkdir(parents=True, exist_ok=True)
                 _replace(staging, root)
                 installed.append(root)
-            destination = metadata_root / REGISTRY_NAME
+            destination = metadata_root / PREVIEW_REGISTRY
             if destination.exists():
-                previous = transaction / ("previous-" + REGISTRY_NAME)
+                previous = transaction / ("previous-" + PREVIEW_REGISTRY)
                 _replace(destination, previous)
                 backups.append((previous, destination))
             _replace(registry_file, destination)
@@ -742,13 +736,13 @@ def publish_preview(
     project = project.expanduser().resolve()
     runtime_directory = runtime_directory.expanduser().absolute()
     with _metadata_lock(project):
-        marker = _artifact_root(project, METADATA_DIRECTORY) / BUILDING_NAME
+        marker = _artifact_root(project, METADATA_DIRECTORY) / PREVIEW_BUILDING
         if os.path.lexists(marker):
-            if _is_link(marker) or not marker.is_file():
+            if is_link(marker) or not marker.is_file():
                 raise UiRegistryError(
                     f"Preview build marker is not a regular file: {marker}"
                 )
-            if strict_json(marker.read_bytes()) != {
+            if parse_ui_json(marker.read_bytes()) != {
                 "configuration": configuration,
                 "runtimeDirectory": _relative_runtime_directory(
                     project, runtime_directory
@@ -767,7 +761,7 @@ def publish_preview(
         )
         _remove_obsolete_project_binaries(project, result)
         if os.path.lexists(marker):
-            if _is_link(marker) or not marker.is_file():
+            if is_link(marker) or not marker.is_file():
                 raise UiRegistryError(
                     f"Preview build marker is not a regular file: {marker}"
                 )
@@ -792,7 +786,7 @@ def _describe_snapshot(
         tempfile.mkdtemp(prefix="preview-describe-", dir=_temporary_root(project))
     )
     try:
-        registry_file = temporary / REGISTRY_NAME
+        registry_file = temporary / PREVIEW_REGISTRY
         registry_file.write_bytes(registry.raw)
         manifest = {
             "formatVersion": 1,
@@ -807,7 +801,7 @@ def _describe_snapshot(
         }
         root = _artifact_root(project, METADATA_DIRECTORY)
         return PreviewSnapshot(
-            root, runtime_directory, host, root / REGISTRY_NAME, registry, manifest
+            root, runtime_directory, host, root / PREVIEW_REGISTRY, registry, manifest
         )
     finally:
         shutil.rmtree(temporary)
@@ -838,8 +832,8 @@ def begin_build(
     relative = _relative_runtime_directory(project, runtime_directory)
     with _metadata_lock(project):
         root = _temporary_root(project)
-        marker = root / BUILDING_NAME
-        if os.path.lexists(marker) and (_is_link(marker) or not marker.is_file()):
+        marker = root / PREVIEW_BUILDING
+        if os.path.lexists(marker) and (is_link(marker) or not marker.is_file()):
             raise UiRegistryError(
                 f"Preview build marker is not a regular file: {marker}"
             )
@@ -847,9 +841,9 @@ def begin_build(
             json.dumps({"configuration": configuration, "runtimeDirectory": relative}),
             encoding="utf-8",
         )
-        current = root / MANIFEST_NAME
+        current = root / PREVIEW_MANIFEST
         if os.path.lexists(current):
-            if _is_link(current) or not current.is_file():
+            if is_link(current) or not current.is_file():
                 raise UiRegistryError(
                     f"Preview manifest must be a regular file: {current}"
                 )
@@ -860,12 +854,12 @@ def ensure_preview(project: pathlib.Path) -> PreviewSnapshot:
     project = project.expanduser().resolve()
     _require_not_building(project)
     root = _artifact_root(project, METADATA_DIRECTORY)
-    paths = [root / MANIFEST_NAME, root / REGISTRY_NAME]
+    paths = [root / name for name in PREVIEW_FILES]
     try:
         return load_preview(project)
     except (UiRegistryError, OSError):
         project_file = project / "Main.proj"
-        config = strict_json(project_file.read_bytes()) if project_file.is_file() else None
+        config = parse_ui_json(project_file.read_bytes()) if project_file.is_file() else None
         if not isinstance(config, dict) or config.get("Cpp") is not False:
             raise
     with _metadata_lock(project):
@@ -875,7 +869,7 @@ def ensure_preview(project: pathlib.Path) -> PreviewSnapshot:
         except (UiRegistryError, OSError):
             pass
         for path in paths:
-            if os.path.lexists(path) and (_is_link(path) or not path.is_file()):
+            if os.path.lexists(path) and (is_link(path) or not path.is_file()):
                 raise UiRegistryError(
                     f"Preview metadata must be a regular file: {path}"
                 )

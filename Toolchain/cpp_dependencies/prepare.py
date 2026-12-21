@@ -9,6 +9,7 @@ import tempfile
 from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 
 from Toolchain.file_replace import remove_file, remove_tree, replace_path
+from Toolchain.path_utils import is_link
 from Toolchain.versions import read_versions
 
 from .archives import extract_archive
@@ -25,7 +26,7 @@ def _require_owned_path(project: pathlib.Path, path: pathlib.Path) -> None:
     current = project
     for part in relative.parts:
         current /= part
-        if current.is_symlink() or current.is_junction():
+        if is_link(current):
             raise ValueError(f"Dependency paths must not contain links: {current}")
 
 

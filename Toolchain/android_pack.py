@@ -46,6 +46,7 @@ from .packaging_constants import (
 )
 from .packaging_names import read_app_name
 from .packaging_metadata import PackageMetadata, add_package_arguments, read_package_metadata
+from .resource_constants import PACKAGE_EXTENSION
 from .ui_property_values import UiAssetError
 from Toolchain.preview import prepare_registry
 from Toolchain.compile_lua import resolve_luac
@@ -1111,7 +1112,7 @@ def validate_apk_archive(
                     raise PackError(f"The APK is missing a manifested runtime asset: {relative}")
                 archive_info = archive.getinfo(archive_path)
                 if (
-                    relative.casefold().endswith(".ldpak")
+                    relative.casefold().endswith(PACKAGE_EXTENSION)
                     and archive_info.compress_type != zipfile.ZIP_STORED
                 ):
                     raise PackError(

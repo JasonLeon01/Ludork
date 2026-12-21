@@ -21,6 +21,7 @@ from .file_replace import (
     remove_tree,
     replace_path,
 )
+from .json_utils import strict_json
 from .ldpak import (
     pack_ldpak,
     validate_ldpak_source,
@@ -35,7 +36,7 @@ from .packaging_constants import (
     EXIT_PROJECT,
     RUNTIME_SETTINGS_FILES,
 )
-from .resource_constants import DATA_EXTENSION, ENCRYPTED_DATA_EXTENSION, SHADER_EXTENSIONS
+from .resource_constants import DATA_EXTENSION, ENCRYPTED_DATA_EXTENSION, RESOURCE_PACKAGES, SHADER_EXTENSIONS
 from .runtime_formats import (
     DATA_MAGIC,
     ENCRYPTED_HEADER as HEADER,
@@ -221,27 +222,10 @@ def encrypt_shaders(shader_root: pathlib.Path) -> int:
     return len(jobs)
 
 
-def _reject_json_constant(value: str) -> None:
-    raise ValueError(f"Invalid JSON constant: {value}")
-
-
-def _json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    value: dict[str, object] = {}
-    for key, child in pairs:
-        if key in value:
-            raise ValueError(f"Duplicate JSON data key: {key}")
-        value[key] = child
-    return value
-
-
 def _read_json_data(source_path: pathlib.Path) -> object:
     try:
-        return json.loads(
-            source_path.read_text(encoding="utf-8-sig"),
-            parse_constant=_reject_json_constant,
-            object_pairs_hook=_json_object,
-        )
-    except (UnicodeError, ValueError, RecursionError) as exception:
+        return strict_json(source_path.read_text(encoding="utf-8-sig"))
+    except ValueError as exception:
         raise DataCodecError(f"Invalid JSON data file: {source_path}: {exception}") from exception
 
 
@@ -450,15 +434,7 @@ def strip_ui_editor_data(data_root: pathlib.Path) -> int:
         return 0
     removed = 0
     for source_path in sorted(assets_root.rglob("*.json")):
-        try:
-            value = json.loads(
-                source_path.read_text(encoding="utf-8-sig"),
-                parse_constant=_reject_json_constant,
-            )
-        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exception:
-            raise DataCodecError(
-                f"Invalid UI asset JSON file: {source_path}"
-            ) from exception
+        value = _read_json_data(source_path)
         if not isinstance(value, dict) or value.get("type") != "uiAsset":
             raise DataCodecError(f"Invalid UI asset data file: {source_path}")
         stripped = _strip_ui_editor_values(value)
@@ -703,5 +679,5 @@ def main(arguments: list[str] | None = None) -> int:
     if parsed.encrypt_data:
         print(f"Encrypted {encrypted_data} JSON data files")
     if parsed.use_ldpak:
-        print("Packed Assets.ldpak, Data.ldpak and Scripts.ldpak")
+        print(f"Packed {', '.join(RESOURCE_PACKAGES[:-1])} and {RESOURCE_PACKAGES[-1]}")
     return 0

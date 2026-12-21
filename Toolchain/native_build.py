@@ -6,11 +6,11 @@ import pathlib
 import subprocess
 import sys
 
+from .packaging_constants import EXIT_TOOLCHAIN
 from .preview import load_preview
 from .tool_paths import repository_for_tools, resolve_tools_directory
 from .tool_process import cancellation_signals
 from .ui_property_values import UiAssetError
-from .windows_toolchain import EXIT_TOOLCHAIN
 
 
 def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib.Path,

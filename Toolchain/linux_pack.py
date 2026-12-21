@@ -21,6 +21,7 @@ from .pack_error import PackError
 from .package_resources import copy_package_legal_files, prepare_runtime_resources
 from .packaging_constants import COMPILE_LUA_DIRECTORIES_ENVIRONMENT, EXIT_PROJECT, EXIT_TOOLCHAIN
 from .packaging_metadata import add_package_arguments, read_package_metadata
+from .path_utils import is_link
 from .preview import load_preview
 from .tool_paths import repository_for_tools, resolve_toolchain_directory, resolve_tools_directory
 from .tool_process import cancellation_signals
@@ -44,7 +45,7 @@ def create_parser() -> argparse.ArgumentParser:
 
 def _validate_paths(project: pathlib.Path, destination: pathlib.Path) -> None:
     for path in (destination, *destination.parents):
-        if path.is_symlink() or path.is_junction():
+        if is_link(path):
             raise PackError(f"Package output path must not contain a link: {path}", EXIT_PROJECT)
     if destination.is_relative_to(project) and not destination.is_relative_to(project / "dist"):
         raise PackError("An output inside the source project must be below dist.", EXIT_PROJECT)
