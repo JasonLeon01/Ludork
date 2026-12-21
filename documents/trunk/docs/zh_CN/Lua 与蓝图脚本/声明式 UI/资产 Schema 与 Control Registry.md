@@ -43,7 +43,8 @@ UI 资产声明 `type = "uiAsset"`，不含 Schema 版本字段，且拒绝任�
 
 - **资产文件**：大小写精确、以 `/Game/Assets/` 开头、使用正斜杠并带扩展名的逻辑路径。
 - **`textConfig`**：相对于 `Data/TextConfigs`、不含目录前缀与扩展名的路径。
-- **`opacityCurve`**：相对于 `Data/Curves`、不含目录前缀与扩展名的标量曲线路径。
+- **`opacityCurve` 与 `gradientCurve`**：相对于 `Data/Curves`、不含目录前缀与扩展名的键。透明度曲线须为标量 `curve`；文字渐变曲线须为四分量 `vector4Curve`，且在 `gradientEnabled` 为 `true` 时 `gradientCurve` 不能为空。
+- **`shader`**：当控件声明了此属性时，任何非空值都必须指向 `/Game/Assets/Shaders/` 下已有的文件。
 - **禁止格式**：原生绝对路径、`Assets/...`、类别相对路径、反斜杠、路径穿越段与别名前缀均无效。
 
 普通文本控件直接将字体、字号、样式、间距、对齐、描边、辉光与渐变保存在节点上。共享或特殊文本样式可选用 `textConfig`；当 `textConfig` 非空时，编辑器会禁用内联样式字段，运行时改用该 TextConfig。富文本也可引用 TextConfig 以定义具名标签样式。
@@ -63,3 +64,7 @@ UI 资产声明 `type = "uiAsset"`，不含 Schema 版本字段，且拒绝任�
 | `Engine.TextBox` | `size`、`windowSkin`、`text`、标准纯文本属性与仅限编辑器的 `previewText`。 | 不接受子节点。参见 [TextBox](<../全局与 Core 模块/Core Modules/Engine/交互与声明式 UI 控件.md#textbox>)。 |
 | `Engine.TabView` | `size`、`windowSkin`、仅构造期生效的非空 `items: string[]`，以及内联文本样式或可选 `textConfig`。 | 无子节点与自身 Slot。首个可见帧前由 Controller 提供本地化标签并绑定选择行为（参见 [TabView](<../全局与 Core 模块/Core Modules/Engine/交互与声明式 UI 控件.md#tabview>)）。`selectedIndex` 与按键提示表仅属运行时；拒绝 `tabCount`。 |
 | `Engine.CharacterView` | `size`、`texture`、可选 `textureRect`、`characterScale`、`animatable`、`switchInterval`、`surfaceProperties`（可选对象，例如 `"surfaceProperties": { "opacity": 0.7 }`）、`material`（`""` 或 `Data/Materials/...json`）、`materialParameters`（字符串键纯数据字典）、`colour`。 | 不接受子节点。自身负责裁剪、动画、Actor 缩放适配、材质绘制与固定边界。参见 [CharacterView](<../全局与 Core 模块/Core Modules/Engine/布局与图像控件.md#characterview>)。 |
+
+完整校验会对照所引用材质的声明，逐项检查 `Engine.CharacterView` 的 `materialParameters` 覆盖值，要求参数 ID 已声明且类型、分量数（例如 `vec2` 须为两个数值）与数值范围全部匹配。非空纹理覆盖值必须指向 `/Game/Assets/` 下已有的文件且路径大小写完全一致；默认材质（`material = ""`）不接受任何覆盖，请省略 `materialParameters` 或设为 `{}`。
+
+编辑器会按当前材质声明（含尚未保存的修改）校验，命令行校验读取磁盘文件，仅校验结构时会跳过这些检查。在可编辑项目中，完整校验需要所引用材质、粒子、曲线与文本配置的 `.json` 源文件——加密后的 `.ldc` 打包产物不能替代这些源文件。

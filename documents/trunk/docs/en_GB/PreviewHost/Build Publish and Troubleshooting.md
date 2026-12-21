@@ -43,7 +43,7 @@ A desktop native build produces:
 | `PreviewHost` | Native preview process for maps, Actors, particles, subtitles and UI |
 | `PreviewHostRuntime` | Dedicated preview runtime library |
 | `EditorCache/Preview.json` | Manifest describing the matching binaries and registry |
-| `EditorCache/UiPreview.registry.json` | UI-specific control registry |
+| `EditorCache/UiPreview.registry.json` | Version 1 control registry with required `limits` on every property |
 | `EditorCache/Preview.building` | Temporary marker suspending connections during a rebuild |
 
 - **Binary layout and reconnection:** **C++ Source** preview and game binaries share `bin/<configuration>`, whereas **Standalone** projects use `Binaries`. The editor reconnects once updated artefacts are published.
@@ -51,6 +51,10 @@ A desktop native build produces:
 - **Runtime identifiers:** Generic preview services use `PreviewRuntimeService` and `PreviewRuntimeSnapshot`; UI-specific components use `UiPreviewClient`, `UiPreviewSession` and `UiPreview.registry.json`.
 
 Missing, damaged or mismatched **Standalone** preview JSON regenerates from the current `Binaries/PreviewHost` during preview preparation, **Save**, **Export** or `ludork-build preview ensure <project-root>`. Recovery replaces only the two preview JSON files and preserves other cache files.
+
+Even with `formatVersion` set to `1`, a missing `limits` object or a property default outside its declared type or range invalidates the registry; if the bundled host cannot emit a valid registry, update the matching Standalone runtime before regenerating metadata.
+
+When a project state check fails, the editor reports both the operation and the cause. For a `preview` failure, verify that the installed build tools are available and match the editor version; the next check restarts the worker automatically.
 
 An active `Preview.building` marker blocks recovery, and missing host binaries or dependencies produce errors. **C++ Source** projects require a build whenever their selected preview metadata is unavailable.
 

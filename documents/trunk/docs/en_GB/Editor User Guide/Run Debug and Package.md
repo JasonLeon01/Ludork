@@ -84,6 +84,8 @@ Enable **Edit → Development Tools and Settings → Live Debug** before clickin
 
 While running, the editor tracks the player's current ordinary map or active composite-world child; manual map switching is disabled. World holes, loading maps, scenes without a live player and disconnected sessions are read-only.
 
+Each Live Debug response is capped at 32 MiB of UTF-8 data, split on character boundaries into at most 4,098 chunks of up to 8 KiB each. The game's outgoing queue enforces a separate 32 MiB cap that counts chunk envelopes, escaping, line breaks and any queued responses, so a response within the per-response limit can still fail to fit in the queue.
+
 **File Explorer** allows browsing and locating resources only (creating, renaming, moving, deleting and editing project files are disabled). See [Map and World Previews](<../PreviewHost/Map and World Previews.md#viewport-options>) for live viewport display rules.
 
 | Area | Allowed in Live Debug | Locked / read-only |

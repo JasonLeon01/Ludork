@@ -34,6 +34,8 @@ Avant le premier lancement, exécutez **Compiler** puis **Exporter** pour **C++ 
 
 L’éditeur recherche la base dans `Templates/` et le contenu du jeu dans `GameTemplates/`, puis consulte le cache de version et la publication GitHub correspondante pour les éléments manquants. **Vide** ne demande que la base. **Tour magique** utilise `GameTemplates/MOTA/` ou `GT_MOTA.tar.gz`, et **Tir en barrage** utilise `GameTemplates/STG/` ou `GT_STG.tar.gz`. Chaque archive de jeu convient aux deux plateformes. Les fichiers de même chemin relatif, dont `Data/Maps/Map_01.json`, sont remplacés intégralement ; lorsque l’extension officielle de localisation est installée, elle fusionne plutôt par clé les classeurs de localisation correspondants.
 
+Si vous cochez **Inclure le serveur**, la base doit contenir le fichier de protocole généré `Server/backend/net-protocol.generated.ts` et `Scripts/Common/.gitkeep` ; à défaut, l’éditeur ignore la base locale invalide ou télécharge à nouveau l’archive en cache. Si `ludork-pack` ne peut pas démarrer, la création s’arrête et l’archive en cache est conservée.
+
 Les deux archives C++ Source fonctionnent sous Windows et macOS et incluent le dossier `Server/` avec ses sources modifiables. Les archives Standalone contiennent les exécutables propres à chaque plateforme et excluent `Server/`.
 
 Le paquet complet de développement pour Windows (`.tar.gz`) contient les deux modèles C++ Source sous forme de répertoires dans `Templates/`. Utilisez un outil qui préserve les liens symboliques vers les répertoires lors de l’extraction.

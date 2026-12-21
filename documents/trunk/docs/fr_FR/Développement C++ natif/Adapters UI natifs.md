@@ -36,6 +36,8 @@ Chaque descripteur de propriété prend `(ID, DISPLAY_NAME, TYPE, REQUIRED, DEFA
 
 Les contrôles de texte brut incluent `UI_CONTROL_PLAIN_TEXT_PROPERTIES(DEFAULT_SIZE)`, et les contrôles de texte enrichi incluent `UI_CONTROL_RICH_TEXT_PROPERTIES`. Ces groupes de propriétés déterminent aussi le type `TextConfig` attendu pour la validation de l’éditeur et de l’empaquetage.
 
+`PreviewHost --describe` exporte un registre de contrôles dont `formatVersion` vaut `1`, où chaque propriété comporte un objet `limits` (vide lorsqu’aucune borne numérique supplémentaire ne s’applique). Une paire `value` fixe le minimum et le maximum inclus pour la valeur ou chaque composante du vecteur (par exemple `"limits": {"value": [1, 512]}` pour `characterSize`), tandis que `Engine.SurfaceProperties` associe une paire de bornes à chacune des clés `hue`, `opacity`, `lightBlock` et `lightingWeight`. Les valeurs par défaut doivent respecter à la fois le type et les bornes déclarés.
+
 ### Décodage et contrôles particuliers
 
 Le JSON de la ressource est lu comme `RuntimeData` et chaque propriété est décodée via son descripteur en `UiControlPropertyValue`. Les fabriques reçoivent le dictionnaire `UiControlProperties` décodé, et les setters reçoivent une valeur de propriété typée.

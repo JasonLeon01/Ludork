@@ -43,7 +43,7 @@ Une compilation native desktop produit :
 | `PreviewHost` | Processus d’aperçu natif pour les cartes, les acteurs, les particules, les sous-titres et l’UI |
 | `PreviewHostRuntime` | Bibliothèque runtime d’aperçu dédiée |
 | `EditorCache/Preview.json` | Manifeste décrivant les binaires et le registre correspondants |
-| `EditorCache/UiPreview.registry.json` | Registre de contrôles spécifique à l’UI |
+| `EditorCache/UiPreview.registry.json` | Registre des contrôles UI de version 1 avec un objet `limits` obligatoire pour chaque propriété |
 | `EditorCache/Preview.building` | Marqueur temporaire suspendant les connexions pendant une recompilation |
 
 - **Disposition des binaires et reconnexion :** les binaires d’aperçu et de jeu des projets **C++ Source** partagent `bin/<configuration>`, tandis que les projets **Standalone** utilisent `Binaries`. L’éditeur se reconnecte une fois les artefacts mis à jour publiés.
@@ -51,6 +51,10 @@ Une compilation native desktop produit :
 - **Identifiants runtime :** les services d’aperçu génériques utilisent `PreviewRuntimeService` et `PreviewRuntimeSnapshot` ; les composants spécifiques à l’UI utilisent `UiPreviewClient`, `UiPreviewSession` et `UiPreview.registry.json`.
 
 Les JSON d’aperçu **Standalone** manquants, endommagés ou non correspondants sont régénérés à partir du `Binaries/PreviewHost` actuel lors de la préparation de l’aperçu, d’**Enregistrer**, d’**Exporter** ou de `ludork-build preview ensure <project-root>`. La récupération ne remplace que les deux fichiers JSON d’aperçu et préserve les autres fichiers de cache.
+
+Même avec `formatVersion` égal à `1`, l’absence de `limits` ou une valeur par défaut incompatible avec le type ou les bornes déclarés invalide le registre ; si l’hôte fourni ne peut pas produire un registre valide, mettez à jour le runtime Standalone correspondant avant de régénérer les métadonnées.
+
+En cas d’échec d’une vérification de l’état du projet, l’éditeur indique à la fois l’opération et la cause. Pour un échec de `preview`, vérifiez que les outils de compilation installés sont disponibles et correspondent à la version de l’éditeur ; la vérification suivante relance automatiquement le processus.
 
 Un marqueur `Preview.building` actif bloque la récupération, et des binaires ou dépendances d’hôte manquants produisent des erreurs. Les projets **C++ Source** exigent une compilation dès que leurs métadonnées d’aperçu sélectionnées sont indisponibles.
 

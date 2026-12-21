@@ -172,6 +172,19 @@ Cliquez sur la loupe près du champ de commande ou appuyez sur `Ctrl/Command+F` 
 
 La sortie de Console est écrite dans `~/Ludork/Log/<project-key>/Ludork.log`, indexée par le chemin absolu du projet, de sorte que des projets homonymes dans des dossiers différents restent séparés. Chaque nouvelle session archive le journal précédent avec son horodatage de modification ; déplacer ou renommer un projet crée un nouveau répertoire de journaux, tandis que les journaux précédents restent sur le disque.
 
+### Streaming des textures
+
+Dans le panneau du thread principal, **Texture Upload** (`textureUpload`) indique le temps de transfert des textures en millisecondes pour l’image sélectionnée, et les cinq lignes situées dessous affichent l’instantané `textureStreaming` capturé avec cette image (y compris lors de la consultation de l’historique).
+
+La version 1 du protocole de profilage exige ces deux champs sur chaque image du thread principal ; les images dont un champ manque ou est invalide sont ignorées tout en conservant les images valides du même lot. La console signale une fois par lot les champs concernés et les indices d’images à partir de zéro (par exemple, `mainFrames[1,4].textureUpload` désigne la deuxième et la cinquième image).
+
+| Mesure | Interprétation |
+|---|---|
+| Textures | Nombres cumulés d’accès réussis au cache, de requêtes fusionnées, de décodages, de transferts, d’échecs et d’annulations. |
+| Temps et volume | Durées cumulées de décodage et de transfert en ms, et volume total transféré en Mio. |
+| Requêtes | Nombre de requêtes en attente, en cours de décodage et prêtes au transfert à cet instant. |
+| Mémoire | Volume de données décodées en attente de transfert et pic atteint jusque-là, en Mio. |
+
 ### Échantillons de streaming du monde
 
 Lors du profilage d’un monde composite, le Moniteur de performances inclut un instantané `worldStreaming` facultatif (omis pour les cartes ordinaires et les ticks non profilés) :

@@ -97,7 +97,7 @@ Après avoir modifié le graphe, les paramètres ou les réglages de **Rendu**, 
 
 L’exportation écrit `compiledContent` dans chaque fichier JSON de matériau et génère le matériau par défaut intégré dans `Data/DefaultMaterial.json` ; conservez ces fichiers sous contrôle de version. Les champs `vertex`, `color`, `transmission` et `source` contiennent chacun un tableau de lignes GLSL, les trois programmes de fragments partageant le programme de sommets. `uniforms`, `usesLocalPosition` et `analysis` décrivent les liaisons de paramètres, l’utilisation des coordonnées locales et le comportement par instance.
 
-Le jeu lit directement les programmes exportés et prépare les shaders pour l’API graphique cible. Si un programme manque ou est invalide, exportez de nouveau le projet et recréez le paquet concerné.
+Le jeu lit directement les programmes exportés et prépare les shaders pour l’API graphique cible ; seule la valeur `1` est prise en charge pour `compiledContent.analysis.version`. Si la version d’analyse diffère ou si un programme manque ou est invalide, exportez à nouveau le projet et recréez les paquets concernés.
 
 ## Format de fichier
 

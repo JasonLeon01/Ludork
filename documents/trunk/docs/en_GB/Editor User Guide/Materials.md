@@ -97,7 +97,7 @@ Run **Export** after editing the graph, parameters or **Rendering** settings. **
 
 Export writes `compiledContent` into each material JSON file and generates the built-in default at `Data/DefaultMaterial.json`; keep these files in version control. `vertex`, `color`, `transmission` and `source` each store an array of GLSL lines, with the three fragment programs sharing the vertex program. `uniforms`, `usesLocalPosition` and `analysis` record parameter bindings, local-coordinate usage and per-instance behaviour.
 
-The game reads the exported programs directly and prepares shaders for the target graphics API. If a program is missing or invalid, export the project again and rebuild any affected package.
+The game reads the exported programs directly and prepares shaders for the target graphics API; only `compiledContent.analysis.version = 1` is supported. If the analysis version differs or a program is missing or invalid, export the project again and rebuild any affected packages.
 
 ## File format
 

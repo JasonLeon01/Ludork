@@ -43,7 +43,8 @@ Resource references follow strict canonical formats:
 
 - **Asset files**: Exact-case logical paths starting with `/Game/Assets/`, using forward slashes and file extensions.
 - **`textConfig`**: Extensionless path relative to `Data/TextConfigs`, with no directory prefix.
-- **`opacityCurve`**: Extensionless scalar-curve path relative to `Data/Curves`, with no directory prefix.
+- **`opacityCurve` and `gradientCurve`**: Extensionless keys relative to `Data/Curves`. Opacity requires a scalar `curve`; text gradients require a four-component `vector4Curve`, and `gradientCurve` must be non-empty whenever `gradientEnabled` is `true`.
+- **`shader`**: When a control declares this property, any non-empty value must point to an existing file under `/Game/Assets/Shaders/`.
 - **Rejected forms**: Native absolute paths, `Assets/...`, category-relative paths, backslashes, traversal segments and alias prefixes are invalid.
 
 Plain-text controls store font, character size, style, spacing, alignment, outline, glow and gradient directly on the node. `textConfig` is optional for shared or specialised text styles; when non-empty, the editor disables inline style fields and the runtime uses the TextConfig. Rich text may also reference a TextConfig for named tag styles.
@@ -63,3 +64,7 @@ This section defines the JSON field contract and required runtime types for spec
 | `Engine.TextBox` | `size`, `windowSkin`, `text`, standard plain-text properties and editor-only `previewText`. | Accepts no children. See [TextBox](<../Global and Core Modules/Core Modules/Engine/Interactive and Declarative UI Controls.md#textbox>). |
 | `Engine.TabView` | `size`, `windowSkin`, construction-only non-empty `items: string[]`, and inline text styles or optional `textConfig`. | Has no children or Slot. Before the first visible frame, the Controller supplies localised labels and binds selection (see [TabView](<../Global and Core Modules/Core Modules/Engine/Interactive and Declarative UI Controls.md#tabview>)). `selectedIndex` and key-hint tables are runtime-only; `tabCount` is rejected. |
 | `Engine.CharacterView` | `size`, `texture`, optional `textureRect`, `characterScale`, `animatable`, `switchInterval`, `surfaceProperties` (optional object, e.g. `"surfaceProperties": { "opacity": 0.7 }`), `material` (`""` or `Data/Materials/...json`), `materialParameters` (string-keyed pure-data dictionary), `colour`. | Accepts no children. Owns cropping, animation, Actor-scale fitting, material drawing and fixed bounds. See [CharacterView](<../Global and Core Modules/Core Modules/Engine/Layout and Image Controls.md#characterview>). |
+
+Full validation checks each `Engine.CharacterView` override in `materialParameters` against the referenced material's declared parameters, enforcing parameter ID, type, component count (for example, two numbers for `vec2`) and numeric bounds. Every non-empty texture override must point to an existing file under `/Game/Assets/` with exact spelling and case; the default material (`material = ""`) accepts no overrides, so omit `materialParameters` or use `{}`.
+
+The editor validates against the current material declarations (including unsaved edits), command-line validation reads files on disk, and structure-only validation skips these checks. In editable projects, full validation requires the source `.json` files for referenced materials, particles, curves and text configurations—encrypted `.ldc` package outputs cannot substitute for them.

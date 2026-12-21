@@ -172,6 +172,19 @@ To search without hiding any lines, click the magnifying glass beside the comman
 
 Console output writes to `~/Ludork/Log/<project-key>/Ludork.log`, keyed by the project's absolute path so identically named projects in different folders stay separated. Each new session archives the previous log with its modification timestamp; moving or renaming a project starts a new log directory while previous logs stay on disk.
 
+### Texture streaming
+
+In the main thread panel, **Texture Upload** (`textureUpload`) measures the milliseconds spent uploading textures during the selected frame, and the five rows beneath it display that frame's `textureStreaming` snapshot (including when reviewing earlier frames).
+
+Profiler protocol version 1 requires both fields on every main frame; frames with missing or invalid fields are skipped while valid frames in the same batch are kept. The Console logs affected fields and zero-based frame indices once per batch (for example, `mainFrames[1,4].textureUpload` identifies the second and fifth frames).
+
+| Measurement | What it covers |
+|---|---|
+| Texture totals | Cumulative cache hits, merged requests, decodes, uploads, failures and cancellations. |
+| Time and volume | Cumulative decode and upload times in ms and total data uploaded in MiB. |
+| Requests | Counts waiting, decoding and ready for upload at that point. |
+| Memory | Decoded data awaiting upload in MiB and the peak amount held so far. |
+
 ### World-streaming samples
 
 When profiling a composite world, Performance Monitor includes an optional `worldStreaming` snapshot (omitted for ordinary maps and unprofiled ticks):

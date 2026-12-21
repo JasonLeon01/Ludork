@@ -84,6 +84,8 @@ Activez **Édition → Outils de développement et paramètres → Débogage en 
 
 Pendant l’exécution, l’éditeur suit la carte ordinaire actuelle du joueur ou l’enfant actif du monde composite ; le changement manuel de carte est désactivé. Les trous du monde, les cartes en cours de chargement, les scènes sans joueur actif et les sessions déconnectées sont en lecture seule.
 
+Chaque réponse du débogage en direct est limitée à 32 Mio de données UTF-8, découpées aux frontières de caractères en 4 098 fragments d’au plus 8 Kio. La file d’envoi du jeu applique une limite distincte de 32 Mio qui inclut les enveloppes, les caractères d’échappement, les sauts de ligne et les réponses encore en attente ; une réponse conforme à sa limite individuelle peut donc tout de même manquer de place dans la file.
+
 **Explorateur de fichiers** permet uniquement de parcourir et de localiser les ressources (la création, le renommage, le déplacement, la suppression et l’édition des fichiers du projet sont désactivés). Consultez [Aperçus de carte et de monde](<../PreviewHost/Aperçus de carte et de monde.md#options-de-la-fenêtre-daffichage>) pour les règles d’affichage de la fenêtre d’affichage en direct.
 
 | Zone | Autorisé en débogage en direct | Verrouillé / lecture seule |

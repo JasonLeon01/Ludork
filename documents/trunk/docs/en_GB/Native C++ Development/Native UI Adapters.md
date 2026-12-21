@@ -36,6 +36,8 @@ Each property descriptor takes `(ID, DISPLAY_NAME, TYPE, REQUIRED, DEFAULT_JSON)
 
 Plain-text controls include `UI_CONTROL_PLAIN_TEXT_PROPERTIES(DEFAULT_SIZE)`, and rich-text controls include `UI_CONTROL_RICH_TEXT_PROPERTIES`. These property groups also determine the expected `TextConfig` type for editor and packaging validation.
 
+`PreviewHost --describe` exports a control registry with `formatVersion` set to `1`, where every property includes a `limits` object (empty when no extra numeric bounds apply). A `value` pair specifies the inclusive minimum and maximum for the value or each vector component (for example, `"limits": {"value": [1, 512]}` for `characterSize`), while `Engine.SurfaceProperties` keys its pairs by `hue`, `opacity`, `lightBlock` and `lightingWeight`. Property defaults must satisfy both their declared type and bounds.
+
 ### Decoding and special controls
 
 Asset JSON is read as `RuntimeData` and each property is decoded through its descriptor into `UiControlPropertyValue`. Factories receive the decoded `UiControlProperties` dictionary, and setters receive one typed property value.

@@ -36,6 +36,8 @@ BIND_UI_CONTROL(TAG, CONTROL_ID, ADAPTER, DISPLAY_NAME, CATEGORY,
 
 纯文本控件使用 `UI_CONTROL_PLAIN_TEXT_PROPERTIES(DEFAULT_SIZE)`，富文本控件使用 `UI_CONTROL_RICH_TEXT_PROPERTIES`。这些属性组同时决定了编辑器与打包校验所要求的 `TextConfig` 类型。
 
+`PreviewHost --describe` 导出的控件注册表使用 `formatVersion = 1`，且每个属性都包含一个 `limits` 对象（空对象表示无额外数值范围限制）。`value` 数组给出单值或向量各分量的闭区间上下限（例如 `characterSize` 为 `"limits": {"value": [1, 512]}`），而 `Engine.SurfaceProperties` 则分别以 `hue`、`opacity`、`lightBlock` 和 `lightingWeight` 为键声明各自区间。所有属性默认值都必须满足其声明的类型与范围。
+
 ### 解码与特殊控件
 
 资产 JSON 先读取为 `RuntimeData`，随后每个属性依据其描述符解码为 `UiControlPropertyValue`。工厂函数接收解码后的 `UiControlProperties` 字典，Setter 接收单个带类型的属性值。

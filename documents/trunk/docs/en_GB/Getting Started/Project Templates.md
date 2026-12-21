@@ -34,6 +34,8 @@ Before the first Play, run **Construct** and then **Export** for **C++ Source**;
 
 The editor looks for a base under `Templates/` and gameplay content under `GameTemplates/`, then checks the versioned cache and matching GitHub Release for missing components. **Empty** needs only the base. **Magic Tower** uses `GameTemplates/MOTA/` or `GT_MOTA.tar.gz`, and **Bullet Hell** uses `GameTemplates/STG/` or `GT_STG.tar.gz`. Each gameplay archive works on both platforms. Matching files such as `Data/Maps/Map_01.json` are replaced in full; when the official localisation plug-in is installed, it merges matching locale workbooks by key instead.
 
+With **Include Server** selected, the base must include the generated protocol file `Server/backend/net-protocol.generated.ts` and `Scripts/Common/.gitkeep`; otherwise, the editor skips an invalid local base or re-downloads an invalid cached archive. If `ludork-pack` cannot run, project creation stops and leaves the cached archive intact.
+
 Both C++ Source archives work on Windows and macOS and include the editable `Server/` directory. Standalone archives contain platform-specific executables and omit `Server/`.
 
 The full Windows development package (`.tar.gz`) includes both C++ Source templates as directories under `Templates/`. Use an extractor that preserves directory symlinks.
