@@ -6,7 +6,7 @@ Un projet **C++ Source** peut inclure son propre serveur modifiable pour le lanc
 
 ## Obtenir le paquet du serveur
 
-Dans un projet créé avec [Inclure le serveur](<../Premiers pas/Modèles de projet.md#cibles-des-modèles>), ouvrez **Fichier → Empaqueter le projet → Serveur**. Vérifiez la **Version de publication** et le **Nom du projet**. Par défaut, ce nom reprend celui du dossier du projet. Il identifie les scripts et les données du projet. Conservez-le lors des mises à jour.
+Dans un projet créé avec [Inclure le serveur](<../Premiers pas/Modèles de projet.md#cibles-des-modèles>), ouvrez **Fichier → Empaqueter le projet → Serveur**. Vérifiez la **Version de publication** et le **Nom du projet**. Par défaut, ce nom reprend celui du dossier du projet. Il identifie les scripts et les données du projet. Conservez-le lors des mises à jour. Sur toutes les plateformes, l’éditeur applique les [règles relatives aux noms réservés](<../Premiers pas/Modèles de projet.md#référence-des-modèles>) au **Nom du projet**.
 
 Choisissez deux ports libres et distincts pour **Port du jeu** (par défaut `6666`) et **Port d’administration** (par défaut `3333`). Saisissez une **Clé** et un **Mot de passe d’administration** non vides. L’éditeur compile le serveur depuis le dossier `Server/` du projet avec Node.js 24 ou plus récent et npm. La première compilation nécessite l’accès aux paquets npm verrouillés.
 

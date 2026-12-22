@@ -32,9 +32,14 @@ return PluginResult.Completed();
 
 请将 `PluginDirectory`（引入的程序内容）严格视为只读目录，将所有设置、缓存与历史写入 `PluginDataDirectory`。两条路径均自动对应插件当前生效的安装作用域（全局共享数据或项目隔离数据），切勿从进程当前工作目录推导路径。
 
+- **路径检查（`Ludork.Plugin.Abstractions.FileSystemPaths`）**：`PlatformComparer` 与 `PlatformComparison` 使用序号比较，在 Windows 上忽略大小写。`TryGetRelativePath(root, path, out relative, comparison = null)` 分别规范化两个路径：若目标为根目录或其子路径，返回 `true` 并将 `relative` 设为 `.` 或相对路径；若目标在根目录外，返回 `false` 与空字符串。默认使用 `PlatformComparison`，仅接受 `Ordinal` 或 `OrdinalIgnoreCase`；无效路径可能抛出异常。该检查不解析符号链接，也不要求文件已存在。
+- **保留名**：`FileSystemPaths.IsWindowsReservedDeviceName(name)` 在所有平台上按 [Windows 保留设备名规则](<../快速入门/项目模板.md#模板参考>)检查单个文件名或目录名；传入 `null` 时抛出 `ArgumentNullException`。
 - **原子文件辅助方法（`Ludork.Plugin.Abstractions.FilePersistence`）**：`WriteAllTextAtomic` 与 `WriteAllTextAtomicAsync` 写入无 BOM 的 UTF-8 文本；`WriteAtomic` 与 `WriteAtomicAsync` 用于基于流的其他格式。各方法均先写入同目录临时文件、刷盘后再替换目标，失败时自动清理临时文件。异步重载会在替换前检查取消信号；同步 `beforeCommit` 回调在临时文件关闭后运行。业务校验、多文件事务与回滚仍由调用方负责。
-- **自定义事务原语**：`CreateTemporaryPath`、`WriteDurable`（创建新文件并刷盘）、`MoveFile`、`DeleteFile` 与 `MoveDirectory` 用于构建自定义原子流程。移动与删除方法遇到 Windows 瞬态共享或访问失败时最多重试 10 秒，覆盖或删除前会自动清除目标只读属性，并将最终错误传播给调用方。
+- **自定义事务原语**：`CreateTemporaryPath(destination)` 返回目标同级的临时路径而不创建文件，会忽略末尾的目录分隔符，目标为文件系统根目录时抛出 `ArgumentException`。`WriteDurable` 创建新文件并刷盘。`MoveFile`、`DeleteFile` 与 `MoveDirectory` 在遇到 Windows 瞬态共享或访问失败时最多重试 10 秒，覆盖或删除前会自动清除目标只读属性，并将最终错误传播给调用方。
+- **重命名**：`FilePersistence.MoveDirectory(source, destination)` 与 `FilePersistence.MovePath(source, destination, caseOnly)` 均拒绝覆盖已有目标。`MovePath` 同时支持文件与目录，并忽略末尾的目录分隔符。仅修改大小写时传入 `true`，会经由同目录临时名中转（若源路径为文件系统根目录则抛出 `ArgumentException`）；若第二步移动失败，该方法会尝试恢复原名并将错误传播给调用方。
+- **打开路径（`Ludork.Plugin.Abstractions.SystemLauncher`）**：`Open(path, reveal = false)` 使用系统默认应用打开文件或目录；传入 `true` 时在 Windows 文件资源管理器或 macOS 访达中选中目标（在 Linux 上打开其上级目录）。末尾的目录分隔符会被忽略，文件系统根目录即使在 `reveal = true` 时也会直接打开。在 Windows 上，路径包含双引号会抛出 `ArgumentException`。调用不等待目标应用退出，启动异常直接传播给调用方。
 - **并行文件批处理（`Ludork.Plugin.Abstractions.FileBatch`）**：`Run` 默认最多使用 `min(inputs.Count, Environment.ProcessorCount)` 个工作线程并发处理独立任务，按输入顺序返回结果并支持取消；带状态的重载还支持限制最大并发数（`maxWorkers`），并为每个工作线程独立创建与释放状态。
+- **可复现随机序列（`Ludork.Plugin.Abstractions.StableRandom`）**：`StableRandom(uint seed)` 在种子和调用顺序相同时生成相同序列（种子 `0` 映射为 `0xA341316C`）。`Next(exclusiveMaximum)` 返回 `[0, exclusiveMaximum)` 内的整数（上限须为正数），`NextInclusive(minimum, maximum)` 包含两端。若区间为空或包含超过 `int.MaxValue` 个整数，则抛出 `ArgumentOutOfRangeException`（`Next` 指向参数 `exclusiveMaximum`，`NextInclusive` 指向 `maximum`）。`Shuffle<T>(IList<T> values)` 原地打乱列表；`values` 为 `null` 时抛出 `ArgumentNullException`。
 - **Lua 源码辅助工具（`Ludork.Plugin.Abstractions.LuaSourceTokens`、`LuaIdentifier`）**：`LuaSourceTokens.Read(source, token, lineComment)` 对 Lua 源码分词，并通过可选回调以零起始半开区间 `[start, end)` 报告每条单行短注释（自 `--` 起至换行符或文本末尾，忽略长注释与字符串字面量）。`LuaIdentifier.IsValid(name)` 校验单个名称是否为合法的非保留字 Lua 标识符。
 
 ## 保存密钥

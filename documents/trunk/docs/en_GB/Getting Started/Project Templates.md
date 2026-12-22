@@ -10,6 +10,8 @@ Both project types offer [Install AI development guide and MCP configuration](<.
 
 Enter a project name for the new directory and a separate, required **APP_NAME** for the game. `APP_NAME` identifies the game's [user data directory](<../Editor User Guide/Project Settings and Asset Layout.md#game-configuration>) and [packaged application](<../Editor User Guide/Run Debug and Package.md#packaging>); choose a name dedicated to this game. An empty or invalid value keeps **Create** disabled, and renaming the project directory does not change `APP_NAME`.
 
+On every platform, **New Project** rejects Windows reserved device names for both the project directory and `APP_NAME`. The editor takes the part before the first dot, trims trailing whitespace and ignores ASCII letter case. Reserved names are `CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9` and `LPT1`–`LPT9`: for example, `con.txt` and `NUL .json` are rejected, whereas `COM0` and `LPT0` are allowed.
+
 Project creation substitutes `APP_NAME` into the template's `Scripts/Entry.lua.in` and writes an ordinary, editable `Scripts/Entry.lua` without the `.in` template. Later changes to the application name belong in the static `local APP_NAME` declaration in `Scripts/Entry.lua`.
 
 When developing the templates in the engine repository, edit `Game/Scripts/Entry.lua.in`. The local `Game/Scripts/Entry.lua` uses `LudorkSample` and is ignored by Git. Running `python tools/create_game_templates_local.py` gives the projects in `.GameTemplatesLocal/` their own entries with `LudorkSample_EMPTY`, `LudorkSample_MOTA` and `LudorkSample_STG`, so each sample has its own settings and save directory.

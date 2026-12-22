@@ -201,7 +201,7 @@ public void Register(IPluginRegistrar registrar)
 | `ManagedBlueprintPaths`、`PathComparer` | 编辑器已托管蓝图的绝对路径集合，以及项目文件系统的路径比较器 |
 | `DescribeClass(reference)` | 返回 Lua 类的规范引用、继承链与可编辑字段 Schema；未知类返回 `null` |
 | `ResolveBlueprints(additional, fields, cancellationToken)` | 结合托管蓝图与额外的 `PluginBlueprintSource(Path, Data)` 条目，解析类继承链及所选字段的生效值 |
-| `CheckDestination(projectRelativePath)` | 检查 `Data/Blueprints` 下以 `.json` 结尾的项目相对路径，返回 `Available`、`Occupied` 或 `Invalid` |
+| `CheckDestination(projectRelativePath)` | 检查 `Data/Blueprints` 下以 `.json` 结尾的项目相对路径，返回 `Available`、`Occupied` 或 `Invalid`（任意路径段使用[保留名](<../快速入门/项目模板.md#模板参考>)时返回 `Invalid`） |
 | `CreateAsync(blueprints, cancellationToken)` | 批量原子创建 `PluginBlueprintCreation(Path, Parent, Attributes)` 蓝图文件（含初始事件图）并刷新编辑器 |
 
 传给 `ResolveBlueprints` 的每个额外来源须提供项目 `Data` 目录下的绝对 `.json` 路径及蓝图 JSON 对象；路径已被编辑器托管时以托管版本为准，返回的 `PluginResolvedBlueprint` 以绝对路径 `Path` 标识蓝图。调用 `CreateAsync` 时，各父类须派生自 `Engine.Actor`（可为 Lua 类、已有项目蓝图或同一批次中的另一份蓝图），所有目标路径须可用且互不重复，且文档 revision 须与快照一致（若 revision 已变更则抛出 `PluginWorkspaceUnavailableException`，需重新获取快照后重试）。[通用数据蓝图导出](<官方插件/通用数据蓝图导出.md>)即通过此工作区批量创建缺失的 Actor 蓝图。

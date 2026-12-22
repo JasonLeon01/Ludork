@@ -6,7 +6,7 @@ A **C++ Source** project can include its own editable server for local Play and 
 
 ## Obtain the server package
 
-For a project created with [Include Server](<../Getting Started/Project Templates.md#template-targets>), open **File → Pack Project → Server**. Check the **Release Version** and **Project Name**. The name defaults to the project directory name. It identifies the project's scripts and stored data. Keep it unchanged when updating the same project.
+For a project created with [Include Server](<../Getting Started/Project Templates.md#template-targets>), open **File → Pack Project → Server**. Check the **Release Version** and **Project Name**. The name defaults to the project directory name. It identifies the project's scripts and stored data. Keep it unchanged when updating the same project. The editor applies the [reserved name rules](<../Getting Started/Project Templates.md#template-reference>) to **Project Name** on every platform.
 
 Set **Game port** (default `6666`) and **Management port** (default `3333`) to two different available ports. Enter a non-empty **Key** and **Management password**. The editor builds the project's `Server/` directory with Node.js 24 or newer and npm. The first build requires access to the locked npm packages.
 

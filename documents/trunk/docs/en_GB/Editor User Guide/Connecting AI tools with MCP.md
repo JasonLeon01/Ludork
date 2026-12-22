@@ -71,6 +71,8 @@ For resources, assets and UI controls, `offset` starts at 0 and `limit` defaults
 
 Browse each folder with `ludork_asset_list`. File tools take project-relative paths including extensions, such as `Assets/Icons/key.png`. Inside resource data the corresponding reference is `/Game/Assets/Icons/key.png`. Check `ludork_file_references` and search source for handwritten paths.
 
+Use exact spelling and case for project paths. MCP rejects links, path traversal and path segments that start or end with a dot, contain surrounding whitespace, or match the [reserved name rules](<../Getting Started/Project Templates.md#template-reference>).
+
 - `ludork_file_import` takes an authorised absolute `source` and an unused `path` under `Assets/`. Imports, media copies and `ludork_file_create_directory` write to disk immediately.
 - `ludork_file_copy` and `ludork_file_move` take a single `path` and full `destination`. `ludork_file_rename` takes a filename in `name`. Keep the extension. Managed copies, moves, renames and recognised reference updates await Save.
 - `ludork_file_delete_preview` checks current and saved references. Review the affected path and unsaved edits. Pass the same `path`, `revision` and single-use `confirmation` to `ludork_file_delete` within two minutes on that connection. **Deletion is immediate and cannot be undone in the editor.** It recycles the last saved file and discards unsaved edits. Never-saved resources have no recoverable copy. [File Explorer restrictions](<Start Page Workspace and Shortcuts.md#file-operations-deletion-and-reference-tree>) still apply. Delete maps and worlds through Map List.

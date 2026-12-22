@@ -71,6 +71,8 @@ C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 
 
 使用 `ludork_asset_list` 逐层浏览目录。文件工具使用带扩展名的项目相对路径，例如 `Assets/Icons/key.png`。在资源数据中，对应的引用为 `/Game/Assets/Icons/key.png`。用 `ludork_file_references` 检查引用，并在源码中查找手写路径。
 
+项目路径须与磁盘上的拼写和大小写完全一致。MCP 会拒绝链接、路径穿越，以及以点开头或结尾、带有首尾空白或命中[保留名规则](<../快速入门/项目模板.md#模板参考>)的路径段。
+
 - `ludork_file_import` 接收授权目录内的绝对路径 `source`，以及 `Assets/` 下尚未占用的目标路径 `path`。导入媒体、复制媒体以及 `ludork_file_create_directory` 新建目录都会立即写入磁盘。
 - `ludork_file_copy` 和 `ludork_file_move` 接收单个文件的 `path` 和含文件名的 `destination`。`ludork_file_rename` 用 `name` 指定新文件名。保留原扩展名。复制受管资源、移动、重命名和自动更新已识别的引用都要在保存后才写入磁盘。
 - `ludork_file_delete_preview` 检查当前和上次保存时的引用。核对受影响的路径及未保存的修改后，在两分钟内通过同一连接调用 `ludork_file_delete`，传入相同的 `path`、`revision` 和一次性确认码 `confirmation`。**删除立即生效，无法在编辑器中撤销。** 上次保存的文件进入回收站或废纸篓，未保存的修改会丢失，从未保存的资源没有可恢复副本。[文件浏览器的限制](<启动页、工作区与快捷键.md#文件操作删除与引用树>)仍然适用。地图与世界地图须通过地图列表删除。
