@@ -90,8 +90,7 @@ public sealed class MediaPreview : UserControl
         Content = status;
         try
         {
-            string tag = MediaFileTypes.GetContentType(path)?.StartsWith("audio/", StringComparison.Ordinal) == true
-                ? "audio" : "video";
+            string tag = MediaFileTypes.IsAudio(path) ? "audio" : "video";
             using StreamReader reader = new(AssetLoader.Open(new Uri("avares://Ludork/Editor/Assets/MediaPreview.html")));
             string html = reader.ReadToEnd()
                 .Replace("{{tag}}", tag)

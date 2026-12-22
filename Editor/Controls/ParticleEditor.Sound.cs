@@ -50,7 +50,7 @@ public sealed partial class ParticleEditor
         panel.Children.Add(new ScrollViewer { Content = rows, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto });
         if (sound["events"] is JsonArray events)
         {
-            string[] assets = events.OfType<JsonObject>().Select(item => text(item, "asset")).Distinct(StringComparer.Ordinal).ToArray();
+            string[] assets = events.OfType<JsonObject>().Select(item => JsonScalar.String(item, "asset", string.Empty)).Distinct(StringComparer.Ordinal).ToArray();
             foreach ((string asset, double? duration) in EditorValidationBatch.RunFiles(assets, asset => (asset, readSoundDuration(asset))))
                 soundDurations[asset] = duration;
             foreach (JsonObject item in events.OfType<JsonObject>())
@@ -70,10 +70,10 @@ public sealed partial class ParticleEditor
         Button seek = button("PARTICLE_EVENT_SEEK", () =>
         {
             setPlaying(false);
-            requestSeek(number(item["time"]));
+            requestSeek(JsonScalar.Number(item, "time"));
         });
         row.Children.Add(seek);
-        NumericUpDown time = numeric(number(item["time"]), 0, 3600, 0.01);
+        NumericUpDown time = numeric(JsonScalar.Number(item, "time"), 0, 3600, 0.01);
         time.Width = 112;
         time.FormatString = "0.#######";
         ToolTip.SetTip(time, LocaleService.Get("PARTICLE_FIELD_TIME"));
@@ -91,7 +91,7 @@ public sealed partial class ParticleEditor
         TextBlock duration = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 65 };
         void updateDuration(string asset) => duration.Text = soundDurations.GetValueOrDefault(asset) is double seconds
             ? $"{seconds:0.###} s" : "—";
-        string asset = text(item, "asset");
+        string asset = JsonScalar.String(item, "asset", string.Empty);
         updateDuration(asset);
         AssetFileEditor picker = new(null, gameData, asset, null, FileSelectorDialog.AudioFilesFilter(), path =>
         {
@@ -153,7 +153,7 @@ public sealed partial class ParticleEditor
             gameData.AssetPaths.DirectoryExists(folder) ? folder : root, gameData.AssetPaths);
         if (files is not { Length: > 0 } || !ReferenceEquals(sound, soundTrack))
             return;
-        double period = number(sound["loopPeriod"]);
+        double period = JsonScalar.Number(sound, "loopPeriod");
         double time = pendingSeek ? targetTime : currentTime;
         if (period > 0)
             time %= period;

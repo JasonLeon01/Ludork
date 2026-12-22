@@ -57,7 +57,7 @@ internal static class GeneralDataSchemaValidation
                 errors.Add(path + ": events must be a non-empty array when present");
             for (int index = 0; index < events.Count; index++)
             {
-                string? eventName = getString(events[index]);
+                string? eventName = JsonScalar.String(events[index]);
                 if (string.IsNullOrWhiteSpace(eventName))
                 {
                     errors.Add(path + $": events[{index}] must be a non-empty string");
@@ -97,11 +97,11 @@ internal static class GeneralDataSchemaValidation
                 LuaMetadataLiteralValidation.ValidateUnions(schema, definition["defaultValue"], path + ".params." + entry.Key + ".defaultValue", errors, resolveEnum);
                 validateTypedAssetPaths(schema, definition["defaultValue"], path + ".params." + entry.Key + ".defaultValue", errors);
             }
-            if (getString(definition["type"]) != "file")
+            if (JsonScalar.String(definition["type"]) != "file")
                 continue;
-            if (getString(definition["defaultValue"]) is not "")
+            if (JsonScalar.String(definition["defaultValue"]) is not "")
                 errors.Add(path + $": file parameter '{entry.Key}' defaultValue must be empty");
-            string? baseHint = getString(definition["base"]);
+            string? baseHint = JsonScalar.String(definition["base"]);
             if (!GameAssetPath.IsValidBaseHint(baseHint))
                 errors.Add(path + $": file parameter '{entry.Key}' base is invalid");
         }
@@ -175,7 +175,7 @@ internal static class GeneralDataSchemaValidation
         JsonNode? value,
         ICollection<string> errors)
     {
-        string? text = getString(value);
+        string? text = JsonScalar.String(value);
         if (!string.IsNullOrEmpty(text) && !GameAssetPath.IsCanonical(text))
             errors.Add(path + ": file value must use a canonical /Game/Assets/ path");
     }
@@ -226,30 +226,8 @@ internal static class GeneralDataSchemaValidation
                 errors.Add(path + $": start event '{startEntry.Key}' is not declared in events");
             if (!nodeGraph.ContainsKey(startEntry.Key))
                 errors.Add(path + $": _graph.nodeGraph is missing '{startEntry.Key}'");
-            if (startEntry.Value is not null && !tryGetInteger(startEntry.Value, out int _))
+            if (startEntry.Value is not null && !JsonScalar.TryGetInt32(startEntry.Value, out int _))
                 errors.Add(path + $": _graph.startNodes['{startEntry.Key}'] must be an integer or null");
         }
-    }
-
-    private static bool tryGetInteger(JsonNode? value, out int result)
-    {
-        result = 0;
-        if (value is not JsonValue scalar)
-            return false;
-        if (scalar.TryGetValue(out result))
-            return true;
-        if (!scalar.TryGetValue(out long longValue)
-            || longValue < int.MinValue
-            || longValue > int.MaxValue)
-        {
-            return false;
-        }
-        result = (int)longValue;
-        return true;
-    }
-
-    private static string? getString(JsonNode? value)
-    {
-        return value is JsonValue scalar && scalar.TryGetValue(out string? text) ? text : null;
     }
 }

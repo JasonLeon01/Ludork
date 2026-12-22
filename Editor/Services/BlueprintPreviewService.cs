@@ -272,14 +272,14 @@ public sealed partial class BlueprintPreviewService : IDisposable
             && classResolver.IsDerivedFrom(resolved, "Engine.Character");
         (int sx, int sy, int w, int h)? parsedRect = parseRect(getResolvedValue(resolved, "defaultRect"));
         PixelRect rect;
-        bool animated = getBool(getResolvedValue(resolved, "animatable"), false);
+        bool animated = JsonScalar.Bool(getResolvedValue(resolved, "animatable"), false);
         if (isCharacter && textureSize.Width >= 4 && textureSize.Height >= 4)
         {
             int width = Math.Max(1, textureSize.Width / 4);
             int height = Math.Max(1, textureSize.Height / 4);
-            int direction = Math.Clamp((int)getDouble(getResolvedValue(resolved, "direction"), 0), 0, 3);
+            int direction = Math.Clamp((int)JsonScalar.NumberFromText(getResolvedValue(resolved, "direction"), 0), 0, 3);
             rect = new PixelRect(0, direction * height, width, height);
-            animated = animated && getBool(getResolvedValue(resolved, "animateWithoutMoving"), false);
+            animated = animated && JsonScalar.Bool(getResolvedValue(resolved, "animateWithoutMoving"), false);
         }
         else
         {
@@ -298,7 +298,7 @@ public sealed partial class BlueprintPreviewService : IDisposable
         (double x, double y) translation = parseVec2(getResolvedValue(resolved, "defaultTranslation"), 0, 0);
         (double x, double y) scale = parseVec2(getResolvedValue(resolved, "defaultScale"), 1, 1);
         (double x, double y) origin = parseVec2(getResolvedValue(resolved, "defaultOrigin"), 0, 0);
-        double interval = Math.Max(0.001, getDouble(getResolvedValue(resolved, "switchInterval"), 0.2));
+        double interval = Math.Max(0.001, JsonScalar.NumberFromText(getResolvedValue(resolved, "switchInterval"), 0.2));
         int frameCount = Math.Max(1, textureSize.Width / rect.Width);
         return new ActorVisualDescriptor(
             blueprintReference,
@@ -310,8 +310,8 @@ public sealed partial class BlueprintPreviewService : IDisposable
             new Vector(translation.x, translation.y),
             new Vector(scale.x, scale.y),
             new Vector(origin.x, origin.y),
-            getDouble(getResolvedValue(resolved, "defaultRotation"), 0),
-            getBool(getResolvedValue(resolved, "visible"), true),
+            JsonScalar.NumberFromText(getResolvedValue(resolved, "defaultRotation"), 0),
+            JsonScalar.Bool(getResolvedValue(resolved, "visible"), true),
             isCharacter,
             animated,
             interval,
@@ -348,21 +348,6 @@ public sealed partial class BlueprintPreviewService : IDisposable
         return (defaultX, defaultY);
     }
 
-
-    private static double getDouble(JsonNode? value, double fallback)
-    {
-        return value is not null
-            && double.TryParse(value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
-                ? number
-                : fallback;
-    }
-
-    private static bool getBool(JsonNode? value, bool fallback)
-    {
-        if (value is JsonValue scalar && scalar.TryGetValue(out bool boolean))
-            return boolean;
-        return fallback;
-    }
 
     private static (int sx, int sy, int w, int h)? defaultRect(
         bool isCharacter,

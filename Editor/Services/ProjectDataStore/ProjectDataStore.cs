@@ -68,7 +68,15 @@ public sealed partial class ProjectDataStore : IDisposable
     private bool disposed;
     internal bool IsDisposed => disposed;
 
-    internal ProjectDiskSnapshot InitialDiskSnapshot { get; } = new();
+    internal ProjectDiskSnapshot InitialDiskSnapshot { get; }
+    internal StringComparer FileSystemComparer { get; }
+    internal StringComparison PathComparison => FileSystemPathIdentity.GetComparison(FileSystemComparer);
+
+    internal bool IsSameOrChildPath(string root, string path) =>
+        EditorPathSandbox.IsSameOrChildPath(root, path, PathComparison);
+
+    internal bool TryResolveProjectPath(string path, out string fullPath, bool allowMissing = false) =>
+        EditorPathSandbox.TryResolve(ProjectPath, path, out fullPath, allowMissing, PathComparison);
 
     public ProjectDataStore(string projectPath, bool cacheMapCatalog = true,
         CancellationToken loadCancellationToken = default, Action<string>? loadProgress = null)
@@ -83,10 +91,15 @@ public sealed partial class ProjectDataStore : IDisposable
         this.loadCancellationToken = loadCancellationToken;
         this.loadProgress = loadProgress;
         ProjectPath = Path.GetFullPath(projectPath);
-        Documents.CompletePendingChanges = CompleteDocumentChanges;
-        Documents.HistoryGestureCompleted = refreshDocumentStatus;
         if (load)
             Directory.CreateDirectory(Path.Combine(ProjectPath, "Data", "Subtitles"));
+        FileSystemComparer = FileSystemPathIdentity.GetProjectComparer(ProjectPath);
+        Documents = new EditorDocumentRegistry(FileSystemComparer);
+        Documents.CompletePendingChanges = CompleteDocumentChanges;
+        Documents.HistoryGestureCompleted = refreshDocumentStatus;
+        deletedDocumentPaths = new(FileSystemComparer);
+        FingerprintCache = new(FileSystemComparer);
+        InitialDiskSnapshot = new(FileSystemComparer);
         Enums = new LuaEnumService(ProjectPath, GetProjectEnumCatalog);
 
         foreach ((string sectionName, EditorDocumentCollection collection) in sections)
@@ -103,10 +116,10 @@ public sealed partial class ProjectDataStore : IDisposable
         if (load)
         {
             List<string>? paths = cacheMapCatalog ? ProjectDiskSnapshot.EnumeratePaths(ProjectPath, loadCancellationToken) : null;
-            loadSnapshotPaths = paths?.ToHashSet(ProjectDiskSnapshot.PathComparer);
+            loadSnapshotPaths = paths?.ToHashSet(FileSystemComparer);
             loadAll();
             if (paths is not null)
-                InitialDiskSnapshot.CaptureRemaining(ProjectPath, paths, FingerprintCache, loadCancellationToken);
+                InitialDiskSnapshot.CaptureRemaining(this, paths, loadCancellationToken);
             loadSnapshotPaths = null;
         }
         this.loadCancellationToken = default;

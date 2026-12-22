@@ -50,7 +50,7 @@ public sealed partial class BlueprintDataService
         string value = parent.Trim();
         if (value.Length == 0
             || !blueprintDocuments.TryGetValue(ProjectDataStore.normalizeJsonKey(key), out JsonObject? blueprint)
-            || string.Equals(ProjectDataStore.getString(blueprint["parent"]), value, StringComparison.Ordinal))
+            || string.Equals(JsonScalar.String(blueprint["parent"]), value, StringComparison.Ordinal))
         {
             return false;
         }
@@ -163,7 +163,7 @@ public sealed partial class BlueprintDataService
 
     internal void collectBlueprintGraphNames(JsonObject blueprint, ICollection<string> result, ISet<string> visited)
     {
-        string? parent = ProjectDataStore.getString(blueprint["parent"]);
+        string? parent = JsonScalar.String(blueprint["parent"]);
         if (BlueprintReference.IsReference(parent))
         {
             string parentKey = BlueprintReference.NormalizeKey(parent);

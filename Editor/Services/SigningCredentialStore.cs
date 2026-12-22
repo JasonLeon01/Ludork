@@ -22,10 +22,6 @@ internal sealed class SigningCredentialStore<TEntry, TSecrets>
         PropertyNameCaseInsensitive = false,
         WriteIndented = true,
     };
-    private static readonly StringComparer pathComparer =
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
     private readonly string indexPath;
     private readonly IPluginSecretStore secretStore;
     private readonly string platformName;
@@ -126,7 +122,7 @@ internal sealed class SigningCredentialStore<TEntry, TSecrets>
 
     private static string? findPath(CredentialIndexDocument document, string path) =>
         document.Entries.Keys.FirstOrDefault(
-            storedPath => pathComparer.Equals(SigningInput.NormalizePath(storedPath), path));
+            storedPath => SigningInput.PathComparer.Equals(SigningInput.NormalizePath(storedPath), path));
 
     private void validateDocument(CredentialIndexDocument document)
     {
@@ -137,7 +133,7 @@ internal sealed class SigningCredentialStore<TEntry, TSecrets>
         }
         if (document.Entries is null)
             throw new InvalidDataException($"{platformName} signing credential entries are missing.");
-        HashSet<string> paths = new(pathComparer);
+        HashSet<string> paths = new(SigningInput.PathComparer);
         HashSet<string> secretNames = new(StringComparer.Ordinal);
         foreach ((string path, TEntry entry) in document.Entries)
         {
@@ -156,7 +152,7 @@ internal sealed class SigningCredentialStore<TEntry, TSecrets>
 
     private string createSecretName(string fullPath)
     {
-        string identity = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+        string identity = SigningInput.PathComparison == StringComparison.OrdinalIgnoreCase
             ? fullPath.ToUpperInvariant()
             : fullPath;
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(identity));

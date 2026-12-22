@@ -67,10 +67,11 @@ internal sealed class PluginBlueprintSnapshot : IPluginBlueprintSnapshot
         IReadOnlyList<string> fields, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        StringComparison comparison = FileSystemPathIdentity.GetComparison(PathComparer);
         string[] requested = fields.Distinct(StringComparer.Ordinal).ToArray();
         (string Path, JsonObject? Data)[] sources = EditorValidationBatch.RunFiles(additional, source =>
         {
-            if (!Path.IsPathFullyQualified(source.Path) || !EditorPathSandbox.IsSameOrChildPath(dataRoot, source.Path)
+            if (!Path.IsPathFullyQualified(source.Path) || !EditorPathSandbox.IsSameOrChildPath(dataRoot, source.Path, comparison)
                 || !source.Path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException($"Expected a JSON path under Data: {source.Path}");
             string path = Path.GetFullPath(source.Path);
@@ -90,7 +91,7 @@ internal sealed class PluginBlueprintSnapshot : IPluginBlueprintSnapshot
             if (!paths.Add(path))
                 throw new ArgumentException($"More than one Blueprint source has the path '{path}'.");
             documents.Add(new(path, data));
-            if (EditorPathSandbox.IsSameOrChildPath(blueprintRoot, path))
+            if (EditorPathSandbox.IsSameOrChildPath(blueprintRoot, path, comparison))
                 parents.Add(GetKey(path), data);
         }
         return EditorValidationBatch.RunFiles(documents, () => CreateWorker(parents),
@@ -119,7 +120,8 @@ internal sealed class PluginBlueprintSnapshot : IPluginBlueprintSnapshot
                 !ProjectNameValidation.IsValidDirectoryName(part) || part.IndexOfAny(['.', ':', '*', '?', '"', '<', '>', '|']) >= 0
                 || part.EndsWith(' ') || part.Any(char.IsControl))
             || normalized.Split('/').Any(part => Encoding.UTF8.GetByteCount(part) > 255)
-            || !EditorPathSandbox.TryResolve(workspace.ProjectPath, normalized, out path, allowMissing: true))
+            || !EditorPathSandbox.TryResolve(workspace.ProjectPath, normalized, out path, allowMissing: true,
+                comparison: FileSystemPathIdentity.GetComparison(PathComparer)))
             return PluginBlueprintDestination.Invalid;
         return ManagedBlueprintPaths.Contains(path) || File.Exists(path) || Directory.Exists(path)
             ? PluginBlueprintDestination.Occupied : PluginBlueprintDestination.Available;

@@ -399,8 +399,8 @@ internal sealed class MapTargetPickerWindow : Window
                 || !string.Equals(placedFile, fileName, StringComparison.Ordinal)
                 || placement["rect"] is not JsonArray { Count: >= 4 } values
                 || !tryGetPosition(values, out int x, out int y)
-                || !tryGetInt(values[2], out int width)
-                || !tryGetInt(values[3], out int height))
+                || !JsonScalar.TryGetInt32(values[2], out int width)
+                || !JsonScalar.TryGetInt32(values[3], out int height))
             {
                 continue;
             }
@@ -412,15 +412,9 @@ internal sealed class MapTargetPickerWindow : Window
 
     private static bool tryGetPosition(JsonArray value, out int x, out int y)
     {
-        bool hasX = tryGetInt(value[0], out x);
-        bool hasY = tryGetInt(value[1], out y);
+        bool hasX = JsonScalar.TryGetInt32(value[0], out x);
+        bool hasY = JsonScalar.TryGetInt32(value[1], out y);
         return hasX && hasY;
-    }
-
-    private static bool tryGetInt(JsonNode? value, out int result)
-    {
-        result = 0;
-        return value is JsonValue scalar && scalar.TryGetValue(out result);
     }
 
     private JsonArray? getPosition()

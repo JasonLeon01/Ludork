@@ -1166,6 +1166,7 @@ public sealed class ProjectPackService
     private sealed class ProjectPackaging : IProjectPackaging
     {
         private readonly string projectPath;
+        private readonly StringComparison pathComparison;
         private readonly HashSet<string> compileLuaDirectories;
         private readonly HashSet<string> excludedFiles;
 
@@ -1177,9 +1178,8 @@ public sealed class ProjectPackService
             this.projectPath = projectPath;
             UseLuac = useLuac;
             UseLdPak = useLdPak;
-            StringComparer comparer = OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal;
+            StringComparer comparer = FileSystemPathIdentity.GetProjectComparer(projectPath);
+            pathComparison = FileSystemPathIdentity.GetComparison(comparer);
             compileLuaDirectories = new HashSet<string>(comparer);
             excludedFiles = new HashSet<string>(comparer);
         }
@@ -1225,12 +1225,7 @@ public sealed class ProjectPackService
                 .Replace('/', Path.DirectorySeparatorChar);
             string fullPath = Path.GetFullPath(
                 Path.Combine(projectPath, normalizedSeparators));
-            string normalized = Path.GetRelativePath(projectPath, fullPath);
-            if (normalized == "." ||
-                normalized == ".." ||
-                normalized.StartsWith(
-                    ".." + Path.DirectorySeparatorChar,
-                    StringComparison.Ordinal))
+            if (!FileSystemPaths.TryGetRelativePath(projectPath, fullPath, out string normalized, pathComparison) || normalized == ".")
             {
                 throw new ArgumentException(
                     "Package paths must remain inside the project.",

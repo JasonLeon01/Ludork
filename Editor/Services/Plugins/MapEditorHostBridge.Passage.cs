@@ -13,7 +13,7 @@ internal sealed partial class MapEditorHostBridge
     {
         JsonObject layers = map["layers"] as JsonObject ?? [];
         List<string> layerOrder = (map["layerOrder"] as JsonArray ?? [])
-            .Select(readString).Where(layers.ContainsKey).Distinct(StringComparer.Ordinal).ToList();
+            .Select(value => JsonScalar.String(value, string.Empty)).Where(layers.ContainsKey).Distinct(StringComparer.Ordinal).ToList();
         layerOrder.AddRange(layers.Select(entry => entry.Key).Where(name => !layerOrder.Contains(name, StringComparer.Ordinal)));
         layerOrder.Reverse();
         IReadOnlyDictionary<string, JsonObject> tilesets = SnapshotJson.ToDictionary(gameData.Assets.TilesetData);
@@ -31,18 +31,18 @@ internal sealed partial class MapEditorHostBridge
                 bool foundDirections = false;
                 foreach (string layerName in layerOrder)
                 {
-                    if (layers[layerName] is not JsonObject layer || !readBool(layer["visible"], true))
+                    if (layers[layerName] is not JsonObject layer || !JsonScalar.Bool(layer, "visible", true))
                         continue;
-                    string tilesetKey = readString(layer["layerTileset"]);
+                    string tilesetKey = JsonScalar.String(layer, "layerTileset", string.Empty);
                     tilesets.TryGetValue(tilesetKey, out JsonObject? tileset);
                     JsonNode? tileValue = readCell(layer["tiles"], x, y);
-                    bool hasTile = tryReadInt(tileValue, out int tile);
-                    string autoTileKey = readString(readCell(layer["autoTiles"], x, y));
+                    bool hasTile = JsonScalar.TryParseInt32(tileValue, out int tile);
+                    string autoTileKey = JsonScalar.String(readCell(layer["autoTiles"], x, y), string.Empty);
                     if (!foundPassability && (hasTile || autoTileKey.Length != 0))
                     {
                         passable[y, x] = autoTileKey.Length != 0
-                            ? autoTiles.TryGetValue(autoTileKey, out JsonObject? autoTile) && readBool(autoTile["passable"], true)
-                            : readBool(readIndex(tileset?["passable"], tile), false);
+                            ? autoTiles.TryGetValue(autoTileKey, out JsonObject? autoTile) && JsonScalar.Bool(autoTile, "passable", true)
+                            : JsonScalar.Bool(readIndex(tileset?["passable"], tile), false);
                         foundPassability = true;
                     }
                     if (!foundDirections && hasTile)
@@ -50,7 +50,7 @@ internal sealed partial class MapEditorHostBridge
                         JsonArray? tileDirections = readIndex(tileset?["dir4"], tile) as JsonArray;
                         if (tileDirections is { Count: 4 })
                             for (int direction = 0; direction < 4; direction++)
-                                directions[y, x, direction] = readBool(tileDirections[direction], true);
+                                directions[y, x, direction] = JsonScalar.Bool(tileDirections[direction], true);
                         foundDirections = true;
                     }
                     if (foundPassability && foundDirections)
@@ -86,7 +86,4 @@ internal sealed partial class MapEditorHostBridge
 
     private static JsonNode? readIndex(JsonNode? node, int index)
         => node is JsonArray array && index >= 0 && index < array.Count ? array[index] : null;
-
-    private static bool readBool(JsonNode? node, bool fallback)
-        => node is JsonValue value && value.TryGetValue(out bool result) ? result : fallback;
 }

@@ -219,7 +219,7 @@ public sealed partial class BlueprintVariableForm
     {
         JsonNode? value = getFieldValue(field);
         bool integer = isIntegerType(field.Type, value);
-        if (!integer && Math.Abs(getDouble(value)) > (double)decimal.MaxValue)
+        if (!integer && Math.Abs(JsonScalar.NumberFromText(value)) > (double)decimal.MaxValue)
             return createMultipleTextEditor(field, mixed, changed);
         BlueprintVariableRange? range = field.Range;
         decimal minimum = range is null ? integer ? long.MinValue : decimal.MinValue : (decimal)range.Minimum;

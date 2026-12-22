@@ -49,13 +49,13 @@ public sealed class ExternalIdeService
                 Path.Combine(localApplicationData, "Programs", "Microsoft VS Code", "Code.exe"),
                 Path.Combine(programFiles, "Microsoft VS Code", "Code.exe"),
                 Path.Combine(programFilesX86, "Microsoft VS Code", "Code.exe"),
-                findOnPath("Code.exe")));
+                ToolProcessRunner.FindOnPath("Code.exe")));
         registerWindowsApplication(
             ExternalIde.Cursor,
             findFirstFile(
                 Path.Combine(localApplicationData, "Programs", "cursor", "Cursor.exe"),
                 Path.Combine(programFiles, "Cursor", "Cursor.exe"),
-                findOnPath("Cursor.exe")));
+                ToolProcessRunner.FindOnPath("Cursor.exe")));
         if (!includeSourceProjectIdes)
             return;
         registerWindowsApplication(ExternalIde.Clion, findClion(localApplicationData, programFiles));
@@ -190,8 +190,8 @@ public sealed class ExternalIdeService
         string? direct = findFirstFile(
             Path.Combine(programFiles, "JetBrains", "CLion", "bin", "clion64.exe"),
             Path.Combine(localApplicationData, "Programs", "CLion", "bin", "clion64.exe"),
-            findOnPath("clion64.exe"),
-            findOnPath("clion.exe"));
+            ToolProcessRunner.FindOnPath("clion64.exe"),
+            ToolProcessRunner.FindOnPath("clion.exe"));
         if (direct is not null)
             return direct;
         string? installed = findVersionedExecutable(
@@ -223,7 +223,7 @@ public sealed class ExternalIdeService
             if (File.Exists(path))
                 return path;
         }
-        return findOnPath("devenv.exe");
+        return ToolProcessRunner.FindOnPath("devenv.exe");
     }
 
     private static string? findWithVsWhere(string programFilesX86)
@@ -307,20 +307,6 @@ public sealed class ExternalIdeService
         {
             return null;
         }
-    }
-
-    private static string? findOnPath(string fileName)
-    {
-        string? pathValue = Environment.GetEnvironmentVariable("PATH");
-        if (string.IsNullOrWhiteSpace(pathValue))
-            return null;
-        foreach (string directory in pathValue.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string candidate = Path.Combine(directory.Trim('"'), fileName);
-            if (File.Exists(candidate))
-                return candidate;
-        }
-        return null;
     }
 
     private static string? findFirstFile(params string?[] paths)

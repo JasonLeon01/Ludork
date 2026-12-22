@@ -73,8 +73,8 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
         if (actor["position"] is not JsonArray { Count: >= 2 } position)
             return;
         double cellSize = gameData.Configs.getCellSize();
-        double x = (number(position[0]) + offsetX) * cellSize;
-        double y = (number(position[1]) + offsetY) * cellSize;
+        double x = (JsonScalar.FiniteNumber(position[0]) + offsetX) * cellSize;
+        double y = (JsonScalar.FiniteNumber(position[1]) + offsetY) * cellSize;
         string id = region + "/" + layer + "/" + (actor["runtimeId"] ?? actor["tag"])?.ToString();
         JsonObject? runtimeVisual = actor["visual"] as JsonObject;
         ResolvedBlueprintClass? resolved = runtimeVisual is null ? preview.tryResolveMapActorClass(map, actor) : null;
@@ -122,7 +122,7 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
                 JsonObject lightRecord = (JsonObject)runtimeLight.DeepClone();
                 lightRecord["id"] = id + "/light";
                 lightRecord["ownerId"] = id;
-                lightRecord["position"] = new JsonArray(number(lightPosition[0]) + offsetX * cellSize, number(lightPosition[1]) + offsetY * cellSize);
+                lightRecord["position"] = new JsonArray(JsonScalar.FiniteNumber(lightPosition[0]) + offsetX * cellSize, JsonScalar.FiniteNumber(lightPosition[1]) + offsetY * cellSize);
                 lights.Add(lightRecord);
             }
             return;
@@ -170,5 +170,4 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
     }
 
     private static JsonArray vector(Vector value) => new(value.X, value.Y);
-    private static double number(JsonNode? value) => JsonScalar.FiniteNumber(value);
 }

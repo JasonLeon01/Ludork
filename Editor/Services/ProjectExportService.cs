@@ -176,7 +176,7 @@ public sealed class ProjectExportService : IDisposable
                 ? previous.Snapshot : null;
             BlueprintExport.Snapshot? cached = prior is not null && sameGeneratedDependencies(prior, after)
                 ? prior.Blueprints : null;
-            EditorFileSaveBatch batch = new();
+            EditorFileSaveBatch batch = new(FileSystemPathIdentity.GetProjectComparer(projectPath));
             BlueprintExport.Snapshot compiled = await Task.Run(
                 () => exported.Blueprints.CompileAsync(exported, cached, batch, cancellation.Token), cancellation.Token);
             MaterialExport.Snapshot materials = await Task.Run(() => exported.Materials.CompileAsync(

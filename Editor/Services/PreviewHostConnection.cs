@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using Microsoft.Win32.SafeHandles;
 using System;
 using System.Collections.Generic;
@@ -25,9 +26,12 @@ public enum PreviewHostConnectionState
     Faulted,
 }
 
+public sealed record PreviewFramePixels(int Width, int Height, int Stride, byte[] Pixels);
+
 public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
 {
     public const int ProtocolVersion = RuntimeConstants.PreviewVersion;
+    internal const string FramePixelFormat = "Bgra8888Premultiplied";
 
     private sealed class RequestLengthException()
         : IOException($"PreviewHost requests must contain between 1 byte and {RuntimeConstants.PreviewMessageBytes / (1024 * 1024)} MiB.")
@@ -53,10 +57,10 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
     private readonly object processSync = new();
     private readonly TaskCompletionSource shutdownCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object sharedMemorySync = new();
-    private readonly HashSet<string> sharedMemoryFiles = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (MemoryMappedFile Mapping, MemoryMappedViewAccessor View, long Capacity)> sharedMemoryMappings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> sharedMemoryFiles = new(FileSystemPaths.PlatformComparer);
+    private readonly Dictionary<string, (MemoryMappedFile Mapping, MemoryMappedViewAccessor View, long Capacity)> sharedMemoryMappings = new(FileSystemPaths.PlatformComparer);
     private readonly Queue<string> sharedMemoryMappingOrder = new();
-    private readonly ConditionalWeakTable<JsonObject, byte[]> framePixels = new();
+    private readonly ConditionalWeakTable<JsonObject, PreviewFramePixels> framePixels = new();
     private Process? process;
     private Stream? input;
     private Stream? output;
@@ -180,22 +184,16 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         try
         {
             JsonObject response = await ExchangeAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!string.Equals(getString(response, "type"), RuntimeConstants.PreviewHandshake, StringComparison.Ordinal)
+            if (JsonScalar.String(response["type"]) != RuntimeConstants.PreviewHandshake
                 || response["accepted"]?.GetValue<bool>() != true
                 || response["protocolVersion"]?.GetValue<int>() != ProtocolVersion
-                || !string.Equals(
-                    getString(response, "adapterFingerprint"),
-                    snapshot.AdapterFingerprint,
-                    StringComparison.Ordinal)
-                || !string.Equals(
-                    getString(response, "registryHash"),
-                    snapshot.RegistryHash,
-                    StringComparison.Ordinal))
+                || JsonScalar.String(response["adapterFingerprint"]) != snapshot.AdapterFingerprint
+                || JsonScalar.String(response["registryHash"]) != snapshot.RegistryHash)
             {
                 await stopProcessAsync().ConfigureAwait(false);
                 setState(
                     PreviewHostConnectionState.Faulted,
-                    getString(response, "message", "PreviewHost protocol is incompatible."));
+                    JsonScalar.String(response, "message", "PreviewHost protocol is incompatible."));
                 return false;
             }
             Capabilities = response["capabilities"] is JsonArray capabilityData
@@ -283,11 +281,17 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         }
     }
 
-    public byte[] ReadPixels(JsonObject response, int byteLength)
+    public PreviewFramePixels ReadFramePixels(JsonObject response, JsonObject? expectedSize = null,
+        int maxDimension = int.MaxValue, bool requirePacked = true)
     {
-        if (!framePixels.TryGetValue(response, out byte[]? pixels) || pixels.Length != byteLength)
+        if (!framePixels.TryGetValue(response, out PreviewFramePixels? frame))
             throw new InvalidDataException("PreviewHost returned missing or truncated frame pixels.");
-        return pixels;
+        if (frame.Width > maxDimension || frame.Height > maxDimension
+            || requirePacked && (response["stride"] is null || frame.Stride != frame.Width * 4)
+            || expectedSize is not null && (frame.Width != JsonScalar.Int32(expectedSize, "width")
+                || frame.Height != JsonScalar.Int32(expectedSize, "height")))
+            throw new InvalidDataException($"Invalid {JsonScalar.String(response, "type", "preview")} frame layout: {frame.Width}x{frame.Height}, stride {frame.Stride}.");
+        return frame;
     }
 
     private void captureFramePixels(JsonObject response)
@@ -303,18 +307,21 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
 
     private void captureFrame(JsonObject response)
     {
-        int width = response["width"]?.GetValue<int>() ?? 0;
-        int height = response["height"]?.GetValue<int>() ?? 0;
-        int minimumStride = checked(width * 4);
-        int stride = response["stride"]?.GetValue<int>() ?? minimumStride;
-        if (width <= 0 || height <= 0 || stride < minimumStride)
+        int width = JsonScalar.Int32(response, "width");
+        int height = JsonScalar.Int32(response, "height");
+        if (width <= 0 || height <= 0 || width > int.MaxValue / 4)
             throw new InvalidDataException("PreviewHost returned invalid frame dimensions.");
-        framePixels.Add(response, readPixels(response, checked(stride * height)));
+        int minimumStride = width * 4;
+        int stride = response["stride"] is null ? minimumStride : JsonScalar.Int32(response, "stride");
+        if (stride < minimumStride || stride > Array.MaxLength / height)
+            throw new InvalidDataException("PreviewHost returned an invalid frame stride or byte count.");
+        byte[] pixels = readPixels(response, stride * height);
+        framePixels.Add(response, new PreviewFramePixels(width, height, stride, pixels));
     }
 
     private byte[] readPixels(JsonObject response, int byteLength)
     {
-        string base64 = getString(response, "pixels");
+        string base64 = JsonScalar.String(response, "pixels", "");
         if (base64.Length != 0)
         {
             byte[] pixels = Convert.FromBase64String(base64);
@@ -324,7 +331,7 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         }
         if (response["sharedMemory"] is not JsonObject sharedMemory)
             throw new InvalidDataException("PreviewHost did not return frame pixels.");
-        string filePath = getString(sharedMemory, "filePath");
+        string filePath = JsonScalar.String(sharedMemory, "filePath", "");
         long offset = sharedMemory["offset"]?.GetValue<long>() ?? 0;
         if (offset < 0 || byteLength < 0)
             throw new InvalidDataException("PreviewHost returned invalid shared memory bounds.");
@@ -371,7 +378,7 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
                 return fileBackedResult;
             }
         }
-        string name = getString(sharedMemory, "name");
+        string name = JsonScalar.String(sharedMemory, "name", "");
         if (name.Length == 0)
             throw new InvalidDataException("PreviewHost returned an invalid shared memory name.");
         if (!OperatingSystem.IsWindows())
@@ -593,21 +600,13 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         }
     }
 
-    private static string getString(JsonObject value, string propertyName, string fallback = "")
-    {
-        return value[propertyName]?.GetValue<string>() ?? fallback;
-    }
-
     private static string validateSharedMemoryPath(string value)
     {
         string path = Path.GetFullPath(value);
         string? directory = Path.GetDirectoryName(path);
         string temporary = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
-        StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
         string name = Path.GetFileName(path);
-        if (!string.Equals(directory?.TrimEnd(Path.DirectorySeparatorChar), temporary, comparison)
+        if (!string.Equals(directory?.TrimEnd(Path.DirectorySeparatorChar), temporary, FileSystemPaths.PlatformComparison)
             || !name.StartsWith("LudorkPreview-", StringComparison.Ordinal)
             || !name.EndsWith(".bin", StringComparison.Ordinal))
         {

@@ -65,7 +65,7 @@ public sealed partial class SubtitleWindow : Window, IProjectSaveParticipant
         {
             if (index >= 0 && index < sections.Count && sections[index] is JsonObject item)
             {
-                if (number(item["startTime"]) == start && number(item["endTime"]) == end)
+                if (JsonScalar.FiniteNumber(item, "startTime") == start && JsonScalar.FiniteNumber(item, "endTime") == end)
                     return;
                 item["startTime"] = start;
                 item["endTime"] = end;
@@ -120,7 +120,6 @@ public sealed partial class SubtitleWindow : Window, IProjectSaveParticipant
     private JsonArray sections => data["sections"] as JsonArray ?? new JsonArray();
     private JsonObject? section => selected >= 0 && selected < sections.Count ? sections[selected] as JsonObject : null;
     private static string L(string key) => LocaleService.Get(key);
-    private static double number(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue(out double result) && double.IsFinite(result) ? result : 0;
     private static decimal decimalTime(double value) => value >= (double)decimal.MaxValue ? decimal.MaxValue : (decimal)Math.Max(0, value);
 
     private void buildLayout()
@@ -261,7 +260,7 @@ public sealed partial class SubtitleWindow : Window, IProjectSaveParticipant
     private void addTimeField(JsonObject current, string field, string label)
     {
         properties.Children.Add(new TextBlock { Text = L(label) + " (s)" });
-        NumericUpDown input = EditorInputs.CreateNumericUpDown(decimalTime(number(current[field])), 0, decimal.MaxValue, 0.1m);
+        NumericUpDown input = EditorInputs.CreateNumericUpDown(decimalTime(JsonScalar.FiniteNumber(current[field])), 0, decimal.MaxValue, 0.1m);
         input.FormatString = "0.###";
         input.ValueChanged += (_, _) =>
         {
@@ -293,13 +292,13 @@ public sealed partial class SubtitleWindow : Window, IProjectSaveParticipant
         if (data["sections"] is not JsonArray)
             data["sections"] = new JsonArray();
         double start = currentTime;
-        foreach (JsonObject item in sections.OfType<JsonObject>().OrderBy(item => number(item["startTime"])))
+        foreach (JsonObject item in sections.OfType<JsonObject>().OrderBy(item => JsonScalar.FiniteNumber(item, "startTime")))
         {
-            if (number(item["endTime"]) <= start)
+            if (JsonScalar.FiniteNumber(item, "endTime") <= start)
                 continue;
-            if (number(item["startTime"]) >= start + 2)
+            if (JsonScalar.FiniteNumber(item, "startTime") >= start + 2)
                 break;
-            start = number(item["endTime"]);
+            start = JsonScalar.FiniteNumber(item, "endTime");
         }
         sections.Add(new JsonObject { ["startTime"] = start, ["endTime"] = start + 2, ["content"] = new JsonArray("") });
         commit();

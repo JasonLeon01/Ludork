@@ -39,10 +39,7 @@ public static class ScriptMixinPaths
             return string.Empty;
         string root = GetMixinsRoot(projectPath);
         string fullPath = Path.GetFullPath(Path.Combine(root, normalized.Replace('/', Path.DirectorySeparatorChar)));
-        string relative = Path.GetRelativePath(root, fullPath);
-        if (relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            || relative == ".."
-            || Path.IsPathRooted(relative))
+        if (!EditorPathSandbox.IsSameOrChildPath(root, fullPath))
             throw new InvalidDataException("scriptPath cannot leave Scripts/Mixins");
         return fullPath;
     }

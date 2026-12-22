@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,7 +11,7 @@ namespace Ludork.Services;
 public sealed partial class ProjectDataStore
 {
     private BuiltInResourcePaths? builtInResources;
-    internal BuiltInResourcePaths BuiltInResources => builtInResources ??= new(ProjectPath);
+    internal BuiltInResourcePaths BuiltInResources => builtInResources ??= new(ProjectPath, PathComparison);
 
     internal string? GetBuiltInPathError(IEnumerable<string> paths) =>
         BuiltInResources.GetError(paths, Documents.All.Where(document => document.Exists).Select(document => document.Path));
@@ -98,11 +99,8 @@ public sealed partial class ProjectDataStore
         return true;
     }
 
-    internal static bool isDocumentInsidePath(string documentPath, string directory)
-    {
-        return documentPath.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)) + Path.DirectorySeparatorChar,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-    }
+    private bool isDocumentInsidePath(string documentPath, string directory) =>
+        FileSystemPaths.TryGetRelativePath(directory, documentPath, out string relative, PathComparison) && relative != ".";
 
     public bool TryRenameManagedPath(string oldPath, string newPath, out string? error)
     {
@@ -234,7 +232,7 @@ public sealed partial class ProjectDataStore
     private PreparedResourceDeletion prepareDocumentDeletionFiles(string section, EditorDocument document,
         IReadOnlyList<EditorDocument> targets, string[] savedPaths)
     {
-        EditorFileSaveBatch batch = new();
+        EditorFileSaveBatch batch = new(FileSystemComparer);
         string? deletedDirectory = section == "WorldMaps" && document.SavedState.InternalData is not null
             ? Path.GetDirectoryName(document.SavedPath) : null;
         if (deletedDirectory is not null)
@@ -269,7 +267,7 @@ public sealed partial class ProjectDataStore
     internal static void assertDocumentsUnreferenced(ProjectDataStore data, IReadOnlyList<string> paths)
     {
         ReferenceIndexService references = data.ReferenceIndex;
-        HashSet<string> deleting = paths.Select(path => Path.GetFullPath(path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> deleting = paths.Select(path => Path.GetFullPath(path)).ToHashSet(data.FileSystemComparer);
         ReferenceImpact impact = references.GetImpactForPaths(paths);
         ReferenceRecord[] incoming = impact.Incoming.Where(reference => !deleting.Contains(references.GetNodePath(reference.Source))).ToArray();
         if (incoming.Length != 0)

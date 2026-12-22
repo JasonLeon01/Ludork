@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -29,9 +30,7 @@ public sealed class BlueprintCreationService
         string fullPath = Path.GetFullPath(Path.IsPathRooted(destinationPath)
             ? destinationPath
             : Path.Combine(blueprintsRoot, destinationPath));
-        if (!fullPath.StartsWith(
-                blueprintsRoot + Path.DirectorySeparatorChar,
-                StringComparison.OrdinalIgnoreCase)
+        if (!FileSystemPaths.TryGetRelativePath(blueprintsRoot, fullPath, out string relativePath, gameData.PathComparison)
             || !string.Equals(
                 Path.GetExtension(fullPath),
                 DataConfig.DataFileExtension,
@@ -40,9 +39,8 @@ public sealed class BlueprintCreationService
             return new BlueprintCreationResult(false, null, BlueprintCreationFailure.InvalidPath);
         }
 
-        string relativePath = Path.GetRelativePath(blueprintsRoot, fullPath);
         string key = BlueprintReference.NormalizeKey(relativePath);
-        if (key.Length == 0 || key.StartsWith("../", StringComparison.Ordinal)
+        if (key.Length == 0 || Array.Exists(key.Split('/'), part => part is "." or "..")
             || File.Exists(fullPath)
             || gameData.Blueprints.BlueprintsData.ContainsKey(key))
         {

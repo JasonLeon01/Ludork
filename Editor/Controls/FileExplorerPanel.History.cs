@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using Ludork.ViewModels;
 using System;
 using System.ComponentModel;
@@ -185,9 +186,10 @@ public partial class FileExplorerPanel
     {
         if (path is null)
             return -1;
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        StringComparer comparer = (list.DataContext as FileExplorerViewModel)?.GameData.FileSystemComparer
+            ?? FileSystemPaths.PlatformComparer;
         for (int index = 0; index < list.Items.Count; index++)
-            if (list.Items[index] is FileExplorerEntryViewModel entry && string.Equals(entry.FullPath, path, comparison))
+            if (list.Items[index] is FileExplorerEntryViewModel entry && comparer.Equals(entry.FullPath, path))
                 return index;
         return -1;
     }

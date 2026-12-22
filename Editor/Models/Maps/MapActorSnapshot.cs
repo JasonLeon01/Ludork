@@ -1,5 +1,5 @@
+using Ludork.Services;
 using System.Text.Json.Nodes;
-using System.Globalization;
 
 namespace Ludork.Models;
 
@@ -19,8 +19,8 @@ public sealed class MapActorSnapshot
         x = 0;
         y = 0;
         return Data["position"] is JsonArray { Count: >= 2 } position
-            && int.TryParse(position[0]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out x)
-            && int.TryParse(position[1]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out y);
+            && JsonScalar.TryParseInt32(position[0], out x)
+            && JsonScalar.TryParseInt32(position[1], out y);
     }
     public JsonObject ToJson() => (JsonObject)Data.DeepClone();
 }

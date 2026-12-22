@@ -90,8 +90,8 @@ internal sealed class WorldMapPreviewCache : IDisposable
     internal bool CanTake(string key, string path) =>
         entries.TryGetValue(key, out Entry? entry) && matchesFile(entry, path);
 
-    private static bool matchesFile(Entry entry, string path) =>
-        string.Equals(entry.Path, path, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+    private bool matchesFile(Entry entry, string path) =>
+        store.FileSystemComparer.Equals(entry.Path, path)
         && WorldChildMapReadResult.FileVersion.Read(entry.Path) == entry.File;
 
     internal bool TryTake(string key, string path, out JsonObject? data, out long bytes)

@@ -12,9 +12,7 @@ public sealed class OfficialBlueprintAIPlugin : IEditorPlugin
 {
     private readonly Dictionary<string, BlueprintAssistantWindow> windows =
         new Dictionary<string, BlueprintAssistantWindow>(
-            OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal);
+            FileSystemPaths.PlatformComparer);
 
     public void Register(IPluginRegistrar registrar)
     {

@@ -49,7 +49,7 @@ internal static class ToolProcessRunner
         Task<string> error = readAsync(process, process.StandardError, writeError);
         Task input = Task.CompletedTask;
         Exception? failure = null;
-        using CancellationTokenRegistration registration = cancellation.Token.Register(() => stopProcess(process));
+        using CancellationTokenRegistration registration = cancellation.Token.Register(() => TryKillProcessTree(process));
         try
         {
             started?.Invoke(process);
@@ -63,7 +63,7 @@ internal static class ToolProcessRunner
         }
         finally
         {
-            stopProcess(process);
+            TryKillProcessTree(process);
             await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
@@ -95,7 +95,7 @@ internal static class ToolProcessRunner
         }
         catch
         {
-            stopProcess(process);
+            TryKillProcessTree(process);
             throw;
         }
     }
@@ -113,19 +113,45 @@ internal static class ToolProcessRunner
         }
         catch
         {
-            stopProcess(process);
+            TryKillProcessTree(process);
             throw;
         }
     }
 
-    private static void stopProcess(Process process)
+    internal static string? FindOnPath(string fileName, string? searchPath = null)
+    {
+        string path = searchPath ?? Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        foreach (string entry in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string directory = OperatingSystem.IsWindows() ? entry.Trim() : entry;
+            if (directory.Length >= 2 && directory[0] == '"' && directory[^1] == '"')
+                directory = directory[1..^1];
+            if (!Path.IsPathFullyQualified(directory))
+                continue;
+            FileInfo candidate = new(Path.Combine(directory, fileName));
+            if (!candidate.Exists)
+                continue;
+            if (!OperatingSystem.IsWindows())
+            {
+                const UnixFileMode execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+                UnixFileMode mode = candidate.UnixFileMode;
+                if (mode == (UnixFileMode)(-1) || (mode & execute) == 0)
+                    continue;
+            }
+            return candidate.FullName;
+        }
+        return null;
+    }
+
+    internal static void TryKillProcessTree(Process process)
     {
         try
         {
             if (!process.HasExited)
                 process.Kill(true);
         }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException
+            or AggregateException or NotSupportedException)
         {
         }
     }

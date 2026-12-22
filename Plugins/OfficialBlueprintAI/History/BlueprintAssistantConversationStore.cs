@@ -44,9 +44,7 @@ public sealed class BlueprintAssistantConversationStore
 {
     private static readonly ConcurrentDictionary<string, SemaphoreSlim>
         WriteLocks = new ConcurrentDictionary<string, SemaphoreSlim>(
-            OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal);
+            FileSystemPaths.PlatformComparer);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -104,9 +102,7 @@ public sealed class BlueprintAssistantConversationStore
             CancellationToken cancellationToken)
     {
         string canonicalProjectPath = Path.GetFullPath(projectPath);
-        StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        StringComparison comparison = FileSystemPaths.PlatformComparison;
         IReadOnlyList<BlueprintAssistantConversationSummary> conversations =
             await LoadIndexAsync(cancellationToken);
         return conversations

@@ -134,7 +134,7 @@ public sealed partial class MapOrderService
         List<MapOrderNode> result = [];
         foreach (JsonNode? item in array)
         {
-            if (ProjectDataStore.getString(item) is string name && name.Length != 0)
+            if (JsonScalar.String(item) is string name && name.Length != 0)
             {
                 result.Add(new MapOrderNode(name, []));
                 continue;

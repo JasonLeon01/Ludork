@@ -17,14 +17,14 @@ public sealed partial class WorldDataService
         this.store = store;
         this.worldDocuments = worldDocuments;
 
-        MapPathPolicy = new WorldMapPathPolicy(store.ProjectPath);
+        MapPathPolicy = new WorldMapPathPolicy(store);
     }
 
     internal readonly WorldMapValidationService worldMapValidation = new();
 
     private readonly Dictionary<string, string> pendingWorldDirectoryMoves = new(StringComparer.Ordinal);
 
-    public IReadOnlyDictionary<string, WorldMapSnapshot> WorldMapData => new DocumentSnapshotDictionary<WorldMapSnapshot>(worldDocuments, value => new WorldMapSnapshot(value));
+    public IReadOnlyDictionary<string, WorldMapSnapshot> WorldMapData => SnapshotJson.FromDictionary(worldDocuments, value => new WorldMapSnapshot(value));
 
     public WorldMapPathPolicy MapPathPolicy { get; }
 

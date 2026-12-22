@@ -369,7 +369,7 @@ public sealed partial class ProjectRunnerService : IDisposable
         if (expectedRunGeneration != RunGeneration)
             return;
         cancelRun(cancellation, expectedRunGeneration);
-        stopProcess(process);
+        ToolProcessRunner.TryKillProcessTree(process);
     }
 
     private void cancelRun(
@@ -445,7 +445,7 @@ public sealed partial class ProjectRunnerService : IDisposable
         }
         closeCommandConnection();
         if (process is not null)
-            stopProcess(process);
+            ToolProcessRunner.TryKillProcessTree(process);
     }
 
     public void Dispose()
@@ -544,7 +544,7 @@ public sealed partial class ProjectRunnerService : IDisposable
             if (ReferenceEquals(completed, protocolFailure.Task))
             {
                 string detail = await protocolFailure.Task;
-                stopProcess(process);
+                ToolProcessRunner.TryKillProcessTree(process);
                 await process.WaitForExitAsync();
                 process.WaitForExit();
                 return new(process.ExitCode, detail);
@@ -555,7 +555,7 @@ public sealed partial class ProjectRunnerService : IDisposable
         }
         catch (OperationCanceledException)
         {
-            stopProcess(process);
+            ToolProcessRunner.TryKillProcessTree(process);
             throw;
         }
         finally
@@ -758,21 +758,6 @@ public sealed partial class ProjectRunnerService : IDisposable
         }
         client?.Dispose();
         setCanSendCommand(false);
-    }
-
-    private void stopProcess(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-                process.Kill(true);
-        }
-        catch (InvalidOperationException)
-        {
-        }
-        catch (Win32Exception)
-        {
-        }
     }
 
     private sealed record BridgeMessage(

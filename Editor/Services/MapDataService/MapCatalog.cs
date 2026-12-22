@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -53,7 +54,6 @@ public sealed partial class MapDataService
         string path = getMapCatalogCachePath();
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             JsonObject entries = new JsonObject();
             foreach (KeyValuePair<string, JsonObject> entry in nextMapCatalogCache)
                 entries[entry.Key] = entry.Value.DeepClone();
@@ -62,7 +62,7 @@ public sealed partial class MapDataService
                 ["version"] = MapCatalogFormatVersion,
                 ["entries"] = entries,
             };
-            File.WriteAllText(path, root.ToJsonString(ProjectDataStore.WriteOptions) + "\n");
+            FilePersistence.WriteAllTextAtomic(path, root.ToJsonString(ProjectDataStore.WriteOptions) + "\n");
         }
         catch (Exception exception) when (
             exception is IOException
@@ -97,7 +97,7 @@ public sealed partial class MapDataService
     {
         if (data is null)
             return null;
-        string? type = ProjectDataStore.getString(data["type"]);
+        string? type = JsonScalar.String(data["type"]);
         if (requireType && !string.Equals(type, "map", StringComparison.Ordinal)
             || !requireType && type is not null && !string.Equals(type, "map", StringComparison.Ordinal))
             return null;
@@ -518,11 +518,8 @@ public sealed partial class MapDataService
 
     internal bool tryGetMapsRelativePath(string fullPath, out string relativePath)
     {
-        string mapsRoot = Path.GetFullPath(Path.Combine(store.ProjectPath, "Data", "Maps"));
-        string relative = Path.GetRelativePath(mapsRoot, fullPath);
-        if (Path.IsPathRooted(relative)
-            || relative == ".."
-            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (!FileSystemPaths.TryGetRelativePath(store.Worlds.MapPathPolicy.MapsRoot, fullPath,
+            out string relative, store.PathComparison))
         {
             relativePath = string.Empty;
             return false;
@@ -579,9 +576,9 @@ public sealed partial class MapDataService
 
     internal static MapCatalogEntry? readMapCatalogEntry(JsonObject data)
     {
-        string? key = ProjectDataStore.getString(data["key"]);
-        string? displayName = ProjectDataStore.getString(data["displayName"]);
-        string? kindName = ProjectDataStore.getString(data["kind"]);
+        string? key = JsonScalar.String(data["key"]);
+        string? displayName = JsonScalar.String(data["displayName"]);
+        string? kindName = JsonScalar.String(data["kind"]);
         if (string.IsNullOrWhiteSpace(key)
             || string.IsNullOrWhiteSpace(displayName)
             || !Enum.TryParse(kindName, out MapCatalogEntryKind kind))
@@ -592,7 +589,7 @@ public sealed partial class MapDataService
             key,
             displayName,
             kind,
-            ProjectDataStore.getString(data["worldKey"]),
+            JsonScalar.String(data["worldKey"]),
             data["width"]?.GetValue<int?>() ?? 0,
             data["height"]?.GetValue<int?>() ?? 0,
             readStringArray(data["layerOrder"]),
@@ -610,7 +607,7 @@ public sealed partial class MapDataService
         JsonObject map)
     {
         tryReadMapShape(map, out int width, out int height, out IReadOnlyList<string> layerOrder);
-        string? mapName = ProjectDataStore.getString(map["mapName"]);
+        string? mapName = JsonScalar.String(map["mapName"]);
         return new MapCatalogEntry(
             key,
             string.IsNullOrWhiteSpace(mapName) ? Path.GetFileName(key) : mapName,
@@ -637,7 +634,7 @@ public sealed partial class MapDataService
     {
         foreach (JsonObject actor in actors.OfType<JsonObject>())
         {
-            string? tag = ProjectDataStore.getString(actor["tag"]);
+            string? tag = JsonScalar.String(actor["tag"]);
             if (!string.IsNullOrWhiteSpace(tag))
                 result.Add(tag);
         }
@@ -705,7 +702,7 @@ public sealed partial class MapDataService
         List<string> result = [];
         foreach (JsonNode? item in array)
         {
-            string? text = ProjectDataStore.getString(item);
+            string? text = JsonScalar.String(item);
             if (text is null)
                 return [];
             result.Add(text);

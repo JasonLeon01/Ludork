@@ -20,7 +20,7 @@ public sealed partial class UiAssetDataService
 
     public event EventHandler? UiAssetsChanged;
 
-    public IReadOnlyDictionary<string, UiAssetSnapshot> UiAssetsData => new DocumentSnapshotDictionary<UiAssetSnapshot>(uiDocuments
+    public IReadOnlyDictionary<string, UiAssetSnapshot> UiAssetsData => SnapshotJson.FromDictionary(uiDocuments
         .Where(pair => ProjectDataStore.isUiDataType(pair.Value, UiAssetSchema.UiAssetType))
         .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal), value => new UiAssetSnapshot(value));
 

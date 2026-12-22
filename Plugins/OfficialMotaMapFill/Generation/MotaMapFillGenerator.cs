@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -102,7 +103,7 @@ internal static class MotaMapFillGenerator
                     }
                     ids.Add(corridor.Id);
                 }
-            random = new StableRandom(request.Seed);
+            random = new StableRandom(unchecked((uint)request.Seed));
             occupied = new HashSet<MotaCell>(request.ReservedCells);
             occupied.UnionWith(request.TeleportCells);
             items = new HashSet<MotaCell>(request.ExistingItemCells);

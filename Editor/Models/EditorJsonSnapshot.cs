@@ -1,7 +1,7 @@
+using Ludork.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Ludork.Models;
@@ -11,17 +11,12 @@ public abstract class EditorJsonSnapshot(JsonObject source) : EditorDataSnapshot
     protected JsonObject ReadObject(string name) => SnapshotData[name]?.DeepClone() as JsonObject ?? [];
     protected JsonArray ReadArray(string name) => SnapshotData[name]?.DeepClone() as JsonArray ?? [];
     protected bool HasProperty(string name) => SnapshotData.ContainsKey(name);
-    protected string? ReadString(string name) => SnapshotData[name] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
-    protected bool ReadBoolean(string name) => SnapshotData[name] is JsonValue value && value.TryGetValue(out bool result) && result;
+    protected string? ReadString(string name) => JsonScalar.String(SnapshotData[name]);
+    protected bool ReadBoolean(string name) => Boolean(name);
     protected double? ReadNumber(string name) => ReadFiniteNumber(SnapshotData[name]);
 
     protected static double? ReadFiniteNumber(JsonNode? value)
-    {
-        if (value is not JsonValue scalar || scalar.GetValueKind() != JsonValueKind.Number)
-            return null;
-        double number = MapSnapshotValues.Number(scalar, double.NaN);
-        return double.IsFinite(number) ? number : null;
-    }
+        => JsonScalar.TryGetFiniteNumber(value, out double number) ? number : null;
 
     protected int? ReadInteger(string name)
     {

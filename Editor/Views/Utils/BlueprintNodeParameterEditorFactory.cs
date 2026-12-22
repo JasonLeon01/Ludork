@@ -92,7 +92,7 @@ public sealed class BlueprintNodeParameterEditorFactory
             JsonNode? rawMapValue = relatedFieldName.Length == 0
                 ? null
                 : getRawSiblingValue(relatedFieldName);
-            string currentMapReference = BlueprintNodeParameterValues.GetString(rawMapValue);
+            string currentMapReference = JsonScalar.String(rawMapValue, string.Empty);
             using IDisposable? interaction = BlueprintVariableForm.BeginInteraction(editor);
             TransferPositionSelection? selected = await TransferPositionPickWindow.ShowAsync(
                 owner,
@@ -111,7 +111,7 @@ public sealed class BlueprintNodeParameterEditorFactory
                 return;
             string resolvedPath = resolveMapPath(selected.MapKey);
             string currentPath = resolveMapPath(
-                BlueprintNodeParameterValues.GetString(getRawSiblingValue(relatedFieldName)));
+                JsonScalar.String(getRawSiblingValue(relatedFieldName), string.Empty));
             if (resolvedPath.Length != 0
                 && !string.Equals(resolvedPath, currentPath, StringComparison.Ordinal)
                 && isControlAlive(editor, isAlive))
@@ -127,7 +127,7 @@ public sealed class BlueprintNodeParameterEditorFactory
         BlueprintVariableEditorRequest request,
         Func<bool> isAlive)
     {
-        string current = BlueprintNodeParameterValues.GetString(request.Value);
+        string current = JsonScalar.String(request.Value, string.Empty);
         TextBox summary = EditorInputs.CreateReadOnlyTextBox(current);
         ResourcePreview? preview = request.ResourcePreviews is { } context
             ? new ResourcePreview(context, summary, ResourcePreview.Kind.Actor) : null;
@@ -165,7 +165,7 @@ public sealed class BlueprintNodeParameterEditorFactory
         BlueprintVariableEditorRequest request,
         Func<bool> isAlive)
     {
-        string current = BlueprintNodeParameterValues.GetString(request.Value);
+        string current = JsonScalar.String(request.Value, string.Empty);
         TextBox summary = EditorInputs.CreateReadOnlyTextBox(current);
         Button browseButton = createBrowseButton();
         Grid editor = createSummaryEditor(summary, browseButton);

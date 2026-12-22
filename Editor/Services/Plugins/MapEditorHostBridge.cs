@@ -5,7 +5,6 @@ using Ludork.Models;
 using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -118,8 +117,8 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
     {
         if (gameData.Maps.ReadMapSnapshot(mapKey) is not JsonObject map)
             throw new KeyNotFoundException($"Map '{mapKey}' does not exist.");
-        int width = Math.Max(1, readInt(map["width"], 13));
-        int height = Math.Max(1, readInt(map["height"], 13));
+        int width = Math.Max(1, JsonScalar.ParseInt32(map["width"], 13));
+        int height = Math.Max(1, JsonScalar.ParseInt32(map["height"], 13));
         List<PluginMapLayerSnapshot> layerSnapshots = [];
         if (map["layers"] is JsonObject layers)
         {
@@ -127,14 +126,14 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
             {
                 if (entry.Value is not JsonObject layer)
                     continue;
-                string tilesetKey = readString(layer["layerTileset"]);
+                string tilesetKey = JsonScalar.String(layer, "layerTileset", string.Empty);
                 layerSnapshots.Add(new PluginMapLayerSnapshot(
                     entry.Key,
                     tilesetKey,
                     readIntGrid(layer["tiles"] as JsonArray, width, height),
                     readStringGrid(layer["autoTiles"] as JsonArray, width, height))
                 {
-                    Visible = readBool(layer["visible"], true),
+                    Visible = JsonScalar.Bool(layer, "visible", true),
                     Actors = readActors(map, entry.Key, width, height),
                 });
             }
@@ -194,8 +193,8 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
                 visual?.MaterialParameters.DeepClone() as JsonObject ?? new JsonObject(),
                 visual?.MapPreviewOpacity ?? 1)
             {
-                Tag = readString(actor["tag"]),
-                BlueprintReference = readString(actor["bp"]),
+                Tag = JsonScalar.String(actor, "tag", string.Empty),
+                BlueprintReference = JsonScalar.String(actor, "bp", string.Empty),
                 SurfaceProperties = visual?.SurfaceProperties ?? SurfaceProperties.Default,
             });
         }
@@ -213,8 +212,8 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
         y = 0;
         if (actor["position"] is not JsonArray position
             || position.Count < 2
-            || !tryReadInt(position[0], out x)
-            || !tryReadInt(position[1], out y))
+            || !JsonScalar.TryParseInt32(position[0], out x)
+            || !JsonScalar.TryParseInt32(position[1], out y))
         {
             return false;
         }
@@ -238,9 +237,7 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
             JsonNode? value = sourcePassable is not null && index < sourcePassable.Count
                 ? sourcePassable[index]
                 : null;
-            passable.Add(value is JsonValue scalar
-                && scalar.TryGetValue(out bool parsed)
-                && parsed);
+            passable.Add(JsonScalar.Bool(value));
         }
         return new PluginTilesetSnapshot(
             tilesetKey,
@@ -260,15 +257,15 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
         string currentRevision = createRevision(map);
         if (!string.Equals(request.BaseRevision, currentRevision, StringComparison.Ordinal))
             return PluginMapWriteResult.Conflicted(currentRevision);
-        int width = readInt(map["width"], 0);
-        int height = readInt(map["height"], 0);
+        int width = JsonScalar.ParseInt32(map["width"], 0);
+        int height = JsonScalar.ParseInt32(map["height"], 0);
         if (width <= 0 || height <= 0)
             return PluginMapWriteResult.Failed("The selected map has invalid dimensions.", currentRevision);
         if (map["layers"]?[request.LayerName] is not JsonObject layer)
             return PluginMapWriteResult.Failed("The selected map layer no longer exists.", currentRevision);
         if (!canWriteLayer(request.MapKey, request.LayerName))
             return PluginMapWriteResult.Failed("The selected map layer is hidden.", currentRevision);
-        string tilesetKey = readString(layer["layerTileset"]);
+        string tilesetKey = JsonScalar.String(layer, "layerTileset", string.Empty);
         if (!string.Equals(
             request.ExpectedTilesetKey,
             tilesetKey,
@@ -368,8 +365,7 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
             {
                 if (sourceRow is not null
                     && x < sourceRow.Count
-                    && sourceRow[x] is JsonValue scalar
-                    && scalar.TryGetValue(out int value))
+                    && JsonScalar.TryGetInt32(sourceRow[x], out int value))
                 {
                     row[x] = value;
                 }
@@ -395,8 +391,7 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
             {
                 if (sourceRow is not null
                     && x < sourceRow.Count
-                    && sourceRow[x] is JsonValue scalar
-                    && scalar.TryGetValue(out string? value))
+                    && JsonScalar.TryGetString(sourceRow[x], out string value))
                 {
                     row[x] = value;
                 }
@@ -434,31 +429,9 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
         return result;
     }
 
-    private static int readInt(JsonNode? value, int fallback)
-    {
-        return tryReadInt(value, out int parsed) ? parsed : fallback;
-    }
-
-    private static bool tryReadInt(JsonNode? value, out int parsed)
-    {
-        return int.TryParse(
-            value?.ToString(),
-            NumberStyles.Integer,
-            CultureInfo.InvariantCulture,
-            out parsed);
-    }
-
-    private static string readString(JsonNode? value)
-    {
-        return value is JsonValue scalar
-            && scalar.TryGetValue(out string? parsed)
-                ? parsed ?? string.Empty
-                : string.Empty;
-    }
-
     private static string getTilesetAssetPath(JsonObject tileset)
     {
-        string assetPath = readString(tileset["fileName"]);
+        string assetPath = JsonScalar.String(tileset, "fileName", string.Empty);
         return GameAssetPath.IsCanonical(assetPath)
             ? assetPath
             : string.Empty;

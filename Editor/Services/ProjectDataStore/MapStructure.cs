@@ -9,18 +9,9 @@ namespace Ludork.Services;
 
 public sealed partial class ProjectDataStore
 {
-    internal static bool pathsEqual(string left, string right)
-    {
-        return string.Equals(
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-    }
-
-    internal static StringComparer getPathComparer()
-    {
-        return OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-    }
+    internal bool pathsEqual(string left, string right) => FileSystemComparer.Equals(
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)));
 
     internal string getSectionRoot(string sectionName) => Path.Combine(ProjectPath, "Data", sectionName);
 

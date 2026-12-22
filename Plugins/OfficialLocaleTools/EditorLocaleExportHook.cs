@@ -32,20 +32,10 @@ internal sealed class EditorLocaleExportHook : IProjectExportHook
         {
             inputPaths.Add(catalog.WorkbookRelativePath);
             string workbookPath = catalog.GetWorkbookPath(projectPath);
-            HashSet<string> expectedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (File.Exists(workbookPath))
-            {
-                LocaleWorkbookData workbook = XlsxLocaleWorkbookReader.Read(
-                    workbookPath,
-                    _localizer,
-                    CancellationToken.None);
-                foreach (string language in workbook.Languages.Keys)
-                {
-                    string fileName = EditorLocaleJsonExporter.GetFileName(language);
-                    expectedNames.Add(fileName);
-                    outputPaths.Add(catalog.OutputRelativeDirectory + "/" + fileName);
-                }
-            }
+            HashSet<string> expectedNames = LocaleExportBatch.GetExpectedNames(
+                workbookPath, _localizer, EditorLocaleJsonExporter.GetFileName);
+            foreach (string name in expectedNames)
+                outputPaths.Add(catalog.OutputRelativeDirectory + "/" + name);
             string outputDirectory = catalog.GetOutputDirectory(projectPath);
             foreach (string path in EditorLocaleJsonExporter.FindObsoleteFiles(outputDirectory, expectedNames))
                 outputPaths.Add(catalog.OutputRelativeDirectory + "/" + Path.GetFileName(path));
@@ -63,24 +53,24 @@ internal sealed class EditorLocaleExportHook : IProjectExportHook
                 context.CancellationToken.ThrowIfCancellationRequested();
                 string workbookPath = catalog.GetWorkbookPath(context.ProjectPath);
                 string outputDirectory = catalog.GetOutputDirectory(context.ProjectPath);
-                if (!File.Exists(workbookPath))
-                {
-                    await Task.Run(
-                        () => EditorLocaleJsonExporter.RemoveObsoleteFiles(
-                            outputDirectory,
-                            EmptyNames,
-                            context.CancellationToken),
-                        context.CancellationToken).ConfigureAwait(false);
-                    context.Output.WriteLine(
-                        _localizer.Format(
-                            "EDITOR_LOCALE_EXPORT_SKIPPED",
-                            catalog.WorkbookFileName,
-                            workbookPath));
-                    continue;
-                }
-
                 try
                 {
+                    if (!File.Exists(workbookPath))
+                    {
+                        await Task.Run(
+                            () => EditorLocaleJsonExporter.RemoveObsoleteFiles(
+                                outputDirectory,
+                                EmptyNames,
+                                context.CancellationToken),
+                            context.CancellationToken).ConfigureAwait(false);
+                        context.Output.WriteLine(
+                            _localizer.Format(
+                                "EDITOR_LOCALE_EXPORT_SKIPPED",
+                                catalog.WorkbookFileName,
+                                workbookPath));
+                        continue;
+                    }
+
                     LocaleExportResult result = await Task.Run(
                         () => EditorLocaleJsonExporter.Export(
                             XlsxLocaleWorkbookReader.Read(
@@ -106,8 +96,9 @@ internal sealed class EditorLocaleExportHook : IProjectExportHook
                             result.LanguageCount,
                             result.EntryCount));
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException cancellation)
                 {
+                    LocaleExportBatch.ReportCleanupWarning(cancellation, context.Output, _localizer);
                     throw;
                 }
                 catch (Exception exception)

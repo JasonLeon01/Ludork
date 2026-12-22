@@ -78,9 +78,7 @@ internal sealed class PluginRegistryStore
             throw new InvalidDataException("Plugin registry pendingDelete must be an array.");
 
         HashSet<string> ids = new(StringComparer.Ordinal);
-        StringComparer directoryComparer = OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
+        StringComparer directoryComparer = FileSystemPaths.PlatformComparer;
         HashSet<string> directories = new(directoryComparer);
         foreach (PluginRegistryEntry entry in document.Plugins)
         {

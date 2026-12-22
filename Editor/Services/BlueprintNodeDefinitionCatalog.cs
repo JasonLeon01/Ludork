@@ -500,7 +500,7 @@ public sealed class BlueprintNodeDefinitionCatalog
             {
                 if (item is JsonArray tuple
                     && tuple.Count != 0
-                    && getString(tuple[0]) is string tupleName
+                    && JsonScalar.String(tuple[0]) is string tupleName
                     && string.Equals(tupleName, parameterName, StringComparison.Ordinal))
                 {
                     if (tuple.Count == 2)
@@ -516,7 +516,7 @@ public sealed class BlueprintNodeDefinitionCatalog
                 }
                 if (item is JsonObject itemObject
                     && string.Equals(
-                        getString(itemObject["name"] ?? itemObject["field"] ?? itemObject["parameter"]),
+                        JsonScalar.String(itemObject["name"] ?? itemObject["field"] ?? itemObject["parameter"]),
                         parameterName,
                         StringComparison.Ordinal))
                 {
@@ -525,7 +525,7 @@ public sealed class BlueprintNodeDefinitionCatalog
                         : itemObject.DeepClone();
                     return true;
                 }
-                if (string.Equals(getString(item), parameterName, StringComparison.Ordinal))
+                if (string.Equals(JsonScalar.String(item), parameterName, StringComparison.Ordinal))
                 {
                     extracted = JsonValue.Create(true);
                     return true;
@@ -534,7 +534,7 @@ public sealed class BlueprintNodeDefinitionCatalog
             extracted = null;
             return false;
         }
-        if (string.Equals(getString(value), parameterName, StringComparison.Ordinal))
+        if (string.Equals(JsonScalar.String(value), parameterName, StringComparison.Ordinal))
         {
             extracted = JsonValue.Create(true);
             return true;
@@ -550,10 +550,5 @@ public sealed class BlueprintNodeDefinitionCatalog
         return value is not JsonValue scalar
             || !scalar.TryGetValue(out bool enabled)
             || enabled;
-    }
-
-    private static string? getString(JsonNode? value)
-    {
-        return value is JsonValue scalar && scalar.TryGetValue(out string? text) ? text : null;
     }
 }

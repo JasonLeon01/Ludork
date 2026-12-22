@@ -421,13 +421,13 @@ public sealed class BlueprintClassResolver : IDisposable
                 parentScriptMixin = scriptMixin;
             if (attrs.ContainsKey("scriptMixin"))
             {
-                if (!tryReadBool(attrs["scriptMixin"], out bool localScriptMixin))
+                if (!JsonScalar.TryGetBool(attrs["scriptMixin"], out bool localScriptMixin))
                     throw BlueprintAttributeSchema.Error(reference, "attrs.scriptMixin must be a boolean");
                 if (index > 0 && localScriptMixin != scriptMixin)
                     throw BlueprintAttributeSchema.Error(reference, "Script Mixin mode must match its parent");
                 scriptMixin = localScriptMixin;
             }
-            string localScriptPath = readString(attrs["scriptPath"]);
+            string localScriptPath = JsonScalar.String(attrs, "scriptPath", string.Empty).Trim();
             if (!string.IsNullOrWhiteSpace(localScriptPath))
             {
                 dependencyMixins.Add(localScriptPath);
@@ -555,22 +555,6 @@ public sealed class BlueprintClassResolver : IDisposable
             attributeSchema,
             selectedFields
         );
-    }
-
-    private static bool tryReadBool(JsonNode? value, out bool result)
-    {
-        if (value is JsonValue scalar)
-        {
-            if (scalar.TryGetValue<bool>(out result))
-                return true;
-        }
-        result = false;
-        return false;
-    }
-
-    private static string readString(JsonNode? value)
-    {
-        return JsonScalar.String(value, string.Empty).Trim();
     }
 
     private void mergeMetadataType(

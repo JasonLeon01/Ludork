@@ -9,6 +9,9 @@ namespace Ludork.Services;
 
 internal static class FileSystemPathIdentity
 {
+    internal static StringComparison GetComparison(StringComparer comparer) =>
+        comparer == StringComparer.OrdinalIgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     internal static StringComparer GetProjectComparer(string projectPath)
     {
         if (OperatingSystem.IsWindows())

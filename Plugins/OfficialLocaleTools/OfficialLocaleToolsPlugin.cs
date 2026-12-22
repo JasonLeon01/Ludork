@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using Ludork.Plugin.Abstractions;
@@ -81,29 +80,7 @@ public sealed class OfficialLocaleToolsPlugin : IEditorPlugin
     {
         try
         {
-            ProcessStartInfo startInfo;
-            if (OperatingSystem.IsWindows())
-            {
-                startInfo = new ProcessStartInfo(workbookPath)
-                {
-                    UseShellExecute = true,
-                };
-            }
-            else
-            {
-                string launcher = OperatingSystem.IsMacOS() ? "open" : "xdg-open";
-                startInfo = new ProcessStartInfo(launcher)
-                {
-                    UseShellExecute = false,
-                };
-                startInfo.ArgumentList.Add(workbookPath);
-            }
-
-            using Process? process = Process.Start(startInfo);
-            if (process is null)
-            {
-                throw new InvalidOperationException("The operating system did not start an application.");
-            }
+            SystemLauncher.Open(workbookPath);
             return null;
         }
         catch (Exception exception)

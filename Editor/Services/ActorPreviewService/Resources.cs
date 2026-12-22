@@ -17,7 +17,7 @@ public sealed partial class ActorPreviewService
 {
     internal void InvalidateSources(IReadOnlyCollection<string> paths)
     {
-        HashSet<string> changed = paths.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> changed = paths.Select(Path.GetFullPath).ToHashSet(this.assetPaths.FileSystemComparer);
         string[] assetPaths = sourceTextures.Keys.Concat(sourceLoads.Keys).Concat(sourceFailures.Keys)
             .Concat(leases.Select(lease => lease.Descriptor.TexturePath)).Distinct(StringComparer.Ordinal).ToArray();
         HashSet<string> changedAssets = assetPaths.Where(assetPath =>

@@ -162,7 +162,7 @@ public sealed class UiAssetEditingService
             return false;
         }
         index = sourceIndex + direction;
-        parentName = getString(parent, "name");
+        parentName = JsonScalar.String(parent, "name", string.Empty);
         return index >= 0
             && index < siblings.Count
             && TryGetMoveLocation(document, nodeName, parentName, index, out index);
@@ -183,7 +183,7 @@ public sealed class UiAssetEditingService
         {
             return false;
         }
-        parentName = getString(destination, "name");
+        parentName = JsonScalar.String(destination, "name", string.Empty);
         index = destination["children"] is JsonArray children ? children.Count : 0;
         return TryGetMoveLocation(document, nodeName, parentName, index, out index);
     }
@@ -198,12 +198,12 @@ public sealed class UiAssetEditingService
         index = 0;
         if (!tryGetNodeLocation(document, nodeName, out JsonObject? parent, out _, out _)
             || parent is null
-            || !tryGetNodeLocation(document, getString(parent, "name"), out JsonObject? grandParent, out _, out int parentIndex)
+            || !tryGetNodeLocation(document, JsonScalar.String(parent, "name", string.Empty), out JsonObject? grandParent, out _, out int parentIndex)
             || grandParent is null)
         {
             return false;
         }
-        parentName = getString(grandParent, "name");
+        parentName = JsonScalar.String(grandParent, "name", string.Empty);
         index = parentIndex + 1;
         return TryGetMoveLocation(document, nodeName, parentName, index, out index);
     }
@@ -235,7 +235,7 @@ public sealed class UiAssetEditingService
             return false;
         }
         if (sourceParent is not null
-            && string.Equals(getString(sourceParent, "name"), parentName, StringComparison.Ordinal)
+            && string.Equals(JsonScalar.String(sourceParent, "name", string.Empty), parentName, StringComparison.Ordinal)
             && sourceIndex < index)
         {
             index--;
@@ -283,16 +283,16 @@ public sealed class UiAssetEditingService
         index = 0;
         if (position == DropPosition.Inside && canAcceptChild(target, movingNodeName, controls))
         {
-            parentName = getString(target, "name");
+            parentName = JsonScalar.String(target, "name", string.Empty);
             index = target["children"] is JsonArray children ? children.Count : 0;
             return true;
         }
-        if (!tryGetNodeLocation(document, getString(target, "name"), out JsonObject? parent, out _, out int targetIndex)
+        if (!tryGetNodeLocation(document, JsonScalar.String(target, "name", string.Empty), out JsonObject? parent, out _, out int targetIndex)
             || parent is null || !canAcceptChild(parent, movingNodeName, controls))
         {
             return false;
         }
-        parentName = getString(parent, "name");
+        parentName = JsonScalar.String(parent, "name", string.Empty);
         index = targetIndex + (position == DropPosition.After ? 1 : 0);
         return true;
     }
@@ -341,7 +341,7 @@ public sealed class UiAssetEditingService
         string? movingNodeName,
         IReadOnlyDictionary<string, UiControlDescriptor> controls)
     {
-        string controlId = getString(parent, "controlId");
+        string controlId = JsonScalar.String(parent, "controlId", string.Empty);
         if (controlId.StartsWith(UiAssetSchema.ProjectControlPrefix, StringComparison.Ordinal)
             || !controls.TryGetValue(controlId, out UiControlDescriptor? descriptor))
         {
@@ -354,7 +354,7 @@ public sealed class UiAssetEditingService
         return parent["children"] is not JsonArray children
             || children.All(child => child is JsonObject value
                 && movingNodeName is not null
-                && string.Equals(getString(value, "name"), movingNodeName, StringComparison.Ordinal));
+                && string.Equals(JsonScalar.String(value, "name", string.Empty), movingNodeName, StringComparison.Ordinal));
     }
 
     private bool canInsertControl(
@@ -398,7 +398,7 @@ public sealed class UiAssetEditingService
         JsonObject node,
         IReadOnlyDictionary<string, UiControlDescriptor> controls)
     {
-        if (!controls.TryGetValue(getString(node, "controlId"), out UiControlDescriptor? descriptor)
+        if (!controls.TryGetValue(JsonScalar.String(node, "controlId", string.Empty), out UiControlDescriptor? descriptor)
             || !canInsertControl(document, descriptor, out _))
         {
             return false;
@@ -425,7 +425,7 @@ public sealed class UiAssetEditingService
         JsonObject parent,
         IReadOnlyDictionary<string, UiControlDescriptor> controls)
     {
-        return controls.TryGetValue(getString(parent, "controlId"), out UiControlDescriptor? descriptor)
+        return controls.TryGetValue(JsonScalar.String(parent, "controlId", string.Empty), out UiControlDescriptor? descriptor)
             && descriptor.SlotType == "canvas"
                 ? CreateDefaultCanvasSlot()
                 : new JsonObject();
@@ -449,12 +449,7 @@ public sealed class UiAssetEditingService
     {
         return node["children"] is JsonArray children
             && children.OfType<JsonObject>().Any(child =>
-                string.Equals(getString(child, "name"), nodeName, StringComparison.Ordinal)
+                string.Equals(JsonScalar.String(child, "name", string.Empty), nodeName, StringComparison.Ordinal)
                 || isDescendant(child, nodeName));
-    }
-
-    private static string getString(JsonObject node, string propertyName)
-    {
-        return JsonScalar.String(node[propertyName], string.Empty);
     }
 }

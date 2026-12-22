@@ -80,10 +80,9 @@ internal sealed partial class MotaMapFillWindow
     {
         if (string.IsNullOrEmpty(path) || !string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase))
             return null;
-        string relative = Path.GetRelativePath(root, Path.GetFullPath(path)).Replace('\\', '/');
-        if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith("../", StringComparison.Ordinal))
+        if (!FileSystemPaths.TryGetRelativePath(root, path, out string relative) || relative == ".")
             return null;
-        return "Data.Blueprints." + relative[..^5].Replace('/', '.');
+        return "Data.Blueprints." + relative[..^5].Replace(Path.DirectorySeparatorChar, '.');
     }
 
     private static bool isSelectable(MotaBlueprintInfo blueprint) => blueprint.Category is

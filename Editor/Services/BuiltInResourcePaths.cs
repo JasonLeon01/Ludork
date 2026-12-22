@@ -11,13 +11,12 @@ internal sealed class BuiltInResourcePaths
     private readonly string[] absoluteDirectories;
     private readonly StringComparison comparison;
 
-    internal BuiltInResourcePaths(string projectPath)
+    internal BuiltInResourcePaths(string projectPath, StringComparison? pathComparison = null)
     {
         string root = Path.GetFullPath(projectPath);
         absoluteDirectories = Array.ConvertAll(directories, directory =>
             Path.GetFullPath(directory, root).Replace(Path.DirectorySeparatorChar, '/'));
-        comparison = FileSystemPathIdentity.GetProjectComparer(root) == StringComparer.OrdinalIgnoreCase
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        comparison = pathComparison ?? FileSystemPathIdentity.GetComparison(FileSystemPathIdentity.GetProjectComparer(root));
     }
 
     internal bool IsFixedPath(string projectRelativePath)

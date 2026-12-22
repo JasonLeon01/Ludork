@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -70,8 +71,7 @@ public sealed partial class ProjectDataStore
         {
             if (ProjectLoadFile.ParseObject(content, section == "UI") is not JsonObject data)
                 return (key, null, reportTypeError ? "Data must be a JSON object" : null);
-            string? type = data["type"] is JsonValue value && value.TryGetValue(out string? parsedType)
-                ? parsedType : null;
+            string? type = JsonScalar.String(data["type"]);
             if (!collection.AcceptsType(type))
                 return (key, null, reportTypeError ? "Unexpected data file type" : null);
             if (!collection.PreserveType && !forExport)
@@ -99,24 +99,9 @@ public sealed partial class ProjectDataStore
 
     internal string? getDataKey(string absolutePath)
     {
-        string fullPath = Path.GetFullPath(absolutePath);
-        if (Maps.tryGetMapsRelativePath(fullPath, out string mapsRelative))
-        {
-            if (MapOrderService.IsOrderFile(fullPath))
-                return null;
-            if (string.Equals(Path.GetFileName(fullPath), "_world.json", StringComparison.OrdinalIgnoreCase))
-                return Path.GetDirectoryName(mapsRelative)?.Replace('\\', '/');
-            return Path.ChangeExtension(mapsRelative, null)?.Replace('\\', '/');
-        }
-        foreach (KeyValuePair<string, EditorDocumentCollection> pair in sections)
-        {
-            if (!pair.Value.Persist || pair.Key is "Maps" or "WorldMaps")
-                continue;
-            string root = getSectionRoot(pair.Key);
-            if (fullPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                return Path.ChangeExtension(Path.GetRelativePath(root, fullPath), null)?.Replace('\\', '/');
-        }
-        return null;
+        if (!tryGetDataLocation(absolutePath, out string section, out string relative) || relative.Length == 0)
+            return null;
+        return (section == "WorldMaps" ? relative : Path.ChangeExtension(relative, null))?.Replace('\\', '/');
     }
 
     internal JsonObject? readExternalDataFile(string path, string sectionName)
@@ -126,10 +111,7 @@ public sealed partial class ProjectDataStore
         {
             if (ProjectLoadFile.ParseObject(File.ReadAllText(path), sectionName == "UI") is not JsonObject data)
                 return null;
-            string? type = data["type"] is JsonValue typeValue
-                && typeValue.TryGetValue<string>(out string? parsedType)
-                    ? parsedType
-                    : null;
+            string? type = JsonScalar.String(data["type"]);
             if (!section.AcceptsType(type))
                 return null;
             if (!section.PreserveType)
@@ -199,13 +181,8 @@ public sealed partial class ProjectDataStore
             if (!pair.Value.Persist || pair.Key is "Maps" or "WorldMaps")
                 continue;
             string root = Path.GetFullPath(getSectionRoot(pair.Key));
-            string relative = Path.GetRelativePath(root, fullPath);
-            if (Path.IsPathRooted(relative)
-                || relative == ".."
-                || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            {
+            if (!FileSystemPaths.TryGetRelativePath(root, fullPath, out string relative, PathComparison))
                 continue;
-            }
             sectionName = pair.Key;
             relativePath = relative == "." ? string.Empty : relative;
             return true;

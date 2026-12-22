@@ -330,7 +330,7 @@ public sealed partial class MapDataService
             Dictionary<string, MapSnapshotRead> snapshots = ReadMapSnapshotsWithoutCaching(keys, default);
             foreach (string mapKey in keys)
                 if (snapshots[mapKey].Get()?["layers"] is JsonObject layers && layers.Any(layer =>
-                    string.Equals(ProjectDataStore.getString(layer.Value?["layerTileset"]), key, StringComparison.Ordinal)))
+                    string.Equals(JsonScalar.String(layer.Value?["layerTileset"]), key, StringComparison.Ordinal)))
                     result.Add(mapKey);
         }
         return result.Order(StringComparer.Ordinal).ToArray();

@@ -43,7 +43,7 @@ public sealed partial class ParticleEditor
             {
                 current["ribbon"] ??= new JsonObject();
                 current["ribbon"]!["type"] = ParticleAssetSchema.RibbonModes[type.SelectedIndex - 1];
-                if (text(current, "mode") == "resident")
+                if (JsonScalar.String(current, "mode", string.Empty) == "resident")
                     current["mode"] = "emission";
                 if (JsonScalar.Bool(current["prewarm"], false))
                     current["prewarm"] = false;

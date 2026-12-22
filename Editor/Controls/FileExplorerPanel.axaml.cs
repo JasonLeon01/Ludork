@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Ludork.Plugin.Abstractions;
 using Ludork.Services;
 using Ludork.Models;
 using Ludork.ViewModels;
@@ -146,8 +147,7 @@ public partial class FileExplorerPanel : UserControl
     {
         if (args.Source is Control { DataContext: FileExplorerRootViewModel root }
             && DataContext is FileExplorerViewModel viewModel
-            && !string.Equals(viewModel.CurrentPath, root.Path,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            && !viewModel.GameData.FileSystemComparer.Equals(viewModel.CurrentPath, root.Path))
         {
             await viewModel.NavigateToAsync(root.Path);
         }
@@ -595,7 +595,7 @@ public partial class FileExplorerPanel : UserControl
             || sender is not ListBox list || !ReferenceEquals(list, activeEntries)
             || DataContext is not FileExplorerViewModel viewModel
             || list.SelectedItem is not FileExplorerEntryViewModel { IsDirectory: false } selected
-            || (!isImage(selected.FullPath) && !MediaPreview.CanPreview(selected.FullPath))
+            || (!MediaFileTypes.IsImage(selected.FullPath) && !MediaPreview.CanPreview(selected.FullPath))
             || TopLevel.GetTopLevel(this) is not Window owner)
             return;
         args.Handled = true;
@@ -732,16 +732,10 @@ public partial class FileExplorerPanel : UserControl
         }
     }
 
-    private static bool isImage(string path) => new[] { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" }
-        .Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
-
     private static bool tryGetBlueprintReference(FileExplorerViewModel viewModel, string path, out string reference)
     {
         string root = Path.Combine(viewModel.ProjectPath, "Data", "Blueprints");
-        string relative = Path.GetRelativePath(root, path);
-        if (Path.IsPathRooted(relative)
-            || relative == ".."
-            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+        if (!FileSystemPaths.TryGetRelativePath(root, path, out string relative, viewModel.GameData.PathComparison)
             || !string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase))
         {
             reference = string.Empty;
@@ -782,7 +776,7 @@ public partial class FileExplorerPanel : UserControl
         ];
         foreach ((EditorDataKind kind, string localeKey, string root, string? dataType) in roots)
         {
-            if (!isInside(targetDirectory, root))
+            if (!viewModel.GameData.IsSameOrChildPath(root, targetDirectory))
                 continue;
             MenuItem create = new MenuItem { Header = LocaleService.Get(localeKey) };
             create.Click += async (_, _) => await createDataFile(
@@ -860,7 +854,7 @@ public partial class FileExplorerPanel : UserControl
         try
         {
             (DataContext as FileExplorerViewModel)?.GameData.AssetPaths.AssertCanWrite([path]);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            SystemLauncher.Open(path);
         }
         catch (Exception exception)
         {
@@ -1100,15 +1094,6 @@ public partial class FileExplorerPanel : UserControl
             .OfType<ListBoxItem>()
             .Select(container => container.DataContext as FileExplorerEntryViewModel)
             .FirstOrDefault(entry => entry is not null);
-    }
-
-    private static bool isInside(string path, string root)
-    {
-        string relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
-        return relative == "."
-            || (!Path.IsPathRooted(relative)
-                && relative != ".."
-                && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal));
     }
 
     private ListBox activeEntries => IconEntries.IsVisible ? IconEntries : ListEntries;

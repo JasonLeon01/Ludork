@@ -102,11 +102,10 @@ public sealed partial class ReferenceIndexService
         IReadOnlyList<(string OldPath, string NewPath)> moves)
     {
         Dictionary<string, string> result = new(StringComparer.Ordinal);
-        string mapsRoot = gameData.Worlds.MapPathPolicy.MapsRoot;
         foreach ((string oldPath, string newPath) in moves)
         {
-            if (!tryGetMapsRelativePath(mapsRoot, oldPath, out string oldRelative)
-                || !tryGetMapsRelativePath(mapsRoot, newPath, out string newRelative))
+            if (!tryGetMapsRelativePath(oldPath, out string oldRelative)
+                || !tryGetMapsRelativePath(newPath, out string newRelative))
             {
                 continue;
             }
@@ -289,15 +288,9 @@ public sealed partial class ReferenceIndexService
         return path;
     }
 
-    private static bool tryGetMapsRelativePath(
-        string mapsRoot,
-        string path,
-        out string relativePath)
+    private bool tryGetMapsRelativePath(string path, out string relativePath)
     {
-        string relative = Path.GetRelativePath(mapsRoot, Path.GetFullPath(path));
-        if (Path.IsPathRooted(relative)
-            || relative == ".."
-            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (!gameData.Maps.tryGetMapsRelativePath(path, out string relative))
         {
             relativePath = string.Empty;
             return false;

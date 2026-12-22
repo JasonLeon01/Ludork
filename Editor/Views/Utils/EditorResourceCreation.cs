@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Ludork.Plugin.Abstractions;
 using Ludork.Services;
 using System;
 using System.IO;
@@ -37,8 +38,7 @@ internal static class EditorResourceCreation
         out string key,
         StringComparison extensionComparison = StringComparison.OrdinalIgnoreCase)
     {
-        string relative = Path.GetRelativePath(root, path);
-        if (!EditorPathSandbox.IsSameOrChildPath(root, path)
+        if (!FileSystemPaths.TryGetRelativePath(root, path, out string relative)
             || !string.Equals(Path.GetExtension(path), ".json", extensionComparison))
         {
             key = string.Empty;

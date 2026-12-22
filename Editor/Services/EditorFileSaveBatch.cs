@@ -9,12 +9,10 @@ using System.Threading;
 
 namespace Ludork.Services;
 
-internal sealed class EditorFileSaveBatch
+internal sealed class EditorFileSaveBatch(StringComparer pathComparer)
 {
     internal static event Action<IReadOnlyDictionary<string, string?>>? FilesCommitted;
     private static readonly object failedPath = new();
-    private static readonly StringComparer pathComparer = OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly Dictionary<string, byte[]> writes = new(pathComparer);
     private readonly HashSet<string> newFiles = new(pathComparer);
     private readonly Dictionary<string, string> fileWrites = new(pathComparer);
@@ -79,7 +77,7 @@ internal sealed class EditorFileSaveBatch
         Dictionary<string, string?> originals = new(pathComparer);
         string[] writePaths = writes.Keys.Concat(fileWrites.Keys).ToArray();
         string[] affectedPaths = writePaths.Concat(deletions).Distinct(pathComparer).ToArray();
-        Dictionary<string, string> originalPaths = new(pathComparer);
+        Dictionary<string, (string Source, string Temporary)> caseChanges = new(pathComparer);
         HashSet<string> replacedPaths = new(pathComparer);
         List<string> changedFiles = [];
         List<(string Source, string Destination)> completedMoves = [];
@@ -124,40 +122,38 @@ internal sealed class EditorFileSaveBatch
             for (int index = 0; index < writePaths.Length; index++)
                 prepared.Add(writePaths[index], temporaryPaths[index]);
             Dictionary<string, string?> expectedMoveFiles = ProjectDiskSnapshot.ReadFingerprints(
-                fileMoves.Select(move => move.Source), cancellationToken);
+                fileMoves.Select(move => move.Source), pathComparer, cancellationToken);
             if (FilesCommitted is not null || canWrite is not null)
             {
-                foreach ((string source, _) in fileMoves)
-                    fingerprints[source] = null;
-                foreach ((string source, string destination) in fileMoves)
-                    fingerprints[destination] = expectedMoveFiles[source];
                 (string Source, string Destination)[] movedFiles = moves.Where(move => Directory.Exists(move.Source))
                     .SelectMany(move => Directory.EnumerateFiles(move.Source, "*", SearchOption.AllDirectories)
                         .Select(file => (file, Path.Combine(move.Destination, Path.GetRelativePath(move.Source, file))))).ToArray();
                 Dictionary<string, string?> movedHashes = ProjectDiskSnapshot.ReadFingerprints(
-                    movedFiles.Select(file => file.Source), cancellationToken);
-                foreach ((string source, string destination) in movedFiles)
-                {
+                    movedFiles.Select(file => file.Source), pathComparer, cancellationToken);
+                foreach ((string source, _) in fileMoves.Concat(movedFiles))
                     fingerprints[source] = null;
+                foreach ((string source, string destination) in fileMoves)
+                    fingerprints[destination] = expectedMoveFiles[source];
+                foreach ((string source, string destination) in movedFiles)
                     fingerprints[destination] = movedHashes[source];
-                }
                 foreach (KeyValuePair<string, string> entry in recycleInputs.Where(entry => entry.Value != "directory"))
                     fingerprints[entry.Key] = null;
                 foreach (string path in deletions)
                     fingerprints[path] = null;
-                Dictionary<string, string?> preparedHashes = ProjectDiskSnapshot.ReadFingerprints(prepared.Values, cancellationToken);
+                Dictionary<string, string?> preparedHashes = ProjectDiskSnapshot.ReadFingerprints(prepared.Values, pathComparer, cancellationToken);
                 foreach ((string path, string temporary) in prepared)
                     fingerprints[path] = preparedHashes[temporary];
             }
             if (canWrite is not null)
             {
+                StringComparison comparison = FileSystemPathIdentity.GetComparison(pathComparer);
                 string?[] hashes = EditorValidationBatch.RunFiles(affectedPaths, path =>
                 {
                     string sourcePath = path;
                     foreach ((string source, string destination) in moves)
-                        if (ProjectDiskSnapshot.IsWithin(path, destination))
+                        if (FileSystemPaths.TryGetRelativePath(destination, path, out string relative, comparison))
                         {
-                            sourcePath = Path.Combine(source, Path.GetRelativePath(destination, path));
+                            sourcePath = Path.Combine(source, relative);
                             break;
                         }
                     return ProjectDiskSnapshot.ReadFingerprint(sourcePath);
@@ -262,7 +258,8 @@ internal sealed class EditorFileSaveBatch
                 if (replacement is null)
                     continue;
                 replacedPaths.Add(path);
-                originalPaths[replacement] = path;
+                if (replacement != path)
+                    caseChanges[replacement] = (path, createSiblingPath(path));
             }
             string?[] backups = prepareFiles(affectedPaths, (path, index) =>
             {
@@ -280,7 +277,10 @@ internal sealed class EditorFileSaveBatch
                 report(currentPath);
                 verifyFile(write.Key);
                 ensureDirectory(Path.GetDirectoryName(write.Key)!, createdDirectories);
-                replaceFile(write.Value, write.Key, errors, overwrite: !newFiles.Contains(write.Key));
+                bool caseOnly = caseChanges.TryGetValue(write.Key, out (string Source, string Temporary) change);
+                if (caseOnly)
+                    moveFile(change.Source, change.Temporary, completedFileMoves);
+                replaceFile(write.Value, write.Key, errors, overwrite: !caseOnly && !newFiles.Contains(write.Key));
                 changedFiles.Add(write.Key);
             }
             foreach (string path in deletions.Where(path => !prepared.ContainsKey(path) && !replacedPaths.Contains(path)))
@@ -330,14 +330,14 @@ internal sealed class EditorFileSaveBatch
                     if (canWrite is not null && ProjectDiskSnapshot.ReadFingerprint(path) != fingerprints.GetValueOrDefault(path))
                         throw new IOException($"The file changed after saving and was preserved: {path}");
                     string? original = originals[path];
-                    if (original is null)
+                    if (original is null || caseChanges.ContainsKey(path))
                     {
                         if (File.Exists(path))
                             FilePersistence.DeleteFile(path);
                     }
                     else
                     {
-                        replaceFile(original, originalPaths.GetValueOrDefault(path, path), errors);
+                        replaceFile(original, path, errors);
                     }
                 }
                 catch (Exception restoreError) when (isFileException(restoreError))
@@ -367,14 +367,14 @@ internal sealed class EditorFileSaveBatch
                 catch (Exception restoreError) when (isFileException(restoreError))
                 {
                     rollbackFailed = true;
-                    errors.Add($"Rollback failed for {source}: {restoreError.Message}");
+                    errors.Add($"Rollback failed for {destination} to {source}: {restoreError.Message}");
                 }
             }
             foreach ((string source, string destination) in completedMoves.AsEnumerable().Reverse())
             {
                 try
                 {
-                    Directory.Move(destination, source);
+                    FilePersistence.MoveDirectory(destination, source);
                 }
                 catch (Exception restoreError) when (isFileException(restoreError))
                 {
@@ -385,6 +385,9 @@ internal sealed class EditorFileSaveBatch
         }
         finally
         {
+            if (committed)
+                foreach ((_, string path) in caseChanges.Values)
+                    cleanup(path, () => FilePersistence.DeleteFile(path), errors);
             foreach (string directory in createdDirectories.AsEnumerable().Reverse())
             {
                 cleanup(directory, () =>
@@ -435,7 +438,7 @@ internal sealed class EditorFileSaveBatch
         }, token);
     }
 
-    private static Dictionary<string, string> captureRecycleInputs(string path, CancellationToken token)
+    private Dictionary<string, string> captureRecycleInputs(string path, CancellationToken token)
     {
         Dictionary<string, string> inputs = new(pathComparer);
         try
@@ -462,7 +465,7 @@ internal sealed class EditorFileSaveBatch
             else
                 files.Add(current);
         }
-        foreach ((string file, string? hash) in ProjectDiskSnapshot.ReadFingerprints(files, token))
+        foreach ((string file, string? hash) in ProjectDiskSnapshot.ReadFingerprints(files, pathComparer, token))
             inputs.Add(file, hash ?? throw new IOException(LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED") + Environment.NewLine + file));
         return inputs;
     }
@@ -483,8 +486,8 @@ internal sealed class EditorFileSaveBatch
 
     private static string createSiblingPath(string path)
     {
-        return Path.Combine(Path.GetDirectoryName(path)!, "." + Path.GetFileName(path)
-            + ".ludork-save-" + Guid.NewGuid().ToString("N"));
+        return Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path))!,
+            ".ludork-save-" + Guid.NewGuid().ToString("N"));
     }
 
     private static void ensureDirectory(string path, ICollection<string> created)

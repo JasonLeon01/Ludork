@@ -18,6 +18,6 @@ public sealed partial class GeneralDataService
 
     }
 
-    public IReadOnlyDictionary<string, GeneralDataTypeSnapshot> GeneralData => new DocumentSnapshotDictionary<GeneralDataTypeSnapshot>(generalDocuments, value => new GeneralDataTypeSnapshot(value));
+    public IReadOnlyDictionary<string, GeneralDataTypeSnapshot> GeneralData => SnapshotJson.FromDictionary(generalDocuments, value => new GeneralDataTypeSnapshot(value));
 
 }

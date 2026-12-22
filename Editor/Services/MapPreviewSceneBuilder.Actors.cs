@@ -45,14 +45,14 @@ public sealed partial class MapPreviewSceneBuilder
                     if (old.Source.Count == actor.Count && actor.All(field => field.Key == "position"
                         || JsonNode.DeepEquals(old.Source[field.Key], field.Value)))
                     {
-                        double x = (number(position[0]) + offsetX) * gameData.Configs.getCellSize();
-                        double y = (number(position[1]) + offsetY) * gameData.Configs.getCellSize();
+                        double x = (JsonScalar.FiniteNumber(position[0]) + offsetX) * gameData.Configs.getCellSize();
+                        double y = (JsonScalar.FiniteNumber(position[1]) + offsetY) * gameData.Configs.getCellSize();
                         JsonArray previous = (JsonArray)old.Sprite["position"]!;
                         JsonObject sprite = (JsonObject)old.Sprite.DeepClone();
                         sprite["position"] = new JsonArray(x, y);
                         JsonObject? light = old.Light?.DeepClone() as JsonObject;
                         if (actor["visual"] is null && light?["position"] is JsonArray emitter)
-                            light["position"] = new JsonArray(number(emitter[0]) + x - number(previous[0]), number(emitter[1]) + y - number(previous[1]));
+                            light["position"] = new JsonArray(JsonScalar.FiniteNumber(emitter[0]) + x - JsonScalar.FiniteNumber(previous[0]), JsonScalar.FiniteNumber(emitter[1]) + y - JsonScalar.FiniteNumber(previous[1]));
                         cache.Actors[id] = new((JsonObject)actor.DeepClone(), overrides?.DeepClone(), sprite, light);
                         continue;
                     }

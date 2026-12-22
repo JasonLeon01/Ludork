@@ -202,15 +202,14 @@ public sealed class FileExplorerWorkspaceViewModel : ViewModelBase, IDisposable
     {
         string path = "Assets";
         if (!Path.IsPathRooted(state.Path)
-            && EditorPathSandbox.TryResolve(projectPath, state.Path, out string fullPath, true))
+            && gameData.TryResolveProjectPath(state.Path, out string fullPath, allowMissing: true))
         {
             string? root = new[] { "Assets", "Data" }
                 .Select(name => Path.Combine(projectPath, name))
-                .FirstOrDefault(candidate => EditorPathSandbox.IsSameOrChildPath(candidate, fullPath));
+                .FirstOrDefault(candidate => gameData.IsSameOrChildPath(candidate, fullPath));
             if (root is not null)
             {
-                while (!Directory.Exists(fullPath) && !string.Equals(fullPath, root, OperatingSystem.IsWindows()
-                    ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                while (!Directory.Exists(fullPath) && !gameData.FileSystemComparer.Equals(fullPath, root))
                     fullPath = Path.GetDirectoryName(fullPath)!;
                 if (Directory.Exists(fullPath))
                     path = Path.GetRelativePath(projectPath, fullPath).Replace('\\', '/');

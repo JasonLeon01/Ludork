@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Ludork.Services.BlueprintAssistant;
+namespace Ludork.Services;
 
 public sealed class PluginSecretStore : IPluginSecretStore
 {

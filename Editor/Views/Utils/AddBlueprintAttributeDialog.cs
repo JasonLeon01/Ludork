@@ -107,7 +107,7 @@ public sealed class AddBlueprintAttributeDialog : Window
         declaredHint.Text = declaration is null ? string.Empty : LocaleService.Get("ATTRIBUTE_DECLARED_TYPE");
         LuaMetadataType schema = declaration?.Type.WithDefaultModule(declaration.DeclaringType.ModuleName).Schema ?? customType;
         type.SetType(schema);
-        string? declaredBase = getString(declaration?.Meta["PathVars"]);
+        string? declaredBase = JsonScalar.String(declaration?.Meta["PathVars"]);
         fileBase.Text = declaration is null ? customBase : declaredBase ?? string.Empty;
         baseRow.IsVisible = schema.Name == "file" || declaredBase is not null;
         JsonObject meta = buildMeta();
@@ -179,10 +179,5 @@ public sealed class AddBlueprintAttributeDialog : Window
             return;
         }
         Close(new BlueprintAttributeCreation(fieldName, schema!, value.Value, string.IsNullOrEmpty(root) ? null : root));
-    }
-
-    private static string? getString(JsonNode? node)
-    {
-        return node is JsonValue scalar && scalar.TryGetValue(out string? text) ? text : null;
     }
 }

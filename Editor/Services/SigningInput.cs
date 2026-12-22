@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System;
 using System.IO;
 using System.Text;
@@ -6,6 +7,10 @@ namespace Ludork.Services;
 
 internal static class SigningInput
 {
+    internal static StringComparison PathComparison { get; } = OperatingSystem.IsMacOS()
+        ? StringComparison.OrdinalIgnoreCase : FileSystemPaths.PlatformComparison;
+    internal static StringComparer PathComparer { get; } = StringComparer.FromComparison(PathComparison);
+
     public static bool HasInvalidCharacters(string? value) =>
         value is not null && value.IndexOfAny(['\0', '\r', '\n']) >= 0;
 

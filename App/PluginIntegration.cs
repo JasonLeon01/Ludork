@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Ludork.Plugin.Abstractions;
 using Ludork.Plugin.Avalonia;
 using Ludork.Services;
-using Ludork.Services.BlueprintAssistant;
 using Ludork.Services.Plugins;
 using Ludork.Views;
 using Ludork.Views.Utils;

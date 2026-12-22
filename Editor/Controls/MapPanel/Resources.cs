@@ -12,11 +12,9 @@ using Ludork.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text.Json.Nodes;
 
 namespace Ludork.Controls;
 
@@ -292,14 +290,7 @@ public sealed partial class MapPanel
 
     private static bool isLayerVisible(MapLayerSnapshot layer) => layer.Visible;
 
-    private static bool tryGetInt(JsonNode? value, out int result) => int.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
-
     private static bool tryGetActorPosition(MapActorSnapshot actor, out int x, out int y) => actor.TryGetGridPosition(out x, out y);
-
-    private static double getDouble(JsonNode? node, double fallback)
-    {
-        return double.TryParse(node?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : fallback;
-    }
 
     private void endMapGesture()
     {

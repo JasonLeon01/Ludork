@@ -52,7 +52,7 @@ public sealed partial class MapDataService
                 {
                     if (collection.Actors[index] is not JsonObject actor)
                         continue;
-                    string? tag = ProjectDataStore.getString(actor["tag"]);
+                    string? tag = JsonScalar.String(actor["tag"]);
                     if (string.IsNullOrWhiteSpace(tag))
                         continue;
                     if (!result.TryGetValue(tag, out List<MapActorTagLocation>? locations))

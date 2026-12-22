@@ -88,7 +88,7 @@ internal sealed class FileExplorerDeletionValidation(ProjectDataStore gameData, 
     {
         try
         {
-            if (!inputs.IsCurrent() || !EditorPathSandbox.TryResolve(gameData.ProjectPath, path, out _))
+            if (!inputs.IsCurrent() || !gameData.TryResolveProjectPath(path, out _))
                 return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

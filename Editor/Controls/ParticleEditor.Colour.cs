@@ -19,7 +19,7 @@ public sealed partial class ParticleEditor
         void refresh()
         {
             editors.Children.Clear();
-            string selected = text(owner, "colourMode", "channels");
+            string selected = JsonScalar.String(owner, "colourMode", "channels");
             if (selected == "channels")
                 editors.Children.Add(hint("PARTICLE_CHANNELS_HINT"));
             else

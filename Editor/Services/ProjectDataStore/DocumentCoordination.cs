@@ -9,8 +9,7 @@ namespace Ludork.Services;
 
 public sealed partial class ProjectDataStore
 {
-    internal readonly HashSet<string> deletedDocumentPaths = new(OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    internal readonly HashSet<string> deletedDocumentPaths;
 
     internal HistoryResult restoreDocumentHistory(EditorDocument document, DocumentHistoryEntry entry, bool undo)
     {
@@ -182,7 +181,7 @@ public sealed partial class ProjectDataStore
         else if (section == "WorldMaps")
         {
             Maps.removeMapCatalogEntry(MapCatalogEntryKind.WorldMap, oldKey);
-            Maps.setMapCatalogEntry(new MapCatalogEntry(newKey, getString(data["worldName"]) ?? newKey,
+            Maps.setMapCatalogEntry(new MapCatalogEntry(newKey, JsonScalar.String(data["worldName"]) ?? newKey,
                 MapCatalogEntryKind.WorldMap, null, data["width"]!.GetValue<int>(), data["height"]!.GetValue<int>(),
                 MapDataService.readStringArray(data["layerOrder"]), []));
             Worlds.UpdatePendingDirectoryMove(oldKey, oldKey, null);

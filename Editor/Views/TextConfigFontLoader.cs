@@ -54,10 +54,7 @@ internal static class TextConfigFontLoader
             return false;
         string fontsRoot = Path.GetFullPath(Path.Combine(gameData.ProjectPath, "Assets", "Fonts"));
         GameAssetPath.TryToProjectFile(gameData.ProjectPath, reference, out string logicalPath);
-        string relative = Path.GetRelativePath(fontsRoot, logicalPath);
-        return !Path.IsPathRooted(relative)
-            && relative != ".."
-            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        return gameData.IsSameOrChildPath(fontsRoot, logicalPath);
     }
 
     private sealed record FontCacheEntry(DateTime Stamp, FontFamily Family);

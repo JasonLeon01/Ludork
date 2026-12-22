@@ -84,7 +84,7 @@ internal sealed class WorldMapPreviewRenderer : IDisposable
             cached.ContentRevision = preview.MapPreviews.ContentRevision;
             cached.Revision = ++revision;
         }
-        Rect mapRect = new(origin, new Size(number(map["width"]) * cellSize, number(map["height"]) * cellSize));
+        Rect mapRect = new(origin, new Size(JsonScalar.Int32(map, "width") * cellSize, JsonScalar.Int32(map, "height") * cellSize));
         draw(context, cached.Lease, cached.Scene, cached.Revision, origin, cellSize, mapRect.Intersect(clip), renderScale,
             drawFallback: drawFallback);
     }
@@ -198,8 +198,6 @@ internal sealed class WorldMapPreviewRenderer : IDisposable
     }
 
     private void onFrameChanged(object? sender, EventArgs args) => PreviewChanged?.Invoke(this, EventArgs.Empty);
-    private static int number(JsonNode? value) => value?.GetValue<int>() ?? 0;
-
     public void Dispose()
     {
         gameData.Maps.MapPreviewChanged -= onMapChanged;

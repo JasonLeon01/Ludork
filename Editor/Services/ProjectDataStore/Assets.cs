@@ -123,7 +123,7 @@ public sealed partial class ProjectDataStore
         if (document?.InternalData is JsonObject current
             && sections.TryGetValue(document.Section, out EditorDocumentCollection? currentCollection))
         {
-            string? currentType = getString(current["type"]);
+            string? currentType = JsonScalar.String(current["type"]);
             DataFileInfo info = new(currentType ?? currentCollection.ExpectedType ?? "general", document.Key);
             if (document.Section is "Blueprints" or "Maps")
             {

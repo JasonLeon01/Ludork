@@ -601,11 +601,11 @@ public partial class UiAssetEditorWindow : Window, IProjectSaveParticipant
         {
             if (node is null)
                 return;
-            string name = getString(node, "name");
-            string control = getString(node, "controlId");
+            string name = JsonScalar.String(node, "name", string.Empty);
+            string control = JsonScalar.String(node, "controlId", string.Empty);
             result.Append(name.Length).Append(':').Append(name)
                 .Append(control.Length).Append(':').Append(control)
-                .Append(getBool((node["properties"] as JsonObject)?["visible"], true));
+                .Append(JsonScalar.Bool(node["properties"] as JsonObject, "visible", true));
             result.Append('[');
             if (node["children"] is JsonArray children)
                 foreach (JsonObject child in children.OfType<JsonObject>())
@@ -618,8 +618,8 @@ public partial class UiAssetEditorWindow : Window, IProjectSaveParticipant
 
     private UiHierarchyItem createHierarchyItem(JsonObject node)
     {
-        string nodeName = getString(node, "name", "Widget");
-        string controlId = getString(node, "controlId");
+        string nodeName = JsonScalar.String(node, "name", "Widget");
+        string controlId = JsonScalar.String(node, "controlId", string.Empty);
         string controlLabel = controlLookup.TryGetValue(controlId, out UiControlDescriptor? descriptor)
             ? descriptor.DisplayName
             : controlId;
@@ -638,7 +638,7 @@ public partial class UiAssetEditorWindow : Window, IProjectSaveParticipant
             controlId,
             controlLabel,
             isNestedAsset,
-            getBool((node["properties"] as JsonObject)?["visible"], true),
+            JsonScalar.Bool(node["properties"] as JsonObject, "visible", true),
             children);
     }
 
@@ -744,7 +744,7 @@ public partial class UiAssetEditorWindow : Window, IProjectSaveParticipant
         JsonObject? parent = document.FindParent(selectedNodeName);
         if (parent is null)
             return;
-        string nextSelection = getString(parent, "name");
+        string nextSelection = JsonScalar.String(parent, "name", string.Empty);
         if (document.DeleteNode(selectedNodeName))
         {
             selectedNodeName = nextSelection;
@@ -1014,12 +1014,12 @@ public partial class UiAssetEditorWindow : Window, IProjectSaveParticipant
         JsonArray min = anchors["min"] as JsonArray ?? new JsonArray(0, 0);
         JsonArray max = anchors["max"] as JsonArray ?? new JsonArray(0, 0);
         JsonObject offsets = slot["offsets"] as JsonObject ?? new JsonObject();
-        double left = getDouble(offsets["left"], 0);
-        double top = getDouble(offsets["top"], 0);
-        double right = getDouble(offsets["right"], 100);
-        double bottom = getDouble(offsets["bottom"], 34);
-        bool stretchX = Math.Abs(getDouble(max[0], 0) - getDouble(min[0], 0)) > 0.000001;
-        bool stretchY = Math.Abs(getDouble(max[1], 0) - getDouble(min[1], 0)) > 0.000001;
+        double left = JsonScalar.FiniteNumber(offsets, "left", 0);
+        double top = JsonScalar.FiniteNumber(offsets, "top", 0);
+        double right = JsonScalar.FiniteNumber(offsets, "right", 100);
+        double bottom = JsonScalar.FiniteNumber(offsets, "bottom", 34);
+        bool stretchX = Math.Abs(JsonScalar.FiniteNumber(max[0], 0) - JsonScalar.FiniteNumber(min[0], 0)) > 0.000001;
+        bool stretchY = Math.Abs(JsonScalar.FiniteNumber(max[1], 0) - JsonScalar.FiniteNumber(min[1], 0)) > 0.000001;
         if (args.Resize)
         {
             right += stretchX ? -args.DeltaX : args.DeltaX;
@@ -1054,7 +1054,7 @@ public partial class UiAssetEditorWindow : Window, IProjectSaveParticipant
         if (node?["slot"] is not JsonObject currentSlot
             || parent is null
             || !controlLookup.TryGetValue(
-                getString(parent, "controlId"),
+                JsonScalar.String(parent, "controlId", string.Empty),
                 out UiControlDescriptor? descriptor)
             || !string.Equals(
                 descriptor.SlotType,
@@ -1090,10 +1090,10 @@ public partial class UiAssetEditorWindow : Window, IProjectSaveParticipant
         previewSurface.SetAnchorGuides(
             getDesignWidth(),
             getDesignHeight(),
-            getDouble(minimum[0], 0),
-            getDouble(minimum[1], 0),
-            getDouble(maximum[0], 0),
-            getDouble(maximum[1], 0));
+            JsonScalar.FiniteNumber(minimum[0], 0),
+            JsonScalar.FiniteNumber(minimum[1], 0),
+            JsonScalar.FiniteNumber(maximum[0], 0),
+            JsonScalar.FiniteNumber(maximum[1], 0));
     }
 
     private void setStatus(string message)
@@ -1107,7 +1107,7 @@ public partial class UiAssetEditorWindow : Window, IProjectSaveParticipant
         if (value is not JsonArray array)
             return result;
         for (int index = 0; index < result.Length && index < array.Count; index++)
-            result[index] = getDouble(array[index], 0);
+            result[index] = JsonScalar.FiniteNumber(array[index], 0);
         return result;
     }
 
@@ -1117,24 +1117,4 @@ public partial class UiAssetEditorWindow : Window, IProjectSaveParticipant
             ? (byte)Math.Clamp(Math.Round(value), 0, 255)
             : fallback;
     }
-
-    private static string getString(
-        JsonObject? value,
-        string propertyName,
-        string fallback = "")
-    {
-        return JsonScalar.String(value?[propertyName], fallback);
-    }
-
-    private static string getString(JsonNode? value)
-    {
-        return JsonScalar.String(value, string.Empty);
-    }
-
-    private static bool getBool(JsonNode? value, bool fallback)
-    {
-        return JsonScalar.Bool(value, fallback);
-    }
-
-    private static double getDouble(JsonNode? value, double fallback) => JsonScalar.FiniteNumber(value, fallback);
 }

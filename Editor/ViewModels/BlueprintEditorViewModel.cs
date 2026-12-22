@@ -86,7 +86,7 @@ internal sealed class BlueprintEditorViewModel : ViewModelBase, IDisposable
         prospective["parent"] = parent;
         ResolvedBlueprintClass next = resolver.ResolveBlueprint(prospective, Document.BlueprintKey);
         return !next.HasBlueprintParent || prospective["attrs"] is not JsonObject attrs
-            || !tryGetBoolean(attrs["scriptMixin"], out bool localMode) || localMode == next.ParentScriptMixin;
+            || !JsonScalar.TryGetBool(attrs["scriptMixin"], out bool localMode) || localMode == next.ParentScriptMixin;
     }
 
     public BlueprintAttributeChange PrepareScriptPath(JsonNode? value)
@@ -312,13 +312,5 @@ internal sealed class BlueprintEditorViewModel : ViewModelBase, IDisposable
             result[child.Name] = child.Fields.Count > 0 ? materializeComponent(child)
                 : child.Value?.DeepClone() ?? child.DefaultValue?.DeepClone() ?? JsonValue.Create(string.Empty);
         return result;
-    }
-
-    private static bool tryGetBoolean(JsonNode? value, out bool result)
-    {
-        if (value is JsonValue scalar && scalar.TryGetValue(out result))
-            return true;
-        result = false;
-        return false;
     }
 }

@@ -256,7 +256,7 @@ public sealed class TilesetImageEditor : Control, IDisposable
             switch (Mode)
             {
                 case TilesetEditMode.Passable:
-                    drawPassable(context, cell, getBool(getArray("passable"), index, false));
+                    drawPassable(context, cell, isPassable(index));
                     break;
                 case TilesetEditMode.Material:
                     string key = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -345,7 +345,7 @@ public sealed class TilesetImageEditor : Control, IDisposable
         switch (Mode)
         {
             case TilesetEditMode.Passable:
-                submitEdit("passable", JsonValue.Create(!getBool(getArray("passable"), index, false))!, [index], count);
+                submitEdit("passable", JsonValue.Create(!isPassable(index))!, [index], count);
                 break;
             case TilesetEditMode.Material:
                 requestMaterialEdit(data, "materials", index, count);
@@ -474,7 +474,7 @@ public sealed class TilesetImageEditor : Control, IDisposable
     private JsonArray? getArray(string name) => data?[name] as JsonArray;
     private static JsonArray? getArray(JsonNode? node) => node as JsonArray;
     private static JsonObject? getObject(JsonArray? value, int index) => value is not null && index < value.Count ? value[index] as JsonObject : null;
-    private static bool getBool(JsonArray? value, int index, bool fallback) => value is not null && index < value.Count ? value[index]?.GetValue<bool?>() ?? fallback : fallback;
+    private bool isPassable(int index) => getArray("passable") is { } values && index < values.Count && JsonScalar.Bool(values[index]);
 
     private bool[] getDir4(int index)
     {

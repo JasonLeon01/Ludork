@@ -69,11 +69,11 @@ public sealed class BlueprintValidationService
             return new BlueprintValidationResult(key, false, errors);
         }
 
-        string? type = getString(data["type"]);
+        string? type = JsonScalar.String(data["type"]);
         if (type is not null && type != "blueprint")
             errors.Add("Blueprint \"type\" must be \"blueprint\" when present");
 
-        string? parent = getString(data["parent"]);
+        string? parent = JsonScalar.String(data["parent"]);
         if (string.IsNullOrWhiteSpace(parent))
         {
             errors.Add("Blueprint \"parent\" must be a non-empty string");
@@ -122,14 +122,14 @@ public sealed class BlueprintValidationService
             errors.Add("Blueprint \"attrs\" must be an object");
             attrs = [];
         }
-        if (attrs.ContainsKey("scriptMixin") && !tryGetBoolean(attrs["scriptMixin"], out bool _))
+        if (attrs.ContainsKey("scriptMixin") && !JsonScalar.TryGetBool(attrs["scriptMixin"], out bool _))
             errors.Add("scriptMixin must be a boolean");
 
         ResolvedBlueprintClass resolved = classResolver.ResolveBlueprint(data, blueprintKey);
         if (!resolved.ScriptMixin)
             return resolved;
 
-        string? localPath = getString(attrs["scriptPath"]);
+        string? localPath = JsonScalar.String(attrs["scriptPath"]);
         if (!resolved.HasBlueprintParent && string.IsNullOrWhiteSpace(localPath))
             errors.Add("A root ScriptMixin blueprint must declare scriptPath");
         if (attrs.ContainsKey("scriptPath") && string.IsNullOrWhiteSpace(localPath))
@@ -148,7 +148,7 @@ public sealed class BlueprintValidationService
     {
         List<(string Key, JsonObject Data)> chain = [(blueprintKey, data)];
         HashSet<string> visited = new(StringComparer.Ordinal) { blueprintKey };
-        string? parent = getString(data["parent"]);
+        string? parent = JsonScalar.String(data["parent"]);
         while (!string.IsNullOrWhiteSpace(parent)
             && BlueprintReference.IsReference(parent))
         {
@@ -159,7 +159,7 @@ public sealed class BlueprintValidationService
                 return;
             }
             chain.Add((parentKey, parentData));
-            parent = getString(parentData["parent"]);
+            parent = JsonScalar.String(parentData["parent"]);
         }
 
         bool parentMode = false;
@@ -171,7 +171,7 @@ public sealed class BlueprintValidationService
             {
                 continue;
             }
-            if (!tryGetBoolean(attrs["scriptMixin"], out bool localMode))
+            if (!JsonScalar.TryGetBool(attrs["scriptMixin"], out bool localMode))
             {
                 if (index != 0)
                     errors.Add($"Parent blueprint '{key}' scriptMixin must be a boolean");
@@ -310,7 +310,7 @@ public sealed class BlueprintValidationService
                 errors.Add($"Parent blueprint '{currentParent}' was not found in project data");
                 return;
             }
-            string? nextParent = getString(parentData["parent"]);
+            string? nextParent = JsonScalar.String(parentData["parent"]);
             if (string.IsNullOrWhiteSpace(nextParent))
             {
                 errors.Add($"Parent blueprint '{currentParent}' has no valid parent class");
@@ -383,7 +383,7 @@ public sealed class BlueprintValidationService
                     errors.Add($"graph.nodeGraph[\"{eventName}\"].nodes[{index}] must be an object");
                     continue;
                 }
-                string? nodeFunction = getString(node["nodeFunction"]);
+                string? nodeFunction = JsonScalar.String(node["nodeFunction"]);
                 if (string.IsNullOrWhiteSpace(nodeFunction))
                 {
                     errors.Add($"graph.nodeGraph[\"{eventName}\"].nodes[{index}].nodeFunction must be a non-empty string");
@@ -407,27 +407,27 @@ public sealed class BlueprintValidationService
                     }
                 }
                 string path = $"graph.nodeGraph[\"{eventName}\"].links[{index}]";
-                string? kind = getString(link["linkType"]);
+                string? kind = JsonScalar.String(link["linkType"]);
                 if (kind is not "Exec" and not "Params")
                     errors.Add(path + ".linkType must be Exec or Params");
-                if (!tryGetInteger(link["left"], out int _)
-                    && (kind != "Params" || string.IsNullOrWhiteSpace(getString(link["left"]))))
+                if (!JsonScalar.TryGetInt32(link["left"], out int _)
+                    && (kind != "Params" || string.IsNullOrWhiteSpace(JsonScalar.String(link["left"]))))
                 {
                     errors.Add(path + ".left must be a node index or a data event parameter");
                 }
-                if (!tryGetInteger(link["right"], out int _))
+                if (!JsonScalar.TryGetInt32(link["right"], out int _))
                     errors.Add(path + ".right must be a node index");
                 foreach (string pinField in new[] { "leftOutPin", "rightInPin" })
                 {
-                    if (!tryGetInteger(link[pinField], out int pin) || pin < 0)
+                    if (!JsonScalar.TryGetInt32(link[pinField], out int pin) || pin < 0)
                         errors.Add(path + "." + pinField + " must be a non-negative integer");
                 }
-                if (tryGetInteger(link["left"], out int left) && !isNodeIndexValid(left, nodes.Count))
+                if (JsonScalar.TryGetInt32(link["left"], out int left) && !isNodeIndexValid(left, nodes.Count))
                 {
                     errors.Add($"graph.nodeGraph[\"{eventName}\"].links[{index}].left index {left} is out of range "
                         + $"(node count {nodes.Count}, valid indices 0-{Math.Max(nodes.Count - 1, 0)})");
                 }
-                if (tryGetInteger(link["right"], out int right) && !isNodeIndexValid(right, nodes.Count))
+                if (JsonScalar.TryGetInt32(link["right"], out int right) && !isNodeIndexValid(right, nodes.Count))
                 {
                     errors.Add($"graph.nodeGraph[\"{eventName}\"].links[{index}].right index {right} is out of range "
                         + $"(node count {nodes.Count}, valid indices 0-{Math.Max(nodes.Count - 1, 0)})");
@@ -436,7 +436,7 @@ public sealed class BlueprintValidationService
 
             if (startNodes.ContainsKey(eventName) && startNodes[eventName] is JsonNode startNode)
             {
-                if (!tryGetInteger(startNode, out int startIndex))
+                if (!JsonScalar.TryGetInt32(startNode, out int startIndex))
                     errors.Add($"graph.startNodes[\"{eventName}\"] must be an integer or null");
                 else if (!isNodeIndexValid(startIndex, nodes.Count))
                     errors.Add($"graph.startNodes[\"{eventName}\"] index {startIndex} is out of range");
@@ -483,7 +483,7 @@ public sealed class BlueprintValidationService
             for (int index = 0; index < nodes.Count; index++)
             {
                 JsonObject node = (JsonObject)nodes[index]!;
-                string nodeFunction = getString(node["nodeFunction"])!;
+                string nodeFunction = JsonScalar.String(node["nodeFunction"])!;
                 if (!lookup.TryGetValue(nodeFunction, out BlueprintGraphNodeDefinition? definition))
                 {
                     errors.Add($"graph.nodeGraph[\"{pair.Key}\"].nodes[{index}].nodeFunction '{nodeFunction}' was not found");
@@ -532,39 +532,39 @@ public sealed class BlueprintValidationService
 
             HashSet<(int Node, int Pin)> linkedExecOutputPins = [];
             HashSet<(int Node, int Pin)> linkedDataInputs = [];
-            if (tryGetInteger(graph["startNodes"]![pair.Key], out int start)
+            if (JsonScalar.TryGetInt32(graph["startNodes"]![pair.Key], out int start)
                 && nodeDefinitions[start]?.Member?.Pure == true)
                 errors.Add($"graph.startNodes[\"{pair.Key}\"] targets pure node {start}");
             for (int linkIndex = 0; linkIndex < links.Count; linkIndex++)
             {
                 JsonObject link = (JsonObject)links[linkIndex]!;
                 validateConnectionType(pair.Key, linkIndex, link, nodeDefinitions, parametersByKey, errors);
-                string? linkType = getString(link["linkType"]);
+                string? linkType = JsonScalar.String(link["linkType"]);
                 if (linkType is not "Exec" and not "Params")
                     continue;
                 if (linkType == "Params"
-                    && tryGetInteger(link["right"], out int dataTarget)
-                    && tryGetInteger(link["rightInPin"], out int dataPin)
+                    && JsonScalar.TryGetInt32(link["right"], out int dataTarget)
+                    && JsonScalar.TryGetInt32(link["rightInPin"], out int dataPin)
                     && !linkedDataInputs.Add((dataTarget, dataPin)))
                 {
                     errors.Add($"graph.nodeGraph[\"{pair.Key}\"].links[{linkIndex}]"
                         + $": data input pin {dataPin} of node {dataTarget} is already linked");
                 }
                 if (linkType == "Exec"
-                    && tryGetInteger(link["left"], out int execLeftIndex)
-                    && tryGetInteger(link["leftOutPin"], out int execLeftPin)
+                    && JsonScalar.TryGetInt32(link["left"], out int execLeftIndex)
+                    && JsonScalar.TryGetInt32(link["leftOutPin"], out int execLeftPin)
                     && !linkedExecOutputPins.Add((execLeftIndex, execLeftPin)))
                 {
                     errors.Add($"graph.nodeGraph[\"{pair.Key}\"].links[{linkIndex}]"
                         + $": execution output pin {execLeftPin} of node {execLeftIndex} is already linked");
                 }
-                if (!tryGetInteger(link["leftOutPin"], out int leftOutPin))
+                if (!JsonScalar.TryGetInt32(link["leftOutPin"], out int leftOutPin))
                 {
                     errors.Add($"graph.nodeGraph[\"{pair.Key}\"].links[{linkIndex}].leftOutPin must be an integer");
                     continue;
                 }
 
-                if (tryGetInteger(link["left"], out int leftIndex))
+                if (JsonScalar.TryGetInt32(link["left"], out int leftIndex))
                 {
                     if (!isNodeIndexValid(leftIndex, nodeDefinitions.Length)
                         || nodeDefinitions[leftIndex] is not BlueprintGraphNodeDefinition definition)
@@ -575,7 +575,7 @@ public sealed class BlueprintValidationService
                     continue;
                 }
 
-                string? externalKey = getString(link["left"]);
+                string? externalKey = JsonScalar.String(link["left"]);
                 if (externalKey is null)
                     continue;
                 if (linkType != "Params" || !parametersByKey.ContainsKey(externalKey))
@@ -611,14 +611,14 @@ public sealed class BlueprintValidationService
         if (receiver is null
             || LuaTypeReference.Parse(receiver.TypeName).ModuleName is null
             || links.OfType<JsonObject>().Any(link =>
-                getString(link["linkType"]) == "Params"
-                && tryGetInteger(link["right"], out int right) && right == nodeIndex
-                && tryGetInteger(link["rightInPin"], out int pin) && pin == receiver.PinIndex))
+                JsonScalar.String(link["linkType"]) == "Params"
+                && JsonScalar.TryGetInt32(link["right"], out int right) && right == nodeIndex
+                && JsonScalar.TryGetInt32(link["rightInPin"], out int pin) && pin == receiver.PinIndex))
         {
             return;
         }
         JsonNode? value = values?.FirstOrDefault() ?? receiver.DefaultValue;
-        if (getString(value) == "self" && !metadataService.IsTypeAssignable(graphParentType, receiver.TypeName))
+        if (JsonScalar.String(value) == "self" && !metadataService.IsTypeAssignable(graphParentType, receiver.TypeName))
         {
             errors.Add($"graph.nodeGraph[\"{eventName}\"].nodes[{nodeIndex}].params[0]"
                 + $" cannot use graph parent {graphParentType} as {receiver.TypeName}");
@@ -633,13 +633,13 @@ public sealed class BlueprintValidationService
         IReadOnlyDictionary<string, BlueprintGraphEventParameterDefinition> eventParameters,
         ICollection<string> errors)
     {
-        string? kindName = getString(link["linkType"]);
+        string? kindName = JsonScalar.String(link["linkType"]);
         if (kindName is not "Exec" and not "Params")
             return;
         BlueprintGraphPortKind kind = kindName == "Exec" ? BlueprintGraphPortKind.Exec : BlueprintGraphPortKind.Params;
         string path = $"graph.nodeGraph[\"{eventName}\"].links[{linkIndex}]";
-        if (!tryGetInteger(link["right"], out int right) || right < 0 || right >= nodes.Count
-            || !tryGetInteger(link["rightInPin"], out int rightPin))
+        if (!JsonScalar.TryGetInt32(link["right"], out int right) || right < 0 || right >= nodes.Count
+            || !JsonScalar.TryGetInt32(link["rightInPin"], out int rightPin))
         {
             errors.Add(path + " has an invalid target node or input pin");
             return;
@@ -651,15 +651,15 @@ public sealed class BlueprintValidationService
             errors.Add(path + " targets an undeclared input pin");
             return;
         }
-        if (kind != BlueprintGraphPortKind.Params || !tryGetInteger(link["leftOutPin"], out int leftPin))
+        if (kind != BlueprintGraphPortKind.Params || !JsonScalar.TryGetInt32(link["leftOutPin"], out int leftPin))
             return;
         string? sourceType = null;
-        if (tryGetInteger(link["left"], out int left) && left >= 0 && left < nodes.Count)
+        if (JsonScalar.TryGetInt32(link["left"], out int left) && left >= 0 && left < nodes.Count)
         {
             sourceType = nodes[left]?.Ports.FirstOrDefault(port =>
                 port.Direction == BlueprintGraphPortDirection.Output && port.Kind == kind && port.PinIndex == leftPin)?.TypeName;
         }
-        else if (getString(link["left"]) is string key && eventParameters.TryGetValue(key, out BlueprintGraphEventParameterDefinition? parameter))
+        else if (JsonScalar.String(link["left"]) is string key && eventParameters.TryGetValue(key, out BlueprintGraphEventParameterDefinition? parameter))
         {
             sourceType = parameter.TypeName;
         }
@@ -711,11 +711,11 @@ public sealed class BlueprintValidationService
             string path = $"graph.nodeGraph[\"{eventName}\"].nodes[{nodeIndex}].params[{parameterIndex}]";
             if (getMetaReference(port.Meta["PathVars"], port.Name) is string directory)
                 validatePath(values[parameterIndex], getMetaReference(port.Meta["PathRoot"], port.Name), directory, path, errors);
-            if (port.Meta["ItemMeta"] is JsonObject item && getString(item["PathVars"]) is string itemDirectory
+            if (port.Meta["ItemMeta"] is JsonObject item && JsonScalar.String(item["PathVars"]) is string itemDirectory
                 && values[parameterIndex] is JsonArray items)
             {
                 for (int index = 0; index < items.Count; index++)
-                    validatePath(items[index], getString(item["PathRoot"]), itemDirectory, $"{path}[{index}]", errors);
+                    validatePath(items[index], JsonScalar.String(item["PathRoot"]), itemDirectory, $"{path}[{index}]", errors);
             }
         }
     }
@@ -727,7 +727,7 @@ public sealed class BlueprintValidationService
         string path,
         ICollection<string> errors)
     {
-        string? text = getString(value);
+        string? text = JsonScalar.String(value);
         if (string.IsNullOrEmpty(text) || root == "Project")
             return;
         if (root == "Data")
@@ -752,18 +752,18 @@ public sealed class BlueprintValidationService
             return scalar.TryGetValue(out bool enabled) && enabled ? string.Empty : null;
         }
         if (value is JsonObject map)
-            return map.TryGetPropertyValue(name, out JsonNode? item) ? getString(item) ?? string.Empty : null;
+            return map.TryGetPropertyValue(name, out JsonNode? item) ? JsonScalar.String(item) ?? string.Empty : null;
         if (value is not JsonArray array)
             return null;
         foreach (JsonNode? item in array)
         {
-            if (string.Equals(getString(item), name, StringComparison.Ordinal))
+            if (string.Equals(JsonScalar.String(item), name, StringComparison.Ordinal))
                 return string.Empty;
             if (item is JsonArray tuple
                 && tuple.Count > 0
-                && string.Equals(getString(tuple[0]), name, StringComparison.Ordinal))
+                && string.Equals(JsonScalar.String(tuple[0]), name, StringComparison.Ordinal))
             {
-                return tuple.Count > 1 ? getString(tuple[1]) ?? string.Empty : string.Empty;
+                return tuple.Count > 1 ? JsonScalar.String(tuple[1]) ?? string.Empty : string.Empty;
             }
         }
         return null;
@@ -804,38 +804,5 @@ public sealed class BlueprintValidationService
     private static bool isNodeIndexValid(int index, int count)
     {
         return index >= 0 && index < count;
-    }
-
-    private static bool tryGetInteger(JsonNode? value, out int result)
-    {
-        result = 0;
-        if (value is not JsonValue scalar)
-            return false;
-        if (scalar.TryGetValue(out int integer))
-        {
-            result = integer;
-            return true;
-        }
-        if (scalar.TryGetValue(out long longValue)
-            && longValue >= int.MinValue
-            && longValue <= int.MaxValue)
-        {
-            result = (int)longValue;
-            return true;
-        }
-        return false;
-    }
-
-    private static bool tryGetBoolean(JsonNode? value, out bool result)
-    {
-        if (value is JsonValue scalar && scalar.TryGetValue(out result))
-            return true;
-        result = false;
-        return false;
-    }
-
-    private static string? getString(JsonNode? value)
-    {
-        return value is JsonValue scalar && scalar.TryGetValue(out string? text) ? text : null;
     }
 }

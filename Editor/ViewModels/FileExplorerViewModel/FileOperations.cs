@@ -30,7 +30,7 @@ public sealed partial class FileExplorerViewModel
         List<string> errors = [];
         List<string> externalAdded = [];
         List<string> managedAdded = [];
-        FileCopyBatch copies = new(externalAdded, errors, progress);
+        FileCopyBatch copies = new(externalAdded, errors, progress, PathComparer);
         foreach (string source in clipboard.Paths.Where(path => pathExists(path) && isEditablePath(path)).ToArray())
         {
             string destination = Path.Combine(target, Path.GetFileName(source));
@@ -103,11 +103,11 @@ public sealed partial class FileExplorerViewModel
         List<string> errors = [];
         List<string> externalAdded = [];
         List<string> managedAdded = [];
-        FileCopyBatch copies = new(externalAdded, errors, progress);
+        FileCopyBatch copies = new(externalAdded, errors, progress, PathComparer);
         foreach (string source in normalizeTopLevelPaths(paths)
             .Where(path => isEditablePath(path) && pathExists(path) && !isVisibleDirectory(path)))
         {
-            if (EditorPathSandbox.IsSameOrChildPath(gameData.Worlds.MapPathPolicy.MapsRoot, source))
+            if (gameData.IsSameOrChildPath(gameData.Worlds.MapPathPolicy.MapsRoot, source))
             {
                 await copies.FlushAsync();
                 errors.Add($"{Path.GetFileName(source)}: {LocaleService.Get("DUPLICATE_FAILED")}");
@@ -156,10 +156,11 @@ public sealed partial class FileExplorerViewModel
             errors);
     }
 
-    private sealed class FileCopyBatch(List<string> added, List<string> errors, IProgress<EditorOperationProgress>? progress)
+    private sealed class FileCopyBatch(List<string> added, List<string> errors,
+        IProgress<EditorOperationProgress>? progress, StringComparer comparer)
     {
         private readonly List<(string Source, string Destination)> files = [];
-        private readonly HashSet<string> destinations = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> destinations = new(comparer);
 
         internal bool IsEmpty => files.Count == 0;
         internal bool ContainsDestination(string path) => destinations.Contains(destinationKey(path));
@@ -219,7 +220,7 @@ public sealed partial class FileExplorerViewModel
     internal async Task<FileOperationResult> ImportAssetAsync(string source, string destination, CancellationToken token)
     {
         string root = Path.Combine(projectPath, "Assets");
-        if (!EditorPathSandbox.IsSameOrChildPath(root, destination) || pathExists(destination))
+        if (!gameData.IsSameOrChildPath(root, destination) || pathExists(destination))
             return FileOperationResult.Empty;
         gameData.AssetPaths.AssertCanWrite([source, destination]);
         string staging = FilePersistence.CreateTemporaryPath(destination);
@@ -231,13 +232,21 @@ public sealed partial class FileExplorerViewModel
                 await using (output)
                     await input.CopyToAsync(output, token);
                 token.ThrowIfCancellationRequested();
-                if (!EditorPathSandbox.TryResolve(root, destination, out _, allowMissing: true))
+                if (!EditorPathSandbox.TryResolve(root, destination, out _, allowMissing: true, comparison: gameData.PathComparison))
                     throw new IOException(LocaleService.Get("MOVE_FILE_FAILED"));
                 FilePersistence.MoveFile(staging, destination);
             }
-            catch
+            catch (Exception failure)
             {
-                FilePersistence.DeleteFile(staging);
+                try
+                {
+                    if (File.Exists(staging))
+                        FilePersistence.DeleteFile(staging);
+                }
+                catch (Exception cleanup) when (EditorPathSandbox.IsPathFailure(cleanup))
+                {
+                    failure.Data["TemporaryFileCleanup"] = cleanup;
+                }
                 throw;
             }
         }
@@ -271,7 +280,7 @@ public sealed partial class FileExplorerViewModel
                     .ToArray());
         }
         string assetsRoot = Path.Combine(projectPath, "Assets");
-        HashSet<string> assetPaths = normalizedPaths.Where(path => EditorPathSandbox.IsSameOrChildPath(assetsRoot, path))
+        HashSet<string> assetPaths = normalizedPaths.Where(path => gameData.IsSameOrChildPath(assetsRoot, path))
             .ToHashSet(gameData.AssetPaths.FileSystemComparer);
         using ProjectResourceDeletionValidation deletionValidation = new(gameData.ProjectPath);
         FileExplorerDeletionValidation validation;
@@ -380,7 +389,7 @@ public sealed partial class FileExplorerViewModel
         string? target = getTargetDirectory(targetDirectory);
         if (target is null)
             return FileOperationResult.Empty;
-        if (EditorPathSandbox.IsSameOrChildPath(gameData.Worlds.MapPathPolicy.MapsRoot, target)
+        if (gameData.IsSameOrChildPath(gameData.Worlds.MapPathPolicy.MapsRoot, target)
             && !gameData.Worlds.MapPathPolicy.CanCreateDirectory(target))
         {
             return new FileOperationResult(
@@ -451,7 +460,7 @@ public sealed partial class FileExplorerViewModel
                 movePath(oldPath, newPath);
             });
             Exception? notificationError = await applyFileChangesAsync([], [(oldPath, newPath)], [], progress);
-            SelectedEntry = Entries.FirstOrDefault(entry => string.Equals(entry.FullPath, newPath, StringComparison.OrdinalIgnoreCase));
+            SelectedEntry = Entries.FirstOrDefault(entry => PathComparer.Equals(entry.FullPath, newPath));
             return new FileOperationResult(
                 true,
                 notificationError is null ? [] : [notificationError.Message]);

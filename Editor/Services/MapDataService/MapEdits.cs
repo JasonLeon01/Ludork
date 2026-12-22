@@ -58,7 +58,7 @@ public sealed partial class MapDataService
                 && position.Count >= 2 && int.TryParse(position[0]?.ToString(), out int actorX) && actorX == x
                 && int.TryParse(position[1]?.ToString(), out int actorY) && actorY == y) == true)
             return null;
-        string reference = ProjectDataStore.getString(source["bp"]) ?? string.Empty;
+        string reference = JsonScalar.String(source, "bp", string.Empty);
         if (reference.Length == 0)
             return null;
         JsonObject candidate = (JsonObject)source.DeepClone();
@@ -166,7 +166,7 @@ public sealed partial class MapDataService
             || !(layer["visible"]?.GetValue<bool?>() ?? true)
             || map["actors"]?[layerName] is not JsonArray actors || index < 0 || index >= actors.Count
             || actors[index] is not JsonObject current
-            || !string.Equals(ProjectDataStore.getString(current["tag"]) ?? string.Empty, expectedTag, StringComparison.Ordinal))
+            || !string.Equals(JsonScalar.String(current, "tag", string.Empty), expectedTag, StringComparison.Ordinal))
             return false;
         actor = current;
         return true;

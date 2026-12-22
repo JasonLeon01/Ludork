@@ -79,8 +79,7 @@ public sealed partial class MapDataService
             retry = true;
             return null;
         }
-        if (!string.Equals(read.Path, getReadableMapDataPath(read.Key), OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+        if (!store.FileSystemComparer.Equals(read.Path, getReadableMapDataPath(read.Key))
             || WorldChildMapReadResult.FileVersion.Read(read.Path) != read.File)
         {
             worldPreviewCache.Invalidate(read.Key);

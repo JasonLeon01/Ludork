@@ -5,12 +5,12 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using Ludork.Services;
 using Ludork.Services.Plugins;
 using Ludork.Views.Utils;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -217,7 +217,7 @@ public sealed class PluginManagerWindow : Window
             string message = LocaleService.Get("PLUGIN_RESTART_REQUIRED");
             try
             {
-                Process.Start(new ProcessStartInfo(sourcePath) { UseShellExecute = true });
+                SystemLauncher.Open(sourcePath);
             }
             catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
                 or InvalidOperationException)

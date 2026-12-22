@@ -251,13 +251,13 @@ internal sealed class DocumentWindowCoordinator : IDisposable
             "UI");
         bool uiAssetsChanged = args.Added
                 .Concat(args.Deleted)
-                .Any(path => EditorPathSandbox.IsSameOrChildPath(uiAssetsRoot, path))
+                .Any(path => viewModel.GameData.IsSameOrChildPath(uiAssetsRoot, path))
             || args.Moved.Any(move =>
-                EditorPathSandbox.IsSameOrChildPath(uiAssetsRoot, move.OldPath)
-                || EditorPathSandbox.IsSameOrChildPath(uiAssetsRoot, move.NewPath));
+                viewModel.GameData.IsSameOrChildPath(uiAssetsRoot, move.OldPath)
+                || viewModel.GameData.IsSameOrChildPath(uiAssetsRoot, move.NewPath));
         bool uiAssetsMoved = args.Moved.Any(move =>
-            EditorPathSandbox.IsSameOrChildPath(uiAssetsRoot, move.OldPath)
-            || EditorPathSandbox.IsSameOrChildPath(uiAssetsRoot, move.NewPath));
+            viewModel.GameData.IsSameOrChildPath(uiAssetsRoot, move.OldPath)
+            || viewModel.GameData.IsSameOrChildPath(uiAssetsRoot, move.NewPath));
         if (uiAssetsChanged && !uiAssetsMoved)
         {
             foreach (UiAssetEditorWindow window in uiAssetWindows.Values
@@ -281,7 +281,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
                 blueprintsRoot,
                 key.Replace('/', Path.DirectorySeparatorChar)
                     + DataConfig.DataFileExtension);
-            if (tryMapMovedPath(path, args.Moved, out string movedPath))
+            if (tryMapMovedPath(path, args.Moved, viewModel.GameData, out string movedPath))
             {
                 if (!tryGetBlueprintKey(
                         blueprintsRoot,
@@ -296,7 +296,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
                 blueprintWindows.Reindex();
                 continue;
             }
-            if (args.Deleted.Any(deleted => EditorPathSandbox.IsSameOrChildPath(deleted, path)))
+            if (args.Deleted.Any(deleted => viewModel.GameData.IsSameOrChildPath(deleted, path)))
                 window.Close();
         }
         string uiRoot = Path.Combine(
@@ -311,7 +311,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
                 uiRoot,
                 window.Document.AssetKey.Replace('/', Path.DirectorySeparatorChar)
                     + DataConfig.DataFileExtension);
-            if (tryMapMovedPath(path, args.Moved, out string movedPath))
+            if (tryMapMovedPath(path, args.Moved, viewModel.GameData, out string movedPath))
             {
                 string oldDocumentKey = window.Document.DocumentKey;
                 if (!tryGetUiAssetKey(
@@ -328,7 +328,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
                 uiAssetWindows[window.Document.DocumentKey] = window;
                 continue;
             }
-            if (args.Deleted.Any(deleted => EditorPathSandbox.IsSameOrChildPath(deleted, path)))
+            if (args.Deleted.Any(deleted => viewModel.GameData.IsSameOrChildPath(deleted, path)))
                 window.Close();
         }
         if (!uiAssetsMoved)
@@ -371,14 +371,12 @@ internal sealed class DocumentWindowCoordinator : IDisposable
     private static bool tryMapMovedPath(
         string path,
         IReadOnlyList<(string OldPath, string NewPath)> moved,
+        ProjectDataStore gameData,
         out string mappedPath)
     {
         foreach ((string oldPath, string newPath) in moved)
         {
-            string relative = Path.GetRelativePath(
-                Path.GetFullPath(oldPath),
-                Path.GetFullPath(path));
-            if (!EditorPathSandbox.IsSameOrChildPath(oldPath, path))
+            if (!FileSystemPaths.TryGetRelativePath(oldPath, path, out string relative, gameData.PathComparison))
                 continue;
             mappedPath = relative == "."
                 ? Path.GetFullPath(newPath)
@@ -395,10 +393,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
         ProjectDataStore gameData,
         out string key)
     {
-        string relative = Path.GetRelativePath(
-            Path.GetFullPath(blueprintsRoot),
-            Path.GetFullPath(path));
-        if (!EditorPathSandbox.IsSameOrChildPath(blueprintsRoot, path)
+        if (!FileSystemPaths.TryGetRelativePath(blueprintsRoot, path, out string relative, gameData.PathComparison)
             || !string.Equals(
                 Path.GetExtension(path),
                 DataConfig.DataFileExtension,
@@ -935,8 +930,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
         ProjectDataStore gameData,
         out string key)
     {
-        string relative = Path.GetRelativePath(uiRoot, Path.GetFullPath(path));
-        if (!EditorPathSandbox.IsSameOrChildPath(uiRoot, path)
+        if (!FileSystemPaths.TryGetRelativePath(uiRoot, path, out string relative, gameData.PathComparison)
             || !string.Equals(
                 Path.GetExtension(relative),
                 DataConfig.DataFileExtension,

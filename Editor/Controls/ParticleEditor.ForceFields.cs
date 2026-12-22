@@ -27,7 +27,7 @@ public sealed partial class ParticleEditor
         void refresh(JsonObject? selected)
         {
             entries.Children.Clear();
-            int noiseCount = fields.OfType<JsonObject>().Count(item => ParticleAssetSchema.IsNoise(text(item, "type")));
+            int noiseCount = fields.OfType<JsonObject>().Count(item => ParticleAssetSchema.IsNoise(JsonScalar.String(item, "type", string.Empty)));
             bool available(string type) => !ParticleAssetSchema.IsNoise(type) || noiseCount < ParticleAssetSchema.MaximumNoiseFields;
             bool full = fields.Count >= ParticleAssetSchema.MaximumForceFields;
             MenuFlyout addMenu = new();
@@ -49,7 +49,7 @@ public sealed partial class ParticleEditor
             });
             foreach (JsonObject item in fields.OfType<JsonObject>())
             {
-                string type = text(item, "type", "attraction");
+                string type = JsonScalar.String(item, "type", "attraction");
                 CheckBox enabled = new()
                 {
                     IsChecked = JsonScalar.Bool(item["enabled"], true),

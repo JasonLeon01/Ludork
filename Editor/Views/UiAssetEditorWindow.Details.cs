@@ -98,8 +98,8 @@ public partial class UiAssetEditorWindow
             LocaleService.Get("ASSET_PATH"),
             document.AssetKey);
         JsonObject? designSize = document.Data["designSize"] as JsonObject;
-        double width = getDouble(designSize?["width"], 640);
-        double height = getDouble(designSize?["height"], 480);
+        double width = JsonScalar.FiniteNumber(designSize, "width", 640);
+        double height = JsonScalar.FiniteNumber(designSize, "height", 480);
         addNumericField(
             LocaleService.Get("WIDTH"),
             width,
@@ -115,9 +115,9 @@ public partial class UiAssetEditorWindow
             1,
             value => setDesignSize(getDesignWidth(), value));
         JsonObject? palette = document.Data["palette"] as JsonObject;
-        bool exposed = getBool(palette?["exposed"], true);
-        string displayName = getString(palette, "displayName", document.Title);
-        string category = getString(palette, "category", "Project");
+        bool exposed = JsonScalar.Bool(palette, "exposed", true);
+        string displayName = JsonScalar.String(palette, "displayName", document.Title);
+        string category = JsonScalar.String(palette, "category", "Project");
         addBoolField(
             LocaleService.Get("EXPOSE_TO_PALETTE"),
             exposed,
@@ -146,19 +146,19 @@ public partial class UiAssetEditorWindow
 
     private void addNodeDetails(JsonObject node)
     {
-        string nodeName = getString(node, "name");
+        string nodeName = JsonScalar.String(node, "name", string.Empty);
         TextBox name = EditorInputs.CreateEditableTextBox(nodeName);
         bindTextField(name, value => renameNode(nodeName, value));
         NodeDetailsPanel.Children.Add(createField(LocaleService.Get("NAME"), name));
-        TextBox control = EditorInputs.CreateReadOnlyTextBox(getString(node, "controlId"));
+        TextBox control = EditorInputs.CreateReadOnlyTextBox(JsonScalar.String(node, "controlId", string.Empty));
         NodeDetailsPanel.Children.Add(createField(LocaleService.Get("CONTROL"), control));
     }
 
     private void addWidgetDetails(JsonObject node)
     {
         addSection(LocaleService.Get("WIDGET"));
-        string nodeName = getString(node, "name");
-        string controlId = getString(node, "controlId");
+        string nodeName = JsonScalar.String(node, "name", string.Empty);
+        string controlId = JsonScalar.String(node, "controlId", string.Empty);
         if (!controlLookup.TryGetValue(controlId, out UiControlDescriptor? descriptor))
             return;
         if (descriptor.AssetKey is not null)
@@ -209,7 +209,7 @@ public partial class UiAssetEditorWindow
 
     private void updateTextStyleFields(JsonObject? node)
     {
-        bool usesTextConfig = !string.IsNullOrEmpty(getString(node?["properties"]?["textConfig"]));
+        bool usesTextConfig = !string.IsNullOrEmpty(JsonScalar.String(node?["properties"]?["textConfig"]));
         foreach (Control field in textStyleFields)
             field.IsEnabled = !usesTextConfig;
     }
@@ -256,7 +256,7 @@ public partial class UiAssetEditorWindow
         void commit(JsonNode? nextValue) => setValue(nextValue);
         if (UiValidationSchema.Current.Types.GetValueOrDefault(property.Type)?.Values is string[] choices)
         {
-            addChoiceField(property.DisplayName, getString(value), choices, next => commit(JsonValue.Create(next)));
+            addChoiceField(property.DisplayName, JsonScalar.String(value, string.Empty), choices, next => commit(JsonValue.Create(next)));
             return;
         }
         double[]? limits = property.Limits?.GetValueOrDefault("value");
@@ -265,40 +265,40 @@ public partial class UiAssetEditorWindow
             case "string" when property.Id == "particle":
                 addChoiceField(
                     property.DisplayName,
-                    getString(value),
+                    JsonScalar.String(value, string.Empty),
                     gameData.Assets.ParticlesData.Keys.Prepend(string.Empty).OrderBy(key => key, StringComparer.Ordinal).ToArray(),
                     next => commit(JsonValue.Create(next)));
                 break;
             case "string" when controlId == "Engine.Button" && property.Id == "gamepadButton":
                 addChoiceField(
                     property.DisplayName,
-                    getString(value),
+                    JsonScalar.String(value, string.Empty),
                     ["", "A", "B", "X", "Y", "LB", "RB", "View", "Menu", "LS", "RS", "XBox", "Share"],
                     next => commit(JsonValue.Create(next)));
                 break;
             case "string" when property.Id == "font":
                 DetailsPanel.Children.Add(createField(property.DisplayName,
-                    new AssetFileEditor(this, gameData, getString(value), "Fonts", FileSelectorDialog.FilesFilter("*.ttf", "*.otf"),
+                    new AssetFileEditor(this, gameData, JsonScalar.String(value, string.Empty), "Fonts", FileSelectorDialog.FilesFilter("*.ttf", "*.otf"),
                         path => setValue(JsonValue.Create(path)), showPreview: false)));
                 break;
             case "string" when UiValidationSchema.Current.References.GetValueOrDefault(property.Id) == "asset":
                 DetailsPanel.Children.Add(createField(property.DisplayName,
-                    new AssetFileEditor(this, gameData, getString(value), null, FileSelectorDialog.ImageFilesFilter(),
+                    new AssetFileEditor(this, gameData, JsonScalar.String(value, string.Empty), null, FileSelectorDialog.ImageFilesFilter(),
                         path => setValue(JsonValue.Create(path)))));
                 break;
             case "string" when property.Id == "material":
-                addMaterialField(property.DisplayName, getString(value), commit);
+                addMaterialField(property.DisplayName, JsonScalar.String(value, string.Empty), commit);
                 break;
             case "bool":
                 addBoolField(
                     property.DisplayName,
-                    getBool(value, false),
+                    JsonScalar.Bool(value, false),
                     next => commit(JsonValue.Create(next)));
                 break;
             case "int":
                 addNumericField(
                     property.DisplayName,
-                    getDouble(value, 0),
+                    JsonScalar.FiniteNumber(value, 0),
                     limits?[0] ?? int.MinValue,
                     limits?[1] ?? int.MaxValue,
                     1,
@@ -307,7 +307,7 @@ public partial class UiAssetEditorWindow
             case "float":
                 addNumericField(
                     property.DisplayName,
-                    getDouble(value, 0),
+                    JsonScalar.FiniteNumber(value, 0),
                     limits?[0] ?? -1000000000,
                     limits?[1] ?? 1000000000,
                     0.1,
@@ -330,7 +330,7 @@ public partial class UiAssetEditorWindow
                     commit, limits: limits);
                 break;
             case "sf.IntRect" when property.Id is "textureRect" or "backgroundTextureRect" or "fillTextureRect":
-                string texture = getString(document.FindNode(nodeName)?["properties"]?[property.Id[..^4]]);
+                string texture = JsonScalar.String(document.FindNode(nodeName)?["properties"]?[property.Id[..^4]], string.Empty);
                 ResourcePreview region = new(gameData, ResourcePreview.Kind.Region, thumbnailOnly: true);
                 region.SetRegion(texture, value);
                 addNumberArrayField(property.DisplayName, value, 4, false, next =>
@@ -355,7 +355,7 @@ public partial class UiAssetEditorWindow
             default:
                 addTextField(
                     property.DisplayName,
-                    getString(value),
+                    JsonScalar.String(value, string.Empty),
                     next => commit(JsonValue.Create(next)));
                 break;
         }
@@ -363,10 +363,10 @@ public partial class UiAssetEditorWindow
 
     private void addSlotDetails(JsonObject node)
     {
-        JsonObject? parent = document.FindParent(getString(node, "name"));
+        JsonObject? parent = document.FindParent(JsonScalar.String(node, "name", string.Empty));
         if (parent is null
             || !controlLookup.TryGetValue(
-                getString(parent, "controlId"),
+                JsonScalar.String(parent, "controlId", string.Empty),
                 out UiControlDescriptor? parentDescriptor))
         {
             return;
@@ -386,7 +386,7 @@ public partial class UiAssetEditorWindow
             return;
         JsonObject slot = node["slot"] as JsonObject
             ?? UiAssetEditingService.CreateDefaultCanvasSlot();
-        addCanvasSlotFields(getString(node, "name"), slot);
+        addCanvasSlotFields(JsonScalar.String(node, "name", string.Empty), slot);
     }
 
     private void addCanvasSlotFields(string nodeName, JsonObject slot)
@@ -396,10 +396,10 @@ public partial class UiAssetEditorWindow
         JsonArray max = anchors["max"] as JsonArray ?? new JsonArray(0, 0);
         JsonObject offsets = slot["offsets"] as JsonObject ?? new JsonObject();
         JsonArray alignment = slot["alignment"] as JsonArray ?? new JsonArray(0, 0);
-        double minimumX = getDouble(min[0], 0);
-        double minimumY = getDouble(min[1], 0);
-        double maximumX = getDouble(max[0], 0);
-        double maximumY = getDouble(max[1], 0);
+        double minimumX = JsonScalar.FiniteNumber(min[0], 0);
+        double minimumY = JsonScalar.FiniteNumber(min[1], 0);
+        double maximumX = JsonScalar.FiniteNumber(max[0], 0);
+        double maximumY = JsonScalar.FiniteNumber(max[1], 0);
         addAnchorPicker(
             nodeName,
             minimumX,
@@ -412,36 +412,36 @@ public partial class UiAssetEditorWindow
             nodeName,
             stretchesX ? "OFFSET_LEFT" : "POSITION_X",
             "left",
-            getDouble(offsets["left"], 0));
+            JsonScalar.FiniteNumber(offsets, "left", 0));
         addSlotOffsetField(
             nodeName,
             stretchesY ? "OFFSET_TOP" : "POSITION_Y",
             "top",
-            getDouble(offsets["top"], 0));
+            JsonScalar.FiniteNumber(offsets, "top", 0));
         addSlotOffsetField(
             nodeName,
             stretchesX ? "OFFSET_RIGHT" : "SIZE_X",
             "right",
-            getDouble(offsets["right"], 100));
+            JsonScalar.FiniteNumber(offsets, "right", 100));
         addSlotOffsetField(
             nodeName,
             stretchesY ? "OFFSET_BOTTOM" : "SIZE_Y",
             "bottom",
-            getDouble(offsets["bottom"], 34));
+            JsonScalar.FiniteNumber(offsets, "bottom", 34));
         addAxisPointField(
             LocaleService.Get("ALIGNMENT"),
-            getDouble(alignment[0], 0),
-            getDouble(alignment[1], 0),
+            JsonScalar.FiniteNumber(alignment[0], 0),
+            JsonScalar.FiniteNumber(alignment[1], 0),
             0,
             1,
             (x, y) => updateSlotPoint(nodeName, null, "alignment", x, y));
         addBoolField(
             LocaleService.Get("AUTO_SIZE"),
-            getBool(slot["autoSize"], false),
+            JsonScalar.Bool(slot, "autoSize", false),
             value => updateSlotScalar(nodeName, "autoSize", JsonValue.Create(value)));
         addNumericField(
             LocaleService.Get("Z_ORDER"),
-            getDouble(slot["zOrder"], 0),
+            JsonScalar.FiniteNumber(slot, "zOrder", 0),
             int.MinValue,
             int.MaxValue,
             1,
@@ -635,7 +635,7 @@ public partial class UiAssetEditorWindow
         Action<JsonNode?> commit)
     {
         IEnumerable<string> items = value is JsonArray array
-            ? array.Select(getString)
+            ? array.Select(item => JsonScalar.String(item, string.Empty))
             : [];
         TextBox box = EditorInputs.CreateEditableTextBox(string.Join(Environment.NewLine, items));
         box.AcceptsReturn = true;
@@ -923,26 +923,26 @@ public partial class UiAssetEditorWindow
 
     private double getDesignWidth()
     {
-        return getDouble((document.Data["designSize"] as JsonObject)?["width"], 640);
+        return JsonScalar.FiniteNumber(document.Data["designSize"] as JsonObject, "width", 640);
     }
 
     private double getDesignHeight()
     {
-        return getDouble((document.Data["designSize"] as JsonObject)?["height"], 480);
+        return JsonScalar.FiniteNumber(document.Data["designSize"] as JsonObject, "height", 480);
     }
 
     private bool getPaletteExposed()
     {
-        return getBool((document.Data["palette"] as JsonObject)?["exposed"], true);
+        return JsonScalar.Bool(document.Data["palette"] as JsonObject, "exposed", true);
     }
 
     private string getPaletteDisplayName()
     {
-        return getString(document.Data["palette"] as JsonObject, "displayName", document.Title);
+        return JsonScalar.String(document.Data["palette"] as JsonObject, "displayName", document.Title);
     }
 
     private string getPaletteCategory()
     {
-        return getString(document.Data["palette"] as JsonObject, "category", "Project");
+        return JsonScalar.String(document.Data["palette"] as JsonObject, "category", "Project");
     }
 }

@@ -209,9 +209,9 @@ public sealed class MapPreviewService : IDisposable
             }
             JsonObject? timing = client.LastResponse;
             lease.LastFrameTiming = new(Stopwatch.GetElapsedTime(changedAt).TotalMilliseconds, sceneMilliseconds,
-                milliseconds(timing, "previewSerializeMs"), milliseconds(timing, "previewSceneApplyMs"),
-                milliseconds(timing, "renderMilliseconds"), milliseconds(timing, "previewReadbackMs"),
-                milliseconds(timing, "previewTransferMs"), milliseconds(timing, "previewPixelReadMs"), milliseconds(timing, "previewBitmapMs"),
+                JsonScalar.Number(timing, "previewSerializeMs"), JsonScalar.Number(timing, "previewSceneApplyMs"),
+                JsonScalar.Number(timing, "renderMilliseconds"), JsonScalar.Number(timing, "previewReadbackMs"),
+                JsonScalar.Number(timing, "previewTransferMs"), JsonScalar.Number(timing, "previewPixelReadMs"), JsonScalar.Number(timing, "previewBitmapMs"),
                 selectionStartedAt is long selectedAt ? Stopwatch.GetElapsedTime(selectedAt).TotalMilliseconds : null);
             if (selectionStartedAt == lease.SelectionStartedAt)
                 lease.SelectionStartedAt = null;
@@ -236,21 +236,14 @@ public sealed class MapPreviewService : IDisposable
         }
     }
 
-    private static double milliseconds(JsonObject? response, string key)
-        => response?[key]?.GetValue<double>() ?? 0;
-
     private void onAssetChanged(object sender, FileSystemEventArgs args)
     {
         if (isAssetPath(args.FullPath) || args is RenamedEventArgs renamed && isAssetPath(renamed.OldFullPath))
             Interlocked.Exchange(ref assetsChanged, 1);
     }
 
-    private bool isAssetPath(string path)
-    {
-        string relative = Path.GetRelativePath(gameData.ProjectPath, path);
-        return string.Equals(relative, "Assets", StringComparison.OrdinalIgnoreCase)
-            || relative.StartsWith("Assets" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    }
+    private bool isAssetPath(string path) =>
+        gameData.IsSameOrChildPath(Path.Combine(gameData.ProjectPath, "Assets"), path);
 
     internal void InvalidateScene() => invalidate(false);
     internal void InvalidateResources() => invalidate(true);

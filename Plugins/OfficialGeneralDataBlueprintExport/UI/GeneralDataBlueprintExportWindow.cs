@@ -131,13 +131,12 @@ internal sealed class GeneralDataBlueprintExportWindow : Window
             return;
         using IStorageFolder folder = selected[0];
         string? path = folder.TryGetLocalPath();
-        string? relative = path is null ? null : Path.GetRelativePath(root, path).Replace('\\', '/');
-        if (relative is null || Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith("../", StringComparison.Ordinal))
+        if (path is null || !FileSystemPaths.TryGetRelativePath(root, path, out string relative))
         {
             status.Text = localizer.Text("invalidFolder");
             return;
         }
-        row.Directory = relative == "." ? "Data/Blueprints" : $"Data/Blueprints/{relative}";
+        row.Directory = relative == "." ? "Data/Blueprints" : "Data/Blueprints/" + relative.Replace(Path.DirectorySeparatorChar, '/');
         if (status.Text == localizer.Text("invalidFolder"))
             status.Text = string.Empty;
     }

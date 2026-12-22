@@ -30,8 +30,7 @@ public sealed partial class ProjectAssetPaths
             bool directory = DirectoryExists(oldPath);
             if (!directory && !FileExists(oldPath))
                 throw new FileNotFoundException("The asset no longer exists.", oldPath);
-            if (directory && newPath.StartsWith(oldPath + Path.DirectorySeparatorChar,
-                    fileSystemComparer == StringComparer.OrdinalIgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            if (directory && isFileSystemChild(oldPath, newPath))
                 throw new InvalidOperationException("A directory cannot be moved into itself.");
             if (!DirectoryExists(Path.GetDirectoryName(newPath)!))
                 throw new DirectoryNotFoundException(Path.GetDirectoryName(newPath));
@@ -46,18 +45,18 @@ public sealed partial class ProjectAssetPaths
                 }
             }
         }
-        HashSet<string> destinations = new(fileSystemComparer);
+        HashSet<string> destinations = new(FileSystemComparer);
         HashSet<string> sources = changes.Keys.Select(document => document.Path).ToHashSet(StringComparer.Ordinal);
         foreach ((EditorDocument document, (string destination, EditorDocument _)) in changes)
         {
             if (!destinations.Add(destination))
                 throw new IOException($"More than one asset targets the same path: {destination}");
-            if (documents().Any(existing => fileSystemComparer.Equals(existing.Path, destination) && !changes.ContainsKey(existing)))
+            if (documents().Any(existing => FileSystemComparer.Equals(existing.Path, destination) && !changes.ContainsKey(existing)))
                 throw new IOException($"The asset destination already exists: {destination}");
             if ((FileExists(destination) || DirectoryExists(destination)) && !sources.Contains(destination)
                 && !FileSystemPathIdentity.RefersToSameEntry(ResolveReadPath(document.Path), ResolveReadPath(destination)))
                 throw new IOException($"The asset destination already exists: {destination}");
-            if (!EditorPathSandbox.TryResolve(root, destination, out _, allowMissing: true))
+            if (!EditorPathSandbox.TryResolve(root, destination, out _, allowMissing: true, comparison: PathComparison))
                 throw new IOException($"The asset path is outside the project or contains a symbolic link: {destination}");
         }
         Dictionary<string, string> replacements = new(StringComparer.Ordinal);

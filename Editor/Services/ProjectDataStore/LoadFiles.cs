@@ -5,7 +5,7 @@ namespace Ludork.Services;
 
 public sealed partial class ProjectDataStore
 {
-    internal FileFingerprintCache FingerprintCache { get; } = new(ProjectDiskSnapshot.PathComparer);
+    internal FileFingerprintCache FingerprintCache { get; }
     private HashSet<string>? loadSnapshotPaths;
 
     internal TResult[] readLoadFiles<TInput, TResult>(IReadOnlyList<TInput> inputs,

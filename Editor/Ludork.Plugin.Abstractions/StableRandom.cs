@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 
-namespace Ludork.Plugins.OfficialRandomMap.Generation;
+namespace Ludork.Plugin.Abstractions;
 
-internal sealed class StableRandom
+public sealed class StableRandom
 {
     private uint state;
 
@@ -28,15 +28,15 @@ internal sealed class StableRandom
 
     public int NextInclusive(int minimum, int maximum)
     {
-        if (maximum < minimum)
-        {
+        long count = (long)maximum - minimum + 1;
+        if (count is < 1 or > int.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(maximum));
-        }
-        return minimum + Next(maximum - minimum + 1);
+        return minimum + Next((int)count);
     }
 
     public void Shuffle<T>(IList<T> values)
     {
+        ArgumentNullException.ThrowIfNull(values);
         for (int index = values.Count - 1; index > 0; index--)
         {
             int other = Next(index + 1);

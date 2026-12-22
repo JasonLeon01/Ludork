@@ -187,7 +187,7 @@ public sealed partial class ParticleEditor : UserControl
         {
             string symbol = ReferenceEquals(item.Parent, data["soundTracks"]) ? "♪ "
                 : ParticleAssetSchema.IsTrail(item) ? "∿ " : item["ribbon"] is null ? "" : "⌒ ";
-            return (item["enabled"]?.GetValue<bool>() == false ? "○ " : "● ") + symbol + text(item, "name", "Track");
+            return (item["enabled"]?.GetValue<bool>() == false ? "○ " : "● ") + symbol + JsonScalar.String(item, "name", "Track");
         }).ToArray();
         trackList.SelectedIndex = selectedTrack;
         refreshing = false;
@@ -274,7 +274,7 @@ public sealed partial class ParticleEditor : UserControl
             return;
         int index = list.IndexOf(current);
         JsonObject copy = (JsonObject)current.DeepClone();
-        copy["name"] = uniqueTrackName(text(current, "name") + " (copy)");
+        copy["name"] = uniqueTrackName(JsonScalar.String(current, "name", string.Empty) + " (copy)");
         list.Insert(index + 1, copy);
         commit((ReferenceEquals(list, data["soundTracks"]) ? tracks.Count : 0) + index + 1);
     }
@@ -283,7 +283,7 @@ public sealed partial class ParticleEditor : UserControl
     {
         string result = name;
         int index = 1;
-        while (allTracks.Any(track => text(track, "name", "Track") == result))
+        while (allTracks.Any(track => JsonScalar.String(track, "name", "Track") == result))
             result = name + " " + index++;
         return result;
     }
@@ -323,7 +323,4 @@ public sealed partial class ParticleEditor : UserControl
         result.Click += (_, _) => action();
         return result;
     }
-
-    private static string text(JsonObject value, string property, string fallback = "") => value[property]?.GetValue<string>() ?? fallback;
-    private static double number(JsonNode? value, double fallback = 0) => JsonScalar.Number(value, fallback);
 }

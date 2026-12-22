@@ -32,8 +32,8 @@ internal static partial class McpAuthoring
             if (path.Length == 0)
                 return;
             if (ScriptMixinPaths.Normalize(path) != path || !path.Split('/').All(McpFiles.ValidSegment)
-                || !EditorPathSandbox.TryResolve(store.ProjectPath, ScriptMixinPaths.GetScriptPath(store.ProjectPath, path), out _)
-                || !EditorPathSandbox.TryResolve(store.ProjectPath, ScriptMixinPaths.GetMetadataPath(store.ProjectPath, path),
+                || !store.TryResolveProjectPath(ScriptMixinPaths.GetScriptPath(store.ProjectPath, path), out _)
+                || !store.TryResolveProjectPath(ScriptMixinPaths.GetMetadataPath(store.ProjectPath, path),
                     out _, allowMissing: true))
                 throw invalid("scriptPath must name an existing Lua file under Scripts/Mixins without links.");
         }
@@ -49,8 +49,8 @@ internal static partial class McpAuthoring
             if (parts.Length > 1)
             {
                 string module = Path.Combine(RuntimeConstants.ScriptGroup, string.Join('/', parts[..^1]));
-                if (!EditorPathSandbox.TryResolve(store.ProjectPath, module + RuntimeConstants.MetadataSourceSuffix, out _, allowMissing: true)
-                    || !EditorPathSandbox.TryResolve(store.ProjectPath, Path.Combine(module, parts[^1])
+                if (!store.TryResolveProjectPath(module + RuntimeConstants.MetadataSourceSuffix, out _, allowMissing: true)
+                    || !store.TryResolveProjectPath(Path.Combine(module, parts[^1])
                         + (type.Kind == LuaMetadataTypeKind.Enum ? RuntimeConstants.LuaSourceExtension : RuntimeConstants.MetadataSourceSuffix), out _, allowMissing: true))
                     throw invalid("Type metadata paths cannot contain links.");
             }
@@ -189,7 +189,7 @@ internal static partial class McpAuthoring
     private static Bitmap imageFor(ProjectDataStore store, string path)
     {
         if (!store.AssetPaths.TryResolveAsset(path, out string file)
-            || !EditorPathSandbox.TryResolve(store.ProjectPath, file, out _))
+            || !store.TryResolveProjectPath(file, out _))
             throw invalid($"Cannot resolve image {path}.");
         return new Bitmap(file);
     }

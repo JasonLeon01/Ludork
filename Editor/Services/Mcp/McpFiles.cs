@@ -59,7 +59,7 @@ internal static partial class McpFiles
         string? location(string id)
         {
             string fullPath = snapshot.GetNodePath(id);
-            return fullPath.Length != 0 && EditorPathSandbox.IsSameOrChildPath(context.Data.ProjectPath, fullPath)
+            return fullPath.Length != 0 && context.Data.IsSameOrChildPath(context.Data.ProjectPath, fullPath)
                 ? relative(context.Data, fullPath) : null;
         }
         return new

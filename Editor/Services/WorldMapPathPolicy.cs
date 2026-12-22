@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System;
 using System.IO;
 
@@ -8,12 +9,10 @@ public sealed class WorldMapPathPolicy
     private readonly string mapsRoot;
     private readonly StringComparison pathComparison;
 
-    public WorldMapPathPolicy(string projectPath)
+    internal WorldMapPathPolicy(ProjectDataStore store)
     {
-        mapsRoot = Path.GetFullPath(Path.Combine(projectPath, "Data", "Maps"));
-        pathComparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        mapsRoot = Path.GetFullPath(Path.Combine(store.ProjectPath, "Data", "Maps"));
+        pathComparison = store.PathComparison;
     }
 
     public string MapsRoot => mapsRoot;
@@ -85,10 +84,7 @@ public sealed class WorldMapPathPolicy
 
     private bool tryGetDepth(string path, out int depth)
     {
-        string relative = Path.GetRelativePath(mapsRoot, Path.GetFullPath(path));
-        if (Path.IsPathRooted(relative)
-            || relative == ".."
-            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (!FileSystemPaths.TryGetRelativePath(mapsRoot, path, out string relative, pathComparison))
         {
             depth = 0;
             return false;

@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -81,16 +82,10 @@ public sealed partial class ReferenceIndexService : IDisposable
         try
         {
             absolutePath = Path.GetFullPath(path);
-            relativePath = Path.GetRelativePath(gameData.ProjectPath, absolutePath);
+            if (!FileSystemPaths.TryGetRelativePath(gameData.ProjectPath, absolutePath, out relativePath, gameData.PathComparison))
+                return null;
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return null;
-        }
-        if (Path.IsPathRooted(relativePath)
-            || relativePath.Equals("..", StringComparison.Ordinal)
-            || relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            || relativePath.StartsWith("../", StringComparison.Ordinal))
         {
             return null;
         }

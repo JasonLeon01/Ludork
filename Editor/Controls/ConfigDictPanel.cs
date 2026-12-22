@@ -538,7 +538,7 @@ public sealed class ConfigDictPanel : Border
     {
         bool isInt = type == "int";
         NumericUpDown box = EditorInputs.CreateNumericUpDown(
-            isInt ? getInt(initialValue) : JsonScalar.ToDecimal(JsonScalar.NumberFromText(initialValue)),
+            isInt ? JsonScalar.ParseInt32(initialValue) : JsonScalar.ToDecimal(JsonScalar.NumberFromText(initialValue)),
             isInt ? int.MinValue : (decimal)-999999999.0,
             isInt ? int.MaxValue : (decimal)999999999.0,
             isInt ? 1m : 0.1m);
@@ -593,8 +593,6 @@ public sealed class ConfigDictPanel : Border
         "float" => JsonValue.Create(0.0)!,
         _ => JsonValue.Create(string.Empty)!,
     };
-
-    private static int getInt(JsonNode? value) => int.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int result) ? result : 0;
 
     private static IReadOnlyList<string> getExtensions(JsonNode? value)
     {

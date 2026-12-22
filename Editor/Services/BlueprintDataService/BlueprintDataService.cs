@@ -20,9 +20,9 @@ public sealed partial class BlueprintDataService
 
     }
 
-    public IReadOnlyDictionary<string, CommonFunctionSnapshot> CommonFunctionsData => new DocumentSnapshotDictionary<CommonFunctionSnapshot>(commonFunctionDocuments, value => new CommonFunctionSnapshot(value));
+    public IReadOnlyDictionary<string, CommonFunctionSnapshot> CommonFunctionsData => SnapshotJson.FromDictionary(commonFunctionDocuments, value => new CommonFunctionSnapshot(value));
 
-    public IReadOnlyDictionary<string, BlueprintDefinitionSnapshot> BlueprintsData => new DocumentSnapshotDictionary<BlueprintDefinitionSnapshot>(blueprintDocuments, value => new BlueprintDefinitionSnapshot(value));
+    public IReadOnlyDictionary<string, BlueprintDefinitionSnapshot> BlueprintsData => SnapshotJson.FromDictionary(blueprintDocuments, value => new BlueprintDefinitionSnapshot(value));
 
     public bool ContainsReference(string? reference)
     {

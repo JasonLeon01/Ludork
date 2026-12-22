@@ -69,8 +69,8 @@ public sealed class EditorProjectSession : IDisposable
         => ExternalChanges.AcceptFileOperations(args.Added.Concat(args.Deleted)
             .Concat(args.Moved.SelectMany(move => new[] { move.OldPath, move.NewPath }))
             .Where(path => !GameData.Documents.ModifiedDocuments.Any(document =>
-                ProjectDiskSnapshot.IsWithin(document.Path, path)
-                || ProjectDiskSnapshot.IsWithin(document.SavedPath, path))));
+                GameData.IsSameOrChildPath(path, document.Path)
+                || GameData.IsSameOrChildPath(path, document.SavedPath))));
     public MapWorkspaceViewModel MapWorkspace { get; }
 
     public void Dispose()

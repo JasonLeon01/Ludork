@@ -15,11 +15,7 @@ internal static class HarmonySigningInput
             int remainingLinks = 64;
             string file = resolvePath(path, ref remainingLinks);
             string project = Path.TrimEndingDirectorySeparator(resolvePath(projectPath, ref remainingLinks));
-            StringComparison comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
-            return !file.Equals(project, comparison)
-                && !file.StartsWith(project + Path.DirectorySeparatorChar, comparison);
+            return !EditorPathSandbox.IsSameOrChildPath(project, file, SigningInput.PathComparison);
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

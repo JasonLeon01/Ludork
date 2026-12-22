@@ -58,8 +58,8 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
         }
         if (session.ProjectConfig.IsStandalone || !(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
             throw new McpException("unsupported", "WebGL packaging requires a C++ Source project on Windows or macOS.");
-        if (!EditorPathSandbox.TryResolve(session.ProjectPath, "dist", out _, allowMissing: true)
-            || !EditorPathSandbox.TryResolve(session.ProjectPath, "build-web", out _, allowMissing: true))
+        if (!session.GameData.TryResolveProjectPath("dist", out _, allowMissing: true)
+            || !session.GameData.TryResolveProjectPath("build-web", out _, allowMissing: true))
             throw new McpException("invalid_path", "WebGL build or output directory is inaccessible or linked.");
         ProjectPackOptions pack = new(ProjectPackPlatform.WebGL, args["compileLua"]?.GetValue<bool>() ?? false,
             false, false, false, false)

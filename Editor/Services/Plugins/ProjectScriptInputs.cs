@@ -6,13 +6,14 @@ using System.Threading;
 
 namespace Ludork.Services.Plugins;
 
-internal sealed class ProjectScriptInputs
+internal sealed class ProjectScriptInputs(StringComparer comparer)
 {
-    private readonly Dictionary<string, string> fingerprints = new(ProjectDiskSnapshot.PathComparer);
+    private readonly Dictionary<string, string> fingerprints = new(comparer);
 
     public static ProjectScriptInputs Capture(string projectPath, string scriptPath, CancellationToken cancellationToken)
     {
-        HashSet<string> paths = new(ProjectDiskSnapshot.PathComparer);
+        StringComparer pathComparer = FileSystemPathIdentity.GetProjectComparer(projectPath);
+        HashSet<string> paths = new(pathComparer);
         EnumerationOptions options = new()
         {
             RecurseSubdirectories = true,
@@ -38,7 +39,7 @@ internal sealed class ProjectScriptInputs
         string[] files = paths.ToArray();
         string[] hashes = EditorValidationBatch.RunFiles(files, path => ProjectDiskSnapshot.ReadFingerprint(path)
             ?? throw new IOException("A project evaluation input disappeared: " + path), cancellationToken);
-        ProjectScriptInputs result = new();
+        ProjectScriptInputs result = new(pathComparer);
         for (int index = 0; index < files.Length; index++)
             result.fingerprints.Add(files[index], hashes[index]);
         return result;

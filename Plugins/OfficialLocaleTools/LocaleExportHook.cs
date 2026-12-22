@@ -25,13 +25,9 @@ internal sealed class LocaleExportHook : IProjectExportHook
     {
         string workbookPath = LocaleProjectPaths.GetWorkbookPath(projectPath);
         SortedSet<string> outputPaths = new SortedSet<string>(StringComparer.Ordinal);
-        if (File.Exists(workbookPath))
-        {
-            LocaleWorkbookData workbook = XlsxLocaleWorkbookReader.Read(workbookPath, _localizer, CancellationToken.None);
-            foreach (string language in workbook.Languages.Keys)
-                outputPaths.Add(LocaleProjectPaths.OutputRelativeDirectory + "/" + LocaleExporter.GetFileName(language));
-        }
-        HashSet<string> expectedNames = outputPaths.Select(path => Path.GetFileName(path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> expectedNames = LocaleExportBatch.GetExpectedNames(workbookPath, _localizer, LocaleExporter.GetFileName);
+        foreach (string name in expectedNames)
+            outputPaths.Add(LocaleProjectPaths.OutputRelativeDirectory + "/" + name);
         string outputDirectory = LocaleProjectPaths.GetOutputDirectory(projectPath);
         if (Directory.Exists(outputDirectory))
         {
@@ -78,8 +74,9 @@ internal sealed class LocaleExportHook : IProjectExportHook
                     result.EntryCount));
             return PluginResult.Completed();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation)
         {
+            LocaleExportBatch.ReportCleanupWarning(cancellation, context.Output, _localizer);
             throw;
         }
         catch (Exception exception)

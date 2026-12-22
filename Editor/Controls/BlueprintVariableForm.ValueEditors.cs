@@ -94,7 +94,7 @@ public sealed partial class BlueprintVariableForm
 
     private Control createFloatingPointEditor(JsonNode? value, double limit, Action<JsonNode?, bool> changed)
     {
-        double number = getDouble(value);
+        double number = JsonScalar.NumberFromText(value);
         decimal displayedNumber = getDecimal(value);
         if (double.IsFinite(number) && decimal.ToDouble(displayedNumber) == number)
         {
@@ -765,10 +765,7 @@ public sealed partial class BlueprintVariableForm
         if (string.IsNullOrWhiteSpace(normalized) || normalized == ".")
             return root;
         string candidate = Path.GetFullPath(Path.Combine(root, normalized));
-        string relative = Path.GetRelativePath(root, candidate);
-        if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
-            return root;
-        return candidate;
+        return EditorPathSandbox.IsSameOrChildPath(root, candidate) ? candidate : root;
     }
 
     private const string ActorCharacterTextureRoot = "/Game/Assets/Characters";

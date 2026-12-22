@@ -18,6 +18,6 @@ public sealed partial class ConfigDataService
 
     }
 
-    public IReadOnlyDictionary<string, ConfigSnapshot> SystemConfigData => new DocumentSnapshotDictionary<ConfigSnapshot>(configDocuments, value => new ConfigSnapshot(value));
+    public IReadOnlyDictionary<string, ConfigSnapshot> SystemConfigData => SnapshotJson.FromDictionary(configDocuments, value => new ConfigSnapshot(value));
 
 }

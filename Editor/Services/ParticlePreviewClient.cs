@@ -62,15 +62,9 @@ public sealed class ParticlePreviewClient : IAsyncDisposable
             throw new InvalidDataException(response["message"]?.GetValue<string>() ?? "Invalid particle preview response");
         if (response["generation"]?.GetValue<long>() != generation)
             return null;
-        int frameWidth = response["width"]?.GetValue<int>() ?? 0;
-        int frameHeight = response["height"]?.GetValue<int>() ?? 0;
-        int stride = response["stride"]?.GetValue<int>() ?? 0;
-        if (frameWidth <= 0 || frameHeight <= 0 || frameWidth > 4096 || frameHeight > 4096
-            || stride != checked(frameWidth * 4))
-            throw new InvalidDataException("Invalid particle preview frame size");
-        byte[] pixels = connection.ReadPixels(response, checked(stride * frameHeight));
+        PreviewFramePixels frame = connection.ReadFramePixels(response, maxDimension: 4096);
         JsonObject stats = response["stats"] as JsonObject ?? new JsonObject();
-        return new ParticlePreviewFrame(frameWidth, frameHeight, stride, pixels,
+        return new ParticlePreviewFrame(frame.Width, frame.Height, frame.Stride, frame.Pixels,
             response["time"]?.GetValue<double>() ?? 0, response["seeking"]?.GetValue<bool>() == true,
             stats["capacity"]?.GetValue<int>() ?? 0, stats["aliveCount"]?.GetValue<int>(),
             stats["sampledTime"]?.GetValue<double>(),

@@ -352,13 +352,10 @@ public static class BlueprintMultiSelectionFields
             dependency = new BlueprintVariableDependency(source, array[1]);
         if (dependency is null && rely is JsonObject rule)
         {
-            string? sourceName = readString(rule["source"]) ?? readString(rule["key"]) ?? readString(rule["var"]);
+            string? sourceName = JsonScalar.String(rule["source"]) ?? JsonScalar.String(rule["key"]) ?? JsonScalar.String(rule["var"]);
             if (sourceName is not null)
-                dependency = new BlueprintVariableDependency(sourceName, rule["value"], readString(rule["op"]) ?? readString(rule["operator"]) ?? "==");
+                dependency = new BlueprintVariableDependency(sourceName, rule["value"], JsonScalar.String(rule["op"]) ?? JsonScalar.String(rule, "operator", "=="));
         }
         return dependency;
     }
-
-    private static string? readString(JsonNode? value)
-        => JsonScalar.TryGetString(value, out string text) ? text : null;
 }

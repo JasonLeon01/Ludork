@@ -239,18 +239,18 @@ internal static partial class McpAuthoring
             || DataConfig.isAnimationCache(key + ".json"))
             throw new McpException("invalid_arguments", $"Invalid resource key for {section}.");
         string file = store.getSectionDataPath(section, key);
-        if (!EditorPathSandbox.TryResolve(store.ProjectPath, file, out _, allowMissing: true)
-            || section == "Maps" && !EditorPathSandbox.TryResolve(store.ProjectPath, store.Maps.getReadableMapDataPath(key), out _, allowMissing: true)
+        if (!store.TryResolveProjectPath(file, out _, allowMissing: true)
+            || section == "Maps" && !store.TryResolveProjectPath(store.Maps.getReadableMapDataPath(key), out _, allowMissing: true)
             || store.Documents.Find(section, key) is EditorDocument existing && existing.SavedState.InternalData is not null
-                && !EditorPathSandbox.TryResolve(store.ProjectPath, existing.SavedPath, out _))
+                && !store.TryResolveProjectPath(existing.SavedPath, out _))
             throw new McpException("invalid_path", "The resource path must stay within this project without links.");
     }
 
     private static void checkVariablePaths(McpContext context)
     {
         GameVariableService variables = context.Session.GameVariables;
-        if (!EditorPathSandbox.TryResolve(context.Data.ProjectPath, variables.RuntimePath, out _, allowMissing: true)
-            || !EditorPathSandbox.TryResolve(context.Data.ProjectPath, variables.MetadataPath, out _, allowMissing: true))
+        if (!context.Data.TryResolveProjectPath(variables.RuntimePath, out _, allowMissing: true)
+            || !context.Data.TryResolveProjectPath(variables.MetadataPath, out _, allowMissing: true))
             throw new McpException("invalid_path", "Game Variable paths cannot contain links.");
     }
 

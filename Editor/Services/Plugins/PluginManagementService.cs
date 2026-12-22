@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -265,7 +266,7 @@ public sealed class PluginManagementService
                 value => string.Equals(value.Id, pluginId, StringComparison.Ordinal));
             if (deleteSource && !updated.PendingDelete.Contains(
                     entry.Directory,
-                    directoryComparer()))
+                    FileSystemPaths.PlatformComparer))
             {
                 await Task.Run(() => PluginPackageInspector.EnsureManagedDirectoryIsSafe(
                     environment.PluginsDirectory,
@@ -314,7 +315,7 @@ public sealed class PluginManagementService
             {
                 PluginRegistryEntry entry = registered[index];
                 PluginRuntimeInfo? runtime = runtimePlugins.FirstOrDefault(value =>
-                    string.Equals(value.Id, entry.Id, StringComparison.Ordinal) && directoriesEqual(value.Directory, entry.Directory));
+                    string.Equals(value.Id, entry.Id, StringComparison.Ordinal) && FileSystemPaths.PlatformComparer.Equals(value.Directory, entry.Directory));
                 if (runtime is null)
                 {
                     pending.Add(index);
@@ -333,7 +334,7 @@ public sealed class PluginManagementService
                 if (consumedRuntime.Contains(runtime.Id))
                     continue;
                 bool pendingDeletion = state.Document.PendingDelete.Any(
-                    directory => directoriesEqual(directory, runtime.Directory));
+                    directory => FileSystemPaths.PlatformComparer.Equals(directory, runtime.Directory));
                 items.Add(new PluginManagementItem(
                     runtime.Id,
                     runtime.Name,
@@ -349,7 +350,7 @@ public sealed class PluginManagementService
 
             foreach (string directory in state.Document.PendingDelete)
             {
-                bool represented = items.Any(item => directoriesEqual(item.Directory, directory));
+                bool represented = items.Any(item => FileSystemPaths.PlatformComparer.Equals(item.Directory, directory));
                 if (represented)
                     continue;
                 items.Add(new PluginManagementItem(
@@ -466,13 +467,13 @@ public sealed class PluginManagementService
             if (IsIdReserved?.Invoke(package.Manifest.Id) == true)
                 throw new InvalidDataException($"Plugin ID conflicts with another active scope: {package.Manifest.Id}");
             if (state.Document.Plugins.Any(entry =>
-                    directoriesEqual(entry.Directory, directory)))
+                    FileSystemPaths.PlatformComparer.Equals(entry.Directory, directory)))
             {
                 throw new InvalidDataException(
                     $"Plugin directory is already registered: {directory}");
             }
             if (state.Document.PendingDelete.Any(value =>
-                    directoriesEqual(value, directory)))
+                    FileSystemPaths.PlatformComparer.Equals(value, directory)))
             {
                 throw new InvalidDataException(
                     $"Plugin directory is pending deletion: {directory}");
@@ -546,7 +547,7 @@ public sealed class PluginManagementService
         updated.PendingDelete.AddRange(remaining);
         if (updated.PendingDelete.SequenceEqual(
                 state.Document.PendingDelete,
-                directoryComparer()))
+                FileSystemPaths.PlatformComparer))
         {
             return;
         }
@@ -647,40 +648,15 @@ public sealed class PluginManagementService
             canUninstall);
     }
 
-    private static StringComparer directoryComparer()
-    {
-        return OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
-    }
-
-    private static bool directoriesEqual(string left, string right)
-    {
-        return directoryComparer().Equals(left, right);
-    }
-
     private static bool pathsEqual(string? left, string? right)
     {
         if (left is null || right is null)
             return false;
         string leftPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(left));
         string rightPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(right));
-        StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        return string.Equals(leftPath, rightPath, comparison);
+        return FileSystemPaths.PlatformComparer.Equals(leftPath, rightPath);
     }
 
-    private static bool pathIsInside(string path, string possibleParent)
-    {
-        string fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        string fullParent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(possibleParent));
-        if (pathsEqual(fullPath, fullParent))
-            return true;
-        string parentWithSeparator = fullParent + Path.DirectorySeparatorChar;
-        StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        return fullPath.StartsWith(parentWithSeparator, comparison);
-    }
+    private static bool pathIsInside(string path, string possibleParent) =>
+        EditorPathSandbox.IsSameOrChildPath(possibleParent, path);
 }

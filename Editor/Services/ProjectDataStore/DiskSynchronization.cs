@@ -29,14 +29,14 @@ public sealed partial class ProjectDataStore
         CompleteDocumentChanges();
         long revision = Documents.Revision;
         EditorUiBatch batch = new();
-        Dictionary<string, EditorDocument> savedDocuments = new(getPathComparer());
+        Dictionary<string, EditorDocument> savedDocuments = new(FileSystemComparer);
         foreach (EditorDocument document in Documents.All)
         {
             savedDocuments.TryAdd(document.SavedPath, document);
             await batch.YieldIfNeededAsync(token);
         }
-        HashSet<string> changedPaths = changes.Select(change => change.Path).ToHashSet(getPathComparer());
-        HashSet<string> keepPaths = new(keepMemoryPaths, getPathComparer());
+        HashSet<string> changedPaths = changes.Select(change => change.Path).ToHashSet(FileSystemComparer);
+        HashSet<string> keepPaths = new(keepMemoryPaths, FileSystemComparer);
         List<DiskChangeInput> inputs = [];
         foreach (ExternalFileChange change in changes)
         {
@@ -57,7 +57,7 @@ public sealed partial class ProjectDataStore
         foreach (ExternalFileChange change in changes)
             if (!keepPaths.Contains(change.Path) && MapOrder.TryGetScope(change.Path, out string scope))
                 orderChanges.Add((scope, MapOrder.PrepareDiskChange(change.Path, change.Content)));
-        bool synchronizeAssets = changes.Any(change => ProjectDiskSnapshot.IsWithin(change.Path, Path.Combine(ProjectPath, "Assets")))
+        bool synchronizeAssets = changes.Any(change => IsSameOrChildPath(Path.Combine(ProjectPath, "Assets"), change.Path))
             || AssetPaths.HasPendingChanges && inputs.Any(change => !change.Keep);
         bool validateBlueprints = inputs.Any(change => !change.Keep && change.Section is "Blueprints" or "Maps");
         bool validateWorlds = inputs.Any(change => !change.Keep && change.Section is "Maps" or "WorldMaps");
@@ -359,7 +359,7 @@ public sealed partial class ProjectDataStore
         {
             throw new InvalidDataException($"The data file could not be parsed: {path}", exception);
         }
-        if (!sections[section].AcceptsType(getString(data["type"])))
+        if (!sections[section].AcceptsType(JsonScalar.String(data["type"])))
             throw new InvalidDataException($"The data file has an unexpected type: {path}");
         if (section == "Maps" && !MapDataService.tryReadMapShape(data, out _, out _, out _, true))
             throw new InvalidDataException($"The map data has an invalid shape: {path}");

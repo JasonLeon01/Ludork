@@ -60,7 +60,7 @@ internal sealed class ReferenceInputFiles
 
     internal void AcceptDeleted(IReadOnlyList<string> paths)
     {
-        StringComparer comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        StringComparer comparer = FileSystemPathIdentity.GetProjectComparer(projectPath);
         foreach (string path in paths)
         {
             foreach (string capturedPath in stamps.Keys.Where(value => comparer.Equals(value, path)).ToArray())

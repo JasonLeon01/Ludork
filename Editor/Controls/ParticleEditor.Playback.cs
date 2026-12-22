@@ -105,7 +105,7 @@ public sealed partial class ParticleEditor
         actions.Children.Add(button("PARTICLE_STEP", () =>
         {
             setPlaying(false);
-            requestSeek(currentTime + 1 / number(data["simulationRate"], 60));
+            requestSeek(currentTime + 1 / JsonScalar.Number(data, "simulationRate", 60));
         }));
         Button addTimeTag = new() { Content = LocaleService.Get("ADD_TIME_TAG") };
         addTimeTag.Click += async (_, _) =>
@@ -172,7 +172,7 @@ public sealed partial class ParticleEditor
 
     private double snapTagTime(double time)
     {
-        double rate = Math.Max(1, number(data["simulationRate"], 60));
+        double rate = Math.Max(1, JsonScalar.Number(data, "simulationRate", 60));
         return Math.Min(timeline.Maximum, Math.Round(time * rate) / rate);
     }
 
@@ -256,13 +256,13 @@ public sealed partial class ParticleEditor
         {
             if (item["subEmitter"] is JsonObject)
                 continue;
-            double end = number(item["delay"], 0) + number(item["duration"], 2);
-            double lifetime = number(item["lifetime"]?[1], 2);
-            double tail = item["ribbon"] is JsonObject ribbon ? number(ribbon["tailTime"], 0.12) : 0;
-            foreach (JsonObject child in children[text(item, "name", "Track")])
+            double end = JsonScalar.Number(item, "delay", 0) + JsonScalar.Number(item, "duration", 2);
+            double lifetime = JsonScalar.Number(item["lifetime"]?[1], 2);
+            double tail = item["ribbon"] is JsonObject ribbon ? JsonScalar.Number(ribbon, "tailTime", 0.12) : 0;
+            foreach (JsonObject child in children[JsonScalar.String(item, "name", "Track")])
             {
                 double wait = JsonScalar.String(child["subEmitter"]?["event"]) == "death" ? lifetime : 0;
-                tail = Math.Max(tail, wait + number(child["lifetime"]?[1], 2));
+                tail = Math.Max(tail, wait + JsonScalar.Number(child["lifetime"]?[1], 2));
             }
             previewSpan = Math.Max(previewSpan, JsonScalar.Bool(item["loop"], true) ? Math.Max(10, end + tail) : end + tail);
         }
@@ -325,7 +325,7 @@ public sealed partial class ParticleEditor
                     : RuntimeConstants.PreviewRender;
                 JsonObject? asset = command == RuntimeConstants.PreviewLoad ? previewAsset() : null;
                 string? soloTrack = asset is not null && solo.IsChecked == true && track is JsonObject selected
-                    ? text(selected, "name", "Track") : null;
+                    ? JsonScalar.String(selected, "name", "Track") : null;
                 long parameterRevision = debugParameters.Revision;
                 JsonObject? parameters = asset is not null || parameterRevision != sentParameterRevision
                     ? debugParameters.Snapshot() : null;
@@ -337,7 +337,7 @@ public sealed partial class ParticleEditor
                 if (command == RuntimeConstants.PreviewAdvance)
                     pendingDelta = 0;
                 string? soloSound = asset is not null && solo.IsChecked == true && soundTrack is JsonObject sound
-                    ? text(sound, "name") : null;
+                    ? JsonScalar.String(sound, "name", string.Empty) : null;
                 long audioRevision = soundRevision;
                 ParticlePreviewOptions options = new(motion, trailPosition.X, trailPosition.Y, trailBreak,
                     ribbonGuides.IsChecked == true,

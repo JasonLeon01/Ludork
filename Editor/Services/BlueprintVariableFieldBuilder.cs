@@ -43,7 +43,7 @@ public sealed class BlueprintVariableFieldBuilder
             {
                 continue;
             }
-            string? rectSource = getString(resolved.RectRangeVars[field.Name]);
+            string? rectSource = JsonScalar.String(resolved.RectRangeVars[field.Name]);
             result.Add(createFormField(
                 field,
                 field.BlueprintDefaultValue,
@@ -92,7 +92,7 @@ public sealed class BlueprintVariableFieldBuilder
             : null;
         JsonObject meta = port.Meta.DeepClone() as JsonObject ?? [];
         string? assetSubdirectory = getNodeAssetSubdirectory(meta["PathVars"]);
-        string? relatedFieldName = getString(meta["Transfer"]);
+        string? relatedFieldName = JsonScalar.String(meta["Transfer"]);
         BlueprintVariableEditorKind editorKind = getNodeEditorKind(
             meta,
             assetSubdirectory,
@@ -123,7 +123,7 @@ public sealed class BlueprintVariableFieldBuilder
     {
         JsonObject meta = port.Meta;
         string? assetSubdirectory = getNodeAssetSubdirectory(meta["PathVars"]);
-        string? relatedFieldName = getString(meta["Transfer"]);
+        string? relatedFieldName = JsonScalar.String(meta["Transfer"]);
         BlueprintVariableEditorKind editorKind = getNodeEditorKind(
             meta,
             assetSubdirectory,
@@ -145,13 +145,13 @@ public sealed class BlueprintVariableFieldBuilder
     {
         if (!string.IsNullOrWhiteSpace(relatedFieldName))
             return BlueprintVariableEditorKind.TransferPosition;
-        if (getBool(meta["MoveRouteVars"]))
+        if (JsonScalar.Bool(meta, "MoveRouteVars"))
             return BlueprintVariableEditorKind.MoveRoute;
         if (assetSubdirectory is not null)
             return BlueprintVariableEditorKind.Default;
-        if (getBool(meta["BlueprintClassVars"]))
+        if (JsonScalar.Bool(meta, "BlueprintClassVars"))
             return BlueprintVariableEditorKind.BlueprintClass;
-        if (getBool(meta["CommonFunctionVars"]))
+        if (JsonScalar.Bool(meta, "CommonFunctionVars"))
             return BlueprintVariableEditorKind.CommonFunction;
         return BlueprintVariableEditorKind.Default;
     }
@@ -260,7 +260,7 @@ public sealed class BlueprintVariableFieldBuilder
                 invalidVars.Add(invalidVar);
             foreach (KeyValuePair<string, JsonNode?> pair in metadata.RectRangeVars)
             {
-                string? source = getString(pair.Value);
+                string? source = JsonScalar.String(pair.Value);
                 if (source is not null)
                     rectSources[pair.Key] = source;
             }
@@ -342,7 +342,7 @@ public sealed class BlueprintVariableFieldBuilder
                 getGeneralDataPreviewType(preview.Definition),
                 preview.Value)
             {
-                Description = getString(preview.Definition["comment"]) ?? string.Empty,
+                Description = JsonScalar.String(preview.Definition, "comment", string.Empty),
                 DefaultValue = preview.DefaultValue?.DeepClone(),
                 DisplayValue = preview.Value?.DeepClone(),
                 IsReadOnly = true,
@@ -368,7 +368,7 @@ public sealed class BlueprintVariableFieldBuilder
     {
         if (definition["type"] is JsonObject schema)
             return LuaMetadataType.Parse(schema).ToString();
-        string type = getString(definition["type"]) ?? "any";
+        string type = JsonScalar.String(definition, "type", "any");
         return type switch
         {
             "list" => (definition["itemType"] is JsonNode itemType ? LuaMetadataType.Parse(itemType).ToString() : "any") + "[]",
@@ -389,7 +389,7 @@ public sealed class BlueprintVariableFieldBuilder
         }
         JsonObject previewValues = [];
         List<GeneralDataPreviewField> fields = [];
-        string? memberId = getString(idField?.Value);
+        string? memberId = JsonScalar.String(idField?.Value);
         JsonObject? member = memberId is not null
             ? data.Members.GetValueOrDefault(memberId)
             : null;
@@ -428,7 +428,7 @@ public sealed class BlueprintVariableFieldBuilder
             List<BlueprintVariableOption> options = [];
             foreach (JsonNode? value in values)
             {
-                string label = getString(value) ?? value?.ToJsonString() ?? string.Empty;
+                string label = JsonScalar.String(value) ?? value?.ToJsonString() ?? string.Empty;
                 options.Add(new BlueprintVariableOption(label, value));
             }
             return options;
@@ -438,18 +438,14 @@ public sealed class BlueprintVariableFieldBuilder
 
     private static string? getNodeAssetSubdirectory(JsonNode? value)
     {
-        if (getString(value) is string path)
+        if (JsonScalar.String(value) is string path)
             return path;
-        return value is JsonValue scalar
-            && scalar.TryGetValue(out bool enabled)
-            && enabled
-            ? string.Empty
-            : null;
+        return JsonScalar.Bool(value) ? string.Empty : null;
     }
 
     private JsonNode? getConfigDisplayValue(string fieldName, JsonNode? value, JsonObject meta)
     {
-        if (getString(value) is not string text || text.Length != 0)
+        if (JsonScalar.String(value) is not string text || text.Length != 0)
             return cloneNode(value);
         (string Config, string Setting)? reference = getConfigReference(meta["ConfigVars"], fieldName);
         if (reference is not { } configReference
@@ -468,18 +464,7 @@ public sealed class BlueprintVariableFieldBuilder
             return new LuaTypeReference(null, "table");
         if (value is JsonArray)
             return new LuaTypeReference(null, "any[]");
-        if (value is JsonValue scalar)
-        {
-            if (scalar.TryGetValue(out bool _))
-                return new LuaTypeReference(null, "bool");
-            if (scalar.TryGetValue(out string? _))
-                return new LuaTypeReference(null, "string");
-            if (scalar.TryGetValue(out int _) || scalar.TryGetValue(out long _))
-                return new LuaTypeReference(null, "int");
-            if (scalar.TryGetValue(out double _) || scalar.TryGetValue(out decimal _))
-                return new LuaTypeReference(null, "float");
-        }
-        return new LuaTypeReference(null, "any");
+        return new LuaTypeReference(null, JsonScalar.ScalarType(value) ?? "any");
     }
 
     private string? getGeneralDataType(ResolvedBlueprintField? field)
@@ -494,7 +479,7 @@ public sealed class BlueprintVariableFieldBuilder
 
     private static (string Config, string Setting)? getConfigReference(JsonNode? value, string fieldName)
     {
-        if (getString(value) is string direct)
+        if (JsonScalar.String(value) is string direct)
         {
             int separator = direct.IndexOf('.');
             return separator > 0 && separator < direct.Length - 1
@@ -502,30 +487,18 @@ public sealed class BlueprintVariableFieldBuilder
                 : (direct, fieldName);
         }
         if (value is JsonArray array && array.Count >= 2
-            && getString(array[^2]) is string config
-            && getString(array[^1]) is string setting)
+            && JsonScalar.String(array[^2]) is string config
+            && JsonScalar.String(array[^1]) is string setting)
         {
             return (config, setting);
         }
         if (value is JsonObject reference
-            && getString(reference["config"] ?? reference["file"]) is string configName
-            && getString(reference["setting"] ?? reference["key"] ?? reference["name"]) is string settingName)
+            && JsonScalar.String(reference["config"] ?? reference["file"]) is string configName
+            && JsonScalar.String(reference["setting"] ?? reference["key"] ?? reference["name"]) is string settingName)
         {
             return (configName, settingName);
         }
         return null;
-    }
-
-    private static string? getString(JsonNode? value)
-    {
-        return value is JsonValue scalar && scalar.TryGetValue(out string? text) ? text : null;
-    }
-
-    private static bool getBool(JsonNode? value)
-    {
-        return value is JsonValue scalar
-            && scalar.TryGetValue(out bool result)
-            && result;
     }
 
     private static JsonNode? cloneNode(JsonNode? value)

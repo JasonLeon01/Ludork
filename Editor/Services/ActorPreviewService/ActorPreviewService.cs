@@ -48,8 +48,6 @@ public sealed record ActorVisualDescriptor(
     }
 }
 
-public sealed record ActorPreviewAtlasPage(int Width, int Height, int Stride, byte[] Pixels);
-
 public sealed record ActorPreviewAtlasItem(
     string Id,
     int Page,
@@ -60,7 +58,7 @@ public sealed record ActorPreviewAtlasItem(
 
 public sealed record ActorPreviewBatchFrame(
     long Generation,
-    IReadOnlyList<ActorPreviewAtlasPage> Pages,
+    IReadOnlyList<PreviewFramePixels> Pages,
     IReadOnlyList<ActorPreviewAtlasItem> Items);
 
 public sealed partial class ActorPreviewService : IDisposable
@@ -522,10 +520,4 @@ public sealed partial class ActorPreviewService : IDisposable
             descriptor.Material,
             descriptor.MaterialParameters.ToJsonString());
     }
-
-    private static string getString(JsonObject value, string propertyName, string fallback = "")
-    {
-        return value[propertyName]?.GetValue<string>() ?? fallback;
-    }
-
 }

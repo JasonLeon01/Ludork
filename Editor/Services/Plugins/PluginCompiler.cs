@@ -89,9 +89,7 @@ internal static class PluginCompiler
 
     private static IReadOnlyList<MetadataReference> createMetadataReferences()
     {
-        StringComparer comparer = OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
+        StringComparer comparer = FileSystemPaths.PlatformComparer;
         HashSet<string> paths = new(comparer);
         bool hasFrameworkReferences = false;
         string? trustedAssemblies =

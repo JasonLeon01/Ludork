@@ -16,13 +16,16 @@ public sealed partial class FileExplorerViewModel
     private sealed class TextConfigVisibility
     {
         private readonly string root;
+        private readonly StringComparison comparison;
         private readonly HashSet<string> keys;
         private readonly HashSet<string> ancestors = new(StringComparer.OrdinalIgnoreCase);
-        private readonly ConcurrentDictionary<string, bool> visibility = new(PathComparer);
+        private readonly ConcurrentDictionary<string, bool> visibility;
 
-        public TextConfigVisibility(string projectPath, HashSet<string> keys)
+        public TextConfigVisibility(ProjectDataStore store, HashSet<string> keys)
         {
-            root = Path.Combine(projectPath, "Data", "TextConfigs");
+            visibility = new(store.FileSystemComparer);
+            comparison = store.PathComparison;
+            root = Path.Combine(store.ProjectPath, "Data", "TextConfigs");
             this.keys = keys;
             foreach (string key in keys)
             {
@@ -41,7 +44,7 @@ public sealed partial class FileExplorerViewModel
             Action<string, string>? reportError = null)
         {
             DirectoryEntry[] entries = source.ToArray();
-            DirectoryEntry[] candidates = entries.Where(entry => EditorPathSandbox.IsSameOrChildPath(root, entry.Path)).ToArray();
+            DirectoryEntry[] candidates = entries.Where(entry => EditorPathSandbox.IsSameOrChildPath(root, entry.Path, comparison)).ToArray();
             (bool Visible, string? Error)[] results = EditorValidationBatch.RunFiles<DirectoryEntry, (bool, string?)>(candidates, entry =>
             {
                 try
@@ -53,7 +56,7 @@ public sealed partial class FileExplorerViewModel
                     return (false, exception.Message);
                 }
             }, token);
-            HashSet<string> hidden = new(PathComparer);
+            HashSet<string> hidden = new(visibility.Comparer);
             for (int index = 0; index < candidates.Length; index++)
             {
                 if (!results[index].Visible)

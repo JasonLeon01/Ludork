@@ -9,7 +9,7 @@ namespace Ludork.Services;
 
 public sealed partial class ProjectDataStore
 {
-    public EditorDocumentRegistry Documents { get; } = new();
+    public EditorDocumentRegistry Documents { get; }
 
     public EditorDocument? GetDocument(string section, string key)
     {
@@ -23,7 +23,7 @@ public sealed partial class ProjectDataStore
             return document;
         if (section == "Maps")
         {
-            key = Maps.getAllMapKeys().FirstOrDefault(candidate => getPathComparer().Equals(candidate, key)) ?? key;
+            key = Maps.getAllMapKeys().FirstOrDefault(candidate => FileSystemComparer.Equals(candidate, key)) ?? key;
             Maps.getMap(key);
         }
         return sections.TryGetValue(section, out EditorDocumentCollection? dataSection)
@@ -105,7 +105,7 @@ public sealed partial class ProjectDataStore
             || !sections.TryGetValue(section, out EditorDocumentCollection? dataSection) || !dataSection.Persist)
             return false;
         string path = getSectionDataPath(section, key);
-        if (dataSection.Keys.Any(existing => getPathComparer().Equals(existing, key))
+        if (dataSection.Keys.Any(existing => FileSystemComparer.Equals(existing, key))
             || Documents.FindByPath(path) is not null || Directory.Exists(path))
             return false;
         return !File.Exists(path) || Documents.All.Any(document =>

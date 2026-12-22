@@ -69,8 +69,8 @@ public sealed partial class MapPanel
             || visual["textureRect"] is not JsonArray rectangle || rectangle.Count != 4
             || getActorBitmap(path) is not Bitmap texture)
             return null;
-        PixelRect rect = new(readRuntimeInt(rectangle[0]), readRuntimeInt(rectangle[1]),
-            readRuntimeInt(rectangle[2]), readRuntimeInt(rectangle[3]));
+        PixelRect rect = new(JsonScalar.ParseInt32(rectangle[0]), JsonScalar.ParseInt32(rectangle[1]),
+            JsonScalar.ParseInt32(rectangle[2]), JsonScalar.ParseInt32(rectangle[3]));
         return new ActorVisualDescriptor(
             string.IsNullOrEmpty(actor.Blueprint) ? actor.Type : actor.Blueprint,
             path,
@@ -81,7 +81,7 @@ public sealed partial class MapPanel
             readRuntimeVector(visual["translation"], default),
             readRuntimeVector(visual["scale"], new Vector(1, 1)),
             readRuntimeVector(visual["origin"], default),
-            getDouble(visual["rotation"], 0),
+            JsonScalar.NumberFromText(visual["rotation"], 0),
             visual["visible"]?.GetValue<bool>() ?? true,
             false,
             false,
@@ -94,8 +94,6 @@ public sealed partial class MapPanel
 
     private static Vector readRuntimeVector(JsonNode? value, Vector fallback)
         => value is JsonArray entries && entries.Count == 2
-            ? new Vector(getDouble(entries[0], fallback.X), getDouble(entries[1], fallback.Y))
+            ? new Vector(JsonScalar.NumberFromText(entries[0], fallback.X), JsonScalar.NumberFromText(entries[1], fallback.Y))
             : fallback;
-
-    private static int readRuntimeInt(JsonNode? value) => tryGetInt(value, out int result) ? result : 0;
 }

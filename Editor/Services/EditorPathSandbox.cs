@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System;
 using System.IO;
 using System.Security;
@@ -6,17 +7,8 @@ namespace Ludork.Services;
 
 internal static class EditorPathSandbox
 {
-    private static StringComparison PathComparison => OperatingSystem.IsWindows()
-        ? StringComparison.OrdinalIgnoreCase
-        : StringComparison.Ordinal;
-
-    public static bool IsSameOrChildPath(string root, string path)
-    {
-        string relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
-        return !Path.IsPathRooted(relative)
-            && relative != ".."
-            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-    }
+    public static bool IsSameOrChildPath(string root, string path, StringComparison? comparison = null) =>
+        FileSystemPaths.TryGetRelativePath(root, path, out _, comparison);
 
     public static bool IsLink(string path)
     {
@@ -30,11 +22,15 @@ internal static class EditorPathSandbox
             || entry.Exists && (entry.Attributes & FileAttributes.ReparsePoint) != 0;
     }
 
-    public static bool TryResolve(
-        string root,
-        string path,
-        out string fullPath,
-        bool allowMissing = false)
+    public static bool TryResolveProjectFile(string projectDirectory, string path, out string fullPath) =>
+        tryResolve(projectDirectory, path, out fullPath, allowMissing: false, comparison: null, projectFile: true);
+
+    public static bool TryResolve(string root, string path, out string fullPath, bool allowMissing = false,
+        StringComparison? comparison = null) =>
+        tryResolve(root, path, out fullPath, allowMissing, comparison, projectFile: false);
+
+    private static bool tryResolve(string root, string path, out string fullPath, bool allowMissing,
+        StringComparison? comparison, bool projectFile)
     {
         fullPath = string.Empty;
         if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(path)
@@ -45,33 +41,42 @@ internal static class EditorPathSandbox
         }
         try
         {
+            StringComparison mode = comparison ?? FileSystemPaths.PlatformComparison;
             string fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
             string candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path, fullRoot));
-            if (!IsSameOrChildPath(fullRoot, candidate))
-            {
+            if (projectFile && !candidate.StartsWith(fullRoot, mode)
+                && candidate.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+                mode = FileSystemPathIdentity.GetComparison(FileSystemPathIdentity.GetProjectComparer(fullRoot));
+            if (!IsSameOrChildPath(fullRoot, candidate, mode))
                 return false;
-            }
             string current = candidate;
             while (true)
             {
-                bool atRoot = current.Equals(fullRoot, PathComparison);
+                bool atRoot = current.Equals(fullRoot, mode);
                 FileAttributes? attributes = getAttributes(current, allowMissing && !atRoot);
                 if (IsLink(current)
                     || attributes is FileAttributes existing
-                        && (atRoot || !current.Equals(candidate, PathComparison))
+                        && (atRoot || !current.Equals(candidate, mode))
                         && (existing & FileAttributes.Directory) == 0)
                 {
                     return false;
                 }
                 if (atRoot)
-                    break;
+                {
+                    if (!current.Equals(fullRoot, FileSystemPaths.PlatformComparison)
+                        && !FileSystemPathIdentity.RefersToSameEntry(fullRoot, current))
+                        return false;
+                    if (projectFile && !File.Exists(candidate))
+                        return false;
+                    fullPath = current != fullRoot && (projectFile || comparison.HasValue)
+                        ? fullRoot + candidate[current.Length..] : candidate;
+                    return true;
+                }
                 string? parent = Path.GetDirectoryName(current);
-                if (parent is null || parent.Equals(current, PathComparison))
+                if (parent is null || parent.Equals(current, mode))
                     return false;
                 current = parent;
             }
-            fullPath = candidate;
-            return true;
         }
         catch (Exception exception) when (IsPathFailure(exception))
         {

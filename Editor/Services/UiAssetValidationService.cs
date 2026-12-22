@@ -164,7 +164,7 @@ public sealed class UiAssetValidationService
         UiAssetDependencyGraph dependencies)
     {
         rejectUnknownFields(data, Schema.Fields["asset"], string.Empty, issues);
-        if (getString(data["type"]) != UiAssetSchema.UiAssetType)
+        if (JsonScalar.String(data["type"]) != UiAssetSchema.UiAssetType)
             add(issues, "assetType", "type", "UI asset type must be uiAsset");
         validateRecord(data["designSize"], "designSize", "designSize", issues);
         validateRecord(data["palette"], "palette", "palette", issues);
@@ -176,7 +176,7 @@ public sealed class UiAssetValidationService
         HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
         validateNode(assetKey, root, "root", true, null, inputs, names, issues, structuralOnly, dependencies);
         HashSet<string> animationTargets = UiAssetSchema.EnumerateNodes(data, false)
-            .Select(node => getString(node["name"]) ?? string.Empty)
+            .Select(node => JsonScalar.String(node, "name", string.Empty))
             .ToHashSet(StringComparer.Ordinal);
         validateAnimations(data["animations"], animationTargets, issues);
     }
@@ -194,7 +194,7 @@ public sealed class UiAssetValidationService
         UiAssetDependencyGraph dependencies)
     {
         rejectUnknownFields(node, Schema.Fields["node"], path, issues);
-        string? name = getString(node["name"]);
+        string? name = JsonScalar.String(node["name"]);
         if (string.IsNullOrWhiteSpace(name))
         {
             add(issues, "nodeName", path + ".name", "Node name must be a non-empty string");
@@ -239,7 +239,7 @@ public sealed class UiAssetValidationService
             children = [];
         }
 
-        string? controlId = getString(node["controlId"]);
+        string? controlId = JsonScalar.String(node["controlId"]);
         if (string.IsNullOrWhiteSpace(controlId))
         {
             add(issues, "controlId", path + ".controlId", "Node controlId must be a non-empty string");
@@ -390,12 +390,12 @@ public sealed class UiAssetValidationService
         }
         foreach ((string required, string condition) in Schema.RequiredIf)
         {
-            if (JsonScalar.Bool(properties[condition]) && string.IsNullOrEmpty(getString(properties[required])))
+            if (JsonScalar.Bool(properties[condition]) && string.IsNullOrEmpty(JsonScalar.String(properties[required])))
                 add(issues, "requiredProperty", path + "." + required, $"{required} is required when {condition} is true");
         }
         if (!propertyLookup.ContainsKey("material"))
             return;
-        string? reference = getString(properties["material"]);
+        string? reference = JsonScalar.String(properties["material"]);
         JsonObject? overrides = descriptor.ControlId == "Engine.CharacterView"
             ? properties["materialParameters"] as JsonObject : null;
         if (string.IsNullOrEmpty(reference))
@@ -489,7 +489,7 @@ public sealed class UiAssetValidationService
             }
             bool valid = rule switch
             {
-                "nonempty" => !string.IsNullOrWhiteSpace(getString(item)),
+                "nonempty" => !string.IsNullOrWhiteSpace(JsonScalar.String(item)),
                 "dimension" => tryGetFloatNumber(item, out double number) && number is > 0 and <= int.MaxValue,
                 "unitPair" => isPropertyValueValid(item, "sf.Vector2f") && withinRange(item, UnitRange),
                 _ => isPropertyValueValid(item, rule),
@@ -504,7 +504,7 @@ public sealed class UiAssetValidationService
                 });
         }
         if (kind == "anchor" && record["min"] is JsonArray { Count: 2 } min && record["max"] is JsonArray { Count: 2 } max
-            && (getNumber(min[0]) > getNumber(max[0]) || getNumber(min[1]) > getNumber(max[1])))
+            && (JsonScalar.Number(min[0]) > JsonScalar.Number(max[0]) || JsonScalar.Number(min[1]) > JsonScalar.Number(max[1])))
             add(issues, "anchorOrder", path, "Anchor minimum must not exceed maximum");
     }
 
@@ -512,7 +512,7 @@ public sealed class UiAssetValidationService
 
     private static bool withinRange(JsonNode? value, double[] bounds)
     {
-        bool check(JsonNode? item) => tryGetFiniteNumber(item, out double number)
+        bool check(JsonNode? item) => JsonScalar.TryGetFiniteNumber(item, out double number)
             && number >= bounds[0] && number <= bounds[1];
         return value is JsonArray array ? array.All(check) : check(value);
     }
@@ -536,7 +536,7 @@ public sealed class UiAssetValidationService
             return true;
         return rule.Kind switch
         {
-            "enum" => getString(value) is string name && rule.Values!.Contains(name, StringComparer.Ordinal),
+            "enum" => JsonScalar.String(value) is string name && rule.Values!.Contains(name, StringComparer.Ordinal),
             "surface" => value is JsonObject surface && surface.All(pair =>
                 (limits ?? Schema.Surface).TryGetValue(pair.Key, out double[]? bounds)
                 && tryGetFloatNumber(pair.Value, out _) && withinRange(pair.Value, bounds)),
@@ -549,12 +549,12 @@ public sealed class UiAssetValidationService
 
     private static bool validScalar(JsonNode? value, string kind) => kind switch
     {
-        "bool" => tryGetBoolean(value, out _),
-        "string" => getString(value) is not null,
+        "bool" => JsonScalar.TryGetBool(value, out _),
+        "string" => JsonScalar.String(value) is not null,
         "float" => tryGetFloatNumber(value, out _),
-        "int" => tryGetInteger(value, out long number) && number is >= int.MinValue and <= int.MaxValue,
-        "uint" => tryGetInteger(value, out long number) && number is >= 0 and <= uint.MaxValue,
-        "byte" => tryGetInteger(value, out long number) && number is >= 0 and <= byte.MaxValue,
+        "int" => JsonScalar.TryGetInt32(value, out _),
+        "uint" => JsonScalar.TryGetInt64(value, out long number) && number is >= 0 and <= uint.MaxValue,
+        "byte" => JsonScalar.TryGetInt64(value, out long number) && number is >= 0 and <= byte.MaxValue,
         _ => false,
     };
 
@@ -563,7 +563,7 @@ public sealed class UiAssetValidationService
         null => true,
         JsonObject obj => obj.All(entry => validJson(entry.Value)),
         JsonArray array => array.All(validJson),
-        _ => getString(value) is not null || tryGetBoolean(value, out _) || tryGetFiniteNumber(value, out _),
+        _ => JsonScalar.String(value) is not null || JsonScalar.TryGetBool(value, out _) || JsonScalar.TryGetFiniteNumber(value, out _),
     };
 
     private static void validatePropertyReference(
@@ -574,7 +574,7 @@ public sealed class UiAssetValidationService
         ICollection<UiValidationIssue> issues,
         ValidationInputs inputs)
     {
-        string? text = getString(value);
+        string? text = JsonScalar.String(value);
         if (text is null || text.Length == 0)
             return;
         if (!Schema.References.TryGetValue(propertyId, out string? section) || section == "material")
@@ -670,7 +670,7 @@ public sealed class UiAssetValidationService
                 continue;
             }
             rejectUnknownFields(animation, Schema.Fields["animation"], path, issues);
-            string? name = getString(animation["name"]);
+            string? name = JsonScalar.String(animation["name"]);
             if (string.IsNullOrWhiteSpace(name))
                 add(issues, "animationName", path + ".name", "Animation name must be non-empty");
 
@@ -681,7 +681,7 @@ public sealed class UiAssetValidationService
             }
             else if (animation["target"] is not null)
             {
-                string? target = getString(animation["target"]);
+                string? target = JsonScalar.String(animation["target"]);
                 if (string.IsNullOrWhiteSpace(target) || !nodeNames.Contains(target))
                     add(issues, "animationTarget", path + ".target", "Animation target must name a local UI node or be null");
                 else
@@ -801,76 +801,11 @@ public sealed class UiAssetValidationService
         }
     }
 
-    private static bool tryGetBoolean(JsonNode? value, out bool result)
-    {
-        result = false;
-        return value is JsonValue scalar && scalar.TryGetValue(out result);
-    }
-
-    private static bool tryGetInteger(JsonNode? value, out long result)
-    {
-        result = 0;
-        if (value is not JsonValue scalar)
-            return false;
-        if (scalar.TryGetValue(out int integer))
-        {
-            result = integer;
-            return true;
-        }
-        if (scalar.TryGetValue(out long longInteger))
-        {
-            result = longInteger;
-            return true;
-        }
-        if (scalar.TryGetValue(out uint unsignedInteger))
-        {
-            result = unsignedInteger;
-            return true;
-        }
-        if (scalar.TryGetValue(out ulong unsignedLong) && unsignedLong <= long.MaxValue)
-        {
-            result = (long)unsignedLong;
-            return true;
-        }
-        if (scalar.TryGetValue(out short shortInteger))
-        {
-            result = shortInteger;
-            return true;
-        }
-        if (scalar.TryGetValue(out ushort unsignedShort))
-        {
-            result = unsignedShort;
-            return true;
-        }
-        if (scalar.TryGetValue(out byte byteInteger))
-        {
-            result = byteInteger;
-            return true;
-        }
-        if (scalar.TryGetValue(out sbyte signedByte))
-        {
-            result = signedByte;
-            return true;
-        }
-        return false;
-    }
-
     private static bool tryGetFloatNumber(JsonNode? value, out double result)
     {
-        return tryGetFiniteNumber(value, out result)
+        return JsonScalar.TryGetFiniteNumber(value, out result)
             && result >= -float.MaxValue
             && result <= float.MaxValue;
-    }
-
-    private static double getNumber(JsonNode? value)
-    {
-        tryGetFiniteNumber(value, out double result);
-        return result;
-    }
-
-    private static string? getString(JsonNode? value)
-    {
-        return JsonScalar.String(value);
     }
 
     private static bool isUiPath(string path)
@@ -887,7 +822,6 @@ public sealed class UiAssetValidationService
     {
         issues.Add(new UiValidationIssue(code, path, message));
     }
-    private static bool tryGetFiniteNumber(JsonNode? value, out double result) => JsonScalar.TryGetFiniteNumber(value, out result);
 
     private sealed record ValidationInputs(
         IReadOnlyDictionary<string, UiControlDescriptor> Controls,

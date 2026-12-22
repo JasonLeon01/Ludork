@@ -83,7 +83,7 @@ public sealed class ProjectStateWorker : IDisposable
                 startProcess(path, identity, cancellation.Token);
             }
             Process active = process!;
-            using CancellationTokenRegistration registration = cancellation.Token.Register(() => stopProcess(active));
+            using CancellationTokenRegistration registration = cancellation.Token.Register(() => ToolProcessRunner.TryKillProcessTree(active));
             long id = ++requestId;
             string request = JsonSerializer.Serialize(new { version = RuntimeConstants.WorkerVersion, id, operation, configuration });
             await active.StandardInput.WriteLineAsync(request.AsMemory(), cancellation.Token).ConfigureAwait(false);
@@ -208,7 +208,7 @@ public sealed class ProjectStateWorker : IDisposable
     {
         if (process is not null)
         {
-            stopProcess(process);
+            ToolProcessRunner.TryKillProcessTree(process);
             process.Dispose();
         }
         process = null;
@@ -216,18 +216,6 @@ public sealed class ProjectStateWorker : IDisposable
         errorOutput = null;
         toolPath = null;
         toolIdentity = null;
-    }
-
-    private static void stopProcess(Process active)
-    {
-        try
-        {
-            if (!active.HasExited)
-                active.Kill(true);
-        }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
-        {
-        }
     }
 
     public void Dispose()

@@ -49,7 +49,7 @@ public sealed partial class MapDataService
 
     private Dictionary<string, MapSnapshotRead> readMapSnapshotFiles(IEnumerable<string> paths, CancellationToken token)
     {
-        string[] files = paths.Distinct(ProjectDiskSnapshot.PathComparer).ToArray();
+        string[] files = paths.Distinct(store.FileSystemComparer).ToArray();
         MapSnapshotRead[] reads = EditorValidationBatch.RunFiles(files, path =>
         {
             try
@@ -61,7 +61,7 @@ public sealed partial class MapDataService
                 return new MapSnapshotRead(null, ExceptionDispatchInfo.Capture(exception));
             }
         }, token);
-        Dictionary<string, MapSnapshotRead> result = new(files.Length, ProjectDiskSnapshot.PathComparer);
+        Dictionary<string, MapSnapshotRead> result = new(files.Length, store.FileSystemComparer);
         for (int index = 0; index < files.Length; index++)
             result.Add(files[index], reads[index]);
         return result;

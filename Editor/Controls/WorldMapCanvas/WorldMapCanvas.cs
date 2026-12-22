@@ -88,8 +88,8 @@ public sealed partial class WorldMapCanvas : Control, IDisposable
         JsonObject? manifest,
         IReadOnlyList<WorldMapChildSource> children)
     {
-        int nextWorldWidth = getInt(manifest?["width"]);
-        int nextWorldHeight = getInt(manifest?["height"]);
+        int nextWorldWidth = JsonScalar.Int32(manifest, "width");
+        int nextWorldHeight = JsonScalar.Int32(manifest, "height");
         bool preserveView = string.Equals(WorldKey, worldKey, StringComparison.Ordinal)
             && WorldWidth == nextWorldWidth
             && WorldHeight == nextWorldHeight;
@@ -575,10 +575,10 @@ public sealed partial class WorldMapCanvas : Control, IDisposable
             placement = null;
             return false;
         }
-        int x = getInt(rect[0]);
-        int y = getInt(rect[1]);
-        int width = getInt(rect[2]);
-        int height = getInt(rect[3]);
+        int x = JsonScalar.Int32(rect[0]);
+        int y = JsonScalar.Int32(rect[1]);
+        int width = JsonScalar.Int32(rect[2]);
+        int height = JsonScalar.Int32(rect[3]);
         if (width <= 0 || height <= 0)
         {
             placement = null;
@@ -671,19 +671,9 @@ public sealed partial class WorldMapCanvas : Control, IDisposable
         return Math.Max(0, child.Height);
     }
 
-    private static int getInt(JsonNode? value)
-    {
-        return value?.GetValue<int?>() ?? 0;
-    }
-
     private static int? getNullableInt(JsonNode? value)
     {
-        return value is JsonValue scalar && scalar.TryGetValue(out int result) ? result : null;
-    }
-
-    private static string? getString(JsonNode? value)
-    {
-        return JsonScalar.String(value);
+        return JsonScalar.TryGetInt32(value, out int result) ? result : null;
     }
 
     private void setRenderer(WorldMapPreviewRenderer? nextRenderer, bool ownsNextRenderer)

@@ -26,23 +26,6 @@ internal static class PluginUiText
     }
 }
 
-internal static class EditorInputs
-{
-    public static TextBox CreateEditableTextBox()
-    {
-        TextBox textBox = new TextBox();
-        ApplyEditable(textBox);
-        return textBox;
-    }
-
-    public static void ApplyEditable(TextBox textBox)
-    {
-        textBox.Focusable = true;
-        textBox.IsTabStop = true;
-        textBox.Classes.Add("ludork-editable");
-    }
-}
-
 internal static class ItemSelectorDialog
 {
     public static async Task<string?> ShowAsync(

@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -43,7 +44,7 @@ public sealed partial class ProjectDataStore
             .Where(document => sections.ContainsKey(document.Section)).ToArray();
         EditorDocument[] movedAssets = Documents.ModifiedDocuments
             .Where(document => document.Section == ProjectAssetPaths.Section).ToArray();
-        EditorFileSaveBatch batch = new();
+        EditorFileSaveBatch batch = new(FileSystemComparer);
         ProjectAssetPathInputs assetInputs;
         Dictionary<Guid, JsonObject?> savedSources;
         try
@@ -84,9 +85,10 @@ public sealed partial class ProjectDataStore
                 string savedPath = document.SavedPath;
                 foreach ((string source, string destination) in worldMoves)
                 {
-                    if (!isDocumentInsidePath(document.SavedPath, source))
+                    if (!FileSystemPaths.TryGetRelativePath(source, document.SavedPath,
+                        out string relativePath, PathComparison) || relativePath == ".")
                         continue;
-                    savedPath = Path.Combine(destination, Path.GetRelativePath(source, document.SavedPath));
+                    savedPath = Path.Combine(destination, relativePath);
                     break;
                 }
                 if (document.IsDeleted || savedPath != document.Path)
@@ -253,11 +255,11 @@ public sealed partial class ProjectDataStore
         foreach (KeyValuePair<string, JsonNode?> entry in config)
         {
             if (entry.Value is not JsonObject setting
-                || getString(setting["type"])?.StartsWith("file", StringComparison.Ordinal) != true)
+                || JsonScalar.String(setting["type"])?.StartsWith("file", StringComparison.Ordinal) != true)
             {
                 continue;
             }
-            string? root = getString(setting["root"]);
+            string? root = JsonScalar.String(setting["root"]);
             if (!string.IsNullOrWhiteSpace(root)
                 && !string.Equals(root, "Assets", StringComparison.Ordinal))
             {
@@ -291,7 +293,7 @@ public sealed partial class ProjectDataStore
         string path,
         ICollection<string> errors)
     {
-        string? text = getString(value);
+        string? text = JsonScalar.String(value);
         if (!string.IsNullOrEmpty(text) && !GameAssetPath.IsCanonical(text))
             errors.Add(path + " must use a canonical /Game/Assets/ path");
     }
@@ -332,13 +334,7 @@ public sealed partial class ProjectDataStore
         string path = Path.GetFullPath(Path.Combine(
             mapsDirectory,
             mapKey.Replace('/', Path.DirectorySeparatorChar) + ".json"));
-        StringComparison pathComparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        if (!path.StartsWith(
-            Path.TrimEndingDirectorySeparator(mapsDirectory)
-                + Path.DirectorySeparatorChar,
-            pathComparison))
+        if (!FileSystemPaths.TryGetRelativePath(mapsDirectory, path, out string relative, PathComparison) || relative == ".")
         {
             return new SaveResult(false, "The map path is outside the project Maps directory.");
         }
@@ -348,7 +344,7 @@ public sealed partial class ProjectDataStore
         RecordMapSnapshot(mapKey);
         maps[mapKey] = candidate;
         CompleteDocumentChanges();
-        EditorFileSaveBatch batch = new();
+        EditorFileSaveBatch batch = new(FileSystemComparer);
         foreach (KeyValuePair<string, byte[]> output in document.PrepareSave())
             batch.Write(output.Key, output.Value);
         SaveResult result = batch.Execute();

@@ -172,7 +172,7 @@ public sealed partial class MapDataService
         {
             if (!isMapPositionValid(map, entry.X, entry.Y)
                 || !occupied.Add((entry.X, entry.Y))
-                || string.IsNullOrEmpty(ProjectDataStore.getString(entry.ActorData["bp"])))
+                || string.IsNullOrEmpty(JsonScalar.String(entry.ActorData["bp"])))
                 return null;
         }
         JsonArray candidates = actors?.DeepClone() as JsonArray ?? [];
@@ -181,7 +181,7 @@ public sealed partial class MapDataService
         List<MapActorReference> references = [];
         foreach (MapActorPasteEntry entry in entries)
         {
-            string blueprint = ProjectDataStore.getString(entry.ActorData["bp"])!;
+            string blueprint = JsonScalar.String(entry.ActorData["bp"])!;
             string defaultTag = MapTagService.CreateDefault(store, mapKey, blueprint, entry.X, entry.Y);
             string tag = MapTagService.MakeUnique(defaultTag,
                 candidate => reservedTags.Contains(candidate) || MapTagService.Exists(store, mapKey, candidate));
@@ -216,7 +216,7 @@ public sealed partial class MapDataService
             for (int index = 0; index < actors.Count; index++)
             {
                 if (actors[index] is not JsonObject actor
-                    || ProjectDataStore.getString(actor["tag"]) is not string tag
+                    || JsonScalar.String(actor["tag"]) is not string tag
                     || string.IsNullOrWhiteSpace(tag))
                     continue;
                 if (!tagIndices.TryAdd(tag, index))

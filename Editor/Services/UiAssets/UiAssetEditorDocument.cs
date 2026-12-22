@@ -183,7 +183,7 @@ public sealed class UiAssetEditorDocument : IDisposable
         {
             return null;
         }
-        string name = createUniqueName(getString(node, "name"));
+        string name = createUniqueName(JsonScalar.String(node, "name", string.Empty));
         node["name"] = name;
         JsonArray children = ensureArray(parent, "children");
         children.Insert(Math.Clamp(index ?? children.Count, 0, children.Count), node);
@@ -198,12 +198,12 @@ public sealed class UiAssetEditorDocument : IDisposable
         JsonObject? target = FindNode(nodeName);
         if (root is null
             || target is null
-            || string.Equals(getString(root, "name"), nodeName, StringComparison.Ordinal))
+            || string.Equals(JsonScalar.String(root, "name", string.Empty), nodeName, StringComparison.Ordinal))
         {
             return false;
         }
         HashSet<string> removedNames = enumerateNodes(target)
-            .Select(node => getString(node, "name"))
+            .Select(node => JsonScalar.String(node, "name", string.Empty))
             .ToHashSet(StringComparer.Ordinal);
         bool removed = removeNode(root, nodeName, out _);
         if (!removed)
@@ -231,7 +231,7 @@ public sealed class UiAssetEditorDocument : IDisposable
             return null;
         JsonObject copy = (JsonObject)source.DeepClone();
         HashSet<string> names = enumerateNodes()
-            .Select(node => getString(node, "name"))
+            .Select(node => JsonScalar.String(node, "name", string.Empty))
             .Where(name => name.Length != 0)
             .ToHashSet(StringComparer.Ordinal);
         Dictionary<string, string> replacements = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -239,7 +239,7 @@ public sealed class UiAssetEditorDocument : IDisposable
         children.Insert(sourceIndex + 1, copy);
         duplicateAnimationsForTargets(replacements);
         commitWorking();
-        return getString(copy, "name");
+        return JsonScalar.String(copy, "name", string.Empty);
     }
 
     public bool CanDuplicateNode(string nodeName)
@@ -315,10 +315,10 @@ public sealed class UiAssetEditorDocument : IDisposable
         string value = name.Trim();
         if (node is null
             || value.Length == 0
-            || string.Equals(getString(node, "name"), value, StringComparison.Ordinal)
+            || string.Equals(JsonScalar.String(node, "name", string.Empty), value, StringComparison.Ordinal)
             || enumerateNodes()
                 .Any(candidate => !ReferenceEquals(candidate, node)
-                    && string.Equals(getString(candidate, "name"), value, StringComparison.Ordinal)))
+                    && string.Equals(JsonScalar.String(candidate, "name", string.Empty), value, StringComparison.Ordinal)))
         {
             return false;
         }
@@ -372,7 +372,7 @@ public sealed class UiAssetEditorDocument : IDisposable
             }),
         ];
         JsonObject? root = getRoot();
-        if (root is not null && string.Equals(getString(root, "controlId"), "Engine.Canvas", StringComparison.Ordinal))
+        if (root is not null && string.Equals(JsonScalar.String(root, "controlId", string.Empty), "Engine.Canvas", StringComparison.Ordinal))
             edits.Add(createNodeEdit(root, ["properties", "size"], new JsonArray(logicalWidth, logicalHeight)));
         return applyEdits(edits);
     }
@@ -536,7 +536,7 @@ public sealed class UiAssetEditorDocument : IDisposable
     private string createUniqueName(string preferredName)
     {
         HashSet<string> names = enumerateNodes()
-            .Select(node => getString(node, "name"))
+            .Select(node => JsonScalar.String(node, "name", string.Empty))
             .Where(name => name.Length != 0)
             .ToHashSet(StringComparer.Ordinal);
         return createUniqueName(preferredName, names);
@@ -562,7 +562,7 @@ public sealed class UiAssetEditorDocument : IDisposable
         ISet<string> names,
         IDictionary<string, string> replacements)
     {
-        string previous = getString(node, "name");
+        string previous = JsonScalar.String(node, "name", string.Empty);
         string name = createUniqueName(previous, names);
         node["name"] = name;
         names.Add(name);
@@ -582,7 +582,7 @@ public sealed class UiAssetEditorDocument : IDisposable
     {
         foreach (JsonObject animation in animations().OfType<JsonObject>())
         {
-            if (string.Equals(getString(animation, "target"), previous, StringComparison.Ordinal))
+            if (string.Equals(JsonScalar.String(animation, "target", string.Empty), previous, StringComparison.Ordinal))
                 animation["target"] = next;
         }
     }
@@ -593,7 +593,7 @@ public sealed class UiAssetEditorDocument : IDisposable
         for (int index = values.Count - 1; index >= 0; index--)
         {
             if (values[index] is JsonObject animation
-                && targets.Contains(getString(animation, "target")))
+                && targets.Contains(JsonScalar.String(animation, "target", string.Empty)))
             {
                 values.RemoveAt(index);
             }
@@ -606,7 +606,7 @@ public sealed class UiAssetEditorDocument : IDisposable
         JsonArray copies = new JsonArray();
         foreach (JsonObject animation in values.OfType<JsonObject>())
         {
-            string target = getString(animation, "target");
+            string target = JsonScalar.String(animation, "target", string.Empty);
             if (!replacements.TryGetValue(target, out string? replacement))
                 continue;
             JsonObject copy = (JsonObject)animation.DeepClone();
@@ -621,7 +621,7 @@ public sealed class UiAssetEditorDocument : IDisposable
     {
         if (node is null)
             return null;
-        if (string.Equals(getString(node, "name"), nodeName, StringComparison.Ordinal))
+        if (string.Equals(JsonScalar.String(node, "name", string.Empty), nodeName, StringComparison.Ordinal))
             return node;
         if (isNestedAsset(node) || node["children"] is not JsonArray children)
             return null;
@@ -640,7 +640,7 @@ public sealed class UiAssetEditorDocument : IDisposable
             return null;
         foreach (JsonObject child in children.OfType<JsonObject>())
         {
-            if (string.Equals(getString(child, "name"), nodeName, StringComparison.Ordinal))
+            if (string.Equals(JsonScalar.String(child, "name", string.Empty), nodeName, StringComparison.Ordinal))
                 return node;
             JsonObject? result = findParent(child, nodeName);
             if (result is not null)
@@ -663,7 +663,7 @@ public sealed class UiAssetEditorDocument : IDisposable
         {
             if (children[index] is not JsonObject child)
                 continue;
-            if (string.Equals(getString(child, "name"), nodeName, StringComparison.Ordinal))
+            if (string.Equals(JsonScalar.String(child, "name", string.Empty), nodeName, StringComparison.Ordinal))
             {
                 children.RemoveAt(index);
                 removed = child;
@@ -678,12 +678,7 @@ public sealed class UiAssetEditorDocument : IDisposable
 
     private static bool isNestedAsset(JsonObject node)
     {
-        return getString(node, "controlId").StartsWith("Project:", StringComparison.Ordinal);
-    }
-
-    private static string getString(JsonObject node, string propertyName)
-    {
-        return node[propertyName]?.GetValue<string>() ?? string.Empty;
+        return JsonScalar.String(node, "controlId", string.Empty).StartsWith("Project:", StringComparison.Ordinal);
     }
 
     private static JsonArray ensureArray(JsonObject parent, string name)

@@ -62,14 +62,9 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
             || response["generation"]?.GetValue<long>() != request["generation"]!.GetValue<long>()
             || response["materialRevision"]?.GetValue<long>() != nextMaterialRevision)
             throw new InvalidDataException(response["message"]?.GetValue<string>() ?? "Invalid material preview response");
-        if (response["pixelFormat"]?.GetValue<string>() != "Bgra8888Premultiplied")
+        if (JsonScalar.String(response["pixelFormat"]) != PreviewHostConnection.FramePixelFormat)
             throw new InvalidDataException("Unsupported material preview pixel format");
-        int width = response["width"]?.GetValue<int>() ?? 0;
-        int height = response["height"]?.GetValue<int>() ?? 0;
-        int stride = response["stride"]?.GetValue<int>() ?? 0;
-        if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || stride != checked(width * 4)
-            || width != request["width"]!.GetValue<int>() || height != request["height"]!.GetValue<int>())
-            throw new InvalidDataException("Invalid material preview frame size");
+        PreviewFramePixels frame = connection.ReadFramePixels(response, request, maxDimension: 4096);
         long nextDiagnosticsRevision = response["diagnosticsRevision"]?.GetValue<long>() ?? -1;
         if (nextDiagnosticsRevision < 0
             || connectionGeneration == nextConnectionGeneration && nextDiagnosticsRevision < diagnosticsRevision)
@@ -87,13 +82,12 @@ public sealed class MaterialPreviewClient(PreviewRuntimeService runtime) : IAsyn
             nextDiagnostics = diagnostics;
         else
             throw new InvalidDataException("Material preview diagnostics are missing");
-        byte[] pixels = connection.ReadPixels(response, checked(stride * height));
         response.Remove("diagnostics");
         connectionGeneration = nextConnectionGeneration;
         diagnosticsRevision = nextDiagnosticsRevision;
         diagnostics = nextDiagnostics;
         synchronized = true;
-        return new MaterialPreviewFrame(width, height, stride, pixels, connectionGeneration, materialRevision,
+        return new MaterialPreviewFrame(frame.Width, frame.Height, frame.Stride, frame.Pixels, connectionGeneration, materialRevision,
             diagnosticsRevision, diagnostics);
     }
 

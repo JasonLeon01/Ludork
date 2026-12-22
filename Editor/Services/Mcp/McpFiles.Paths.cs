@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System;
 using System.IO;
 using System.Linq;
@@ -17,20 +18,18 @@ internal static partial class McpFiles
         if (name.Length == 0 || name.StartsWith('.') || name.EndsWith('.') || name.Trim() != name
             || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0 || name.Any(char.IsControl))
             return false;
-        string device = name.Split('.')[0].TrimEnd().ToUpperInvariant();
-        return device is not ("CON" or "PRN" or "AUX" or "NUL")
-            && !(device.Length == 4 && (device[..3] is "COM" or "LPT") && char.IsAsciiDigit(device[3]));
+        return !FileSystemPaths.IsWindowsReservedDeviceName(name);
     }
 
     private static bool media(string path) => MediaFileTypes.GetContentType(path) is not null
-        || Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp"
-            or ".tga" or ".ico" or ".icns" or ".ttf" or ".otf";
+        || MediaFileTypes.IsImage(path)
+        || Path.GetExtension(path).ToLowerInvariant() is ".tga" or ".ico" or ".icns" or ".ttf" or ".otf";
 
     private static string resolveProjectPath(ProjectDataStore data, string path)
     {
         if (!(path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Data/", StringComparison.Ordinal))
             || !path.Split('/').All(ValidSegment)
-            || !EditorPathSandbox.TryResolve(data.ProjectPath, path, out string file, allowMissing: true)
+            || !data.TryResolveProjectPath(path, out string file, allowMissing: true)
             || relative(data, file) != path)
             throw new McpException("invalid_path", "Use an exact project-relative Assets/ or Data/ path without links or traversal.");
         return file;
@@ -60,7 +59,7 @@ internal static partial class McpFiles
                 if (data.GetDocumentByPath(file) is not { Exists: true } document || document.Path != file)
                     throw new McpException("not_found", "Managed file not found in this editor session.");
                 if (document.SavedState.InternalData is not null
-                    && !EditorPathSandbox.TryResolve(data.ProjectPath, document.SavedPath, out _))
+                    && !data.TryResolveProjectPath(document.SavedPath, out _))
                     throw new McpException("invalid_path", "The last saved file is missing or contains a link.");
             }
         }

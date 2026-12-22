@@ -15,9 +15,9 @@ public sealed partial class ParticleEditor
 {
     private JsonObject[] childTracks(JsonObject parent)
     {
-        string name = text(parent, "name", "Track");
+        string name = JsonScalar.String(parent, "name", "Track");
         return tracks.OfType<JsonObject>().Where(item => item["subEmitter"] is JsonObject sub &&
-            text(sub, "sourceTrack") == name && !ReferenceEquals(item, parent)).ToArray();
+            JsonScalar.String(sub, "sourceTrack", string.Empty) == name && !ReferenceEquals(item, parent)).ToArray();
     }
 
     private void renameParent(JsonObject owner, JsonObject[] children, string name)
@@ -50,8 +50,8 @@ public sealed partial class ParticleEditor
             long revision = document.Revision;
             if (TopLevel.GetTopLevel(this) is not Window window ||
                 !await ConfirmationDialog.ShowAsync(window, LocaleService.Get("PARTICLE_REMOVE_TRACK"),
-                    LocaleService.Get("PARTICLE_DELETE_CHILDREN_CONFIRM").Replace("{parent}", text(current, "name", "Track")),
-                    details: string.Join(", ", children.Select(child => text(child, "name", "Track"))),
+                    LocaleService.Get("PARTICLE_DELETE_CHILDREN_CONFIRM").Replace("{parent}", JsonScalar.String(current, "name", "Track")),
+                    details: string.Join(", ", children.Select(child => JsonScalar.String(child, "name", "Track"))),
                     confirmLabel: LocaleService.Get("PARTICLE_DELETE_WITH_CHILDREN")) ||
                 document.Revision != revision)
                 return;
@@ -66,8 +66,8 @@ public sealed partial class ParticleEditor
     {
         JsonObject? sub = owner["subEmitter"] as JsonObject;
         JsonObject[] parents = tracks.OfType<JsonObject>().Where(item => !ReferenceEquals(item, owner) &&
-            item["subEmitter"] is null && item["ribbon"] is null && text(item, "name", "Track").Length > 0).ToArray();
-        string[] names = parents.Select(item => text(item, "name", "Track")).ToArray();
+            item["subEmitter"] is null && item["ribbon"] is null && JsonScalar.String(item, "name", "Track").Length > 0).ToArray();
+        string[] names = parents.Select(item => JsonScalar.String(item, "name", "Track")).ToArray();
         CheckBox enabled = new()
         {
             Content = LocaleService.Get("PARTICLE_SUB_EMITTER_ENABLED"), IsChecked = sub is not null,
@@ -90,12 +90,12 @@ public sealed partial class ParticleEditor
         }
         ComboBox source = new()
         {
-            ItemsSource = names, SelectedIndex = Array.IndexOf(names, text(sub, "sourceTrack")),
+            ItemsSource = names, SelectedIndex = Array.IndexOf(names, JsonScalar.String(sub, "sourceTrack", string.Empty)),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         field(panel, "sourceTrack", source);
         addChoice(panel, sub, "event", ParticleAssetSchema.SubEmitterEvents);
-        NumericUpDown count = numeric(number(sub["count"], 1), 1, ParticleAssetSchema.MaximumSubEmitterCount, 1);
+        NumericUpDown count = numeric(JsonScalar.Number(sub, "count", 1), 1, ParticleAssetSchema.MaximumSubEmitterCount, 1);
         HistoryMergeBehavior.Attach(count, gameData);
         field(panel, "count", count);
         TextBlock capacity = hint("PARTICLE_SUB_CAPACITY");
@@ -106,7 +106,7 @@ public sealed partial class ParticleEditor
         {
             if (source.SelectedIndex < 0)
                 return;
-            int slots = (int)number(parents[source.SelectedIndex]["capacity"], 1024);
+            int slots = (int)JsonScalar.Number(parents[source.SelectedIndex]["capacity"], 1024);
             count.Maximum = Math.Clamp(ParticleAssetSchema.MaximumCapacity / Math.Max(1, slots), 1, ParticleAssetSchema.MaximumSubEmitterCount);
             if (count.Value > count.Maximum)
                 count.Value = count.Maximum;

@@ -87,8 +87,6 @@ internal sealed class EditorDocumentCollection : IDictionary<string, JsonObject>
             throw new InvalidOperationException("The document collection is not attached to a project.");
         record(key, description, marker);
     }
-    private JsonSnapshotDictionary? snapshots;
-    public JsonSnapshotDictionary Snapshots => snapshots ??= new JsonSnapshotDictionary(this);
 
     public bool AcceptsType(string? type)
     {

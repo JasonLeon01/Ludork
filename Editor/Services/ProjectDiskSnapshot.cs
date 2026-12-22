@@ -8,26 +8,24 @@ using System.Threading;
 
 namespace Ludork.Services;
 
-internal sealed class ProjectDiskSnapshot
+internal sealed class ProjectDiskSnapshot(StringComparer pathComparer)
 {
-    internal static StringComparer PathComparer { get; } = OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    internal Dictionary<string, string> Fingerprints { get; } = new(pathComparer);
+    internal Dictionary<string, byte[]> Data { get; } = new(pathComparer);
 
-    internal Dictionary<string, string> Fingerprints { get; } = new(PathComparer);
-    internal Dictionary<string, byte[]> Data { get; } = new(PathComparer);
-
-    internal static ProjectDiskSnapshot Capture(string projectPath, FileFingerprintCache cache, CancellationToken token,
+    internal static ProjectDiskSnapshot Capture(ProjectDataStore store, CancellationToken token,
         IProgress<EditorOperationProgress>? progress = null, string stage = "EXTERNAL_SCANNING",
         IReadOnlyDictionary<string, string>? previous = null, IReadOnlySet<string>? contentPaths = null)
     {
-        ProjectDiskSnapshot snapshot = new();
+        ProjectDiskSnapshot snapshot = new(store.FileSystemComparer);
         progress?.Report(new(stage));
-        snapshot.captureFiles(projectPath, EnumeratePaths(projectPath, token), cache, token, progress, stage, previous, contentPaths);
+        snapshot.captureFiles(store, EnumeratePaths(store.ProjectPath, token), token, progress,
+            stage, previous, contentPaths);
         return snapshot;
     }
 
-    internal void CaptureRemaining(string projectPath, IReadOnlyList<string> paths, FileFingerprintCache cache, CancellationToken token)
-        => captureFiles(projectPath, paths.Where(path => !Fingerprints.ContainsKey(path)).ToArray(), cache, token,
+    internal void CaptureRemaining(ProjectDataStore store, IReadOnlyList<string> paths, CancellationToken token)
+        => captureFiles(store, paths.Where(path => !Fingerprints.ContainsKey(path)).ToArray(), token,
             null, "EXTERNAL_SCANNING", null, null);
 
     internal static List<string> EnumeratePaths(string projectPath, CancellationToken token)
@@ -51,18 +49,19 @@ internal sealed class ProjectDiskSnapshot
         return paths;
     }
 
-    private void captureFiles(string projectPath, IReadOnlyList<string> paths, FileFingerprintCache cache,
+    private void captureFiles(ProjectDataStore store, IReadOnlyList<string> paths,
         CancellationToken token, IProgress<EditorOperationProgress>? progress, string stage,
         IReadOnlyDictionary<string, string>? previous, IReadOnlySet<string>? contentPaths)
     {
-        string dataDirectory = Path.Combine(projectPath, "Data");
+        FileFingerprintCache cache = store.FingerprintCache;
+        string dataDirectory = Path.Combine(store.ProjectPath, "Data");
         int completed = 0;
         object progressLock = new();
         (byte[] Digest, byte[]? Content)[] results = EditorValidationBatch.RunFiles<string, byte[], (byte[], byte[]?)>(
             paths, static () => new byte[128 * 1024], (buffer, path) =>
             {
                 (byte[] Digest, byte[]? Content) result;
-                bool dataJson = (previous is not null || contentPaths is not null) && IsWithin(path, dataDirectory)
+                bool dataJson = (previous is not null || contentPaths is not null) && store.IsSameOrChildPath(dataDirectory, path)
                     && Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase);
                 if (dataJson && contentPaths?.Contains(path) == true)
                     result = cache.ReadContent(path, buffer, token);
@@ -72,7 +71,7 @@ internal sealed class ProjectDiskSnapshot
                     result = (cache.Read(path, buffer, token), null);
                 if (progress is not null)
                     lock (progressLock)
-                        progress.Report(new(stage, Path.GetRelativePath(projectPath, path), ++completed, paths.Count));
+                        progress.Report(new(stage, Path.GetRelativePath(store.ProjectPath, path), ++completed, paths.Count));
                 return result;
             }, cancellationToken: token);
         for (int index = 0; index < paths.Count; index++)
@@ -102,19 +101,15 @@ internal sealed class ProjectDiskSnapshot
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    internal static Dictionary<string, string?> ReadFingerprints(IEnumerable<string> filePaths, CancellationToken token = default)
+    internal static Dictionary<string, string?> ReadFingerprints(IEnumerable<string> filePaths, StringComparer comparer, CancellationToken token)
     {
-        string[] paths = filePaths.Distinct(PathComparer).ToArray();
+        string[] paths = filePaths.Distinct(comparer).ToArray();
         string?[] hashes = EditorValidationBatch.RunFiles(paths, ReadFingerprint, token);
-        Dictionary<string, string?> fingerprints = new(paths.Length, PathComparer);
+        Dictionary<string, string?> fingerprints = new(paths.Length, comparer);
         for (int index = 0; index < paths.Length; index++)
             fingerprints.Add(paths[index], hashes[index]);
         return fingerprints;
     }
-
-    internal static bool IsWithin(string path, string root) => PathComparer.Equals(path, root)
-        || path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     internal static bool DirectoryExists(string path)
     {

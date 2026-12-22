@@ -70,8 +70,8 @@ internal sealed partial class MapEditorHostBridge
             return PluginMapWriteResult.Conflicted(revision);
         if (map["layers"]?[request.LayerName] is not JsonObject || !canWriteLayer(request.MapKey, request.LayerName))
             return PluginMapWriteResult.Failed("The selected map layer is missing or hidden.", revision);
-        int width = readInt(map["width"], 0);
-        int height = readInt(map["height"], 0);
+        int width = JsonScalar.ParseInt32(map["width"], 0);
+        int height = JsonScalar.ParseInt32(map["height"], 0);
         PluginMapRegion region = request.Region;
         if (region is null || region.X < 0 || region.Y < 0 || region.Width <= 0 || region.Height <= 0
             || (long)region.X + region.Width > width || (long)region.Y + region.Height > height)
@@ -90,7 +90,7 @@ internal sealed partial class MapEditorHostBridge
         foreach (JsonArray group in (map["actors"] as JsonObject ?? []).Select(entry => entry.Value).OfType<JsonArray>())
             foreach (JsonObject actor in group.OfType<JsonObject>())
             {
-                string tag = readString(actor["tag"]);
+                string tag = JsonScalar.String(actor, "tag", string.Empty);
                 tagCounts[tag] = tagCounts.GetValueOrDefault(tag) + 1;
             }
         HashSet<string> removedTags = new(StringComparer.Ordinal);
@@ -112,8 +112,8 @@ internal sealed partial class MapEditorHostBridge
             bool inside = contains(region, x, y);
             if (inside)
             {
-                string tag = readString(actor["tag"]);
-                string reference = readString(actor["bp"]);
+                string tag = JsonScalar.String(actor, "tag", string.Empty);
+                string reference = JsonScalar.String(actor, "bp", string.Empty);
                 if (tag.Length == 0 || tagCounts.GetValueOrDefault(tag) != 1 || reference.Length == 0
                     || BlueprintReference.IsReference(reference) && !gameData.Blueprints.ContainsReference(reference))
                     return PluginMapWriteResult.Failed("An Actor in the selected region has an invalid class or non-unique tag.", revision);

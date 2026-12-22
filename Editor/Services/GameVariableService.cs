@@ -1,5 +1,4 @@
 using Ludork.Models;
-using Ludork.Plugin.Abstractions;
 using MoonSharp.Interpreter;
 using System;
 using System.Collections.Generic;
@@ -36,10 +35,8 @@ public sealed class GameVariableService : IGameVariableCatalog
         ArgumentNullException.ThrowIfNull(metadataService);
         ArgumentNullException.ThrowIfNull(documents);
         string normalizedProjectPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectPath));
-        if (!string.Equals(
-            normalizedProjectPath,
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(metadataService.ProjectPath)),
-            StringComparison.OrdinalIgnoreCase))
+        if (!documents.PathComparer.Equals(normalizedProjectPath,
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(metadataService.ProjectPath))))
         {
             throw new ArgumentException(nameof(metadataService));
         }
@@ -225,13 +222,26 @@ public sealed class GameVariableService : IGameVariableCatalog
             try
             {
                 IReadOnlyDictionary<string, byte[]> outputs = prepareSaveOutputs(captured);
-                writePair(outputs[RuntimePath], outputs[MetadataPath]);
+                EditorFileSaveBatch batch = new(documents.PathComparer);
+                foreach ((string path, byte[] content) in outputs)
+                {
+                    if (File.Exists(path))
+                    {
+                        ensureOwned(path);
+                        batch.Write(path, content);
+                    }
+                    else
+                        batch.CreateFile(path, content);
+                }
+                SaveResult result = batch.Execute();
+                if (!result.Success)
+                    return GameVariableSaveResult.Failed(formatFailure(result.Details));
                 return GameVariableSaveResult.Completed(
                     RuntimeRelativePath + Environment.NewLine + MetadataRelativePath);
             }
             catch (Exception exception) when (isSaveException(exception))
             {
-                return GameVariableSaveResult.Failed(formatFailure(exception));
+                return GameVariableSaveResult.Failed(formatFailure(exception.Message));
             }
         };
     }
@@ -348,88 +358,6 @@ public sealed class GameVariableService : IGameVariableCatalog
         return GameVariableLuaCodec.Parse(runtimeText, metadataText, RuntimePath, MetadataPath);
     }
 
-    private void writePair(byte[] runtimeContent, byte[] metadataContent)
-    {
-        string directory = Path.GetDirectoryName(RuntimePath)
-            ?? throw new InvalidOperationException(RuntimePath);
-        Directory.CreateDirectory(directory);
-        ensureOwnedIfPresent(RuntimePath);
-        ensureOwnedIfPresent(MetadataPath);
-        byte[]? runtimeOriginal = File.Exists(RuntimePath) ? File.ReadAllBytes(RuntimePath) : null;
-        string runtimeTemp = FilePersistence.CreateTemporaryPath(RuntimePath);
-        string metadataTemp = FilePersistence.CreateTemporaryPath(MetadataPath);
-        bool runtimeReplaced = false;
-        try
-        {
-            FilePersistence.WriteDurable(runtimeTemp, stream => stream.Write(runtimeContent));
-            FilePersistence.WriteDurable(metadataTemp, stream => stream.Write(metadataContent));
-            FilePersistence.MoveFile(runtimeTemp, RuntimePath, true);
-            runtimeReplaced = true;
-            FilePersistence.MoveFile(metadataTemp, MetadataPath, true);
-        }
-        catch (Exception exception) when (isFileException(exception))
-        {
-            if (runtimeReplaced)
-            {
-                try
-                {
-                    restore(RuntimePath, runtimeOriginal);
-                }
-                catch (Exception rollbackException) when (isFileException(rollbackException))
-                {
-                    throw new IOException(
-                        exception.Message + "; rollback failed: " + rollbackException.Message,
-                        exception);
-                }
-            }
-            throw;
-        }
-        finally
-        {
-            deleteTemp(runtimeTemp);
-            deleteTemp(metadataTemp);
-        }
-    }
-
-    private static void restore(string path, byte[]? original)
-    {
-        if (original is null)
-        {
-            FilePersistence.DeleteFile(path);
-            return;
-        }
-        string temp = FilePersistence.CreateTemporaryPath(path);
-        try
-        {
-            FilePersistence.WriteDurable(temp, stream => stream.Write(original));
-            FilePersistence.MoveFile(temp, path, true);
-        }
-        finally
-        {
-            deleteTemp(temp);
-        }
-    }
-
-    private static void deleteTemp(string path)
-    {
-        try
-        {
-            FilePersistence.DeleteFile(path);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
-
-    private static void ensureOwnedIfPresent(string path)
-    {
-        if (File.Exists(path))
-            ensureOwned(path);
-    }
-
     private static void ensureOwned(string path)
     {
         using StreamReader reader = new(path, utf8, true);
@@ -505,9 +433,9 @@ public sealed class GameVariableService : IGameVariableCatalog
             || left is JsonObject { Count: 0 } && right is JsonArray { Count: 0 };
     }
 
-    private static string formatFailure(Exception exception)
+    private static string formatFailure(string detail)
     {
-        return "GameVariables(" + exception.Message + ")";
+        return "GameVariables(" + detail + ")";
     }
 
     private static bool isSaveException(Exception exception)

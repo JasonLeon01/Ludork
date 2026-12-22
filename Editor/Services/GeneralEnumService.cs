@@ -50,7 +50,7 @@ internal sealed class GeneralEnumService
 
     internal SaveResult Generate(GeneralDataExport inputs, CancellationToken token)
     {
-        EditorFileSaveBatch batch = new();
+        EditorFileSaveBatch batch = new(FileSystemPathIdentity.GetProjectComparer(projectPath));
         IReadOnlyDictionary<string, byte[]> outputs = prepareOutputs(inputs.General, inputs.Catalog);
         foreach ((string path, byte[] content) in outputs)
             batch.Write(requireSafePath(path), content);

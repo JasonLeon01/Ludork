@@ -24,7 +24,7 @@ internal sealed class PluginBlueprintWorkspace(ProjectDataStore gameData, Action
             EditorDocument[] documents = gameData.Documents.All.Where(document => document.Section == "Blueprints").ToArray();
             PluginBlueprintSource[] blueprints = documents.Where(document => document.Exists)
                 .Select(document => new PluginBlueprintSource(document.Path, document.CaptureState().InternalData!)).ToArray();
-            StringComparer comparer = FileSystemPathIdentity.GetProjectComparer(ProjectPath);
+            StringComparer comparer = gameData.FileSystemComparer;
             FrozenSet<string> paths = documents.SelectMany(document => new[] { document.Path, document.SavedPath })
                 .ToFrozenSet(comparer);
             return new PluginBlueprintSnapshot(this, blueprints, paths, comparer, gameData.GetProjectEnumCatalog(),
@@ -49,7 +49,7 @@ internal sealed class PluginBlueprintWorkspace(ProjectDataStore gameData, Action
                 return;
             SaveResult result = await Task.Run(() =>
             {
-                EditorFileSaveBatch batch = new();
+                EditorFileSaveBatch batch = new(gameData.FileSystemComparer);
                 foreach (PluginBlueprintCreationBatch.Output output in outputs)
                     batch.CreateFile(output.Path, output.Content);
                 return batch.Execute(cancellationToken: cancellationToken, canWrite: () =>
@@ -57,7 +57,7 @@ internal sealed class PluginBlueprintWorkspace(ProjectDataStore gameData, Action
                     if (!Dispatcher.UIThread.Invoke(() => !gameData.IsDisposed && gameData.Documents.Revision == snapshot.Revision))
                         throw new PluginWorkspaceUnavailableException();
                     return EditorValidationBatch.RunFiles(outputs, output =>
-                        EditorPathSandbox.TryResolve(ProjectPath, output.Path, out _, allowMissing: true), cancellationToken)
+                        gameData.TryResolveProjectPath(output.Path, out _, allowMissing: true), cancellationToken)
                         .All(valid => valid);
                 });
             }, cancellationToken);

@@ -13,7 +13,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 namespace Ludork.ViewModels;
@@ -30,7 +29,7 @@ public sealed partial class FileExplorerViewModel
         FilesChanging?.Invoke(this, changes);
     }
 
-    private static void rollbackMoves(
+    private void rollbackMoves(
         IReadOnlyList<(string OldPath, string NewPath)> moved)
     {
         foreach ((string oldPath, string newPath) in moved.Reverse())
@@ -101,7 +100,7 @@ public sealed partial class FileExplorerViewModel
 
     private FileExplorerRootViewModel? getContentRoot(string path)
     {
-        return ContentRoots.FirstOrDefault(root => EditorPathSandbox.IsSameOrChildPath(root.Path, path));
+        return ContentRoots.FirstOrDefault(root => gameData.IsSameOrChildPath(root.Path, path));
     }
 
     private bool isContentRoot(string path)
@@ -125,18 +124,16 @@ public sealed partial class FileExplorerViewModel
     {
         path = string.Empty;
         string trimmed = name.Trim();
-        if (trimmed.Length == 0
-            || trimmed is "." or ".."
+        if (!ProjectNameValidation.IsValidDirectoryName(trimmed)
             || Path.IsPathRooted(trimmed)
             || trimmed.Contains(Path.DirectorySeparatorChar)
-            || trimmed.Contains(Path.AltDirectorySeparatorChar)
-            || trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            || trimmed.Contains(Path.AltDirectorySeparatorChar))
         {
             return false;
         }
         path = Path.GetFullPath(Path.Combine(directory, trimmed));
         return isUnderRoot(path)
-            && string.Equals(Path.GetDirectoryName(path), Path.GetFullPath(directory), StringComparison.OrdinalIgnoreCase);
+            && PathComparer.Equals(Path.GetDirectoryName(path), Path.GetFullPath(directory));
     }
 
     private async Task<(bool Allowed, string? Error)> canTransferAsync(string source, string targetDirectory, string destination)
@@ -153,17 +150,16 @@ public sealed partial class FileExplorerViewModel
         {
             return (false, exception.Message);
         }
-        string project = projectPath;
         (bool exists, bool directory, bool destinationExists, bool mapAllowed) = await Task.Run(() =>
         {
             bool sourceDirectory = Directory.Exists(source);
             return (File.Exists(source) || sourceDirectory, sourceDirectory,
                 File.Exists(destination) || Directory.Exists(destination),
-                new WorldMapPathPolicy(project).CanTransferPath(source, destination));
+                gameData.Worlds.MapPathPolicy.CanTransferPath(source, destination));
         });
         if (!exists)
             return (false, null);
-        if (directory && EditorPathSandbox.IsSameOrChildPath(source, targetDirectory))
+        if (directory && gameData.IsSameOrChildPath(source, targetDirectory))
             return (false, $"{Path.GetFileName(source)}: {LocaleService.Get("MOVE_FILE_FAILED")}");
         if (!isCaseOnlyPathChange(source, destination) && destinationExists
             || gameData.ContainsDataPath(destination, directory))
@@ -191,8 +187,8 @@ public sealed partial class FileExplorerViewModel
         if (uiAssetMoves.Count != 0)
         {
             string uiAssetsRoot = Path.Combine(projectPath, "Data", "UI");
-            if (!EditorPathSandbox.IsSameOrChildPath(uiAssetsRoot, source)
-                || !EditorPathSandbox.IsSameOrChildPath(uiAssetsRoot, destination)
+            if (!gameData.IsSameOrChildPath(uiAssetsRoot, source)
+                || !gameData.IsSameOrChildPath(uiAssetsRoot, destination)
                 || uiAssetMoves.Any(move =>
                     !tryGetUiAssetKeyForPath(move.SourcePath, out _)
                     || !tryGetUiAssetKeyForPath(move.DestinationPath, out _)))
@@ -206,9 +202,9 @@ public sealed partial class FileExplorerViewModel
     private bool tryGetUiAssetKeyForPath(string path, out string key)
     {
         string root = Path.GetFullPath(Path.Combine(projectPath, "Data", "UI"));
-        string relative = Path.GetRelativePath(root, Path.GetFullPath(path));
         key = string.Empty;
-        if (!EditorPathSandbox.IsSameOrChildPath(root, path) || !string.Equals(Path.GetExtension(relative), DataConfig.DataFileExtension, StringComparison.Ordinal))
+        if (!FileSystemPaths.TryGetRelativePath(root, path, out string relative, gameData.PathComparison)
+            || !string.Equals(Path.GetExtension(relative), DataConfig.DataFileExtension, StringComparison.Ordinal))
             return false;
         key = UiAssetSchema.NormalizeAssetKey(Path.ChangeExtension(relative, null)!.Replace('\\', '/'));
         return key.Length != 0 && string.Equals(
@@ -234,21 +230,14 @@ public sealed partial class FileExplorerViewModel
                     + DataConfig.DataFileExtension);
             if (sourceIsFile)
             {
-                if (!string.Equals(
-                        Path.GetFullPath(assetPath),
-                        Path.GetFullPath(source),
-                        OperatingSystem.IsWindows()
-                            ? StringComparison.OrdinalIgnoreCase
-                            : StringComparison.Ordinal))
-                {
+                if (!captured.FileSystemComparer.Equals(Path.GetFullPath(assetPath), Path.GetFullPath(source)))
                     continue;
-                }
                 result.Add((assetPath, destination));
                 continue;
             }
-            if (!Directory.Exists(source) || !EditorPathSandbox.IsSameOrChildPath(source, assetPath))
+            if (!Directory.Exists(source) || !FileSystemPaths.TryGetRelativePath(source, assetPath,
+                out string relative, captured.PathComparison))
                 continue;
-            string relative = Path.GetRelativePath(source, assetPath);
             result.Add((assetPath, Path.Combine(destination, relative)));
         }
         IEnumerable<string> diskFiles = sourceIsFile
@@ -256,7 +245,7 @@ public sealed partial class FileExplorerViewModel
             : Directory.Exists(source)
                 ? enumerateDirectoryForTransfer(source).OfType<FileInfo>().Select(file => file.FullName)
                 : [];
-        HashSet<string> known = result.Select(move => move.SourcePath).ToHashSet(ProjectDiskSnapshot.PathComparer);
+        HashSet<string> known = result.Select(move => move.SourcePath).ToHashSet(captured.FileSystemComparer);
         string[] candidates = diskFiles.Where(path => !known.Contains(path)
             && Path.GetExtension(path).Equals(DataConfig.DataFileExtension, StringComparison.OrdinalIgnoreCase)).ToArray();
         Func<DataFileInfo?>[] reads = candidates.Select(captured.prepareDataFileRead).ToArray();
@@ -292,67 +281,14 @@ public sealed partial class FileExplorerViewModel
         }).ToArray();
     }
 
-    private static void movePath(string source, string target)
-    {
-        if (isCaseOnlyPathChange(source, target))
-        {
-            string directory = Path.GetDirectoryName(source)!;
-            string temporary = Path.Combine(
-                directory,
-                ".ludork-case-move-" + Guid.NewGuid().ToString("N"));
-            if (Directory.Exists(source))
-            {
-                moveDirectory(source, temporary);
-                try
-                {
-                    moveDirectory(temporary, target);
-                }
-                catch
-                {
-                    moveDirectory(temporary, source);
-                    throw;
-                }
-            }
-            else
-            {
-                File.Move(source, temporary);
-                try
-                {
-                    File.Move(temporary, target);
-                }
-                catch
-                {
-                    File.Move(temporary, source);
-                    throw;
-                }
-            }
-            return;
-        }
-        if (Directory.Exists(source))
-            moveDirectory(source, target);
-        else
-            File.Move(source, target);
-    }
+    private void movePath(string source, string target) =>
+        FilePersistence.MovePath(source, target, isCaseOnlyPathChange(source, target));
 
-    private static bool isCaseOnlyPathChange(string source, string target)
-    {
-        return OperatingSystem.IsWindows()
-            && !string.Equals(source, target, StringComparison.Ordinal)
-            && string.Equals(
-                Path.GetFullPath(source),
-                Path.GetFullPath(target),
-                StringComparison.OrdinalIgnoreCase);
-    }
+    private bool isCaseOnlyPathChange(string source, string target) =>
+        !string.Equals(source, target, StringComparison.Ordinal) && pathsEqual(source, target);
 
-    private static bool pathsEqual(string left, string right)
-    {
-        return string.Equals(
-            Path.GetFullPath(left),
-            Path.GetFullPath(right),
-            OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal);
-    }
+    private bool pathsEqual(string left, string right) =>
+        PathComparer.Equals(Path.GetFullPath(left), Path.GetFullPath(right));
 
     private static void copyPath(string source, string target)
     {
@@ -387,9 +323,8 @@ public sealed partial class FileExplorerViewModel
                 continue;
             foreach (string path in gameData.Documents.GetPaths(document))
             {
-                if (!EditorPathSandbox.IsSameOrChildPath(directory, path))
+                if (!FileSystemPaths.TryGetRelativePath(directory, path, out string relative, gameData.PathComparison))
                     continue;
-                string relative = Path.GetRelativePath(directory, path);
                 string first = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
                 if (first is not ("" or "."))
                     paths.Add(Path.Combine(directory, first));
@@ -415,7 +350,7 @@ public sealed partial class FileExplorerViewModel
                     files.Add((entry.FullName, destination));
             }
             EditorValidationBatch.ForEachFile(files, file => File.Copy(file.Source, file.Target));
-            moveDirectory(staging, target);
+            FilePersistence.MoveDirectory(staging, target);
         }
         catch
         {
@@ -439,19 +374,4 @@ public sealed partial class FileExplorerViewModel
                     pending.Push(child);
         }
     }
-
-    private static void moveDirectory(string source, string target)
-    {
-        if (!OperatingSystem.IsMacOS())
-        {
-            Directory.Move(source, target);
-            return;
-        }
-        const uint renameExclusive = 0x00000004;
-        if (renameDirectoryOnMacOS(source, target, renameExclusive) != 0)
-            throw new IOException($"{target}: {Marshal.GetLastPInvokeErrorMessage()}");
-    }
-
-    [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "renamex_np", CharSet = CharSet.Ansi, SetLastError = true)]
-    private static extern int renameDirectoryOnMacOS(string source, string destination, uint flags);
 }

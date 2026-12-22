@@ -31,8 +31,8 @@ public static class SubtitleAssetSchema
                 errors.Add(sectionPath + " must be an object");
                 continue;
             }
-            if (!tryNumber(section["startTime"], out double start)
-                || !tryNumber(section["endTime"], out double end) || start < 0 || end <= start)
+            if (!JsonScalar.TryGetFiniteNumber(section["startTime"], out double start)
+                || !JsonScalar.TryGetFiniteNumber(section["endTime"], out double end) || start < 0 || end <= start)
                 errors.Add(sectionPath + " requires finite times with 0 <= startTime < endTime");
             else
                 intervals.Add((start, end, index));
@@ -66,29 +66,9 @@ public static class SubtitleAssetSchema
         JsonObject result = (JsonObject)data.DeepClone();
         if (result["sections"] is JsonArray sections)
             result["sections"] = new JsonArray(sections.OrderBy(section =>
-                tryNumber(section!["startTime"], out double time) ? time : 0)
+                JsonScalar.TryGetFiniteNumber(section!["startTime"], out double time) ? time : 0)
                 .Select(section => section!.DeepClone()).ToArray());
         return result;
-    }
-
-    private static bool tryNumber(JsonNode? node, out double number)
-    {
-        number = 0;
-        if (node is not JsonValue value)
-            return false;
-        if (value.TryGetValue(out number))
-            return double.IsFinite(number);
-        if (value.TryGetValue(out int integer))
-            number = integer;
-        else if (value.TryGetValue(out long longInteger))
-            number = longInteger;
-        else if (value.TryGetValue(out decimal decimalNumber))
-            number = (double)decimalNumber;
-        else if (value.TryGetValue(out float floatNumber))
-            number = floatNumber;
-        else
-            return false;
-        return double.IsFinite(number);
     }
 
     private static void validateLines(JsonArray lines, string path, ICollection<string> errors)

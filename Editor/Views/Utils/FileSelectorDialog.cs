@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Ludork.Controls;
+using Ludork.Plugin.Abstractions;
 using Ludork.Services;
 using Ludork.ViewModels;
 using System;
@@ -24,7 +25,7 @@ namespace Ludork.Views.Utils;
 
 public sealed class FileSelectorDialog : Window
 {
-    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private StringComparer PathComparer => _assetPaths?.FileSystemComparer ?? FileSystemPaths.PlatformComparer;
 
     private static readonly HashSet<string> TextSuffixes = new(StringComparer.OrdinalIgnoreCase)
         { "txt", "json", "py", "md", "ini", "xml", "csv", "log", "yaml", "yml",
@@ -432,8 +433,7 @@ public sealed class FileSelectorDialog : Window
     private bool isWithinRoot(string path)
     {
         string full = Path.GetFullPath(path);
-        string relative = Path.GetRelativePath(_root, full);
-        return !relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative);
+        return EditorPathSandbox.IsSameOrChildPath(_root, full, _assetPaths?.PathComparison);
     }
 
     private async Task refreshDirectoryAsync(string? initialFilePath = null)
@@ -530,13 +530,12 @@ public sealed class FileSelectorDialog : Window
 
     private static List<FileEntry> materialEntries(ProjectDataStore data, string directory)
     {
-        Dictionary<string, FileEntry> entries = new(PathComparer);
+        Dictionary<string, FileEntry> entries = new(data.FileSystemComparer);
         foreach (EditorDocument document in data.Documents.All)
         {
             if (document.Section != "Materials" || !document.Exists
-                || !EditorPathSandbox.IsSameOrChildPath(directory, document.Path))
+                || !FileSystemPaths.TryGetRelativePath(directory, document.Path, out string relative, data.PathComparison))
                 continue;
-            string relative = Path.GetRelativePath(directory, document.Path);
             int separator = relative.IndexOf(Path.DirectorySeparatorChar);
             bool folder = separator >= 0;
             string path = folder ? Path.Combine(directory, relative[..separator]) : document.Path;

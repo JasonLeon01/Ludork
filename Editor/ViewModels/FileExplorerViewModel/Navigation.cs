@@ -13,7 +13,7 @@ namespace Ludork.ViewModels;
 
 public sealed partial class FileExplorerViewModel
 {
-    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private StringComparer PathComparer => gameData.FileSystemComparer;
     private CancellationTokenSource? navigation;
     private long navigationVersion;
     private bool refreshScheduled;
@@ -309,7 +309,7 @@ public sealed partial class FileExplorerViewModel
     private DocumentPath[] captureDocumentPaths()
     {
         string assetsRoot = Path.Combine(projectPath, "Assets");
-        return visibleDocumentPaths.Values.Where(document => !EditorPathSandbox.IsSameOrChildPath(assetsRoot, document.Path)
+        return visibleDocumentPaths.Values.Where(document => !gameData.IsSameOrChildPath(assetsRoot, document.Path)
             && documentAffectsCurrentPath(document)).ToArray();
     }
 

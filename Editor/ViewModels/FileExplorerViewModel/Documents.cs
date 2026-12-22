@@ -12,8 +12,8 @@ namespace Ludork.ViewModels;
 public sealed partial class FileExplorerViewModel
 {
     private readonly Dictionary<Guid, DocumentPath> visibleDocumentPaths = [];
-    private readonly Dictionary<string, FileExplorerEntryViewModel> entriesByPath = new(PathComparer);
-    private readonly Dictionary<string, bool> pendingDocumentUpdates = new(PathComparer);
+    private readonly Dictionary<string, FileExplorerEntryViewModel> entriesByPath;
+    private readonly Dictionary<string, bool> pendingDocumentUpdates;
     private bool documentProjectionResetRequired;
     private bool previewRefreshRequired;
     private bool applyingDocumentUpdates;
@@ -22,8 +22,8 @@ public sealed partial class FileExplorerViewModel
         IProgress<EditorOperationProgress>? progress)
     {
         string assetsRoot = Path.Combine(projectPath, "Assets");
-        if (EditorPathSandbox.IsSameOrChildPath(assetsRoot, source)
-            && EditorPathSandbox.IsSameOrChildPath(assetsRoot, destination))
+        if (gameData.IsSameOrChildPath(assetsRoot, source)
+            && gameData.IsSameOrChildPath(assetsRoot, destination))
         {
             try
             {
@@ -36,7 +36,7 @@ public sealed partial class FileExplorerViewModel
                 return (true, exception.Message);
             }
         }
-        if (EditorPathSandbox.IsSameOrChildPath(assetsRoot, source))
+        if (gameData.IsSameOrChildPath(assetsRoot, source))
             return (true, LocaleService.Get("MOVE_FILE_FAILED"));
         if (!gameData.IsManagedPath(source))
             return (false, null);
@@ -68,13 +68,13 @@ public sealed partial class FileExplorerViewModel
     }
 
     private bool isManagedCopySource(string source) =>
-        !EditorPathSandbox.IsSameOrChildPath(Path.Combine(projectPath, "Assets"), source) && gameData.IsManagedPath(source);
+        !gameData.IsSameOrChildPath(Path.Combine(projectPath, "Assets"), source) && gameData.IsManagedPath(source);
 
     private bool isVisibleDirectory(string path)
     {
         return gameData.AssetPaths.DirectoryExists(path) || visibleDocumentPaths.Values.Any(document =>
             document.Exists && document.Paths.Any(documentPath => !pathsEqual(documentPath, path)
-                && EditorPathSandbox.IsSameOrChildPath(path, documentPath)));
+                && gameData.IsSameOrChildPath(path, documentPath)));
     }
 
     private bool pathExists(string path)
@@ -151,13 +151,13 @@ public sealed partial class FileExplorerViewModel
     private bool documentAffectsCurrentPath(DocumentPath document) => document.Paths.Any(affectsCurrentPath)
         || affectsCurrentPath(getDocumentBrowsePath(document)) || affectsCurrentPath(getDocumentBrowsePath(document, true));
 
-    private bool affectsCurrentPath(string path) => EditorPathSandbox.IsSameOrChildPath(CurrentPath, path)
-        || EditorPathSandbox.IsSameOrChildPath(path, CurrentPath);
+    private bool affectsCurrentPath(string path) => gameData.IsSameOrChildPath(CurrentPath, path)
+        || gameData.IsSameOrChildPath(path, CurrentPath);
 
     private void queueDocumentUpdates(IEnumerable<string> paths, bool contentChanged)
     {
         foreach (string path in paths)
-            if (entriesByPath.ContainsKey(path) || EditorPathSandbox.IsSameOrChildPath(CurrentPath, path))
+            if (entriesByPath.ContainsKey(path) || gameData.IsSameOrChildPath(CurrentPath, path))
                 pendingDocumentUpdates[path] = contentChanged || pendingDocumentUpdates.GetValueOrDefault(path);
     }
 

@@ -23,7 +23,7 @@ public sealed class ProjectExternalChangeService : IDisposable
     {
         this.gameData = gameData;
         this.save = save;
-        baseline = new Dictionary<string, string>(gameData.InitialDiskSnapshot.Fingerprints, ProjectDiskSnapshot.PathComparer);
+        baseline = new Dictionary<string, string>(gameData.InitialDiskSnapshot.Fingerprints, gameData.FileSystemComparer);
         EditorFileSaveBatch.FilesCommitted += acceptWrites;
     }
 
@@ -51,22 +51,21 @@ public sealed class ProjectExternalChangeService : IDisposable
                 long revision;
                 lock (sync)
                 {
-                    previous = new(baseline, ProjectDiskSnapshot.PathComparer);
+                    previous = new(baseline, gameData.FileSystemComparer);
                     revision = baselineRevision;
                 }
                 ProjectAssetExternalSnapshot assetSnapshot = await gameData.AssetPaths.CaptureExternalChangesAsync(token);
-                ProjectDiskSnapshot current = await Task.Run(() => ProjectDiskSnapshot.Capture(gameData.ProjectPath,
-                    gameData.FingerprintCache, token, progress, previous: previous), token);
+                ProjectDiskSnapshot current = await Task.Run(() => ProjectDiskSnapshot.Capture(gameData, token, progress, previous: previous), token);
                 token.ThrowIfCancellationRequested();
                 lock (sync)
                     if (revision != baselineRevision)
                         continue;
                 ExternalFileChange[] changes = await Task.Run(() => previous.Keys.Concat(current.Fingerprints.Keys)
-                    .Distinct(ProjectDiskSnapshot.PathComparer).OrderBy(path => path, ProjectDiskSnapshot.PathComparer)
+                    .Distinct(gameData.FileSystemComparer).OrderBy(path => path, gameData.FileSystemComparer)
                     .Where(path => previous.GetValueOrDefault(path) != current.Fingerprints.GetValueOrDefault(path))
                     .Select(path => new ExternalFileChange(path, previous.GetValueOrDefault(path),
                         current.Fingerprints.GetValueOrDefault(path), current.Data.GetValueOrDefault(path)))
-                    .Concat(assetSnapshot.Changes).DistinctBy(change => change.Path, ProjectDiskSnapshot.PathComparer).ToArray(), token);
+                    .Concat(assetSnapshot.Changes).DistinctBy(change => change.Path, gameData.FileSystemComparer).ToArray(), token);
                 if (gameData.Documents.Revision != documentRevision)
                     continue;
                 if (changes.Length == 0)
@@ -89,40 +88,40 @@ public sealed class ProjectExternalChangeService : IDisposable
                     }
                 }
                 changes = changes.Where((_, index) => !unchanged[index]).ToArray();
-                HashSet<string> pending = save.PendingInputPaths.ToHashSet(ProjectDiskSnapshot.PathComparer);
+                HashSet<string> pending = save.PendingInputPaths.ToHashSet(gameData.FileSystemComparer);
                 EditorDocument[] dirty = gameData.Documents.All.Where(document => document.IsModified
                     || pending.Contains(document.Path) || pending.Contains(document.SavedPath)).ToArray();
                 HashSet<string> dirtyPaths = dirty.SelectMany(document => new[] { document.Path, document.SavedPath })
-                    .ToHashSet(ProjectDiskSnapshot.PathComparer);
+                    .ToHashSet(gameData.FileSystemComparer);
                 IReadOnlyList<EditorDocument[]> assetGroups = gameData.AssetPaths.GetExternalChangeGroups();
                 ExternalFileChange[] conflicts = changes.Where(change => dirtyPaths.Contains(change.Path)
                     || assetGroups.Any(group => gameData.AssetPaths.IsExternalChangeRelated(group, change.Path))).ToArray();
                 List<EditorDocument[]> renamedGroups = [.. assetGroups];
                 HashSet<EditorDocument> grouped = assetGroups.SelectMany(group => group).ToHashSet();
                 foreach (EditorDocument world in dirty.Where(document => document.Section == "WorldMaps"
-                    && !ProjectDiskSnapshot.PathComparer.Equals(document.Path, document.SavedPath)))
+                    && !gameData.FileSystemComparer.Equals(document.Path, document.SavedPath)))
                 {
                     string source = Path.GetDirectoryName(world.SavedPath)!;
                     string destination = Path.GetDirectoryName(world.Path)!;
                     EditorDocument[] group = dirty.Where(document => ReferenceEquals(document, world)
-                        || document.Section == "Maps" && (ProjectDiskSnapshot.IsWithin(document.SavedPath, source)
-                            || ProjectDiskSnapshot.IsWithin(document.Path, destination))).ToArray();
+                        || document.Section == "Maps" && (gameData.IsSameOrChildPath(source, document.SavedPath)
+                            || gameData.IsSameOrChildPath(destination, document.Path))).ToArray();
                     renamedGroups.Add(group);
                     grouped.UnionWith(group);
                 }
                 renamedGroups.AddRange(dirty.Where(document => !grouped.Contains(document)
-                    && !ProjectDiskSnapshot.PathComparer.Equals(document.Path, document.SavedPath)).Select(document => new[] { document }));
+                    && !gameData.FileSystemComparer.Equals(document.Path, document.SavedPath)).Select(document => new[] { document }));
                 IReadOnlySet<string>? selected = conflicts.Length == 0
-                    ? new HashSet<string>(ProjectDiskSnapshot.PathComparer) : await resolveConflicts(conflicts);
+                    ? new HashSet<string>(gameData.FileSystemComparer) : await resolveConflicts(conflicts);
                 token.ThrowIfCancellationRequested();
                 if (selected is null)
                     return false;
-                HashSet<string> keep = new(selected, ProjectDiskSnapshot.PathComparer);
+                HashSet<string> keep = new(selected, gameData.FileSystemComparer);
                 HashSet<EditorDocument> relatedDocuments = [];
                 foreach (EditorDocument[] group in renamedGroups)
                 {
                     HashSet<string> paths = group.SelectMany(document => new[] { document.Path, document.SavedPath })
-                        .ToHashSet(ProjectDiskSnapshot.PathComparer);
+                        .ToHashSet(gameData.FileSystemComparer);
                     bool assetGroup = group[0].Section == ProjectAssetPaths.Section;
                     ExternalFileChange[] affected = conflicts.Where(change => assetGroup
                         ? gameData.AssetPaths.IsExternalChangeRelated(group, change.Path) : paths.Contains(change.Path)).ToArray();
@@ -141,10 +140,9 @@ public sealed class ProjectExternalChangeService : IDisposable
                     keep.Add(document.SavedPath);
                 }
                 HashSet<string> relatedPaths = relatedDocuments.SelectMany(document => new[] { document.SavedPath, document.Path })
-                    .ToHashSet(ProjectDiskSnapshot.PathComparer);
+                    .ToHashSet(gameData.FileSystemComparer);
                 relatedPaths.ExceptWith(changes.Select(change => change.Path));
-                ProjectDiskSnapshot confirmed = await Task.Run(() => ProjectDiskSnapshot.Capture(gameData.ProjectPath,
-                    gameData.FingerprintCache, token, progress, "EXTERNAL_RECHECKING", contentPaths: relatedPaths), token);
+                ProjectDiskSnapshot confirmed = await Task.Run(() => ProjectDiskSnapshot.Capture(gameData, token, progress, "EXTERNAL_RECHECKING", contentPaths: relatedPaths), token);
                 bool confirmedMatches = await Task.Run(() => current.Matches(confirmed) && assetSnapshot.Inputs.IsCurrent(), token);
                 token.ThrowIfCancellationRequested();
                 lock (sync)
@@ -152,14 +150,13 @@ public sealed class ProjectExternalChangeService : IDisposable
                         continue;
                 if (gameData.Documents.Revision != documentRevision)
                     continue;
-                Dictionary<string, ExternalFileChange> related = changes.ToDictionary(change => change.Path, ProjectDiskSnapshot.PathComparer);
+                Dictionary<string, ExternalFileChange> related = changes.ToDictionary(change => change.Path, gameData.FileSystemComparer);
                 foreach (string path in relatedPaths)
                     related.Add(path, new ExternalFileChange(path, previous.GetValueOrDefault(path),
                         confirmed.Fingerprints.GetValueOrDefault(path), confirmed.Data.GetValueOrDefault(path)));
                 await gameData.ApplyDiskChangesAsync(related.Values.ToArray(), keep, progress, token, async () =>
                 {
-                    ProjectDiskSnapshot latest = await Task.Run(() => ProjectDiskSnapshot.Capture(gameData.ProjectPath,
-                        gameData.FingerprintCache, token, progress, "EXTERNAL_RECHECKING"), token);
+                    ProjectDiskSnapshot latest = await Task.Run(() => ProjectDiskSnapshot.Capture(gameData, token, progress, "EXTERNAL_RECHECKING"), token);
                     bool matches = await Task.Run(() => current.Matches(latest) && assetSnapshot.Inputs.IsCurrent(), token);
                     lock (sync)
                         return revision == baselineRevision && matches;
@@ -188,8 +185,8 @@ public sealed class ProjectExternalChangeService : IDisposable
     {
         Dictionary<string, string> expected;
         lock (sync)
-            expected = new(baseline, ProjectDiskSnapshot.PathComparer);
-        ProjectDiskSnapshot current = ProjectDiskSnapshot.Capture(gameData.ProjectPath, gameData.FingerprintCache, lifetime.Token);
+            expected = new(baseline, gameData.FileSystemComparer);
+        ProjectDiskSnapshot current = ProjectDiskSnapshot.Capture(gameData, lifetime.Token);
         return ProjectDiskSnapshot.Equal(expected, current.Fingerprints);
     }
 
@@ -202,14 +199,14 @@ public sealed class ProjectExternalChangeService : IDisposable
 
     internal void AcceptFileOperations(IEnumerable<string> paths)
     {
-        Dictionary<string, string?> fingerprints = new(ProjectDiskSnapshot.PathComparer);
+        Dictionary<string, string?> fingerprints = new(gameData.FileSystemComparer);
         string[] roots = paths.Select(Path.GetFullPath).ToArray();
         lock (sync)
-            foreach (string path in baseline.Keys.Where(path => roots.Any(root => ProjectDiskSnapshot.IsWithin(path, root))).ToArray())
+            foreach (string path in baseline.Keys.Where(path => roots.Any(root => gameData.IsSameOrChildPath(root, path))).ToArray())
                 fingerprints[path] = null;
         IEnumerable<string> files = roots.SelectMany(path => File.Exists(path) ? new[] { path }
             : Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories) : []);
-        foreach ((string path, string? hash) in ProjectDiskSnapshot.ReadFingerprints(files, lifetime.Token))
+        foreach ((string path, string? hash) in ProjectDiskSnapshot.ReadFingerprints(files, gameData.FileSystemComparer, lifetime.Token))
             fingerprints[path] = hash;
         acceptWrites(fingerprints);
     }
@@ -225,8 +222,8 @@ public sealed class ProjectExternalChangeService : IDisposable
             {
                 if (DataConfig.isAnimationCache(pair.Key))
                     continue;
-                if (!ProjectDiskSnapshot.IsWithin(pair.Key, Path.Combine(gameData.ProjectPath, "Data"))
-                    && !ProjectDiskSnapshot.IsWithin(pair.Key, Path.Combine(gameData.ProjectPath, "Assets")))
+                if (!gameData.IsSameOrChildPath(Path.Combine(gameData.ProjectPath, "Data"), pair.Key)
+                    && !gameData.IsSameOrChildPath(Path.Combine(gameData.ProjectPath, "Assets"), pair.Key))
                     continue;
                 if (pair.Value is null)
                     changed |= baseline.Remove(pair.Key);

@@ -55,7 +55,7 @@ public static class BlueprintGraphCodec
         {
             cancellationToken.ThrowIfCancellationRequested();
             JsonObject rawNode = nodes[index] as JsonObject ?? [];
-            string nodeFunction = getString(rawNode["nodeFunction"]) ?? string.Empty;
+            string nodeFunction = JsonScalar.String(rawNode, "nodeFunction", string.Empty);
             definitionsByPath.TryGetValue(nodeFunction, out BlueprintGraphNodeDefinition? definition);
             JsonArray position = rawNode["pos"] as JsonArray ?? [];
             JsonArray parameters = rawNode["params"] as JsonArray ?? [];
@@ -65,8 +65,8 @@ public static class BlueprintGraphCodec
                 index,
                 nodeFunction,
                 BlueprintNodeDisplayText.GetGraphTitle(nodeFunction, definition),
-                getNumber(position.ElementAtOrDefault(0)),
-                getNumber(position.ElementAtOrDefault(1)),
+                JsonScalar.Number(position.ElementAtOrDefault(0)),
+                JsonScalar.Number(position.ElementAtOrDefault(1)),
                 definition is not null,
                 false,
                 null,
@@ -100,11 +100,11 @@ public static class BlueprintGraphCodec
             }
             Guid? sourceNodeIdReference = getNodeReference(rawLink["left"], nodesByIndex);
             Guid? targetNodeIdReference = getNodeReference(rawLink["right"], nodesByIndex);
-            string? kindName = getString(rawLink["linkType"]);
+            string? kindName = JsonScalar.String(rawLink["linkType"]);
             if (kindName is not "Exec" and not "Params"
-                || !tryGetInteger(rawLink["leftOutPin"], out int sourcePinIndex) || sourcePinIndex < 0
-                || !tryGetInteger(rawLink["rightInPin"], out int targetPinIndex) || targetPinIndex < 0
-                || !tryGetInteger(rawLink["right"], out int _))
+                || !JsonScalar.TryGetInt32(rawLink["leftOutPin"], out int sourcePinIndex) || sourcePinIndex < 0
+                || !JsonScalar.TryGetInt32(rawLink["rightInPin"], out int targetPinIndex) || targetPinIndex < 0
+                || !JsonScalar.TryGetInt32(rawLink["right"], out int _))
             {
                 document.UnresolvedConnections.Add(new BlueprintGraphUnresolvedConnection(index, rawLink, sourceNodeIdReference, targetNodeIdReference));
                 continue;
@@ -233,7 +233,7 @@ public static class BlueprintGraphCodec
             }
             JsonObject rawNode = (JsonObject)node.RawData.DeepClone();
             if (node.OriginalIndex is null
-                || !string.Equals(getString(rawNode["nodeFunction"]) ?? string.Empty, node.NodeFunction, StringComparison.Ordinal))
+                || !string.Equals(JsonScalar.String(rawNode, "nodeFunction", string.Empty), node.NodeFunction, StringComparison.Ordinal))
             {
                 rawNode["nodeFunction"] = node.NodeFunction;
             }
@@ -256,8 +256,8 @@ public static class BlueprintGraphCodec
                 rawNode["params"] = parameters;
             JsonArray? position = rawNode["pos"] as JsonArray;
             if (node.OriginalIndex is null
-                || !node.X.Equals(getNumber(position?.ElementAtOrDefault(0)))
-                || !node.Y.Equals(getNumber(position?.ElementAtOrDefault(1))))
+                || !node.X.Equals(JsonScalar.Number(position?.ElementAtOrDefault(0)))
+                || !node.Y.Equals(JsonScalar.Number(position?.ElementAtOrDefault(1))))
             {
                 rawNode["pos"] = new JsonArray(node.X, node.Y);
             }
@@ -427,13 +427,13 @@ public static class BlueprintGraphCodec
         IDictionary<Guid, BlueprintGraphNode> nodesById,
         BlueprintGraphDocument document)
     {
-        if (tryGetInteger(value, out int nodeIndex))
+        if (JsonScalar.TryGetInt32(value, out int nodeIndex))
         {
             return nodesByIndex.TryGetValue(nodeIndex, out BlueprintGraphNode? node)
                 ? BlueprintGraphEndpoint.Node(node.Id)
                 : null;
         }
-        string? externalKey = getString(value);
+        string? externalKey = JsonScalar.String(value);
         if (externalKey is null)
             return null;
         if (!externalNodes.TryGetValue(externalKey, out BlueprintGraphNode? externalNode))
@@ -484,7 +484,7 @@ public static class BlueprintGraphCodec
 
     private static Guid? getNodeReference(JsonNode? value, IReadOnlyDictionary<int, BlueprintGraphNode> nodesByIndex)
     {
-        return tryGetInteger(value, out int index) && nodesByIndex.TryGetValue(index, out BlueprintGraphNode? node)
+        return JsonScalar.TryGetInt32(value, out int index) && nodesByIndex.TryGetValue(index, out BlueprintGraphNode? node)
             ? node.Id
             : null;
     }
@@ -545,42 +545,5 @@ public static class BlueprintGraphCodec
         return direction == BlueprintGraphPortDirection.Input
             ? $"Param {pinIndex + 1}"
             : $"Result {pinIndex + 1}";
-    }
-
-    private static string? getString(JsonNode? value)
-    {
-        return value is JsonValue scalar && scalar.TryGetValue(out string? text) ? text : null;
-    }
-
-    private static bool tryGetInteger(JsonNode? value, out int result)
-    {
-        if (value is JsonValue scalar)
-        {
-            if (scalar.TryGetValue(out result))
-                return true;
-            if (scalar.TryGetValue(out long longValue)
-                && longValue >= int.MinValue
-                && longValue <= int.MaxValue)
-            {
-                result = (int)longValue;
-                return true;
-            }
-        }
-        result = 0;
-        return false;
-    }
-
-    private static double getNumber(JsonNode? value)
-    {
-        if (value is JsonValue scalar)
-        {
-            if (scalar.TryGetValue(out double number))
-                return number;
-            if (scalar.TryGetValue(out decimal decimalValue))
-                return decimal.ToDouble(decimalValue);
-            if (scalar.TryGetValue(out long integer))
-                return integer;
-        }
-        return 0;
     }
 }

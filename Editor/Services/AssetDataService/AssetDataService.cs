@@ -30,18 +30,18 @@ public sealed partial class AssetDataService
 
     }
 
-    public IReadOnlyDictionary<string, MaterialSnapshot> MaterialsData => new DocumentSnapshotDictionary<MaterialSnapshot>(materialDocuments, value => new MaterialSnapshot(value));
+    public IReadOnlyDictionary<string, MaterialSnapshot> MaterialsData => SnapshotJson.FromDictionary(materialDocuments, value => new MaterialSnapshot(value));
 
-    public IReadOnlyDictionary<string, TilesetSnapshot> TilesetData => new DocumentSnapshotDictionary<TilesetSnapshot>(tilesetDocuments, value => new TilesetSnapshot(value));
+    public IReadOnlyDictionary<string, TilesetSnapshot> TilesetData => SnapshotJson.FromDictionary(tilesetDocuments, value => new TilesetSnapshot(value));
 
-    public IReadOnlyDictionary<string, TilesetSnapshot> AutoTileData => new DocumentSnapshotDictionary<TilesetSnapshot>(autoTileDocuments, value => new TilesetSnapshot(value));
+    public IReadOnlyDictionary<string, TilesetSnapshot> AutoTileData => SnapshotJson.FromDictionary(autoTileDocuments, value => new TilesetSnapshot(value));
 
-    public IReadOnlyDictionary<string, AnimationSnapshot> AnimationsData => new DocumentSnapshotDictionary<AnimationSnapshot>(animationDocuments, value => new AnimationSnapshot(value));
+    public IReadOnlyDictionary<string, AnimationSnapshot> AnimationsData => SnapshotJson.FromDictionary(animationDocuments, value => new AnimationSnapshot(value));
 
-    public IReadOnlyDictionary<string, ParticleSnapshot> ParticlesData => new DocumentSnapshotDictionary<ParticleSnapshot>(particleDocuments, value => new ParticleSnapshot(value));
+    public IReadOnlyDictionary<string, ParticleSnapshot> ParticlesData => SnapshotJson.FromDictionary(particleDocuments, value => new ParticleSnapshot(value));
 
-    public IReadOnlyDictionary<string, CurveSnapshot> CurvesData => new DocumentSnapshotDictionary<CurveSnapshot>(curveDocuments, value => new CurveSnapshot(value));
+    public IReadOnlyDictionary<string, CurveSnapshot> CurvesData => SnapshotJson.FromDictionary(curveDocuments, value => new CurveSnapshot(value));
 
-    public IReadOnlyDictionary<string, TextConfigSnapshot> TextConfigsData => new DocumentSnapshotDictionary<TextConfigSnapshot>(textConfigDocuments, value => new TextConfigSnapshot(value));
+    public IReadOnlyDictionary<string, TextConfigSnapshot> TextConfigsData => SnapshotJson.FromDictionary(textConfigDocuments, value => new TextConfigSnapshot(value));
 
 }

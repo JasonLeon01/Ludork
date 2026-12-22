@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,11 +36,8 @@ internal static class ServerNodeService
         string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         if (OperatingSystem.IsMacOS())
             path += ":/opt/homebrew/bin:/usr/local/bin";
-        string[] directories = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(entry => entry.Trim('"')).Where(Path.IsPathFullyQualified).ToArray();
-        string? find(string name) => directories.Select(dir => Path.Combine(dir, name)).FirstOrDefault(File.Exists);
-        string? node = find(OperatingSystem.IsWindows() ? "node.exe" : "node");
-        string? npm = find(OperatingSystem.IsWindows() ? "npm.cmd" : "npm");
+        string? node = ToolProcessRunner.FindOnPath(OperatingSystem.IsWindows() ? "node.exe" : "node", path);
+        string? npm = ToolProcessRunner.FindOnPath(OperatingSystem.IsWindows() ? "npm.cmd" : "npm", path);
         if (node is null || npm is null)
             return null;
         ProcessStartInfo nodeInfo = ToolchainProcess.CreateStartInfo(node, ["--version"]);

@@ -22,9 +22,9 @@ public sealed partial class BlueprintPreviewService
             resource,
             new Vector(anchor.x, anchor.y),
             new Vector(offset.x, offset.y),
-            getDouble(emitter["rotation"] ?? defaults?["rotation"], 0),
+            JsonScalar.NumberFromText(emitter["rotation"] ?? defaults?["rotation"], 0),
             new Vector(scale.x, scale.y),
-            getBool(emitter["beforeActor"] ?? defaults?["beforeActor"], false),
+            JsonScalar.Bool(emitter["beforeActor"] ?? defaults?["beforeActor"], false),
             getActorBounds(resolved));
     }
 }

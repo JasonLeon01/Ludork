@@ -40,8 +40,8 @@ public sealed partial class ProjectDataStore
             using ProjectResourceDeletionValidation validation = new(ProjectPath);
             ReferenceIndexSnapshot? diskReferences = null;
             Dictionary<string, ReferenceRecord[]>? diskIncoming = null;
-            HashSet<string> deletedPaths = new(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> deletedSavedPaths = new(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> deletedPaths = new(FileSystemComparer);
+            HashSet<string> deletedSavedPaths = new(FileSystemComparer);
             bool isCurrent() => !IsDisposed && Documents.Revision == snapshot.Revision && inputs.IsCurrent();
             for (int index = 0; index < paths.Count; index++)
             {
@@ -116,21 +116,21 @@ public sealed partial class ProjectDataStore
         return new BlueprintDeletionBatchResult(results, error);
     }
 
-    private static Dictionary<string, ReferenceRecord[]> indexBlueprintDeletionReferences(ReferenceIndexSnapshot references)
+    private Dictionary<string, ReferenceRecord[]> indexBlueprintDeletionReferences(ReferenceIndexSnapshot references)
     {
         return references.References.Where(reference => references.GetNode(reference.Target)?.Type == "blueprint")
-            .GroupBy(reference => references.GetNodePath(reference.Target), getPathComparer())
+            .GroupBy(reference => references.GetNodePath(reference.Target), FileSystemComparer)
             .ToDictionary(group => group.Key, group => group
                 .OrderBy(reference => references.GetNode(reference.Source)?.Type, StringComparer.Ordinal)
                 .ThenBy(reference => references.GetNode(reference.Source)?.Key, StringComparer.Ordinal)
-                .ThenBy(reference => reference.Path, StringComparer.Ordinal).ToArray(), getPathComparer());
+                .ThenBy(reference => reference.Path, StringComparer.Ordinal).ToArray(), FileSystemComparer);
     }
 
-    private static string? getBlueprintDeletionReferenceError(ReferenceIndexSnapshot references,
+    private string? getBlueprintDeletionReferenceError(ReferenceIndexSnapshot references,
         IReadOnlyDictionary<string, ReferenceRecord[]> incomingByPath, string path, IReadOnlySet<string> deletedPaths)
     {
         ReferenceRecord[] incoming = (incomingByPath.GetValueOrDefault(path) ?? [])
-            .Where(reference => !string.Equals(references.GetNodePath(reference.Source), path, StringComparison.OrdinalIgnoreCase)
+            .Where(reference => !FileSystemComparer.Equals(references.GetNodePath(reference.Source), path)
                 && !deletedPaths.Contains(references.GetNodePath(reference.Source)))
             .ToArray();
         return incoming.Length == 0 ? null : LocaleService.Get("DOCUMENT_DELETE_REFERENCED") + Environment.NewLine

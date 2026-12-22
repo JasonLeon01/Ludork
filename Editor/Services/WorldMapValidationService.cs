@@ -96,13 +96,13 @@ public sealed class WorldMapValidationService
                     $"World manifests must not contain the unknown field {field}."));
             }
         }
-        if (!string.Equals(readString(manifest["type"]), "worldMap", StringComparison.Ordinal))
+        if (!string.Equals(JsonScalar.String(manifest["type"]), "worldMap", StringComparison.Ordinal))
         {
             issues.Add(new WorldMapValidationIssue(
                 "invalidType",
                 "World manifests must declare type as worldMap."));
         }
-        if (string.IsNullOrWhiteSpace(readString(manifest["worldName"])))
+        if (string.IsNullOrWhiteSpace(JsonScalar.String(manifest["worldName"])))
         {
             issues.Add(new WorldMapValidationIssue(
                 "invalidWorldName",
@@ -120,7 +120,7 @@ public sealed class WorldMapValidationService
         string[] fields = ["enabled", "colour", "density", "scale", "velocity", "turbulence", "seed"];
         if (fog.Count != fields.Length || fields.Any(field => !fog.ContainsKey(field)))
             issues.Add(new WorldMapValidationIssue("invalidFog", "fog must contain only enabled, colour, density, scale, velocity, turbulence and seed."));
-        if (fog["enabled"] is not JsonValue enabled || !enabled.TryGetValue(out bool _))
+        if (!JsonScalar.TryGetBool(fog["enabled"], out _))
             issues.Add(new WorldMapValidationIssue("invalidFogEnabled", "fog.enabled must be a boolean."));
         if (fog["colour"] is not JsonArray { Count: 4 } colour
             || colour.Any(channel => !JsonScalar.TryGetFiniteNumber(channel, out double value)
@@ -141,14 +141,15 @@ public sealed class WorldMapValidationService
         }
         else
             issues.Add(new WorldMapValidationIssue("invalidFogVelocity", "fog.velocity must contain two finite numbers."));
-        readInt(fog["seed"], "fog.seed", issues);
+        if (!JsonScalar.TryGetInt32(fog["seed"], out _))
+            issues.Add(new WorldMapValidationIssue("invalidfog.seed", "fog.seed must be an integer."));
     }
 
     private static void validatePanorama(JsonObject manifest, ICollection<WorldMapValidationIssue> issues)
     {
         if (manifest["panorama"] is null)
             return;
-        if (manifest["panorama"] is not JsonValue panorama || !panorama.TryGetValue(out string? _))
+        if (!JsonScalar.TryGetString(manifest["panorama"], out _))
             issues.Add(new WorldMapValidationIssue("invalidPanorama", "panorama must be a string."));
     }
 
@@ -165,7 +166,7 @@ public sealed class WorldMapValidationService
         HashSet<string> names = new(StringComparer.Ordinal);
         foreach (JsonNode? item in array)
         {
-            string? name = readString(item);
+            string? name = JsonScalar.String(item);
             if (string.IsNullOrWhiteSpace(name) || !names.Add(name))
             {
                 issues.Add(new WorldMapValidationIssue(
@@ -205,7 +206,7 @@ public sealed class WorldMapValidationService
                     "Each placement must contain only map and rect."));
                 continue;
             }
-            string? mapFile = readString(placement["map"]);
+            string? mapFile = JsonScalar.String(placement["map"]);
             if (!isDirectMapFileName(mapFile))
             {
                 issues.Add(new WorldMapValidationIssue(
@@ -352,10 +353,10 @@ public sealed class WorldMapValidationService
     {
         rect = default;
         if (value is not JsonArray array || array.Count != 4
-            || !tryReadInt(array[0], out int x)
-            || !tryReadInt(array[1], out int y)
-            || !tryReadInt(array[2], out int width)
-            || !tryReadInt(array[3], out int height)
+            || !JsonScalar.TryGetInt32(array[0], out int x)
+            || !JsonScalar.TryGetInt32(array[1], out int y)
+            || !JsonScalar.TryGetInt32(array[2], out int width)
+            || !JsonScalar.TryGetInt32(array[3], out int height)
             || x < 0 || y < 0 || width <= 0 || height <= 0)
         {
             return false;
@@ -369,23 +370,13 @@ public sealed class WorldMapValidationService
         string field,
         ICollection<WorldMapValidationIssue> issues)
     {
-        if (!tryReadInt(value, out int result) || result is < 1 or > 32768)
+        if (!JsonScalar.TryGetInt32(value, out int result) || result is < 1 or > 32768)
         {
             issues.Add(new WorldMapValidationIssue(
                 "invalid" + char.ToUpperInvariant(field[0]) + field[1..],
                 $"{field} must be an integer from 1 to 32768."));
             return 0;
         }
-        return result;
-    }
-
-    private static int readInt(
-        JsonNode? value,
-        string field,
-        ICollection<WorldMapValidationIssue> issues)
-    {
-        if (!tryReadInt(value, out int result))
-            issues.Add(new WorldMapValidationIssue("invalid" + field, $"{field} must be an integer."));
         return result;
     }
 
@@ -400,16 +391,5 @@ public sealed class WorldMapValidationService
             return double.NaN;
         }
         return result;
-    }
-
-    private static bool tryReadInt(JsonNode? value, out int result)
-    {
-        result = 0;
-        return value is JsonValue scalar && scalar.TryGetValue(out result);
-    }
-
-    private static string? readString(JsonNode? value)
-    {
-        return value is JsonValue scalar && scalar.TryGetValue(out string? result) ? result : null;
     }
 }

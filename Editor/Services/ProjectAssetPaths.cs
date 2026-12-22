@@ -13,7 +13,6 @@ public sealed partial class ProjectAssetPaths
     internal const string Section = "AssetPaths";
     private readonly ProjectDataStore store;
     private readonly string root;
-    private readonly StringComparer fileSystemComparer;
     private readonly Dictionary<Guid, PathSnapshot> pathsByDocument = [];
     private volatile PathSnapshot[] currentPaths = [];
 
@@ -21,13 +20,13 @@ public sealed partial class ProjectAssetPaths
     {
         this.store = store;
         root = Path.Combine(store.ProjectPath, "Assets");
-        fileSystemComparer = FileSystemPathIdentity.GetProjectComparer(store.ProjectPath);
         store.Documents.Changed += onDocumentsChanged;
         Refresh();
     }
 
     public event EventHandler? Changed;
-    internal StringComparer FileSystemComparer => fileSystemComparer;
+    internal StringComparer FileSystemComparer => store.FileSystemComparer;
+    internal StringComparison PathComparison => store.PathComparison;
     public bool HasPendingChanges => currentPaths.Any(document => document.Modified);
 
     public EditorDocument? GetDocument(string key) => store.Documents.Find(Section, key);
@@ -101,6 +100,9 @@ public sealed partial class ProjectAssetPaths
     {
         reference = string.Empty;
         string logical = Path.GetFullPath(path);
+        if (!logical.StartsWith(store.ProjectPath, StringComparison.Ordinal)
+            && !store.TryResolveProjectPath(logical, out logical, allowMissing: true))
+            return false;
         if (!contains(logical) || !FileExists(logical)
             || !GameAssetPath.TryFromProjectFile(store.ProjectPath, ResolveReadPath(logical), out _))
             return false;
@@ -217,11 +219,8 @@ public sealed partial class ProjectAssetPaths
     private static bool isChild(string parent, string path) => path.StartsWith(Path.TrimEndingDirectorySeparator(parent) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     private bool overlapsFileSystemPath(string left, string right)
     {
-        StringComparison comparison = fileSystemComparer == StringComparer.OrdinalIgnoreCase
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return fileSystemComparer.Equals(left, right)
-            || right.StartsWith(left + Path.DirectorySeparatorChar, comparison)
-            || left.StartsWith(right + Path.DirectorySeparatorChar, comparison);
+        return FileSystemComparer.Equals(left, right)
+            || isFileSystemChild(left, right) || isFileSystemChild(right, left);
     }
 
     private static ProjectAssetPathEntry createEntry(string path, FileSystemInfo entry)

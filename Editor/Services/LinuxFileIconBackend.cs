@@ -129,7 +129,7 @@ internal sealed class LinuxFileIconBackend : IFileIconBackend
         string extension = Path.GetExtension(path).ToLowerInvariant();
         return extension switch
         {
-            ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp" => "image-x-generic",
+            _ when MediaFileTypes.IsImage(path) => "image-x-generic",
             ".json" => "text-x-script",
             ".cs" => "text-x-csharp",
             ".txt" => "text-plain",

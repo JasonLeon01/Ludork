@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System;
 using System.IO;
 using System.Linq;
@@ -77,15 +78,15 @@ public static class GameAssetPath
         out string logicalPath)
     {
         logicalPath = string.Empty;
-        if (!tryGetAssetsRoot(projectDirectory, out string assetsRoot))
-            return false;
-        string fullPath;
+        string assetsRoot;
         string relative;
         try
         {
-            if (!EditorPathSandbox.TryResolve(assetsRoot, Path.GetFullPath(filePath), out fullPath))
+            if (!EditorPathSandbox.TryResolveProjectFile(projectDirectory, Path.GetFullPath(filePath), out string fullPath))
                 return false;
-            relative = Path.GetRelativePath(assetsRoot, fullPath);
+            assetsRoot = Path.GetFullPath(Path.Combine(projectDirectory, RuntimeConstants.AssetGroup));
+            if (!FileSystemPaths.TryGetRelativePath(assetsRoot, fullPath, out relative, StringComparison.Ordinal))
+                return false;
         }
         catch (Exception exception) when (isPathException(exception))
         {
@@ -94,7 +95,6 @@ public static class GameAssetPath
         relative = relative.Replace('\\', '/');
         if (!isCanonicalRelativePath(relative)
             || Path.GetExtension(relative).Length <= 1
-            || !File.Exists(fullPath)
             || !hasExactAssetsDirectory(projectDirectory)
             || !hasExactCase(assetsRoot, relative, false))
         {

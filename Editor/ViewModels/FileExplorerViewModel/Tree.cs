@@ -10,7 +10,7 @@ namespace Ludork.ViewModels;
 
 public sealed partial class FileExplorerViewModel
 {
-    private readonly HashSet<string> expandedDirectories = new(PathComparer);
+    private readonly HashSet<string> expandedDirectories;
     private bool? publishedIconView;
 
     public string ExpandFolderLabel => LocaleService.Get("FILE_EXPLORER_EXPAND_FOLDER");
@@ -25,7 +25,7 @@ public sealed partial class FileExplorerViewModel
         {
             expandedDirectories.Remove(entry.FullPath);
             if (SelectedEntry is { } selected && !ReferenceEquals(selected, entry)
-                && EditorPathSandbox.IsSameOrChildPath(entry.FullPath, selected.FullPath))
+                && gameData.IsSameOrChildPath(entry.FullPath, selected.FullPath))
                 SelectedEntry = entry;
         }
         entry.UpdateHierarchy(entry.Depth, entry.CanExpand, expanded, Zoom);
@@ -79,7 +79,7 @@ public sealed partial class FileExplorerViewModel
                 continue;
             foreach (string path in document.Paths)
             {
-                if (!EditorPathSandbox.IsSameOrChildPath(directory, path))
+                if (!gameData.IsSameOrChildPath(directory, path))
                     continue;
                 string current = path;
                 bool isDirectory = false;
@@ -100,7 +100,7 @@ public sealed partial class FileExplorerViewModel
                 }
             }
         }
-        return new DirectorySnapshot(children, getHiddenPaths(documents), new TextConfigVisibility(projectPath, textConfigKeys));
+        return new DirectorySnapshot(children, getHiddenPaths(documents), new TextConfigVisibility(gameData, textConfigKeys));
     }
 
     private sealed record DirectorySnapshot(Dictionary<string, Dictionary<string, DirectoryEntry>> Children,

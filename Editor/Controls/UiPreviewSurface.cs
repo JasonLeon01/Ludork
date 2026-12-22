@@ -3,13 +3,11 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Ludork.Plugin.Avalonia;
 using Ludork.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 namespace Ludork.Controls;
@@ -162,7 +160,7 @@ public sealed class UiPreviewSurface : UserControl
 
     public void SetFrame(UiPreviewFrame frame)
     {
-        WriteableBitmap nextBitmap = createBitmap(frame);
+        WriteableBitmap nextBitmap = PreviewBitmapFactory.CreateBgra8888(frame.Width, frame.Height, frame.Stride, frame.Pixels);
         WriteableBitmap? previous = bitmap;
         bitmap = nextBitmap;
         image.Source = bitmap;
@@ -499,40 +497,6 @@ public sealed class UiPreviewSurface : UserControl
         return resizeHandle.IsVisible
             && new Rect(left - 3, top - 3, resizeHandle.Width + 6, resizeHandle.Height + 6)
                 .Contains(point);
-    }
-
-    private static WriteableBitmap createBitmap(UiPreviewFrame frame)
-    {
-        WriteableBitmap result = new(
-            new PixelSize(frame.Width, frame.Height),
-            new Vector(96, 96),
-            PixelFormat.Bgra8888,
-            AlphaFormat.Premul);
-        using ILockedFramebuffer target = result.Lock();
-        if (target.Format != PixelFormat.Bgra8888
-            && target.Format != PixelFormat.Rgba8888)
-        {
-            result.Dispose();
-            throw new NotSupportedException($"Unsupported UI preview pixel format: {target.Format}");
-        }
-        byte[] row = new byte[target.RowBytes];
-        for (int y = 0; y < frame.Height; y++)
-        {
-            Array.Clear(row);
-            int sourceOffset = y * frame.Stride;
-            int pixelBytes = Math.Min(frame.Width * 4, target.RowBytes);
-            Buffer.BlockCopy(frame.Pixels, sourceOffset, row, 0, pixelBytes);
-            if (target.Format == PixelFormat.Rgba8888)
-                swapRedBlue(row, pixelBytes);
-            Marshal.Copy(row, 0, target.Address + y * target.RowBytes, target.RowBytes);
-        }
-        return result;
-    }
-
-    private static void swapRedBlue(byte[] pixels, int length)
-    {
-        for (int index = 0; index + 3 < length; index += 4)
-            (pixels[index], pixels[index + 2]) = (pixels[index + 2], pixels[index]);
     }
 
     private static Border createGuide()

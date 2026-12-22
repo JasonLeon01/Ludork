@@ -53,7 +53,7 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
         blueprintPreview = new BlueprintPreviewSession(previews);
         blueprintPreview.FrameChanged += onPreviewFrameChanged;
         icon = placeholder;
-        image = Path.GetExtension(fullPath).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp";
+        image = MediaFileTypes.IsImage(fullPath);
     }
 
     public string FullPath { get; private set; }
@@ -89,7 +89,7 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
         dataInfo = null;
         if (!IsDirectory)
         {
-            image = Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp";
+            image = MediaFileTypes.IsImage(path);
             placeholder = MediaFileThumbnail.GetPlaceholder(path);
         }
         OnPropertyChanged(nameof(FullPath));
@@ -181,7 +181,7 @@ public sealed class FileExplorerEntryViewModel : ViewModelBase, IDisposable
             {
                 MaterialPreviewFrame frame = await previews.MaterialPreviews.GetThumbnailAsync(materialPath, token);
                 token.ThrowIfCancellationRequested();
-                materialFrame = Controls.PreviewFrameSurface.CreateBitmap(frame.Width, frame.Height, frame.Stride, frame.Pixels);
+                materialFrame = Ludork.Plugin.Avalonia.PreviewBitmapFactory.CreateBgra8888(frame.Width, frame.Height, frame.Stride, frame.Pixels);
             }
             else if (image)
                 loaded = await thumbnails.AcquireAsync(assetPaths.ResolveReadPath(FullPath), presentationSize, token);

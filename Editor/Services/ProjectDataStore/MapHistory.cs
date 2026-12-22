@@ -62,7 +62,7 @@ public sealed partial class ProjectDataStore
                 validateMapHistoryReferences(references);
             if (impact.Tags.Count != 0)
                 validateMapHistoryTags(document.Key, target.InternalData!, impact.Tags
-                    .Select(actor => getString(actor.Actor["tag"]) ?? string.Empty)
+                    .Select(actor => JsonScalar.String(actor.Actor, "tag", string.Empty))
                     .Where(tag => tag.Length != 0).ToHashSet(StringComparer.Ordinal));
             if (!current())
                 return new HistoryResult(false, LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED"));
@@ -123,12 +123,12 @@ public sealed partial class ProjectDataStore
         Dictionary<string, int> counts = new(StringComparer.Ordinal);
         foreach (MapDataService.MapActorCollection collection in WorldDataService.enumerateActorCollections(source))
             foreach (JsonObject actor in collection.Actors.OfType<JsonObject>())
-                if (getString(actor["tag"]) is string tag)
+                if (JsonScalar.String(actor["tag"]) is string tag)
                     counts[tag] = counts.GetValueOrDefault(tag) + 1;
         HashSet<string> added = new(StringComparer.Ordinal);
         foreach (MapDataService.MapActorCollection collection in WorldDataService.enumerateActorCollections(target))
             foreach (JsonObject actor in collection.Actors.OfType<JsonObject>())
-                if (getString(actor["tag"]) is string tag && tag.Length != 0)
+                if (JsonScalar.String(actor["tag"]) is string tag && tag.Length != 0)
                 {
                     if (counts.GetValueOrDefault(tag) == 0)
                         added.Add(tag);
@@ -145,7 +145,7 @@ public sealed partial class ProjectDataStore
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (MapDataService.MapActorCollection collection in WorldDataService.enumerateActorCollections(candidate))
             foreach (JsonObject actor in collection.Actors.OfType<JsonObject>())
-                if (getString(actor["tag"]) is string tag && changed.Contains(tag) && !seen.Add(tag))
+                if (JsonScalar.String(actor["tag"]) is string tag && changed.Contains(tag) && !seen.Add(tag))
                     throw new InvalidDataException($"Undo/Redo cannot restore a duplicate actor tag: {tag}");
         int separator = mapKey.IndexOf('/');
         if (separator > 0 && sections["WorldMaps"].ContainsKey(mapKey[..separator]))

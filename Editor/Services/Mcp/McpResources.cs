@@ -130,9 +130,9 @@ internal static class McpResources
         string directory = args["directory"]?.GetValue<string>() ?? "Assets";
         if (directory != "Assets" && !directory.StartsWith("Assets/", StringComparison.Ordinal)
             || !directory.Split('/').All(McpFiles.ValidSegment)
-            || !EditorPathSandbox.TryResolve(context.Data.ProjectPath, directory, out string path, allowMissing: true)
+            || !context.Data.TryResolveProjectPath(directory, out string path, allowMissing: true)
             || !context.Data.AssetPaths.DirectoryExists(path)
-            || !EditorPathSandbox.TryResolve(context.Data.ProjectPath, context.Data.AssetPaths.ResolveReadPath(path), out _))
+            || !context.Data.TryResolveProjectPath(context.Data.AssetPaths.ResolveReadPath(path), out _))
             throw new McpException("invalid_path", "Expected an Assets directory without links.");
         ProjectAssetPathEntry[] entries = context.Data.AssetPaths.EnumerateEntries(path)
             .Where(item => matches(Path.GetFileName(item.Path), args)).OrderBy(item => item.Path, StringComparer.Ordinal).ToArray();

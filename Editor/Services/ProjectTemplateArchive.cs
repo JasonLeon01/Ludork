@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -55,9 +56,7 @@ internal static class ProjectTemplateArchive
         IProgress<ProjectTemplateProgress> progress, CancellationToken cancellationToken, bool? includeServer = null)
     {
         progress.Report(new(ProjectTemplateStage.Copying, 0, null));
-        string sourceRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
-        if (targetPath.StartsWith(sourceRoot + Path.DirectorySeparatorChar,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (EditorPathSandbox.IsSameOrChildPath(sourcePath, targetPath))
             throw invalidArchive(targetPath);
         List<ArchiveLink> links = [];
         List<(string Path, UnixFileMode Mode)> directoryModes = [];
@@ -189,18 +188,14 @@ internal static class ProjectTemplateArchive
 
     private static void requireInsideRoot(string root, string path)
     {
-        string normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-        StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!string.Equals(path, normalizedRoot, comparison)
-            && !path.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, comparison))
+        if (!EditorPathSandbox.IsSameOrChildPath(root, path))
             throw invalidArchive(path);
     }
 
     private static void requireFilePath(string root, string path)
     {
         if (string.Equals(Path.TrimEndingDirectorySeparator(root), path,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            FileSystemPaths.PlatformComparison))
             throw invalidArchive(path);
     }
 
@@ -209,8 +204,7 @@ internal static class ProjectTemplateArchive
     {
         string commonPath = Path.GetFullPath(ProjectToolConstants.ServerCommonLink, root);
         ArchiveLink? commonLink = null;
-        Dictionary<string, ArchiveLink> byPath = new(OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        Dictionary<string, ArchiveLink> byPath = new(FileSystemPaths.PlatformComparer);
         foreach (ArchiveLink link in links)
         {
             cancellationToken.ThrowIfCancellationRequested();

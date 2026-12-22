@@ -163,7 +163,7 @@ public sealed partial class GeneralDataService
         string eventName = name.Trim();
         if (!isValidGeneralEventName(eventName)
             || !generalDocuments.TryGetValue(typeKey, out JsonObject? type)
-            || type["events"] is JsonArray current && current.Any(value => ProjectDataStore.getString(value) == eventName))
+            || type["events"] is JsonArray current && current.Any(value => JsonScalar.String(value) == eventName))
         {
             return false;
         }
@@ -181,8 +181,8 @@ public sealed partial class GeneralDataService
         if (!isValidGeneralEventName(eventName)
             || !generalDocuments.TryGetValue(typeKey, out JsonObject? type)
             || type["events"] is not JsonArray events
-            || !events.Any(value => ProjectDataStore.getString(value) == oldName)
-            || events.Any(value => ProjectDataStore.getString(value) == eventName))
+            || !events.Any(value => JsonScalar.String(value) == oldName)
+            || events.Any(value => JsonScalar.String(value) == eventName))
         {
             return false;
         }
@@ -201,7 +201,7 @@ public sealed partial class GeneralDataService
         generalDocuments.RecordChange(typeKey);
         for (int index = 0; index < events.Count; index++)
         {
-            if (ProjectDataStore.getString(events[index]) == oldName)
+            if (JsonScalar.String(events[index]) == oldName)
                 events[index] = eventName;
         }
         foreach (JsonObject member in getGeneralMembers(type))
@@ -220,14 +220,14 @@ public sealed partial class GeneralDataService
     public bool DeleteGeneralEvent(string typeKey, string name)
     {
         if (!generalDocuments.TryGetValue(typeKey, out JsonObject? type)
-            || type["events"] is not JsonArray events || !events.Any(value => ProjectDataStore.getString(value) == name))
+            || type["events"] is not JsonArray events || !events.Any(value => JsonScalar.String(value) == name))
         {
             return false;
         }
         generalDocuments.RecordChange(typeKey);
         for (int index = events.Count - 1; index >= 0; index--)
         {
-            if (ProjectDataStore.getString(events[index]) == name)
+            if (JsonScalar.String(events[index]) == name)
                 events.RemoveAt(index);
         }
         if (events.Count == 0)

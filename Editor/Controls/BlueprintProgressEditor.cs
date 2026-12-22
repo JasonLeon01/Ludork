@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Services;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Ludork.Views.Utils;
@@ -52,7 +53,7 @@ internal sealed class BlueprintProgressEditor : Grid
                 return;
             setValue(decimal.ToDouble(number.Value ?? 0), true);
         };
-        setValue(readDouble(value, range.Minimum), false);
+        setValue(JsonScalar.NumberFromText(value, range.Minimum), false);
     }
 
     public event EventHandler<BlueprintProgressValueChangedEventArgs>? ValueChanged;
@@ -93,22 +94,6 @@ internal sealed class BlueprintProgressEditor : Grid
         int separator = text.IndexOf('.');
         int decimals = separator < 0 ? 0 : Math.Min(6, text.Length - separator - 1);
         return Math.Round(value, decimals);
-    }
-
-    private static double readDouble(JsonNode? value, double fallback)
-    {
-        if (value is JsonValue json)
-        {
-            if (json.TryGetValue(out double number))
-                return number;
-            if (json.TryGetValue(out int integer))
-                return integer;
-            if (json.TryGetValue(out decimal decimalValue))
-                return decimal.ToDouble(decimalValue);
-        }
-        return double.TryParse(value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
-            ? parsed
-            : fallback;
     }
 
     private static decimal toDecimal(double value)

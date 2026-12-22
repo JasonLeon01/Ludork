@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System.Text.Json.Nodes;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -9,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -48,6 +48,9 @@ public sealed partial class FileExplorerViewModel : ViewModelBase, IDisposable
         this.projectPath = Path.GetFullPath(projectPath);
         this.projectConfig = projectConfig;
         this.gameData = gameData;
+        entriesByPath = new(PathComparer);
+        pendingDocumentUpdates = new(PathComparer);
+        expandedDirectories = new(PathComparer);
         this.previewService = previewService;
         this.referenceIndex = referenceIndex;
         if (EditorLayoutService.Settings is EditorSettings settings)
@@ -220,7 +223,7 @@ public sealed partial class FileExplorerViewModel : ViewModelBase, IDisposable
         bool changesDirectory = false;
         foreach (string path in paths)
         {
-            if (!isEditablePath(path) || EditorPathSandbox.IsSameOrChildPath(path, target))
+            if (!isEditablePath(path) || gameData.IsSameOrChildPath(path, target))
                 return false;
             if (!PathComparer.Equals(Path.GetDirectoryName(path), target))
                 changesDirectory = true;
@@ -255,38 +258,9 @@ public sealed partial class FileExplorerViewModel : ViewModelBase, IDisposable
 
     private static bool openInFileManager(string path, bool select)
     {
-        ProcessStartInfo startInfo = new();
-        if (OperatingSystem.IsMacOS())
-        {
-            startInfo.FileName = "/usr/bin/open";
-            startInfo.UseShellExecute = false;
-            if (select)
-                startInfo.ArgumentList.Add("-R");
-            startInfo.ArgumentList.Add(path);
-        }
-        else if (OperatingSystem.IsWindows())
-        {
-            startInfo.FileName = "explorer.exe";
-            startInfo.UseShellExecute = false;
-            if (select)
-                startInfo.Arguments = $"/select,\"{path}\"";
-            else
-                startInfo.ArgumentList.Add(path);
-        }
-        else
-        {
-            startInfo.FileName = "xdg-open";
-            startInfo.UseShellExecute = false;
-            startInfo.ArgumentList.Add(select ? Path.GetDirectoryName(path) ?? path : path);
-        }
-        return startProcess(startInfo);
-    }
-
-    private static bool startProcess(ProcessStartInfo startInfo)
-    {
         try
         {
-            Process.Start(startInfo);
+            SystemLauncher.Open(path, select);
             return true;
         }
         catch (Win32Exception)

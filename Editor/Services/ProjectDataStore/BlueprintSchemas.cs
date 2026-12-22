@@ -277,8 +277,8 @@ public sealed partial class ProjectDataStore
         {
             foreach (JsonObject actor in collection.Actors.OfType<JsonObject>())
             {
-                string tag = getString(actor["tag"]) ?? string.Empty;
-                string? reference = getString(actor["bp"]);
+                string tag = JsonScalar.String(actor, "tag", string.Empty);
+                string? reference = JsonScalar.String(actor["bp"]);
                 actorTags.Add(tag);
                 JsonNode? values = overrides?[tag];
                 if (overrides?.ContainsKey(tag) == true && values is not JsonObject)

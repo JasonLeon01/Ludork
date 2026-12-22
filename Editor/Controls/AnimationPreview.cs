@@ -228,8 +228,7 @@ public sealed class AnimationPreview : Control, IDisposable
         CancellationToken token = imageRequest.Token;
         foreach (string asset in assets.Distinct(StringComparer.Ordinal))
         {
-            string extension = System.IO.Path.GetExtension(asset);
-            if (new[] { ".png", ".jpg", ".jpeg", ".bmp", ".webp" }.Contains(extension, StringComparer.OrdinalIgnoreCase))
+            if (MediaFileTypes.IsImage(asset))
                 loadAsset(asset, token);
         }
     }

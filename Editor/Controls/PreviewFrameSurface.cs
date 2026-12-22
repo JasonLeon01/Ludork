@@ -2,9 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform;
+using Ludork.Plugin.Avalonia;
 using Ludork.Services;
-using System.Runtime.InteropServices;
 
 namespace Ludork.Controls;
 
@@ -22,21 +21,10 @@ public class PreviewFrameSurface : Border
         MinHeight = 240;
     }
 
-    internal static WriteableBitmap CreateBitmap(int width, int height, int stride, byte[] pixels)
-    {
-        WriteableBitmap next = new(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-        using (ILockedFramebuffer buffer = next.Lock())
-        {
-            for (int row = 0; row < height; row++)
-                Marshal.Copy(pixels, row * stride, buffer.Address + row * buffer.RowBytes, width * 4);
-        }
-        return next;
-    }
-
     public void SetFrame(int width, int height, int stride, byte[] pixels)
     {
         WriteableBitmap? previous = bitmap;
-        bitmap = CreateBitmap(width, height, stride, pixels);
+        bitmap = PreviewBitmapFactory.CreateBgra8888(width, height, stride, pixels);
         image.Source = bitmap;
         previous?.Dispose();
     }

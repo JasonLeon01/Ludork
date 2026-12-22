@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -59,14 +60,59 @@ public static class FilePersistence
 
     public static void MoveDirectory(string source, string destination)
     {
-        run(() => Directory.Move(source, destination));
+        if (!OperatingSystem.IsMacOS())
+        {
+            run(() => Directory.Move(source, destination));
+            return;
+        }
+        const uint renameExclusive = 0x00000004;
+        if (renameDirectoryOnMacOS(source, destination, renameExclusive) != 0)
+            throw new IOException($"{destination}: {Marshal.GetLastPInvokeErrorMessage()}");
+    }
+
+    [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "renamex_np", CharSet = CharSet.Ansi, SetLastError = true)]
+    private static extern int renameDirectoryOnMacOS(string source, string destination, uint flags);
+
+    public static void MovePath(string source, string destination, bool caseOnly)
+    {
+        source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
+        destination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        Action<string, string> move = Directory.Exists(source) ? MoveDirectory : (from, to) => MoveFile(from, to);
+        if (!caseOnly)
+        {
+            move(source, destination);
+            return;
+        }
+        string temporary = Path.Combine(parentDirectory(source),
+            ".ludork-case-move-" + Guid.NewGuid().ToString("N"));
+        move(source, temporary);
+        try
+        {
+            move(temporary, destination);
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                move(temporary, source);
+            }
+            catch (Exception rollback)
+            {
+                throw new IOException($"{failure.Message} Rollback failed for {source}: {rollback.Message} Recovery path: {temporary}",
+                    new AggregateException(failure, rollback));
+            }
+            throw;
+        }
     }
 
     public static string CreateTemporaryPath(string destination)
     {
-        string directory = Path.GetDirectoryName(Path.GetFullPath(destination))!;
-        return Path.Combine(directory, "." + Path.GetFileName(destination) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+        string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        return Path.Combine(parentDirectory(path), "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
     }
+
+    private static string parentDirectory(string path) =>
+        Path.GetDirectoryName(path) ?? throw new ArgumentException("A filesystem root has no parent directory.", nameof(path));
 
     public static void WriteDurable(string path, Action<Stream> write)
     {

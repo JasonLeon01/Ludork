@@ -113,8 +113,8 @@ public sealed class SubtitleTimeline : Panel
             && sectionEntries.Length == sections.Count && index >= 0 && index < sectionEntries.Length
             && sectionEntries[index] is SectionEntry entry && ReferenceEquals(entry.Section, sections[index]))
         {
-            double start = Number(entry.Section["startTime"]);
-            double end = Number(entry.Section["endTime"]);
+            double start = JsonScalar.FiniteNumber(entry.Section["startTime"]);
+            double end = JsonScalar.FiniteNumber(entry.Section["endTime"]);
             if (entry.Start == start && entry.End == end)
                 return;
             entry.Start = start;
@@ -129,7 +129,7 @@ public sealed class SubtitleTimeline : Panel
             {
                 if (sections[position] is JsonObject section)
                     sectionEntries[position] = new SectionEntry(section, position,
-                        Number(section["startTime"]), Number(section["endTime"]));
+                        JsonScalar.FiniteNumber(section, "startTime"), JsonScalar.FiniteNumber(section, "endTime"));
             }
             intervals.Reset(sectionEntries.OfType<SectionEntry>());
             sectionLabels.Clear();
@@ -346,5 +346,4 @@ public sealed class SubtitleTimeline : Panel
     }
 
     private double timeAt(Point point) => Math.Max(0, Math.Round((point.X - 12) / pixelsPerSecond, 3));
-    private static double Number(JsonNode? value) => value is JsonValue number && number.TryGetValue(out double result) && double.IsFinite(result) ? result : 0;
 }

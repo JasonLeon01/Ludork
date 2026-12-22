@@ -75,7 +75,7 @@ internal static partial class McpAuthoring
         if (JsonScalar.String(field["root"]) != "Data")
             return GameAssetPath.TryToProjectFile(store.ProjectPath, path, out _);
         string file = "Data/" + text(field, "base") + "/" + path;
-        return GameDataPath.IsCanonical(file) && EditorPathSandbox.TryResolve(store.ProjectPath, file, out _, allowMissing: true);
+        return GameDataPath.IsCanonical(file) && store.TryResolveProjectPath(file, out _, allowMissing: true);
     }
 
     private static void editGeneral(ProjectDataStore store, string key, JsonObject changes)

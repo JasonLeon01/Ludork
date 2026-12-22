@@ -288,11 +288,11 @@ internal static class GameVariableLuaCodec
         {
             GameVariableType.Bool => kind is JsonValueKind.True or JsonValueKind.False,
             GameVariableType.Int => kind == JsonValueKind.Number
-                && tryReadNumber(value, out double integer)
+                && JsonScalar.TryGetNumber(value, out double integer)
                 && integer == Math.Truncate(integer)
                 && integer is >= int.MinValue and <= int.MaxValue,
             GameVariableType.Float => kind == JsonValueKind.Number
-                && tryReadNumber(value, out double number)
+                && JsonScalar.TryGetNumber(value, out double number)
                 && double.IsFinite(number),
             GameVariableType.String => kind == JsonValueKind.String,
             GameVariableType.List => value is JsonArray,
@@ -328,7 +328,7 @@ internal static class GameVariableLuaCodec
         }
         JsonValueKind kind = value.GetValueKind();
         if (kind == JsonValueKind.Number
-            && (!tryReadNumber(value, out double number) || !double.IsFinite(number)))
+            && (!JsonScalar.TryGetNumber(value, out double number) || !double.IsFinite(number)))
         {
             throw new InvalidDataException("Initial values must contain finite numbers");
         }
@@ -421,7 +421,7 @@ internal static class GameVariableLuaCodec
                 builder.Append(LuaStringLiteral.Quote(value.GetValue<string>()));
                 return;
             case JsonValueKind.Number:
-                if (tryReadNumber(value, out double number) && double.IsFinite(number))
+                if (JsonScalar.TryGetNumber(value, out double number) && double.IsFinite(number))
                 {
                     builder.Append(number.ToString("R", CultureInfo.InvariantCulture));
                     return;
@@ -438,7 +438,7 @@ internal static class GameVariableLuaCodec
     {
         if (type == GameVariableType.Float
             && value.GetValueKind() == JsonValueKind.Number
-            && tryReadNumber(value, out double number)
+            && JsonScalar.TryGetNumber(value, out double number)
             && double.IsFinite(number))
         {
             string text = number.ToString("R", CultureInfo.InvariantCulture);
@@ -508,78 +508,6 @@ internal static class GameVariableLuaCodec
         string firstLine = newline < 0 ? text : text[..newline].TrimEnd('\r');
         if (!string.Equals(firstLine, GameVariableService.GeneratedMarker, StringComparison.Ordinal))
             throw new InvalidDataException($"{path} is not owned by the game variable manager");
-    }
-
-    private static bool tryReadNumber(JsonNode value, out double result)
-    {
-        if (value is not JsonValue json)
-        {
-            result = 0;
-            return false;
-        }
-        if (json.TryGetValue(out double doubleValue))
-        {
-            result = doubleValue;
-            return true;
-        }
-        if (json.TryGetValue(out float floatValue))
-        {
-            result = floatValue;
-            return true;
-        }
-        if (json.TryGetValue(out decimal decimalValue))
-        {
-            result = (double)decimalValue;
-            return true;
-        }
-        if (json.TryGetValue(out long longValue))
-        {
-            result = longValue;
-            return true;
-        }
-        if (json.TryGetValue(out ulong unsignedValue))
-        {
-            result = unsignedValue;
-            return true;
-        }
-        if (json.TryGetValue(out int intValue))
-        {
-            result = intValue;
-            return true;
-        }
-        if (json.TryGetValue(out uint uintValue))
-        {
-            result = uintValue;
-            return true;
-        }
-        if (json.TryGetValue(out short shortValue))
-        {
-            result = shortValue;
-            return true;
-        }
-        if (json.TryGetValue(out ushort ushortValue))
-        {
-            result = ushortValue;
-            return true;
-        }
-        if (json.TryGetValue(out byte byteValue))
-        {
-            result = byteValue;
-            return true;
-        }
-        if (json.TryGetValue(out sbyte sbyteValue))
-        {
-            result = sbyteValue;
-            return true;
-        }
-        if (json.TryGetValue(out JsonElement element)
-            && element.ValueKind == JsonValueKind.Number
-            && element.TryGetDouble(out result))
-        {
-            return true;
-        }
-        result = 0;
-        return false;
     }
 
     private static string typeName(GameVariableType type)

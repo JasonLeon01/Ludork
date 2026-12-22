@@ -27,7 +27,7 @@ public sealed partial class FileExplorerViewModel
     private DirectoryReadResult readSearchResults(string directory, string query, DocumentPath[] documents,
         HashSet<string> textConfigKeys, CancellationToken token)
     {
-        TextConfigVisibility textVisibility = new(projectPath, textConfigKeys);
+        TextConfigVisibility textVisibility = new(gameData, textConfigKeys);
         HashSet<string> hidden = getHiddenPaths(documents);
         Dictionary<string, DirectoryEntry> paths = new(PathComparer);
         Dictionary<string, bool> directoryVisibility = new(PathComparer);
@@ -35,7 +35,7 @@ public sealed partial class FileExplorerViewModel
         Stack<string> pending = new();
         if (gameData.AssetPaths.DirectoryExists(directory))
             pending.Push(directory);
-        else if (!documents.Any(document => document.Exists && document.Paths.Any(path => EditorPathSandbox.IsSameOrChildPath(directory, path))))
+        else if (!documents.Any(document => document.Exists && document.Paths.Any(path => gameData.IsSameOrChildPath(directory, path))))
             throw new DirectoryNotFoundException(directory);
         while (pending.TryPop(out string? current))
         {
@@ -83,7 +83,7 @@ public sealed partial class FileExplorerViewModel
             {
                 token.ThrowIfCancellationRequested();
                 if (!Path.GetFileName(path).Contains(query, StringComparison.OrdinalIgnoreCase)
-                    || !EditorPathSandbox.IsSameOrChildPath(directory, path) || PathComparer.Equals(directory, path))
+                    || !gameData.IsSameOrChildPath(directory, path) || PathComparer.Equals(directory, path))
                     continue;
                 try
                 {
@@ -130,7 +130,7 @@ public sealed partial class FileExplorerViewModel
         return true;
     }
 
-    private static HashSet<string> getHiddenPaths(DocumentPath[] documents)
+    private HashSet<string> getHiddenPaths(DocumentPath[] documents)
     {
         HashSet<string> hidden = documents.Where(document => document.Path != document.SavedPath || !document.Exists)
             .Select(document => document.SavedPath).ToHashSet(PathComparer);

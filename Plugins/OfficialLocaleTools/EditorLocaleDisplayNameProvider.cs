@@ -16,7 +16,7 @@ internal sealed class EditorLocaleDisplayNameProvider : IDisplayNameProvider
     private readonly object _sync = new object();
     private readonly Dictionary<string, CachedCatalog> _cache =
         new Dictionary<string, CachedCatalog>(
-            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            FileSystemPaths.PlatformComparer);
 
     public string? Resolve(DisplayNameContext context)
     {

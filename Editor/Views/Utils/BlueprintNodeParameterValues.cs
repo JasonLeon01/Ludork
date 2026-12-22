@@ -60,13 +60,6 @@ internal static class BlueprintNodeParameterValues
             .Replace("{y}", JsonScalar.IntegerFromText(position[1]).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
-    public static string GetString(JsonNode? value)
-    {
-        return value is JsonValue scalar && scalar.TryGetValue(out string? text)
-            ? text ?? string.Empty
-            : string.Empty;
-    }
-
     public static IReadOnlyList<RouteStep> GetRouteSteps(JsonNode? value)
     {
         JsonArray route = NormalizeRoute(value);
@@ -86,5 +79,4 @@ internal static class BlueprintNodeParameterValues
             result.Add(new JsonArray(step.X, step.Y));
         return result;
     }
-
 }

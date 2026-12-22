@@ -150,10 +150,10 @@ public sealed class UiPreviewClient : IAsyncDisposable
             }
             if (cancellationToken.IsCancellationRequested || !connection.IsReady)
                 return null;
-            if (!string.Equals(getString(response, "type"), RuntimeConstants.PreviewFrame, StringComparison.Ordinal))
+            if (JsonScalar.String(response["type"]) != RuntimeConstants.PreviewFrame)
             {
                 throw new InvalidDataException(
-                    getString(response, "message", "PreviewHost returned an invalid response."));
+                    JsonScalar.String(response, "message", "PreviewHost returned an invalid response."));
             }
             long responseGeneration = response["generation"]?.GetValue<long>() ?? 0;
             return responseGeneration == requestGeneration
@@ -198,12 +198,12 @@ public sealed class UiPreviewClient : IAsyncDisposable
             JsonObject response = await connection.ExchangeAsync(request, CancellationToken.None);
             if (cancellationToken.IsCancellationRequested || !connection.IsReady)
                 return null;
-            if (!string.Equals(getString(response, "type"), RuntimeConstants.PreviewHitTest, StringComparison.Ordinal)
+            if (JsonScalar.String(response["type"]) != RuntimeConstants.PreviewHitTest
                 || response["generation"]?.GetValue<long>() != frameGeneration)
             {
                 return null;
             }
-            string nodeName = getString(response, "nodeName");
+            string nodeName = JsonScalar.String(response, "nodeName", "");
             return nodeName.Length == 0 ? null : nodeName;
         }
         catch (OperationCanceledException)
@@ -247,10 +247,10 @@ public sealed class UiPreviewClient : IAsyncDisposable
             JsonObject response = await connection.ExchangeAsync(request, CancellationToken.None);
             if (cancellationToken.IsCancellationRequested || !connection.IsReady)
                 return null;
-            if (getString(response, "type") != RuntimeConstants.PreviewReparentSlot || response["slot"] is not JsonObject slot)
+            if (JsonScalar.String(response["type"]) != RuntimeConstants.PreviewReparentSlot || response["slot"] is not JsonObject slot)
             {
                 setState(UiPreviewClientState.Faulted,
-                    getString(response, "message", "PreviewHost returned an invalid reparent Slot."));
+                    JsonScalar.String(response, "message", "PreviewHost returned an invalid reparent Slot."));
                 return null;
             }
             return (JsonObject)slot.DeepClone();
@@ -274,52 +274,39 @@ public sealed class UiPreviewClient : IAsyncDisposable
 
     private UiPreviewFrame readFrame(JsonObject response, long responseGeneration)
     {
-        int designWidth = response["designWidth"]?.GetValue<int>() ?? 0;
-        int designHeight = response["designHeight"]?.GetValue<int>() ?? 0;
-        int width = response["width"]?.GetValue<int>() ?? 0;
-        int height = response["height"]?.GetValue<int>() ?? 0;
-        double renderScale = getDouble(response, "renderScale");
-        int minimumStride = checked(width * 4);
-        int stride = response["stride"]?.GetValue<int>() ?? minimumStride;
-        if (designWidth <= 0
-            || designHeight <= 0
-            || width <= 0
-            || height <= 0
-            || !double.IsFinite(renderScale)
-            || renderScale <= 0
-            || stride < minimumStride)
-        {
+        int designWidth = JsonScalar.Int32(response, "designWidth");
+        int designHeight = JsonScalar.Int32(response, "designHeight");
+        double renderScale = JsonScalar.Number(response, "renderScale");
+        if (designWidth <= 0 || designHeight <= 0 || !double.IsFinite(renderScale) || renderScale <= 0)
             throw new InvalidDataException("PreviewHost returned invalid frame dimensions.");
-        }
-        int byteLength = checked(stride * height);
-        byte[] pixels = connection.ReadPixels(response, byteLength);
+        PreviewFramePixels frame = connection.ReadFramePixels(response, requirePacked: false);
         List<UiPreviewNodeGeometry> nodes = [];
         if (response["nodes"] is JsonArray nodeData)
         {
             foreach (JsonObject node in nodeData.OfType<JsonObject>())
             {
                 nodes.Add(new UiPreviewNodeGeometry(
-                    getString(node, "nodeName"),
-                    getDouble(node, "x"),
-                    getDouble(node, "y"),
-                    getDouble(node, "width"),
-                    getDouble(node, "height"),
-                    getDouble(node, "clipX"),
-                    getDouble(node, "clipY"),
-                    getDouble(node, "clipWidth"),
-                    getDouble(node, "clipHeight"),
-                    node["drawOrder"]?.GetValue<int>() ?? 0,
-                    node["visible"]?.GetValue<bool>() != false));
+                    JsonScalar.String(node, "nodeName", ""),
+                    JsonScalar.Number(node, "x"),
+                    JsonScalar.Number(node, "y"),
+                    JsonScalar.Number(node, "width"),
+                    JsonScalar.Number(node, "height"),
+                    JsonScalar.Number(node, "clipX"),
+                    JsonScalar.Number(node, "clipY"),
+                    JsonScalar.Number(node, "clipWidth"),
+                    JsonScalar.Number(node, "clipHeight"),
+                    JsonScalar.Int32(node, "drawOrder"),
+                    JsonScalar.Bool(node, "visible", true)));
             }
         }
         return new UiPreviewFrame(
             designWidth,
             designHeight,
-            width,
-            height,
-            stride,
+            frame.Width,
+            frame.Height,
+            frame.Stride,
             renderScale,
-            pixels,
+            frame.Pixels,
             nodes,
             responseGeneration);
     }
@@ -363,15 +350,5 @@ public sealed class UiPreviewClient : IAsyncDisposable
         State = state;
         StatusMessage = message;
         StateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private static string getString(JsonObject value, string propertyName, string fallback = "")
-    {
-        return value[propertyName]?.GetValue<string>() ?? fallback;
-    }
-
-    private static double getDouble(JsonObject value, string propertyName)
-    {
-        return value[propertyName]?.GetValue<double>() ?? 0;
     }
 }

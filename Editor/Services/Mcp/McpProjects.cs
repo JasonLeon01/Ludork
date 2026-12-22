@@ -60,8 +60,8 @@ internal static class McpProjects
                 IEnumerable<string> paths = context.Data.Documents.ModifiedDocuments.SelectMany(document =>
                     context.Data.Documents.GetPaths(document).Append(document.SavedPath))
                     .Concat(context.Data.MapOrder.GetModifiedPaths());
-                foreach (string path in paths.Distinct(ProjectDiskSnapshot.PathComparer))
-                    if (!EditorPathSandbox.TryResolve(context.Data.ProjectPath, path, out _, allowMissing: true))
+                foreach (string path in paths.Distinct(context.Data.FileSystemComparer))
+                    if (!context.Data.TryResolveProjectPath(path, out _, allowMissing: true))
                         throw new McpException("invalid_path", "A pending save path is inaccessible or linked.");
                 ProjectSaveAttempt result = await context.Session.ProjectSave.TrySaveAsync(false);
                 if (!result.Success)

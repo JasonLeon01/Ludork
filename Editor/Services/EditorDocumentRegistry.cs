@@ -6,17 +6,16 @@ using System.Text.Json.Nodes;
 
 namespace Ludork.Services;
 
-public sealed partial class EditorDocumentRegistry
+public sealed partial class EditorDocumentRegistry(StringComparer pathComparer)
 {
     private readonly List<EditorDocument> documents = [];
     private readonly Dictionary<(string Section, string Key), List<EditorDocument>> documentsByKey = [];
-    private readonly Dictionary<string, List<EditorDocument>> documentsByPath = new(OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly Dictionary<string, List<EditorDocument>> documentsByPath = new(pathComparer);
     private readonly Dictionary<EditorDocument, (string Section, string Key, string Path, long Order)> identities = [];
+    internal StringComparer PathComparer => pathComparer;
     private long nextRegistrationOrder;
     private IReadOnlyList<EditorDocument>? allDocuments;
-    private readonly Dictionary<string, EditorDocument> additionalPaths = new(OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly Dictionary<string, EditorDocument> additionalPaths = new(pathComparer);
     private readonly Dictionary<EditorDocument, HashSet<string>> documentAliases = [];
     private long nextGestureId;
     private readonly Stack<NotificationScope> notificationScopes = [];
@@ -45,7 +44,7 @@ public sealed partial class EditorDocumentRegistry
     public IReadOnlyList<string> GetPaths(EditorDocument document)
     {
         return new[] { document.Path }.Concat(GetAdditionalPaths(document))
-            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray();
+            .Distinct(pathComparer).ToArray();
     }
 
     internal void BindPath(EditorDocument document, string path)

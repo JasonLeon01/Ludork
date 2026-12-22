@@ -1,3 +1,4 @@
+using Ludork.Plugin.Abstractions;
 using System.Collections.Generic;
 using CommunityToolkit.Mvvm.Input;
 using Ludork.Models;
@@ -320,10 +321,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             return;
         string assetsRoot = Path.Combine(GameData.ProjectPath, "Assets");
         string mapsRoot = Path.Combine(GameData.ProjectPath, "Data", "Maps");
-        string[] assets = paths.Where(path => EditorPathSandbox.IsSameOrChildPath(assetsRoot, path)).ToArray();
+        string[] assets = paths.Where(path => GameData.IsSameOrChildPath(assetsRoot, path)).ToArray();
         BlueprintPreviews.InvalidateExternalAssets(assets);
         ReferenceIndex.MarkDirty();
-        if (paths.Any(path => EditorPathSandbox.IsSameOrChildPath(mapsRoot, path)))
+        if (paths.Any(path => GameData.IsSameOrChildPath(mapsRoot, path)))
             MapWorkspace.refreshMaps();
         TileSelect.RefreshExternalAssets(assets);
         FileExplorers.RequestRefresh();
@@ -467,7 +468,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         try
         {
             GameData.AssetPaths.AssertCanWrite([path]);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            SystemLauncher.Open(path);
         }
         catch (Win32Exception exception)
         {

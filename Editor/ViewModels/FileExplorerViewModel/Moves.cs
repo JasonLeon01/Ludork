@@ -34,7 +34,7 @@ public sealed partial class FileExplorerViewModel
         foreach (string source in sources)
         {
             string destination = Path.Combine(target, Path.GetFileName(source));
-            if (!isEditablePath(source) || !pathExists(source) || EditorPathSandbox.IsSameOrChildPath(source, target))
+            if (!isEditablePath(source) || !pathExists(source) || gameData.IsSameOrChildPath(source, target))
             {
                 errors.Add($"{source}: {LocaleService.Get("MOVE_FILE_FAILED")}");
                 continue;
@@ -42,7 +42,7 @@ public sealed partial class FileExplorerViewModel
             bool duplicate = duplicates.Contains(source);
             if (!duplicate && pathsEqual(source, destination))
                 continue;
-            bool asset = EditorPathSandbox.IsSameOrChildPath(assetRoot, source);
+            bool asset = gameData.IsSameOrChildPath(assetRoot, source);
             if (duplicate || isMoveDestinationOccupied(source, destination, asset))
             {
                 errors.Add($"{source}: {LocaleService.Get("FILE_ALREADY_EXISTS").Replace("{name}", destination)}");
@@ -50,7 +50,7 @@ public sealed partial class FileExplorerViewModel
             }
             if (asset)
             {
-                if (!EditorPathSandbox.IsSameOrChildPath(assetRoot, target))
+                if (!gameData.IsSameOrChildPath(assetRoot, target))
                     errors.Add($"{source}: {LocaleService.Get("MOVE_FILE_FAILED")}");
                 else
                     assets.Add((source, destination));

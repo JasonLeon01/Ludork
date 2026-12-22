@@ -76,9 +76,9 @@ public sealed partial class BlueprintVariableForm
             return field.Dependency.Clone();
         JsonNode? rely = getMetadataNode(field, "Rely");
         if (rely is JsonObject relyMap
-            && getObjectString(relyMap, "source") is null
-            && getObjectString(relyMap, "key") is null
-            && getObjectString(relyMap, "var") is null
+            && JsonScalar.String(relyMap["source"]) is null
+            && JsonScalar.String(relyMap["key"]) is null
+            && JsonScalar.String(relyMap["var"]) is null
             && relyMap.TryGetPropertyValue(field.Name, out JsonNode? nestedRule)
             && nestedRule is not null)
         {
@@ -92,13 +92,13 @@ public sealed partial class BlueprintVariableForm
         }
         if (rely is not JsonObject rule)
             return null;
-        string? sourceName = getObjectString(rule, "source")
-            ?? getObjectString(rule, "key")
-            ?? getObjectString(rule, "var");
+        string? sourceName = JsonScalar.String(rule["source"])
+            ?? JsonScalar.String(rule["key"])
+            ?? JsonScalar.String(rule["var"]);
         if (string.IsNullOrWhiteSpace(sourceName))
             return null;
-        string operation = getObjectString(rule, "op")
-            ?? getObjectString(rule, "operator")
+        string operation = JsonScalar.String(rule["op"])
+            ?? JsonScalar.String(rule["operator"])
             ?? "==";
         rule.TryGetPropertyValue("value", out JsonNode? expected);
         return new BlueprintVariableDependency(sourceName, (expected)?.DeepClone(), operation);
@@ -127,19 +127,19 @@ public sealed partial class BlueprintVariableForm
             ?? getMetadataNode(field, "SliderVars")
             ?? getMetadataNode(field, "RangeVars");
         if (spec is JsonValue)
-            return new BlueprintVariableRange(0, getDouble(spec, 100), 1).Normalize();
+            return new BlueprintVariableRange(0, JsonScalar.NumberFromText(spec, 100), 1).Normalize();
         if (spec is JsonArray array)
         {
-            double minimum = array.Count > 0 ? getDouble(array[0], 0) : 0;
-            double maximum = array.Count > 1 ? getDouble(array[1], 100) : 100;
-            double step = array.Count > 2 ? getDouble(array[2], 1) : 1;
+            double minimum = array.Count > 0 ? JsonScalar.NumberFromText(array[0], 0) : 0;
+            double maximum = array.Count > 1 ? JsonScalar.NumberFromText(array[1], 100) : 100;
+            double step = array.Count > 2 ? JsonScalar.NumberFromText(array[2], 1) : 1;
             return new BlueprintVariableRange(minimum, maximum, step).Normalize();
         }
         if (spec is JsonObject range)
         {
-            double minimum = getDouble(range["minimum"] ?? range["min"], 0);
-            double maximum = getDouble(range["maximum"] ?? range["max"], 100);
-            double step = getDouble(range["step"], 1);
+            double minimum = JsonScalar.NumberFromText(range["minimum"] ?? range["min"], 0);
+            double maximum = JsonScalar.NumberFromText(range["maximum"] ?? range["max"], 100);
+            double step = JsonScalar.NumberFromText(range["step"], 1);
             return new BlueprintVariableRange(minimum, maximum, step).Normalize();
         }
         return new BlueprintVariableRange(0, 100, 1);
@@ -187,7 +187,7 @@ public sealed partial class BlueprintVariableForm
             return true;
         if (isPrimitiveType(type))
             return false;
-        return value is JsonValue json && json.TryGetValue(out bool _);
+        return JsonScalar.TryGetBool(value, out _);
     }
 
     private static bool isIntegerType(string type, JsonNode? value)
@@ -198,9 +198,7 @@ public sealed partial class BlueprintVariableForm
         }
         if (isPrimitiveType(type))
             return false;
-        if (value is not JsonValue json)
-            return false;
-        return json.TryGetValue(out int _) || json.TryGetValue(out long _);
+        return JsonScalar.TryGetInt64(value, out _);
     }
 
     private static bool isFloatType(string type, JsonNode? value)
@@ -268,10 +266,10 @@ public sealed partial class BlueprintVariableForm
             || values[0] is not JsonArray arguments || arguments.Count < 4)
             return fallback;
         return new RectRangeSelection(
-            getInt(arguments[0], fallback.X),
-            getInt(arguments[1], fallback.Y),
-            getInt(arguments[2], fallback.Width),
-            getInt(arguments[3], fallback.Height));
+            JsonScalar.IntegerFromText(arguments[0], fallback.X),
+            JsonScalar.IntegerFromText(arguments[1], fallback.Y),
+            JsonScalar.IntegerFromText(arguments[2], fallback.Width),
+            JsonScalar.IntegerFromText(arguments[3], fallback.Height));
     }
 
     private static JsonArray rectToJson(RectRangeSelection rect)
@@ -295,10 +293,10 @@ public sealed partial class BlueprintVariableForm
         JsonArray channels = flattenArray(value);
         if (channels.Count < 3)
             return Colors.White;
-        byte red = (byte)Math.Clamp(getInt(channels[0], 255), 0, 255);
-        byte green = (byte)Math.Clamp(getInt(channels[1], 255), 0, 255);
-        byte blue = (byte)Math.Clamp(getInt(channels[2], 255), 0, 255);
-        byte alpha = (byte)Math.Clamp(channels.Count > 3 ? getInt(channels[3], 255) : 255, 0, 255);
+        byte red = (byte)Math.Clamp(JsonScalar.IntegerFromText(channels[0], 255), 0, 255);
+        byte green = (byte)Math.Clamp(JsonScalar.IntegerFromText(channels[1], 255), 0, 255);
+        byte blue = (byte)Math.Clamp(JsonScalar.IntegerFromText(channels[2], 255), 0, 255);
+        byte alpha = (byte)Math.Clamp(channels.Count > 3 ? JsonScalar.IntegerFromText(channels[3], 255) : 255, 0, 255);
         return Color.FromArgb(alpha, red, green, blue);
     }
 
@@ -359,16 +357,7 @@ public sealed partial class BlueprintVariableForm
 
     private static string? getMetadataString(BlueprintVariableField field, string key)
     {
-        JsonNode? value = getMetadataNode(field, key);
-        return JsonScalar.TryGetString(value, out string result) ? result : null;
-    }
-
-    private static string? getObjectString(JsonObject value, string key)
-    {
-        return value.TryGetPropertyValue(key, out JsonNode? node)
-            && JsonScalar.TryGetString(node, out string result)
-            ? result
-            : null;
+        return JsonScalar.String(getMetadataNode(field, key));
     }
 
     private static string getText(JsonNode? value)
@@ -384,32 +373,16 @@ public sealed partial class BlueprintVariableForm
     {
         if (value is null)
             return "null";
-        if (value is JsonValue json && json.TryGetValue(out bool boolean))
+        if (JsonScalar.TryGetBool(value, out bool boolean))
             return boolean ? "true" : "false";
         return getText(value);
-    }
-
-    private static int getInt(JsonNode? value, int fallback = 0)
-    {
-        if (value is JsonValue json)
-        {
-            if (json.TryGetValue(out int integer))
-                return integer;
-            if (json.TryGetValue(out long longValue))
-                return (int)Math.Clamp(longValue, int.MinValue, int.MaxValue);
-            if (json.TryGetValue(out double number))
-                return (int)number;
-        }
-        return int.TryParse(getText(value), NumberStyles.Integer, CultureInfo.InvariantCulture, out int result)
-            ? result
-            : fallback;
     }
 
     private static decimal getDecimal(JsonNode? value)
     {
         if (decimal.TryParse(getText(value), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal number))
             return number;
-        double floating = getDouble(value);
+        double floating = JsonScalar.NumberFromText(value);
         return floating > 0 ? decimal.MaxValue : floating < 0 ? decimal.MinValue : 0;
     }
 
@@ -419,5 +392,4 @@ public sealed partial class BlueprintVariableForm
     }
 
     private readonly record struct VectorSpec(int Count, bool IsInteger, decimal Minimum, decimal Maximum);
-    private static double getDouble(JsonNode? value, double fallback = 0) => JsonScalar.NumberFromText(value, fallback);
 }

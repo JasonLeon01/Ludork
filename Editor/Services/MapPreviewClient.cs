@@ -75,15 +75,11 @@ internal sealed class MapPreviewClient(PreviewRuntimeService runtime) : IDisposa
         {
             throw new InvalidDataException(response["message"]?.GetValue<string>() ?? "Invalid map preview response.");
         }
-        int width = request["width"]!.GetValue<int>();
-        int height = request["height"]!.GetValue<int>();
-        if (response["width"]?.GetValue<int>() != width || response["height"]?.GetValue<int>() != height
-            || response["stride"]?.GetValue<int>() != checked(width * 4)
-            || response["pixelFormat"]?.GetValue<string>() != "Bgra8888Premultiplied")
+        if (JsonScalar.String(response["pixelFormat"]) != PreviewHostConnection.FramePixelFormat)
             throw new InvalidDataException("Invalid map preview frame layout.");
-        byte[] pixels = connection.ReadPixels(response, checked(width * height * 4));
+        PreviewFramePixels frame = connection.ReadFramePixels(response, request);
         long bitmapStarted = Stopwatch.GetTimestamp();
-        Bitmap bitmap = createBitmap(pixels, new PixelSize(width, height));
+        Bitmap bitmap = createBitmap(frame.Pixels, new PixelSize(frame.Width, frame.Height));
         response["previewBitmapMs"] = Stopwatch.GetElapsedTime(bitmapStarted).TotalMilliseconds;
         return (bitmap, response);
     }

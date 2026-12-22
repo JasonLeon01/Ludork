@@ -32,7 +32,7 @@ public sealed partial class ParticleEditor
         void updateOptions()
         {
             options.Children.Clear();
-            switch (text(settings, "type"))
+            switch (JsonScalar.String(settings, "type", string.Empty))
             {
                 case "texture":
                     addTexture(options, settings, distortion: true);

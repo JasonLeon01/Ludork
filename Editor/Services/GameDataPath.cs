@@ -56,8 +56,7 @@ public static class GameDataPath
     public static bool TryFromProjectFile(string projectDirectory, string filePath, out string dataPath)
     {
         dataPath = string.Empty;
-        if (!EditorPathSandbox.TryResolve(projectDirectory, filePath, out string fullPath)
-            || !File.Exists(fullPath))
+        if (!EditorPathSandbox.TryResolveProjectFile(projectDirectory, filePath, out string fullPath))
             return false;
         string relative = Path.GetRelativePath(projectDirectory, fullPath).Replace('\\', '/');
         if (!IsCanonical(relative))

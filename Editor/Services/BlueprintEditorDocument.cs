@@ -436,9 +436,4 @@ public sealed class BlueprintEditorDocument : IDisposable
             result[entry.Key == oldName ? newName : entry.Key] = entry.Value?.DeepClone();
         return result;
     }
-
-    private static string? getString(JsonNode? value)
-    {
-        return value is JsonValue scalar && scalar.TryGetValue(out string? text) ? text : null;
-    }
 }

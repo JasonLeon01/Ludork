@@ -81,29 +81,8 @@ public sealed partial class ProjectDataStore
         return JsonNode.DeepEquals(current, origin);
     }
 
-    internal static void deleteTemporaryFile(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-        }
-        catch (Exception exception) when (
-            exception is IOException
-            or UnauthorizedAccessException
-            or System.Security.SecurityException)
-        {
-        }
-    }
-
     internal static bool isUiDataType(JsonObject data, string expectedType)
     {
-        return string.Equals(getString(data["type"]), expectedType, StringComparison.Ordinal);
+        return string.Equals(JsonScalar.String(data["type"]), expectedType, StringComparison.Ordinal);
     }
-
-    internal static string? getString(JsonNode? value)
-    {
-        return value is JsonValue scalar && scalar.TryGetValue(out string? text) ? text : null;
-    }
-
 }

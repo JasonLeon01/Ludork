@@ -315,8 +315,8 @@ public sealed class WorldMapPanel : Grid, IDisposable
 
     private static string getWorldSizeText(JsonObject? manifest)
     {
-        int width = getInt(manifest?["width"]);
-        int height = getInt(manifest?["height"]);
+        int width = JsonScalar.Int32(manifest, "width");
+        int height = JsonScalar.Int32(manifest, "height");
         string localeKey = EditorZoomInput.IsMacOS
             ? "WORLD_SIZE_STATUS_MAC"
             : "WORLD_SIZE_STATUS";
@@ -333,13 +333,13 @@ public sealed class WorldMapPanel : Grid, IDisposable
         foreach (JsonNode? node in placements)
         {
             if (node is not JsonObject placement
-                || getString(placement["map"]) is not string childPath
+                || JsonScalar.String(placement["map"]) is not string childPath
                 || placement["rect"] is not JsonArray { Count: >= 2 } rect)
             {
                 continue;
             }
             string childKey = combineChildKey(worldKey, childPath);
-            result[childKey] = (getInt(rect[0]), getInt(rect[1]));
+            result[childKey] = (JsonScalar.Int32(rect[0]), JsonScalar.Int32(rect[1]));
         }
         return result;
     }
@@ -350,16 +350,6 @@ public sealed class WorldMapPanel : Grid, IDisposable
         if (childName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             childName = childName[..^5];
         return worldKey.Trim('/') + "/" + childName;
-    }
-
-    private static int getInt(JsonNode? value)
-    {
-        return value?.GetValue<int?>() ?? 0;
-    }
-
-    private static string? getString(JsonNode? value)
-    {
-        return JsonScalar.String(value);
     }
 
     private sealed record WorldMapChildListItem(

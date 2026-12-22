@@ -16,7 +16,7 @@ public sealed partial class GeneralDataService
     {
         return generalDocuments.TryGetValue(typeKey, out JsonObject? type)
             && type["events"] is JsonArray events
-            && events.Any(value => string.Equals(ProjectDataStore.getString(value), eventName, StringComparison.Ordinal))
+            && events.Any(value => string.Equals(JsonScalar.String(value), eventName, StringComparison.Ordinal))
             && type["members"]?[memberId] is JsonObject member
             && store.Blueprints.updateEventGraph("General", typeKey, member, "_graph", eventName, result);
     }

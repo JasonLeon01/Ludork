@@ -36,7 +36,7 @@ public sealed partial class MapDataService
 
     public IReadOnlyDictionary<string, MapDocumentSnapshot> MapData => mapData;
 
-    public IReadOnlyDictionary<string, MapDocumentSnapshot> LoadedMapData => new DocumentSnapshotDictionary<MapDocumentSnapshot>(mapDocuments, MapDocumentCodec.Decode);
+    public IReadOnlyDictionary<string, MapDocumentSnapshot> LoadedMapData => SnapshotJson.FromDictionary(mapDocuments, MapDocumentCodec.Decode);
 
     public IReadOnlyList<MapCatalogEntry> MapCatalog => getMapCatalogEntries();
 

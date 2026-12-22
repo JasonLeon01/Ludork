@@ -19,10 +19,10 @@ public sealed partial class BlueprintPreviewService
     internal ActorLightDescriptor? tryResolveActorLight(ResolvedBlueprintClass resolved)
     {
         ResolvedBlueprintField? field = resolved.GetField("lightComp");
-        if (field?.Value is not JsonObject light || !getBool(getResolvedValue(resolved, "visible"), true))
+        if (field?.Value is not JsonObject light || !JsonScalar.Bool(getResolvedValue(resolved, "visible"), true))
             return null;
         JsonObject? defaults = field.BlueprintDefaultValue as JsonObject;
-        double radius = getDouble(light["lightRadius"] ?? defaults?["lightRadius"], 16);
+        double radius = JsonScalar.NumberFromText(light["lightRadius"] ?? defaults?["lightRadius"], 16);
         if (!double.IsFinite(radius) || radius <= 0)
             return null;
         (double x, double y) offset = parseVec2(light["lightOffset"] ?? defaults?["lightOffset"], 0, 0);
@@ -35,7 +35,7 @@ public sealed partial class BlueprintPreviewService
             new Point(bounds.Width * 0.5 + offset.x - origin.x, bounds.Height * 0.5 + offset.y - origin.y),
             new Vector(translation.x, translation.y),
             new Vector(scale.x, scale.y),
-            getDouble(getResolvedValue(resolved, "defaultRotation"), 0),
+            JsonScalar.NumberFromText(getResolvedValue(resolved, "defaultRotation"), 0),
             radius,
             Color.FromArgb(getLightChannel(colour, 3), getLightChannel(colour, 0),
                 getLightChannel(colour, 1), getLightChannel(colour, 2)));
@@ -44,7 +44,7 @@ public sealed partial class BlueprintPreviewService
     private static byte getLightChannel(JsonArray? colour, int index)
     {
         return colour is not null && index < colour.Count
-            ? (byte)Math.Clamp(getDouble(colour[index], 255), 0, 255)
+            ? (byte)Math.Clamp(JsonScalar.NumberFromText(colour[index], 255), 0, 255)
             : (byte)255;
     }
 }

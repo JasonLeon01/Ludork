@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,8 +22,7 @@ public sealed class ProjectConfigService
         data = File.Exists(configPath) && JsonNode.Parse(File.ReadAllText(configPath)) is JsonObject loaded
             ? loaded
             : [];
-        string? version = data["version"] is JsonValue versionValue && versionValue.TryGetValue(out string? text)
-            ? text : null;
+        string? version = JsonScalar.String(data["version"]);
         if (!ProjectVersionService.TryParse(version, out projectVersion))
             throw new InvalidDataException("The project version must use the v<major>.<minor> format.");
         Version = version!;
@@ -38,15 +38,14 @@ public sealed class ProjectConfigService
             changed |= editorChanged;
         }
         bool forcedIndividual = !OperatingSystem.IsWindows();
-        if (data["IndividualWindow"] is not JsonValue individualValue
-            || !individualValue.TryGetValue(out bool individualWindow)
+        if (!JsonScalar.TryGetBool(data["IndividualWindow"], out bool individualWindow)
             || (forcedIndividual && !individualWindow))
         {
             data["IndividualWindow"] = forcedIndividual;
             changed = true;
         }
         if (changed)
-            save();
+            save(data);
     }
 
     public string Version { get; }
@@ -64,23 +63,13 @@ public sealed class ProjectConfigService
         return projectVersion.CompareTo(minimum) >= 0 && projectVersion.CompareTo(maximum) <= 0;
     }
 
-    public bool IsStandalone
-    {
-        get
-        {
-            return data["Cpp"] is not JsonValue value
-                || !value.TryGetValue(out bool cpp)
-                || !cpp;
-        }
-    }
+    public bool IsStandalone => !JsonScalar.Bool(data, "Cpp");
 
-    public bool IncludeServer => !IsStandalone && data["IncludeServer"] is JsonValue value
-        && value.TryGetValue(out bool enabled) && enabled;
+    public bool IncludeServer => !IsStandalone && JsonScalar.Bool(data, "IncludeServer");
 
     public bool RunLocalServer
     {
-        get => IncludeServer && data["RunLocalServer"] is JsonValue value
-            && value.TryGetValue(out bool enabled) && enabled;
+        get => IncludeServer && JsonScalar.Bool(data, "RunLocalServer");
         set
         {
             if (!IncludeServer || RunLocalServer == value)
@@ -91,15 +80,7 @@ public sealed class ProjectConfigService
         }
     }
 
-    public bool FfmpegEnabled
-    {
-        get
-        {
-            return data["ffmpeg"] is JsonValue value
-                && value.TryGetValue(out bool enabled)
-                && enabled;
-        }
-    }
+    public bool FfmpegEnabled => JsonScalar.Bool(data, "ffmpeg");
 
     public string? CompilerPath => ReadCompilerPath(Path.GetDirectoryName(configPath)!);
 
@@ -109,18 +90,15 @@ public sealed class ProjectConfigService
             ?? throw new InvalidDataException("Main.proj must contain an object.");
         if (!current.ContainsKey("compiler"))
             return null;
-        if (current["compiler"] is not JsonValue value || !value.TryGetValue(out string? compiler)
+        if (!JsonScalar.TryGetString(current["compiler"], out string compiler)
             || string.IsNullOrWhiteSpace(compiler) || !Path.IsPathFullyQualified(compiler))
             throw new InvalidDataException("Main.proj compiler must be an absolute compiler path.");
         return Path.GetFullPath(compiler);
     }
 
-    public string PackagingVersion => data["packaging"] is JsonObject packaging
-        && packaging["version"] is JsonValue value && value.TryGetValue(out string? version)
-            ? version ?? "1.0.0" : "1.0.0";
+    public string PackagingVersion => JsonScalar.String(data["packaging"] as JsonObject, "version", "1.0.0");
 
-    public bool PackagingDev => !IsStandalone && data["packaging"] is JsonObject packaging
-        && packaging["dev"] is JsonValue value && value.TryGetValue(out bool dev) && dev;
+    public bool PackagingDev => !IsStandalone && JsonScalar.Bool(data["packaging"] as JsonObject, "dev");
 
     public void SetPackaging(string version, bool dev)
     {
@@ -141,38 +119,30 @@ public sealed class ProjectConfigService
     {
         get
         {
-            if (getEditor(false)?["fileExplorer"] is not JsonObject workspace
+            if ((data["editor"] as JsonObject)?["fileExplorer"] is not JsonObject workspace
                 || workspace["tabs"] is not JsonArray tabs)
                 return null;
             List<FileExplorerTabState> states = [];
             foreach (JsonNode? node in tabs)
             {
                 if (node is not JsonObject tab
-                    || tab["number"] is not JsonValue numberValue || !numberValue.TryGetValue(out int number)
+                    || !JsonScalar.TryGetInt32(tab["number"], out int number)
                     || number < 1
-                    || tab["path"] is not JsonValue pathValue || !pathValue.TryGetValue(out string? path)
+                    || !JsonScalar.TryGetString(tab["path"], out string path)
                     || string.IsNullOrWhiteSpace(path))
                     continue;
-                bool iconView = tab["iconView"] is not JsonValue iconValue
-                    || !iconValue.TryGetValue(out bool icons) || icons;
-                double zoom = tab["zoom"] is JsonValue zoomValue && zoomValue.TryGetValue(out double scale)
-                    ? scale : 100;
-                bool sourcesExpanded = tab["sourcesExpanded"] is JsonValue sourcesValue
-                    && sourcesValue.TryGetValue(out bool expanded) && expanded;
+                bool iconView = JsonScalar.Bool(tab, "iconView", true);
+                double zoom = JsonScalar.Number(tab, "zoom", 100);
+                bool sourcesExpanded = JsonScalar.Bool(tab, "sourcesExpanded");
                 states.Add(new FileExplorerTabState(number, path, iconView, zoom, sourcesExpanded));
             }
-            int active = workspace["activeTabNumber"] is JsonValue activeValue
-                && activeValue.TryGetValue(out int activeNumber) ? activeNumber : 1;
+            int active = JsonScalar.Int32(workspace, "activeTabNumber", 1);
             return new FileExplorerWorkspaceState(states, active);
         }
         set
         {
             JsonObject updated = (JsonObject)data.DeepClone();
-            if (updated["editor"] is not JsonObject editor)
-            {
-                editor = [];
-                updated["editor"] = editor;
-            }
+            JsonObject editor = getOrCreateEditor(updated);
             if (value is null)
             {
                 editor.Remove("fileExplorer");
@@ -207,12 +177,12 @@ public sealed class ProjectConfigService
     {
         get
         {
-            if (getEditor(false)?["mapList"] is not JsonObject mapList || mapList["expanded"] is not JsonArray keys)
+            if ((data["editor"] as JsonObject)?["mapList"] is not JsonObject mapList || mapList["expanded"] is not JsonArray keys)
                 return [];
             List<string> result = [];
             foreach (JsonNode? node in keys)
             {
-                if (node is JsonValue value && value.TryGetValue(out string? key) && !string.IsNullOrWhiteSpace(key))
+                if (JsonScalar.TryGetString(node, out string key) && !string.IsNullOrWhiteSpace(key))
                     result.Add(key);
             }
             return result;
@@ -220,11 +190,7 @@ public sealed class ProjectConfigService
         set
         {
             JsonObject updated = (JsonObject)data.DeepClone();
-            if (updated["editor"] is not JsonObject editor)
-            {
-                editor = [];
-                updated["editor"] = editor;
-            }
+            JsonObject editor = getOrCreateEditor(updated);
             if (value.Count == 0)
             {
                 editor.Remove("mapList");
@@ -244,35 +210,34 @@ public sealed class ProjectConfigService
 
     public string? LastOpenedMapKey
     {
-        get => data["lastOpenedMapKey"] is JsonValue value && value.TryGetValue(out string? key) ? key : null;
+        get => JsonScalar.String(data["lastOpenedMapKey"]);
         set
         {
             string? key = string.IsNullOrWhiteSpace(value) ? null : value.Replace('\\', '/');
             if (LastOpenedMapKey == key)
                 return;
-            setValue("lastOpenedMapKey", key);
+            JsonObject updated = (JsonObject)data.DeepClone();
+            if (key is null)
+                updated.Remove("lastOpenedMapKey");
+            else
+                updated["lastOpenedMapKey"] = key;
+            save(updated);
         }
     }
 
     public bool IndividualWindow
     {
-        get
-        {
-            if (!OperatingSystem.IsWindows())
-                return true;
-            return data["IndividualWindow"] is JsonValue value
-                && value.TryGetValue(out bool individualWindow)
-                && individualWindow;
-        }
+        get => !OperatingSystem.IsWindows() || JsonScalar.Bool(data, "IndividualWindow");
         set
         {
             bool resolved = !OperatingSystem.IsWindows() || value;
             if (IndividualWindow == resolved)
                 return;
-            data["IndividualWindow"] = resolved;
+            JsonObject updated = (JsonObject)data.DeepClone();
+            updated["IndividualWindow"] = resolved;
             if (!resolved)
-                data["LiveDebug"] = false;
-            save();
+                updated["LiveDebug"] = false;
+            save(updated);
         }
     }
 
@@ -280,51 +245,39 @@ public sealed class ProjectConfigService
 
     public MapPreviewOptions ViewportOptions
     {
-        get => getEditor(false)?["mapViewport"]?.Deserialize<MapPreviewOptions>(ViewportJsonOptions) ?? new();
+        get => (data["editor"] as JsonObject)?["mapViewport"]?.Deserialize<MapPreviewOptions>(ViewportJsonOptions) ?? new();
         set
         {
             if (ViewportOptions == value)
                 return;
-            getEditor(true)!["mapViewport"] = JsonSerializer.SerializeToNode(value, ViewportJsonOptions);
-            save();
+            JsonObject updated = (JsonObject)data.DeepClone();
+            getOrCreateEditor(updated)["mapViewport"] = JsonSerializer.SerializeToNode(value, ViewportJsonOptions);
+            save(updated);
         }
     }
 
     public bool LiveDebug
     {
-        get => IndividualWindow && data["LiveDebug"] is JsonValue value
-            && value.TryGetValue(out bool enabled) && enabled;
+        get => IndividualWindow && JsonScalar.Bool(data, "LiveDebug");
         set
         {
             bool resolved = IndividualWindow && value;
             if (LiveDebug == resolved)
                 return;
-            data["LiveDebug"] = resolved;
-            save();
+            JsonObject updated = (JsonObject)data.DeepClone();
+            updated["LiveDebug"] = resolved;
+            save(updated);
         }
     }
 
-    private void setValue(string key, string? value)
+    private static JsonObject getOrCreateEditor(JsonObject updated)
     {
-        if (string.IsNullOrWhiteSpace(value))
-            data.Remove(key);
-        else
-            data[key] = value.Replace('\\', '/');
-        save();
-    }
-
-    private JsonObject? getEditor(bool create)
-    {
-        if (data["editor"] is JsonObject editor)
+        if (updated["editor"] is JsonObject editor)
             return editor;
-        if (!create)
-            return null;
         editor = [];
-        data["editor"] = editor;
+        updated["editor"] = editor;
         return editor;
     }
-
-    private void save() => save(data);
 
     private void save(JsonObject updated)
     {
@@ -336,7 +289,7 @@ public sealed class ProjectConfigService
                 updated.Remove("compiler");
         }
         removeObsoleteEditorState(updated);
-        File.WriteAllText(configPath, updated.ToJsonString(new() { WriteIndented = true, NewLine = "\n" }));
+        FilePersistence.WriteAllTextAtomic(configPath, updated.ToJsonString(new() { WriteIndented = true, NewLine = "\n" }));
         data = updated;
     }
 

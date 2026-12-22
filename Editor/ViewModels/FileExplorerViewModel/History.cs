@@ -1,4 +1,5 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
 using Ludork.Services;
 using System;
 using System.Collections.Generic;
@@ -191,17 +192,17 @@ public sealed partial class FileExplorerViewModel
         notifyHistoryChanged();
     }
 
-    private static FileExplorerBrowseState remapBrowseState(FileExplorerBrowseState state,
+    private FileExplorerBrowseState remapBrowseState(FileExplorerBrowseState state,
         IReadOnlyList<(string OldPath, string NewPath)> moved, IReadOnlyList<string> deleted)
     {
         string remap(string path)
         {
             foreach ((string oldPath, string newPath) in moved.OrderByDescending(move => move.OldPath.Length))
-                if (EditorPathSandbox.IsSameOrChildPath(oldPath, path))
-                    return Path.GetFullPath(Path.Combine(newPath, Path.GetRelativePath(oldPath, path)));
+                if (FileSystemPaths.TryGetRelativePath(oldPath, path, out string relative, gameData.PathComparison))
+                    return Path.GetFullPath(Path.Combine(newPath, relative));
             return path;
         }
-        bool exists(string path) => !deleted.Any(removed => EditorPathSandbox.IsSameOrChildPath(removed, path));
+        bool exists(string path) => !deleted.Any(removed => gameData.IsSameOrChildPath(removed, path));
         string? remapOptional(string? path) => path is null ? null : exists(remap(path)) ? remap(path) : null;
         FileExplorerPresentationState presentation = state.Presentation;
         return state with

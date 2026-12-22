@@ -315,7 +315,7 @@ public sealed partial class WorldDataService
         {
             foreach (JsonObject actor in collection.Actors.OfType<JsonObject>())
             {
-                string sourceTag = ProjectDataStore.getString(actor["tag"]) ?? string.Empty;
+                string sourceTag = JsonScalar.String(actor, "tag", string.Empty);
                 string prefix = oldStem + ".";
                 string body = sourceTag.StartsWith(prefix, StringComparison.Ordinal)
                     ? sourceTag[prefix.Length..]
@@ -347,7 +347,7 @@ public sealed partial class WorldDataService
 
     internal static string getCopiedActorDefaultTagBody(JsonObject actor)
     {
-        string blueprintReference = ProjectDataStore.getString(actor["bp"]) ?? string.Empty;
+        string blueprintReference = JsonScalar.String(actor, "bp", string.Empty);
         int x = 0;
         int y = 0;
         if (actor["position"] is JsonArray position)
@@ -378,7 +378,7 @@ public sealed partial class WorldDataService
         {
             foreach (JsonObject actor in collection.Actors.OfType<JsonObject>())
             {
-                string? tag = ProjectDataStore.getString(actor["tag"]);
+                string? tag = JsonScalar.String(actor["tag"]);
                 if (string.IsNullOrWhiteSpace(tag))
                     continue;
                 if (!tags.Add(tag) || WorldActorTagExists(worldKey, tag, candidateKey))
@@ -394,7 +394,7 @@ public sealed partial class WorldDataService
         {
             foreach (JsonObject actor in collection.Actors.OfType<JsonObject>())
             {
-                string? tag = ProjectDataStore.getString(actor["tag"]);
+                string? tag = JsonScalar.String(actor["tag"]);
                 if (!string.IsNullOrWhiteSpace(tag) && !tags.Add(tag))
                     return false;
             }

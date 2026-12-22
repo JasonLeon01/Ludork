@@ -400,7 +400,7 @@ public sealed class UiAnimationTimelineEditor : UserControl
         {
             if (workingAnimations[index] is not JsonObject animation)
                 continue;
-            string name = stringValue(animation["name"]);
+            string name = JsonScalar.String(animation, "name", string.Empty);
             string? target = nullableString(animation["target"]);
             choices.Add(new AnimationChoice(index, name, target, animation, false, string.Empty));
         }
@@ -422,10 +422,10 @@ public sealed class UiAnimationTimelineEditor : UserControl
     {
         foreach (JsonObject node in UiAssetSchema.EnumerateNodes(document.Data, false))
         {
-            string controlId = stringValue(node["controlId"]);
+            string controlId = JsonScalar.String(node, "controlId", string.Empty);
             if (!UiAssetSchema.TryGetProjectAssetKey(controlId, out string assetKey))
                 continue;
-            string target = stringValue(node["name"]);
+            string target = JsonScalar.String(node, "name", string.Empty);
             if (!gameData.UiAssets.UiAssetsData.TryGetValue(assetKey, out UiAssetSnapshot? asset))
             {
                 continue;
@@ -458,7 +458,7 @@ public sealed class UiAnimationTimelineEditor : UserControl
         targets.Add(new TargetChoice(null, LocaleService.Get("UI_ANIMATION_GLOBAL")));
         foreach (JsonObject node in UiAssetSchema.EnumerateNodes(document.Data, false))
         {
-            string name = stringValue(node["name"]);
+            string name = JsonScalar.String(node, "name", string.Empty);
             if (name.Length != 0)
                 targets.Add(new TargetChoice(name, name));
         }
@@ -706,7 +706,7 @@ public sealed class UiAnimationTimelineEditor : UserControl
         for (int index = 0; index < keys.Count; index++)
         {
             if (keys[index] is JsonObject key
-                && Math.Abs(JsonScalar.Number(key["time"]) - currentTime) < 0.0001)
+                && Math.Abs(JsonScalar.Number(key, "time") - currentTime) < 0.0001)
             {
                 selectedKey = index;
                 refreshKeyEditor();
@@ -730,7 +730,7 @@ public sealed class UiAnimationTimelineEditor : UserControl
         int insertion = 0;
         while (insertion < keys.Count
                && keys[insertion] is JsonObject existing
-               && JsonScalar.Number(existing["time"]) < currentTime)
+               && JsonScalar.Number(existing, "time") < currentTime)
         {
             insertion++;
         }
@@ -778,7 +778,7 @@ public sealed class UiAnimationTimelineEditor : UserControl
             ? duration(animation)
             : JsonScalar.Number((keys[keyIndex + 1] as JsonObject)?["time"]) - 0.001;
         double next = Math.Clamp(Math.Round(time, 3), minimum, maximum);
-        if (Math.Abs(JsonScalar.Number(key["time"]) - next) < 0.000001)
+        if (Math.Abs(JsonScalar.Number(key, "time") - next) < 0.000001)
             return;
         if (timeline.IsDraggingKey && !gameData.IsHistoryGestureActive(animationGesture))
             animationGesture = gameData.BeginHistoryGesture();
@@ -926,7 +926,7 @@ public sealed class UiAnimationTimelineEditor : UserControl
         while (workingAnimations.OfType<JsonObject>().Any(animation =>
                    !ReferenceEquals(animation, excluded)
                    && string.Equals(nullableString(animation["target"]), target, StringComparison.Ordinal)
-                   && string.Equals(stringValue(animation["name"]), result, StringComparison.Ordinal)))
+                   && string.Equals(JsonScalar.String(animation, "name", string.Empty), result, StringComparison.Ordinal)))
         {
             result = baseName + suffix;
             suffix++;
@@ -950,14 +950,14 @@ public sealed class UiAnimationTimelineEditor : UserControl
         foreach (JsonArray keys in tracks.Select(pair => pair.Value).OfType<JsonArray>())
         {
             foreach (JsonObject key in keys.OfType<JsonObject>())
-                result = Math.Max(result, JsonScalar.Number(key["time"]));
+                result = Math.Max(result, JsonScalar.Number(key, "time"));
         }
         return result;
     }
 
     private static double duration(JsonObject? animation)
     {
-        return animation is null ? 0.0 : Math.Max(0.01, JsonScalar.Number(animation["duration"], 0.5));
+        return animation is null ? 0.0 : Math.Max(0.01, JsonScalar.Number(animation, "duration", 0.5));
     }
 
     private static decimal identityValue(string track)
@@ -970,14 +970,9 @@ public sealed class UiAnimationTimelineEditor : UserControl
         return (inherited ? "I" : "L") + "\u001f" + (target ?? string.Empty) + "\u001f" + name;
     }
 
-    private static string stringValue(JsonNode? value)
-    {
-        return JsonScalar.String(value, string.Empty);
-    }
-
     private static string? nullableString(JsonNode? value)
     {
-        string result = stringValue(value);
+        string result = JsonScalar.String(value, string.Empty);
         return result.Length == 0 ? null : result;
     }
 

@@ -78,7 +78,7 @@ public sealed partial class MapPanel
             ActorPropertyValue value;
             if (property == "defaultRotation")
             {
-                double number = getDouble(field.Value, double.NaN);
+                double number = JsonScalar.NumberFromText(field.Value, double.NaN);
                 if (!double.IsFinite(number))
                     return null;
                 value = new(default, number);
@@ -94,7 +94,7 @@ public sealed partial class MapPanel
             {
                 if (!tryGetPropertyVector(resolved.GetField("defaultScale"), out Vector scale))
                     return null;
-                double radians = getDouble(resolved.GetField("defaultRotation")?.Value, 0) * Math.PI / 180;
+                double radians = JsonScalar.NumberFromText(resolved.GetField("defaultRotation")?.Value, 0) * Math.PI / 180;
                 if (!double.IsFinite(radians))
                     return null;
                 transform = new Matrix(
@@ -262,7 +262,7 @@ public sealed partial class MapPanel
         value = default;
         if (field?.Value is not JsonArray array || array.Count < 2)
             return false;
-        value = new Vector(getDouble(array[0], double.NaN), getDouble(array[1], double.NaN));
+        value = new Vector(JsonScalar.NumberFromText(array[0], double.NaN), JsonScalar.NumberFromText(array[1], double.NaN));
         return isFinite(value);
     }
 

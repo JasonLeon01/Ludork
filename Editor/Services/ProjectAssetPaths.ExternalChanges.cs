@@ -35,14 +35,14 @@ public sealed partial class ProjectAssetPaths
     private bool externalDocumentsOverlap(EditorDocument left, EditorDocument right)
     {
         return new[] { left.Path, left.SavedPath }.Any(leftPath =>
-            new[] { right.Path, right.SavedPath }.Any(rightPath => fileSystemComparer.Equals(leftPath, rightPath)
+            new[] { right.Path, right.SavedPath }.Any(rightPath => FileSystemComparer.Equals(leftPath, rightPath)
                 || left.IsModified && isDirectory(left) && isFileSystemChild(leftPath, rightPath)
                 || right.IsModified && isDirectory(right) && isFileSystemChild(rightPath, leftPath)));
     }
 
     private bool isFileSystemChild(string parent, string path)
         => path.StartsWith(Path.TrimEndingDirectorySeparator(parent) + Path.DirectorySeparatorChar,
-            fileSystemComparer == StringComparer.OrdinalIgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            PathComparison);
 
     internal bool IsExternalChangeRelated(IReadOnlyList<EditorDocument> group, string path)
         => group.Any(document => overlapsFileSystemPath(document.Path, path)
@@ -55,14 +55,14 @@ public sealed partial class ProjectAssetPaths
         return Task.Run(() =>
         {
             ProjectAssetDiskInputs inputs = new();
-            Dictionary<string, ExternalFileChange> changes = new(fileSystemComparer);
+            Dictionary<string, ExternalFileChange> changes = new(FileSystemComparer);
             string[] paths = groups.SelectMany(group => group.SelectMany(entry => new[] { entry.Saved.Path, entry.Path }))
                 .Distinct(StringComparer.Ordinal).ToArray();
             EditorValidationBatch.ForEachFile(paths, path => readExternalMetadata(path, inputs), token);
             foreach (ExternalPathState[] group in groups)
             {
                 Dictionary<string, EditorDocumentState> saved = group.ToDictionary(entry => entry.Saved.Path,
-                    entry => entry.Saved, fileSystemComparer);
+                    entry => entry.Saved, FileSystemComparer);
                 foreach (ExternalPathState entry in group)
                 {
                     token.ThrowIfCancellationRequested();
@@ -160,8 +160,8 @@ public sealed partial class ProjectAssetPaths
     private void prepareKeptExternalGroup(IReadOnlyList<EditorDocument> group, ProjectAssetDiskInputs inputs,
         ICollection<PreparedAssetPathChange> changes)
     {
-        Dictionary<string, EditorDocument> sources = group.ToDictionary(document => document.SavedPath, fileSystemComparer);
-        Dictionary<string, (Guid Id, string Destination, JsonObject Metadata)> entries = new(fileSystemComparer);
+        Dictionary<string, EditorDocument> sources = group.ToDictionary(document => document.SavedPath, FileSystemComparer);
+        Dictionary<string, (Guid Id, string Destination, JsonObject Metadata)> entries = new(FileSystemComparer);
         foreach (EditorDocument document in group)
         {
             JsonObject? metadata = readExternalMetadata(document.SavedPath, inputs);
@@ -174,19 +174,19 @@ public sealed partial class ProjectAssetPaths
         foreach (EditorDocument directory in group.Where(isDirectory)
             .Where(document => !group.Any(parent => isDirectory(parent) && isFileSystemChild(parent.SavedPath, document.SavedPath))))
             addExternalDirectoryEntries(directory.SavedPath, group, sources, entries, inputs);
-        HashSet<string> destinations = new(fileSystemComparer);
+        HashSet<string> destinations = new(FileSystemComparer);
         HashSet<Guid> groupIds = group.Select(document => document.Id).ToHashSet();
         foreach ((string source, (Guid id, string destination, JsonObject metadata)) in entries)
         {
             if (!destinations.Add(destination) || documents().Any(document => !groupIds.Contains(document.Id)
-                && fileSystemComparer.Equals(document.Path, destination)))
+                && FileSystemComparer.Equals(document.Path, destination)))
                 throw new InvalidDataException($"The asset destination is already in use: {destination}. Use the disk version or change the destination before keeping the pending move.");
             JsonObject? target = readExternalMetadata(destination, inputs);
             if (target is not null && !entries.ContainsKey(destination)
                 && !FileSystemPathIdentity.RefersToSameEntry(source, destination))
                 throw new InvalidDataException($"The asset destination was created outside the editor: {destination}. Use the disk version or remove the conflicting destination before keeping the pending move.");
             string parent = Path.GetDirectoryName(destination)!;
-            if (!entries.Values.Any(entry => fileSystemComparer.Equals(entry.Destination, parent)
+            if (!entries.Values.Any(entry => FileSystemComparer.Equals(entry.Destination, parent)
                     && entry.Metadata["directory"]?.GetValue<bool>() == true)
                 && readExternalMetadata(parent, inputs)?["directory"]?.GetValue<bool>() != true)
                 throw new InvalidDataException($"The asset destination directory no longer exists: {parent}. Use the disk version or restore the directory before keeping the pending move.");
@@ -219,11 +219,11 @@ public sealed partial class ProjectAssetPaths
 
     private JsonObject? readExternalMetadata(string path, ProjectAssetDiskInputs inputs)
     {
-        if (!EditorPathSandbox.IsSameOrChildPath(root, path))
+        if (!store.IsSameOrChildPath(root, path))
             throw new IOException($"The asset path is outside the project: {path}");
         Stack<string> parents = new();
         for (string? parent = Path.GetDirectoryName(path); parent is not null
-            && EditorPathSandbox.IsSameOrChildPath(root, parent); parent = Path.GetDirectoryName(parent))
+            && store.IsSameOrChildPath(root, parent); parent = Path.GetDirectoryName(parent))
             parents.Push(parent);
         foreach (string parent in parents)
             inputs.Read(parent);

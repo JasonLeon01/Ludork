@@ -7,8 +7,6 @@ namespace Ludork.Services;
 
 public sealed partial class ReferenceIndexService
 {
-    private static readonly StringComparer DocumentPathComparer = OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private Dictionary<string, List<string>>? nodesByDocumentPath;
     private string[] indexedDocumentPaths = [];
 
@@ -16,7 +14,7 @@ public sealed partial class ReferenceIndexService
     {
         if (nodesByDocumentPath is null)
         {
-            nodesByDocumentPath = new Dictionary<string, List<string>>(DocumentPathComparer);
+            nodesByDocumentPath = new Dictionary<string, List<string>>(gameData.FileSystemComparer);
             foreach (string id in nodes.Keys)
             {
                 string path = ReferenceIndexSnapshot.ResolvePath(gameData.ProjectPath, id, generalMemberTypes);
@@ -29,7 +27,7 @@ public sealed partial class ReferenceIndexService
                 }
                 ids.Add(id);
             }
-            indexedDocumentPaths = nodesByDocumentPath.Keys.OrderBy(path => path, DocumentPathComparer).ToArray();
+            indexedDocumentPaths = nodesByDocumentPath.Keys.OrderBy(path => path, gameData.FileSystemComparer).ToArray();
         }
         List<string> result = [];
         if (nodesByDocumentPath.TryGetValue(fullPath, out List<string>? exact))
@@ -37,15 +35,13 @@ public sealed partial class ReferenceIndexService
         if (!includeDescendants)
             return result;
         string prefix = fullPath + Path.DirectorySeparatorChar;
-        int start = Array.BinarySearch(indexedDocumentPaths, prefix, DocumentPathComparer);
+        int start = Array.BinarySearch(indexedDocumentPaths, prefix, gameData.FileSystemComparer);
         if (start < 0)
             start = ~start;
-        StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         for (int index = start; index < indexedDocumentPaths.Length; index++)
         {
             string path = indexedDocumentPaths[index];
-            if (!path.StartsWith(prefix, comparison))
+            if (!path.StartsWith(prefix, gameData.PathComparison))
                 break;
             result.AddRange(nodesByDocumentPath[path]);
         }

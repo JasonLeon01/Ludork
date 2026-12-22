@@ -50,7 +50,7 @@ public sealed partial class ParticleEditor
                 if (ribbon is not null)
                     return;
                 addBool(main, current, "prewarm", false);
-                int largestChild = childTracks(current).Select(item => (int)number(item["subEmitter"]?["count"], 1)).DefaultIfEmpty(1).Max();
+                int largestChild = childTracks(current).Select(item => (int)JsonScalar.Number(item["subEmitter"]?["count"], 1)).DefaultIfEmpty(1).Max();
                 addNumber(main, current, "capacity", 1024, 1, ParticleAssetSchema.MaximumCapacity / Math.Max(1, largestChild), 1);
             }
             addVector(main, current, "lifetime", [1, 2], 0.001, 3600);
@@ -62,8 +62,8 @@ public sealed partial class ParticleEditor
         if (!child && ribbon is null)
             module("PARTICLE_EMISSION", emission =>
             {
-                if (text(current, "mode", "emission") == "resident")
-                    addNumber(emission, current, "count", 32, 0, number(current["capacity"], 1024), 1);
+                if (JsonScalar.String(current, "mode", "emission") == "resident")
+                    addNumber(emission, current, "count", 32, 0, JsonScalar.Number(current, "capacity", 1024), 1);
                 else
                 {
                     addNumber(emission, current, "rate", 30, 0, 100000);
@@ -258,12 +258,12 @@ public sealed partial class ParticleEditor
     private void addText(StackPanel parent, JsonObject owner, string property)
     {
         JsonObject[] children = property == "name" && ReferenceEquals(owner, track) ? childTracks(owner) : [];
-        TextBox box = EditorInputs.CreateEditableTextBox(text(owner, property));
+        TextBox box = EditorInputs.CreateEditableTextBox(JsonScalar.String(owner, property, string.Empty));
         HistoryMergeBehavior.Attach(box, gameData);
         box.TextChanged += (_, _) =>
         {
             string value = box.Text ?? string.Empty;
-            if (value == text(owner, property) || !ReferenceEquals(owner.Root, data))
+            if (value == JsonScalar.String(owner, property, string.Empty) || !ReferenceEquals(owner.Root, data))
                 return;
             owner[property] = value;
             if (children.Length > 0)
@@ -282,19 +282,19 @@ public sealed partial class ParticleEditor
     private NumericUpDown addNumber(StackPanel parent, JsonObject owner, string property, double fallback,
         double minimum = -1000000, double maximum = 1000000, double increment = 0.1, string? label = null)
     {
-        NumericUpDown box = numeric(number(owner[property], fallback), minimum, maximum, increment);
+        NumericUpDown box = numeric(JsonScalar.Number(owner, property, fallback), minimum, maximum, increment);
         HistoryMergeBehavior.Attach(box, gameData);
         box.ValueChanged += (_, _) =>
         {
             if (box.Value is not decimal value)
                 return;
             owner[property] = increment == 1 ? JsonValue.Create((int)value) : JsonValue.Create((double)value);
-            if (property == "capacity" && number(owner["count"], 32) > (double)value)
+            if (property == "capacity" && JsonScalar.Number(owner, "count", 32) > (double)value)
                 owner["count"] = (int)value;
             if (property is "columns" or "rows")
             {
-                int frames = (int)(number(owner["columns"], 1) * number(owner["rows"], 1));
-                if (number(owner["frameCount"], 1) > frames)
+                int frames = (int)(JsonScalar.Number(owner, "columns", 1) * JsonScalar.Number(owner, "rows", 1));
+                if (JsonScalar.Number(owner, "frameCount", 1) > frames)
                     owner["frameCount"] = frames;
             }
             if (property is "capacity" or "columns" or "rows")
@@ -334,7 +334,7 @@ public sealed partial class ParticleEditor
         for (int index = 0; index < fallback.Length; index++)
         {
             int component = index;
-            NumericUpDown box = numeric(index < source.Count ? number(source[index], fallback[index]) : fallback[index], minimum, maximum, increment);
+            NumericUpDown box = numeric(index < source.Count ? JsonScalar.Number(source[index], fallback[index]) : fallback[index], minimum, maximum, increment);
             HistoryMergeBehavior.Attach(box, gameData);
             box.ValueChanged += (_, _) =>
             {
@@ -344,7 +344,7 @@ public sealed partial class ParticleEditor
                 values[component] = increment == 1 ? JsonValue.Create((int)value) : JsonValue.Create((double)value);
                 if (owner[property] is null)
                     owner[property] = values;
-                region?.SetRegion(text(owner, "texture"), values, zeroIsFull: true);
+                region?.SetRegion(JsonScalar.String(owner, "texture", string.Empty), values, zeroIsFull: true);
                 commitFields(owner, property);
             };
             Grid.SetColumn(box, index % 2 + (region is null ? 0 : 2));
@@ -376,7 +376,7 @@ public sealed partial class ParticleEditor
     private ComboBox addChoice(StackPanel parent, JsonObject owner, string property, string[] choices, string? label = null)
     {
         ComboBox box = new() { ItemsSource = choices.Select(choice => LocaleService.Get("PARTICLE_OPTION_" + choice.ToUpperInvariant())).ToArray(),
-            SelectedIndex = Math.Max(0, Array.IndexOf(choices, text(owner, property, choices[0]))), HorizontalAlignment = HorizontalAlignment.Stretch };
+            SelectedIndex = Math.Max(0, Array.IndexOf(choices, JsonScalar.String(owner, property, choices[0]))), HorizontalAlignment = HorizontalAlignment.Stretch };
         box.SelectionChanged += (_, _) =>
         {
             if (box.SelectedIndex < 0)
@@ -395,8 +395,8 @@ public sealed partial class ParticleEditor
         parent.Children.Add(createExpander("PARTICLE_FIELD_" + property.ToUpperInvariant(), () =>
         {
             JsonArray colour = owner[property] as JsonArray ?? ParticleAssetSchema.Array(255, 255, 255, 255);
-            LudorkColourPicker picker = new(Color.FromArgb((byte)number(colour[3], 255),
-                (byte)number(colour[0], 255), (byte)number(colour[1], 255), (byte)number(colour[2], 255)));
+            LudorkColourPicker picker = new(Color.FromArgb((byte)JsonScalar.Number(colour[3], 255),
+                (byte)JsonScalar.Number(colour[0], 255), (byte)JsonScalar.Number(colour[1], 255), (byte)JsonScalar.Number(colour[2], 255)));
             picker.ColourChanged += (_, _) =>
             {
                 Color value = picker.Color;
@@ -414,7 +414,7 @@ public sealed partial class ParticleEditor
     private void addTexture(StackPanel parent, JsonObject owner, bool distortion = false)
     {
         ResourcePreview? region = distortion ? null : new(gameData, ResourcePreview.Kind.Region, thumbnailOnly: true);
-        string current = text(owner, "texture");
+        string current = JsonScalar.String(owner, "texture", string.Empty);
         region?.SetRegion(current, owner["textureRect"], zeroIsFull: true);
         AssetFileEditor texture = imagePicker(current, path =>
         {
