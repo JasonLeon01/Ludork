@@ -1,8 +1,8 @@
 #include "WebViewHostAndroid.hpp"
 #include "WebViewHostAndroidImpl.hpp"
 
+#include <Runtime/SfString.hpp>
 #include <SFML/System/NativeActivity.hpp>
-#include <SFML/System/String.hpp>
 
 #include <memory>
 
@@ -69,8 +69,7 @@ bool WebViewHostAndroidImpl::open(std::uint64_t id, const std::string& url) {
             ? nullptr
             : environment->GetMethodID(activityClass, "showWebView",
                                        "(JLjava/lang/String;)V");
-    const std::u16string value =
-        sf::String::fromUtf8(url.begin(), url.end()).toUtf16();
+    const std::u16string value = ludork::runtime::toSfString(url).toUtf16();
     jstring address = method == nullptr
                           ? nullptr
                           : environment->NewString(

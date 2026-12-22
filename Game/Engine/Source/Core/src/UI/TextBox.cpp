@@ -2,6 +2,7 @@
 
 #include <EngineState.hpp>
 #include <Input/InputService.hpp>
+#include <Runtime/SfString.hpp>
 #include <UI/PlainTextConfig.hpp>
 #include <UnicodeText.hpp>
 #include <Utils/Render.hpp>
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace {
@@ -19,11 +21,8 @@ sf::Vector2f normalizedSize(const sf::Vector2f& size) {
             std::isfinite(size.y) ? std::max(0.0f, std::round(size.y)) : 0.0f};
 }
 
-std::size_t codepointIndex(const std::string& text, std::size_t offset) {
-    return sf::String::fromUtf8(
-               text.begin(), text.begin() + static_cast<std::ptrdiff_t>(
-                                                std::min(offset, text.size())))
-        .getSize();
+std::size_t codepointIndex(std::string_view text, std::size_t offset) {
+    return ludork::runtime::toSfString(text.substr(0, offset)).getSize();
 }
 
 }  // namespace

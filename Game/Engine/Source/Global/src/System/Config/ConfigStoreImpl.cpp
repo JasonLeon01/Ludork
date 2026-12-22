@@ -1,7 +1,6 @@
 #include "ConfigStoreImpl.hpp"
 
 #include <Utf8Path.hpp>
-#include <DataFile.hpp>
 #include <iostream>
 #include <utility>
 #include <iomanip>
@@ -111,8 +110,7 @@ void ConfigStoreImpl::writePending() {
         lock.unlock();
         std::exception_ptr failure;
         try {
-            ludork::standard::replacePersistentFileBytes(
-                dataFilePath_, snapshot->serialize(dataFilePath_));
+            snapshot->write(dataFilePath_);
         } catch (const std::exception& error) {
             failure = std::current_exception();
             std::cerr << "Failed to save configuration "

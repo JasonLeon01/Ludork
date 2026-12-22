@@ -61,8 +61,6 @@ public:
                         const sf::Transform& host, const sf::Color& colour);
 
 private:
-    static constexpr std::uint32_t NameHashOffset = 2166136261u;
-    static constexpr std::uint32_t NameHashPrime = 16777619u;
     static constexpr std::uint32_t GenerationStride = 13u;
     static constexpr std::uint32_t GroupStride = 4099u;
 
@@ -75,7 +73,7 @@ private:
     bool distortionActive_ = false;
     std::shared_ptr<sf::Texture> distortionTexture_;
     std::unique_ptr<GpuRibbonImpl> ribbon_;
-    std::uint32_t seedSalt_ = NameHashOffset;
+    std::uint32_t seedSalt_;
     float simulationTime(float current) const;
     void prepareParticles();
     void simulate(float time, float delta, int count,

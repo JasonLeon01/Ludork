@@ -10,6 +10,7 @@
 #include <Runtime/RuntimeDataReader.hpp>
 #include <Runtime/Graphics/StructuredTypes.hpp>
 #include <DataFile.hpp>
+#include <Hash.hpp>
 #include <ReadOnlyFileProvider.hpp>
 #include <Utf8Path.hpp>
 
@@ -144,10 +145,7 @@ void appendCanonical(std::string& output, const RuntimeData& value) {
 std::string sourceSignature(const RuntimeData& value) {
     std::string canonical;
     appendCanonical(canonical, value);
-    std::uint64_t fingerprint = 14695981039346656037ull;
-    for (const unsigned char byte : canonical) {
-        fingerprint = (fingerprint ^ byte) * 1099511628211ull;
-    }
+    const std::uint64_t fingerprint = ludork::standard::fnv1a64(canonical);
     std::ostringstream output;
     output << std::hex << std::setfill('0') << std::setw(16) << fingerprint;
     return output.str();

@@ -10,10 +10,6 @@
 
 namespace ludork::engine::text_detail {
 
-sf::String toSfString(const std::string& value) {
-    return sf::String::fromUtf8(value.begin(), value.end());
-}
-
 unsigned int scaledCharacterSize(unsigned int characterSize) {
     return static_cast<unsigned int>(
         std::max(1.0f, std::floor(static_cast<float>(characterSize) *

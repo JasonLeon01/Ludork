@@ -1,5 +1,6 @@
 #include "TextInputHostAndroidImpl.hpp"
 
+#include <Runtime/SfString.hpp>
 #include <SFML/System/NativeActivity.hpp>
 #include <SFML/System/String.hpp>
 
@@ -12,8 +13,7 @@ std::mutex hostMutex;
 std::weak_ptr<ludork::application::TextInputHostAndroidImpl> currentHost;
 
 jstring nativeString(JNIEnv* environment, const std::string& text) {
-    const std::u16string value =
-        sf::String::fromUtf8(text.begin(), text.end()).toUtf16();
+    const std::u16string value = ludork::runtime::toSfString(text).toUtf16();
     return environment->NewString(reinterpret_cast<const jchar*>(value.data()),
                                   static_cast<jsize>(value.size()));
 }
@@ -197,9 +197,8 @@ Java_com_ludork_android_LudorkActivity_completeTextInput(JNIEnv* environment,
             return;
         }
         const jsize length = environment->GetStringLength(text);
-        const sf::U8String bytes =
-            sf::String::fromUtf16(characters, characters + length).toUtf8();
-        value.assign(bytes.begin(), bytes.end());
+        value = ludork::runtime::fromSfString(
+            sf::String::fromUtf16(characters, characters + length));
         environment->ReleaseStringChars(text, characters);
     }
     host->complete(static_cast<ludork::engine::text_input::SessionId>(id),

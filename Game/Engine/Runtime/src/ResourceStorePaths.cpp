@@ -1,45 +1,98 @@
 #include "ResourceStorePaths.hpp"
 #include <LudorkGenerated/ResourceFileConstants.hpp>
 #include <Utf8Path.hpp>
+#include <StringUtils.hpp>
+#include <FileOperations.hpp>
 
 #include <stdexcept>
 #include <system_error>
 
-#if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
 namespace ludork::runtime::detail {
 
-std::string asciiFold(std::string value) {
-    for (char& character : value) {
-        if (character >= 'A' && character <= 'Z') {
-            character = static_cast<char>(character - 'A' + 'a');
-        }
-    }
-    return value;
+bool validResourceSegment(std::string_view segment) {
+    return !segment.empty() && segment != "." && segment != ".." &&
+           segment.find_first_of("/\\") == std::string_view::npos &&
+           segment.find('\0') == std::string_view::npos;
 }
 
-bool isLinkLike(const std::filesystem::path& path,
-                const std::filesystem::file_status& status,
-                std::string_view inspectionError) {
-    if (std::filesystem::is_symlink(status)) {
-        return true;
+bool validResourcePath(std::string_view path) {
+    for (;;) {
+        const auto end = path.find('/');
+        if (!validResourceSegment(path.substr(0, end))) {
+            return false;
+        }
+        if (end == std::string_view::npos) {
+            return true;
+        }
+        path.remove_prefix(end + 1);
     }
-#if defined(_WIN32)
-    const DWORD attributes = GetFileAttributesW(path.c_str());
-    if (attributes == INVALID_FILE_ATTRIBUTES) {
-        throw std::runtime_error(std::string(inspectionError));
+}
+
+bool validResourceGroup(std::string_view group) {
+    return validResourceSegment(group) &&
+           !standard::asciiLowercase(group).ends_with(
+               generated::resources::PackageExtension);
+}
+
+bool isResourceMetadata(std::string_view name) {
+    return name == ".DS_Store" || name.ends_with("/.DS_Store");
+}
+
+void registerResourcePath(FoldedResourcePaths& paths, const std::string& key,
+                          std::string_view group) {
+    const auto [it, inserted] =
+        paths.try_emplace(standard::asciiLowercase(key), key);
+    if (inserted) {
+        return;
     }
-    return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-#else
-    static_cast<void>(path);
-    static_cast<void>(inspectionError);
-    return false;
-#endif
+    if (it->second == key) {
+        throw std::runtime_error("Duplicate " + std::string(group) +
+                                 " path: " + key);
+    }
+    throw std::runtime_error(std::string(group) +
+                             " paths differ only by case: " + it->second +
+                             " and " + key);
+}
+
+void scanLooseResources(const std::filesystem::path& root,
+                        std::string_view group,
+                        const std::function<void(const LooseResource&)>& visit,
+                        bool (*exclude)(std::string_view)) {
+    const auto check = [group](const std::error_code& error) {
+        if (error) {
+            throw std::runtime_error("Failed to enumerate " +
+                                     std::string(group) + ": " +
+                                     error.message());
+        }
+    };
+    const std::string inspectError = "Failed to inspect " + std::string(group);
+    std::error_code error;
+    std::filesystem::recursive_directory_iterator it(root, error), end;
+    check(error);
+    while (it != end) {
+        const auto& path = it->path();
+        const auto status = standard::inspectFile(path, inspectError);
+        if (std::filesystem::is_symlink(status)) {
+            throw std::runtime_error(
+                std::string(group) +
+                " symlinks are not supported: " + standard::pathToUtf8(path));
+        }
+        const bool directory = std::filesystem::is_directory(status);
+        const auto relative =
+            standard::pathToGenericUtf8(path.lexically_relative(root));
+        if (exclude && exclude(relative)) {
+            if (directory) {
+                it.disable_recursion_pending();
+            }
+        } else if (!directory && !std::filesystem::is_regular_file(status)) {
+            throw std::runtime_error("Unsupported " + std::string(group) +
+                                     " entry: " + standard::pathToUtf8(path));
+        } else if (directory || !isResourceMetadata(relative)) {
+            visit({path, relative, directory});
+        }
+        it.increment(error);
+        check(error);
+    }
 }
 
 std::filesystem::path resourceUserDataRoot(const std::filesystem::path& root) {
@@ -49,19 +102,13 @@ std::filesystem::path resourceUserDataRoot(const std::filesystem::path& root) {
     if (!root.is_absolute()) {
         throw std::invalid_argument("User data root must be absolute");
     }
-    std::error_code error;
-    const std::filesystem::file_status status =
-        std::filesystem::symlink_status(root, error);
-    if (error && error != std::errc::no_such_file_or_directory) {
-        throw std::runtime_error("Failed to inspect user data root: " +
-                                 error.message());
-    }
+    const auto status =
+        standard::inspectFile(root, "Failed to inspect user data root");
     if (std::filesystem::exists(status) &&
-        (!std::filesystem::is_directory(status) ||
-         isLinkLike(root, status, "Failed to inspect user data root"))) {
+        !std::filesystem::is_directory(status)) {
         throw std::invalid_argument("User data root must be a real directory");
     }
-    error.clear();
+    std::error_code error;
     const std::filesystem::path normalized =
         std::filesystem::weakly_canonical(root, error);
     if (error || normalized.empty()) {
@@ -82,25 +129,16 @@ std::optional<std::filesystem::directory_entry> findLooseResource(
     std::optional<std::filesystem::directory_entry> matched;
     for (const std::filesystem::path& segment : relative) {
         const std::string name = ludork::standard::pathToUtf8(segment);
-        if (name.empty() || name == "." || name == ".." ||
-            name.find('\\') != std::string::npos ||
-            name.find(':') != std::string::npos ||
-            name.find('\0') != std::string::npos) {
+        if (!validResourceSegment(name) ||
+            name.find(':') != std::string::npos) {
             throw std::invalid_argument("Resource path is not canonical");
         }
-        std::error_code error;
-        const std::filesystem::file_status currentStatus =
-            std::filesystem::symlink_status(current, error);
-        if (error == std::errc::no_such_file_or_directory ||
-            (!error && !std::filesystem::exists(currentStatus))) {
+        const auto currentStatus = standard::inspectFile(
+            current, "Failed to inspect resource directory");
+        if (!std::filesystem::exists(currentStatus)) {
             return std::nullopt;
         }
-        if (error) {
-            throw std::runtime_error("Failed to inspect resource directory: " +
-                                     error.message());
-        }
-        if (isLinkLike(current, currentStatus,
-                       "Failed to inspect resource directory")) {
+        if (std::filesystem::is_symlink(currentStatus)) {
             throw std::runtime_error("Resource symlinks are not supported: " +
                                      ludork::standard::pathToUtf8(current));
         }
@@ -108,6 +146,7 @@ std::optional<std::filesystem::directory_entry> findLooseResource(
             throw std::runtime_error("Resource ancestor is not a directory: " +
                                      ludork::standard::pathToUtf8(current));
         }
+        std::error_code error;
 #ifdef __EMSCRIPTEN__
         // MEMFS and IDBFS look up names case-sensitively.
         matched.emplace(current / segment, error);
@@ -143,13 +182,12 @@ std::optional<std::filesystem::directory_entry> findLooseResource(
             return std::nullopt;
         }
 #endif
-        const std::filesystem::file_status status =
-            matched->symlink_status(error);
-        if (error) {
-            throw std::runtime_error("Failed to inspect resource: " +
-                                     error.message());
+        const auto status = standard::inspectFile(matched->path(),
+                                                  "Failed to inspect resource");
+        if (!std::filesystem::exists(status)) {
+            return std::nullopt;
         }
-        if (isLinkLike(matched->path(), status, "Failed to inspect resource")) {
+        if (std::filesystem::is_symlink(status)) {
             throw std::runtime_error(
                 "Resource symlinks are not supported: " +
                 ludork::standard::pathToUtf8(matched->path()));
@@ -160,7 +198,8 @@ std::optional<std::filesystem::directory_entry> findLooseResource(
                 "Unsupported resource entry: " +
                 ludork::standard::pathToUtf8(matched->path()));
         }
-        if (name == ".DS_Store" && std::filesystem::is_regular_file(status)) {
+        if (isResourceMetadata(name) &&
+            std::filesystem::is_regular_file(status)) {
             return std::nullopt;
         }
         current = matched->path();
@@ -183,34 +222,25 @@ std::filesystem::path resourceStoreRoot(
     const std::filesystem::path alternate =
         normalized /
         (name + (packed ? "" : ludork::generated::resources::PackageExtension));
-    const std::filesystem::file_status alternateStatus =
-        std::filesystem::symlink_status(alternate, error);
-    if (error && error != std::errc::no_such_file_or_directory) {
-        throw std::runtime_error("Failed to inspect " + name + ": " +
-                                 error.message());
-    }
+    const auto alternateStatus =
+        standard::inspectFile(alternate, "Failed to inspect " + name);
     if (std::filesystem::exists(alternateStatus)) {
         throw std::runtime_error(
             "Runtime root must contain only " + name +
             (packed ? ludork::generated::resources::PackageExtension : "") +
             " for the selected resource layout");
     }
-    error.clear();
-    const std::filesystem::file_status status =
-        std::filesystem::symlink_status(selected, error);
-    if (error || (packed ? !std::filesystem::is_regular_file(status)
-                         : !std::filesystem::is_directory(status))) {
+    const auto status =
+        standard::inspectFile(selected, "Failed to inspect resource root");
+    if (std::filesystem::is_symlink(status)) {
+        throw std::runtime_error(name + " must not be a filesystem link");
+    }
+    if (packed ? !std::filesystem::is_regular_file(status)
+               : !std::filesystem::is_directory(status)) {
         throw std::runtime_error(
             "Runtime root must contain " + name +
             (packed ? ludork::generated::resources::PackageExtension : ""));
     }
-#if defined(_WIN32)
-    const DWORD attributes = GetFileAttributesW(selected.c_str());
-    if (attributes == INVALID_FILE_ATTRIBUTES ||
-        (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
-        throw std::runtime_error(name + " must not be a filesystem link");
-    }
-#endif
     return normalized;
 }
 

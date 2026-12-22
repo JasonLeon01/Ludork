@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <fstream>
 #include <stdexcept>
 #include <utility>
@@ -16,6 +17,26 @@ namespace ludork::standard {
 namespace {
 
 using detail::FileReadStatus;
+
+template <typename Clock, typename Duration>
+double fileTimeSeconds(std::chrono::time_point<Clock, Duration> time) {
+    using Seconds = std::chrono::duration<double>;
+    using WholeSeconds = std::chrono::duration<typename Duration::rep>;
+    const auto whole = std::chrono::time_point_cast<WholeSeconds>(time);
+    const Seconds fraction = time - whole;
+    if constexpr (requires { Clock::to_sys(whole); }) {
+        return (Clock::to_sys(whole).time_since_epoch() + fraction).count();
+    } else if constexpr (requires { Clock::to_utc(whole); }) {
+        const auto utc = Clock::to_utc(whole);
+        using UtcClock = typename decltype(utc)::clock;
+        return (UtcClock::to_sys(utc).time_since_epoch() + fraction).count();
+    } else {
+        static const Seconds offset =
+            Seconds(std::chrono::system_clock::now().time_since_epoch()) -
+            Seconds(Clock::now().time_since_epoch());
+        return (Seconds(time.time_since_epoch()) + offset).count();
+    }
+}
 
 template <typename Buffer>
 FileReadStatus readPhysical(
@@ -91,6 +112,17 @@ std::string readPhysicalFileBytes(const std::filesystem::path& path,
             pathToUtf8(path));
     }
     return bytes;
+}
+
+double physicalModificationTime(const std::filesystem::path& path,
+                                std::string_view failurePrefix) {
+    std::error_code error;
+    const std::filesystem::file_time_type writeTime =
+        std::filesystem::last_write_time(path, error);
+    if (error) {
+        throw std::runtime_error(std::string(failurePrefix) + error.message());
+    }
+    return fileTimeSeconds(writeTime);
 }
 
 bool fileExists(const std::filesystem::path& path) {

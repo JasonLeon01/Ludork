@@ -17,7 +17,8 @@
 namespace ludork::engine::materials {
 namespace {
 
-constexpr std::string_view materialsPrefix = "Data/Materials/";
+constexpr std::string_view materialsPrefix =
+    ludork::generated::resources::MaterialsPrefix;
 using schema::passNames;
 namespace reader = ludork::runtime::value_reader;
 using ludork::runtime::StructuredArchive;
@@ -144,7 +145,9 @@ std::string MaterialGenerated::resourceDirectory(const std::string& path) {
             return value < 32;
         })) {
         throw std::invalid_argument(
-            "Material path must be Data/Materials/<name>.json: " + path);
+            std::string("Material path must be ") +
+            ludork::generated::resources::MaterialsPrefix + "<name>" +
+            ludork::generated::resources::DataExtension + ": " + path);
     }
     const std::string relative = path.substr(materialsPrefix.size());
     std::size_t begin = 0;

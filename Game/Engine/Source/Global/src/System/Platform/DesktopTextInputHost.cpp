@@ -3,6 +3,7 @@
 #if !defined(__APPLE__)
 #include "DesktopTextInputHostImpl.hpp"
 #include "NativeInputMethod.hpp"
+#include <Runtime/SfString.hpp>
 #include <SFML/System/String.hpp>
 #include <utility>
 #include <algorithm>
@@ -119,22 +120,19 @@ LRESULT CALLBACK DesktopTextInputHostImpl::windowProcedure(HWND window,
                         static_cast<std::size_t>(count) / sizeof(char16_t));
                     ImmGetCompositionStringW(context, GCS_COMPSTR,
                                              characters.data(), count);
-                    const sf::U8String bytes =
-                        sf::String::fromUtf16(characters.begin(),
-                                              characters.end())
-                            .toUtf8();
-                    event.state.preedit.assign(
-                        reinterpret_cast<const char*>(bytes.data()),
-                        bytes.size());
+                    event.state.preedit =
+                        ludork::runtime::fromSfString(sf::String::fromUtf16(
+                            characters.begin(), characters.end()));
                     const LONG cursor = ImmGetCompositionStringW(
                         context, GCS_CURSORPOS, nullptr, 0);
                     const std::size_t position = std::min(
                         characters.size(),
                         static_cast<std::size_t>(std::max(0L, cursor)));
                     event.state.preeditCaret =
-                        sf::String::fromUtf16(characters.begin(),
-                                              characters.begin() + position)
-                            .toUtf8()
+                        ludork::runtime::fromSfString(
+                            sf::String::fromUtf16(
+                                characters.begin(),
+                                characters.begin() + position))
                             .size();
                 }
                 ImmReleaseContext(window, context);

@@ -12,6 +12,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ludork::runtime::graphics {
@@ -19,10 +20,11 @@ namespace ludork::runtime::graphics {
 class LUDORK_RUNTIME_API ShaderCache {
 public:
     struct Program {
+        using InputPaths = std::pair<std::string, std::string>;
         ShaderTranslator::Program source;
         sf::rhi::ShaderOptions options;
         std::set<ShaderTranslator::Stage> encryptedStages;
-        std::map<std::string, std::string> inputHashes;
+        std::map<InputPaths, std::string> inputHashes;
         std::vector<sf::BlendMode> blendModes;
     };
 

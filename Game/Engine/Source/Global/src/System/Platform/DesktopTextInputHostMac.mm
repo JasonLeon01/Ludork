@@ -2,8 +2,10 @@
 #include "MacTextInputHostImpl.hpp"
 #include "NativeInputMethod.hpp"
 
+#include <Runtime/SfString.hpp>
 #include <SFML/System/String.hpp>
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 namespace {
@@ -22,11 +24,8 @@ NSString* nativeString(const std::string& value) {
                                    encoding:NSUTF8StringEncoding] autorelease];
 }
 
-std::size_t utf16Offset(const std::string& value, std::size_t bytes) {
-    return sf::String::fromUtf8(value.begin(),
-                                value.begin() + std::min(bytes, value.size()))
-        .toUtf16()
-        .size();
+std::size_t utf16Offset(std::string_view value, std::size_t bytes) {
+    return ludork::runtime::toSfString(value.substr(0, bytes)).toUtf16().size();
 }
 
 void onMain(void (^action)()) {
@@ -90,8 +89,7 @@ void onMain(void (^action)()) {
     const std::size_t end = utf16Offset(textState.text, last);
     const std::size_t markedLength = [nativeString(textState.preedit) length];
     const std::u16string base =
-        sf::String::fromUtf8(textState.text.begin(), textState.text.end())
-            .toUtf16();
+        ludork::runtime::toSfString(textState.text).toUtf16();
     auto bytePosition = [&](NSUInteger position) {
         std::size_t offset = position;
         if (markedLength != 0 && position > start) {
@@ -100,8 +98,8 @@ void onMain(void (^action)()) {
                          : position - markedLength + end - start;
         }
         offset = std::min(offset, base.size());
-        return sf::String::fromUtf16(base.begin(), base.begin() + offset)
-            .toUtf8()
+        return ludork::runtime::fromSfString(
+                   sf::String::fromUtf16(base.begin(), base.begin() + offset))
             .size();
     };
     if (markedLength != 0 && range.location >= start &&

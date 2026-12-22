@@ -25,6 +25,7 @@
 #endif
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/AssetStore.hpp>
+#include <Runtime/SfString.hpp>
 #include <Runtime/WebViewHost.hpp>
 #include <System/NativeDisplayHost.hpp>
 #include <algorithm>
@@ -163,7 +164,7 @@ void DisplayImpl::prepareInitialization(const std::string& title,
     if (window_ != nullptr) {
         throw std::logic_error("Display has already been initialised");
     }
-    windowTitle_ = sf::String::fromUtf8(title.begin(), title.end());
+    windowTitle_ = ludork::runtime::toSfString(title);
     windowIconPath_ = iconPath;
     windowCursorPath_ = cursorPath;
     windowContextSettings_ = {};

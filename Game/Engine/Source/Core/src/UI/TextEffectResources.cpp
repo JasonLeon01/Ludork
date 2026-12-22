@@ -1,12 +1,12 @@
 #include <UI/TextEffectResources.hpp>
 
+#include <CoreShared/WarningSet.hpp>
 #include <Runtime/ConcurrentResourceCache.hpp>
 #include <Runtime/Graphics/BuiltinShaders.hpp>
 
 #include <SFML/Graphics/Shader.hpp>
 
 #include <cstdint>
-#include <iostream>
 #include <mutex>
 #include <exception>
 #include <unordered_set>
@@ -19,7 +19,7 @@ struct TextEffectResourceState {
     ludork::runtime::ConcurrentResourceCache<sf::Shader> shaders;
     std::mutex mutex;
     std::unordered_set<std::string> failedShaders;
-    std::unordered_set<std::string> warnings;
+    WarningSet warnings;
     std::uint64_t generation = 0;
 };
 
@@ -31,15 +31,7 @@ TextEffectResourceState& resourceState() {
 }  // namespace
 
 void warnOnce(const std::string& key, const std::string& message) {
-    TextEffectResourceState& state = resourceState();
-    bool inserted;
-    {
-        const std::lock_guard<std::mutex> lock(state.mutex);
-        inserted = state.warnings.insert(key).second;
-    }
-    if (inserted) {
-        std::cerr << message << '\n';
-    }
+    resourceState().warnings.warnOnce(key, message);
 }
 
 std::shared_ptr<sf::Shader> loadShader() {

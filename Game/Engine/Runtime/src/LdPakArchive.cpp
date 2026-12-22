@@ -8,6 +8,9 @@
 
 #include <Archive/MemoryReader.hpp>
 #include <Compression.hpp>
+#include <FileOperations.hpp>
+#include <FileAccess.hpp>
+#include <UnicodeText.hpp>
 #include <Utf8Path.hpp>
 
 #include <algorithm>
@@ -37,87 +40,9 @@ bool addOverflows(std::uint64_t left, std::uint64_t right) {
     return right > std::numeric_limits<std::uint64_t>::max() - left;
 }
 
-bool validUtf8(const std::string_view value) {
-    std::size_t index = 0;
-    while (index < value.size()) {
-        const unsigned char first = static_cast<unsigned char>(value[index++]);
-        if (first <= 0x7FU) {
-            if (first == 0) {
-                return false;
-            }
-            continue;
-        }
-        unsigned int trailing = 0;
-        std::uint32_t codePoint = 0;
-        std::uint32_t minimum = 0;
-        if ((first & 0xE0U) == 0xC0U) {
-            trailing = 1;
-            codePoint = first & 0x1FU;
-            minimum = 0x80U;
-        } else if ((first & 0xF0U) == 0xE0U) {
-            trailing = 2;
-            codePoint = first & 0x0FU;
-            minimum = 0x800U;
-        } else if ((first & 0xF8U) == 0xF0U) {
-            trailing = 3;
-            codePoint = first & 0x07U;
-            minimum = 0x10000U;
-        } else {
-            return false;
-        }
-        if (index + trailing > value.size()) {
-            return false;
-        }
-        for (unsigned int count = 0; count < trailing; ++count) {
-            const unsigned char next =
-                static_cast<unsigned char>(value[index++]);
-            if ((next & 0xC0U) != 0x80U) {
-                return false;
-            }
-            codePoint = (codePoint << 6U) | (next & 0x3FU);
-        }
-        if (codePoint < minimum || codePoint > 0x10FFFFU ||
-            (codePoint >= 0xD800U && codePoint <= 0xDFFFU)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-void validateSegment(const std::string_view segment,
-                     const std::string& source) {
-    if (segment.empty() || segment == "." || segment == ".." ||
-        segment.find('\\') != std::string_view::npos ||
-        segment.find('\0') != std::string_view::npos) {
-        throw std::runtime_error("Invalid LDPak path: " + source);
-    }
-}
-
-void validateRelativePath(const std::string_view value,
-                          const std::string& source) {
-    if (value.empty() || value.front() == '/' || value.back() == '/') {
-        throw std::runtime_error("Invalid LDPak path: " + source);
-    }
-    std::size_t start = 0;
-    while (start < value.size()) {
-        const std::size_t separator = value.find('/', start);
-        const std::size_t end =
-            separator == std::string_view::npos ? value.size() : separator;
-        validateSegment(value.substr(start, end - start), source);
-        if (separator == std::string_view::npos) {
-            break;
-        }
-        start = separator + 1;
-    }
-}
-
-void validateGroup(const std::string& group) {
-    validateSegment(group, group);
-    if (group.find('/') != std::string::npos ||
-        ludork::runtime::detail::asciiFold(group).ends_with(
-            ludork::generated::resources::PackageExtension)) {
-        throw std::runtime_error("Invalid LDPak group: " + group);
-    }
+bool validPathEncoding(std::string_view value) {
+    return value.find('\0') == std::string_view::npos &&
+           ludork::standard::unicode::isValidUtf8(value);
 }
 
 void readExact(std::ifstream& stream, void* target, std::size_t size,
@@ -167,12 +92,13 @@ namespace ludork::runtime::detail {
 
 LdPakArchive::LdPakArchive(const std::filesystem::path& path)
     : impl_(std::make_unique<Impl>()) {
-    std::error_code statusError;
-    const std::filesystem::file_status status =
-        std::filesystem::symlink_status(path, statusError);
-    if (statusError || !std::filesystem::is_regular_file(status) ||
-        ludork::runtime::detail::isLinkLike(path, status,
-                                            "Failed to inspect LDPak path")) {
+    const auto status =
+        standard::inspectFile(path, "Failed to inspect LDPak path");
+    if (std::filesystem::is_symlink(status)) {
+        throw std::runtime_error("LDPak must not be a filesystem link: " +
+                                 standard::pathToUtf8(path));
+    }
+    if (!std::filesystem::is_regular_file(status)) {
         throw std::runtime_error("LDPak file was not found: " +
                                  ludork::standard::pathToUtf8(path));
     }
@@ -222,10 +148,12 @@ LdPakArchive::LdPakArchive(const std::filesystem::path& path)
     }
     std::string group(groupLength, '\0');
     readExact(stream, group.data(), group.size(), "LDPak group name");
-    if (!validUtf8(group)) {
+    if (!validPathEncoding(group)) {
         throw std::runtime_error("LDPak group is not valid UTF-8");
     }
-    validateGroup(group);
+    if (!validResourceGroup(group)) {
+        throw std::runtime_error("Invalid LDPak group: " + group);
+    }
     const std::string expectedFilename =
         group + ludork::generated::resources::PackageExtension;
     if (ludork::standard::pathToUtf8(path.filename()) != expectedFilename) {
@@ -260,7 +188,7 @@ LdPakArchive::LdPakArchive(const std::filesystem::path& path)
     std::vector<LdPakEntry> entries;
     entries.reserve(entryCount);
     std::unordered_set<std::string> directoryPaths;
-    std::unordered_map<std::string, std::string> foldedPaths;
+    FoldedResourcePaths foldedPaths;
     standard::MemoryReader reader(index, "LDPak index");
     std::string previousPath;
     for (std::uint32_t entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
@@ -287,23 +215,18 @@ LdPakArchive::LdPakArchive(const std::filesystem::path& path)
             throw std::runtime_error("Invalid LDPak entry path length");
         }
         std::string relative = reader.readString(pathLength);
-        if (!validUtf8(relative)) {
+        if (!validPathEncoding(relative)) {
             throw std::runtime_error("LDPak path is not valid UTF-8");
         }
-        validateRelativePath(relative, relative);
+        if (!validResourcePath(relative)) {
+            throw std::runtime_error("Invalid LDPak path: " + relative);
+        }
         if (!previousPath.empty() && previousPath >= relative) {
             throw std::runtime_error(
                 "LDPak index paths are not strictly sorted");
         }
         previousPath = relative;
-        const std::string folded = ludork::runtime::detail::asciiFold(relative);
-        const auto [foldedIterator, foldedInserted] =
-            foldedPaths.emplace(folded, relative);
-        if (!foldedInserted && foldedIterator->second != relative) {
-            throw std::runtime_error(
-                "LDPak paths differ only by case: " + foldedIterator->second +
-                " and " + relative);
-        }
+        registerResourcePath(foldedPaths, relative, "LDPak");
         if (entryFlags & ~format::DirectoryFlag) {
             throw std::runtime_error("Unsupported LDPak entry flags: " +
                                      relative);
@@ -403,7 +326,7 @@ LdPakArchive::LdPakArchive(const std::filesystem::path& path)
 
     impl_->path = path;
     impl_->group = std::move(group);
-    impl_->modificationTime = ludork::runtime::detail::resourceModificationTime(
+    impl_->modificationTime = standard::physicalModificationTime(
         path, "Failed to read LDPak modification time: ");
     impl_->entries = std::move(entries);
     for (std::size_t entryIndex = 0; entryIndex < impl_->entries.size();

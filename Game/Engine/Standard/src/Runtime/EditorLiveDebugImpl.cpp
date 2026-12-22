@@ -3,7 +3,7 @@
 
 #include "EditorConsoleImpl.hpp"
 
-#include <Core/Utf8.hpp>
+#include <UnicodeText.hpp>
 #include <EditorCommandServices.hpp>
 #include <LuaError.hpp>
 
@@ -34,7 +34,7 @@ std::string readString(lua_State* state, int index, const char* key) {
     }
     std::string result(value, length);
     lua_pop(state, 1);
-    ludork::standard::detail::validateUtf8(result, key);
+    unicode::validateUtf8(result, key);
     return result;
 }
 
@@ -69,7 +69,7 @@ void setString(lua_State* state, const char* key, std::string_view value) {
 void queueResponse(lua_State* state, EditorConsoleImpl& runtime,
                    const std::string& requestId, const std::string& run,
                    const std::string& payload) {
-    ludork::standard::detail::validateUtf8(payload, "Live debug response");
+    unicode::validateUtf8(payload, "Live debug response");
     if (payload.size() > ludork::generated::editor::LiveDebugResponseBytes) {
         throw std::runtime_error(
             "Live debug response exceeds the " +

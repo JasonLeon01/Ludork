@@ -1,6 +1,7 @@
 #include "InputImpl.hpp"
 #include "InputThresholds.hpp"
 #include <Input/TextInputService.hpp>
+#include <Runtime/SfString.hpp>
 
 #include "Platform/PlatformInputBridge.hpp"
 #if defined(__EMSCRIPTEN__)
@@ -223,9 +224,8 @@ void InputImpl::update(sf::RenderWindow& window, bool dispatchGameplay) {
 
     if (keyboard_.enteredText_.size() == 1 &&
         keyboard_.enteredText_[0] == '\x16') {
-        const sf::U8String clipboard = sf::Clipboard::getString().toUtf8();
-        keyboard_.enteredText_.assign(
-            reinterpret_cast<const char*>(clipboard.data()), clipboard.size());
+        keyboard_.enteredText_ =
+            ludork::runtime::fromSfString(sf::Clipboard::getString());
     }
 
     ludork::engine::text_input::service().pump();

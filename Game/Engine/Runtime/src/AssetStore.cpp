@@ -8,6 +8,7 @@
 #include "ResourceStorePaths.hpp"
 #include <Runtime/AssetPath.hpp>
 #include <Utf8Path.hpp>
+#include <FileAccess.hpp>
 
 #include <algorithm>
 #include <mutex>
@@ -21,25 +22,18 @@
 namespace ludork::runtime {
 namespace {
 
-bool isIgnoredAssetMetadata(const std::filesystem::path& path,
-                            const std::filesystem::file_status& status) {
-    return std::filesystem::is_regular_file(status) &&
-           path.filename() == ".DS_Store";
-}
-
-void addEntry(
-    std::unordered_map<std::string, asset_store_impl::StoreEntry>& entries,
-    std::unordered_map<std::string, std::string>& foldedPaths,
-    const std::string& key, asset_store_impl::StoreEntry entry) {
-    if (!entries.emplace(key, std::move(entry)).second) {
-        throw std::runtime_error("Duplicate asset path: " + key);
-    }
-    const std::string folded = ludork::runtime::detail::asciiFold(key);
-    const auto [iterator, inserted] = foldedPaths.emplace(folded, key);
-    if (!inserted && iterator->second != key) {
-        throw std::runtime_error("Asset paths differ only by case: " +
-                                 iterator->second + " and " + key);
-    }
+asset_store_impl::StoreEntry looseEntry(const std::filesystem::path& path,
+                                        bool directory) {
+    return {path,
+            directory ? 0
+                      : detail::resourceFileSize(
+                            path, "Failed to read asset file size: ",
+                            "Asset file is too large"),
+            standard::physicalModificationTime(
+                path, "Failed to read asset modification time: "),
+            directory,
+            {},
+            {}};
 }
 
 std::optional<asset_store_impl::StoreEntry> findLooseEntry(
@@ -54,18 +48,7 @@ std::optional<asset_store_impl::StoreEntry> findLooseEntry(
     if (!entry) {
         return std::nullopt;
     }
-    const bool directory = entry->is_directory();
-    return asset_store_impl::StoreEntry{
-        entry->path(),
-        directory ? 0
-                  : detail::resourceFileSize(entry->path(),
-                                             "Failed to read asset file size: ",
-                                             "Asset file is too large"),
-        detail::resourceModificationTime(
-            entry->path(), "Failed to read asset modification time: "),
-        directory,
-        {},
-        {}};
+    return looseEntry(entry->path(), entry->is_directory());
 }
 
 std::vector<std::uint8_t> readStream(AssetInputStream& stream,
@@ -92,69 +75,21 @@ std::vector<std::uint8_t> readStream(AssetInputStream& stream,
 void loadLooseTree(
     const std::filesystem::path& assetsRoot,
     std::unordered_map<std::string, asset_store_impl::StoreEntry>& entries,
-    std::unordered_map<std::string, std::string>& foldedPaths,
+    detail::FoldedResourcePaths& foldedPaths,
     std::string_view prefix = ludork::generated::resources::AssetPathPrefix) {
-    std::error_code error;
-    std::filesystem::recursive_directory_iterator iterator(
-        assetsRoot, std::filesystem::directory_options::none, error);
-    if (error) {
-        throw std::runtime_error("Failed to enumerate Assets: " +
-                                 error.message());
-    }
-    const std::filesystem::recursive_directory_iterator end;
-    while (iterator != end) {
-        const std::filesystem::directory_entry entry = *iterator;
-        const std::filesystem::file_status status = entry.symlink_status(error);
-        if (error) {
-            throw std::runtime_error("Failed to inspect loose asset: " +
-                                     error.message());
-        }
-        if (ludork::runtime::detail::isLinkLike(
-                entry.path(), status,
-                "Failed to inspect asset filesystem entry")) {
-            throw std::runtime_error(
-                "Asset symlinks are not supported: " +
-                ludork::standard::pathToUtf8(entry.path()));
-        }
-        if (!isIgnoredAssetMetadata(entry.path(), status)) {
-            const bool directory = std::filesystem::is_directory(status);
-            if (!directory && !std::filesystem::is_regular_file(status)) {
-                throw std::runtime_error(
-                    "Unsupported loose asset entry: " +
-                    ludork::standard::pathToUtf8(entry.path()));
-            }
-            const std::filesystem::path relative =
-                entry.path().lexically_relative(assetsRoot);
-            const std::string relativeText =
-                ludork::standard::pathToGenericUtf8(relative);
-            const std::string key = std::string(prefix) + relativeText;
+    detail::scanLooseResources(
+        assetsRoot, "Asset", [&](const detail::LooseResource& item) {
+            const std::string key = std::string(prefix) + item.relative;
             static_cast<void>(AssetPath::parse(key));
-            addEntry(
-                entries, foldedPaths, key,
-                {entry.path(),
-                 directory
-                     ? 0
-                     : ludork::runtime::detail::resourceFileSize(
-                           entry.path(), "Failed to read asset file size: ",
-                           "Asset file is too large"),
-                 ludork::runtime::detail::resourceModificationTime(
-                     entry.path(), "Failed to read asset modification time: "),
-                 directory,
-                 {},
-                 {}});
-        }
-        iterator.increment(error);
-        if (error) {
-            throw std::runtime_error("Failed to enumerate Assets: " +
-                                     error.message());
-        }
-    }
+            detail::addResourceEntry(entries, foldedPaths, "Asset", key,
+                                     looseEntry(item.path, item.directory));
+        });
 }
 
 void loadPackage(
     const std::filesystem::path& packagePath,
     std::unordered_map<std::string, asset_store_impl::StoreEntry>& entries,
-    std::unordered_map<std::string, std::string>& foldedPaths) {
+    detail::FoldedResourcePaths& foldedPaths) {
     auto archive = std::make_shared<detail::LdPakArchive>(packagePath);
     if (archive->group() != ludork::generated::resources::AssetGroup) {
         throw std::runtime_error("Assets.ldpak must use the Assets group");
@@ -163,8 +98,8 @@ void loadPackage(
         const std::string key =
             ludork::generated::resources::AssetPathPrefix + archiveEntry.path;
         static_cast<void>(AssetPath::parse(key));
-        addEntry(
-            entries, foldedPaths, key,
+        detail::addResourceEntry(
+            entries, foldedPaths, "Asset", key,
             {archive->path(), archiveEntry.size, archive->modificationTime(),
              archiveEntry.directory, archive, archiveEntry.path});
     }
@@ -181,7 +116,7 @@ void AssetStore::configure(const std::filesystem::path& runtimeRoot,
         runtimeRoot, ludork::generated::resources::AssetGroup,
         mode == AssetStoreMode::Packed);
     std::unordered_map<std::string, asset_store_impl::StoreEntry> loadedEntries;
-    std::unordered_map<std::string, std::string> foldedPaths;
+    detail::FoldedResourcePaths foldedPaths;
     if (mode == AssetStoreMode::Loose) {
         loadLooseTree(normalized / ludork::generated::resources::AssetGroup,
                       loadedEntries, foldedPaths);
@@ -284,7 +219,7 @@ std::vector<std::string> AssetStore::listFiles(
                                      assetDirectory);
         }
         std::unordered_map<std::string, asset_store_impl::StoreEntry> entries;
-        std::unordered_map<std::string, std::string> folded;
+        detail::FoldedResourcePaths folded;
         loadLooseTree(entry->source, entries, folded, prefix);
         for (const auto& [path, child] : entries) {
             if (!child.directory) {

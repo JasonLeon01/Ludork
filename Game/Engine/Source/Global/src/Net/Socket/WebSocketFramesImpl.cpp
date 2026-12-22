@@ -7,37 +7,25 @@
 #include <Archive/MemoryWriter.hpp>
 #include <Base64.hpp>
 #include <bit>
+#include <HttpResponseHead.hpp>
+#include <StringUtils.hpp>
 #include <UnicodeText.hpp>
 #include <ixwebsocket/IXWebSocketHandshakeKeyGen.h>
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <random>
 #include <stdexcept>
 #include <utility>
 
 namespace ludork::global::net_impl {
 namespace {
-constexpr std::size_t MaxHeaders = 16384;
-
-bool token(std::string_view value, std::string_view expected) {
-    while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) {
-        value.remove_prefix(1);
-    }
-    while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) {
-        value.remove_suffix(1);
-    }
-    return std::equal(value.begin(), value.end(), expected.begin(),
-                      expected.end(), [](char a, char b) {
-                          return (a >= 'A' && a <= 'Z' ? a + 32 : a) == b;
-                      });
-}
 
 bool hasToken(std::string_view value, std::string_view expected) {
     for (;;) {
         const auto comma = value.find(',');
-        if (token(value.substr(0, comma), expected)) {
+        if (standard::asciiLowercase(standard::asciiTrim(value.substr(0, comma),
+                                                         " \t")) == expected) {
             return true;
         }
         if (comma == std::string_view::npos) {
@@ -47,68 +35,41 @@ bool hasToken(std::string_view value, std::string_view expected) {
     }
 }
 
-int checkUpgrade(std::string_view headers, const std::string& key) {
-    const auto lineEnd = headers.find("\r\n");
-    const auto line = headers.substr(0, lineEnd);
-    int status = 0;
-    if (!line.starts_with("HTTP/1.1 ") || line.size() < 12 ||
-        (line.size() > 12 && line[12] != ' ') ||
-        std::from_chars(line.data() + 9, line.data() + 12, status).ptr !=
-            line.data() + 12) {
+int checkUpgrade(const HttpResponseHead& head, const std::string& key) {
+    if (head.version != "HTTP/1.1") {
         throw std::runtime_error("Invalid WebSocket response.");
     }
     // Never follow redirects. The project credential is sent after this check.
-    if (status != 101) {
-        return status;
+    if (head.status != 101) {
+        return head.status;
     }
-    if (lineEnd == std::string_view::npos) {
+    if (head.fields.empty()) {
         throw std::runtime_error("Missing WebSocket headers.");
     }
-    headers.remove_prefix(lineEnd + 2);
     char expected[28];
     WebSocketHandshakeKeyGen::generate(key, expected);
     bool upgrade = false, connection = false, accepted = false;
-    while (!headers.empty()) {
-        const auto end = headers.find("\r\n");
-        const auto header = headers.substr(0, end);
-        const auto colon = header.find(':');
-        if (colon == std::string_view::npos || colon == 0) {
-            throw std::runtime_error("Invalid WebSocket header.");
-        }
-        const auto name = header.substr(0, colon);
-        auto value = header.substr(colon + 1);
-        if (token(name, "upgrade")) {
+    for (const auto& [name, value] : head.fields) {
+        if (name == "upgrade") {
             upgrade |= hasToken(value, "websocket");
-        } else if (token(name, "connection")) {
+        } else if (name == "connection") {
             connection |= hasToken(value, "upgrade");
-        } else if (token(name, "sec-websocket-accept")) {
-            while (!value.empty() &&
-                   (value.front() == ' ' || value.front() == '\t')) {
-                value.remove_prefix(1);
-            }
-            while (!value.empty() &&
-                   (value.back() == ' ' || value.back() == '\t')) {
-                value.remove_suffix(1);
-            }
+        } else if (name == "sec-websocket-accept") {
             if (accepted ||
                 value != std::string_view(expected, sizeof(expected))) {
                 throw std::runtime_error("Invalid WebSocket accept key.");
             }
             accepted = true;
-        } else if (token(name, "sec-websocket-extensions") ||
-                   token(name, "sec-websocket-protocol")) {
+        } else if (name == "sec-websocket-extensions" ||
+                   name == "sec-websocket-protocol") {
             throw std::runtime_error(
                 "Unexpected WebSocket extension or protocol.");
         }
-        if (end == std::string_view::npos) {
-            break;
-        }
-        headers.remove_prefix(end + 2);
     }
     if (!upgrade || !connection || !accepted) {
         throw std::runtime_error("Incomplete WebSocket upgrade.");
     }
-    return status;
+    return head.status;
 }
 
 std::array<std::uint8_t, 4> randomBytes() {
@@ -167,14 +128,9 @@ int WebSocketFramesImpl::upgrade(const std::string& authority,
             }
             continue;
         }
-        const auto end = buffered_.find("\r\n\r\n");
-        if (end != std::string::npos && end <= MaxHeaders) {
-            start_ = end + 4;
-            return checkUpgrade(std::string_view(buffered_).substr(0, end),
-                                key);
-        }
-        if (buffered_.size() > MaxHeaders) {
-            throw std::runtime_error("WebSocket headers too large.");
+        if (const auto head = HttpResponseHead::parse(buffered_)) {
+            start_ = head->bodyStart;
+            return checkUpgrade(*head, key);
         }
     }
     throw std::runtime_error("WebSocket upgrade timed out.");

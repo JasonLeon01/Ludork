@@ -127,8 +127,7 @@ end
 function MainConfig.LoadOrCreate()
     local configFilePath = Engine.getMainConfigPath()
     local configFile = configparser.ConfigParser()
-    if os.path.isfile(configFilePath) then
-        configFile:read(configFilePath)
+    if configFile:read(configFilePath) then
         Logging.debug("Loaded main configuration: %s", configFilePath)
     else
         createMainConfig(configFilePath, configFile)

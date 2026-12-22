@@ -1,7 +1,7 @@
 #include "JoystickDevicePlatform.hpp"
 
 #import <GameController/GameController.h>
-#include <cstring>
+#include <Runtime/SfString.hpp>
 #include <optional>
 
 namespace ludork::engine::joystick_device {
@@ -21,8 +21,7 @@ JoystickButton::Family appleControllerFamily(const sf::String& name) {
             sf::String candidate = "Game Controller";
             if (const char* utf8 = nativeName.UTF8String;
                 utf8 != nullptr && *utf8 != '\0') {
-                candidate =
-                    sf::String::fromUtf8(utf8, utf8 + std::strlen(utf8));
+                candidate = ludork::runtime::toSfString(utf8);
             }
             if (candidate != name) {
                 continue;

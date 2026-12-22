@@ -1,26 +1,24 @@
-#include <Runtime/CacheFileLock.hpp>
-#include <Runtime/CacheFiles.hpp>
-#include <BackgroundTask.hpp>
+#include <FileLock.hpp>
+#include <FileOperations.hpp>
 
 #include <cerrno>
 #include <chrono>
 #include <stdexcept>
-#include <set>
 #include <system_error>
 #include <thread>
 
 #if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#elif !defined(__EMSCRIPTEN__)
+#include "WindowsFileStatus.hpp"
+#elif defined(__EMSCRIPTEN__)
+#include <BackgroundTask.hpp>
+#include <set>
+#else
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
 #endif
 
-namespace ludork::runtime {
+namespace ludork::standard {
 
 #ifdef __EMSCRIPTEN__
 namespace {
@@ -28,12 +26,18 @@ std::set<std::filesystem::path> webLocks;
 }
 #endif
 
-CacheFileLock::CacheFileLock(const std::filesystem::path& path,
-                             const std::atomic<bool>& stop) {
-    CacheFiles::requireOrdinary(path);
+FileLock::FileLock(const std::filesystem::path& path,
+                   const std::atomic<bool>& stop) {
+    const auto status = inspectFile(path, "Cannot inspect lock file");
+    if (std::filesystem::exists(status) &&
+        !std::filesystem::is_regular_file(status)) {
+        throw std::runtime_error("Invalid lock file");
+    }
+#ifdef __EMSCRIPTEN__
+    webKey_ = std::filesystem::absolute(path).lexically_normal();
+#endif
     while (!stop.load()) {
 #if defined(__EMSCRIPTEN__)
-        webKey_ = path.lexically_normal();
         if (webLocks.insert(webKey_).second) {
             handle_ = 0;
             return;
@@ -43,11 +47,15 @@ CacheFileLock::CacheFileLock(const std::filesystem::path& path,
             path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
             FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
         if (file != INVALID_HANDLE_VALUE) {
-            BY_HANDLE_FILE_INFORMATION info{};
-            if (!GetFileInformationByHandle(file, &info) ||
-                (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+            std::error_code inspectionError;
+            if (detail::windowsFileType(file, inspectionError) !=
+                std::filesystem::file_type::regular) {
                 CloseHandle(file);
-                throw std::runtime_error("Invalid cache lock file");
+                if (inspectionError) {
+                    throw std::filesystem::filesystem_error(
+                        "Cannot inspect lock file", path, inspectionError);
+                }
+                throw std::runtime_error("Invalid lock file");
             }
             handle_ = reinterpret_cast<std::intptr_t>(file);
             return;
@@ -55,15 +63,17 @@ CacheFileLock::CacheFileLock(const std::filesystem::path& path,
         const DWORD error = GetLastError();
         if (error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION) {
             throw std::system_error(static_cast<int>(error),
-                                    std::system_category(),
-                                    "Cannot lock cache");
+                                    std::system_category(), "Cannot lock file");
         }
 #else
-        const int file =
-            ::open(path.c_str(), O_CREAT | O_RDWR | O_NOFOLLOW, 0600);
+        const int file = ::open(
+            path.c_str(), O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
         if (file == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
             throw std::system_error(errno, std::generic_category(),
-                                    "Cannot open cache lock");
+                                    "Cannot open lock file");
         }
         if (::flock(file, LOCK_EX | LOCK_NB) == 0) {
             handle_ = file;
@@ -73,20 +83,20 @@ CacheFileLock::CacheFileLock(const std::filesystem::path& path,
         ::close(file);
         if (error != EWOULDBLOCK && error != EAGAIN && error != EINTR) {
             throw std::system_error(error, std::generic_category(),
-                                    "Cannot lock cache");
+                                    "Cannot lock file");
         }
 #endif
 #ifdef __EMSCRIPTEN__
-        ludork::standard::BackgroundTask::poll();
-        ludork::standard::BackgroundTask::yield();
+        BackgroundTask::poll();
+        BackgroundTask::yield();
 #else
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
 #endif
     }
-    throw std::runtime_error("Cache preparation was cancelled");
+    throw std::runtime_error("File lock acquisition was cancelled");
 }
 
-CacheFileLock::~CacheFileLock() {
+FileLock::~FileLock() {
     if (handle_ != -1) {
 #if defined(__EMSCRIPTEN__)
         webLocks.erase(webKey_);
@@ -99,4 +109,4 @@ CacheFileLock::~CacheFileLock() {
     }
 }
 
-}  // namespace ludork::runtime
+}  // namespace ludork::standard

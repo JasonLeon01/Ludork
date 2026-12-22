@@ -4,11 +4,10 @@
 #include "ServerHttpTransportImpl.hpp"
 
 #include <Runtime/Json.hpp>
-#include <algorithm>
+#include <StringUtils.hpp>
 #include <array>
 #include <charconv>
 #include <cmath>
-#include <cctype>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
@@ -17,27 +16,7 @@ namespace ludork::global::server_impl {
 namespace {
 
 #if !defined(__EMSCRIPTEN__)
-constexpr std::size_t MaxHeaderSize = 16 * 1024;
 constexpr std::size_t MaxBodySize = 2 * 1024 * 1024;
-
-std::string lower(std::string_view value) {
-    std::string result(value);
-    std::transform(result.begin(), result.end(), result.begin(),
-                   [](unsigned char byte) {
-                       return static_cast<char>(std::tolower(byte));
-                   });
-    return result;
-}
-
-std::string_view trim(std::string_view value) {
-    while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) {
-        value.remove_prefix(1);
-    }
-    while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) {
-        value.remove_suffix(1);
-    }
-    return value;
-}
 
 std::size_t number(std::string_view value, int base = 10) {
     std::size_t result = 0;
@@ -139,32 +118,10 @@ ServerHttpTransportImpl::Endpoint ServerHttpTransportImpl::parseEndpoint() {
 
 #if !defined(__EMSCRIPTEN__)
 ServerHttpTransportImpl::Headers ServerHttpTransportImpl::parseHeaders(
-    std::string_view text) {
+    const HttpResponseHead& head) {
     Headers result;
-    const auto firstEnd = text.find("\r\n");
-    const auto first = text.substr(0, firstEnd);
-    if ((!first.starts_with("HTTP/1.0 ") && !first.starts_with("HTTP/1.1 ")) ||
-        first.size() < 12 || (first.size() > 12 && first[12] != ' ')) {
-        throw std::runtime_error("Invalid HTTP status line.");
-    }
-    result.status = static_cast<int>(number(first.substr(9, 3)));
-    if (result.status < 100 || result.status > 599) {
-        throw std::runtime_error("Invalid HTTP status.");
-    }
-    if (firstEnd == std::string_view::npos) {
-        return result;
-    }
-    text.remove_prefix(firstEnd + 2);
-    bool transferSeen = false;
-    while (!text.empty()) {
-        const auto end = text.find("\r\n");
-        const auto line = text.substr(0, end);
-        const auto colon = line.find(':');
-        if (colon == std::string_view::npos || colon == 0) {
-            throw std::runtime_error("Invalid HTTP header.");
-        }
-        const auto name = lower(line.substr(0, colon));
-        const auto value = trim(line.substr(colon + 1));
+    result.status = head.status;
+    for (const auto& [name, value] : head.fields) {
         if (name == "content-length") {
             const auto length = number(value);
             if (length > MaxBodySize || result.length.has_value()) {
@@ -172,18 +129,15 @@ ServerHttpTransportImpl::Headers ServerHttpTransportImpl::parseHeaders(
             }
             result.length = length;
         } else if (name == "transfer-encoding") {
-            if (transferSeen || lower(value) != "chunked") {
+            if (result.chunked ||
+                standard::asciiLowercase(value) != "chunked") {
                 throw std::runtime_error("Unsupported HTTP transfer encoding.");
             }
-            transferSeen = true;
             result.chunked = true;
-        } else if (name == "content-encoding" && lower(value) != "identity") {
+        } else if (name == "content-encoding" &&
+                   standard::asciiLowercase(value) != "identity") {
             throw std::runtime_error("Unsupported HTTP content encoding.");
         }
-        if (end == std::string_view::npos) {
-            break;
-        }
-        text.remove_prefix(end + 2);
     }
     if (result.length && result.chunked) {
         throw std::runtime_error("Ambiguous HTTP response framing.");
@@ -199,7 +153,7 @@ std::optional<std::string> ServerHttpTransportImpl::decodeChunked(
         if (lineEnd == std::string_view::npos) {
             return {};
         }
-        if (lineEnd > MaxHeaderSize) {
+        if (lineEnd > HttpResponseHead::MaxHeaderSize) {
             throw std::runtime_error("Invalid HTTP chunk header.");
         }
         auto sizeText = text.substr(0, lineEnd);
@@ -245,20 +199,14 @@ std::optional<std::string> ServerHttpTransportImpl::receive() {
             return {};
         }
         bytes.append(buffer.data(), received);
-        if (bytes.size() > MaxBodySize + 2 * MaxHeaderSize) {
+        if (bytes.size() > MaxBodySize + 2 * HttpResponseHead::MaxHeaderSize) {
             throw std::runtime_error("HTTP response is too large.");
         }
         if (!headers) {
-            const auto end = bytes.find("\r\n\r\n");
-            if (end != std::string::npos) {
-                if (end > MaxHeaderSize) {
-                    throw std::runtime_error("HTTP headers are too large.");
-                }
-                headers = parseHeaders(std::string_view(bytes).substr(0, end));
+            if (const auto head = HttpResponseHead::parse(bytes)) {
+                headers = parseHeaders(*head);
                 status_ = headers->status;
-                bodyStart = end + 4;
-            } else if (bytes.size() > MaxHeaderSize) {
-                throw std::runtime_error("HTTP headers are too large.");
+                bodyStart = head->bodyStart;
             }
         }
         if (headers) {

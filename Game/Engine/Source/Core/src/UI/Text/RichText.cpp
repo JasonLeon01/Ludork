@@ -6,6 +6,7 @@
 #include "TextCommon.hpp"
 
 #include <EngineState.hpp>
+#include <Runtime/SfString.hpp>
 #include <UI/TextEffects.hpp>
 #include <UI/UIState.hpp>
 
@@ -412,7 +413,7 @@ std::unique_ptr<sf::Text> RichText::buildText(const std::string& text,
         throw std::logic_error("RichText style requires a character size");
     }
     std::unique_ptr<sf::Text> result = std::make_unique<sf::Text>(
-        *config_->font, ludork::engine::text_detail::toSfString(text),
+        *config_->font, ludork::runtime::toSfString(text),
         ludork::engine::text_detail::scaledCharacterSize(*style.characterSize));
     style.enableStyle(*result);
     return result;

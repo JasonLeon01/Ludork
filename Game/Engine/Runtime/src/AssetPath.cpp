@@ -2,6 +2,7 @@
 #include <LudorkGenerated/ResourceFileConstants.hpp>
 
 #include <Utf8Path.hpp>
+#include "ResourceStorePaths.hpp"
 
 #include <stdexcept>
 #include <string_view>
@@ -11,45 +12,14 @@ namespace {
 constexpr std::string_view AssetPrefix =
     ludork::generated::resources::AssetPathPrefix;
 
-void validateSegment(const std::string_view segment,
-                     const std::string& source) {
-    if (segment.empty() || segment == "." || segment == "..") {
-        throw std::invalid_argument("Invalid asset path segment in: " + source);
-    }
-    if (segment.find('\\') != std::string_view::npos ||
-        segment.find('\0') != std::string_view::npos) {
-        throw std::invalid_argument("Invalid asset path character in: " +
-                                    source);
-    }
-}
-
-void validateRelative(const std::string_view value, const std::string& source) {
-    if (value.empty() || value.front() == '/' || value.back() == '/') {
+void validateRelative(std::string_view value, const std::string& source) {
+    if (!ludork::runtime::detail::validResourcePath(value)) {
         throw std::invalid_argument("Invalid asset path: " + source);
     }
-    std::size_t start = 0;
-    while (start < value.size()) {
-        const std::size_t separator = value.find('/', start);
-        const std::size_t end =
-            separator == std::string_view::npos ? value.size() : separator;
-        validateSegment(value.substr(start, end - start), source);
-        if (separator == std::string_view::npos) {
-            break;
-        }
-        start = separator + 1;
-    }
 }
 
-void validateGroup(const std::string_view group, const std::string& source) {
-    validateSegment(group, source);
-    std::string folded(group);
-    for (char& character : folded) {
-        if (character >= 'A' && character <= 'Z') {
-            character = static_cast<char>(character - 'A' + 'a');
-        }
-    }
-    if (group.find('/') != std::string_view::npos ||
-        folded.ends_with(ludork::generated::resources::PackageExtension)) {
+void validateGroup(std::string_view group, const std::string& source) {
+    if (!ludork::runtime::detail::validResourceGroup(group)) {
         throw std::invalid_argument("Invalid asset group in: " + source);
     }
 }

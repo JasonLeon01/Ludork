@@ -1,8 +1,6 @@
 #include "Bindings.hpp"
 #include "StringBindingInternal.hpp"
 
-#include "Core/Utf8.hpp"
-
 #include <UnicodeText.hpp>
 
 #include <LuaGlue/LuaGlue.hpp>
@@ -17,9 +15,9 @@ namespace ludork::standard::binding {
 
 namespace {
 
-using detail::decodeUtf8Codepoint;
-using detail::Utf8Codepoint;
-using detail::validateUtf8;
+using unicode::decodeUtf8Codepoint;
+using unicode::Utf8Codepoint;
+using unicode::validateUtf8;
 
 bool isJavaWhitespace(char32_t codepoint) {
     return (codepoint >= U'\u0009' && codepoint <= U'\u000D') ||
@@ -203,7 +201,7 @@ std::string strip(const std::string& value, bool leading, bool trailing) {
     std::size_t offset = 0;
     while (offset < value.size()) {
         const Utf8Codepoint codepoint =
-            decodeUtf8Codepoint(value, "string", offset);
+            decodeUtf8Codepoint(value, offset, "string");
         const std::size_t next = offset + codepoint.length;
         const bool whitespace = isJavaWhitespace(codepoint.value);
         if (leadingWhitespace) {
@@ -235,7 +233,7 @@ std::string replaceLiteral(const std::string& value, const std::string& target,
         std::size_t offset = 0;
         while (offset < value.size()) {
             const Utf8Codepoint codepoint =
-                decodeUtf8Codepoint(value, "string", offset);
+                decodeUtf8Codepoint(value, offset, "string");
             result.append(value, codepoint.offset, codepoint.length);
             result += replacement;
             offset += codepoint.length;
@@ -279,7 +277,7 @@ std::vector<std::size_t> utf8Offsets(const std::string& value) {
     std::vector<std::size_t> result{0};
     std::size_t offset = 0;
     while (offset < value.size()) {
-        offset += decodeUtf8Codepoint(value, "string", offset).length;
+        offset += decodeUtf8Codepoint(value, offset, "string").length;
         result.push_back(offset);
     }
     return result;
@@ -360,7 +358,7 @@ void registerString(lua_glue::StateView lua) {
         std::size_t offset = 0;
         while (offset < value.size()) {
             const Utf8Codepoint codepoint =
-                decodeUtf8Codepoint(value, "string", offset);
+                decodeUtf8Codepoint(value, offset, "string");
             if (!isJavaWhitespace(codepoint.value)) {
                 blank = false;
             }

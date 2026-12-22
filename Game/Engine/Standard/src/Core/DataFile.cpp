@@ -5,6 +5,7 @@
 #endif
 #include <DataFile.hpp>
 #include <FileAccess.hpp>
+#include <FileOperations.hpp>
 #include <StringUtils.hpp>
 #include <LudorkGenerated/EncryptedPayloadConstants.hpp>
 #include <LudorkGenerated/ResourceFileConstants.hpp>
@@ -127,23 +128,20 @@ void replaceFileBytes(const std::filesystem::path& path,
     if (!output) {
         const std::error_code error(errno, std::generic_category());
         throw std::system_error(
-            error, "Cannot create temporary save " + pathToUtf8(temporary));
+            error, "Cannot create temporary file " + pathToUtf8(temporary));
     }
     const bool written =
         std::fwrite(bytes.data(), 1, bytes.size(), output) == bytes.size();
     const bool closed = std::fclose(output) == 0;
-    std::error_code error;
-    if (written && closed) {
-        std::filesystem::rename(temporary, path, error);
-        if (!error) {
-            return;
-        }
-    } else {
-        error = std::make_error_code(std::errc::io_error);
+    const auto error = written && closed
+                           ? replaceFile(temporary, path, {.retry = true})
+                           : std::make_error_code(std::errc::io_error);
+    if (error) {
+        std::error_code ignored;
+        removePhysicalFile(temporary, ignored, {.retry = true});
+        throw std::system_error(error,
+                                "Cannot replace file " + pathToUtf8(path));
     }
-    std::error_code ignored;
-    std::filesystem::remove(temporary, ignored);
-    throw std::system_error(error, "Cannot commit save " + pathToUtf8(path));
 }
 
 void replacePersistentFileBytes(const std::filesystem::path& path,
@@ -173,7 +171,12 @@ void replacePersistentFileBytes(const std::filesystem::path& path,
             replaceFileBytes(path, *previous);
             std::filesystem::last_write_time(path, previousTime);
         } else {
-            std::filesystem::remove(path);
+            std::error_code error;
+            removePhysicalFile(path, error);
+            if (error) {
+                throw std::filesystem::filesystem_error(
+                    "Cannot roll back new file", path, error);
+            }
         }
         throw;
     }

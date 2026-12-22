@@ -4,8 +4,8 @@
 
 #include <DataFile.hpp>
 #include <EncryptedPayload.hpp>
+#include <FileLock.hpp>
 #include <Runtime/AssetPath.hpp>
-#include <Runtime/CacheFileLock.hpp>
 #include <Runtime/CacheFiles.hpp>
 #include <Runtime/Data.hpp>
 #include <Runtime/Json.hpp>
@@ -141,9 +141,7 @@ void ShaderCache::Impl::publish(const std::filesystem::path& root,
     try {
         std::size_t index = 0;
         for (const auto& output : outputs) {
-            if (stop.load()) {
-                throw std::runtime_error("Shader preparation was cancelled");
-            }
+            checkCancelled(stop);
             requireParents(root, output.path);
             if (CacheFiles::requireOrdinary(output.path)) {
                 throw std::runtime_error(
@@ -164,9 +162,7 @@ void ShaderCache::Impl::publish(const std::filesystem::path& root,
         }
         index = 0;
         for (const auto& output : outputs) {
-            if (stop.load()) {
-                throw std::runtime_error("Shader preparation was cancelled");
-            }
+            checkCancelled(stop);
             std::filesystem::create_directories(output.path.parent_path());
             const auto staged =
                 staging /
@@ -181,6 +177,7 @@ void ShaderCache::Impl::publish(const std::filesystem::path& root,
             published.push_back(output.path);
         }
         for (const auto& path : obsolete) {
+            checkCancelled(stop);
             requireParents(root, path);
             if (std::filesystem::is_regular_file(path)) {
                 const auto backup =
@@ -189,6 +186,7 @@ void ShaderCache::Impl::publish(const std::filesystem::path& root,
                 backups.emplace_back(backup, path);
             }
         }
+        checkCancelled(stop);
         std::error_code cleanupError;
         std::filesystem::remove_all(staging, cleanupError);
         if (cleanupError) {
@@ -296,7 +294,7 @@ void ShaderCache::Impl::markPipelineArchiveForRebuild(
     }
     const auto directory = root / "Assets" / "Shaders";
     const std::atomic<bool> stop = false;
-    CacheFileLock fileLock(directory / ".ShaderCache.lock", stop);
+    standard::FileLock fileLock(directory / ".ShaderCache.lock", stop);
     std::vector<Output> outputs;
     for (const auto name :
          {"ShaderPipelineCache.json", "ShaderPipelineCache.ldc"}) {
@@ -375,7 +373,7 @@ void ShaderCache::Impl::savePipelineCache() {
         directory /
         (encryptData ? "ShaderPipelineCache.json" : "ShaderPipelineCache.ldc");
     std::atomic<bool> stop = false;
-    CacheFileLock fileLock(directory / ".ShaderCache.lock", stop);
+    standard::FileLock fileLock(directory / ".ShaderCache.lock", stop);
     RuntimeData previous = readRecord(recordPath);
     if (cache_record::text(previous, "path").empty()) {
         previous = readRecord(alternateRecord);

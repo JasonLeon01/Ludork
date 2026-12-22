@@ -2,6 +2,7 @@
 
 #include <Input/InputService.hpp>
 #include <LudorkPlatform.hpp>
+#include <Runtime/SfString.hpp>
 
 #include <SFML/Window/Keyboard.hpp>
 
@@ -9,14 +10,6 @@
 #include <stdexcept>
 
 namespace ludork::engine::tab_view_impl {
-namespace {
-
-std::string toUtf8String(const sf::String& value) {
-    const sf::U8String bytes = value.toUtf8();
-    return {bytes.begin(), bytes.end()};
-}
-
-}  // namespace
 
 std::string keyboardKeyText(sf::Keyboard::Key key, const std::string& source) {
     const int code = static_cast<int>(key);
@@ -25,7 +18,8 @@ std::string keyboardKeyText(sf::Keyboard::Key key, const std::string& source) {
             source + " must be a valid non-Unknown sf.Keyboard.Key");
     }
     const sf::Keyboard::Scancode scan = sf::Keyboard::delocalize(key);
-    std::string result = toUtf8String(sf::Keyboard::getDescription(scan));
+    std::string result =
+        ludork::runtime::fromSfString(sf::Keyboard::getDescription(scan));
     return result.empty() ? std::to_string(code) : result;
 }
 

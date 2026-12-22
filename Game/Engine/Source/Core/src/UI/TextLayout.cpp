@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <functional>
 #include <stdexcept>
 #include <unordered_map>
@@ -21,53 +20,18 @@ struct TextUnit {
 
 using MeasureFunction = std::function<float(const std::string&)>;
 
-std::size_t nextUtf8Index(const std::string& text, std::size_t index) {
-    const unsigned char first = static_cast<unsigned char>(text[index]);
-    std::size_t length = 0;
-    std::uint32_t value = 0;
-    std::uint32_t minimum = 0;
-    if (first <= 0x7FU) {
-        return index + 1;
-    }
-    if ((first & 0xE0U) == 0xC0U) {
-        length = 2;
-        value = first & 0x1FU;
-        minimum = 0x80U;
-    } else if ((first & 0xF0U) == 0xE0U) {
-        length = 3;
-        value = first & 0x0FU;
-        minimum = 0x800U;
-    } else if ((first & 0xF8U) == 0xF0U) {
-        length = 4;
-        value = first & 0x07U;
-        minimum = 0x10000U;
-    } else {
-        throw std::invalid_argument("Text contains invalid UTF-8");
-    }
-    if (index + length > text.size()) {
-        throw std::invalid_argument("Text contains truncated UTF-8");
-    }
-    for (std::size_t offset = 1; offset < length; ++offset) {
-        const unsigned char continuation =
-            static_cast<unsigned char>(text[index + offset]);
-        if ((continuation & 0xC0U) != 0x80U) {
-            throw std::invalid_argument("Text contains invalid UTF-8");
-        }
-        value = (value << 6U) | (continuation & 0x3FU);
-    }
-    if (value < minimum || value > 0x10FFFFU ||
-        (value >= 0xD800U && value <= 0xDFFFU)) {
-        throw std::invalid_argument("Text contains invalid UTF-8");
-    }
-    return index + length;
+void appendCodepoint(std::vector<TextUnit>& units, const std::string& text,
+                     std::size_t& index) {
+    const std::size_t length =
+        ludork::standard::unicode::decodeUtf8Codepoint(text, index).length;
+    units.push_back({text.substr(index, length), false});
+    index += length;
 }
 
 std::vector<TextUnit> plainUnits(const std::string& text) {
     std::vector<TextUnit> result;
     for (std::size_t index = 0; index < text.size();) {
-        const std::size_t next = nextUtf8Index(text, index);
-        result.push_back({text.substr(index, next - index), false});
-        index = next;
+        appendCodepoint(result, text, index);
     }
     return result;
 }
@@ -92,9 +56,7 @@ std::vector<TextUnit> richUnits(
                 continue;
             }
         }
-        const std::size_t next = nextUtf8Index(text, index);
-        result.push_back({text.substr(index, next - index), false});
-        index = next;
+        appendCodepoint(result, text, index);
     }
     return result;
 }

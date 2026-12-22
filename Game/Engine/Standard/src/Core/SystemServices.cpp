@@ -1,6 +1,8 @@
 #include "SystemServices.hpp"
 
 #include <DataFile.hpp>
+#include <FileAccess.hpp>
+#include <FileOperations.hpp>
 #include <ReadOnlyFileProvider.hpp>
 #include <Utf8Path.hpp>
 
@@ -108,7 +110,12 @@ void createDirectories(const std::filesystem::path& value) {
 }
 
 void removeFile(const std::filesystem::path& value) {
-    if (!std::filesystem::remove(value)) {
+    std::error_code error;
+    if (!removePhysicalFile(value, error)) {
+        if (error) {
+            throw std::filesystem::filesystem_error("Failed to remove file",
+                                                    value, error);
+        }
         throw std::runtime_error("Failed to remove file: " + pathToUtf8(value));
     }
 }
@@ -206,18 +213,7 @@ double modificationTime(const std::filesystem::path& value) {
         }
         return virtualStatus.modificationTime;
     }
-    std::error_code error;
-    const std::filesystem::file_time_type writeTime =
-        std::filesystem::last_write_time(value, error);
-    if (error) {
-        throw std::runtime_error("cannot get modification time: " +
-                                 error.message());
-    }
-    const std::chrono::system_clock::time_point systemTime =
-        std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-            writeTime - std::filesystem::file_time_type::clock::now() +
-            std::chrono::system_clock::now());
-    return std::chrono::duration<double>(systemTime.time_since_epoch()).count();
+    return physicalModificationTime(value, "cannot get modification time: ");
 }
 
 double processMemoryMegabytes() {

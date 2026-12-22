@@ -1,6 +1,6 @@
 #include <Utf8Path.hpp>
 
-#include "Utf8.hpp"
+#include <UnicodeText.hpp>
 
 #include <cstring>
 #include <stdexcept>
@@ -19,7 +19,7 @@ std::string utf8Bytes(const std::u8string& value) {
     if (result.find('\0') != std::string::npos) {
         throw std::invalid_argument("filesystem path contains an embedded NUL");
     }
-    detail::validateUtf8(result, "filesystem path");
+    unicode::validateUtf8(result, "filesystem path");
     return result;
 }
 
@@ -29,7 +29,7 @@ std::filesystem::path pathFromUtf8(std::string_view utf8) {
     if (utf8.find('\0') != std::string_view::npos) {
         throw std::invalid_argument("filesystem path contains an embedded NUL");
     }
-    detail::validateUtf8(utf8, "filesystem path");
+    unicode::validateUtf8(utf8, "filesystem path");
     std::u8string native(utf8.size(), u8'\0');
     if (!utf8.empty()) {
         std::memcpy(native.data(), utf8.data(), utf8.size());

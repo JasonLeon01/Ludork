@@ -10,6 +10,7 @@
 
 #include <EngineState.hpp>
 #include <Input/TextInputService.hpp>
+#include <Runtime/SfString.hpp>
 
 #include <SFML/Window/Mouse.hpp>
 
@@ -167,8 +168,7 @@ std::string InputImpl::toUtf8(char32_t codepoint) {
     if (codepoint > 0x10FFFF || (codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
         codepoint = 0xFFFD;
     }
-    const sf::U8String bytes = sf::String(codepoint).toUtf8();
-    return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+    return ludork::runtime::fromSfString(sf::String(codepoint));
 }
 
 void InputImpl::consumePendingSystemCancel() {

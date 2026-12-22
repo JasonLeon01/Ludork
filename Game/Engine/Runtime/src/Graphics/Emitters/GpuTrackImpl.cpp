@@ -2,6 +2,7 @@
 #include "GpuParticleRandom.hpp"
 #include "GpuTrackImpl.hpp"
 #include "GpuRibbonImpl.hpp"
+#include <Hash.hpp>
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/Glsl.hpp>
@@ -79,7 +80,9 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
            data.alignment != EmitterTrackParameters::Alignment::Free ? 1.f
                                                                      : 0.f,
            data.hasDrag ? 1.f : 0.f, 0.f},
-      }} {
+      }},
+      seedSalt_(standard::fnv1a32(data.name) %
+                gpu_particle_random::SeedModulus) {
     if (const auto& effect = data.distortion;
         effect && effect->enabled && effect->strength != 0 &&
         effect->axisScale != sf::Vector2f{} && data.colourMax[3] > 0) {
@@ -93,10 +96,6 @@ GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
             }
         }
     }
-    for (unsigned char character : definition.name) {
-        seedSalt_ = (seedSalt_ ^ character) * NameHashPrime;
-    }
-    seedSalt_ %= gpu_particle_random::SeedModulus;
     if (data.ribbon) {
         ribbon_ = std::make_unique<GpuRibbonImpl>(definition);
     } else {

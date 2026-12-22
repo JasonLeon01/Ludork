@@ -7,6 +7,8 @@
 #include "LdPakArchive.hpp"
 #include "ResourceStorePaths.hpp"
 #include <FileAccess.hpp>
+#include <FileOperations.hpp>
+#include <StringUtils.hpp>
 #include <Utf8Path.hpp>
 
 extern "C" {
@@ -55,16 +57,9 @@ void pushPreloadOwners(lua_State* state, const ScriptStore* store,
 }
 
 bool isDeclarationPath(const std::string_view path) {
-    const std::string folded =
-        ludork::runtime::detail::asciiFold(std::string(path));
+    const std::string folded = standard::asciiLowercase(path);
     return folded == "stub" || folded.starts_with("stub/") ||
            folded.ends_with(LuaDeclarationSuffix);
-}
-
-bool isIgnoredMetadata(const std::filesystem::path& path,
-                       const std::filesystem::file_status& status) {
-    return std::filesystem::is_regular_file(status) &&
-           path.filename() == ".DS_Store";
 }
 
 bool isLuaScriptPath(const std::string_view path) {
@@ -124,21 +119,10 @@ std::string validateScriptPath(const std::string& scriptPath) {
             "Script path must name a .lua or .luac file under Scripts");
     }
     const std::string relative = path.substr(Prefix.size());
-    std::size_t start = 0;
-    while (start < relative.size()) {
-        const std::size_t separator = relative.find('/', start);
-        const std::size_t end =
-            separator == std::string::npos ? relative.size() : separator;
-        const std::string_view segment(relative.data() + start, end - start);
-        if (segment.empty() || segment == "." || segment == ".." ||
-            segment.find(':') != std::string_view::npos) {
-            throw std::invalid_argument("Script path is not canonical: " +
-                                        scriptPath);
-        }
-        if (separator == std::string::npos) {
-            break;
-        }
-        start = separator + 1;
+    if (!detail::validResourcePath(relative) ||
+        relative.find(':') != std::string::npos) {
+        throw std::invalid_argument("Script path is not canonical: " +
+                                    scriptPath);
     }
     if (isDeclarationPath(relative)) {
         throw std::invalid_argument(
@@ -147,19 +131,16 @@ std::string validateScriptPath(const std::string& scriptPath) {
     return relative;
 }
 
-void addScriptEntry(
-    std::unordered_map<std::string, script_store_impl::ScriptEntry>& entries,
-    std::unordered_map<std::string, std::string>& foldedPaths,
-    const std::string& relative, script_store_impl::ScriptEntry entry) {
-    if (!entries.emplace(relative, std::move(entry)).second) {
-        throw std::runtime_error("Duplicate Script path: " + relative);
-    }
-    const std::string folded = ludork::runtime::detail::asciiFold(relative);
-    const auto [iterator, inserted] = foldedPaths.emplace(folded, relative);
-    if (!inserted && iterator->second != relative) {
-        throw std::runtime_error("Script paths differ only by case: " +
-                                 iterator->second + " and " + relative);
-    }
+template <typename Visit>
+void scanLooseScripts(const std::filesystem::path& root, const Visit& visit) {
+    detail::scanLooseResources(
+        root, "Script",
+        [&](const detail::LooseResource& item) {
+            if (!item.directory && isLuaScriptPath(item.relative)) {
+                visit(item);
+            }
+        },
+        isDeclarationPath);
 }
 
 void addModule(std::unordered_map<std::string, std::string>& modules,
@@ -426,18 +407,12 @@ void ScriptStore::configure(const std::filesystem::path& runtimeRoot) {
     const std::filesystem::path packagePath =
         normalized / (std::string(ludork::generated::resources::ScriptGroup) +
                       ludork::generated::resources::PackageExtension);
-    error.clear();
-    const bool looseExists = std::filesystem::exists(scriptsRoot, error);
-    if (error) {
-        throw std::runtime_error("Failed to inspect Scripts: " +
-                                 error.message());
-    }
-    error.clear();
-    const bool packageExists = std::filesystem::exists(packagePath, error);
-    if (error) {
-        throw std::runtime_error("Failed to inspect Scripts.ldpak: " +
-                                 error.message());
-    }
+    const auto scriptsStatus =
+        standard::inspectFile(scriptsRoot, "Failed to inspect Scripts");
+    const auto packageStatus =
+        standard::inspectFile(packagePath, "Failed to inspect Scripts.ldpak");
+    const bool looseExists = std::filesystem::exists(scriptsStatus);
+    const bool packageExists = std::filesystem::exists(packageStatus);
     if (looseExists == packageExists) {
         throw std::runtime_error(
             "Runtime root must contain exactly one of Scripts or " +
@@ -447,66 +422,23 @@ void ScriptStore::configure(const std::filesystem::path& runtimeRoot) {
 
     std::unordered_map<std::string, script_store_impl::ScriptEntry>
         loadedEntries;
-    std::unordered_map<std::string, std::string> foldedPaths;
+    detail::FoldedResourcePaths foldedPaths;
     std::unordered_map<std::string, std::string> loadedModules;
     std::shared_ptr<detail::LdPakArchive> loadedArchive;
     const ScriptStoreMode loadedMode =
         looseExists ? ScriptStoreMode::Loose : ScriptStoreMode::Packed;
     if (loadedMode == ScriptStoreMode::Loose) {
-        const std::filesystem::file_status scriptsStatus =
-            std::filesystem::symlink_status(scriptsRoot, error);
-        if (error || !std::filesystem::is_directory(scriptsStatus) ||
-            ludork::runtime::detail::isLinkLike(
-                scriptsRoot, scriptsStatus,
-                "Failed to inspect Scripts filesystem entry")) {
+        if (std::filesystem::is_symlink(scriptsStatus)) {
+            throw std::runtime_error("Scripts must not be a filesystem link");
+        }
+        if (!std::filesystem::is_directory(scriptsStatus)) {
             throw std::runtime_error("Scripts must be a real directory");
         }
-        std::filesystem::recursive_directory_iterator iterator(
-            scriptsRoot, std::filesystem::directory_options::none, error);
-        if (error) {
-            throw std::runtime_error("Failed to enumerate Scripts: " +
-                                     error.message());
-        }
-        const std::filesystem::recursive_directory_iterator end;
-        while (iterator != end) {
-            const std::filesystem::directory_entry entry = *iterator;
-            const std::filesystem::file_status status =
-                entry.symlink_status(error);
-            if (error) {
-                throw std::runtime_error("Failed to inspect Script entry: " +
-                                         error.message());
-            }
-            if (ludork::runtime::detail::isLinkLike(
-                    entry.path(), status,
-                    "Failed to inspect Scripts filesystem entry")) {
-                throw std::runtime_error(
-                    "Script symlinks are not supported: " +
-                    ludork::standard::pathToUtf8(entry.path()));
-            }
-            const std::string relative = ludork::standard::pathToGenericUtf8(
-                entry.path().lexically_relative(scriptsRoot));
-            if (isDeclarationPath(relative)) {
-                if (std::filesystem::is_directory(status)) {
-                    iterator.disable_recursion_pending();
-                }
-            } else if (isIgnoredMetadata(entry.path(), status) ||
-                       std::filesystem::is_directory(status)) {
-            } else if (std::filesystem::is_regular_file(status) &&
-                       isLuaScriptPath(relative)) {
-                addScriptEntry(loadedEntries, foldedPaths, relative,
-                               {entry.path(), {}});
-                addModule(loadedModules, relative);
-            } else if (!std::filesystem::is_regular_file(status)) {
-                throw std::runtime_error(
-                    "Unsupported Script entry: " +
-                    ludork::standard::pathToUtf8(entry.path()));
-            }
-            iterator.increment(error);
-            if (error) {
-                throw std::runtime_error("Failed to enumerate Scripts: " +
-                                         error.message());
-            }
-        }
+        scanLooseScripts(scriptsRoot, [&](const detail::LooseResource& item) {
+            detail::addResourceEntry(loadedEntries, foldedPaths, "Script",
+                                     item.relative, {item.path, {}});
+            addModule(loadedModules, item.relative);
+        });
     } else {
         loadedArchive = std::make_shared<detail::LdPakArchive>(packagePath);
         if (loadedArchive->group() !=
@@ -523,15 +455,15 @@ void ScriptStore::configure(const std::filesystem::path& runtimeRoot) {
             if (entry.directory) {
                 continue;
             }
-            if (entry.path.ends_with("/.DS_Store") ||
-                entry.path == ".DS_Store") {
+            if (detail::isResourceMetadata(entry.path)) {
                 continue;
             }
             if (!isLuaScriptPath(entry.path)) {
                 continue;
             }
-            addScriptEntry(loadedEntries, foldedPaths, entry.path,
-                           {loadedArchive->path(), entry.path, loadedArchive});
+            detail::addResourceEntry(
+                loadedEntries, foldedPaths, "Script", entry.path,
+                {loadedArchive->path(), entry.path, loadedArchive});
             addModule(loadedModules, entry.path);
         }
     }
@@ -765,15 +697,10 @@ ScriptStore::ReloadSnapshot ScriptStore::prepareReload() const {
         if (!userScripts->is_directory()) {
             throw std::runtime_error("User Scripts must be a directory");
         }
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(
-                 userScripts->path())) {
-            const std::string path = ludork::standard::pathToGenericUtf8(
-                entry.path().lexically_relative(userScripts->path()));
-            if (entry.is_regular_file() && isLuaScriptPath(path) &&
-                !isDeclarationPath(path)) {
-                paths.insert(path);
-            }
-        }
+        scanLooseScripts(userScripts->path(),
+                         [&](const detail::LooseResource& item) {
+                             paths.insert(item.relative);
+                         });
     }
     for (const std::string& requested : paths) {
         if (requested.ends_with(

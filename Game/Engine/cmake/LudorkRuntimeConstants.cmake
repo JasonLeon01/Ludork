@@ -12,7 +12,8 @@ set(LUDORK_SERVER_CONFIG_DIRECTORY
 ludork_get_toolchain_dependencies(runtime_constants_dependencies)
 set(LUDORK_SHADER_SOURCE_DIR "${LUDORK_PROJECT_SOURCE_DIR}/Engine/Shaders")
 file(GLOB_RECURSE ludork_shader_sources CONFIGURE_DEPENDS
-    "${LUDORK_SHADER_SOURCE_DIR}/*.vert" "${LUDORK_SHADER_SOURCE_DIR}/*.frag")
+    "${LUDORK_SHADER_SOURCE_DIR}/*.vert" "${LUDORK_SHADER_SOURCE_DIR}/*.frag"
+    "${LUDORK_SHADER_SOURCE_DIR}/*.geom")
 set(ludork_shader_headers)
 foreach(source IN LISTS ludork_shader_sources)
     file(RELATIVE_PATH relative "${LUDORK_SHADER_SOURCE_DIR}" "${source}")
@@ -33,6 +34,7 @@ add_custom_target(RuntimeConstantsGenerate
     BYPRODUCTS
         ${ludork_shader_headers}
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/BinaryDataFormatConstants.hpp"
+        "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/FileReplaceConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/NetProtocolConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/EditorProtocolConstants.hpp"
         "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}/LudorkGenerated/UiLimits.hpp"

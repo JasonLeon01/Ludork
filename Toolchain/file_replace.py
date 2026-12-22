@@ -10,16 +10,16 @@ from collections.abc import Callable
 from .path_utils import is_link
 
 
-_RETRY_SECONDS = 10
-_INITIAL_DELAY = 0.05
-_MAXIMUM_DELAY = 0.4
-_WINDOWS_RETRY_ERRORS = (5, 32, 33)
+RETRY_MILLISECONDS = 10_000
+INITIAL_DELAY_MILLISECONDS = 50
+MAXIMUM_DELAY_MILLISECONDS = 400
+WINDOWS_RETRY_ERRORS = (5, 32, 33)
 _PACKAGE_LOCK_SUFFIXES = {".dll", ".dylib", ".exe", ".so"}
 
 
 def retry_file_operation(operation: Callable[[], object]) -> None:
-    deadline = time.monotonic() + _RETRY_SECONDS
-    delay = _INITIAL_DELAY
+    deadline = time.monotonic() + RETRY_MILLISECONDS / 1000
+    delay = INITIAL_DELAY_MILLISECONDS / 1000
     while True:
         try:
             operation()
@@ -29,13 +29,13 @@ def retry_file_operation(operation: Callable[[], object]) -> None:
                 os.name != "nt"
                 or (
                     not isinstance(error, PermissionError)
-                    and getattr(error, "winerror", None) not in _WINDOWS_RETRY_ERRORS
+                    and getattr(error, "winerror", None) not in WINDOWS_RETRY_ERRORS
                 )
                 or time.monotonic() >= deadline
             ):
                 raise
             time.sleep(min(delay, max(0, deadline - time.monotonic())))
-            delay = min(delay * 2, _MAXIMUM_DELAY)
+            delay = min(delay * 2, MAXIMUM_DELAY_MILLISECONDS / 1000)
 
 
 def replace_path(source: pathlib.Path, destination: pathlib.Path) -> None:
@@ -110,7 +110,7 @@ def _clear_readonly_entry(
 ) -> None:
     if os.name != "nt" or (
         not isinstance(exception, PermissionError)
-        and getattr(exception, "winerror", None) not in _WINDOWS_RETRY_ERRORS
+        and getattr(exception, "winerror", None) not in WINDOWS_RETRY_ERRORS
     ):
         raise exception
     target = pathlib.Path(path)

@@ -2,6 +2,7 @@
 #include <Utils/Inner.hpp>
 #include <Runtime/Graphics/ShaderCache.hpp>
 #include <ConfigParser.hpp>
+#include <CoreShared/WarningSet.hpp>
 #include <StringUtils.hpp>
 
 #include <LudorkPlatform.hpp>
@@ -18,10 +19,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <iostream>
 #include <memory>
 #include <stdexcept>
-#include <unordered_set>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -36,7 +35,11 @@
 namespace {
 
 std::string appName;
-std::unordered_set<std::string> warnings;
+
+ludork::engine::WarningSet& warnings() {
+    static ludork::engine::WarningSet instance;
+    return instance;
+}
 
 #if !defined(_WIN32)
 std::string environmentValue(const char* name) {
@@ -180,9 +183,7 @@ const std::string& getAppName() {
 }
 
 void warnOnce(const std::string& key, const std::string& message) {
-    if (warnings.insert(key).second) {
-        std::cerr << message << '\n';
-    }
+    warnings().warnOnce(key, message);
 }
 
 std::string getUserDataPath(const std::optional<std::string>& appNameOverride) {
@@ -292,5 +293,5 @@ RuntimeValue applyStringMappingFormat(const RuntimeValue& value,
 
 void shutdownInner() noexcept {
     appName.clear();
-    warnings.clear();
+    warnings().clear();
 }

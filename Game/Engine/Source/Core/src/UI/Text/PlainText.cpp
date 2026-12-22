@@ -8,6 +8,7 @@
 #include "TextCommon.hpp"
 
 #include <EngineState.hpp>
+#include <Runtime/SfString.hpp>
 #include <UI/TextEffects.hpp>
 
 #include <SFML/Graphics/Transform.hpp>
@@ -16,15 +17,6 @@
 #include <cmath>
 #include <stdexcept>
 #include <utility>
-
-namespace {
-
-std::string toUtf8String(const sf::String& value) {
-    const sf::U8String bytes = value.toUtf8();
-    return {bytes.begin(), bytes.end()};
-}
-
-}  // namespace
 
 sf::Transform PlainText::customSlantTransform(const PlainTextConfig& config) {
     if ((config.style & static_cast<std::uint32_t>(sf::Text::Italic)) != 0 ||
@@ -46,7 +38,7 @@ sf::Transform PlainText::customSlantTransform(const PlainTextConfig& config) {
 PlainText::PlainText(std::shared_ptr<PlainTextConfig> config,
                      const std::string& text)
     : config_(snapshotConfig(config)),
-      text_(*config_->font, ludork::engine::text_detail::toSfString(text),
+      text_(*config_->font, ludork::runtime::toSfString(text),
             ludork::engine::text_detail::scaledCharacterSize(
                 std::max(1u, config_->characterSize))),
       effects_(std::make_unique<EffectCache>()),
@@ -65,7 +57,7 @@ unsigned int PlainText::getCharacterSize() const {
 }
 
 void PlainText::setString(const std::string& text) {
-    text_.setString(ludork::engine::text_detail::toSfString(text));
+    text_.setString(ludork::runtime::toSfString(text));
     invalidateEffects();
 }
 
@@ -122,7 +114,7 @@ sf::Vector2f PlainText::getInsertionPosition(std::size_t codepointIndex) const {
 }
 
 std::string PlainText::getString() const {
-    return toUtf8String(text_.getString());
+    return ludork::runtime::fromSfString(text_.getString());
 }
 
 sf::FloatRect PlainText::getPixelBounds() const {

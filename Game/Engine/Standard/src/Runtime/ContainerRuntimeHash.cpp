@@ -1,4 +1,5 @@
 #include "ContainerRuntimeInternal.hpp"
+#include <Hash.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -8,6 +9,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -18,6 +20,16 @@ namespace ludork::standard::container_runtime::detail {
 namespace {
 constexpr std::size_t CompactionStorageRatio = 2;
 constexpr std::size_t CompactionSpareEntries = 32;
+
+std::uint64_t hashTag(char tag) {
+    return fnv1a64({&tag, 1});
+}
+
+template <typename T>
+std::uint64_t hashScalar(std::uint64_t seed, const T& value) {
+    return fnv1a64({reinterpret_cast<const char*>(&value), sizeof(value)},
+                   seed);
+}
 }  // namespace
 
 std::size_t EqualityContext::ObjectPairHash::operator()(
@@ -29,21 +41,6 @@ std::size_t EqualityContext::ObjectPairHash::operator()(
             (first >> HashCombineRightShift));
 }
 
-std::uint64_t hashBytes(std::uint64_t seed, const void* data,
-                        std::size_t size) {
-    const unsigned char* bytes = static_cast<const unsigned char*>(data);
-    std::uint64_t result = seed;
-    for (std::size_t index = 0; index < size; ++index) {
-        result ^= bytes[index];
-        result *= HASH_PRIME;
-    }
-    return result;
-}
-
-std::uint64_t hashTag(std::uint64_t seed, unsigned char tag) {
-    return hashBytes(seed, &tag, sizeof(tag));
-}
-
 std::uint64_t hashObject(const lua_glue::Object& value);
 
 std::uint64_t hashNumber(const lua_glue::Object& value) {
@@ -52,8 +49,7 @@ std::uint64_t hashNumber(const lua_glue::Object& value) {
     if (lua_isinteger(state, -1)) {
         const lua_Integer integer = lua_tointeger(state, -1);
         lua_pop(state, 1);
-        std::uint64_t result = hashTag(HASH_OFFSET, 3);
-        return hashBytes(result, &integer, sizeof(integer));
+        return hashScalar(hashTag(3), integer);
     }
     const lua_Number number = lua_tonumber(state, -1);
     int integerValid = 0;
@@ -64,25 +60,22 @@ std::uint64_t hashNumber(const lua_glue::Object& value) {
             "dict numeric keys must be finite and cannot be NaN");
     }
     if (integerValid != 0) {
-        std::uint64_t result = hashTag(HASH_OFFSET, 3);
-        return hashBytes(result, &integer, sizeof(integer));
+        return hashScalar(hashTag(3), integer);
     }
     std::uint64_t bits = 0;
     static_assert(sizeof(bits) == sizeof(number));
     std::memcpy(&bits, &number, sizeof(bits));
-    std::uint64_t result = hashTag(HASH_OFFSET, 4);
-    return hashBytes(result, &bits, sizeof(bits));
+    return hashScalar(hashTag(4), bits);
 }
 
 std::uint64_t hashTuple(const lua_glue::Object& value) {
     const NativeTuple& tuple = value.as<NativeTuple&>();
     const lua_glue::Table values = sequenceValues(value);
-    std::uint64_t result = hashTag(HASH_OFFSET, 7);
-    result = hashBytes(result, &tuple.length, sizeof(tuple.length));
+    std::uint64_t result = hashScalar(hashTag(7), tuple.length);
     for (std::size_t index = 1; index <= tuple.length; ++index) {
         const std::uint64_t itemHash =
             hashObject(values.raw_get<lua_glue::Object>(index));
-        result = hashBytes(result, &itemHash, sizeof(itemHash));
+        result = hashScalar(result, itemHash);
     }
     return result;
 }
@@ -94,15 +87,13 @@ std::uint64_t hashObject(const lua_glue::Object& value) {
             throw std::invalid_argument("dict keys cannot be nil");
         case lua_glue::Type::Boolean: {
             const bool boolean = value.as<bool>();
-            std::uint64_t result = hashTag(HASH_OFFSET, 2);
-            return hashBytes(result, &boolean, sizeof(boolean));
+            return hashScalar(hashTag(2), boolean);
         }
         case lua_glue::Type::Number:
             return hashNumber(value);
         case lua_glue::Type::String: {
             const std::string_view text = value.as<std::string_view>();
-            std::uint64_t result = hashTag(HASH_OFFSET, 5);
-            return hashBytes(result, text.data(), text.size());
+            return fnv1a64(text, hashTag(5));
         }
         case lua_glue::Type::Userdata:
             if (value.is<NativeTuple>()) {
@@ -115,9 +106,7 @@ std::uint64_t hashObject(const lua_glue::Object& value) {
         case lua_glue::Type::LightUserdata: {
             const int type = static_cast<int>(value.get_type());
             const void* pointer = objectIdentity(value);
-            std::uint64_t result = hashTag(HASH_OFFSET, 8);
-            result = hashBytes(result, &type, sizeof(type));
-            return hashBytes(result, &pointer, sizeof(pointer));
+            return hashScalar(hashScalar(hashTag(8), type), pointer);
         }
         default:
             throw std::invalid_argument("unsupported dict key type");

@@ -3,6 +3,7 @@
 #include "ServerRequestData.hpp"
 
 #if !defined(__EMSCRIPTEN__)
+#include <HttpResponseHead.hpp>
 #include <NetworkStreamImpl.hpp>
 #endif
 
@@ -39,7 +40,7 @@ private:
         bool chunked = false;
     };
 
-    static Headers parseHeaders(std::string_view text);
+    static Headers parseHeaders(const HttpResponseHead& head);
     static std::optional<std::string> decodeChunked(std::string_view text);
     bool stopped() const;
     std::optional<std::string> receive();

@@ -3,10 +3,12 @@
 
 #include <Input/JoystickButton.hpp>
 #include <Input/InputService.hpp>
+#include <Runtime/SfString.hpp>
 #include <UnicodeText.hpp>
 #include <SFML/System/String.hpp>
 #include <SFML/Window/Clipboard.hpp>
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 namespace ludork::engine::text_input {
@@ -18,11 +20,6 @@ std::size_t boundary(const std::string& text, std::size_t offset) {
         ludork::standard::unicode::graphemeOffsets(text);
     const auto next = std::upper_bound(offsets.begin(), offsets.end(), offset);
     return next == offsets.begin() ? 0 : *std::prev(next);
-}
-
-std::string utf8(const sf::String& value) {
-    const sf::U8String bytes = value.toUtf8();
-    return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
 }  // namespace
@@ -364,7 +361,8 @@ bool TextInputService::processEvent(const sf::Event& event) {
         if (text->unicode >= 32 && text->unicode != 127 &&
             text->unicode <= 0x10FFFF &&
             !(text->unicode >= 0xD800 && text->unicode <= 0xDFFF)) {
-            impl_->insert(utf8(sf::String(text->unicode)));
+            impl_->insert(
+                ludork::runtime::fromSfString(sf::String(text->unicode)));
         }
     }
     return keyboard || gamepad;
@@ -396,17 +394,18 @@ void TextInputService::execute(Command command, bool extendSelection) {
         case Command::Copy:
         case Command::Cut:
             if (first != last) {
-                const std::string selection =
-                    state.text.substr(first, last - first);
+                const std::string_view selection =
+                    std::string_view(state.text).substr(first, last - first);
                 sf::Clipboard::setString(
-                    sf::String::fromUtf8(selection.begin(), selection.end()));
+                    ludork::runtime::toSfString(selection));
                 if (command == Command::Cut) {
                     impl_->insert({});
                 }
             }
             return;
         case Command::Paste:
-            impl_->insert(utf8(sf::Clipboard::getString()));
+            impl_->insert(
+                ludork::runtime::fromSfString(sf::Clipboard::getString()));
             return;
         case Command::SelectAll:
             state.anchor = 0;

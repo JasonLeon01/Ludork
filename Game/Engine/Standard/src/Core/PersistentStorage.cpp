@@ -98,13 +98,20 @@ EM_ASYNC_JS(int, ludorkPersistStorage, (const char* path), {
 });
 
 EM_ASYNC_JS(int, ludorkPersistFile, (const char* path), {
-    const file = UTF8ToString(path);
+    const requested = UTF8ToString(path);
     const storage = Module['ludorkStorage'];
     try {
-        const target = FS.lookupPath(file);
+        const target = FS.lookupPath(requested);
         const root = target.node.mount.mountpoint;
         if (!storage.mounts.has(root)) return 1;
-        if (target.path !== file) {
+        const file = PATH.normalize(requested);
+        let linked = target.path !== file;
+        // A parent step can hide a link to a sibling directory.
+        for (let i = requested.indexOf('/../'); !linked && i !== -1; i = requested.indexOf('/../', i + 1)) {
+            const parent = requested.slice(0, i) || '/';
+            linked = FS.lookupPath(parent, {follow: true}).path !== PATH_FS.resolve(parent);
+        }
+        if (linked) {
             // A symlink along the requested path also needs to survive a reload.
             await storage.sync(false);
             return 1;

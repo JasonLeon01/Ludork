@@ -9,6 +9,8 @@ ASSET_PATH_PREFIX = ASSET_PATH_ROOT + "/"
 GENERATED_MATERIAL_DIRECTORY = f"{ASSET_GROUP}/Shaders/MaterialGenerated"
 GENERATED_MATERIAL_PREFIX = f"/Game/{GENERATED_MATERIAL_DIRECTORY}/"
 DATA_PATH_PREFIX = f"{DATA_GROUP}/"
+MATERIALS_DIRECTORY = f"{DATA_PATH_PREFIX}Materials"
+MATERIALS_PREFIX = MATERIALS_DIRECTORY + "/"
 SCRIPT_PATH_PREFIX = f"{SCRIPT_GROUP}/"
 LUA_SOURCE_EXTENSION = ".lua"
 LUA_COMPILED_EXTENSION = ".luac"
@@ -26,8 +28,9 @@ DEFAULT_MATERIAL_PATH = DATA_PATH_PREFIX + DEFAULT_MATERIAL_FILE
 MAP_ORDER_FILE = f"_info{DATA_EXTENSION}"
 ANIMATION_CACHE_SUFFIX = f".anim{DATA_EXTENSION}"
 ENCRYPTED_ANIMATION_CACHE_SUFFIX = f".anim{ENCRYPTED_DATA_EXTENSION}"
-SHADER_EXTENSIONS = {
-    ".frag": ".fragc",
-    ".vert": ".vertc",
-    ".geom": ".geomc",
+SHADER_STAGES = {
+    ".frag": ("Fragment", ".fragc"),
+    ".vert": ("Vertex", ".vertc"),
+    ".geom": ("Geometry", ".geomc"),
 }
+SHADER_EXTENSIONS = {source: encrypted for source, (_, encrypted) in SHADER_STAGES.items()}

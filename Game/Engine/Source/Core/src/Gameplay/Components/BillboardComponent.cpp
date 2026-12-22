@@ -5,6 +5,7 @@
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/RuntimeReference.hpp>
+#include <Runtime/SfString.hpp>
 #include <UI/UiResources.hpp>
 
 #include <algorithm>
@@ -121,8 +122,7 @@ void BillboardComponent::Impl::refresh(
                     "Billboard text requires the system font");
             }
             visual.text = std::make_unique<sf::Text>(
-                *currentFont,
-                sf::String::fromUtf8(item.text.begin(), item.text.end()),
+                *currentFont, ludork::runtime::toSfString(item.text),
                 std::max(1u, item.fontSize));
             visual.text->setLineAlignment(sf::Text::LineAlignment::Center);
             visual.color = item.color;

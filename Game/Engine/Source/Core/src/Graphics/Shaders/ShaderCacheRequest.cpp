@@ -14,11 +14,12 @@
 #include <Runtime/Graphics/SceneLighting.hpp>
 #include <Runtime/Graphics/ShaderCache.hpp>
 #include <Runtime/StructuredArchive.hpp>
-#include <Utils/ShaderLoader.hpp>
+#include <CoreShared/ShaderPath.hpp>
 #include <FileWorkers.hpp>
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <set>
 #include <stdexcept>
 
@@ -46,7 +47,9 @@ void collectDocuments(const std::filesystem::path& directory,
         }
         if (entry->directory) {
             collectDocuments(path, documents, check);
-        } else if (path.extension() == ".json" || path.extension() == ".ldc") {
+        } else if (const auto ext = path.extension();
+                   ext == generated::resources::DataExtension ||
+                   ext == generated::resources::EncryptedDataExtension) {
             documents.insert(ludork::standard::pathToGenericUtf8(
                 ludork::standard::logicalDataPath(path)));
         }
@@ -63,7 +66,8 @@ void appendMaterials(
         }
     };
     std::set<std::string> documents{""};
-    collectDocuments("Data/Materials", documents, check);
+    collectDocuments(generated::resources::MaterialsDirectory, documents,
+                     check);
     std::vector<std::string> paths(documents.begin(), documents.end());
     constexpr std::array passes{MaterialCompiler::Pass::Color,
                                 MaterialCompiler::Pass::Transmission,
@@ -86,41 +90,25 @@ void appendMaterials(
     });
 }
 
-std::string logicalShaderPath(const std::string& path) {
-    for (const std::string_view extension : {".vertc", ".fragc", ".geomc"}) {
-        if (path.ends_with(extension)) {
-            return path.substr(0, path.size() - 1);
-        }
-    }
-    return path.ends_with(".vert") || path.ends_with(".frag") ||
-                   path.ends_with(".geom")
-               ? path
-               : std::string{};
-}
+struct ShaderInput {
+    ShaderPath path;
+    ShaderLoader::ShaderSourceResult source;
+    bool explicitStage = false;
+};
 
-ludork::runtime::graphics::ShaderTranslator::Stage stageFor(
-    const std::string& path) {
-    if (path.ends_with(".vert")) {
-        return ludork::runtime::graphics::ShaderTranslator::Stage::Vertex;
-    }
-    if (path.ends_with(".geom")) {
-        return ludork::runtime::graphics::ShaderTranslator::Stage::Geometry;
-    }
-    return ludork::runtime::graphics::ShaderTranslator::Stage::Fragment;
-}
-
-ludork::runtime::graphics::ShaderCache::Program readProgram(
-    const std::vector<std::string>& paths,
-    const std::map<std::string, ShaderLoader::ShaderSourceResult>& sources) {
-    ludork::runtime::graphics::ShaderCache::Program program;
-    for (const auto& path : paths) {
-        const auto& source = sources.at(path);
-        const auto stage = stageFor(path);
-        program.inputHashes.emplace(path, source.sourceHash);
-        if (source.resolvedPath.ends_with("c")) {
+runtime::graphics::ShaderCache::Program readProgram(
+    const std::vector<const ShaderInput*>& inputs) {
+    runtime::graphics::ShaderCache::Program program;
+    for (const auto* input : inputs) {
+        const auto& path = input->path;
+        const auto& source = input->source;
+        const auto stage = shaderStage(path.type);
+        program.inputHashes.emplace(std::make_pair(path.source, path.encrypted),
+                                    source.sourceHash);
+        if (source.resolvedPath == path.encrypted) {
             program.encryptedStages.insert(stage);
         }
-        program.source.stages.push_back({stage, source.source, path});
+        program.source.stages.push_back({stage, source.source, path.logical});
     }
     return program;
 }
@@ -224,7 +212,7 @@ void prepareShaderPrograms(
         encryptShaders = flag("encryptShaders");
         encryptData = flag("encryptData");
     }
-    std::set<std::string> sources;
+    std::map<std::string, ShaderInput> inputs;
     for (const auto& path :
          ludork::runtime::assetStore().listFiles("/Game/Assets/Shaders")) {
         if (stop.load()) {
@@ -236,59 +224,82 @@ void prepareShaderPrograms(
             path.starts_with("/Game/Assets/Shaders/.MaterialGenerated-")) {
             continue;
         }
-        const auto logical = logicalShaderPath(path);
-        if (!logical.empty() &&
-            !logical.starts_with("/Game/Assets/Shaders/Builtin/Runtime/")) {
-            sources.insert(logical);
+        if (path.starts_with("/Game/Assets/Shaders/Builtin/Runtime/")) {
+            continue;
+        }
+        const auto shader = ShaderPath::classify(path);
+        if (!shader) {
+            continue;
+        }
+        auto [entry, inserted] =
+            inputs.try_emplace(shader->logical, ShaderInput{*shader, {}});
+        if (!inserted) {
+            auto& actual = entry->second.path;
+            (path == shader->source ? actual.source : actual.encrypted) = path;
         }
     }
-    std::vector<ludork::runtime::graphics::ShaderCache::Program> programs;
-    std::set<std::string> explicitStages;
+    std::vector<std::vector<const ShaderInput*>> explicitPrograms;
     for (const auto& paths : additionalPrograms) {
+        if (paths.empty()) {
+            throw std::invalid_argument(
+                "Additional shader programs must contain at least one stage");
+        }
+        auto& stages = explicitPrograms.emplace_back();
         for (const auto& path : paths) {
-            explicitStages.insert(path);
+            const auto shader = ShaderPath::requested(path);
+            auto& input =
+                inputs.try_emplace(shader.logical, ShaderInput{shader, {}})
+                    .first->second;
+            input.explicitStage = true;
+            stages.push_back(&input);
         }
     }
-    std::set<std::string> allPaths(sources);
-    allPaths.insert(explicitStages.begin(), explicitStages.end());
-    const std::vector<std::string> paths(allPaths.begin(), allPaths.end());
-    std::vector<ShaderLoader::ShaderSourceResult> results(paths.size());
-    ludork::standard::parallelFiles(paths.size(), [&](std::size_t i) {
+    std::vector<ShaderInput*> work;
+    std::map<std::string_view, const ShaderInput*> vertices;
+    for (auto& [name, input] : inputs) {
+        work.push_back(&input);
+        if (!input.explicitStage &&
+            input.path.type == sf::Shader::Type::Vertex) {
+            vertices.emplace(input.path.stem(), &input);
+        }
+    }
+    standard::parallelFiles(work.size(), [&](std::size_t i) {
         if (stop.load()) {
             throw std::runtime_error("Shader preparation was cancelled");
         }
-        results[i] = ShaderLoader::readSource(paths[i]);
-        if (!results[i]) {
-            throw std::runtime_error(results[i].error);
+        auto& input = *work[i];
+        input.source = readShaderSource(input.path);
+        if (!input.source) {
+            throw std::runtime_error(input.source.error);
         }
     });
-    std::map<std::string, ShaderLoader::ShaderSourceResult> contents;
-    for (std::size_t i = 0; i < paths.size(); ++i) {
-        contents.emplace(paths[i], std::move(results[i]));
-    }
-    std::set<std::string> pairedVertices;
-    for (const auto& path : sources) {
-        if (!path.ends_with(".frag") || explicitStages.contains(path)) {
+    std::vector<runtime::graphics::ShaderCache::Program> programs;
+    for (const auto* input : work) {
+        if (input->explicitStage ||
+            input->path.type != sf::Shader::Type::Fragment) {
             continue;
         }
-        const auto vertex = path.substr(0, path.size() - 5) + ".vert";
-        if (sources.contains(vertex) && !explicitStages.contains(vertex)) {
-            programs.push_back(readProgram({vertex, path}, contents));
-            pairedVertices.insert(vertex);
+        const auto vertex = vertices.find(input->path.stem());
+        if (vertex != vertices.end()) {
+            programs.push_back(readProgram({vertex->second, input}));
+            vertices.erase(vertex);
         } else {
-            programs.push_back(readProgram({path}, contents));
+            programs.push_back(readProgram({input}));
         }
     }
-    for (const auto& path : sources) {
-        if (!path.ends_with(".frag") && !pairedVertices.contains(path) &&
-            !explicitStages.contains(path)) {
-            if (path.ends_with(".geom")) {
-                throw std::invalid_argument(
-                    "Geometry shader requires a complete additionalPrograms "
-                    "entry: " +
-                    path);
-            }
-            programs.push_back(readProgram({path}, contents));
+    for (const auto* input : work) {
+        if (input->explicitStage) {
+            continue;
+        }
+        if (input->path.type == sf::Shader::Type::Geometry) {
+            throw std::invalid_argument(
+                "Geometry shader requires a complete additionalPrograms "
+                "entry: " +
+                input->path.logical);
+        }
+        if (input->path.type == sf::Shader::Type::Vertex &&
+            vertices.contains(input->path.stem())) {
+            programs.push_back(readProgram({input}));
         }
     }
     for (const auto& [kind, program] :
@@ -300,12 +311,8 @@ void prepareShaderPrograms(
          ludork::runtime::graphics::GpuEmitterShaders::programs()) {
         programs.push_back(std::move(program));
     }
-    for (const auto& paths : additionalPrograms) {
-        if (paths.empty()) {
-            throw std::invalid_argument(
-                "Additional shader programs must contain at least one stage");
-        }
-        programs.push_back(readProgram(paths, contents));
+    for (const auto& stages : explicitPrograms) {
+        programs.push_back(readProgram(stages));
     }
     appendMaterials(programs, stop, encryptData);
     std::set<std::string> keys;

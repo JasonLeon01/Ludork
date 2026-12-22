@@ -1,23 +1,40 @@
-#include <PersistentStorage.hpp>
 #include "ConfigParser.hpp"
+#include <DataFile.hpp>
+#include <FileOperations.hpp>
 #include <StringUtils.hpp>
 
 #include <Utf8Path.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 
 namespace ludork::standard {
+namespace {
+
+bool configurationFileExists(const std::filesystem::path& path) {
+    const auto status = inspectFile(path, "Cannot inspect configuration file");
+    if (status.type() == std::filesystem::file_type::not_found) {
+        return false;
+    }
+    if (!std::filesystem::is_regular_file(status)) {
+        throw std::runtime_error("Configuration must be a regular file: " +
+                                 pathToUtf8(path));
+    }
+    return true;
+}
+
+}  // namespace
 
 std::string ConfigParser::defaultFileName(std::string_view stem) {
     return std::string(stem) +
@@ -25,21 +42,32 @@ std::string ConfigParser::defaultFileName(std::string_view stem) {
 }
 
 bool ConfigParser::read(const std::filesystem::path& path) {
-    const bool plist = lowercase(pathToUtf8(path.extension())) == ".plist";
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        if (plist) {
-            std::error_code error;
-            const bool exists = std::filesystem::exists(path, error);
-            if (exists || error) {
-                throw std::runtime_error(
-                    "Failed to open XML plist file for reading: " +
-                    pathToUtf8(path));
-            }
-        }
+    if (!configurationFileExists(path)) {
         return false;
     }
-    if (plist) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    if (!file) {
+        if (!configurationFileExists(path)) {
+            return false;
+        }
+        throw std::runtime_error("Failed to open configuration file: " +
+                                 pathToUtf8(path));
+    }
+    const std::streamoff length = file.tellg();
+    std::string bytes;
+    if (length < 0 || length > std::numeric_limits<std::streamsize>::max() ||
+        static_cast<std::uintmax_t>(length) > bytes.max_size()) {
+        throw std::runtime_error("Invalid configuration file size: " +
+                                 pathToUtf8(path));
+    }
+    bytes.resize(static_cast<std::size_t>(length));
+    if (!file.seekg(0) ||
+        !file.read(bytes.data(), static_cast<std::streamsize>(length))) {
+        throw std::runtime_error("Failed to read configuration file: " +
+                                 pathToUtf8(path));
+    }
+    std::istringstream input(std::move(bytes));
+    if (lowercase(pathToUtf8(path.extension())) == ".plist") {
         readPlist(input, path);
         return true;
     }
@@ -193,25 +221,8 @@ std::string ConfigParser::serialize(const std::filesystem::path& path) const {
 }
 
 void ConfigParser::write(const std::filesystem::path& path) const {
-    const std::string content = serialize(path);
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        throw std::runtime_error(
-            "Failed to open configuration file for writing: " +
-            pathToUtf8(path));
-    }
-    output.write(content.data(), static_cast<std::streamsize>(content.size()));
-    output.flush();
-    if (!output) {
-        throw std::runtime_error("Failed to write configuration file: " +
-                                 pathToUtf8(path));
-    }
-    output.close();
-    if (!output) {
-        throw std::runtime_error("Failed to close configuration file: " +
-                                 pathToUtf8(path));
-    }
-    persistStorage(path);
+    configurationFileExists(path);
+    replacePersistentFileBytes(path, serialize(path));
 }
 
 }  // namespace ludork::standard

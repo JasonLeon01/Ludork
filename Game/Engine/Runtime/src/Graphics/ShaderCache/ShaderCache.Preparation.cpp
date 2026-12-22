@@ -2,7 +2,7 @@
 #include "ShaderCacheRecord.hpp"
 #include <Runtime/StructuredArchive.hpp>
 
-#include <Runtime/CacheFileLock.hpp>
+#include <FileLock.hpp>
 #include <Runtime/CacheFiles.hpp>
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/AssetPath.hpp>
@@ -166,25 +166,26 @@ ShaderTranslator::Language targetLanguage(sf::GraphicsBackend backend) {
 
 void ShaderCache::Impl::verifyInputs(const std::vector<Program>& inputs,
                                      const std::atomic<bool>& stop) {
-    std::map<std::string, std::string> inputHashes;
+    std::map<Program::InputPaths, std::string> inputHashes;
     for (const auto& input : inputs) {
-        for (const auto& [name, hash] : input.inputHashes) {
+        for (const auto& [paths, hash] : input.inputHashes) {
             const auto [position, inserted] =
-                inputHashes.try_emplace(name, hash);
+                inputHashes.try_emplace(paths, hash);
             if (!inserted && position->second != hash) {
                 throw std::runtime_error(
                     "Shader inputs changed during preparation; restart "
                     "initialisation: " +
-                    name);
+                    paths.first);
             }
         }
     }
-    const std::vector<std::pair<std::string, std::string>> checks(
+    const std::vector<std::pair<Program::InputPaths, std::string>> checks(
         inputHashes.begin(), inputHashes.end());
     ludork::standard::parallelFiles(checks.size(), [&](std::size_t i) {
         checkCancelled(stop);
-        const auto& [name, hash] = checks[i];
-        const auto current = assetStore().readFirst({name, name + "c"});
+        const auto& [paths, hash] = checks[i];
+        const auto& [name, encrypted] = paths;
+        const auto current = assetStore().readFirst({name, encrypted});
         if (!current) {
             throw std::runtime_error(
                 "Shader input disappeared during preparation: " + name);
@@ -352,7 +353,7 @@ void ShaderCache::Impl::prepare(
     const auto directory = userDataRoot / "Assets" / "Shaders";
     static_cast<void>(physical(userDataRoot, "/Game/Assets/Shaders"));
     std::filesystem::create_directories(directory);
-    CacheFileLock fileLock(directory / ".ShaderCache.lock", stop);
+    standard::FileLock fileLock(directory / ".ShaderCache.lock", stop);
     const auto recordPath =
         directory / (encryptMetadata ? "ShaderCache.ldc" : "ShaderCache.json");
     RuntimeData previous = readRecord(recordPath);
