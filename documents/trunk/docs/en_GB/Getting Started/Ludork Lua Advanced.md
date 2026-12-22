@@ -185,6 +185,8 @@ Standard adds these helpers to Lua's existing libraries:
 
 `configparser.ConfigParser()` provides `read`, `write`, `has_section`, `add_section`, `get`, `getfloat`, `getint`, `getboolean` and `set`. `read(path)` and `write(path)` select XML plist for a `.plist` extension (case-insensitive) on macOS only; all other paths, including explicit `.ini` files on macOS, use INI. Use [the game configuration path API](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#configuration>) for the platform's default game configuration file.
 
+`read(path)` returns `false` only when the file does not exist and leaves the parser's current settings unchanged if reading fails. `write(path)` writes a temporary file in the same directory and replaces the destination atomically, preserving the previous file if replacement fails. Both operations raise an error when the target is a directory, a symbolic link (including a broken link) or a path-redirecting Windows reparse point.
+
 Configuration plists contain one root dictionary whose keys name sections, and each section is a dictionary of keys and string values (including numbers and booleans written as text):
 
 ```xml

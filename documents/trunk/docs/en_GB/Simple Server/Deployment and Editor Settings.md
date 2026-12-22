@@ -143,6 +143,8 @@ For WebGL, point the game at a browser-accessible public port such as HTTPS port
 
 Terminate TLS at the reverse proxy. Forward `/api/v1/health` and WebSocket upgrades at `/api/v1/net` to the game port without adding a project prefix. Configure the final public URL and a valid certificate chain for its hostname. Native clients reject redirects and certificate failures without downgrading. A game served over HTTPS requires HTTPS/WSS even for `localhost`.
 
+Native clients require CRLF line endings in HTTP health-check and WebSocket upgrade response headers, rejecting invalid field names, whitespace before the colon and folded continuation lines beginning with a space or tab.
+
 Browser health checks are public requests without credentials and allow cross-origin access. Management APIs are restricted to their same-origin website. Native and browser clients both authenticate via the first WebSocket message in [WebSocket messages](<HTTP Protocol.md#websocket-messages>). Deploy matching client and server builds together. The handshake reports version `1`. Clients must support binary business frames and acknowledge the `reset` control frame with `reset_ack` during VM recovery.
 
 [Standalone project conversion](<../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>) offers the same opt-in Release configuration. The converted editable project uses that compiled connection, which cannot be changed without another **C++ Source** build.

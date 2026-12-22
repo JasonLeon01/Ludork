@@ -185,6 +185,8 @@ Standard 在 Lua 标准库基础上扩展了以下辅助函数：
 
 `configparser.ConfigParser()` 提供 `read`、`write`、`has_section`、`add_section`、`get`、`getfloat`、`getint`、`getboolean` 与 `set`。在 macOS 上，`read(path)` 与 `write(path)` 对 `.plist` 扩展名（不区分大小写）选用 XML plist 格式；所有其他路径（包括 macOS 上显式指定的 `.ini` 文件）均使用 INI 格式。获取当前平台的默认游戏配置文件路径请参阅[游戏配置路径 API](<../Lua 与蓝图脚本/默认玩法/运行时数据、配置与存档.md#配置>)。
 
+`read(path)` 仅在文件不存在时返回 `false`，读取失败时会保持解析器中已有配置不变。`write(path)` 会先在同目录写入临时文件再原子替换目标文件，替换失败时保留原文件完整。若目标为目录、软链（含断链）或会重定向路径的 Windows 重解析点，读取和写入均会报错。
+
 配置 plist 包含一个根字典，其键为配置节名称，每个配置节均为包含键值对的字典，所有设置值均以字符串保存（包括文本形式的数值与布尔值）：
 
 ```xml
