@@ -59,8 +59,12 @@ MAKE_SHELL=$(command -v bash)
 if command -v cygpath >/dev/null 2>&1; then
     MAKE_SHELL=$(cygpath -m "$MAKE_SHELL")
 fi
+# FFmpeg appends ECFLAGS after configure's size flags. Keep the large qpel
+# and prediction kernels on the small build, along with libswscale.
 "$GNU_MAKE" -f src/Makefile -j "${LUDORK_FFMPEG_BUILD_JOBS:-${NUMBER_OF_PROCESSORS:-4}}" \
-    "SHELL=$MAKE_SHELL" "REVISION=$(cat src/RELEASE)" CCDEP= CXXDEP= ASDEP= HOSTCCDEP= install
+    "SHELL=$MAKE_SHELL" "REVISION=$(cat src/RELEASE)" CCDEP= CXXDEP= ASDEP= HOSTCCDEP= \
+    'LUDORK_H264_OBJECTS=h264_%.o h264chroma.o h264dec.o h264dsp.o h264idct.o' \
+    'ECFLAGS=$(if $(filter $(addprefix libavcodec/,$(LUDORK_H264_OBJECTS)),$@),-O3 -msimd128)' install
 for library in avutil avcodec avformat swscale swresample; do
     if [ ! -s "$INSTALL_DIR/lib/lib$library.a" ]; then
         echo "FFmpeg Web static library was not produced: lib$library.a" >&2

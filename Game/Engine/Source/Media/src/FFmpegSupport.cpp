@@ -156,6 +156,21 @@ bool submitNextPacket(AVFormatContext* format, AVCodecContext* decoder,
     return false;
 }
 
+AVStream* FormatInput::selectStream(int streamIndex) {
+    AVStream* selected = context->streams[streamIndex];
+#ifdef __EMSCRIPTEN__
+    // Each decoder seeks independently. Let the MOV demuxer skip the other
+    // tracks before it allocates and copies their packets on the main thread.
+    for (unsigned int i = 0; i < context->nb_streams; ++i) {
+        AVStream* other = context->streams[i];
+        if (other != selected) {
+            other->discard = AVDISCARD_ALL;
+        }
+    }
+#endif
+    return selected;
+}
+
 FormatInput openFormat(const std::string& path) {
     FormatInput input;
     input.stream = ludork::runtime::assetStore().open(path);

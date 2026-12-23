@@ -19,7 +19,7 @@ VideoAudioStream::Impl::Impl(const std::string& path)
         return;
     }
     requireFfmpeg(streamIndex, "Failed to find video audio stream");
-    stream = format->streams[streamIndex];
+    stream = format.selectStream(streamIndex);
     decoder = openCodec(stream, AV_CODEC_ID_AAC, "audio");
 
     channelCount = decoder->ch_layout.nb_channels == 1 ? 1U : 2U;

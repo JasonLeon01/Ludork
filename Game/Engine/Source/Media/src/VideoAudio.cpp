@@ -103,7 +103,7 @@ AudioData extractAudio(const std::string& path) {
         return {};
     }
     requireFfmpeg(streamIndex, "Failed to find video audio stream");
-    AVStream* stream = format->streams[streamIndex];
+    AVStream* stream = format.selectStream(streamIndex);
     CodecContextPtr decoder = openCodec(stream, AV_CODEC_ID_AAC, "audio");
 
     AudioData audio;

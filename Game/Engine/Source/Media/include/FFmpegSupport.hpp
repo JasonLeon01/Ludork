@@ -63,6 +63,8 @@ struct FormatInput {
     std::unique_ptr<AVIOContext, FormatInput::AvioContextDeleter> io;
     std::unique_ptr<AVFormatContext, FormatInput::FormatContextDeleter> context;
 
+    [[nodiscard]] AVStream* selectStream(int streamIndex);
+
     [[nodiscard]] AVFormatContext* get() const noexcept {
         return context.get();
     }

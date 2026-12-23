@@ -16,7 +16,7 @@ VideoDecoder::VideoDecoder(const std::string& path)
     streamIndex_ = av_find_best_stream(format_.get(), AVMEDIA_TYPE_VIDEO, -1,
                                        -1, nullptr, 0);
     requireFfmpeg(streamIndex_, "Failed to find video stream");
-    stream_ = format_->streams[streamIndex_];
+    stream_ = format_.selectStream(streamIndex_);
     decoder_ = openCodec(stream_, AV_CODEC_ID_H264, "video");
     if (packet_ == nullptr || frame_ == nullptr || selected_ == nullptr) {
         throw std::runtime_error("Failed to allocate video decode buffers");
