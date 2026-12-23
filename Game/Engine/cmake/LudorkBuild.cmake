@@ -45,7 +45,6 @@ function(ludork_require_ohos_package_contract)
     endif()
 endfunction()
 
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS OFF)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS"
@@ -62,11 +61,14 @@ else()
 endif()
 
 if(EMSCRIPTEN)
+    set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
     set(SFML_WEB_USE_JSPI ON CACHE BOOL "Use browser-native WebAssembly suspension" FORCE)
     add_compile_options(
         "$<$<COMPILE_LANGUAGE:C>:-sSUPPORT_LONGJMP=wasm>"
         "$<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions>")
     add_link_options(-fwasm-exceptions -sSUPPORT_LONGJMP=wasm -sJSPI -sALLOW_MEMORY_GROWTH=1)
+else()
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 
 if(LUDORK_OPTIMIZE_DEBUG)

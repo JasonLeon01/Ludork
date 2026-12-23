@@ -11,6 +11,9 @@ function(ludork_add_unicode)
         URL_HASH SHA256=abfed50b6d4da51345713661370290f4f4747263ee73dc90356299dfc7990c78
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(ludork_utf8proc)
+    if(EMSCRIPTEN)
+        set_target_properties(utf8proc PROPERTIES POSITION_INDEPENDENT_CODE OFF)
+    endif()
 endfunction()
 
 ludork_add_unicode()

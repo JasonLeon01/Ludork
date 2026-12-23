@@ -158,6 +158,12 @@ if(WIN32)
     set_target_properties(LuaGlue LuaSF_lua_shared PROPERTIES PREFIX "")
 endif()
 
+if(EMSCRIPTEN)
+    set_target_properties(LuaSF LuaSF_bindings LuaSF_lua_shared LuaGlue PROPERTIES
+        POSITION_INDEPENDENT_CODE OFF)
+    target_compile_options(LuaSF_bindings PRIVATE "$<$<CONFIG:Release>:-Oz>")
+endif()
+
 if(TARGET LuaSF_luac AND DEFINED LUDORK_LUAC_CACHE_FILE)
     get_filename_component(
         LUDORK_LUAC_CACHE_DIRECTORY

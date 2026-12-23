@@ -7,7 +7,6 @@ add_subdirectory(Instance)
 add_subdirectory(Class)
 
 set_target_properties(LudorkStandardClassRuntime PROPERTIES
-    POSITION_INDEPENDENT_CODE ON
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
     INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)

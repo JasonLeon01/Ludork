@@ -5,7 +5,6 @@ add_library(LudorkVideo STATIC
     src/VideoAudioStream.cpp
     src/VideoDecoder.cpp)
 add_library(Ludork::Video ALIAS LudorkVideo)
-set_target_properties(LudorkVideo PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_features(LudorkVideo PUBLIC cxx_std_20)
 target_include_directories(LudorkVideo
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"

@@ -33,7 +33,6 @@ endif()
 function(ludork_configure_core_compilation target)
     target_compile_features(${target} PRIVATE cxx_std_20)
     set_target_properties(${target} PROPERTIES
-        POSITION_INDEPENDENT_CODE ON
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON
         INTERPROCEDURAL_OPTIMIZATION_DEBUG ${LUDORK_CORE_DEBUG_LTO}
@@ -144,7 +143,9 @@ function(ludork_configure_core_library target generated_traits)
             SUFFIX "${CMAKE_SHARED_MODULE_SUFFIX}")
     endif()
     set_target_properties(${bindings_target} PROPERTIES UNITY_BUILD OFF)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin"
+    if(EMSCRIPTEN)
+        target_compile_options(${bindings_target} PRIVATE "$<$<CONFIG:Release>:-Oz>")
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin"
        AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
         if(CMAKE_OSX_ARCHITECTURES STREQUAL "arm64"
            OR (NOT CMAKE_OSX_ARCHITECTURES
