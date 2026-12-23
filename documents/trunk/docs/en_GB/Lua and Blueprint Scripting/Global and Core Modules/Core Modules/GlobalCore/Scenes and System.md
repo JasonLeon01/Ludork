@@ -76,11 +76,17 @@ All runtime services below are static types under `GlobalCore`. The [game config
 
 ### Anti-aliasing semantics
 
-Anti-aliasing defaults to `8`; an invalid value falls back to the SFML default. `setAntiAliasingLevel` saves the value without recreating the current context, taking effect at the next display initialisation. SFML may negotiate another supported level.
+The requested multisample anti-aliasing (MSAA) level defaults to `8`; invalid values fall back to the SFML default. `setAntiAliasingLevel` saves the value without recreating the current context, and native platforms negotiate a supported level at the next display initialisation.
+
+The main WebGL canvas disables MSAA, depth and stencil buffers; offscreen render targets keep their own settings.
 
 ### Frame rate semantics
 
-`getFrameRate()` returns the configured target (default `60`). `setFrameRate` applies and saves the value; `saveFrameRate` only saves it. Unlimited (`0`) removes the software cap on presentation, though Vertical Sync can still limit the presentation rate. With Vertical Sync enabled and a target of `60` or higher, mobile displays use Vertical Sync alone to pace presentation. WebGL follows this rule when the browser reports touch support and a coarse primary pointer. The browser’s refresh rate can then differ from the configured target.
+`getFrameRate()` returns the configured target (default `60`). `setFrameRate` applies and saves the value; `saveFrameRate` only saves it. Unlimited (`0`) removes the software cap, though Vertical Sync can still limit presentation.
+
+With Vertical Sync enabled on visible pages, WebGL paces frames with `requestAnimationFrame` on both desktop and touch devices, aiming for the configured target up to the browser's refresh rate. At 144 Hz, a 60 FPS target typically spaces frames two or three refresh intervals apart. If a slow frame spans multiple scheduled intervals, the game resumes from the current refresh without presenting extra catch-up frames. Browsers may throttle hidden pages. With Vertical Sync disabled, WebGL applies a software cap for positive targets.
+
+On native mobile displays, Vertical Sync alone paces presentation when enabled with a target of `60` or higher.
 
 Each complete scene frame calls `onTick` once, so a slow frame also delays the next `onTick`. Fixed updates (`onFixedTick`) consume accumulated game time at up to `5` steps per frame, using a step of `1/framerate` second for a positive target or `1/60` second in Unlimited mode.
 

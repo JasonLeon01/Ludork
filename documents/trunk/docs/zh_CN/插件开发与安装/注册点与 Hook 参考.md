@@ -158,12 +158,12 @@ public void Register(IPluginRegistrar registrar)
 | `IProjectPackaging` 成员 | 含义 |
 |---|---|
 | `UseLuac` | 用户是否在打包选项中勾选了 Lua 编译 |
-| `UseLdPak` | 指示 Pack 是否将完整的 `Assets`、`Data` 与裁剪后的 `Scripts` 目录树打包为根目录下的 `Assets.ldpak`、`Data.ldpak` 与 `Scripts.ldpak` |
+| `UseLdPak` | 打包时是否将应用排除规则后的 `Assets`、`Data` 和 `Scripts` 目录树归档为发行包根目录下的 `Assets.ldpak`、`Data.ldpak` 和 `Scripts.ldpak` |
 | `CompileLuaDirectory(relativePath)` | 指定打包时要编译的 Lua 目录，路径相对于项目根目录。指定整个 `Scripts` 目录也会编译蓝图内嵌代码。见[打包蓝图代码](<../编辑器用户指南/运行、调试与打包.md#打包蓝图代码>)。 |
 | `ExcludeFile(relativePath)` | 将项目相对文件从最终发行包中排除 |
 | `ExcludeDirectory(relativePath)` | 将项目相对目录树从最终发行包中排除 |
 
-例如，官方插件 Locale Tools 在 before-Pack Hook 中调用 `ExcludeDirectory("Data/Locale")`，以便在最终游戏包中排除创作工作簿与仅供编辑器使用的 JSON 目录，同时在 Standalone 转换中予以保留；其 Export Hook 则单独在 `Scripts/Source/Locale/` 下写出运行时 Lua 语言目录文件。
+例如，before-Pack Hook 可调用 `context.Packaging?.ExcludeDirectory("Assets/ConceptArt")` 将概念原画保留在项目中并从游戏发行包中排除。即使未加载任何插件，[内置排除规则](<../编辑器用户指南/运行、调试与打包.md#打包与排除的文件>)仍会生效。
 
 ## 新建项目模板合并 Hook
 

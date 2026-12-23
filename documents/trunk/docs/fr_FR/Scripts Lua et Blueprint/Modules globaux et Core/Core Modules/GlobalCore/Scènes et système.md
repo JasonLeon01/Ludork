@@ -76,11 +76,17 @@ Les paramètres de `System`, `Display`, `Graphics` et `AudioManager` partagent u
 
 ### Sémantique de l’anticrénelage
 
-L’anticrénelage vaut `8` par défaut ; une valeur invalide retombe sur la valeur par défaut de SFML. `setAntiAliasingLevel` enregistre la valeur sans recréer le contexte actuel ; elle prend effet à la prochaine initialisation de l’affichage. SFML peut négocier un autre niveau pris en charge.
+Le niveau d’anticrénelage par multiéchantillonnage (MSAA) demandé vaut `8` par défaut ; toute valeur invalide retombe sur la valeur par défaut de SFML. `setAntiAliasingLevel` enregistre la valeur sans recréer le contexte actuel, et les plateformes natives négocient un niveau pris en charge à la prochaine initialisation de l’affichage.
+
+Le canevas principal WebGL désactive le MSAA, le tampon de profondeur et le tampon de pochoir ; les cibles de rendu hors écran conservent leurs propres réglages.
 
 ### Sémantique de la fréquence d’images
 
-`getFrameRate()` renvoie la cible configurée (`60` par défaut). `setFrameRate` applique et enregistre la valeur ; `saveFrameRate` ne fait que l’enregistrer. Illimité (`0`) supprime le plafond logiciel de la présentation, bien que la Synchronisation verticale puisse encore limiter la cadence de présentation. Sur les écrans mobiles, lorsque la synchronisation verticale est activée et que la cible atteint au moins `60`, elle seule détermine la cadence de présentation. WebGL applique la même règle si le navigateur prend en charge le tactile et signale un pointeur principal peu précis (`pointer: coarse`). La fréquence de rafraîchissement du navigateur peut alors différer de la cible configurée.
+`getFrameRate()` renvoie la cible configurée (`60` par défaut). `setFrameRate` applique et enregistre la valeur ; `saveFrameRate` ne fait que l’enregistrer. Le mode Illimité (`0`) supprime le plafond logiciel, bien que la synchronisation verticale puisse encore limiter la présentation.
+
+Lorsque la synchronisation verticale est activée sur une page visible, WebGL cadence les images via `requestAnimationFrame` sur ordinateur comme sur appareil tactile, en visant la cible configurée dans la limite de la fréquence de rafraîchissement du navigateur. À 144 Hz, une cible de 60 images/s espace généralement les images de deux ou trois intervalles de rafraîchissement. Si une image lente couvre plusieurs intervalles planifiés, le jeu reprend au rafraîchissement courant sans présenter d’images supplémentaires de rattrapage. Les navigateurs peuvent ralentir les pages masquées. Lorsque la synchronisation verticale est désactivée, WebGL applique un plafond logiciel pour les cibles positives.
+
+Sur les écrans mobiles natifs, la synchronisation verticale régit seule la cadence de présentation lorsqu’elle est activée avec une cible d’au moins `60`.
 
 Chaque image de scène complète appelle `onTick` une fois, de sorte qu’une image lente retarde aussi le `onTick` suivant. Les mises à jour fixes (`onFixedTick`) consomment le temps de jeu accumulé à raison de `5` étapes au plus par image, avec un pas de `1/framerate` seconde pour une cible positive ou de `1/60` de seconde en mode Illimité.
 

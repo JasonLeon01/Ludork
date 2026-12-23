@@ -158,12 +158,12 @@ When `Packaging` is non-null, `IProjectPackaging` exposes the following controls
 | `IProjectPackaging` member | Meaning |
 |---|---|
 | `UseLuac` | Whether the user selected Lua compilation in the packaging options |
-| `UseLdPak` | Whether Pack writes complete `Assets`, `Data` and pruned `Scripts` trees into root `Assets.ldpak`, `Data.ldpak` and `Scripts.ldpak` |
+| `UseLdPak` | Whether Pack archives the staged `Assets`, `Data` and `Scripts` trees (after exclusions) into `Assets.ldpak`, `Data.ldpak` and `Scripts.ldpak` at the package root |
 | `CompileLuaDirectory(relativePath)` | Include a project-relative Lua directory in Pack compilation. Selecting the whole `Scripts` directory also compiles embedded Blueprint code. See [Packaging Blueprint code](<../Editor User Guide/Run Debug and Package.md#packaging-blueprint-code>). |
 | `ExcludeFile(relativePath)` | Omit a project-relative file from the final package |
 | `ExcludeDirectory(relativePath)` | Omit a project-relative directory tree from the final package |
 
-For example, Official Locale Tools calls `ExcludeDirectory("Data/Locale")` in its before-Pack hook to omit authoring workbooks and editor-only JSON catalogues from final game packages while keeping them in Standalone conversions; its Export hooks write the runtime Lua language catalogues under `Scripts/Source/Locale/` separately.
+For example, a before-Pack hook can call `context.Packaging?.ExcludeDirectory("Assets/ConceptArt")` to keep concept art in the project while omitting it from the game package. The [built-in exclusions](<../Editor User Guide/Run Debug and Package.md#packaged-and-excluded-files>) apply even when no plug-in is loaded.
 
 ## New-project template merge hooks
 

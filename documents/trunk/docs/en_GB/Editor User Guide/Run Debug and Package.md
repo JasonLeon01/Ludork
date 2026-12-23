@@ -136,7 +136,7 @@ On iOS, HarmonyOS and Android, checking the device export option immediately pro
 - **`APP_NAME` validation:** Game packages require a valid entry script and compatible template. `Scripts/Entry.lua` (initialised by [New Project](<../Getting Started/Project Templates.md#template-reference>)) must contain one top-level `local APP_NAME` as a non-empty static string literal with no reassignment, decoding per Lua rules into valid UTF-8 and a single directory name (not `.` or `..`, and without `/`, `\`, `:` or control characters).
   - Syntax errors (malformed strings, long comments or numeric literals) report file, line and column. Pack Project checks on open and focus; missing, invalid or computed values disable **Confirm** (hover for the reason).
 - **Display name vs. identity:** Linux, macOS and mobile display names use the raw `title.value` from `Data/Configs/System.json` (non-empty, no control characters; localisation keys are not resolved). `APP_NAME` supplies stable application/bundle identifiers and the sanitised `<game-name>` filename prefix. Changing title or version preserves installation identity; changing `APP_NAME` can require new signing or provisioning setup.
-- **Export and hooks:** Game packaging and Standalone conversion each run one complete Export (including Export hooks and project data generation). Game packaging then runs before-Pack hooks (Standalone conversion skips them; Official Locale Tools uses its before-Pack hook solely to exclude `Data/Locale`). Command-line run and pack consume existing exported files without running Export.
+- **Export and hooks:** Before packaging a game or converting a project to Standalone, the editor runs one complete **Export** (including Export hooks and project data generation). Only game packaging then runs before-Pack hooks. Command-line run and pack consume existing exported files without running Export.
 - **Staging:** After Export, the packager applies bytecode conversion, encryption and archiving only to a staging copy. Preview registry rules are in [PreviewHost packaging rules](<../PreviewHost/Build Publish and Troubleshooting.md#editable-templates-and-final-packages>).
 - **Mobile resource replacement:** Android, HarmonyOS and iOS replace prepared build resources only after conversion and validation succeed. Failure or cancellation beforehand keeps prior resources; failure during replacement that cannot restore them reports the retained recovery directory; cancellation or cleanup failure afterwards keeps the new resources (no rollback) and reports any leftover recovery or staging directory.
 
@@ -184,11 +184,12 @@ The following entries are always excluded, and packaging fails if any of them (o
 
 - `.DS_Store`, `.git`, `.vs`, `.idea`, `.vscode`, `.emmyrc.json`, `.luafmt.toml`, `.gitignore` and editor animation caches (`*.anim.json`) at any depth
 - Project-root `EditorCache`, `Cache`, `Intermediate`, `Log` and `Scripts/stub`
+- The entire `Data/Locale/` tree, including custom workbooks, editor catalogues and all subdirectories. Every game target excludes this directory, even on the command line or without a localisation plug-in; exported game catalogues in `Scripts/Source/Locale/` are still packaged as `.lua` or `.luac` according to the script compilation settings.
 - [Map List order](<Tilesets Autotiles and Maps.md#map-list-and-composite-worlds>) files `Data/Maps/_info.json` and `Data/Maps/<world>/_info.json`
 - Build tools and preview components
 - Files excluded by before-Pack hooks
 
-Packaging also strips UI `editor` design data. UI asset keys stay extensionless and Controller references keep their logical Lua module paths across JSON, `.ldc` and `.ldpak`. Directories named `EditorCache` or `Cache` inside `Assets`, `Data` or `Scripts`, and `_info.json` files elsewhere in `Data`, are packaged as ordinary project content.
+Packaging also strips UI `editor` design data. UI asset keys stay extensionless and Controller references keep their logical Lua module paths across JSON, `.ldc` and `.ldpak`. Outside the excluded trees, directories named `EditorCache` or `Cache` inside `Assets`, `Data` or `Scripts`, and `_info.json` files elsewhere in `Data`, are packaged as ordinary project content.
 
 ### Linux
 
@@ -207,6 +208,7 @@ Select **Enable h5mota API** (CLI `--enable-h5mota-api`) to include [h5mota stat
 
 - The **output directory** `dist/<game-name>-<full-version>-webgl` (a custom output directory replaces `dist`) contains `index.html`, `Main.<hash>.js`, `Main.<hash>.wasm`, `Main.<hash>.data` and available licence materials. With h5mota enabled, `index.html` loads a fixed lowercase `main.js` entry first; deploy it alongside the hashed runtime files and any generated `project/` directory. Build and validation finish before publication, preserving the previous package on failure or cancellation.
 - **Resources:** Emscripten embeds the staged `Assets`, `Data` and runtime `Scripts` directory trees directly in `Main.<hash>.data`, keeping JSON data and shader sources unencrypted. While `Main.<hash>.wasm` initialises, the loader streams `Main.<hash>.data` into a single buffer outside the Wasm heap and verifies its decoded byte length before mounting, offering **Restart** if loading fails. Because the browser downloads and mounts the entire bundle before Lua starts, first playback of a packaged video or first access to any large asset reads directly from local bytes. Select **Compile scripts with luac** (CLI `--compile-lua`) to precompile Lua scripts. `.ldpak` archiving and shader, data and save encryption are unavailable on WebGL.
+- **WebGL exclusions:** In addition to the [common exclusions](#packaged-and-excluded-files), WebGL packaging omits the desktop icons `Assets/System/icon.icns` and `Assets/System/icon.ico` (matching both paths exactly, including case).
 - **Package features:** Supports release/dev version metadata, before-Pack hooks and optional Ludork Server integration, with no signing settings. FFmpeg-enabled projects support [local video playback](<../Lua and Blueprint Scripting/Default Gameplay/Resources Audio Video and Effects.md#video>).
 - **Hosting and runtime constraints:**
   - Serve the complete directory over HTTP or HTTPS with the generated filenames intact (opening `index.html` via `file://` cannot start the game). Static servers and CDNs may negotiate gzip or Brotli on the same URLs via the request's `Accept-Encoding` header, returning `Content-Encoding: gzip` or `Content-Encoding: br` as appropriate, while serving `Main.<hash>.wasm` with `Content-Type: application/wasm` for both compressed and uncompressed responses. Cross-origin isolation headers (COOP and COEP) are optional.
@@ -222,7 +224,7 @@ Select **Enable h5mota API** (CLI `--enable-h5mota-api`) to include [h5mota stat
 
 With a C++ Source project open on Windows or macOS, select **Standalone project** in **Pack Project** to build a Release runtime and matching preview components for the host platform and output an editable project at `dist/<source-directory-name>-standalone`.
 
-- **Export and content:** Saves and runs a complete Export (including Export hooks), skipping before-Pack hooks. Preserves editable `Assets`, `Data`, `Scripts`, exported runtime Lua, material graphs, UI design data, Lua declarations, localisation workbook, licences, third-party source, `.emmyrc.json` and VS Code Lua/EmmyLua settings.
+- **Export and content:** Saves and runs a complete Export (including Export hooks), skipping before-Pack hooks. Preserves editable `Assets`, `Data`, `Scripts`, exported runtime Lua, material graphs, UI design data, Lua declarations, the entire `Data/Locale/` tree (workbooks and editor catalogues included), licences, third-party source, `.emmyrc.json` and VS Code Lua/EmmyLua settings.
   - Excludes native sources, build directories, Git, saves, logs and local caches; `EditorCache` holds published preview metadata only.
 - **`Main.proj` updates:** Copies `Main.proj`, sets `Cpp`, `IncludeServer`, `RunLocalServer` and `packaging.dev` to `false`, removes `compiler`, and preserves project version, FFmpeg flag, release version and other keys without modifying the source project's release/dev preferences (a confirmed Windows compiler switch updates the source project per [Windows project compiler](#windows-project-compiler)).
   - Release-version, dev, encryption, Lua compilation and `.ldpak` controls are hidden. Existing exports allow direct launch, but `EditorCache/ProjectExport.json` is neither copied nor fabricated, so the first editor Play can require Export.
@@ -252,7 +254,7 @@ The packer captures one UTC+8 build timestamp at startup and reuses it across al
 
 ### Loose and packed output
 
-Native game packages default to loose `Assets`, `Data` and runtime `Scripts` directories (`.ldpak` archiving is clear by default). Enabling it packs each complete directory into root `Assets.ldpak`, `Data.ldpak` and `Scripts.ldpak` while preserving relative paths and Lua module names. For WebGL resource layout, see [WebGL](#webgl).
+Native game packages default to loose `Assets`, `Data` and runtime `Scripts` directories (`.ldpak` archiving is clear by default). Enabling it packs the contents of each directory after exclusions into root `Assets.ldpak`, `Data.ldpak` and `Scripts.ldpak` while preserving relative paths and Lua module names. For WebGL resource layout, see [WebGL](#webgl).
 
 Encryption and Lua compilation run before archiving; `.ldpak` itself does not encrypt contents. Mobile packages enforce the same contract, and Android and HarmonyOS do not recompress `.ldpak`. Packaging rejects symbolic links, case collisions, illegal paths, output conflicts, corrupt archives, missing roots, mixed loose/packed layouts and legacy per-group archives.
 

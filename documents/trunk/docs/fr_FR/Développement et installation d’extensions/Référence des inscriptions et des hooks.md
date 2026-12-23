@@ -158,12 +158,12 @@ Lorsque `Packaging` est non null, `IProjectPackaging` expose les contrôles suiv
 | Membre `IProjectPackaging` | Signification |
 |---|---|
 | `UseLuac` | Indique si l’utilisateur a sélectionné la compilation Lua dans les options d’empaquetage |
-| `UseLdPak` | Indique si l’empaquetage écrit les arborescences complètes `Assets` et `Data`, et l’arborescence `Scripts` épurée, dans les fichiers racine `Assets.ldpak`, `Data.ldpak` et `Scripts.ldpak` |
+| `UseLdPak` | Indique si l’empaquetage archive les arborescences `Assets`, `Data` et `Scripts` (après exclusions) dans `Assets.ldpak`, `Data.ldpak` et `Scripts.ldpak` à la racine du paquet |
 | `CompileLuaDirectory(relativePath)` | Sélectionne un répertoire Lua à compiler, par son chemin relatif au projet. Sélectionner tout le répertoire `Scripts` compile également le code intégré aux Blueprints. Voir [Empaquetage du code Blueprint](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage-du-code-blueprint>). |
 | `ExcludeFile(relativePath)` | Omet un fichier relatif au projet du paquet final |
 | `ExcludeDirectory(relativePath)` | Omet une arborescence de répertoire relative au projet du paquet final |
 
-Par exemple, l’extension officielle Locale Tools appelle `ExcludeDirectory("Data/Locale")` dans son hook Before Pack pour omettre les classeurs de rédaction et les catalogues JSON réservés à l’éditeur des paquets de jeu finaux tout en les conservant dans les conversions Standalone ; ses hooks Export écrivent séparément les catalogues de langues Lua du runtime sous `Scripts/Source/Locale/`.
+Par exemple, un hook avant empaquetage peut appeler `context.Packaging?.ExcludeDirectory("Assets/ConceptArt")` pour conserver les dessins préparatoires dans le projet tout en les omettant du paquet de jeu. Les [exclusions intégrées](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#fichiers-empaquetés-et-exclus>) s’appliquent même lorsqu’aucune extension n’est chargée.
 
 ## Hooks de fusion de modèle de nouveau projet
 

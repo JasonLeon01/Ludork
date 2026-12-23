@@ -1,12 +1,12 @@
 # Official Locale Tools
 
-`Plugins/OfficialLocaleTools` is the official plug-in for project translation workbooks and serves as the reference implementation for an ordinary menu command, a text-hint provider, a display-name provider, Export hooks and a before-Pack exclusion hook (it registers no map-item context-menu command).
+`Plugins/OfficialLocaleTools` is the official plug-in for project translation workbooks and serves as a reference implementation for registering a menu command, text-hint and display-name providers, Export hooks and a template merge hook (it registers no map-item context-menu command).
 
 Install it through [Official release plug-ins](<../Installing and Managing Plug-ins.md#official-release-plug-ins>) and confirm it reports **Loaded** in the **Plug-in Manager**.
 
 ## Registration
 
-The entry type loads the plug-in's own `locale.json`, then registers seven components:
+The entry type loads the plug-in's own `locale.json`, then registers six components:
 
 - A **Database** menu command (order `900`) that opens `Data/Locale/Locale.xlsx`
 - `LocaleTextHintProvider` for `{ID}` editor hints
@@ -14,7 +14,6 @@ The entry type loads the plug-in's own `locale.json`, then registers seven compo
 - `LocaleExportHook` via `RegisterBeforeExportHook` for `Data/Locale/Locale.xlsx`
 - `EditorLocaleExportHook` via `RegisterBeforeExportHook` for `Data/Locale/NodeLocale.xlsx` and `Data/Locale/LabelLocale.xlsx`
 - `LocaleTemplateMergeHook` via `RegisterTemplateMergeHook` to merge base and game-template `Data/Locale/*.xlsx` workbooks when creating a project
-- A before-Pack hook that excludes `Data/Locale` from final game packages (skipped during Standalone project conversion so authoring workbooks and editor JSON catalogues stay intact)
 
 `LocaleExportHook` declares `Data/Locale/Locale.xlsx` as its input and the generated Lua language files under `Scripts/Source/Locale/` as outputs, while `EditorLocaleExportHook` declares `Data/Locale/NodeLocale.xlsx` and `Data/Locale/LabelLocale.xlsx` as inputs and their generated JSON files under `Data/Locale/NodeLocale/` and `Data/Locale/LabelLocale/` as outputs. Both hooks participate in Export change detection and refresh their internal caches plus editor hints and display names after every export attempt.
 
