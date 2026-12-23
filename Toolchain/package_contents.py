@@ -46,6 +46,7 @@ EXCLUDED_PATHS = (
     ENTRY_TEMPLATE,
     GENERATED_MATERIAL_DIRECTORY,
     *(f"{PREVIEW_DIRECTORY.as_posix()}/{name}" for name in GAME_BUILD_TOOL_FILES),
+    f"{DATA_GROUP}/Locale",
     f"{DATA_GROUP}/Maps/{MAP_ORDER_FILE}",
     f"{DATA_GROUP}/Maps/*/{MAP_ORDER_FILE}",
 )
@@ -86,10 +87,13 @@ def excluded_entries(root: pathlib.Path) -> list[pathlib.Path]:
     return entries
 
 
-def copy_ignore(source_root: pathlib.Path) -> Callable[[str, list[str]], set[str]]:
+def copy_ignore(source_root: pathlib.Path, excluded_paths: frozenset[str]) -> Callable[[str, list[str]], set[str]]:
     def ignore(directory: str, names: list[str]) -> set[str]:
         relative = _relative_directory(directory, source_root)
-        return {name for name in names if _is_copy_excluded(relative / name)}
+        return {
+            name for name in names
+            if _is_copy_excluded(relative / name) or (relative / name).as_posix() in excluded_paths
+        }
 
     return ignore
 
@@ -127,13 +131,15 @@ def copy_package_inputs(
     destination: pathlib.Path,
     licenses: bool = True,
     third_party: bool = False,
+    excluded_paths: frozenset[str] = frozenset(),
 ) -> None:
     compiled_asset_files(project_dir / DATA_GROUP)
+    ignore = copy_ignore(project_dir, excluded_paths)
     for name in PACKAGE_RESOURCE_DIRECTORIES:
         source = project_dir / name
         if not source.is_dir():
             raise RuntimeError(f"Project is missing {name}: {source}")
-        shutil.copytree(source, destination / name, ignore=copy_ignore(project_dir))
+        shutil.copytree(source, destination / name, ignore=ignore)
     optional = (
         *((PACKAGE_LICENSE_DIRECTORY,) if licenses else ()),
         *((PACKAGE_THIRD_PARTY_DIRECTORY,) if third_party else ()),
@@ -141,7 +147,7 @@ def copy_package_inputs(
     for name in optional:
         source = project_dir / name
         if source.is_dir():
-            shutil.copytree(source, destination / name, ignore=copy_ignore(project_dir))
+            shutil.copytree(source, destination / name, ignore=ignore)
     if licenses:
         for name in PACKAGE_LEGAL_FILES:
             source = project_dir / name

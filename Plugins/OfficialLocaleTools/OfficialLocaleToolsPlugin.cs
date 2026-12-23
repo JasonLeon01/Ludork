@@ -30,7 +30,6 @@ public sealed class OfficialLocaleToolsPlugin : IEditorPlugin
         registrar.RegisterDisplayNameProvider(displayNameProvider);
         registrar.RegisterBeforeExportHook(exportHook);
         registrar.RegisterBeforeExportHook(editorLocaleExportHook);
-        registrar.RegisterBeforePackHook(new LocalePackHook());
         registrar.RegisterTemplateMergeHook(new LocaleTemplateMergeHook(localizer));
     }
 

@@ -32,6 +32,10 @@ from .web_toolchain import ffmpeg_tools, resolve_web_toolchain
 
 _WEB_ASSETS_PATTERN = re.compile(r"/\*LUDORK_WEB_ASSETS\*/.*?/\*LUDORK_WEB_ASSETS\*/", re.DOTALL)
 _HASHED_RUNTIME_FILES = ("Main.js", "Main.wasm", "Main.data")
+_WEB_EXCLUDED_PATHS = frozenset({
+    "Assets/System/icon.icns",
+    "Assets/System/icon.ico",
+})
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -211,7 +215,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
     resources = build / "resources"
     prepare_runtime_resources(project, resources, metadata=metadata, registry=registry, licenses=False,
                               compile_lua=args.compile_lua, encrypt_shaders=False,
-                              encrypt_data=False, use_ldpak=False)
+                              encrypt_data=False, use_ldpak=False, excluded_paths=_WEB_EXCLUDED_PATHS)
     _write_animation_inputs(resources)
     output = build / "bin" / "Release"
     configure = [sdk.cmake, "-S", project, "-B", build, "-G", "Ninja",
