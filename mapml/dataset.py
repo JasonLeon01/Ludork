@@ -9,7 +9,9 @@ from pathlib import Path
 import numpy as np
 
 from . import labels as L
-from .h5 import _object, _wall
+from . import style
+from .quality import full_size
+from .h5 import _object
 from .items import ItemTable, door
 
 _SHARED = {"Enemies.json", "Scripts.json", "CommonEvents.json"}
@@ -54,20 +56,9 @@ def _exit(e, kind, ident):
         return L.PORTAL if kind == "bigmap" and links else L.EMPTY
     if kind != "regular":
         return L.EMPTY
-    directions = {t.get("direction") for t in links}
+    directions = {t.get("direction") for t in e["transfers"] if t.get("map_id") != ident}
     if len(directions) == 1:
         return {"up": L.UP, "down": L.DOWN}.get(directions.pop(), L.UNKNOWN)
-    return L.UNKNOWN
-
-
-def _terrain(num, tiles):
-    if num == 0:
-        return L.EMPTY
-    if _wall(num, tiles):
-        return L.WALL
-    tile = tiles.get(str(num), {})
-    if tile.get("canPass") in (True, "true") or tile.get("noPass") in (False, "false"):
-        return L.EMPTY
     return L.UNKNOWN
 
 
@@ -76,10 +67,8 @@ def _encode(doc, kind, size, enemies, tiles, items):
     events = [e for e in doc["events"] if e.get("enabled", True)]
     ranks = _enemy_ranks(events, enemies)
     ratio = doc.get("floor_data", {}).get("ratio", 1)
-    if doc["engine"] == "H5":
-        layer = doc["layers"][1]
-        terrain = {v: _terrain(v, tiles) for row in layer for v in row}
-        grid[0] = [[terrain[v] for v in row] for row in layer]
+    labels = {"wall": L.WALL, "void": L.WALL, "ground": L.EMPTY, "unknown": L.UNKNOWN}
+    grid[0] = [[labels[value] for value in row] for row in doc["terrain"]]
     amounts = []
     for e in events:
         x, y = e["x"], e["y"]
@@ -90,6 +79,10 @@ def _encode(doc, kind, size, enemies, tiles, items):
             else:
                 label = L.ENEMY
                 grid[1, y, x] = ranks.get(str(e.get("enemy_id")), L.UNKNOWN)
+        elif doc["engine"] != "H5" and e["kind"] in ("item", "door"):
+            label = e.get("rm_label", L.UNKNOWN)
+            if label in _ITEM_BINS and e.get("rm_amount") is not None:
+                amounts.append((y, x, label, e["rm_amount"]))
         elif e["kind"] == "item":
             label, amount = items.pickup(e.get("item_id"), ratio)
             if amount is not None:
@@ -97,8 +90,27 @@ def _encode(doc, kind, size, enemies, tiles, items):
         elif e["kind"] == "door":
             label = door(e.get("block_id"), tiles.get(str(e.get("tile")), {}))
         elif e["kind"] in ("stairs", "transfer"):
+            if doc["engine"] != "H5" and e["kind"] == "stairs" and not e["transfers"]:
+                # An arrival marker just inside the board can share a staircase
+                # with a transfer trigger on the outer ring. Use the trigger's direction.
+                links = [
+                    edge["target"]
+                    for edge in doc["exits"]
+                    if edge["stairs"]
+                    and not (0 <= edge["x"] < size and 0 <= edge["y"] < size)
+                    and abs(edge["x"] - x) + abs(edge["y"] - y) == 1
+                ]
+                e = {**e, "transfers": links}
             label = _exit(e, kind, doc["map_id"])
         grid[0, y, x] = label
+    for edge in doc["exits"]:
+        if "anchor" not in edge:
+            continue
+        x, y = edge["anchor"]
+        event = {"kind": "stairs" if edge["stairs"] else "transfer", "transfers": [edge["target"]]}
+        label = _exit(event, kind, doc["map_id"])
+        if label >= L.UP and grid[0, y, x] == L.EMPTY:
+            grid[0, y, x] = label
     return grid, amounts
 
 
@@ -113,6 +125,10 @@ def _project(directory, kind, size):
         if path.name in _SHARED:
             continue
         grid, amounts = _encode(_read(path), kind, size, enemies, data.get("maps", {}), items)
+        if not np.any((grid[0] >= L.YKEY) & (grid[0] <= L.REWARD)):
+            raise ValueError(
+                f"No encoded pickups in {path}. Re-extract the source into a fresh dataset."
+            )
         for _, _, label, amount in amounts:
             strengths[label].add(amount)
         matrices.append((path, grid, amounts))
@@ -140,14 +156,41 @@ def _coverage(grids):
     }
 
 
-def load_group(root: Path, kind: str, size: int, workers: int):
+def reference_profile(root, work):
+    if not work or Path(work).name != work or work in (".", ".."):
+        raise ValueError("Specify one extracted work directory name for --style-work")
+    rows = []
+    seen = set()
+    for size in (11, 13):
+        for kind in ("regular", "bigmap"):
+            folder = root / kind / str(size) / work
+            if not folder.is_dir():
+                continue
+            boards = []
+            for path, grid in _project(folder, kind, size):
+                if path.name not in seen and (grid[0] >= 0).mean() >= 0.95:
+                    boards.append(grid[0])
+                    seen.add(path.name)
+            if boards:
+                values = np.stack(boards)
+                rows.extend(style.features(values[full_size(values)]))
+    if not rows:
+        raise ValueError(f"No suitable full-size layouts for style work {work!r}")
+    data = np.stack(rows)
+    return dict(**style.profile(data, work), densities=style.conditions(data))
+
+
+def load_group(root: Path, kind: str, size: int, workers: int, style_work=None):
     if kind not in ("regular", "bigmap") or size not in (11, 13):
-        raise ValueError(f"不支持的训练分组 {kind}/{size}")
+        raise ValueError(f"Unsupported training group {kind}/{size}")
     folder = root / kind / str(size)
     projects = sorted((p for p in folder.iterdir() if p.is_dir()), key=lambda p: p.name)
     if not projects:
-        raise ValueError(f"没有作品目录 {folder}")
+        raise ValueError(f"No project directories found in {folder}")
     nval = len(projects) // 10
+    if style_work is not None:
+        # A requested style is training input and must not be held out.
+        projects.sort(key=lambda p: p.name.casefold() == style_work.casefold())
     records, arrays = [], []
     with ThreadPoolExecutor(max_workers=min(len(projects), workers)) as pool:
         tasks = [pool.submit(_project, p, kind, size) for p in projects]
@@ -159,7 +202,7 @@ def load_group(root: Path, kind: str, size: int, workers: int):
                 )
                 arrays.append(grid)
     if not arrays:
-        raise ValueError(f"没有地图 {folder}")
+        raise ValueError(f"No maps found in {folder}")
     grids = np.stack(arrays)
     val_count = sum(r["split"] == "val" for r in records)
     manifest = {

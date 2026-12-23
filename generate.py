@@ -9,8 +9,9 @@ import numpy as np
 import torch
 
 from mapml.presentation import export
-from mapml.quality import Evaluator, placement_score
+from mapml.quality import Evaluator
 from mapml.sampling import anchors, sample
+from mapml.screening import generated_layout
 from mapml.training import load_checkpoint
 from train import GROUPS
 
@@ -34,15 +35,13 @@ def generate(args):
     manifest = json.loads((folder / "split.json").read_bytes())
     train = np.array([r["split"] == "train" for r in manifest["records"]])
     data = np.load(folder / "grids.npy", allow_pickle=False)
-    evaluator = Evaluator(data[train, 0], kind)
+    evaluator = Evaluator(data[train, 0], kind, info["style"])
     rng = random.Random(args.seed)
     condition = anchors(kind, size, rng, args.up, args.down, args.portals)
     inputs = np.repeat(condition[None], args.candidates, axis=0)
     flags = np.full(len(inputs), args.blocker is not None)
     candidates = sample(model, inputs, flags, args.seed, args.temperature)
     stats, scores = evaluator.evaluate(candidates[:, 0], inputs, flags, info["loss"])
-    for i in np.flatnonzero(scores >= 0):
-        scores[i] = 0.65 * scores[i] + 0.35 * placement_score(candidates[i, 0])
     slot = int(np.argmax(scores))
     if scores[slot] < 0:
         raise ValueError(
@@ -53,12 +52,15 @@ def generate(args):
         kind=kind,
         size=size,
         seed=args.seed,
-        checkpoint=model_path.as_posix(),
+        checkpoint=model_path.relative_to(args.runs).as_posix(),
         epoch=info["epoch"],
         checkpoint_score=info["score"],
         candidate_index=slot,
         candidates=len(scores),
-        raw_passed=int((scores >= 0).sum()),
+        raw_passed=stats["raw_passed"],
+        style_work=info["style"]["work"] if info["style"] else None,
+        clean_passed=int((scores >= 0).sum()),
+        layout=generated_layout(selected[0]),
         rating=float(scores[slot]),
         nearest_training_similarity=stats["nearest_similarity"][slot],
         temperature=args.temperature,
@@ -76,7 +78,7 @@ def generate(args):
         None if args.blocker == "auto" else args.blocker,
     )
     print(
-        f"{args.group} epoch {info['epoch']}, {metadata['raw_passed']}/{len(scores)} passed; "
+        f"{args.group} epoch {info['epoch']}, {metadata['clean_passed']}/{len(scores)} passed; "
         f"candidate {slot}, similarity {metadata['nearest_training_similarity']:.3f} -> {output}"
     )
 
@@ -101,7 +103,7 @@ def main():
     parser.add_argument(
         "--project",
         type=Path,
-        default=Path("../h5/Mota_Anti_Drug/雷霆缉毒/project"),
+        required=True,
         help="Local H5 project directory for reference sprites and item effects",
     )
     args = parser.parse_args()

@@ -1,9 +1,11 @@
 """Per-map screening and independent vertical / horizontal connection analysis."""
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from .rgss_terrain import classify_terrain
 from .terrain import Board, crop, locate, read_layers
 
 MIN_VALID_EVENTS = 5
@@ -64,21 +66,39 @@ class Floor:
     excluded: str | None
 
 
-def extract_floor(path, raw, map_id, name, xp, analyzer):
+def extract_floor(path, raw, map_id, name, xp, analyzer, tables):
     layers = read_layers(raw)
     events = []
     for key, event in raw["events"].items():
         if event is not None:
-            events.append({**event, "id": key, **analyzer.analyze(event)})
+            entry = {**event, "id": key, **analyzer.analyze(event)}
+            if entry["kind"] == "stairs" and entry["transfers"]:
+                # An explicit stair name disambiguates a shared up/down common event.
+                direction = re.fullmatch(r"([上下])[楼樓](?:梯)?", event.get("name", "").strip())
+                if direction:
+                    for target in entry["transfers"]:
+                        target["direction"] = "up" if direction[1] == "上" else "down"
+            events.append(entry)
     board = locate(layers, events, xp)
     doc = {"map_id": map_id, "name": name, "source": path.name, "engine": "XP" if xp else "VX"}
     if board is None:
         doc.update(raw_map=raw, reason="unresolved_bounds")
         return Floor(path, None, doc, [], "unknown")
 
-    return build_floor(
-        path, doc, board, crop(layers, board), events, analyzer.enemies, raw.get("tileset_id")
-    )
+    doc.update(size=board.size, tileset_id=raw.get("tileset_id"), layers=crop(layers, board))
+    terrain = classify_terrain(doc, tables)
+    if board.size == 13 and all(terrain[y][x] == "wall" for x, y in Board(0, 0, 13).ring(0)):
+        inner = Board(board.x + 1, board.y + 1, 11)
+        if not any(
+            not inner.contains(e["x"], e["y"])
+            and (board.contains(e["x"], e["y"]) or e["transfers"])
+            for e in events
+        ):
+            board = inner
+            terrain = crop([terrain], Board(1, 1, 11))[0]
+            doc["layers"] = crop(layers, board)
+    doc["terrain"] = terrain
+    return build_floor(path, doc, board, doc["layers"], events, analyzer.enemies, doc["tileset_id"])
 
 
 def build_floor(path, doc, board, layers, events, enemies, tileset_id=None):
@@ -101,6 +121,25 @@ def build_floor(path, doc, board, layers, events, enemies, tileset_id=None):
             event.update(x=x, y=y)
             local.append(event)
     active = [event for event in local if event.get("enabled", True)]
+    if doc["engine"] in ("XP", "VX"):
+        occupied = {(e["x"], e["y"]) for e in active}
+        adjacent = []
+        for edge in exits:
+            x, y = edge["x"], edge["y"]
+            if 0 <= x < board.size and 0 <= y < board.size:
+                adjacent.append(edge)
+                continue
+            # Project an external trigger onto the adjoining walkable cell, never
+            # across a diagonal, through a wall or on top of an existing event.
+            a, b = (min(max(v, 0), board.size - 1) for v in (x, y))
+            if abs(x - a) + abs(y - b) != 1 or doc["terrain"][b][a] != "ground":
+                continue
+            # A removable object may precede a real transfer. Keep the link for
+            # classification, but give the object its original training label.
+            adjacent.append(edge)
+            if (a, b) not in occupied:
+                edge["anchor"] = [a, b]
+        exits = adjacent
     exceptional = blockers(active, enemies)
     for event in active:
         if event["kind"] == "enemy":
@@ -145,10 +184,19 @@ def classify(floors):
     sides = defaultdict(set)
     horizontal = set()
     vertical = defaultdict(dict)
+    regular = set()
     opposite = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}
     for src, floor in floors.items():
         if floor.excluded:
             continue
+        if floor.document["engine"] in ("XP", "VX"):
+            directions = {
+                e["target"]["direction"]
+                for e in floor.exits
+                if e["stairs"] and e["target"]["map_id"] is None
+            }
+            if {"up", "down"} <= directions:
+                regular.add(src)
         for edge in floor.exits:
             target = edge["target"]
             dst = target["map_id"]
@@ -159,11 +207,17 @@ def classify(floors):
             else:
                 # A directional portal may lead around a corner. Require a
                 # return crossing between the exact same two cells in that case.
-                if target.get("portal") and any(
+                at_edge = (
+                    min(edge["x"], edge["y"]) <= 0
+                    or max(edge["x"], edge["y"]) >= floor.board.size - 1
+                )
+                if (target.get("portal") or (floor.document["engine"] != "H5" and at_edge)) and any(
                     not back["stairs"]
-                    and (back["x"], back["y"]) == (target["x"], target["y"])
+                    and (back["x"] + floors[dst].board.x, back["y"] + floors[dst].board.y)
+                    == (target["x"], target["y"])
                     and back["target"]["map_id"] == src
-                    and (back["target"]["x"], back["target"]["y"]) == (edge["x"], edge["y"])
+                    and (back["target"]["x"], back["target"]["y"])
+                    == (edge["x"] + floor.board.x, edge["y"] + floor.board.y)
                     for back in floors[dst].exits
                 ):
                     horizontal.update((src, dst))
@@ -174,7 +228,6 @@ def classify(floors):
     for (src, dst), directions in sides.items():
         if any(opposite[d] in sides.get((dst, src), ()) for d in directions):
             horizontal.update((src, dst))
-    regular = set()
     for src, neighbors in vertical.items():
         if len(neighbors) >= 2 and {"up", "down"} <= set().union(*neighbors.values()):
             regular.add(src)

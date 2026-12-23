@@ -26,7 +26,7 @@ def _wall(num, tiles):
         return True  # Built-in air wall.
     tile = tiles.get(str(num))
     if not tile:
-        return isinstance(num, int) and num >= 10000
+        return False
     if tile.get("cls") not in ("terrains", "animates", "autotile", "tileset"):
         return False
     if tile.get("event") or tile.get("script") or tile.get("trigger") not in (None, "null"):
@@ -37,6 +37,19 @@ def _wall(num, tiles):
     if blocked is not None:
         return blocked in (True, "true")
     return tile.get("canPass") in (None, False, "false")
+
+
+def terrain(num, tiles):
+    if num == 0:
+        return "ground"
+    if num == 17:
+        return "void"
+    if _wall(num, tiles):
+        return "wall"
+    tile = tiles.get(str(num), {})
+    if tile.get("canPass") in (True, "true") or tile.get("noPass") in (False, "false"):
+        return "ground"
+    return "unknown"
 
 
 def _board(raw, tiles, landings):
@@ -80,8 +93,26 @@ def _object(source):
         except pyjson5.Json5DecoderException as exc:
             raise ValueError(exc.message) from exc
     if not isinstance(value, dict):
-        raise ValueError("预期 H5 对象数据")
+        raise ValueError("Expected an H5 object")
     return value
+
+
+# Older towers sometimes express an enemy's lifesteal ratio as an integer fraction.
+# Preserve strings and comments verbatim. No general JavaScript evaluation.
+_ENEMY_TOKENS = re.compile(
+    r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|//[^\n]*|/\*.*?\*/'''
+    r'|:\s*(\d{1,12})\s*/\s*([1-9]\d{0,11})(?=\s*[,}])',
+    re.S,
+)
+
+
+def _enemies(source):
+    def ratio(match):
+        if not match[1]:
+            return match[0]
+        return ": " + str(int(match[1]) / int(match[2]))
+
+    return _object(_ENEMY_TOKENS.sub(ratio, source))
 
 
 def read_source(path):
@@ -183,7 +214,7 @@ class H5Project:
                 "pdef": row.get("def"),
                 "maxhp": row.get("hp"),
             }
-            for ident, row in _object(assets["enemys"]).items()
+            for ident, row in _enemies(assets["enemys"]).items()
         }
         data = _object(assets["data"])
         self.order = data["main"]["floorIds"]
@@ -205,7 +236,7 @@ class H5Project:
             if self.floors[ident][0].stem == ident:
                 return
             if path.stem != ident:
-                raise ValueError(f"重复楼层 ID {ident}")
+                raise ValueError(f"Duplicate floor ID {ident}")
         self.floors[ident] = (path, raw)
         self.boards.clear()
 
@@ -393,6 +424,14 @@ class H5Project:
         doc["floor_data"] = self._metadata(raw, board, doc["layer_order"])
         floor = build_floor(path, doc, Board(0, 0, n), layers, events, self.enemies)
         doc["origin"] = [board.x, board.y]
+        kinds = {num: terrain(num, self.tiles) for num in {n for row in layers[1] for n in row}}
+        doc["terrain"] = [[kinds[num] for num in row] for row in layers[1]]
+        for field in ("cannotMove", "cannotMoveIn"):
+            for coord, restrictions in (doc["floor_data"].get(field) or {}).items():
+                if restrictions and re.fullmatch(r"\d+,\d+", coord):
+                    x, y = map(int, coord.split(","))
+                    if x < n and y < n and doc["terrain"][y][x] == "ground":
+                        doc["terrain"][y][x] = "unknown"
         if ident not in self.order:
             floor.excluded = "unknown"
             doc["reason"] = "unlisted_floor"

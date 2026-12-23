@@ -14,7 +14,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 
-from mapml import rgss
+from mapml import rgss, rgss_items, rgss_terrain
+from mapml.screening import screen_project
 from mapml.events import EventAnalyzer
 from mapml.floors import classify, extract_floor
 from mapml.h5 import H5Project, read_floor, read_source
@@ -40,10 +41,30 @@ def discover(root, output):
         folder = Path(directory)
         children[:] = sorted(c for c in children if (folder / c).resolve() != output)
         markers = [folder / f for f in sorted(files) if Path(f).suffix.lower() in ENGINES]
+        if len({p.suffix.lower() for p in markers}) > 1:
+            markers = [
+                m
+                for m in markers
+                if (folder / "Data" / ("MapInfos" + ENGINES[m.suffix.lower()])).is_file()
+            ]
+        if not markers:
+            data = next((folder / c for c in children if c.casefold() == "data"), None)
+            if data:
+                index = {p.name.casefold(): p for p in data.iterdir() if p.is_file()}
+                markers = [
+                    index["mapinfos" + suffix]
+                    for suffix in ENGINES.values()
+                    if "mapinfos" + suffix in index
+                    and "system" + suffix in index
+                    and any(
+                        re.fullmatch(r"map[0-9]+", f.stem.casefold()) and f.suffix.lower() == suffix
+                        for f in index.values()
+                    )
+                ]
         if markers:
             children.clear()
             if len({p.suffix.lower() for p in markers}) > 1:
-                raise ValueError(f"同一工程同时存在 XP 和 VX 标记: {folder}")
+                raise ValueError(f"Found both XP and VX project markers in {folder}")
             yield folder, markers[0]
         elif "project" in children:
             project = folder / "project"
@@ -178,11 +199,17 @@ def template_map_ids(map_infos):
 
 
 def read_rgss(marker, pool):
-    suffix = ENGINES[marker.suffix.lower()]
+    suffix = ENGINES.get(marker.suffix.lower(), marker.suffix.lower())
     xp = suffix == ".rxdata"
-    data = next((d for d in marker.parent.iterdir() if d.name.casefold() == "data" and d.is_dir()), None)
+    data = (
+        marker.parent
+        if marker.suffix.lower() in ENGINES.values()
+        else next(
+            (d for d in marker.parent.iterdir() if d.name.casefold() == "data" and d.is_dir()), None
+        )
+    )
     if data is None:
-        raise ValueError("缺少 Data 目录")
+        raise ValueError("Missing Data directory")
     files = {f.stem.casefold(): f for f in sorted(data.iterdir()) if f.suffix.lower() == suffix}
     keys = ("enemies", "commonevents", "scripts", "items", "troops", "mapinfos")
     assets = {}
@@ -193,7 +220,18 @@ def read_rgss(marker, pool):
         except DATA_ERRORS as exc:
             print(f"{files[key]}: {exc}", file=sys.stderr)
             errors += 1
-    enemies = read_enemies(assets.get("enemies", []), xp)
+    tables = {}
+    try:
+        tables = rgss_terrain.load_terrain(files, xp)
+    except DATA_ERRORS as exc:
+        print(f"{data}: {exc}", file=sys.stderr)
+        errors += 1
+    rows = assets.get("enemies", [])
+    if not isinstance(rows, list) or any(r is not None and not isinstance(r, dict) for r in rows):
+        print(f"{data}: invalid enemy records", file=sys.stderr)
+        rows = []
+        errors += 1
+    enemies = read_enemies(rows, xp)
     common = assets.get("commonevents", [])
     scripts = assets.get("scripts", [])
     analyzer = EventAnalyzer(
@@ -216,10 +254,16 @@ def read_rgss(marker, pool):
         ident = int(key[3:])
         try:
             if ident in floors:
-                raise ValueError(f"重复地图编号 {ident}")
+                raise ValueError(f"Duplicate map ID {ident}")
             raw = task.result()
             name = (map_infos.get(ident) or {}).get("name", "")
-            floor = extract_floor(path, raw, ident, name, xp, analyzer)
+            floor = extract_floor(path, raw, ident, name, xp, analyzer, tables)
+            if floor.board:
+                doc = floor.document
+                rgss_items.annotate(doc["events"], assets.get("items", []), xp)
+                if not tables or (xp and doc["tileset_id"] not in tables):
+                    floor.excluded = "unknown"
+                    doc["reason"] = "missing_passages"
             if floor.board and damaged_assets:
                 floor.excluded = "unknown"
                 floor.document["reason"] = "damaged_project_data"
@@ -237,7 +281,7 @@ def read_h5(directory, pool):
     files = {
         p.stem: p
         for p in sorted((directory / "floors").glob("*.js"))
-        if p.is_file() and not p.name.endswith(".min.js")
+        if p.is_file() and not p.name.startswith("._") and not p.name.endswith(".min.js")
     }
     errors = 0
     skipped = 0
@@ -266,8 +310,10 @@ def run_project(marker, project, output, source, pool):
         read_h5(marker.parent, pool) if marker.suffix == ".js" else read_rgss(marker, pool)
     )
     if not floors and not skipped:
-        raise ValueError("没有可读取的地图")
+        raise ValueError("No readable maps found")
     classify(floors)
+    report = screen_project(floors)
+    report.update(project=source, skipped_templates=skipped, read_errors=errors)
     shared = set()
     counts = Counter()
     renderer = None
@@ -276,12 +322,13 @@ def run_project(marker, project, output, source, pool):
             renderer = preview_renderer(marker)
         except ImportError as exc:
             print(
-                f"{source}: 预览图需要 Pillow，请安装 requirements.txt 中的依赖（{exc}）",
+                f"{source}: Map previews require Pillow. Install the dependencies in "
+                f"requirements.txt ({exc})",
                 file=sys.stderr,
             )
             errors += 1
         except DATA_ERRORS as exc:
-            print(f"{source}: 无法初始化地图预览（{exc}）", file=sys.stderr)
+            print(f"{source}: Failed to initialize map previews ({exc})", file=sys.stderr)
             errors += 1
     render_lock = Lock()
     tasks = []
@@ -291,7 +338,12 @@ def run_project(marker, project, output, source, pool):
         size = str(floor.board.size) if floor.board else "unsized"
         targets = []
         for category in doc["categories"]:
-            directory = output / category / size / project
+            base = (
+                output / "excluded"
+                if report["excluded"] and category in ("regular", "bigmap")
+                else output
+            )
+            directory = base / category / size / project
             if category in ("regular", "bigmap") and directory not in shared:
                 write_json(directory / "Enemies.json", enemies)
                 write_json(directory / "CommonEvents.json", common)
@@ -310,33 +362,47 @@ def run_project(marker, project, output, source, pool):
         for message in messages:
             print(message, file=sys.stderr)
             errors += 1
-    summary = [f"{source} — {len(floors)} 张地图"]
+    report["write_errors"] = errors - report["read_errors"]
+    write_json(output / "reports" / f"{project}.json", report)
+    summary = [
+        f"{source}: maps={len(floors)}",
+        f"dirty candidates={report['dirty']}/{report['candidates']}",
+    ]
+    if report["excluded"]:
+        summary.append("entire project excluded")
     summary.extend(f"{k}={v}" for k, v in sorted(counts.items()))
     if skipped:
-        summary.append(f"已排除 {skipped} 张样板地图")
-    print("，".join(summary))
+        summary.append(f"templates skipped={skipped}")
+    print(", ".join(summary))
     return errors
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="递归提取 RPG Maker XP / VX 和已解压的 H5 魔塔工程为 JSON，跳过压缩包。",
-        epilog="所有分类的地图 JSON 旁都会生成同名 PNG 预览图（需要 Pillow）。同名文件会更新，旧分类文件不会自动删除。调整筛选参数后建议使用新目录。",
+        description=(
+            "Recursively extract RPG Maker XP/VX and unpacked H5 Magic Tower projects "
+            "to JSON. Skip archives."
+        ),
+        epilog=(
+            "Pillow generates a matching PNG preview beside each map JSON in every category. "
+            "Existing files are overwritten, but files in previous categories remain. "
+            "Use a fresh output directory after changing the filters."
+        ),
     )
-    parser.add_argument("input", type=Path, help="工程或合集目录")
-    parser.add_argument("output", type=Path, help="JSON 输出目录")
+    parser.add_argument("input", type=Path, help="Project or collection directory")
+    parser.add_argument("output", type=Path, help="JSON output directory")
     args = parser.parse_args()
     root, output = args.input.resolve(), args.output.resolve()
     if not root.is_dir():
-        parser.error(f"输入目录不存在: {root}")
+        parser.error(f"Input directory does not exist: {root}")
     if output == root or (output.exists() and not output.is_dir()):
-        parser.error("输出路径必须是区别于输入根目录的目录")
+        parser.error("Choose an output directory different from the input directory")
     try:
         markers = list(discover(root, output))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     if not markers:
-        parser.error("没有找到 .rxproj、.rvproj 或 H5 魔塔工程")
+        parser.error("No RPG Maker XP/VX or H5 Magic Tower projects found")
     names = Counter(folder.name.casefold() for folder, _ in markers)
     errors = 0
     with ThreadPoolExecutor(max_workers=available_workers()) as pool:

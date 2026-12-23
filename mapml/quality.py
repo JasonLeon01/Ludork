@@ -5,6 +5,8 @@ from math import exp
 
 import numpy as np
 
+from . import style
+from .screening import generated_layout, reasons
 from .labels import (
     ATK,
     BLOCKER,
@@ -285,10 +287,11 @@ def _diversity(maps):
 
 
 class Evaluator:
-    def __init__(self, train: np.ndarray, kind: str):
+    def __init__(self, train: np.ndarray, kind: str, target=None):
         if kind not in ("regular", "bigmap") or not len(train):
             raise ValueError("Expected a non-empty regular or bigmap training set")
         self.kind = kind
+        self.target = target
         self.size = train.shape[1]
         self.reference = _pack(train)
         active = train[full_size(train)]
@@ -318,12 +321,18 @@ class Evaluator:
             differences.append(delta)
             compared.append(count)
         nearest = np.asarray(nearest)
-        passed = rules & (nearest > 0)
+        original = rules & (nearest > 0)
+        passed = original.copy()
+        for index in np.flatnonzero(original):
+            board = maps[index]
+            if not ((board >= YKEY) & (board <= REWARD)).any() or reasons(generated_layout(board)):
+                passed[index] = False
         ratings = np.full(n, -1.0)
         rate = float(passed.sum()) / max(1, n)
         validation = exp(-max(0.0, loss)) if np.isfinite(loss) else 0.0
         layout = diversity = originality = 0.0
         score = -1.0
+        style_fit = 0.0
         if passed.any():
             selected = maps[passed]
             features = _features(selected, self.kind)
@@ -341,8 +350,18 @@ class Evaluator:
                 + 0.10 * originality
                 + (0.10 if small else 0.20) * validation
             )
+            placement = np.array([placement_score(m) for m in selected])
+            ratings[passed] = 0.65 * ratings[passed] + 0.35 * placement
+            if self.target:
+                measurements = style.features(selected)
+                style_fit = float(np.exp(-style.distance(measurements, self.target)).mean())
+                match = np.exp(-style.distance(measurements, self.target, rank=True))
+                ratings[passed] = 0.70 * match + 0.30 * ratings[passed]
+                score = .65 * score + .35 * style_fit
         metrics = {
             "score": score,
+            "style_fit": style_fit,
+            "raw_passed": int(original.sum()),
             "valid_rate": rate,
             "rules_rate": float(rules.sum()) / max(1, n),
             "layout": layout,

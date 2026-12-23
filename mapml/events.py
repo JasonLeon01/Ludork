@@ -57,12 +57,46 @@ def _commands(commands):
         yield code, params
 
 
+def _common_gains(commands, variables):
+    """Match a literal selector and a simple, unconditional effect inside that case."""
+    active = False
+    increment = None
+    for command in commands:
+        code, p = command["code"], command.get("parameters", ())
+        depth = command.get("indent", 0)
+        if depth == 0:
+            active = (
+                code == 111
+                and len(p) == 5
+                and p[0] == 1
+                and p[2] == p[4] == 0
+                and type(p[3]) is int
+                and variables.get(p[1]) == p[3]
+            )
+            increment = None
+        elif active and depth == 1 and code == 122 and len(p) >= 5 and p[0] == p[1]:
+            increment = p[4] if p[2] == 1 and p[3] == 0 else None
+        elif active and depth == 1 and code == 355 and p and isinstance(p[0], str):
+            script = p[0].strip()
+            heal = re.fullmatch(r"\$game_mota\.heal_hp\(\s*(\d{1,12})\s*\)", script)
+            if heal:
+                yield "hp", int(heal[1])
+            change = re.fullmatch(
+                r'\$game_variables\[\d+]\.push\(\[[\d, ]+"(攻击|攻擊|防御|防禦)\+(\d{1,12})"\]\)', script
+            )
+            if change and int(change[2]) == increment:
+                yield ("atk" if change[1].startswith("攻") else "def"), increment
+            increment = None
+
+
 @dataclass
 class _Trace:
     kinds: set = field(default_factory=set)
     evidence: list = field(default_factory=list)
     enemies: set = field(default_factory=set)
     items: set = field(default_factory=set)
+    consumed_keys: set = field(default_factory=set)
+    gains: list = field(default_factory=list)
     directions: set = field(default_factory=set)
     transfers: list = field(default_factory=list)
     budget: int = 10000
@@ -81,18 +115,35 @@ class _Trace:
         if kind in ("stairs", "transfer"):
             for map_id, x, y in dict.fromkeys(self.transfers):
                 transfers.append(dict(map_id=map_id, x=x, y=y, direction=direction))
-        return {
+        result = {
             "kind": kind,
             "enemy_id": next(iter(self.enemies)) if kind == "enemy" and len(self.enemies) == 1 else None,
             "item_id": next(iter(self.items)) if kind == "item" and len(self.items) == 1 else None,
             "transfers": transfers,
             "evidence": self.evidence,
         }
+        if kind == "door" and len(self.consumed_keys) == 1:
+            result["consumed_key_id"] = next(iter(self.consumed_keys))
+        if kind == "item" and self.gains:
+            result["pickup_gains"] = self.gains
+        return result
 
 
 class EventAnalyzer:
     def __init__(self, common_events, scripts, enemies, items, troops=(), xp=True):
         self.common = _index(common_events)
+        self.named_battles = {
+            ident
+            for ident, event in self.common.items()
+            if _ENEMY.search(event.get("name") or "")
+            and any(
+                code == 355
+                and params
+                and isinstance(params[0], str)
+                and re.search(r"@event_id\s*]\s*\.event\.name\[6,\s*3\]", params[0])
+                for code, params in _commands(event.get("list", []))
+            )
+        }
         self.troops = _index(troops)
         self.xp = xp
         self.enemies = enemies
@@ -114,12 +165,20 @@ class EventAnalyzer:
             trace.note("item", clue)
             trace.items.add(self.item_names[text])
         elif text in self.enemy_names or _ENEMY.search(text):
+            # Some pickup routines call a shared monster visibility check.
+            if (
+                "item" in trace.kinds
+                and source.startswith(("comment", "common "))
+                and re.search(r"判断|判斷|预判|預判|显示怪物图形|顯示怪物圖形", text)
+            ):
+                return
             trace.note("enemy", clue)
             match = re.search(
                 r"(?:怪物|敌人?|敵人?|enemy|monster|battle)(?:_?id)?[\s_:#=-]*(\d{1,12})", text
             )
             number = self.enemy_names.get(text) or (int(match[1]) if match else None)
-            if number in self.enemies:
+            # Sprite sheet numbers (e.g. 032-Monster02) are not database IDs.
+            if number in self.enemies and source != "graphic":
                 trace.enemies.add(number)
         elif _UP.search(text) or _DOWN.search(text):
             trace.note("stairs", clue)
@@ -131,7 +190,8 @@ class EventAnalyzer:
         elif _DOOR.search(text):
             trace.note("door", clue)
         elif _OTHER.search(text):
-            trace.note("other", clue)
+            if not (source.startswith(("common ", "comment")) and "enemy" in trace.kinds):
+                trace.note("other", clue)
         elif _ITEM.search(text):
             trace.note("item", clue)
 
@@ -141,6 +201,19 @@ class EventAnalyzer:
         for page in event.get("pages", []):
             self._label((page.get("graphic") or {}).get("character_name"), trace, "graphic")
             self._scan(page.get("list", []), trace, {}, ())
+        # Shared battle code can reference many enemies, but these dispatchers
+        # explicitly read the three digits following the two-character prefix.
+        match = re.match(r"怪物([0-9]{3})(?![0-9])", event.get("name") or "")
+        if (
+            match
+            and int(match[1]) in self.enemies
+            and any(
+                code == 117 and params and params[0] in self.named_battles
+                for page in event.get("pages", [])
+                for code, params in _commands(page.get("list", []))
+            )
+        ):
+            trace.enemies = {int(match[1])}
         return trace.result()
 
     def _troop_enemy(self, params, variables):
@@ -168,7 +241,10 @@ class EventAnalyzer:
                 common = self.common.get(ref)
                 if common and ref not in stack and len(stack) < 24:
                     self._label(common.get("name"), trace, f"common {ref}")
-                    self._scan(common.get("list", []), trace, variables, stack + (ref,))
+                    body = common.get("list", [])
+                    if not stack and variables and "item" in trace.kinds and len(body) <= trace.budget:
+                        trace.gains.extend(_common_gains(body, variables))
+                    self._scan(body, trace, variables, stack + (ref,))
             elif code == 122 and len(p) >= 5:
                 start, end, op, mode, operand = p[:5]
                 value = operand if mode == 0 else variables.get(operand) if mode == 1 else None
@@ -194,6 +270,7 @@ class EventAnalyzer:
                         trace.items.add(p[0])
                 elif code == 126 and _KEY.search(self.items.get(p[0], {}).get("name", "")):
                     trace.note("door", f"126 -{p[0]}")
+                    trace.consumed_keys.add(p[0])
             elif code == 355 and p:
                 self._script(p[0], trace, variables, {}, ())
             elif code in (108, 408) and p:
@@ -263,6 +340,7 @@ class EventAnalyzer:
                     ):
                         if _KEY.search(self.items.get(number, {}).get("name", "")):
                             trace.note("door", f"script: {name}")
+                            trace.consumed_keys.add(number)
                     else:
                         trace.note("item", f"script: {name}")
                         if name not in ("gain_armor", "gain_weapon") and number in self.items:

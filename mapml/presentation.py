@@ -43,17 +43,20 @@ def _stats(row, health, name):
     if not isinstance(row, dict) or any(
         type(row.get(k)) is not int or row[k] < int(k == health) for k in (health, "atk", "pdef")
     ):
-        raise ValueError(f"{name} 需要正整数 {health} 和非负整数 atk、pdef")
+        raise ValueError(
+            f"{name} requires a positive integer for {health} and nonnegative integers "
+            "for atk and pdef"
+        )
     return {k: row[k] for k in (health, "atk", "pdef")}
 
 
 def _roster(enemies, hero, rng, blocker_id, has_blocker):
     if not isinstance(enemies, dict):
-        raise ValueError("怪物数据必须是以 ID 为键的对象")
+        raise ValueError("Expected an object keyed by enemy ID")
     groups, threats = {}, {}
     for ident, row in sorted(enemies.items()):
         if not ident.strip():
-            raise ValueError("怪物 ID 不能为空")
+            raise ValueError("Enemy IDs cannot be empty")
         enemy = _stats(row, "maxhp", ident)
         hit = hero["atk"] - enemy["pdef"]
         damage = None
@@ -67,15 +70,15 @@ def _roster(enemies, hero, rng, blocker_id, has_blocker):
             groups.setdefault(damage, []).append(record)
     if blocker_id is not None:
         if blocker_id not in enemies:
-            raise ValueError(f"未找到指定的临时挡路怪物 {blocker_id}")
+            raise ValueError(f"Unknown blocker ID {blocker_id}")
         if blocker_id not in threats:
-            raise ValueError(f"{blocker_id} 可被参考玩家战胜，不能作为临时挡路怪物")
+            raise ValueError(f"Invalid blocker {blocker_id}: the reference player can defeat it")
         if not has_blocker:
-            raise ValueError("指定了临时挡路怪物，但布局中没有挡路怪位置")
+            raise ValueError("The layout has no slot for the requested blocker")
     if has_blocker and not threats:
-        raise ValueError("没有可作为临时挡路怪物的不可胜候选")
+        raise ValueError("No enemy is strong enough to be a blocker")
     if not groups:
-        raise ValueError("没有参考玩家可战胜的普通怪物")
+        raise ValueError("The reference player cannot defeat any ordinary enemy")
     ranks = {}
     for index, damage in enumerate(sorted(groups)):
         tier = round(index * 4 / max(1, len(groups) - 1)) + 1
@@ -94,18 +97,18 @@ def _resolve(label, rank, pickup, roster, items):
         return "!", roster["!"]
     if label == L.ENEMY:
         if rank not in range(5):
-            raise ValueError(f"普通怪物缺少有效强度档位: {rank}")
+            raise ValueError(f"Invalid ordinary enemy strength tier: {rank}")
         enemy = roster[rank]
         return f"E{enemy['tier']}", enemy
     if label in _PICKUPS:
         prefix, kind, ids = _PICKUPS[label]
         if pickup not in range(len(ids)):
-            raise ValueError(f"{kind} 缺少有效道具档位: {pickup}")
+            raise ValueError(f"Invalid item tier for {kind}: {pickup}")
         ident = ids[pickup]
         _, amount = items.pickup(ident, 1)
         return f"{prefix}{pickup + 1}", dict(kind=kind, id=ident, tier=pickup + 1, amount=amount)
     if label not in _TILES:
-        raise ValueError(f"布局包含不支持的标签 {label}")
+        raise ValueError(f"Unsupported layout label {label}")
     key, kind, ident = _TILES[label]
     return key, dict(kind=kind, id=ident)
 
@@ -119,7 +122,9 @@ def export(
     project: Path,
     blocker_id: str | None = None,
 ) -> None:
-    hero = _stats(json.loads(reference_path.read_text(encoding="utf-8-sig")), "hp", "参考玩家")
+    hero = _stats(
+        json.loads(reference_path.read_text(encoding="utf-8-sig")), "hp", "Reference player"
+    )
     enemies = json.loads(enemies_path.read_text(encoding="utf-8-sig"))
     labels, ranks, pickups = grid.tolist()
     has_blocker = any(L.BLOCKER in row for row in labels)
@@ -146,7 +151,7 @@ def export(
                 sprite = preview._sprite(number, preview.tiles[number]) if number is not None else None
                 if sprite is None:
                     if label not in (L.ENEMY, L.BLOCKER):
-                        raise ValueError(f"本地工程中缺少图块素材 {ident}")
+                        raise ValueError(f"Missing tile asset {ident} in the local project")
                     sprite, number = marker_icon("enemy"), None
                 sprites[key] = sprite
                 doc["legend"][key] = dict(entry, tile_id=number)
@@ -179,9 +184,14 @@ def export(
 
 @lru_cache(maxsize=12)
 def _font(size, bold=False):
-    for face in ("msyhbd.ttc" if bold else "msyh.ttc", "PingFang.ttc", "NotoSansCJK-Regular.ttc"):
+    for face, index in (
+        ("msyhbd.ttc" if bold else "msyh.ttc", 0),
+        ("PingFang.ttc", 0),
+        ("Hiragino Sans GB.ttc", 2 if bold else 0),
+        ("NotoSansCJK-Regular.ttc", 0),
+    ):
         try:
-            return ImageFont.truetype(face, size)
+            return ImageFont.truetype(face, size, index=index)
         except OSError:
             continue
     return ImageFont.load_default(size=size)

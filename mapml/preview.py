@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 def canvas(width, height):
     if width <= 0 or height <= 0 or width * height > 131072:
-        raise ValueError(f"无法绘制地图尺寸 {width}×{height}")
+        raise ValueError(f"Cannot render a map of size {width}x{height}")
     return Image.new("RGBA", (32 * width, 32 * height), "#202839")
 
 

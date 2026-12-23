@@ -17,8 +17,8 @@ from zlib import error as ZlibError
 
 MAX_DOWNLOADS = 100
 MIN_FLOORS = 10
-COLORS = {2: "蓝", 3: "绿", 4: "红"}
-SECTIONS = (0, 1)  # 原创区、小塔区
+COLORS = {2: "blue", 3: "green", 4: "red"}
+SECTIONS = (0, 1)  # Original towers and small towers
 BASE = "https://h5mota.com"
 WORKERS = 4
 
@@ -57,7 +57,7 @@ def candidates(directory):
         )
         result = fetch(f"{BASE}/backend/towers/list.php?{query}", json.load)
         if result.get("code") != 0:
-            raise ValueError(result.get("message") or "广场列表读取失败")
+            raise ValueError(f"Could not fetch the tower list (response code {result.get('code')})")
         towers = result["towers"]
         previous = len(seen)
         for tower in towers:
@@ -101,12 +101,12 @@ def download(directory, name):
                     out.write(chunk)
                 length = response.headers.get("Content-Length")
                 if length and out.tell() != int(length):
-                    raise ConnectionError("下载不完整")
+                    raise ConnectionError("Incomplete download")
 
             fetch(f"{BASE}/games/{name}/{name}.zip", save)
         with ZipFile(tmp) as archive:
             if not archive.namelist() or archive.testzip() is not None:
-                raise BadZipFile("ZIP 为空或 CRC 校验失败")
+                raise BadZipFile("Empty ZIP archive or failed CRC check")
         if target.exists():
             raise FileExistsError(target)
         tmp.rename(target)
@@ -144,25 +144,30 @@ def run(directory):
                     ValueError,
                     EOFError,
                 ) as exc:
-                    print(f"跳过 {name}，{exc}", file=sys.stderr, flush=True)
+                    print(f"Skipping {name}: {exc}", file=sys.stderr, flush=True)
                     continue
                 completed += 1
                 print(
-                    f"[{completed}/{MAX_DOWNLOADS}] {name}.zip  {floors} 层  {COLORS[color]}", flush=True
+                    f"[{completed}/{MAX_DOWNLOADS}] {name}.zip  {floors} floors  {COLORS[color]}",
+                    flush=True,
                 )
-    print(f"本次下载 {completed} 个 ZIP，目录 {directory}")
+    print(f"Downloaded ZIP archives: {completed} (directory: {directory})")
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description=f"批量下载至少 {MIN_FLOORS} 层的红、绿、蓝级非 MOD 魔塔，每次最多 {MAX_DOWNLOADS} 个。跳过已有压缩包和同名工程目录。"
+        description=(
+            f"Download up to {MAX_DOWNLOADS} red, green or blue towers per run with at least "
+            f"{MIN_FLOORS} floors each. Skip mods and towers with an existing ZIP archive "
+            "or project directory of the same name."
+        )
     )
-    parser.add_argument("directory", type=Path, help="下载目录")
+    parser.add_argument("directory", type=Path, help="Download directory")
     args = parser.parse_args()
     try:
         run(args.directory.expanduser().resolve())
     except (OSError, HTTPException, ValueError, KeyError) as exc:
-        parser.exit(1, f"下载失败，{exc}\n")
+        parser.exit(1, f"Download failed: {exc}\n")
 
 
 if __name__ == "__main__":

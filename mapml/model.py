@@ -33,7 +33,9 @@ class MapModel(nn.Module):
     def __init__(self, size, width, blocks, densities):
         super().__init__()
         self.size = size
-        self.register_buffer("densities", torch.tensor(densities, dtype=torch.float32), persistent=False)
+        self.register_buffer(
+            "densities", torch.tensor(densities, dtype=torch.float32), persistent=False
+        )
         self.register_buffer("codes", torch.eye(OPEN + 1), persistent=False)
         pos = torch.linspace(-1, 1, size)
         self.register_buffer(
@@ -43,7 +45,7 @@ class MapModel(nn.Module):
             "rim", self.coords.abs().amax(-1).eq(1).float() / (4 * size - 4), persistent=False
         )
         self.layers = nn.Sequential(
-            nn.Conv2d(OPEN + 6, width, 3, padding=1),
+            nn.Conv2d(OPEN + 4 + len(densities[0]), width, 3, padding=1),
             *(Residual(width, 2 if blocks == 4 and i == 1 else 1) for i in range(blocks)),
             nn.GroupNorm(8, width),
             nn.SiLU(),
@@ -57,7 +59,7 @@ class MapModel(nn.Module):
                 self.codes[tokens],
                 self.coords.expand(n, -1, -1, -1),
                 strong.float()[:, None, None, None].expand(-1, self.size, self.size, 1),
-                ((density - 0.5) * 3)[:, None, None, :].expand(-1, self.size, self.size, 2),
+                ((density - 0.5) * 3)[:, None, None, :].expand(-1, self.size, self.size, -1),
             ),
             dim=-1,
         )
@@ -73,14 +75,16 @@ def masked_batch(grids, rng):
         return torch.rand(shape, device=cells.device, generator=rng)
 
     mode = rand(len(grids), 1, 1)
-    hidden = (mode < 0.45) | (rand(*cells.shape) < 0.20 + 0.8 * rand(len(grids), 1, 1))
+    hidden = (
+        (mode < 0.30) | (mode >= 0.90) | (rand(*cells.shape) < 0.20 + 0.8 * rand(len(grids), 1, 1))
+    )
     hidden = hidden & (cells < L.UP)
     tokens = cells.masked_fill(hidden | (cells == L.UNKNOWN), MASK)
-    terrain_only = (mode >= 0.45) & (mode < 0.65)
+    terrain_only = (mode >= 0.30) & (mode < 0.55)
     tokens = tokens.masked_fill(
         terrain_only & (tokens >= 0) & (tokens < L.UP) & (tokens != L.WALL), OPEN
     )
-    content_only = mode >= 0.8
+    content_only = mode >= 0.65
     tokens = torch.where(
         content_only & hidden & (cells >= 0), torch.where(cells == L.WALL, L.WALL, OPEN), tokens
     )
@@ -88,7 +92,7 @@ def masked_batch(grids, rng):
     return tokens, strong
 
 
-def losses(model, grids, tokens, strong):
+def losses(model, grids, tokens, strong, density=None):
     """Per-map cross-entropy, normalised only over the labelled hidden positions."""
     cells = grids[:, 0]
     hidden = tokens >= MASK
@@ -100,12 +104,9 @@ def losses(model, grids, tokens, strong):
         grids[:, 2].masked_fill(~valid | (cells < L.ATK) | (cells > L.HP), -1),
     ]
     parts = []
-    if model.training:
-        wall = (cells == L.WALL).float()
-        density = torch.stack((wall.mean((1, 2)), (wall * model.rim).sum((1, 2))), dim=-1)
-    else:
+    if density is None:
         # No ground-truth terrain statistics from validation maps.
-        density = model.densities[1].expand(len(cells), 2)
+        density = model.densities[1].expand(len(cells), -1)
     for logits, y in zip(model(tokens, strong, density), targets, strict=True):
         ce = F.cross_entropy(logits.flatten(0, 2), y.flatten(), ignore_index=-1, reduction="none")
         parts.append(ce.view(len(y), -1).sum(1) / (y >= 0).sum((1, 2)).clamp_min(1))

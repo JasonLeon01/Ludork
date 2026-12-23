@@ -78,12 +78,17 @@ def _active(page):
 
 class RGSSPreview:
     def __init__(self, marker: Path):
-        self.assets = Assets(marker.parent)
-        self.xp = marker.suffix.lower() == ".rxproj"
+        root = (
+            marker.parent.parent
+            if marker.suffix.lower() in (".rxdata", ".rvdata")
+            else marker.parent
+        )
+        self.assets = Assets(root)
+        self.xp = marker.suffix.lower() in (".rxproj", ".rxdata")
         self.tilesets = []
         if self.xp:
             try:
-                rows = rgss.load(marker.parent / "Data" / "Tilesets.rxdata")
+                rows = rgss.load(root / "Data" / "Tilesets.rxdata")
                 if isinstance(rows, list):
                     self.tilesets = [row if isinstance(row, dict) else {} for row in rows]
             except (OSError, ValueError):

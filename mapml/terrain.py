@@ -28,7 +28,7 @@ def read_layers(raw: dict) -> list:
     w, h, table = raw["width"], raw["height"], raw["data"]
     depth, data = table["zsize"], table["data"]
     if (w, h) != (table["xsize"], table["ysize"]) or min(w, h, depth) < 1 or len(data) != w * h * depth:
-        raise ValueError("地图尺寸与 Table 不一致")
+        raise ValueError("Map dimensions do not match the RGSS Table")
     return [
         [data[i : i + w] for i in range(start, start + w * h, w)] for start in range(0, len(data), w * h)
     ]

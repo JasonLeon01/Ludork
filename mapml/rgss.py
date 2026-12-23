@@ -233,9 +233,12 @@ def load_scripts(path: Path) -> list[dict]:
     scripts = []
     remaining = _MAX_SCRIPTS
     for index, row in enumerate(entries):
-        if not isinstance(row, list) or len(row) != 3:
+        # Some editors append cached source strings. The compressed slot is authoritative.
+        if not isinstance(row, list) or len(row) not in (3, 4, 5) or not all(
+            isinstance(field, bytes) for field in row[3:]
+        ):
             raise ValueError(f"Invalid script entry {index}")
-        ident, name, compressed = row
+        ident, name, compressed = row[:3]
         if type(ident) is not int or not isinstance(name, bytes) or not isinstance(compressed, bytes):
             raise ValueError(f"Invalid script fields at entry {index}")
         inflater = zlib.decompressobj()
