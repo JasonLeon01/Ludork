@@ -6,6 +6,7 @@
 #include <vector>
 #ifdef __EMSCRIPTEN__
 #include <array>
+#include <chrono>
 #include <cstddef>
 #else
 #include <thread>
@@ -16,7 +17,10 @@ namespace ludork::standard {
 struct BackgroundTask::Impl {
     std::exception_ptr failure;
 #ifdef __EMSCRIPTEN__
-    void resume();
+    using Milliseconds = std::chrono::duration<double, std::milli>;
+    using SliceEnd =
+        std::chrono::time_point<std::chrono::steady_clock, Milliseconds>;
+    void resume(SliceEnd until);
     bool runnable() const;
     static std::vector<std::weak_ptr<Impl>>& tasks();
     static Impl* active;
@@ -29,6 +33,7 @@ struct BackgroundTask::Impl {
     const std::uint64_t* signal = nullptr;
     std::uint64_t observed{};
     std::chrono::steady_clock::time_point deadline;
+    SliceEnd sliceEnd;
     std::shared_ptr<Impl> detached;
     bool running = false;
     bool finished = false;

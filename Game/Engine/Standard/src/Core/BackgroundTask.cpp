@@ -56,7 +56,7 @@ bool BackgroundTask::Impl::runnable() const {
              std::chrono::steady_clock::now() >= deadline));
 }
 
-void BackgroundTask::Impl::resume() {
+void BackgroundTask::Impl::resume(SliceEnd until) {
     if (running) {
         throw std::logic_error(
             "A background task cannot wait for itself or its caller");
@@ -69,6 +69,7 @@ void BackgroundTask::Impl::resume() {
                            : std::make_unique_for_overwrite<Stack>();
     }
     Impl* previous = std::exchange(active, this);
+    sliceEnd = until;
     running = true;
     char* error = nullptr;
     finished = ludorkResumeBackgroundTask(
@@ -171,7 +172,8 @@ void BackgroundTask::join() {
 #ifdef __EMSCRIPTEN__
     const auto task = impl_;
     while (!task->finished) {
-        task->resume();
+        task->resume(std::chrono::steady_clock::now() +
+                     Impl::Milliseconds(DefaultPollMilliseconds));
         if (!task->finished) {
             poll();
             if (!task->finished) {
@@ -221,14 +223,14 @@ void BackgroundTask::poll(double milliseconds) {
         return;
     }
     const auto started = std::chrono::steady_clock::now();
+    const auto sliceEnd = started + Impl::Milliseconds(milliseconds);
     const std::vector<std::weak_ptr<Impl>> snapshot(first, tasks.end());
     double elapsed = 0;
     for (const auto& weak : snapshot) {
         if (const auto task = weak.lock(); task && !task->finished) {
-            task->resume();
+            task->resume(sliceEnd);
         }
-        elapsed = std::chrono::duration<double, std::milli>(
-                      std::chrono::steady_clock::now() - started)
+        elapsed = Impl::Milliseconds(std::chrono::steady_clock::now() - started)
                       .count();
         if (elapsed >= milliseconds) {
             const auto position =
@@ -270,6 +272,15 @@ void BackgroundTask::yield() {
     }
 #endif
 }
+
+#ifdef __EMSCRIPTEN__
+void BackgroundTask::yieldIfNeeded() {
+    if (Impl::active &&
+        std::chrono::steady_clock::now() >= Impl::active->sliceEnd) {
+        yield();
+    }
+}
+#endif
 
 void BackgroundTask::waitUntil(Condition& condition,
                                std::unique_lock<std::mutex>& lock,

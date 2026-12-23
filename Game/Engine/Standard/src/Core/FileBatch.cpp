@@ -351,7 +351,7 @@ void FileBatchRuntime::Impl::workerLoop() {
             std::lock_guard lock(queueMutex_);
             --busyWorkers_;
         }
-        BackgroundTask::yield();
+        BackgroundTask::yieldIfNeeded();
     }
 }
 

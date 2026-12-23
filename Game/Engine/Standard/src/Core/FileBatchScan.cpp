@@ -150,7 +150,7 @@ bool appendDirectoryEntries(const FileBatchSpec& spec,
         return false;
     }
     while (iterator != end) {
-        BackgroundTask::yield();
+        BackgroundTask::yieldIfNeeded();
         if (job->cancellationRequested.load(std::memory_order_relaxed)) {
             return false;
         }
@@ -187,7 +187,10 @@ bool appendReadOnlyDirectoryEntries(const FileBatchSpec& spec,
                                     FileBatchError& error) {
     std::vector<std::filesystem::path> pending{spec.root};
     while (!pending.empty()) {
-        BackgroundTask::yield();
+        BackgroundTask::yieldIfNeeded();
+        if (job->cancellationRequested.load(std::memory_order_relaxed)) {
+            return false;
+        }
         const std::filesystem::path directory = std::move(pending.back());
         pending.pop_back();
         std::vector<std::filesystem::path> children;
@@ -198,6 +201,7 @@ bool appendReadOnlyDirectoryEntries(const FileBatchSpec& spec,
             return false;
         }
         for (const std::filesystem::path& childName : children) {
+            BackgroundTask::yieldIfNeeded();
             if (job->cancellationRequested.load(std::memory_order_relaxed)) {
                 return false;
             }
@@ -240,6 +244,7 @@ bool appendReadOnlyDirectoryEntries(const FileBatchSpec& spec,
 ScanResult scanManifest(const std::shared_ptr<FileBatchJob>& job) {
     ScanResult result;
     for (const FileBatchSpec& spec : job->specs) {
+        BackgroundTask::yieldIfNeeded();
         if (job->cancellationRequested.load(std::memory_order_relaxed)) {
             result.cancelled = true;
             return result;

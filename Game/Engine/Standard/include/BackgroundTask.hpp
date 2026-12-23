@@ -68,6 +68,11 @@ public:
     static void poll(double milliseconds = DefaultPollMilliseconds);
     static void pollFrameTasks();
     static void yield();
+#ifdef __EMSCRIPTEN__
+    static void yieldIfNeeded();
+#else
+    static void yieldIfNeeded() {}
+#endif
     static void waitUntil(Condition& condition,
                           std::unique_lock<std::mutex>& lock,
                           std::chrono::steady_clock::time_point deadline);

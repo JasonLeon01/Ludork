@@ -56,7 +56,7 @@ FileReadStatus readPhysical(
     std::array<char, 64 * 1024> chunk;
     while (input) {
         if (cancelled) {
-            BackgroundTask::yield();
+            BackgroundTask::yieldIfNeeded();
             if (cancelled->load(std::memory_order_relaxed)) {
                 bytes.clear();
                 return FileReadStatus::Cancelled;

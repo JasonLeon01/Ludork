@@ -255,7 +255,7 @@ void FileBatchDataRuntime::disposalLoop() {
             disposals_.pop_front();
         }
         disposal.reset();
-        BackgroundTask::yield();
+        BackgroundTask::yieldIfNeeded();
     }
 }
 
