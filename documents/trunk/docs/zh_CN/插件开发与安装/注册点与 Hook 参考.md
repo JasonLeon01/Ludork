@@ -43,6 +43,8 @@ public void Register(IPluginRegistrar registrar)
 
 处理函数接收 `PluginToolContext`、包含参数的 `JsonObject` 和 `CancellationToken`，返回 `Task<JsonNode?>`。执行异步操作时传递取消令牌。上下文仅在本次调用期间有效。`ReadResourceAsync(section, key, token)` 返回 `ludork_resource_read` 结果中的 `data` 对象。请勿在结果和日志中包含凭据或私密设置。若处理函数抛出异常，`Run` 会将任务标记为失败，其他调用返回 `plugin_failed`。
 
+`PluginToolContext.Revision` 表示处理函数启动时的项目修订号。调用期间可通过 `MapEditorHost` 读取快照并调用 `ValidateRegion`。此接口没有建议地图，不提供原生 Actor 渲染，也不能直接保存。只有 `Run` 工具能调用 `RunProjectScriptAsync`，入口文件必须位于该插件自己的目录中。若先预览再应用，请随候选结果保留项目修订号和地图快照的 `Revision`。项目已变化时拒绝应用，并在[区域编辑](<../编辑器用户指南/用 MCP 连接 AI 工具.md#检查并保存修改>)中通过 `baseRevision` 传回地图修订号。
+
 | 权限 | 处理函数约定 |
 |---|---|
 | `Read` | 返回 JSON，保持项目不变。 |
@@ -50,7 +52,7 @@ public void Register(IPluginRegistrar registrar)
 | `Run` | 确保项目空闲且已保存全部修改。客户端收到 `taskId`。用 `context.WriteLine(message)` 记录进度。结果保存在 `ludork_task_status` 返回的 `data.output` 中。查询状态、读取日志和取消任务都需要该插件的授权。启动和取消任务还需要 `run` 权限。 |
 | `Delete` | 预检时以 JSON 字符串返回项目相对文件路径。编辑器检查引用并处理删除。 |
 
-`Edit` 支持 `resource_edit`、`resource_create`、`resource_batch`、`map_paint`、`map_layers`、`map_actors` 和 `world_place`。例如，要修改现有粒子效果的模拟频率，可返回 `{"operation":"resource_edit","arguments":{"section":"Particles","key":"Sparks","changes":{"simulationRate":60}}}`。
+`Edit` 支持 `resource_edit`、`resource_create`、`resource_batch`、`map_paint`、`map_layers`、`map_actors`、`map_replace_region` 和 `world_place`。例如，要修改现有粒子效果的模拟频率，可返回 `{"operation":"resource_edit","arguments":{"section":"Particles","key":"Sparks","changes":{"simulationRate":60}}}`。
 
 使用 `Delete` 时，Ludork 会同时注册带 `_preview` 后缀的预检工具。传入工具参数和当前 `revision` 进行预检。核对目标后，在两分钟内通过同一连接调用配对的删除工具，传入相同的参数、版本和一次性 `confirmation`。同一连接上新的预检会使前一次预检的确认凭据失效。编辑器会再次核对目标并删除文件，期间不会再次执行插件处理函数。[删除立即生效且无法撤销](<../编辑器用户指南/用 MCP 连接 AI 工具.md#管理文件>)。
 
@@ -100,6 +102,8 @@ public void Register(IPluginRegistrar registrar)
 | `GetSaveDirectoryAsync(cancellationToken)` | 返回项目绝对用户存档目录路径，且不创建目录 |
 | `ReplaceLayerAndSaveAsync(request, cancellationToken)` | 经 revision 校验的图层替换与单地图直接保存 |
 | `ReplaceActorsInRegionAndSaveAsync(request, cancellationToken)` | 经 revision 校验的指定图层矩形区域内 Actor 摆放替换 |
+| `ValidateRegion(request)` | 预检地形与 Actor 的组合替换，地图和撤销记录不变 |
+| `ReplaceRegionAndSaveAsync(request, cancellationToken)` | 重新校验候选结果，一次保存地形与 Actor |
 | `RunProjectScriptAsync(scriptPath, request, cancellationToken)` | 使用当前项目的游戏运行时执行 Lua 入口脚本并返回 JSON 对象结果 |
 
 `GetSaveDirectoryAsync` 直接从已保存的 `Scripts/Entry.lua` 读取静态 `APP_NAME`，并遵循[桌面游戏目录规则](<../编辑器用户指南/项目设置与资产布局.md#游戏配置>)。它既不执行 Lua 也不创建目录；若应用名不可读或不合法、用户主目录不可用或操作被取消，调用将失败。
@@ -114,9 +118,12 @@ public void Register(IPluginRegistrar registrar)
 
 ### 图层与 Actor 区域写入
 
-- **图块图层替换（`PluginMapLayerWriteRequest`）**：指定地图与图层，回传 `BaseRevision` 与 `ExpectedTilesetKey`，并提供完整 `Height × Width` 形状的 `Tiles` 与 `AutoTiles` 矩阵。若需局部编辑图块，请复制快照矩阵后仅修改目标矩形再提交（不提供独立的区域图块写入 API）。`PluginMapWriteResult` 区分成功、revision／图块集冲突与错误，并返回最新 revision。校验或写入失败不会改动编辑器内存、撤销历史或界面。
-- **Actor 区域替换（`PluginMapActorRegionWriteRequest`）**：指定 `MapKey`、`LayerName`、`BaseRevision`、从 0 开始计数的矩形 `PluginMapRegion(X, Y, Width, Height)`、必填的 `PreserveBaseClassReference` 以及非空的 `PluginMapActorPlacement(BlueprintReference, X, Y)` 列表。宿主会保留矩形外的所有 Actor，以及矩形内解析类继承自 `PreserveBaseClassReference` 的 Actor，仅移除矩形内其他 Actor 及其实例覆盖，并保持被保留记录原样不变。
-- **Actor 摆放校验**：新增摆放项必须引用有效的 Actor 蓝图，落在矩形内互不重复的可通行格上，且不得与被保留 Actor 或其他图层 Actor 重叠；宿主自动分配地图内唯一标签。隐藏图层、无效边界、无法解析的类、既有标签无效或重复、空摆放列表以及 revision 冲突均会在写入前被拒绝。Tile 与自动图块不受影响。
+- **图块图层替换（`PluginMapLayerWriteRequest`）**：指定地图与图层，回传 `BaseRevision` 与 `ExpectedTilesetKey`，并提供完整 `Height × Width` 形状的 `Tiles` 与 `AutoTiles` 矩阵。若需局部编辑图块，请复制快照矩阵后仅修改目标矩形再提交。`PluginMapWriteResult` 区分成功、revision／图块集冲突与错误，并返回最新 revision。校验或写入失败不会改动编辑器内存、撤销历史或界面。
+- **Actor 区域替换（`PluginMapActorRegionWriteRequest`）**：指定 `MapKey`、`LayerName`、`BaseRevision`、从 0 开始计数的矩形 `PluginMapRegion(X, Y, Width, Height)`、必填的 `PreserveBaseClassReference` 以及非空的 `PluginMapActorPlacement(BlueprintReference, X, Y)` 列表。宿主会保留矩形外的所有 Actor，以及矩形内解析类继承自 `PreserveBaseClassReference` 的 Actor，仅移除矩形内其他 Actor 及其实例覆盖，并保持被保留记录原样不变。Tile 与自动图块不受影响。
+- **Actor 摆放校验**：新增摆放项必须引用有效的 Actor 蓝图，落在矩形内互不重复的可通行格上，且不得与被保留 Actor 或其他图层 Actor 重叠；宿主自动分配地图内唯一标签。隐藏图层、无效边界、无法解析的类、既有标签无效或重复以及 revision 冲突均会在写入前被拒绝。
+- **组合替换（`PluginMapRegionWriteRequest`）** 需要 `MapKey`、`TerrainLayerName`、`ActorLayerName`、`BaseRevision`、`ExpectedTilesetKey`、`Region`、`Tiles` 和 `Placements`。地形层和 Actor 层都必须可见，可以是同一层。`Tiles` 必须有 `Region.Height` 行，每行 `Region.Width` 个可空图块索引。`null` 清空对应图块。地形层矩形内的自动图块全部清空。
+- **Actor 清除与放置。** 组合替换会移除 Actor 层矩形内的全部 Actor 及其标签和实例覆盖。传入空的 `Placements` 列表时只清除旧 Actor。新 Actor 使用地图绝对坐标，宿主依据替换后的地形及保留的 Actor 校验位置。其他图层和矩形外的内容保持原样。
+- **通行校验。** 设置 `RequireOpenGround = true` 时，合并各层后的地形必须满足清空的格子可通行、绘制的格子不可通行，且矩形内共边的可通行格之间能相互移动。默认值为 `false`。`ValidateRegion` 返回 `PluginMapWriteResult`，不会保存。确认应用时仍须传回原修订号。
 - **直接保存与撤销语义**：任一写入成功后，宿主都会更新内存地图、原子保存单个 `Data/Maps/<mapKey>.json`、向该地图撤销栈压入一步撤销记录、推进 revision 并刷新目标地图与图层。同一张地图上已有的未保存编辑会随本次保存一并落盘；其他地图与项目文档既不会被保存也不会清除脏标记。执行撤销会恢复写入前的内存状态并将地图标记为脏，但不会自动保存。
 - **待处理路径变更保护**：若目标地图存在尚未保存的关联路径变更，写入会被拒绝；请先执行一次全局保存。
 

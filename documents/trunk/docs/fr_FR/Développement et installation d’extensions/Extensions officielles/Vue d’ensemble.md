@@ -7,7 +7,7 @@ Ludork fournit des extensions C# officielles pour la localisation, la générati
 | Extension | Fonction |
 |---|---|
 | [Extension officielle Locale Tools](<Locale Tools.md>) | Ouvre le classeur de traduction, fournit des indications de texte dans l’éditeur et exporte les catalogues de langues Lua |
-| [Extension officielle Random Map](<Random Map.md>) | Génère des régions de terrain procédural et enregistre un calque sous protection par révision |
+| [Extension officielle Random Map](<Random Map.md>) | Génère le terrain ou permet de prévisualiser et d’appliquer une zone de Tour magique avec ses acteurs grâce aux modèles MapML locaux |
 | [Extension officielle Mota Map Fill](<Mota Map Fill.md>) | Remplit des régions de carte avec des portes, des ennemis et des récompenses en s’appuyant sur les dégâts de combat d’un joueur issu d’une sauvegarde |
 | [Extension officielle Blueprint AI](<Blueprint AI.md>) | Discute d’un Blueprint existant et applique une proposition validée, que vous pouvez examiner, en une seule étape d’annulation |
 | [Extension officielle Resource Cleanup](<Resource Cleanup.md>) | Détecte les ressources sans référence statique, protège les chemins inscrits dans la liste de conservation et déplace les candidats confirmés vers la corbeille du système |

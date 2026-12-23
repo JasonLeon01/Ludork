@@ -7,7 +7,7 @@ Ludork ships official C# plug-ins for localisation, map generation, Blueprint au
 | Plug-in | Purpose |
 |---|---|
 | [Official Locale Tools](<Locale Tools.md>) | Opens the translation workbook, provides editor text hints and exports Lua language catalogues |
-| [Official Random Map](<Random Map.md>) | Generates procedural terrain regions and saves one layer under revision protection |
+| [Official Random Map](<Random Map.md>) | Generates terrain or previews and applies a Magic Tower layout with Actors using local MapML models |
 | [Official Mota Map Fill](<Mota Map Fill.md>) | Populates map regions with doors, enemies and rewards using a saved player's battle damage |
 | [Official Blueprint AI](<Blueprint AI.md>) | Discusses one existing Blueprint and applies a validated, reviewable proposal as a single Undo step |
 | [Official Resource Cleanup](<Resource Cleanup.md>) | Finds statically unreferenced resources, protects keep-listed paths and moves confirmed candidates to the system Trash |
