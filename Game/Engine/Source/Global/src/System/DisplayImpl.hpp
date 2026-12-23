@@ -66,6 +66,8 @@ public:
 private:
     sf::Vector2u scaledSize(const sf::Vector2u& gameSize, float scale);
     void applyWindowPresentationSettings();
+    void applyFrameLimit(sf::RenderWindow& window);
+    void presentWindow();
     void recreateDesktopWindow(bool fullscreen, const sf::Vector2u& size);
     void replaceWindowedDesktopWindow(
         const sf::Vector2u& size,
@@ -81,6 +83,16 @@ private:
     std::string windowIconPath_;
     std::string windowCursorPath_;
     sf::ContextSettings windowContextSettings_;
+#ifdef __EMSCRIPTEN__
+    struct BrowserFrameTiming {
+        double intervalMs = 0.0;
+        double lastSampleMs = 0.0;
+        double previousGapMs = 0.0;
+        double nextFrameMs = 0.0;
+        bool hidden = false;
+    };
+    BrowserFrameTiming browserTiming_;
+#endif
     sf::Vector2u observedWindowSize_;
     std::optional<sf::Vector2u> observedWindowClientSize_;
     float surfaceFitScale_ = 1.0f;

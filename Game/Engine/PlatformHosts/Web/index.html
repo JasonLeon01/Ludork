@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <title>Ludork</title>
-  <style>
+  <style id="gameStyle">
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #101218; color: #edf0f5; font-family: system-ui, sans-serif; }
     #player { display: block; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
     @media (orientation: portrait) {
@@ -39,7 +39,7 @@
     const progress = document.getElementById('progress');
     const restart = document.getElementById('restart');
     restart.textContent = text('Restart', '重新开始');
-    restart.onclick = () => location.reload();
+    restart.onclick = () => (location.protocol === 'file:' ? window : window.parent).location.reload();
     const startupDownloads = new AbortController();
     const assets = /*LUDORK_WEB_ASSETS*/{ 'Main.js': 'Main.js', 'Main.wasm': 'Main.wasm', 'Main.data': 'Main.data' }/*LUDORK_WEB_ASSETS*/;
     const assetPath = path => assets[path] || path;
@@ -110,8 +110,15 @@
           return WebAssembly.instantiate(await response.arrayBuffer(), imports);
         });
         // The SDK mounts the returned data buffer in preRun, after receive.
-        Promise.all([wasmReady, dataReady]).then(([wasm]) => receive(wasm.instance, wasm.module))
-          .catch(error => Module.ludorkError(error.message));
+        Promise.all([wasmReady, dataReady]).then(([wasm]) => {
+          Module.preinitializedWebGLContext = canvas.getContext('webgl2', {
+            alpha: false, depth: false, stencil: false, antialias: false,
+          });
+          if (!Module.preinitializedWebGLContext) {
+            throw new Error(text('WebGL 2 is unavailable.', '无法使用 WebGL 2。'));
+          }
+          receive(wasm.instance, wasm.module);
+        }).catch(error => Module.ludorkError(error.message));
         return {};
       },
       setStatus(message) {
@@ -164,29 +171,27 @@
   </script>
   </template>
   <script>
-    const playerName = 'ludork-landscape-player';
-    if (location.protocol === 'file:' || (window !== window.parent && window.name === playerName)) {
-      const game = document.getElementById('game');
+    const game = document.getElementById('game');
+    if (location.protocol === 'file:') {
       document.body.replaceChildren(document.importNode(game.content, true));
     } else {
       // A transformed frame gives SFML both a landscape viewport and native pointer coordinates in that viewport.
       const player = document.createElement('iframe');
       player.id = 'player';
-      player.name = playerName;
       player.title = document.title;
       player.allow = 'autoplay; fullscreen; gamepad';
-      player.addEventListener('load', () => {
-        const gameDocument = player.contentDocument;
-        const title = gameDocument?.querySelector('title');
-        if (!title) return;
-        const updateTitle = () => { document.title = player.title = gameDocument.title; };
-        updateTitle();
-        new MutationObserver(updateTitle).observe(title, {
-          childList: true, characterData: true, subtree: true,
-        });
-      });
-      player.src = location.href;
       document.body.replaceChildren(player);
+      // Populate the frame from this page without a second navigation. Opening
+      // it here preserves the hosting URL and protocol for network clients.
+      const gameDocument = player.contentDocument;
+      gameDocument.open();
+      gameDocument.write('<!doctype html><html lang="en"><head></head><body>');
+      gameDocument.head.append(gameDocument.importNode(document.getElementById('gameStyle'), true));
+      gameDocument.title = document.title;
+      new MutationObserver(() => { document.title = player.title = gameDocument.title; })
+        .observe(gameDocument.head, { childList: true, characterData: true, subtree: true });
+      gameDocument.body.append(gameDocument.importNode(game.content, true));
+      gameDocument.close();
     }
   </script>
 </body>

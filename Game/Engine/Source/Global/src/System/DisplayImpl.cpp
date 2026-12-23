@@ -49,24 +49,67 @@ void drawJoystickImage(sf::RenderWindow& window, const sf::Texture& texture,
     window.draw(image);
 }
 
-unsigned int effectiveWindowFramerateLimit(bool mobileDisplay) {
-    const int configuredRate = std::max(0, Display::getFrameRate());
+}  // namespace
+
+void DisplayImpl::applyFrameLimit(sf::RenderWindow& window) {
+    const auto configuredRate =
+        static_cast<unsigned int>(std::max(0, Display::getFrameRate()));
 #if defined(__EMSCRIPTEN__)
-    // On touch displays the browser already paces presentation through
-    // requestAnimationFrame. A second timer delays input for the next frame.
-    mobileDisplay = EM_ASM_INT({
-                        return navigator.maxTouchPoints > 0 &&
-                               window.matchMedia("(pointer: coarse)").matches;
-                    }) != 0;
-#endif
-    if (mobileDisplay && Display::getVerticalSync() &&
-        (configuredRate == 0 || configuredRate >= 60)) {
-        return 0;
+    const bool sync = Display::getVerticalSync();
+    const double interval =
+        sync && configuredRate ? 1000.0 / configuredRate : 0.0;
+    if (interval != browserTiming_.intervalMs) {
+        browserTiming_ = {};
+        browserTiming_.intervalMs = interval;
     }
-    return static_cast<unsigned int>(configuredRate);
+    window.setFramerateLimit(sync ? 0u : configuredRate);
+#else
+    const bool syncOnly =
+        isMobileDisplay() && Display::getVerticalSync() && configuredRate >= 60;
+    window.setFramerateLimit(syncOnly ? 0u : configuredRate);
+#endif
 }
 
-}  // namespace
+void DisplayImpl::presentWindow() {
+    window_->display();
+#ifdef __EMSCRIPTEN__
+    // WebContext::display waits for rAF. Use its timeline, independent of
+    // callback latency, and switch clocks when hidden pages use timers.
+    BrowserFrameTiming& timing = browserTiming_;
+    while (timing.intervalMs > 0.0) {
+        const bool hidden = EM_ASM_INT({ return document.hidden; }) != 0;
+        const double now = hidden ? emscripten_get_now() : EM_ASM_DOUBLE({
+            return document.timeline.currentTime || performance.now();
+        });
+        const double gapMs = now - std::exchange(timing.lastSampleMs, now);
+        if (hidden != timing.hidden || timing.nextFrameMs == 0.0 ||
+            gapMs < 0.0) {
+            timing.hidden = hidden;
+            timing.previousGapMs = 0.0;
+            timing.nextFrameMs = now + timing.intervalMs;
+            return;
+        }
+        // Rendering may span several refreshes. Require a second long gap
+        // before widening the tolerance for a slower display.
+        const double previousMs = std::exchange(timing.previousGapMs, gapMs);
+        const double refreshMs =
+            previousMs > 0.0 ? std::min(gapMs, previousMs) : gapMs;
+        const double toleranceMs =
+            std::min(refreshMs * 0.5, timing.intervalMs * 0.25);
+        const double cutoffMs = now + toleranceMs;
+        if (cutoffMs >= timing.nextFrameMs) {
+            // If the same refresh also covers the following deadline, drop
+            // the missed frame instead of carrying its time into the next one.
+            if (cutoffMs >= timing.nextFrameMs + timing.intervalMs) {
+                timing.nextFrameMs = now;
+            }
+            timing.nextFrameMs += timing.intervalMs;
+            return;
+        }
+        window_->display();
+    }
+#endif
+}
 
 float DisplayImpl::windowFitScale(const sf::Vector2u& surfaceSize,
                                   const sf::Vector2u& gameSize) {
@@ -168,8 +211,10 @@ void DisplayImpl::prepareInitialization(const std::string& title,
     windowIconPath_ = iconPath;
     windowCursorPath_ = cursorPath;
     windowContextSettings_ = {};
+#ifndef __EMSCRIPTEN__
     windowContextSettings_.antiAliasingLevel =
         static_cast<unsigned int>(Display::getAntiAliasingLevel());
+#endif
 #if defined(SFML_OPENGL_ES)
     windowContextSettings_.backend = sf::OpenGLESSettings{3, 0};
 #endif
@@ -341,8 +386,10 @@ void DisplayImpl::applyWindowPresentationSettings() {
     if (window_ == nullptr) {
         return;
     }
-    window_->setFramerateLimit(
-        effectiveWindowFramerateLimit(isMobileDisplay()));
+#ifdef __EMSCRIPTEN__
+    browserTiming_ = {};
+#endif
+    applyFrameLimit(*window_);
     window_->setVerticalSyncEnabled(Display::getVerticalSync());
     window_->clear(isEmbeddedDisplay() ? sf::Color::Transparent
                                        : sf::Color::Black);
@@ -630,13 +677,13 @@ DisplayImpl::Presentation DisplayImpl::present() {
     }
     if (PerformanceProfiler::isEnabled()) {
         const auto presentStart = std::chrono::steady_clock::now();
-        window_->display();
+        presentWindow();
         PerformanceProfiler::addPresentWait(
             std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - presentStart)
                 .count());
     } else {
-        window_->display();
+        presentWindow();
     }
     return Presentation::Submitted;
 }
@@ -706,8 +753,7 @@ void DisplayImpl::setSurfaceFitScale(float scale) {
 void DisplayImpl::applyFrameRate() {
     const std::shared_ptr<sf::RenderWindow> window = getWindow();
     if (window != nullptr) {
-        window->setFramerateLimit(
-            effectiveWindowFramerateLimit(isMobileDisplay()));
+        applyFrameLimit(*window);
     }
 }
 
@@ -715,12 +761,14 @@ void DisplayImpl::applyVerticalSync() {
     const std::shared_ptr<sf::RenderWindow> window = getWindow();
     if (window != nullptr) {
         window->setVerticalSyncEnabled(Display::getVerticalSync());
-        window->setFramerateLimit(
-            effectiveWindowFramerateLimit(isMobileDisplay()));
+        applyFrameLimit(*window);
     }
 }
 
 void DisplayImpl::reset() {
+#ifdef __EMSCRIPTEN__
+    browserTiming_ = {};
+#endif
     inputService().setVirtualJoystickLayout({}, 1.0f, {}, {});
     joystickBase_.reset();
     joystickThumb_.reset();

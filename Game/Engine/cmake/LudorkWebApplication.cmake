@@ -24,7 +24,8 @@ if(NOT LUDORK_WEB_INITIAL_HEAP_MIB STREQUAL "")
     target_link_options(${LUDORK_APPLICATION_TARGET} PRIVATE "-sINITIAL_HEAP=${LUDORK_WEB_INITIAL_HEAP_MIB}MB")
 endif()
 target_link_options(${LUDORK_APPLICATION_TARGET} PRIVATE
-    --emit-symbol-map
+    "$<$<CONFIG:Debug,RelWithDebInfo>:--emit-symbol-map>"
+    -sGL_PREINITIALIZED_CONTEXT=1
     -lidbfs.js -sFORCE_FILESYSTEM=1 -sEXIT_RUNTIME=1 -sSTACK_SIZE=1048576
     "SHELL:--preload-file \"${LUDORK_WEB_RESOURCE_DIRECTORY}@/Game\"")
 file(GLOB_RECURSE ludork_web_resources CONFIGURE_DEPENDS "${LUDORK_WEB_RESOURCE_DIRECTORY}/*")
