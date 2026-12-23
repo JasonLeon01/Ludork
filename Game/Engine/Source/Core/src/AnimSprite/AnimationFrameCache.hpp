@@ -1,8 +1,6 @@
 #pragma once
 
-#ifndef __EMSCRIPTEN__
 #include <BatchWorkerPool.hpp>
-#endif
 
 #include <array>
 #include <cstddef>
@@ -42,11 +40,9 @@ private:
     std::size_t insertsSinceSweep_ = 0;
     std::list<std::shared_ptr<AnimationFrame>> recent_;
     std::size_t retainedBytes_ = 0;
-#ifndef __EMSCRIPTEN__
     std::unique_ptr<ludork::standard::BatchWorkerPool> workers_;
     std::vector<std::shared_ptr<ludork::standard::BatchWorkerPool::Task>>
         tasks_;
-#endif
 };
 
 }  // namespace ludork::engine

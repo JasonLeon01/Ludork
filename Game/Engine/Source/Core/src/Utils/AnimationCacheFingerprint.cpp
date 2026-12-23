@@ -78,7 +78,7 @@ std::string getAnimationCacheFingerprint(
     const std::vector<std::string>& frameAssets) {
     std::string identity;
     ludork::standard::MemoryWriter writer(identity, identity.max_size());
-    writer.writeBytes("png+zlib:1");
+    writer.writeBytes("png:1");
     writer.writeBytes(definitionDigest(sourcePath));
     for (const auto& path : std::set(frameAssets.begin(), frameAssets.end())) {
         writer.writeBytes(path);

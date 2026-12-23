@@ -1,10 +1,10 @@
 ---@meta Source.Scenes.SceneInit
 ---@class Source.Scenes.SceneInit.PendingAnimation
----@field payload      Engine.AnimationSourceData
+---@field payload?     Engine.AnimationSourceData
 ---@field cachePath    string
 ---@field relativePath string
 ---@field sourcePath   string
----@field sourceTime   number
+---@field sourceTime?  number
 ---@field fingerprint? string
 
 ---@brief Initial loading scene that bootstraps game data.
@@ -29,7 +29,7 @@
 ---@field _preflightStart                              number
 ---@field _splashFadeOutAt                             number | nil
 ---@field _pendingAnimations                           Source.Scenes.SceneInit.PendingAnimation[]
----@field _animationSourceKeys                         table<string, boolean>
+---@field _animationSources                            table<string, Source.Scenes.SceneInit.PendingAnimation | nil>
 ---@field _alternateAnimationCaches                    string[]
 ---@field _loadTask                                    AsyncioTask | nil
 ---@field new                                          fun(): Source.Scenes.SceneInit.SceneInit

@@ -85,7 +85,7 @@ void AnimSprite::setData(const AnimSprite::AnimationData& animationData) {
     appliedFrame_.reset();
     prefetchedFrame_.reset();
     base64Frames_ = animationData.frameEncoding ==
-                    ludork::engine::animation_format::Base64ZlibEncoding;
+                    ludork::engine::animation_format::Base64Encoding;
     frameRate_ = animationData.frameRate > 0
                      ? animationData.frameRate
                      : ludork::engine::animation_format::DefaultFrameRate;
@@ -203,7 +203,6 @@ void AnimSprite::applyFrame(int frameIndex) {
         appliedRun_ = run;
         appliedFrame_ = std::move(decoded);
         prefetchedFrame_.reset();
-#ifndef __EMSCRIPTEN__
         const auto playableFrames =
             std::min(frameRuns_.size(), static_cast<std::size_t>(frameCount_));
         if (run < frameRuns_[playableFrames - 1]) {
@@ -214,7 +213,6 @@ void AnimSprite::applyFrame(int frameIndex) {
                         *next, base64Frames_, true);
             }
         }
-#endif
     }
 }
 

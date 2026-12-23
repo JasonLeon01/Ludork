@@ -3,9 +3,6 @@
 #include <CoreShared/AnimationFrameCodec.hpp>
 #include <SFML/Graphics/Image.hpp>
 
-#include <utility>
-#include <vector>
-
 namespace ludork::engine {
 
 AnimationFrame::AnimationFrame(const std::string& encoded, bool base64,
@@ -17,12 +14,9 @@ void AnimationFrame::prepare() {
         try {
             const auto memory =
                 animation_format::decodeFrame(encoded_, base64_);
-            auto image = std::make_shared<sf::Image>();
-            if (image->loadFromMemory(memory.data(), memory.size())) {
-                const sf::Vector2u size = image->getSize();
-                bytes_ = static_cast<std::size_t>(size.x) * size.y * 4;
-                image_ = std::move(image);
-            }
+            image_ = std::make_shared<sf::Image>(memory.data(), memory.size());
+            const sf::Vector2u size = image_->getSize();
+            bytes_ = static_cast<std::size_t>(size.x) * size.y * 4;
         } catch (...) {
             failure_ = std::current_exception();
         }

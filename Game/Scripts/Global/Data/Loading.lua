@@ -8,6 +8,7 @@ local BlueprintFiles = require("Global.Data.BlueprintFiles")
 local GeneralDataSchema = require("Global.Data.GeneralDataSchema")
 
 local ResourceFileConstants = Engine.ResourceFileConstants
+local animationFrameEncoding = Engine.AnimationData.new({}).frameEncoding
 local Curve = Engine.Curve
 local Vector2Curve = Engine.Vector2Curve
 local Vector3Curve = Engine.Vector3Curve
@@ -197,10 +198,13 @@ function DataLoading:applyInitialLoadItem(stage, item, remainingMilliseconds)
     local name = Path.NormaliseSeparators((os.path.splitext(relativePath)))
     if category == "animations" then
         assert(payload.type == "compressedAnimation", "Invalid compressed animation type: " .. relativePath)
-        assert(
-            payload.frameEncoding == "base64+zlib", "Unsupported compressed animation frame encoding: " .. relativePath
-        )
         name = animationNameFromRelativePath(relativePath)
+        if payload.frameEncoding ~= animationFrameEncoding then
+            local rebuild = stage.rebuildAnimation
+            assert(rebuild, "Unsupported compressed animation frame encoding: " .. relativePath)
+            stage.animationData[name] = rebuild(name)
+            return name
+        end
         payload.type = nil
         stage.animationData[name] = Engine.AnimationData.new(payload)
     elseif category == "commonFunctions" then

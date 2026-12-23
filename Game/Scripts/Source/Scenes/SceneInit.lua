@@ -55,7 +55,7 @@ function Scene:onCreate()
     self._loadStage = Data.BeginInitialLoad(true)
     self._activeBatch = nil
     self._cacheRequest = nil
-    self._animationSourceKeys = {}
+    self._animationSources = {}
     self._pendingAnimations = {}
     self._alternateAnimationCaches = {}
     self._phases = {}
@@ -130,6 +130,13 @@ end
 
 function Scene:loadGameData()
     self:_beginPhase()
+    local stage = assert(self._loadStage)
+    stage.rebuildAnimation = function (name)
+        local animation = assert(self._animationSources[name])
+        local compressed = self:_compressAnimation(animation)
+        assert(compressed)
+        return Engine.AnimationData.new(compressed)
+    end
     for _, path in ipairs(self._alternateAnimationCaches) do
         if os.path.isfile(path) then
             os.removeFile(path)
@@ -139,7 +146,7 @@ function Scene:loadGameData()
     self.progressTotal = 0
     self.processedCount = 0
     local cacheFiles = {}
-    for key in pairs(self._animationSourceKeys) do
+    for key in pairs(self._animationSources) do
         cacheFiles[#cacheFiles + 1] = key .. ResourceFileConstants.ANIMATION_CACHE_SUFFIX
     end
     self._activeBatch = asyncio.start_file_batch({
@@ -231,6 +238,20 @@ function Scene:_setPhaseProgress(fraction)
     )
 end
 
+---@param frameAssets  Source.Utils.AnimationCache.FrameAsset[]
+---@param relativePath string
+local function requireFrameAssets(frameAssets, relativePath)
+    for _, asset in ipairs(frameAssets) do
+        if not Engine.assetExists(asset.path) then
+            error(
+                string.format(
+                    "Cannot compress animation %s: referenced frame asset is missing: %s", relativePath, asset.name
+                )
+            )
+        end
+    end
+end
+
 ---@param item       FileBatchItem
 ---@param payload    Engine.AnimationSourceData
 ---@param sourceRoot string
@@ -240,9 +261,8 @@ function Scene:_planAnimationSource(item, payload, sourceRoot, cacheRoot)
     local sourceKey = AnimationCache.SourceKey(relativePath, ResourceFileConstants.DATA_EXTENSION)
     local encryptedSource = item.encryptedData == true
     assert(bool(sourceKey), "Animation source filename must not be empty")
-    assert(not self._animationSourceKeys[sourceKey], "Duplicate animation source key: " .. sourceKey)
+    assert(not self._animationSources[sourceKey], "Duplicate animation source key: " .. sourceKey)
     assert(payload.type == "animation", "Animation source has invalid type: " .. relativePath)
-    self._animationSourceKeys[sourceKey] = true
 
     local sourceRelativePath = encryptedSource and sourceKey .. ResourceFileConstants.ENCRYPTED_DATA_EXTENSION
         or relativePath
@@ -266,23 +286,20 @@ function Scene:_planAnimationSource(item, payload, sourceRoot, cacheRoot)
     else
         needsCompression = AnimationCache.NeedsCompression(sourcePath, cachePath, frameAssets)
     end
+    local animation = {
+        cachePath = cachePath,
+        relativePath = relativePath,
+        sourcePath = sourcePath,
+        fingerprint = fingerprint,
+    }
+    self._animationSources[sourceKey] = animation
     if needsCompression then
-        for _, asset in ipairs(frameAssets) do
-            assert(
-                Engine.assetExists(asset.path),
-                string.format(
-                    "Cannot compress animation %s: referenced frame asset is missing: %s", relativePath, asset.name
-                )
-            )
+        requireFrameAssets(frameAssets, relativePath)
+        if self._webAnimationCache == nil then
+            animation.payload = payload
+            animation.sourceTime = os.path.getmtime(sourcePath)
         end
-        self._pendingAnimations[#self._pendingAnimations + 1] = {
-            payload = payload,
-            cachePath = cachePath,
-            relativePath = relativePath,
-            sourcePath = sourcePath,
-            sourceTime = os.path.getmtime(sourcePath),
-            fingerprint = fingerprint,
-        }
+        self._pendingAnimations[#self._pendingAnimations + 1] = animation
     end
     if os.path.isfile(alternateCachePath) then
         self._alternateAnimationCaches[#self._alternateAnimationCaches + 1] = alternateCachePath
@@ -313,44 +330,65 @@ function Scene:_awaitCache(request, target, visible)
     return false
 end
 
+---@param animation Source.Scenes.SceneInit.PendingAnimation
+---@return table<string, Engine.RuntimeDataValue> | nil
+function Scene:_compressAnimation(animation)
+    os.createDirectories(os.path.dirname(animation.cachePath))
+    Logging.debug("Compressing animation: %s", animation.relativePath)
+    local source = animation.payload
+    if self._webAnimationCache ~= nil then
+        source = WebAnimationCache.LoadSource(
+            animation.relativePath, animation.sourcePath, assert(animation.fingerprint)
+        )
+    elseif source == nil then
+        animation.sourceTime = os.path.getmtime(animation.sourcePath)
+        local loaded = Engine.loadData(animation.sourcePath)
+        assert(
+            Class.isInstance(loaded, "table") and loaded.type == "animation",
+            "Invalid animation source: " .. animation.relativePath
+        )
+        ---@cast loaded Engine.AnimationSourceData
+        local frameAssets = AnimationCache.GetFrameAssets(loaded, animation.relativePath)
+        requireFrameAssets(frameAssets, animation.relativePath)
+        source = loaded
+    end
+    local request = Engine.AnimationCompressionRequest.new(source, "png")
+    self._animationRequest = request
+    while not request:step(LOAD_SLICE_SECONDS * 1000) do
+        asyncio.sleep(0.0)
+        if self._loadCancelled then
+            return nil
+        end
+    end
+    local compressed = request:takeResult()
+    self._animationRequest = nil
+    assert(Class.isInstance(compressed, "table"), "Compressed animation must be a data table")
+    ---@cast compressed table<string, Engine.RuntimeDataValue>
+    if self._webAnimationCache ~= nil then
+        local assets = AnimationCache.GetFrameAssets(source, animation.relativePath)
+        local fingerprint = assert(animation.fingerprint)
+        assert(
+            WebAnimationCache.Fingerprint(animation.sourcePath, assets) == fingerprint,
+            "Animation inputs changed during preparation: " .. animation.relativePath
+        )
+        self._webAnimationCache:store(animation.relativePath, animation.cachePath, compressed, fingerprint)
+    else
+        assert(
+            os.path.getmtime(animation.sourcePath) == animation.sourceTime,
+            "Animation source changed during preparation: " .. animation.relativePath
+        )
+        Engine.saveData(animation.cachePath, compressed)
+    end
+    return compressed
+end
+
 function Scene:compressAnimations()
     self:_beginPhase()
     for index, animation in ipairs(self._pendingAnimations) do
-        os.createDirectories(os.path.dirname(animation.cachePath))
-        Logging.debug("Compressing animation: %s", animation.relativePath)
-        local source = animation.payload
-        if self._webAnimationCache ~= nil then
-            source = WebAnimationCache.LoadSource(
-                animation.relativePath, animation.sourcePath, assert(animation.fingerprint)
-            )
+        if not self:_compressAnimation(animation) then
+            return
         end
-        local request = Engine.AnimationCompressionRequest.new(source, "png")
-        self._animationRequest = request
-        while not request:step(LOAD_SLICE_SECONDS * 1000) do
-            asyncio.sleep(0.0)
-            if self._loadCancelled then
-                return
-            end
-        end
-        local compressed = request:takeResult()
-        self._animationRequest = nil
-        assert(Class.isInstance(compressed, "table"), "Compressed animation must be a data table")
-        ---@cast compressed table<string, Engine.RuntimeDataValue>
-        if self._webAnimationCache ~= nil then
-            local assets = AnimationCache.GetFrameAssets(source, animation.relativePath)
-            local fingerprint = assert(animation.fingerprint)
-            assert(
-                WebAnimationCache.Fingerprint(animation.sourcePath, assets) == fingerprint,
-                "Animation inputs changed during preparation: " .. animation.relativePath
-            )
-            self._webAnimationCache:store(animation.relativePath, animation.cachePath, compressed, fingerprint)
-        else
-            assert(
-                os.path.getmtime(animation.sourcePath) == animation.sourceTime,
-                "Animation source changed during preparation: " .. animation.relativePath
-            )
-            Engine.saveData(animation.cachePath, compressed)
-        end
+        animation.payload = nil
         self:_setPhaseProgress(index / #self._pendingAnimations)
         asyncio.sleep(0.0)
         if self._loadCancelled then
@@ -417,7 +455,7 @@ function Scene:_removeOrphanedAnimation(item)
     end
     local relativePath = item.relativePath
     local sourceKey = AnimationCache.SourceKey(relativePath, ResourceFileConstants.ANIMATION_CACHE_SUFFIX)
-    if self._animationSourceKeys[sourceKey] then
+    if self._animationSources[sourceKey] then
         return false
     end
     local cacheRelativePath = item.encryptedData == true

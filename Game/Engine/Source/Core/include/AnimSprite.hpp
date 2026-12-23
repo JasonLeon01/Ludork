@@ -46,9 +46,9 @@ public:
         BIND_PROPERTY()
         std::vector<AnimationTimeTag> timeTags;
 
-        BIND_PROPERTY(default = "base64+zlib")
+        BIND_PROPERTY(default = "base64")
         std::string frameEncoding =
-            ludork::engine::animation_format::Base64ZlibEncoding;
+            ludork::engine::animation_format::Base64Encoding;
 
         BIND_PROPERTY()
         std::vector<std::variant<std::string, std::shared_ptr<sf::Image>>>

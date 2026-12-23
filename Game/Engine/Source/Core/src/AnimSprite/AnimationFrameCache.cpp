@@ -57,7 +57,6 @@ std::shared_ptr<AnimationFrame> AnimationFrameCache::request(
         insertsSinceSweep_ = 0;
     }
     entries_.emplace(hash, frame);
-#ifndef __EMSCRIPTEN__
     if (prefetch) {
         if (!workers_) {
             workers_ = std::make_unique<ludork::standard::BatchWorkerPool>();
@@ -76,9 +75,6 @@ std::shared_ptr<AnimationFrame> AnimationFrameCache::request(
             // Demand can still decode this frame when no worker can start.
         }
     }
-#else
-    static_cast<void>(prefetch);
-#endif
     return frame;
 }
 
@@ -112,10 +108,8 @@ std::shared_ptr<const sf::Image> AnimationFrameCache::resolve(
 }
 
 void AnimationFrameCache::clear() noexcept {
-#ifndef __EMSCRIPTEN__
     decltype(tasks_) tasks;
     decltype(workers_) workers;
-#endif
     {
         const std::lock_guard lock(mutex_);
         ++generation_;
@@ -123,19 +117,15 @@ void AnimationFrameCache::clear() noexcept {
         recent_.clear();
         retainedBytes_ = 0;
         insertsSinceSweep_ = 0;
-#ifndef __EMSCRIPTEN__
         tasks.swap(tasks_);
         workers.swap(workers_);
-#endif
     }
-#ifndef __EMSCRIPTEN__
     for (const auto& task : tasks) {
         task->cancel();
     }
     for (const auto& task : tasks) {
         task->wait();
     }
-#endif
 }
 
 }  // namespace ludork::engine

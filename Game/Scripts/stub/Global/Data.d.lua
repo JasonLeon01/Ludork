@@ -20,6 +20,7 @@
 ---@class Global.Data.InitialLoadStage
 ---@field blueprintClassData  table<string, string | table> | nil
 ---@field animationData       table<string, Engine.AnimationData>
+---@field rebuildAnimation?   fun(name: string): Engine.AnimationData
 ---@field curveData           table<string, Global.Data.CurveValue>
 ---@field curveTypes          table<string, string>
 ---@field textConfigData      table<string, table>
