@@ -11,7 +11,7 @@
 | Function | Parameters | Returns | Notes |
 |---|---|---|---|
 | `GotoMap` | `mapPath: string = ""`, `blockTransition: bool = false`, `position: sf.Vector2i` | — | Transfers to `position` on `mapPath`. `Transfer` metadata links `position` to `mapPath`. |
-| `GameClear` | — | `Engine.AsyncOperation` | Latent. Branch: `Finished` (`true`). Runs the project's victory flow without switching scenes; the [default implementation](<../Default Gameplay/New Game Title and Scene Flow.md#h5mota>) completes immediately when h5mota integration is off. |
+| `GameClear` | — | `Engine.AsyncOperation` | Latent. Branch: `Finished` (`true`). Runs the project's victory flow without switching scenes; the [default implementation](<../../Editor User Guide/h5mota API Integration.md#customise-sourcegameclear>) completes immediately when h5mota integration is off. |
 | `AddTimer` | `interval: float`, `blocking: bool = false` | `Engine.AsyncOperation` | Latent. Branch: `TimeUp` (`true`). Waits for `interval` seconds. |
 | `LockCamera` | — | — | Locks the scene camera. |
 | `UnlockCamera` | — | — | Unlocks the scene camera. |

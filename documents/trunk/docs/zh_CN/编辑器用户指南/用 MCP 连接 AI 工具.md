@@ -81,7 +81,7 @@ C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 
 
 `ludork_project_start` 使用已保存的数据。遇到 `save_required` 时，先处理待保存的修改。按[编译、导出与运行](<运行、调试与打包.md#编译导出与运行>)的顺序，每次传入一个 `operation`。C++ 源码项目按需执行 `construct`，然后是 `export`、`play`。构建或导出结果过期时，运行任务会返回 `BuildRequired` 或 `ExportRequired`。
 
-在 Windows 或 macOS 上，具有 `run` 权限的客户端还可以通过 `ludork_project_start` [将 C++ 源码项目打包为 WebGL](<运行、调试与打包.md#webgl>)——例如传入 `{"operation":"web-pack","enableH5motaApi":true}` 以启用 h5mota 接入。编辑器会先执行导出和打包前钩子，再按已保存的发行版本与内部测试包（dev）设置，将产物写入项目的 `dist` 目录，同时关闭 Ludork 服务器集成。该操作不接受凭据或自定义输出路径。
+在 Windows 或 macOS 上，具有 `run` 权限的客户端还可以通过 `ludork_project_start` [将 C++ 源码项目打包为 WebGL](<运行、调试与打包.md#webgl>)——例如传入 `{"operation":"web-pack","enableH5motaApi":true}` 以启用 [h5mota 接入](<h5mota API 接入.md>)。编辑器会先执行导出和打包前钩子，再按已保存的发行版本与内部测试包（dev）设置，将产物写入项目的 `dist` 目录，同时关闭 Ludork 服务器集成。该操作不接受凭据或自定义输出路径。
 
 仅 `web-pack` 接受 `enableH5motaApi`、`compileLua` 和 `enableVirtualJoystick` 这三个可选布尔参数（默认均为 `false`）。将其中任一参数传给其他操作会返回 `invalid_arguments`。
 

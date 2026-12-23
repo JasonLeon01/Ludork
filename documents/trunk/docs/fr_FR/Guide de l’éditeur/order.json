@@ -75,6 +75,10 @@
       "path": "Exécution, débogage et empaquetage.md"
     },
     {
+      "key": "02/16",
+      "path": "Intégration de l’API h5mota.md"
+    },
+    {
       "key": "02/15",
       "path": "Connecter des outils d’IA avec MCP.md"
     }

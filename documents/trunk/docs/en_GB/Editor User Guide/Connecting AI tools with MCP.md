@@ -81,7 +81,7 @@ Use exact spelling and case for project paths. MCP rejects links, path traversal
 
 `ludork_project_start` uses saved data. Resolve `save_required` before starting a task. Pass one `operation` at a time in [build order](<Run Debug and Package.md#construct-export-and-play>) — `construct` for C++ Source when needed, `export`, then `play`. A stale build or export stops Play with `BuildRequired` or `ExportRequired`.
 
-On Windows or macOS, `ludork_project_start` can also [package a C++ Source project for WebGL](<Run Debug and Package.md#webgl>) when `run` permission is granted—for example, `{"operation":"web-pack","enableH5motaApi":true}` to enable h5mota integration. The editor runs Export and before-Pack hooks, then writes the package to the project's `dist` directory using the saved release version and Dev setting, with Ludork Server disabled. Credentials and custom output paths are not accepted.
+On Windows or macOS, `ludork_project_start` can also [package a C++ Source project for WebGL](<Run Debug and Package.md#webgl>) when `run` permission is granted—for example, `{"operation":"web-pack","enableH5motaApi":true}` to enable [h5mota integration](<h5mota API Integration.md>). The editor runs Export and before-Pack hooks, then writes the package to the project's `dist` directory using the saved release version and Dev setting, with Ludork Server disabled. Credentials and custom output paths are not accepted.
 
 Only `web-pack` accepts the optional boolean flags `enableH5motaApi`, `compileLua` and `enableVirtualJoystick` (all default to `false`). Passing any of them to another operation returns `invalid_arguments`.
 

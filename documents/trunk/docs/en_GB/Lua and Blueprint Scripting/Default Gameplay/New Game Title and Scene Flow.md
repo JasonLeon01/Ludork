@@ -63,20 +63,4 @@ Edit the title Lua scene, window composition and JSON assets to match your proje
 
 ## h5mota
 
-Every template exposes `local api = require("Global.H5Mota")`, enabled by the [WebGL packaging option](<../../Editor User Guide/Run Debug and Package.md#webgl>). Default map scenes automatically report a new game on first entry and resume timing when loading a save without reporting another start on map transfers or loads. Call the timing functions directly only if you replace that scene flow.
-
-| Call | Behaviour |
-|---|---|
-| `api.IsEnabled()` | Returns whether this build integrates h5mota. |
-| `api.BeginGame(newGame, difficulty?, elapsedMs?)` | Starts timing from `elapsedMs` (missing, negative or non-finite values default to 0, including on load). Only `newGame = true` reports a new game; `difficulty` defaults to the first configured difficulty name, or an empty string. |
-| `api.GetPlayTime()` | Returns foreground play time in milliseconds for the current run, or 0 when disabled. |
-| `api.EndGame()` | Stops timing and flushes accumulated play time while keeping the current run's elapsed time available for score submission. |
-| `api.SubmitScore(fields)` | Submits one player-approved victory score; awaiting the returned operation yields `success`, `failed`, `unknown` or `disabled`. Only one submission may be in flight at a time, and requests are never retried automatically. |
-
-The [score form](https://h5mota.com/creator/api/) requires string fields `username` (empty for anonymous submission) and `ending`, plus an integer `hp`. Optional integer fields `lv`, `atk`, `def`, `mdef`, `money`, `experience`, `steps` and `seed` default to 0, and optional `route` must be a string (omit it for an unverified score). When integration is enabled, missing or non-string `username`, `ending` or `route` values fail before sending.
-
-The game submits the current run's elapsed whole seconds as `totalTime` and stores elapsed milliseconds in saves under `H5MotaPlayMs`. Across runs, the browser accumulates foreground milliseconds in `<APP_NAME>_totalTime` and syncs the total when hosted on the h5mota origin with a signed-in account. Losing window focus or hiding the page pauses timing.
-
-Without a difficulty config, the game uses an empty difficulty name with code 0. To declare named difficulties, add `Data/Configs/H5Mota.json`—for example, `{"difficulties":[{"name":"Easy","hard":1,"title":"Easy"}]}`—using distinct names and integer codes; if a `name` or `title` cannot be encoded as UTF-8, packaging reports the file path, array index and field. The packer generates `project/data.js` from this file. In the default flow, set the game variable `H5MotaDifficulty` to the chosen difficulty's `name` before entering the first map.
-
-[GameClear](<../Node Functions/Scene.md#scene>) delegates to `Source.GameClear.Run()`. Empty and Bullet Hell complete immediately, while [Magic Tower](<../../Game Templates/Magic Tower/Overview.md#h5mota-api>) runs its ranking and submission dialogue. You can replace `Source.GameClear` in your project as long as `Run()` returns an `Engine.AsyncOperation` that completes with `true`.
+In WebGL builds packaged with h5mota enabled, default map scenes automatically report a new game on first entry, resume play-time tracking when loading a save, and delegate [GameClear](<../Node Functions/Scene.md#scene>) to `Source.GameClear.Run()`. See [h5mota API Integration](<../../Editor User Guide/h5mota API Integration.md#lua-runtime-api-and-custom-flows>) for `Global.H5Mota`, difficulty configuration, play-time persistence and custom victory flows.

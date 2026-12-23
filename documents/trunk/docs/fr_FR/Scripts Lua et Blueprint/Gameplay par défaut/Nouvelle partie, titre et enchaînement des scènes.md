@@ -63,20 +63,4 @@ Modifiez la scène Lua du titre, la composition des fenêtres et les ressources 
 
 ## h5mota
 
-Tous les modèles donnent accès à `local api = require("Global.H5Mota")`, activé via l’[option d’empaquetage WebGL](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#webgl>). Les scènes de carte par défaut signalent automatiquement une nouvelle partie à la première entrée et reprennent le chronométrage au chargement d’une sauvegarde, sans signaler de nouveau départ lors des changements de carte ou des chargements. N’appelez directement les fonctions de chronométrage que si vous remplacez cet enchaînement.
-
-| Appel | Comportement |
-|---|---|
-| `api.IsEnabled()` | Indique si cette compilation intègre h5mota. |
-| `api.BeginGame(newGame, difficulty?, elapsedMs?)` | Lance le chronomètre à partir de `elapsedMs` (une durée absente, négative ou non finie vaut 0, y compris au chargement). Seul `newGame = true` signale une nouvelle partie ; `difficulty` prend par défaut le premier nom configuré ou une chaîne vide. |
-| `api.GetPlayTime()` | Renvoie le temps passé au premier plan pendant la partie en cours, en millisecondes, ou 0 si l’intégration est désactivée. |
-| `api.EndGame()` | Arrête le chronomètre et synchronise la durée cumulée tout en conservant le temps écoulé de la partie pour l’envoi du score. |
-| `api.SubmitScore(fields)` | Envoie un score de victoire approuvé par le joueur ; attendre l’opération renvoyée produit `success` (succès), `failed` (échec), `unknown` (résultat incertain) ou `disabled` (intégration désactivée). Une seule requête peut être en cours à la fois et aucun nouvel essai automatique n’est effectué. |
-
-Le [formulaire de score](https://h5mota.com/creator/api/) exige les chaînes `username` (vide pour un envoi anonyme) et `ending`, ainsi que l’entier `hp`. Les entiers facultatifs `lv`, `atk`, `def`, `mdef`, `money`, `experience`, `steps` et `seed` valent 0 par défaut, et le champ facultatif `route` doit être une chaîne (omettez-le pour un score sans validation par replay). Lorsque l’intégration est active, toute valeur absente ou non textuelle de `username`, `ending` ou `route` échoue avant l’envoi.
-
-Le jeu transmet les secondes entières écoulées de la partie dans `totalTime` et conserve les millisecondes dans les sauvegardes sous `H5MotaPlayMs`. D’une partie à l’autre, le navigateur cumule les millisecondes au premier plan sous la clé `<APP_NAME>_totalTime` et synchronise le total lorsque le jeu est hébergé sur l’origine de h5mota avec un compte connecté. La perte de focus de la fenêtre ou le masquage de la page met le chronomètre en pause.
-
-Sans configuration de difficulté, le jeu utilise un nom de difficulté vide et le code 0. Pour déclarer des difficultés nommées, créez `Data/Configs/H5Mota.json` — par exemple `{"difficulties":[{"name":"Easy","hard":1,"title":"Facile"}]}` — avec des noms distincts et des codes entiers ; si un `name` ou un `title` ne peut pas être encodé en UTF-8, l’empaquetage signale le fichier, l’indice dans le tableau et le champ. L’outil génère `project/data.js` à partir de ce fichier. Dans le déroulement par défaut, affectez le `name` de la difficulté voulue à la variable de jeu `H5MotaDifficulty` avant d’entrer sur la première carte.
-
-[GameClear](<../Fonctions de nœud/Scene.md#scene>) délègue à `Source.GameClear.Run()`. Vide et Tir en barrage terminent immédiatement, tandis que [Tour magique](<../../Modèles de jeu/Tour magique/Vue d’ensemble.md#h5mota-api>) exécute son dialogue de classement et d’envoi. Vous pouvez remplacer `Source.GameClear` dans votre projet tant que `Run()` renvoie une `Engine.AsyncOperation` qui se termine avec `true`.
+Dans les compilations WebGL empaquetées avec h5mota activé, les scènes de carte par défaut signalent automatiquement une nouvelle partie à la première entrée, reprennent le suivi du temps de jeu au chargement d’une sauvegarde et délèguent [GameClear](<../Fonctions de nœud/Scene.md#scene>) à `Source.GameClear.Run()`. Consultez [Intégration de l’API h5mota](<../../Guide de l’éditeur/Intégration de l’API h5mota.md#api-runtime-lua-et-séquences-personnalisées>) pour `Global.H5Mota`, la configuration des difficultés, la persistance du temps de jeu et les séquences de victoire personnalisées.

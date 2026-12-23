@@ -18,6 +18,7 @@ Les téléchargements et les informations sur le projet sont disponibles sur le 
 | Apprendre Lua | [Bases du Lua](<Premiers pas/Bases du Lua.md>) |
 | Écrire le gameplay en Lua ou en Blueprint | [Runtime Lua et modules](<Scripts Lua et Blueprint/Runtime Lua et modules.md>) |
 | Explorer les modèles de jeu intégrés (comme Tour magique) | [Modèles de jeu](<Modèles de jeu/Vue d’ensemble.md>) |
+| Publier un jeu WebGL avec les statistiques et classements h5mota | [Intégration de l’API h5mota](<Guide de l’éditeur/Intégration de l’API h5mota.md>) |
 | Ajouter ou modifier des API du runtime natif | [Compilation et organisation des modules](<Développement C++ natif/Compilation et organisation des modules.md>) |
 | Déployer le stockage distant facultatif des comptes | [Serveur simple](<Serveur simple/Déploiement et paramètres de l’éditeur.md>) |
 | Prévisualiser les cartes et les ressources ou préparer l’hôte d’aperçu natif | [PreviewHost](<PreviewHost/Vue d’ensemble.md>) |
