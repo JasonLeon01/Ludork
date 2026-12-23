@@ -69,7 +69,7 @@ Constantes et fonctions d’interrogation du runtime exposées directement à la
 | `GetScale` | — | `float` | Pure. |
 | `IsGameRunning` | — | `bool` | Pure. |
 | `OpenWebView` | `url: string` | `accepted: bool` | Exécution ordinaire ; renvoie lorsque la requête est acceptée. |
-| `C_CompressAnimation` | `frameCount: int`, `frameStep: float`, `frameRate: int`, `timeLines: Engine.AnimationTimeline[]`, `assets: string[]`, `imageFormat: string` | `duration: float`, `frames: string[]`, `sounds: Engine.AnimationSoundEntry[]` | — |
+| `C_CompressAnimation` | `frameCount: int`, `frameStep: float`, `frameRate: int`, `timeLines: Engine.AnimationTimeline[]`, `assets: string[]`, `imageFormat: string` | `duration: float`, `frames: string[]`, `sounds: Engine.AnimationSoundEntry[]` | Chaque chaîne contient les octets d’une image au format `imageFormat`. Pour le format PNG, elle commence par la signature PNG. |
 
 Sémantique des constantes et des requêtes du runtime :
 

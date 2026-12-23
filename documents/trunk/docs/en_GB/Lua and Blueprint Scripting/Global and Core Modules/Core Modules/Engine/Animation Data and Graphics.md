@@ -7,8 +7,8 @@ This page documents `Engine` graphics helpers, incremental animation compression
 | Function | Parameters | Returns | Notes |
 |---|---|---|---|
 | `BuildPixelGridVertices` | `origin: sf.Vector2f`, `size: sf.Vector2u` | `sf.VertexArray` | Lua only (no Blueprint node). Builds six triangle vertices per pixel using that pixel's centre texture coordinate. Zero-sized input returns an empty triangle array; vertex-count overflow raises an error. |
-| `compressAnimation` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationData` | Renders the animation using the complete asset paths in `source.assets`, encoding and compressing frames in parallel on native platforms. A `nil` or empty `source` produces no frames; otherwise the returned sequence includes every frame through the end of the last visual or audio segment. |
-| `getAnimationCacheFingerprint` | `sourcePath: string`, `frameAssets: string[]` | `string` | Lua only (no Blueprint node). Returns a SHA-256 hex fingerprint over the resolved definition bytes, the default PNG/zlib cache format and the paths and effective contents of the supplied frame images. Pass the definition file path and full `/Game/Assets/...` image paths; path order and duplicates do not change the result. Input read errors propagate to the caller. |
+| `compressAnimation` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationData` | Renders the animation using the complete asset paths in `source.assets`, encoding frames in parallel on native platforms. A `nil` or empty `source` produces no frames; otherwise the returned sequence includes every frame through the end of the last visual or audio segment. |
+| `getAnimationCacheFingerprint` | `sourcePath: string`, `frameAssets: string[]` | `string` | Lua only (no Blueprint node). Returns a SHA-256 hex fingerprint over the resolved definition bytes, the default PNG cache format and the paths and effective contents of the supplied frame images. Pass the definition file path and full `/Game/Assets/...` image paths; path order and duplicates do not change the result. Input read errors propagate to the caller. |
 
 ## AnimationCompressionRequest
 
@@ -121,8 +121,8 @@ Compressed runtime animation record played by `Engine.AnimSprite` and `GlobalCor
 | `duration` | `float` | — | — |
 | `visualDuration` | `float` | — | — |
 | `timeTags` | `Engine.AnimationTimeTag[]` | — | — |
-| `frameEncoding` | `string` | `"base64+zlib"` | — |
-| `frames` | `any[]` | — | — |
+| `frameEncoding` | `string` | `"base64"` | The default wraps each image file in Base64. Use `"binary"` for the raw image bytes returned by `C_CompressAnimation`. |
+| `frames` | `any[]` | — | Each entry is an image string in the selected encoding or an `sf.Image` object. |
 | `sounds` | `Engine.AnimationSoundEntry[]` | — | — |
 
 ## RectBase

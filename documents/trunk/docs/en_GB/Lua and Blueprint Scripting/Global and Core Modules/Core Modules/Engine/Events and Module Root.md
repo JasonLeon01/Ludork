@@ -69,7 +69,7 @@ Module-root constants and runtime query functions exposed directly on `require("
 | `GetScale` | — | `float` | Pure. |
 | `IsGameRunning` | — | `bool` | Pure. |
 | `OpenWebView` | `url: string` | `accepted: bool` | Ordinary execution; returns when the request is accepted. |
-| `C_CompressAnimation` | `frameCount: int`, `frameStep: float`, `frameRate: int`, `timeLines: Engine.AnimationTimeline[]`, `assets: string[]`, `imageFormat: string` | `duration: float`, `frames: string[]`, `sounds: Engine.AnimationSoundEntry[]` | — |
+| `C_CompressAnimation` | `frameCount: int`, `frameStep: float`, `frameRate: int`, `timeLines: Engine.AnimationTimeline[]`, `assets: string[]`, `imageFormat: string` | `duration: float`, `frames: string[]`, `sounds: Engine.AnimationSoundEntry[]` | Each string contains the bytes of one image in `imageFormat`. For PNG, it starts with the PNG signature. |
 
 Runtime constants and query semantics:
 

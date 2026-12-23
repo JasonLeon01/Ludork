@@ -7,8 +7,8 @@ Cette page documente les fonctions utilitaires graphiques d’`Engine`, la compr
 | Fonction | Paramètres | Retour | Notes |
 |---|---|---|---|
 | `BuildPixelGridVertices` | `origin: sf.Vector2f`, `size: sf.Vector2u` | `sf.VertexArray` | Lua uniquement (aucun nœud Blueprint). Construit six sommets de triangle par pixel en utilisant la coordonnée de texture du centre de ce pixel. Une entrée de taille nulle renvoie un tableau de triangles vide ; un dépassement du nombre de sommets lève une erreur. |
-| `compressAnimation` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationData` | Rend l’animation à partir des chemins de ressources complets de `source.assets`, en encodant et compressant les images en parallèle sur les plateformes natives. Une `source` `nil` ou vide ne produit aucune image ; sinon, la séquence renvoyée inclut toutes les images jusqu’à la fin du dernier segment visuel ou audio. |
-| `getAnimationCacheFingerprint` | `sourcePath: string`, `frameAssets: string[]` | `string` | Lua uniquement (aucun nœud Blueprint). Renvoie une empreinte hexadécimale SHA-256 calculée sur les octets résolus de la définition, le format de cache PNG/zlib par défaut et les chemins et contenus effectifs des images fournies. Passez le chemin du fichier de définition et les chemins d’image complets `/Game/Assets/...` ; l’ordre des chemins et les doublons ne changent pas le résultat. Les erreurs de lecture des entrées se propagent à l’appelant. |
+| `compressAnimation` | `source: Engine.AnimationSourceData \| nil`, `imageFormat: string = "png"` | `Engine.AnimationData` | Rend l’animation à partir des chemins de ressources complets de `source.assets`, en encodant les images en parallèle sur les plateformes natives. Une `source` `nil` ou vide ne produit aucune image ; sinon, la séquence renvoyée inclut toutes les images jusqu’à la fin du dernier segment visuel ou audio. |
+| `getAnimationCacheFingerprint` | `sourcePath: string`, `frameAssets: string[]` | `string` | Lua uniquement (aucun nœud Blueprint). Renvoie une empreinte hexadécimale SHA-256 calculée sur les octets résolus de la définition, le format de cache PNG par défaut et les chemins et contenus effectifs des images fournies. Passez le chemin du fichier de définition et les chemins d’image complets `/Game/Assets/...` ; l’ordre des chemins et les doublons ne changent pas le résultat. Les erreurs de lecture des entrées se propagent à l’appelant. |
 
 ## AnimationCompressionRequest
 
@@ -121,8 +121,8 @@ Enregistrement d’animation compressé pour le runtime, lu par `Engine.AnimSpri
 | `duration` | `float` | — | — |
 | `visualDuration` | `float` | — | — |
 | `timeTags` | `Engine.AnimationTimeTag[]` | — | — |
-| `frameEncoding` | `string` | `"base64+zlib"` | — |
-| `frames` | `any[]` | — | — |
+| `frameEncoding` | `string` | `"base64"` | Par défaut, les octets de chaque fichier image sont encodés directement en Base64. Pour les octets bruts renvoyés par `C_CompressAnimation`, utilisez `"binary"`. |
+| `frames` | `any[]` | — | Chaque entrée est une chaîne contenant une image dans l’encodage choisi ou un objet `sf.Image`. |
 | `sounds` | `Engine.AnimationSoundEntry[]` | — | — |
 
 ## RectBase

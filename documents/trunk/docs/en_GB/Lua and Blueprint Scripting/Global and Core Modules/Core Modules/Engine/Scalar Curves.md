@@ -8,7 +8,9 @@ Plays compressed `Engine.AnimationData` frame sequences and exposes duration, ti
 
 Construction and `setData` apply the first frame of a playable sequence before returning. A new sprite without an initial image displays a transparent 1×1 texture. Passing an empty sequence to `setData` keeps the current image. `applyFrame(frameIndex)` uses a zero-based index, ignores out-of-range indices and updates the sprite's texture before returning. Frames supplied as `sf.Image` objects bypass the compressed-frame cache, and each application reads that image's current pixels.
 
-Compressed frames with matching data and encoding share decoded images across sprites. A session-wide cache retains up to 16 MiB of recently used decoded RGBA pixel data, evicting the least recently used frames as needed and clearing at the end of the runtime session. Frames held for active playback (including frames larger than 16 MiB) remain alive and shareable even outside that cache. On native platforms, applying a frame decodes the next distinct compressed frame in the background, while WebGL decodes compressed frames on demand; any Base64 or decompression error is raised when that frame is applied.
+Compressed frames with matching data and encoding share decoded images across sprites. A session-wide cache retains up to 16 MiB of recently used decoded RGBA pixel data, evicting the least recently used frames as needed and clearing at the end of the runtime session. Frames held for active playback (including frames larger than 16 MiB) remain alive and shareable even outside that cache.
+
+After applying a frame, `AnimSprite` queues the next distinct encoded frame for decoding (for example, in A, A, B, the first A starts prefetching B). Native builds decode on a background worker, whereas WebGL runs queued work cooperatively on the browser's main thread, so decoding a large image can exceed the frame budget. If a frame is still pending when needed, playback completes the decode on demand. Base64 and image decoding errors surface when the affected frame is applied.
 
 ### Functions and events
 
