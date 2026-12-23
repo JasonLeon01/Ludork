@@ -1,0 +1,9 @@
+{
+  "greenSlime": {"maxhp": 40, "atk": 20, "pdef": 1},
+  "redSlime": {"maxhp": 50, "atk": 23, "pdef": 2},
+  "blackSlime": {"maxhp": 210, "atk": 35, "pdef": 8},
+  "bat": {"maxhp": 65, "atk": 28, "pdef": 5},
+  "bigBat": {"maxhp": 140, "atk": 55, "pdef": 35},
+  "skeleton": {"maxhp": 80, "atk": 30, "pdef": 5},
+  "skeletonWarrior": {"maxhp": 100, "atk": 50, "pdef": 25}
+}

@@ -1,0 +1,4 @@
+-r requirements.txt
+numpy>=2,<3
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0+cu128

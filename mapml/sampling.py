@@ -1,0 +1,192 @@
+"""Build condition grids and sample masked maps in batches."""
+
+import random
+
+import numpy as np
+import torch
+
+from . import labels as L
+from .model import MASK, OPEN
+from .quality import gate_regions, guard_valid, keys_available, valid_terrain
+
+
+def anchors(kind, size, rng, up=(), down=(), portals=()):
+    grid = np.zeros((size, size), dtype=np.int16)
+
+    def lock(point, label):
+        x, y = point
+        if not 0 <= x < size or not 0 <= y < size or grid[y, x]:
+            raise ValueError(f"Invalid or overlapping entrance {point} on {size}x{size}")
+        grid[y, x] = label
+
+    if kind == "bigmap":
+        if up or down:
+            raise ValueError("Use --portals for bigmap")
+        if not portals:
+            ports = []
+            for side in rng.sample(range(4), 2):
+                k = rng.randrange(1, size - 1)
+                ports.append(((0, k), (size - 1, k), (k, 0), (k, size - 1))[side])
+            portals = ports
+        for point in portals:
+            lock(point, L.PORTAL)
+    else:
+        if portals:
+            raise ValueError("Use --up and --down for regular")
+        for points, label in ((up, L.UP), (down, L.DOWN)):
+            for point in points:
+                lock(point, label)
+        for label in (L.UP, L.DOWN):
+            if (grid == label).any():
+                continue
+            choices = [(x, y) for y in range(size) for x in range(size) if not grid[y, x]]
+            if not choices:
+                raise ValueError("No space for the other staircase")
+            used = np.argwhere(grid)
+            far = [
+                (x, y) for x, y in choices if all(abs(x - i) + abs(y - j) >= size // 2 for j, i in used)
+            ]
+            lock(rng.choice(far or choices), label)
+    return grid
+
+
+def evaluation_conditions(kind, size, seed, count=64):
+    rng = random.Random(seed)
+    groups = []
+    for i in range(count):
+        if kind == "regular" and i % 4 in (2, 3):
+            coords = rng.sample([(x, y) for y in range(size) for x in range(size)], 2)
+            groups.append(
+                anchors(
+                    kind, size, rng, up=coords if i % 4 == 2 else (), down=coords if i % 4 == 3 else ()
+                )
+            )
+        else:
+            groups.append(anchors(kind, size, rng))
+    return np.stack(groups), np.arange(count) % 2 == 1
+
+
+def _choose(logits, rng, temperature):
+    # Gumbel max, with a separate random stream so validation never changes the training sequence.
+    noise = torch.empty_like(logits).exponential_(generator=rng).log_()
+    return (logits - temperature * noise).argmax(-1)
+
+
+def _fill(tokens, mask, labels, confidence, initial, rng, step, steps):
+    # Commit the most confident predictions with noise to vary the filling order.
+    if step == steps:
+        return torch.where(mask, labels, tokens)
+    priority = 0.12 * confidence + torch.rand(mask.shape, device=mask.device, generator=rng)
+    order = priority.masked_fill(~mask, -1e6).flatten(1).argsort().argsort().view_as(tokens)
+    left = (initial * (steps - step)) // steps
+    keep = order < tokens.shape[1] ** 2 - mask.sum((1, 2), keepdim=True) + left
+    return torch.where(mask & ~keep, labels, tokens)
+
+
+def _doors(grid, logits, budget):
+    """Use the model's proposed door count and colour logits only on real gates."""
+    board = grid[0]
+    if not budget:
+        return
+    options = (board == L.EMPTY) | (board == L.ENEMY)
+    slots = []
+    for pos, region in gate_regions(board, options):
+        if region[board.ravel() == L.BLOCKER].any():
+            continue
+        for color, score in enumerate(logits[pos]):
+            slots.append((float(score), pos, color, region))
+    # Keep gates independent and leave matching keys accessible on the open side.
+    taken = np.zeros(board.size, dtype=bool)
+    for _, pos, color, region in sorted(slots, key=lambda s: s[0], reverse=True):
+        if taken[pos] or (taken & region).any():
+            continue
+        original = board.flat[pos]
+        board.flat[pos] = L.YDOOR + color
+        if not keys_available(board):
+            board.flat[pos] = original
+            continue
+        grid[1].flat[pos] = -1
+        taken |= region
+        taken[pos] = True
+        budget -= 1
+        if not budget:
+            break
+
+
+@torch.inference_mode()
+def sample(model, anchors_np, blockers, seed, temperature=1.0):
+    device = next(model.parameters()).device
+    rng = torch.Generator(device=device).manual_seed(seed)
+    locks = torch.as_tensor(anchors_np, dtype=torch.long, device=device)
+    strong = torch.as_tensor(blockers, dtype=torch.bool, device=device)
+    density = model.densities[
+        torch.randint(len(model.densities), (len(locks),), device=device, generator=rng)
+    ]
+    tokens = locks.masked_fill(locks == 0, MASK)
+    initial = (tokens == MASK).sum((1, 2), keepdim=True)
+    rim = model.rim > 0
+    for step in range(1, 17):
+        terrain = model(tokens, strong, density)[0]
+        # Gently correct drift during sampling, without drawing a fixed border pattern.
+        seen = ((tokens != MASK) & rim).sum((1, 2))
+        occupied = ((tokens == L.WALL) & rim).sum((1, 2))
+        bias = 4 * (density[:, 1] * seen - occupied) / (seen + 4)
+        terrain[..., 1].add_(bias[:, None, None] * rim)
+        classes = _choose(terrain, rng, temperature)
+        confidence = terrain.log_softmax(-1).gather(-1, classes[..., None]).squeeze(-1)
+        labels = torch.where(classes == 1, L.WALL, OPEN)
+        tokens = _fill(tokens, tokens == MASK, labels, confidence, initial, rng, step, 16)
+    # Map the content head to the categories supported by the reference roster.
+    palette = torch.tensor(
+        [L.EMPTY, L.ENEMY, L.YDOOR, L.BDOOR, L.RDOOR, L.YKEY, L.BKEY, L.RKEY, L.ATK, L.DEF, L.HP],
+        device=device,
+    )
+    indices = (palette - 1).clamp_min(0)
+    initial = (tokens == OPEN).sum((1, 2), keepdim=True)
+    enemy = torch.full_like(tokens, -1)
+    items = enemy.clone()
+    for step in range(1, 13):
+        _, content, enemy_logits, item_logits = model(tokens, strong, density)
+        if step == 1:
+            door_logits = content.log_softmax(-1)[..., L.YDOOR - 1 : L.RDOOR]
+            door_logits = (
+                door_logits - 0.35 * torch.empty_like(door_logits).exponential_(generator=rng).log_()
+            )
+        if step == 1 and np.any(blockers):
+            # Rank potential guards while every floor cell is still masked.
+            weights = content.log_softmax(-1)[..., L.BLOCKER - 1]
+            priority = weights - 0.45 * torch.empty_like(weights).exponential_(generator=rng).log_()
+            positions = priority.flatten(1).argsort(descending=True)
+        logits = content.index_select(-1, indices)
+        choice = _choose(logits, rng, temperature)
+        confidence = logits.softmax(-1).gather(-1, choice[..., None]).squeeze(-1)
+        new = _fill(tokens, tokens == OPEN, palette[choice], confidence, initial, rng, step, 12)
+        commit = (tokens == OPEN) & (new != OPEN)
+        enemy = torch.where(commit & (new == L.ENEMY), _choose(enemy_logits, rng, temperature), enemy)
+        item_logits[..., 3].masked_fill_(new != L.HP, -1e6)
+        items = torch.where(
+            commit & (new >= L.ATK) & (new <= L.HP), _choose(item_logits, rng, temperature), items
+        )
+        tokens = new
+    grids = torch.stack((tokens, enemy, items), 1).short().cpu().numpy()
+    order = positions.cpu().numpy() if np.any(blockers) else None
+    door_scores = door_logits.flatten(1, 2).cpu().numpy()
+    for i, grid in enumerate(grids):
+        board = grid[0]
+        proposed = (board >= L.YDOOR) & (board <= L.RDOOR)
+        budget = proposed.sum()
+        board[proposed] = L.EMPTY
+        if not valid_terrain(board):
+            continue
+        if blockers[i]:
+            for pos in order[i]:
+                cell = board.flat[pos]
+                if cell not in (L.ENEMY, L.EMPTY):
+                    continue
+                board.flat[pos] = L.BLOCKER
+                if guard_valid(board):
+                    grid[1].flat[pos] = -1
+                    break
+                board.flat[pos] = cell
+        _doors(grid, door_scores[i], budget)
+    return grids
