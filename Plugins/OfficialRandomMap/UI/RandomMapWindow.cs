@@ -17,7 +17,10 @@ namespace Ludork.Plugins.OfficialRandomMap.UI;
 
 internal sealed class RandomMapWindow : Window
 {
+    private readonly PluginMapContextMenuContext context;
     private readonly IMapEditorHost host;
+    private readonly Button aiButton = new();
+    private AiMapPage? aiPage;
     private readonly PluginLocalizer localizer;
     private readonly CancellationTokenSource cancellation;
     private readonly ListBox mapList = new();
@@ -104,16 +107,15 @@ internal sealed class RandomMapWindow : Window
     };
 
     public RandomMapWindow(
-        IMapEditorHost host,
-        string suggestedMapKey,
-        PluginLocalizer localizer,
-        CancellationToken cancellationToken)
+        PluginMapContextMenuContext context,
+        PluginLocalizer localizer)
     {
-        this.host = host;
+        this.context = context;
+        host = context.MapEditorHost;
         this.localizer = localizer;
         tilePreview = new TilePreviewControl(host);
         cancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken);
+            context.CancellationToken);
         mapCanvas = new PluginMapCanvas(host);
 
         Title = localizer.Text("windowTitle");
@@ -126,14 +128,34 @@ internal sealed class RandomMapWindow : Window
 
         configureControls();
         Content = createLayout();
-        populateMaps(suggestedMapKey);
+        populateMaps(context.MapKey);
         Closed += (_, _) =>
         {
             cancellation.Cancel();
+            aiPage?.Dispose();
             cancellation.Dispose();
             tilePreview.Dispose();
             mapCanvas.Dispose();
         };
+    }
+
+    private async Task enterAiAsync()
+    {
+        if (generating || aiPage is not null || Content is not Control previous)
+            return;
+        AiMapPage page = new(this, context, localizer, currentMap?.Key, currentLayer?.Name,
+            selectedTile, region, cancellation.Token);
+        aiPage = page;
+        page.ReturnRequested += (_, _) =>
+        {
+            Content = previous;
+            aiPage = null;
+            page.Dispose();
+            if (page.Saved)
+                populateMaps(page.MapKey);
+        };
+        Content = page;
+        await page.PrepareAsync();
     }
 
     private void configureControls()
@@ -219,11 +241,18 @@ internal sealed class RandomMapWindow : Window
         Grid leftPanel = new()
         {
             Margin = new Thickness(12),
-            RowDefinitions = new RowDefinitions("Auto,*"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,*"),
             RowSpacing = 8,
         };
+        aiButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+        aiButton.HorizontalContentAlignment = HorizontalAlignment.Center;
+        aiButton.Content = AiMapPage.Heading(localizer);
+        ToolTip.SetTip(aiButton, localizer.Text("aiTooltip"));
+        aiButton.Click += async (_, _) => await enterAiAsync();
+        leftPanel.Children.Add(aiButton);
+        Grid.SetRow(mapListTitle, 1);
         leftPanel.Children.Add(mapListTitle);
-        Grid.SetRow(mapList, 1);
+        Grid.SetRow(mapList, 2);
         leftPanel.Children.Add(mapList);
 
         TextBlock previewTitle = createPanelTitle(
@@ -726,6 +755,7 @@ internal sealed class RandomMapWindow : Window
 
     private void updateRegionState()
     {
+        aiButton.IsEnabled = !generating;
         string? error = getRegionError();
         regionText.Text = localizer.Format("region", region.X, region.Y, region.Width, region.Height);
         regionWarning.Text = currentMap is not null && error is not null ? localizer.Text(error) : string.Empty;

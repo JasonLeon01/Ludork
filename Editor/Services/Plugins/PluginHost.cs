@@ -500,7 +500,7 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
                 pluginDataDirectory,
                 editorLanguage);
             instance.Register(registrar);
-            IReadOnlyList<McpTool> tools = PluginTools.Create(package.Manifest.Id, registrar.Toolsets,
+            IReadOnlyList<McpTool> tools = PluginTools.Create(package.Manifest.Id, sourcePath, registrar.Toolsets,
                 Tools.Concat(GlobalHost?.Tools ?? []));
             foreach (PluginMenuCommand command in registrar.MenuCommands)
             {

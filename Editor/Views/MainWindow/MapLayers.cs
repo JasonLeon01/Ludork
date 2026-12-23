@@ -227,7 +227,7 @@ public partial class MainWindow
         args.Handled = true;
     }
 
-    private IMapEditorHost createMapEditorHost(string mapKey)
+    internal IMapEditorHost createMapEditorHost(string? mapKey)
     {
         return new MapEditorHostBridge(
             viewModel!.GameData,

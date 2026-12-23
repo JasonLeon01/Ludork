@@ -13,7 +13,8 @@ namespace Ludork.Services.Mcp;
 
 internal static class PluginTools
 {
-    internal static IReadOnlyList<McpTool> Create(string id, IReadOnlyList<PluginToolset> sets, IEnumerable<McpTool> existing)
+    internal static IReadOnlyList<McpTool> Create(string id, string pluginDirectory,
+        IReadOnlyList<PluginToolset> sets, IEnumerable<McpTool> existing)
     {
         if (sets.Count == 0)
             return [];
@@ -43,7 +44,7 @@ internal static class PluginTools
                 {
                     add(new McpTool(name + "_preview", "Preview deletion and get a single-use confirmation. " + definition.Description,
                         access, schema.DeepClone().AsObject(), (context, args, token) =>
-                            executeAsync(context, id, name, definition, args, token), PluginId: id, Preview: true));
+                            executeAsync(context, id, name, pluginDirectory, definition, args, token), PluginId: id, Preview: true));
                     schema["properties"]!["confirmation"] = McpSchema.String("Confirmation from ludork_" + name + "_preview.");
                     schema["required"]!.AsArray().Add("confirmation");
                     add(new McpTool(name, definition.Description + " Deletes immediately. Preview first with ludork_" + name + "_preview.",
@@ -52,7 +53,7 @@ internal static class PluginTools
                 else
                 {
                     add(new McpTool(name, definition.Description, access, schema, (context, args, token) =>
-                        executeAsync(context, id, name, definition, args, token),
+                        executeAsync(context, id, name, pluginDirectory, definition, args, token),
                         access == McpAccess.Run ? ToolExecution.StartTask : ToolExecution.Standard, id));
                 }
             }
@@ -73,18 +74,18 @@ internal static class PluginTools
             throw new ArgumentException($"Invalid tool or toolset name: {name}");
     }
 
-    private static async Task<object> executeAsync(McpContext context, string id, string name, PluginToolDefinition definition,
-        JsonObject args, CancellationToken token)
+    private static async Task<object> executeAsync(McpContext context, string id, string name, string pluginDirectory,
+        PluginToolDefinition definition, JsonObject args, CancellationToken token)
     {
         JsonObject input = args.DeepClone().AsObject();
         input.Remove("revision");
         if (definition.Access == PluginToolAccess.Run)
             return context.Tasks.StartPlugin(id, "ludork_" + name, cancellation =>
-                callAsync(context, definition, input, cancellation));
+                callAsync(context, pluginDirectory, definition, input, cancellation));
         if (definition.Access == PluginToolAccess.Delete)
             context.PendingFileDeletion = null;
         string revision = context.Revision;
-        JsonNode? result = await callAsync(context, definition, input, token);
+        JsonNode? result = await callAsync(context, pluginDirectory, definition, input, token);
         context.CheckOpen();
         if (definition.Access == PluginToolAccess.Read)
         {
@@ -103,7 +104,7 @@ internal static class PluginTools
         if (result is not JsonObject edit || edit["arguments"] is not JsonObject fields
             || edit["operation"]?.GetValue<string>() is not string operation
             || operation is not ("resource_edit" or "resource_create" or "resource_batch" or "map_paint" or "map_layers"
-                or "map_actors" or "world_place"))
+                or "map_actors" or "map_replace_region" or "world_place"))
             throw new McpException("invalid_arguments", "Expected a supported resource or map edit.");
         JsonObject changes = fields.DeepClone().AsObject();
         changes["revision"] = args["revision"]!.DeepClone();
@@ -111,8 +112,8 @@ internal static class PluginTools
         return await target.Execute(context, changes, token);
     }
 
-    private static async Task<JsonNode?> callAsync(McpContext context, PluginToolDefinition definition, JsonObject input,
-        CancellationToken token)
+    private static async Task<JsonNode?> callAsync(McpContext context, string pluginDirectory,
+        PluginToolDefinition definition, JsonObject input, CancellationToken token)
     {
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         CancellationToken active = lifetime.Token;
@@ -138,7 +139,17 @@ internal static class PluginTools
 
         try
         {
-            JsonNode? result = await definition.Handler(new PluginToolContext(readAsync, log), input, active);
+            PluginToolContext plugin = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                active.ThrowIfCancellationRequested();
+                context.CheckOpen();
+                return new PluginToolContext(readAsync, log)
+                {
+                    Revision = context.Revision,
+                    MapEditorHost = new McpMapEditorHost(context, pluginDirectory, definition.Access, active),
+                };
+            });
+            JsonNode? result = await definition.Handler(plugin, input, active);
             active.ThrowIfCancellationRequested();
             return result?.DeepClone();
         }

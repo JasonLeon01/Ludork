@@ -1,4 +1,5 @@
 using Ludork.Composition;
+using Ludork.Plugin.Abstractions;
 using Ludork.Views;
 using System;
 using System.Collections.Generic;
@@ -18,6 +19,7 @@ internal sealed partial class McpContext(MainWindow window, McpOptions options)
     internal McpTasks Tasks { get; } = window.McpTasks;
     internal IReadOnlyList<string> ImportRoots => Options.ImportRoots;
     internal ProjectDataStore Data => Session.GameData;
+    internal IMapEditorHost CreateMapEditorHost() => window.createMapEditorHost(null);
     internal string Revision => $"{Tasks.SessionId}.{Data.Documents.Revision}.{Data.MapOrder.Revision}";
     internal string? ReviewedRevision { get; set; }
     internal string Relative(string path) => Path.GetRelativePath(Data.ProjectPath, path).Replace('\\', '/');

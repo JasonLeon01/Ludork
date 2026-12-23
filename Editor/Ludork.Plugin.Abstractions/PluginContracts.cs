@@ -117,6 +117,12 @@ public interface IMapEditorHost
         PluginMapActorRegionWriteRequest request,
         CancellationToken cancellationToken);
 
+    PluginMapWriteResult ValidateRegion(PluginMapRegionWriteRequest request);
+
+    Task<PluginMapWriteResult> ReplaceRegionAndSaveAsync(
+        PluginMapRegionWriteRequest request,
+        CancellationToken cancellationToken);
+
     Task<PluginProjectScriptResult> RunProjectScriptAsync(
         string scriptPath,
         JsonObject request,

@@ -9,12 +9,19 @@ namespace Ludork.Services.Plugins;
 
 internal sealed partial class MapEditorHostBridge
 {
-    private IReadOnlyList<IReadOnlyList<PluginMapPassage>> readPassage(JsonObject map, int width, int height)
+    private static List<string> orderedLayers(JsonObject map, JsonObject layers)
     {
-        JsonObject layers = map["layers"] as JsonObject ?? [];
         List<string> layerOrder = (map["layerOrder"] as JsonArray ?? [])
             .Select(value => JsonScalar.String(value, string.Empty)).Where(layers.ContainsKey).Distinct(StringComparer.Ordinal).ToList();
         layerOrder.AddRange(layers.Select(entry => entry.Key).Where(name => !layerOrder.Contains(name, StringComparer.Ordinal)));
+        return layerOrder;
+    }
+
+    private static IReadOnlyList<IReadOnlyList<PluginMapPassage>> readPassage(
+        ProjectDataStore gameData, JsonObject map, int width, int height)
+    {
+        JsonObject layers = map["layers"] as JsonObject ?? [];
+        List<string> layerOrder = orderedLayers(map, layers);
         layerOrder.Reverse();
         IReadOnlyDictionary<string, JsonObject> tilesets = SnapshotJson.ToDictionary(gameData.Assets.TilesetData);
         IReadOnlyDictionary<string, JsonObject> autoTiles = SnapshotJson.ToDictionary(gameData.Assets.AutoTileData);

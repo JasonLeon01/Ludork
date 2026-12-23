@@ -348,6 +348,15 @@ public sealed partial class MapDataService
         return getMap(mapKey)?["layers"]?[layerName]?["layerTileset"]?.GetValue<string>();
     }
 
+    internal void ApplyMapCandidate(string mapKey, JsonObject candidate)
+    {
+        store.RecordMapSnapshot(mapKey);
+        mapDocuments[mapKey] = candidate;
+        store.refreshModifiedState();
+        NotifyMapActorsChanged(mapKey);
+        NotifyMapContentChanged(mapKey);
+    }
+
     public bool setLayerTilesetKey(string mapKey, string layerName, string tilesetKey)
     {
         JsonObject? layer = getMap(mapKey)?["layers"]?[layerName] as JsonObject;

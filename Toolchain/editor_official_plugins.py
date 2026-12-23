@@ -10,6 +10,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import zipfile
 
 from Toolchain.editor_user_environment import currentUserProfile, requireEditorClosed
 from Toolchain.packaging_constants import PROJECT_METADATA_DIRECTORIES
@@ -175,6 +176,13 @@ def copyPlugin(source: pathlib.Path, destination: pathlib.Path) -> None:
             if entry.is_dir():
                 if shouldExcludeDirectory(entry):
                     continue
+                if source.name == "OfficialRandomMap" and entry == source / "Inference":
+                    with zipfile.ZipFile(destination / "Inference.pyz", "x") as archive:
+                        for script in sorted(entry.rglob("*.py")):
+                            relative = script.relative_to(entry)
+                            if not any(shouldExcludeDirectory(parent) for parent in relative.parents):
+                                archive.writestr(zipfile.ZipInfo(relative.as_posix()), script.read_bytes())
+                    continue
                 childDestination = destinationDirectory / entry.name
                 childDestination.mkdir()
                 pending.append((entry, childDestination))
@@ -259,6 +267,14 @@ def validate(outputRoot: pathlib.Path) -> None:
             raise RuntimeError(f"Excluded plugin directory was found: {path}")
         if path.is_file() and shouldExcludeFile(path):
             raise RuntimeError(f"Excluded plugin file was found: {path}")
+
+    inference = pluginsDirectory / "OfficialRandomMap" / "Inference.pyz"
+    try:
+        with zipfile.ZipFile(inference) as archive:
+            if "__main__.py" not in archive.namelist() or archive.testzip() is not None:
+                raise RuntimeError(f"Invalid MapML inference package: {inference}")
+    except zipfile.BadZipFile as exception:
+        raise RuntimeError(f"Invalid MapML inference package: {inference}") from exception
 
     registryPath = outputRoot / "plugins.json"
     if not registryPath.is_file() or registryPath.is_symlink():

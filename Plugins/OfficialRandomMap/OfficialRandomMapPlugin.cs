@@ -1,6 +1,7 @@
 using Ludork.Plugin.Abstractions;
 using Ludork.Plugin.Avalonia;
 using Ludork.Plugins.OfficialRandomMap.UI;
+using Ludork.Plugins.OfficialRandomMap.MapML;
 using System;
 using System.Threading.Tasks;
 
@@ -20,6 +21,7 @@ public sealed class OfficialRandomMapPlugin : IEditorPlugin
             localizer.Text("menuLabel"),
             context => OpenAsync(context, localizer));
         registrar.RegisterMapContextMenuCommand(command);
+        registrar.RegisterToolset(new MapTools(registrar.PluginDirectory, registrar.PluginDataDirectory).Create());
     }
 
     private static async Task<PluginResult> OpenAsync(
@@ -38,10 +40,7 @@ public sealed class OfficialRandomMapPlugin : IEditorPlugin
         }
 
         RandomMapWindow window = new(
-            context.MapEditorHost,
-            context.MapKey,
-            localizer,
-            context.CancellationToken);
+            context, localizer);
         await window.ShowDialog(avaloniaUi.Owner);
         return PluginResult.Completed();
     }

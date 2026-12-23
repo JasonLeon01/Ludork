@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Inference/**/*.py;Mota/**/*.lua" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="locales\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace Ludork.Plugin.Avalonia;
@@ -54,6 +55,7 @@ public sealed class PluginMapCanvas : Control, IDisposable
     private string? selectedLayerName;
     private int cellSize = DefaultCellSize;
     private double continuousCellSize = DefaultCellSize;
+    private IReadOnlyDictionary<(int X, int Y), string>? markerLabels;
     private bool markerMode;
     private bool selectionMode;
     private MapRegion region;
@@ -112,6 +114,12 @@ public sealed class PluginMapCanvas : Control, IDisposable
     public void SetSelectedLayer(string? layerName)
     {
         selectedLayerName = layerName;
+        InvalidateVisual();
+    }
+
+    public void SetMarkerLabels(IReadOnlyDictionary<(int X, int Y), string>? labels)
+    {
+        markerLabels = labels;
         InvalidateVisual();
     }
 
@@ -663,6 +671,17 @@ public sealed class PluginMapCanvas : Control, IDisposable
             Point center = new(
                 (x + 0.5) * cellSize,
                 (y + 0.5) * cellSize);
+            if (markerLabels is not null && markerLabels.TryGetValue((x, y), out string? label))
+            {
+                FormattedText text = new(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    new Typeface(PluginTheme.FontFamily, FontStyle.Normal, FontWeight.Bold),
+                    Math.Clamp(cellSize * 0.5, 10, 24), Brushes.Black);
+                double side = Math.Min(cellSize, Math.Max(12, cellSize * 0.73));
+                context.DrawRectangle(MarkerBrush, MarkerPen,
+                    new Rect(center.X - side / 2, center.Y - side / 2, side, side), 4, 4);
+                context.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
+                continue;
+            }
             double radius = Math.Max(4, cellSize * 0.24);
             context.DrawEllipse(
                 MarkerBrush,

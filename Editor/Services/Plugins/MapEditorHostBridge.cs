@@ -122,19 +122,19 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
         List<PluginMapLayerSnapshot> layerSnapshots = [];
         if (map["layers"] is JsonObject layers)
         {
-            foreach (KeyValuePair<string, JsonNode?> entry in layers)
+            foreach (string layerName in orderedLayers(map, layers))
             {
-                if (entry.Value is not JsonObject layer)
+                if (layers[layerName] is not JsonObject layer)
                     continue;
                 string tilesetKey = JsonScalar.String(layer, "layerTileset", string.Empty);
                 layerSnapshots.Add(new PluginMapLayerSnapshot(
-                    entry.Key,
+                    layerName,
                     tilesetKey,
                     readIntGrid(layer["tiles"] as JsonArray, width, height),
                     readStringGrid(layer["autoTiles"] as JsonArray, width, height))
                 {
                     Visible = JsonScalar.Bool(layer, "visible", true),
-                    Actors = readActors(map, entry.Key, width, height),
+                    Actors = readActors(map, layerName, width, height),
                 });
             }
         }
@@ -146,7 +146,7 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
             createRevision(map),
             layerSnapshots.AsReadOnly())
         {
-            Passage = readPassage(map, width, height),
+            Passage = readPassage(gameData, map, width, height),
         };
     }
 
@@ -304,7 +304,7 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
         return PluginMapWriteResult.Completed(savedRevision);
     }
 
-    private string? validateTiles(
+    private static string? validateTiles(
         IReadOnlyList<IReadOnlyList<int?>> tiles,
         int width,
         int height,
@@ -457,7 +457,7 @@ internal sealed partial class MapEditorHostBridge : IMapEditorHost
         }
     }
 
-    private static string createRevision(JsonObject map)
+    internal static string createRevision(JsonObject map)
     {
         byte[] payload = Encoding.UTF8.GetBytes(map.ToJsonString());
         return Convert.ToHexString(SHA256.HashData(payload));

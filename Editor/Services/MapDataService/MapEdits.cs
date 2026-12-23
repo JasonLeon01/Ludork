@@ -202,24 +202,29 @@ public sealed partial class MapDataService
                 return;
             }
             grid = original?.DeepClone() as JsonArray ?? [];
-            while (grid.Count < height)
-                grid.Add(new JsonArray());
-            for (int y = 0; y < height; y++)
-            {
-                if (grid[y] is not JsonArray row)
-                {
-                    row = [];
-                    grid[y] = row;
-                }
-                while (row.Count < width)
-                    row.Add(null);
-            }
+            ensureGridSize(grid, width, height);
             expanded[gridName] = grid;
         }
         if (grid is null)
             edits.Add(new(JsonDataEdit.Operation.Set, ["layers", layerName, gridName, cell.Y, cell.X], value));
         else
             ((JsonArray)grid[cell.Y]!)[cell.X] = value?.DeepClone();
+    }
+
+    internal static void ensureGridSize(JsonArray grid, int width, int height)
+    {
+        while (grid.Count < height)
+            grid.Add(new JsonArray());
+        for (int y = 0; y < height; y++)
+        {
+            if (grid[y] is not JsonArray row)
+            {
+                row = [];
+                grid[y] = row;
+            }
+            while (row.Count < width)
+                row.Add(null);
+        }
     }
 
     internal static bool isMapPositionValid(JsonObject map, int x, int y)

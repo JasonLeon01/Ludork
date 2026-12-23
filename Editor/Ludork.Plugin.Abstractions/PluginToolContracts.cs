@@ -21,4 +21,8 @@ public sealed record PluginToolDefinition(string Name, string Description, Plugi
 
 public sealed record PluginToolContext(
     Func<string, string, CancellationToken, Task<JsonObject>> ReadResourceAsync,
-    Action<string> WriteLine);
+    Action<string> WriteLine)
+{
+    public required string Revision { get; init; }
+    public required IMapEditorHost MapEditorHost { get; init; }
+}

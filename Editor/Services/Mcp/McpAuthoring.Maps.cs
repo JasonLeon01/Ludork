@@ -1,4 +1,6 @@
 using Ludork.Models;
+using Ludork.Plugin.Abstractions;
+using Ludork.Services.Plugins;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,6 +25,23 @@ internal static partial class McpAuthoring
             McpAccess.Edit, McpSchema.Object(("key", key, true), ("layer", layer, true), ("cells", arraySchema(cell), true),
                 ("tileset", McpSchema.String("Must match the bound tileset, or bind an unassigned layer."), false)),
             (context, args, token) => changeMapAsync(context, args, paint, token));
+        JsonObject region = McpSchema.Object(("x", x, true), ("y", y, true),
+            ("width", McpSchema.Integer("Positive region width."), true),
+            ("height", McpSchema.Integer("Positive region height."), true));
+        JsonObject placement = McpSchema.Object(("x", x, true), ("y", y, true),
+            ("blueprint", McpSchema.String("Actor Blueprint key or class reference."), true));
+        yield return new McpTool("map_replace_region",
+            "Replace terrain and all Actors in a rectangle on two visible layers, which may be the same. "
+            + "Clears AutoTiles, removes existing Actor tags and overrides, and places Actors at absolute map coordinates. "
+            + "One unsaved edit. An empty placements array clears the region's Actors.",
+            McpAccess.Edit, McpSchema.Object(("key", key, true), ("terrainLayer", layer, true), ("actorLayer", layer, true),
+                ("tileset", McpSchema.String("Expected tileset bound to the terrain layer."), true),
+                ("baseRevision", McpSchema.String("Optional map snapshot revision from a plug-in preview."), false),
+                ("region", region, true),
+                ("tiles", arraySchema(arraySchema(McpSchema.Integer("Region rows, then columns. Tile index or -1 to clear."))), true),
+                ("placements", new JsonObject { ["type"] = "array", ["items"] = placement }, true),
+                ("requireOpenGround", McpSchema.Boolean("Require cleared cells to be open and mutually traversable along shared edges, and painted cells blocked."), false)),
+            (context, args, token) => changeMapAsync(context, args, replaceRegion, token));
         JsonObject actor = McpSchema.Object(
             ("op", McpSchema.String("Operation.", "add", "move", "rename", "override", "removeOverride", "remove"), true),
             ("layer", layer, true), ("tag", McpSchema.String("Required for existing Actors, optional desired tag for additions."), false),
@@ -172,6 +191,39 @@ internal static partial class McpAuthoring
         }
         bool changed = store.Maps.PaintMapCells(key, layer, cells, tileset);
         return new { key, layer, cells = cells.Count, changed };
+    }
+
+    private static object replaceRegion(ProjectDataStore store, string key, JsonObject args)
+    {
+        JsonObject bounds = objectField(args, "region");
+        PluginMapRegion region = new(integer(bounds, "x"), integer(bounds, "y"),
+            integer(bounds, "width"), integer(bounds, "height"));
+        string tileset = text(args, "tileset");
+        CheckKey(store, "Tilesets", tileset);
+        List<IReadOnlyList<int?>> tiles = [];
+        foreach (JsonArray row in args["tiles"]!.AsArray().Cast<JsonArray>())
+            tiles.Add(row.Select(cell => cell!.GetValue<int>()).Select(tile => tile == -1 ? (int?)null : tile).ToArray());
+        List<PluginMapActorPlacement> placements = [];
+        foreach (JsonObject placement in args["placements"]!.AsArray().Cast<JsonObject>())
+        {
+            string reference = text(placement, "blueprint");
+            CheckKey(store, "Blueprints", BlueprintReference.NormalizeKey(reference));
+            placements.Add(new PluginMapActorPlacement(reference, integer(placement, "x"), integer(placement, "y")));
+        }
+        string revision = args.ContainsKey("baseRevision") ? text(args, "baseRevision")
+            : MapEditorHostBridge.createRevision(store.Maps.getMap(key)!);
+        PluginMapRegionWriteRequest request = new(key, text(args, "terrainLayer"), text(args, "actorLayer"),
+            revision, tileset, region, tiles, placements)
+        {
+            RequireOpenGround = args["requireOpenGround"]?.GetValue<bool>() == true,
+        };
+        PluginMapWriteResult result = MapEditorHostBridge.PrepareRegion(store, request,
+            data => tileCount(store, data), out JsonObject? candidate);
+        if (result.Conflict)
+            throw new McpException("revision_conflict", "The map or terrain tileset changed. Refresh the preview.");
+        require(result.Success, result.Error);
+        store.Maps.ApplyMapCandidate(key, candidate!);
+        return new { key, region, placed = placements.Count };
     }
 
     private static object layers(ProjectDataStore store, string key, JsonObject args)
