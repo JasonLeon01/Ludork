@@ -3,13 +3,22 @@
 import json
 import re
 
+import pyjson5
+
 from .floors import Floor, build_floor
 from .terrain import Board
 
 
 def _object(source):
     # Both "var maps_<uuid> = {...}" and "main.floors.MT0 = {...}".
-    value = json.loads(source.partition("=")[2].strip().removesuffix(";"))
+    payload = source.partition("=")[2].strip().removesuffix(";")
+    try:
+        value = json.loads(payload)
+    except json.JSONDecodeError:
+        try:
+            value = pyjson5.decode(payload)
+        except pyjson5.Json5DecoderException as exc:
+            raise ValueError(exc.message) from exc
     if not isinstance(value, dict):
         raise ValueError("预期 H5 对象数据")
     return value
@@ -110,9 +119,9 @@ class H5Project:
             ident: {
                 "id": ident,
                 "name": row.get("name", ""),
-                "atk": row["atk"],
-                "pdef": row["def"],
-                "maxhp": row["hp"],
+                "atk": row.get("atk"),
+                "pdef": row.get("def"),
+                "maxhp": row.get("hp"),
             }
             for ident, row in _object(assets["enemys"]).items()
         }
@@ -129,7 +138,10 @@ class H5Project:
     def register(self, path, raw):
         ident = raw["floorId"]
         if ident in self.floors:
-            raise ValueError(f"重复楼层 ID {ident}")
+            if self.floors[ident][0].stem == ident:
+                return
+            if path.stem != ident:
+                raise ValueError(f"重复楼层 ID {ident}")
         self.floors[ident] = (path, raw)
 
     def _target(self, floor, x, y, change, direction):

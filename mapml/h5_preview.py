@@ -127,7 +127,10 @@ class H5Preview:
         height = meta.get("height") or len(layers[1])
         result = canvas(width, height)
         name = meta.get("defaultGround") or "ground"
-        number = int(name[1:]) if re.fullmatch(r"X[0-9]+", name) else self.numbers.get(name)
+        if isinstance(name, int):
+            number = name
+        else:
+            number = int(name[1:]) if re.fullmatch(r"X[0-9]+", name) else self.numbers.get(name)
         ground = self._tile(number) if number is not None else self.assets.image("materials", "ground")
         if ground:
             for y in range(height):
@@ -135,7 +138,7 @@ class H5Preview:
                     result.alpha_composite(ground, (x * 32, y * 32))
         for plane, layer in zip(("bg", "event", "fg"), layers, strict=True):
             if plane != "event":
-                self._pictures(result, meta.get("images", []), plane)
+                self._pictures(result, meta.get("images") or [], plane)
             for y, row in enumerate(layer):
                 for x, num in enumerate(row):
                     if not num:

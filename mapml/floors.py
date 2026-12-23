@@ -16,7 +16,12 @@ HP_ASSISTED_GAP = 2
 
 
 def blockers(events, enemies):
-    ids = {e["enemy_id"] for e in events if e["enemy_id"] in enemies}
+    ids = {
+        ident
+        for ident in {e["enemy_id"] for e in events}
+        if ident in enemies
+        and all(type(enemies[ident].get(key)) in (int, float) for key in ("atk", "pdef", "maxhp"))
+    }
     if len(ids) < 2:
         return set()
     result = set()
