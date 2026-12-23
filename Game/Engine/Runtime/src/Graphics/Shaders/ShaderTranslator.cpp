@@ -1,7 +1,9 @@
 #include <Runtime/Graphics/ShaderTranslator.hpp>
 #include "ShaderTranslatorImpl.hpp"
 #include "ShaderSourceTransform.hpp"
+#ifndef __EMSCRIPTEN__
 #include "ShaderHlslInterface.hpp"
+#endif
 
 #include <LudorkGenerated/Shaders/Default.hpp>
 #include <LudorkGenerated/Shaders/Translator.hpp>
@@ -10,8 +12,10 @@
 #include <glslang/Public/ShaderLang.h>
 #include <SPIRV/GlslangToSpv.h>
 #include <spirv_glsl.hpp>
+#ifndef __EMSCRIPTEN__
 #include <spirv_hlsl.hpp>
 #include <spirv_msl.hpp>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -261,6 +265,7 @@ std::uint32_t interfaceSlots(const spirv_cross::Compiler& compiler,
     return slots;
 }
 
+#ifndef __EMSCRIPTEN__
 std::string restoreDrawNames(const std::string& source) {
     std::string result;
     std::size_t cursor = 0;
@@ -278,6 +283,7 @@ std::string restoreDrawNames(const std::string& source) {
     result.append(source, cursor);
     return result;
 }
+#endif
 
 }  // namespace
 
@@ -297,6 +303,11 @@ ShaderTranslator::Source ShaderTranslator::defaultFragment() {
 
 std::vector<ShaderTranslator::Output> ShaderTranslator::translate(
     const Program& input, Language language) {
+#ifdef __EMSCRIPTEN__
+    if (language != Language::Essl) {
+        throw std::invalid_argument("WebGL supports only ESSL shader output");
+    }
+#endif
     static shader_translator_impl::Process process;
     static_cast<void>(process);
     Program program = input;
@@ -424,7 +435,21 @@ std::vector<ShaderTranslator::Output> ShaderTranslator::translate(
         std::string output;
         std::string entryPoint = "main";
         std::vector<UniformAlias> aliases;
-        if (language == Language::Hlsl) {
+        if (language == Language::Essl) {
+            spirv_cross::CompilerGLSL compiler(spirv[index]);
+            aliases = mapResources(compiler, program, source.stage, language,
+                                   samplers, varyings);
+            auto options = compiler.get_common_options();
+            options.version = 300;
+            options.es = true;
+            options.enable_420pack_extension = false;
+            options.fragment.default_float_precision =
+                spirv_cross::CompilerGLSL::Options::Highp;
+            compiler.set_common_options(options);
+            output = compiler.compile();
+        }
+#ifndef __EMSCRIPTEN__
+        else if (language == Language::Hlsl) {
             spirv_cross::CompilerHLSL compiler(spirv[index]);
             aliases = mapResources(compiler, program, source.stage, language,
                                    samplers, varyings);
@@ -447,7 +472,7 @@ std::vector<ShaderTranslator::Output> ShaderTranslator::translate(
                 }
             }
             output = restoreDrawNames(compiler.compile());
-        } else if (language == Language::Msl) {
+        } else {
             spirv_cross::CompilerMSL compiler(spirv[index]);
             aliases = mapResources(compiler, program, source.stage, language,
                                    samplers, varyings);
@@ -479,27 +504,18 @@ std::vector<ShaderTranslator::Output> ShaderTranslator::translate(
             output = compiler.compile();
             entryPoint = compiler.get_cleansed_entry_point_name(
                 "main", compiler.get_execution_model());
-        } else {
-            spirv_cross::CompilerGLSL compiler(spirv[index]);
-            aliases = mapResources(compiler, program, source.stage, language,
-                                   samplers, varyings);
-            auto options = compiler.get_common_options();
-            options.version = 300;
-            options.es = true;
-            options.enable_420pack_extension = false;
-            options.fragment.default_float_precision =
-                spirv_cross::CompilerGLSL::Options::Highp;
-            compiler.set_common_options(options);
-            output = compiler.compile();
         }
+#endif
         result.push_back({source.stage, std::move(output), source.name,
                           std::move(entryPoint), std::move(aliases),
                           language != Language::Essl,
                           std::move(coordinateTransforms[index])});
     }
+#ifndef __EMSCRIPTEN__
     if (language == Language::Hlsl) {
         shader_translator_impl::ShaderHlslInterface::link(result);
     }
+#endif
     return result;
 }
 

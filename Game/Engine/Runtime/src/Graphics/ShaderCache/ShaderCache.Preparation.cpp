@@ -211,37 +211,49 @@ void ShaderCache::Impl::checkCancelled(const std::atomic<bool>& stop) {
 void ShaderCache::Impl::prewarm(
     const std::shared_ptr<sf::rhi::Device>& device,
     const std::shared_ptr<sf::Shader>& shader,
-    const sf::ContextSettings& settings,
-    const std::vector<sf::BlendMode>& extraBlendModes,
+    [[maybe_unused]] const sf::ContextSettings& settings,
+    [[maybe_unused]] const std::vector<sf::BlendMode>& extraBlendModes,
     std::vector<PrewarmTarget>& targets) {
     if (!sf::rhi::getShader(*shader)->getOptions().transformOutputs.empty()) {
         return;
     }
     if (targets.empty()) {
+        const auto addTarget = [&](bool srgb, unsigned int stencil,
+                                   unsigned int sampleCount) {
+            auto texture = device->createTexture({2, 2}, srgb);
+            if (!texture) {
+                throw std::runtime_error(
+                    "Cannot create shader preparation target texture");
+            }
+            sf::ContextSettings targetSettings;
+            targetSettings.stencilBits = stencil;
+            targetSettings.antiAliasingLevel = sampleCount;
+            targetSettings.sRgbCapable = srgb;
+            auto target = device->createRenderTarget(texture, targetSettings);
+            if (!target) {
+                throw std::runtime_error(
+                    "Cannot create shader preparation render target");
+            }
+            targets.push_back({std::move(texture), std::move(target)});
+        };
+#ifdef __EMSCRIPTEN__
+        // WebGL binds the linked program without drawing. Framebuffer and
+        // blend state do not create separate shader pipelines.
+        addTarget(false, 0, 0);
+#else
         const std::set<unsigned int> samples{0, settings.antiAliasingLevel};
         for (const bool srgb : {false, true}) {
             for (const unsigned int stencil : {0u, 8u}) {
                 for (const auto sampleCount : samples) {
-                    auto texture = device->createTexture({2, 2}, srgb);
-                    if (!texture) {
-                        throw std::runtime_error(
-                            "Cannot create shader preparation target texture");
-                    }
-                    sf::ContextSettings targetSettings;
-                    targetSettings.stencilBits = stencil;
-                    targetSettings.antiAliasingLevel = sampleCount;
-                    targetSettings.sRgbCapable = srgb;
-                    auto target =
-                        device->createRenderTarget(texture, targetSettings);
-                    if (!target) {
-                        throw std::runtime_error(
-                            "Cannot create shader preparation render target");
-                    }
-                    targets.push_back({std::move(texture), std::move(target)});
+                    addTarget(srgb, stencil, sampleCount);
                 }
             }
         }
+#endif
     }
+#ifdef __EMSCRIPTEN__
+    const sf::BlendMode blends[]{sf::BlendAlpha};
+#else
     std::vector<sf::BlendMode> blends{sf::BlendAlpha,    sf::BlendAdd,
                                       sf::BlendMultiply, sf::BlendMin,
                                       sf::BlendMax,      sf::BlendNone};
@@ -250,6 +262,7 @@ void ShaderCache::Impl::prewarm(
             blends.push_back(blend);
         }
     }
+#endif
     for (const auto& target : targets) {
         for (const auto& blend : blends) {
             sf::rhi::DrawSettings draw;

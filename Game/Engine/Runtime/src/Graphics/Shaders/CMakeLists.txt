@@ -7,11 +7,14 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ShaderCompiler.cpp"
     TARGET_DIRECTORY LudorkRuntime APPEND PROPERTY COMPILE_DEFINITIONS
     LUDORK_SHADER_COMPILER_FINGERPRINT="${shader_compiler_fingerprint}")
 
-target_sources(LudorkRuntime PRIVATE ShaderTranslator.cpp ShaderCompiler.cpp
-    ShaderSourceTransform.cpp ShaderHlslInterface.cpp)
+target_sources(LudorkRuntime PRIVATE ShaderTranslator.cpp ShaderCompiler.cpp ShaderSourceTransform.cpp)
 target_link_libraries(LudorkRuntime PRIVATE
     glslang::glslang glslang::SPIRV glslang::glslang-default-resource-limits
-    spirv-cross-core spirv-cross-glsl spirv-cross-hlsl spirv-cross-msl)
+    spirv-cross-core spirv-cross-glsl)
+if(NOT EMSCRIPTEN)
+    target_sources(LudorkRuntime PRIVATE ShaderHlslInterface.cpp)
+    target_link_libraries(LudorkRuntime PRIVATE spirv-cross-hlsl spirv-cross-msl)
+endif()
 if(WIN32)
     target_link_libraries(LudorkRuntime PRIVATE d3dcompiler version)
 endif()

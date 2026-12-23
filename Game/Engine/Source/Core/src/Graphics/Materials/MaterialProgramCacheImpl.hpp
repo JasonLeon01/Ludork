@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -86,6 +87,10 @@ public:
 
     struct Program {
         std::shared_ptr<sf::Shader> shader;
+#ifdef __EMSCRIPTEN__
+        std::shared_ptr<std::uint64_t> sharedUniformRevision;
+        std::uint64_t uniformRevision = 0;
+#endif
         bool usesLocalPosition = false;
         std::unordered_set<std::string> activeUniforms;
         ActiveContextUniforms activeContext;
