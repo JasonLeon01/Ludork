@@ -62,8 +62,9 @@ void GameMapRendererImpl::setPreviewVisibility(
 void GameMapRendererImpl::refreshPreviewVisibility() {
     for (PreviewState& sprite : previewSprites) {
         const int parent = sprite.data.parentIndex;
+        const auto layer = sourceTilemap->getLayer(sprite.data.layer);
         sprite.visibleOnMap =
-            sprite.data.visible &&
+            sprite.data.visible && (!layer || layer->getVisible()) &&
             (parent < 0 ||
              previewSprites[static_cast<std::size_t>(parent)].visibleOnMap) &&
             map.isSpriteVisibleOnMap(sprite.data.mapPosition, sprite.bounds,

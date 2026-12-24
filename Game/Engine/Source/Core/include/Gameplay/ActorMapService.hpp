@@ -38,4 +38,9 @@ public:
 
     BIND_METHOD()
     virtual void destroyActor(Actor& actor) = 0;
+
+    // Native-only: a map without layer membership has no layer gate.
+    virtual bool isActorLayerVisible(const Actor&) const {
+        return true;
+    }
 };

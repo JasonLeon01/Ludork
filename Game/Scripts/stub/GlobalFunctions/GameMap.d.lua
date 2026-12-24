@@ -1,5 +1,17 @@
 ---@meta GlobalFunctions.GameMap
 
+--- Read the layer switch on the active standalone map. Unknown layers raise an error.
+---@param layerName string
+---@return boolean visible
+function GameMap.IsLayerVisible(layerName) end
+
+--- Show or hide a layer on the active standalone map for this map instance.
+--- Hidden layers do not draw, block movement or participate in spatial interactions.
+--- Actors keep their individual visibility settings. Unknown layers raise an error.
+---@param layerName string
+---@param visible   boolean
+function GameMap.SetLayerVisible(layerName, visible) end
+
 ---@brief Find an actor by tag on the current map.
 ---
 --- - @param tag The tag to search for.

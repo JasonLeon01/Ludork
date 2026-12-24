@@ -225,8 +225,9 @@ public:
     BIND_METHOD(Pure = true, returns = "visible")
     virtual bool getVisible() const;
 
-    /// Whether this Actor and every parent are visible. Hidden Actors keep
-    /// updating, but do not render or participate in map interactions.
+    /// Check this Actor and each ancestor, including their map layers.
+    /// An Actor's own visibility flag does not pause updates. Hiding its
+    /// map layer suspends map updates as well as drawing and interaction.
     BIND_METHOD(Pure = true)
     bool isVisibleInHierarchy() const;
 
@@ -483,6 +484,9 @@ protected:
     SoundFilter buildAutoSoundFilter() const;
 
 private:
+    friend class ActorUpdateBatch;
+    bool hierarchyEnabled(bool checkActorVisibility) const;
+
     class ImplHandle {
     public:
         ImplHandle();

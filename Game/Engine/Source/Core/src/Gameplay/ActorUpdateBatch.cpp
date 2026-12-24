@@ -56,7 +56,8 @@ ActorUpdateBatch::ActorUpdateBatch()
 bool ActorUpdateBatch::isActive(const ActorList& snapshot,
                                 const std::shared_ptr<Actor>& actor) const {
     return actor && !actor->Actor::isDestroyed() &&
-           (&snapshot == actors_.get() || tickEvents_.contains(actor.get()));
+           (&snapshot == actors_.get() || tickEvents_.contains(actor.get())) &&
+           actor->hierarchyEnabled(false);
 }
 
 void ActorUpdateBatch::syncActors(std::vector<std::shared_ptr<Actor>> actors) {

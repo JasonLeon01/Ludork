@@ -13,6 +13,14 @@ local function getCurrentGameMap()
     return loadContext().RequireSceneMap():getGameMap()
 end
 
+function GameMap.IsLayerVisible(layerName)
+    return assert(getCurrentGameMap(), "No active game map"):isLayerVisible(layerName)
+end
+
+function GameMap.SetLayerVisible(layerName, visible)
+    assert(getCurrentGameMap(), "No active game map"):setLayerVisible(layerName, visible)
+end
+
 function GameMap.GetActorByTag(tag)
     local gameMap = getCurrentGameMap()
     if gameMap == nil then

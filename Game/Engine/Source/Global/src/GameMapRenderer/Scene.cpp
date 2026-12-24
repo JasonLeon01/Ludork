@@ -84,6 +84,12 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
         if (found == actors.end()) {
             continue;
         }
+        if (!world) {
+            const auto layer = sourceTilemap->getLayer(name);
+            if (layer && !layer->getVisible()) {
+                continue;
+            }
+        }
         for (const std::shared_ptr<Actor>& actor : found->second) {
             if (!actor || !map.isActorVisibleOnMap(*actor) ||
                 (actorVisibilityFilter &&

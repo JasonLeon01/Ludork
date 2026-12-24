@@ -290,6 +290,18 @@ function GameMap:setCamera(camera) end
 ---@return Engine.Tilemap
 function GameMap:getTilemap() end
 
+--- Read the layer switch on this standalone map. Unknown layers raise an error.
+---@param layerName string
+---@return boolean visible
+function GameMap:isLayerVisible(layerName) end
+
+--- Show or hide a layer on this standalone map for this map instance.
+--- Hidden layers do not draw, block movement or participate in spatial interactions.
+--- Actors keep their individual visibility settings. Unknown layers raise an error.
+---@param layerName string
+---@param visible   boolean
+function GameMap:setLayerVisible(layerName, visible) end
+
 ---@brief Get the terrain tile ID at a layer position.
 ---
 --- - @param layerName The tile layer to query.

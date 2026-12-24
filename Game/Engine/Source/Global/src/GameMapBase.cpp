@@ -233,7 +233,7 @@ void GameMapBase::_updateBillboards(
         const float range =
             std::max(0.0f, actor->getBillboardComponent()->showRange);
         bool inRange = false;
-        if (player && !player->isDestroyed()) {
+        if (player && !player->isDestroyed() && isActorLayerVisible(*player)) {
             const sf::Vector2f distance =
                 actor->getPosition() - player->getPosition();
             inRange = distance.lengthSquared() <= range * range;
@@ -380,6 +380,19 @@ void GameMapBase::lateUpdateActors(float deltaTime) {
 
 void GameMapBase::fixedUpdateActors(float fixedDelta) {
     actorRegistry_->fixedUpdateActors(fixedDelta);
+}
+
+bool GameMapBase::isActorLayerVisible(const Actor& actor) const {
+    if (!tilemap_ || sparseWorld_->size()) {
+        return true;
+    }
+    const auto& layers = actorRegistry_->actorLayers();
+    const auto found = layers.find(const_cast<Actor*>(&actor));
+    if (found == layers.end()) {
+        return true;
+    }
+    const auto layer = tilemap_->getLayer(found->second);
+    return !layer || layer->getVisible();
 }
 
 void GameMapBase::updateActorList() {
@@ -1081,7 +1094,7 @@ void GameMapBase::ensureVisibilityCache() const {
     auto observer = visibilityObserver_;
     if (!observer) {
         const auto& player = getPlayerActorForRenderer();
-        if (player && !player->isDestroyed()) {
+        if (player && !player->isDestroyed() && isActorLayerVisible(*player)) {
             observer = player->getMapCell();
         }
     }

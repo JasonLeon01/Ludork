@@ -117,7 +117,7 @@ function GameMap:init(mapName, tilemap, camera, previewOnly, sparseWorldConfig)
     self._renderEffectTarget = nil
     self._drawLayerEffects = function (layerName, target, _states)
         local gameMap = selfRef[1]
-        if gameMap ~= nil then
+        if gameMap ~= nil and (gameMap:isWorldMap() or gameMap:isLayerVisible(layerName)) then
             gameMap._renderEffectTarget = target
             gameMap:drawLayerEffects(layerName)
             gameMap._renderEffectTarget = nil
@@ -201,6 +201,21 @@ function GameMap:getTilemap()
     return self._tilemap
 end
 
+---@param gameMap   GameMap
+---@param layerName string
+local function requireTileLayer(gameMap, layerName)
+    assert(not gameMap:isWorldMap(), "Layer visibility requires a standalone map")
+    return assert(gameMap:getTilemap():getLayer(layerName), "Unknown map layer: " .. layerName)
+end
+
+function GameMap:isLayerVisible(layerName)
+    return requireTileLayer(self, layerName):getVisible()
+end
+
+function GameMap:setLayerVisible(layerName, visible)
+    requireTileLayer(self, layerName):setVisible(visible)
+end
+
 function GameMap:getSize()
     return GameMapBase.getSize(self)
 end
@@ -249,9 +264,16 @@ function GameMap:addDamageText(text, position, sourceActor)
     end
     local drawPosition = self:worldToMapViewPosition(position)
     damageTextParticle = damageTextParticle or require("Global.CustomParticles.DamageTextParticle")
-    damageTextParticle.new(self._particleSystem, text, drawPosition, self._damageTextConfig, self._damageTextSpeedCurve, function ()
-        return self:isActorVisibleOnMap(sourceActor)
-    end)
+    damageTextParticle.new(
+        self._particleSystem,
+        text,
+        drawPosition,
+        self._damageTextConfig,
+        self._damageTextSpeedCurve,
+        function ()
+            return self:isActorVisibleOnMap(sourceActor)
+        end
+    )
 end
 
 function GameMap:onTick(deltaTime)

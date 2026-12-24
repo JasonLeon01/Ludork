@@ -141,6 +141,7 @@ public:
         const sf::Vector2i& position) const override;
     void updateActorList() override;
     void destroyActor(Actor& actor) override;
+    bool isActorLayerVisible(const Actor& actor) const override;
 
     ////////////////////////////////////////////////////////////
     /// \brief Get actors cached at one map position

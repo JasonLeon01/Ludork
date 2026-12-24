@@ -736,14 +736,20 @@ bool Actor::getVisible() const {
 }
 
 bool Actor::isVisibleInHierarchy() const {
-    if (!getVisible()) {
-        return false;
-    }
-    for (std::shared_ptr<Actor> parent = getParent(); parent;
-         parent = parent->getParent()) {
-        if (!parent->getVisible()) {
+    return hierarchyEnabled(true);
+}
+
+bool Actor::hierarchyEnabled(bool checkActorVisibility) const {
+    std::shared_ptr<Actor> parent;
+    for (const Actor* actor = this; actor; actor = parent.get()) {
+        if (checkActorVisibility && !actor->getVisible()) {
             return false;
         }
+        if (const auto map = actor->map_.lock();
+            map && !map->isActorLayerVisible(*actor)) {
+            return false;
+        }
+        parent = actor->getParent();
     }
     return true;
 }

@@ -306,6 +306,27 @@ local _METADATA = {
             },
             Pure = true,
         },
+        isLayerVisible = {
+            type = "function",
+            parameters = { "self", "layerName", self = { "Global.GameMap", "GameMap" }, layerName = "string" },
+            default = { [1] = "self" },
+            ["return"] = { "visible", visible = "bool" },
+            Pure = true,
+        },
+        setLayerVisible = {
+            type = "function",
+            parameters = {
+                "self",
+                "layerName",
+                "visible",
+                self = { "Global.GameMap", "GameMap" },
+                layerName = "string",
+                visible = "bool",
+            },
+            default = { [1] = "self", [3] = true },
+            ["return"] = {},
+            ExecSplit = { "default", default = "nil" },
+        },
         getTerrainTile = {
             type = "function",
             parameters = {
