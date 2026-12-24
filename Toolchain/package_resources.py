@@ -42,6 +42,7 @@ def prepare_runtime_resources(
     encrypt_shaders: bool,
     encrypt_data: bool,
     use_ldpak: bool,
+    third_party: bool = False,
     excluded_paths: frozenset[str] = frozenset(),
 ) -> None:
     if registry is None:
@@ -50,7 +51,8 @@ def prepare_runtime_resources(
         validate_ldpak_source(project)
     try:
         with package_staging(destination) as working_root:
-            copy_package_inputs(project, working_root, licenses=licenses, excluded_paths=excluded_paths)
+            copy_package_inputs(project, working_root, licenses=licenses, third_party=third_party,
+                                excluded_paths=excluded_paths)
             metadata.write_build_info(working_root)
             inputs = resolve_finalization_inputs(working_root, registry=registry)
             finalize_staged_package(

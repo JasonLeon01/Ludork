@@ -12,14 +12,14 @@ from Toolchain.preview import PreviewState
 from Toolchain.ui_asset_generation import generation_manifest
 
 
-def execute(project: pathlib.Path, request: dict, preview: PreviewState) -> dict:
+def execute(project: pathlib.Path, request: dict, preview: PreviewState, xcode_preview: PreviewState) -> dict:
     if type(request.get("version")) is not int or request["version"] != WORKER_VERSION:
         raise ValueError("Unsupported project state protocol version.")
     operation = request.get("operation")
     if operation == WORKER_READY:
         return {}
     if operation == WORKER_PREVIEW:
-        return preview.read()
+        return (xcode_preview if request.get("xcodeProject") is True else preview).read()
     if operation == WORKER_NATIVE_CHECK:
         configuration = request.get("configuration")
         if configuration not in ("Debug", "Release"):
@@ -42,6 +42,7 @@ def main(arguments: list[str] | None = None) -> int:
         print(f"Project directory was not found: {project}", file=sys.stderr)
         return 2
     preview = PreviewState(project)
+    xcode_preview = PreviewState(project, xcode_project=True)
     for line in sys.stdin:
         request_id = None
         try:
@@ -50,7 +51,7 @@ def main(arguments: list[str] | None = None) -> int:
                 raise ValueError("Project state requests require an integer id.")
             request_id = request["id"]
             with contextlib.redirect_stdout(sys.stderr):
-                result = execute(project, request, preview)
+                result = execute(project, request, preview, xcode_preview)
             response = {"id": request_id, "result": result}
         except Exception as error:
             response = {"id": request_id, "error": str(error)}

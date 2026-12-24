@@ -505,6 +505,8 @@ def validate_templates(
                              "build-web", "dist", *GENERATED_IDE_PATHS):
                 _require_absent(template / relative)
             _require_file(template / "Engine/PreviewHost/CMakeLists.txt")
+            _require_file(template / "Engine/AppleProject/Build.sh")
+            _require_file(template / "Engine/AppleProject/ServerConfig.cmake")
             _require_file(template / "Engine/PlatformHosts/Web/index.html")
             _require_file(template / "Engine/PlatformHosts/Web/main.js")
             _require_file(template / "Engine/Standard/src/Bindings/H5MotaBinding.cpp")
@@ -513,6 +515,7 @@ def validate_templates(
             if platform == "win32":
                 _require_file(template / "Engine/cmake/LudorkLinuxPlayer.cmake")
             if name.endswith("-ffmpeg"):
+                _require_file(template / "Engine/cmake/FFmpeg/build_apple.sh")
                 _require_file(template / "Engine/cmake/FFmpeg/build_web.sh")
                 if platform == "win32":
                     _require_file(template / "Engine/cmake/FFmpeg/build_linux.sh")

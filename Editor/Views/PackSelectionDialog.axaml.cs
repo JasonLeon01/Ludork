@@ -72,6 +72,7 @@ public partial class PackSelectionDialog : Window
         DevOption.Content = LocaleService.Get("PACK_DEV");
         H5motaApiOption.Content = LocaleService.Get("PACK_ENABLE_H5MOTA_API");
         VirtualJoystickOption.Content = LocaleService.Get("PACK_ENABLE_VIRTUAL_JOYSTICK");
+        XcodeProjectHint.Text = LocaleService.Get("PACK_XCODE_PROJECT_HINT");
         EditorInputs.ApplyEditable(VersionBox);
         VersionBox.Text = projectConfig?.PackagingVersion ?? "1.0.0";
         DevOption.IsVisible = !isStandalone;
@@ -166,14 +167,14 @@ public partial class PackSelectionDialog : Window
         {
             addPlatform(ProjectPackPlatform.MacOS, "PACK_PLATFORM_MACOS");
             if (!isStandalone)
-            {
                 addPlatform(ProjectPackPlatform.IOS, "PACK_PLATFORM_IOS");
-                if (hasDevEcoStudio())
-                    addPlatform(ProjectPackPlatform.HarmonyOS, "PACK_PLATFORM_HARMONYOS");
-            }
         }
         if (!isStandalone && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
         {
+            addPlatform(ProjectPackPlatform.MacOS, "PACK_MACOS_XCODE_PROJECT", ProjectPackKind.XcodeProject);
+            addPlatform(ProjectPackPlatform.IOS, "PACK_IOS_XCODE_PROJECT", ProjectPackKind.XcodeProject);
+            if (OperatingSystem.IsMacOS() && hasDevEcoStudio())
+                addPlatform(ProjectPackPlatform.HarmonyOS, "PACK_PLATFORM_HARMONYOS");
             if (AndroidStudioInstallation.FindPath() is not null)
                 addPlatform(ProjectPackPlatform.Android, "PACK_PLATFORM_ANDROID");
             addPlatform(ProjectPackPlatform.WebGL, "PACK_PLATFORM_WEBGL");
@@ -220,6 +221,8 @@ public partial class PackSelectionDialog : Window
 
     private bool packsServer => selectedKind == ProjectPackKind.Server;
 
+    private bool exportsXcodeProject => selectedKind == ProjectPackKind.XcodeProject;
+
     private ServerPackSettings serverPackage => new(ServerProjectBox.Text?.Trim() ?? string.Empty,
         ServerKeyBox.Text ?? string.Empty, ServerPasswordBox.Text ?? string.Empty,
         parsePort(ServerGamePortBox.Text), parsePort(ServerManagementPortBox.Text));
@@ -227,13 +230,14 @@ public partial class PackSelectionDialog : Window
     private static int parsePort(string? text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int port) ? port : 0;
 
-    private bool supportsEncryptionAndArchives => selectedKind == ProjectPackKind.Game && selectedPlatform != ProjectPackPlatform.WebGL;
+    private bool supportsEncryptionAndArchives => exportsXcodeProject
+        || selectedKind == ProjectPackKind.Game && selectedPlatform != ProjectPackPlatform.WebGL;
 
     private bool signsAndroidApk => selectedPlatform == ProjectPackPlatform.Android && AndroidSigningOption.IsChecked == true;
 
     private bool usesPersonalAndroidSigning => signsAndroidApk && TemporaryAndroidSigningOption.IsChecked != true;
 
-    private bool requiresXcode => OperatingSystem.IsMacOS() && !isStandalone && !packsServer
+    private bool requiresXcode => OperatingSystem.IsMacOS() && !isStandalone && !packsServer && !exportsXcodeProject
         && selectedPlatform is ProjectPackPlatform.MacOS or ProjectPackPlatform.IOS;
 
     private async Task detectXcodeAsync()
@@ -435,7 +439,7 @@ public partial class PackSelectionDialog : Window
             ToolTip.SetTip(ConfirmButtonHint, ServerPackageError.Text);
             return;
         }
-        bool signingValid = selectedPlatform switch
+        bool signingValid = exportsXcodeProject || selectedPlatform switch
         {
             ProjectPackPlatform.MacOS => MacOSSigningOption.IsChecked != true || macOSSigning.CanConfirm,
             ProjectPackPlatform.IOS => IosSigningOption.IsChecked != true || iosSigning.CanConfirm,
@@ -446,7 +450,7 @@ public partial class PackSelectionDialog : Window
         ConfirmButton.IsEnabled = !closed && !confirming && !openingXcode
             && (convertsToStandalone || (appNameValid && versionValid))
             && selectedPlatform is not null && signingValid
-            && (selectedPlatform is not ProjectPackPlatform currentPlatform || !probingDevicePlatforms.Contains(currentPlatform))
+            && (exportsXcodeProject || selectedPlatform is not ProjectPackPlatform currentPlatform || !probingDevicePlatforms.Contains(currentPlatform))
             && (!CompilerSelection.IsVisible || CompilerSelection.HasSelection && !CompilerSelection.IsBusy);
         ToolTip.SetTip(ConfirmButtonHint, convertsToStandalone || appNameValid ? null : appNameError);
     }
@@ -496,7 +500,7 @@ public partial class PackSelectionDialog : Window
             if ((!convertsToStandalone && (!await validateAppNameAsync() || !await validateVersionAsync(true))) || closed)
                 return;
             LudorkServerSettings serverSettings = LudorkServerSettings.Disabled;
-            if (!isStandalone && !ServerOptions.TryGetSettings(out serverSettings))
+            if (ServerOptions.IsVisible && !ServerOptions.TryGetSettings(out serverSettings))
                 return;
             CancellationToken token = lifetimeCancellation.Token;
             AndroidSigningOptions? androidOptions = null;
@@ -515,13 +519,13 @@ public partial class PackSelectionDialog : Window
                     return;
                 androidOptions = androidSigning.Options;
             }
-            if (platform == ProjectPackPlatform.MacOS && MacOSSigningOption.IsChecked == true)
+            if (MacOSPanel.IsVisible && MacOSSigningOption.IsChecked == true)
             {
                 if (!await macOSSigning.TryPrepareAsync(token) || closed)
                     return;
                 macOSOptions = macOSSigning.Options;
             }
-            if (platform == ProjectPackPlatform.IOS && IosSigningOption.IsChecked == true)
+            if (IosPanel.IsVisible && IosSigningOption.IsChecked == true)
             {
                 if (!await iosSigning.TryPrepareAsync(token) || closed)
                     return;
@@ -540,7 +544,7 @@ public partial class PackSelectionDialog : Window
                 Dev = !convertsToStandalone && !isStandalone && DevOption.IsChecked == true,
                 EnableH5motaApi = H5motaApiOption.IsVisible && H5motaApiOption.IsChecked == true,
                 EnableVirtualJoystick = VirtualJoystickOption.IsVisible && VirtualJoystickOption.IsChecked == true,
-                ExportToIPhone = platform == ProjectPackPlatform.IOS
+                ExportToIPhone = IosPanel.IsVisible
                     && exportsToDevice(ProjectPackPlatform.IOS, ExportToIPhoneOption),
                 WslDistribution = platform == ProjectPackPlatform.Linux ? wslDistribution : null,
                 ExportToHarmonyDevice = platform == ProjectPackPlatform.HarmonyOS
@@ -627,7 +631,8 @@ public partial class PackSelectionDialog : Window
     private void updatePlatformOptions()
     {
         ProjectPackPlatform? platform = selectedPlatform;
-        ServerOptions.IsVisible = !isStandalone && !packsServer;
+        ServerOptions.IsVisible = !isStandalone && !packsServer && !exportsXcodeProject;
+        XcodeProjectHint.IsVisible = exportsXcodeProject;
         ServerPackagePanel.IsVisible = packsServer;
         DevOption.IsVisible = !isStandalone && !packsServer;
         CompilerSelection.IsVisible = !isStandalone && !packsServer && OperatingSystem.IsWindows()
@@ -644,8 +649,8 @@ public partial class PackSelectionDialog : Window
         string? platformName = (PlatformList.SelectedItem as ListBoxItem)?.Content as string;
         PlatformTitle.Text = platform == ProjectPackPlatform.Linux && wslDistribution is not null
             ? $"{platformName} ({wslDistribution})" : platformName;
-        MacOSPanel.IsVisible = !packsServer && platform == ProjectPackPlatform.MacOS;
-        IosPanel.IsVisible = platform == ProjectPackPlatform.IOS;
+        MacOSPanel.IsVisible = !packsServer && !exportsXcodeProject && platform == ProjectPackPlatform.MacOS;
+        IosPanel.IsVisible = !exportsXcodeProject && platform == ProjectPackPlatform.IOS;
         HarmonyPanel.IsVisible = platform == ProjectPackPlatform.HarmonyOS;
         AndroidPanel.IsVisible = platform == ProjectPackPlatform.Android;
         ExportToIPhoneOption.IsEnabled = canUseDeviceExport(ProjectPackPlatform.IOS);

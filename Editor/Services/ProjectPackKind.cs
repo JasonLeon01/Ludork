@@ -5,4 +5,5 @@ public enum ProjectPackKind
     Game,
     Standalone,
     Server,
+    XcodeProject,
 }

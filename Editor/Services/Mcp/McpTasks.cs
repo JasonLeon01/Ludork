@@ -11,7 +11,9 @@ namespace Ludork.Services.Mcp;
 internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoordinator coordinator, Action<string> output)
 {
     private const string WebPack = "web-pack";
-    internal static readonly string[] Operations = ["construct", "export", "play", WebPack];
+    private const string MacOSXcode = "macos-xcode";
+    private const string IOSXcode = "ios-xcode";
+    internal static readonly string[] Operations = ["construct", "export", "play", WebPack, MacOSXcode, IOSXcode];
     internal string SessionId { get; } = Guid.NewGuid().ToString("N");
     internal bool Busy => coordinator.IsPending || coordinator.State != ProjectRunState.Idle;
     internal string State => coordinator.State.ToString();
@@ -25,11 +27,15 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
 
     internal static IEnumerable<McpTool> Tools()
     {
-        yield return new("project_start", "Start one operation on saved data. Construct is Debug for Source only. Play requires current build and export. web-pack exports and packages a C++ Source project into dist using the saved version and Dev setting, without Ludork Server. Poll task_status and task_logs.",
+        yield return new("project_start", "Start one operation on saved data. Construct is Debug for Source only. Play requires current build and export. web-pack builds WebGL. macos-xcode and ios-xcode export Xcode projects. Packaging requires C++ Source on Windows or macOS and writes to dist with the saved version and Dev setting, without server credentials. Poll task_status and task_logs.",
             McpAccess.Run, McpSchema.Object(("operation", McpSchema.String("Operation", Operations), true),
                 ("enableH5motaApi", McpSchema.Boolean("web-pack only. Enable the h5mota API using APP_NAME. Default false."), false),
-                ("compileLua", McpSchema.Boolean("web-pack only. Compile scripts with luac. Default false."), false),
-                ("enableVirtualJoystick", McpSchema.Boolean("web-pack only. Enable the virtual joystick. Default false."), false)),
+                ("compileLua", McpSchema.Boolean("WebGL and Xcode only. Compile scripts with luac. Default false."), false),
+                ("enableVirtualJoystick", McpSchema.Boolean("web-pack and ios-xcode only. Enable the virtual joystick. Default false."), false),
+                ("encryptShaders", McpSchema.Boolean("Xcode only. Encrypt shader files. Default false."), false),
+                ("encryptData", McpSchema.Boolean("Xcode only. Encrypt Data. Default false."), false),
+                ("encryptSaves", McpSchema.Boolean("Xcode only. Encrypt save files. Default false."), false),
+                ("useLdPak", McpSchema.Boolean("Xcode only. Archive Assets, Data and Scripts in .ldpak files. Default false."), false)),
             (context, args, _) => Task.FromResult(context.Tasks.startProject(args)), ToolExecution.StartTask);
         yield return new("task_status", "Inspect the latest project task and runtime connection readiness. Only the latest task is retained.",
             McpAccess.Read, McpSchema.Object(("taskId", McpSchema.String("Expected task ID"), false)),
@@ -50,24 +56,39 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
     private object startProject(JsonObject args)
     {
         string action = args["operation"]!.GetValue<string>();
-        if (action != WebPack)
+        if (action is not (WebPack or MacOSXcode or IOSXcode))
         {
             if (args.Count != 1)
-                throw new McpException("invalid_arguments", "Packaging options require the web-pack operation.");
+                throw new McpException("invalid_arguments", "Packaging options require web-pack, macos-xcode or ios-xcode.");
             return start(action);
         }
+        if (action != WebPack && args.ContainsKey("enableH5motaApi"))
+            throw new McpException("invalid_arguments", "enableH5motaApi requires web-pack.");
+        if (action == MacOSXcode && args.ContainsKey("enableVirtualJoystick"))
+            throw new McpException("invalid_arguments", "enableVirtualJoystick requires web-pack or ios-xcode.");
+        if (action == WebPack && (args.ContainsKey("encryptShaders") || args.ContainsKey("encryptData")
+            || args.ContainsKey("encryptSaves") || args.ContainsKey("useLdPak")))
+            throw new McpException("invalid_arguments", "Encryption and archiving require macos-xcode or ios-xcode.");
         if (session.ProjectConfig.IsStandalone || !(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
-            throw new McpException("unsupported", "WebGL packaging requires a C++ Source project on Windows or macOS.");
+            throw new McpException("unsupported", "Packaging requires a C++ Source project on Windows or macOS.");
         if (!session.GameData.TryResolveProjectPath("dist", out _, allowMissing: true)
-            || !session.GameData.TryResolveProjectPath("build-web", out _, allowMissing: true))
-            throw new McpException("invalid_path", "WebGL build or output directory is inaccessible or linked.");
-        ProjectPackOptions pack = new(ProjectPackPlatform.WebGL, args["compileLua"]?.GetValue<bool>() ?? false,
-            false, false, false, false)
+            || action == WebPack && !session.GameData.TryResolveProjectPath("build-web", out _, allowMissing: true))
+            throw new McpException("invalid_path", "Build or output directory is inaccessible or linked.");
+        ProjectPackPlatform platform = action switch
         {
+            MacOSXcode => ProjectPackPlatform.MacOS,
+            IOSXcode => ProjectPackPlatform.IOS,
+            _ => ProjectPackPlatform.WebGL,
+        };
+        bool enabled(string name) => args[name]?.GetValue<bool>() ?? false;
+        ProjectPackOptions pack = new(platform, enabled("compileLua"), enabled("encryptShaders"),
+            enabled("encryptData"), enabled("encryptSaves"), enabled("useLdPak"))
+        {
+            Kind = action == WebPack ? ProjectPackKind.Game : ProjectPackKind.XcodeProject,
             Version = session.ProjectConfig.PackagingVersion,
             Dev = session.ProjectConfig.PackagingDev,
-            EnableH5motaApi = args["enableH5motaApi"]?.GetValue<bool>() ?? false,
-            EnableVirtualJoystick = args["enableVirtualJoystick"]?.GetValue<bool>() ?? false,
+            EnableH5motaApi = enabled("enableH5motaApi"),
+            EnableVirtualJoystick = enabled("enableVirtualJoystick"),
         };
         return start(action, pack: pack);
     }
@@ -142,7 +163,8 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
                 ? await session.PreviewService.Runtime.SuspendAsync() : null;
             ProjectExportService export = session.ProjectRunner.ExportState;
             ProjectPackService service = new(session.ProjectPath, export,
-                (write, exportToken) => export.ExportAsync(write, exportToken, session.ExternalChanges));
+                (write, exportToken) => export.ExportAsync(write, exportToken, session.ExternalChanges,
+                    options.Kind == ProjectPackKind.XcodeProject));
             service.OutputReceived += (_, text) => output(text);
             package = await service.PackAsync(options, token);
         });

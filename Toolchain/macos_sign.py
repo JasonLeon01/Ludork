@@ -61,13 +61,18 @@ def create_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("target", type=pathlib.Path)
-    parser.add_argument("--signing-identity")
-    parser.add_argument("--certificate", type=pathlib.Path)
-    parser.add_argument("--entitlements", type=pathlib.Path)
     parser.add_argument("--runtime-bundle", type=pathlib.Path, action="append", default=[])
     parser.add_argument("--preview-template", type=pathlib.Path, action="append", default=[])
     parser.add_argument("--templates", action="store_true")
     parser.add_argument("--standalone", action="store_true")
+    add_signing_arguments(parser)
+    return parser
+
+
+def add_signing_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--signing-identity")
+    parser.add_argument("--certificate", type=pathlib.Path)
+    parser.add_argument("--entitlements", type=pathlib.Path)
     parser.add_argument("--notarize", action="store_true")
     parser.add_argument("--notary-apple-id")
     parser.add_argument("--notary-team-id")
@@ -80,7 +85,6 @@ def create_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Ignore the LUDORK_* signing environment variables and use only the command-line options",
     )
-    return parser
 
 
 def _optional_path(value: str, description: str, environment: str) -> pathlib.Path | None:
@@ -107,6 +111,10 @@ def create_session(parsed: argparse.Namespace) -> SigningSession:
             raise PackError("Template signing cannot use application-only options or notarisation.", EXIT_SIGNING)
         if any(not (target / name / "Main.proj").is_file() for name in TEMPLATE_NAMES):
             raise PackError(f"The four project templates were not found: {target}", EXIT_SIGNING)
+    return read_signing_inputs(parsed, target)
+
+
+def read_signing_inputs(parsed: argparse.Namespace, target: pathlib.Path) -> SigningSession:
     source = OptionSource(parsed.ignore_environment)
     certificate = _optional_path(
         source.value(

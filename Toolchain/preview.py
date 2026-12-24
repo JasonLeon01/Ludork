@@ -168,6 +168,18 @@ class PreviewBuildRequired(UiRegistryError):
     pass
 
 
+class PreviewArtifactsMissing(UiRegistryError):
+    pass
+
+
+def _unavailable(path: pathlib.Path, message: str) -> UiRegistryError:
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return PreviewArtifactsMissing(message)
+    return UiRegistryError(message)
+
+
 def _project_config(path: pathlib.Path) -> dict | None:
     if not path.is_file():
         return None
@@ -295,7 +307,7 @@ def runtime_digest(
             return prefix + b"L\0" + target.encode("utf-8") + b"\0"
         if path.is_file() and not is_link(path):
             return prefix + b"F\0" + _sha256_file(path).encode("ascii") + b"\0"
-        raise UiRegistryError(f"Unexpected preview runtime entry: {path}")
+        raise _unavailable(path, f"Unexpected preview runtime entry: {path}")
 
     ordered = sorted(names + [PREVIEW_REGISTRY], key=lambda name: name.encode("utf-8"))
     with ThreadPoolExecutor(max_workers=min(len(ordered), process_worker_count())) as workers:
@@ -332,10 +344,11 @@ def _file_stamps(paths: list[pathlib.Path]) -> tuple:
     return tuple(_stamp_workers().map(_file_stamp, paths))
 
 
-def _preview_stamp(project: pathlib.Path, directory: pathlib.Path, files: list[str], manifest: bytes) -> tuple:
+def _preview_stamp(project: pathlib.Path, directory: pathlib.Path, files: list[str], manifest: bytes,
+                   *, check_windows_compiler: bool) -> tuple:
     metadata = _artifact_root(project, METADATA_DIRECTORY)
     paths = [project / "Main.proj", metadata / PREVIEW_REGISTRY]
-    if sys.platform == "win32" and paths[0].is_file():
+    if check_windows_compiler and sys.platform == "win32" and paths[0].is_file():
         paths.extend((state_path(project), project / "build/CMakeCache.txt"))
         compiler = project_compiler(project)
         if compiler:
@@ -351,13 +364,16 @@ def load_preview(
     _require_not_building(project)
     root = _artifact_root(project, METADATA_DIRECTORY)
     current = root / PREVIEW_MANIFEST
+    if is_link(root / PREVIEW_REGISTRY):
+        raise UiRegistryError("Preview registry must not be a link")
     try:
         if is_link(current):
             raise UiRegistryError(f"Preview manifest must not be a link: {current}")
         data = current.read_bytes()
         manifest = require_fields(parse_ui_json(data), MANIFEST_FIELDS, "Preview manifest")
     except OSError as error:
-        raise UiRegistryError(
+        raise _unavailable(
+            current,
             f"Project preview is unavailable: {current}. Build the C++ project or update the Standalone preview."
         ) from error
     return _read_snapshot(
@@ -407,14 +423,15 @@ def _read_snapshot(
             "The project preview was built for another platform or architecture; rebuild it on this machine"
         )
     directory = _runtime_directory(project, manifest["runtimeDirectory"])
-    if not directory.is_dir():
-        raise UiRegistryError(f"Preview runtime is missing: {directory}")
     if _host_name(manifest["platform"]) not in files:
         raise UiRegistryError("Preview files must include the Host")
     registry_file = root / PREVIEW_REGISTRY
     if is_link(registry_file):
         raise UiRegistryError("Preview registry must not be a link")
-    stamp = _preview_stamp(project, directory, files, manifest_data) if manifest_data is not None else None
+    if not registry_file.is_file():
+        raise _unavailable(registry_file, f"UI registry is unavailable: {registry_file}")
+    stamp = _preview_stamp(project, directory, files, manifest_data,
+                           check_windows_compiler=check_windows_compiler) if manifest_data is not None else None
     registry = load_registry(registry_file)
     if (
         registry.digest != manifest["registryHash"]
@@ -424,8 +441,10 @@ def _read_snapshot(
             "Preview manifest and registry do not match; rebuild the project preview"
         )
     host = directory / _host_name(manifest["platform"])
+    if not directory.is_dir():
+        raise _unavailable(directory, f"Preview runtime is missing: {directory}")
     if is_link(host) or not host.is_file():
-        raise UiRegistryError(f"Preview Host is missing: {host}")
+        raise _unavailable(host, f"Preview Host is missing: {host}")
     if runtime_digest(directory, files, registry_file) != manifest["buildId"]:
         raise UiRegistryError(
             "Preview runtime files do not match their immutable build; rebuild the project preview"
@@ -940,8 +959,9 @@ def ensure_preview(project: pathlib.Path, *, track_changes: bool = False) -> Pre
 
 
 class PreviewState:
-    def __init__(self, project: pathlib.Path):
+    def __init__(self, project: pathlib.Path, *, xcode_project: bool = False):
         self.project = project
+        self.xcode_project = xcode_project and sys.platform == "win32"
         self.snapshot: PreviewSnapshot | None = None
         self.failed_stamp: tuple | None = None
         self.error = ""
@@ -957,7 +977,8 @@ class PreviewState:
     def _current_stamp(self, snapshot: PreviewSnapshot, manifest: pathlib.Path) -> tuple:
         directory = _runtime_directory(self.project, snapshot.manifest["runtimeDirectory"])
         files = _runtime_files(snapshot.manifest["files"])
-        return _preview_stamp(self.project, directory, files, manifest.read_bytes())
+        return _preview_stamp(self.project, directory, files, manifest.read_bytes(),
+                              check_windows_compiler=not self.xcode_project)
 
     def _read(self) -> dict:
         project = self.project
@@ -969,13 +990,16 @@ class PreviewState:
             if is_link(path):
                 raise UiRegistryError(f"Preview input must not be a link: {path}")
         settings = _project_config(config)
+        if self.xcode_project and (settings is None or settings.get("Cpp") is not True):
+            raise UiRegistryError("Xcode export requires a C++ Source project.")
+        windows_cpp = sys.platform == "win32" and settings is not None and settings.get("Cpp") is True
+        if windows_cpp and is_link(state_path(project)):
+            raise UiRegistryError("The Windows toolchain record must not be a link")
         if self.snapshot is not None and manifest.is_file():
             if self.snapshot.stamp == self._current_stamp(self.snapshot, manifest):
                 return {"status": WORKER_UNCHANGED}
         self.snapshot = None
-        if sys.platform == "win32" and settings is not None and settings.get("Cpp") is True:
-            if is_link(state_path(project)):
-                raise UiRegistryError("The Windows toolchain record must not be a link")
+        if windows_cpp and not self.xcode_project:
             compiler = project_compiler(project)
             if not isinstance(read_state(project).get("compiler"), str) or (compiler and not pathlib.Path(compiler).is_file()):
                 return {"status": WORKER_BUILDING}
@@ -987,7 +1011,8 @@ class PreviewState:
             return {"status": WORKER_MISSING}
         self.failed_stamp = None
         try:
-            snapshot = ensure_preview(project, track_changes=True)
+            snapshot = (load_preview(project, check_windows_compiler=False, track_changes=True)
+                        if self.xcode_project else ensure_preview(project, track_changes=True))
             if snapshot.stamp != self._current_stamp(snapshot, manifest):
                 raise PreviewBuildRequired("Preview files changed during validation.")
         except (UiAssetError, OSError, ValueError) as error:

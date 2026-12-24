@@ -8,9 +8,16 @@ GNU_MAKE=$4
 PLATFORM=$5
 DEPLOYMENT_TARGET=$6
 
+if [ "$INSTALL_DIR" != "$(dirname "$BUILD_DIR")/install" ]; then
+    echo "The FFmpeg install directory must be the build directory's sibling named install." >&2
+    exit 1
+fi
 rm -rf "$INSTALL_DIR"
 mkdir -p "$BUILD_DIR" "$INSTALL_DIR"
 cd "$BUILD_DIR"
+rm -rf src
+cp -R "$SOURCE_DIR" src
+chmod +x src/ffbuild/*.sh
 
 HOST_SDK_PATH=$(xcrun --sdk macosx --show-sdk-path)
 HOST_CC=$(xcrun --sdk macosx --find clang)
@@ -30,8 +37,8 @@ else
     LINKAGE_ARGS="--install-name-dir=@rpath --enable-shared --disable-static"
 fi
 
-"$SOURCE_DIR/configure" \
-    --prefix="$INSTALL_DIR" \
+sh src/configure \
+    --prefix=../install \
     $PLATFORM_ARGS \
     $LINKAGE_ARGS \
     --disable-gpl \

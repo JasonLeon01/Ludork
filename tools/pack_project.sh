@@ -118,45 +118,8 @@ fi
 "$TOOLCHAIN_DIRECTORY/ludork-pack" metadata resolve "$@"
 PACKAGE_NAME=$("$TOOLCHAIN_DIRECTORY/ludork-pack" metadata package-name --metadata "$PACKAGE_METADATA")
 APP_PATH="$DIST_DIR/$PACKAGE_NAME.app"
-if [ "$USE_LDPAK" -eq 1 ]; then
-    "$TOOLCHAIN_DIRECTORY/ludork-assets" validate-ldpak-source "$PROJECT_DIR"
-fi
 PROJECT_MODE=$("$TOOLCHAIN_DIRECTORY/ludork-build" project-runtime-mode "$PROJECT_FILE")
 
-set --
-while IFS= read -r signing_argument; do
-    set -- "$@" "$signing_argument"
-done < "$SIGNING_ARGUMENT_FILE"
-
-if [ "$CHECK_ONLY" -eq 1 ]; then
-    "$TOOLCHAIN_DIRECTORY/ludork-pack" macos-sign "$@" --check "$APP_PATH"
-    echo "Packaging prerequisites and signing material are ready."
-    exit 0
-fi
-
-"$TOOLCHAIN_DIRECTORY/ludork-pack" content validate-exports "$PROJECT_DIR"
-if [ "$PROJECT_MODE" = "standalone" ]; then
-    if [ "$ENCRYPT_SAVES" -eq 1 ]; then
-        echo "The --encrypt-saves packaging option requires a C++ Source project. Standalone projects can set SAVE_AS_LDC = true globally before all require calls in Scripts/Entry.lua." >&2
-        exit 1
-    fi
-    RUNTIME_DIR="$PROJECT_DIR"
-else
-    if [ ! -f "$PROJECT_DIR/CMakeLists.txt" ]; then
-        echo "CMakeLists.txt was not found: $PROJECT_DIR/CMakeLists.txt" >&2
-        exit 1
-    fi
-    LUDORK_SAVE_AS_LDC="$ENCRYPT_SAVES" \
-        sh "$TOOLS_DIR/build_standalone.sh" "$PROJECT_DIR" "$TEMPORARY_DIR/runtime" Release
-    RUNTIME_DIR="$TEMPORARY_DIR/runtime"
-fi
-
-mkdir -p "$DIST_DIR"
-if [ "$USE_LDPAK" -eq 1 ]; then
-    "$TOOLCHAIN_DIRECTORY/ludork-assets" validate-ldpak-source "$PROJECT_DIR"
-fi
-"$TOOLCHAIN_DIRECTORY/ludork-pack" macos-bundle \
-    "$PROJECT_DIR" "$RUNTIME_DIR" "$APP_PATH" --metadata "$PACKAGE_METADATA"
 set --
 if [ "$USE_LUAC" -eq 1 ]; then
     set -- "$@" --compile-lua
@@ -170,6 +133,41 @@ fi
 if [ "$USE_LDPAK" -eq 1 ]; then
     set -- "$@" --use-ldpak
 fi
+
+if [ "$PROJECT_MODE" != "standalone" ]; then
+    if [ "$ENCRYPT_SAVES" -eq 1 ]; then
+        set -- "$@" --encrypt-saves
+    fi
+    if [ "$CHECK_ONLY" -eq 1 ]; then
+        set -- "$@" --check
+    fi
+    while IFS= read -r signing_argument; do
+        set -- "$@" "$signing_argument"
+    done < "$SIGNING_ARGUMENT_FILE"
+    "$TOOLCHAIN_DIRECTORY/ludork-pack" macos-pack "$@" --metadata "$PACKAGE_METADATA" "$PROJECT_DIR" "$DIST_DIR"
+    exit 0
+fi
+
+if [ "$ENCRYPT_SAVES" -eq 1 ]; then
+    echo "The --encrypt-saves packaging option requires a C++ Source project. Standalone projects can set SAVE_AS_LDC = true globally before all require calls in Scripts/Entry.lua." >&2
+    exit 1
+fi
+if [ "$USE_LDPAK" -eq 1 ]; then
+    "$TOOLCHAIN_DIRECTORY/ludork-assets" validate-ldpak-source "$PROJECT_DIR"
+fi
+if [ "$CHECK_ONLY" -eq 1 ]; then
+    set --
+    while IFS= read -r signing_argument; do
+        set -- "$@" "$signing_argument"
+    done < "$SIGNING_ARGUMENT_FILE"
+    "$TOOLCHAIN_DIRECTORY/ludork-pack" macos-sign "$@" --check "$APP_PATH"
+    echo "Packaging prerequisites and signing material are ready."
+    exit 0
+fi
+"$TOOLCHAIN_DIRECTORY/ludork-pack" content validate-exports "$PROJECT_DIR"
+mkdir -p "$DIST_DIR"
+"$TOOLCHAIN_DIRECTORY/ludork-pack" macos-bundle \
+    "$PROJECT_DIR" "$PROJECT_DIR" "$APP_PATH" --metadata "$PACKAGE_METADATA"
 UI_REGISTRY=$("$TOOLCHAIN_DIRECTORY/ludork-build" preview registry "$PROJECT_DIR")
 "$TOOLCHAIN_DIRECTORY/ludork-pack" finalize-package "$@" --registry "$UI_REGISTRY" \
     "$APP_PATH/Contents/Resources"

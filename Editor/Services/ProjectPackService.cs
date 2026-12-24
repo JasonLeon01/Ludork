@@ -130,8 +130,13 @@ public sealed record ProjectPackOptions(
     internal ServerPackSettings? ServerPackage { get; init; }
 
     internal static bool SupportsVirtualJoystick(ProjectPackKind kind, ProjectPackPlatform? platform) =>
-        kind == ProjectPackKind.Game && platform is ProjectPackPlatform.IOS or ProjectPackPlatform.HarmonyOS
-            or ProjectPackPlatform.Android or ProjectPackPlatform.WebGL;
+        kind switch
+        {
+            ProjectPackKind.Game => platform is ProjectPackPlatform.IOS or ProjectPackPlatform.HarmonyOS
+                or ProjectPackPlatform.Android or ProjectPackPlatform.WebGL,
+            ProjectPackKind.XcodeProject => platform == ProjectPackPlatform.IOS,
+            _ => false,
+        };
 }
 
 public sealed record ProjectPackResult(
@@ -227,6 +232,10 @@ public sealed class ProjectPackService
         bool macOS = OperatingSystem.IsMacOS();
         bool desktop = windows && options.Platform == ProjectPackPlatform.Win32
             || macOS && options.Platform == ProjectPackPlatform.MacOS;
+        if (options.Kind == ProjectPackKind.XcodeProject)
+            return (windows || macOS) && options.Platform is ProjectPackPlatform.MacOS or ProjectPackPlatform.IOS
+                ? new("xcode-project", XcodePlatform: options.Platform == ProjectPackPlatform.MacOS ? "macos" : "ios")
+                : null;
         if (options.Kind == ProjectPackKind.Standalone)
             return desktop ? new("standalone-pack") : null;
         if (desktop)
@@ -249,6 +258,14 @@ public sealed class ProjectPackService
         if (options.EnableH5motaApi && (options.Kind != ProjectPackKind.Game || options.Platform != ProjectPackPlatform.WebGL))
             return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid,
                 "The h5mota API requires a WebGL game package.");
+        if (options.Kind == ProjectPackKind.XcodeProject
+            && (options.Server.Enabled || options.ServerPackage is not null
+                || options.MacOSSigning is not null || options.IOSSigning is not null
+                || options.AndroidSigning is not null || options.HarmonySigning is not null
+                || options.UseTemporaryAndroidSigning || options.ExportToIPhone
+                || options.ExportToHarmonyDevice || options.ExportToAndroidDevice))
+            return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid,
+                "Xcode project export does not accept server, signing or device options.");
         if (options.Kind == ProjectPackKind.Server)
         {
             ProjectPackResult? failure = inspectProject(Path.Combine(projectPath, "Main.proj"),
@@ -339,7 +356,8 @@ public sealed class ProjectPackService
         bool exportToDevice = (options.Platform == ProjectPackPlatform.HarmonyOS && options.ExportToHarmonyDevice)
             || (options.Platform == ProjectPackPlatform.Android && options.ExportToAndroidDevice);
         PackSigning signing = createSigning(options);
-        bool requiresPreflight = standalone || options.Platform == ProjectPackPlatform.IOS
+        bool requiresPreflight = standalone || options.Kind == ProjectPackKind.XcodeProject
+            || options.Platform == ProjectPackPlatform.IOS
             || options.Platform == ProjectPackPlatform.HarmonyOS
             || options.Platform == ProjectPackPlatform.Android
             || options.Platform == ProjectPackPlatform.WebGL
@@ -362,12 +380,12 @@ public sealed class ProjectPackService
         {
             if (options.Platform == ProjectPackPlatform.Linux)
             {
-                ProjectPackResult? prepareFailure = executionFailure(await executeAsync("--prepare"), options.Platform);
+                ProjectPackResult? prepareFailure = executionFailure(await executeAsync("--prepare"), options);
                 if (prepareFailure is not null)
                     return prepareFailure;
             }
             PackExecutionResult preflight = await executeAsync("--check");
-            ProjectPackResult? preflightFailure = executionFailure(preflight, options.Platform);
+            ProjectPackResult? preflightFailure = executionFailure(preflight, options);
             if (preflightFailure is not null)
                 return preflightFailure;
         }
@@ -390,7 +408,7 @@ public sealed class ProjectPackService
                         ProjectPackFailure.PluginPreparationFailed,
                         preparation.Error);
                 }
-                if (!await exportState.CheckAsync(cancellationToken))
+                if (!await exportState.CheckAsync(cancellationToken, options.Kind == ProjectPackKind.XcodeProject))
                     return ProjectPackResult.Failed(ProjectPackFailure.ExportFailed, exportState.Detail);
             }
         }
@@ -406,15 +424,13 @@ public sealed class ProjectPackService
         if (requiresPreflight)
         {
             PackExecutionResult buildPreflight = await executeAsync("--check");
-            ProjectPackResult? buildPreflightFailure = executionFailure(
-                buildPreflight,
-                options.Platform);
+            ProjectPackResult? buildPreflightFailure = executionFailure(buildPreflight, options);
             if (buildPreflightFailure is not null)
                 return buildPreflightFailure;
         }
 
         PackExecutionResult execution = await executeAsync();
-        return executionFailure(execution, options.Platform)
+        return executionFailure(execution, options)
             ?? ProjectPackResult.Completed();
     }
 
@@ -436,7 +452,9 @@ public sealed class ProjectPackService
             return ProjectPackResult.Failed(ProjectPackFailure.ServerConfigurationInvalid, LocaleService.Get(serverError));
         if (options.EnableVirtualJoystick && !ProjectPackOptions.SupportsVirtualJoystick(options.Kind, options.Platform))
             return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid,
-                "The virtual joystick requires an Android, iOS, HarmonyOS or WebGL game package.");
+                "The virtual joystick requires an Android, iOS, HarmonyOS or WebGL target.");
+        if (options.Kind == ProjectPackKind.XcodeProject && isStandalone)
+            return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid, "Xcode project export requires a C++ Source project.");
         if (options.Platform == ProjectPackPlatform.WebGL &&
             (options.EncryptShaders || options.EncryptData || options.EncryptSaves || options.UseLdPak))
         {
@@ -741,6 +759,8 @@ public sealed class ProjectPackService
         if (options.Platform == ProjectPackPlatform.Linux)
             optionText += $" --distribution \"{options.WslDistribution}\"";
         string invocation = command.IsScript ? tool : tool + " " + command.Name;
+        if (command.XcodePlatform is not null)
+            invocation += " --platform " + command.XcodePlatform;
         writeOutput($"> {invocation}{(mode is null ? string.Empty : " " + mode)}{optionText} \"{projectPath}\"");
 
         try
@@ -809,7 +829,7 @@ public sealed class ProjectPackService
 
     private static ProjectPackResult? executionFailure(
         PackExecutionResult execution,
-        ProjectPackPlatform platform)
+        ProjectPackOptions options)
     {
         if (execution.Cancelled)
             return ProjectPackResult.Failed(ProjectPackFailure.Cancelled, string.Empty);
@@ -817,6 +837,9 @@ public sealed class ProjectPackService
             return ProjectPackResult.Failed(ProjectPackFailure.LaunchFailed, execution.LaunchError);
         if (execution.ExitCode == 0)
             return null;
+        if (options.Kind == ProjectPackKind.XcodeProject)
+            return ProjectPackResult.Failed(ProjectPackFailure.PackFailed, execution.ExitCode.ToString());
+        ProjectPackPlatform platform = options.Platform;
         if (platform == ProjectPackPlatform.IOS)
         {
             ProjectPackFailure failure = execution.ExitCode switch
@@ -945,7 +968,12 @@ public sealed class ProjectPackService
             startInfo.Environment[ProjectToolConstants.ExcludedFilesEnvironment] =
                 string.Join('\n', packaging.ExcludedFiles);
         }
-        if (options.Kind == ProjectPackKind.Game)
+        if (command.XcodePlatform is not null)
+        {
+            startInfo.ArgumentList.Add("--platform");
+            startInfo.ArgumentList.Add(command.XcodePlatform);
+        }
+        if (options.Kind is ProjectPackKind.Game or ProjectPackKind.XcodeProject)
         {
             startInfo.ArgumentList.Add("--version");
             startInfo.ArgumentList.Add(options.Version);
@@ -1077,7 +1105,7 @@ public sealed class ProjectPackService
         OutputReceived?.Invoke(this, text + Environment.NewLine);
     }
 
-    private sealed record PackCommand(string Name, bool IsScript = false)
+    private sealed record PackCommand(string Name, bool IsScript = false, string? XcodePlatform = null)
     {
         public string? FindTool() => IsScript
             ? EditorRuntimePaths.FindBuildTool(Name)

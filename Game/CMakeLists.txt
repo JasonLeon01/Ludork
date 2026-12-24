@@ -6,6 +6,11 @@ endif()
 
 project(Main LANGUAGES C CXX)
 
+option(LUDORK_XCODE_PROJECT "Build the native code for an exported Xcode project" OFF)
+if(LUDORK_XCODE_PROJECT AND NOT APPLE)
+    message(FATAL_ERROR "The exported Xcode project requires an Apple SDK.")
+endif()
+
 set(LUDORK_PROJECT_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 get_filename_component(LUDORK_BUILD_DIRECTORY_NAME "${CMAKE_CURRENT_BINARY_DIR}" NAME)
 string(SHA256 LUDORK_BUILD_DIRECTORY_HASH "${CMAKE_CURRENT_BINARY_DIR}")
@@ -18,7 +23,7 @@ option(
     "Build the Game application and its project-specific runtime"
     ON)
 set(LUDORK_DESKTOP_PREVIEW_AVAILABLE ON)
-if(CMAKE_CROSSCOMPILING OR ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "iOS"
+if(LUDORK_XCODE_PROJECT OR CMAKE_CROSSCOMPILING OR ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "iOS"
    OR CMAKE_SYSTEM_NAME STREQUAL "OHOS")
     set(LUDORK_DESKTOP_PREVIEW_AVAILABLE OFF)
 endif()
@@ -113,8 +118,10 @@ if(LUDORK_BUILD_GAME_APPLICATION)
         include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkWebApplication.cmake")
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-        include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkIosApplication.cmake")
-        ludork_configure_ios_application(${LUDORK_APPLICATION_TARGET})
+        set_target_properties(Main PROPERTIES MACOSX_BUNDLE OFF)
+        target_link_libraries(Main PRIVATE SFML::Main)
+    elseif(LUDORK_XCODE_PROJECT)
+        set_target_properties(Main PROPERTIES MACOSX_BUNDLE OFF INSTALL_RPATH "@loader_path/../Frameworks")
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkLinuxPlayer.cmake")
     endif()

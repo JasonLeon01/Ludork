@@ -1,22 +1,23 @@
-ludork_get_tool(LUDORK_TOOL_ASSETS assets)
-
-ludork_add_impl_boundary_validation_target(
-    ImplBoundaryValidate
-    "${CMAKE_CURRENT_SOURCE_DIR}")
-add_dependencies(Engine ImplBoundaryValidate)
-if(LUDORK_BUILD_PREVIEW_HOST)
-    add_dependencies(Engine PreviewHost)
-else()
-    if(NOT LUDORK_UI_REGISTRY_PATH OR NOT EXISTS "${LUDORK_UI_REGISTRY_PATH}")
-        message(FATAL_ERROR "LUDORK_UI_REGISTRY_PATH must identify the desktop project's UI registry JSON")
+if(NOT LUDORK_XCODE_PROJECT)
+    ludork_get_tool(LUDORK_TOOL_ASSETS assets)
+    ludork_add_impl_boundary_validation_target(
+        ImplBoundaryValidate
+        "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_dependencies(Engine ImplBoundaryValidate)
+    if(LUDORK_BUILD_PREVIEW_HOST)
+        add_dependencies(Engine PreviewHost)
+    else()
+        if(NOT LUDORK_UI_REGISTRY_PATH OR NOT EXISTS "${LUDORK_UI_REGISTRY_PATH}")
+            message(FATAL_ERROR "LUDORK_UI_REGISTRY_PATH must identify the desktop project's UI registry JSON")
+        endif()
+        add_custom_target(UiAssetValidate
+            COMMAND "${LUDORK_TOOL_ASSETS}"
+                ui-assets validate "${LUDORK_PROJECT_SOURCE_DIR}"
+                --registry "${LUDORK_UI_REGISTRY_PATH}"
+            WORKING_DIRECTORY "${LUDORK_PROJECT_SOURCE_DIR}"
+            VERBATIM)
+        add_dependencies(Engine UiAssetValidate)
     endif()
-    add_custom_target(UiAssetValidate
-        COMMAND "${LUDORK_TOOL_ASSETS}"
-            ui-assets validate "${LUDORK_PROJECT_SOURCE_DIR}"
-            --registry "${LUDORK_UI_REGISTRY_PATH}"
-        WORKING_DIRECTORY "${LUDORK_PROJECT_SOURCE_DIR}"
-        VERBATIM)
-    add_dependencies(Engine UiAssetValidate)
 endif()
 
 set(LUA_CJSON_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Engine/ThirdParty/lua-cjson")

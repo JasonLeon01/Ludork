@@ -12,7 +12,7 @@
         FontFamily="{DynamicResource Editor.FontFamily}"
         Icon="/Editor/Assets/icon.ico">
     <Grid RowDefinitions="*,Auto">
-        <Grid x:Name="OptionsPanel" Margin="24,20,24,16" ColumnDefinitions="170,*" ColumnSpacing="20">
+        <Grid x:Name="OptionsPanel" Margin="24,20,24,16" ColumnDefinitions="200,*" ColumnSpacing="20">
             <Border Classes="editor-panel">
                 <ListBox x:Name="PlatformList" Background="Transparent" SelectionMode="Single" Padding="4" />
             </Border>
@@ -101,6 +101,7 @@
                                        Foreground="{DynamicResource Editor.ErrorBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                         <CheckBox x:Name="VirtualJoystickOption" IsVisible="False" IsChecked="False" />
+                        <TextBlock x:Name="XcodeProjectHint" IsVisible="False" TextWrapping="Wrap" />
                         <CheckBox x:Name="ExportToIPhoneOption" IsVisible="{Binding #IosPanel.IsVisible}" IsChecked="False" />
                         <CheckBox x:Name="ExportToHarmonyDeviceOption" IsVisible="{Binding #HarmonyPanel.IsVisible}" IsChecked="False" />
                         <CheckBox x:Name="ExportToAndroidDeviceOption" IsVisible="{Binding #AndroidPanel.IsVisible}" IsChecked="False" />

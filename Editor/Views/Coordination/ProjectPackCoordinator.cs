@@ -62,14 +62,16 @@ internal sealed class ProjectPackCoordinator(Window owner, EditorProjectSession 
         Task? closed = null;
         await operations.PackAsync(async token =>
         {
-            if (!packsServer && options.Platform != ProjectPackPlatform.Linux && !await compiler.EnsureAsync(token))
+            if (!packsServer && options.Kind != ProjectPackKind.XcodeProject
+                && options.Platform != ProjectPackPlatform.Linux && !await compiler.EnsureAsync(token))
                 return;
             await using System.IAsyncDisposable? suspension = !packsServer && System.OperatingSystem.IsWindows()
                 ? await session.PreviewService.Runtime.SuspendAsync() : null;
             PackLogDialog logDialog = new();
             ProjectPackService packService = new(session.ProjectPath, session.ProjectRunner.ExportState,
                 (writeOutput, exportToken) => EditorExportWorkflow.ExportAsync(
-                    logDialog, session.ProjectSave, session.ProjectRunner.ExportState, writeOutput, exportToken));
+                    logDialog, session.ProjectSave, session.ProjectRunner.ExportState, writeOutput, exportToken,
+                    options.Kind == ProjectPackKind.XcodeProject));
             packLogDialog = logDialog;
             packService.OutputReceived += (_, text) => logDialog.AppendLog(text);
             closed = logDialog.ShowDialog(owner);

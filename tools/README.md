@@ -27,6 +27,7 @@ The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` crea
 | `ludork-pack linux-pack` | Build a Linux x86_64 AppImage from a C++ Source project on Windows using WSL2 |
 | `ludork-pack web-pack` | Build a C++ Source game as a WebGL 2 website with Emscripten |
 | `ludork-pack ios-pack` | Build an iOS 16.3-or-newer IPA on macOS, with optional manual signing |
+| `ludork-pack xcode-project` | Export a [macOS or iOS Xcode project](#xcode-projects) on Windows or macOS |
 | `ludork-pack harmony-pack` | Build a HarmonyOS API 22 arm64-v8a HAP on macOS, with optional signing and device export |
 | `ludork-pack android-pack` | Build an Android arm64-v8a Release APK on Windows or macOS, unsigned by default with optional signing and device export |
 | `ludork-editor package --repository-root .` | Publish and validate the self-contained Windows x64 editor or the macOS Apple Silicon editor DMG |
@@ -72,7 +73,9 @@ On macOS, the default editor build creates and ad-hoc signs `bin/<configuration>
 
 Launch the compiled editor with `--mcp --project <absolute-path-to-Main.proj>`. The packaged executable is `Ludork.exe` at the installation root on Windows or `Ludork.app/Contents/MacOS/Ludork` on macOS. The default connection can inspect one project. Enable selected operations with `--allow edit,run,delete` and repeat `--import-root <absolute-directory>` for allowed sources of imported media. Deletion also requires edit access. New Project can install the [project guides](../Editor/AgentTemplates/) and local read-only client settings. See [Connecting AI tools with MCP](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F15).
 
-With `--allow run`, `ludork_project_start` accepts `{"operation":"web-pack","enableH5motaApi":true}` for a saved C++ Source project. The editor runs Export and the before-Pack hooks, uses the saved version and Dev setting, and writes to the project's `dist` directory with Ludork Server disabled. The WebGL-only flags `enableH5motaApi`, `compileLua` and `enableVirtualJoystick` default to `false`. Track the returned `taskId` with `ludork_task_status` and `ludork_task_logs`, or pass it to `ludork_task_cancel`.
+With `--allow run`, `ludork_project_start` accepts `web-pack`, `macos-xcode` and `ios-xcode` for a saved C++ Source project on Windows or macOS. The editor runs Export and the before-Pack hooks, uses the saved version and Dev setting, and writes to the project's `dist` directory without server credentials. Track the returned `taskId` with `ludork_task_status` and `ludork_task_logs`, or pass it to `ludork_task_cancel`.
+
+For example, `{"operation":"ios-xcode","compileLua":true,"enableVirtualJoystick":true}` exports an iOS project with bytecode and an on-screen stick. All flags default to `false`. All three operations accept `compileLua`. WebGL and iOS accept `enableVirtualJoystick`. Only WebGL accepts `enableH5motaApi`. Both Xcode exports accept `encryptData`, `encryptShaders`, `encryptSaves` and `useLdPak`.
 
 To expose a trusted plug-in's registered tools, repeat `--allow-plugin <exact-ID>` for each plug-in. Operation permissions still apply. Initial discovery lists built-ins without launching the desktop. Call `ludork_project_status` to connect, then refresh `tools/list` and compare it with `ludork_capabilities` on that connection. For resource fields and constraints, call `ludork_resource_schema` with a section and optionally an existing key.
 
@@ -502,7 +505,7 @@ Desktop game preferences and saves use `~/<APP_NAME>/` in editor Play, IDE launc
 | `--compile-lua` | Compile staged scripts to `.luac` with `luac -s`. Join and compile `compiledContent.lua` and `compiledContent.meta` separately, replacing each array with a single Base64 bytecode string in staging. Selecting the whole `Scripts` directory via a packaging hook compiles both fields as well, whereas compiling only a subdirectory leaves them as source lines. The game selects the loader from the field type and rejects mixed representations. |
 | `--encrypt-data` | Convert staged JSON, including embedded material GLSL, to binary `.ldc` independently of Lua compilation. WebGL uses JSON. |
 | `--encrypt-shaders` | Encrypt standalone shader files in `Assets/Shaders`. Materials remain readable JSON when data encryption is off. |
-| `--enable-virtual-joystick` | Include the on-screen stick in `android-pack`, `ios-pack`, `harmony-pack` or `web-pack` builds. Defaults to off. It is visible on title, menu and map screens on mobile devices and in browsers. The default game uses its four directions for map movement. |
+| `--enable-virtual-joystick` | Include the on-screen stick in `android-pack`, `ios-pack`, `xcode-project --platform ios`, `harmony-pack` or `web-pack` builds. Defaults to off. It is visible on title, menu and map screens on mobile devices and in browsers. The default game uses its four directions for map movement. |
 | `--enable-h5mota-api` | Enable [h5mota integration](#webgl-game-packages) for this `web-pack` build. Defaults to off and works independently of Ludork Server. |
 | `--encrypt-saves` | Build a native C++ Source player with `LUDORK_SAVE_AS_LDC=ON`; Standalone rejects this option. |
 | `--use-ldpak` | Archive complete staged Assets/Data/pruned Scripts after encryption for native player packages. |
@@ -522,7 +525,7 @@ Final distribution symbol handling is platform-specific:
 | Windows | Exclude separate PDB files; do not run a generic strip tool on EXE/DLL files. |
 | Linux | Strip the staged native player during CMake installation into the AppDir. |
 | macOS | Apply `strip -x` to staged Main and real dynamic libraries, skipping symlinks, then sign. Preserve source `bin`, templates and shared preview libraries. |
-| iOS | Xcode strips before signing with `DEPLOYMENT_POSTPROCESSING=YES`, `STRIP_INSTALLED_PRODUCT=YES`, `STRIP_STYLE=non-global`; input static libraries remain intact. |
+| iOS | The Release build phase runs `strip -x` on the staged executable before signing. Input static libraries remain intact. |
 | Android | Apply NDK `llvm-strip --strip-unneeded` to staged `libludork.so` before Gradle packaging. |
 | HarmonyOS | Hvigor strips Release native libraries before HAP signing; do not modify signed HAPs. |
 
@@ -604,9 +607,30 @@ Server integration is disabled by default. Explicit `LUDORK_SERVER_ENABLED=1`, `
 
 Assembly and validation use a staging directory. Failed builds, signing or validation leave the previous successful output intact. Output paths cannot replace the source project or its ancestors, and outputs inside the source must be beneath `dist`. Output ancestors must not be symbolic links or junctions. Close running copies before replacing an existing output.
 
+## Xcode projects
+
+Run **Construct** and **Export** on a current C++ Source project. On Windows or macOS use the corresponding command from the installed Toolchain.
+
+```sh
+ludork-pack xcode-project --platform macos <project> [dist]
+ludork-pack xcode-project --platform ios --enable-virtual-joystick <project> [dist]
+```
+
+The output is `<dist>/<package-name>-<platform>-xcode/Main.xcodeproj`. The default destination is the project's `dist`. Move the entire containing directory to the Mac. **Re-exporting replaces that directory**, including local Xcode edits. Save any changes elsewhere first.
+
+Both export and `--check` require a valid local PreviewHost and its matching UI registry. Changing the Windows compiler alone does not invalidate them for Xcode export. If the preview is missing or invalid, run **Construct** and **Export** again. The `--check` option checks prerequisites and the output path without creating the project or checking signing credentials.
+
+Both commands accept the [game packaging options](#game-packaging-options) for versions, Lua bytecode, encryption and archives. The iOS command also accepts the virtual joystick option. Export prepares the Lua bindings, built-in shaders, runtime constants and game resources. Re-export after changing their inputs. Ordinary C++ implementation changes can be built directly in Xcode.
+
+Use Xcode and CMake 3.28 or newer on an Apple Silicon Mac. Install CMake in `/Applications/CMake.app` or make `cmake` available on the build path. The first build may download third-party source dependencies. The Mac builds FFmpeg from source when enabled. Select the shared **Main** scheme, choose a signing team for iOS and run on the Mac or a physical iOS device. Run uses Debug and Archive uses Release. No Ludork installation is required on the target Mac.
+
+The exported project leaves Ludork Server disabled by default. To enable it for one configuration, create `~/Library/Application Support/Ludork/Xcode/<bundle-identifier>/Debug.json` or `Release.json` on the Mac with string fields `url` and `key`. Use the [packaged client settings](#ludork-server) for a reachable server. Rebuild after changing or removing the file. Each enabled build embeds the project key in its executable.
+
+For direct C++ Source packaging, `tools/pack_project.sh` on macOS and `ludork-pack ios-pack` reuse a valid preview or build PreviewHost when its files are missing. This step requires the existing project Export and native enum modules. It does not run during `--check`. Both commands generate the same project in a temporary directory and run `xcodebuild` in Release. They use the existing packaging server settings independently of the Mac's local Xcode configuration. Standalone macOS packaging uses the prebuilt runtime.
+
 ## macOS signing and notarisation
 
-On macOS, `pack_project.sh` and `ludork-editor package` use `ludork-pack macos-sign`. With no identity they apply ad-hoc signatures. With a real identity they sign nested code before sealing the bundle, with hardened runtime and secure timestamps. Entitlements apply to the main executable. `Contents/MacOS` non-Mach-O signatures use extended attributes that must survive distribution. Editor packaging verifies the complete app before/after DMG creation and on the mounted final image.
+On macOS, `pack_project.sh` and `ludork-editor package` use the same signing service as `ludork-pack macos-sign`. With no identity they apply ad-hoc signatures. With a real identity they sign nested code before sealing the bundle, with hardened runtime and secure timestamps. Entitlements apply to the main executable. `Contents/MacOS` non-Mach-O signatures use extended attributes that must survive distribution. Editor packaging verifies the complete app before/after DMG creation and on the mounted final image.
 
 | Command line | Environment variable |
 |---|---|

@@ -30,6 +30,7 @@ public sealed class ProjectStateWorker : IDisposable
     private string? toolPath;
     private string? toolIdentity;
     private PreviewRuntimeSnapshot? preview;
+    private PreviewRuntimeSnapshot? xcodePreview;
     private long requestId;
     private volatile bool disposed;
 
@@ -41,16 +42,21 @@ public sealed class ProjectStateWorker : IDisposable
 
     internal sealed record PreviewResult(PreviewRuntimeSnapshot? Snapshot, bool Building = false, string? Error = null);
 
-    internal Task<PreviewResult> ReadPreviewAsync(CancellationToken cancellationToken)
-        => executeAsync(RuntimeConstants.WorkerPreview, cancellationToken, null, readPreview);
-
-    private PreviewResult readPreview(JsonElement result, string _)
+    internal Task<PreviewResult> ReadPreviewAsync(CancellationToken cancellationToken, bool xcodeProject = false)
     {
+        bool useXcodePreview = xcodeProject && OperatingSystem.IsWindows();
+        return executeAsync(RuntimeConstants.WorkerPreview, cancellationToken, null,
+            (result, _) => readPreview(result, useXcodePreview), useXcodePreview);
+    }
+
+    private PreviewResult readPreview(JsonElement result, bool xcodeProject)
+    {
+        PreviewRuntimeSnapshot? current = xcodeProject ? xcodePreview : preview;
         PreviewResult next = result.GetProperty("status").GetString() switch
         {
             RuntimeConstants.WorkerReady => new(result.GetProperty("snapshot").Deserialize<PreviewRuntimeSnapshot>(snapshotOptions)
                 ?? throw new InvalidDataException("Project state checker returned an empty preview snapshot.")),
-            RuntimeConstants.WorkerUnchanged => new(preview ?? throw new InvalidDataException(
+            RuntimeConstants.WorkerUnchanged => new(current ?? throw new InvalidDataException(
                 "Project state checker reported an unchanged preview without a current snapshot.")),
             RuntimeConstants.WorkerBuilding => new(null, Building: true),
             RuntimeConstants.WorkerMissing => new(null),
@@ -58,7 +64,10 @@ public sealed class ProjectStateWorker : IDisposable
                 ?? throw new InvalidDataException("Project state checker returned an empty preview error.")),
             _ => throw new InvalidDataException("Project state checker returned an invalid preview status."),
         };
-        preview = next.Snapshot;
+        if (xcodeProject)
+            xcodePreview = next.Snapshot;
+        else
+            preview = next.Snapshot;
         return next;
     }
 
@@ -67,7 +76,7 @@ public sealed class ProjectStateWorker : IDisposable
         => executeAsync(operation, cancellationToken, configuration, static (result, identity) => (result.Clone(), identity));
 
     private async Task<T> executeAsync<T>(string operation, CancellationToken cancellationToken,
-        string? configuration, Func<JsonElement, string, T> readResult)
+        string? configuration, Func<JsonElement, string, T> readResult, bool xcodeProject = false)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
@@ -85,7 +94,7 @@ public sealed class ProjectStateWorker : IDisposable
             Process active = process!;
             using CancellationTokenRegistration registration = cancellation.Token.Register(() => ToolProcessRunner.TryKillProcessTree(active));
             long id = ++requestId;
-            string request = JsonSerializer.Serialize(new { version = RuntimeConstants.WorkerVersion, id, operation, configuration });
+            string request = JsonSerializer.Serialize(new { version = RuntimeConstants.WorkerVersion, id, operation, configuration, xcodeProject });
             await active.StandardInput.WriteLineAsync(request.AsMemory(), cancellation.Token).ConfigureAwait(false);
             await active.StandardInput.FlushAsync(cancellation.Token).ConfigureAwait(false);
             string? line = await active.StandardOutput.ReadLineAsync(cancellation.Token).ConfigureAwait(false);
@@ -213,6 +222,7 @@ public sealed class ProjectStateWorker : IDisposable
         }
         process = null;
         preview = null;
+        xcodePreview = null;
         errorOutput = null;
         toolPath = null;
         toolIdentity = null;

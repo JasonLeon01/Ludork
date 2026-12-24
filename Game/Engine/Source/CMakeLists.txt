@@ -7,9 +7,11 @@ add_subdirectory(Media)
 set(LUDORK_CORE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 get_filename_component(LUDORK_RUNTIME_SOURCE_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/../Runtime" ABSOLUTE)
-file(REMOVE
-    "${LUDORK_PROJECT_SOURCE_DIR}/Scripts/CoreSystem_meta.lua"
-    "${LUDORK_PROJECT_SOURCE_DIR}/Scripts/stub/CoreSystem.d.lua")
+if(NOT LUDORK_XCODE_PROJECT)
+    file(REMOVE
+        "${LUDORK_PROJECT_SOURCE_DIR}/Scripts/CoreSystem_meta.lua"
+        "${LUDORK_PROJECT_SOURCE_DIR}/Scripts/stub/CoreSystem.d.lua")
+endif()
 set(LUDORK_OBSOLETE_CORE_SYSTEM_CONFIGS
     Debug Release RelWithDebInfo MinSizeRel
     ${CMAKE_CONFIGURATION_TYPES}
@@ -50,6 +52,8 @@ function(ludork_configure_core_target target)
 endfunction()
 
 if(LUDORK_BUILD_GAME_APPLICATION)
+include("${LUDORK_RUNTIME_SOURCE_DIR}/cmake/LudorkBindings.cmake")
+if(NOT LUDORK_XCODE_PROJECT)
 if(NOT DEFINED LUASF_CALLBACK_CODECS_FILE OR
    NOT IS_ABSOLUTE "${LUASF_CALLBACK_CODECS_FILE}" OR
    NOT EXISTS "${LUASF_CALLBACK_CODECS_FILE}")
@@ -70,7 +74,6 @@ set(LUDORK_BINDING_SCRIPTS_DIRECTORY
     "${LUDORK_PROJECT_SOURCE_DIR}/Scripts")
 set(LUDORK_BINDING_ANNOTATIONS_HEADER
     "${LUDORK_RUNTIME_SOURCE_DIR}/include/LudorkRuntimeBinding/Annotations.hpp")
-include("${LUDORK_RUNTIME_SOURCE_DIR}/cmake/LudorkBindings.cmake")
 ludork_discover_lua_binding_layouts(
     Engine "${CMAKE_CURRENT_SOURCE_DIR}/Core/include"
     Engine "${LUDORK_RUNTIME_SOURCE_DIR}/include/Runtime"
@@ -91,19 +94,22 @@ if(LUDORK_WITH_LUA AND NOT CMAKE_CROSSCOMPILING AND NOT LUDORK_STATIC_LUA_MODULE
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../Tools/NativeStubDump"
         "${CMAKE_CURRENT_BINARY_DIR}/NativeStubDump")
 endif()
+endif()
 
 function(ludork_configure_core_library target generated_traits)
     ludork_configure_core_target(${target})
     set(bindings_target ${target}Bindings)
     ludork_configure_core_compilation(${bindings_target})
-    add_dependencies(${bindings_target} ${target}Stub)
+    if(NOT LUDORK_XCODE_PROJECT)
+        add_dependencies(${bindings_target} ${target}Stub)
+        add_dependencies(${target} ${target}Stub)
+    endif()
     target_link_libraries(${bindings_target} PRIVATE LuaGlue::LuaGlue LuaSF::LuaSF LuaSF::Lua)
     target_link_libraries(${target} PRIVATE ${bindings_target})
     target_precompile_headers(${bindings_target} PRIVATE
         "$<$<COMPILE_LANGUAGE:CXX>:${generated_traits}>")
     set(pch_disabled
         "$<BOOL:$<TARGET_PROPERTY:${bindings_target},DISABLE_PRECOMPILE_HEADERS>>")
-    add_dependencies(${target} ${target}Stub)
     if(TARGET LudorkNativeStubDump)
         add_dependencies(${target} LudorkNativeStubDump)
         ludork_copy_runtime_libraries(${target})
@@ -169,8 +175,10 @@ add_subdirectory(Global)
 add_subdirectory(GlobalFunctions)
 
 add_custom_target(LudorkCoreModules)
-add_dependencies(LudorkCoreModules
-    Engine GlobalCore GlobalFunctions LudorkSfEnumModules)
+add_dependencies(LudorkCoreModules Engine GlobalCore GlobalFunctions)
+if(NOT LUDORK_XCODE_PROJECT)
+    add_dependencies(LudorkCoreModules LudorkSfEnumModules)
+endif()
 if(TARGET LudorkNativeStubDump)
     add_dependencies(LudorkCoreModules
         EngineNativeStub GlobalCoreNativeStub GlobalFunctionsNativeStub)

@@ -58,21 +58,21 @@ def run_streaming(
         raise PackError(f"Command failed with exit code {result.returncode}: {command[0]}")
 
 
-def valid_developer_dir(path: pathlib.Path) -> bool:
+def valid_developer_dir(path: pathlib.Path, sdk_platform: str) -> bool:
     return (
         path.is_dir()
         and (path / "usr" / "bin" / "xcodebuild").is_file()
         and (
             path
             / "Platforms"
-            / "iPhoneOS.platform"
+            / f"{sdk_platform}.platform"
             / "Developer"
             / "SDKs"
         ).is_dir()
     )
 
 
-def resolve_developer_dir() -> pathlib.Path:
+def resolve_developer_dir(sdk_platform: str = "iPhoneOS") -> pathlib.Path:
     candidates: list[pathlib.Path] = []
     configured = os.environ.get("DEVELOPER_DIR", "").strip()
     if configured:
@@ -87,10 +87,10 @@ def resolve_developer_dir() -> pathlib.Path:
         if resolved in seen:
             continue
         seen.add(resolved)
-        if valid_developer_dir(resolved):
+        if valid_developer_dir(resolved, sdk_platform):
             return resolved
     raise PackError(
-        "A complete Xcode installation with the iPhoneOS SDK was not found.",
+        f"A complete Xcode installation with the {sdk_platform} SDK was not found.",
         EXIT_TOOLCHAIN,
     )
 
@@ -116,7 +116,7 @@ def require_cmake(cmake: pathlib.Path) -> str:
     return result.stdout.strip().splitlines()[0]
 
 
-def require_xcode_tools(developer_dir: pathlib.Path) -> dict[str, str]:
+def require_xcode_tools(developer_dir: pathlib.Path, sdk: str = "iphoneos") -> dict[str, str]:
     environment = os.environ.copy()
     environment["DEVELOPER_DIR"] = str(developer_dir)
     first_launch = run_capture(
@@ -132,7 +132,7 @@ def require_xcode_tools(developer_dir: pathlib.Path) -> dict[str, str]:
         raise PackError(message, EXIT_TOOLCHAIN)
     commands = (
         (["xcodebuild", "-version"], "xcodebuild"),
-        (["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], "iPhoneOS SDK"),
+        (["xcrun", "--sdk", sdk, "--show-sdk-path"], f"{sdk} SDK"),
     )
     values: dict[str, str] = {}
     for command, label in commands:

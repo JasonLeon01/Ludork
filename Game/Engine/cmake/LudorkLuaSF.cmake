@@ -1,8 +1,11 @@
-set(LUASF_GENERATE_LUA_STUB ${LUDORK_WITH_LUA} CACHE BOOL
-    "Generate Lua language-server stub from the built LuaSF module" FORCE)
-if(LUDORK_WITH_LUA)
+if(LUDORK_WITH_LUA AND NOT LUDORK_XCODE_PROJECT)
+    set(LUASF_GENERATE_LUA_STUB ON CACHE BOOL
+        "Generate Lua language-server stub from the built LuaSF module" FORCE)
     set(LUASF_LUA_STUB_OUTPUT
         "${CMAKE_CURRENT_SOURCE_DIR}/Scripts/stub/LuaSF.d.lua")
+else()
+    set(LUASF_GENERATE_LUA_STUB OFF CACHE BOOL
+        "Generate Lua language-server stub from the built LuaSF module" FORCE)
 endif()
 set(
     LUDORK_LUASF_SOURCE_DIR
@@ -96,6 +99,11 @@ function(ludork_add_external_sfml)
     set(SFML_BUILD_DOC OFF)
     set(SFML_BUILD_TEST_SUITE OFF)
     add_subdirectory("${LUDORK_SFML_SOURCE_DIR}" SFML)
+    if(LUDORK_XCODE_PROJECT AND CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        foreach(target IN ITEMS sfml-main sfml-system sfml-window sfml-graphics sfml-audio sfml-network)
+            target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:OBJC,OBJCXX>:-fobjc-arc>")
+        endforeach()
+    endif()
     if(EMSCRIPTEN)
         # SFML compiles its PNG decoder and encoder in Image.cpp.
         set_property(SOURCE "${LUDORK_SFML_SOURCE_DIR}/src/SFML/Graphics/Image.cpp"
@@ -132,7 +140,8 @@ if(MSVC)
     endforeach()
 endif()
 
-if(WIN32 OR NOT LUDORK_WITH_LUA
+# SFML's unity exclusions use build-local paths, while Xcode can reuse external dependency sources.
+if(WIN32 OR NOT LUDORK_WITH_LUA OR LUDORK_XCODE_PROJECT
    OR CMAKE_SYSTEM_NAME STREQUAL "Linux"
    OR CMAKE_SYSTEM_NAME STREQUAL "iOS"
    OR CMAKE_SYSTEM_NAME STREQUAL "OHOS"

@@ -114,7 +114,7 @@ public sealed class ProjectExportService : IDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task<bool> CheckAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> CheckAsync(CancellationToken cancellationToken = default, bool xcodeProject = false)
     {
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         await operationLock.WaitAsync(cancellation.Token);
@@ -123,7 +123,7 @@ public sealed class ProjectExportService : IDisposable
             ExportRecord? record = readRecord();
             if (record is null || !record.Complete)
                 return setResult(false, "Export the project before playing.");
-            (ExportSnapshot snapshot, GeneralDataExport general) = await captureSnapshotAsync(cancellation.Token);
+            (ExportSnapshot snapshot, GeneralDataExport general) = await captureSnapshotAsync(cancellation.Token, xcodeProject);
             bool current = general.ObsoletePaths.Length == 0 && record.Snapshot is not null && sameInputs(record.Snapshot, snapshot)
                 && equalHashes(record.Snapshot.Outputs, snapshot.Outputs)
                 && sameEmbeddedOutputs(record.Snapshot, snapshot);
@@ -143,7 +143,8 @@ public sealed class ProjectExportService : IDisposable
     public async Task<ProjectExportResult> ExportAsync(
         Action<string> writeOutput,
         CancellationToken cancellationToken = default,
-        ProjectExternalChangeService? externalChanges = null)
+        ProjectExternalChangeService? externalChanges = null,
+        bool xcodeProject = false)
     {
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         await operationLock.WaitAsync(cancellation.Token);
@@ -152,7 +153,7 @@ public sealed class ProjectExportService : IDisposable
             ExportRecord? previous = readRecord();
             if (previous is not null)
                 await writeRecordAsync(previous with { Complete = false }, cancellation.Token);
-            (ExportSnapshot before, GeneralDataExport general) = await captureSnapshotAsync(cancellation.Token, includeOutputs: false);
+            (ExportSnapshot before, GeneralDataExport general) = await captureSnapshotAsync(cancellation.Token, xcodeProject, includeOutputs: false);
             PluginResult hooks = await pipeline.ExecuteAsync(ProjectOperationKind.Export, writeOutput, cancellation.Token);
             if (!hooks.Success)
                 return ProjectExportResult.Failed(hooks.Error);
@@ -164,7 +165,7 @@ public sealed class ProjectExportService : IDisposable
                 projectPath, "generate", writeOutput, cancellation.Token);
             if (!generation.Success)
                 return ProjectExportResult.Failed(generation.Details);
-            (ExportSnapshot after, GeneralDataExport exported) = await captureSnapshotAsync(cancellation.Token);
+            (ExportSnapshot after, GeneralDataExport exported) = await captureSnapshotAsync(cancellation.Token, xcodeProject);
             if (!sameInputs(before, after) || !sameEmbeddedOutputs(before, after))
                 return ProjectExportResult.Failed("Export inputs changed during export. Export the project again.");
             if (exported.ObsoletePaths.Length != 0)
@@ -181,7 +182,7 @@ public sealed class ProjectExportService : IDisposable
                 () => exported.Blueprints.CompileAsync(exported, cached, batch, cancellation.Token), cancellation.Token);
             MaterialExport.Snapshot materials = await Task.Run(() => exported.Materials.CompileAsync(
                 after.Inputs, prior?.Inputs, prior?.Materials, batch, cancellation.Token), cancellation.Token);
-            (ExportSnapshot verified, _) = await captureSnapshotAsync(cancellation.Token);
+            (ExportSnapshot verified, _) = await captureSnapshotAsync(cancellation.Token, xcodeProject);
             if (!sameInputs(after, verified) || !equalHashes(after.Outputs, verified.Outputs)
                 || !sameEmbeddedOutputs(after, verified))
                 return ProjectExportResult.Failed("Export inputs changed during export. Export the project again.");
@@ -216,9 +217,10 @@ public sealed class ProjectExportService : IDisposable
         }
     }
 
-    private Task<(ExportSnapshot, GeneralDataExport)> captureSnapshotAsync(CancellationToken cancellationToken, bool includeOutputs = true)
+    private Task<(ExportSnapshot, GeneralDataExport)> captureSnapshotAsync(
+        CancellationToken cancellationToken, bool xcodeProject, bool includeOutputs = true)
         => inspectDeclaredFilesAsync(files => (captureSnapshot(files, cancellationToken, includeOutputs), files.General),
-            cancellationToken);
+            cancellationToken, xcodeProject);
 
     private ExportSnapshot captureSnapshot(ExportFiles files, CancellationToken cancellationToken, bool includeOutputs)
     {
@@ -234,12 +236,16 @@ public sealed class ProjectExportService : IDisposable
     }
 
     private async Task<TResult> inspectDeclaredFilesAsync<TResult>(Func<ExportFiles, TResult> inspect,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool xcodeProject = false)
     {
         (JsonElement manifest, string toolIdentity) = await stateWorker.ExecuteAsync(RuntimeConstants.WorkerUiManifest, cancellationToken);
-        ProjectStateWorker.PreviewResult preview = await stateWorker.ReadPreviewAsync(cancellationToken);
+        ProjectStateWorker.PreviewResult preview = await stateWorker.ReadPreviewAsync(cancellationToken, xcodeProject);
         if (preview.Snapshot is null)
+        {
+            if (xcodeProject)
+                throw new InvalidDataException($"{LocaleService.Get("PACK_XCODE_PREVIEW_REQUIRED")} {preview.Error}".TrimEnd());
             throw new InvalidDataException(preview.Error ?? "Material export requires a current PreviewHost build.");
+        }
         return await Task.Run(() =>
         {
             GeneralDataExport general = new(projectPath, generalEnums, preview.Snapshot, cancellationToken);

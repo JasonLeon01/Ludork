@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 
 from . import tool_process
+from .apple_xcode import macos_info_plist
 from .package_contents import copy_package_inputs
 from .packaging_constants import GAME_BUILD_TOOL_FILES
 from .packaging_names import prepare_directory
@@ -234,11 +235,6 @@ def create_icon(project_dir: pathlib.Path, resources_dir: pathlib.Path) -> None:
         raise RuntimeError(f"iconutil did not generate {app_icon}")
 
 
-def bundle_identifier(app_name: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", app_name.lower()).strip("-")
-    return f"com.ludork.game.{slug or 'main'}"
-
-
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ludork-pack macos-bundle")
     parser.add_argument("project", type=pathlib.Path)
@@ -265,20 +261,7 @@ def main(arguments: list[str] | None = None) -> int:
     metadata.write_build_info(resources_dir)
     validate_resources(resources_dir)
     create_icon(project_dir, resources_dir)
-    plist = {
-        "CFBundleDevelopmentRegion": "en",
-        "CFBundleDisplayName": metadata.display_name,
-        "CFBundleExecutable": "Main",
-        "CFBundleIdentifier": bundle_identifier(metadata.app_name),
-        "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleIconFile": "AppIcon",
-        "CFBundleName": metadata.display_name,
-        "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": metadata.version,
-        "CFBundleVersion": metadata.apple_build_version,
-        "LSMinimumSystemVersion": "13.3",
-        "NSHighResolutionCapable": True,
-    }
+    plist = macos_info_plist(metadata)
     with (app_path / "Contents" / "Info.plist").open("wb") as stream:
         plistlib.dump(plist, stream, sort_keys=True)
     return 0

@@ -107,6 +107,20 @@ def prepare_output(project: pathlib.Path, dist: pathlib.Path, package_name: str)
 
 
 def prepare_directory(project: pathlib.Path, output: pathlib.Path) -> pathlib.Path:
+    output = validate_output_directory(project, output)
+    if output.exists():
+        try:
+            remove_tree(output)
+        except OSError as error:
+            raise PackError(
+                f"Unable to replace the existing package directory {output}: {error}",
+                EXIT_PROJECT,
+            ) from error
+    output.mkdir(parents=True)
+    return output
+
+
+def validate_output_directory(project: pathlib.Path, output: pathlib.Path) -> pathlib.Path:
     project = project.expanduser().resolve()
     output = output.expanduser().absolute()
     for path in (output, *output.parents):
@@ -119,15 +133,6 @@ def prepare_directory(project: pathlib.Path, output: pathlib.Path) -> pathlib.Pa
                  "Licenses", "ThirdPartySource", "Engine", "Application"):
         if output.is_relative_to(project / name):
             raise PackError(f"Package output overlaps project content: {output}", EXIT_PROJECT)
-    if output.exists():
-        if not output.is_dir():
-            raise PackError(f"Package directory conflicts with a file: {output}", EXIT_PROJECT)
-        try:
-            remove_tree(output)
-        except OSError as error:
-            raise PackError(
-                f"Unable to replace the existing package directory {output}: {error}",
-                EXIT_PROJECT,
-            ) from error
-    output.mkdir(parents=True)
+    if output.exists() and not output.is_dir():
+        raise PackError(f"Package directory conflicts with a file: {output}", EXIT_PROJECT)
     return output

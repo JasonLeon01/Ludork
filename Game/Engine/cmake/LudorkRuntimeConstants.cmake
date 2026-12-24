@@ -1,5 +1,14 @@
 include_guard(GLOBAL)
 
+set(LUDORK_SHADER_SOURCE_DIR "${LUDORK_PROJECT_SOURCE_DIR}/Engine/Shaders")
+add_library(LudorkRuntimeConstants INTERFACE)
+add_library(Ludork::RuntimeConstants ALIAS LudorkRuntimeConstants)
+if(LUDORK_XCODE_PROJECT)
+    target_include_directories(LudorkRuntimeConstants INTERFACE
+        "${LUDORK_PROJECT_SOURCE_DIR}/Generated" "${CMAKE_BINARY_DIR}/ServerConfig")
+    return()
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/LudorkToolchain.cmake")
 
 ludork_get_tool(LUDORK_TOOL_CODEGEN codegen)
@@ -10,7 +19,6 @@ set(LUDORK_RUNTIME_CONSTANTS_DIRECTORY
 set(LUDORK_SERVER_CONFIG_DIRECTORY
     "${LUDORK_INTERMEDIATE_DIRECTORY}/ServerConfig/$<CONFIG>")
 ludork_get_toolchain_dependencies(runtime_constants_dependencies)
-set(LUDORK_SHADER_SOURCE_DIR "${LUDORK_PROJECT_SOURCE_DIR}/Engine/Shaders")
 file(GLOB_RECURSE ludork_shader_sources CONFIGURE_DEPENDS
     "${LUDORK_SHADER_SOURCE_DIR}/*.vert" "${LUDORK_SHADER_SOURCE_DIR}/*.frag"
     "${LUDORK_SHADER_SOURCE_DIR}/*.geom")
@@ -45,8 +53,6 @@ add_custom_target(RuntimeConstantsGenerate
         "${LUDORK_SERVER_CONFIG_DIRECTORY}/LudorkGenerated/ServerConfig.hpp"
     DEPENDS ${runtime_constants_dependencies} ${ludork_shader_sources}
     VERBATIM)
-add_library(LudorkRuntimeConstants INTERFACE)
-add_library(Ludork::RuntimeConstants ALIAS LudorkRuntimeConstants)
 add_dependencies(LudorkRuntimeConstants RuntimeConstantsGenerate)
 target_include_directories(LudorkRuntimeConstants INTERFACE
     "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}" "${LUDORK_SERVER_CONFIG_DIRECTORY}")
