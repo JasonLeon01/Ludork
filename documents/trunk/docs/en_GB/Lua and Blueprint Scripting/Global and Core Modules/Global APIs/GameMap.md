@@ -90,6 +90,16 @@ Each `GameMap` owns a separate fog controller. The runtime Lua methods `getFogSe
 
 The Game project filters hidden Actors from enemy lists and movement hazards. Visibility changes refresh cached danger before the next query without waiting for a Tick.
 
+### Layer visibility at runtime
+
+Layers on ordinary maps are visible by default. Use `map:setLayerVisible("bridge", false)` to hide the `bridge` layer and `map:setLayerVisible("bridge", true)` to show it again. `map:isLayerVisible("bridge")` returns the current layer flag. Both methods raise an error if the layer does not exist.
+
+Hiding a layer removes it from view and excludes its terrain from movement checks. The map stops updating its Actors and skips them in position and range queries, collision, overlap and pathfinding. They receive no `onCollision` or `onOverlap` events. You can still find them by tag or through `getAllActors()`.
+
+Hiding a layer keeps its Actors alive and preserves their individual `visible` flags. Restoring the layer does not trigger another `onCreate` event. For example, a hidden chest on the bridge remains hidden when the bridge reappears.
+
+Changes apply to this map instance. To restore the bridge after a floor change or loading a save, store its state in a game variable. Place an Actor on a layer that stays visible. In its `onCreate` event, read the variable and pass it to [SetLayerVisible](<../../Node Functions/GameMap.md#gamemap>).
+
 ### Disconnected regions
 
 `GameMap.HideDisconnectedRegions` enables native region hiding for ordinary finite maps. Configure its startup value with [`hideDisconnectedRegions` in Magic Tower Gameplay](<../../../Game Templates/Magic Tower/Gameplay Configuration and Saves.md#shared-gameplay-configuration>), set the module default before constructing maps, or call `setHideDisconnectedRegions(enabled)` on an existing map. `GameMap` skips this default for `sparseWorldConfig`; calling the native setter with `true` on a sparse world raises an error.
@@ -132,6 +142,8 @@ The map delegates `findPath(start, goal, actor, excludedAnchors?)` to the Actor'
 | `getCamera` | — | `camera: GlobalCore.Camera` | Pure. |
 | `setCamera` | `camera: GlobalCore.Camera` | — | Exec (`default`). |
 | `getTilemap` | — | `tilemap: Engine.Tilemap` | Pure. |
+| `isLayerVisible` | `layerName: string` | `visible: bool` | Pure. |
+| `setLayerVisible` | `layerName: string`, `visible: bool` | — | Exec (`default`). |
 | `getTerrainTile` | `layerName: string`, `position: sf.Vector2i` | `tileID: any` | Pure. |
 | `getTerrainTilePositions` | `layerName: string`, `tileID: any` | `positions: sf.Vector2i[]` | Pure. |
 | `setTerrainTile` | `layerName: string`, `position: sf.Vector2i`, `tileID: any` | `success: bool` | Exec (`default`). |

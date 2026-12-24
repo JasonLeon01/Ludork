@@ -1,6 +1,6 @@
 # GlobalFunctions.GameMap
 
-`GlobalFunctions.GameMap` fournit des nœuds purs pour rechercher des acteurs et le joueur principal sur la carte active.
+`GlobalFunctions.GameMap` permet de rechercher les acteurs et le joueur principal et de contrôler les calques de la carte active.
 
 **Source des métadonnées :** `Scripts/GlobalFunctions/GameMap_meta.lua`
 
@@ -13,3 +13,7 @@
 | `GetActorByTag` | `tag: string` | `actor: Engine.Actor` | Pure. Renvoie l’acteur correspondant à `tag` sur la carte active. |
 | `GetAllActors` | — | `actors: Engine.Actor[]` | Pure. Renvoie tous les acteurs de la carte active. |
 | `GetPlayer` | — | `player: Source.MapActors.Player` | Pure. Renvoie l’acteur Player principal. |
+| `IsLayerVisible` | `layerName: string` | `visible: bool` | Pure. |
+| `SetLayerVisible` | `layerName: string`, `visible: bool` | — | Exécution (`default`). |
+
+Sur une carte ordinaire, reliez un événement d’acteur à `SetLayerVisible`. Réglez `layerName` sur `bridge` et `visible` sur `false` pour masquer le calque du pont. Passez `true` pour le réafficher. `IsLayerVisible` lit son état actuel. Les deux nœuds lèvent une erreur si le calque est introuvable. Pour les effets sur les interactions et les sauvegardes, voir [Visibilité des calques en jeu](<../Modules globaux et Core/Global APIs/GameMap.md#visibilité-des-calques-en-jeu>).

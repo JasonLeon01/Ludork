@@ -41,6 +41,8 @@ Stocke la géométrie de tuiles et d’AutoTiles organisée en chunks de `32×32
 
 Obtenez les textures d’AutoTile via `TextureManager.requestAutoTile` avant de construire les calques (surtout pour les cartes chargées en streaming), afin que les calques et les régions du monde réutilisent les pages d’atlas préparées. Lorsqu’on lui fournit directement une `sf.Texture` non gérée (par exemple issue de `TextureManager.load` ou d’une texture inscriptible), le calque capture un instantané GPU de ses pixels source pendant la construction — y compris en mode différé — et compose chaque page d’atlas à la première utilisation ; les copies d’affichage réutilisent les atlas du calque source. Voir [état de préparation des requêtes d’AutoTile](<../GlobalCore/Gestionnaires de ressources.md#textureloadrequest>).
 
+Sur une carte ordinaire, modifier `visible` avec `setVisible` agit aussi sur les déplacements et les interactions du calque. Voir [Visibilité des calques en jeu](<../../Global APIs/GameMap.md#visibilité-des-calques-en-jeu>).
+
 ### Propriétés
 
 | Champ | Type | Valeur par défaut | Notes |

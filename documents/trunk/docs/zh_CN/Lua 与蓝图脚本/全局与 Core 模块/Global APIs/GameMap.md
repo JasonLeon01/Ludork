@@ -90,6 +90,16 @@
 
 Game 项目会将隐藏 Actor 从敌人列表与移动危险判定中过滤掉。可见性变更后，下一次查询前即会刷新危险缓存，无需等待 Tick。
 
+### 运行时图层显隐
+
+普通地图的图层默认可见。调用 `map:setLayerVisible("bridge", false)` 隐藏 `bridge` 图层，传入 `true` 可重新显示。用 `map:isLayerVisible("bridge")` 查询当前显隐状态。若图层不存在，这两个方法都会报错。
+
+隐藏图层后，该层不参与绘制，移动时也不检查该层地形。地图暂停更新该层的 Actor，也不会触发它们的 `onCollision` 或 `onOverlap` 事件。位置查询、范围查询、碰撞、重叠与寻路都会跳过它们。仍可按标签或通过 `getAllActors()` 找到这些实例。
+
+隐藏图层会保留 Actor 实例及各自的 `visible` 标记。重新显示图层时不会再次执行 `onCreate`。例如，桥上原本就隐藏的宝箱在桥重新出现后仍然隐藏。
+
+修改仅对当前地图实例生效。若要在切换楼层或读档后恢复桥的状态，可将状态保存在游戏变量中。在始终可见的图层上放置一个 Actor，让它在 `onCreate` 中读取该变量并传给 [SetLayerVisible](<../../节点函数/GameMap.md#gamemap>)。
+
 ### 非连通区域隐藏
 
 `GameMap.HideDisconnectedRegions` 为普通有限地图启用原生区域隐藏。可通过[魔塔玩法配置中的 `hideDisconnectedRegions`](<../../../游戏模板/魔塔/玩法配置与存档.md#共享玩法配置>) 配置启动默认值，或在构造地图前设置此模块默认值；已有地图可调用 `setHideDisconnectedRegions(enabled)` 控制。`GameMap` 对 `sparseWorldConfig` 跳过该默认开关；若直接对稀疏大地图调用原生设置方法并传入 `true`，将抛出错误。
@@ -132,6 +142,8 @@ Actor 可见性遵循以下几何规则：
 | `getCamera` | — | `camera: GlobalCore.Camera` | 纯函数（Pure）。 |
 | `setCamera` | `camera: GlobalCore.Camera` | — | 执行引脚（`default`）。 |
 | `getTilemap` | — | `tilemap: Engine.Tilemap` | 纯函数（Pure）。 |
+| `isLayerVisible` | `layerName: string` | `visible: bool` | 纯函数（Pure）。 |
+| `setLayerVisible` | `layerName: string`, `visible: bool` | — | 执行引脚（`default`）。 |
 | `getTerrainTile` | `layerName: string`, `position: sf.Vector2i` | `tileID: any` | 纯函数（Pure）。 |
 | `getTerrainTilePositions` | `layerName: string`, `tileID: any` | `positions: sf.Vector2i[]` | 纯函数（Pure）。 |
 | `setTerrainTile` | `layerName: string`, `position: sf.Vector2i`, `tileID: any` | `success: bool` | 执行引脚（`default`）。 |

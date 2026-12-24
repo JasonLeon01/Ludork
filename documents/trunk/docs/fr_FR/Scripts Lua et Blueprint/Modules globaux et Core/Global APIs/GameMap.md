@@ -90,6 +90,16 @@ Chaque `GameMap` possède un contrôleur de brouillard distinct. Les méthodes L
 
 Le projet Game filtre les acteurs masqués des listes d’ennemis et des dangers de déplacement. Les changements de visibilité actualisent le danger mis en cache avant la prochaine requête, sans attendre de Tick.
 
+### Visibilité des calques en jeu
+
+Sur une carte ordinaire, les calques sont visibles par défaut. Appelez `map:setLayerVisible("bridge", false)` pour masquer le calque `bridge` et passez `true` pour le réafficher. `map:isLayerVisible("bridge")` renvoie son état de visibilité. Les deux méthodes lèvent une erreur si le calque est introuvable.
+
+Le moteur ignore un calque masqué lors du rendu et des tests de franchissement du terrain. Ses acteurs ne reçoivent plus les mises à jour de la carte ni les événements `onCollision` ou `onOverlap`. Les requêtes par position ou par rayon, les tests de collision et de chevauchement et la recherche de chemin les ignorent aussi. Ils restent accessibles par tag et via `getAllActors()`.
+
+Masquer un calque conserve ses acteurs et leurs indicateurs `visible` respectifs. Le réafficher ne déclenche pas à nouveau `onCreate`. Par exemple, un coffre déjà masqué sur le pont reste masqué lorsque le pont réapparaît.
+
+Le changement concerne uniquement l’instance actuelle de la carte. Pour rétablir l’état du pont après un changement d’étage ou le chargement d’une sauvegarde, conservez cet état dans une variable de jeu. Dans `onCreate` d’un acteur placé sur un calque toujours visible, lisez la variable et transmettez sa valeur à [SetLayerVisible](<../../Fonctions de nœud/GameMap.md#gamemap>).
+
 ### Régions déconnectées
 
 `GameMap.HideDisconnectedRegions` active le masquage natif des régions pour les cartes ordinaires finies. Configurez sa valeur de démarrage avec [`hideDisconnectedRegions` dans Tour magique](<../../../Modèles de jeu/Tour magique/Configuration de gameplay et sauvegardes.md#configuration-gameplay-partagée>), définissez la valeur par défaut du module avant de construire des cartes, ou appelez `setHideDisconnectedRegions(enabled)` sur une carte existante. `GameMap` ignore cette valeur par défaut pour `sparseWorldConfig` ; appeler le setter natif avec `true` sur un monde creux lève une erreur.
@@ -132,6 +142,8 @@ La carte délègue `findPath(start, goal, actor, excludedAnchors?)` à la métho
 | `getCamera` | — | `camera: GlobalCore.Camera` | Pure. |
 | `setCamera` | `camera: GlobalCore.Camera` | — | Exécution (`default`). |
 | `getTilemap` | — | `tilemap: Engine.Tilemap` | Pure. |
+| `isLayerVisible` | `layerName: string` | `visible: bool` | Pure. |
+| `setLayerVisible` | `layerName: string`, `visible: bool` | — | Exécution (`default`). |
 | `getTerrainTile` | `layerName: string`, `position: sf.Vector2i` | `tileID: any` | Pure. |
 | `getTerrainTilePositions` | `layerName: string`, `tileID: any` | `positions: sf.Vector2i[]` | Pure. |
 | `setTerrainTile` | `layerName: string`, `position: sf.Vector2i`, `tileID: any` | `success: bool` | Exécution (`default`). |
