@@ -5,6 +5,7 @@ import json
 import re
 import sys
 import time
+from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from http.client import HTTPException
 from pathlib import Path
@@ -15,9 +16,12 @@ from urllib.request import Request, urlopen
 from zipfile import BadZipFile, ZipFile
 from zlib import error as ZlibError
 
-MAX_DOWNLOADS = 100
+from mapml.h5_layout import project_marker
+from mapml.workers import available_workers
+
+MAX_WORKS = 2000
 MIN_FLOORS = 10
-COLORS = {2: "blue", 3: "green", 4: "red"}
+COLORS = {1: "orange", 2: "blue", 3: "green", 4: "red"}
 SECTIONS = (0, 1)  # Original towers and small towers
 BASE = "https://h5mota.com"
 WORKERS = 4
@@ -41,10 +45,50 @@ def fetch(url, read):
             time.sleep(2 ** (attempt + 1))
 
 
-def candidates(directory):
+def check_archive(path):
+    with ZipFile(path) as archive:
+        if not archive.namelist() or archive.testzip() is not None:
+            raise BadZipFile("Empty ZIP archive or failed CRC check")
+
+
+def inventory(directory):
+    projects = set()
+    archives = {}
+    occupied = set()
+    for path in directory.iterdir():
+        if path.is_dir():
+            ident = path.name.casefold()
+            occupied.add(ident)
+            if project_marker(path):
+                projects.add(ident)
+        elif path.suffix.casefold() == ".zip":
+            ident = path.stem.casefold()
+            occupied.add(ident)
+            archives.setdefault(ident, []).append(path)
+
+    def validate(ident):
+        for path in archives[ident]:
+            try:
+                check_archive(path)
+                return ident
+            except (OSError, BadZipFile, RuntimeError, ZlibError, ValueError, EOFError) as exc:
+                print(f"Invalid archive retained: {path} ({exc})", file=sys.stderr)
+        return None
+
+    pending = sorted(archives.keys() - projects)
+    if pending:
+        with ThreadPoolExecutor(max_workers=min(len(pending), available_workers())) as pool:
+            projects.update(filter(None, pool.map(validate, pending)))
+    for name in sorted(occupied - projects):
+        print(f"Unrecognised entry retained: {name}", file=sys.stderr)
+    return projects, occupied
+
+
+def candidates(directory, occupied):
     seen = set()
     page = 1
     listed = 0
+    eligible = Counter()
     while True:
         query = urlencode(
             {
@@ -78,13 +122,17 @@ def candidates(directory):
                 or tower.get("mod_of")
             ):
                 continue
-            if (directory / f"{name}.zip").exists() or (directory / name).is_dir():
+            eligible[COLORS[color]] += 1
+            if name.casefold() in occupied:
                 continue
             yield name, floors, color
         listed += len(towers)
-        if listed >= result["total"] or len(seen) == previous:
+        if listed >= result["total"]:
             break
+        if len(seen) == previous:
+            raise ValueError(f"Tower list did not advance on page {page}")
         page += 1
+    print(f"Listed: {listed}, eligible: {sum(eligible.values())}, by colour: {dict(eligible)}", flush=True)
 
 
 def download(directory, name):
@@ -104,10 +152,8 @@ def download(directory, name):
                     raise ConnectionError("Incomplete download")
 
             fetch(f"{BASE}/games/{name}/{name}.zip", save)
-        with ZipFile(tmp) as archive:
-            if not archive.namelist() or archive.testzip() is not None:
-                raise BadZipFile("Empty ZIP archive or failed CRC check")
-        if target.exists():
+        check_archive(tmp)
+        if target.exists() or (directory / name).exists():
             raise FileExistsError(target)
         tmp.rename(target)
     finally:
@@ -117,13 +163,15 @@ def download(directory, name):
 
 def run(directory):
     directory.mkdir(parents=True, exist_ok=True)
-    choices = candidates(directory)
-    completed = 0
+    projects, occupied = inventory(directory)
+    existing = completed = len(projects)
+    print(f"Existing works: {existing}/{MAX_WORKS}", flush=True)
+    choices = candidates(directory, occupied)
     pending = {}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        while completed < MAX_DOWNLOADS:
+        while completed < MAX_WORKS:
             # Reserve one slot for every in-flight request, including retries.
-            while len(pending) < min(WORKERS, MAX_DOWNLOADS - completed):
+            while len(pending) < min(WORKERS, MAX_WORKS - completed):
                 entry = next(choices, None)
                 if entry is None:
                     break
@@ -148,16 +196,19 @@ def run(directory):
                     continue
                 completed += 1
                 print(
-                    f"[{completed}/{MAX_DOWNLOADS}] {name}.zip  {floors} floors  {COLORS[color]}",
+                    f"[{completed}/{MAX_WORKS}] {name}.zip  {floors} floors  {COLORS[color]}",
                     flush=True,
                 )
-    print(f"Downloaded ZIP archives: {completed} (directory: {directory})")
+    print(
+        f"Downloaded ZIP archives: {completed - existing}; "
+        f"total works: {completed}/{MAX_WORKS} (directory: {directory})"
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(
         description=(
-            f"Download up to {MAX_DOWNLOADS} red, green or blue towers per run with at least "
+            f"Top up the library to {MAX_WORKS} orange, red, green or blue towers with at least "
             f"{MIN_FLOORS} floors each. Skip mods and towers with an existing ZIP archive "
             "or project directory of the same name."
         )

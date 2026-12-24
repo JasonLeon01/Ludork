@@ -180,11 +180,17 @@ def reference_profile(root, work):
     return dict(**style.profile(data, work), densities=style.conditions(data))
 
 
-def load_group(root: Path, kind: str, size: int, workers: int, style_work=None):
+def load_group(root: Path, kind: str, size: int, workers: int, style_work=None, *, holdout=()):
     if kind not in ("regular", "bigmap") or size not in (11, 13):
         raise ValueError(f"Unsupported training group {kind}/{size}")
     folder = root / kind / str(size)
-    projects = sorted((p for p in folder.iterdir() if p.is_dir()), key=lambda p: p.name)
+    excluded = {name.casefold() for name in holdout}
+    if style_work and style_work.casefold() in excluded:
+        raise ValueError("The reference work cannot be a test work")
+    projects = sorted(
+        (p for p in folder.iterdir() if p.is_dir() and p.name.casefold() not in excluded),
+        key=lambda p: p.name,
+    )
     if not projects:
         raise ValueError(f"No project directories found in {folder}")
     nval = len(projects) // 10

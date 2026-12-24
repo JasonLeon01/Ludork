@@ -123,13 +123,32 @@ def read_object(path):
     return _object(read_source(path))
 
 
-def read_floor(path):
-    if "sample" in path.stem.casefold():
+def packed_objects(path, pattern):
+    # Only split literal assignments. Object values still go through the static reader.
+    source = read_source(path)
+    matches = list(re.finditer(pattern, source))
+    if not matches:
+        raise ValueError(f"No object assignments in {path}")
+    for i, match in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(source)
+        yield match[1], source[match.start():end].rstrip(" ;,\r\n")
+
+
+def packed_assets(path):
+    return dict(packed_objects(path, r"(?:var\s+|,|;)([a-z]+)_[0-9a-f_]{36}\s*="))
+
+
+def floor_data(ident, source):
+    if "sample" in ident.casefold():
         return None
-    floor = read_object(path)
+    floor = _object(source)
     if any("sample" in str(floor.get(key, "")).casefold() for key in ("floorId", "title", "name")):
         return None
     return floor
+
+
+def read_floor(path):
+    return floor_data(path.stem, read_source(path))
 
 
 def _actions(value, common, stack=()):
@@ -180,6 +199,8 @@ def _inserted_transfer(source, tables, ident):
 
 def _position(floor, x, y, change, dest, tiles):
     stair = change.get("stair")
+    if isinstance(stair, list):
+        return tuple(stair) if len(stair) == 2 else (None, None)
     if stair == ":now":
         return x, y
     if stair in (":symmetry_x", ":symmetry_y", ":symmetry"):

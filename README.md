@@ -20,7 +20,24 @@ For extraction alone, install `requirements.txt`. Use `extract.py INPUT MapDatas
 
 Use a fresh output directory when rebuilding a dataset. Re-extract before training to include the terrain grid and screening decisions. Old files in a reused output directory are not automatically removed. Use distinct work names across sources to avoid combining projects that share a name.
 
-For expanded RPG Maker XP and VX projects, the extractor recognizes a project marker or a matching set of MapInfos, System and numbered map files in Data. It reads the compressed script slot even when the authoring tool appended source caches. It does not open ZIPs or RGSS archives. For H5 games, extract the downloaded ZIPs first. Each invocation of `download_h5.py` fetches at most 100 new works and skips existing ZIPs and directories.
+For expanded RPG Maker XP and VX projects, the extractor recognizes a project marker or a matching set of MapInfos, System and numbered map files in Data. It reads the compressed script slot even when the authoring tool appended source caches. It does not open ZIPs or RGSS archives.
+
+### Grow an existing H5 collection
+
+`download_h5.py` fills a directory up to **2,000 distinct works in total**. An existing project and a ZIP with the same case-insensitive name count once. With 500 such works it can add at most 1,500. It checks ZIP-only entries, ignores unfinished downloads and leaves damaged or occupied paths untouched. At the limit it makes no list or download requests. If the list runs out first, it reports the actual count.
+
+The downloader reads original and small towers in descending popularity, accepting orange (1), blue (2), green (3) and red (4) works of at least ten floors. Mods are excluded. Four download workers reserve their slots until ZIP verification ends. A failed transfer frees its slot.
+
+```powershell
+& $py download_h5.py $env:MAPML_H5
+& $py unpack_h5.py $env:MAPML_H5
+& $py extract.py $env:MAPML_H5 $env:MAPML_DATA --prefix H5- --no-previews
+& $py extract.py $env:MAPML_RM $env:MAPML_DATA --prefix RM- --no-previews
+```
+
+Set `MAPML_H5` to the ZIP collection, `MAPML_RM` to the expanded RPG Maker collection and `MAPML_DATA` to a fresh dataset directory. Use the same prefixes on subsequent rebuilds so work identity stays stable. The unpacker extracts only the project's `project/` subtree under the archive stem, preserving completed projects and original ZIPs. The extractor accepts individual data and floor files or static object assignments in `project.min.js` and `floors.min.js`. It never evaluates JavaScript. Omit `--no-previews` to render previews as well.
+
+### Floor filters
 
 XP passage and priority tables, VX passage flags and H5 map definitions determine terrain. A star tile can act as a wall. Unknown terrain is not empty space. A completely blocked, unused outer ring of a 13×13 RPG Maker board can be cropped to its 11×11 interior. A transfer just outside a board can mark the adjacent free edge cell. A transfer behind an event retains its link and the event keeps its label. Some shared stair events choose their destination while the game is running. Explicitly named up and down transfers can still establish a regular floor. Dynamic scripts are not executed.
 
@@ -96,6 +113,70 @@ Keep each `Runs/<group>/` directory together. Generation needs the split and enc
 | `best.pt`, `last.pt` | Selected and final inference weights |
 | `result.json` | Selection, duration, peak tensor memory and fresh-seed check |
 | `audit.json` | A second fixed set of 64 conditions, excluded from checkpoint ranking |
+
+## Compare model weights
+
+Use separate directories for the previous dataset, its original run, the rebuilt dataset and each new variant. The following PowerShell examples assume the old results are still in `MapDataset` and `Runs`. Set `MAPML_EXPERIMENT` to a new output directory outside both. To reproduce the reference style, set `MAPML_STYLE_WORK` to `H5-Mota_Anti_Drug`.
+
+### Hold out unseen works before training
+
+```powershell
+$out = $env:MAPML_EXPERIMENT
+& $py holdout.py prepare --data $env:MAPML_DATA --previous MapDataset --baseline Runs --output "$out/Test"
+```
+
+This reserves whole works across all four groups. It rules out names in the previous extraction reports, old training and validation lists, and previous style profiles. A work with a wall layout shared with the old grids or another work is ineligible for the test set, including rotations and reflections. Starting with the smallest pool, it selects about one fifth of eligible new works in each group, at least one when available, using stable name hashes. It reuses already reserved works across groups. Inspect the resulting `test.json` files for coverage. A group without eligible works has no held-out loss. Keep `holdout.json` with the splits.
+
+### Train matched pairs
+
+```powershell
+$batches = @{regular_11=256; regular_13=256; bigmap_11=32; bigmap_13=128}
+foreach ($group in $batches.Keys) {
+    $options = @("--data", $env:MAPML_DATA, "--style-work", $env:MAPML_STYLE_WORK,
+                 "--group", $group, "--batch", $batches[$group], "--seed", 1729,
+                 "--fixed-epochs", "--holdout", "$out/Test/holdout.json")
+    & $py train.py @options --runs "$out/plain"
+    & $py train.py @options --runs "$out/rank" --rank-context
+}
+```
+
+Use a batch size that fits both variants. `--fixed-epochs` disables early stopping. Each variant selects its own best epoch within the same update budget. The fixed-density validation loss still contributes to selection. `conditioned_val_loss` runs on the same masks using measured validation densities for diagnosis only.
+
+`--rank-context` adds nine input channels for known ranks of visible enemies and pickups. These channels start with zero weights. Unknown, masked and uncommitted cells supply no rank. Once a class and its rank are committed, subsequent content steps can see both. The output stays at three planes. The experimental model carries `network.rank_context` and requires a matching loader. Keep it out of the editor's v0.1.x download cache.
+
+### Generate and compare
+
+```powershell
+$bench = "$out/Bench"
+& $py benchmark.py run --variant old --runs Runs --output $bench --device cuda --reference Runs
+foreach ($variant in "plain","rank") {
+    & $py benchmark.py run --variant $variant --runs "$out/$variant" --output $bench --device cuda --reference Runs --cases "$bench/old"
+    & $py benchmark.py compare --output $bench --base old --new $variant
+}
+& $py benchmark.py compare --output $bench --base plain --new rank
+& $py holdout.py score --test "$out/Test" --runs Runs --output "$out/Test/old.json"
+foreach ($variant in "plain","rank") {
+    & $py holdout.py score --test "$out/Test" --runs "$out/$variant" --output "$out/Test/$variant.json"
+}
+```
+
+- Use `--group` to run one group. Generation only needs its styled `best.pt`. The optional `--reference` adds a selected-map copy check against the training rows of one fixed gallery. Use the same gallery across comparisons. The editor does not use this gallery for selection.
+- The default suite has eight scenarios with and without a blocker and 32 seeds per combination. Scenarios include automatic, explicit, multiple and edge entrances, locked walls or ground, a reserved spawn and mixed constraints. Each request generates 128 candidates and uses the editor's 70% reference fit and 30% placement score. The request fails when none pass. There is no retry. `--suite dev --seeds 4` gives a separate 64-request development suite. Test `--contextual` on the same weights and cases to use the last prediction while each cell is still masked for door and guard priorities.
+- Use an unchanged code revision, device, batch size and environment. Keep `cases.json`, `config.json`, `requests.jsonl` and `summary.json` together. Repeating the same command resumes after the last complete request. Use a new directory when changing a run's settings or evaluation code.
+- Each request scores the number of distinct passing wall layouts divided by 128. Rotations and reflections count once. Candidates with different enemies but identical walls still share a layout. A long corridor is a straight, one-cell-wide passage bounded on both sides for six or more cells, irrespective of contents. Report the proportion of maps with at least three long corridors and the proportion with a door guarding a gem or healing item. The rank diagnostics count tier 3–4 enemies within two non-wall steps of tier 2 or higher gems or healing items.
+- Compare whole requests using 4,000 paired bootstrap resamples stratified by scenario and blocker. An improvement requires at least one percentage point more distinct passing layouts and a positive 95% lower bound. The upper bound on deterioration must stay within two points for request failures and five points for corridor, duplicate and guarded reward rates, for both passing candidates and final maps. The report marks an interval spanning a limit as inconclusive. Only common successes contribute to layout comparisons. One pair of trained models does not measure variation across training seeds.
+- The holdout report uses equal work weights and gives losses and accuracy per prediction head. It counts labelled hidden positions only. Full masks keep the entrances visible. Four partial masks alternate between hiding terrain and content together and hiding content on known ground. Read observation counts alongside rank metrics.
+
+### Check single-floor routes
+
+```powershell
+$dir = "$bench/plain/regular_11"
+& $py simulate.py --input "$dir/requests.jsonl" --project $env:MAPML_PROJECT --output "$dir/play.json" --budget 4000
+```
+
+Use the same reference project for every run. The simulator uses the example player and enemy roster, static pickup effects at floor ratio 1 and one key per matching door. It searches from the first down stair to the first up stair or between the first two listed portals. Other entrances remain walkable. It collects each accessible pickup once, recalculates fights after gains and can revisit a blocker after growing stronger. The search returns a feasible route without claiming minimum damage. It does not run project scripts, special abilities or inter-floor progression.
+
+The report separates the selected map from a seeded uniform sample of passing candidates. The confirmed solve rate divides solved maps by all maps with a result, counting budget exhaustion separately from proven failure. Requests with no generated map have their own count. Damage and remaining HP describe solved routes. These diagnostics do not select checkpoints or affect the weight comparison.
 
 ## Generate a floor
 

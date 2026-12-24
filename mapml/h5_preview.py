@@ -4,7 +4,7 @@ import re
 
 from PIL import Image
 
-from .h5 import read_object
+from .h5 import _object, packed_assets, read_object
 from .preview import Assets, canvas, fallback_tile, marker_icon, with_opacity
 
 
@@ -34,13 +34,20 @@ class H5Preview:
     def __init__(self, marker):
         project = marker.parent
         self.assets = Assets(project)
-        self.sheets = read_object(marker)["main"].get("tilesets", [])
-        self.tiles = {int(k): v for k, v in read_object(project / "maps.js").items() if k.isdigit()}
+        packed = packed_assets(marker) if marker.name == "project.min.js" else None
+
+        def asset(key):
+            if packed is not None:
+                return _object(packed[key])
+            return read_object(project / (key + ".js"))
+
+        self.sheets = asset("data")["main"].get("tilesets", [])
+        self.tiles = {int(k): v for k, v in asset("maps").items() if k.isdigit()}
         self.numbers = {v["id"]: k for k, v in self.tiles.items()}
         self.cache = {}
         try:
-            self.icons = read_object(project / "icons.js")
-        except (OSError, ValueError):
+            self.icons = asset("icons")
+        except (OSError, ValueError, KeyError):
             self.icons = {}
 
     def _sprite(self, num, info):

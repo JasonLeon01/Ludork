@@ -30,9 +30,10 @@ class Residual(nn.Module):
 
 
 class MapModel(nn.Module):
-    def __init__(self, size, width, blocks, densities):
+    def __init__(self, size, width, blocks, densities, rank_context=False):
         super().__init__()
         self.size = size
+        self.rank_context = rank_context
         self.register_buffer(
             "densities", torch.tensor(densities, dtype=torch.float32), persistent=False
         )
@@ -52,17 +53,33 @@ class MapModel(nn.Module):
             nn.Conv2d(width, sum(HEADS), 1),
         )
 
-    def forward(self, tokens, strong, density):
+        if rank_context:
+            # Extend the stem after initialising the shared weights so paired runs
+            # start with the same parameters and consume the same random draws.
+            stem = self.layers[0]
+            extra = HEADS[2] + HEADS[3]
+            stem.in_channels += extra
+            stem.weight = nn.Parameter(F.pad(stem.weight, (0, 0, 0, 0, 0, extra)))
+            self.register_buffer("rank_codes", torch.eye(extra + 1)[:, 1:], persistent=False)
+
+    def forward(self, tokens, strong, density, enemy=None, items=None):
         n = len(tokens)
-        x = torch.cat(
-            (
-                self.codes[tokens],
-                self.coords.expand(n, -1, -1, -1),
-                strong.float()[:, None, None, None].expand(-1, self.size, self.size, 1),
-                ((density - 0.5) * 3)[:, None, None, :].expand(-1, self.size, self.size, -1),
-            ),
-            dim=-1,
-        )
+        inputs = [
+            self.codes[tokens],
+            self.coords.expand(n, -1, -1, -1),
+            strong.float()[:, None, None, None].expand(-1, self.size, self.size, 1),
+            ((density - 0.5) * 3)[:, None, None, :].expand(-1, self.size, self.size, -1),
+        ]
+        if self.rank_context:
+            # Only the final visible token can reveal the corresponding rank.
+            ranks = torch.zeros_like(tokens)
+            if enemy is not None:
+                ranks = torch.where((tokens == L.ENEMY) & (enemy >= 0), enemy + 1, ranks)
+            if items is not None:
+                visible = (tokens >= L.ATK) & (tokens <= L.HP) & (items >= 0)
+                ranks = torch.where(visible, HEADS[2] + 1 + items, ranks)
+            inputs.append(self.rank_codes[ranks])
+        x = torch.cat(inputs, dim=-1)
         y = self.layers(x.permute(0, 3, 1, 2)).permute(0, 2, 3, 1)
         return y.float().split(HEADS, dim=-1)
 
@@ -107,7 +124,8 @@ def losses(model, grids, tokens, strong, density=None):
     if density is None:
         # No ground-truth terrain statistics from validation maps.
         density = model.densities[1].expand(len(cells), -1)
-    for logits, y in zip(model(tokens, strong, density), targets, strict=True):
+    outputs = model(tokens, strong, density, grids[:, 1], grids[:, 2])
+    for logits, y in zip(outputs, targets, strict=True):
         ce = F.cross_entropy(logits.flatten(0, 2), y.flatten(), ignore_index=-1, reduction="none")
         parts.append(ce.view(len(y), -1).sum(1) / (y >= 0).sum((1, 2)).clamp_min(1))
     return torch.stack(parts, dim=1)

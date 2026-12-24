@@ -93,23 +93,33 @@ def _benchmark(data, density, config, sizes, seed, bf16, weights):
 
 
 @torch.inference_mode()
-def _validate(net, grids, names, seed, bf16):
+def _validate(net, grids, names, density, seed, bf16):
     # Frozen views include full masking even on a very small validation set.
-    rng = _generator(seed)
+    rng = torch.Generator(device=grids.device).manual_seed(seed)
     all_losses = []
-    for chunk in grids.split(128):
+    for chunk, actual in zip(grids.split(128), density.split(128), strict=True):
         local = []
         repeats = 16 if len(grids) < 10 else 4
         for i in range(repeats):
             tokens, strong = masked_batch(chunk, rng)
             if not i:
                 tokens = chunk[:, 0].masked_fill(chunk[:, 0] < UP, MASK)
-            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=bf16):
-                local.append(losses(net, chunk, tokens, strong))
+            with torch.autocast(grids.device.type, dtype=torch.bfloat16, enabled=bf16):
+                # Use the very same masks for the fixed-profile selection metric
+                # and the diagnostic conditioned on the held-out map itself.
+                fixed = losses(net, chunk, tokens, strong)
+                conditioned = losses(net, chunk, tokens, strong, actual)
+                local.append(torch.stack((fixed, conditioned), dim=1))
         all_losses.append(torch.stack(local).mean(0))
     parts = torch.cat(all_losses).cpu().numpy()
     terms = np.stack([parts[names == name].mean(0) for name in np.unique(names)]).mean(0)
-    return float(terms @ np.array(WEIGHTS)), terms.tolist()
+    fixed_loss, conditioned_loss = terms @ np.array(WEIGHTS)
+    return dict(
+        val_loss=float(fixed_loss),
+        val_terms=terms[0].tolist(),
+        conditioned_val_loss=float(conditioned_loss),
+        conditioned_val_terms=terms[1].tolist(),
+    )
 
 
 @torch.inference_mode()
@@ -145,7 +155,10 @@ def _save(path, net, config, epoch, metrics):
         )
 
 
-def train(grids, manifest, run_dir: Path, seed, epochs=None, batch=None):
+def train(
+    grids, manifest, run_dir: Path, seed, epochs=None, batch=None, *,
+    rank_context=False, fixed_epochs=False,
+):
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required. Check the PyTorch wheel and NVIDIA driver.")
     torch.set_num_threads(1)
@@ -154,6 +167,8 @@ def train(grids, manifest, run_dir: Path, seed, epochs=None, batch=None):
     group = f"{kind}_{size}"
     blocks, width, sizes, limit = SETTINGS[group]
     network = dict(size=size, blocks=blocks, width=width)
+    if rank_context:
+        network["rank_context"] = True
     epochs = epochs or limit
     bf16 = torch.cuda.is_bf16_supported()
     weights = torch.tensor(WEIGHTS, device="cuda")
@@ -166,6 +181,9 @@ def train(grids, manifest, run_dir: Path, seed, epochs=None, batch=None):
     evaluator = Evaluator(boards, kind, reference)
     metrics = style.features(boards)
     density = torch.as_tensor(metrics[:, : style.CONDITIONS], device="cuda", dtype=torch.float32)
+    val_density = torch.as_tensor(
+        style.features(grids[val_mask, 0])[:, : style.CONDITIONS], device="cuda", dtype=torch.float32
+    )
     sampling_weights = None
     if reference:
         network["densities"] = reference["densities"]
@@ -195,6 +213,8 @@ def train(grids, manifest, run_dir: Path, seed, epochs=None, batch=None):
         network=network,
         seed=seed,
         epochs=epochs,
+        fixed_epochs=fixed_epochs,
+        planned_updates=steps,
         batch=batch,
         benchmarks=bench,
         torch=str(torch.__version__),
@@ -228,9 +248,10 @@ def train(grids, manifest, run_dir: Path, seed, epochs=None, batch=None):
             row = dict(epoch=epoch, train_loss=total.item() / len(x), lr=schedule.get_last_lr()[0])
             if epoch % 5 == 0 or epoch == epochs:
                 model.eval()
-                loss, parts = _validate(model, v, val_names, seed + 7, bf16)
+                validation = _validate(model, v, val_names, val_density, seed + 7, bf16)
+                loss = validation["val_loss"]
                 metrics = evaluate_model(model, evaluator, kind, loss, seed + 31)
-                row.update(val_loss=loss, val_terms=parts, **metrics)
+                row.update(**validation, **metrics)
                 score = metrics["score"]
                 if score >= 0 and score > best:
                     best, best_epoch, stale = score, epoch, 0
@@ -244,7 +265,7 @@ def train(grids, manifest, run_dir: Path, seed, epochs=None, batch=None):
                 )
             row["seconds"] = round(time.perf_counter() - start, 3)
             print(json.dumps(row, allow_nan=False), file=log, flush=True)
-            if best_epoch and epoch >= 80 and stale >= 10:
+            if not fixed_epochs and best_epoch and epoch >= 80 and stale >= 10:
                 break
     _save(run_dir / "last.pt", model, config, epoch, row)
     if not best_epoch:
@@ -264,6 +285,7 @@ def train(grids, manifest, run_dir: Path, seed, epochs=None, batch=None):
             best_epoch=best_epoch,
             best_score=best,
             last_epoch=epoch,
+            updates=schedule.last_epoch,
             seconds=round(time.perf_counter() - start, 2),
             peak_mib=round(torch.cuda.max_memory_allocated() / 2**20, 1),
             evaluation_seed=seed + 31,

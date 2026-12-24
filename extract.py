@@ -15,10 +15,12 @@ from tempfile import NamedTemporaryFile
 from threading import Lock
 
 from mapml import rgss, rgss_items, rgss_terrain
+from mapml.workers import available_workers
 from mapml.screening import screen_project
 from mapml.events import EventAnalyzer
 from mapml.floors import classify, extract_floor
-from mapml.h5 import H5Project, read_floor, read_source
+from mapml.h5 import H5Project, floor_data, packed_assets, packed_objects, read_floor, read_source
+from mapml.h5_layout import project_marker
 
 ENGINES = {".rxproj": ".rxdata", ".rvproj": ".rvdata"}
 DATA_ERRORS = (
@@ -67,12 +69,10 @@ def discover(root, output):
                 raise ValueError(f"Found both XP and VX project markers in {folder}")
             yield folder, markers[0]
         elif "project" in children:
-            project = folder / "project"
-            if (project / "floors").is_dir() and all(
-                (project / file).is_file() for file in ("data.js", "maps.js", "enemys.js")
-            ):
+            marker = project_marker(folder)
+            if marker:
                 children.clear()
-                yield folder, project / "data.js"
+                yield folder, marker
 
 
 @contextmanager
@@ -148,25 +148,6 @@ def read_enemies(rows, xp):
             "maxhp": enemy["maxhp"],
         }
     return enemies
-
-
-def available_workers():
-    cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-    if sys.platform == "win32":
-        import ctypes
-
-        mask, system = ctypes.c_size_t(), ctypes.c_size_t()
-        if (
-            ctypes.windll.kernel32.GetProcessAffinityMask(
-                ctypes.c_void_p(-1), ctypes.byref(mask), ctypes.byref(system)
-            )
-            and mask.value
-            and mask.value != system.value
-        ):
-            return min(cpus, mask.value.bit_count())
-    elif hasattr(os, "sched_getaffinity"):
-        return min(cpus, len(os.sched_getaffinity(0)) or 1)
-    return cpus
 
 
 def load_batch(pool, files, reader=None):
@@ -274,13 +255,27 @@ def read_rgss(marker, pool):
     return floors, enemies, common, scripts, errors, skipped
 
 
-def read_h5(directory, pool):
+def read_h5(marker, pool):
+    directory = marker.parent
+    if marker.name == "project.min.js":
+        assets = packed_assets(marker)
+        project = H5Project({k: assets[k] for k in H5Project.ASSETS if k in assets})
+        skipped = 0
+        floors = packed_objects(directory / "floors.min.js", r"main\.floors\.([a-zA-Z0-9_]+)\s*=")
+        for name, source in floors:
+            raw = floor_data(name, source)
+            if raw is None:
+                skipped += 1
+            else:
+                project.register(directory / "floors" / (name + ".js"), raw)
+        return extract_h5(project, 0, skipped)
+
     assets = {key: directory / f"{key}.js" for key in H5Project.ASSETS}
     files = {key: path for key, path in assets.items() if path.is_file()}
     project = H5Project({key: task.result() for key, task in load_batch(pool, files, read_source)})
     files = {
         p.stem: p
-        for p in sorted((directory / "floors").glob("*.js"))
+        for p in sorted((directory / "floors").glob("*.js"), key=lambda p: p.stem)
         if p.is_file() and not p.name.startswith("._") and not p.name.endswith(".min.js")
     }
     errors = 0
@@ -295,6 +290,10 @@ def read_h5(directory, pool):
         except DATA_ERRORS as exc:
             print(f"{files[key]}: {exc}", file=sys.stderr)
             errors += 1
+    return extract_h5(project, errors, skipped)
+
+
+def extract_h5(project, errors, skipped):
     floors = {}
     for ident, (path, raw) in project.floors.items():
         try:
@@ -305,9 +304,9 @@ def read_h5(directory, pool):
     return floors, project.enemies, project.common, project.scripts, errors, skipped
 
 
-def run_project(marker, project, output, source, pool):
+def run_project(marker, project, output, source, pool, *, previews=True):
     floors, enemies, common, scripts, errors, skipped = (
-        read_h5(marker.parent, pool) if marker.suffix == ".js" else read_rgss(marker, pool)
+        read_h5(marker, pool) if marker.suffix == ".js" else read_rgss(marker, pool)
     )
     if not floors and not skipped:
         raise ValueError("No readable maps found")
@@ -317,7 +316,7 @@ def run_project(marker, project, output, source, pool):
     shared = set()
     counts = Counter()
     renderer = None
-    if floors:
+    if previews and floors:
         try:
             renderer = preview_renderer(marker)
         except ImportError as exc:
@@ -391,7 +390,11 @@ def main():
     )
     parser.add_argument("input", type=Path, help="Project or collection directory")
     parser.add_argument("output", type=Path, help="JSON output directory")
+    parser.add_argument("--no-previews", action="store_true", help="Write training data without rendering PNG files")
+    parser.add_argument("--prefix", default="", help="Prefix work names to separate sources, e.g. H5- or RM-")
     args = parser.parse_args()
+    if args.prefix and not re.fullmatch(r"[A-Za-z0-9_-]+", args.prefix):
+        parser.error("Use only letters, digits, underscores and hyphens for the prefix")
     root, output = args.input.resolve(), args.output.resolve()
     if not root.is_dir():
         parser.error(f"Input directory does not exist: {root}")
@@ -408,11 +411,11 @@ def main():
     with ThreadPoolExecutor(max_workers=available_workers()) as pool:
         for folder, marker in markers:
             source = marker.relative_to(root).as_posix()
-            project = folder.name
-            if names[project.casefold()] > 1:
+            project = args.prefix + folder.name
+            if names[folder.name.casefold()] > 1:
                 project += "-" + sha256(source.encode("utf-8")).hexdigest()[:10]
             try:
-                errors += run_project(marker, project, output, source, pool)
+                errors += run_project(marker, project, output, source, pool, previews=not args.no_previews)
             except DATA_ERRORS as exc:
                 print(f"{marker}: {exc}", file=sys.stderr)
                 errors += 1

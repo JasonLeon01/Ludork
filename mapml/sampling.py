@@ -83,12 +83,12 @@ def _fill(tokens, mask, labels, confidence, initial, rng, step, steps):
     return torch.where(mask & ~keep, labels, tokens)
 
 
-def _doors(grid, logits, budget):
+def _doors(grid, logits, budget, reserved):
     """Use the model's proposed door count and colour logits only on real gates."""
     board = grid[0]
     if not budget:
         return
-    options = (board == L.EMPTY) | (board == L.ENEMY)
+    options = ((board == L.EMPTY) | (board == L.ENEMY)) & ~reserved
     slots = []
     for pos, region in gate_regions(board, options):
         if region[board.ravel() == L.BLOCKER].any():
@@ -114,15 +114,22 @@ def _doors(grid, logits, budget):
 
 
 @torch.inference_mode()
-def sample(model, anchors_np, blockers, seed, temperature=1.0):
+def sample(model, anchors_np, blockers, seed, temperature=1.0, *, template=None, contextual=False):
     device = next(model.parameters()).device
     rng = torch.Generator(device=device).manual_seed(seed)
-    locks = torch.as_tensor(anchors_np, dtype=torch.long, device=device)
     strong = torch.as_tensor(blockers, dtype=torch.bool, device=device)
     density = model.densities[
-        torch.randint(len(model.densities), (len(locks),), device=device, generator=rng)
+        torch.randint(len(model.densities), (len(strong),), device=device, generator=rng)
     ]
-    tokens = locks.masked_fill(locks == 0, MASK)
+    if template is None:
+        locks = torch.as_tensor(anchors_np, dtype=torch.long, device=device)
+        tokens = locks.masked_fill(locks == L.EMPTY, MASK)
+        reserved = np.zeros((model.size, model.size), dtype=bool)
+    else:
+        if template.shape != (model.size, model.size):
+            raise ValueError("Expected a single template matching the model size")
+        tokens = torch.as_tensor(template, dtype=torch.long, device=device).expand(len(strong), -1, -1)
+        reserved = template == L.EMPTY
     initial = (tokens == MASK).sum((1, 2), keepdim=True)
     rim = model.rim > 0
     for step in range(1, 17):
@@ -150,19 +157,18 @@ def sample(model, anchors_np, blockers, seed, temperature=1.0):
     halls = (tokens == OPEN) & (degree < 3)
     enemy = torch.full_like(tokens, -1)
     items = enemy.clone()
+    guards = np.any(blockers)
     for step in range(1, 13):
-        _, content, enemy_logits, item_logits = model(tokens, strong, density)
+        _, content, enemy_logits, item_logits = model(tokens, strong, density, enemy, items)
         if step == 1:
-            door_logits = content.log_softmax(-1)[..., L.YDOOR - 1 : L.RDOOR]
-            door_logits = (
-                door_logits
-                - 0.35 * torch.empty_like(door_logits).exponential_(generator=rng).log_()
-            )
-        if step == 1 and np.any(blockers):
-            # Rank potential guards while every floor cell is still masked.
-            weights = content.log_softmax(-1)[..., L.BLOCKER - 1]
-            priority = weights - 0.45 * torch.empty_like(weights).exponential_(generator=rng).log_()
-            positions = priority.flatten(1).argsort(descending=True)
+            scores = content.log_softmax(-1)[..., L.BLOCKER - 1 : L.RDOOR]
+            door_noise = torch.empty_like(scores[..., 1:]).exponential_(generator=rng).log_()
+            if guards:
+                guard_noise = torch.empty_like(scores[..., 0]).exponential_(generator=rng).log_()
+        elif contextual:
+            # The network is supervised only where content is still hidden.
+            current = content.log_softmax(-1)[..., L.BLOCKER - 1 : L.RDOOR]
+            scores = torch.where((tokens == OPEN)[..., None], current, scores)
         logits = content.index_select(-1, indices)
         # Adjust vacancy on committed positions, separately for rooms and corridors.
         for region, goal in ((rooms, density[:, 3]), (halls, density[:, 4])):
@@ -189,8 +195,15 @@ def sample(model, anchors_np, blockers, seed, temperature=1.0):
     proposed = (tokens >= L.YDOOR) & (tokens <= L.RDOOR)
     budgets = proposed.sum((1, 2)).cpu().tolist()
     _, content, enemy_logits, item_logits = model(
-        tokens.masked_fill(proposed, OPEN), strong, density
+        tokens.masked_fill(proposed, OPEN), strong, density, enemy, items
     )
+    if contextual:
+        current = content.log_softmax(-1)[..., L.BLOCKER - 1 : L.RDOOR]
+        scores = torch.where(proposed[..., None], current, scores)
+    door_logits = scores[..., 1:] - 0.35 * door_noise
+    if guards:
+        priority = scores[..., 0] - 0.45 * guard_noise
+        positions = priority.flatten(1).argsort(descending=True)
     logits = content.index_select(-1, indices)
     logits[..., 2:5] = -torch.inf
     replacements = palette[_choose(logits, rng, temperature)]
@@ -205,7 +218,7 @@ def sample(model, anchors_np, blockers, seed, temperature=1.0):
         items,
     )
     grids = torch.stack((tokens, enemy, items), 1).short().cpu().numpy()
-    order = positions.cpu().numpy() if np.any(blockers) else None
+    order = positions.cpu().numpy() if guards else None
     door_scores = door_logits.flatten(1, 2).cpu().numpy()
     for i, grid in enumerate(grids):
         board = grid[0]
@@ -214,12 +227,12 @@ def sample(model, anchors_np, blockers, seed, temperature=1.0):
         if blockers[i]:
             for pos in order[i]:
                 cell = board.flat[pos]
-                if cell not in (L.ENEMY, L.EMPTY):
+                if reserved.flat[pos] or cell not in (L.ENEMY, L.EMPTY):
                     continue
                 board.flat[pos] = L.BLOCKER
                 if guard_valid(board):
                     grid[1].flat[pos] = -1
                     break
                 board.flat[pos] = cell
-        _doors(grid, door_scores[i], budgets[i])
+        _doors(grid, door_scores[i], budgets[i], reserved)
     return grids
