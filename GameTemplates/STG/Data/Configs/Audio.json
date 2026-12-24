@@ -1,0 +1,15 @@
+{
+  "titleBGM": {
+    "type": "file",
+    "base": "Musics",
+    "ext": [
+      ".ogg",
+      ".wav",
+      ".mp3",
+      ".aac",
+      ".flac"
+    ],
+    "value": "/Game/Assets/Musics/StarfallTitle.ogg"
+  },
+  "type": "system"
+}

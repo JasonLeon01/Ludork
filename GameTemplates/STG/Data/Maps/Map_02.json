@@ -2005,7 +2005,7 @@
   "actors": {
     "default": []
   },
-  "bgm": "",
+  "bgm": "/Game/Assets/Musics/StarfallFlight.ogg",
   "bgmFilter": {},
   "bgs": "",
   "bgsFilter": {},

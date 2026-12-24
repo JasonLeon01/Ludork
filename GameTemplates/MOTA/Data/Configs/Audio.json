@@ -141,7 +141,7 @@
             ".aac",
             ".flac"
         ],
-        "value": ""
+        "value": "/Game/Assets/Musics/MotaTitle.ogg"
     },
     "type": "system"
 }

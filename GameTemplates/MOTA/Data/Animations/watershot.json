@@ -567,7 +567,7 @@
             ]
           },
           "endFrame": {
-            "time": 2,
+            "time": 1.1,
             "position": [
               0,
               0
@@ -578,7 +578,7 @@
               1
             ]
           },
-          "originalDuration": 2
+          "originalDuration": 1.1
         }
       ]
     }

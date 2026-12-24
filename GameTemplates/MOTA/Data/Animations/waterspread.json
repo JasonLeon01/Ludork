@@ -555,7 +555,7 @@
           "type": "sound",
           "asset": 18,
           "startFrame": {
-            "time": 0.26666666666666666,
+            "time": 0,
             "position": [
               0,
               0
@@ -567,7 +567,7 @@
             ]
           },
           "endFrame": {
-            "time": 2.2666666666666666,
+            "time": 0.9,
             "position": [
               0,
               0
@@ -578,7 +578,7 @@
               1
             ]
           },
-          "originalDuration": 2
+          "originalDuration": 0.9
         }
       ]
     }

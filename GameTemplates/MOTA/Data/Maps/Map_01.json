@@ -1847,7 +1847,7 @@
       }
     ]
   },
-  "bgm": "",
+  "bgm": "/Game/Assets/Musics/MotaExplore.ogg",
   "bgmFilter": {},
   "bgs": "",
   "bgsFilter": {},
