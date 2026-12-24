@@ -101,7 +101,7 @@ Pour les cartes ordinaires finies, les API de visibilité fonctionnent ainsi :
 
 - `setHideDisconnectedRegions(enabled)` active ou désactive le masquage des régions (`getHideDisconnectedRegions()` est un getter réservé au runtime).
 - `setVisibilityObserver(position)` accepte une cellule `sf.Vector2i` pour les aperçus ; passer `nil` reprend le suivi du joueur.
-- `isCellVisible(position)` interroge le masque d’affichage des tuiles (les cellules infranchissables restent visibles).
+- `isCellVisible(position)` renvoie `true` pour une cellule infranchissable, même si le rendu remplace son décor par des tuiles de mur. Pour une cellule praticable, la fonction indique si sa région est visible.
 - `isActorVisibleOnMap(actor)` vérifie l’acteur et chacun de ses ancêtres selon leurs indicateurs de visibilité et les règles de région : les ancres praticables utilisent leur région, tandis que les ancres infranchissables exigent que le rectangle d’image transformé chevauche une cellule praticable visible.
 - `getVisibilityRevision()` renvoie la révision actuelle pour les caches d’affichage et d’aperçu, en suivant les modifications de terrain même lorsque le masquage est désactivé. Les requêtes de visibilité purgent les mises à jour en attente avant de renvoyer leur résultat.
 

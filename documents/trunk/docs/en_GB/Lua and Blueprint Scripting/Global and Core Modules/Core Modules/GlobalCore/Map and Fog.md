@@ -101,7 +101,7 @@ For ordinary finite maps, the visibility APIs operate as follows:
 
 - `setHideDisconnectedRegions(enabled)` enables or disables region hiding (`getHideDisconnectedRegions()` is a runtime-only getter).
 - `setVisibilityObserver(position)` accepts an `sf.Vector2i` cell for previews; passing `nil` resumes following the player.
-- `isCellVisible(position)` queries the tile display mask (impassable cells stay visible).
+- `isCellVisible(position)` returns `true` for an impassable cell even when the renderer replaces its decoration with wall tiles. For a passable cell, it reports whether its region is visible.
 - `isActorVisibleOnMap(actor)` checks the Actor and every ancestor against their visibility flags and region rules: passable anchors use their region, while impassable anchors require the transformed image rectangle to overlap a visible passable cell.
 - `getVisibilityRevision()` returns the current revision for display and preview caches, tracking terrain edits even while hiding is disabled. Visibility queries flush pending updates before returning.
 

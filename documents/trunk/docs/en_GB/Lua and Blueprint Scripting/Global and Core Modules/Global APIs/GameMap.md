@@ -97,7 +97,9 @@ The Game project filters hidden Actors from enemy lists and movement hazards. Vi
 Tile connectivity and replacement follow these rules:
 
 - **Connectivity:** Regions use four-way connectivity based solely on tile passability, determined by the topmost visible layer with tile content in each cell. Map edges bound connectivity; doors and other Actors do not divide regions.
-- **Hidden-cell replacement:** The player's region stays visible, while other passable cells display the tile layers of the nearest impassable cell using Manhattan distance (ties break top to bottom, then left to right), preserving source-cell texture, autotile shape and animation. Impassable cells keep their own display.
+- **Wall tiles for cover** come from pairs of impassable cells that share an edge and have identical tiles and autotiles on every visible layer. On maps with only one region or no matching pair, every wall can provide cover.
+- **Passable cells** stay visible in the observer’s region. Elsewhere they copy the layers of the nearest eligible wall, preserving textures, autotile shapes and animation. Distance counts horizontal and vertical steps (Manhattan distance). Ties favour the topmost wall, then the leftmost.
+- **Isolated decorations** are walls ineligible for cover, such as the sides of a shop front. Each decoration is visible only in the region sharing the most edges with it. Other regions show the nearest eligible wall in its place. A tie favours the region whose adjacent floor cells share more edges with other decorations. If the tie persists or no floor touches the decoration, it remains visible everywhere.
 - **Missing observer:** Without a valid observer (no player, an out-of-bounds position or an impassable observer cell), all passable cells and all Actors are hidden while walls stay visible. Previews supply an explicit observer cell.
 
 Actor visibility follows these geometric rules:
