@@ -670,6 +670,7 @@
   "PACK_MACOS_NOTARY_TEAM_ID_REQUIRED": "The team ID must be 10 uppercase letters or digits.",
   "PACK_MACOS_NOTARY_PASSWORD_REQUIRED": "Enter the app-specific password.",
   "PACK_IOS_SIGN_APP": "Sign Application",
+  "PACK_IOS_MANUAL_SIGNING": "Use manual signing credentials",
   "PACK_IOS_SIGNING_TITLE": "iOS Signing",
   "PACK_IOS_SIGNING_TEAM_ID": "Team ID",
   "PACK_IOS_SIGNING_TEAM_ID_INVALID": "The team ID must be 10 uppercase letters or digits.",

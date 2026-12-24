@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import argparse
 import json
@@ -52,6 +52,9 @@ from .ios_toolchain import run_capture
 from .ios_toolchain import run_streaming
 from .ios_toolchain import select_team_id
 from .ios_toolchain import validate_provisioning_profile
+
+
+UNSIGNED_TEAM = "unsigned"
 
 
 @dataclass(frozen=True)
@@ -131,6 +134,7 @@ class PackContext:
     use_ldpak: bool
     metadata: PackageMetadata
     signing: ManualSigningSession | None
+    sign: bool
 
     @property
     def environment(self) -> dict[str, str]:
@@ -146,6 +150,7 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--probe-device", action="store_true")
     add_resource_arguments(parser)
     parser.add_argument("--enable-virtual-joystick", action="store_true")
+    parser.add_argument("--sign", action="store_true")
     parser.add_argument("--export-to-iphone", action="store_true")
     parser.add_argument("--team-id")
     parser.add_argument("--certificate", type=pathlib.Path)
@@ -161,6 +166,11 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     parsed = parser.parse_args(arguments)
     if not parsed.probe_device and not parsed.project_folder:
         parser.error("the following arguments are required: project_folder")
+    if not parsed.sign and not parsed.probe_device and (
+        parsed.team_id or parsed.certificate or parsed.provisioning_profile or parsed.signing_identity
+        or parsed.export_to_iphone
+    ):
+        parser.error("iOS signing and device export arguments require --sign")
     return parsed
 
 
@@ -168,6 +178,8 @@ def resolve_signing_options(
     arguments: argparse.Namespace,
     source: OptionSource,
 ) -> IOSSigningOptions | None:
+    if not arguments.sign:
+        return None
     certificate_text = source.value(
         IOS_SIGNING_CERTIFICATE_ENVIRONMENT,
         str(arguments.certificate) if arguments.certificate is not None else None,
@@ -223,23 +235,28 @@ def create_context(
     cmake_version = require_cmake(cmake)
     game_name = metadata.display_name
     tools = require_xcode_tools(developer_dir)
-    team_id = select_team_id(
-        source.value(IOS_DEVELOPMENT_TEAM_ENVIRONMENT, arguments.team_id),
-        signing is not None,
-    )
+    if arguments.sign:
+        team_id = select_team_id(
+            source.value(IOS_DEVELOPMENT_TEAM_ENVIRONMENT, arguments.team_id),
+            signing is not None,
+        )
+    else:
+        team_id = UNSIGNED_TEAM
     identifier = ios_bundle_identifier(team_id, metadata.app_name)
     print(f"Xcode: {tools['xcodebuild'].splitlines()[0]}")
     print(f"CMake: {cmake_version}")
     print(f"Developer directory: {developer_dir}")
-    print(f"Signing team: {team_id}")
-    print(f"Code signing: {'manual' if signing is not None else 'automatic'}")
+    if arguments.sign:
+        print(f"Signing team: {team_id}")
+    mode = "none" if not arguments.sign else "manual" if signing is not None else "automatic"
+    print(f"Code signing: {mode}")
     print(f"Game name: {game_name}")
     print(f"Bundle identifier: {identifier}")
     if signing is not None:
         signing.prepare(team_id, identifier)
         print(f"Signing identity: {signing.identity}")
     return PackContext(project_dir, dist_dir, developer_dir, cmake, team_id, identifier,
-                       arguments.use_ldpak, metadata, signing)
+                       arguments.use_ldpak, metadata, signing, arguments.sign)
 
 
 def configure_and_build(context: PackContext, args: argparse.Namespace, workspace: pathlib.Path,
@@ -247,10 +264,13 @@ def configure_and_build(context: PackContext, args: argparse.Namespace, workspac
     destination = "generic/platform=iOS"
     if device is not None:
         destination = f"platform=iOS,id={device_identifier(device)}"
-    settings = [
-        f"DEVELOPMENT_TEAM={context.team_id}",
-        f"PRODUCT_BUNDLE_IDENTIFIER={context.bundle_identifier}",
-    ]
+    settings = [f"PRODUCT_BUNDLE_IDENTIFIER={context.bundle_identifier}"]
+    if not context.sign:
+        settings.extend(("CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="))
+        return build_application(context.project_dir, workspace, "ios", context.metadata, args,
+                                 developer_dir=context.developer_dir, cmake=context.cmake,
+                                 destination=destination, settings=settings)
+    settings.append(f"DEVELOPMENT_TEAM={context.team_id}")
     if context.signing is None:
         settings.extend(("-allowProvisioningUpdates", "CODE_SIGN_STYLE=Automatic"))
         if device is not None:
@@ -269,13 +289,14 @@ def configure_and_build(context: PackContext, args: argparse.Namespace, workspac
 
 
 def verify_app(context: PackContext, app_path: pathlib.Path) -> None:
-    result = run_capture(
-        ["codesign", "--verify", "--deep", "--strict", str(app_path)],
-        environment=context.environment,
-        timeout=60,
-    )
-    if result.returncode != 0:
-        raise PackError("Code signature verification failed.\n" + result.stdout.strip())
+    if context.sign:
+        result = run_capture(
+            ["codesign", "--verify", "--deep", "--strict", str(app_path)],
+            environment=context.environment,
+            timeout=60,
+        )
+        if result.returncode != 0:
+            raise PackError("Code signature verification failed.\n" + result.stdout.strip())
     with (app_path / "Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
     if info.get("CFBundleDisplayName") != context.metadata.display_name:
@@ -293,7 +314,8 @@ def verify_app(context: PackContext, app_path: pathlib.Path) -> None:
 
 def create_ipa(context: PackContext, app_path: pathlib.Path) -> pathlib.Path:
     context.dist_dir.mkdir(parents=True, exist_ok=True)
-    ipa_path = context.dist_dir / f"{context.metadata.package_name}.ipa"
+    suffix = "" if context.sign else "-unsigned"
+    ipa_path = context.dist_dir / f"{context.metadata.package_name}{suffix}.ipa"
     with tempfile.TemporaryDirectory(prefix=".ludork-ipa-", dir=context.dist_dir) as temporary:
         stage = pathlib.Path(temporary)
         temporary_ipa = stage / ipa_path.name

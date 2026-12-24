@@ -112,6 +112,7 @@
                         <ContentControl x:Name="MacOSSigningHost" IsVisible="False" />
                     </StackPanel>
                     <StackPanel x:Name="IosPanel" IsVisible="False" Spacing="8">
+                        <CheckBox x:Name="IosSignOption" IsChecked="True" />
                         <CheckBox x:Name="IosSigningOption" IsChecked="False" />
                         <ContentControl x:Name="IOSSigningHost" IsVisible="False" />
                     </StackPanel>

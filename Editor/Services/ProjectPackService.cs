@@ -118,6 +118,7 @@ public sealed record ProjectPackOptions(
     public bool EnableH5motaApi { get; init; }
     public bool EnableVirtualJoystick { get; init; }
     public bool ExportToIPhone { get; init; }
+    public bool SignIOS { get; init; } = true;
     public bool ExportToHarmonyDevice { get; init; }
     public bool ExportToAndroidDevice { get; init; }
     public string? WslDistribution { get; init; }
@@ -352,6 +353,7 @@ public sealed class ProjectPackService
             }
         }
         bool exportToIPhone = options.Platform == ProjectPackPlatform.IOS
+            && options.SignIOS
             && options.ExportToIPhone;
         bool exportToDevice = (options.Platform == ProjectPackPlatform.HarmonyOS && options.ExportToHarmonyDevice)
             || (options.Platform == ProjectPackPlatform.Android && options.ExportToAndroidDevice);
@@ -1057,6 +1059,8 @@ public sealed class ProjectPackService
                 }
             }
         }
+        if (options.Kind == ProjectPackKind.Game && options.Platform == ProjectPackPlatform.IOS && options.SignIOS)
+            startInfo.ArgumentList.Add("--sign");
         if (signing.IOS is { } iosSigning)
         {
             startInfo.ArgumentList.Add("--ignore-environment");

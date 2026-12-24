@@ -112,7 +112,7 @@ std::array<std::uint8_t, 32> sha256Digest(
         transform(block.data());
         block.fill(0);
     }
-    MemoryWriter length(std::span{block}.last<sizeof(bitLength)>());
+    MemoryWriter length{std::span{block}.last<sizeof(bitLength)>()};
     length.write<std::uint64_t, std::endian::big>(bitLength);
     transform(block.data());
     std::array<std::uint8_t, 32> digest;

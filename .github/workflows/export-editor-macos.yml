@@ -10,6 +10,9 @@ on:
       release:
         type: boolean
         default: false
+      verify_only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,8 +22,8 @@ env:
   EDITOR_CHANNEL: ${{ inputs.release && '--release' || '--dev' }}
 
 concurrency:
-  group: export-${{ inputs.templates && 'package' || 'editor' }}-macos-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref || 'temporary' }}
-  cancel-in-progress: false
+  group: export-${{ inputs.templates && 'package' || 'editor' }}-macos-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref || inputs.verify_only == true && format('pr-{0}', github.event.pull_request.number) || 'temporary' }}
+  cancel-in-progress: ${{ inputs.verify_only == true }}
 
 jobs:
   preparation:
@@ -33,7 +36,7 @@ jobs:
   macos:
     name: macOS ARM64
     needs: preparation
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 180
     env:
       CMAKE_GENERATOR: Ninja
@@ -49,6 +52,9 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+
+      - name: Select stable Xcode
+        run: python3 .github/scripts/select_xcode.py
 
       - name: Generate editor SDK configuration
         run: python tools/build_toolchain.py editor-sdk
@@ -101,8 +107,8 @@ jobs:
       - name: Prepare macOS signing material
         id: signing
         env:
-          MACOS_SIGNING_CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
-          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_SIGNING_CERTIFICATE: ${{ inputs.verify_only != true && secrets.MACOS_SIGNING_CERTIFICATE || '' }}
+          MACOS_NOTARY_KEY: ${{ inputs.verify_only != true && secrets.MACOS_NOTARY_KEY || '' }}
         run: |
           set -eu
           certificate=${MACOS_SIGNING_CERTIFICATE:-}
@@ -134,7 +140,7 @@ jobs:
         run: .tools/Toolchain/ludork-pack template-archive obj/editor-inputs/Templates obj/export-template-assets --platform macos
 
       - name: Upload Standalone template
-        if: inputs.templates
+        if: ${{ inputs.verify_only != true && (inputs.templates) }}
         uses: actions/upload-artifact@v7
         with:
           name: game-standalone-macos-arm64.tar.gz
@@ -144,7 +150,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Standalone FFmpeg template
-        if: inputs.templates
+        if: ${{ inputs.verify_only != true && (inputs.templates) }}
         uses: actions/upload-artifact@v7
         with:
           name: game-standalone-ffmpeg-macos-arm64.tar.gz
@@ -195,6 +201,7 @@ jobs:
         run: python3 tools/validate_toolchain_bundle.py Ludork-BuildTools-macos-arm64.tar.gz
 
       - name: Upload BuildTools
+        if: inputs.verify_only != true
         uses: actions/upload-artifact@v7
         with:
           path: Ludork-BuildTools-macos-arm64.tar.gz
@@ -204,6 +211,7 @@ jobs:
           retention-days: 7
 
       - name: Upload editor DMG
+        if: inputs.verify_only != true
         uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.templates && 'Ludork' || 'Ludork-editor' }}-macos-arm64-${{ github.sha }}

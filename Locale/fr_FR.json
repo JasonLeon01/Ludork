@@ -670,6 +670,7 @@
   "PACK_MACOS_NOTARY_TEAM_ID_REQUIRED": "L’ID d’équipe doit comporter 10 lettres majuscules ou chiffres.",
   "PACK_MACOS_NOTARY_PASSWORD_REQUIRED": "Saisissez le mot de passe spécifique à l’application.",
   "PACK_IOS_SIGN_APP": "Signer l’application",
+  "PACK_IOS_MANUAL_SIGNING": "Utiliser des identifiants de signature manuels",
   "PACK_IOS_SIGNING_TITLE": "Signature iOS",
   "PACK_IOS_SIGNING_TEAM_ID": "ID d’équipe",
   "PACK_IOS_SIGNING_TEAM_ID_INVALID": "L’ID d’équipe doit comporter 10 lettres majuscules ou chiffres.",

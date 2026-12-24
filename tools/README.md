@@ -26,7 +26,7 @@ The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` crea
 | `ludork-pack standalone-pack` | Convert an exported C++ Source project to an editable desktop Standalone project |
 | `ludork-pack linux-pack` | Build a Linux x86_64 AppImage from a C++ Source project on Windows using WSL2 |
 | `ludork-pack web-pack` | Build a C++ Source game as a WebGL 2 website with Emscripten |
-| `ludork-pack ios-pack` | Build an iOS 16.3-or-newer IPA on macOS, with optional manual signing |
+| `ludork-pack ios-pack` | Build an iOS 16.3-or-newer IPA on macOS, unsigned by default with optional `--sign` automatic or manual signing |
 | `ludork-pack xcode-project` | Export a [macOS or iOS Xcode project](#xcode-projects) on Windows or macOS |
 | `ludork-pack harmony-pack` | Build a HarmonyOS API 22 arm64-v8a HAP on macOS, with optional signing and device export |
 | `ludork-pack android-pack` | Build an Android arm64-v8a Release APK on Windows or macOS, unsigned by default with optional signing and device export |
@@ -281,10 +281,11 @@ The hook runs `python -m Toolchain.cli.check global-functions . --staged` agains
 
 | Workflow | Development output |
 |---|---|
-| [Export Package](../.github/workflows/export-package.yml) | Both platforms, the four native project bases per platform and cross-platform gameplay overlays. |
+| [Export Package](../.github/workflows/export-package.yml) | Both platforms, the four native project bases per platform, cross-platform gameplay overlays and Empty all-platform game package verification (no game artefacts uploaded). |
 | [Export Package Windows](../.github/workflows/export-package-windows.yml) / [macOS](../.github/workflows/export-package-macos.yml) | The same complete package for one platform. |
-| [Export Editor](../.github/workflows/export-editor.yml) | Both platforms with `--without-templates`. |
+| [Export Editor](../.github/workflows/export-editor.yml) | Both platforms with `--without-templates` and Empty all-platform game package verification (no game artefacts uploaded). |
 | [Export Editor Windows](../.github/workflows/export-editor-windows.yml) / [macOS](../.github/workflows/export-editor-macos.yml) | The same template-free package for one platform. |
+| [Game Package Check](../.github/workflows/game-packages.yml) | Reusable workflow verifying unsigned Empty (non-FFmpeg) game builds across Windows, Linux AppImage, macOS, Android, WebGL, iOS and HarmonyOS without uploading artefacts. HarmonyOS uses repository variables `HOS_DEVECO_PACKAGE` and `HOS_DEVECO_SHA256` (skipped on fork PRs). |
 
 Combined workflows run at 02:00 and 14:00 UTC+8 (`0 6,18 * * *` UTC); all six allow manual dispatch. Pushes to `main` that add, modify, delete or rename files under `.github/**`, `GameTemplates/**`, `Editor/Assets/GameTemplates/**`, `Game/Scripts/Common/**`, `Game/Server/**`, `Toolchain/**` or `tools/**` immediately trigger both Export Editor and Export Package. Files ending in `.md` are excluded under `Toolchain` and `tools`; changes to other files in these directories still trigger exports when included in the same push. These pushes build development packages; other branch pushes and PRs do not trigger these exports. Each mode serialises push-triggered, scheduled and manual temporary runs and has its own successful default-branch dual-platform baseline. Scheduled runs compare the current main commit with the most recent successful package of the same mode. Push-triggered and manual runs always build and update that baseline only on successful default-branch runs. Failed, cancelled, skipped, other-branch and tag runs do not update it; legacy complete-package runs named Export Editor do not count as editor-only successes.
 
@@ -662,7 +663,7 @@ Packaging uses these additional signer options:
 
 ## iOS signing
 
-Without a certificate, `ludork-pack ios-pack` uses the signed-in Xcode account and automatic signing. Supplying a certificate and provisioning profile selects manual signing, imports a temporary keychain and installs the profile for the build, removing it afterwards only if newly installed. The certificate password comes from stdin. Team/application mismatches are rejected.
+Without `--sign`, `ludork-pack ios-pack` builds an unsigned `<package-name>-unsigned.ipa` with `CODE_SIGNING_ALLOWED=NO` and skips team lookup and `codesign --verify`. Signing options and `--export-to-iphone` require `--sign`. With `--sign` and no certificate, `ludork-pack ios-pack` uses the signed-in Xcode account and automatic signing. Supplying `--sign` with a certificate and provisioning profile selects manual signing, imports a temporary keychain and installs the profile for the build, removing it afterwards only if newly installed. The certificate password comes from stdin. Team/application mismatches are rejected.
 
 | Command line | Environment variable |
 |---|---|

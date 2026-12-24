@@ -237,6 +237,11 @@ class EditorDiskImage:
             if path.name not in expected:
                 raise PackError(f"Unexpected DMG root entry was found: {path}")
 
+    def create_image(self, image: pathlib.Path, volume: str, *options: str) -> None:
+        self.owned_images.add(image)
+        run(["hdiutil", "create", "-srcfolder", self.root, "-volname", volume, "-fs", "HFS+",
+             "-format", "UDRW", *options, "-nospotlight", "-ov", image], quiet=True)
+
     def attach(self, image: pathlib.Path, *, readonly: bool) -> None:
         if not self.mount_owned:
             self.mount.mkdir()
@@ -295,9 +300,7 @@ class EditorDiskImage:
         volume = f"Ludork {full_version}"
         output = self.stage / f"Ludork-{full_version}-macos-arm64.dmg"
         print("Creating macOS editor DMG...", flush=True)
-        self.owned_images.add(self.layout_image)
-        run(["hdiutil", "create", "-srcfolder", self.root, "-volname", volume, "-fs", "HFS+",
-             "-format", "UDRW", "-nospotlight", "-ov", self.layout_image], quiet=True)
+        self.create_image(self.layout_image, volume)
         self.attach(self.layout_image, readonly=False)
         layout_command = ["osascript", self.assets / "configure_layout.applescript", self.mount]
         if run(layout_command, check=False).returncode:
@@ -310,12 +313,11 @@ class EditorDiskImage:
         run(["SetFile", "-a", "C", self.mount])
         run(["sync"])
         self.validate_root(self.mount, True, validate_app)
-        self.owned_images.add(self.publish_image)
-        run(["hdiutil", "create", "-srcfolder", self.mount, "-volname", volume, "-fs", "HFS+",
-             "-format", "UDRW", "-noscrub", "-nospotlight", "-ov", self.publish_image], quiet=True)
+        shutil.copy2(self.mount / ".DS_Store", self.root / ".DS_Store")
         self.detach(discard=True)
         self.layout_image.unlink()
         self.owned_images.discard(self.layout_image)
+        self.create_image(self.publish_image, volume, "-noscrub")
         self.attach(self.publish_image, readonly=False)
         run(["SetFile", "-a", "C", self.mount])
         run(["sync"])

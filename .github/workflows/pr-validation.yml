@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  packages: read
 
 concurrency:
   group: pr-validation-${{ github.event.pull_request.number }}
@@ -34,6 +36,8 @@ jobs:
       engine: ${{ steps.changes.outputs.engine }}
       editor: ${{ steps.changes.outputs.editor }}
       scripts: ${{ steps.changes.outputs.scripts }}
+      package: ${{ steps.changes.outputs.package }}
+      export_editor: ${{ steps.changes.outputs.export_editor }}
       installer: ${{ steps.changes.outputs.installer }}
       server: ${{ steps.changes.outputs.server }}
     steps:
@@ -47,15 +51,45 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/pr_validation.py changes "$BASE_SHA" "$HEAD_SHA"
 
-  templates:
-    name: Native templates
+  export_windows:
+    name: Export ${{ needs.changes.outputs.package == 'true' && 'Package' || 'Editor' }} / Windows x64
     needs: changes
-    if: needs.changes.outputs.engine == 'true' || needs.changes.outputs.scripts == 'true'
-    uses: ./.github/workflows/build-templates.yml
+    if: needs.changes.outputs.package == 'true' || needs.changes.outputs.export_editor == 'true'
+    uses: ./.github/workflows/export-editor-windows.yml
     with:
-      windows: true
-      macos: ${{ needs.changes.outputs.engine == 'true' }}
-      ffmpeg: ${{ needs.changes.outputs.engine == 'true' }}
+      templates: ${{ needs.changes.outputs.package == 'true' }}
+      release: false
+      verify_only: true
+
+  export_macos:
+    name: Export ${{ needs.changes.outputs.package == 'true' && 'Package' || 'Editor' }} / macOS ARM64
+    needs: changes
+    if: needs.changes.outputs.package == 'true' || needs.changes.outputs.export_editor == 'true'
+    uses: ./.github/workflows/export-editor-macos.yml
+    with:
+      templates: ${{ needs.changes.outputs.package == 'true' }}
+      release: false
+      verify_only: true
+
+  gameplay:
+    name: Archive game template content
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m Toolchain.cli.pack game-template archive . obj/game-templates
+
+  game_packages:
+    name: Game packages
+    needs: changes
+    if: needs.changes.outputs.package == 'true' || needs.changes.outputs.export_editor == 'true'
+    uses: ./.github/workflows/game-packages.yml
 
   editor:
     name: Avalonia / ${{ matrix.os }}
@@ -66,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-15]
+        os: [windows-2022, xcode-27]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -76,6 +110,9 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
+      - name: Select stable Xcode
+        if: runner.os == 'macOS'
+        run: python3 .github/scripts/select_xcode.py
       - name: Generate editor SDK configuration
         run: python tools/build_toolchain.py editor-sdk
       - uses: actions/setup-dotnet@v5
@@ -165,8 +202,8 @@ jobs:
 
   scripts:
     name: Game template validation
-    needs: [changes, templates]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.scripts == 'true' }}
+    needs: [changes, export_windows]
+    if: needs.changes.outputs.package == 'true'
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
@@ -275,7 +312,7 @@ jobs:
 
   validation:
     name: PR Validation
-    needs: [global_functions, changes, templates, editor, scripts, installer, server]
+    needs: [global_functions, changes, export_windows, export_macos, gameplay, game_packages, editor, scripts, installer, server]
     if: always()
     runs-on: ubuntu-latest
     steps:

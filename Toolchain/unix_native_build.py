@@ -56,7 +56,7 @@ def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib
         configure.append(f"-DLUDORK_SAVE_AS_LDC={os.environ.get('LUDORK_SAVE_AS_LDC', '0')}")
         if _prepare_dependency_cache(project, repository, configuration):
             configure.append("-DFETCHCONTENT_FULLY_DISCONNECTED=ON")
-    if target == "PreviewHost":
+    if target == "PublishPreviewHost":
         configure.append("-DLUDORK_BUILD_PREVIEW_HOST=ON")
     if sys.platform == "darwin":
         configure.extend(("-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.3"))

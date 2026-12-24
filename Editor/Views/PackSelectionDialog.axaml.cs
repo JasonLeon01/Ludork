@@ -123,7 +123,8 @@ public partial class PackSelectionDialog : Window
         Closing += (_, args) => args.Cancel = confirming;
         Title = LocaleService.Get("PACK_PROJECT");
         MacOSSigningOption.Content = LocaleService.Get("PACK_MACOS_SIGN_APP");
-        IosSigningOption.Content = LocaleService.Get("PACK_IOS_SIGN_APP");
+        IosSignOption.Content = LocaleService.Get("PACK_IOS_SIGN_APP");
+        IosSigningOption.Content = LocaleService.Get("PACK_IOS_MANUAL_SIGNING");
         HarmonySigningOption.Content = LocaleService.Get("PACK_HARMONY_SIGN_HAP");
         ExportToHarmonyDeviceOption.Content = LocaleService.Get("PACK_EXPORT_TO_HARMONY_DEVICE");
         AndroidSigningOption.Content = LocaleService.Get("PACK_ANDROID_SIGN_APK");
@@ -145,6 +146,7 @@ public partial class PackSelectionDialog : Window
             OptionsScroll.Offset = default;
         };
         MacOSSigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
+        IosSignOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
         IosSigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
         HarmonySigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
         AndroidSigningOption.IsCheckedChanged += (_, _) => updatePlatformOptions();
@@ -232,6 +234,9 @@ public partial class PackSelectionDialog : Window
 
     private bool supportsEncryptionAndArchives => exportsXcodeProject
         || selectedKind == ProjectPackKind.Game && selectedPlatform != ProjectPackPlatform.WebGL;
+
+    private bool usesManualIosSigning => IosPanel.IsVisible && IosSignOption.IsChecked == true
+        && IosSigningOption.IsChecked == true;
 
     private bool signsAndroidApk => selectedPlatform == ProjectPackPlatform.Android && AndroidSigningOption.IsChecked == true;
 
@@ -442,7 +447,7 @@ public partial class PackSelectionDialog : Window
         bool signingValid = exportsXcodeProject || selectedPlatform switch
         {
             ProjectPackPlatform.MacOS => MacOSSigningOption.IsChecked != true || macOSSigning.CanConfirm,
-            ProjectPackPlatform.IOS => IosSigningOption.IsChecked != true || iosSigning.CanConfirm,
+            ProjectPackPlatform.IOS => !usesManualIosSigning || iosSigning.CanConfirm,
             ProjectPackPlatform.HarmonyOS => HarmonySigningOption.IsChecked != true || harmonySigning.CanConfirm,
             ProjectPackPlatform.Android => !usesPersonalAndroidSigning || androidSigning.CanConfirm,
             _ => true,
@@ -525,7 +530,7 @@ public partial class PackSelectionDialog : Window
                     return;
                 macOSOptions = macOSSigning.Options;
             }
-            if (IosPanel.IsVisible && IosSigningOption.IsChecked == true)
+            if (usesManualIosSigning)
             {
                 if (!await iosSigning.TryPrepareAsync(token) || closed)
                     return;
@@ -546,6 +551,7 @@ public partial class PackSelectionDialog : Window
                 EnableVirtualJoystick = VirtualJoystickOption.IsVisible && VirtualJoystickOption.IsChecked == true,
                 ExportToIPhone = IosPanel.IsVisible
                     && exportsToDevice(ProjectPackPlatform.IOS, ExportToIPhoneOption),
+                SignIOS = !IosPanel.IsVisible || IosSignOption.IsChecked == true,
                 WslDistribution = platform == ProjectPackPlatform.Linux ? wslDistribution : null,
                 ExportToHarmonyDevice = platform == ProjectPackPlatform.HarmonyOS
                     && exportsToDevice(ProjectPackPlatform.HarmonyOS, ExportToHarmonyDeviceOption),
@@ -656,6 +662,11 @@ public partial class PackSelectionDialog : Window
         ExportToIPhoneOption.IsEnabled = canUseDeviceExport(ProjectPackPlatform.IOS);
         ExportToHarmonyDeviceOption.IsEnabled = canUseDeviceExport(ProjectPackPlatform.HarmonyOS);
         ExportToAndroidDeviceOption.IsEnabled = canUseDeviceExport(ProjectPackPlatform.Android);
+        bool exportToIPhone = exportsToDevice(ProjectPackPlatform.IOS, ExportToIPhoneOption);
+        if (exportToIPhone)
+            IosSignOption.IsChecked = true;
+        IosSignOption.IsEnabled = !exportToIPhone;
+        IosSigningOption.IsEnabled = IosSignOption.IsChecked == true;
         bool exportToHarmony = exportsToDevice(ProjectPackPlatform.HarmonyOS, ExportToHarmonyDeviceOption);
         if (exportToHarmony)
             HarmonySigningOption.IsChecked = true;
@@ -665,7 +676,7 @@ public partial class PackSelectionDialog : Window
             AndroidSigningOption.IsChecked = true;
         AndroidSigningOption.IsEnabled = !exportToAndroid;
         MacOSSigningHost.IsVisible = MacOSPanel.IsVisible && MacOSSigningOption.IsChecked == true;
-        IOSSigningHost.IsVisible = IosPanel.IsVisible && IosSigningOption.IsChecked == true;
+        IOSSigningHost.IsVisible = usesManualIosSigning;
         HarmonySigningHost.IsVisible = HarmonyPanel.IsVisible && HarmonySigningOption.IsChecked == true;
         AndroidSigningModePanel.IsVisible = signsAndroidApk;
         AndroidSigningHost.IsVisible = usesPersonalAndroidSigning;

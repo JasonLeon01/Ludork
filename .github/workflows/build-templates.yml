@@ -15,6 +15,9 @@ on:
       ffmpeg:
         type: boolean
         default: true
+      artifact_prefix:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -93,18 +96,18 @@ jobs:
       - name: Archive prepared environment
         if: inputs.templates
         shell: cmd
-        run: python -X utf8 -m tarfile -c windows-native-environment.tar .tools/Toolchain .tools/gnu-make .tools/sources Game/Engine/ThirdParty/LuaSF Game/Engine/ThirdParty/SFML Game/Engine/ThirdParty/LuaGlue Game/Engine/ThirdParty/Lua Game/Engine/ThirdParty/lua-cjson Game/Engine/ThirdParty/zlib Game/Engine/ThirdParty/IXWebSocket Game/Engine/ThirdParty/ffmpeg Game/ThirdPartySource
+        run: python -X utf8 -m tarfile -c ${{ inputs.artifact_prefix }}windows-native-environment.tar .tools/Toolchain .tools/gnu-make .tools/sources Game/Engine/ThirdParty/LuaSF Game/Engine/ThirdParty/SFML Game/Engine/ThirdParty/LuaGlue Game/Engine/ThirdParty/Lua Game/Engine/ThirdParty/lua-cjson Game/Engine/ThirdParty/zlib Game/Engine/ThirdParty/IXWebSocket Game/Engine/ThirdParty/ffmpeg Game/ThirdPartySource
 
       - name: Archive prepared editor tools
         if: ${{ !inputs.templates }}
         shell: cmd
-        run: python -X utf8 -m tarfile -c windows-native-environment.tar .tools/Toolchain .tools/Lua .tools/gnu-make .tools/sources
+        run: python -X utf8 -m tarfile -c ${{ inputs.artifact_prefix }}windows-native-environment.tar .tools/Toolchain .tools/Lua .tools/gnu-make .tools/sources
 
       - name: Upload prepared environment
         uses: actions/upload-artifact@v7
         with:
-          name: windows-native-environment.tar
-          path: windows-native-environment.tar
+          name: ${{ inputs.artifact_prefix }}windows-native-environment.tar
+          path: ${{ inputs.artifact_prefix }}windows-native-environment.tar
           archive: false
           if-no-files-found: error
           retention-days: 1
@@ -145,12 +148,12 @@ jobs:
       - name: Download prepared environment
         uses: actions/download-artifact@v8
         with:
-          name: windows-native-environment.tar
+          name: ${{ inputs.artifact_prefix }}windows-native-environment.tar
           path: obj/native-environment
 
       - name: Restore prepared environment
         shell: cmd
-        run: python -X utf8 -m tarfile -e obj/native-environment/windows-native-environment.tar . --filter data
+        run: python -X utf8 -m tarfile -e obj/native-environment/${{ inputs.artifact_prefix }}windows-native-environment.tar . --filter data
 
       - name: Check C++ and Python runtime formats
         if: matrix.component == 'templates-plain' && github.event_name == 'pull_request'
@@ -176,25 +179,25 @@ jobs:
         if: matrix.component == 'templates-plain'
         shell: cmd
         working-directory: obj/export-editor-inputs/Templates
-        run: '"%SystemRoot%\System32\tar.exe" -cf "%GITHUB_WORKSPACE%\windows-templates-plain.tar" Cpp Standalone'
+        run: '"%SystemRoot%\System32\tar.exe" -cf "%GITHUB_WORKSPACE%\${{ inputs.artifact_prefix }}windows-templates-plain.tar" Cpp Standalone'
 
       - name: Archive Lua compiler
         if: matrix.component == 'templates-plain'
         shell: cmd
         working-directory: .tools/Lua
-        run: python -X utf8 -m tarfile -c "%GITHUB_WORKSPACE%/windows-luac.tar" luac.exe
+        run: python -X utf8 -m tarfile -c "%GITHUB_WORKSPACE%/${{ inputs.artifact_prefix }}windows-luac.tar" luac.exe
 
       - name: Archive templates with FFmpeg
         if: matrix.component == 'templates-ffmpeg'
         shell: cmd
         working-directory: obj/export-editor-inputs/Templates
-        run: '"%SystemRoot%\System32\tar.exe" -cf "%GITHUB_WORKSPACE%\windows-templates-ffmpeg.tar" Cpp-ffmpeg Standalone-ffmpeg'
+        run: '"%SystemRoot%\System32\tar.exe" -cf "%GITHUB_WORKSPACE%\${{ inputs.artifact_prefix }}windows-templates-ffmpeg.tar" Cpp-ffmpeg Standalone-ffmpeg'
 
       - name: Upload native component
         uses: actions/upload-artifact@v7
         with:
-          name: windows-${{ matrix.component }}.tar
-          path: windows-${{ matrix.component }}.tar
+          name: ${{ inputs.artifact_prefix }}windows-${{ matrix.component }}.tar
+          path: ${{ inputs.artifact_prefix }}windows-${{ matrix.component }}.tar
           archive: false
           if-no-files-found: error
           retention-days: 1
@@ -203,8 +206,8 @@ jobs:
         if: matrix.component == 'templates-plain'
         uses: actions/upload-artifact@v7
         with:
-          name: windows-luac.tar
-          path: windows-luac.tar
+          name: ${{ inputs.artifact_prefix }}windows-luac.tar
+          path: ${{ inputs.artifact_prefix }}windows-luac.tar
           archive: false
           if-no-files-found: error
           retention-days: 1
@@ -212,7 +215,7 @@ jobs:
   macos_prepare:
     name: Prepare macOS ARM64 environment
     if: inputs.macos
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
 
     steps:
@@ -225,6 +228,9 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+
+      - name: Select stable Xcode
+        run: python3 .github/scripts/select_xcode.py
 
       - name: Set up project Python environment
         env:
@@ -268,17 +274,17 @@ jobs:
 
       - name: Archive prepared environment
         if: inputs.templates
-        run: tar -cf macos-native-environment.tar .tools/Toolchain Game/Engine/ThirdParty/LuaSF Game/Engine/ThirdParty/SFML Game/Engine/ThirdParty/LuaGlue Game/Engine/ThirdParty/Lua Game/Engine/ThirdParty/lua-cjson Game/Engine/ThirdParty/zlib Game/Engine/ThirdParty/IXWebSocket Game/Engine/ThirdParty/ffmpeg Game/ThirdPartySource
+        run: tar -cf ${{ inputs.artifact_prefix }}macos-native-environment.tar .tools/Toolchain Game/Engine/ThirdParty/LuaSF Game/Engine/ThirdParty/SFML Game/Engine/ThirdParty/LuaGlue Game/Engine/ThirdParty/Lua Game/Engine/ThirdParty/lua-cjson Game/Engine/ThirdParty/zlib Game/Engine/ThirdParty/IXWebSocket Game/Engine/ThirdParty/ffmpeg Game/ThirdPartySource
 
       - name: Archive prepared editor tools
         if: ${{ !inputs.templates }}
-        run: tar -cf macos-native-environment.tar .tools/Toolchain .tools/Lua
+        run: tar -cf ${{ inputs.artifact_prefix }}macos-native-environment.tar .tools/Toolchain .tools/Lua
 
       - name: Upload prepared environment
         uses: actions/upload-artifact@v7
         with:
-          name: macos-native-environment.tar
-          path: macos-native-environment.tar
+          name: ${{ inputs.artifact_prefix }}macos-native-environment.tar
+          path: ${{ inputs.artifact_prefix }}macos-native-environment.tar
           archive: false
           if-no-files-found: error
           retention-days: 1
@@ -287,7 +293,7 @@ jobs:
     name: macOS ARM64 native / ${{ matrix.component }}
     needs: macos_prepare
     if: inputs.templates
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -302,14 +308,17 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Select stable Xcode
+        run: python3 .github/scripts/select_xcode.py
+
       - name: Download prepared environment
         uses: actions/download-artifact@v8
         with:
-          name: macos-native-environment.tar
+          name: ${{ inputs.artifact_prefix }}macos-native-environment.tar
           path: obj/native-environment
 
       - name: Restore prepared environment
-        run: tar -xf obj/native-environment/macos-native-environment.tar -C .
+        run: tar -xf obj/native-environment/${{ inputs.artifact_prefix }}macos-native-environment.tar -C .
 
       - name: Build templates without FFmpeg
         if: matrix.component == 'templates-plain'
@@ -325,21 +334,21 @@ jobs:
 
       - name: Archive templates without FFmpeg
         if: matrix.component == 'templates-plain'
-        run: tar -cf macos-templates-plain.tar -C obj/export-editor-inputs/Templates Cpp Standalone
+        run: tar -cf ${{ inputs.artifact_prefix }}macos-templates-plain.tar -C obj/export-editor-inputs/Templates Cpp Standalone
 
       - name: Archive Lua compiler
         if: matrix.component == 'templates-plain'
-        run: tar -cf macos-luac.tar -C .tools/Lua luac
+        run: tar -cf ${{ inputs.artifact_prefix }}macos-luac.tar -C .tools/Lua luac
 
       - name: Archive templates with FFmpeg
         if: matrix.component == 'templates-ffmpeg'
-        run: tar -cf macos-templates-ffmpeg.tar -C obj/export-editor-inputs/Templates Cpp-ffmpeg Standalone-ffmpeg
+        run: tar -cf ${{ inputs.artifact_prefix }}macos-templates-ffmpeg.tar -C obj/export-editor-inputs/Templates Cpp-ffmpeg Standalone-ffmpeg
 
       - name: Upload native component
         uses: actions/upload-artifact@v7
         with:
-          name: macos-${{ matrix.component }}.tar
-          path: macos-${{ matrix.component }}.tar
+          name: ${{ inputs.artifact_prefix }}macos-${{ matrix.component }}.tar
+          path: ${{ inputs.artifact_prefix }}macos-${{ matrix.component }}.tar
           archive: false
           if-no-files-found: error
           retention-days: 1
@@ -348,8 +357,8 @@ jobs:
         if: matrix.component == 'templates-plain'
         uses: actions/upload-artifact@v7
         with:
-          name: macos-luac.tar
-          path: macos-luac.tar
+          name: ${{ inputs.artifact_prefix }}macos-luac.tar
+          path: ${{ inputs.artifact_prefix }}macos-luac.tar
           archive: false
           if-no-files-found: error
           retention-days: 1

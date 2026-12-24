@@ -90,10 +90,16 @@ def matches(path: str, patterns: tuple[str, ...]) -> bool:
 
 def classify(paths: list[str]) -> dict[str, bool]:
     common = any(matches(path, COMMON_INPUTS) for path in paths)
+    engine = common or any(matches(path, ENVIRONMENT_INPUTS + NATIVE_INPUTS) for path in paths)
+    editor = common or any(matches(path, MANAGED_INPUTS + ("Editor/*", "Locale/*", "plugins.json")) for path in paths)
+    scripts = common or any(matches(path, SCRIPT_INPUTS) for path in paths)
+    package = engine or scripts
     return {
-        "engine": common or any(matches(path, ENVIRONMENT_INPUTS + NATIVE_INPUTS) for path in paths),
-        "editor": common or any(matches(path, MANAGED_INPUTS + ("Editor/*", "Locale/*", "plugins.json")) for path in paths),
-        "scripts": common or any(matches(path, SCRIPT_INPUTS) for path in paths),
+        "engine": engine,
+        "editor": editor,
+        "scripts": scripts,
+        "package": package,
+        "export_editor": editor and not package,
         "installer": common or any(matches(path, INSTALLER_INPUTS) for path in paths),
         "server": common or any(matches(path, ("Game/Server/*", "Game/Scripts/Common/*", "GameTemplates/*/Server/*",
                                                "GameTemplates/*/Scripts/Common/*", "tools/build_toolchain.py", "versions.conf"))
@@ -113,12 +119,18 @@ def validate_results(needs: dict) -> None:
     if needs["changes"]["result"] != "success":
         raise ValueError("Change detection did not succeed")
     flags = needs["changes"]["outputs"]
-    if any(flags.get(name) not in ("true", "false") for name in ("engine", "editor", "scripts", "installer", "server")):
+    flag_names = ("engine", "editor", "scripts", "package", "export_editor", "installer", "server")
+    if any(flags.get(name) not in ("true", "false") for name in flag_names):
         raise ValueError("Change detection outputs are missing or invalid")
+    package = flags["package"] == "true"
+    export_any = package or flags["export_editor"] == "true"
     expected = {
-        "templates": flags["engine"] == "true" or flags["scripts"] == "true",
+        "export_windows": export_any,
+        "export_macos": export_any,
+        "gameplay": package,
+        "game_packages": export_any,
         "editor": flags["editor"] == "true",
-        "scripts": flags["scripts"] == "true",
+        "scripts": package,
         "installer": flags["installer"] == "true",
         "server": flags["server"] == "true",
     }
@@ -128,10 +140,14 @@ def validate_results(needs: dict) -> None:
             raise ValueError(f"{job}: expected {'success' if required else 'skipped'}, received {result}")
 
 
-def prepare_scripts(root: Path, templates: Path) -> None:
-    toolchain = root / ".tools/Toolchain"
-    subprocess.run([str(toolchain / "ludork-build.exe"), "sample-entry", str(root / "Game")], check=True)
-    files = subprocess.check_output([str(toolchain / "ludork-pack.exe"), "content", "list", "native-lua-files"], text=True).splitlines()
+def tool(root: Path, name: str) -> Path:
+    return root / ".tools/Toolchain" / (name + (".exe" if os.name == "nt" else ""))
+
+
+def prepare_scripts(root: Path, templates: Path, only: str | None = None) -> None:
+    sample_entry = [str(tool(root, "ludork-build")), "sample-entry", str(root / "Game")]
+    subprocess.run(sample_entry, check=True)
+    files = subprocess.check_output([str(tool(root, "ludork-pack")), "content", "list", "native-lua-files"], text=True).splitlines()
     if not files:
         raise ValueError("Native Lua file manifest is empty")
     for name in files:
@@ -139,11 +155,14 @@ def prepare_scripts(root: Path, templates: Path) -> None:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(templates / "Cpp/Scripts" / name, destination)
     directories = subprocess.check_output(
-        [str(toolchain / "ludork-pack.exe"), "content", "list", "native-enum-directories"], text=True,
+        [str(tool(root, "ludork-pack")), "content", "list", "native-enum-directories"], text=True,
     ).splitlines()
     for name in directories:
         shutil.copytree(templates / "Cpp/Scripts" / name, root / "Game/Scripts" / name, dirs_exist_ok=True)
-    subprocess.run([sys.executable, str(root / "tools/create_game_templates_local.py")], cwd=root, check=True)
+    command = [sys.executable, str(root / "tools/create_game_templates_local.py")]
+    if only:
+        command.append(only)
+    subprocess.run(command, cwd=root, check=True)
 
 
 def main() -> None:

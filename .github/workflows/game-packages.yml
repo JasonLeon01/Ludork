@@ -1,0 +1,225 @@
+name: Game Package Check
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  PIP_NO_CACHE_DIR: "1"
+  CCACHE_DISABLE: "1"
+
+jobs:
+  templates:
+    name: Native inputs
+    uses: ./.github/workflows/build-templates.yml
+    with:
+      templates: true
+      windows: true
+      macos: true
+      ffmpeg: false
+      artifact_prefix: gamepkg-
+
+  package:
+    name: ${{ matrix.target }}
+    needs: templates
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows, os: windows-2022, host: windows }
+          - { target: linux, os: windows-2022, host: windows }
+          - { target: macos, os: xcode-27, host: macos }
+          - { target: android, os: xcode-27, host: macos }
+          - { target: web, os: xcode-27, host: macos }
+          - { target: ios, os: xcode-27, host: macos }
+          - { target: harmony, os: xcode-27, host: macos }
+    env:
+      CMAKE_GENERATOR: Ninja
+      SKIP_TARGET: ${{ matrix.target == 'harmony' && github.event.pull_request.head.repo.fork == true }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: 'true'
+        with:
+          persist-credentials: false
+
+      - name: Skip target without repository package access
+        if: env.SKIP_TARGET == 'true'
+        shell: bash
+        run: echo "::notice::${{ matrix.target }} packaging is skipped for pull requests from forks."
+
+      - uses: actions/setup-python@v6
+        if: env.SKIP_TARGET != 'true'
+        with:
+          python-version: '3.12'
+
+      - name: Select stable Xcode
+        if: env.SKIP_TARGET != 'true' && runner.os == 'macOS'
+        run: python3 .github/scripts/select_xcode.py
+
+      - name: Generate editor SDK configuration
+        if: env.SKIP_TARGET != 'true'
+        run: python tools/build_toolchain.py editor-sdk
+
+      - uses: actions/setup-dotnet@v5
+        if: env.SKIP_TARGET != 'true'
+        with:
+          global-json-file: global.json
+
+      - name: Set up MSVC command-line environment
+        if: env.SKIP_TARGET != 'true' && runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+
+      - name: Set up x86_64 Ubuntu 22.04 on WSL2
+        if: matrix.target == 'linux'
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-22.04
+          additional-packages: pkg-config
+          wsl-version: 2
+          set-as-default: true
+          use-cache: false
+
+      - name: Install Emscripten 7.0.0
+        if: matrix.target == 'web'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/emsdk"
+          git clone --depth 1 --branch 7.0.0 https://github.com/emscripten-core/emsdk.git "$sdk"
+          "$sdk/emsdk" install 7.0.0
+          "$sdk/emsdk" activate 7.0.0
+          echo "EMSDK=$sdk" >> "$GITHUB_ENV"
+
+      - name: Restore Android Studio
+        if: matrix.target == 'android'
+        id: android_studio_cache
+        uses: actions/cache/restore@v5
+        with:
+          path: /Applications/Android Studio.app
+          key: android-studio-${{ matrix.os }}-arm64-v1
+
+      - name: Prepare Android Studio
+        if: matrix.target == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          studio='/Applications/Android Studio.app'
+          java_home="$studio/Contents/jbr/Contents/Home"
+          if [[ ! -x "$java_home/bin/java" || ! -x "$java_home/bin/keytool" ]]; then
+            rm -rf -- "$studio"
+            for attempt in 1 2 3; do
+              echo "Installing Android Studio (attempt $attempt/3)"
+              if HOMEBREW_CURL_RETRIES=3 brew install --cask android-studio && \
+                  [[ -x "$java_home/bin/java" && -x "$java_home/bin/keytool" ]]; then
+                break
+              fi
+              if (( attempt == 3 )); then
+                echo 'Android Studio installation failed after 3 attempts.' >&2
+                exit 1
+              fi
+              brew uninstall --cask --force android-studio || true
+              rm -rf -- "$studio"
+              sleep $((attempt * 20))
+            done
+          fi
+          echo "JAVA_HOME=$java_home" >> "$GITHUB_ENV"
+
+      - name: Cache Android Studio after first installation
+        if: matrix.target == 'android' && steps.android_studio_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: /Applications/Android Studio.app
+          key: android-studio-${{ matrix.os }}-arm64-v1
+
+      - name: Prepare Android build tools
+        if: matrix.target == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          (set +o pipefail; yes | "$sdkmanager" --licenses >/dev/null)
+          "$sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.3.13750724'
+          if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo /usr/sbin/softwareupdate --install-rosetta --agree-to-license
+          fi
+          {
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          } >> "$GITHUB_ENV"
+
+      - name: Restore DevEco Studio
+        if: matrix.target == 'harmony' && env.SKIP_TARGET != 'true'
+        id: deveco_cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/ludork-deveco-work/DevEco-Studio.app
+          key: deveco-studio-${{ matrix.os }}-arm64-v1-${{ vars.HOS_DEVECO_SHA256 }}
+
+      - name: Set up ORAS for GHCR download
+        if: matrix.target == 'harmony' && env.SKIP_TARGET != 'true' && steps.deveco_cache.outputs.cache-hit != 'true'
+        uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1.2.4
+        with:
+          url: https://github.com/oras-project/oras/releases/download/v1.3.4/oras_1.3.4_darwin_arm64.tar.gz
+          checksum: 217761a9500242ff473de8656b5aca21136ff39e17e9e61fd8936bbfd902704c
+
+      - name: Prepare DevEco Studio and native SDK
+        if: matrix.target == 'harmony' && env.SKIP_TARGET != 'true'
+        shell: bash
+        env:
+          HOS_DEVECO_CACHE_HIT: ${{ steps.deveco_cache.outputs.cache-hit }}
+          HOS_DEVECO_PACKAGE: ${{ vars.HOS_DEVECO_PACKAGE }}
+          HOS_DEVECO_SHA256: ${{ vars.HOS_DEVECO_SHA256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/prepare_harmony.sh
+
+      - name: Cache DevEco Studio after verified installation
+        if: matrix.target == 'harmony' && env.SKIP_TARGET != 'true' && steps.deveco_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/ludork-deveco-work/DevEco-Studio.app
+          key: deveco-studio-${{ matrix.os }}-arm64-v1-${{ vars.HOS_DEVECO_SHA256 }}
+
+      - name: Download native inputs
+        if: env.SKIP_TARGET != 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: gamepkg-${{ matrix.host }}-*.tar
+          path: obj/game-inputs
+          merge-multiple: true
+
+      - name: Restore native inputs
+        if: env.SKIP_TARGET != 'true'
+        run: python -X utf8 .github/scripts/game_package_check.py restore ${{ matrix.host }} obj/game-inputs obj/game-templates --prefix gamepkg-
+
+      - name: Build editor
+        if: env.SKIP_TARGET != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Windows ]; then
+            dotnet build Ludork.csproj --configuration Release -r win-x64 -p:RestoreLockedMode=true --output obj/game-editor
+          else
+            dotnet build Ludork.csproj --configuration Release --output obj/game-editor
+          fi
+
+      - name: Prepare and export the Empty project
+        if: env.SKIP_TARGET != 'true'
+        run: python -X utf8 .github/scripts/game_package_check.py prepare obj/game-templates obj/game-editor
+
+      - name: Build ${{ matrix.target }} game package
+        if: env.SKIP_TARGET != 'true'
+        run: python -X utf8 .github/scripts/game_package_check.py pack ${{ matrix.target }}

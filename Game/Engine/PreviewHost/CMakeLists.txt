@@ -98,7 +98,7 @@ add_custom_command(OUTPUT "${preview_build_info_header}"
 target_sources(PreviewHostExecutable PRIVATE "${preview_build_info_header}")
 target_include_directories(PreviewHostExecutable PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
-add_custom_target(PreviewHost
+add_custom_target(PublishPreviewHost
     COMMAND "${CMAKE_COMMAND}"
         "-DPREVIEW_STAGE_CONFIG=${preview_stage_config}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageRuntime.cmake"

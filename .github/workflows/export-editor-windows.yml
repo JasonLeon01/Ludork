@@ -10,6 +10,9 @@ on:
       release:
         type: boolean
         default: false
+      verify_only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,8 +22,8 @@ env:
   EDITOR_CHANNEL: ${{ inputs.release && '--release' || '--dev' }}
 
 concurrency:
-  group: export-${{ inputs.templates && 'package' || 'editor' }}-windows-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref || 'temporary' }}
-  cancel-in-progress: false
+  group: export-${{ inputs.templates && 'package' || 'editor' }}-windows-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref || inputs.verify_only == true && format('pr-{0}', github.event.pull_request.number) || 'temporary' }}
+  cancel-in-progress: ${{ inputs.verify_only == true }}
 
 jobs:
   preparation:
@@ -147,6 +150,7 @@ jobs:
         run: python tools\validate_toolchain_bundle.py Ludork-BuildTools-windows-x64.tar.gz
 
       - name: Upload BuildTools
+        if: inputs.verify_only != true
         uses: actions/upload-artifact@v7
         with:
           path: Ludork-BuildTools-windows-x64.tar.gz
@@ -171,7 +175,7 @@ jobs:
         run: .tools\Toolchain\ludork-pack.exe template-archive obj\editor-inputs\Templates obj\export-template-assets --platform windows
 
       - name: Upload Source template
-        if: inputs.templates
+        if: ${{ inputs.verify_only != true && (inputs.templates) }}
         uses: actions/upload-artifact@v7
         with:
           name: game-source.tar.gz
@@ -181,7 +185,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Source FFmpeg template
-        if: inputs.templates
+        if: ${{ inputs.verify_only != true && (inputs.templates) }}
         uses: actions/upload-artifact@v7
         with:
           name: game-source-ffmpeg.tar.gz
@@ -191,7 +195,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Standalone template
-        if: inputs.templates
+        if: ${{ inputs.verify_only != true && (inputs.templates) }}
         uses: actions/upload-artifact@v7
         with:
           name: game-standalone-windows-x64.tar.gz
@@ -201,7 +205,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Standalone FFmpeg template
-        if: inputs.templates
+        if: ${{ inputs.verify_only != true && (inputs.templates) }}
         uses: actions/upload-artifact@v7
         with:
           name: game-standalone-ffmpeg-windows-x64.tar.gz
@@ -227,6 +231,7 @@ jobs:
           "path=$archiveName" >> $env:GITHUB_OUTPUT
 
       - name: Upload editor package
+        if: inputs.verify_only != true
         uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.templates && 'Ludork' || 'Ludork-editor' }}-windows-x64-${{ github.sha }}
@@ -238,7 +243,7 @@ jobs:
           retention-days: 7
 
       - name: Upload editor MSI
-        if: inputs.release && inputs.templates && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: ${{ inputs.verify_only != true && (inputs.release && inputs.templates && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.templates && 'Ludork' || 'Ludork-editor' }}-windows-x64-msi-${{ github.sha }}
@@ -248,7 +253,7 @@ jobs:
           retention-days: 7
 
       - name: Upload editor EXE
-        if: inputs.release && inputs.templates && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: ${{ inputs.verify_only != true && (inputs.release && inputs.templates && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) }}
         uses: actions/upload-artifact@v7
         with:
           name: Ludork-windows-x64-exe-${{ github.sha }}

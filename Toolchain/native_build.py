@@ -17,6 +17,8 @@ def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib
           repository: pathlib.Path | None = None, luac_cache_file: pathlib.Path | None = None) -> None:
     if not (project / "CMakeLists.txt").is_file():
         raise ValueError(f"CMakeLists.txt was not found: {project}")
+    if target == "PreviewHost":
+        target = "PublishPreviewHost"
     if sys.platform == "win32":
         from .windows_native_build import build as build_windows
         build_windows(project, configuration, target, tools, luac_cache_file)
