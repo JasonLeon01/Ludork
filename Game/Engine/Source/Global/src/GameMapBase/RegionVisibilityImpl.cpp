@@ -4,10 +4,15 @@
 #include <array>
 #include <cmath>
 #include <queue>
+#include <utility>
 
 namespace ludork::global::game_map_base_impl {
 
 namespace {
+
+constexpr std::array<sf::Vector2i, 4> directions = {
+    sf::Vector2i{0, -1}, sf::Vector2i{-1, 0}, sf::Vector2i{1, 0},
+    sf::Vector2i{0, 1}};
 
 bool intersectsCell(const std::array<sf::Vector2f, 4>& corners,
                     const sf::Vector2<double>& horizontal,
@@ -42,7 +47,9 @@ bool intersectsCell(const std::array<sf::Vector2f, 4>& corners,
 }  // namespace
 
 void RegionVisibilityImpl::rebuild(
-    const std::vector<std::vector<bool>>& passable) {
+    const std::vector<std::vector<bool>>& passable,
+    const SameTiles& sameTiles) {
+    decorationOwners_.clear();
     regions_.clear();
     replacementSources_.clear();
     regions_.reserve(passable.size());
@@ -53,19 +60,15 @@ void RegionVisibilityImpl::rebuild(
         replacementSources_.emplace_back(row.size(), std::nullopt);
     }
 
-    const std::array<sf::Vector2i, 4> directions = {
-        sf::Vector2i{0, -1}, sf::Vector2i{-1, 0}, sf::Vector2i{1, 0},
-        sf::Vector2i{0, 1}};
     std::queue<sf::Vector2i> regionQueue;
-    std::queue<sf::Vector2i> sourceQueue;
+    std::vector<sf::Vector2i> walls;
     int nextRegion = 0;
     for (std::size_t y = 0; y < passable.size(); ++y) {
         for (std::size_t x = 0; x < passable[y].size(); ++x) {
             const sf::Vector2i position{static_cast<int>(x),
                                         static_cast<int>(y)};
             if (!passable[y][x]) {
-                replacementSources_[y][x] = position;
-                sourceQueue.push(position);
+                walls.push_back(position);
                 continue;
             }
             if (regions_[y][x] >= 0) {
@@ -91,6 +94,40 @@ void RegionVisibilityImpl::rebuild(
         }
     }
 
+    // Use runs of matching walls, not isolated ornaments, as cover. A
+    // single region or a map without a run retains the original wall mask.
+    std::queue<sf::Vector2i> sourceQueue;
+    if (nextRegion > 1) {
+        for (const sf::Vector2i wall : walls) {
+            for (const sf::Vector2i delta : directions) {
+                const auto other = wall + delta;
+                if (contains(other) && regions_[other.y][other.x] < 0 &&
+                    sameTiles(wall, other)) {
+                    replacementSources_[wall.y][wall.x] = wall;
+                    sourceQueue.push(wall);
+                    break;
+                }
+            }
+        }
+    }
+    if (sourceQueue.empty()) {
+        for (const sf::Vector2i wall : walls) {
+            replacementSources_[wall.y][wall.x] = wall;
+            sourceQueue.push(wall);
+        }
+    } else if (sourceQueue.size() < walls.size()) {
+        // Compute ownership before propagation, while only structural
+        // walls have a source. Never relabel the terrain used for Actors.
+        for (const auto& row : regions_) {
+            decorationOwners_.emplace_back(row.size(), -1);
+        }
+        for (const sf::Vector2i wall : walls) {
+            if (!replacementSources_[wall.y][wall.x]) {
+                decorationOwners_[wall.y][wall.x] = decorationOwner(wall);
+            }
+        }
+    }
+
     // Row-major seeds and FIFO expansion preserve source order at every
     // distance. Cross both walls and floors: distance is geometric, independent
     // of passability.
@@ -108,6 +145,46 @@ void RegionVisibilityImpl::rebuild(
             sourceQueue.push(neighbour);
         }
     }
+}
+
+int RegionVisibilityImpl::decorationOwner(sf::Vector2i position) const {
+    // Count contact edges, then favour the side where other ornaments
+    // border the same floor. A genuine tie leaves a shared wall visible.
+    struct Contact {
+        int region = -1;
+        std::pair<int, int> score{};
+    };
+    std::array<Contact, directions.size()> contacts{};
+    for (const auto delta : directions) {
+        const auto floor = position + delta;
+        if (!contains(floor) || regions_[floor.y][floor.x] < 0) {
+            continue;
+        }
+        const int region = regions_[floor.y][floor.x];
+        auto& contact = *std::find_if(
+            contacts.begin(), contacts.end(), [region](const Contact& c) {
+                return c.region == region || c.region < 0;
+            });
+        contact.region = region;
+        ++contact.score.first;
+        for (const auto offset : directions) {
+            const auto wall = floor + offset;
+            if (wall != position && contains(wall) &&
+                regions_[wall.y][wall.x] < 0 &&
+                !replacementSources_[wall.y][wall.x]) {
+                ++contact.score.second;
+            }
+        }
+    }
+    Contact best;
+    for (const auto& contact : contacts) {
+        if (contact.score > best.score) {
+            best = contact;
+        } else if (contact.score == best.score) {
+            best.region = -1;
+        }
+    }
+    return best.region;
 }
 
 bool RegionVisibilityImpl::setObserver(std::optional<sf::Vector2i> position) {
@@ -194,12 +271,27 @@ bool RegionVisibilityImpl::isActorVisible(const sf::Vector2i& position,
     return false;
 }
 
-std::optional<sf::Vector2i> RegionVisibilityImpl::replacementSource(
+sf::Vector2i RegionVisibilityImpl::displaySource(
     const sf::Vector2i& position) const {
-    if (isCellVisible(position) || !contains(position)) {
-        return std::nullopt;
+    if (!contains(position)) {
+        return {-1, -1};
     }
-    return replacementSources_[position.y][position.x];
+    const int region = regions_[position.y][position.x];
+    if (region >= 0) {
+        if (region == observerRegion_) {
+            return position;
+        }
+    } else {
+        if (decorationOwners_.empty() || observerRegion_ < 0) {
+            return position;
+        }
+        const int owner = decorationOwners_[position.y][position.x];
+        if (owner < 0 || owner == observerRegion_) {
+            return position;
+        }
+    }
+    return replacementSources_[position.y][position.x].value_or(
+        sf::Vector2i{-1, -1});
 }
 
 bool RegionVisibilityImpl::contains(const sf::Vector2i& position) const {

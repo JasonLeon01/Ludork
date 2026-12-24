@@ -229,9 +229,7 @@ function SceneMapBuilder:buildFloorMapPreview(
         ---@cast preview Source.SceneComponents.SingleFloorMapPreview
         local observer = sf.Vector2i.new(telepoint.x, telepoint.y)
         ---@cast observer sf.Vector2i
-        if isCurrentMap then
-            observer = inst:getPlayer():getMapCell()
-        end
+        -- A destination on this floor can be in another disconnected region.
         preview.content:setVisibilityObserver(observer)
         self:applyFloorMapPreviewConditions(preview.content, inst)
         preview.content:drawMapContent(target, states)

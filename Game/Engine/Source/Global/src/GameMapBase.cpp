@@ -41,6 +41,16 @@
 
 namespace {
 
+const AutoTileCell& autoTileCellAt(const AutoTileGrid& grid,
+                                   sf::Vector2i cell) {
+    static const AutoTileCell empty;
+    if (static_cast<std::size_t>(cell.y) >= grid.size() ||
+        static_cast<std::size_t>(cell.x) >= grid[cell.y].size()) {
+        return empty;
+    }
+    return grid[cell.y][cell.x];
+}
+
 template <typename Handler>
 void withInvalidatedOccupancy(bool& dirty, Handler&& handler) {
     struct InvalidateOnExit {
@@ -1040,7 +1050,27 @@ void GameMapBase::ensureVisibilityCache() const {
         if (hideDisconnectedRegions_) {
             auto* self = const_cast<GameMapBase*>(this);
             self->rebuildTerrainPassabilityCache(getSize());
-            regionVisibility_->rebuild(tilePassableGrid_);
+            const auto sameTiles = [this](sf::Vector2i a, sf::Vector2i b) {
+                // Cover copies the whole layer stack. Match both ordinary
+                // tiles and autotile assignments, including overlays.
+                for (const auto& state : terrainLayers_) {
+                    if (!state.visible || !state.layer) {
+                        continue;
+                    }
+                    if (state.layer->get(a) != state.layer->get(b)) {
+                        return false;
+                    }
+                    const auto& grid = state.layer->getAutoTiles();
+                    if (grid.empty()) {
+                        continue;
+                    }
+                    if (autoTileCellAt(grid, a) != autoTileCellAt(grid, b)) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            regionVisibility_->rebuild(tilePassableGrid_, sameTiles);
         }
         visibilityDirty_ = false;
         ++visibilityRevision_;
@@ -1116,10 +1146,8 @@ std::vector<std::vector<sf::Vector2i>> GameMapBase::getDisplayTileSources()
             for (unsigned int x = 0; x < size.x; ++x) {
                 const sf::Vector2i position{static_cast<int>(x),
                                             static_cast<int>(y)};
-                row[x] = hideDisconnectedRegions_ &&
-                                 !regionVisibility_->isCellVisible(position)
-                             ? regionVisibility_->replacementSource(position)
-                                   .value_or(sf::Vector2i{-1, -1})
+                row[x] = hideDisconnectedRegions_
+                             ? regionVisibility_->displaySource(position)
                              : position;
             }
         }
