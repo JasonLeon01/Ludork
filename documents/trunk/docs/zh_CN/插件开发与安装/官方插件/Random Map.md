@@ -29,8 +29,8 @@
 
 第一次进入时会显示使用说明，之后可点击 **?** 再次查看。安装依赖和下载模型分别需要你确认，阅读说明不会授权这两项操作。
 
-- **Python 环境**　若未能自动找到解释器，可手动选择本机 Python。插件会测试 PyTorch（`torch`）和 NumPy（`numpy`）能否在 CPU 上执行推理，不限定 Python 版本，也无需 GPU。缺少依赖时，可同意在插件数据目录中创建独立虚拟环境并联网安装，原 Python 环境保持不变。也可直接选择已安装依赖的环境。
-- **模型更新**　每次进入 AI 模式，插件都会检查 [Hugging Face 上的 Ludork MapML](https://huggingface.co/JasonLeon/Ludork-MapML)。从 `v0.1.0` 起，只比较 `v0.1.x` 系列的数字补丁号。例如 `v0.1.10` 高于 `v0.1.9`。确认下载后，插件从同一提交取得四组权重，逐一核对 SHA-256 校验值并试运行。全部通过后才切换版本。
+- **Python 环境**　若未能自动找到解释器，可手动选择本机 Python。插件会测试 PyTorch（`torch`）和 NumPy（`numpy`）能否在 CPU 上执行推理，不限定 Python 版本，也无需 GPU。缺少依赖时，可同意在插件数据目录中创建独立虚拟环境并联网安装，原 Python 环境保持不变。也可直接选择已安装依赖的环境。生成 11 × 11 地图最多使用 4 个 CPU 线程，13 × 13 地图最多使用 6 个。若 PyTorch 的线程限制更低，则沿用该限制。
+- **模型更新**　每次进入 AI 模式，插件都会检查 [Hugging Face 上的 Ludork MapML](https://huggingface.co/JasonLeon/Ludork-MapML)。从 `v0.1.0` 起，只比较 `v0.1.x` 系列的数字补丁号。例如 `v0.1.10` 高于 `v0.1.9`。确认下载后，插件从同一提交取得四组权重，逐一核对 SHA-256 校验值并试运行。全部通过后才切换版本。缺少布局风格统计的权重无法通过验证。
 - **离线使用**　窗口显示当前模型版本。若检查失败、跳过更新、下载中断或校验失败，仍可使用上次验证通过的版本。只要本机 Python 和缓存均可用，就能离线生成。条件不满足时可重试，或返回普通地形工具。[插件数据目录](<../安装与管理插件.md#数据与卸载>)按安装范围分别保存解释器选择、首次提示状态和模型缓存。
 
 ### 选择区域与出入口
@@ -58,7 +58,9 @@
 | 存档 | 选择本机的 `.json` 或 `.ldc` 存档，再选择角色，默认选中第一位。插件会恢复装备、道具能力和状态，忽略存档中的地图改动。 |
 | 手动输入 | 输入正整数 HP 和非负整数 ATK、DEF。插件将这些数值用于不带初始装备的临时角色，不修改玩家蓝图或存档。 |
 
-分别选择 `Data/Blueprints` 下的怪物与道具目录，默认使用 `Enemies` 和 `Items`。选择 `Items` 时也会读取 `Consumables` 中的攻击宝石、防御宝石和血瓶。门取自 `Doors`，楼梯取自 `Teleportations`。黄门、蓝门和红门各需要一把对应钥匙（`KEY_Y`、`KEY_B`、`KEY_R`）。插件按战斗损血量匹配怪物，按效果匹配道具，缺少对应档位时使用同类中最接近的档位。
+点击**怪物蓝图目录**旁的 **…**，选择当前项目 `Data/Blueprints` 下的子目录。默认使用 `Enemies` 及其所有子目录。若按区域管理怪物，可选择 `Enemies/Area1`，仅使用该目录及其子目录中的怪物。不支持链接目录。取消选择会保留原目录，更换目录会清除当前预览。
+
+道具目录默认为 `Data/Blueprints` 下的 `Items`。选择 `Items` 时也会读取 `Consumables` 中的攻击宝石、防御宝石和血瓶。门取自 `Doors`，楼梯取自 `Teleportations`。黄门、蓝门和红门各需要一把对应钥匙（`KEY_Y`、`KEY_B`、`KEY_R`）。插件按战斗损血量匹配怪物，按效果匹配道具，缺少对应档位时使用同类中最接近的档位。
 
 启用临时挡路怪后，插件会放置一只参考角色暂时无法击败的怪物。该格被阻挡时仍须保留通路。怪物目录中至少要有一种能击败的怪物。若启用了临时挡路怪，还需有合适的挡路怪。生成结果中每种必需的对象都要有对应蓝图。
 
@@ -76,7 +78,7 @@ MapML 检查连通性、门与钥匙、道具、事件堆积和大片空白，�
 
 先在插件窗口配置 Python 和模型。MCP 工具使用本机缓存。通过 `--allow-plugin Ludork.OfficialRandomMap` [启用插件权限](<../../编辑器用户指南/用 MCP 连接 AI 工具.md#选择权限>)。生成预览需要 `run` 权限，应用结果需要 `edit` 权限。
 
-1. 调用 `ludork_plugin_ludork_officialrandommap_ai_preview`，传入地图 `key`、可见的 `terrainLayer` 和 `actorLayer`、不可通行的墙体图块索引 `wall` 与尺寸 `size`（11 或 13）。选区原点的地图坐标 `x`、`y` 默认为 0。`up`、`down` 和 `portals` 中的坐标相对于选区原点。使用 `player: "save"` 时，存档只填写项目存档目录中的文件名。
+1. 调用 `ludork_plugin_ludork_officialrandommap_ai_preview`，传入地图 `key`、可见的 `terrainLayer` 和 `actorLayer`、不可通行的墙体图块索引 `wall` 与尺寸 `size`（11 或 13）。选区原点的地图坐标 `x`、`y` 默认为 0。`up`、`down` 和 `portals` 中的坐标相对于选区原点。使用 `player: "save"` 时，存档只填写项目存档目录中的文件名。可通过 `enemies` 指定怪物目录，填写相对于 `Data/Blueprints` 的路径，例如 `Enemies/Area1`。
 2. 使用返回的 `taskId` 轮询 `ludork_task_status`。成功后检查 `output.replacement` 和将清除的 Actor 数量。只能应用当前项目的最新预览，且项目不能发生变化。
 3. 将 `output.previewId` 作为 `previewId`，连同当前 `revision` 传给 `ludork_plugin_ludork_officialrandommap_ai_apply`。这会产生一次**未保存**的修改。请另行[检查并保存修改](<../../编辑器用户指南/用 MCP 连接 AI 工具.md#检查并保存修改>)。
 
