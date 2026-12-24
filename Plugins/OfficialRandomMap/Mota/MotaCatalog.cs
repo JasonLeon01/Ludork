@@ -45,8 +45,11 @@ internal sealed class MotaCatalog(IMapEditorHost host, string pluginDirectory)
             || !File.Exists(options.SavePath)))
             throw new InvalidDataException("Choose an existing .json or .ldc player save.");
 
-        string enemies = directoryPrefix(options.EnemyDirectory);
-        string items = directoryPrefix(options.ItemDirectory);
+        if (!TryGetEnemyPrefix(host.ProjectPath, options.EnemyDirectory, out string enemies))
+            throw new InvalidDataException("Select an existing enemy folder under Data/Blueprints without links.");
+        if (!tryGetDirectory(options.ItemDirectory, out string directory))
+            throw new InvalidDataException("Select a directory relative to Data/Blueprints.");
+        string items = directoryPrefix(directory);
         JsonArray references = [];
         HashSet<string> requested = new(StringComparer.Ordinal);
         foreach (PluginActorBlueprintSummary blueprint in host.ListActorBlueprints())
@@ -97,11 +100,27 @@ internal sealed class MotaCatalog(IMapEditorHost host, string pluginDirectory)
         return new MotaEvaluation(result.Players, selected, result.StartMapKey, result.StartX, result.StartY, result.Candidates);
     }
 
-    private static string directoryPrefix(string path)
+    internal static bool TryGetEnemyPrefix(string project, string path, out string prefix)
     {
-        string directory = path.Trim().Replace('\\', '/').TrimEnd('/');
-        if (directory.Contains(':') || directory.Split('/').Any(part => part.Length == 0 || part.Contains('.')))
-            throw new InvalidDataException("Select a directory relative to Data/Blueprints.");
-        return "Data.Blueprints." + directory.Replace('/', '.') + ".";
+        prefix = string.Empty;
+        if (!tryGetDirectory(path, out string directory))
+            return false;
+        foreach (string part in new[] { "Data", "Blueprints" }.Concat(directory.Split('/')))
+        {
+            project = Path.Combine(project, part);
+            DirectoryInfo entry = new(project);
+            if (!entry.Exists || (entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                return false;
+        }
+        prefix = directoryPrefix(directory);
+        return true;
     }
+
+    private static bool tryGetDirectory(string path, out string directory)
+    {
+        directory = path.Trim().Replace('\\', '/').TrimEnd('/');
+        return !directory.Contains(':') && directory.Split('/').All(part => part.Length != 0 && !part.Contains('.'));
+    }
+
+    private static string directoryPrefix(string directory) => "Data.Blueprints." + directory.Replace('/', '.') + ".";
 }

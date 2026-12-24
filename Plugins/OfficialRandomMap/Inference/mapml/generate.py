@@ -27,11 +27,15 @@ def load(runs, group):
     if state["kind"] != kind or config["size"] != size:
         raise ValueError(f"Checkpoint does not match {group}.")
     conditions = np.asarray(config["densities"], dtype=float)
-    profile = state["style"]
+    profile = state.get("style")
+    if not isinstance(profile, dict):
+        raise ValueError(f"Missing style profile for {group}. Use weights trained with --style-work.")
     if (
         conditions.shape != (3, style.CONDITIONS)
         or not np.isfinite(conditions).all()
-        or tuple(profile["fields"]) != style.FIELDS
+        or tuple(profile.get("fields") or ()) != style.FIELDS
+        or "target" not in profile
+        or "scale" not in profile
         or any(np.shape(profile[k]) != (len(style.FIELDS),) for k in ("target", "scale"))
         or not np.isfinite(profile["target"]).all()
         or not np.isfinite(profile["scale"]).all()
@@ -128,6 +132,7 @@ def generate(runs, request):
     if type(blocker) is not bool:
         raise ValueError("Expected a boolean blocker flag.")
     size = int(group.split("_")[1])
+    torch.set_num_threads(min(torch.get_num_threads(), 4 if size == 11 else 6))
     locks, template = anchors(request, size, random.Random(seed))
     model, profile = load(runs, group)
     grids = sample(model, template, blocker, seed, CANDIDATES)

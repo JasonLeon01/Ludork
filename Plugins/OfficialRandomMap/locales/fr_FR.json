@@ -78,6 +78,7 @@
   "manual": "Saisie manuelle",
   "chooseSave": "Choisir une sauvegarde…",
   "enemies": "Dossier des Blueprints d’ennemis",
+  "invalidEnemyDirectory": "Choisissez un sous-dossier de Data/Blueprints dans le projet actuel, sans lien symbolique.",
   "items": "Dossier des Blueprints d’objets",
   "directoryHint": "Items inclut Consumables. Les portes proviennent de Doors et les escaliers de Teleportations.",
   "blocker": "Ajouter un ennemi bloquant temporaire",

@@ -78,6 +78,7 @@
   "manual": "Manual attributes",
   "chooseSave": "Choose a save…",
   "enemies": "Enemy Blueprint folder",
+  "invalidEnemyDirectory": "Choose a subfolder of this project's Data/Blueprints. Linked folders are not supported.",
   "items": "Item Blueprint folder",
   "directoryHint": "Items includes Consumables. Doors and stairs use Doors and Teleportations.",
   "blocker": "Include a temporary blocker",

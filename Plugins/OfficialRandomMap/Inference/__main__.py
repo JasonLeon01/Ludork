@@ -20,7 +20,8 @@ def run(request):
     import numpy as np
     import torch
 
-    torch.set_num_threads(1)
+    if request["operation"] != "generate":
+        torch.set_num_threads(1)
     if request["operation"] == "probe":
         if "weights_only" not in inspect.signature(torch.load).parameters:
             raise RuntimeError("PyTorch must support weights-only loading.")

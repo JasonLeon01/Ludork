@@ -40,7 +40,7 @@ internal sealed class MapTools(string pluginDirectory, string dataDirectory)
             ["defense"] = field("integer", "Manual DEF, nonnegative."),
             ["save"] = field("string", "File name of a .json or .ldc save in the project's save directory."),
             ["playerKey"] = field("string", "Saved player key. Defaults to the first player."),
-            ["enemies"] = field("string", "Enemy folder relative to Data/Blueprints. Default Enemies."),
+            ["enemies"] = field("string", "Enemy folder under Data/Blueprints, including its subfolders. Use a relative path without links, e.g. Enemies/Area1. Default Enemies."),
             ["items"] = field("string", "Item folder relative to Data/Blueprints. Default Items includes Consumables.")
         };
         return new("ai",

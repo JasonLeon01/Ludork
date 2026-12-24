@@ -33,7 +33,7 @@ internal sealed partial class AiMapPage : UserControl, IDisposable
     private readonly ComboBox actors = selector();
     private readonly ComboBox type = selector();
     private readonly ComboBox size = selector();
-    private readonly ComboBox enemyDirectory = selector();
+    private readonly TextBox enemyDirectory = EditorInputs.CreateReadOnlyTextBox("Enemies");
     private readonly ComboBox itemDirectory = selector();
     private readonly ComboBox source = selector();
     private readonly ComboBox players = selector();
@@ -234,7 +234,10 @@ internal sealed partial class AiMapPage : UserControl, IDisposable
         settings.Children.Add(manual);
         settings.Children.Add(attributes);
         settings.Children.Add(new Separator());
-        settings.Children.Add(field(text.Text("enemies"), enemyDirectory));
+        Button chooseEnemies = new() { Content = "…" };
+        ToolTip.SetTip(chooseEnemies, text.Text("enemies"));
+        chooseEnemies.Click += async (_, _) => await runAsync(chooseEnemiesAsync);
+        settings.Children.Add(field(text.Text("enemies"), pair(enemyDirectory, chooseEnemies, "*,Auto")));
         settings.Children.Add(field(text.Text("items"), itemDirectory));
         TextBlock hint = note();
         hint.Text = text.Text("directoryHint");

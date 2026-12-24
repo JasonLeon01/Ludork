@@ -28,9 +28,7 @@ internal sealed partial class AiMapPage
             for (int i = 1; i < parts.Length; i++)
                 folders.Add(string.Join('/', parts.Take(i)));
         }
-        enemyDirectory.ItemsSource = folders.ToArray();
         itemDirectory.ItemsSource = folders.ToArray();
-        enemyDirectory.SelectedItem = "Enemies";
         itemDirectory.SelectedItem = "Items";
     }
 
@@ -117,7 +115,6 @@ internal sealed partial class AiMapPage
                 attributes.Text = "";
                 invalidate();
             };
-        enemyDirectory.SelectionChanged += (_, _) => invalidate();
         itemDirectory.SelectionChanged += (_, _) => invalidate();
         blocker.IsCheckedChanged += (_, _) => invalidate();
     }
@@ -262,6 +259,35 @@ internal sealed partial class AiMapPage
         }
     }
 
+    private async Task chooseEnemiesAsync(CancellationToken token)
+    {
+        string root = Path.Combine(host.ProjectPath, "Data", "Blueprints");
+        using IStorageFolder? start = await owner.StorageProvider.TryGetFolderFromPathAsync(root);
+        token.ThrowIfCancellationRequested();
+        IReadOnlyList<IStorageFolder> folders = await owner.StorageProvider.OpenFolderPickerAsync(new()
+        {
+            Title = text.Text("enemies"),
+            SuggestedStartLocation = start,
+            AllowMultiple = false
+        });
+        using IStorageFolder? folder = folders.FirstOrDefault();
+        if (folder is null || token.IsCancellationRequested)
+            return;
+        if (folder.TryGetLocalPath() is not string path
+            || !FileSystemPaths.TryGetRelativePath(root, path, out string relative)
+            || !MotaCatalog.TryGetEnemyPrefix(host.ProjectPath, relative, out _))
+        {
+            state.Text = text.Text("invalidEnemyDirectory");
+            return;
+        }
+        string selected = relative.Replace(Path.DirectorySeparatorChar, '/');
+        if (selected == enemyDirectory.Text)
+            return;
+        enemyDirectory.Text = selected;
+        ToolTip.SetTip(enemyDirectory, selected);
+        invalidate();
+    }
+
     private async Task chooseSaveAsync(CancellationToken token)
     {
         string? directory = string.IsNullOrEmpty(saveFile.Text)
@@ -294,7 +320,7 @@ internal sealed partial class AiMapPage
         MotaOptions options = new(source.SelectedIndex switch { 1 => "save", 2 => "manual", _ => "initial" },
             saveFile.Text ?? "", (players.SelectedItem as ComboBoxItem)?.Tag as string ?? "",
             (int)(hp.Value ?? 0), (int)(attack.Value ?? -1), (int)(defense.Value ?? -1),
-            (string)enemyDirectory.SelectedItem!, (string)itemDirectory.SelectedItem!);
+            enemyDirectory.Text!, (string)itemDirectory.SelectedItem!);
         MotaEvaluation result = await new MotaCatalog(host, context.PluginDirectory).EvaluateAsync(options, token);
         loading = true;
         try

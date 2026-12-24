@@ -78,6 +78,7 @@
   "manual": "手动输入",
   "chooseSave": "选择存档…",
   "enemies": "怪物蓝图目录",
+  "invalidEnemyDirectory": "请选择当前项目 Data/Blueprints 下的子文件夹。不能使用链接目录。",
   "items": "道具蓝图目录",
   "directoryHint": "默认 Items 包含 Consumables。门和楼梯分别取自 Doors 和 Teleportations。",
   "blocker": "放置临时挡路怪",
