@@ -39,7 +39,7 @@ Par défaut, le client peut examiner le projet, valider les données, rechercher
 | Option | Effet |
 |---|---|
 | `--allow edit` | Modifier les ressources, utiliser l’historique, gérer les fichiers et enregistrer toutes les modifications du projet. |
-| `--allow run` | Compiler, exporter, empaqueter pour WebGL, lancer et arrêter le jeu. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
+| `--allow run` | Compiler, exporter, empaqueter pour WebGL, exporter des projets Xcode, lancer et arrêter le jeu. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
 | `--allow edit,delete` | Permettre aussi de prévisualiser et de confirmer des suppressions de fichiers. `delete` exige `edit`. |
 | `--import-root <répertoire-absolu>` | Avec `edit`, autoriser l’importation de médias depuis ce dossier. Répétez l’option pour chaque dossier source. |
 | `--allow-plugin <id>` | Autoriser les outils inscrits par une extension. Répétez l’option pour chaque ID exact du manifeste. Chaque outil exige aussi les permissions correspondant à son action. |
@@ -85,8 +85,11 @@ Respectez l’orthographe et la casse exactes des chemins du projet. MCP refuse 
 
 `ludork_project_start` utilise les données enregistrées. Résolvez `save_required` avant de lancer une tâche. Transmettez une seule `operation` à la fois dans l’[ordre de compilation](<Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>) — `construct` pour C++ Source si nécessaire, `export`, puis `play`. Une compilation ou une exportation obsolète empêche le lancement et renvoie `BuildRequired` ou `ExportRequired`.
 
-Sous Windows ou macOS, la permission `run` autorise aussi `ludork_project_start` à [empaqueter un projet C++ Source pour WebGL](<Exécution, débogage et empaquetage.md#webgl>) — par exemple avec `{"operation":"web-pack","enableH5motaApi":true}` pour activer [l’intégration h5mota](<Intégration de l’API h5mota.md>). L’éditeur exécute l’exportation et les hooks avant empaquetage, puis écrit le paquet dans le dossier `dist` du projet selon la version de publication et le réglage de test interne (dev) enregistrés, avec le serveur Ludork désactivé. Aucun identifiant ni chemin de sortie personnalisé n’est accepté.
+Sous Windows ou macOS, la permission `run` autorise aussi `ludork_project_start` à empaqueter un projet C++ Source. Par exemple, `{"operation":"ios-xcode","enableVirtualJoystick":true}` exporte un projet iOS avec le joystick virtuel activé. L’éditeur exécute l’exportation et les hooks avant empaquetage, puis écrit le résultat dans le dossier `dist` du projet selon la version de publication et le réglage de test interne (dev) enregistrés. Aucun identifiant ni chemin de sortie personnalisé n’est accepté.
 
-Seule l’opération `web-pack` accepte les booléens facultatifs `enableH5motaApi`, `compileLua` et `enableVirtualJoystick` (tous à `false` par défaut). Transmettre l’un de ces paramètres à une autre opération renvoie `invalid_arguments`.
+Les opérations d’empaquetage suivantes acceptent toutes `compileLua`. Les options sont des booléens qui valent `false` par défaut. Une option non prise en charge par l’opération renvoie `invalid_arguments`.
+
+- [`web-pack`](<Exécution, débogage et empaquetage.md#webgl>) accepte aussi `enableVirtualJoystick` et `enableH5motaApi` pour [l’intégration h5mota](<Intégration de l’API h5mota.md>). Le serveur Ludork reste désactivé.
+- [`macos-xcode` et `ios-xcode`](<Exécution, débogage et empaquetage.md#projets-xcode>) acceptent aussi `encryptShaders`, `encryptData`, `encryptSaves` et `useLdPak`. Parmi ces deux opérations, seule `ios-xcode` accepte `enableVirtualJoystick`. Configurez la signature et, si nécessaire, la connexion au serveur sur le Mac de compilation.
 
 Transmettez le `taskId` obtenu à `ludork_task_status` et vérifiez `finished` et `success` pour suivre l’avancement. Pendant le jeu, `connected` indique que l’éditeur peut communiquer avec le jeu. Consultez `ludork_task_logs` en passant `nextCursor` comme prochain `cursor`. L’éditeur conserve la dernière tâche et jusqu’à 2 000 lignes récentes de 4 096 caractères chacune, en renvoyant par défaut 100 lignes par page (maximum 500) ; `truncated` vaut vrai lorsque des lignes plus anciennes ont quitté le tampon. Appelez `ludork_task_cancel` avec cet identifiant pour annuler la préparation ou l’empaquetage, ou pour arrêter le jeu.

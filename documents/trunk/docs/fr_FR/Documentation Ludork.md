@@ -46,7 +46,7 @@ Les téléchargements et les informations sur le projet sont disponibles sur le 
 | Android | Android 7.0 / API 24, arm64-v8a | Projet C++ Source requis. |
 | Web | WebGL 2 | Projet C++ Source requis. |
 
-Compilez les paquets Linux sur Windows x64 avec WSL2, les paquets Android sur Windows x64 ou macOS Apple Silicon, et les paquets iOS et HarmonyOS sur macOS Apple Silicon. Un projet Standalone utilise le runtime précompilé de la plateforme hôte de l’éditeur. Voir [Exécution, débogage et empaquetage](<Guide de l’éditeur/Exécution, débogage et empaquetage.md>) pour les outils par plateforme et les options de signature.
+Compilez les paquets Linux sur Windows x64 avec WSL2, les paquets Android sur Windows x64 ou macOS Apple Silicon, et les paquets iOS et HarmonyOS sur macOS Apple Silicon. Windows et macOS permettent d’exporter des [projets Xcode pour macOS et iOS](<Guide de l’éditeur/Exécution, débogage et empaquetage.md#projets-xcode>) à compiler sur Mac. Un projet Standalone utilise le runtime précompilé de la plateforme hôte de l’éditeur. Voir [Exécution, débogage et empaquetage](<Guide de l’éditeur/Exécution, débogage et empaquetage.md>) pour les outils par plateforme et les options de signature.
 
 ## Conventions de la documentation
 

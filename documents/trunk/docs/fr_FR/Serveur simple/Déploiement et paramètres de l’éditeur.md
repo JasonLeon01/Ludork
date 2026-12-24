@@ -149,7 +149,7 @@ Les requêtes de contrôle de santé du navigateur sont publiques, sans identifi
 
 La [conversion en projet Standalone](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#convertir-un-projet-source-en-projet-standalone>) offre la même configuration Release à activer explicitement. Le projet modifiable converti utilise cette connexion compilée, qui ne peut pas être changée sans une autre compilation **C++ Source**.
 
-L’empaquetage du client utilise toujours **Release**, y compris pour les paquets internes marqués dev. Pour l’empaquetage en CLI ou en CI, fournissez `LUDORK_SERVER_ENABLED=1`, `LUDORK_SERVER_URL` et `LUDORK_SERVER_KEY` dans l’environnement du processus ; omettez `LUDORK_SERVER_ENABLED` ou fixez-le à `0` pour désactiver l’intégration. Récupérez les valeurs de production depuis un magasin de secrets plutôt que d’intégrer des littéraux dans des commandes versionnées.
+L’empaquetage direct du client utilise toujours **Release**, y compris pour les paquets internes marqués dev. Pour l’empaquetage en CLI ou en CI, fournissez `LUDORK_SERVER_ENABLED=1`, `LUDORK_SERVER_URL` et `LUDORK_SERVER_KEY` dans l’environnement du processus ; omettez `LUDORK_SERVER_ENABLED` ou fixez-le à `0` pour désactiver l’intégration. Récupérez les valeurs de production depuis un magasin de secrets plutôt que d’intégrer des littéraux dans des commandes versionnées.
 
 Par exemple, transmettez ces variables d’environnement à une étape d’empaquetage GitHub Actions sous Windows en utilisant les secrets du dépôt (n’affichez jamais les valeurs des secrets) :
 
@@ -164,6 +164,18 @@ Par exemple, transmettez ces variables d’environnement à une étape d’empaq
 ```
 
 Un build avec intégration activée définit `LUDORK_SERVER_AVAILABLE` et intègre le transport, l’URL et la clé dans le binaire. Lorsque l’intégration est désactivée, les appels serveur affichent un diagnostic et retournent immédiatement ; consultez [Intégration serveur désactivée](<API client native.md#intégration-serveur-désactivée>) pour les valeurs de retour et les opérations locales disponibles dans ce cas.
+
+### Connexion au serveur depuis Xcode
+
+Pour un [projet Xcode exporté](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#projets-xcode>), créez le dossier `~/Library/Application Support/Ludork/Xcode/<PRODUCT_BUNDLE_IDENTIFIER>/` sur le Mac de compilation. Remplacez `<PRODUCT_BUNDLE_IDENTIFIER>` par l’identifiant effectif de l’application dans Xcode. Pour iOS, choisissez d’abord l’équipe de signature, car elle détermine une partie de cet identifiant.
+
+Créez `Debug.json` pour Run ou `Release.json` pour Archive dans ce dossier. Chaque fichier contient un objet JSON avec deux chaînes de caractères. Indiquez [l’adresse publique du jeu](#configurer-un-client-empaqueté) dans `url` et la clé du projet dans `key` (1 à 4 096 caractères ASCII visibles, sans espaces).
+
+```json
+{"url":"https://game.example.com","key":"example-only"}
+```
+
+Un fichier absent désactive l’intégration pour la configuration concernée. Un fichier invalide interrompt la compilation. Les fichiers restent en dehors du projet exporté et les valeurs sélectionnées sont intégrées au client à la compilation. Recompilez après toute modification. L’empaquetage direct dans Ludork conserve ses propres paramètres.
 
 ## Gestion et limites opérationnelles
 

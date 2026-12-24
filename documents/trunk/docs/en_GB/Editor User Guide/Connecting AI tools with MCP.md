@@ -39,7 +39,7 @@ By default the client can inspect the project, validate data, search code and do
 | Option | Effect |
 |---|---|
 | `--allow edit` | Change resources, use history, manage files and save all project changes. |
-| `--allow run` | Build, export, package for WebGL, launch and stop the game. These actions can execute project code and plug-in hooks. |
+| `--allow run` | Build, export, package for WebGL, export Xcode projects, launch and stop the game. These actions can execute project code and plug-in hooks. |
 | `--allow edit,delete` | Also preview and confirm file deletions. `delete` requires `edit`. |
 | `--import-root <absolute-directory>` | Allow media imports from this directory with `edit`. Repeat for each source folder. |
 | `--allow-plugin <id>` | Allow registered tools from this plug-in. Repeat for each exact manifest ID. Each tool still requires its operation permissions. |
@@ -85,8 +85,11 @@ Use exact spelling and case for project paths. MCP rejects links, path traversal
 
 `ludork_project_start` uses saved data. Resolve `save_required` before starting a task. Pass one `operation` at a time in [build order](<Run Debug and Package.md#construct-export-and-play>) — `construct` for C++ Source when needed, `export`, then `play`. A stale build or export stops Play with `BuildRequired` or `ExportRequired`.
 
-On Windows or macOS, `ludork_project_start` can also [package a C++ Source project for WebGL](<Run Debug and Package.md#webgl>) when `run` permission is granted—for example, `{"operation":"web-pack","enableH5motaApi":true}` to enable [h5mota integration](<h5mota API Integration.md>). The editor runs Export and before-Pack hooks, then writes the package to the project's `dist` directory using the saved release version and Dev setting, with Ludork Server disabled. Credentials and custom output paths are not accepted.
+On Windows or macOS, `ludork_project_start` with `run` permission can package a C++ Source project. For example, `{"operation":"ios-xcode","enableVirtualJoystick":true}` exports an iOS project with the on-screen joystick. The editor runs Export and before-Pack hooks, then writes to the project's `dist` directory using the saved release version and Dev setting. Credentials and custom output paths are not accepted.
 
-Only `web-pack` accepts the optional boolean flags `enableH5motaApi`, `compileLua` and `enableVirtualJoystick` (all default to `false`). Passing any of them to another operation returns `invalid_arguments`.
+The following packaging operations accept `compileLua`. All optional flags are boolean and default to `false`. Passing an unsupported flag returns `invalid_arguments`.
+
+- [`web-pack`](<Run Debug and Package.md#webgl>) also accepts `enableVirtualJoystick` and `enableH5motaApi` for [h5mota integration](<h5mota API Integration.md>). Ludork Server stays disabled.
+- [`macos-xcode` and `ios-xcode`](<Run Debug and Package.md#xcode-projects>) also accept `encryptShaders`, `encryptData`, `encryptSaves` and `useLdPak`. Of these two, only `ios-xcode` supports `enableVirtualJoystick`. Configure signing and any server connection on the build Mac.
 
 Use the returned `taskId` with `ludork_task_status` and check `finished` and `success` for completion. During Play, `connected` indicates that the editor can communicate with the game. Read `ludork_task_logs` using `nextCursor` as the next `cursor`. The editor keeps the latest task and up to 2,000 recent lines of 4,096 characters each, returning up to 100 lines per page by default (maximum 500); `truncated` is true when earlier lines have dropped out of the buffer. Call `ludork_task_cancel` with that ID to cancel preparation or packaging, or to stop the game.

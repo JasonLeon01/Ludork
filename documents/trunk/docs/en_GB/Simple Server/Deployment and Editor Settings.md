@@ -149,7 +149,7 @@ Browser health checks are public requests without credentials and allow cross-or
 
 [Standalone project conversion](<../Editor User Guide/Run Debug and Package.md#convert-source-to-a-standalone-project>) offers the same opt-in Release configuration. The converted editable project uses that compiled connection, which cannot be changed without another **C++ Source** build.
 
-Client packaging always builds **Release**, including internal dev packages. For CLI or CI packaging, supply `LUDORK_SERVER_ENABLED=1`, `LUDORK_SERVER_URL` and `LUDORK_SERVER_KEY` in the process environment; omit `LUDORK_SERVER_ENABLED` or set it to `0` to disable integration. Fetch production values from a secret store rather than embedding literals in version-controlled commands.
+Direct client packaging always builds **Release**, including internal dev packages. For CLI or CI packaging, supply `LUDORK_SERVER_ENABLED=1`, `LUDORK_SERVER_URL` and `LUDORK_SERVER_KEY` in the process environment; omit `LUDORK_SERVER_ENABLED` or set it to `0` to disable integration. Fetch production values from a secret store rather than embedding literals in version-controlled commands.
 
 For example, pass these environment variables to a GitHub Actions packaging step on Windows using repository secrets (never echo secret values):
 
@@ -164,6 +164,18 @@ For example, pass these environment variables to a GitHub Actions packaging step
 ```
 
 An enabled build defines `LUDORK_SERVER_AVAILABLE` and embeds the transport, URL and key in the binary. When disabled, server calls print a diagnostic and return immediately; see [Disabled server integration](<Native Client API.md#disabled-server-integration>) for return values and local operations available when disabled.
+
+### Server connections in Xcode
+
+For an [exported Xcode project](<../Editor User Guide/Run Debug and Package.md#xcode-projects>), use the app's resolved bundle identifier from Xcode to create a directory on the build Mac at `~/Library/Application Support/Ludork/Xcode/<PRODUCT_BUNDLE_IDENTIFIER>/`. Select the iOS team first because it affects the identifier.
+
+Create `Debug.json` for Run or `Release.json` for Archive in this directory. Each file holds a JSON object with two strings. Use the [public game address](#configure-a-packaged-client) as `url` and the project key as `key` (1–4096 visible ASCII characters without spaces).
+
+```json
+{"url":"https://game.example.com","key":"example-only"}
+```
+
+A missing file disables integration for that configuration. An invalid file stops the build. The settings stay outside the exported project and the build embeds the selected values in the client. Rebuild after a change. Direct packaging in Ludork continues to use the packaging settings.
 
 ## Management and operational limits
 

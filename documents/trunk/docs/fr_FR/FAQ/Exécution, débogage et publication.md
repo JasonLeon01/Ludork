@@ -2,7 +2,7 @@
 
 ## Sur quelles plateformes puis-je développer et publier ?
 
-L’éditeur fonctionne sur Windows x64 et macOS Apple Silicon. Les deux peuvent empaqueter des jeux de bureau pour leur plateforme hôte, des jeux Android et des jeux Web. Windows x64 peut aussi empaqueter des AppImage Linux x86_64 via WSL2, tandis que macOS Apple Silicon peut aussi empaqueter des jeux iOS et HarmonyOS. L’empaquetage Linux, mobile et Web nécessite un projet **C++ Source**. **Standalone** utilise le runtime précompilé de la plateforme hôte de l’éditeur. Voir [Plateformes prises en charge](<../Documentation Ludork.md#plateformes-prises-en-charge>) pour les versions minimales et [Empaquetage](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage>) pour les outils requis.
+L’éditeur fonctionne sur Windows x64 et macOS Apple Silicon. Les deux peuvent empaqueter des jeux de bureau pour leur plateforme hôte, des jeux Android et des jeux Web. Windows x64 peut aussi empaqueter des AppImage Linux x86_64 via WSL2, tandis que macOS Apple Silicon peut aussi empaqueter des jeux iOS et HarmonyOS. Les deux systèmes permettent aussi d’exporter des [projets Xcode](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#projets-xcode>) pour macOS ou iOS. Ces exportations et l’empaquetage pour Linux, mobile et Web nécessitent un projet **C++ Source**. **Standalone** utilise le runtime précompilé de la plateforme hôte de l’éditeur. Voir [Plateformes prises en charge](<../Documentation Ludork.md#plateformes-prises-en-charge>) pour les versions minimales et [Empaquetage](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage>) pour les outils requis.
 
 ## Pourquoi Lancer est-il indisponible, et quand utiliser Compiler ou Exporter ?
 
