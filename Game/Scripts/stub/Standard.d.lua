@@ -3,6 +3,10 @@
 ---@type string
 PLATFORM = PLATFORM or ""
 
+--- True for the client's Debug build configuration, independently of Live Debug.
+---@type boolean
+DEBUG = DEBUG or false
+
 ---@type boolean
 LUDORK_MOBILE = LUDORK_MOBILE or false
 

@@ -66,6 +66,7 @@ void initialize(lua_State* state, int cjsonIndex) {
     }
     lua_glue::StateView lua(state);
     lua["PLATFORM"] = LUDORK_PLATFORM;
+    lua["DEBUG"] = LUDORK_DEBUG_BUILD != 0;
     lua["SAVE_AS_LDC"] = LUDORK_SAVE_AS_LDC != 0;
     const bool mobile = isMobileDevice();
     lua["LUDORK_MOBILE"] = mobile;
