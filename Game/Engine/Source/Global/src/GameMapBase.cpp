@@ -586,6 +586,11 @@ std::optional<int> GameMapBase::getSparseWorldRegionIndexAt(
     return sparseWorld_->getSparseWorldRegionIndexAt(position);
 }
 
+std::optional<sf::Vector2f> GameMapBase::sparseWorldCameraPosition(
+    sf::Vector2f target, sf::Vector2f viewSize) const {
+    return sparseWorld_->sparseWorldCameraPosition(target, viewSize);
+}
+
 void GameMapBase::clearSparseWorld() {
     sparseWorld_->clearSparseWorld();
     resetActorOccupancyCache();

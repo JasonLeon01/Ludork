@@ -48,6 +48,9 @@ public:
 
     ~GameMapBase() override;
 
+    std::optional<sf::Vector2f> sparseWorldCameraPosition(
+        sf::Vector2f target, sf::Vector2f viewSize) const;
+
     void collectEmitters(EmitterScheduler& scheduler);
     void drawOneShotDistortion(
         ludork::runtime::graphics::GpuDistortionPass& pass,

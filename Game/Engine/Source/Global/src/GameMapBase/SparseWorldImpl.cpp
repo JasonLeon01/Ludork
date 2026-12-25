@@ -106,6 +106,8 @@ void SparseWorldImpl::configureSparseWorld(
         }
     }
 
+    cameraBounds_ = coveredCameraBounds(
+        regionRects, static_cast<float>(EngineState::CellSize));
     sparseWorldSize_ = size;
     sparseWorldLayerOrder_ = layerOrder;
     sparseWorldRegions_ = std::move(regions);
@@ -240,7 +242,14 @@ std::optional<int> SparseWorldImpl::getSparseWorldRegionIndexAt(
     return std::nullopt;
 }
 
+std::optional<sf::Vector2f> SparseWorldImpl::sparseWorldCameraPosition(
+    sf::Vector2f target, sf::Vector2f viewSize) const {
+    return coveredCameraPosition(cameraBounds_, target, viewSize,
+                                 static_cast<float>(EngineState::CellSize));
+}
+
 void SparseWorldImpl::clearSparseWorld() {
+    cameraBounds_.clear();
     sparseWorldSize_.reset();
     sparseWorldLayerOrder_.clear();
     sparseWorldRegions_.clear();

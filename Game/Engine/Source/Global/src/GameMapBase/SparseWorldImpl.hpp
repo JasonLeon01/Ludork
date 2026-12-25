@@ -39,6 +39,8 @@ public:
     bool isSparseWorldGameplayPositionReady(const sf::Vector2i& position) const;
     std::optional<int> getSparseWorldRegionIndexAt(
         const sf::Vector2i& position) const;
+    std::optional<sf::Vector2f> sparseWorldCameraPosition(
+        sf::Vector2f target, sf::Vector2f viewSize) const;
     void clearSparseWorld();
     bool isSparseWorldTilePassable(const sf::Vector2i& position) const;
     std::optional<std::string> getSparseWorldTopMaterial(
@@ -55,6 +57,7 @@ private:
     std::vector<std::string> sparseWorldLayerOrder_;
     std::vector<SparseWorldRegion> sparseWorldRegions_;
     SparseWorldRegionPageMap sparseWorldRegionPages_;
+    std::vector<sf::FloatRect> cameraBounds_;
     std::optional<sf::IntRect> sparseWorldPreparedRect_;
 };
 }  // namespace ludork::global::game_map_base_impl

@@ -217,7 +217,8 @@ void Camera::onFixedTick(float) {
 
 void Camera::syncFollowTarget() {
     syncDisplayScale();
-    if (map_.expired() || !viewport_.has_value()) {
+    const auto map = map_.lock();
+    if (!map || !viewport_.has_value()) {
         return;
     }
     const std::shared_ptr<Actor> parent = parent_.lock();
@@ -225,6 +226,11 @@ void Camera::syncFollowTarget() {
         return;
     }
     const sf::Vector2f parentPosition = parent->getPosition();
+    if (const auto position =
+            map->sparseWorldCameraPosition(parentPosition, viewport_->size)) {
+        setViewPosition(*position);
+        return;
+    }
     setViewPosition({parentPosition.x - viewport_->size.x / 2.0f,
                      parentPosition.y - viewport_->size.y / 2.0f});
     fixViewPosition();
