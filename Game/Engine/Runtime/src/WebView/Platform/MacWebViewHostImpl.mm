@@ -6,6 +6,34 @@
 
 namespace {
 
+NSString* desktopUserAgent(NSString* userAgent) {
+    // WKWebView omits the browser product. Reuse the compatibility version
+    // advertised by WebKit, not the framework's internal build number.
+    if ([userAgent containsString:@" Safari/"] ||
+        [userAgent containsString:@" Version/"]) {
+        return userAgent;
+    }
+    NSURL* safariURL = [NSWorkspace.sharedWorkspace
+        URLForApplicationWithBundleIdentifier:@"com.apple.Safari"];
+    if (safariURL == nil) {
+        return userAgent;
+    }
+    NSString* version = [[NSBundle bundleWithURL:safariURL]
+        objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (![version isKindOfClass:NSString.class] || version.length == 0) {
+        return userAgent;
+    }
+    NSString* prefix = @"AppleWebKit/";
+    for (NSString* token in [userAgent componentsSeparatedByString:@" "]) {
+        if ([token hasPrefix:prefix] && token.length > prefix.length) {
+            NSString* webKitVersion = [token substringFromIndex:prefix.length];
+            return [userAgent stringByAppendingFormat:@" Version/%@ Safari/%@",
+                                                      version, webKitVersion];
+        }
+    }
+    return userAgent;
+}
+
 bool allowedRequest(NSURLRequest* request) {
     NSString* scheme = request.URL.scheme.lowercaseString;
     return
@@ -202,6 +230,25 @@ void MacWebViewSessionImpl::open(const std::string& url) {
                                constant:8]
         ]];
         const std::weak_ptr<MacWebViewSessionImpl> weak = weak_from_this();
+        // Query only the initial blank document. Until it replies, repeated
+        // opens replace the pending request instead of racing the first load.
+        preparingUserAgent = true;
+        [webView evaluateJavaScript:@"navigator.userAgent"
+                  completionHandler:^(::id result, NSError*) {
+                    const auto state = weak.lock();
+                    if (state == nullptr || state->cancelled) {
+                        return;
+                    }
+                    if ([result isKindOfClass:NSString.class]) {
+                        state->webView.customUserAgent =
+                            desktopUserAgent(static_cast<NSString*>(result));
+                    }
+                    state->preparingUserAgent = false;
+                    if (state->pendingRequest != nil) {
+                        [state->webView loadRequest:state->pendingRequest];
+                        state->pendingRequest = nil;
+                    }
+                  }];
         resizeObserver = [NSNotificationCenter.defaultCenter
             addObserverForName:NSWindowDidResizeNotification
                         object:parent
@@ -233,7 +280,12 @@ void MacWebViewSessionImpl::open(const std::string& url) {
         showError(@"Invalid web address.");
         return;
     }
-    [webView loadRequest:[NSURLRequest requestWithURL:target]];
+    NSURLRequest* request = [NSURLRequest requestWithURL:target];
+    if (preparingUserAgent) {
+        pendingRequest = request;
+    } else {
+        [webView loadRequest:request];
+    }
 }
 
 void MacWebViewSessionImpl::close(bool notify) {
@@ -247,6 +299,7 @@ void MacWebViewSessionImpl::close(bool notify) {
         [NSNotificationCenter.defaultCenter removeObserver:closeObserver];
         closeObserver = nil;
     }
+    pendingRequest = nil;
     [webView stopLoading];
     webView.navigationDelegate = nil;
     webView.UIDelegate = nil;

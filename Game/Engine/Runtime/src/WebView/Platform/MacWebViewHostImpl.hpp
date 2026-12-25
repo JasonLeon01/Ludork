@@ -21,6 +21,8 @@ struct MacWebViewSessionImpl
     NSWindow* window = nil;
     WKWebView* webView = nil;
     WKNavigation* navigation = nil;
+    NSURLRequest* pendingRequest = nil;
+    bool preparingUserAgent = false;
     NSTextField* status = nil;
     LudorkRuntimeWebViewDelegateImpl* delegate = nil;
     NSObject* resizeObserver = nil;
