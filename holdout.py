@@ -17,7 +17,6 @@ from mapml.workers import available_workers
 
 
 def fingerprint(board):
-    # Ignore object substitutions, exit style, rotations and reflections.
     walls = board == L.WALL
     return min(np.packbits(np.rot90(view, k)).tobytes() for view in (walls, walls[::-1]) for k in range(4))
 
@@ -49,7 +48,6 @@ def prepare(args):
                         work.setdefault(name, []).append((path.name, grid))
         data[group] = work
 
-    # Do not reserve a work with even one terrain shared with a different work.
     shared = set().union(*(names for names in owners.values() if len(names) > 1))
     selected = set()
     for group in sorted(GROUPS, key=lambda key: len(data[key])):
@@ -76,7 +74,7 @@ def prepare(args):
 def score_group(test, runs, group, seed):
     import torch
     from torch.nn import functional as F
-    from mapml.model import MASK, OPEN, MapModel
+    from mapml.model import MASK, OPEN, build_model
 
     source = test / group
     metadata = json.loads((source / "test.json").read_bytes())
@@ -87,7 +85,7 @@ def score_group(test, runs, group, seed):
     config = state["network"]
     if f"{state['kind']}_{config['size']}" != group:
         raise ValueError(f"Checkpoint mismatch: {group}")
-    model = MapModel(**config).eval()
+    model = build_model(config).eval()
     model.load_state_dict(state["weights"])
     grids = torch.from_numpy(np.load(source / "test.npy", allow_pickle=False)).long()
     names = np.array([r["project"] for r in metadata["records"]])

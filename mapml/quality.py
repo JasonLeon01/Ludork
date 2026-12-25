@@ -172,8 +172,36 @@ def guard_valid(board):
     return bool((current[exits] >= 0).all() and (current[rewards] < 0).any())
 
 
+def _corridor_spacing_and_keys(board):
+    walk = board != WALL
+    pad = np.pad(walk, 1)
+    deg = (
+        pad[:-2, 1:-1].astype(np.int8)
+        + pad[2:, 1:-1]
+        + pad[1:-1, :-2]
+        + pad[1:-1, 2:]
+    )
+    corr = walk & (board < UP) & (deg <= 2)
+    enemies = (board == ENEMY) | (board == BLOCKER)
+    ee_h = enemies[:, :-1] & enemies[:, 1:]
+    ee_v = enemies[:-1, :] & enemies[1:, :]
+    ee_both = int((ee_h & corr[:, :-1] & corr[:, 1:]).sum() + (ee_v & corr[:-1, :] & corr[1:, :]).sum())
+    ee_either = int((ee_h & (corr[:, :-1] | corr[:, 1:])).sum() + (ee_v & (corr[:-1, :] | corr[1:, :])).sum())
+
+    total_keys = orphan_keys = surplus_keys = 0
+    for k_lbl, d_lbl in ((YKEY, YDOOR), (YKEY + 1, YDOOR + 1), (RKEY, RDOOR)):
+        kc = int((board == k_lbl).sum())
+        dc = int((board == d_lbl).sum())
+        total_keys += kc
+        if dc == 0:
+            orphan_keys += kc
+        surplus_keys += max(0, kc - dc)
+    denom = max(1, total_keys)
+    return ee_both, ee_either, orphan_keys / denom, surplus_keys / denom
+
+
 def placement_score(board):
-    """Rank useful branches, variety and routes across the whole floor."""
+    """Rank useful branches, variety, corridor spacing, key balance and routes across the floor."""
     regions = list(gate_regions(board, _door_mask(board)))
     treasure = (board.ravel() >= ATK) & (board.ravel() <= REWARD)
     rooms = sum(lost.sum() >= 3 and (lost & treasure).any() for _, lost in regions)
@@ -181,9 +209,13 @@ def placement_score(board):
     variety = np.mean([label in palette for label in (ENEMY, ATK, DEF, HP)])
     edge, sides = footprint(board[None])
     perimeter = min(1, edge[0] / (2.5 * len(board))) * sides[0] / 4
-    score = (
+    base = (
         0.35 * min(1, rooms / 3) + 0.20 * min(1, len(regions) / 4) + 0.20 * variety + 0.25 * perimeter
     )
+    ee_both, ee_either, orphan_ratio, surplus_ratio = _corridor_spacing_and_keys(board)
+    spacing = exp(-0.45 * ee_both - 0.25 * ee_either)
+    key_fit = exp(-1.5 * orphan_ratio - 0.7 * surplus_ratio)
+    score = 0.70 * base + 0.20 * spacing + 0.10 * key_fit
     portals = np.flatnonzero(board == PORTAL)
     if len(portals) == 2:
         distance = _steps(board, portals[:1], blocked=True)[portals[1]]
@@ -240,7 +272,6 @@ def _features(maps, kind):
 
 
 def _profile(features):
-    # Single-exit maps have no exit-to-exit route, not a route of length zero.
     percentiles = (10, 25, 50, 75, 90)
     profile = np.percentile(features, percentiles, axis=0)
     routes = features[:, -1]
@@ -250,8 +281,6 @@ def _profile(features):
 
 
 def _pack(maps):
-    # One validity bit and five class bits per cell. A 13x13 grid needs three
-    # uint64 words per plane. Compare only cells known and unlocked in both maps.
     flat = maps.reshape(len(maps), -1)
     count = flat.shape[1]
     bits = np.zeros((6, len(maps), (count + 63) // 64 * 64), dtype=np.uint8)
@@ -357,7 +386,7 @@ class Evaluator:
                 style_fit = float(np.exp(-style.distance(measurements, self.target)).mean())
                 match = np.exp(-style.distance(measurements, self.target, rank=True))
                 ratings[passed] = 0.70 * match + 0.30 * ratings[passed]
-                score = .65 * score + .35 * style_fit
+                score = 0.65 * score + 0.35 * style_fit
         metrics = {
             "score": score,
             "style_fit": style_fit,

@@ -40,14 +40,12 @@ def _failure(board, anchors, blocker, reserved):
 
 
 def _terrain_keys(walls):
-    # The same partition with different enemies, orientations or exits counts once.
     views = np.stack([np.rot90(a, i, axes=(1, 2)) for a in (walls, walls[:, ::-1]) for i in range(4)])
     packed = np.packbits(views.reshape(8, len(walls), -1), axis=-1)
     return [min(view.tobytes() for view in row) for row in packed.transpose(1, 0, 2)]
 
 
 def _corridors(walk):
-    # Count maximal straight runs bounded on both sides, including the map boundary.
     longest = np.zeros(len(walk), dtype=int)
     covered = np.zeros(len(walk), dtype=int)
     counts = []
@@ -69,6 +67,29 @@ def _corridors(walk):
         parallel_corridors=(across >= 2) | (down >= 2),
         longest_corridor=longest,
         corridor_share=covered / walk.sum((1, 2)).clip(1),
+    )
+
+
+def _actor_spacing_metrics(boards):
+    ee_both, ee_either, orphan, surplus, it_per_en = [], [], [], [], []
+    for b in boards:
+        eb, ee, orp, sur = quality._corridor_spacing_and_keys(b)
+        ee_both.append(eb)
+        ee_either.append(ee)
+        orphan.append(orp)
+        surplus.append(sur)
+        n_it = int(((b >= L.YKEY) & (b <= L.HP)).sum())
+        n_en = max(1, int(((b == L.ENEMY) | (b == L.BLOCKER)).sum()))
+        it_per_en.append(n_it / n_en)
+    ee_both = np.asarray(ee_both, dtype=float)
+    ee_either = np.asarray(ee_either, dtype=float)
+    return dict(
+        corridor_enemy_both_pairs=ee_both,
+        corridor_enemy_either_pairs=ee_either,
+        corridor_enemy_any=(ee_either > 0).astype(float),
+        orphan_key_rate=np.asarray(orphan, dtype=float),
+        excess_key_rate=np.asarray(surplus, dtype=float),
+        items_per_enemy=np.asarray(it_per_en, dtype=float),
     )
 
 
@@ -147,11 +168,11 @@ def evaluate(case, anchors, grids, profile):
     placement = np.array([quality.placement_score(b) for b in boards])
     scores = 0.70 * np.exp(-style.distance(features, profile, rank=True)) + 0.30 * placement
     selected = int(scores.argmax())
-    # Draw one passing candidate before inspecting its score for the separate playability audit.
     sampled = Random(case["seed"] ^ 0xF9E3).randrange(len(valid))
     keys = _terrain_keys(boards == L.WALL)
     metrics = {key: features[:, i] for i, key in enumerate(style.FIELDS)}
     metrics.update(_corridors(boards != L.WALL))
+    metrics.update(_actor_spacing_metrics(boards))
     metrics.update(_rank_metrics(passed))
     metrics["guarded_reward"] = np.array([_guarded(b) for b in boards])
     result.update(

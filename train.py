@@ -44,6 +44,22 @@ def main():
     )
     parser.add_argument("--epochs", type=int, help="Override the per-group maximum epochs")
     parser.add_argument("--batch", type=int, help="Override batch-size benchmarking")
+    parser.add_argument(
+        "--arch", choices=("hybrid_v2", "cnn_v1"), default="hybrid_v2",
+        help="Network backbone architecture"
+    )
+    parser.add_argument(
+        "--pretrain-epochs", type=int, default=35,
+        help="Unified Stage 1 pretraining epochs across all four groups (0 disables pretraining)"
+    )
+    parser.add_argument(
+        "--pretrain-weights", type=Path,
+        help="Reuse an existing Stage 1 pretrain.pt checkpoint"
+    )
+    parser.add_argument(
+        "--item-scale", type=float, default=0.80,
+        help="Scale factor applied to target pickup ratio (default 0.80 to prevent item bloat)"
+    )
     parser.add_argument("--rank-context", action="store_true", help="Condition on visible enemy and item ranks")
     parser.add_argument("--fixed-epochs", action="store_true", help="Train the full epoch budget without early stopping")
     parser.add_argument("--holdout", type=Path, help="UTF-8 JSON array of work names excluded from training and validation")
@@ -53,6 +69,8 @@ def main():
     args = parser.parse_args()
     if (args.epochs is not None and args.epochs < 1) or (args.batch is not None and args.batch < 1):
         parser.error("Batch size and epoch limit must be positive.")
+    if not 0.3 <= args.item_scale <= 1.5:
+        parser.error("--item-scale must be in [0.3, 1.5].")
     holdout = []
     if args.holdout:
         try:
@@ -63,19 +81,55 @@ def main():
             parser.error("--holdout must contain a JSON array of non-empty work names")
         if args.style_work and any(w.casefold() == args.style_work.casefold() for w in holdout):
             parser.error("--style-work cannot be a held-out work")
+
     style = reference_profile(args.data, args.style_work) if args.style_work else None
     if style:
         print(f"Style: {style['work']} ({style['examples']} full-size floors)", flush=True)
-    for group in GROUPS if args.group == "all" else (args.group,):
-        run_dir = args.runs / group
-        grids, manifest = prepare(args.data, group, run_dir, style, holdout)
-        if not args.prepare_only:
-            from mapml.training import train
 
-            train(
-                grids, manifest, run_dir, args.seed, args.epochs, args.batch,
-                rank_context=args.rank_context, fixed_epochs=args.fixed_epochs,
-            )
+    target_groups = GROUPS if args.group == "all" else (args.group,)
+    need_all_for_pretrain = (
+        not args.prepare_only
+        and args.arch == "hybrid_v2"
+        and args.pretrain_epochs > 0
+        and args.pretrain_weights is None
+    )
+    prep_groups = GROUPS if need_all_for_pretrain else target_groups
+    prepared = {}
+    for group in prep_groups:
+        run_dir = args.runs / group
+        prepared[group] = prepare(args.data, group, run_dir, style, holdout)
+
+    if args.prepare_only:
+        return
+
+    from mapml.training import pretrain_unified, train
+
+    pretrain_path = args.pretrain_weights
+    if need_all_for_pretrain:
+        pretrain_path = pretrain_unified(
+            prepared,
+            args.runs / "pretrain.pt",
+            args.seed,
+            epochs=args.pretrain_epochs,
+            batch=args.batch or 128,
+        )
+
+    for group in target_groups:
+        grids, manifest = prepared[group]
+        run_dir = args.runs / group
+        train(
+            grids,
+            manifest,
+            run_dir,
+            args.seed,
+            args.epochs,
+            args.batch,
+            rank_context=True if args.arch == "hybrid_v2" else args.rank_context,
+            fixed_epochs=args.fixed_epochs,
+            arch=args.arch,
+            pretrain_path=pretrain_path,
+            item_scale=args.item_scale,
+        )
 
 
 if __name__ == "__main__":

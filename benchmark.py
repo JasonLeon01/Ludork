@@ -38,22 +38,27 @@ def _gallery(root, group):
 
 def _load(path, group, device):
     import torch
-    from mapml.model import MapModel
+    from mapml.model import build_model
 
     state = torch.load(path, map_location="cpu", weights_only=True)
     net = state["network"]
     if f"{state['kind']}_{net['size']}" != group:
         raise ValueError(f"Wrong model group in {path}")
     profile = state.get("style")
-    if not profile or tuple(profile["fields"]) != style.FIELDS:
+    if not profile or not set(profile["fields"]).issubset(set(style.FIELDS)):
         raise ValueError(f"Editor scoring requires compatible style statistics in {path}")
+    n_fields = len(profile["fields"])
     for field in ("target", "scale"):
         vector = np.asarray(profile[field], dtype=float)
-        if vector.shape != (len(style.FIELDS),) or not np.isfinite(vector).all():
+        if vector.shape != (n_fields,) or not np.isfinite(vector).all():
             raise ValueError(f"Invalid {field} in {path}")
     if min(profile["scale"]) <= 0:
         raise ValueError(f"Non-positive scale in {path}")
-    model = MapModel(**net).to(device, memory_format=torch.channels_last)
+    model = build_model(net)
+    if getattr(model, "arch", "cnn_v1") == "hybrid_v2":
+        model = model.to(device)
+    else:
+        model = model.to(device, memory_format=torch.channels_last)
     model.load_state_dict(state["weights"], strict=True)
     return model.eval(), profile, net
 
@@ -74,7 +79,6 @@ def _resume(folder, config, requests):
         with log.open("rb+") as stream:
             while line := stream.readline():
                 if not line.endswith(b"\n"):
-                    # A complete record is committed by the final newline.
                     stream.truncate(stream.tell() - len(line))
                     break
                 row = json.loads(line)

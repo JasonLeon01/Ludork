@@ -6,7 +6,7 @@ import os
 import re
 import sys
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
 from hashlib import sha256
 from io import BytesIO
@@ -112,8 +112,6 @@ def write_floor(targets, doc, renderer, render_lock):
         write_json(target, doc)
     if renderer is None:
         return []
-    # Only composition uses the project's mutable sprite caches. Each encoder
-    # owns its canvas and shares the encoded result across categories.
     try:
         with render_lock:
             image = renderer.render(doc)
@@ -351,7 +349,6 @@ def run_project(marker, project, output, source, pool, *, previews=True):
             targets.append(directory / floor.path.with_suffix(".json").name)
             counts[category] += 1
         tasks.append((targets, doc))
-    # Finish shared files before starting independent per-map writes.
     pending = [pool.submit(write_floor, targets, doc, renderer, render_lock) for targets, doc in tasks]
     for task in pending:
         try:
@@ -372,8 +369,20 @@ def run_project(marker, project, output, source, pool, *, previews=True):
     summary.extend(f"{k}={v}" for k, v in sorted(counts.items()))
     if skipped:
         summary.append(f"templates skipped={skipped}")
-    print(", ".join(summary))
-    return errors
+    return errors, ", ".join(summary)
+
+
+def _worker_extract(job):
+    marker, project, output, source, previews = job
+    if sys.platform == "win32":
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            err, line = run_project(marker, project, output, source, pool, previews=previews)
+            return err, line, False
+    except DATA_ERRORS as exc:
+        return 1, f"{marker}: {exc}", True
 
 
 def main():
@@ -407,18 +416,31 @@ def main():
     if not markers:
         parser.error("No RPG Maker XP/VX or H5 Magic Tower projects found")
     names = Counter(folder.name.casefold() for folder, _ in markers)
+    jobs = []
+    for folder, marker in markers:
+        source = marker.relative_to(root).as_posix()
+        project = args.prefix + folder.name
+        if names[folder.name.casefold()] > 1:
+            project += "-" + sha256(source.encode("utf-8")).hexdigest()[:10]
+        jobs.append((marker, project, output, source, not args.no_previews))
+
     errors = 0
-    with ThreadPoolExecutor(max_workers=available_workers()) as pool:
-        for folder, marker in markers:
-            source = marker.relative_to(root).as_posix()
-            project = args.prefix + folder.name
-            if names[folder.name.casefold()] > 1:
-                project += "-" + sha256(source.encode("utf-8")).hexdigest()[:10]
-            try:
-                errors += run_project(marker, project, output, source, pool, previews=not args.no_previews)
-            except DATA_ERRORS as exc:
-                print(f"{marker}: {exc}", file=sys.stderr)
-                errors += 1
+    workers = min(available_workers(), len(jobs))
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            for err, line, is_fatal in pool.map(_worker_extract, jobs):
+                print(line, file=sys.stderr if is_fatal else sys.stdout, flush=True)
+                errors += err
+    else:
+        with ThreadPoolExecutor(max_workers=available_workers()) as pool:
+            for marker, project, out_dir, source, previews in jobs:
+                try:
+                    err, line = run_project(marker, project, out_dir, source, pool, previews=previews)
+                    print(line, flush=True)
+                    errors += err
+                except DATA_ERRORS as exc:
+                    print(f"{marker}: {exc}", file=sys.stderr)
+                    errors += 1
     return int(errors > 0)
 
 

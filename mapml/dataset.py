@@ -161,6 +161,7 @@ def reference_profile(root, work):
         raise ValueError("Specify one extracted work directory name for --style-work")
     rows = []
     seen = set()
+    size_counts = Counter()
     for size in (11, 13):
         for kind in ("regular", "bigmap"):
             folder = root / kind / str(size) / work
@@ -173,11 +174,14 @@ def reference_profile(root, work):
                     seen.add(path.name)
             if boards:
                 values = np.stack(boards)
-                rows.extend(style.features(values[full_size(values)]))
+                kept = values[full_size(values)]
+                if len(kept):
+                    size_counts[size] += len(kept)
+                    rows.extend(style.features(kept))
     if not rows:
         raise ValueError(f"No suitable full-size layouts for style work {work!r}")
     data = np.stack(rows)
-    return dict(**style.profile(data, work), densities=style.conditions(data))
+    return dict(**style.profile(data, work, size_counts=size_counts), densities=style.conditions(data))
 
 
 def load_group(root: Path, kind: str, size: int, workers: int, style_work=None, *, holdout=()):

@@ -80,6 +80,7 @@ def measure(doc):
         if "anchor" in edge:
             events[tuple(edge["anchor"])] = "exit"
     occupied = {p for p, kind in events.items() if kind in ("enemy", "item", "door")}
+    enemies = {p for p in occupied if events[p] == "enemy"}
     items = {p for p in occupied if events[p] == "item"}
     gates = {p for p in occupied if events[p] == "door"}
     terrain = {
@@ -91,6 +92,14 @@ def measure(doc):
     walls = {p for p, v in terrain.items() if v == "wall"}
     ground = {p for p, v in terrain.items() if v == "ground"}
     void = {p for p, v in terrain.items() if v == "void"}
+    walkable = ground | set(events)
+    degree = {p: sum(q in walkable for q in _neighbors(p, n)) for p in walkable}
+    corridor_enemy_adj = sum(
+        1
+        for x, y in enemies
+        for a, b in ((x + 1, y), (x, y + 1))
+        if (a, b) in enemies and (degree.get((x, y), 0) <= 2 or degree.get((a, b), 0) <= 2)
+    )
     protected = _treasures(items, walls, gates, n)
     objects = occupied - protected
     broad = set()
@@ -114,6 +123,8 @@ def measure(doc):
     return dict(
         size=n,
         events=len(occupied),
+        enemies=len(enemies),
+        corridor_enemy_adj=corridor_enemy_adj,
         protected=len(protected),
         dense=neighbors,
         peak3=peak[9],
@@ -146,7 +157,10 @@ def reasons(m):
         or (count >= area * 0.36 and m["dense"] >= count * 0.45)
         or m["dense"] >= max(8, count * 0.80)
     )
-    if concentrated or clustered:
+    corr_enemies = m.get("corridor_enemy_adj", 0)
+    enemies = m.get("enemies", 0)
+    monster_wall = corr_enemies >= 6 or (enemies >= 8 and corr_enemies >= enemies * 0.45)
+    if concentrated or clustered or monster_wall:
         tags.append("crowded")
     if (
         m["open_area"] + m["void_area"] >= area * 0.20
