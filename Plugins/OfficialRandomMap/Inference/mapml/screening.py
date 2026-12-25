@@ -65,9 +65,18 @@ def reasons(board):
     cells = {(x, y): value for y, row in enumerate(board.tolist()) for x, value in enumerate(row)}
     walls = {p for p, v in cells.items() if v == L.WALL}
     ground = {p for p, v in cells.items() if v == L.EMPTY}
+    enemies = {p for p, v in cells.items() if v in (L.ENEMY, L.BLOCKER)}
     items = {p for p, v in cells.items() if L.YKEY <= v <= L.REWARD}
     gates = {p for p, v in cells.items() if L.YDOOR <= v <= L.OTHER_DOOR}
     occupied = {p for p, v in cells.items() if L.ENEMY <= v <= L.REWARD}
+    walkable = {p for p, v in cells.items() if v != L.WALL}
+    degree = {p: sum(q in walkable for q in _neighbors(p, n)) for p in walkable}
+    corr_enemies = sum(
+        1
+        for x, y in enemies
+        for a, b in ((x + 1, y), (x, y + 1))
+        if (a, b) in enemies and (degree.get((x, y), 0) <= 2 or degree.get((a, b), 0) <= 2)
+    )
     protected = _treasures(items, walls, gates, n)
     objects = occupied - protected
     broad = set()
@@ -77,8 +86,6 @@ def reasons(board):
         area = len(window)
         if area == 9 and window <= ground:
             broad.update(window)
-        # Large solid blocks can be unused backdrop even when they block movement.
-        # A thin partition must retain its wall label and contributes no blank area.
         if area == 16 and window <= walls:
             unused.update(window)
         hits = len(objects & window)
@@ -104,7 +111,8 @@ def reasons(board):
         or (count >= area * 0.36 and neighbors >= count * 0.45)
         or neighbors >= max(8, count * 0.80)
     )
-    if concentrated or clustered:
+    monster_wall = corr_enemies >= 6 or (len(enemies) >= 8 and corr_enemies >= len(enemies) * 0.45)
+    if concentrated or clustered or monster_wall:
         tags.append("crowded")
     if (
         len(broad) + len(unused) >= area * 0.20

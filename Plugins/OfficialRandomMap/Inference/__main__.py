@@ -25,14 +25,17 @@ def run(request):
     if request["operation"] == "probe":
         if "weights_only" not in inspect.signature(torch.load).parameters:
             raise RuntimeError("PyTorch must support weights-only loading.")
-        from mapml.model import MASK, MapModel
+        from mapml.model import MASK, HybridMapModel, MapModel
 
-        model = MapModel(size=11, width=32, blocks=4, densities=[[0.5] * 7])
         tokens = torch.from_numpy(np.full((1, 11, 11), MASK, dtype=np.int64))
         with torch.inference_mode():
-            scores = model.eval()(tokens, torch.tensor([False]), model.densities)
-            if not all(np.isfinite(head.numpy()).all() for head in scores):
-                raise RuntimeError("PyTorch failed the inference check.")
+            for model in (
+                MapModel(size=11, width=32, blocks=4, densities=[[0.5] * 7]),
+                HybridMapModel(size=11, width=32, blocks=1, heads=2, densities=[[0.5] * 8]),
+            ):
+                scores = model.eval()(tokens, torch.tensor([False]), model.densities)
+                if not all(np.isfinite(head.numpy()).all() for head in scores):
+                    raise RuntimeError("PyTorch failed the inference check.")
         return dict(
             success=True, python=sys.version.split()[0], torch=str(torch.__version__),
             numpy=np.__version__, executable=sys.executable,
