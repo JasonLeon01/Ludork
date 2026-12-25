@@ -55,6 +55,8 @@ Layer dimming preserves authored layer order without reducing real light or occl
 
 The world canvas and child-map thumbnails populate as child maps load; a missing or unreadable child does not prevent others from appearing. Editing maps or changing images refreshes affected previews.
 
+If the editor cannot read an Actor’s texture while another program is saving it, the map preview and thumbnails skip that texture and continue drawing the rest of the map. When the editor detects a readable image at the same path, it refreshes the preview automatically, even with **Realtime** off.
+
 Only children required for the visible area and its lighting are loaded for the canvas, so Emitter effects on unloaded children are not previewed. World rendering draws across regions per layer and evaluates cross-map lighting and occlusion, giving the selected placement priority within each layer.
 
 Child-map thumbnails render a single-region scene at time `0` following **View Mode**, **Show Fog** and **Show Panorama**. Emitter effects stay at their initial state rather than playing continuously or advancing. See [Scheduling and frame ownership](<Architecture and Data Flow.md#scheduling-and-frame-ownership>) for caching and background scheduling.

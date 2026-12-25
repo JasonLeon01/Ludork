@@ -55,6 +55,8 @@ L’atténuation des calques préserve l’ordre des calques tel que créé, san
 
 Le canevas du monde et les miniatures des cartes enfants se remplissent au fur et à mesure du chargement des cartes enfants ; une carte enfant manquante ou illisible n’empêche pas les autres d’apparaître. Modifier des cartes ou changer des images actualise les aperçus concernés.
 
+Si l’éditeur ne peut pas lire la texture d’un acteur pendant qu’un autre programme l’enregistre, l’aperçu de la carte et les miniatures continuent d’afficher le reste de la carte sans cette texture. Dès que l’éditeur détecte une image lisible au même emplacement, il actualise automatiquement l’aperçu, même si l’option **Temps réel** est désactivée.
+
 Seules les cartes enfants nécessaires à la zone visible et à son éclairage sont chargées pour le canevas ; les effets Emitter des cartes enfants non chargées ne sont donc pas prévisualisés. Le rendu du monde dessine à travers les régions pour chaque calque et évalue l’éclairage et l’occlusion entre cartes, en donnant la priorité au placement sélectionné au sein de chaque calque.
 
 Les miniatures des cartes enfants rendent une scène à région unique au temps `0`, en suivant **Mode d’affichage**, **Afficher le brouillard** et **Afficher le panorama**. Les effets Emitter restent à leur état initial au lieu de jouer en continu ou d’avancer. Voir [Planification et propriété des images](<Architecture et flux de données.md#planification-et-propriété-des-images>) pour la mise en cache et la planification en arrière-plan.
