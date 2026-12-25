@@ -183,6 +183,8 @@ Standard 在 Lua 标准库基础上扩展了以下辅助函数：
 
 布尔全局变量 `LUDORK_ENABLE_VIRTUAL_JOYSTICK` 表示当前玩家程序是否启用了虚拟摇杆，其取值规则见[应用宿主与构建选项](<../C++ 原生开发/构建与模块布局.md#应用宿主与构建选项>)。
 
+Standard 会在 `Scripts/Entry.lua` 运行前设置布尔型全局变量 `DEBUG`。客户端使用 CMake 的 `Debug` 配置构建时，即使开启优化，该值也为 `true`，其他配置下均为 `false`。可用 `if DEBUG then` 让快捷键仅在 Debug 构建中生效。该值与[实时调试](<../Lua 与蓝图脚本/Lua 运行时与模块.md#实时调试>)开关无关，也不能用来判断游戏是否已打包或服务器使用了哪种构建配置。
+
 `configparser.ConfigParser()` 提供 `read`、`write`、`has_section`、`add_section`、`get`、`getfloat`、`getint`、`getboolean` 与 `set`。在 macOS 上，`read(path)` 与 `write(path)` 对 `.plist` 扩展名（不区分大小写）选用 XML plist 格式；所有其他路径（包括 macOS 上显式指定的 `.ini` 文件）均使用 INI 格式。获取当前平台的默认游戏配置文件路径请参阅[游戏配置路径 API](<../Lua 与蓝图脚本/默认玩法/运行时数据、配置与存档.md#配置>)。
 
 `read(path)` 仅在文件不存在时返回 `false`，读取失败时会保持解析器中已有配置不变。`write(path)` 会先在同目录写入临时文件再原子替换目标文件，替换失败时保留原文件完整。若目标为目录、软链（含断链）或会重定向路径的 Windows 重解析点，读取和写入均会报错。

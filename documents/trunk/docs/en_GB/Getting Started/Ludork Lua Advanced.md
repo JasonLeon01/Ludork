@@ -183,6 +183,8 @@ Standard adds these helpers to Lua's existing libraries:
 
 `LUDORK_ENABLE_VIRTUAL_JOYSTICK` is a boolean indicating whether the current player includes the virtual joystick (see [Application hosts and build options](<../Native C++ Development/Build and Module Layout.md#application-hosts-and-build-options>)).
 
+Standard sets the global boolean `DEBUG` before `Scripts/Entry.lua` runs. It is `true` for clients built with CMake’s `Debug` configuration, even with optimisation enabled, and `false` for all other configurations. Use `if DEBUG then` to enable a shortcut only in Debug builds. This flag is independent of [Live Debug](<../Lua and Blueprint Scripting/Lua Runtime and Modules.md#live-debug>) and does not indicate whether the game is packaged or how the server was built.
+
 `configparser.ConfigParser()` provides `read`, `write`, `has_section`, `add_section`, `get`, `getfloat`, `getint`, `getboolean` and `set`. `read(path)` and `write(path)` select XML plist for a `.plist` extension (case-insensitive) on macOS only; all other paths, including explicit `.ini` files on macOS, use INI. Use [the game configuration path API](<../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#configuration>) for the platform's default game configuration file.
 
 `read(path)` returns `false` only when the file does not exist and leaves the parser's current settings unchanged if reading fails. `write(path)` writes a temporary file in the same directory and replaces the destination atomically, preserving the previous file if replacement fails. Both operations raise an error when the target is a directory, a symbolic link (including a broken link) or a path-redirecting Windows reparse point.
