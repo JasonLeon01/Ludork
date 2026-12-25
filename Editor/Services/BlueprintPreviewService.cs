@@ -197,10 +197,10 @@ public sealed partial class BlueprintPreviewService : IDisposable
             return null;
 
         string filePath = resolveTextureFilePath(texturePath);
-        if (!File.Exists(filePath))
+        using Bitmap? source = tryLoadSourceBitmap(filePath);
+        if (source is null)
             return null;
 
-        using Bitmap source = new Bitmap(filePath);
         (int sx, int sy, int w, int h)? rect = parseRect(getResolvedValue(resolved, "defaultRect"));
         (double x, double y) origin = parseVec2(getResolvedValue(resolved, "defaultOrigin"), 0, 0);
         (double x, double y) scale = parseVec2(getResolvedValue(resolved, "defaultScale"), 1, 1);
@@ -257,14 +257,7 @@ public sealed partial class BlueprintPreviewService : IDisposable
         string texturePath = getResolvedValue(resolved, "texturePath")?.ToString() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(texturePath))
             return null;
-        PixelSize? sourceSize = preparedSize;
-        if (sourceSize is null)
-        {
-            string filePath = resolveTextureFilePath(texturePath);
-            if (!File.Exists(filePath))
-                return null;
-            sourceSize = getSourceImageSize(filePath);
-        }
+        PixelSize? sourceSize = preparedSize ?? getSourceImageSize(resolveTextureFilePath(texturePath));
         if (sourceSize is null)
             return null;
         PixelSize textureSize = sourceSize.Value;
@@ -362,10 +355,28 @@ public sealed partial class BlueprintPreviewService : IDisposable
         return (0, 0, Math.Min(tile, imageWidth), Math.Min(tile, imageHeight));
     }
 
+    private Bitmap? tryLoadSourceBitmap(string filePath)
+    {
+        if (filePath.Length == 0)
+            return null;
+        try
+        {
+            return new Bitmap(filePath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException or ExternalException)
+        {
+            sourceImageInfoCache.Remove(filePath);
+            return null;
+        }
+    }
+
     private PixelSize? getSourceImageSize(string filePath)
     {
+        if (filePath.Length == 0)
+            return null;
         FileInfo file = new(filePath);
-        if (!file.Exists)
+        if (!file.Exists || file.Length == 0)
         {
             sourceImageInfoCache.Remove(filePath);
             return null;
@@ -376,7 +387,9 @@ public sealed partial class BlueprintPreviewService : IDisposable
         {
             return cached.Size;
         }
-        using Bitmap source = new(filePath);
+        using Bitmap? source = tryLoadSourceBitmap(filePath);
+        if (source is null)
+            return null;
         PixelSize size = source.PixelSize;
         sourceImageInfoCache[filePath] = new SourceImageInfo(file.LastWriteTimeUtc, file.Length, size);
         return size;

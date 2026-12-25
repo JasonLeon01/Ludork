@@ -1,7 +1,6 @@
 using Avalonia;
 using Ludork.Models;
 using System;
-using System.IO;
 using System.Text.Json.Nodes;
 
 namespace Ludork.Services;
@@ -15,8 +14,7 @@ public sealed partial class BlueprintPreviewService
             && rect.Count > 0 && rect[0] is JsonArray arguments && arguments.Count >= 4)
             return new Size(Math.Abs(JsonScalar.NumberFromText(arguments[2], 0)), Math.Abs(JsonScalar.NumberFromText(arguments[3], 0)));
         string texturePath = getResolvedValue(resolved, "texturePath")?.ToString() ?? string.Empty;
-        string filePath = resolveTextureFilePath(texturePath);
-        PixelSize? size = File.Exists(filePath) ? getSourceImageSize(filePath) : null;
+        PixelSize? size = getSourceImageSize(resolveTextureFilePath(texturePath));
         if (size is null)
             return default;
         return isCharacter
