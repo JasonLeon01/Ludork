@@ -8,7 +8,6 @@ local MapBuilder = require("Source.SceneComponents.MapBuilder")
 local MapSession = require("Source.Scenes.SceneMap.MapSession")
 local SaveWindows = require("Source.Scenes.SceneMap.SaveWindows")
 local Environment = require("Source.Scenes.SceneMap.Environment")
-local LiveDebug = require("Internal.LiveDebug")
 
 local SceneBase = GlobalCore.SceneBase
 local Graphics = GlobalCore.Graphics
@@ -169,16 +168,11 @@ function Scene:onCreate()
     end)
     local startMap = self.inst:getCurrentMapPath() or GameSystem.GetStartMap()
     self:gotoMapAndPos(startMap, nil, true)
-    self:_bindLiveDebug()
 end
 
 function Scene:_createMapServices()
     self._maps = MapSession.new(self, self._environment, self._preparedEntry)
     self._windows = SaveWindows.new(self)
-end
-
-function Scene:_bindLiveDebug()
-    LiveDebug.BindScene(self)
 end
 
 function Scene:_cancelInteractions()
@@ -203,7 +197,6 @@ function Scene:onDestroy()
     self:_cancelPendingRequests()
     self:_cancelInteractions()
     self._gameplayRequestsActive = false
-    LiveDebug.UnbindScene(self)
     if self._localeChangedToken ~= nil then
         Engine.unsubscribe(self._localeChangedToken)
         self._localeChangedToken = nil

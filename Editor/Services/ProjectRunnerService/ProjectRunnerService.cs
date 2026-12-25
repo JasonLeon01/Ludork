@@ -497,9 +497,9 @@ public sealed partial class ProjectRunnerService : IDisposable
         startInfo.Environment.Remove("WINDOWHANDLE");
         startInfo.Environment["LUDORK_COMMAND_PORT"] = commandPort.ToString(CultureInfo.InvariantCulture);
         startInfo.Environment["LUDORK_EDITOR"] = "1";
-        startInfo.Environment.Remove("LUDORK_LIVE_DEBUG");
+        startInfo.Environment.Remove("LUDORK_EDITOR_MODULE");
         if (options.LiveDebug && options.WindowMode == ProjectWindowMode.Individual)
-            startInfo.Environment["LUDORK_LIVE_DEBUG"] = "1";
+            startInfo.Environment["LUDORK_EDITOR_MODULE"] = "LudorkLiveDebug";
         startInfo.Environment["LUDORK_WINDOW_MODE"] = options.WindowMode == ProjectWindowMode.Individual
             ? "individual"
             : "embedded";

@@ -26,6 +26,13 @@ PACKAGE_RESOURCE_DIRECTORIES = RESOURCE_GROUPS
 PACKAGE_LICENSE_DIRECTORY = "Licenses"
 PACKAGE_THIRD_PARTY_DIRECTORY = "ThirdPartySource"
 PACKAGE_LEGAL_FILES = RUNTIME_LEGAL_FILES
+LEGACY_LIVE_DEBUG_PATHS = (
+    "Scripts/Internal/LiveDebug.lua",
+    "Scripts/Internal/LiveDebug.luac",
+    "Scripts/Internal/LiveDebug",
+    "Engine/Runtime/include/Runtime/EditorLiveDebug.hpp",
+    "Engine/Standard/src/Runtime/EditorLiveDebugImpl.cpp",
+)
 
 EXCLUDED_NAMES = (
     ".DS_Store",
@@ -42,6 +49,8 @@ EXCLUDED_PATHS = (
     "Intermediate",
     "Server",
     "Log",
+    "Engine/LiveDebug",
+    *LEGACY_LIVE_DEBUG_PATHS,
     "Scripts/stub",
     ENTRY_TEMPLATE,
     GENERATED_MATERIAL_DIRECTORY,
@@ -50,6 +59,22 @@ EXCLUDED_PATHS = (
     f"{DATA_GROUP}/Maps/{MAP_ORDER_FILE}",
     f"{DATA_GROUP}/Maps/*/{MAP_ORDER_FILE}",
 )
+
+
+def reject_legacy_live_debug(project: pathlib.Path) -> None:
+    for relative in LEGACY_LIVE_DEBUG_PATHS:
+        path = project / relative
+        if not is_link(path) and path.is_dir() and not any(child.suffix in (".lua", ".luac") for child in path.iterdir()):
+            continue
+        if os.path.lexists(path):
+            raise DataCodecError(
+                f"Legacy Live Debug implementation found at {relative}. "
+                "Update the project scripts and native runtime together before packaging."
+            )
+
+
+def is_live_debug_file(name: str) -> bool:
+    return name.casefold().startswith(("ludorklivedebug.", "libludorklivedebug."))
 
 
 def _matches_path(parts: tuple[str, ...], pattern: str) -> bool:
@@ -63,6 +88,7 @@ def _is_copy_excluded(path: pathlib.PurePosixPath) -> bool:
     return (
         any(fnmatchcase(path.name, pattern) for pattern in EXCLUDED_NAMES)
         or any(_matches_path(path.parts, pattern) for pattern in EXCLUDED_PATHS)
+        or (is_live_debug_file(path.name) and path.parent.as_posix() in (".", "Binaries"))
         or is_preview_development_path(path)
     )
 
@@ -133,6 +159,7 @@ def copy_package_inputs(
     third_party: bool = False,
     excluded_paths: frozenset[str] = frozenset(),
 ) -> None:
+    reject_legacy_live_debug(project_dir)
     compiled_asset_files(project_dir / DATA_GROUP)
     ignore = copy_ignore(project_dir, excluded_paths)
     for name in PACKAGE_RESOURCE_DIRECTORIES:

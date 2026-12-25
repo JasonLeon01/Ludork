@@ -68,7 +68,7 @@ internal sealed class ProjectScriptRunner(
             foreach (string name in new[]
             {
                 "LUDORK_COMMAND_PORT", "LUDORK_WINDOW_MODE", "LUDORK_WINDOW_HANDLE",
-                "LUDORK_LIVE_DEBUG", "INDIVIDUAL", "WINDOWHANDLE",
+                "LUDORK_EDITOR_MODULE", "INDIVIDUAL", "WINDOWHANDLE",
             })
                 startInfo.Environment.Remove(name);
             startInfo.Environment["LUDORK_EDITOR"] = "1";

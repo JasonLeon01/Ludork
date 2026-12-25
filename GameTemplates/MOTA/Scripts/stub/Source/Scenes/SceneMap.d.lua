@@ -13,6 +13,8 @@
 ---@field private _mapClickMoveBlockedUntilLateTick boolean
 local Scene = {}
 
+function Scene:cancelAutoPath() end
+
 ---@return Engine.AsyncOperation
 function Scene:openPlayerName() end
 

@@ -1,17 +1,19 @@
 #include "EditorConsole.hpp"
 
 #include <EditorCommandServices.hpp>
+#include <EditorMessageHandler.hpp>
 
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 
 namespace ludork::standard::runtime {
 
-void initializeEditorConsole(lua_State*, int, int) {
+void initializeEditorConsole(lua_State*, int) {
     const char* commandPort = std::getenv("LUDORK_COMMAND_PORT");
     if (commandPort != nullptr && *commandPort != '\0') {
-        std::cerr << "[EditorBridge] The editor console and Live Debug are "
+        std::cerr << "[EditorBridge] The editor console is "
                      "unavailable in Web builds. Use the browser console "
                      "for runtime output."
                   << std::endl;
@@ -45,11 +47,11 @@ void registerEditorCommandModule(lua_State*, const char*, const char*,
 void unregisterEditorCommandModule(lua_State*, const char*,
                                    EditorCommandHandler) noexcept {}
 
-void registerEditorLiveDebugHandler(lua_State*, int) {
-    throw std::runtime_error("Live Debug is unavailable in Web builds.");
+void installEditorMessageHandler(lua_State*,
+                                 std::unique_ptr<EditorMessageHandler>) {
+    throw std::runtime_error(
+        "Editor message handlers are unavailable in Web builds.");
 }
-
-void unregisterEditorLiveDebugHandler(lua_State*) noexcept {}
 
 void registerEditorCommandBoolControlHandler(lua_State*, const char*,
                                              EditorCommandBoolControlHandler) {}

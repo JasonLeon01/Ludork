@@ -17,7 +17,8 @@ from .file_replace import remove_file, remove_tree, replace_path, wait_until_wri
 from .finalize_package import validate_asset_exports
 from .pack_error import PackError
 from .packaging_constants import (
-    EDITOR_CACHE_DIRECTORY, EXIT_PROJECT, EXIT_TOOLCHAIN, NATIVE_BUILD_DIRECTORIES, RUNTIME_SETTINGS_FILES,
+    EDITOR_CACHE_DIRECTORY, EXIT_PROJECT, EXIT_TOOLCHAIN, LIVE_DEBUG_LIBRARY, NATIVE_BUILD_DIRECTORIES,
+    RUNTIME_SETTINGS_FILES,
 )
 from .path_utils import is_link
 from .tool_paths import resolve_tools_directory
@@ -177,7 +178,7 @@ def validate_output(destination: pathlib.Path) -> None:
         if not (destination / name).is_dir():
             raise PackError(f"Standalone output is missing {name}.")
     executables = ("Main.exe", "Binaries/Main.exe") if os.name == "nt" else ("Main",)
-    for name in executables:
+    for name in (*executables, f"Binaries/{LIVE_DEBUG_LIBRARY[sys.platform]}"):
         if not (destination / name).is_file():
             raise PackError(f"Standalone output is missing {name}.")
     for name in (*RUNTIME_SETTINGS_FILES, GENERATED_MATERIAL_DIRECTORY,

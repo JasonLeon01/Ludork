@@ -21,11 +21,10 @@ function ConditionalActor:releaseConditionMonitor() end
 --- Replace the live variable subscription and immediately evaluate the current condition without running lifecycle events.
 function ConditionalActor:refreshConditionMonitor() end
 
---- Refresh an edited condition field in Live Debug. Failed edits restore the previous value and subscription.
----@param actor    Engine.Actor
+--- Refresh a changed condition or restore the previous value and subscription.
 ---@param name     string
 ---@param previous any
-function ConditionalActor.OnLiveVariableChanged(actor, name, previous) end
+function ConditionalActor:onAttributeChanged(name, previous) end
 
 --- Release all condition subscriptions owned by a departing map, including removed Actors.
 ---@param gameMap GameMap

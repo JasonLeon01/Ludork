@@ -29,7 +29,7 @@ from .ldpak import (
 )
 from .material_parameters import material_parameter_declarations
 from .pack_error import DataCodecError, PackError
-from .package_contents import compiled_asset_files, excluded_entries, reject_asset_link
+from .package_contents import compiled_asset_files, excluded_entries, reject_asset_link, reject_legacy_live_debug
 from .package_staging import package_staging
 from .packaging_constants import (
     COMPILE_LUA_DIRECTORIES_ENVIRONMENT,
@@ -324,6 +324,7 @@ def _read_compiled_asset(data_root: pathlib.Path, path: pathlib.Path) -> tuple[d
 def validate_asset_exports(project: pathlib.Path) -> None:
     data_root = project / "Data"
     try:
+        reject_legacy_live_debug(project)
         if not data_root.is_dir():
             raise PackError(f"Project Data directory is missing: {data_root}", EXIT_PROJECT)
         _compiled_assets(data_root)
@@ -569,6 +570,7 @@ def finalize_staged_package(
     use_ldpak: bool = False,
 ) -> tuple[int, int, int, int, int]:
     """Transform caller-owned staging; publication and rollback belong to its owner."""
+    reject_legacy_live_debug(root)
     validate_assets(root, inputs.registry)
     if use_ldpak:
         validate_ldpak_source(root)

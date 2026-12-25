@@ -178,8 +178,6 @@ function Scene:_disposeMapServices() end
 
 function Scene:_bindPlayer() end
 
-function Scene:_bindLiveDebug() end
-
 ---@param deltaTime number
 function Scene:_tickMap(deltaTime) end
 

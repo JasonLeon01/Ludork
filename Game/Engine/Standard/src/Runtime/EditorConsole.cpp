@@ -1,9 +1,9 @@
 #include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "EditorConsole.hpp"
 #include "EditorConsoleImpl.hpp"
-#include "EditorLiveDebugImpl.hpp"
 
 #include <EditorCommandServices.hpp>
+#include <EditorMessageHandler.hpp>
 #include <LuaError.hpp>
 #include <RuntimeSession.hpp>
 
@@ -23,6 +23,7 @@ extern "C" {
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -323,8 +324,10 @@ bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
         requestShutdown(state, runtime);
     } else if (type == ludork::generated::editor::BridgeControl) {
         applyBoolControl(state, runtime, messageIndex);
-    } else if (type == ludork::generated::editor::BridgeLiveDebug) {
-        processEditorLiveDebugMessage(state, runtime, messageIndex);
+    } else if (runtime.extension && type == runtime.extension->type()) {
+        bool delivered = runtime.extension->receive(messageIndex);
+        lua_settop(state, stackBase);
+        return delivered;
     } else {
         std::cerr << "[EditorBridge] Unknown message type." << std::endl;
     }
@@ -364,8 +367,9 @@ void disconnectClient(EditorConsoleImpl& runtime) {
     runtime.connected = false;
     runtime.input.clear();
     runtime.output.clear();
-    runtime.liveDebugOutput.clear();
-    runtime.liveDebugOutputSize = 0;
+    if (runtime.extension) {
+        runtime.extension->clearMessages();
+    }
     runtime.outputOffset = 0;
     runtime.outputSize = 0;
     runtime.connectionId = 0;
@@ -422,8 +426,7 @@ int& commandHandlerReference(EditorConsoleImpl& console,
 
 }  // namespace
 
-void initializeEditorConsole(lua_State* state, int jsonDecodeIndex,
-                             int jsonEncodeIndex) {
+void initializeEditorConsole(lua_State* state, int jsonDecodeIndex) {
     if (editorConsole) {
         shutdownEditorConsole(state);
     }
@@ -437,13 +440,11 @@ void initializeEditorConsole(lua_State* state, int jsonDecodeIndex,
         std::cerr << "[Console] Invalid LUDORK_COMMAND_PORT." << std::endl;
         return;
     }
-    if (!lua_isfunction(state, jsonDecodeIndex) ||
-        !lua_isfunction(state, jsonEncodeIndex)) {
+    if (!lua_isfunction(state, jsonDecodeIndex)) {
         std::cerr << "[Console] JSON codec is not callable." << std::endl;
         return;
     }
     jsonDecodeIndex = lua_absindex(state, jsonDecodeIndex);
-    jsonEncodeIndex = lua_absindex(state, jsonEncodeIndex);
 
     std::unique_ptr<EditorConsoleImpl> runtime =
         std::make_unique<EditorConsoleImpl>();
@@ -458,8 +459,6 @@ void initializeEditorConsole(lua_State* state, int jsonDecodeIndex,
     runtime->state = state;
     lua_pushvalue(state, jsonDecodeIndex);
     runtime->jsonDecodeReference = luaL_ref(state, LUA_REGISTRYINDEX);
-    lua_pushvalue(state, jsonEncodeIndex);
-    runtime->jsonEncodeReference = luaL_ref(state, LUA_REGISTRYINDEX);
     editorConsole = std::move(runtime);
 }
 
@@ -510,18 +509,17 @@ void updateEditorConsole(lua_State* state) {
         }
         disconnectClient(runtime);
     }
-    while (runtime.connected && !runtime.liveDebugOutput.empty()) {
-        const std::string& message = runtime.liveDebugOutput.front();
-        if (runtime.outputSize + message.size() + 1 >
-            ludork::generated::editor::BridgeOutputBytes) {
+    while (runtime.connected && runtime.extension) {
+        const std::string_view message = runtime.extension->nextMessage();
+        if (message.empty() ||
+            runtime.outputSize + message.size() + 1 >
+                ludork::generated::editor::BridgeOutputBytes) {
             break;
         }
-        const std::size_t messageSize = message.size() + 1;
         if (!queueMessage(runtime, message)) {
             break;
         }
-        runtime.liveDebugOutput.pop_front();
-        runtime.liveDebugOutputSize -= messageSize;
+        runtime.extension->consumeMessage();
     }
     if (runtime.connected && !flushOutput(runtime)) {
         disconnectClient(runtime);
@@ -541,15 +539,6 @@ void shutdownEditorConsole(lua_State* state) noexcept {
         luaL_unref(state, LUA_REGISTRYINDEX,
                    editorConsole->jsonDecodeReference);
         editorConsole->jsonDecodeReference = LUA_NOREF;
-    }
-    if (editorConsole->jsonEncodeReference != LUA_NOREF) {
-        luaL_unref(state, LUA_REGISTRYINDEX,
-                   editorConsole->jsonEncodeReference);
-        editorConsole->jsonEncodeReference = LUA_NOREF;
-    }
-    if (editorConsole->liveDebugReference != LUA_NOREF) {
-        luaL_unref(state, LUA_REGISTRYINDEX, editorConsole->liveDebugReference);
-        editorConsole->liveDebugReference = LUA_NOREF;
     }
     if (editorConsole->inputInjectReference != LUA_NOREF) {
         luaL_unref(state, LUA_REGISTRYINDEX,
@@ -660,32 +649,22 @@ void unregisterEditorCommandModule(lua_State* state, const char* moduleName,
     }
 }
 
-void registerEditorLiveDebugHandler(lua_State* state, int functionIndex) {
+void installEditorMessageHandler(
+    lua_State* state, std::unique_ptr<EditorMessageHandler> handler) {
     LuaExecutionScope execution(state);
     if (!execution.active() || !runtime::editorConsole ||
         runtime::editorConsole->state != state ||
-        !lua_isfunction(state, functionIndex)) {
-        return;
+        runtime::editorConsole->extension || !handler) {
+        throw std::runtime_error("Editor bridge unavailable or already in use");
     }
-    lua_pushvalue(state, functionIndex);
-    if (runtime::editorConsole->liveDebugReference != LUA_NOREF) {
-        luaL_unref(state, LUA_REGISTRYINDEX,
-                   runtime::editorConsole->liveDebugReference);
-    }
-    runtime::editorConsole->liveDebugReference =
-        luaL_ref(state, LUA_REGISTRYINDEX);
-}
-
-void unregisterEditorLiveDebugHandler(lua_State* state) noexcept {
-    LuaExecutionScope execution(state);
-    if (!execution.active() || !runtime::editorConsole ||
-        runtime::editorConsole->state != state ||
-        runtime::editorConsole->liveDebugReference == LUA_NOREF) {
-        return;
-    }
-    luaL_unref(state, LUA_REGISTRYINDEX,
-               runtime::editorConsole->liveDebugReference);
-    runtime::editorConsole->liveDebugReference = LUA_NOREF;
+    registerRuntimeCleanup(state, [](lua_State* owner) noexcept {
+        LuaExecutionScope cleanup(owner);
+        if (cleanup.active() && runtime::editorConsole &&
+            runtime::editorConsole->state == owner) {
+            runtime::editorConsole->extension.reset();
+        }
+    });
+    runtime::editorConsole->extension = std::move(handler);
 }
 
 void registerEditorCommandReloadHandler(lua_State* state,

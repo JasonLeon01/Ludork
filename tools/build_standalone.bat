@@ -7,7 +7,11 @@ set "TOOLCHAIN_DIRECTORY=%TOOLS_DIR%\Toolchain"
 if not exist "%TOOLCHAIN_DIRECTORY%" set "TOOLCHAIN_DIRECTORY=%ROOT_DIR%\.tools\Toolchain"
 
 set "USE_CURRENT_BUILD=0"
-if /I "%~1"=="--use-current-build" (
+set "BINARY_EXCLUSIONS=*.pdb"
+if /I "%~1"=="--player-package" (
+    set "BINARY_EXCLUSIONS=*.pdb LudorkLiveDebug.* libLudorkLiveDebug.*"
+    shift
+) else if /I "%~1"=="--use-current-build" (
     set "USE_CURRENT_BUILD=1"
     shift
 )
@@ -94,7 +98,7 @@ if errorlevel 8 exit /b %errorlevel%
 if exist "%STANDALONE_DIR%\Binaries" rmdir /S /Q "%STANDALONE_DIR%\Binaries"
 mkdir "%STANDALONE_DIR%\Binaries"
 if errorlevel 1 exit /b %errorlevel%
-robocopy "%CPP_DIR%\bin\%CONFIG%" "%STANDALONE_DIR%\Binaries" /E /XF *.pdb /NFL /NDL /NJH /NJS /NP
+robocopy "%CPP_DIR%\bin\%CONFIG%" "%STANDALONE_DIR%\Binaries" /E /XF %BINARY_EXCLUSIONS% /NFL /NDL /NJH /NJS /NP
 if errorlevel 8 exit /b %errorlevel%
 if not exist "%STANDALONE_DIR%\Binaries\Main.exe" (
     echo Standalone output is missing Binaries\Main.exe.
@@ -142,7 +146,7 @@ echo Standalone build complete: "%STANDALONE_DIR%"
 exit /b 0
 
 :usage
-echo Usage: tools\build_standalone.bat [--use-current-build] ^<cpp-folder^> ^<standalone-folder^> ^<Debug^|Release^>
+echo Usage: tools\build_standalone.bat [--use-current-build^|--player-package] ^<cpp-folder^> ^<standalone-folder^> ^<Debug^|Release^>
 exit /b 1
 
 :validate_runtime_layout

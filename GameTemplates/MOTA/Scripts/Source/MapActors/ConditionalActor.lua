@@ -86,18 +86,15 @@ function ConditionalActor:refreshConditionMonitor()
     self:_registerConditionMonitor()
 end
 
-function ConditionalActor.OnLiveVariableChanged(actor, name, previous)
+function ConditionalActor:onAttributeChanged(name, previous)
     if name ~= "conditionVariable" and name ~= "conditionOperator" and name ~= "conditionValue" then
         return
     end
-    if Class.isInstance(actor, ConditionalActor) then
-        ---@cast actor Source.MapActors.ConditionalActor
-        local succeeded, failure = pcall(actor.refreshConditionMonitor, actor)
-        if not succeeded then
-            Engine.setRuntimeTypedAttribute(actor, name, previous)
-            actor:refreshConditionMonitor()
-            error(failure, 0)
-        end
+    local succeeded, failure = pcall(self.refreshConditionMonitor, self)
+    if not succeeded then
+        Engine.setRuntimeTypedAttribute(self, name, previous)
+        self:refreshConditionMonitor()
+        error(failure, 0)
     end
 end
 

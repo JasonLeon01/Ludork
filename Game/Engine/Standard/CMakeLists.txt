@@ -11,7 +11,7 @@ if(LUDORK_WITH_LUA)
         ".*/src/Runtime/ClassRuntime/.*\\.cpp$")
     if(EMSCRIPTEN)
         list(FILTER LUDORK_STANDARD_SOURCES EXCLUDE REGEX
-            ".*/src/Runtime/(EditorConsole|EditorLiveDebugImpl)\\.cpp$")
+            ".*/src/Runtime/EditorConsole\\.cpp$")
     else()
         list(FILTER LUDORK_STANDARD_SOURCES EXCLUDE REGEX
             ".*/src/Runtime/EditorConsoleWeb\\.cpp$")

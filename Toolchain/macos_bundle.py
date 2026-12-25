@@ -9,7 +9,7 @@ import tempfile
 
 from . import tool_process
 from .apple_xcode import macos_info_plist
-from .package_contents import copy_package_inputs
+from .package_contents import copy_package_inputs, is_live_debug_file
 from .packaging_constants import GAME_BUILD_TOOL_FILES
 from .packaging_names import prepare_directory
 from .packaging_metadata import add_package_arguments, load_package_metadata, read_package_metadata
@@ -65,7 +65,8 @@ def copy_runtime(
     runtime_files: list[pathlib.Path] = []
     runtime_symlinks: list[tuple[pathlib.Path, pathlib.Path]] = []
     for source in sorted(binaries_dir.iterdir(), key=lambda path: path.name):
-        if source.name in GAME_BUILD_TOOL_FILES or is_preview_development_file(source.name):
+        if (source.name in GAME_BUILD_TOOL_FILES or is_preview_development_file(source.name)
+                or is_live_debug_file(source.name)):
             continue
         if source.is_symlink():
             if not is_runtime_library(source):

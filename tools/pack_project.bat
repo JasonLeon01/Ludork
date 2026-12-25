@@ -124,7 +124,12 @@ if "%USE_LDPAK%"=="1" (
     "%TOOLCHAIN_DIRECTORY%\ludork-assets.exe" validate-ldpak-source "%PROJECT_DIR%"
     if errorlevel 1 exit /b 1
 )
-robocopy "%PROJECT_DIR%" "%DIST_DIR%" /E /XF *.proj *.pdb *.anim.json *.py *.pyc *.pyo LudorkPreview-*.bin LudorkUiPreview-*.bin "%PROJECT_DIR%\Binaries\PreviewHost.exe" "%PROJECT_DIR%\Binaries\PreviewHostRuntime.dll" "%PROJECT_DIR%\Binaries\UiPreviewHost.exe" "%PROJECT_DIR%\Binaries\UiPreviewHostRuntime.dll" /XD "%DIST_ROOT%" "%DIST_DIR%" "%PROJECT_DIR%\%EDITOR_CACHE_DIRECTORY%" "%PROJECT_DIR%\Cache" "%PROJECT_DIR%\Engine\PreviewHost" "%PROJECT_DIR%\Engine\UiPreviewHost" build bin dist dist-luac .venv __pycache__ /NFL /NDL /NJH /NJS /NP
+robocopy "%PROJECT_DIR%" "%DIST_DIR%" /E /XF *.proj *.pdb *.anim.json *.py *.pyc *.pyo LudorkPreview-*.bin LudorkUiPreview-*.bin ^
+    "%PROJECT_DIR%\Binaries\LudorkLiveDebug.dll" "%PROJECT_DIR%\Binaries\LudorkLiveDebug.dll.manifest" ^
+    "%PROJECT_DIR%\Binaries\LudorkLiveDebug.lib" "%PROJECT_DIR%\Binaries\LudorkLiveDebug.exp" "%PROJECT_DIR%\Binaries\LudorkLiveDebug.ilk" ^
+    "%PROJECT_DIR%\Binaries\LudorkLiveDebug.dll.a" "%PROJECT_DIR%\Binaries\libLudorkLiveDebug.dll.a" ^
+    "%PROJECT_DIR%\Binaries\PreviewHost.exe" "%PROJECT_DIR%\Binaries\PreviewHostRuntime.dll" "%PROJECT_DIR%\Binaries\UiPreviewHost.exe" "%PROJECT_DIR%\Binaries\UiPreviewHostRuntime.dll" ^
+    /XD "%DIST_ROOT%" "%DIST_DIR%" "%PROJECT_DIR%\%EDITOR_CACHE_DIRECTORY%" "%PROJECT_DIR%\Cache" "%PROJECT_DIR%\Engine\LiveDebug" "%PROJECT_DIR%\Engine\PreviewHost" "%PROJECT_DIR%\Engine\UiPreviewHost" build bin dist dist-luac .venv __pycache__ /NFL /NDL /NJH /NJS /NP
 if errorlevel 8 exit /b %errorlevel%
 
 if not exist "%DIST_DIR%\Main.exe" (
@@ -143,7 +148,7 @@ if not exist "%CMAKE_FILE%" (
 
 set "LUDORK_VALIDATE_LDPAK_SOURCE=%USE_LDPAK%"
 set "LUDORK_SAVE_AS_LDC=%ENCRYPT_SAVES%"
-call "%TOOLS_DIR%\build_standalone.bat" "%PROJECT_DIR%" "%%DIST_DIR%%" Release
+call "%TOOLS_DIR%\build_standalone.bat" --player-package "%PROJECT_DIR%" "%%DIST_DIR%%" Release
 set "STANDALONE_EXIT_CODE=%ERRORLEVEL%"
 "%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" server-config cleanup "%PROJECT_DIR%"
 if errorlevel 1 exit /b 1

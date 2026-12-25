@@ -105,18 +105,12 @@ void initialize(lua_State* state, int cjsonIndex) {
     binding::registerContainers(lua);
     const lua_glue::Object jsonDecode =
         cjson.raw_get<lua_glue::Object>("decode");
-    const lua_glue::Object jsonEncode =
-        cjson.raw_get<lua_glue::Object>("encode");
     if (!jsonDecode.is<lua_glue::Function>()) {
         throw std::runtime_error("cjson decode function is not defined");
     }
-    if (!jsonEncode.is<lua_glue::Function>()) {
-        throw std::runtime_error("cjson encode function is not defined");
-    }
     jsonDecode.push(state);
-    jsonEncode.push(state);
-    runtime::initializeEditorConsole(state, -2, -1);
-    lua_pop(state, 2);
+    runtime::initializeEditorConsole(state, -1);
+    lua_pop(state, 1);
     lua_pushcfunction(state, updateFromLua);
     lua_setglobal(state, "_LUDORK_STANDARD_UPDATE");
 }

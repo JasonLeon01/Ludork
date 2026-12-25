@@ -1,0 +1,27 @@
+#pragma once
+
+#include "LuaValue.hpp"
+
+#include <cstdint>
+#include <string>
+
+namespace ludork::live_debug {
+
+struct View;
+
+class Snapshot {
+public:
+    explicit Snapshot(lua_State* state);
+    LuaValue actors(const View& view);
+    LuaValue map(const View& view, const LuaValue& actors) const;
+    LuaValue findActor(const std::string& id, const View& view) const;
+
+private:
+    LuaValue actorId(const LuaValue& actor);
+
+    LuaValue actorIds_;
+    LuaValue actorsById_;
+    std::uint64_t nextActorId_{};
+};
+
+}  // namespace ludork::live_debug

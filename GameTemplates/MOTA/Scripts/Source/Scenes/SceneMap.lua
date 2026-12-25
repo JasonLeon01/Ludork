@@ -4,9 +4,7 @@ local PlayerChangeKind = require("Enums.PlayerChangeKind")
 local MotaEventKey = require("Enums.MotaEventKey")
 local MapSceneBase = require("Source.Scenes.MapSceneBase")
 local GameplayScene = require("Source.Gameplay.GameplayScene")
-local ConditionalActor = require("Source.MapActors.ConditionalActor")
 local MapClickAutoPath = require("Source.SceneComponents.MapClickAutoPath")
-local LiveDebug = require("Internal.LiveDebug")
 local MapSession = require("Source.Mota.MapSession")
 local Dialogue = require("Source.Scenes.SceneMap.Dialogue")
 local Windows = require("Source.Scenes.SceneMap.Windows")
@@ -63,8 +61,8 @@ function Scene:_createMapServices()
     self._playerHUD:mount(assert(self:getUIManager()))
 end
 
-function Scene:_bindLiveDebug()
-    LiveDebug.BindScene(self, MapClickAutoPath.CancelForMap, ConditionalActor.OnLiveVariableChanged)
+function Scene:cancelAutoPath()
+    MapClickAutoPath.CancelForMap(self:getGameMap())
 end
 
 function Scene:_interruptGameClear(resumePlay)

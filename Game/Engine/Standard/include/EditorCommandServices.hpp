@@ -32,11 +32,6 @@ LUDORK_STANDARD_API void unregisterEditorCommandModule(
     lua_State* state, const char* moduleName,
     EditorCommandHandler handler) noexcept;
 
-LUDORK_STANDARD_API void registerEditorLiveDebugHandler(lua_State* state,
-                                                        int functionIndex);
-LUDORK_STANDARD_API void unregisterEditorLiveDebugHandler(
-    lua_State* state) noexcept;
-
 LUDORK_STANDARD_API void registerEditorCommandBoolControlHandler(
     lua_State* state, const char* name,
     EditorCommandBoolControlHandler handler);
