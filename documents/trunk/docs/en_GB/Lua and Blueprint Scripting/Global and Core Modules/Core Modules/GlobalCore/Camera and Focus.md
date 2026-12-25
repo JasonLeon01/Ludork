@@ -6,6 +6,10 @@ This page documents `Camera`, floating tip notifications (`CommonTipController`)
 
 Controls the map view transform, viewport, Actor attachment, bound map and offscreen render texture.
 
+When following an Actor in a composite world, the camera uses the combined area of the child maps placed in `_world.json`. The viewport can move smoothly across a shared edge and show several children at once. At a T-junction, the view can extend into the next branch as soon as the placements cover the entire viewport, keeping uncovered corners out of sight.
+
+If the area around the target is too narrow or too short to fill the viewport, the camera centres it on each undersized axis without changing the zoom. For example, a passage seven cells wide in an eleven-cell viewport leaves two cells on each side while the camera can still scroll vertically. If the target enters an uncovered cell, the camera uses the outer bounds of the world.
+
 ### Functions and events
 
 | Method | Parameters | Returns | Notes |

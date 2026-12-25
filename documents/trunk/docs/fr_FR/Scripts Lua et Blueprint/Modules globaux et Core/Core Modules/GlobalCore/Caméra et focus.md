@@ -6,6 +6,10 @@ Cette page documente `Camera`, les notifications d’astuce flottantes (`CommonT
 
 Contrôle la transformation de la vue de la carte, le viewport, l’attachement à un acteur, la carte liée et la texture de rendu hors écran.
 
+Quand elle suit un acteur dans un monde composite, la caméra tient compte de la surface couverte par l’ensemble des cartes enfants placées dans `_world.json`. Le viewport peut franchir une limite commune en douceur et afficher plusieurs cartes à la fois. À une intersection en T, la caméra peut anticiper l’entrée dans une branche dès que les cartes couvrent tout le viewport, sans montrer les coins vides.
+
+Si la zone autour de la cible ne remplit pas le viewport, la caméra la centre sur chaque axe trop court, sans modifier le zoom. Par exemple, un couloir de sept cases de large dans un viewport de onze cases laisse deux cases de chaque côté. La caméra peut toujours défiler verticalement. Si la cible entre dans une case sans carte enfant, la caméra utilise les limites extérieures du monde.
+
 ### Fonctions et événements
 
 | Méthode | Paramètres | Retour | Notes |

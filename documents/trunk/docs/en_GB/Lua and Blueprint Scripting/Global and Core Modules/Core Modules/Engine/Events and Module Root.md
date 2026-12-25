@@ -110,6 +110,8 @@ The handler receives one request table and must return exactly one JSON-serialis
 - **Presentation and controls:** The overlay provides a close button, loading/error status and the interactive page (JavaScript, links, scrolling and text input). New-window links and repeated calls navigate the same layer. Downloads, extra device permissions and a JavaScript-to-game bridge are not exposed. Window replacement and application shutdown dismiss the layer. For input suppression, see [WebView input capture](<Input and Services.md#webview-input-capture>).
 - **Platform implementations:** macOS and iOS use WKWebView, Android uses the system WebView, HarmonyOS uses ArkWeb, and Windows uses the installed Evergreen WebView2 Runtime (showing an installation link if missing; the game does not install it or bundle a browser engine).
 
+On macOS, some sites check the `User-Agent` string to identify the browser. If the default WKWebView string contains neither `Version/` nor `Safari/`, Ludork adds both using the installed Safari version and the WebKit compatibility version respectively. If either version is unavailable, WKWebView keeps its default string.
+
 ## Typed data values
 
 - `resolveTypedDataValue(value, type, environment?, declaringModule?, evaluateAnyExpressions?)` restores and validates stored values using the [Metadata Schema and Decorators](<../../../Blueprint Scripting/Metadata Schema and Decorators.md>) schema, including Union branch tags. `evaluateAnyExpressions` defaults to `true`; passing `false` keeps nested `any` strings as literals.

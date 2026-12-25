@@ -44,6 +44,8 @@
 
 `GameMap.MapViewRect` 定义逻辑地图画布（空模板使用整个逻辑屏幕；魔塔模板在 `Source.Configs.Gameplay` 中设为 `sf.IntRect.new(192, 32, 416, 416)`），同时决定裁剪绘制区与摄像机视口尺寸。小于画布的地图轴自动居中，大于画布的轴限制在可滚动范围内。地图渲染、指针坐标换算、世界/UI 定位、动画、光照、雾效、远景与天气共用该矩形，矩形外的指针输入会被忽略。
 
+在复合世界中，[摄像机自动跟随](<../../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/GlobalCore/摄像机与焦点.md#camera>)时还会考虑子地图之间的空缺。这些视口限制不会改变移动或通行规则。
+
 ### 移动危险（`Domain`、`Flank`、`Blockade`）
 
 - **空间规则**：`Domain`、`Flank` 与 `Blockade` 授予 `Gameplay.Movement.Hazard`。实际移动与 `MovementDangerGrid` 统一查询 `MovementSpecials.Preview`（派发 `Event.Movement.QueryHazard`），保证空间逻辑一致。`Domain` 覆盖曼哈顿距离 `<= range` 的格子（最小为 `1`，因此 `Domain = 1` 仅涵盖上下左右四个正交邻格）并遵循战斗特殊能力（如 `Magic` 无视防御）。`Flank` 要求敌人位于相对的相邻两侧，`Blockade` 影响相邻格；正数伤害累加。

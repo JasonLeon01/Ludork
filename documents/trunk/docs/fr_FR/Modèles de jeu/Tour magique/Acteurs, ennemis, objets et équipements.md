@@ -44,6 +44,8 @@ Le [déplacement et le pathfinding](<Fonctions de nœud/Movement.md>) pilotés p
 
 `GameMap.MapViewRect` définit le canevas logique de la carte (tout l’écran logique dans Vide, ou `sf.IntRect.new(192, 32, 416, 416)` défini par `Source.Configs.Gameplay` dans Tour magique), en fixant à la fois la zone de dessin clippée et la taille du viewport de la caméra. Les axes de carte plus petits que le canevas se centrent automatiquement ; les axes plus grands sont bornés aux limites de défilement. Le rendu de la carte, la conversion des pointeurs, le positionnement monde/UI, les animations, l’éclairage, le brouillard, le panorama et la météo partagent ce rectangle, et les entrées du pointeur en dehors de celui-ci sont ignorées.
 
+Dans un monde composite, le [suivi automatique de la caméra](<../../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/GlobalCore/Caméra et focus.md#camera>) tient aussi compte des espaces vides entre les cartes enfants. Ces limites du viewport ne modifient ni les déplacements ni les règles de franchissement.
+
 ### Dangers de déplacement (`Domain`, `Flank`, `Blockade`)
 
 - **Règles spatiales :** `Domain`, `Flank` et `Blockade` accordent `Gameplay.Movement.Hazard`. Le déplacement comme `MovementDangerGrid` interrogent `MovementSpecials.Preview` (qui distribue `Event.Movement.QueryHazard`), ce qui unifie la logique spatiale. `Domain` affecte les cellules à distance de Manhattan `<= range` (minimum `1`, donc `Domain = 1` ne couvre que les quatre voisins orthogonaux) et respecte les traits de combat (par exemple `Magic` qui ignore DEF). `Flank` exige des ennemis sur des côtés adjacents opposés, et `Blockade` affecte les cellules adjacentes ; les contributions positives s’additionnent.

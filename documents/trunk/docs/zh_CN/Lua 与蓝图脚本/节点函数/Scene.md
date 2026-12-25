@@ -13,10 +13,10 @@
 | `GotoMap` | `mapPath: string = ""`, `blockTransition: bool = false`, `position: sf.Vector2i` | — | 传送至 `mapPath` 的 `position` 处。`Transfer` 元数据将 `position` 与 `mapPath` 关联。 |
 | `GameClear` | — | `Engine.AsyncOperation` | 潜伏节点（Latent）。分支：`Finished`（`true`）。运行项目的通关结算流程，不自动切换场景；未启用 h5mota 接入时，[默认实现](<../../编辑器用户指南/h5mota API 接入.md#自定义-sourcegameclear>)立即完成。 |
 | `AddTimer` | `interval: float`, `blocking: bool = false` | `Engine.AsyncOperation` | 潜伏节点（Latent）。分支：`TimeUp`（`true`）。等待 `interval` 秒。 |
-| `LockCamera` | — | — | 锁定场景摄像机。 |
-| `UnlockCamera` | — | — | 解锁场景摄像机。 |
-| `AttachCamera` | `actor: Engine.Actor` | — | 将场景摄像机挂载到 `actor`。 |
-| `MoveCamera` | `delta: sf.Vector2f` | — | 按偏移量 `delta` 移动场景摄像机。 |
+| `LockCamera` | — | — | 立即开始[跟随玩家](<../全局与 Core 模块/Core Modules/GlobalCore/摄像机与焦点.md#camera>)。 |
+| `UnlockCamera` | — | — | 停止自动跟随，允许手动移动摄像机。 |
+| `AttachCamera` | `actor: Engine.Actor` | — | 立即跟随 `actor`，视口限制与 `LockCamera` 相同。 |
+| `MoveCamera` | `delta: sf.Vector2f` | — | 按 `delta` 移动视口，范围受整张地图或整个世界的外边界限制。 |
 | `CreateActorFromBPPath` | `bpPath: string = ""`, `layerName: string = "default"`, `position: sf.Vector2i`, `tag: string = ""`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | `bpPath` 启用蓝图类选择器（`BlueprintClassVars`）。在 `layerName` 图层生成 Actor。 |
 | `CreateActorFromBPPathWithDefaults` | `bpPath: string = ""`, `defaults: any = {}`, `layerName: string = "default"`, `position: sf.Vector2i`, `tag: string = ""`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | `bpPath` 启用蓝图类选择器（`BlueprintClassVars`）。使用覆写默认值在 `layerName` 图层生成 Actor。 |
 | `DestroyTerrain` | `layerName: string`, `position: sf.Vector2i`, `tileID: any` | — | 销毁 `layerName` 图层 `position` 处的地形图块。 |

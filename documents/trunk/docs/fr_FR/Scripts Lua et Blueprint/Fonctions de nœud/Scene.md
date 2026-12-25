@@ -13,10 +13,10 @@
 | `GotoMap` | `mapPath: string = ""`, `blockTransition: bool = false`, `position: sf.Vector2i` | — | Transfère vers `position` sur `mapPath`. Les métadonnées `Transfer` relient `position` à `mapPath`. |
 | `GameClear` | — | `Engine.AsyncOperation` | Latent. Branche : `Finished` (`true`). Exécute la séquence de victoire du projet sans changer de scène ; [l’implémentation par défaut](<../../Guide de l’éditeur/Intégration de l’API h5mota.md#personnaliser-sourcegameclear>) termine immédiatement lorsque l’intégration h5mota est désactivée. |
 | `AddTimer` | `interval: float`, `blocking: bool = false` | `Engine.AsyncOperation` | Latent. Branche : `TimeUp` (`true`). Attend `interval` secondes. |
-| `LockCamera` | — | — | Verrouille la caméra de la scène. |
-| `UnlockCamera` | — | — | Déverrouille la caméra de la scène. |
-| `AttachCamera` | `actor: Engine.Actor` | — | Attache la caméra de la scène à `actor`. |
-| `MoveCamera` | `delta: sf.Vector2f` | — | Déplace la caméra de la scène de `delta`. |
+| `LockCamera` | — | — | Active immédiatement le [suivi du joueur](<../Modules globaux et Core/Core Modules/GlobalCore/Caméra et focus.md#camera>). |
+| `UnlockCamera` | — | — | Arrête le suivi automatique pour permettre le déplacement manuel de la caméra. |
+| `AttachCamera` | `actor: Engine.Actor` | — | Suit immédiatement `actor` avec les mêmes limites de viewport que `LockCamera`. |
+| `MoveCamera` | `delta: sf.Vector2f` | — | Déplace la vue de `delta` dans les limites extérieures de la carte ou du monde. |
 | `CreateActorFromBPPath` | `bpPath: string = ""`, `layerName: string = "default"`, `position: sf.Vector2i`, `tag: string = ""`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | Sélecteur de classe Blueprint sur `bpPath` (`BlueprintClassVars`). Crée un acteur sur `layerName`. |
 | `CreateActorFromBPPathWithDefaults` | `bpPath: string = ""`, `defaults: any = {}`, `layerName: string = "default"`, `position: sf.Vector2i`, `tag: string = ""`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | Sélecteur de classe Blueprint sur `bpPath` (`BlueprintClassVars`). Crée un acteur avec des valeurs par défaut remplacées. |
 | `DestroyTerrain` | `layerName: string`, `position: sf.Vector2i`, `tileID: any` | — | Détruit une tuile de terrain sur `layerName` à `position`. |

@@ -44,6 +44,8 @@ Scripted [movement and pathfinding](<Node Functions/Movement.md>) and [door anim
 
 `GameMap.MapViewRect` defines the logical map canvas (the full logical screen in Empty, or `sf.IntRect.new(192, 32, 416, 416)` as set by `Source.Configs.Gameplay` in Magic Tower), setting both the clipped drawing area and Camera viewport size. Map axes smaller than the canvas centre automatically; larger axes clamp to scrollable bounds. Map rendering, pointer conversion, world/UI positioning, animations, lighting, fog, panorama and weather share this rectangle, and pointer input outside it is ignored.
 
+In a composite world, [automatic camera tracking](<../../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/GlobalCore/Camera and Focus.md#camera>) also accounts for gaps between placed child maps. These limits leave movement and passability unchanged.
+
 ### Movement hazards (`Domain`, `Flank`, `Blockade`)
 
 - **Spatial rules**: `Domain`, `Flank` and `Blockade` grant `Gameplay.Movement.Hazard`. Both movement and `MovementDangerGrid` query `MovementSpecials.Preview` (dispatching `Event.Movement.QueryHazard`), keeping spatial logic unified. `Domain` affects cells within Manhattan distance `<= range` (minimum `1`, so `Domain = 1` covers the four orthogonal neighbours only) and respects combat specials (such as `Magic` ignoring DEF). `Flank` requires enemies on opposite adjacent sides, and `Blockade` affects adjacent cells; positive contributions sum.

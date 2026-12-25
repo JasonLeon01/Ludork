@@ -13,10 +13,10 @@
 | `GotoMap` | `mapPath: string = ""`, `blockTransition: bool = false`, `position: sf.Vector2i` | — | Transfers to `position` on `mapPath`. `Transfer` metadata links `position` to `mapPath`. |
 | `GameClear` | — | `Engine.AsyncOperation` | Latent. Branch: `Finished` (`true`). Runs the project's victory flow without switching scenes; the [default implementation](<../../Editor User Guide/h5mota API Integration.md#customise-sourcegameclear>) completes immediately when h5mota integration is off. |
 | `AddTimer` | `interval: float`, `blocking: bool = false` | `Engine.AsyncOperation` | Latent. Branch: `TimeUp` (`true`). Waits for `interval` seconds. |
-| `LockCamera` | — | — | Locks the scene camera. |
-| `UnlockCamera` | — | — | Unlocks the scene camera. |
-| `AttachCamera` | `actor: Engine.Actor` | — | Attaches the scene camera to `actor`. |
-| `MoveCamera` | `delta: sf.Vector2f` | — | Moves the scene camera by `delta`. |
+| `LockCamera` | — | — | Starts [following the player](<../Global and Core Modules/Core Modules/GlobalCore/Camera and Focus.md#camera>) immediately. |
+| `UnlockCamera` | — | — | Stops automatic tracking so you can move the camera manually. |
+| `AttachCamera` | `actor: Engine.Actor` | — | Immediately follows `actor` using the same viewport limits as `LockCamera`. |
+| `MoveCamera` | `delta: sf.Vector2f` | — | Moves the view by `delta` within the overall map or world bounds. |
 | `CreateActorFromBPPath` | `bpPath: string = ""`, `layerName: string = "default"`, `position: sf.Vector2i`, `tag: string = ""`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | Blueprint class picker on `bpPath` (`BlueprintClassVars`). Spawns an Actor on `layerName`. |
 | `CreateActorFromBPPathWithDefaults` | `bpPath: string = ""`, `defaults: any = {}`, `layerName: string = "default"`, `position: sf.Vector2i`, `tag: string = ""`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | Blueprint class picker on `bpPath` (`BlueprintClassVars`). Spawns an Actor with overridden defaults. |
 | `DestroyTerrain` | `layerName: string`, `position: sf.Vector2i`, `tileID: any` | — | Destroys a terrain tile on `layerName` at `position`. |
