@@ -37,7 +37,7 @@ Le comportement en arrière-plan et à la reprise sur mobile suit le [cycle de v
 | `Scripts/Source/MapActors` | Classes d’acteurs de carte réutilisables. |
 | `Scripts/Source/Utils` | Aides de gameplay, dont les modules d’implémentation Enemy et GameInstance et `Source.Utils.AnimationCache`. Les scènes, fenêtres et composants résident dans leurs propres répertoires sous `Scripts/Source`. |
 | `Scripts/GlobalFunctions` | Bibliothèques indépendantes de fonctions Blueprint Lua (chemins commençant par `GlobalFunctions.`, distincts du module racine natif). |
-| `Scripts/Internal` | Fondations du Débogage en direct et de l’UI, dont les classes de base de fenêtres partagées. |
+| `Scripts/Internal` | Fondations de l’UI, dont les classes de base de fenêtres partagées. |
 | `Scripts/Internal/UI` | Views Lua générées depuis `Data/UI` par **Exporter**. Les fichiers UI et de locale générés sont omis des modèles et du contrôle de version ; exportez le projet avant de l’exécuter pour la première fois (voir [Processus de création de l’UI déclarative](<../UI déclarative/Processus de création.md>)). |
 | `Scripts/Mixins` | Modules de Mixin de script directement attachables et leurs fichiers compagnons `_meta.lua`. |
 | `Data/Blueprints` | Définitions des classes d’acteurs et code Lua généré lors de la [Compilation des Blueprints](<../Scripts Blueprint/Flux d’exécution, événements et variables.md#compilation-des-blueprints>). |

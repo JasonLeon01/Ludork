@@ -82,6 +82,10 @@ In a C++ Source project created with **Include Server**, click the arrow beside 
 
 Enable **Edit → Development Tools and Settings → Live Debug** before clicking **Play** to edit the running map directly from the editor. This preference defaults to off, cannot change during preparation or running, and requires **Individual Window** (switching to embedded mode clears and disables it). Preparation, Construct and Export keep standard editing locks.
 
+The game loads the [native debugging module](<../Native C++ Development/Build and Module Layout.md#module-architecture>) only when launched via **Play** with Live Debug enabled. If the module is missing or incompatible, startup fails with an error; rebuild the C++ Source project or update the Standalone runtime. Player packages exclude the module, including internal test packages.
+
+Opening an existing project does not migrate it automatically. If packaging reports a legacy Live Debug implementation, update the project scripts and native runtime together: delete the old debugging scripts, remove their registration calls from the entry script and map scenes, and move any custom behaviour to the [optional scene and Actor methods](<../Lua and Blueprint Scripting/Lua Runtime and Modules.md#live-debug>).
+
 While running, the editor tracks the player's current ordinary map or active composite-world child; manual map switching is disabled. World holes, loading maps, scenes without a live player and disconnected sessions are read-only.
 
 Each Live Debug response is capped at 32 MiB of UTF-8 data, split on character boundaries into at most 4,098 chunks of up to 8 KiB each. The game's outgoing queue enforces a separate 32 MiB cap that counts chunk envelopes, escaping, line breaks and any queued responses, so a response within the per-response limit can still fail to fit in the queue.
@@ -93,6 +97,8 @@ Each Live Debug response is capped at 32 MiB of UTF-8 data, split on character b
 | **Tiles** | Paint, erase, sample and fill on editable layers (same brush as [project map editing](<Tilesets Autotiles and Maps.md#layers-and-painting>)). | Layer structure, visibility, tileset assignment, map properties, world placements and hidden layers. |
 | **Actors** | Select and delete live Actors (including the player, runtime-spawned Actors and child Actors); move top-level Actors (cancels active movement routes). | Adding, pasting or duplicating Actors; direct child-Actor movement (including **Actor Info** coordinates). |
 | **Actor Info** | Inspect values and edit ordinary variables, including `Optional[T]` when `T` is supported (`nil` accepted; non-nil requires the declared type). | **Components**, parent class, Blueprint identity and map tags. |
+
+**Actor Info** marks a field read-only when its metadata sets `readOnly = true` or `Meta.ReadOnly = true`. If Live Debug cannot parse or display a field's declared type, it shows a read-only summary for that field while leaving other supported fields on the same Actor editable.
 
 - **Live synchronisation:** Actor positions, creation, destruction and inspected values track the running game. Deletion executes normal Actor destruction and lifecycle callbacks. Hidden Actors follow [map preview rules](<../PreviewHost/Map and World Previews.md#actor-and-layer-assistance>).
 - **Child Actors:** **World Outliner** nests children under their current parents. Clicking or dragging a child on the map selects and moves its top-level owner and descendants. Select a child in **World Outliner** to inspect or edit ordinary variables, or delete it through its normal lifecycle.

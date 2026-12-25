@@ -99,7 +99,10 @@ The main thread and all coroutines within one Lua VM share a single native sessi
 
 Live Debug edits Actor state inside an editor-launched game, including Actors spawned at runtime. Edits are transient and are neither saved to project data nor reapplied when instances rebuild. See [Live Debug](<../Editor User Guide/Run Debug and Package.md#live-debug>) for the editor controls.
 
-When binding a map scene with `LiveDebug.BindScene(scene, cancelPath, variableChanged)`, both callbacks are optional. `cancelPath(gameMap)` runs before Live Debug stops the player for a move or deletion. After writing an Actor field, Live Debug calls `variableChanged(actor, name, previous)` with its old value. The default map scene uses this callback to refresh a conditional Actor’s subscription. If the new condition fails, the Actor restores the old value and subscription and reports the error.
+The native module automatically recognises an active `Source.Scenes.MapSceneBase` (or subclass) while it accepts gameplay requests; project scripts need no registration. Implement either optional method below to keep custom gameplay state in sync with live edits:
+
+- `scene:cancelAutoPath()` runs before Live Debug stops the player for a move or deletion. Magic Tower uses it to cancel the active auto-path route.
+- `actor:onAttributeChanged(name, previous)` runs after Live Debug writes a field, receiving the field name and its previous value. In Magic Tower, `ConditionalActor` refreshes its condition subscription here; if evaluating the new condition fails, it restores the previous value and subscription and reports the error.
 
 ## Lua hot reload
 

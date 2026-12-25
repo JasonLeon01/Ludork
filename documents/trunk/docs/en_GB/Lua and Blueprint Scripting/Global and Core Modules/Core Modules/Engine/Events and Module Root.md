@@ -1,6 +1,6 @@
 # Engine: Events and Module Root
 
-This page documents asynchronous operations (`AsyncOperation`), pub/sub messaging (`EventBus`), the `Engine` module root queries and constants, resource-file constants, editor live debugging, native web views, typed/JSON/LDC data I/O, asynchronous save writes (`SaveWriteRequest`), asynchronous save reads (`SaveReadRequest`) and asynchronous save previews (`SavePreviewReader`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors, static methods and module-level functions take no receiver.
+This page documents asynchronous operations (`AsyncOperation`), pub/sub messaging (`EventBus`), the `Engine` module root queries and constants, resource-file constants, native web views, typed/JSON/LDC data I/O, asynchronous save writes (`SaveWriteRequest`), asynchronous save reads (`SaveReadRequest`) and asynchronous save previews (`SavePreviewReader`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors, static methods and module-level functions take no receiver.
 
 ## AsyncOperation
 
@@ -89,19 +89,6 @@ Runtime constants and query semantics:
 | `ENCRYPTED_DATA_EXTENSION` | `string` | `".ldc"` | Static, read-only. |
 | `ANIMATION_CACHE_SUFFIX` | `string` | `".anim.json"` | Static, read-only. |
 | `ENCRYPTED_ANIMATION_CACHE_SUFFIX` | `string` | `".anim.ldc"` | Static, read-only. |
-
-## EditorLiveDebug
-
-`Engine.EditorLiveDebug` is a built-in editor bridge service (`metadata = false`, Lua only, no Blueprint nodes).
-
-| Method | Parameters | Returns | Notes |
-|---|---|---|---|
-| `install` | `handler: function` | — | Static. Lua only (`metadata = false`). Installs or replaces the current VM's request handler. |
-| `uninstall` | — | — | Static. Lua only (`metadata = false`). Releases the handler; safe to call repeatedly. |
-
-The handler receives one request table and must return exactly one JSON-serialisable table. Missing handlers, Lua errors, invalid return counts and encoding failures produce `success = false` with an `error` string. Registration belongs to the Lua VM and is released on shutdown; installation does nothing without an editor bridge.
-
-> **Note:** The default Game module owns Live Debug handler registration; project scripts should not replace it during normal play. See [Live Debug](<../../../../Editor User Guide/Run Debug and Package.md#live-debug>) for the editor controls.
 
 ## Native web pages
 

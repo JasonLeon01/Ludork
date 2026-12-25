@@ -1,6 +1,6 @@
 # Engine : Événements et racine du module
 
-Cette page documente les opérations asynchrones (`AsyncOperation`), la messagerie par publication/abonnement (`EventBus`), les fonctions d’interrogation et les constantes à la racine du module `Engine`, les constantes de fichiers de ressources, le débogage en direct de l’éditeur, les vues web natives, les entrées/sorties de données typées/JSON/LDC, les écritures de sauvegarde asynchrones (`SaveWriteRequest`), les lectures de sauvegarde asynchrones (`SaveReadRequest`) et les aperçus de sauvegarde asynchrones (`SavePreviewReader`). Les tables de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche de cible Blueprint ; les constructeurs, les méthodes statiques et les fonctions de niveau module n’ont pas de receveur.
+Cette page documente les opérations asynchrones (`AsyncOperation`), la messagerie par publication/abonnement (`EventBus`), les fonctions d’interrogation et les constantes à la racine du module `Engine`, les constantes de fichiers de ressources, les vues web natives, les entrées/sorties de données typées/JSON/LDC, les écritures de sauvegarde asynchrones (`SaveWriteRequest`), les lectures de sauvegarde asynchrones (`SaveReadRequest`) et les aperçus de sauvegarde asynchrones (`SavePreviewReader`). Les tables de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche de cible Blueprint ; les constructeurs, les méthodes statiques et les fonctions de niveau module n’ont pas de receveur.
 
 ## AsyncOperation
 
@@ -89,19 +89,6 @@ Sémantique des constantes et des requêtes du runtime :
 | `ENCRYPTED_DATA_EXTENSION` | `string` | `".ldc"` | Statique, en lecture seule. |
 | `ANIMATION_CACHE_SUFFIX` | `string` | `".anim.json"` | Statique, en lecture seule. |
 | `ENCRYPTED_ANIMATION_CACHE_SUFFIX` | `string` | `".anim.ldc"` | Statique, en lecture seule. |
-
-## EditorLiveDebug
-
-`Engine.EditorLiveDebug` est un service intégré de pont avec l’éditeur (`metadata = false`, Lua uniquement, aucun nœud Blueprint).
-
-| Méthode | Paramètres | Retour | Notes |
-|---|---|---|---|
-| `install` | `handler: function` | — | Statique. Lua uniquement (`metadata = false`). Installe ou remplace le gestionnaire de requêtes de la VM actuelle. |
-| `uninstall` | — | — | Statique. Lua uniquement (`metadata = false`). Libère le gestionnaire ; peut être appelée plusieurs fois sans danger. |
-
-Le gestionnaire reçoit une table de requête et doit renvoyer exactement une table sérialisable en JSON. Un gestionnaire absent, des erreurs Lua, un nombre de valeurs renvoyées invalide ou des échecs d’encodage produisent `success = false` avec une chaîne `error`. L’enregistrement appartient à la VM Lua et est libéré à l’arrêt ; l’installation ne fait rien sans pont avec l’éditeur.
-
-> **Remarque :** le module Game par défaut possède l’enregistrement du gestionnaire du Débogage en direct ; les scripts du projet ne doivent pas le remplacer pendant le jeu normal. Voir [Débogage en direct](<../../../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#débogage-en-direct>) pour les commandes de l’éditeur.
 
 ## Pages web natives
 

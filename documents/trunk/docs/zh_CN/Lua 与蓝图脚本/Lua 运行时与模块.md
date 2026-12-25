@@ -99,7 +99,10 @@ LuaSF 注册全局命名空间 `sf`。当 API 期望 `sf.Vector2i`、`sf.Vector2
 
 实时调试允许在编辑器启动的游戏中直接修改 Actor 状态（包括运行时动态生成的 Actor）。这些修改均为临时生效，既不会写回项目数据，也不会在实例重建后重新应用。编辑器操作说明见[实时调试](<../编辑器用户指南/运行、调试与打包.md#实时调试>)。
 
-地图场景通过 `LiveDebug.BindScene(scene, cancelPath, variableChanged)` 绑定实时调试，两个回调均可省略。移动或删除玩家时，实时调试会在停止玩家移动前调用 `cancelPath(gameMap)`。写入 Actor 字段后，实时调试会调用 `variableChanged(actor, name, previous)`，其中 `previous` 是字段的旧值。默认地图场景通过这个回调刷新条件 Actor 的订阅。新条件求值失败时，Actor 会恢复旧值和原订阅，并返回错误。
+当活动场景为 `Source.Scenes.MapSceneBase` 或其子类且允许处理玩法请求时，原生模块会自动识别它，项目脚本无需注册。如需在实时编辑后同步自定义玩法状态，可按需实现以下可选方法：
+
+- `scene:cancelAutoPath()`：在实时调试为移动或删除而停止玩家前调用。魔塔用它取消当前自动寻路路线。
+- `actor:onAttributeChanged(name, previous)`：在实时调试写入 Actor 字段后调用，传入字段名与旧值。魔塔的 `ConditionalActor` 在此刷新条件订阅；若新条件求值失败，则恢复旧值与原订阅并报告错误。
 
 ## Lua 热重载
 

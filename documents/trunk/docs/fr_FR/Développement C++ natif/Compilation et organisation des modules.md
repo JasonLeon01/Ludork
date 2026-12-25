@@ -42,6 +42,9 @@ Activez les [API `Global.Net` de snapshot/RPC et la sonde d’état](<../Serveur
 | `GlobalCore` | Classes et services de jeu globaux | Engine, Standard, SFML et LudorkVideo ; IXWebSocket pour le transport serveur activé ; bibliothèques de plateforme optionnelles |
 | `GlobalFunctions` | Groupes de fonctions libres `Components`, `UI`, `NodeGraph` et `Manager` | GlobalCore et SFML |
 | `LudorkVideo` | Décodage vidéo, seek et extraction audio partagés (`Engine/Source/Media/include`) | LudorkRuntime, SFML et FFmpeg si activé |
+| `LudorkLiveDebug` | Inspection et modification de la carte et des acteurs pendant le [débogage en direct](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#débogage-en-direct>) | LudorkStandard, LudorkRuntime, LuaGlue et Lua |
+
+Sur ordinateur, la compilation de `Main` dans un projet C++ Source produit le module distinct `LudorkLiveDebug` à partir de `Engine/LiveDebug/`, à côté de `Main`. Les projets Standalone conservent le module dans `Binaries/`. À la demande de l’éditeur, l’hôte recherche `LudorkLiveDebug.dll` sous Windows ou `LudorkLiveDebug.so` sous macOS et Linux, d’abord à côté de l’exécutable puis dans son sous-dossier `Binaries/`. Le module utilise la VM Lua du jeu sans exposer de racine Lua. Cette cible est absente des versions mobiles, des versions Web et des projets Xcode exportés.
 
 `LudorkVideo` (`Ludork::Video`) est une bibliothèque statique pour la lecture vidéo ; l’édition de liens avec elle n’expose que ses en-têtes publics dans `Engine/Source/Media/include` (`src` reste privé), et elle n’expose aucune racine Lua. `LudorkRuntime` est partagée sur bureau et statique sur mobile, et n’expose aucune racine Lua ; ses liaisons résident sous `Engine`. Les modules de gameplay suivent un ordre de chargement fixe, ne créent jamais de lien retour vers `GlobalFunctions` et portent des déclarations inter-modules complètes.
 

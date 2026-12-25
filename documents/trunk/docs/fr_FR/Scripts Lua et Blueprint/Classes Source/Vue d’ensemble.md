@@ -7,4 +7,4 @@ Les classes Lua `Source.*` de base sont fournies dans le modèle de projet Vide 
 | Classe | Hérite de | Responsabilité | Page |
 |---|---|---|---|
 | `Source.MapActors.Player` | `Engine.Actor` | Acteur joueur stationnaire minimal prenant en charge le placement et la persistance de position | [Player.md](<Player.md>) |
-| `Source.Scenes.SceneMap` | `Source.Scenes.MapSceneBase` | Scène de carte de base hébergeant `GameInstance`, `MapSession`, `SaveWindows`, `Environment` et `LiveDebug` | [SceneMap.md](<SceneMap.md>) |
+| `Source.Scenes.SceneMap` | `Source.Scenes.MapSceneBase` | Scène de carte de base hébergeant `GameInstance`, `MapSession`, `SaveWindows` et `Environment` | [SceneMap.md](<SceneMap.md>) |

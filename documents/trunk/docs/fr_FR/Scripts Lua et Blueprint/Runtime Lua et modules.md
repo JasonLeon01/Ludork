@@ -99,7 +99,10 @@ Le thread principal et toutes les coroutines d’une même VM Lua partagent une 
 
 Le Débogage en direct modifie l’état des acteurs dans un jeu lancé depuis l’éditeur, y compris les acteurs créés au runtime. Les modifications sont transitoires : elles ne sont ni enregistrées dans les données du projet, ni réappliquées lorsque les instances sont reconstruites. Voir [Débogage en direct](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#débogage-en-direct>) pour les contrôles de l’éditeur.
 
-Lors de la liaison d’une scène de carte avec `LiveDebug.BindScene(scene, cancelPath, variableChanged)`, les deux fonctions de rappel sont facultatives. Avant de déplacer ou de supprimer le joueur, le débogueur appelle `cancelPath(gameMap)`, puis arrête le joueur. Après avoir écrit un champ d’acteur, il appelle `variableChanged(actor, name, previous)` avec l’ancienne valeur du champ. La scène de carte par défaut utilise ce rappel pour actualiser l’abonnement d’un acteur conditionnel. Si la nouvelle condition échoue, l’acteur rétablit la valeur et l’abonnement précédents et signale l’erreur.
+Le module natif reconnaît automatiquement la scène active lorsqu’elle est une instance de `Source.Scenes.MapSceneBase` (ou d’une de ses sous-classes) et qu’elle accepte les requêtes de gameplay ; aucun enregistrement n’est requis dans les scripts du projet. Implémentez l’une des méthodes facultatives suivantes pour synchroniser l’état de gameplay personnalisé avec les modifications en direct :
+
+- `scene:cancelAutoPath()` est appelée avant que le débogage en direct n’arrête le joueur pour le déplacer ou le supprimer. Tour magique l’utilise pour annuler l’itinéraire de déplacement automatique en cours.
+- `actor:onAttributeChanged(name, previous)` est appelée après l’écriture d’un champ d’acteur, avec le nom du champ et son ancienne valeur. Dans Tour magique, `ConditionalActor` actualise ici son abonnement de condition ; si l’évaluation de la nouvelle condition échoue, il rétablit l’ancienne valeur et l’abonnement précédent puis signale l’erreur.
 
 ## Rechargement à chaud de Lua
 

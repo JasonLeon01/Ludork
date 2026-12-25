@@ -42,6 +42,9 @@ Enable the optional [`Global.Net` snapshot/RPC APIs and health probe](<../Simple
 | `GlobalCore` | Global game classes and services | Engine, Standard, SFML and LudorkVideo; IXWebSocket for enabled server transport; optional platform libraries |
 | `GlobalFunctions` | `Components`, `UI`, `NodeGraph` and `Manager` free-function groups | GlobalCore and SFML |
 | `LudorkVideo` | Shared video decoding, seeking and audio extraction (`Engine/Source/Media/include`) | LudorkRuntime, SFML and FFmpeg when enabled |
+| `LudorkLiveDebug` | Map and Actor inspection and editing during [Live Debug](<../Editor User Guide/Run Debug and Package.md#live-debug>) | LudorkStandard, LudorkRuntime, LuaGlue and Lua |
+
+Desktop C++ Source builds produce `LudorkLiveDebug` from `Engine/LiveDebug/` alongside `Main`. Standalone projects keep it in `Binaries/`. When the editor requests the module, the host looks for `LudorkLiveDebug.dll` on Windows or `LudorkLiveDebug.so` on macOS and Linux, first beside the executable and then in its `Binaries/` subdirectory. The module uses the game's Lua VM and exposes no Lua root. Mobile, Web and exported Xcode projects omit the target.
 
 `LudorkVideo` (`Ludork::Video`) is a static library for video playback; linking it exposes only its public headers in `Engine/Source/Media/include` (keeping `src` private), and it exposes no Lua root. `LudorkRuntime` is shared on desktop and static on mobile, and exposes no Lua root; its bindings live under `Engine`. Gameplay modules follow a fixed load order, never link back to `GlobalFunctions` and carry complete cross-module declarations.
 

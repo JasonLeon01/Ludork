@@ -7,4 +7,4 @@ The base `Source.*` Lua classes ship in the Empty project template under `Script
 | Class | Inherits | Responsibility | Page |
 |---|---|---|---|
 | `Source.MapActors.Player` | `Engine.Actor` | Minimal stationary player Actor supporting placement and save-position persistence | [Player.md](<Player.md>) |
-| `Source.Scenes.SceneMap` | `Source.Scenes.MapSceneBase` | Base map Scene hosting `GameInstance`, `MapSession`, `SaveWindows`, `Environment` and `LiveDebug` | [SceneMap.md](<SceneMap.md>) |
+| `Source.Scenes.SceneMap` | `Source.Scenes.MapSceneBase` | Base map Scene hosting `GameInstance`, `MapSession`, `SaveWindows` and `Environment` | [SceneMap.md](<SceneMap.md>) |
