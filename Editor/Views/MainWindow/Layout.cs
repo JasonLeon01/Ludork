@@ -73,6 +73,7 @@ public partial class MainWindow
         updateConsoleInputState();
         DataContextChanged += (_, _) => attachViewModel(DataContext as MainViewModel);
         MapList.AddHandler(ContextRequestedEvent, onMapListContextRequested, RoutingStrategies.Tunnel);
+        MapList.AddHandler(KeyDownEvent, onMapListEditKeyDown, RoutingStrategies.Tunnel);
         configureMapListDragDrop();
         ActorOutliner.SelectedItems = new Avalonia.Collections.AvaloniaList<object>();
         LayerTabs.AddHandler(PointerPressedEvent, onLayerPointerPressed, RoutingStrategies.Tunnel);

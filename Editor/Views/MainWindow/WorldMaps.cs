@@ -149,11 +149,22 @@ public partial class MainWindow
         args.Handled = true;
     }
 
+    private async void onMapListEditKeyDown(object? sender, KeyEventArgs args)
+    {
+        bool edit = args.Key is Key.Enter or Key.Return
+            || args.Key == Key.Space && args.KeyModifiers == KeyModifiers.None;
+        if (!edit || viewModel?.CanEdit != true || viewModel.MapWorkspace.SelectedMap is not MapListItemViewModel map)
+            return;
+        args.Handled = true;
+        if (map.IsWorld)
+            await editWorldMapAsync(map.Key);
+        else
+            await editMapAsync(map.Key);
+    }
+
     private async void onMapListKeyDown(object? sender, KeyEventArgs args)
     {
         if (viewModel?.CanEdit != true)
-            return;
-        if (viewModel is null)
             return;
         bool primary = EditorShortcuts.HasPrimaryModifier(args.KeyModifiers);
         if (primary
@@ -170,14 +181,6 @@ public partial class MainWindow
                 await deleteWorldMapAsync(deleteMapItem.Key);
             else
                 await deleteMapAsync(deleteMapItem.Key);
-        }
-        else if (args.Key is Key.Enter or Key.Return
-            && viewModel.MapWorkspace.SelectedMap is MapListItemViewModel editMapItem)
-        {
-            if (editMapItem.IsWorld)
-                await editWorldMapAsync(editMapItem.Key);
-            else
-                await editMapAsync(editMapItem.Key);
         }
         else
             return;

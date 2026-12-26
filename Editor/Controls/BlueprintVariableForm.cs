@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -349,7 +351,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             Height = Math.Max(72, Math.Min(160, items.Count * 28 + 12)),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        list.DoubleTapped += async (_, _) =>
+        async Task editSelectedComponentAsync()
         {
             if (list.SelectedItem is not ListBoxItem item || item.Tag is not BlueprintVariableField field)
                 return;
@@ -369,7 +371,15 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
                 enums: EnumService, previews: ResourcePreviews);
             if (result is not null)
                 commit(field, result, true);
-        };
+        }
+        list.DoubleTapped += async (_, _) => await editSelectedComponentAsync();
+        list.AddHandler(KeyDownEvent, async (_, args) =>
+        {
+            if (args.Key != Key.Space || args.KeyModifiers != KeyModifiers.None || list.SelectedItem is null)
+                return;
+            args.Handled = true;
+            await editSelectedComponentAsync();
+        }, RoutingStrategies.Tunnel);
         if (items.Count > 0)
             list.SelectedIndex = 0;
 
