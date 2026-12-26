@@ -10,6 +10,8 @@
 
 `EnemyDamageText.EnemyDamageHintLevel` 是由[玩法配置](<../玩法配置与存档.md#共享玩法配置>)中的 `enemyDamageHintLevel` 控制的共享运行时设置，具体枚举值、脚本默认值与生效时机见该节。
 
+伤害提示随敌人一起休眠和唤醒。即使传送过场暂停了常规更新，提示也会在首帧绘制前检查可见性并准备好预测伤害与临界值。
+
 ### 属性
 
 | 字段 | 类型 | 默认值 | 说明 |
@@ -26,4 +28,6 @@
 
 | 方法 | 参数 | 返回值 | 说明 |
 |---|---|---|---|
-| `onTick` | `deltaTime: float` | — | 事件（Event）。默认执行出口。 |
+| `onCreate` | — | — | 准备首次显示的伤害提示。 |
+| `onWorldWake` | `elapsedSeconds: float` | — | 敌人在大地图中唤醒时刷新提示。 |
+| `onTick` | `deltaTime: float` | — | 检查可见性，更新发生变化的预测结果。 |

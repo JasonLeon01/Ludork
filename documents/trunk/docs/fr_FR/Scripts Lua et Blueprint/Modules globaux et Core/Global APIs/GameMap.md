@@ -71,6 +71,7 @@ Pour les manifestes de monde, `WorldGameMap` expose des coordonnées du monde ad
 
 - `getTilemap()` renvoie le stockage sous-jacent creux plutôt qu’un monde aplati.
 - `getActorByTag` n’effectue aucune E/S et recherche les racines résidentes Active ou précédemment activées.
+- Après avoir rattaché un acteur enfant à un acteur déjà enregistré dans le monde, appelez `spawnActor` sur la carte pour enregistrer le calque de l’enfant. L’enfant se met en veille et se réveille avec la racine de son arbre. À la réactivation, il conserve son calque et se dessine après son parent si les deux partagent le même calque.
 - `getGameplayCellRect()` renvoie une copie du rectangle de cellules sans charger de régions : les bornes complètes pour une carte ordinaire, ou les bornes Active pour une carte du monde (avec repli sur les bornes visibles tant que la zone Active n’existe pas).
 - `prepareViewportAt` met en file ensemble les cartes enfants froides du voisinage de caméra requis, réutilise les lectures déjà en cours, termine leurs acteurs et leur publication, et effectue le rendu de la destination avant de revenir. Les placements environnants continuent leur streaming de manière asynchrone ; les échecs d’un enfant, d’un acteur ou d’une publication requis se propagent.
 

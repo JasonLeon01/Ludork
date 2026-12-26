@@ -10,6 +10,8 @@
 
 `EnemyDamageText.EnemyDamageHintLevel` is the shared runtime setting controlled by `enemyDamageHintLevel` in [Gameplay configuration](<../Gameplay Configuration and Saves.md#shared-gameplay-configuration>), which documents its enum values, script default and application timing.
 
+The readout follows its enemy through world streaming. It checks visibility and prepares the predicted damage and critical value before the first frame, even when a transfer pauses normal ticks.
+
 ### Properties
 
 | Field | Type | Default | Notes |
@@ -26,4 +28,6 @@ Events omit the implicit `self` receiver (`Source.MapActors.EnemyDamageText`).
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
-| `onTick` | `deltaTime: float` | — | Event. Default execution output. |
+| `onCreate` | — | — | Prepare the initial readout. |
+| `onWorldWake` | `elapsedSeconds: float` | — | Refresh the readout as the enemy wakes in a composite world. |
+| `onTick` | `deltaTime: float` | — | Check visibility and refresh changed predictions. |

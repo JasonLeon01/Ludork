@@ -71,6 +71,7 @@ For world manifests, `WorldGameMap` exposes world coordinates backed by a native
 
 - `getTilemap()` returns sparse backing storage rather than a flattened world.
 - `getActorByTag` performs no I/O and searches Active or previously activated resident roots.
+- When you attach a child to an Actor already registered in the world, call `map:spawnActor(child, layer)` to register the child on its layer. The child sleeps and wakes with the root of the tree. On reactivation it keeps its own layer and draws after its parent if both share that layer.
 - `getGameplayCellRect()` returns a copied cell rectangle without loading regions: full bounds for an ordinary map, or Active bounds for a world map (falling back to visible bounds until the Active area exists).
 - `prepareViewportAt` queues the required camera neighbourhood's cold child maps together, reuses reads already in flight, completes their Actors and publication, and renders the destination before returning. Surrounding placements continue streaming asynchronously; failures in a required child, Actor or publication propagate.
 
