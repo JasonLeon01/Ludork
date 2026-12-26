@@ -14,7 +14,7 @@ Les composants disponibles proviennent des métadonnées et de la chaîne d’h�
 ## Configuration
 
 1. Ouvrez un Blueprint d’acteur pour modifier les valeurs par défaut de classe, ou sélectionnez un acteur placé et ouvrez **Infos acteur** pour les surcharges d’instance.
-2. Dans **Composants**, cliquez sur **+** pour ajouter un composant facultatif disponible, ou double-cliquez sur un composant existant pour modifier ses champs.
+2. Dans **Composants**, cliquez sur **+** pour ajouter un composant facultatif. Pour modifier les champs d’un composant existant, double-cliquez dessus ou sélectionnez-le et appuyez sur **Espace**.
 3. Enregistrez le Blueprint ou le document de carte modifié.
 
 Les Blueprints enfants héritent des valeurs omises et surchargent les valeurs par défaut des ancêtres lorsqu’ils sont explicitement configurés ; les composants facultatifs non définis sans valeur par défaut d’ancêtre sont omis du JSON des nouveaux Blueprints. Les surcharges d’instance de carte ont priorité sur les valeurs par défaut du Blueprint — utilisez le bouton de réinitialisation d’un champ dans **Infos acteur** pour hériter de nouveau, ou **Tout réinitialiser** pour effacer toutes les surcharges de champs de classe sur cette instance.

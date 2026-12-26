@@ -48,6 +48,8 @@ A project with no tilesets can create ordinary maps, world child maps and layers
 
 The **Map List** displays ordinary maps and composite worlds. A world row shows `worldName` from `_world.json` and expands to list direct child maps by their editable `mapName` (`_world.json` stays hidden).
 
+Select an ordinary map or a child map in the list and press **Space** or **Enter** to open **Edit Map**. On a world row, the same keys open **World Map Properties**.
+
 Use **World Map Properties** to change `worldName` and **Rename World Map** to rename the folder and runtime paths. Each child stores its own **Map Name** so it stays usable standalone; select a world to open its composition panel and use context menus to create each asset type.
 
 ### Ordering, nesting and moving maps

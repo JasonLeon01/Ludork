@@ -48,6 +48,8 @@ Un projet sans tileset peut créer des cartes ordinaires, des cartes enfants de 
 
 La **Liste des cartes** affiche les cartes ordinaires et les mondes composites. Une ligne de monde affiche le `worldName` de `_world.json` et se déplie pour lister les cartes enfants directes par leur `mapName` modifiable (`_world.json` reste masqué).
 
+Dans la liste, sélectionnez une carte ordinaire ou une carte enfant et appuyez sur **Espace** ou **Entrée** pour ouvrir **Modifier la carte**. Sur la ligne d’un monde, ces touches ouvrent les **Propriétés de la carte du monde**.
+
 Utilisez **Propriétés de la carte du monde** pour changer `worldName` et **Renommer la carte du monde** pour renommer le dossier et les chemins du runtime. Chaque enfant enregistre son propre **Nom de la carte** afin de rester utilisable seul ; sélectionnez un monde pour ouvrir son panneau de composition et utilisez les menus contextuels pour créer chaque type de ressource.
 
 ### Ordre, imbrication et déplacement des cartes

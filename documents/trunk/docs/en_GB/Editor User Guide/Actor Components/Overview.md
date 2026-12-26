@@ -14,7 +14,7 @@ Available components come from the selected class's metadata and inheritance cha
 ## Configuration
 
 1. Open an Actor Blueprint to edit class defaults, or select a placed Actor and open **Actor Info** for instance overrides.
-2. In **Components**, click **+** to add an available optional component, or double-click an existing component to edit its fields.
+2. In **Components**, click **+** to add an optional component. To edit an existing component’s fields, double-click it or select it and press **Space**.
 3. Save the edited Blueprint or map document.
 
 Child Blueprints inherit omitted values and override ancestor defaults when explicitly configured; unset optional components without ancestor defaults are omitted from new Blueprint JSON. Map instance overrides take precedence over Blueprint defaults — use a field's reset button in **Actor Info** to inherit again, or **Reset All** to clear every class-field override on that instance.
