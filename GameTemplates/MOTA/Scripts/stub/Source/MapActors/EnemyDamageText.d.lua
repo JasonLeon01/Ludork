@@ -46,6 +46,15 @@ local EnemyDamageText = {}
 ---@param tag     string | nil
 function EnemyDamageText:init(texture, rect, tag) end
 
+--- Prepare the readout before a new or reactivated region is drawn.
+function EnemyDamageText:onCreate() end
+
+---@param elapsedSeconds number
+function EnemyDamageText:onWorldWake(elapsedSeconds) end
+
+---@private
+function EnemyDamageText:_refreshOverlay() end
+
 ---@brief Refresh damage text and visibility.
 ---
 --- - @param deltaTime Time elapsed since the last frame.

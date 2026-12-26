@@ -459,6 +459,12 @@ end
 ---@param self  WorldGameMapImplState
 function WorldGameMapActors.RegisterWorldActorTree(self, actor, layer)
     self:_ensureWorldLayer(layer)
+    -- Components can spawn a child after its owner has been activated.
+    -- Only the outermost registered actor participates in streaming.
+    local parent = actor:getParent()
+    local root = parent and self._worldActorRoots[parent] or actor
+    local region = self._worldActorRegions[root]
+    local payload = region and region.payload
     for _, listed in ipairs(actor:collectTree()) do
         if not bool(listed:getMapTag()) then
             listed:setMapTag(self:_allocateRuntimeTag(listed:getMapCell()))
@@ -467,10 +473,16 @@ function WorldGameMapActors.RegisterWorldActorTree(self, actor, layer)
         self:_trackRuntimeTag(tag)
         claimWorldTag(self._worldActorsByTag, self._worldReservedTagSources, tag, "persisted:" .. tag, listed)
         self._worldActorLayers[listed] = layer
-        self._worldActorRoots[listed] = actor
+        self._worldActorRoots[listed] = root
+        if payload then
+            payload.actorSet[listed] = true
+            payload.actorRoots[listed] = root
+        end
     end
-    self._worldRootStates[actor] = self._worldRootStates[actor] or WorldActorState.NEVER_ACTIVE
-    self:_rememberWorldRootPosition(actor)
+    if root == actor then
+        self._worldRootStates[root] = self._worldRootStates[root] or WorldActorState.NEVER_ACTIVE
+        self:_rememberWorldRootPosition(root)
+    end
 end
 
 ---@param actor Engine.Actor
@@ -530,6 +542,15 @@ function WorldGameMapActors.SpawnActor(self, actor, layer, emitCreateEvent)
         actor:setMapTag(self:_allocateRuntimeTag(actor:getMapCell()))
     end
     self:_registerWorldActorTree(actor, layer)
+    local root = self._worldActorRoots[actor]
+    if root ~= actor then
+        -- Live children still need explicit layer membership for rendering
+        -- and ticks. Dormant children will enter the layer with their root.
+        if self._worldRootStates[root] == WorldActorState.ACTIVE then
+            GameMap.spawnActor(self, actor, layer, emitCreateEvent)
+        end
+        return
+    end
     if self._player ~= nil and actor == self._player then
         self._worldRootStates[actor] = WorldActorState.ACTIVE
         return GameMap.spawnActor(self, actor, layer, emitCreateEvent)

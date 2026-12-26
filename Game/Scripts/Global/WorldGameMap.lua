@@ -23,7 +23,7 @@ local NON_ACTIVE_CACHE_BYTE_LIMIT = 256 * 1024 * 1024
 ---@class (partial) Global.WorldGameMap.WorldGameMap: GameMap
 local WorldGameMap = {
     _REGION_SOURCE_CACHE_MULTIPLIER = 4,
-    _PREPARED_VIEWPORT_MARGIN_MULTIPLIER = 2
+    _PREPARED_VIEWPORT_MARGIN_MULTIPLIER = 2,
 }
 
 ---@alias WorldGameMapImplState Global.WorldGameMap.WorldGameMap
@@ -471,6 +471,11 @@ end
 
 function WorldGameMap:spawnActor(actor, layer, emitCreateEvent)
     return WorldGameMapActors.SpawnActor(self, actor, layer, emitCreateEvent)
+end
+
+-- Re-activating a tree must preserve a spawned child's own render layer.
+function WorldGameMap:_addActorToLayer(actor, layer)
+    GameMap._addActorToLayer(self, actor, self._worldActorLayers[actor] or layer)
 end
 
 ---@param actor            Engine.Actor

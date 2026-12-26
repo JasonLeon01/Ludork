@@ -28,7 +28,7 @@ local EnemyDamageText = {
     _LOW_DAMAGE_HP_DIVISOR = 4,
     _MODERATE_DAMAGE_HP_DIVISOR = 2,
     _HIGH_DAMAGE_HP_NUMERATOR = 3,
-    _HIGH_DAMAGE_HP_DENOMINATOR = 4
+    _HIGH_DAMAGE_HP_DENOMINATOR = 4,
 }
 
 EnemyDamageText.EnemyDamageHintLevel = DamageHintLevel.BATTLE
@@ -69,7 +69,7 @@ function EnemyDamageText:init(_texture, _rect, tag)
     self._currentOverlayWidth = nil
     self._currentOverlayHeight = nil
     self._currentBattlers = setmetatable({}, {
-        __mode = "v"
+        __mode = "v",
     })
     self._currentParentRevision = nil
     self._currentPlayerRevision = nil
@@ -84,7 +84,21 @@ function EnemyDamageText:init(_texture, _rect, tag)
     self:setVisible(false, false)
 end
 
+function EnemyDamageText:onCreate()
+    self:_refreshOverlay()
+end
+
+function EnemyDamageText:onWorldWake(_elapsedSeconds)
+    self:_refreshOverlay()
+end
+
 function EnemyDamageText:onTick(_deltaTime)
+    self:_refreshOverlay()
+end
+
+-- A destination may render while simulation is paused for a transfer.
+-- Prime the readout on activation and reuse its normal change checks.
+function EnemyDamageText:_refreshOverlay()
     self:_syncTextDisplayScale()
     local player = getPlayer()
     if player == nil then
