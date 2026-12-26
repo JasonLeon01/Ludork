@@ -17,6 +17,12 @@ LuaValue LuaValue::fromStack(lua_State* state, int index) {
     return take(state);
 }
 
+LuaValue LuaValue::fromThread(lua_State* state, int index, lua_State* main) {
+    auto value = fromStack(state, index);
+    value.state_ = main;
+    return value;
+}
+
 LuaValue::LuaValue(const LuaValue& other) : state_(other.state_) {
     if (!other.isNil()) {
         other.push();

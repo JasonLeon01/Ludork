@@ -114,7 +114,8 @@ public sealed class ProjectExportService : IDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task<bool> CheckAsync(CancellationToken cancellationToken = default, bool xcodeProject = false)
+    public async Task<bool> CheckAsync(CancellationToken cancellationToken = default,
+        bool xcodeProject = false, bool liveDebug = false)
     {
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         await operationLock.WaitAsync(cancellation.Token);
@@ -124,10 +125,13 @@ public sealed class ProjectExportService : IDisposable
             if (record is null || !record.Complete)
                 return setResult(false, "Export the project before playing.");
             (ExportSnapshot snapshot, GeneralDataExport general) = await captureSnapshotAsync(cancellation.Token, xcodeProject);
-            bool current = general.ObsoletePaths.Length == 0 && record.Snapshot is not null && sameInputs(record.Snapshot, snapshot)
-                && equalHashes(record.Snapshot.Outputs, snapshot.Outputs)
-                && sameEmbeddedOutputs(record.Snapshot, snapshot);
-            return setResult(current, current ? string.Empty : "Export inputs or generated files have changed.");
+            if (general.ObsoletePaths.Length != 0 || !sameInputs(record.Snapshot, snapshot)
+                || !equalHashes(record.Snapshot.Outputs, snapshot.Outputs) || !sameEmbeddedOutputs(record.Snapshot, snapshot))
+                return setResult(false, "Export inputs or generated files have changed.");
+            if (liveDebug && !await Task.Run(
+                () => BlueprintDebugCache.IsCurrent(projectPath, record.Snapshot.Blueprints.DebugHash), cancellation.Token))
+                return setResult(false, "Blueprint debug cache is missing or outdated. Export the project before Live Debug.");
+            return setResult(true, string.Empty);
         }
         catch (Exception exception) when (isExportException(exception) || exception is ProjectStateCheckException)
         {
@@ -259,7 +263,10 @@ public sealed class ProjectExportService : IDisposable
             IReadOnlyList<ProjectExportParticipant> participants = pluginRuntime?.GetExportParticipants(projectPath) ?? [];
             HashSet<string> pluginInputFiles = new(StringComparer.Ordinal);
             List<string> outputFiles = [];
-            HashSet<string> outputOwners = new(StringComparer.OrdinalIgnoreCase) { MaterialExport.DefaultPath };
+            HashSet<string> outputOwners = new(StringComparer.OrdinalIgnoreCase)
+            {
+                MaterialExport.DefaultPath, BlueprintDebugCache.RelativePath,
+            };
             IEnumerable<string> uiOutputs = manifest.GetProperty("outputPaths").EnumerateArray()
                 .Select(value => value.GetString() ?? throw new InvalidDataException("Invalid UI output path"));
             foreach (string path in uiOutputs.Concat(general.OutputPaths))

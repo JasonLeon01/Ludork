@@ -27,6 +27,7 @@ public sealed partial class ActorInfoPanel : UserControl
     public event EventHandler<ActorSelectionChangedEventArgs>? ActorTagChanged;
     public event EventHandler<string>? BlueprintOpenRequested;
     public event EventHandler<string>? BlueprintLocateRequested;
+    internal string? RuntimeActorId => viewModel.IsRuntime ? viewModel.ActorData?.RuntimeId : null;
 
     public ActorInfoPanel()
     {
@@ -55,7 +56,7 @@ public sealed partial class ActorInfoPanel : UserControl
         PositionY.ValueChanged += onPositionChanged;
         BlueprintOpenButton.Click += (_, _) =>
         {
-            if (!viewModel.IsRuntime && viewModel.HasProjectBlueprint)
+            if (viewModel.HasProjectBlueprint)
                 BlueprintOpenRequested?.Invoke(this, viewModel.BlueprintReference);
         };
         BlueprintLocateButton.Click += (_, _) =>
@@ -193,7 +194,7 @@ public sealed partial class ActorInfoPanel : UserControl
         PositionX.Focusable = viewModel.CanMove;
         PositionY.Focusable = viewModel.CanMove;
         ClassForm.IsReadOnly = !viewModel.CanEdit;
-        BlueprintOpenButton.IsEnabled = !viewModel.IsRuntime && viewModel.HasProjectBlueprint;
+        BlueprintOpenButton.IsEnabled = viewModel.HasProjectBlueprint;
         BlueprintLocateButton.IsEnabled = viewModel.HasProjectBlueprint;
         LayerReadOnlyLabel.IsVisible = viewModel.HasSelection && !viewModel.CanEdit;
         ResetAllButton.IsVisible = !viewModel.IsRuntime;

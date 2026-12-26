@@ -47,6 +47,10 @@ LUDORK_STANDARD_API bool hasOwnField(lua_glue::StateView lua,
 LUDORK_STANDARD_API lua_glue::Table getOwnKeys(lua_glue::StateView lua,
                                                const lua_glue::Object& target);
 
+// Like lua_next, but visits only explicitly stored nil overrides.
+LUDORK_STANDARD_API bool nextExplicitNilField(lua_State* state,
+                                              int targetIndex);
+
 LUDORK_STANDARD_API bool rawEqual(const lua_glue::Object& left,
                                   const lua_glue::Object& right);
 

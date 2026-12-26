@@ -21,6 +21,7 @@ public sealed class EditorProjectSession : IDisposable
         GameData.BlueprintNodeSearch?.Start();
         GameConfig = new GameConfigService(ProjectPath);
         ProjectRunner = new ProjectRunnerService(ProjectPath);
+        BlueprintDebug = new BlueprintDebugSession(GameData, ProjectRunner);
         BlueprintValidation = new BlueprintValidationService(GameData, Metadata, BlueprintClasses);
         ProjectSave = new ProjectSaveService(GameData, GameVariables, ProjectConfig, ProjectRunner.StateWorker);
         ReferenceIndex = GameData.ReferenceIndex;
@@ -49,6 +50,7 @@ public sealed class EditorProjectSession : IDisposable
     public BlueprintClassResolver BlueprintClasses { get; }
     public GameConfigService GameConfig { get; }
     public ProjectRunnerService ProjectRunner { get; }
+    public BlueprintDebugSession BlueprintDebug { get; }
     public BlueprintValidationService BlueprintValidation { get; }
     public ProjectSaveService ProjectSave { get; }
     public ReferenceIndexService ReferenceIndex { get; }
@@ -88,6 +90,7 @@ public sealed class EditorProjectSession : IDisposable
         TileSelect.Dispose();
         PreviewService.Dispose();
         UiControlRegistry.Dispose();
+        BlueprintDebug.Dispose();
         ProjectRunner.Dispose();
         GameData.Dispose();
     }

@@ -1,4 +1,7 @@
 add_library(LudorkLiveDebug MODULE
+    src/BlueprintDebugger.cpp
+    src/BlueprintDebugValues.cpp
+    src/BlueprintTracing.cpp
     src/LiveDebugSession.cpp
     src/LuaValue.cpp
     src/Module.cpp

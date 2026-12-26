@@ -29,6 +29,7 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
     {
         yield return new("project_start", "Start one operation on saved data. Construct is Debug for Source only. Play requires current build and export. web-pack builds WebGL. macos-xcode and ios-xcode export Xcode projects. Packaging requires C++ Source on Windows or macOS and writes to dist with the saved version and Dev setting, without server credentials. Poll task_status and task_logs.",
             McpAccess.Run, McpSchema.Object(("operation", McpSchema.String("Operation", Operations), true),
+                ("liveDebug", McpSchema.Boolean("Play only. Use Live Debug for this run without changing the project preference. Requires an individual window."), false),
                 ("enableH5motaApi", McpSchema.Boolean("web-pack only. Enable the h5mota API using APP_NAME. Default false."), false),
                 ("compileLua", McpSchema.Boolean("WebGL and Xcode only. Compile scripts with luac. Default false."), false),
                 ("enableVirtualJoystick", McpSchema.Boolean("web-pack and ios-xcode only. Enable the virtual joystick. Default false."), false),
@@ -56,11 +57,16 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
     private object startProject(JsonObject args)
     {
         string action = args["operation"]!.GetValue<string>();
+        if (args.ContainsKey("liveDebug") && action != "play")
+            throw new McpException("invalid_arguments", "liveDebug requires play.");
         if (action is not (WebPack or MacOSXcode or IOSXcode))
         {
-            if (args.Count != 1)
+            if (args.Any(pair => pair.Key is not ("operation" or "liveDebug")))
                 throw new McpException("invalid_arguments", "Packaging options require web-pack, macos-xcode or ios-xcode.");
-            return start(action);
+            bool? liveDebug = args["liveDebug"]?.GetValue<bool>();
+            if (liveDebug == true && !session.ProjectConfig.IndividualWindow)
+                throw new McpException("unsupported", "Enable Individual Window before using Live Debug.");
+            return start(action, liveDebug: liveDebug);
         }
         if (action != WebPack && args.ContainsKey("enableH5motaApi"))
             throw new McpException("invalid_arguments", "enableH5motaApi requires web-pack.");
@@ -94,7 +100,7 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
     }
 
     private object start(string action, string? owner = null, Func<CancellationToken, Task<JsonNode?>>? run = null,
-        ProjectPackOptions? pack = null)
+        ProjectPackOptions? pack = null, bool? liveDebug = null)
     {
         if (Busy || id is not null && result is null)
             throw new McpException("busy", "Another operation is active.");
@@ -112,18 +118,18 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
             first = 0;
             log.Clear();
         }
-        _ = runAsync(action, run, pack);
+        _ = runAsync(action, run, pack, liveDebug);
         return currentStatus();
     }
 
-    private async Task runAsync(string action, Func<CancellationToken, Task<JsonNode?>>? run, ProjectPackOptions? pack)
+    private async Task runAsync(string action, Func<CancellationToken, Task<JsonNode?>>? run, ProjectPackOptions? pack, bool? liveDebug)
     {
         try
         {
             if (pack is not null)
                 result = await packAsync(pack);
             else if (run is null)
-                result = await coordinator.ExecuteAsync(Enum.Parse<EditorProjectOperationKind>(action, true), exportAsync);
+                result = await coordinator.ExecuteAsync(Enum.Parse<EditorProjectOperationKind>(action, true), exportAsync, liveDebug);
             else
             {
                 bool completed = await coordinator.ExecuteExclusiveAsync(ProjectRunState.Preparing, async token =>

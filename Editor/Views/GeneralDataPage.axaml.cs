@@ -90,13 +90,21 @@ internal sealed partial class GeneralDataPage : UserControl
         addMemberButton.Content = "+ " + LocaleService.Get("NEW_MEMBER");
         addMemberButton.Click += async (_, _) => await onAddMemberAsync();
         Button editAbilityGraphButton = this.FindControl<Button>("EditAbilityGraphButton")!;
-        editAbilityGraphButton.Content = LocaleService.Get("EDIT_ABILITY_GRAPH");
         editAbilityGraphButton.Click += (_, _) => openSelectedAbilityGraph();
         this.FindControl<Button>("FormViewButton")!.Content = LocaleService.Get("GENERAL_DATA_FORM_VIEW");
         this.FindControl<Button>("TableViewButton")!.Content = LocaleService.Get("GENERAL_DATA_TABLE_VIEW");
         viewModel.PropertyChanged += onViewModelChanged;
         viewModel.DocumentChanged += onDocumentChanged;
         populateMemberList(viewModel.SelectedMemberId);
+        SetDebugMode(owner.IsDebugging);
+    }
+
+    internal void SetDebugMode(bool debugging)
+    {
+        AddMemberButton.IsEnabled = !debugging;
+        formContent.IsEnabled = !debugging;
+        tableSurface.IsEnabled = !debugging;
+        EditAbilityGraphButton.Content = LocaleService.Get(debugging ? "BP_DEBUG_OPEN_MEMBER" : "EDIT_ABILITY_GRAPH");
     }
 
     private void onViewModelChanged(object? sender, PropertyChangedEventArgs args)
@@ -378,7 +386,7 @@ internal sealed partial class GeneralDataPage : UserControl
         populateMemberList(memberId);
     }
 
-    private void revealMember(string memberId)
+    internal void revealMember(string memberId)
     {
         if (viewModel.GetMember(memberId) is JsonObject member && !viewModel.MatchesSearch(memberId, member))
         {
@@ -386,6 +394,7 @@ internal sealed partial class GeneralDataPage : UserControl
         }
         viewModel.SelectedMemberId = memberId;
         populateMemberList(memberId);
+        memberList.ScrollIntoView(memberId);
     }
 
     private void onTableSelectionChanged(object? sender, SelectionChangedEventArgs args)
@@ -449,6 +458,17 @@ internal sealed partial class GeneralDataPage : UserControl
         if (memberId is null)
             return;
         ContextMenu menu = new() { Placement = requestedByPointer ? PlacementMode.Pointer : PlacementMode.Bottom };
+        if (owner.IsDebugging)
+        {
+            if (viewModel.CanEditAbilityGraph(memberId))
+            {
+                MenuItem open = new() { Header = LocaleService.Get("BP_DEBUG_OPEN_MEMBER") };
+                open.Click += (_, _) => owner.showBlueprintEditor(typeKey, memberId);
+                menu.Items.Add(open);
+                menu.Open(list.ContainerFromIndex(list.SelectedIndex) ?? (Control)list);
+            }
+            return;
+        }
         MenuItem changeIdItem = new() { Header = LocaleService.Get("CHANGE_ID") };
         changeIdItem.Click += async (_, _) => await onChangeMemberIdAsync(memberId);
         menu.Items.Add(changeIdItem);

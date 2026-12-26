@@ -36,6 +36,11 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
     private readonly BlueprintEditorPreviewSession previewSession;
     private readonly PreviewRuntimeService previewRuntime;
     private readonly BlueprintNodeParameterEditorFactory nodeParameterEditorFactory;
+    private readonly BlueprintDebugSession debug;
+    private BlueprintDebugPanel? debugPanel;
+    private BlueprintDebugPosition? pendingPosition;
+    private ContentWidthScrollViewer attributeScroll = null!;
+    private Button validateButton = null!;
     private BlueprintVariableForm variableForm = null!;
     private TextBox parentField = null!;
     private ListBox graphList = null!;
@@ -71,8 +76,10 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         ProjectSaveService projectSave,
         LuaMetadataService metadataService,
         BlueprintClassResolver classResolver,
-        BlueprintPreviewService previewService)
+        BlueprintPreviewService previewService,
+        BlueprintDebugSession debug)
     {
+        this.debug = debug;
         viewModel = new BlueprintEditorViewModel(document, gameData, metadataService, classResolver);
         previewSession = new BlueprintEditorPreviewSession(previewService);
         previewRuntime = previewService.Runtime;
@@ -120,7 +127,9 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         initializer = new DeferredWindowInitializer(this, async cancellationToken =>
         {
             await EditorUiBatch.YieldAsync(cancellationToken);
-            Content = createEditorContent();
+            debugPanel?.Dispose();
+            debugPanel = new BlueprintDebugPanel(debug, createEditorContent());
+            Content = debugPanel;
             await EditorUiBatch.YieldAsync(cancellationToken);
             toast = new Toast(this);
             await initializeFieldsAsync(cancellationToken);
@@ -149,7 +158,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         Button addAttribute = content.FindControl<Button>("AddAttributeButton")!;
         addAttribute.Height = EditorInputs.FieldMinHeight;
         addAttribute.Click += async (_, _) => await addAttributeAsync();
-        Button validateButton = content.FindControl<Button>("ValidateButton")!;
+        validateButton = content.FindControl<Button>("ValidateButton")!;
         validateButton.Content = LocaleService.Get("VALIDATE_BLUEPRINT");
         validateButton.Click += onValidateBlueprint;
         previewPlaceholder.Text = LocaleService.Get("PREVIEW");
@@ -171,11 +180,11 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         variableForm.ComponentRemoveRequested += onComponentRemoveRequested;
         graphList.SelectionChanged += onGraphSelectionChanged;
         graphList.AddHandler(ContextRequestedEvent, onGraphListContextRequested, RoutingStrategies.Bubble);
-        ContentWidthScrollViewer leftScroll = content.FindControl<ContentWidthScrollViewer>("AttributeScroll")!;
+        attributeScroll = content.FindControl<ContentWidthScrollViewer>("AttributeScroll")!;
         GridSplitter splitter = content.FindControl<GridSplitter>("ContentSplitter")!;
         if (document.IsGraphOnly)
         {
-            leftScroll.IsVisible = false;
+            attributeScroll.IsVisible = false;
             splitter.IsVisible = false;
             editorLayout.ColumnDefinitions = new ColumnDefinitions("0,0,*");
             return content;
@@ -190,10 +199,10 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
             double maximum = availableWidth > 0 ? Math.Max(0, availableWidth - splitterWidth) : double.PositiveInfinity;
             ColumnDefinition column = editorLayout.ColumnDefinitions[0];
             column.MaxWidth = maximum;
-            column.MinWidth = Math.Min(leftScroll.RequiredWidth, maximum);
-            leftScroll.MaxWidth = maximum;
+            column.MinWidth = Math.Min(attributeScroll.RequiredWidth, maximum);
+            attributeScroll.MaxWidth = maximum;
         }
-        leftScroll.RequiredWidthChanged += (_, _) => updateVariableColumnWidth();
+        attributeScroll.RequiredWidthChanged += (_, _) => updateVariableColumnWidth();
         editorLayout.LayoutUpdated += (_, _) => updateVariableColumnWidth();
         updateVariableColumnWidth();
         return content;
@@ -203,6 +212,47 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
     public event EventHandler<BlueprintGraphOrganizeRequestedEventArgs>? GraphOrganizeRequested;
 
     public BlueprintEditorDocument Document => document;
+    internal bool IsDebugging => debug.IsActive;
+    private string debugGraph => document.DebugGraph;
+
+    internal void UpdateDebugMode()
+    {
+        if (closed || attributeScroll is null)
+            return;
+        bool graphOnly = IsDebugging && !viewModel.IsGraphReadOnly;
+        attributeScroll.IsEnabled = !IsDebugging;
+        attributeScroll.IsVisible = !graphOnly && !document.IsGraphOnly;
+        validateButton.IsVisible = !IsDebugging && viewModel.IsBlueprint;
+        if (contentSplitter is not null)
+            contentSplitter.IsVisible = !graphOnly && !viewModel.IsGraphReadOnly;
+        Grid.SetColumn(rightPanel, graphOnly ? 0 : 2);
+        Grid.SetColumnSpan(rightPanel, graphOnly ? 3 : 1);
+        foreach (BlueprintGraphControl graph in graphViews.Values.OfType<BlueprintGraphControl>())
+            graph.SetReadOnly(IsDebugging || viewModel.IsGraphReadOnly);
+        if (loadingContent is BlueprintGraphControl loading)
+            loading.SetReadOnly(IsDebugging || viewModel.IsGraphReadOnly);
+    }
+
+    internal void Navigate(BlueprintDebugPosition position)
+    {
+        if (closed || position.Graph != debugGraph)
+            return;
+        pendingPosition = position;
+        if (viewModel.Tabs.FirstOrDefault(tab => tab.EventName == position.Event) is not BlueprintEditorTabItem target)
+            return;
+        if (viewModel.SelectedTab != target)
+            graphList.SelectedItem = target;
+        else if (graphViews.GetValueOrDefault(position.Event) is BlueprintGraphControl control)
+            focusPendingPosition(control);
+    }
+
+    private void focusPendingPosition(BlueprintGraphControl graph)
+    {
+        if (pendingPosition is not BlueprintDebugPosition position || position.Event != graph.Document.EventName)
+            return;
+        pendingPosition = null;
+        graph.FocusNode(position.Node);
+    }
 
     public bool Reload()
     {
@@ -675,6 +725,12 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         using IDisposable? read = beginNodeMetadataRead();
         refreshing = true;
         viewModel.RefreshTabs(preferredEvent, preferPreview);
+        debugPanel?.SetGraph(debugGraph);
+        if (pendingPosition is BlueprintDebugPosition position)
+            viewModel.SelectedTab = viewModel.Tabs.FirstOrDefault(tab => tab.EventName == position.Event) ?? viewModel.SelectedTab;
+        else if (IsDebugging && viewModel.SelectedTab?.IsPreview == true)
+            viewModel.SelectedTab = viewModel.Tabs.FirstOrDefault(tab => tab.EventName is string name
+                && document.Data["graph"]?["startNodes"]?[name] is not null) ?? viewModel.SelectedTab;
         graphList.ItemsSource = viewModel.Tabs;
         graphList.SelectedItem = viewModel.SelectedTab;
         refreshing = false;
@@ -711,6 +767,8 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         if (graphViews.TryGetValue(eventName, out Control? existing))
         {
             existing.IsVisible = true;
+            if (existing is BlueprintGraphControl existingGraph)
+                focusPendingPosition(existingGraph);
             return;
         }
         JsonObject eventGraph = document.GetEventGraph(eventName);
@@ -746,7 +804,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
             BlueprintGraphControl control = new(gameData, graphData.Document, graphData.Definitions,
                 viewModel.FieldBuilder, nodeParameterEditorFactory, projectSave.GameVariables,
                 Path.Combine(gameData.ProjectPath, "Assets"), gameData.Configs.getCellSize(),
-                viewModel.IsGraphReadOnly, pickerIndexes)
+                viewModel.IsGraphReadOnly || IsDebugging, pickerIndexes)
             {
                 ResourceDocument = resource,
             };
@@ -758,6 +816,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
             await control.InitializeVisualsAsync(cancellationToken);
             if (!isCurrent())
                 throw new OperationCanceledException(cancellationToken);
+            control.BindDebugger(debug, debugGraph);
             control.GraphChanged += (_, _) =>
             {
                 viewModel.CommitGraph(eventName, control.Document);
@@ -769,6 +828,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
             loadingEvent = null;
             loadingToken = default;
             graphLoading.Complete(cancellationToken);
+            focusPendingPosition(control);
             onInputDraftChanged(this, EventArgs.Empty);
         }
         catch (OperationCanceledException)
@@ -885,6 +945,8 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
 
     private void onGraphListContextRequested(object? sender, ContextRequestedEventArgs args)
     {
+        if (IsDebugging)
+            return;
         bool requestedByPointer = args.TryGetPosition(graphList, out _);
         BlueprintEditorTabItem? hitItem = null;
         if (args.Source is Visual source)
@@ -1149,6 +1211,8 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
 
     private async void onKeyDown(object? sender, KeyEventArgs args)
     {
+        if (debugPanel?.HandleShortcut(args) == true || IsDebugging)
+            return;
         if (projectSave.GameData.EditOperations.IsBusy)
         {
             args.Handled = true;
@@ -1181,6 +1245,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
     private void onClosed(object? sender, EventArgs args)
     {
         closed = true;
+        debugPanel?.Dispose();
         LocaleService.LanguageChanged -= onLoadLanguageChanged;
         inheritanceRefreshPending = false;
         gameData.Documents.ContentChanged -= onProjectContentChanged;
@@ -1259,11 +1324,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         ToolTip.SetTip(
             contentHost,
             readOnly ? LocaleService.Get("SCRIPT_MIXIN_GRAPH_CONFLICT") : null);
-        foreach (Control content in graphViews.Values)
-        {
-            if (content is BlueprintGraphControl graphControl)
-                graphControl.SetReadOnly(readOnly);
-        }
+        UpdateDebugMode();
         if (splitLayout is null || contentSplitter is null || rightPanel.IsVisible == !readOnly)
             return false;
         if (readOnly)

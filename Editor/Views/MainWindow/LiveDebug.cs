@@ -11,6 +11,7 @@ namespace Ludork.Views;
 public partial class MainWindow
 {
     private LiveDebugViewState? liveDebugViewState;
+    private (bool BlocksMap, string Status, string? Error, bool CanPause, bool BreakOnError) blueprintDebugState;
 
     private void onLiveDebugClicked(object? sender, EventArgs args)
     {
@@ -18,9 +19,9 @@ public partial class MainWindow
             viewModel.MapWorkspace.LiveDebug = !viewModel.MapWorkspace.LiveDebug;
     }
 
-    private void prepareLiveDebug()
+    private void prepareLiveDebug(bool requested)
     {
-        if (viewModel?.MapWorkspace.LiveDebug != true)
+        if (!requested || viewModel is null)
             return;
         liveDebug?.Prepare();
         liveDebugViewState = new(viewModel.MapWorkspace.SelectedMap?.Key,
@@ -42,6 +43,18 @@ public partial class MainWindow
 
     private void onLiveDebugContextChanged(object? sender, EventArgs args) => EditorPanel.CancelInteractions();
     private void onLiveDebugStatusChanged(object? sender, EventArgs args) => updateLiveDebugControls();
+
+    private void onBlueprintDebugChanged(object? sender, EventArgs args)
+    {
+        if (projectSession?.BlueprintDebug is not { IsActive: true } debug
+            || blueprintDebugState == (debug.BlocksMap, debug.Status, debug.Error, debug.CanPause, debug.BreakOnError))
+            return;
+        blueprintDebugState = (debug.BlocksMap, debug.Status, debug.Error, debug.CanPause, debug.BreakOnError);
+        if (debug.BlocksMap)
+            EditorPanel.CancelInteractions();
+        updateLiveDebugControls();
+        updateConsoleInputState();
+    }
 
     private void onLiveDebugError(object? sender, string error)
     {
@@ -76,7 +89,17 @@ public partial class MainWindow
             ActorModeToggle.IsEnabled = true;
         }
         LiveDebugBanner.IsVisible = active;
-        LiveDebugStatus.Text = active
+        BlueprintDebugSession? debug = projectSession?.BlueprintDebug;
+        bool paused = active && debug?.IsPaused == true;
+        BlueprintPauseActions.IsVisible = paused;
+        BlueprintPauseFocus.IsEnabled = debug?.CurrentFrame is not null;
+        BlueprintPauseNext.IsVisible = !paused;
+        BlueprintPauseNext.IsEnabled = debug?.CanPause == true;
+        BlueprintBreakOnError.IsChecked = debug?.BreakOnError == true;
+        LiveDebugStatus.Text = paused ? LocaleService.Get(debug?.IsErrorPause == true ? "BP_DEBUG_EXCEPTION" : "BP_DEBUG_PAUSED")
+            : active && debug?.Error is string message ? message
+            : active && debug?.Status == "pausing" ? LocaleService.Get("BP_DEBUG_WAITING")
+            : active
             ? LocaleService.Get(editable ? "LIVE_DEBUG_ACTIVE" : liveDebug!.Status switch
             {
                 "disconnected" => "LIVE_DEBUG_DISCONNECTED",

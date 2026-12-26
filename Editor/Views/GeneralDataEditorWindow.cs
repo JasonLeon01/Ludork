@@ -25,6 +25,7 @@ public sealed class GeneralDataEditorWindow : Window, IProjectSaveParticipant
     private readonly LuaMetadataService metadataService;
     private readonly BlueprintClassResolver classResolver;
     private readonly BlueprintPreviewService previewService;
+    private readonly BlueprintDebugSession debug;
     private readonly Toast toast;
     private readonly EditorDocumentBinding documentBinding;
     private readonly TabControl tabControl;
@@ -32,6 +33,7 @@ public sealed class GeneralDataEditorWindow : Window, IProjectSaveParticipant
     private readonly BlueprintEditorWindowCollection blueprintWindows = new();
     private readonly Dictionary<string, GeneralDataPageSessionState> pageStates = new(StringComparer.Ordinal);
     private string? pendingTypeKey;
+    private string? pendingMember;
     private bool buildingTabs;
 
     public GeneralDataEditorWindow(
@@ -39,13 +41,15 @@ public sealed class GeneralDataEditorWindow : Window, IProjectSaveParticipant
         ProjectSaveService projectSave,
         LuaMetadataService metadataService,
         BlueprintClassResolver classResolver,
-        BlueprintPreviewService previewService)
+        BlueprintPreviewService previewService,
+        BlueprintDebugSession debug)
     {
         this.gameData = gameData;
         this.projectSave = projectSave;
         this.metadataService = metadataService;
         this.classResolver = classResolver;
         this.previewService = previewService;
+        this.debug = debug;
         Title = LocaleService.Get("GENERAL_DATA_EDITOR");
         Width = 1000;
         Height = 600;
@@ -84,6 +88,9 @@ public sealed class GeneralDataEditorWindow : Window, IProjectSaveParticipant
             await EditorUiBatch.YieldAsync(cancellationToken);
             buildTabs(pendingTypeKey);
             pendingTypeKey = null;
+            if (pendingMember is not null && tabControl.SelectedItem is TabItem { Content: GeneralDataPage page })
+                page.revealMember(pendingMember);
+            pendingMember = null;
         });
 
 
@@ -97,6 +104,21 @@ public sealed class GeneralDataEditorWindow : Window, IProjectSaveParticipant
             gameData.Documents.ContentChanged -= onDocumentsChanged;
         };
         AddHandler(KeyDownEvent, onKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    internal bool IsDebugging => debug.IsActive;
+
+    internal void SetProjectState(bool enabled, bool debugging)
+    {
+        IsEnabled = enabled || debugging;
+        foreach (TabItem tab in tabControl.Items.OfType<TabItem>())
+            if (tab.Content is GeneralDataPage page)
+                page.SetDebugMode(debugging);
+        foreach (BlueprintEditorWindow window in blueprintWindows.Windows)
+        {
+            window.UpdateDebugMode();
+            window.IsEnabled = IsEnabled;
+        }
     }
 
     public void selectDataType(string key)
@@ -233,8 +255,15 @@ public sealed class GeneralDataEditorWindow : Window, IProjectSaveParticipant
         }
     }
 
-    internal void showBlueprintEditor(string typeKey, string memberId)
+    internal void showBlueprintEditor(string typeKey, string memberId, BlueprintDebugPosition? position = null)
     {
+        if (position is not null)
+        {
+            if (!initializer.IsInitialized)
+                pendingMember = memberId;
+            else if (tabControl.SelectedItem is TabItem { Content: GeneralDataPage page })
+                page.revealMember(memberId);
+        }
         BlueprintEditorDocument? document = BlueprintEditorDocument.CreateGeneralData(
             gameData,
             typeKey,
@@ -245,11 +274,13 @@ public sealed class GeneralDataEditorWindow : Window, IProjectSaveParticipant
             projectSave,
             metadataService,
             classResolver,
-            previewService));
+            previewService, debug), position);
     }
 
     private async void onKeyDown(object? sender, KeyEventArgs args)
     {
+        if (IsDebugging)
+            return;
         if (projectSave.GameData.EditOperations.IsBusy)
         {
             args.Handled = true;
@@ -262,6 +293,8 @@ public sealed class GeneralDataEditorWindow : Window, IProjectSaveParticipant
 
     private void onTabContextRequested(object? sender, ContextRequestedEventArgs args)
     {
+        if (IsDebugging)
+            return;
         bool requestedByPointer = args.TryGetPosition(tabControl, out _);
         TabItem? hitTab = (args.Source as Visual)?.GetSelfAndVisualAncestors()
             .OfType<TabItem>()

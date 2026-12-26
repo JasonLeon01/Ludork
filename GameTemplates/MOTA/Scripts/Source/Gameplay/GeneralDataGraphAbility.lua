@@ -38,7 +38,7 @@ local function resolveEvent(self)
     if graphData == nil then
         return nil
     end
-    return Blueprint.Functions(graphData, self.id)[self.graphEvent]
+    return Blueprint.Functions(graphData, self.generalType, self.memberID)[self.graphEvent]
 end
 
 function GeneralDataGraphAbility:calculate(_abilitySystem, _eventData)

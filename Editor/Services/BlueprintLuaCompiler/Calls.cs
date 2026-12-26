@@ -16,10 +16,11 @@ internal sealed partial class BlueprintLuaCompiler
         private string call(Node node, Func<Node, int, string> output)
         {
             if (node.IsOwner && owner.Length != 0)
-                return owner;
+                return after(node, owner);
             LuaNodeMemberMetadata? member = node.Member;
             string module = member?.DeclaringType.ModuleName ?? "";
             bool parent = node.Definition.RuntimePath.StartsWith("super.", StringComparison.Ordinal);
+            bool implicitSelf = false;
             List<string> args = [];
             int count = Math.Max(node.Parameters.Count, member?.Parameters.Count ?? 0);
             for (int index = 0; index < count; index++)
@@ -30,7 +31,7 @@ internal sealed partial class BlueprintLuaCompiler
                 if (node.Inputs.TryGetValue(index, out (Node? Source, int Pin, string? Parameter) link))
                 {
                     string value = link.Source is null ? arguments[link.Parameter!] : output(link.Source, link.Pin);
-                    args.Add(input(value, type, module, receiver));
+                    args.Add(input(debugInput(index, value), type, module, receiver));
                     continue;
                 }
                 JsonNode? raw = node.Parameters.ElementAtOrDefault(index) ?? parameter?.DefaultValue;
@@ -38,25 +39,33 @@ internal sealed partial class BlueprintLuaCompiler
                     && valueNode.TryGetValue(out string? text) && text == "self")
                 {
                     string target = owner.Length > 0 ? owner : compiler.moduleAlias("GlobalFunctions.Utils") + ".SELF()";
+                    if (receiver && compiler.isClass && node.Definition.IsParent)
+                        implicitSelf = true;
+                    string argument = debugInput(index, target);
                     args.Add(receiver && compiler.isClass && node.Definition.IsParent
-                        ? target : input(target, type, module, receiver));
+                        ? argument : input(argument, type, module, receiver));
                     continue;
                 }
-                string constant = stored(node, index, raw, type, module);
+                string constant = debugInput(index, stored(node, index, raw, type, module));
                 args.Add(receiver ? input(constant, type, module, true) : constant);
             }
 
             string method = node.Definition.MemberName;
             if (parent)
-                return $"Runtime.Parent({owner}, {Quote(method)}, {array(args)})";
+            {
+                string parameters = compiler.debugging ? array([before(node, args)]) : array(args);
+                return after(node, $"Runtime.Parent({owner}, {Quote(method)}, {parameters})");
+            }
             if (member is null || module.Length == 0)
                 throw new InvalidDataException($"{name}: node {node.Index} has no declaring module");
-            if (node.Definition.IsParent && args.Count > 0 && args[0] == "self" && identifier(method))
-                return $"self:{method}({string.Join(", ", args.Skip(1))})";
+            if (implicitSelf && identifier(method))
+                return compiler.debugging ? after(node, $"self.{method}({before(node, args)})")
+                    : $"self:{method}({string.Join(", ", args.Skip(1))})";
             string targetModule = compiler.moduleAlias(module);
             string path = member.RuntimePath[(module.Length + 1)..];
             string targetFunction = targetModule + string.Concat(path.Split('.').Select(access));
-            return $"{targetFunction}({string.Join(", ", args)})";
+            string argumentsList = compiler.debugging ? before(node, args) : string.Join(", ", args);
+            return after(node, $"{targetFunction}({argumentsList})");
         }
 
         private static string input(string value, LuaMetadataType type, string module, bool receiver) =>
@@ -154,7 +163,9 @@ internal sealed partial class BlueprintLuaCompiler
                 return;
             if (!branch)
             {
-                emitBranch(node.Outputs.Values.First(), depth, evaluated);
+                (int outputPin, Node outputNode) = node.Outputs.First();
+                emitEdge(depth, node, outputPin, outputNode);
+                emitBranch(outputNode, depth, evaluated);
                 return;
             }
 
@@ -164,6 +175,7 @@ internal sealed partial class BlueprintLuaCompiler
                 string output = pinName(node, pin);
                 string condition = match(node.Member!.ExecSplit, output, inline ? invoke : node.Results[0]);
                 line(depth, (first ? "if " : "elseif ") + condition + " then");
+                emitEdge(depth + 1, node, pin, target);
                 emitBranch(target, depth + 1, new HashSet<Node>(evaluated));
                 first = false;
             }
@@ -180,8 +192,10 @@ internal sealed partial class BlueprintLuaCompiler
                 line(depth, $"{prefix}Runtime.Watch({operation}, function() end)");
                 return;
             }
-            string args = node.Outputs.Count > 1 ? "state, operation" : "state";
+            string args = compiler.debugging || node.Outputs.Count > 1 ? "state, operation" : "state";
             line(depth, $"{prefix}Runtime.Watch({operation}, function({args})");
+            if (compiler.debugging)
+                line(depth + 1, "local scope <close> = Debug.Resume(trace, operation)");
             if (node.Outputs.Count > 1)
                 line(depth + 1, "local matched = false");
             int emitted = 0;
@@ -197,6 +211,7 @@ internal sealed partial class BlueprintLuaCompiler
                 }
                 if (++emitted < node.Outputs.Count)
                     line(depth + 2, "matched = true");
+                emitEdge(depth + 2, node, pin, target);
                 emitTarget(depth + 2, target);
                 line(depth + 1, "end");
             }
@@ -221,6 +236,8 @@ internal sealed partial class BlueprintLuaCompiler
             if (branches.TryGetValue("LoopBody", out Node? body))
             {
                 line(depth + 1, $"function({outputs})");
+                if (compiler.debugging)
+                    emitLoopProgress(depth + 2, node, body, outputs, iterationReset(node, body));
                 emitBranch(body, depth + 2, new HashSet<Node>(evaluated));
                 line(depth + 1, "end,");
             }
@@ -229,6 +246,7 @@ internal sealed partial class BlueprintLuaCompiler
             if (branches.TryGetValue("Completed", out Node? completed))
             {
                 line(depth + 1, $"function({outputs})");
+                emitLoopProgress(depth + 2, node, completed, outputs);
                 emitBranch(completed, depth + 2, new HashSet<Node>(evaluated));
                 line(depth + 1, "end)");
             }
@@ -246,7 +264,7 @@ internal sealed partial class BlueprintLuaCompiler
 
         private void emitValue(Node node, int depth, string invoke)
         {
-            if (node.IsOwner && owner.Length != 0)
+            if (node.IsOwner && owner.Length != 0 && !compiler.debugging)
                 node.Results = [owner];
             else if (node.Readers > 0 || hasBranches(node))
             {

@@ -5,7 +5,8 @@ using System;
 
 namespace Ludork.Views.Coordination;
 
-internal sealed class LiveDebugCoordinator(MapWorkspaceViewModel workspace, ProjectDataStore data, ProjectRunnerService runner) : IDisposable
+internal sealed class LiveDebugCoordinator(MapWorkspaceViewModel workspace, ProjectDataStore data, ProjectRunnerService runner,
+    BlueprintDebugSession blueprintDebug) : IDisposable
 {
     private LiveDebugSession? session;
     private string? context;
@@ -13,7 +14,7 @@ internal sealed class LiveDebugCoordinator(MapWorkspaceViewModel workspace, Proj
 
     public bool Requested { get; private set; }
     public bool IsActive => session is not null;
-    public bool IsEditable => session?.IsEditable == true;
+    public bool IsEditable => !blueprintDebug.BlocksMap && session?.IsEditable == true;
     public string? Status => session?.Status;
     public event EventHandler<IMapEditingContext>? EditingContextChanged;
     public event EventHandler? Started;
@@ -22,14 +23,19 @@ internal sealed class LiveDebugCoordinator(MapWorkspaceViewModel workspace, Proj
     public event EventHandler? StatusChanged;
     public event EventHandler<string>? ErrorReceived;
 
-    public void Prepare() => Requested = !disposed && workspace.LiveDebug;
-    public void SetConnection(bool available) => session?.SetConnection(available);
+    public void Prepare() => Requested = !disposed;
+    public void SetConnection(bool available)
+    {
+        blueprintDebug.SetConnection(available);
+        session?.SetConnection(available);
+    }
     public void SelectActor(string? runtimeId) => session?.SelectActor(runtimeId);
 
     public void SetRunState(ProjectRunState state)
     {
         if (disposed)
             return;
+        blueprintDebug.SetRunState(state, Requested);
         if (state == ProjectRunState.Idle)
         {
             end();
@@ -37,13 +43,13 @@ internal sealed class LiveDebugCoordinator(MapWorkspaceViewModel workspace, Proj
         }
         if (state != ProjectRunState.Running || !Requested || session is not null)
             return;
-        session = new LiveDebugSession(runner);
+        session = new LiveDebugSession(runner, blueprintDebug);
         workspace.SetLiveDebugSession(session);
         EditingContextChanged?.Invoke(this, session);
         session.StateChanged += onStateChanged;
         session.ErrorReceived += onError;
         Started?.Invoke(this, EventArgs.Empty);
-        session.SetConnection(runner.CanSendCommand);
+        SetConnection(runner.CanSendCommand);
     }
 
     public void Dispose()

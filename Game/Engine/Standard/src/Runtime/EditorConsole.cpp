@@ -1,4 +1,5 @@
 #include <LudorkGenerated/EditorProtocolConstants.hpp>
+#include "Asyncio.hpp"
 #include "EditorConsole.hpp"
 #include "EditorConsoleImpl.hpp"
 
@@ -19,6 +20,7 @@ extern "C" {
 
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -27,7 +29,9 @@ extern "C" {
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <unordered_map>
+#include <utility>
 
 namespace ludork::standard::runtime {
 namespace {
@@ -305,7 +309,35 @@ bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
     std::string_view type = rawType == nullptr ? std::string_view{} : rawType;
     lua_pop(state, 1);
 
-    if (type == ludork::generated::editor::BridgeCommand) {
+    bool defer = !runtime.debugActionPrefix.empty();
+    if (defer && type == runtime.extension->type()) {
+        lua_getfield(state, messageIndex, "action");
+        const char* action = lua_tostring(state, -1);
+        defer = !action || !std::string_view(action).starts_with(
+                               runtime.debugActionPrefix);
+        lua_pop(state, 1);
+    }
+    if (defer) {
+        if (type == ludork::generated::editor::BridgeShutdown) {
+            runtime.stopRequested = true;
+        } else if (runtime.deferredMessages.size() + line.size() + 1 >
+                   ludork::generated::editor::BridgeOutputBytes) {
+            lua_settop(state, stackBase);
+            return false;
+        } else {
+            runtime.deferredMessages.append(line).push_back('\n');
+        }
+    } else if (runtime.waiting && type != runtime.extension->type()) {
+        if (type == ludork::generated::editor::BridgeShutdown) {
+            runtime.stopRequested = true;
+        } else if (type == ludork::generated::editor::BridgeControl) {
+            runtime.deferredControl = line;
+        } else if (type == ludork::generated::editor::BridgeCommand) {
+            std::cerr << "[Console] Commands are unavailable while the "
+                         "debugger is waiting."
+                      << std::endl;
+        }
+    } else if (type == ludork::generated::editor::BridgeCommand) {
         lua_getfield(state, messageIndex, "command");
         std::size_t commandLength{};
         const char* command = lua_type(state, -1) == LUA_TSTRING
@@ -338,7 +370,7 @@ bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
 
 bool processMessages(lua_State* state, EditorConsoleImpl& runtime) {
     std::size_t newline = runtime.input.find('\n');
-    while (newline != std::string::npos) {
+    while (newline != std::string::npos && runtime.canReceive()) {
         std::string line = runtime.input.substr(0, newline);
         runtime.input.erase(0, newline + 1);
         if (!line.empty() && line.back() == '\r') {
@@ -366,6 +398,8 @@ void disconnectClient(EditorConsoleImpl& runtime) {
     runtime.client.disconnect();
     runtime.connected = false;
     runtime.input.clear();
+    runtime.deferredControl.clear();
+    runtime.deferredMessages.clear();
     runtime.output.clear();
     if (runtime.extension) {
         runtime.extension->clearMessages();
@@ -418,6 +452,86 @@ bool queueMessage(EditorConsoleImpl& runtime, std::string_view message) {
     return true;
 }
 
+bool pumpEditorMessages(EditorConsoleImpl& runtime) {
+    lua_State* state = runtime.state;
+    if (!runtime.connected) {
+        sf::Socket::Status acceptStatus =
+            runtime.listener.accept(runtime.client);
+        if (acceptStatus != sf::Socket::Status::Done) {
+            return acceptStatus == sf::Socket::Status::NotReady;
+        }
+        runtime.connected = true;
+        runtime.connectionId = ++nextConnectionId;
+        runtime.input.clear();
+        runtime.client.setBlocking(false);
+        queueMessage(
+            runtime,
+            "{\"v\":" +
+                std::to_string(ludork::generated::editor::BridgeVersion) +
+                ",\"type\":\"" + ludork::generated::editor::BridgeReady +
+                "\"}");
+    }
+
+    if (runtime.debugActionPrefix.empty() &&
+        !runtime.deferredMessages.empty()) {
+        runtime.input.insert(0, runtime.deferredMessages);
+        runtime.deferredMessages.clear();
+    }
+    if (!runtime.waiting && runtime.debugActionPrefix.empty() &&
+        !runtime.deferredControl.empty()) {
+        const std::string control = std::exchange(runtime.deferredControl, {});
+        if (!processMessage(state, runtime, control)) {
+            disconnectClient(runtime);
+            return false;
+        }
+    }
+    if (!runtime.input.empty() && !processMessages(state, runtime)) {
+        disconnectClient(runtime);
+        return false;
+    }
+    std::array<char, 4096> buffer{};
+    for (int batch = 0; runtime.connected && runtime.canReceive() && batch < 64;
+         ++batch) {
+        std::size_t received{};
+        sf::Socket::Status status =
+            runtime.client.receive(buffer.data(), buffer.size(), received);
+        if (status == sf::Socket::Status::Done) {
+            if (received == 0) {
+                break;
+            }
+            runtime.input.append(buffer.data(), received);
+            if (!processMessages(state, runtime)) {
+                disconnectClient(runtime);
+                break;
+            }
+            continue;
+        }
+        if (status == sf::Socket::Status::NotReady) {
+            break;
+        }
+        disconnectClient(runtime);
+    }
+    if (runtime.stopRequested) {
+        return true;
+    }
+    while (runtime.connected && runtime.extension) {
+        const std::string_view message = runtime.extension->nextMessage();
+        if (message.empty() ||
+            runtime.outputSize + message.size() + 1 >
+                ludork::generated::editor::BridgeOutputBytes) {
+            break;
+        }
+        if (!queueMessage(runtime, message)) {
+            break;
+        }
+        runtime.extension->consumeMessage();
+    }
+    if (runtime.connected && !flushOutput(runtime)) {
+        disconnectClient(runtime);
+    }
+    return runtime.connected;
+}
+
 int& commandHandlerReference(EditorConsoleImpl& console,
                              EditorCommandHandler handler) {
     return handler == EditorCommandHandler::Input ? console.inputInjectReference
@@ -465,65 +579,11 @@ void initializeEditorConsole(lua_State* state, int jsonDecodeIndex) {
 void updateEditorConsole(lua_State* state) {
     LuaExecutionScope execution(state);
     if (!execution.active() || !editorConsole ||
-        editorConsole->state != state) {
+        editorConsole->state != state || editorConsole->waiting ||
+        editorConsole->stopRequested) {
         return;
     }
-    EditorConsoleImpl& runtime = *editorConsole;
-
-    if (!runtime.connected) {
-        sf::Socket::Status acceptStatus =
-            runtime.listener.accept(runtime.client);
-        if (acceptStatus != sf::Socket::Status::Done) {
-            return;
-        }
-        runtime.connected = true;
-        runtime.connectionId = ++nextConnectionId;
-        runtime.input.clear();
-        runtime.client.setBlocking(false);
-        queueMessage(
-            runtime,
-            "{\"v\":" +
-                std::to_string(ludork::generated::editor::BridgeVersion) +
-                ",\"type\":\"" + ludork::generated::editor::BridgeReady +
-                "\"}");
-    }
-
-    std::array<char, 4096> buffer{};
-    while (runtime.connected) {
-        std::size_t received{};
-        sf::Socket::Status status =
-            runtime.client.receive(buffer.data(), buffer.size(), received);
-        if (status == sf::Socket::Status::Done) {
-            if (received == 0) {
-                break;
-            }
-            runtime.input.append(buffer.data(), received);
-            if (!processMessages(state, runtime)) {
-                disconnectClient(runtime);
-                break;
-            }
-            continue;
-        }
-        if (status == sf::Socket::Status::NotReady) {
-            break;
-        }
-        disconnectClient(runtime);
-    }
-    while (runtime.connected && runtime.extension) {
-        const std::string_view message = runtime.extension->nextMessage();
-        if (message.empty() ||
-            runtime.outputSize + message.size() + 1 >
-                ludork::generated::editor::BridgeOutputBytes) {
-            break;
-        }
-        if (!queueMessage(runtime, message)) {
-            break;
-        }
-        runtime.extension->consumeMessage();
-    }
-    if (runtime.connected && !flushOutput(runtime)) {
-        disconnectClient(runtime);
-    }
+    pumpEditorMessages(*editorConsole);
 }
 
 void shutdownEditorConsole(lua_State* state) noexcept {
@@ -603,6 +663,119 @@ bool sendEditorMessage(std::uint64_t connectionId, std::string_view message) {
     return runtime::queueMessage(*runtime::editorConsole, message);
 }
 
+void setEditorPauseHandlers(lua_State* state,
+                            EditorPauseHandlers handlers) noexcept {
+    LuaExecutionScope execution(state);
+    if (execution.active() && runtime::editorConsole &&
+        runtime::editorConsole->state == execution.state()) {
+        runtime::editorConsole->pauseHandlers = handlers;
+    }
+}
+
+EditorWaitResult pollEditorDebugMessages(lua_State* state,
+                                         std::string_view actionPrefix) {
+    LuaExecutionScope execution(state);
+    if (!execution.active() || !runtime::editorConsole ||
+        runtime::editorConsole->state != execution.state()) {
+        return EditorWaitResult::Disconnected;
+    }
+    auto& console = *runtime::editorConsole;
+    if (!console.connected || !console.extension) {
+        return EditorWaitResult::Disconnected;
+    }
+    if (console.waiting || !console.debugActionPrefix.empty() ||
+        actionPrefix.empty()) {
+        return EditorWaitResult::Completed;
+    }
+    struct PollScope {
+        runtime::EditorConsoleImpl& console;
+        ~PollScope() {
+            console.debugActionPrefix = {};
+        }
+    } scope{console};
+    console.debugActionPrefix = actionPrefix;
+    if (!runtime::pumpEditorMessages(console)) {
+        return EditorWaitResult::Disconnected;
+    }
+    if (console.stopRequested || isRuntimeStopping(console.state)) {
+        if (console.pauseHandlers.stop) {
+            console.pauseHandlers.stop();
+        }
+        return EditorWaitResult::Stopped;
+    }
+    return EditorWaitResult::Completed;
+}
+
+EditorWaitResult waitForEditorMessages(lua_State* state, bool startup,
+                                       const std::function<bool()>& waiting) {
+    LuaExecutionScope execution(state);
+    if (!execution.active() || !runtime::editorConsole ||
+        runtime::editorConsole->state != execution.state()) {
+        return EditorWaitResult::Disconnected;
+    }
+    auto& console = *runtime::editorConsole;
+    if (console.stopRequested || isRuntimeStopping(console.state)) {
+        return EditorWaitResult::Stopped;
+    }
+    if (!console.extension || (!startup && !console.connected)) {
+        return EditorWaitResult::Disconnected;
+    }
+    if (console.waiting || !waiting) {
+        throw std::logic_error("Invalid nested editor wait");
+    }
+
+    using Clock = std::chrono::steady_clock;
+    struct WaitScope {
+        runtime::EditorConsoleImpl& console;
+        bool startup;
+        Clock::time_point started = Clock::now();
+
+        ~WaitScope() {
+            console.waiting = nullptr;
+            if (!startup) {
+                if (console.pauseHandlers.setPaused) {
+                    console.pauseHandlers.setPaused(false);
+                }
+                asyncio::excludePausedTime(
+                    std::chrono::duration<double>(Clock::now() - started)
+                        .count());
+            }
+        }
+    };
+    WaitScope scope{console, startup};
+    console.waiting = &waiting;
+    if (!startup && console.pauseHandlers.setPaused) {
+        console.pauseHandlers.setPaused(true);
+    }
+    const bool pumpWindow =
+        !startup && console.ownerThread == std::this_thread::get_id();
+    for (;;) {
+        if (pumpWindow && console.pauseHandlers.pumpEvents &&
+            !console.pauseHandlers.pumpEvents()) {
+            console.stopRequested = true;
+        }
+        if (!console.stopRequested && !runtime::pumpEditorMessages(console)) {
+            return EditorWaitResult::Disconnected;
+        }
+        if (console.stopRequested || isRuntimeStopping(console.state)) {
+            if (console.pauseHandlers.stop) {
+                console.pauseHandlers.stop();
+            }
+            return EditorWaitResult::Stopped;
+        }
+        if (!waiting() &&
+            (!startup || (console.output.empty() &&
+                          console.extension->nextMessage().empty()))) {
+            return EditorWaitResult::Completed;
+        }
+        if (startup &&
+            Clock::now() - scope.started >= std::chrono::seconds(10)) {
+            return EditorWaitResult::TimedOut;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+}
+
 void registerEditorCommandModule(lua_State* state, const char* moduleName,
                                  const char* typeName, const char* methodName,
                                  EditorCommandHandler handler) {
@@ -615,6 +788,9 @@ void registerEditorCommandModule(lua_State* state, const char* moduleName,
     const int stackBase = lua_gettop(state);
     if (lua_getglobal(state, moduleName) == LUA_TTABLE) {
         auto& console = *runtime::editorConsole;
+        if (console.extension) {
+            console.extension->moduleRegistered(moduleName);
+        }
         runtime::ensureEnvironment(state, console);
         lua_rawgeti(state, LUA_REGISTRYINDEX, console.environmentReference);
         lua_pushvalue(state, -2);

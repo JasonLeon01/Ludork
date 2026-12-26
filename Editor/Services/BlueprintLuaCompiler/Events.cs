@@ -43,8 +43,8 @@ internal sealed partial class BlueprintLuaCompiler
             IReadOnlyList<BlueprintGraphEventParameterDefinition> parameters = section == "General"
                 ? [new BlueprintGraphEventParameterDefinition("default_0", "eventData", "GlobalCore.GameplayEventData", 0)]
                 : definitions.EventParameters.GetValueOrDefault(name) ?? [];
-            LuaNodeMemberMetadata? inherited = definitions.RuntimeLookup.GetValueOrDefault("super." + name)?.Member;
-            writeSignature(name, parameters, inherited);
+            if (!debugging)
+                writeSignature(name, parameters, definitions.RuntimeLookup.GetValueOrDefault("super." + name)?.Member);
             Node entry = nodes[integer(start)];
             entry.Incoming++;
             new EventEmitter(this, name, parameters).Emit(entry);
@@ -110,6 +110,7 @@ internal sealed partial class BlueprintLuaCompiler
         private readonly string signature;
         private readonly string owner;
         private readonly string context;
+        private readonly string? debugEntry;
         private readonly Dictionary<(Node Node, int Pin), string> literals = [];
 
         internal EventEmitter(BlueprintLuaCompiler compiler, string name,
@@ -122,6 +123,14 @@ internal sealed partial class BlueprintLuaCompiler
             string args = string.Join(", ", arguments.Values);
             string all = compiler.isClass ? "self" + (args.Length == 0 ? "" : ", " + args) : args;
             context = all.Length == 0 ? "" : ", " + all;
+            if (compiler.debugging)
+            {
+                context = ", trace" + context;
+                string graph = stringLiteral(compiler.section + "/" + compiler.key);
+                string names = debugArray("parameterNames", parameters.Select(parameter => stringLiteral(parameter.Name)));
+                string values = args.Length == 0 ? "" : ", " + args;
+                debugEntry = $"local trace <close> = Debug.Enter({graph}, {stringLiteral(name)}, Runtime.Owner(), Runtime.Locals(), {names}{values})";
+            }
             owner = compiler.section switch
             {
                 "Blueprints" => "self",
@@ -182,6 +191,7 @@ internal sealed partial class BlueprintLuaCompiler
                 return;
             }
             line(0, signature);
+            emitEntry(1, entry);
             emitBranch(entry, 1, []);
             line(0, "end");
         }

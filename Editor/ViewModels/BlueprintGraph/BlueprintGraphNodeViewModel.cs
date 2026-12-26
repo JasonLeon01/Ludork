@@ -14,6 +14,7 @@ public sealed class BlueprintGraphNodeViewModel : NodeViewModelBase, IDisposable
     private readonly BlueprintGraphDocument document;
     private readonly Func<bool> isReadOnly;
     private bool restoringLocation;
+    private int traceIntensity;
 
     public BlueprintGraphNodeViewModel(
         BlueprintGraphNode model,
@@ -49,6 +50,46 @@ public sealed class BlueprintGraphNodeViewModel : NodeViewModelBase, IDisposable
     public string EntryNotice => LocaleService.Get(document.InheritsEvents
         ? "BLUEPRINT_EVENT_INACTIVE_INHERITED" : "BLUEPRINT_EVENT_INACTIVE");
     public bool IsUnresolved => !Model.IsResolved;
+    public bool HasBreakpoint { get; private set; }
+    public bool IsBreakpointEnabled { get; private set; }
+    public string? BreakpointHint => HasBreakpoint
+        ? LocaleService.Get(IsBreakpointEnabled ? "BP_DEBUG_BREAKPOINT" : "BP_DEBUG_DISABLED") : null;
+    public bool IsCurrentNode { get; private set; }
+    public bool IsDebugPosition { get; private set; }
+    public IBrush DebugArrow => EditorTheme.Brush(IsCurrentNode ? "Warning" : "AccentHover");
+
+    internal void SetBreakpoint(BlueprintBreakpoint? breakpoint)
+    {
+        bool visible = breakpoint?.Bound == true;
+        bool enabled = visible && breakpoint?.Enabled == true;
+        if (HasBreakpoint == visible && IsBreakpointEnabled == enabled)
+            return;
+        HasBreakpoint = visible;
+        IsBreakpointEnabled = enabled;
+        OnPropertyChanged(nameof(HasBreakpoint));
+        OnPropertyChanged(nameof(IsBreakpointEnabled));
+        OnPropertyChanged(nameof(BreakpointHint));
+    }
+
+    internal void SetDebugPosition(bool current, bool selected)
+    {
+        IsCurrentNode = current;
+        IsDebugPosition = current || selected;
+        OnPropertyChanged(nameof(IsCurrentNode));
+        OnPropertyChanged(nameof(IsDebugPosition));
+        OnPropertyChanged(nameof(DebugArrow));
+        OnPropertyChanged(nameof(HeaderBrush));
+    }
+
+    internal void Highlight(int intensity)
+    {
+        if (traceIntensity == intensity)
+            return;
+        traceIntensity = intensity;
+        if (!IsDebugPosition)
+            OnPropertyChanged(nameof(HeaderBrush));
+    }
+
     public string ToolTip => Model.IsResolved
         ? string.IsNullOrWhiteSpace(Model.Description)
             ? Model.NodeFunction
@@ -56,7 +97,10 @@ public sealed class BlueprintGraphNodeViewModel : NodeViewModelBase, IDisposable
         : string.IsNullOrWhiteSpace(Model.Description)
             ? $"{Model.NodeFunction}\n{LocaleService.Get("NODE_UNRESOLVED")}"
             : $"{Model.NodeFunction}\n\n{Model.Description}\n\n{LocaleService.Get("NODE_UNRESOLVED")}";
-    public IBrush HeaderBrush => Model.IsEntry
+    public IBrush HeaderBrush => IsDebugPosition
+        ? EditorTheme.Brush(IsCurrentNode ? "WarningMuted" : "AccentMuted")
+        : BlueprintGraphBrushes.TraceHeader(header, traceIntensity);
+    private IBrush header => Model.IsEntry
         ? BlueprintGraphBrushes.EventHeader
         : Model.IsResolved && Model.NodeFunction.StartsWith("super.", StringComparison.Ordinal)
             ? BlueprintGraphBrushes.ParentHeader

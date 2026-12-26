@@ -1,6 +1,7 @@
 #include "LuaObjectSizer.hpp"
 
 #include "ContainerRuntime.hpp"
+#include <ContainerContents.hpp>
 
 #include <LuaGlue/LuaGlue.hpp>
 
@@ -76,7 +77,7 @@ std::size_t objectSize(const lua_glue::Object& value,
                     sizeof(void*) +
                     container_runtime::containerStorageSize(value);
                 for (const lua_glue::Object& child :
-                     container_runtime::containerChildren(value)) {
+                     container_runtime::readContainer(value).children) {
                     result += objectSize(child, visited);
                 }
                 return result;

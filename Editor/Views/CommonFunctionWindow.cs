@@ -30,6 +30,9 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
     private readonly EditorDocumentBinding documentBinding;
     private readonly BlueprintVariableFieldBuilder fieldBuilder;
     private readonly BlueprintNodeParameterEditorFactory parameterEditorFactory;
+    private readonly BlueprintDebugSession debug;
+    private BlueprintDebugPanel? debugPanel;
+    private BlueprintDebugPosition? pendingPosition;
     private BlueprintNodeDefinitionCatalog? nodeDefinitionCatalog;
     private ListBox functionList = null!;
     private Border graphHost = null!;
@@ -50,8 +53,10 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
         ProjectDataStore gameData,
         ProjectSaveService projectSave,
         LuaMetadataService metadataService,
-        BlueprintClassResolver classResolver)
+        BlueprintClassResolver classResolver,
+        BlueprintDebugSession debug)
     {
+        this.debug = debug;
         this.gameData = gameData;
         this.projectSave = projectSave;
         fieldBuilder = new BlueprintVariableFieldBuilder(gameData, metadataService);
@@ -95,7 +100,9 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
                 metadataService,
                 classResolver);
             await EditorUiBatch.YieldAsync(cancellationToken);
-            Content = createEditorContent();
+            debugPanel?.Dispose();
+            debugPanel = new BlueprintDebugPanel(debug, createEditorContent());
+            Content = debugPanel;
             await EditorUiBatch.YieldAsync(cancellationToken);
             toast = new Toast(this);
             string? preferredName = pendingFunctionName;
@@ -170,16 +177,37 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
         projectSave.NotifyPendingInputsChanged();
     }
 
-    public void SelectFunction(string? name)
+    internal void UpdateDebugMode()
+    {
+        graphControl?.SetReadOnly(debug.IsActive);
+        loadingControl?.SetReadOnly(debug.IsActive);
+    }
+
+    public void SelectFunction(string? name, BlueprintDebugPosition? position = null)
     {
         if (name is null)
             return;
+        pendingPosition = position;
         if (!initializer.IsInitialized)
         {
             pendingFunctionName = name;
             return;
         }
+        if (currentDocument?.Name == name)
+        {
+            if (graphControl is not null)
+                focusPendingPosition(name, graphControl);
+            return;
+        }
         refreshList(name);
+    }
+
+    private void focusPendingPosition(string name, BlueprintGraphControl control)
+    {
+        if (pendingPosition is not BlueprintDebugPosition position || position.Graph != "CommonFunctions/" + name)
+            return;
+        pendingPosition = null;
+        control.FocusNode(position.Node);
     }
 
     private void onSelectionChanged(object? sender, SelectionChangedEventArgs args)
@@ -193,6 +221,7 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
         if (closed)
             return;
         disposeGraph(false);
+        debugPanel?.SetGraph(functionList.SelectedItem is string key ? "CommonFunctions/" + key : null);
         if (functionList.SelectedItem is not string name)
             return;
         CommonFunctionEditorDocument? selectedDocument = CommonFunctionEditorDocument.Create(gameData, name);
@@ -230,7 +259,7 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
             cancellationToken.ThrowIfCancellationRequested();
             BlueprintGraphControl control = new(gameData, graphDocument, definitionSet.Definitions,
                 fieldBuilder, parameterEditorFactory, projectSave.GameVariables,
-                Path.Combine(gameData.ProjectPath, "Assets"), gameData.Configs.getCellSize(), false, pickerIndexes)
+                Path.Combine(gameData.ProjectPath, "Assets"), gameData.Configs.getCellSize(), debug.IsActive, pickerIndexes)
             {
                 ResourceDocument = resource,
             };
@@ -241,12 +270,14 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
             await control.InitializeVisualsAsync(cancellationToken);
             if (!isCurrent())
                 throw new OperationCanceledException(cancellationToken);
+            control.BindDebugger(debug, "CommonFunctions/" + name);
             control.GraphChanged += onGraphChanged;
             control.InputDraftChanged += onInputDraftChanged;
             graphControl = control;
             loadingControl = null;
             loadingToken = default;
             graphLoading.Complete(cancellationToken);
+            focusPendingPosition(name, control);
             onInputDraftChanged(this, EventArgs.Empty);
         }
         catch (OperationCanceledException)
@@ -308,6 +339,8 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
 
     private void onListContextRequested(object? sender, ContextRequestedEventArgs args)
     {
+        if (debug.IsActive)
+            return;
         bool requestedByPointer = args.TryGetPosition(functionList, out _);
         string? hitName = null;
         if (args.Source is Visual source)
@@ -469,6 +502,8 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
 
     private async void onKeyDown(object? sender, KeyEventArgs args)
     {
+        if (debugPanel?.HandleShortcut(args) == true || debug.IsActive)
+            return;
         if (projectSave.GameData.EditOperations.IsBusy)
         {
             args.Handled = true;
@@ -648,6 +683,7 @@ public sealed class CommonFunctionWindow : Window, IProjectSaveParticipant
     private void onClosed(object? sender, EventArgs args)
     {
         closed = true;
+        debugPanel?.Dispose();
         LocaleService.LanguageChanged -= onLoadLanguageChanged;
         projectSave.UnregisterParticipant(this);
         gameData.Documents.ContentChanged -= onDocumentsChanged;

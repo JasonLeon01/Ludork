@@ -3,7 +3,9 @@
 #include "System/Diagnostics/PerformanceProfiler.hpp"
 
 #include <CustomParticles/CommonTipController.hpp>
+#include <Display.hpp>
 #include <EditorCommandServices.hpp>
+#include <EngineState.hpp>
 #include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include <Panorama/PanoramaController.hpp>
 #include <Manager/ActorAudioBridge.hpp>
@@ -15,6 +17,8 @@
 #include <Manager/UiAudioBridge.hpp>
 #include <RuntimeSession.hpp>
 #include <Server.hpp>
+#include <SFML/Graphics/RenderWindow.hpp>
+#include <SFML/Window/Event.hpp>
 #include <SFML/Window/WindowEnums.hpp>
 #include <System.hpp>
 #include <UIManager.hpp>
@@ -25,6 +29,19 @@ namespace {
 
 ludork::global::RuntimeLaunchOptions launchOptions;
 
+bool pumpEditorWindow() {
+    const auto window = Display::getWindow();
+    if (!window) {
+        return true;
+    }
+    while (const auto event = window->pollEvent()) {
+        if (event->is<sf::Event::Closed>()) {
+            return false;
+        }
+    }
+    return window->isOpen();
+}
+
 void registerEditorCommands(lua_State* state) {
     ludork::standard::registerEditorCommandModule(
         state, "GlobalCore", "System", "exit",
@@ -32,9 +49,15 @@ void registerEditorCommands(lua_State* state) {
     ludork::standard::registerEditorCommandBoolControlHandler(
         state, ludork::generated::editor::BridgePerformanceMonitor,
         &PerformanceProfiler::setEnabled);
+    ludork::standard::setEditorPauseHandlers(
+        state,
+        {&TimeManager::setEditorPaused, &pumpEditorWindow, []() noexcept {
+             engineState().setGameRunning(false);
+         }});
 }
 
 void unregisterEditorCommands(lua_State* state) noexcept {
+    ludork::standard::setEditorPauseHandlers(state, {});
     ludork::standard::unregisterEditorCommandBoolControlHandler(
         state, ludork::generated::editor::BridgePerformanceMonitor);
     ludork::standard::unregisterEditorCommandModule(

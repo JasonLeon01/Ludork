@@ -15,6 +15,9 @@
                       Stroke="{Binding Brush}" Fill="{Binding ConnectorFill}" StrokeThickness="1" />
                 <Ellipse IsVisible="{Binding IsData}" Width="12" Height="12"
                          Stroke="{Binding Brush}" Fill="{Binding ConnectorFill}" StrokeThickness="1" />
+                <Ellipse IsVisible="{Binding IsWatched}" Width="8" Height="8"
+                         Fill="{DynamicResource Editor.WarningBrush}" Stroke="{DynamicResource Editor.SurfaceBrush}"
+                         IsHitTestVisible="False" />
             </Grid>
         </ControlTemplate>
     </UserControl.Resources>
@@ -63,7 +66,7 @@
                     <nodify:Connection Source="{Binding Source.Anchor}"
                                        Target="{Binding Target.Anchor}"
                                        Stroke="{Binding Stroke}"
-                                       StrokeThickness="3"
+                                       StrokeThickness="{Binding StrokeWidth}"
                                        ToolTip.Tip="{Binding Diagnostic}"
                                        Focusable="True"
                                        DisconnectCommand="{Binding DisconnectConnectionCommand}"
@@ -113,17 +116,27 @@
                             <SolidColorBrush Color="{DynamicResource Editor.SurfaceColor}" />
                         </nodify:Node.ContentBrush>
                         <nodify:Node.Header>
-                            <Grid ColumnDefinitions="*,Auto"
+                            <Grid ColumnDefinitions="Auto,*,Auto"
                                   MinWidth="190">
                                 <Border IsVisible="{Binding IsInactiveEntry}" Width="300" Height="64" Padding="10,7"
-                                        Grid.ColumnSpan="2" Margin="0,-76,0,0" VerticalAlignment="Top"
+                                        Grid.ColumnSpan="3" Margin="0,-76,0,0" VerticalAlignment="Top"
                                         HorizontalAlignment="Left" CornerRadius="{DynamicResource Editor.RadiusMd}"
                                         BorderThickness="1" BorderBrush="{DynamicResource Editor.TextMutedBrush}"
                                         Background="{DynamicResource Editor.SurfaceBrush}">
                                     <TextBlock Text="{Binding EntryNotice}" TextWrapping="Wrap"
                                                Foreground="{DynamicResource Editor.TextBrush}" />
                                 </Border>
-                                <utils:LocalizedNameText Grid.Column="0"
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border IsVisible="{Binding HasBreakpoint}" Width="14" Height="14"
+                                            CornerRadius="7" BorderThickness="2" BorderBrush="{DynamicResource Editor.ErrorBrush}"
+                                            Margin="0,0,7,0" ToolTip.Tip="{Binding BreakpointHint}">
+                                        <Ellipse Fill="{DynamicResource Editor.ErrorBrush}" IsVisible="{Binding IsBreakpointEnabled}" />
+                                    </Border>
+                                    <Path IsVisible="{Binding IsDebugPosition}" Margin="0,0,7,0"
+                                          Data="M 0,4 L 8,4 L 8,0 L 16,8 L 8,16 L 8,12 L 0,12 Z"
+                                          Fill="{Binding DebugArrow}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <utils:LocalizedNameText Grid.Column="1"
                                                          Kind="BlueprintNode"
                                                          Key="{Binding DisplayKey}"
                                                          ExplicitName="{Binding ExplicitDisplayName}"
@@ -132,7 +145,7 @@
                                                          FontWeight="SemiBold"
                                                          TextTrimming="CharacterEllipsis"
                                                          VerticalAlignment="Center" />
-                                <Border Grid.Column="1"
+                                <Border Grid.Column="2"
                                         IsVisible="{Binding IsUnresolved}"
                                         Width="16" Height="16"
                                         CornerRadius="8"
@@ -151,6 +164,7 @@
                         <nodify:Node.InputConnectorTemplate>
                             <DataTemplate x:DataType="vm:BlueprintGraphPortViewModel">
                                 <nodify:NodeInput IsConnected="{Binding IsConnected}"
+                                                  ToolTip.Tip="{Binding DebugTip}" ToolTip.ShowDelay="180"
                                                   ConnectorTemplate="{StaticResource BlueprintConnectorTemplate}"
                                                   Anchor="{Binding Anchor, Mode=OneWayToSource}"
                                                   BorderBrush="{Binding Brush}">
@@ -175,6 +189,7 @@
                         <nodify:Node.OutputConnectorTemplate>
                             <DataTemplate x:DataType="vm:BlueprintGraphPortViewModel">
                                 <nodify:NodeOutput IsConnected="{Binding IsConnected}"
+                                                   ToolTip.Tip="{Binding DebugTip}" ToolTip.ShowDelay="180"
                                                    ConnectorTemplate="{StaticResource BlueprintConnectorTemplate}"
                                                    Anchor="{Binding Anchor, Mode=OneWayToSource}"
                                                    BorderBrush="{Binding Brush}">

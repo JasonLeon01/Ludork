@@ -7,8 +7,7 @@ public interface IProjectOperationInteraction
 {
     bool IsClosing { get; }
     bool IndividualWindow { get; }
-    bool LiveDebugRequested { get; }
-    void PrepareRun();
+    void PrepareRun(bool liveDebug);
     void BeginOutput();
     void EndOutput();
     void NotifyOperationCompleted(EditorProjectOperationKind operation, ProjectRunResult result);

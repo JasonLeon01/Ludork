@@ -238,12 +238,14 @@ public sealed partial class FileExplorerViewModel
             await NavigateToAsync(directory.FullPath);
             return;
         }
-        if (SelectedEntry is not { } file || IsReadOnly)
+        if (SelectedEntry is not { } file || IsReadOnly
+            && gameData.Documents.FindByPath(file.FullPath)?.Section is not ("Blueprints" or "CommonFunctions" or "General"))
             return;
+        bool readOnly = IsReadOnly;
         try
         {
             DataFileInfo? info = await file.ReadInfoAsync(gameData);
-            if (!disposed && ReferenceEquals(SelectedEntry, file))
+            if (!disposed && readOnly == IsReadOnly && ReferenceEquals(SelectedEntry, file))
                 FileOpened?.Invoke(this, new FileExplorerFileEventArgs(file.FullPath, info));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

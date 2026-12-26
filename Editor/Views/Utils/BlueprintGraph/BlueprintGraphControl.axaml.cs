@@ -193,6 +193,8 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
 
     public void SetReadOnly(bool value)
     {
+        if (value)
+            pickerCancellation?.Cancel();
         viewModel.SetReadOnly(value);
     }
 
@@ -210,6 +212,7 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
         }
         changeTimer.Stop();
         hasPendingChange = false;
+        using IDisposable? mapping = debug?.TrackIndices(debugGraph, Document);
         GraphChanged?.Invoke(this, EventArgs.Empty);
         if (gesture != 0)
             gameData.EndHistoryGesture(gesture);
@@ -238,6 +241,7 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
         if (disposed)
             return;
         disposed = true;
+        releaseDebugger();
         visualLifetime.Cancel();
         pickerCancellation?.Cancel();
         viewModel.BlueprintPendingConnection.ClearPickerPreview();
@@ -397,15 +401,23 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
 
     private void onPointerPressed(object? sender, PointerPressedEventArgs args)
     {
+        followNode = null;
         if (!visualsInitialized)
             return;
         dropCanceled = false;
         Focus();
         pointerViewportPoint = args.GetPosition(this);
-        if (!viewModel.IsReadOnly && !isInputControl(args.Source)
-            && args.GetCurrentPoint(this).Properties.IsLeftButtonPressed
-            && findContextNode(args.Source) is { Model.IsVirtual: false })
+        if (args.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+            && findContextNode(args.Source) is BlueprintGraphNodeViewModel node)
         {
+            if (viewModel.IsReadOnly)
+            {
+                selectContextNode(node);
+                args.Handled = true;
+                return;
+            }
+            if (node.Model.IsVirtual || isInputControl(args.Source))
+                return;
             FlushPendingChanges();
             graphGesture = gameData.BeginHistoryGesture(FlushPendingChanges);
             graphPointer = args.Pointer;
@@ -425,7 +437,7 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
         BlueprintGraphNodeViewModel? contextNode = findContextNode(args.Source);
         selectContextNode(contextNode);
         args.Handled = true;
-        showContextMenu(contextNode, getInsertionTarget());
+        showContextMenu(contextNode, findContextPort(args.Source), getInsertionTarget());
     }
 
     private void onPointerReleased(object? sender, PointerReleasedEventArgs args)
@@ -442,6 +454,7 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
 
     private void onPointerWheelChanged(object? sender, PointerWheelEventArgs args)
     {
+        followNode = null;
         pointerViewportPoint = args.GetPosition(this);
         if (!EditorZoomInput.IsMacOS)
             return;
@@ -480,6 +493,7 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
         object? sender,
         PointerDeltaEventArgs args)
     {
+        followNode = null;
         if (!EditorZoomInput.IsMacOS)
             return;
         pointerViewportPoint = args.GetPosition(this);
@@ -526,6 +540,11 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
             dropCanceled = true;
         if (isInputControl(args.Source))
             return;
+        if (args.Key == Key.F9 && args.KeyModifiers == KeyModifiers.None && toggleSelectedBreakpoint())
+        {
+            args.Handled = true;
+            return;
+        }
         if (args.KeyModifiers == KeyModifiers.None
             && args.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
@@ -588,11 +607,21 @@ public sealed partial class BlueprintGraphControl : UserControl, IDisposable
 
     private void showContextMenu(
         BlueprintGraphNodeViewModel? contextNode,
+        BlueprintGraphPortViewModel? contextPort,
         (Point GraphPoint, PixelPoint ScreenPoint) insertionTarget)
     {
         bool isBlank = contextNode is null;
         bool isRegularNode = contextNode is not null && !contextNode.Model.IsVirtual;
         ContextMenu menu = new();
+        addDebugMenuItems(menu, contextNode, contextPort);
+        if (viewModel.IsReadOnly)
+        {
+            if (menu.ItemCount > 0)
+                menu.Open(editor);
+            return;
+        }
+        if (menu.ItemCount > 0)
+            menu.Items.Add(new Separator());
         MenuItem add = new()
         {
             Header = LocaleService.Get("ADD_NODE"),

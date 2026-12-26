@@ -70,9 +70,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         AnimationOverviewCommand = new RelayCommand(Actions.OpenAnimationOverview, () => CanEdit);
         ParticleOverviewCommand = new RelayCommand(Actions.OpenParticleOverview, () => CanEdit);
         TilesetsDataCommand = new RelayCommand(() => Actions.OpenTilesets(), () => CanEdit);
-        CommonFunctionsCommand = new RelayCommand(() => Actions.OpenCommonFunctions(), () => CanEdit);
+        CommonFunctionsCommand = new RelayCommand(() => Actions.OpenCommonFunctions(), () => CanOpenBlueprintGraphs);
         GameVariablesCommand = new RelayCommand(Actions.OpenGameVariables, () => CanEdit);
-        GeneralDataCommand = new RelayCommand(() => Actions.OpenGeneralData(), () => CanEdit);
+        GeneralDataCommand = new RelayCommand(() => Actions.OpenGeneralData(), () => CanOpenBlueprintGraphs);
         UndoCommand = new AsyncRelayCommand(() => UndoChangesAsync(), () => CanEdit && ActiveDocument?.CanAttemptUndo == true);
         RedoCommand = new AsyncRelayCommand(() => RedoChangesAsync(), () => CanEdit && ActiveDocument?.CanRedo == true);
         editingCommands =
@@ -171,6 +171,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
     public bool CanConfigureIndividualWindow => CanEdit && ProjectConfig.CanConfigureIndividualWindow;
+    public bool CanOpenBlueprintGraphs => CanEdit || MapWorkspace.IsLiveDebugActive;
     public event EventHandler? LanguageChangeRequested;
     public bool IsModified => GameData.IsModified || GameData.Documents.IsModified || ProjectSave.HasPendingInputErrors;
     public EditorDocument? ActiveDocument => activeDocument is { Exists: true } ? activeDocument : null;
@@ -241,6 +242,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private void onEditOperationChanged(object? sender, EventArgs args)
     {
         OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanOpenBlueprintGraphs));
         OnPropertyChanged(nameof(CanConfigureIndividualWindow));
         MapWorkspace.CanEdit = CanEdit;
         FileExplorers.IsReadOnly = !CanEdit;
@@ -273,6 +275,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private void onMapWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MapWorkspaceViewModel.IsLiveDebugActive))
+        {
+            OnPropertyChanged(nameof(CanOpenBlueprintGraphs));
+            CommonFunctionsCommand.NotifyCanExecuteChanged();
+            GeneralDataCommand.NotifyCanExecuteChanged();
+        }
         if (args.PropertyName == nameof(MapWorkspaceViewModel.CanUseMapTools))
         {
             TileModeCommand.NotifyCanExecuteChanged();
@@ -354,6 +362,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private void onExplorerFileOpened(object? sender, FileExplorerFileEventArgs args)
     {
+        if (MapWorkspace.IsLiveDebugActive && args.Info?.Type is "blueprint" or "commonFunction" or "general")
+        {
+            tryOpenDataFile(args.Path, args.Info);
+            return;
+        }
         if (CanEdit && !tryOpenDataFile(args.Path, args.Info))
             openWithSystem(args.Path);
     }

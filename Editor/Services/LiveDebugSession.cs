@@ -17,6 +17,7 @@ public sealed class LiveDebugSession : IMapEditingContext, IDisposable
     }
 
     private readonly ProjectRunnerService runner;
+    private readonly BlueprintDebugSession blueprintDebug;
     private readonly long generation;
     private readonly CancellationTokenSource lifetime = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
@@ -29,15 +30,35 @@ public sealed class LiveDebugSession : IMapEditingContext, IDisposable
     private int pollCount;
     private string? selectedActorId;
 
-    public LiveDebugSession(ProjectRunnerService runner)
+    public LiveDebugSession(ProjectRunnerService runner, BlueprintDebugSession blueprintDebug)
     {
         this.runner = runner;
+        this.blueprintDebug = blueprintDebug;
+        blueprintDebug.Changed += onDebugChanged;
         generation = runner.RunGeneration;
         timer.Tick += onTick;
     }
 
     public bool IsRuntime => true;
-    public bool IsEditable { get; private set; }
+    private bool editable;
+    public bool IsEditable
+    {
+        get => editable && !blueprintDebug.BlocksMap;
+        private set => editable = value;
+    }
+
+    private void onDebugChanged(object? sender, EventArgs args)
+    {
+        if (blueprintDebug.BlocksMap)
+        {
+            commands.Clear();
+            if (editable)
+            {
+                editable = false;
+                StateChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
     public string? MapKey { get; private set; }
     public string Context { get; private set; } = string.Empty;
     public string Status { get; private set; } = "waiting";
@@ -180,7 +201,7 @@ public sealed class LiveDebugSession : IMapEditingContext, IDisposable
 
     private async Task pumpAsync()
     {
-        if (pumping || disposed || !runner.IsCurrentConnection(generation, connection))
+        if (pumping || disposed || blueprintDebug.BlocksMap || !runner.IsCurrentConnection(generation, connection))
             return;
         pumping = true;
         long activeConnection = connection;
@@ -208,6 +229,13 @@ public sealed class LiveDebugSession : IMapEditingContext, IDisposable
             if (response is null)
             {
                 SetConnection(false);
+                return;
+            }
+            if (response["blocked"]?.GetValue<bool>() == true)
+            {
+                commands.Clear();
+                IsEditable = false;
+                StateChanged?.Invoke(this, EventArgs.Empty);
                 return;
             }
             bool success = response["success"]?.GetValue<bool>() == true;
@@ -239,6 +267,10 @@ public sealed class LiveDebugSession : IMapEditingContext, IDisposable
         string nextContext = response["context"]?.GetValue<string>() ?? Context;
         string? nextMapKey = response["mapKey"]?.GetValue<string>() ?? MapKey;
         bool contextChanged = nextContext != Context;
+        if (response["actors"] is JsonObject actorGroups)
+            blueprintDebug.UpdateActors(actorGroups);
+        else if (contextChanged)
+            blueprintDebug.UpdateActors([]);
         if (contextChanged)
         {
             commands.Clear();
@@ -308,6 +340,7 @@ public sealed class LiveDebugSession : IMapEditingContext, IDisposable
         if (disposed)
             return;
         disposed = true;
+        blueprintDebug.Changed -= onDebugChanged;
         timer.Stop();
         lifetime.Cancel();
         commands.Clear();

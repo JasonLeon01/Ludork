@@ -47,11 +47,14 @@ public sealed class ProjectOperationCoordinator : IDisposable
     public Task ExecuteAsync(EditorProjectOperationKind action) => ExecuteAsync(action, null);
 
     internal async Task<ProjectRunResult> ExecuteAsync(EditorProjectOperationKind action,
-        Func<CancellationToken, Task<ProjectRunResult>>? automatedExport)
+        Func<CancellationToken, Task<ProjectRunResult>>? automatedExport, bool? liveDebug = null)
     {
         if (!canBegin())
             return ProjectRunResult.CancelledResult();
         bool sourceProject = !config.IsStandalone;
+        bool debugging = action == EditorProjectOperationKind.Play && (liveDebug ?? config.LiveDebug);
+        if (debugging && !interaction.IndividualWindow)
+            return ProjectRunResult.Failed(ProjectRunFailure.ProjectInvalid, "Live Debug requires an individual window.");
         if (action == EditorProjectOperationKind.Construct && !sourceProject)
             return ProjectRunResult.Failed(ProjectRunFailure.ProjectInvalid, "Standalone projects cannot be built.");
         if (action == EditorProjectOperationKind.Play)
@@ -72,7 +75,7 @@ public sealed class ProjectOperationCoordinator : IDisposable
         try
         {
             if (action == EditorProjectOperationKind.Play)
-                interaction.PrepareRun();
+                interaction.PrepareRun(debugging);
             setState(action switch
             {
                 EditorProjectOperationKind.Construct => ProjectRunState.Building,
@@ -126,7 +129,7 @@ public sealed class ProjectOperationCoordinator : IDisposable
                     building = false;
                     setState(ProjectRunState.Preparing);
                 }
-                if (!await runner.ExportState.CheckAsync(token))
+                if (!await runner.ExportState.CheckAsync(token, liveDebug: debugging))
                 {
                     interaction.RestoreViewport();
                     if (automatedExport is not null)
@@ -154,7 +157,7 @@ public sealed class ProjectOperationCoordinator : IDisposable
                     return result;
                 }
                 result = await runner.StartAsync(new ProjectRunOptions(
-                    config.IsStandalone, mode, handle, interaction.LiveDebugRequested, config.RunLocalServer), token);
+                    config.IsStandalone, mode, handle, debugging, config.RunLocalServer), token);
                 token.ThrowIfCancellationRequested();
                 if (automatedExport is not null || result.Failure is not (ProjectRunFailure.BuildRequired or ProjectRunFailure.ExportRequired))
                     return result;

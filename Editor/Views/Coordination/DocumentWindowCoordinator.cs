@@ -61,6 +61,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
         viewModel.GameData.UiAssets.UiAssetsChanged += onUiAssetsChanged;
         viewModel.GameData.Documents.ContentChanged += onDocumentPathsChanged;
         viewModel.FileOpenFailed += onFileOpenFailed;
+        session.BlueprintDebug.NavigationRequested += onDebugNavigation;
     }
 
     public void Dispose()
@@ -77,6 +78,28 @@ internal sealed class DocumentWindowCoordinator : IDisposable
         viewModel.GameData.UiAssets.UiAssetsChanged -= onUiAssetsChanged;
         viewModel.GameData.Documents.ContentChanged -= onDocumentPathsChanged;
         viewModel.FileOpenFailed -= onFileOpenFailed;
+        projectSession.BlueprintDebug.NavigationRequested -= onDebugNavigation;
+    }
+
+    private void onDebugNavigation(object? sender, BlueprintDebugPosition position)
+    {
+        if (disposed || !viewModel.CanEdit && !projectSession.BlueprintDebug.IsActive)
+            return;
+        string graph = position.Graph;
+        if (graph.StartsWith("Blueprints/", StringComparison.Ordinal))
+            showBlueprintEditor(viewModel, graph["Blueprints/".Length..], position);
+        else if (graph.StartsWith("CommonFunctions/", StringComparison.Ordinal))
+            showCommonFunctions(viewModel, graph["CommonFunctions/".Length..], position);
+        else if (BlueprintDebugGraph.TrySplitMember(graph, out string type, out string member))
+            showGeneralDataEditor(viewModel, type).showBlueprintEditor(type, member, position);
+    }
+
+    internal void OpenRuntimeActor(string reference, string runtimeId)
+    {
+        if (disposed || !projectSession.BlueprintDebug.IsActive || projectSession.BlueprintDebug.IsPaused)
+            return;
+        projectSession.BlueprintDebug.SelectInstance(runtimeId);
+        showBlueprintEditor(viewModel, reference);
     }
 
     private async void onActionRequested(object? sender, EditorActionRequest request)
@@ -88,8 +111,11 @@ internal sealed class DocumentWindowCoordinator : IDisposable
             showHelp();
             return;
         }
-        if (disposed || !viewModel.CanEdit)
+        if (!viewModel.CanEdit && (!projectSession.BlueprintDebug.IsActive
+            || request.Kind is not (EditorActionKind.Blueprint or EditorActionKind.CommonFunctions or EditorActionKind.GeneralData)))
             return;
+        if (projectSession.BlueprintDebug is { IsActive: true, IsPaused: false } debug && request.ResourceKey is not null)
+            debug.SelectInstance(string.Empty);
         switch (request.Kind)
         {
             case EditorActionKind.GameConfig:
@@ -110,7 +136,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
                 showParticleOverview(viewModel.GameData);
                 break;
             case EditorActionKind.CommonFunctions:
-                await showCommonFunctionsAsync(viewModel, request.ResourceKey);
+                showCommonFunctions(viewModel, request.ResourceKey);
                 break;
             case EditorActionKind.GameVariables:
                 showGameVariableManager(viewModel);
@@ -412,13 +438,13 @@ internal sealed class DocumentWindowCoordinator : IDisposable
         await AlertDialog.ShowAsync(owner, LocaleService.Get("ERROR"), message);
     }
 
-    private async Task showCommonFunctionsAsync(
+    private void showCommonFunctions(
         MainViewModel mainViewModel,
-        string? functionKey)
+        string? functionKey, BlueprintDebugPosition? position = null)
     {
         if (commonFunctionWindow is not null)
         {
-            commonFunctionWindow.SelectFunction(functionKey);
+            commonFunctionWindow.SelectFunction(functionKey, position);
             commonFunctionWindow.Activate();
             return;
         }
@@ -426,11 +452,11 @@ internal sealed class DocumentWindowCoordinator : IDisposable
             mainViewModel.GameData,
             mainViewModel.ProjectSave,
             projectSession!.Metadata,
-            mainViewModel.BlueprintClasses);
-        window.SelectFunction(functionKey);
+            mainViewModel.BlueprintClasses, projectSession.BlueprintDebug);
+        window.SelectFunction(functionKey, position);
         commonFunctionWindow = window;
-        await window.ShowDialog(owner);
-        commonFunctionWindow = null;
+        window.Closed += (_, _) => commonFunctionWindow = null;
+        window.Show(owner);
     }
 
     private void showGameVariableManager(MainViewModel mainViewModel)
@@ -446,7 +472,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
         gameVariableManager.Show(owner);
     }
 
-    private void showGeneralDataEditor(MainViewModel mainViewModel, string? typeKey)
+    private GeneralDataEditorWindow showGeneralDataEditor(MainViewModel mainViewModel, string? typeKey)
     {
         if (generalDataEditor is not null)
         {
@@ -454,26 +480,27 @@ internal sealed class DocumentWindowCoordinator : IDisposable
                 generalDataEditor.selectDataType(typeKey);
             generalDataEditor.Show();
             generalDataEditor.Activate();
-            return;
+            return generalDataEditor;
         }
         generalDataEditor = new GeneralDataEditorWindow(
             mainViewModel.GameData,
             mainViewModel.ProjectSave,
             projectSession!.Metadata,
             mainViewModel.BlueprintClasses,
-            projectSession!.PreviewService);
+            projectSession!.PreviewService, projectSession.BlueprintDebug);
         generalDataEditor.Closed += (_, _) => generalDataEditor = null;
         if (typeKey is not null)
             generalDataEditor.selectDataType(typeKey);
         generalDataEditor.Show(owner);
+        return generalDataEditor;
     }
 
-    private void showBlueprintEditor(MainViewModel mainViewModel, string reference)
+    private void showBlueprintEditor(MainViewModel mainViewModel, string reference, BlueprintDebugPosition? position = null)
     {
         BlueprintEditorDocument? document = BlueprintEditorDocument.CreateBlueprint(
             mainViewModel.GameData,
             reference);
-        blueprintWindows.Open(owner, document, value => createBlueprintWindow(mainViewModel, value));
+        blueprintWindows.Open(owner, document, value => createBlueprintWindow(mainViewModel, value), position);
     }
 
     private BlueprintEditorWindow createBlueprintWindow(MainViewModel mainViewModel, BlueprintEditorDocument document)
@@ -484,7 +511,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
             mainViewModel.ProjectSave,
             projectSession!.Metadata,
             mainViewModel.BlueprintClasses,
-            projectSession!.PreviewService);
+            projectSession!.PreviewService, projectSession.BlueprintDebug);
         window.Activated += (_, _) =>
         {
             if (window.Document.BlueprintKey is string key)
@@ -947,6 +974,7 @@ internal sealed class DocumentWindowCoordinator : IDisposable
 
     public void SetEnabled(bool enabled)
     {
+        bool debugging = projectSession.BlueprintDebug.IsActive;
         foreach (Window window in owner.OwnedWindows)
         {
             if (!enabled && window is SubtitleWindow subtitle)
@@ -957,9 +985,20 @@ internal sealed class DocumentWindowCoordinator : IDisposable
                 particle.PausePreview();
             if (!enabled && window is ParticleOverviewWindow particles)
                 particles.PausePreview();
-            if (window is MaterialWindow or SubtitleWindow or AnimationOverviewWindow or AnimationWindow or ParticleOverviewWindow or ParticleWindow or TilesetEditorWindow
-                or GeneralDataEditorWindow or CommonFunctionWindow or GameVariableManagerWindow
-                or CurveWindow or TextConfigEditorWindow or BlueprintEditorWindow or UiAssetEditorWindow)
+            if (window is GeneralDataEditorWindow general)
+                general.SetProjectState(enabled, debugging);
+            else if (window is BlueprintEditorWindow blueprint)
+            {
+                blueprint.UpdateDebugMode();
+                window.IsEnabled = enabled || debugging;
+            }
+            else if (window is CommonFunctionWindow common)
+            {
+                common.UpdateDebugMode();
+                window.IsEnabled = enabled || debugging;
+            }
+            else if (window is MaterialWindow or SubtitleWindow or AnimationOverviewWindow or AnimationWindow or ParticleOverviewWindow or ParticleWindow or TilesetEditorWindow
+                or GameVariableManagerWindow or CurveWindow or TextConfigEditorWindow or UiAssetEditorWindow)
                 window.IsEnabled = enabled;
         }
     }

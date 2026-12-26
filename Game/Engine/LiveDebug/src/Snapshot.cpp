@@ -220,12 +220,16 @@ LuaValue Snapshot::actorId(const LuaValue& actor) {
 }
 
 LuaValue Snapshot::findActor(const std::string& id, const View& view) const {
-    const LuaValue actor = actorsById_.get(id);
+    const LuaValue actor = lookup(id);
     if (!belongsToMap(view, actor) ||
         (!view.region.isNil() && !inRegion(view, actor.method("getMapCell")))) {
         return {};
     }
     return actor;
+}
+
+LuaValue Snapshot::lookup(const std::string& id) const {
+    return actorsById_.get(id);
 }
 
 LuaValue Snapshot::actors(const View& view) {

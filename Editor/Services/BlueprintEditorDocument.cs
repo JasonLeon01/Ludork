@@ -58,6 +58,9 @@ public sealed class BlueprintEditorDocument : IDisposable
     public bool CanEditGraphEvents => Kind == BlueprintEditorDocumentKind.Blueprint;
     public bool IsGraphOnly => Kind == BlueprintEditorDocumentKind.GeneralDataAbility;
     public string? BlueprintKey => blueprintKey;
+    internal string DebugGraph => Kind == BlueprintEditorDocumentKind.Blueprint
+        ? "Blueprints/" + blueprintKey
+        : "General/" + BlueprintDebugGraph.MemberKey(generalTypeKey!, generalMemberId!);
     public string DocumentKey => Kind == BlueprintEditorDocumentKind.Blueprint
         ? "Blueprint:" + blueprintKey
         : GetGeneralDocumentKey(generalTypeKey ?? string.Empty, generalMemberId ?? string.Empty);

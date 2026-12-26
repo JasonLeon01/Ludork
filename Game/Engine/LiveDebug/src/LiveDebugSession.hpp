@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BlueprintDebugger.hpp"
 #include "Snapshot.hpp"
 #include "Tiles.hpp"
 #include "View.hpp"
@@ -14,6 +15,8 @@ public:
     explicit LiveDebugSession(lua_State* state);
     ~LiveDebugSession();
     LuaValue handle(const LuaValue& request);
+    bool waitingForStartup() const noexcept;
+    void disconnect() noexcept;
 
 private:
     View currentView();
@@ -22,6 +25,7 @@ private:
                   std::string_view action);
     lua_State* state_;
     Snapshot snapshot_;
+    BlueprintDebugger debugger_;
     Tiles tiles_;
     LuaValue mapRef_;
     bool enabled_{};

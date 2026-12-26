@@ -24,10 +24,12 @@ public:
     ~LuaValue();
 
     static LuaValue fromStack(lua_State* state, int index);
+    static LuaValue fromThread(lua_State* state, int index, lua_State* main);
     static LuaValue table(lua_State* state);
     static LuaValue weakTable(lua_State* state, const char* mode);
     static LuaValue global(lua_State* state, std::string_view name);
     static LuaValue module(lua_State* state, std::string_view name);
+    void push(lua_State* target) const;
 
     template <class T>
     static LuaValue of(lua_State* state, const T& value) {
@@ -96,7 +98,6 @@ private:
     void push() const {
         push(state_);
     }
-    void push(lua_State* target) const;
     static LuaValue take(lua_State* state);
     static void checkCall(lua_State* state, int args, int results);
     static void put(lua_State* state, const LuaValue& v) {

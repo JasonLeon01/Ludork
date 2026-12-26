@@ -69,6 +69,23 @@ public sealed class BlueprintGraphPortViewModel : ConnectorViewModelBase, IDispo
     public bool IsEditorVisible => Model.IsEditorVisible || HasInputError;
     public bool IsExecution => Model.Kind == BlueprintGraphPortKind.Exec;
     public bool IsData => !IsExecution;
+    public bool IsWatched { get; private set; }
+    public string? DebugTip { get; private set; }
+
+    internal void SetDebugValue(string? value, bool watched)
+    {
+        string? tip = value is null ? null : DisplayTitle + Environment.NewLine + value;
+        if (tip != DebugTip)
+        {
+            DebugTip = tip;
+            OnPropertyChanged(nameof(DebugTip));
+        }
+        if (IsWatched != watched)
+        {
+            IsWatched = watched;
+            OnPropertyChanged(nameof(IsWatched));
+        }
+    }
     public IBrush ConnectorFill => IsConnected ? Brush : Brushes.Transparent;
     public IBrush Brush => HasInputError || Model.ValueDiagnostic is not null ? Ludork.Services.EditorTheme.Brush("Error")
         : Model.Kind == BlueprintGraphPortKind.Exec ? BlueprintGraphBrushes.Execution : BlueprintGraphBrushes.Parameter;

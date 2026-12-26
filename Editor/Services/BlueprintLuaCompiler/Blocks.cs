@@ -47,6 +47,7 @@ internal sealed partial class BlueprintLuaCompiler
                 line(1, "end");
             }
             line(1, signature);
+            emitEntry(2, entry);
             line(2, "return " + jump(entry, "{}"));
             line(1, "end");
             line(0, "end");
@@ -56,10 +57,14 @@ internal sealed partial class BlueprintLuaCompiler
         {
             foreach (Node dependency in node.Dependencies.Distinct())
                 line(depth, $"flow.read_{dependency.Label}(cache{context})");
-            foreach ((Node? upstream, int pin, _) in node.Inputs.Values)
+            foreach ((int inputIndex, (Node? upstream, int pin, _)) in node.Inputs)
             {
                 if (upstream is not null && pin > 0)
-                    line(depth, $"if cache.{upstream.Label}.n < {pin + 1} then error(\"Output pin out of range for {upstream.Label}\") end");
+                {
+                    int count = System.Math.Max(node.Parameters.Count, node.Member?.Parameters.Count ?? 0);
+                    string prepare = compiler.debugging ? $"Debug.Prepare(trace, {node.Index}, {count}, {inputIndex + 1}) " : "";
+                    line(depth, $"if cache.{upstream.Label}.n < {pin + 1} then {prepare}error(\"Output pin out of range for {upstream.Label}\") end");
+                }
             }
             string invoke = call(node, (source, pin) => $"cache.{source.Label}[{pin + 1}]");
             line(depth, $"cache.{node.Label} = table.pack({invoke})");
@@ -69,10 +74,13 @@ internal sealed partial class BlueprintLuaCompiler
         {
             if (node.Outputs.Count > 0 && !hasBranches(node))
             {
-                line(2, "return " + jump(node.Outputs.Values.First()));
+                (int outputPin, Node outputNode) = node.Outputs.First();
+                emitEdge(2, node, outputPin, outputNode);
+                line(2, "return " + jump(outputNode));
                 return;
             }
             Node? fallback = null;
+            int fallbackPin = 0;
             if (node.Outputs.Count > 0)
             {
                 line(2, "for index = 1, result.n == 0 and 1 or result.n do");
@@ -80,14 +88,20 @@ internal sealed partial class BlueprintLuaCompiler
                 {
                     string output = pinName(node, pin);
                     if (output == "default")
+                    {
                         fallback = next;
+                        fallbackPin = pin;
+                    }
                     string condition = match(node.Member!.ExecSplit, output, "result[index]");
                     line(3, $"if {condition} then");
+                    emitEdge(4, node, pin, next);
                     line(4, "return " + jump(next));
                     line(3, "end");
                 }
                 line(2, "end");
             }
+            if (fallback is not null)
+                emitEdge(2, node, fallbackPin, fallback);
             line(2, fallback is null ? "return table.unpack(result, 1, result.n)" : "return " + jump(fallback));
         }
 
@@ -112,6 +126,7 @@ internal sealed partial class BlueprintLuaCompiler
             {
                 HashSet<Node> reset = iterationReset(node, body);
                 line(3, $"function({outputs})");
+                emitLoopProgress(4, node, body, outputs, reset);
                 line(4, $"local iteration = {{ {node.Label} = table.pack({outputs}) }}");
                 foreach (Node source in used.OrderBy(value => value.Index))
                     if (source != node && !reset.Contains(source))
@@ -120,6 +135,7 @@ internal sealed partial class BlueprintLuaCompiler
                 line(3, "end,");
             }
             line(3, $"function({outputs})");
+            emitLoopProgress(4, node, completed, outputs);
             line(4, $"cache.{node.Label} = table.pack({outputs})");
             line(4, "return " + (completed is null ? outputs : jump(completed)));
             line(3, "end)");

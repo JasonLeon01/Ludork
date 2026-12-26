@@ -15,10 +15,10 @@ public:
     LuaValue actors(const View& view);
     LuaValue map(const View& view, const LuaValue& actors) const;
     LuaValue findActor(const std::string& id, const View& view) const;
+    LuaValue actorId(const LuaValue& actor);
+    LuaValue lookup(const std::string& id) const;
 
 private:
-    LuaValue actorId(const LuaValue& actor);
-
     LuaValue actorIds_;
     LuaValue actorsById_;
     std::uint64_t nextActorId_{};

@@ -7,6 +7,7 @@ struct lua_State;
 namespace ludork::standard::class_runtime::detail {
 
 bool hasExplicitNilField(lua_State* state, int targetIndex, int keyIndex);
+bool nextExplicitNilField(lua_State* state, int targetIndex);
 void clearExplicitNilField(lua_State* state, int targetIndex, int keyIndex);
 bool hasExplicitNilField(lua_glue::StateView lua,
                          const lua_glue::Object& target,

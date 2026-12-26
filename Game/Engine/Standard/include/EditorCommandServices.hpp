@@ -15,6 +15,15 @@ LUDORK_STANDARD_API bool sendEditorMessage(std::uint64_t connectionId,
 using EditorCommandBoolControlHandler = void (*)(bool enabled);
 using EditorCommandReloadHandler = void (*)(lua_State* state);
 
+struct EditorPauseHandlers {
+    void (*setPaused)(bool paused) noexcept {};
+    bool (*pumpEvents)(){};
+    void (*stop)() noexcept {};
+};
+
+LUDORK_STANDARD_API void setEditorPauseHandlers(
+    lua_State* state, EditorPauseHandlers handlers) noexcept;
+
 LUDORK_STANDARD_API void registerEditorCommandReloadHandler(
     lua_State* state, EditorCommandReloadHandler handler);
 LUDORK_STANDARD_API void unregisterEditorCommandReloadHandler(

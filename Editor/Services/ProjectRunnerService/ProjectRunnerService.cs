@@ -169,7 +169,7 @@ public sealed partial class ProjectRunnerService : IDisposable
 
             if (!options.IsStandaloneProject && !await NativeBuildState.CheckAsync(cancellation.Token))
                 return ProjectRunResult.Failed(ProjectRunFailure.BuildRequired, NativeBuildState.Detail);
-            if (!await ExportState.CheckAsync(cancellation.Token))
+            if (!await ExportState.CheckAsync(cancellation.Token, liveDebug: options.LiveDebug))
                 return ProjectRunResult.Failed(ProjectRunFailure.ExportRequired, ExportState.Detail);
 
             string executableName = OperatingSystem.IsWindows() ? "Main.exe" : "Main";
@@ -394,18 +394,19 @@ public sealed partial class ProjectRunnerService : IDisposable
     }
 
     private async Task<bool> sendBridgeBytesAsync(
-        byte[] json, long expectedRunGeneration, long? expectedConnectionGeneration = null)
+        byte[] json, long expectedRunGeneration, long? expectedConnectionGeneration = null,
+        CancellationToken cancellationToken = default)
     {
         if (json.Length > MaximumBridgeMessageSize)
             return false;
         byte[] payload = new byte[json.Length + 1];
         json.CopyTo(payload, 0);
         payload[^1] = (byte)'\n';
-        await commandWriteLock.WaitAsync();
+        await commandWriteLock.WaitAsync(cancellationToken);
         TcpClient? client = null;
         try
         {
-            if (expectedRunGeneration != RunGeneration)
+            if (cancellationToken.IsCancellationRequested || expectedRunGeneration != RunGeneration)
                 return false;
             lock (processLock)
             {

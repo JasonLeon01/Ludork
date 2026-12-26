@@ -1,9 +1,11 @@
 #include <LuaError.hpp>
 #include "ContainerRuntime.hpp"
+#include <ContainerContents.hpp>
 #include <JsonRuntimeProtocol.hpp>
 
 #include "ContainerRuntimeInternal.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -358,39 +360,53 @@ std::size_t containerStorageSize(const lua_glue::Object& value) {
     return 0;
 }
 
-std::vector<lua_glue::Object> containerChildren(const lua_glue::Object& value) {
+ContainerContents readContainer(const lua_glue::Object& value,
+                                std::size_t limit, std::size_t cursor) {
     lua_glue::StateView lua(value.lua_state());
-    std::vector<lua_glue::Object> result;
+    ContainerContents result;
     if (value.is<NativeList>()) {
-        const NativeList& list = value.as<NativeList&>();
-        result.reserve(list.length);
-        const lua_glue::Table values = sequenceValues(value);
-        for (std::size_t index = 1; index <= list.length; ++index) {
-            result.push_back(
-                exposedValue(lua, values.raw_get<lua_glue::Object>(index)));
-        }
-        return result;
-    }
-    if (value.is<NativeTuple>()) {
-        const NativeTuple& tuple = value.as<NativeTuple&>();
-        result.reserve(tuple.length);
-        const lua_glue::Table values = sequenceValues(value);
-        for (std::size_t index = 1; index <= tuple.length; ++index) {
-            result.push_back(values.raw_get<lua_glue::Object>(index));
-        }
-        return result;
-    }
-    if (value.is<NativeDict>()) {
+        result.kind = ContainerContents::Kind::List;
+        result.length = value.as<NativeList&>().length;
+    } else if (value.is<NativeTuple>()) {
+        result.kind = ContainerContents::Kind::Tuple;
+        result.length = value.as<NativeTuple&>().length;
+    } else if (value.is<NativeDict>()) {
         const NativeDict& dict = value.as<NativeDict&>();
-        result.reserve(dict.length * 2);
+        result.kind = ContainerContents::Kind::Dict;
+        result.length = dict.length;
+        if (limit == 0 || cursor >= dict.entries.size()) {
+            return result;
+        }
+        result.children.reserve(std::min(dict.length, limit) * 2);
         const lua_glue::Table keys = dictKeys(value);
-        for (std::size_t index = 0; index < dict.entries.size(); ++index) {
+        const lua_glue::Table values = dictValues(value);
+        for (std::size_t index = cursor; index < dict.entries.size(); ++index) {
             if (!dict.entries[index].alive) {
                 continue;
             }
-            result.push_back(keys.raw_get<lua_glue::Object>(index + 1));
-            result.push_back(dictEntryValue(lua, value, index));
+            if (result.children.size() / 2 == limit) {
+                result.next = index;
+                break;
+            }
+            result.children.push_back(
+                keys.raw_get<lua_glue::Object>(index + 1));
+            result.children.push_back(
+                exposedValue(lua, values.raw_get<lua_glue::Object>(index + 1)));
         }
+        return result;
+    }
+    if (limit == 0 || cursor >= result.length) {
+        return result;
+    }
+    const auto count = std::min(result.length - cursor, limit);
+    result.children.reserve(count);
+    const lua_glue::Table values = sequenceValues(value);
+    for (std::size_t index = cursor; index < cursor + count; ++index) {
+        result.children.push_back(
+            exposedValue(lua, values.raw_get<lua_glue::Object>(index + 1)));
+    }
+    if (cursor + count < result.length) {
+        result.next = cursor + count;
     }
     return result;
 }

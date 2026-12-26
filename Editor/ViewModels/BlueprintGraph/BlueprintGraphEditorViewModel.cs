@@ -20,6 +20,7 @@ public sealed class BlueprintGraphEditorViewModel : NodifyEditorViewModelBase
     private readonly Dictionary<Guid, BlueprintGraphNodeViewModel> nodesById = [];
     private readonly Dictionary<Guid, BlueprintGraphPortViewModel> portsById = [];
     private readonly Dictionary<Guid, BlueprintGraphConnectionViewModel> connectionsById = [];
+    private BlueprintGraphNodeViewModel? entryNode;
 
     public BlueprintGraphEditorViewModel(
         BlueprintGraphDocument document,
@@ -84,6 +85,24 @@ public sealed class BlueprintGraphEditorViewModel : NodifyEditorViewModelBase
         .OfType<BlueprintGraphNodeViewModel>()
         .Any(node => !node.Model.IsVirtual);
     public bool CanDeleteSelected => !IsReadOnly && CanCopySelected;
+
+    internal BlueprintGraphNodeViewModel? FindSavedNode(int index)
+    {
+        if (index == -1)
+            return entryNode;
+        return document.FindSavedNode(index) is BlueprintGraphNode model ? nodesById.GetValueOrDefault(model.Id) : null;
+    }
+
+    internal BlueprintGraphConnectionViewModel? FindExecutionLink(BlueprintGraphNode source, int pin, BlueprintGraphNode target)
+    {
+        BlueprintGraphPort? output = source.FindPort(BlueprintGraphPortDirection.Output, BlueprintGraphPortKind.Exec, pin);
+        if (output is null)
+            return null;
+        foreach (BlueprintGraphConnection link in document.GetPortConnections(output.Id))
+            if (link.Target.NodeId == target.Id)
+                return connectionsById.GetValueOrDefault(link.Id);
+        return null;
+    }
 
     internal void SynchronizeParameters(int index, JsonArray parameters)
     {
@@ -511,6 +530,8 @@ public sealed class BlueprintGraphEditorViewModel : NodifyEditorViewModelBase
     private BlueprintGraphNodeViewModel addNodeViewModel(BlueprintGraphNode node)
     {
         BlueprintGraphNodeViewModel viewModel = new(node, document, () => IsReadOnly);
+        if (node.IsEntry)
+            entryNode = viewModel;
         BlueprintGraphPortViewModel? findInput(string name)
         {
             return viewModel.Input

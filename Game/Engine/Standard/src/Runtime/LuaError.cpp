@@ -17,7 +17,6 @@ namespace {
 constexpr std::size_t NumberBufferSize = 128;
 constexpr int MaximumDescriptionDepth = 4;
 constexpr int MaximumDescriptionEntries = 32;
-constexpr std::size_t CallbackErrorBufferSize = 4096;
 
 std::string describeLuaValue(lua_State* state, int index, int depth,
                              std::unordered_set<const void*>& visited) {

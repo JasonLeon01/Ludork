@@ -20,9 +20,14 @@ internal sealed class BlueprintExport
     internal sealed record Snapshot(
         SortedDictionary<string, string> Inputs,
         SortedDictionary<string, string> Dependencies,
-        SortedDictionary<string, string> Outputs);
+        SortedDictionary<string, string> Outputs,
+        string? DebugHash = null);
 
-    private sealed record Unit(Document File, string Id, string Key, JsonObject Source);
+    private sealed record Unit(Document File, string Id, string Key, JsonObject Source)
+    {
+        internal string Graph => File.Section + "/" + Key;
+    }
+
     private readonly string projectPath;
     private readonly IReadOnlyDictionary<string, JsonObject> blueprints;
     private readonly Dictionary<string, Unit> units = new(StringComparer.Ordinal);
@@ -30,6 +35,7 @@ internal sealed class BlueprintExport
     private readonly SortedDictionary<string, string> outputs = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, string> dependencies = new(StringComparer.Ordinal);
     private readonly HashSet<Document> writes = [];
+    private BlueprintDebugCache? debugCache;
 
     internal BlueprintExport(string projectPath, Document[] documents, IReadOnlyDictionary<string, JsonObject> blueprints)
     {
@@ -40,7 +46,7 @@ internal sealed class BlueprintExport
             foreach ((string member, JsonObject source) in EmbeddedContent.Sources(file.Section, file.Data))
             {
                 string id = file.Section == "General" ? file.Path + "#" + member : file.Path;
-                string key = file.Section == "General" ? file.Key + "/" + member : file.Key;
+                string key = file.Section == "General" ? BlueprintDebugGraph.MemberKey(file.Key, member) : file.Key;
                 Unit unit = new(file, id, key, source);
                 units.Add(id, unit);
                 inputs.Add(id, EmbeddedContent.InputHash(file.Section, source));
@@ -110,13 +116,14 @@ internal sealed class BlueprintExport
             .Where(path => previous?.Dependencies.GetValueOrDefault(path) != dependencies.GetValueOrDefault(path))
             .ToHashSet(StringComparer.Ordinal);
         bool all = previous is null || changed.Any(path => !path.StartsWith(RuntimeConstants.MixinScriptPathPrefix, StringComparison.Ordinal));
-        Unit[] pending = units.Values.Where(unit => all || outputs[unit.Id] == "missing"
+        debugCache = new BlueprintDebugCache(projectPath, previous?.DebugHash);
+        Unit[] pending = units.Values.Where(unit => all || !debugCache.Programs.ContainsKey(unit.Graph) || outputs[unit.Id] == "missing"
             || previous!.Outputs.GetValueOrDefault(unit.Id) != outputs[unit.Id]
             || inputsChanged(unit, previous, changed)).OrderBy(unit => unit.Id, StringComparer.Ordinal).ToArray();
         if (pending.Length == 0)
-            return new Snapshot(inputs, dependencies, outputs);
+            return new Snapshot(inputs, dependencies, outputs, debugCache.Stage(units.Values.Select(unit => unit.Graph), batch));
 
-        JsonObject[] compiled = EditorValidationBatch.Run(pending,
+        BlueprintLuaCompiler.Output[] compiled = EditorValidationBatch.Run(pending,
             () => new BlueprintValidationWorker(projectPath, blueprints, general.Catalog, reads, generalData: general.General),
             (worker, unit) =>
             {
@@ -134,9 +141,7 @@ internal sealed class BlueprintExport
         string executable = OperatingSystem.IsWindows() ? "luac.exe" : "luac";
         string luac = EditorRuntimePaths.FindBuildTool(executable) ?? EditorRuntimePaths.FindFile(".tools", "Lua", executable)
             ?? throw new FileNotFoundException("The editor Lua compiler was not found: " + executable);
-        (string Id, string Lua)[] chunks = pending.SelectMany((unit, index) => new[] { "lua", "meta" }
-            .Select(field => (unit.Id + "." + field,
-                string.Join('\n', compiled[index][field]!.AsArray().Select(line => line!.GetValue<string>()))))).ToArray();
+        (string Id, string Lua)[] chunks = pending.SelectMany((unit, index) => validationChunks(unit.Id, compiled[index])).ToArray();
         await EditorValidationBatch.ForEachFileAsync(chunks, (chunk, cancellation) =>
             validateAsync(luac, chunk.Id, chunk.Lua, cancellation), token);
 
@@ -144,19 +149,20 @@ internal sealed class BlueprintExport
         for (int index = 0; index < pending.Length; index++)
         {
             Unit unit = pending[index];
-            if (JsonNode.DeepEquals(unit.Source["compiledContent"], compiled[index]))
+            debugCache.Programs[unit.Graph] = compiled[index].Debug;
+            if (JsonNode.DeepEquals(unit.Source["compiledContent"], compiled[index].Content))
                 continue;
-            unit.Source["compiledContent"] = compiled[index];
-            updated[unit.Id] = EmbeddedContent.Hash(compiled[index]);
+            unit.Source["compiledContent"] = compiled[index].Content;
+            updated[unit.Id] = EmbeddedContent.Hash(compiled[index].Content);
             writes.Add(unit.File);
         }
         foreach (Document file in writes.OrderBy(file => file.Path, StringComparer.Ordinal))
             batch.Write(Path.Combine(projectPath, file.Path), EmbeddedContent.Serialize(file.Data, file.Content));
-        return new Snapshot(inputs, dependencies, updated);
+        return new Snapshot(inputs, dependencies, updated, debugCache.Stage(units.Values.Select(unit => unit.Graph), batch));
     }
 
     internal bool CanWrite(ProjectExternalChangeService? externalChanges, CancellationToken token) =>
-        EditorValidationBatch.RunFiles(writes.ToArray(), file =>
+        debugCache is not null && debugCache.CanWrite() && EditorValidationBatch.RunFiles(writes.ToArray(), file =>
             EmbeddedContent.CanWrite(projectPath, file.Path, file.Content, externalChanges), token).All(current => current);
 
     private bool inputsChanged(Unit unit, Snapshot previous, HashSet<string> changed)
@@ -193,6 +199,14 @@ internal sealed class BlueprintExport
             unit = ancestor;
         }
         return true;
+    }
+
+    private static IEnumerable<(string Id, string Lua)> validationChunks(string id, BlueprintLuaCompiler.Output compiled)
+    {
+        yield return (id + ".lua", compiled.Lua);
+        yield return (id + ".meta", compiled.Meta);
+        if (compiled.Debug.Source != compiled.Lua)
+            yield return (id + ".debug.lua", compiled.Debug.Source);
     }
 
     private static async ValueTask validateAsync(string luac, string id, string lua, CancellationToken token)

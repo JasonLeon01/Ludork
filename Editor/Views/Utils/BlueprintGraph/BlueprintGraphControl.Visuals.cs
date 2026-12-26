@@ -173,11 +173,18 @@ public sealed partial class BlueprintGraphControl
                 parameter.InvalidateMeasuredSize();
         }
         else if (change.Property == IsVisibleProperty)
+        {
             queueAllParameterEditors();
+            refreshDebugger();
+        }
     }
 
     private void onGraphSizeChanged(object? sender, SizeChangedEventArgs args)
-        => queueAllParameterEditors();
+    {
+        queueAllParameterEditors();
+        if (followNode is int index && debug?.IsPaused == true)
+            centerNode(index, false);
+    }
 
     private void scheduleFinishGraphGesture()
     {

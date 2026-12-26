@@ -17,6 +17,7 @@ public:
     static sf::Time getDeltaTime();
 
     static void update();
+    static void setEditorPaused(bool paused) noexcept;
 
     BIND_METHOD()
     static float getSpeed();

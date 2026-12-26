@@ -69,7 +69,7 @@
                     <NativeMenuItem Header="{Binding NewUiAsset}" Command="{Binding NewUiAssetCommand}" />
                 </NativeMenu>
             </NativeMenuItem>
-            <NativeMenuItem Header="{Binding Database}" IsEnabled="{Binding CanEdit}">
+            <NativeMenuItem Header="{Binding Database}" IsEnabled="{Binding CanOpenBlueprintGraphs}">
                 <NativeMenu>
                     <NativeMenuItem Header="{Binding SystemConfig}" Command="{Binding SystemConfigCommand}" Gesture="F4" />
                     <NativeMenuItem Header="{Binding AnimationOverview}" Command="{Binding AnimationOverviewCommand}" Gesture="F5" />
@@ -409,15 +409,23 @@
                                                   StrokeJoin="Round" />
                                         </Viewbox>
                                     </Button>
-                                    <Border x:Name="LiveDebugBanner"
-                                            HorizontalAlignment="Left" VerticalAlignment="Top"
-                                            Background="{DynamicResource Editor.OverlayBrush}"
-                                            BorderBrush="{DynamicResource Editor.BorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="4" Padding="10,6" Margin="44,8,8,8"
-                                            IsVisible="False" IsHitTestVisible="False">
-                                        <TextBlock x:Name="LiveDebugStatus" Foreground="{DynamicResource Editor.TextMutedBrush}" />
-                                    </Border>
+                                    <Grid x:Name="LiveDebugBanner" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                          Margin="44,8,8,8" IsVisible="False">
+                                        <Border Background="{DynamicResource Editor.OverlayBrush}"
+                                                BorderBrush="{DynamicResource Editor.BorderBrush}"
+                                                BorderThickness="1" CornerRadius="4" IsHitTestVisible="False" />
+                                        <WrapPanel Orientation="Horizontal" Margin="11,7">
+                                            <TextBlock x:Name="LiveDebugStatus" Foreground="{DynamicResource Editor.TextMutedBrush}"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap" IsHitTestVisible="False" />
+                                            <Button x:Name="BlueprintPauseNext" Margin="10,0,0,0" Padding="8,3" />
+                                            <StackPanel x:Name="BlueprintPauseActions" Orientation="Horizontal"
+                                                        Margin="10,0,0,0" Spacing="6" IsVisible="False">
+                                                <Button x:Name="BlueprintPauseFocus" Padding="8,3" />
+                                                <Button x:Name="BlueprintPauseContinue" Padding="8,3" />
+                                            </StackPanel>
+                                            <ToggleButton x:Name="BlueprintBreakOnError" Margin="6,0,0,0" Padding="8,3" />
+                                        </WrapPanel>
+                                    </Grid>
                                     <Border x:Name="GameViewport"
                                             Background="{DynamicResource Editor.CanvasBrush}"
                                             IsVisible="False">

@@ -6,16 +6,27 @@ local functions = setmetatable({}, { __mode = "k" })
 local commonFunctions = setmetatable({}, { __mode = "k" })
 local literalCopiers = setmetatable({}, { __mode = "k" })
 
+---@class Global.Blueprint.Debugger
+---@field Program  fun(key: string, source: string, metadata: string): string
+---@field Parent   fun(entering: boolean)
+---@field Suspend  fun(context: integer, operation: Engine.AsyncOperation): integer?
+---@field Complete fun(invocation: integer, operation: Engine.AsyncOperation)
+---@field Abort    fun(context: integer)
+
+---@type Global.Blueprint.Debugger?
+local debugger = package.loaded["Ludork.BlueprintDebug"]
+
 ---@class Global.Blueprint.Frame
 ---@field id           integer
 ---@field key          string
 ---@field owner        any
 ---@field locals       table<string, any>
 ---@field classType?   Class.ClassType<any>
----@field locks?       table<string, boolean>
+---@field locks?       table<string, Global.Blueprint.Frame>
 ---@field parameters?  string[]
 ---@field arguments?   table
 ---@field completion?  fun()
+---@field active       integer
 ---@field pending      integer
 ---@field steps        integer
 ---@field actorOwner?  boolean
@@ -24,16 +35,36 @@ local literalCopiers = setmetatable({}, { __mode = "k" })
 ---@field finished?    boolean
 ---@field loops?       function[]
 
----@type Global.Blueprint.Frame | nil
-local current
+local runningThread = coroutine.running
+---@type Global.Blueprint.Frame?
+local mainFrame
+---@type table<thread, Global.Blueprint.Frame?>
+local contexts = setmetatable({}, { __mode = "k" })
 local serial = 0
+
+local function current()
+    local thread, main = runningThread()
+    if main then
+        return mainFrame
+    end
+    return contexts[thread]
+end
+
+local function memberSegment(member)
+    if member == "." or member == ".." then
+        return (member:gsub("%.", "%%2E"))
+    end
+    return (member:gsub("%%", "%%25"):gsub("/", "%%2F"):gsub("\\", "%%5C"))
+end
 
 local function decode(content, path)
     assert(Class.isInstance(content, "table"), "Invalid compiledContent in " .. path)
     local binary = Class.isInstance(content.lua, "string")
     ---@type "t" | "b"
     local mode = binary and "b" or "t"
-    local function chunk(field, suffix, environment)
+    ---@param field "lua" | "meta"
+    ---@return string
+    local function sourceOf(field)
         local value = content[field]
         local message = "Invalid compiledContent." .. field .. " in " .. path
         local source
@@ -47,11 +78,21 @@ local function decode(content, path)
             end
             source = table.concat(value, "\n")
         end
+        return source
+    end
+    local function chunk(source, suffix, environment)
         local fn, loadError = load(source, "@" .. path .. suffix, mode, environment)
         assert(fn, loadError)
         return fn
     end
-    local metadata = chunk("meta", "_meta.lua", {})()
+    local metaSource = sourceOf("meta")
+    local luaSource = sourceOf("lua")
+    if debugger then
+        assert(not binary, "Blueprint debugging requires editable source")
+        local key = path:sub(1, 5) == "Data/" and path:sub(6) or path:sub(6):gsub("%.", "/")
+        luaSource = debugger.Program(key, luaSource, metaSource)
+    end
+    local metadata = chunk(metaSource, "_meta.lua", {})()
     assert(Class.isInstance(metadata, "table"), "Expected metadata table")
     local name, info = next(metadata)
     assert(
@@ -60,7 +101,7 @@ local function decode(content, path)
     )
     ---@cast info table
     assert(Class.isInstance(info.attrs, "table"), "Missing attribute list in metadata")
-    local program = chunk("lua", ".lua", _G)(Runtime, metadata)
+    local program = chunk(luaSource, ".lua", _G)(Runtime, metadata, debugger)
     assert(Class.isInstance(program, "table"), "Expected Blueprint table")
     if not info.moduleReturn then
         for key, fn in pairs(program) do
@@ -90,9 +131,12 @@ function Runtime.LoadClass(content, path)
     return program
 end
 
-function Runtime.Functions(data, path)
+function Runtime.Functions(data, path, memberID)
     local cached = functions[data]
     if cached == nil then
+        if memberID then
+            path = "Data/General/" .. path .. "/" .. memberSegment(memberID)
+        end
         cached = loadProgram(data.compiledContent, path)
         functions[data] = cached
     end
@@ -168,6 +212,9 @@ local function abort(frame)
         return
     end
     frame.cancelled = true
+    if debugger then
+        debugger.Abort(frame.id)
+    end
     frame.loops = nil
     frame.completion = nil
     release(frame)
@@ -178,7 +225,7 @@ local function abort(frame)
 end
 
 local function finish(frame)
-    if stopped(frame) or frame.pending > 0 then
+    if stopped(frame) or frame.active > 0 or frame.pending > 0 then
         return
     end
     frame.finished = true
@@ -188,11 +235,33 @@ local function finish(frame)
     end
 end
 
+local scopeMeta = {
+    __close = function (scope)
+        contexts[runningThread()] = scope.previous
+        if not scope.returned then
+            scope.frame.active = scope.frame.active - 1
+            abort(scope.frame)
+        end
+    end,
+}
+
 local function enter(frame, fn, ...)
-    local previous = current
-    current = frame
-    local ok, result = pcall(fn, ...)
-    current = previous
+    ---@type boolean, any
+    local ok, result
+    local thread, main = runningThread()
+    frame.active = frame.active + 1
+    if main then
+        local previous = mainFrame
+        mainFrame = frame
+        ok, result = pcall(fn, ...)
+        mainFrame = previous
+    else
+        local scope <close> = setmetatable({ frame = frame, previous = contexts[thread] }, scopeMeta)
+        contexts[thread] = frame
+        ok, result = pcall(fn, ...)
+        scope.returned = true
+    end
+    frame.active = frame.active - 1
     if not ok then
         abort(frame)
         error(result, 0)
@@ -204,7 +273,7 @@ end
 ---@return Global.Blueprint.Frame
 local function newFrame(owner, key, locals)
     serial = serial + 1
-    return { id = serial, owner = owner, key = key, locals = locals or {}, pending = 0, steps = 0 }
+    return { id = serial, owner = owner, key = key, locals = locals or {}, active = 0, pending = 0, steps = 0 }
 end
 
 function Runtime.DefineClass(definition, metadata)
@@ -214,7 +283,7 @@ function Runtime.DefineClass(definition, metadata)
     local function execute(self, key, args, locals, completion)
         local locks = running[self]
         if locks == nil then
-            locks = {}
+            locks = setmetatable({}, { __mode = "v" })
             running[self] = locks
         elseif locks[key] then
             if completion then
@@ -228,7 +297,7 @@ function Runtime.DefineClass(definition, metadata)
         frame.completion = completion
         frame.parameters = info[key].parameters
         frame.arguments = args
-        locks[key] = true
+        locks[key] = frame
         return enter(frame, definition[key], self, table.unpack(args, 1, #frame.parameters))
     end
     function program.dispatch(self, key, values, locals, completion)
@@ -257,15 +326,17 @@ function Runtime.DefineClass(definition, metadata)
 end
 
 function Runtime.Locals()
-    return current and current.locals
+    local frame = current()
+    return frame and frame.locals
 end
 
 function Runtime.Owner()
-    return current and current.owner
+    local frame = current()
+    return frame and frame.owner
 end
 
 function Runtime.Parent(owner, key, args, locals)
-    local frame = assert(current, "Parent event requires a Blueprint context")
+    local frame = assert(current(), "Parent event requires a Blueprint context")
     local eventName = key or frame.key
     local classType = frame.classType or Class.type(owner)
     local context = locals or frame.locals
@@ -275,7 +346,16 @@ function Runtime.Parent(owner, key, args, locals)
         saved[index] = context[parameter]
         context[parameter] = assert(frame.arguments)[index]
     end
+    if debugger then
+        debugger.Parent(true)
+    end
+    local previous = mainFrame
+    mainFrame = frame
     local ok, result = pcall(Engine.BPBase.ExecuteParentEvent, owner, classType, eventName, args, nil, context)
+    mainFrame = previous
+    if debugger then
+        debugger.Parent(false)
+    end
     for index, name in ipairs(frame.parameters or {}) do
         context["__" .. name .. "__"] = saved[index]
     end
@@ -297,7 +377,7 @@ function Runtime.Common(data, name)
         local fn = handlers.common or handlers[table.orderedStringKeys(handlers)[1]]
         assert(fn, "Common function has no entry: " .. name)
         commonFunctions[data] = function ()
-            if current then
+            if current() then
                 return fn()
             end
             local result = enter(newFrame(nil, "common"), function ()
@@ -314,7 +394,12 @@ local function ownerDestroyed(frame)
 end
 
 function Runtime.Step()
-    local frame = assert(current, "Missing Blueprint execution context")
+    local thread, main = runningThread()
+    local frame = mainFrame
+    if not main then
+        frame = contexts[thread]
+    end
+    assert(frame, "Missing Blueprint execution context")
     if frame.cancelled or (frame.pending > 0 and ownerDestroyed(frame)) then
         abort(frame)
         return false
@@ -326,16 +411,19 @@ function Runtime.Step()
     return true
 end
 
-local function resumeLoops(frame)
+local function resumeLoops(frame, invocation, operation)
     local loops = frame.loops
     while loops and #loops > 0 and frame.pending == 0 and not frame.cancelled do
         local resume = table.remove(loops)
         resume()
     end
+    if debugger and invocation then
+        debugger.Complete(invocation, operation)
+    end
 end
 
 function Runtime.CanContinue(operation)
-    local frame = assert(current, "Missing Blueprint execution context")
+    local frame = assert(current(), "Missing Blueprint execution context")
     if stopped(frame) then
         return false
     end
@@ -347,7 +435,7 @@ function Runtime.CanContinue(operation)
 end
 
 function Runtime.Watch(operation, callback)
-    local frame = assert(current, "Missing Blueprint execution context")
+    local frame = assert(current(), "Missing Blueprint execution context")
     assert(not frame.synchronous, "General Data cannot wait for asynchronous work")
     assert(Class.isInstance(operation, Engine.AsyncOperation), "Latent node must return an Engine.AsyncOperation")
     if stopped(frame) then
@@ -360,6 +448,7 @@ function Runtime.Watch(operation, callback)
         frame.owner:trackAsyncOperation(operation)
     end
     frame.pending = frame.pending + 1
+    local invocation = debugger and debugger.Suspend(frame.id, operation)
     assert(Engine.latentManager):watch(operation, frame.id, function (value, done, cancelled)
         if stopped(frame) then
             return
@@ -368,7 +457,7 @@ function Runtime.Watch(operation, callback)
             abort(frame)
         elseif done then
             frame.pending = frame.pending - 1
-            enter(frame, resumeLoops, frame)
+            enter(frame, resumeLoops, frame, invocation, operation)
         else
             enter(frame, callback, value, operation)
         end
@@ -377,7 +466,7 @@ function Runtime.Watch(operation, callback)
 end
 
 local function iterate(body, completed, advance, last)
-    local frame = assert(current, "Missing Blueprint execution context")
+    local frame = assert(current(), "Missing Blueprint execution context")
     local function resume()
         while body and not frame.cancelled do
             local item, index = advance()

@@ -66,6 +66,18 @@ void TimeManager::update() {
                                std::memory_order_release);
 }
 
+void TimeManager::setEditorPaused(bool paused) noexcept {
+    const std::lock_guard<std::mutex> lock(writerMutex_);
+    if (!initialized_.load(std::memory_order_relaxed)) {
+        return;
+    }
+    if (paused) {
+        clock_.stop();
+    } else {
+        clock_.start();
+    }
+}
+
 float TimeManager::getSpeed() {
     return speed_.load(std::memory_order_acquire);
 }

@@ -465,6 +465,8 @@ public partial class MainWindow
             projectRunner.TextInputReceived -= onRuntimeTextInputReceived;
         }
         GamePanel.InputBatchReady -= onGameInputBatchReady;
+        if (projectSession is not null)
+            projectSession.BlueprintDebug.Changed -= onBlueprintDebugChanged;
         if (liveDebug is not null)
         {
             liveDebug.EditingContextChanged -= onLiveDebugEditingContextChanged;

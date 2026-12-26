@@ -8,6 +8,7 @@ namespace Ludork.ViewModels.BlueprintGraph;
 public sealed class BlueprintGraphConnectionViewModel : ConnectionViewModelBase
 {
     private readonly BlueprintGraphEditorViewModel editor;
+    private int traceIntensity;
 
     public BlueprintGraphConnectionViewModel(
         BlueprintGraphEditorViewModel editor,
@@ -25,8 +26,18 @@ public sealed class BlueprintGraphConnectionViewModel : ConnectionViewModelBase
     public bool IsTypeCompatible { get; }
     public string? Diagnostic { get; }
     public IBrush Stroke => !IsTypeCompatible ? Ludork.Services.EditorTheme.Brush("Error") : Model.Kind == BlueprintGraphPortKind.Exec
-        ? BlueprintGraphBrushes.Execution
+        ? BlueprintGraphBrushes.Trace(traceIntensity)
         : BlueprintGraphBrushes.Parameter;
+    public double StrokeWidth => 3 + 3d * traceIntensity / BlueprintGraphBrushes.FadeSteps;
+
+    internal void Highlight(int intensity)
+    {
+        if (traceIntensity == intensity)
+            return;
+        traceIntensity = intensity;
+        OnPropertyChanged(nameof(Stroke));
+        OnPropertyChanged(nameof(StrokeWidth));
+    }
 
     public override void DisconnectConnection(ConnectionViewModelBase connection)
     {

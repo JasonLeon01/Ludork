@@ -10,8 +10,11 @@ extern "C" {
 }
 
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <unordered_map>
 
 namespace ludork::standard::runtime {
@@ -31,9 +34,20 @@ struct EditorConsoleImpl {
     int inputInjectReference{LUA_NOREF};
     int shutdownReference{LUA_NOREF};
     EditorCommandReloadHandler reloadHandler{};
+    EditorPauseHandlers pauseHandlers;
+    std::thread::id ownerThread{std::this_thread::get_id()};
+    const std::function<bool()>* waiting{};
+    std::string_view debugActionPrefix;
+    std::string deferredMessages;
+    std::string deferredControl;
+    bool stopRequested{};
     std::unordered_map<std::string, EditorCommandBoolControlHandler>
         boolControlHandlers;
     bool connected{};
+
+    bool canReceive() const {
+        return !stopRequested && (!waiting || (*waiting)());
+    }
 };
 
 }  // namespace ludork::standard::runtime

@@ -36,6 +36,17 @@ bool sendEditorMessage(std::uint64_t, std::string_view) {
     return false;
 }
 
+EditorWaitResult pollEditorDebugMessages(lua_State*, std::string_view) {
+    return EditorWaitResult::Disconnected;
+}
+
+EditorWaitResult waitForEditorMessages(lua_State*, bool,
+                                       const std::function<bool()>&) {
+    return EditorWaitResult::Disconnected;
+}
+
+void setEditorPauseHandlers(lua_State*, EditorPauseHandlers) noexcept {}
+
 void registerEditorCommandReloadHandler(lua_State*,
                                         EditorCommandReloadHandler) {}
 

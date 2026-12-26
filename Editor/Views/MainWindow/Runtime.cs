@@ -118,8 +118,7 @@ public partial class MainWindow
 
     bool IProjectOperationInteraction.IsClosing => closingPrompt || closeConfirmed;
     bool IProjectOperationInteraction.IndividualWindow => viewModel?.IndividualWindow == true;
-    bool IProjectOperationInteraction.LiveDebugRequested => liveDebug?.Requested == true;
-    void IProjectOperationInteraction.PrepareRun() => prepareLiveDebug();
+    void IProjectOperationInteraction.PrepareRun(bool liveDebug) => prepareLiveDebug(liveDebug);
     void IProjectOperationInteraction.RestoreViewport() => restoreEditorViewport();
     Task<nint> IProjectOperationInteraction.PrepareViewportAsync(ProjectWindowMode mode) => prepareGameViewportAsync(mode);
 
@@ -384,7 +383,7 @@ public partial class MainWindow
 
     private async Task sendConsoleCommandAsync()
     {
-        if (projectRunner is null || consoleSendPending)
+        if (projectRunner is null || consoleSendPending || projectSession?.BlueprintDebug.BlocksMap == true)
             return;
         string command = ConsoleInput.Text?.Trim() ?? string.Empty;
         if (command.Length == 0)
@@ -445,7 +444,7 @@ public partial class MainWindow
     private void updateConsoleInputState()
     {
         bool available = projectRunner?.State == ProjectRunState.Running
-            && projectRunner.CanSendCommand;
+            && projectRunner.CanSendCommand && projectSession?.BlueprintDebug.BlocksMap != true;
         ConsoleInput.IsEnabled = available;
         ConsoleSendButton.IsEnabled = available
             && !consoleSendPending
@@ -539,8 +538,8 @@ public partial class MainWindow
         RightModePanel.IsEnabled = !active;
         setFileExplorersEnabled(!active);
         ActorOutliner.IsEnabled = !active;
-        documentWindows?.SetEnabled(!active);
         liveDebug?.SetRunState(state);
+        documentWindows?.SetEnabled(!active);
         updateLiveDebugControls();
         if (!active)
         {

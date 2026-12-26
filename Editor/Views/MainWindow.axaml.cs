@@ -101,7 +101,7 @@ public partial class MainWindow : Window, IProjectOperationInteraction
         projectOperations.StateChanged += onProjectOperationStateChanged;
         projectCompiler = new ProjectCompilerCoordinator(this, session, projectOperations);
         projectPack = new ProjectPackCoordinator(this, session, projectOperations, projectCompiler);
-        liveDebug = new LiveDebugCoordinator(session.MapWorkspace, session.GameData, projectRunner);
+        liveDebug = new LiveDebugCoordinator(session.MapWorkspace, session.GameData, projectRunner, session.BlueprintDebug);
         liveDebug.EditingContextChanged += onLiveDebugEditingContextChanged;
         liveDebug.Started += onLiveDebugStarted;
         liveDebug.Ended += onLiveDebugEnded;
@@ -114,6 +114,7 @@ public partial class MainWindow : Window, IProjectOperationInteraction
         toast = new Toast(this);
         initializeInteraction();
         documentWindows = new DocumentWindowCoordinator(this, session, showHelp);
+        session.BlueprintDebug.Changed += onBlueprintDebugChanged;
         DataContext = session.MainViewModel;
         populateLanguageMenu(session.MainViewModel);
         externalChanges = new ExternalChangesCoordinator(this, session);

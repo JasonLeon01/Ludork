@@ -49,6 +49,27 @@ public partial class MainWindow
         ConsoleInput.KeyDown += onConsoleInputKeyDown;
         ConsoleInput.TextChanged += (_, _) => onConsoleInputTextChanged();
         ConsoleSendButton.Click += onConsoleSendClick;
+        BlueprintPauseNext.Content = LocaleService.Get("BP_DEBUG_PAUSE");
+        ToolTip.SetTip(BlueprintPauseNext, LocaleService.Get("BP_DEBUG_PAUSE_NEXT"));
+        BlueprintPauseNext.Click += async (_, _) =>
+        {
+            if (projectSession?.BlueprintDebug is { CanPause: true } session)
+                await session.CommandAsync("pause");
+        };
+        BlueprintBreakOnError.Content = LocaleService.Get("BP_DEBUG_BREAK_ON_ERROR");
+        BlueprintBreakOnError.Click += (_, _) => projectSession?.BlueprintDebug.SetBreakOnError(BlueprintBreakOnError.IsChecked == true);
+        BlueprintPauseFocus.Content = LocaleService.Get("BP_DEBUG_CURRENT");
+        BlueprintPauseFocus.Click += (_, _) =>
+        {
+            if (projectSession?.BlueprintDebug.CurrentFrame is BlueprintDebugFrame frame)
+                projectSession.BlueprintDebug.SelectFrame(frame.Id);
+        };
+        BlueprintPauseContinue.Content = LocaleService.Get("BP_DEBUG_CONTINUE");
+        BlueprintPauseContinue.Click += async (_, _) =>
+        {
+            if (projectSession?.BlueprintDebug is { IsPaused: true } session)
+                await session.CommandAsync("continue");
+        };
         updateConsoleInputState();
         DataContextChanged += (_, _) => attachViewModel(DataContext as MainViewModel);
         MapList.AddHandler(ContextRequestedEvent, onMapListContextRequested, RoutingStrategies.Tunnel);
@@ -96,7 +117,13 @@ public partial class MainWindow
         GamePanel.InputBatchReady += onGameInputBatchReady;
         Deactivated += (_, _) => GamePanel.NotifyHostFocusLost();
         ActorInfoPanel.ActorTagChanged += onActorTagChanged;
-        ActorInfoPanel.BlueprintOpenRequested += (_, reference) => viewModel?.Actions.OpenBlueprint(reference);
+        ActorInfoPanel.BlueprintOpenRequested += (_, reference) =>
+        {
+            if (ActorInfoPanel.RuntimeActorId is string actorId)
+                documentWindows?.OpenRuntimeActor(reference, actorId);
+            else
+                viewModel?.Actions.OpenBlueprint(reference);
+        };
         ActorInfoPanel.BlueprintLocateRequested += onBlueprintLocateRequested;
         if (projectRunner is not null)
         {

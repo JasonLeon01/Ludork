@@ -18,10 +18,11 @@ local Runtime = {}
 ---@return Global.Blueprint.Program
 function Runtime.LoadClass(content, path) end
 
----@param data Global.Data.GraphData
----@param path string
+---@param data      Global.Data.GraphData
+---@param path      string                Common Function resource path or General Data type key.
+---@param memberID? string                General Data member whose events share one graph.
 ---@return table<string, function>
-function Runtime.Functions(data, path) end
+function Runtime.Functions(data, path, memberID) end
 
 ---@param value  any
 ---@param schema any

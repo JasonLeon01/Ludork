@@ -2,6 +2,7 @@
 
 #include <StandardApi.hpp>
 
+#include <cstddef>
 #include <string>
 #include <memory>
 #include <stdexcept>
@@ -11,6 +12,8 @@
 struct lua_State;
 
 namespace ludork::standard {
+
+inline constexpr std::size_t CallbackErrorBufferSize = 4096;
 
 class LUDORK_STANDARD_API LuaScriptError final : public std::runtime_error {
 public:

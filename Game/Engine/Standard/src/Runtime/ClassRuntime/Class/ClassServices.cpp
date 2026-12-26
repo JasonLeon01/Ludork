@@ -114,6 +114,10 @@ lua_glue::Table getOwnKeys(lua_glue::StateView lua,
     return detail::ownKeyList(lua, target);
 }
 
+bool nextExplicitNilField(lua_State* state, int targetIndex) {
+    return detail::nextExplicitNilField(state, targetIndex);
+}
+
 bool rawEqual(const lua_glue::Object& left, const lua_glue::Object& right) {
     return detail::objectsRawEqual(left, right);
 }

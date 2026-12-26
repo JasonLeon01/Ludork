@@ -186,6 +186,7 @@ void addInfo(const LuaValue& result, const LuaValue& actor,
 LiveDebugSession::LiveDebugSession(lua_State* state)
     : state_(state),
       snapshot_(state),
+      debugger_(state, snapshot_),
       tiles_(state),
       mapRef_(LuaValue::weakTable(state, "v")) {}
 
@@ -265,8 +266,25 @@ LuaValue LiveDebugSession::poll(const LuaValue& request, const View& view,
     return result;
 }
 
+bool LiveDebugSession::waitingForStartup() const noexcept {
+    return debugger_.waitingForStartup();
+}
+
+void LiveDebugSession::disconnect() noexcept {
+    debugger_.disconnect();
+}
+
 LuaValue LiveDebugSession::handle(const LuaValue& request) {
     auto action = request.get("action").string();
+    if (action.starts_with("blueprint")) {
+        return debugger_.handle(request, action);
+    }
+    if (debugger_.blocksMap()) {
+        auto result = LuaValue::table(state_);
+        result.set("success", true);
+        result.set("blocked", true);
+        return result;
+    }
     if (action == "start") {
         enabled_ = true;
     }

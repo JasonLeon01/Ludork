@@ -25,22 +25,27 @@ internal sealed class BlueprintEditorWindowCollection
     public void Open(
         Window owner,
         BlueprintEditorDocument? document,
-        Func<BlueprintEditorDocument, BlueprintEditorWindow> createWindow)
+        Func<BlueprintEditorDocument, BlueprintEditorWindow> createWindow,
+        BlueprintDebugPosition? position = null)
     {
         if (document is null)
             return;
         if (Find(document.DocumentKey) is BlueprintEditorWindow existing)
         {
             document.Dispose();
-            if (!existing.Reload())
+            if (!existing.IsDebugging && position is null && !existing.Reload())
                 return;
             existing.Show();
             existing.Activate();
+            if (position is not null)
+                existing.Navigate(position);
             return;
         }
         BlueprintEditorWindow window = createWindow(document);
         windows[document.DocumentKey] = window;
         window.Closed += (_, _) => windows.Remove(window.Document.DocumentKey);
+        if (position is not null)
+            window.Navigate(position);
         window.Show(owner);
     }
 }

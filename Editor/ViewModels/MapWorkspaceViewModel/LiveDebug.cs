@@ -39,6 +39,7 @@ public sealed partial class MapWorkspaceViewModel
         selectedDocumentKey = null;
         if (session is not null)
             session.Changed += onRuntimeMapChanged;
+        OnPropertyChanged(nameof(IsLiveDebugActive));
         RefreshLiveDebugState();
         syncLayerTileset();
     }
@@ -46,7 +47,6 @@ public sealed partial class MapWorkspaceViewModel
     public void RefreshLiveDebugState()
     {
         OnPropertyChanged(nameof(CanUseMapTools));
-        OnPropertyChanged(nameof(IsLiveDebugActive));
         if (liveDebugSession is not null && liveDebugSession.MapKey != SelectedMap?.Key)
         {
             selectingRuntimeMap = true;

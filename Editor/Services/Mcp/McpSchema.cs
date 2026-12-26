@@ -32,6 +32,8 @@ internal static class McpSchema
     }
 
     internal static JsonObject Integer(string description) => new() { ["type"] = "integer", ["description"] = description };
+    internal static JsonObject Int64(string description) => new()
+        { ["type"] = "integer", ["format"] = "int64", ["description"] = description };
     internal static JsonObject Boolean(string description) => new() { ["type"] = "boolean", ["description"] = description };
 
     internal static void CheckPluginInput(JsonObject schema)
@@ -74,7 +76,8 @@ internal static class McpSchema
         bool valid = schema["type"]?.GetValue<string>() switch
         {
             "string" => value?.GetValueKind() == JsonValueKind.String,
-            "integer" => value is JsonValue number && number.TryGetValue(out int _),
+            "integer" => value is JsonValue number && (number.TryGetValue(out int _)
+                || schema["format"]?.GetValue<string>() == "int64" && number.TryGetValue(out long _)),
             "boolean" => value?.GetValueKind() is JsonValueKind.True or JsonValueKind.False,
             "number" => value?.GetValueKind() == JsonValueKind.Number,
             "object" => value is JsonObject,

@@ -299,6 +299,22 @@ public sealed class BlueprintGraphDocument
     internal BlueprintGraphNode? FindSavedNode(int index)
         => savedNodes.GetValueOrDefault(index);
 
+    internal (int[] Forward, int[] Backward)? GetIndexChanges()
+    {
+        if (!structuralChange)
+            return null;
+        int[] backward = Nodes.Where(node => !node.IsVirtual)
+            .Select(node => savedNodeIndices.GetValueOrDefault(node.Id, -1)).ToArray();
+        if (backward.Length == savedNodeIndices.Count && !backward.Where((index, current) => index != current).Any())
+            return ([], []);
+        int[] forward = new int[savedNodeIndices.Count];
+        Array.Fill(forward, -1);
+        for (int current = 0; current < backward.Length; current++)
+            if (backward[current] >= 0)
+                forward[backward[current]] = current;
+        return (forward, backward);
+    }
+
     private void publishChanged()
     {
         if (updateDepth != 0)

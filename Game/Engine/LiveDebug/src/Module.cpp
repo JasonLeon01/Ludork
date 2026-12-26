@@ -1,4 +1,5 @@
 #include "Module.hpp"
+#include "BlueprintDebugValues.hpp"
 
 #include <LuaError.hpp>
 #include <LudorkGenerated/EditorProtocolConstants.hpp>
@@ -8,6 +9,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ludork::live_debug {
@@ -34,6 +36,24 @@ Module::Module(lua_State* state)
       encode_(LuaValue::module(state, "cjson").get("encode")),
       session_(state) {}
 
+void Module::waitForStartup() {
+    const auto result = standard::waitForEditorMessages(state_, true, [this] {
+        return session_.waitingForStartup();
+    });
+    switch (result) {
+        case standard::EditorWaitResult::Completed:
+            return;
+        case standard::EditorWaitResult::Stopped:
+            throw std::runtime_error("Live Debug startup was cancelled");
+        case standard::EditorWaitResult::Disconnected:
+            throw std::runtime_error("Live Debug disconnected during startup");
+        case standard::EditorWaitResult::TimedOut:
+            throw std::runtime_error(
+                "Timed out waiting for the editor to "
+                "configure Blueprint debugging");
+    }
+}
+
 std::string_view Module::type() const noexcept {
     return protocol::BridgeLiveDebug;
 }
@@ -54,6 +74,11 @@ void Module::consumeMessage() noexcept {
 void Module::clearMessages() noexcept {
     messages_.clear();
     bytes_ = 0;
+    session_.disconnect();
+}
+
+void Module::moduleRegistered(std::string_view name) {
+    registerBlueprintDebugReaders(state_, name);
 }
 
 bool Module::receive(int index) {
@@ -142,10 +167,12 @@ void Module::queue(const std::string& id, const std::string& run,
 #else
 #define MODULE_EXPORT __attribute__((visibility("default")))
 #endif
-extern "C" MODULE_EXPORT int ludork_open_editor_module_v1(lua_State* state) {
+extern "C" MODULE_EXPORT int ludork_open_editor_module_v2(lua_State* state) {
     return ludork::standard::protectedLuaCallback(state, [state] {
-        ludork::standard::installEditorMessageHandler(
-            state, std::make_unique<ludork::live_debug::Module>(state));
+        auto module = std::make_unique<ludork::live_debug::Module>(state);
+        auto& debugger = *module;
+        ludork::standard::installEditorMessageHandler(state, std::move(module));
+        debugger.waitForStartup();
         return 0;
     });
 }

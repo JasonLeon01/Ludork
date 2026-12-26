@@ -18,6 +18,7 @@ internal static class McpRegistry
         McpAuthoring.Tools(),
         McpFiles.Tools(),
         McpTasks.Tools(),
+        McpBlueprintDebug.Tools(),
         [new McpTool("capabilities", "Discover the Ludork version, project, permissions, supported sections and available tools. Does not start the desktop.",
             McpAccess.Read, McpSchema.Object(), (context, _, _) => Task.FromResult<object>(Describe(context.Options, context.Registry)), ToolExecution.Local)]);
 

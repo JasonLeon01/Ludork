@@ -26,6 +26,11 @@ constexpr const char* TASKS_KEY = "Ludork.Standard.AsyncTasks";
 constexpr const char* THREAD_POOL_KEY = "Ludork.Standard.AsyncThreadPool";
 constexpr const char* ACTIVE_TASK_KEY = "Ludork.Standard.ActiveAsyncTask";
 constexpr const char* STOPPING_KEY = "Ludork.Standard.AsyncTasksStopping";
+double pausedSeconds{};
+
+double taskTime() {
+    return performanceCounter() - pausedSeconds;
+}
 
 lua_glue::Table registryTable(lua_glue::StateView lua, const char* key) {
     lua_glue::Table registry = lua.registry();
@@ -165,7 +170,7 @@ void updateTask(lua_glue::StateView lua, lua_glue::Table& task, double now) {
         delay = std::max(0.0, lua_tonumber(thread, -resultCount));
     }
     lua_settop(thread, 0);
-    task.raw_set("deadline", performanceCounter() + delay);
+    task.raw_set("deadline", taskTime() + delay);
 }
 
 std::string recordTaskFailure(lua_State* state, lua_glue::Table& task,
@@ -206,7 +211,12 @@ void dispatchTask(lua_glue::StateView lua, lua_glue::Table& task, double now) {
 }  // namespace
 
 void initialize(lua_glue::StateView lua) {
+    pausedSeconds = 0.0;
     lua.registry().raw_set(STOPPING_KEY, lua_glue::nil);
+}
+
+void excludePausedTime(double seconds) noexcept {
+    pausedSeconds += seconds;
 }
 
 int pushActiveTask(lua_State* state) {
@@ -280,7 +290,7 @@ void update(lua_glue::StateView lua) {
     lua_glue::Table taskList = registryTable(lua, TASKS_KEY);
     const std::size_t originalCount = taskList.size();
     std::exception_ptr fatalError;
-    const double now = performanceCounter();
+    const double now = taskTime();
     for (std::size_t index = 1; index <= originalCount; ++index) {
         lua_glue::Table task = taskList.raw_get<lua_glue::Table>(index);
         try {

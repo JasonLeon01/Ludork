@@ -91,6 +91,25 @@ bool hasExplicitNilField(lua_State* state, int targetIndex, int keyIndex) {
     return present;
 }
 
+bool nextExplicitNilField(lua_State* state, int targetIndex) {
+    targetIndex = lua_absindex(state, targetIndex);
+    if (!pushExplicitNilFields(state, targetIndex, false)) {
+        lua_pop(state, 1);
+        return false;
+    }
+    lua_insert(state, -2);
+    while (lua_next(state, -2)) {
+        lua_pop(state, 1);
+        if (!hasRawValue(state, targetIndex, lua_gettop(state))) {
+            lua_remove(state, -2);
+            lua_pushnil(state);
+            return true;
+        }
+    }
+    lua_pop(state, 1);
+    return false;
+}
+
 void clearExplicitNilField(lua_State* state, int targetIndex, int keyIndex) {
     targetIndex = lua_absindex(state, targetIndex);
     keyIndex = lua_absindex(state, keyIndex);

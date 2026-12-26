@@ -32,7 +32,7 @@ public sealed partial class ProjectRunnerService
         liveDebugRequests[requestId] = pending;
         try
         {
-            if (!await sendBridgeBytesAsync(json, generation, connection))
+            if (!await sendBridgeBytesAsync(json, generation, connection, cancellationToken))
                 return null;
             return await pending.Completion.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
         }

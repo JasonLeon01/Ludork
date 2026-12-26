@@ -107,7 +107,7 @@ bool loadEditorModule(lua_State* state,
     lua_getglobal(state, "package");
     lua_getfield(state, -1, "loadlib");
     lua_pushlstring(state, file.data(), file.size());
-    lua_pushliteral(state, "ludork_open_editor_module_v1");
+    lua_pushliteral(state, "ludork_open_editor_module_v2");
     int status = ludork::standard::protectedLuaCall(state, 2, 2);
     if (status == LUA_OK && lua_isfunction(state, -2)) {
         lua_pop(state, 1);
@@ -122,7 +122,8 @@ bool loadEditorModule(lua_State* state,
     lua_settop(state, base);
     ludork::application::detail::reportStartupError(
         "Cannot load editor module " + file +
-        ". Rebuild or update the project runtime. " + message);
+        ". Rebuild the C++ Source project or update the Standalone runtime. " +
+        message);
     return false;
 }
 #endif
