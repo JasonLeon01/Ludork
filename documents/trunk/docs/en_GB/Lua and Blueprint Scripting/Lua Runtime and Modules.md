@@ -97,7 +97,7 @@ The main thread and all coroutines within one Lua VM share a single native sessi
 
 ## Live Debug
 
-Live Debug edits Actor state inside an editor-launched game, including Actors spawned at runtime. Edits are transient and are neither saved to project data nor reapplied when instances rebuild. See [Live Debug](<../Editor User Guide/Run Debug and Package.md#live-debug>) for the editor controls.
+[Blueprint debugging](<../Editor User Guide/Run Debug and Package.md#blueprint-debugger>) can pause a graph before a map scene exists. The graph inspector is read-only. For live edits to Actor state, including runtime-spawned Actors, see [Live map editing](<../Editor User Guide/Run Debug and Package.md#live-map-editing>). These edits affect only the current instances and do not update project data.
 
 The native module automatically recognises an active `Source.Scenes.MapSceneBase` (or subclass) while it accepts gameplay requests; project scripts need no registration. Implement either optional method below to keep custom gameplay state in sync with live edits:
 
@@ -106,7 +106,7 @@ The native module automatically recognises an active `Source.Scenes.MapSceneBase
 
 ## Lua hot reload
 
-In an editor-launched Debug or Release game running from loose `Scripts/` sources, save your edits and enter `$r` in the Console. On the next Console update (between gameplay callbacks), the runtime updates loaded project modules and used Script Mixins while keeping the active scene, live objects and Lua VM intact. Packed or compiled-only scripts do not support hot reload.
+In an editor-launched Debug or Release game running from loose `Scripts/` sources, save your edits and enter `$r` in the Console. Resume from a Blueprint pause before sending the command. On the next Console update (between gameplay callbacks), the runtime updates loaded project modules and used Script Mixins while keeping the active scene, live objects and Lua VM intact. Packed or compiled-only scripts do not support hot reload.
 
 ### What updates and what requires a restart
 

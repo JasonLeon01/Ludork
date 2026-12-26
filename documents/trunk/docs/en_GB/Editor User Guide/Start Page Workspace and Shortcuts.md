@@ -112,6 +112,8 @@ The primary modifier is `Ctrl` on Windows and `Command` on macOS.
 | `F9` | Game Variables |
 | `F10` | General Data |
 
+In a graph window, `F9` toggles a breakpoint on one selected, reachable execution node. The [Blueprint debugger](<Run Debug and Package.md#blueprint-debugger>) handles `F5`, `F10`, `F11` and `Shift+F11` while paused. At an error pause only `F5` resumes execution.
+
 - World maps, curves and reference trees fit their contents again. Other views return to their default scale, normally 100%. In File Explorer, only the current tab changes. The shortcut leaves Actor and asset properties unchanged and is inactive while editing text or numbers.
 - **Context-specific `F2` rename:** Renames the selected event tab (Blueprint editor), Common Function (Common Functions window), file (File Explorer on Windows/Linux; unavailable on macOS) or time tag (animation or common particle editor). Windows do not display an `F2` hint.
 - **Dialog keys:** Single-button hint and error dialogs close with `Enter`, `Return`, `Space` or `Escape`. Confirmation dialogs confirm with `Enter`, `Return` or `Space`, and cancel with `Escape`.
@@ -165,7 +167,7 @@ It lists installed VS Code and Cursor, plus installed CLion and Windows Visual S
 
 ## Console and performance monitor
 
-**Console** collects plug-in, build and runtime output and accepts input only while a compatible runtime connection is active. Open **Edit → Development Tools and Settings → Performance Monitor** to view live frame, logic and memory samples while the game runs.
+**Console** collects plug-in, build and runtime output and accepts input only while a compatible runtime connection is active and the Blueprint debugger is neither connecting nor paused. Open **Edit → Development Tools and Settings → Performance Monitor** to view live frame, logic and memory samples while the game runs.
 
 Performance Monitor keeps the last 30 seconds of samples. Use the mouse wheel over the graph or drag the horizontal scrollbar to review a five-second interval. The graph and statistics stay on that interval until it ages out. Hover to inspect a frame and click to lock it. Click the same frame again, select **Live Follow** or scroll to the right edge to return to live data.
 

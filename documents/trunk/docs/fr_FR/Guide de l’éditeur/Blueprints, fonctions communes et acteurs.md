@@ -68,7 +68,7 @@ Faites un clic droit sur un nœud modifiable dans un graphe de Blueprint, de fon
 
 ### Raccourcis du graphe
 
-Pour les raccourcis globaux de l’éditeur et les modificateurs principaux, voir [Raccourcis globaux](<Page d’accueil, espace de travail et raccourcis.md#raccourcis-globaux>).
+Pour les raccourcis globaux de l’éditeur et les modificateurs principaux, voir [Raccourcis globaux](<Page d’accueil, espace de travail et raccourcis.md#raccourcis-globaux>). Le [débogueur de Blueprints](<Exécution, débogage et empaquetage.md#débogueur-de-blueprints>) permet de suivre l’exécution et d’entrer dans une fonction commune ou un événement parent.
 
 | Raccourci | Action |
 |---|---|
@@ -80,6 +80,7 @@ Pour les raccourcis globaux de l’éditeur et les modificateurs principaux, voi
 | `Touches fléchées` | Déplacer les nœuds modifiables sélectionnés d’une unité de graphe |
 | `Delete` | Supprimer les nœuds modifiables sélectionnés |
 | `Ctrl+glisser` sur le canevas vide | Sélectionner par rectangle les nœuds contenus au relâchement |
+| `F9` | Ajouter ou supprimer un point d’arrêt si un seul nœud d’exécution accessible est sélectionné |
 
 Le nœud d’entrée virtuel est positionné automatiquement et exclu de la sélection globale, du déplacement par touches, de la duplication et de la suppression (les nœuds d’appel Parent sont modifiables). Les raccourcis cèdent le pas aux champs de saisie focalisés et les actions de modification sont désactivées dans les graphes en lecture seule. Les graphes des membres des données générales n’exposent que les événements du type, n’ont pas d’attributs de classe et n’autorisent pas les nœuds latents (voir [Données générales et configuration des textes](<Données générales et configuration des textes.md>)).
 

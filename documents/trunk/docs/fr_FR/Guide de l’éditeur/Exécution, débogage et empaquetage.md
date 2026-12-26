@@ -29,7 +29,7 @@ Une boîte de dialogue de progression suit l’étape en cours, et les journaux 
 
 Si la compilation d’un Blueprint ou d’un graphe de matériau échoue lors de l’exportation automatique, l’éditeur signale l’erreur et ouvre le projet pour vous permettre de corriger le graphe et de relancer l’exportation. Il ignore les fichiers JSON de matériau illisibles sans les modifier. Une défaillance des outils de compilation ou d’exportation interrompt l’ouverture et affiche le chemin du journal.
 
-De simples modifications des sources ne déclenchent pas de recompilation automatique à l’ouverture. Supprimer `EditorCache` déclenche une nouvelle préparation à la prochaine ouverture pour les projets C++ Source ; les projets Standalone exigent une exportation explicite avant le lancement.
+De simples modifications des sources ne déclenchent pas de recompilation automatique à l’ouverture. **Supprimer `EditorCache` efface aussi les [points d’arrêt et les espions](#paramètres-du-débogueur) du projet.** Les projets C++ Source relancent la préparation à la prochaine ouverture. Les projets Standalone exigent une exportation explicite avant le lancement.
 
 Si les fichiers générés existent mais que des champs de Blueprint ou des surcharges d’acteurs sur la carte échouent à la validation de schéma, l’éditeur propose **Reconstruire et exporter le projet**. Confirmez pour recompiler, exporter, recharger et valider une nouvelle fois ; choisissez **Annuler** pour quitter l’application. Les erreurs qui persistent après cette tentative apparaissent dans la boîte de dialogue standard de données invalides, sans répéter l’invite. Un JSON invalide à lui seul ne déclenche pas cette récupération.
 
@@ -39,7 +39,7 @@ Après la première compilation et exportation réussies, **Lancer** propose **C
 
 - **Verrous d’édition :** la préparation de la compilation, de l’exportation et du lancement désactive le déclenchement répété des actions, l’édition des documents ouverts, Annuler/Rétablir et les raccourcis d’édition jusqu’à la fin. La sortie normale, l’annulation et les échecs rétablissent l’édition ; fermer le projet annule la préparation en cours.
 - **Suivi de la progression :** un indicateur animé apparaît sur la barre d’outils pendant la préparation, la compilation, l’exportation et l’empaquetage (survolez-le pour voir l’étape en cours) sans quitter l’onglet actif ; ouvrez **Console** manuellement pour consulter les journaux. L’enregistrement et les vérifications de références utilisent la [boîte de dialogue de progression de l’édition](<Page d’accueil, espace de travail et raccourcis.md#édition-et-enregistrement>) partagée.
-- **Fenêtre indépendante :** ouvre une fenêtre de jeu distincte tout en gardant la carte ou le monde sélectionné visible dans l’éditeur. Les verrous d’édition s’appliquent pendant l’exécution du jeu, sauf si **Débogage en direct** a été activé avant le lancement ; Console, Moniteur de performances et Aide restent disponibles.
+- **Fenêtre indépendante :** ouvre le jeu dans une fenêtre séparée tout en gardant la carte ou le monde sélectionné visible dans l’éditeur. L’édition du projet reste verrouillée pendant le jeu. Le [débogage en direct](#débogage-en-direct) permet de déboguer des Blueprints et de modifier le jeu en cours. La Console, le Moniteur de performances et l’Aide restent disponibles.
 - **Mode intégré (Windows uniquement) :** affiche le runtime à l’intérieur de l’éditeur et verrouille la disposition de la fenêtre d’affichage du jeu. Les autres plateformes utilisent toujours une fenêtre indépendante. Si le handle de fenêtre intégrée Windows n’est pas disponible, l’opération échoue avec `EmbeddedHandleUnavailable`.
 
 ## Compilateur du projet Windows
@@ -80,17 +80,90 @@ Dans un projet C++ Source créé avec **Inclure le serveur**, cliquez sur la fl�
 
 ## Débogage en direct
 
-Activez **Édition → Outils de développement et paramètres → Débogage en direct** avant de cliquer sur **Lancer** pour modifier la carte en cours d’exécution directement depuis l’éditeur. Cette préférence est désactivée par défaut, ne peut pas être modifiée pendant la préparation ou l’exécution et exige **Fenêtre indépendante** (le passage en mode intégré la décoche et la désactive). La préparation, la compilation et l’exportation conservent les verrous d’édition standard.
+Avant de cliquer sur **Lancer**, activez **Édition → Outils de développement et paramètres → Débogage en direct** pour suivre l’exécution des Blueprints et modifier la carte en jeu. Cette option, désactivée par défaut, exige le mode **Fenêtre indépendante**. Le passage en mode intégré la décoche et la désactive. Vous ne pouvez pas la changer pendant la préparation ou l’exécution. Les verrous d’édition habituels s’appliquent pendant la compilation, l’exportation et la préparation du lancement.
 
-Le jeu charge le [module natif de débogage](<../Développement C++ natif/Compilation et organisation des modules.md#architecture-des-modules>) uniquement lorsqu’il est lancé via **Lancer** avec le débogage en direct activé. Si le module est absent ou incompatible, le démarrage échoue avec une erreur ; recompilez le projet C++ Source ou mettez à jour le runtime Standalone. Tous les paquets joueur excluent ce module, y compris les paquets de test interne.
+Le jeu ne charge le [module natif de débogage](<../Développement C++ natif/Compilation et organisation des modules.md#architecture-des-modules>) que lorsqu’il est lancé via **Lancer** avec le débogage en direct activé. Si le module est absent ou incompatible, le lancement échoue ; recompilez le projet C++ Source ou mettez à jour le runtime Standalone. Si le cache de débogage des Blueprints manque ou n’est plus à jour, relancez l’[exportation](<../Scripts Lua et Blueprint/Scripts Blueprint/Flux d’exécution, événements et variables.md#compilation-des-blueprints>). Les paquets joueur, y compris les paquets de test interne, excluent le module et le cache.
 
 L’ouverture d’un projet existant ne le migre pas automatiquement. Si l’empaquetage signale une ancienne implémentation du débogage en direct, mettez à jour ensemble les scripts du projet et le runtime natif : supprimez les anciens scripts de débogage, retirez leurs appels d’enregistrement du script d’entrée et des scènes de carte, puis transférez les comportements personnalisés vers les [méthodes facultatives de la scène et de l’acteur](<../Scripts Lua et Blueprint/Runtime Lua et modules.md#débogage-en-direct>).
 
-Pendant l’exécution, l’éditeur suit la carte ordinaire actuelle du joueur ou l’enfant actif du monde composite ; le changement manuel de carte est désactivé. Les trous du monde, les cartes en cours de chargement, les scènes sans joueur actif et les sessions déconnectées sont en lecture seule.
+L’**Explorateur de fichiers** permet de parcourir et de localiser les ressources, ainsi que d’ouvrir les Blueprints, les fonctions communes et les données générales pour les déboguer. La création, le renommage, le déplacement, la suppression et la modification des fichiers du projet restent désactivés pendant le jeu.
 
 Chaque réponse du débogage en direct est limitée à 32 Mio de données UTF-8, découpées aux frontières de caractères en 4 098 fragments d’au plus 8 Kio. La file d’envoi du jeu applique une limite distincte de 32 Mio qui inclut les enveloppes, les caractères d’échappement, les sauts de ligne et les réponses encore en attente ; une réponse conforme à sa limite individuelle peut donc tout de même manquer de place dans la file.
 
-**Explorateur de fichiers** permet uniquement de parcourir et de localiser les ressources (la création, le renommage, le déplacement, la suppression et l’édition des fichiers du projet sont désactivés). Consultez [Aperçus de carte et de monde](<../PreviewHost/Aperçus de carte et de monde.md#options-de-la-fenêtre-daffichage>) pour les règles d’affichage de la fenêtre d’affichage en direct.
+### Débogueur de Blueprints
+
+Le débogueur suit les graphes d’événements des Blueprints, les fonctions communes et les graphes de capacité des membres des données générales. Il ne parcourt pas ligne par ligne le code source Lua ou C++ écrit à la main.
+
+Placez un point d’arrêt avant de cliquer sur **Lancer** pour intercepter un événement de démarrage, ou ajoutez-en un pendant le jeu. Modifier les points d’arrêt ne nécessite pas de nouvelle exportation. L’éditeur transmet les points d’arrêt avant l’exécution du script d’entrée. Si la connexion échoue ou si l’attente dépasse 10 secondes au démarrage, le lancement s’interrompt. Le débogueur fonctionne même si aucune carte n’est modifiable.
+
+- **Ouvrir un graphe :** utilisez une fenêtre déjà ouverte ou double-cliquez sur une ressource dans l’**Explorateur de fichiers**. La fenêtre principale propose aussi **Base de données → Fonctions communes** (`F8`) et **Base de données → Données générales** (`F10`). Pour un membre, choisissez **Ouvrir le graphe de capacité**. Le canevas reste en lecture seule, avec déplacement de la vue et zoom.
+- **Choisir une instance :** pendant l’exécution, ouvrir une ressource depuis l’**Explorateur de fichiers** sélectionne **Toutes les instances**. Le bouton **Ouvrir** dans **Infos acteur** sélectionne cet acteur en jeu. Dans toutes les fenêtres de graphe, le filtre d’instance s’applique à la surbrillance, aux points d’arrêt, à la pile d’appels et aux espions. Si l’objet disparaît, sélectionnez une autre instance ou **Toutes les instances** ; le filtre ne change pas automatiquement.
+- **Suivre l’exécution :** les nœuds et les connexions d’exécution parcourus s’illuminent brièvement, puis la surbrillance s’estompe. **Dernier nœud exécuté** centre la vue sur le dernier nœud du graphe correspondant au filtre sans suspendre le jeu. Le bouton reste désactivé sans trace correspondante ou si la dernière remonte à plus de 1,5 seconde.
+
+#### Points d’arrêt et pas à pas
+
+Pour suspendre le jeu sans point d’arrêt, cliquez sur **Pause** dans le bandeau de débogage de la fenêtre principale ou dans la barre d’outils du graphe. Le jeu s’arrête une fois, dès que les entrées du prochain nœud d’exécution correspondant au filtre sont prêtes. La commande fonctionne même si aucun graphe n’est ouvert. Une boucle qui ne se termine jamais dans une fonction Lua ou C++ peut empêcher le jeu d’atteindre ce nœud.
+
+Faites un clic droit sur un nœud accessible doté d’une entrée d’exécution et choisissez **Ajouter un point d’arrêt**. Vous pouvez aussi sélectionner ce seul nœud et appuyer sur `F9` pour ajouter ou supprimer le point d’arrêt. Un disque plein indique un point d’arrêt actif, un cercle vide un point désactivé. Le menu contextuel du nœud et **Débogueur → Points d’arrêt** permettent de désactiver, réactiver ou supprimer un point.
+
+L’événement doit pouvoir atteindre le nœud par les connexions d’exécution ou en utilisant son résultat comme entrée. L’entrée d’événement et les nœuds de données purs n’ont pas d’entrée d’exécution. Pour examiner le résultat d’un nœud pur, placez le point sur le nœud qui l’utilise.
+
+Lors d’une pause manuelle ou à un point d’arrêt, l’éditeur ouvre le graphe qui définit l’événement et désigne le nœud courant par une flèche. **Le jeu s’arrête après la préparation des entrées, juste avant l’exécution du nœud.** Par exemple, un arrêt sur `IF` montre la condition avant de suivre l’une des branches. La reprise utilise les entrées déjà préparées. La réutilisation d’un résultat en cache ne compte pas comme un nouveau passage.
+
+| Commande du graphe | Raccourci | Effet |
+|---|---|---|
+| **Continuer** | `F5` | Reprend l’exécution. En cas d’arrêt sur erreur, propage l’erreur d’origine. |
+| **Pas à pas principal** | `F10` | Exécute ce nœud et s’arrête au nœud d’exécution suivant de l’appel en cours ou de son appelant. |
+| **Pas à pas détaillé** | `F11` | Entre dans le graphe appelé, par exemple une fonction commune ou un événement parent. Un appel sans graphe, notamment un Mixin de script, du Lua écrit à la main ou du C++, s’exécute en une seule étape. |
+| **Sortir** | `Shift+F11` | S’arrête au prochain nœud d’exécution de l’appelant. Un appelant doit être visible avec le filtre d’instance actuel. |
+
+Lorsqu’une étape dépend d’un résultat asynchrone, **En attente du nœud suivant** indique que le jeu continue pendant l’attente. Un événement indépendant ne termine pas cette étape. Un autre point d’arrêt correspondant peut l’interrompre. L’étape prend fin si l’exécution se termine ou est annulée.
+
+Pendant la pause, le temps du jeu est suspendu. La modification de la carte en jeu, le changement d’instance et les commandes de la Console (y compris `$r`) sont désactivés. Si vous fermez le graphe, le bandeau de pause de la fenêtre principale propose toujours **Nœud actuel** et **Continuer**. **Arrêter** met fin au jeu. La déconnexion du débogueur lève la pause.
+
+#### Nombre de passages et actions groupées
+
+Faites un clic droit sur un nœud portant un point d’arrêt ou sur sa ligne dans **Débogueur → Points d’arrêt** et choisissez **Nombre de passages**. Le réglage par défaut est **À chaque passage**. Pour **Au Nᵉ passage uniquement** ou **Tous les N passages**, saisissez un entier compris entre 1 et 2 147 483 647.
+
+Chaque point d’arrêt compte les appels effectifs de toutes les instances sélectionnées. Si deux acteurs appellent le nœud à tour de rôle, **Tous les N passages** avec N = 3 et **Toutes les instances** suspend le jeu aux troisième et sixième appels. Si vous sélectionnez le premier acteur, seuls ses appels comptent.
+
+- Changer de filtre, relancer le jeu ou rétablir la connexion remet tous les compteurs à zéro. Modifier une règle réinitialise uniquement le compteur concerné. Reprendre le jeu ou rouvrir un graphe conserve les compteurs.
+- **Ignorer les points d’arrêt** gèle les compteurs et empêche les arrêts sur ces points. **Rétablir les points d’arrêt** restaure les réglages individuels. La pause en cours, la pause manuelle, le pas à pas et l’arrêt sur erreur restent disponibles.
+- Dans **Points d’arrêt**, **Tout activer** et **Tout désactiver** modifient les réglages individuels dans tout le projet. Les compteurs des points désactivés restent figés. Confirmer **Tout supprimer** retire les points d’arrêt et leurs compteurs tout en conservant les espions.
+
+#### Arrêt sur erreur
+
+L’option **Arrêt sur erreur** est désactivée par défaut. Activez-la dans la barre d’outils du graphe avant ou pendant le jeu, ou dans le bandeau de la fenêtre principale pendant le débogage en direct.
+
+Le débogueur s’arrête une seule fois sur le nœud en échec, avant le dépilage des appels. Il couvre l’évaluation des entrées, la validation des arguments, les nœuds purs, les appels de nœuds et la reprise après une opération asynchrone. Examinez le message, l’entrée en échec si elle est indiquée et les valeurs déjà calculées pour cet appel. Le bandeau numérote les entrées à partir de 1. Seule la commande **Continuer** permet de reprendre et de transmettre l’erreur au gestionnaire habituel. Le pas à pas est désactivé. Une annulation normale ne provoque pas d’arrêt sur erreur.
+
+Supposons que l’instance A appelle B et qu’une erreur survienne dans B. Si vous sélectionnez B ou **Toutes les instances**, le débogueur s’arrête dans B. Avec A seule, il s’arrête au nœud qui appelle B uniquement si l’erreur remonte jusqu’à A. Si B traite l’erreur, A ne s’arrête pas.
+
+#### Examiner les valeurs
+
+Le panneau **Débogueur** s’ouvre pendant la pause. Sélectionnez un appel dans la **Pile d’appels** pour afficher son graphe et ses **Variables** en lecture seule. Vous y trouverez les broches du nœud sélectionné, les paramètres de l’événement, les variables locales, les attributs de l’objet et les variables du jeu disponibles. **Nœud actuel** ramène à l’arrêt réel. Consulter un appelant ne change pas le point de reprise.
+
+Survolez une broche de données pour voir la valeur capturée. **Pas encore évalué** est distinct des valeurs `nil`, `false` et `0`. Faites un clic droit sur une broche ou une variable de premier niveau et choisissez **Ajouter un espion** pour la suivre dans **Espions**. Sa valeur peut être indisponible si l’appel correspondant ne figure pas dans la pile.
+
+Développez une ligne dans **Variables** ou **Espions** pour examiner une table Lua, un conteneur, une longue chaîne ou les champs propres à un acteur. Utilisez **Charger la suite** pour afficher les lignes suivantes. La reprise, le pas à pas, l’arrêt du jeu, une nouvelle pause ou la fermeture du projet annulent les demandes de pages en cours. Si vous sélectionnez une seule instance, seul l’identifiant des autres acteurs est visible. Les objets natifs inconnus affichent un résumé. L’inspection ne fait appel à aucun accesseur personnalisé et ne réexécute aucun nœud.
+
+La première page de chaque appel affiche jusqu’à 512 valeurs. L’aperçu d’un conteneur présente jusqu’à 12 éléments. Les pages suivantes contiennent au plus 100 lignes. Chaque pause autorise au maximum 65 536 références à développer. `…` indique des données tronquées, `<cycle>` une référence circulaire et `<unavailable>` une valeur illisible.
+
+Double-cliquez sur un point d’arrêt lié ou sur un espion lié à une broche de nœud, ou appuyez sur `Entrée` sur sa ligne, pour retrouver le nœud. `Suppr` retire le point d’arrêt ou l’espion sélectionné.
+
+#### Paramètres du débogueur
+
+Ludork conserve les points d’arrêt, leur état d’activation, les règles de comptage et les espions dans le fichier `EditorCache/BlueprintDebuggerSettings.json` du projet. Une nouvelle exportation conserve ces réglages. Modifier ces réglages ne change pas le graphe, ne marque pas le projet comme modifié et ne nécessite pas d’exportation. Le fichier est distinct du [code de débogage généré](<../Scripts Lua et Blueprint/Scripts Blueprint/Flux d’exécution, événements et variables.md#compilation-des-blueprints>). Le projet peut s’ouvrir même si le fichier de réglages est absent ou illisible. Si l’éditeur ne peut pas écrire dans ce fichier, les modifications s’appliquent immédiatement, mais risquent d’être perdues à la fermeture du projet.
+
+À la réouverture du projet, Ludork rétablit les points d’arrêt et les espions de broches d’après la dernière version enregistrée du graphe. Il ignore les nœuds ajoutés sans enregistrement et ceux dont vous avez enregistré la suppression. Tant que le projet reste ouvert, vous pouvez annuler la suppression. Les nœuds temporairement déconnectés conservent leurs entrées.
+
+Déplacer des nœuds ou modifier des branches indépendantes préserve les liaisons. Si l’événement ne peut plus atteindre la cible ou si l’éditeur ne peut pas distinguer des nœuds identiques après une modification, l’entrée indique **Non lié**. Rétablir la connexion ou annuler la modification peut rétablir la liaison. Si l’entrée reste sans cible, supprimez-la et ajoutez-la à nouveau sur le nœud ou la broche voulus.
+
+**Arrêter** efface les identifiants d’instance, le filtre, les compteurs, les traces et les valeurs capturées. Les réglages **Ignorer les points d’arrêt** et **Arrêt sur erreur** restent en vigueur jusqu’à la fermeture du projet.
+
+### Modifier la carte en jeu
+
+L’éditeur suit la carte ordinaire actuelle du joueur ou l’enfant actif du monde composite. Le changement manuel de carte est désactivé. La carte est en lecture seule pendant le chargement, dans les trous du monde, sans joueur actif, en cas de déconnexion ou pendant une pause du débogueur. Consultez [Aperçus de carte et de monde](<../PreviewHost/Aperçus de carte et de monde.md#options-de-la-fenêtre-daffichage>) pour les règles d’affichage.
 
 | Zone | Autorisé en débogage en direct | Verrouillé / lecture seule |
 |---|---|---|

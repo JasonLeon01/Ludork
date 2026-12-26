@@ -10,7 +10,7 @@ Complete a successful **Export** before the first **Play**. **C++ Source** proje
 
 ## Does Live Debug save changes back to my project?
 
-**Live Debug** edits current runtime instances without modifying project documents or providing Undo/Redo. Enable it before **Play** and use **Individual Window**. Saving the game preserves gameplay state modified by live edits. See [Live Debug](<../Editor User Guide/Run Debug and Package.md#live-debug>) for available edits and instance lifetime.
+[Live Debug](<../Editor User Guide/Run Debug and Package.md#live-debug>) edits live map and Actor instances. These edits have no Undo/Redo and leave project documents unchanged. Saving the game can preserve their effects. Ludork saves [breakpoints, hit rules and watches](<../Editor User Guide/Run Debug and Package.md#debugger-settings>) in the project's `EditorCache` for later sessions. Stopping Play clears captured values and hit counts.
 
 ## Why is Confirm disabled in Pack Project?
 

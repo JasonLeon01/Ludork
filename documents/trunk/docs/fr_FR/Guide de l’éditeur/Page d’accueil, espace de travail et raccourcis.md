@@ -112,6 +112,8 @@ Le modificateur principal est `Ctrl` sur Windows et `Command` sur macOS.
 | `F9` | Variables du jeu |
 | `F10` | Données générales |
 
+Dans une fenêtre de graphe, `F9` ajoute ou supprime un point d’arrêt si vous avez sélectionné un seul nœud d’exécution accessible. Pendant une pause, le [débogueur de Blueprints](<Exécution, débogage et empaquetage.md#débogueur-de-blueprints>) utilise `F5`, `F10`, `F11` et `Shift+F11`. Après un arrêt sur erreur, seule la touche `F5` permet de reprendre.
+
 - Les cartes du monde, les courbes et les arbres de références se recadrent sur leur contenu. Les autres vues retrouvent leur échelle par défaut, généralement 100 %. Dans l’explorateur de fichiers, seul l’onglet actif change. Le raccourci ne modifie aucune propriété des acteurs ou des ressources et reste inactif pendant la saisie de texte ou de nombres.
 - **Renommage contextuel avec `F2` :** renomme l’onglet d’événement sélectionné (éditeur de Blueprint), la fonction commune (fenêtre Fonctions communes), le fichier (Explorateur de fichiers sur Windows/Linux ; indisponible sur macOS) ou l’étiquette temporelle (éditeur d’animation ou de particules communes). Les fenêtres n’affichent pas d’indication `F2`.
 - **Touches des boîtes de dialogue :** les boîtes de dialogue d’information et d’erreur à un seul bouton se ferment avec `Enter`, `Return`, `Space` ou `Escape`. Les boîtes de dialogue de confirmation se valident avec `Enter`, `Return` ou `Space`, et s’annulent avec `Escape`.
@@ -165,7 +167,7 @@ Il liste VS Code et Cursor installés, ainsi que CLion et Visual Studio 2022 (Wi
 
 ## Console et moniteur de performances
 
-**Console** collecte les sorties des extensions, de la compilation et du runtime, et n’accepte des entrées que lorsqu’une connexion runtime compatible est active. Ouvrez **Édition → Outils de développement et paramètres → Moniteur de performances** pour voir en direct les échantillons de fréquence d’images, de logique et de mémoire pendant que le jeu s’exécute.
+**Console** collecte les sorties des extensions, de la compilation et du runtime, et n’accepte des entrées que lorsqu’une connexion runtime compatible est active. La saisie est désactivée pendant la connexion du débogueur de Blueprints et pendant les pauses. Ouvrez **Édition → Outils de développement et paramètres → Moniteur de performances** pour voir en direct les échantillons de fréquence d’images, de logique et de mémoire pendant que le jeu s’exécute.
 
 Le moniteur conserve les 30 dernières secondes de mesures. Utilisez la molette sur le graphique ou faites glisser la barre de défilement horizontale pour examiner un intervalle de cinq secondes. Le graphique et les statistiques restent sur cet intervalle tant qu’il est disponible. Survolez une image pour l’examiner et cliquez pour la verrouiller. Pour revenir au direct, cliquez à nouveau sur la même image, choisissez **Suivi en direct** ou faites défiler jusqu’au bord droit.
 

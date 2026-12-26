@@ -12,9 +12,15 @@ In editable projects, each field is a non-empty, ordered array of strings starti
 
 Keep the complete JSON file in version control: edit the graph, attributes or Mixin source and run **Export** to regenerate both arrays rather than editing generated code by hand. If an existing project still uses an older format, run **Export** again before playing or packaging. For bytecode options, see [Packaging Blueprint code](<../../Editor User Guide/Run Debug and Package.md#packaging-blueprint-code>).
 
+Export also writes the Lua used by the [Blueprint debugger](<../../Editor User Guide/Run Debug and Package.md#blueprint-debugger>) to `EditorCache/BlueprintDebug.json`. Ordinary Play and packaging use the embedded code without per-node debugging calls and do not require this cache.
+
+The editor stores [breakpoints and watches](<../../Editor User Guide/Run Debug and Package.md#debugger-settings>) separately in `EditorCache/BlueprintDebuggerSettings.json`. Export does not replace these settings.
+
+Live Debug checks the cache before launch. If it is missing or damaged, run **Export** again. When a graph first loads, its `lua` and `meta` sources must match the export that produced the debug code. A mismatch stops that graph from loading. Check for [a user data file overriding the project resource](<../../Editor User Guide/Project Settings and Asset Layout.md#runtime-resource-lookup>), then run **Export** and restart Play.
+
 - **Invalidation on save**: Saving a change to a graph's behaviour or class definition clears the stale output for that resource; moving nodes alone preserves it.
 - **Incremental export**: Export checks parent classes, Mixin paths, metadata, enum and type declarations, the generator and existing generated content, regenerating missing or edited output while leaving unchanged files untouched. Changing only a handwritten Lua method body follows normal Lua hot-reload rules.
-- **Validation and errors**: Export checks both generated chunks with `luac -p` before writing the batch. If compilation fails, fix the reported resource, event or node and export again. Loading missing or invalid generated content at runtime raises an error; rebuild the package after fixing the project.
+- **Validation and errors**: Export checks both embedded chunks and the debug code with `luac -p` before writing the batch. If compilation fails, fix the reported resource, event or node and export again. Loading missing or invalid generated content at runtime raises an error; rebuild the package after fixing the project.
 
 ## Events
 
@@ -22,6 +28,8 @@ An event is declared with `type = "event"`. Its Event entry node exposes ordered
 
 - **Local execution and fallback**: The execution connection selects the first node to run. If it is unconnected, the local graph does not execute; a class Blueprint then searches its parent chain for an implementation, skipping empty ancestor graphs. Common Functions and General Data graphs have no inherited-event fallback.
 - **General Data member graphs**: General Data graphs run as synchronous abilities rather than inherited Blueprint events. `Source.Gameplay.GeneralDataGraphAbility` activates the selected graph with `GameplayEventData` as its owner. A `null` start node returns `NoGraph`. Latent nodes are invalid inside General Data graphs, and runtime errors propagate to the caller.
+
+For a custom member ability, load the `Global.Blueprint` module as `Blueprint`. `Blueprint.Functions(member._graph, generalType, memberID)[eventName]` selects the generated function. Pass the exact type key and member ID separately. Events on the same member share the cached function table. For example, `Blueprint.Functions(member._graph, "Item", "BreakWall").onUse` selects the use event for the Magic Tower wall-breaking item.
 
 ## Parent event calls
 
@@ -54,6 +62,8 @@ Node metadata and graph links govern how execution flows through a graph:
 Call `operation:cancel()` or `Engine.latentManager:cancel(operation)` to cancel a pending operation and stop all executions waiting on it (cancelling a completed operation has no effect). If a branch cancels the pending operation or destroys the owning Actor, that execution skips remaining nodes, other matching branches, subsequent loop iterations and completion callbacks.
 
 If a branch raises an error, only the failing execution stops receiving updates; other executions waiting on the same operation remain subscribed. See [AsyncOperation](<../Global and Core Modules/Core Modules/Engine/Events and Module Root.md#asyncoperation>) for the shared Lua and Blueprint operation contract.
+
+If your Lua code suspends a coroutine inside a Blueprint event, the same event on that instance stays locked until execution ends. To cancel a [scheduled task](<../../Getting Started/Ludork Lua Advanced.md#cooperative-tasks-and-file-batches>), use `asyncio.cancel_task(task)`. For a coroutine you manage directly, use `coroutine.close(thread)`. Dropping the last reference does not guarantee immediate release of the event lock.
 
 ## Instance method receivers
 

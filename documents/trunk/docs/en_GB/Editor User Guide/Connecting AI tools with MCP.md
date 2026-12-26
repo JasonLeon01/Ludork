@@ -34,12 +34,12 @@ After approving the local server in your client, try asking it to “Read the Ti
 
 ## Choose permissions
 
-By default the client can inspect the project, validate data, search code and documentation and read recent logs. Give access only to a trusted client. To enable more operations, append arguments to `args`, for example `"--allow", "edit,run"`, and reconnect.
+By default the client can inspect the project, validate data, search code and documentation, read recent logs and inspect paused Blueprint values. Give access only to a trusted client. To enable more operations, append arguments to `args`, for example `"--allow", "edit,run"`, and reconnect.
 
 | Option | Effect |
 |---|---|
 | `--allow edit` | Change resources, use history, manage files and save all project changes. |
-| `--allow run` | Build, export, package for WebGL, export Xcode projects, launch and stop the game. These actions can execute project code and plug-in hooks. |
+| `--allow run` | Build, export, package for WebGL, export Xcode projects, launch or stop the game and control the Blueprint debugger. These actions can execute project code and plug-in hooks. |
 | `--allow edit,delete` | Also preview and confirm file deletions. `delete` requires `edit`. |
 | `--import-root <absolute-directory>` | Allow media imports from this directory with `edit`. Repeat for each source folder. |
 | `--allow-plugin <id>` | Allow registered tools from this plug-in. Repeat for each exact manifest ID. Each tool still requires its operation permissions. |
@@ -85,11 +85,61 @@ Use exact spelling and case for project paths. MCP rejects links, path traversal
 
 `ludork_project_start` uses saved data. Resolve `save_required` before starting a task. Pass one `operation` at a time in [build order](<Run Debug and Package.md#construct-export-and-play>) — `construct` for C++ Source when needed, `export`, then `play`. A stale build or export stops Play with `BuildRequired` or `ExportRequired`.
 
+For `play` only, `{"operation":"play","liveDebug":true}` enables [Live Debug](<Run Debug and Package.md#live-debug>) for one run in **Individual Window**. Set `liveDebug` to `false` to disable it for that run. Omitting it uses the project setting. Neither override changes `Main.proj`. Using `true` in embedded mode returns `unsupported`.
+
 On Windows or macOS, `ludork_project_start` with `run` permission can package a C++ Source project. For example, `{"operation":"ios-xcode","enableVirtualJoystick":true}` exports an iOS project with the on-screen joystick. The editor runs Export and before-Pack hooks, then writes to the project's `dist` directory using the saved release version and Dev setting. Credentials and custom output paths are not accepted.
 
-The following packaging operations accept `compileLua`. All optional flags are boolean and default to `false`. Passing an unsupported flag returns `invalid_arguments`.
+The following packaging operations accept `compileLua`. The optional packaging flags are boolean and default to `false`. Passing an unsupported flag returns `invalid_arguments`.
 
 - [`web-pack`](<Run Debug and Package.md#webgl>) also accepts `enableVirtualJoystick` and `enableH5motaApi` for [h5mota integration](<h5mota API Integration.md>). Ludork Server stays disabled.
 - [`macos-xcode` and `ios-xcode`](<Run Debug and Package.md#xcode-projects>) also accept `encryptShaders`, `encryptData`, `encryptSaves` and `useLdPak`. Of these two, only `ios-xcode` supports `enableVirtualJoystick`. Configure signing and any server connection on the build Mac.
 
 Use the returned `taskId` with `ludork_task_status` and check `finished` and `success` for completion. During Play, `connected` indicates that the editor can communicate with the game. Read `ludork_task_logs` using `nextCursor` as the next `cursor`. The editor keeps the latest task and up to 2,000 recent lines of 4,096 characters each, returning up to 100 lines per page by default (maximum 500); `truncated` is true when earlier lines have dropped out of the buffer. Call `ludork_task_cancel` with that ID to cancel preparation or packaging, or to stop the game.
+
+### Debug Blueprints
+
+The tools share the editor's [Blueprint debugger](<Run Debug and Package.md#blueprint-debugger>). Breakpoints, hit rules and watches persist in the project’s [debugger settings](<Run Debug and Package.md#debugger-settings>). Use graph keys without `Data/` or `.json`, in the form `Blueprints/<key>`, `CommonFunctions/<key>` or `General/<type>/<member>`.
+
+In `General/<type>/<member>`, keep the type path unchanged. Escape only the member ID. Write `%`, `/` and `\` as `%25`, `%2F` and `%5C` respectively. For IDs equal to `.` or `..`, use `%2E` or `%2E%2E`. For example, member `A/B` of type `Item` has the key `General/Item/A%2FB`.
+
+Use the event's exact name and the zero-based node and pin indices in the current graph. For example, in Magic Tower's `General/Item/BreakWall` graph the `IF` node in `onUse` appears as `#4` in the debugger. Pass `node` as `3`.
+
+| Tool | Permission | Required arguments for every call |
+|---|---|---|
+| `ludork_blueprint_debug_status` | `read` | None |
+| `ludork_blueprint_breakpoint` | `run` | `sessionId`, `runId`, `action` |
+| `ludork_blueprint_debug_control` | `run` | `runId`, `action` |
+| `ludork_blueprint_debug_values` | `read` | `runId`, `pauseId` |
+| `ludork_blueprint_debug_watch` | `run` | `sessionId`, `runId` |
+
+Read status first. It returns the project `sessionId`, connection `runId` (empty before Play), instance filter, available instances, breakpoints with `hitMode`, `hitEvery` and `hitCount`, watches, pause state, stack and up to 100 recent execution edges.
+
+The flags `muted`, `breakOnError` and `canPause` show which controls are active or available. Wait for `connected` and `synchronized` before triggering a breakpoint. Reconnecting changes `runId`. If the project closes during a pause, resume or step request, the tool returns `project_closed`. An obsolete `runId` gives `stale_session`. Read status again after a step or on `stale_session` or `stale_pause`. Preserve 64-bit integers for numeric IDs, references and cursors.
+
+#### Manage breakpoints
+
+While idle, the editor applies pending input to the working copy before checking a node, without saving the project. For `enable`, `disable` or `remove`, supply either `graph`, `event` and `node`, or the current `breakpointId` from the entry's `id`. Use the ID for unbound entries.
+
+To set a [hit rule](<Run Debug and Package.md#hit-counts-and-bulk-actions>), use `enable` or `disable` with a node. Omitting `hitMode` preserves the existing rule. Use `always` without `hitEvery`, or `nth` or `every` with `hitEvery` from 1 to 2,147,483,647. Read the new ID after changing a rule.
+
+Use `mute`, `unmute`, `enableAll`, `disableAll` or `clearAll` without a target or rule. `clearAll` immediately removes every breakpoint in the project and keeps watches.
+
+#### Control execution
+
+| `action` | Additional arguments and effect |
+|---|---|
+| `pause` | None. When `canPause` is true, request a stop before the next matching execution node. Poll until `paused` is true. |
+| `breakOnError` | Pass `sessionId` and the boolean `enabled`. Also available before Play. |
+| `observe` | Set `graph` to trace one graph, or to an empty string to clear the MCP trace selection. |
+| `instance` | While running, set `instanceId` to the selected entry’s `id` in `instances`, or to an empty string for all instances. |
+| `continue`, `into`, `over`, `out` | Pass the current `pauseId`. Only `continue` resumes an error pause. |
+
+At an [error pause](<Run Debug and Package.md#break-on-error>), the instance filter determines where execution stops. Status provides `pauseError`, `errorStage` (`input`, `call` or `execution`) and `errorPin` (zero-based, or `-1` if unknown). Continuing propagates the error.
+
+#### Read and watch values
+
+For `ludork_blueprint_debug_values`, omit `frameId` to inspect the innermost visible frame. The tools read captured values only and cannot evaluate Lua expressions.
+
+- **Root values:** Use `offset` (default 0) and `limit` (default 100, range 1–200) to read rows already loaded. The response includes `total`, the number of rows currently loaded. A row with `unevaluated: true` has no computed value.
+- **Expand a value:** Pass a positive `reference` from that frame, omitting `offset` and `limit`. A row with `scope: "more"` gives access to more roots. For another page, send a positive `next` as `cursor` with the same reference. Stop when `next` is 0. References and cursors are valid only for the current pause. Leaving that pause or disconnecting cancels pending page requests.
+- **Watch a root:** With `ludork_blueprint_debug_watch`, supply `pauseId`, optional `frameId` and `valueIndex`. Add the row's zero-based position to the returned `offset` or, for additional roots, `rootOffset`. Rows with scope `item` or `more` cannot be pinned. To remove a watch, add only its zero-based `watchIndex` from status to the required arguments.

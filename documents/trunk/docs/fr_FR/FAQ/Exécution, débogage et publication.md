@@ -10,7 +10,7 @@ Avant le premier **Lancer**, effectuez une opération **Exporter** réussie. Les
 
 ## Le Débogage en direct enregistre-t-il les modifications dans mon projet ?
 
-**Débogage en direct** modifie les instances runtime actuelles sans modifier les documents du projet ni fournir Annuler/Rétablir. Activez-le avant **Lancer** et utilisez **Fenêtre indépendante**. Enregistrer le jeu préserve l’état de gameplay modifié par les modifications en direct. Voir [Débogage en direct](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#débogage-en-direct>) pour les modifications possibles et la durée de vie des instances.
+Le [débogage en direct](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#débogage-en-direct>) permet de modifier la carte et les acteurs en jeu. Ces modifications ne disposent pas d’un historique Annuler/Rétablir et laissent intacts les documents du projet. Une sauvegarde de partie peut en conserver les effets. Ludork enregistre les [points d’arrêt, règles de comptage et espions](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#paramètres-du-débogueur>) dans le dossier `EditorCache` du projet pour les prochaines sessions. L’arrêt du jeu efface les valeurs capturées et les compteurs.
 
 ## Pourquoi Confirmer est-il désactivé dans Empaqueter le projet ?
 

@@ -68,7 +68,7 @@ Right-click an editable node in any Blueprint, Common Function or General Data g
 
 ### Graph shortcuts
 
-For editor-wide shortcuts and primary modifiers, see [Global shortcuts](<Start Page Workspace and Shortcuts.md#global-shortcuts>).
+For editor-wide shortcuts and primary modifiers, see [Global shortcuts](<Start Page Workspace and Shortcuts.md#global-shortcuts>). Use the [Blueprint debugger](<Run Debug and Package.md#blueprint-debugger>) to trace a graph or step into a Common Function or parent event.
 
 | Shortcut | Action |
 |---|---|
@@ -80,6 +80,7 @@ For editor-wide shortcuts and primary modifiers, see [Global shortcuts](<Start P
 | `Arrow keys` | Nudge selected editable nodes by one graph unit |
 | `Delete` | Delete selected editable nodes |
 | `Ctrl+drag` on empty canvas | Box-select enclosed nodes on release |
+| `F9` | Toggle a breakpoint on one selected, reachable execution node |
 
 The virtual entry node is auto-positioned and excluded from select-all, nudging, duplication and deletion (Parent call nodes are editable). Shortcuts yield to focused input fields and mutating actions are disabled in read-only graphs. General Data member graphs expose only the type's events, have no class attributes and disallow latent nodes (see [General Data and Text Config](<General Data and Text Config.md>)).
 

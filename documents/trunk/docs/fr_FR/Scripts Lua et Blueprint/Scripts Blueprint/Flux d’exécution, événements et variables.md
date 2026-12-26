@@ -12,9 +12,15 @@ Dans un projet modifiable, chaque champ est un tableau ordonné et non vide de c
 
 Conservez le fichier JSON complet sous gestion de versions : modifiez le graphe, les attributs ou le script du Mixin, puis lancez **Exporter** pour régénérer les deux tableaux au lieu de modifier le code généré à la main. Si un projet existant utilise encore un ancien format, relancez **Exporter** avant le lancement ou l’empaquetage. Pour les options de bytecode, voir [Empaquetage du code Blueprint](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage-du-code-blueprint>).
 
+L’exportation écrit aussi le code Lua du [débogueur de Blueprints](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#débogueur-de-blueprints>) dans `EditorCache/BlueprintDebug.json`. Le lancement ordinaire et l’empaquetage utilisent le code intégré sans appel au débogueur à chaque nœud et ne dépendent pas du cache.
+
+L’éditeur enregistre séparément les [points d’arrêt et les espions](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#paramètres-du-débogueur>) dans `EditorCache/BlueprintDebuggerSettings.json`. L’exportation ne remplace pas ces réglages.
+
+Le débogage en direct vérifie le cache avant le lancement. Si le cache manque ou est endommagé, relancez **Exporter**. Au premier chargement d’un graphe, les sources `lua` et `meta` lues par le jeu doivent correspondre à l’exportation qui a produit le code de débogage. En cas de différence, le jeu refuse de charger ce graphe. Vérifiez si [un fichier du répertoire de données utilisateur remplace la ressource du projet](<../../Guide de l’éditeur/Paramètres du projet et organisation des ressources.md#résolution-des-ressources-au-runtime>), puis exportez à nouveau le projet et relancez le jeu.
+
 - **Invalidation à l’enregistrement** : Enregistrer une modification du comportement d’un graphe ou d’une définition de classe efface la sortie obsolète de cette ressource ; un simple déplacement de nœuds la conserve.
 - **Exportation incrémentale** : L’exportation vérifie les classes parentes, les chemins des Mixins, les métadonnées, les énumérations, les déclarations de types, le générateur et le contenu généré existant ; elle régénère les sorties absentes ou modifiées tout en laissant les fichiers inchangés intacts. Modifier uniquement le corps d’une méthode Lua manuscrite suit les règles habituelles de rechargement à chaud.
-- **Validation et erreurs** : L’exportation vérifie les deux blocs générés avec `luac -p` avant d’écrire le lot de fichiers. En cas d’erreur de compilation, corrigez la ressource, l’événement ou le nœud signalé puis relancez l’exportation. Charger un contenu généré absent ou invalide au runtime lève une erreur ; reconstruisez le paquet après avoir corrigé le projet.
+- **Validation et erreurs** : L’exportation vérifie les deux blocs intégrés et le code de débogage avec `luac -p` avant d’écrire le lot de fichiers. En cas d’erreur de compilation, corrigez la ressource, l’événement ou le nœud signalé puis relancez l’exportation. Charger un contenu généré absent ou invalide au runtime lève une erreur ; reconstruisez le paquet après avoir corrigé le projet.
 
 ## Événements
 
@@ -22,6 +28,8 @@ Un événement se déclare avec `type = "event"`. Son nœud d’entrée Event ex
 
 - **Exécution locale et repli** : La connexion d’exécution sélectionne le premier nœud à exécuter. Si elle n’est pas connectée, le graphe local ne s’exécute pas ; un Blueprint de classe recherche alors une implémentation dans sa chaîne de parents, en ignorant les graphes d’ancêtres vides. Les fonctions communes et les graphes de données générales n’ont pas de repli sur les événements hérités.
 - **Graphes membres des données générales** : Les graphes de données générales s’exécutent comme des capacités synchrones, et non comme des événements de Blueprint hérités. `Source.Gameplay.GeneralDataGraphAbility` active le graphe sélectionné avec `GameplayEventData` comme propriétaire. Un nœud de départ `null` renvoie `NoGraph`. Les nœuds latents sont invalides dans les graphes de données générales, et les erreurs d’exécution se propagent à l’appelant.
+
+Pour une capacité de membre personnalisée, chargez le module `Global.Blueprint` sous le nom `Blueprint`. L’expression `Blueprint.Functions(member._graph, generalType, memberID)[eventName]` sélectionne la fonction générée. Passez séparément la clé du type et l’identifiant du membre, sans les modifier. Les événements d’un même membre partagent la table de fonctions mise en cache. Par exemple, `Blueprint.Functions(member._graph, "Item", "BreakWall").onUse` sélectionne l’événement d’utilisation de l’objet qui brise les murs dans le modèle Tour magique.
 
 ## Appels d’événements parents
 
@@ -54,6 +62,8 @@ Les métadonnées des nœuds et les connexions du graphe régissent la manière 
 Appelez `operation:cancel()` ou `Engine.latentManager:cancel(operation)` pour annuler une opération en cours et interrompre toutes les exécutions qui l’attendent (annuler une opération déjà terminée reste sans effet). Si une branche annule l’opération en cours ou détruit l’acteur propriétaire, cette exécution ignore les nœuds suivants, les autres branches correspondantes, les itérations restantes et les callbacks de fin.
 
 Si une branche lève une erreur, seule l’exécution en échec cesse de recevoir les notifications ; les autres exécutions qui attendent la même opération restent abonnées. Voir [AsyncOperation](<../Modules globaux et Core/Core Modules/Engine/Événements et racine du module.md#asyncoperation>) pour le contrat d’opération commun à Lua et aux Blueprints.
+
+Si votre code Lua suspend une coroutine dans un événement de Blueprint, cet événement reste verrouillé sur l’instance jusqu’à la fin de l’exécution. Utilisez `asyncio.cancel_task(task)` pour annuler une [tâche planifiée](<../../Premiers pas/Ludork Lua avancé.md#tâches-coopératives-et-lots-de-fichiers>). Pour une coroutine gérée directement, appelez `coroutine.close(thread)`. Abandonner la dernière référence ne garantit pas la libération immédiate du verrou de l’événement.
 
 ## Receveurs des méthodes d’instance
 

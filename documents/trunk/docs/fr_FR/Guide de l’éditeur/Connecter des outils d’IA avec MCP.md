@@ -34,12 +34,12 @@ Après avoir autorisé le serveur local dans votre client, essayez la requête �
 
 ## Choisir les permissions
 
-Par défaut, le client peut examiner le projet, valider les données, rechercher du code et de la documentation et consulter les journaux récents. Réservez cet accès aux clients de confiance. Pour autoriser d’autres opérations, ajoutez les arguments à la fin de `args`, par exemple `"--allow", "edit,run"`, puis reconnectez le client.
+Par défaut, le client peut examiner le projet, valider les données, rechercher du code et de la documentation, consulter les journaux récents et examiner les valeurs des Blueprints en pause. Réservez cet accès aux clients de confiance. Pour autoriser d’autres opérations, ajoutez les arguments à la fin de `args`, par exemple `"--allow", "edit,run"`, puis reconnectez le client.
 
 | Option | Effet |
 |---|---|
 | `--allow edit` | Modifier les ressources, utiliser l’historique, gérer les fichiers et enregistrer toutes les modifications du projet. |
-| `--allow run` | Compiler, exporter, empaqueter pour WebGL, exporter des projets Xcode, lancer et arrêter le jeu. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
+| `--allow run` | Compiler, exporter, empaqueter pour WebGL, exporter des projets Xcode, lancer ou arrêter le jeu et piloter le débogueur de Blueprints. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
 | `--allow edit,delete` | Permettre aussi de prévisualiser et de confirmer des suppressions de fichiers. `delete` exige `edit`. |
 | `--import-root <répertoire-absolu>` | Avec `edit`, autoriser l’importation de médias depuis ce dossier. Répétez l’option pour chaque dossier source. |
 | `--allow-plugin <id>` | Autoriser les outils inscrits par une extension. Répétez l’option pour chaque ID exact du manifeste. Chaque outil exige aussi les permissions correspondant à son action. |
@@ -85,11 +85,61 @@ Respectez l’orthographe et la casse exactes des chemins du projet. MCP refuse 
 
 `ludork_project_start` utilise les données enregistrées. Résolvez `save_required` avant de lancer une tâche. Transmettez une seule `operation` à la fois dans l’[ordre de compilation](<Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>) — `construct` pour C++ Source si nécessaire, `export`, puis `play`. Une compilation ou une exportation obsolète empêche le lancement et renvoie `BuildRequired` ou `ExportRequired`.
 
+Seule l’opération `play` accepte `liveDebug`. En mode **Fenêtre indépendante**, `{"operation":"play","liveDebug":true}` active le [débogage en direct](<Exécution, débogage et empaquetage.md#débogage-en-direct>) pour cette exécution. Passez `false` pour le désactiver cette fois-ci. Si vous omettez l’option, le réglage du projet s’applique. Ces choix temporaires ne modifient pas `Main.proj`. En mode intégré, `true` renvoie `unsupported`.
+
 Sous Windows ou macOS, la permission `run` autorise aussi `ludork_project_start` à empaqueter un projet C++ Source. Par exemple, `{"operation":"ios-xcode","enableVirtualJoystick":true}` exporte un projet iOS avec le joystick virtuel activé. L’éditeur exécute l’exportation et les hooks avant empaquetage, puis écrit le résultat dans le dossier `dist` du projet selon la version de publication et le réglage de test interne (dev) enregistrés. Aucun identifiant ni chemin de sortie personnalisé n’est accepté.
 
-Les opérations d’empaquetage suivantes acceptent toutes `compileLua`. Les options sont des booléens qui valent `false` par défaut. Une option non prise en charge par l’opération renvoie `invalid_arguments`.
+Les opérations d’empaquetage suivantes acceptent toutes `compileLua`. Les options d’empaquetage sont des booléens qui valent `false` par défaut. Une option non prise en charge par l’opération renvoie `invalid_arguments`.
 
 - [`web-pack`](<Exécution, débogage et empaquetage.md#webgl>) accepte aussi `enableVirtualJoystick` et `enableH5motaApi` pour [l’intégration h5mota](<Intégration de l’API h5mota.md>). Le serveur Ludork reste désactivé.
 - [`macos-xcode` et `ios-xcode`](<Exécution, débogage et empaquetage.md#projets-xcode>) acceptent aussi `encryptShaders`, `encryptData`, `encryptSaves` et `useLdPak`. Parmi ces deux opérations, seule `ios-xcode` accepte `enableVirtualJoystick`. Configurez la signature et, si nécessaire, la connexion au serveur sur le Mac de compilation.
 
 Transmettez le `taskId` obtenu à `ludork_task_status` et vérifiez `finished` et `success` pour suivre l’avancement. Pendant le jeu, `connected` indique que l’éditeur peut communiquer avec le jeu. Consultez `ludork_task_logs` en passant `nextCursor` comme prochain `cursor`. L’éditeur conserve la dernière tâche et jusqu’à 2 000 lignes récentes de 4 096 caractères chacune, en renvoyant par défaut 100 lignes par page (maximum 500) ; `truncated` vaut vrai lorsque des lignes plus anciennes ont quitté le tampon. Appelez `ludork_task_cancel` avec cet identifiant pour annuler la préparation ou l’empaquetage, ou pour arrêter le jeu.
+
+### Déboguer des Blueprints
+
+Ces outils partagent le [débogueur de Blueprints](<Exécution, débogage et empaquetage.md#débogueur-de-blueprints>) de l’éditeur. Les points d’arrêt, les règles de comptage et les espions sont conservés dans les [paramètres du débogueur](<Exécution, débogage et empaquetage.md#paramètres-du-débogueur>) du projet. Utilisez les clés `Blueprints/<key>`, `CommonFunctions/<key>` ou `General/<type>/<member>` sans préfixe `Data/` ni extension `.json`.
+
+Dans `General/<type>/<member>`, conservez le chemin du type et échappez uniquement l’identifiant du membre. Remplacez `%`, `/` et `\` respectivement par `%25`, `%2F` et `%5C`. Si l’identifiant complet est `.` ou `..`, utilisez `%2E` ou `%2E%2E`. Par exemple, le membre `A/B` du type `Item` a pour clé `General/Item/A%2FB`.
+
+Respectez le nom exact de l’événement. Les indices des nœuds et des broches du graphe actuel commencent à zéro. Dans le modèle Tour magique, par exemple, le nœud `IF` de l’événement `onUse` du graphe `General/Item/BreakWall` porte le numéro `#4` dans le débogueur. Passez `3` pour `node`.
+
+| Outil | Permission | Paramètres obligatoires pour chaque appel |
+|---|---|---|
+| `ludork_blueprint_debug_status` | `read` | Aucun |
+| `ludork_blueprint_breakpoint` | `run` | `sessionId`, `runId`, `action` |
+| `ludork_blueprint_debug_control` | `run` | `runId`, `action` |
+| `ludork_blueprint_debug_values` | `read` | `runId`, `pauseId` |
+| `ludork_blueprint_debug_watch` | `run` | `sessionId`, `runId` |
+
+Consultez d’abord l’état du débogueur. Il indique la session du projet `sessionId`, la connexion `runId` (chaîne vide avant le lancement), le filtre et les instances disponibles, les points d’arrêt avec `hitMode`, `hitEvery` et `hitCount`, les espions, l’état de pause, la pile et jusqu’à 100 connexions d’exécution récemment parcourues.
+
+Les indicateurs `muted`, `breakOnError` et `canPause` précisent si les points d’arrêt sont ignorés, si l’arrêt sur erreur est activé et si une pause est possible. Attendez que `connected` et `synchronized` soient vrais avant de déclencher un point d’arrêt. La reconnexion change `runId`. Si le projet se ferme pendant une demande de pause, de reprise ou de pas à pas, l’outil renvoie `project_closed`. Un `runId` périmé donne `stale_session`. Après chaque étape ou en cas de `stale_session` ou de `stale_pause`, relisez l’état. Conservez les identifiants numériques, les références et les curseurs sous forme d’entiers sur 64 bits.
+
+#### Gérer les points d’arrêt
+
+Au repos, l’éditeur applique les saisies en attente à la copie de travail avant de vérifier un nœud, sans enregistrer le projet. Pour `enable`, `disable` ou `remove`, fournissez soit `graph`, `event` et `node`, soit `breakpointId` avec la valeur actuelle de l’`id` de l’entrée. Utilisez cet identifiant pour les points non liés.
+
+Pour définir une [règle de comptage](<Exécution, débogage et empaquetage.md#nombre-de-passages-et-actions-groupées>), utilisez `enable` ou `disable` en indiquant le nœud. Omettre `hitMode` conserve la règle en vigueur. Utilisez `always` sans `hitEvery`, ou `nth` ou `every` avec un entier `hitEvery` compris entre 1 et 2 147 483 647. Relisez le nouvel identifiant après un changement de règle.
+
+Utilisez `mute`, `unmute`, `enableAll`, `disableAll` ou `clearAll` sans cible ni règle. `clearAll` supprime immédiatement tous les points d’arrêt du projet et conserve les espions.
+
+#### Piloter l’exécution
+
+| `action` | Paramètres supplémentaires et effet |
+|---|---|
+| `pause` | Aucun. Si `canPause` est vrai, demande un arrêt avant le prochain nœud d’exécution correspondant au filtre. Interrogez l’état jusqu’à ce que `paused` soit vrai. |
+| `breakOnError` | Fournissez `sessionId` et le booléen `enabled`. Disponible aussi avant le lancement. |
+| `observe` | Indiquez un graphe avec `graph`, ou une chaîne vide pour effacer le choix de suivi de MCP. |
+| `instance` | Pendant l’exécution, donnez à `instanceId` la valeur du champ `id` de l’instance choisie dans `instances`, ou une chaîne vide pour toutes les instances. |
+| `continue`, `into`, `over`, `out` | Fournissez le `pauseId` actuel. Seule l’action `continue` permet de reprendre après un arrêt sur erreur. |
+
+En cas d’[arrêt sur erreur](<Exécution, débogage et empaquetage.md#arrêt-sur-erreur>), le filtre d’instance détermine où le débogueur s’arrête. L’état fournit `pauseError`, `errorStage` (`input`, `call` ou `execution`) et `errorPin` (indice à partir de zéro, ou `-1` si inconnu). La reprise propage l’erreur d’origine.
+
+#### Lire et surveiller les valeurs
+
+Avec `ludork_blueprint_debug_values`, omettez `frameId` pour examiner l’appel visible le plus interne. Les outils se limitent aux valeurs capturées et ne peuvent pas évaluer d’expressions Lua.
+
+- **Valeurs de premier niveau :** utilisez `offset` (0 par défaut) et `limit` (100 par défaut, entre 1 et 200) pour consulter les lignes déjà chargées. La réponse précise leur nombre dans `total`. Une ligne marquée `unevaluated: true` n’a pas encore de valeur calculée.
+- **Développer une valeur :** fournissez une `reference` positive obtenue pour cet appel, sans `offset` ni `limit`. Une ligne avec `scope: "more"` donne accès aux valeurs de premier niveau suivantes. Si `next` est positif, passez-le comme `cursor` avec la même référence pour obtenir la page suivante ; la valeur 0 marque la fin. Les références et les curseurs ne sont valables que pour la pause en cours, et la fin de la pause ou la déconnexion annule les demandes de pages en attente.
+- **Ajouter un espion :** avec `ludork_blueprint_debug_watch`, fournissez `pauseId`, éventuellement `frameId`, et `valueIndex`. Ajoutez le numéro de ligne dans la page, à partir de zéro, à `offset` ou, pour les valeurs de premier niveau supplémentaires, à `rootOffset`. Les lignes de portée `item` ou `more` ne peuvent pas recevoir d’espion. Pour retirer un espion, ajoutez aux paramètres obligatoires uniquement son indice `watchIndex` à partir de zéro dans la liste renvoyée par l’état.

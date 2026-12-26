@@ -11,7 +11,7 @@ export type DocsReference = {
 }
 
 function encodeDocsPath(path: string): string {
-  return path.split('/').map((part) => encodeURIComponent(part).replace(/%2B/gi, '+')).join('/')
+  return path.split('/').map((part) => encodeURIComponent(part).replace(/%2[BC]/g, decodeURIComponent)).join('/')
 }
 
 function decodeDocsPath(pathname: string): string {

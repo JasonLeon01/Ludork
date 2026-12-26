@@ -29,7 +29,7 @@ A progress dialog tracks the active step, and full logs are written to `~/Ludork
 
 If a Blueprint or material graph fails to compile during automatic Export, the editor reports the error and opens the project so you can fix the graph and export again. It skips unreadable material JSON files and leaves them untouched. Build and export tool failures stop the project from opening and show the log path.
 
-Source edits alone do not trigger automatic rebuilding on open. Deleting `EditorCache` triggers fresh preparation on the next open for C++ Source projects; Standalone projects require an explicit Export before Play.
+Source edits alone do not trigger automatic rebuilding on open. **Deleting `EditorCache` also deletes the project's [breakpoints and watches](#debugger-settings).** C++ Source projects repeat preparation the next time you open them. Standalone projects require an explicit Export before Play.
 
 If generated files exist but Blueprint fields or map Actor overrides fail schema validation, the editor offers **Rebuild and Export Project**. Confirm to rebuild, export, reload and validate once more; choose **Cancel** to exit the application. Errors persisting after that attempt appear in the standard invalid-data dialog without repeating the prompt. Invalid JSON alone does not trigger this recovery.
 
@@ -39,7 +39,7 @@ After the first successful build and export, **Play** offers **Build and Play** 
 
 - **Editing locks:** Construct, Export and Play preparation disable repeated actions, open document editing, Undo/Redo and editing shortcuts until completion. Natural exit, cancellation and failures restore editing; closing the project cancels active preparation.
 - **Progress feedback:** An animated indicator appears on the toolbar during preparation, Construct, Export and Pack (hover for the active step) without switching away from the active tab; open **Console** manually to view logs. Saving and reference checks use the shared [editing progress dialog](<Start Page Workspace and Shortcuts.md#editing-and-saving>).
-- **Individual Window:** Opens a separate game window while keeping the selected map or world visible in the editor. Editing locks apply while the game runs unless **Live Debug** was enabled before Play; Console, Performance Monitor and Help stay available.
+- **Individual Window:** Opens a separate game window while keeping the selected map or world visible in the editor. Project editing stays locked during Play. [Live Debug](#live-debug) permits Blueprint debugging and changes to the running game. Console, Performance Monitor and Help remain available.
 - **Embedded mode (Windows only):** Displays the runtime inside the editor and locks the game viewport layout. Other platforms always use an individual window. An unavailable Windows embedded handle fails with `EmbeddedHandleUnavailable`.
 
 ## Windows project compiler
@@ -80,17 +80,90 @@ In a C++ Source project created with **Include Server**, click the arrow beside 
 
 ## Live Debug
 
-Enable **Edit → Development Tools and Settings → Live Debug** before clicking **Play** to edit the running map directly from the editor. This preference defaults to off, cannot change during preparation or running, and requires **Individual Window** (switching to embedded mode clears and disables it). Preparation, Construct and Export keep standard editing locks.
+Enable **Edit → Development Tools and Settings → Live Debug** before **Play** to follow Blueprint execution and edit the live map. It is off by default and requires **Individual Window**. Switching to embedded mode clears and disables it. You cannot change the setting during preparation or Play. Construct, Export and Play preparation keep their usual editing locks.
 
-The game loads the [native debugging module](<../Native C++ Development/Build and Module Layout.md#module-architecture>) only when launched via **Play** with Live Debug enabled. If the module is missing or incompatible, startup fails with an error; rebuild the C++ Source project or update the Standalone runtime. Player packages exclude the module, including internal test packages.
+Only **Play** with Live Debug enabled loads the [native debugging module](<../Native C++ Development/Build and Module Layout.md#module-architecture>). If it is missing or incompatible, startup fails. Rebuild the C++ Source project or update the Standalone runtime. If the Blueprint debug cache is missing or out of date, run [Export](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>) again. Player packages, including internal test packages, exclude the module and cache.
 
 Opening an existing project does not migrate it automatically. If packaging reports a legacy Live Debug implementation, update the project scripts and native runtime together: delete the old debugging scripts, remove their registration calls from the entry script and map scenes, and move any custom behaviour to the [optional scene and Actor methods](<../Lua and Blueprint Scripting/Lua Runtime and Modules.md#live-debug>).
 
-While running, the editor tracks the player's current ordinary map or active composite-world child; manual map switching is disabled. World holes, loading maps, scenes without a live player and disconnected sessions are read-only.
+**File Explorer** lets you browse and locate resources and open Blueprints, Common Functions and General Data for debugging. You cannot create, rename, move, delete or edit project files during Play.
 
 Each Live Debug response is capped at 32 MiB of UTF-8 data, split on character boundaries into at most 4,098 chunks of up to 8 KiB each. The game's outgoing queue enforces a separate 32 MiB cap that counts chunk envelopes, escaping, line breaks and any queued responses, so a response within the per-response limit can still fail to fit in the queue.
 
-**File Explorer** allows browsing and locating resources only (creating, renaming, moving, deleting and editing project files are disabled). See [Map and World Previews](<../PreviewHost/Map and World Previews.md#viewport-options>) for live viewport display rules.
+### Blueprint debugger
+
+The debugger follows Blueprint event graphs, Common Functions and General Data member ability graphs. It does not step through handwritten Lua or C++ source.
+
+Set a breakpoint before **Play** to catch a startup event, or add one while the game runs. Breakpoint changes take effect without another Export. The editor sends existing breakpoints before the entry script starts. A startup connection failure or a 10-second timeout stops the launch. Debugging works even when no map is editable.
+
+- **Open a graph:** Use an existing graph window or double-click a resource in **File Explorer**. The main window also offers **Database → Common Functions** (`F8`) and **Database → General Data** (`F10`). For a member, choose **Open ability graph**. You can pan and zoom the read-only canvas.
+- **Choose an instance:** During execution, opening a resource from **File Explorer** selects **All instances**. **Open** in **Actor Info** selects that live Actor. The instance filter applies to highlights, breakpoints, call stack frames and watched values in all graph windows. If the object disappears, the filter stays on the unavailable instance until you choose another object or **All instances**.
+- **Follow execution:** The canvas briefly highlights the nodes and execution wires used, then fades the highlights. **Last executed node** centres the latest matching node in this graph without pausing the game. The button is disabled if no matching trace remains from the last 1.5 seconds.
+
+#### Breakpoints and stepping
+
+To pause without setting a breakpoint, click **Pause** in the main window's Live Debug banner or the graph toolbar. The game runs until the next matching execution node has its inputs ready. This is a one-off request, even if no graph is open. A loop inside a Lua or C++ function that never returns may prevent the game from reaching that node.
+
+Right-click a reachable node with an execution input and choose **Add breakpoint**, or select that node alone and press `F9` to toggle it. A filled dot marks an enabled breakpoint and a hollow dot marks a disabled one. Use the node menu or **Debugger → Breakpoints** to disable, enable or remove it.
+
+An event must be able to reach the node through execution wires or by using its result as an input. The event entry and pure data nodes have no execution input. To inspect a pure result, stop at the node that uses it.
+
+For a breakpoint or a manual pause, the editor opens the graph defining the event and marks the current node with an arrow. **The game pauses after preparing the inputs and before calling the node.** At `IF`, for example, the condition is available before either branch runs. Continuing uses the prepared inputs. Reusing a cached result does not count as another hit.
+
+| Graph window | Shortcut | Behaviour |
+|---|---|---|
+| **Continue** | `F5` | Resume execution. At an error pause, propagate the original error. |
+| **Step over** | `F10` | Run this node and stop at the next execution node in the same call or its caller. |
+| **Step into** | `F11` | Enter a called graph, such as a Common Function or parent event. Calls with no graph, including Script Mixins, handwritten Lua and C++, run as one step. |
+| **Step out** | `Shift+F11` | Stop at the next execution node in the caller. Requires a visible caller in the current instance filter. |
+
+When a step needs an asynchronous result, **Waiting for the next node** means the game is running while the call waits. An unrelated event cannot complete that step. Another matching breakpoint can interrupt it. The step ends if execution finishes or is cancelled.
+
+While paused, game time stands still. Live map edits, instance changes and Console commands (including `$r`) are disabled. If you close the graph, the main window's pause banner still offers **Current node** and **Continue**. **Stop** ends Play. Losing the debugger connection releases the pause.
+
+#### Hit counts and bulk actions
+
+Right-click an existing breakpoint on the node or in **Debugger → Breakpoints** and choose **Hit count**. **Every hit** is the default. For **Nth hit only** or **Every N hits**, enter an integer from 1 to 2,147,483,647.
+
+Each breakpoint counts actual calls across the selected instances. For example, if two Actors alternate calls, **Every N hits** with N = 3 and **All instances** stops on calls 3 and 6. Selecting just the first Actor counts only its own calls.
+
+- Changing the instance filter, starting another run or reconnecting resets all counters. Changing one rule resets only its counter. Continuing execution and reopening a graph preserve counts.
+- **Mute breakpoints** freezes all counters and skips breakpoint stops. **Unmute breakpoints** restores the individual settings. Muting leaves the current pause, manual pauses, stepping and error handling in effect.
+- In **Breakpoints**, **Enable all** and **Disable all** change the individual settings throughout the project. Disabled breakpoints keep their counts. Confirming **Remove all** deletes all breakpoints and counts, keeping your watches.
+
+#### Break on error
+
+Enable **Break on error** in the graph toolbar before Play or during a run. During Live Debug you can also use the main window's banner. The option is off by default.
+
+The debugger pauses once per error, before the failing call leaves the stack. This includes pure nodes, input evaluation, argument checks, node calls and resumed asynchronous execution. Check the message, the failing input if shown and the values already evaluated for this call. Input numbers in the error banner start at 1. **Continue** passes the error to the game's usual handler. Stepping is disabled at this pause. Normal cancellation does not trigger an error pause.
+
+Suppose instance A calls B and B fails. With B or **All instances** selected, the debugger stops in B. With only A selected, it stops at A's call to B if the error reaches A. If B handles the error, A does not pause.
+
+#### Inspect values
+
+The **Debugger** panel opens on pause. Select a **Call stack** frame to see its graph and read-only **Variables**, including the current node's pins, event parameters, locals, object attributes and available game variables. **Current node** returns to the actual pause. Selecting a caller does not change where stepping resumes.
+
+Hover over a data pin to see its captured value. **Not evaluated yet** differs from `nil`, `false` and `0`. Right-click a pin or a top-level variable and choose **Watch value** to follow it in **Watches**. A watch can be out of scope when its call is absent from the stack.
+
+Expand a row in **Variables** or **Watches** to inspect a Lua table, a container, a long string or an Actor's own fields. Use **Load more** for further rows. Continuing, stepping, stopping the game, reaching a new pause or closing the project cancels pending page requests. With one instance selected, other Actors show only their identity. Unknown native objects show a summary. Inspection does not invoke custom getters or run nodes again.
+
+The first page for a frame holds up to 512 values. Container previews show up to 12 entries. Further pages contain up to 100 rows. Each pause allows up to 65,536 expandable references. `…` indicates truncation, `<cycle>` a circular reference and `<unavailable>` a value that cannot be read.
+
+Double-click a bound breakpoint or a watch on a node pin, or press `Enter` on its row, to locate the node. `Delete` removes the selected breakpoint or watch.
+
+#### Debugger settings
+
+Ludork saves breakpoints, enabled states, hit rules and pinned watches in the project's `EditorCache/BlueprintDebuggerSettings.json`. **Export** preserves these settings. These changes do not edit the graph, mark the project modified or require another Export. The file is separate from the [generated debugging code](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>). You can open the project even if the settings file is missing or unreadable. If the editor cannot write the file, changes take effect immediately but may be lost when you close the project.
+
+When you reopen the project, Ludork restores breakpoints and pin watches using the last saved version of the graph. It skips nodes you added without saving and nodes whose deletion you saved. You can still undo a deletion while the project is open. Temporarily disconnected nodes keep their entries.
+
+Moving nodes or editing unrelated branches keeps bindings intact. If a target becomes unreachable or the editor cannot distinguish identical nodes after an edit, the entry appears as **Unbound**. Restoring a connection or undoing the edit can restore the binding. If it remains unbound, remove the entry and add it again on the intended node or pin.
+
+**Stop** clears instance IDs, the filter, hit counts, traces and captured values. **Mute breakpoints** and **Break on error** apply only while this project stays open.
+
+### Live map editing
+
+The editor follows the player's current ordinary map or active composite-world child. Manual map switching is disabled. The map is read-only during loading, in world holes, without a live player, when disconnected or while a Blueprint is paused. See [Map and World Previews](<../PreviewHost/Map and World Previews.md#viewport-options>) for viewport display rules.
 
 | Area | Allowed in Live Debug | Locked / read-only |
 |---|---|---|

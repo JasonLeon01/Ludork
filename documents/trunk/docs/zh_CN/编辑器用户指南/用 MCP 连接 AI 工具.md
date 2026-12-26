@@ -34,12 +34,12 @@ args = ["--mcp", "--project", "/Users/me/Games/Tower/Main.proj"]
 
 ## 选择权限
 
-默认连接可以检查项目、校验数据、搜索代码和文档、读取近期日志。仅向可信客户端开放访问。需要更多操作时，在 `args` 末尾添加参数，例如 `"--allow", "edit,run"`，然后重新连接。
+默认连接可以检查项目、校验数据、搜索代码和文档、读取近期日志和查看蓝图暂停时的变量值。仅向可信客户端开放访问。需要更多操作时，在 `args` 末尾添加参数，例如 `"--allow", "edit,run"`，然后重新连接。
 
 | 参数 | 作用 |
 |---|---|
 | `--allow edit` | 修改资源、撤销和重做、管理文件、保存全项目修改。 |
-| `--allow run` | 编译、导出、打包 WebGL、导出 Xcode 工程、运行及停止游戏。这些操作可能执行项目代码和插件钩子。 |
+| `--allow run` | 编译、导出、打包 WebGL、导出 Xcode 工程、运行或停止游戏，以及控制蓝图调试器。这些操作可能执行项目代码和插件钩子。 |
 | `--allow edit,delete` | 另可预检并确认删除文件。`delete` 必须与 `edit` 一起使用。 |
 | `--import-root <绝对目录>` | 配合 `edit` 允许从该目录导入媒体。可重复指定多个来源目录。 |
 | `--allow-plugin <id>` | 允许使用指定插件注册的工具。按清单中的 ID 原样填写，每个插件单独指定一次。各工具仍需相应的操作权限。 |
@@ -85,11 +85,61 @@ C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 
 
 `ludork_project_start` 使用已保存的数据。遇到 `save_required` 时，先处理待保存的修改。按[编译、导出与运行](<运行、调试与打包.md#编译导出与运行>)的顺序，每次传入一个 `operation`。C++ 源码项目按需执行 `construct`，然后是 `export`、`play`。构建或导出结果过期时，运行任务会返回 `BuildRequired` 或 `ExportRequired`。
 
+只有 `play` 接受 `liveDebug`。在**独立窗口**模式下传入 `{"operation":"play","liveDebug":true}` 即可为本次运行开启[实时调试](<运行、调试与打包.md#实时调试>)。传入 `false` 可仅在本次运行时关闭，省略则沿用项目设置。这两种临时设置都不会改写 `Main.proj`。在嵌入模式下传入 `true` 会返回 `unsupported`。
+
 在 Windows 或 macOS 上，具有 `run` 权限的客户端还可以通过 `ludork_project_start` 打包 C++ Source 项目。例如，`{"operation":"ios-xcode","enableVirtualJoystick":true}` 会导出启用虚拟摇杆的 iOS 工程。编辑器先执行导出和打包前钩子，再按已保存的发行版本与内部测试包（dev）设置，将产物写入项目的 `dist` 目录。该操作不接受凭据或自定义输出路径。
 
-以下打包操作都接受 `compileLua`。所有可选开关均为布尔值，默认 `false`。传入当前操作不支持的参数会返回 `invalid_arguments`。
+以下打包操作都接受 `compileLua`。可选的打包开关均为布尔值，默认 `false`。传入当前操作不支持的参数会返回 `invalid_arguments`。
 
 - [`web-pack`](<运行、调试与打包.md#webgl>) 还接受 `enableVirtualJoystick` 和用于 [h5mota 接入](<h5mota API 接入.md>)的 `enableH5motaApi`。Ludork 服务器集成保持关闭。
 - [`macos-xcode` 和 `ios-xcode`](<运行、调试与打包.md#xcode-工程>) 还接受 `encryptShaders`、`encryptData`、`encryptSaves` 和 `useLdPak`。其中只有 `ios-xcode` 支持 `enableVirtualJoystick`。请在构建用的 Mac 上配置签名和可选的服务器连接。
 
 将返回的 `taskId` 传给 `ludork_task_status`，通过 `finished` 和 `success` 判断任务是否完成并成功。运行时，`connected` 表示编辑器已能与游戏通信。读取 `ludork_task_logs` 后，用 `nextCursor` 作为下次读取的 `cursor`。编辑器保留最近一次任务及最多 2,000 行日志（每行最多 4,096 个字符），默认每页返回 100 行（最多 500 行）；`truncated` 为真表示更早的日志已移出缓冲区。调用 `ludork_task_cancel` 并传入该任务 ID 可取消准备或打包，或停止游戏。
+
+### 调试蓝图
+
+以下工具与编辑器共用[蓝图调试器](<运行、调试与打包.md#蓝图调试器>)。断点、命中规则和固定观察项会保存在本项目的[调试器设置](<运行、调试与打包.md#调试器设置>)中。图键使用 `Blueprints/<key>`、`CommonFunctions/<key>` 或 `General/<type>/<member>`，不带 `Data/` 前缀和 `.json` 后缀。
+
+在 `General/<type>/<member>` 中保留原类型路径，只对成员 ID 转义。将 `%`、`/`、`\` 分别写成 `%25`、`%2F`、`%5C`。若整个 ID 是 `.` 或 `..`，则写成 `%2E` 或 `%2E%2E`。例如，类型 `Item` 的成员 `A/B` 对应图键 `General/Item/A%2FB`。
+
+事件名须与当前图一致，节点和引脚下标从 0 开始。例如，魔塔模板的 `General/Item/BreakWall` 图中，`onUse` 事件的 `IF` 节点在调试器中显示为 `#4`，传给 MCP 的 `node` 为 `3`。
+
+| 工具 | 权限 | 每次调用都需要的参数 |
+|---|---|---|
+| `ludork_blueprint_debug_status` | `read` | 无 |
+| `ludork_blueprint_breakpoint` | `run` | `sessionId`、`runId`、`action` |
+| `ludork_blueprint_debug_control` | `run` | `runId`、`action` |
+| `ludork_blueprint_debug_values` | `read` | `runId`、`pauseId` |
+| `ludork_blueprint_debug_watch` | `run` | `sessionId`、`runId` |
+
+先查询调试器状态。返回值包括项目会话 `sessionId`、当前连接 `runId`（运行前为空字符串）、实例筛选和可用实例、每个断点的 `hitMode`、`hitEvery` 和 `hitCount`、观察项、暂停状态、调用栈及最近最多 100 条执行连线记录。
+
+`muted`、`breakOnError` 和 `canPause` 分别表示是否静音、是否在报错时中断以及能否请求暂停。等到 `connected` 和 `synchronized` 均为真后，再触发断点。重新连接会改变 `runId`。暂停、继续或单步请求尚未完成时关闭项目，工具会返回 `project_closed`。`runId` 已失效时返回 `stale_session`。每次单步后或收到 `stale_session`、`stale_pause` 时，请重新查询状态。数字类型的 ID、引用和游标须保留 64 位整数精度。
+
+#### 管理断点
+
+空闲时，编辑器会先将待处理的输入同步到工作副本，再检查节点，不会保存项目。执行 `enable`、`disable` 或 `remove` 时，传入 `graph`、`event` 和 `node`，或将条目当前的 `id` 作为 `breakpointId` 传入。操作未绑定的断点时请使用 ID。
+
+要设置[命中规则](<运行、调试与打包.md#命中次数与批量操作>)，请按节点执行 `enable` 或 `disable`。省略 `hitMode` 会保留已有规则。选择 `always` 时不要传 `hitEvery`。选择 `nth` 或 `every` 时，`hitEvery` 须为 1 到 2,147,483,647 之间的整数。修改规则后请读取新 ID。
+
+`mute`、`unmute`、`enableAll`、`disableAll` 和 `clearAll` 均不接收目标或命中规则。`clearAll` 会立即移除项目中的所有断点，保留观察项。
+
+#### 控制执行
+
+| `action` | 附加参数和效果 |
+|---|---|
+| `pause` | 无附加参数。`canPause` 为真时，请求在下一个符合筛选条件的执行节点前暂停。轮询状态，直到 `paused` 为真。 |
+| `breakOnError` | 传入 `sessionId` 和布尔值 `enabled`。运行前也可设置。 |
+| `observe` | 用 `graph` 指定要跟踪的一张图。空字符串清除 MCP 的跟踪选择。 |
+| `instance` | 游戏运行时，将 `instanceId` 设为 `instances` 中选定实例的 `id`。空字符串表示所有实例。 |
+| `continue`、`into`、`over`、`out` | 传入当前的 `pauseId`。报错中断后只能用 `continue` 恢复执行。 |
+
+[报错中断](<运行、调试与打包.md#报错时中断>)的位置取决于实例筛选。状态中还包含 `pauseError`、`errorStage`（`input`、`call` 或 `execution`）和 `errorPin`（从 0 开始，未知时为 `-1`）。继续执行会传递原错误。
+
+#### 读取与观察变量
+
+调用 `ludork_blueprint_debug_values` 时，省略 `frameId` 会读取最内层可见的栈帧。调试工具只能读取捕获的值，不能执行 Lua 表达式。
+
+- **顶层值**：用 `offset`（默认 0）和 `limit`（默认 100，范围 1–200）读取已加载的行。`total` 表示当前已加载的行数，`unevaluated: true` 表示该行尚未求值。
+- **展开数据**：传入该栈帧中的正数 `reference`，不要传 `offset` 和 `limit`。通过 `scope: "more"` 行可继续读取顶层值；若返回正数 `next`，用同一引用将其作为 `cursor` 请求下一页，`next` 为 0 表示已到末页。引用和游标仅在本次暂停期间有效；离开本次暂停或断开连接时，尚未完成的分页请求会自动取消。
+- **固定顶层值**：调用 `ludork_blueprint_debug_watch` 时，传入 `pauseId`、可选的 `frameId` 以及 `valueIndex`（用返回的 `offset` 加上从 0 开始的页内行号；追加的顶层值改用 `rootOffset` 加上页内行号）。`scope` 为 `item` 或 `more` 的行不能单独固定。移除观察项时，在必需参数之外只传状态中从 0 开始的 `watchIndex`。
