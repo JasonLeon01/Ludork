@@ -66,8 +66,8 @@ int BlueprintDebugger::hook(lua_State* state) {
             static_cast<BlueprintDebugger*>(lua_touserdata(state, -1));
         lua_pop(state, 1);
         if (!debugger) {
-            if constexpr (Method == &BlueprintDebugger::leave ||
-                          Method == &BlueprintDebugger::abort) {
+            if (Method == &BlueprintDebugger::leave ||
+                Method == &BlueprintDebugger::abort) {
                 return 0;
             }
             throw std::runtime_error(
