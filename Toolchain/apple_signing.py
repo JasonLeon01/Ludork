@@ -145,6 +145,7 @@ def _transient_service_failure(result: subprocess.CompletedProcess[str]) -> bool
         marker in output
         for marker in (
             "timed out", "timestamp service is not available",
+            "a timestamp was expected but was not found",
             "service unavailable", "service is unavailable", "internal server error",
             "bad gateway", "gateway timeout", "too many requests",
             "connection reset", "connection refused", "connection was lost",
