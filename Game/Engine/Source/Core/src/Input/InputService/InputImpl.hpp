@@ -215,6 +215,7 @@ private:
 class InputImpl {
 public:
     VirtualJoystickImpl& virtualJoystick();
+    void setVirtualJoystickVisible(bool visible);
     void initializeNativePolling();
     void update(sf::RenderWindow& window, bool dispatchGameplay);
     bool consumeModalConfirm();

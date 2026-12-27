@@ -55,7 +55,7 @@ public:
     void resetVirtualJoystickMovement();
 
     /// Bottom-left stick base in logical game coordinates, including portions
-    /// outside the game viewport.
+    /// outside the game viewport. Nil while hidden or without a layout.
     BIND_METHOD(Pure = true)
     std::optional<sf::FloatRect> getVirtualJoystickBounds() const;
 
@@ -64,8 +64,8 @@ public:
     BIND_METHOD()
     void setVirtualJoystickMovementEnabled(bool enabled);
 
-    /// Active cardinal movement as a unit cell offset, or nil while neutral or
-    /// blocked.
+    /// Active cardinal movement as a unit cell offset, or nil while hidden,
+    /// neutral or blocked.
     BIND_METHOD(Pure = true)
     std::optional<sf::Vector2i> getVirtualJoystickMoveOffset() const;
 

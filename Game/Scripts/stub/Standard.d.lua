@@ -17,6 +17,10 @@ LUDORK_DESKTOP = LUDORK_DESKTOP or false
 ---@type boolean
 LUDORK_ENABLE_VIRTUAL_JOYSTICK = LUDORK_ENABLE_VIRTUAL_JOYSTICK or false
 
+--- Available after loading Engine on enabled players. Hidden by default.
+---@type Engine.VirtualJoystick | nil
+VIRTUAL_JOYSTICK_OBJ = nil
+
 ---@class Ludork.H5MotaBridge
 ---@field enabled   boolean
 ---@field beginGame fun(newGame: boolean, hard: string, elapsedMs: integer)

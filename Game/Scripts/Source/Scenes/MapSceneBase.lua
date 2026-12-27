@@ -29,7 +29,16 @@ function Scene:prepareInitialMap()
     self._preparedEntry = MapBuilder.new():prepareInitialMap(startMap)
 end
 
+---@param visible boolean
+local function setVirtualJoystickVisible(visible)
+    local joystick = VIRTUAL_JOYSTICK_OBJ
+    if joystick ~= nil then
+        joystick:setVisible(visible)
+    end
+end
+
 function Scene:onEnter()
+    setVirtualJoystickVisible(true)
     self._environment:enter(self:getGameMap(), self.player)
     self.inst:beginPlayTime()
     Transition.setTransition()
@@ -193,6 +202,7 @@ function Scene:_cancelPendingRequests()
 end
 
 function Scene:onQuit()
+    setVirtualJoystickVisible(false)
     self.inst:endPlayTime()
     self:_cancelPendingRequests()
     self:_cancelInteractions()

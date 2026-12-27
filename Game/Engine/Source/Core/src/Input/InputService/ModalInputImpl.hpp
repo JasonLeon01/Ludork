@@ -34,6 +34,7 @@ public:
                             const sf::Vector2i& position,
                             bool acceptsConfirmation, float dragThreshold);
     void cancelNativeTouchGesture();
+    void cancelNativeTouch(unsigned int finger);
     void suppressKey(sf::Keyboard::Key key);
     bool allowsJoystickButton(unsigned int joystickId,
                               unsigned int button) const;

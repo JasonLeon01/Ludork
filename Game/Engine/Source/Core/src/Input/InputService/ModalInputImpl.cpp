@@ -374,6 +374,13 @@ void ModalInputImpl::cancelNativeTouchGesture() {
     cancelTouchConfirmation();
 }
 
+void ModalInputImpl::cancelNativeTouch(unsigned int finger) {
+    nativeTouches_.erase(finger);
+    if (touchFinger_ == finger) {
+        cancelTouchConfirmation();
+    }
+}
+
 void ModalInputImpl::updateTouchTravel(const sf::Vector2i& position,
                                        float dragThreshold) {
     const sf::Vector2i delta = position - touchPosition_;

@@ -2,6 +2,8 @@
 #include <EngineLifecycle.hpp>
 
 #include <Input/InputService.hpp>
+#include <Input/VirtualJoystick.hpp>
+#include <LudorkPlatform.hpp>
 #include <Gameplay/Actor.hpp>
 #include <Runtime/Blueprint/BlueprintRuntime.hpp>
 #include <Runtime/Async/LatentManager.hpp>
@@ -10,6 +12,7 @@
 #include <RuntimeSession.hpp>
 #include <Utils/EventBus.hpp>
 
+#include <memory>
 #include <stdexcept>
 
 namespace {
@@ -42,6 +45,11 @@ void initializeEngineRuntimeServices(lua_State* state) {
     state = execution.state();
     ludork::runtime::initialize(state);
     ludork::standard::registerRuntimeCleanup(state, ludork::engine::shutdown);
+    if (ludork::standard::isVirtualJoystickEnabled()) {
+        ludork::runtime::reference::rawSet(
+            ludork::runtime::reference::globals(), "VIRTUAL_JOYSTICK_OBJ",
+            std::make_shared<VirtualJoystick>());
+    }
     EventBus::setBlueprintEventValidator(
         [state](const RuntimeIdentityPtr& object,
                 const std::string& eventName) {

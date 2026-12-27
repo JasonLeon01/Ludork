@@ -21,6 +21,21 @@ VirtualJoystickImpl& InputImpl::virtualJoystick() {
     return virtualJoystick_;
 }
 
+void InputImpl::setVirtualJoystickVisible(bool visible) {
+    // Stick touches also participate in two-finger Cancel and modal input.
+    // Do not let a held stick turn the next scene's first tap into Cancel.
+    if (!visible && !virtualJoystick_.capturedTouches().empty()) {
+        for (const unsigned int finger : virtualJoystick_.capturedTouches()) {
+            pointer_.touchFingers_.erase(finger);
+            modal_.cancelNativeTouch(finger);
+        }
+        if (pointer_.touchFingers_.size() < 2) {
+            abortTwoFingerCancel();
+        }
+    }
+    virtualJoystick_.setVisible(visible);
+}
+
 bool InputImpl::isInputCaptured() const {
     return modalFrameFinished_ || modal_.captured();
 }

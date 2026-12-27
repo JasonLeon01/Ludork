@@ -19,6 +19,19 @@ sf::FloatRect circleBounds(sf::Vector2f centre, float radius) {
 
 }  // namespace
 
+bool VirtualJoystickImpl::getVisible() const {
+    return visible_;
+}
+
+void VirtualJoystickImpl::setVisible(bool visible) {
+    if (visible_ != visible) {
+        visible_ = visible;
+        if (!visible_) {
+            releasePointers();
+        }
+    }
+}
+
 void VirtualJoystickImpl::setLayout(sf::Vector2u surface, float density,
                                     sf::IntRect viewport,
                                     sf::Vector2u logicalSize) {
@@ -48,7 +61,7 @@ void VirtualJoystickImpl::setLayout(sf::Vector2u surface, float density,
 }
 
 std::optional<sf::FloatRect> VirtualJoystickImpl::logicalBounds() const {
-    return logicalBounds_;
+    return visible_ ? logicalBounds_ : std::nullopt;
 }
 
 sf::FloatRect VirtualJoystickImpl::baseBounds() const {
@@ -69,7 +82,7 @@ void VirtualJoystickImpl::setMovementEnabled(bool enabled) {
 std::optional<sf::Vector2i> VirtualJoystickImpl::moveOffset() const {
     const float x = std::abs(offset_.x);
     const float y = std::abs(offset_.y);
-    if (!movementEnabled_ ||
+    if (!visible_ || !movementEnabled_ ||
         std::max(x, y) <= Travel * StickDeadZone / 100.0f) {
         return std::nullopt;
     }
@@ -91,6 +104,9 @@ void VirtualJoystickImpl::moveTo(sf::Vector2i point) {
 }
 
 bool VirtualJoystickImpl::consume(const sf::Event& event, bool interactive) {
+    if (!visible_) {
+        return false;
+    }
     if (const auto* touch = event.getIf<sf::Event::TouchBegan>()) {
         if (!contains(touch->position)) {
             return false;
@@ -146,6 +162,11 @@ bool VirtualJoystickImpl::consume(const sf::Event& event, bool interactive) {
 
 bool VirtualJoystickImpl::ownsMouse() const {
     return mouseOwned_;
+}
+
+const std::unordered_set<unsigned int>& VirtualJoystickImpl::capturedTouches()
+    const {
+    return fingers_;
 }
 
 void VirtualJoystickImpl::cancel() {
