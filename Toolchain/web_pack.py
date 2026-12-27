@@ -20,7 +20,7 @@ from .package_resources import copy_package_legal_files, prepare_runtime_resourc
 from .package_staging import package_staging
 from .packaging_constants import EXIT_PROJECT, EXIT_TOOLCHAIN
 from .packaging_metadata import add_package_arguments, read_package_metadata
-from .path_utils import is_link
+from .path_utils import asset_path, is_link
 from .resource_constants import ASSET_PATH_PREFIX, RESOURCE_GROUPS
 from .preview import prepare_registry
 from .tool_paths import repository_for_tools, resolve_toolchain_directory, resolve_tools_directory
@@ -123,24 +123,46 @@ def _validate_project(project: pathlib.Path, *, enable_h5mota_api: bool = False)
     return enabled
 
 
+def _web_icon(resources: pathlib.Path) -> pathlib.Path | None:
+    system = json.loads((resources / "Data/Configs/System.json").read_text(encoding="utf-8-sig"))
+    icon = system.get("icon")
+    path = asset_path(resources, icon.get("value", "") if isinstance(icon, dict) else "")
+    if path is not None and path.suffix.lower() != ".png":
+        raise PackError("The WebGL system icon must be a PNG file.", EXIT_PROJECT)
+    return path
+
+
 def _file_content_hash(path: pathlib.Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()[:12]
 
 
-def _stage_web_runtime(output: pathlib.Path, staging: pathlib.Path, h5mota: H5MotaPackage | None = None) -> None:
-    asset_map: dict[str, str] = {}
-    for name in _HASHED_RUNTIME_FILES:
-        source = output / name
-        digest = _file_content_hash(source)
-        hashed_name = f"{source.stem}.{digest}{source.suffix}"
+def _stage_web_runtime(output: pathlib.Path, staging: pathlib.Path, icon: pathlib.Path | None,
+                       h5mota: H5MotaPackage | None = None) -> None:
+    files = {name: output / name for name in _HASHED_RUNTIME_FILES}
+    if icon is not None:
+        files["favicon.png"] = icon
+
+    def stage_file(name: str) -> tuple[str, str]:
+        source = files[name]
+        stem, suffix = os.path.splitext(name)
+        hashed_name = f"{stem}.{_file_content_hash(source)}{suffix}"
         shutil.copy2(source, staging / hashed_name)
-        asset_map[name] = hashed_name
+        return name, hashed_name
+
+    with ThreadPoolExecutor(max_workers=min(len(files), process_worker_count())) as workers:
+        asset_map = dict(workers.map(stage_file, files))
+    favicon = asset_map.pop("favicon.png", None)
     index_source = (output / "index.html").read_text(encoding="utf-8-sig")
     replacement = json.dumps(asset_map, separators=(",", ":"))
     index_text, count = _WEB_ASSETS_PATTERN.subn(lambda _: replacement, index_source)
     if count != 1:
         raise PackError("Engine/PlatformHosts/Web/index.html must contain exactly one web asset placeholder.", EXIT_PROJECT)
+    if favicon is not None:
+        link = f'  <link rel="icon" type="image/png" href="{favicon}">\n'
+        index_text, count = re.subn(r"</head\s*>", link + "</head>", index_text, count=1, flags=re.IGNORECASE)
+        if not count:
+            raise PackError("Engine/PlatformHosts/Web/index.html is missing </head>.", EXIT_PROJECT)
     if h5mota is not None:
         index_text = h5mota.stage(staging, index_text)
     (staging / "index.html").write_text(index_text, encoding="utf-8")
@@ -200,6 +222,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
     if args.compile_lua or os.environ.get("LUDORK_PACK_COMPILE_LUA_DIRECTORIES", ""):
         resolve_luac()
     if args.check:
+        _web_icon(project)
         print("WebGL project and Emscripten prerequisites are ready.", flush=True)
         return destination
     preview_environment = os.environ.copy()
@@ -216,6 +239,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
     prepare_runtime_resources(project, resources, metadata=metadata, registry=registry, licenses=False,
                               compile_lua=args.compile_lua, encrypt_shaders=False,
                               encrypt_data=False, use_ldpak=False, excluded_paths=_WEB_EXCLUDED_PATHS)
+    icon = _web_icon(resources)
     _write_animation_inputs(resources)
     output = build / "bin" / "Release"
     configure = [sdk.cmake, "-S", project, "-B", build, "-G", "Ninja",
@@ -252,7 +276,7 @@ def pack(args: argparse.Namespace) -> pathlib.Path:
             raise PackError("The Web runtime output is not a WebAssembly module.")
         with package_staging(destination) as staging:
             staging.mkdir()
-            _stage_web_runtime(output, staging, h5mota)
+            _stage_web_runtime(output, staging, icon, h5mota)
             copy_package_legal_files(project, staging, ffmpeg, repository)
     finally:
         server_config.cleanup(project)
