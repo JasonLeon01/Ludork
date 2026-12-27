@@ -240,7 +240,9 @@ Hosts emit session-tagged events through a thread-safe sink. Service operations 
 
 ## Native WebView boundary
 
-Runtime owns the native web-page service and the `Engine.OpenWebView(url)` binding. `Runtime/WebViewHost.hpp` defines the platform host factory, window attachment and session-tagged completion; `Runtime/WebViewService.hpp` supplies input blocking.
+Runtime provides the [`Engine.OpenWebView(url)`](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Events and Module Root.md#openwebview>) binding and checks for an HTTP or HTTPS URL on all targets. On WebGL, each valid call requests a new browser tab. Runtime sets `window.opener` to `null` before navigation and creates no native overlay or WebView input capture session.
+
+On native players, Runtime owns the web-page service. `Runtime/WebViewHost.hpp` defines the platform host factory, window attachment and session-tagged completion; `Runtime/WebViewService.hpp` supplies input blocking.
 
 - **Lifecycle:** Factories may be installed before VM initialisation. `Display` attaches a host to the live native window and detaches it before replacement or destruction. Each open request gets a new ID; the host navigates its existing layer, so a late completion for an older request cannot close the current session. A rejected request preserves the existing page and session.
 - **Platform backends:** Hosts run UI work asynchronously without blocking the game loop or calling Lua on completion. macOS and iOS use `WKWebView`, Android uses the system WebView, HarmonyOS uses ArkWeb, and Windows uses the system Evergreen WebView2 Runtime.

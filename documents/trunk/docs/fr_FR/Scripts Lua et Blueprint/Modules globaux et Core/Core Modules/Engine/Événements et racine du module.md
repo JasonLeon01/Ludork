@@ -1,6 +1,6 @@
 # Engine : Événements et racine du module
 
-Cette page documente les opérations asynchrones (`AsyncOperation`), la messagerie par publication/abonnement (`EventBus`), les fonctions d’interrogation et les constantes à la racine du module `Engine`, les constantes de fichiers de ressources, les vues web natives, les entrées/sorties de données typées/JSON/LDC, les écritures de sauvegarde asynchrones (`SaveWriteRequest`), les lectures de sauvegarde asynchrones (`SaveReadRequest`) et les aperçus de sauvegarde asynchrones (`SavePreviewReader`). Les tables de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche de cible Blueprint ; les constructeurs, les méthodes statiques et les fonctions de niveau module n’ont pas de receveur.
+Cette page documente les opérations asynchrones (`AsyncOperation`), la messagerie par publication/abonnement (`EventBus`), les fonctions d’interrogation et les constantes à la racine du module `Engine`, les constantes de fichiers de ressources, l’[ouverture de pages web](#openwebview), les entrées/sorties de données typées/JSON/LDC, les écritures de sauvegarde asynchrones (`SaveWriteRequest`), les lectures de sauvegarde asynchrones (`SaveReadRequest`) et les aperçus de sauvegarde asynchrones (`SavePreviewReader`). Les tables de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche de cible Blueprint ; les constructeurs, les méthodes statiques et les fonctions de niveau module n’ont pas de receveur.
 
 ## AsyncOperation
 
@@ -68,7 +68,7 @@ Constantes et fonctions d’interrogation du runtime exposées directement à la
 | `GetGameSize` | — | `sf.Vector2u` | Pure. |
 | `GetScale` | — | `float` | Pure. |
 | `IsGameRunning` | — | `bool` | Pure. |
-| `OpenWebView` | `url: string` | `accepted: bool` | Exécution ordinaire ; renvoie lorsque la requête est acceptée. |
+| `OpenWebView` | `url: string` | `accepted: bool` | Exécution ordinaire. Indique si la [demande de navigation](#openwebview) a été acceptée. |
 | `C_CompressAnimation` | `frameCount: int`, `frameStep: float`, `frameRate: int`, `timeLines: Engine.AnimationTimeline[]`, `assets: string[]`, `imageFormat: string` | `duration: float`, `frames: string[]`, `sounds: Engine.AnimationSoundEntry[]` | Chaque chaîne contient les octets d’une image au format `imageFormat`. Pour le format PNG, elle commence par la signature PNG. |
 
 Sémantique des constantes et des requêtes du runtime :
@@ -90,9 +90,19 @@ Sémantique des constantes et des requêtes du runtime :
 | `ANIMATION_CACHE_SUFFIX` | `string` | `".anim.json"` | Statique, en lecture seule. |
 | `ENCRYPTED_ANIMATION_CACHE_SUFFIX` | `string` | `".anim.ldc"` | Statique, en lecture seule. |
 
-## Pages web natives
+## OpenWebView
 
-`Engine.OpenWebView(url)` ouvre une page HTTP ou HTTPS au-dessus du jeu, dans une couche native séparée. Sa valeur de retour indique si la requête a été acceptée, et non si le chargement réseau a réussi ; une URL invalide ou un hôte indisponible renvoie `false`. Le nœud Blueprint utilise des broches d’exécution ordinaires et n’attend pas la fermeture de la page.
+`Engine.OpenWebView(url)` accepte les URL absolues HTTP et HTTPS. La fonction renvoie `false` si l’URL est invalide, si l’hôte est indisponible ou si le navigateur bloque la demande. La valeur `true` indique que l’hôte a accepté la demande. Le chargement de la page peut encore échouer. Le nœud Blueprint utilise des broches d’exécution ordinaires et poursuit l’exécution sans attendre le chargement ni la fermeture de la page.
+
+### WebGL
+
+Chaque appel demande au navigateur d’ouvrir un nouvel onglet. Le jeu reste dans son onglet d’origine. Le navigateur choisit entre un nouvel onglet et une fenêtre distincte. Ludork ne crée aucune surcouche dans le jeu et laisse le navigateur [gérer le focus](<Entrées et services.md#capture-des-entrées-par-la-webview>).
+
+Appelez `Engine.OpenWebView` en réponse à un clic ou à un appui tactile. Le navigateur peut bloquer la demande si l’activation temporaire liée au geste a expiré ou si sa politique de blocage des fenêtres surgissantes interdit l’ouverture d’un nouvel onglet. Ludork n’attend pas la prochaine action du joueur et ne réessaie pas automatiquement. Si la fonction renvoie `false`, vous pouvez proposer au joueur de réessayer.
+
+### Pages web natives
+
+Sur les plateformes natives compatibles, la page s’ouvre dans une couche distincte au-dessus du jeu.
 
 - **Présentation et commandes :** la superposition fournit un bouton de fermeture, un état de chargement/erreur et la page interactive (JavaScript, liens, défilement et saisie de texte). Les liens vers une nouvelle fenêtre et les appels répétés naviguent dans la même couche. Les téléchargements, les permissions supplémentaires de l’appareil et un pont JavaScript-vers-jeu ne sont pas exposés. Le remplacement de la fenêtre et l’arrêt de l’application ferment la couche. Pour la suppression des entrées, voir [Capture des entrées WebView](<Entrées et services.md#capture-des-entrées-par-la-webview>).
 - **Implémentations par plateforme :** macOS et iOS utilisent WKWebView, Android utilise le WebView du système, HarmonyOS utilise ArkWeb et Windows utilise le runtime Evergreen WebView2 installé (un lien d’installation s’affiche s’il est absent ; le jeu ne l’installe pas et n’embarque aucun moteur de navigateur).

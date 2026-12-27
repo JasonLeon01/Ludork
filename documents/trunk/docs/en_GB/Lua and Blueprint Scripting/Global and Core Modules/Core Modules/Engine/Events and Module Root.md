@@ -1,6 +1,6 @@
 # Engine: Events and Module Root
 
-This page documents asynchronous operations (`AsyncOperation`), pub/sub messaging (`EventBus`), the `Engine` module root queries and constants, resource-file constants, native web views, typed/JSON/LDC data I/O, asynchronous save writes (`SaveWriteRequest`), asynchronous save reads (`SaveReadRequest`) and asynchronous save previews (`SavePreviewReader`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors, static methods and module-level functions take no receiver.
+This page documents asynchronous operations (`AsyncOperation`), pub/sub messaging (`EventBus`), the `Engine` module root queries and constants, resource-file constants, [opening web pages](#openwebview), typed/JSON/LDC data I/O, asynchronous save writes (`SaveWriteRequest`), asynchronous save reads (`SaveReadRequest`) and asynchronous save previews (`SavePreviewReader`). Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; constructors, static methods and module-level functions take no receiver.
 
 ## AsyncOperation
 
@@ -68,7 +68,7 @@ Module-root constants and runtime query functions exposed directly on `require("
 | `GetGameSize` | — | `sf.Vector2u` | Pure. |
 | `GetScale` | — | `float` | Pure. |
 | `IsGameRunning` | — | `bool` | Pure. |
-| `OpenWebView` | `url: string` | `accepted: bool` | Ordinary execution; returns when the request is accepted. |
+| `OpenWebView` | `url: string` | `accepted: bool` | Ordinary execution. Returns whether the [navigation request](#openwebview) was accepted. |
 | `C_CompressAnimation` | `frameCount: int`, `frameStep: float`, `frameRate: int`, `timeLines: Engine.AnimationTimeline[]`, `assets: string[]`, `imageFormat: string` | `duration: float`, `frames: string[]`, `sounds: Engine.AnimationSoundEntry[]` | Each string contains the bytes of one image in `imageFormat`. For PNG, it starts with the PNG signature. |
 
 Runtime constants and query semantics:
@@ -90,9 +90,19 @@ Runtime constants and query semantics:
 | `ANIMATION_CACHE_SUFFIX` | `string` | `".anim.json"` | Static, read-only. |
 | `ENCRYPTED_ANIMATION_CACHE_SUFFIX` | `string` | `".anim.ldc"` | Static, read-only. |
 
-## Native web pages
+## OpenWebView
 
-`Engine.OpenWebView(url)` opens an HTTP or HTTPS page above the game in a separate native layer. Its return value reports whether the request was accepted, not whether the network load succeeded; invalid URLs or an unavailable host return `false`. The Blueprint node uses ordinary execution pins and does not wait for the page to close.
+`Engine.OpenWebView(url)` accepts absolute HTTP and HTTPS URLs. It returns `false` if the URL is invalid, the host is unavailable or the browser blocks the request. A return value of `true` means the host accepted the request. The page can still fail to load. The Blueprint node uses ordinary execution pins and continues without waiting for the page to load or close.
+
+### WebGL
+
+Each call requests a new browser tab and leaves the game in its original tab. The browser decides whether to use a tab or a separate window. Ludork creates no in-game overlay. The [browser’s focus rules](<Input and Services.md#webview-input-capture>) govern game input.
+
+Call `Engine.OpenWebView` in response to a click or tap. The browser can block the request if user activation has expired or its pop-up policy forbids opening a new tab. Ludork does not wait for another user action or retry automatically. If the call returns `false`, you can let the player try again.
+
+### Native web pages
+
+On supported native platforms, the page opens in a separate layer above the game.
 
 - **Presentation and controls:** The overlay provides a close button, loading/error status and the interactive page (JavaScript, links, scrolling and text input). New-window links and repeated calls navigate the same layer. Downloads, extra device permissions and a JavaScript-to-game bridge are not exposed. Window replacement and application shutdown dismiss the layer. For input suppression, see [WebView input capture](<Input and Services.md#webview-input-capture>).
 - **Platform implementations:** macOS and iOS use WKWebView, Android uses the system WebView, HarmonyOS uses ArkWeb, and Windows uses the installed Evergreen WebView2 Runtime (showing an installation link if missing; the game does not install it or bundle a browser engine).

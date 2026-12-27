@@ -126,7 +126,9 @@ Read this value when resolving Tutorial text, help lists or other input prompts,
 
 ## WebView input capture
 
-An accepted `Engine.OpenWebView(url)` request captures game input independently of `blockInput()` and device locks. Input queries, actions, native UI and injected events stay suppressed while updates and rendering continue, and `unblockInput()` cannot dismiss it. After closing the WebView, held controls must be released before driving gameplay again.
+On WebGL, [`Engine.OpenWebView(url)`](<Events and Module Root.md#openwebview>) does not capture game input. If the browser switches tabs, the usual [focus and page visibility rules](#web-input) apply.
+
+On native players, an accepted request captures game input independently of `blockInput()` and device locks. Input queries, actions, native UI and injected events stay suppressed while updates and rendering continue, and `unblockInput()` cannot dismiss it. After closing the WebView, held controls must be released before driving gameplay again.
 
 ## Platform Back cancellation
 
@@ -151,7 +153,7 @@ An editing [TextBox](<Interactive and Declarative UI Controls.md#textbox>) consu
 `Engine.Input.captureInput()` returns a capture handle blocking normal input and UI interaction while updates, rendering and latent scheduling continue. `Engine.Input.isInputCaptured()` reports active captures as well as the post-release wait for held controls to be released.
 
 - **Confirmation:** Disabled initially; enable with `handle:setConfirmEnabled(true)` and read with `handle:consumeConfirm()`. Only fresh Enter/Space, left-mouse or logical A/Cross presses and single-finger taps confirm (taps must start inside the pointer viewport after enabling and end on the same active handle; dragging or multi-touch cancels). Toggling enabled discards pending confirmation and in-progress taps.
-- **Stacking and release:** Call `handle:release()` on cancellation or disposal (idempotent; handle destruction also releases). Only the newest active handle receives confirmation, with WebView taking priority. Releasing one handle keeps remaining captures active and blocks the closing frame and held controls until release.
+- **Stacking and release:** Call `handle:release()` on cancellation or disposal (idempotent; handle destruction also releases). Only the newest active handle receives confirmation, with a native WebView taking priority. Releasing one handle keeps remaining captures active and blocks the closing frame and held controls until release.
 
 ## VirtualJoystick
 

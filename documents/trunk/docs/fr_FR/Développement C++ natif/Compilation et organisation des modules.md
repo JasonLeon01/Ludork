@@ -240,7 +240,9 @@ Les hôtes émettent des événements étiquetés par session via un récepteur 
 
 ## Frontière WebView native
 
-Runtime possède le service natif de pages web et la liaison `Engine.OpenWebView(url)`. `Runtime/WebViewHost.hpp` définit la fabrique d’hôtes de plateforme, l’attachement à la fenêtre et l’achèvement étiqueté par session ; `Runtime/WebViewService.hpp` fournit le blocage des entrées.
+Runtime fournit la liaison [`Engine.OpenWebView(url)`](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Événements et racine du module.md#openwebview>) et vérifie sur toutes les plateformes que l’URL utilise HTTP ou HTTPS. Sous WebGL, chaque appel valide demande l’ouverture d’un nouvel onglet. Runtime affecte la valeur `null` à `window.opener` avant la navigation, sans créer de surcouche native ni ouvrir de session de capture des entrées WebView.
+
+Dans les lecteurs natifs, Runtime gère le service de pages web. `Runtime/WebViewHost.hpp` définit la fabrique d’hôtes de plateforme, l’attachement à la fenêtre et l’achèvement étiqueté par session ; `Runtime/WebViewService.hpp` fournit le blocage des entrées.
 
 - **Cycle de vie :** les fabriques peuvent être installées avant l’initialisation de la VM. `Display` attache un hôte à la fenêtre native active et le détache avant son remplacement ou sa destruction. Chaque requête d’ouverture reçoit un nouvel ID ; l’hôte navigue dans son calque existant, de sorte qu’un achèvement tardif d’une requête plus ancienne ne peut pas fermer la session courante. Une requête rejetée préserve la page et la session existantes.
 - **Backends de plateforme :** les hôtes exécutent le travail d’UI de façon asynchrone, sans bloquer la boucle de jeu ni appeler Lua à l’achèvement. macOS et iOS utilisent `WKWebView`, Android utilise la WebView du système, HarmonyOS utilise ArkWeb et Windows utilise le runtime Evergreen WebView2 du système.

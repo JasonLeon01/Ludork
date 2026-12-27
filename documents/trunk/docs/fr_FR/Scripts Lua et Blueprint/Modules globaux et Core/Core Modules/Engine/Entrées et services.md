@@ -126,7 +126,9 @@ Lisez cette valeur lors de la résolution du texte des tutoriels, des listes d�
 
 ## Capture des entrées par la WebView
 
-Une requête `Engine.OpenWebView(url)` acceptée capture les entrées du jeu indépendamment de `blockInput()` et des verrous de périphérique. Les requêtes d’entrée, les actions, l’UI native et les événements injectés restent supprimés tandis que les mises à jour et le rendu continuent, et `unblockInput()` ne peut pas y mettre fin. Après la fermeture de la WebView, les commandes maintenues doivent être relâchées avant de piloter à nouveau le gameplay.
+Sous WebGL, [`Engine.OpenWebView(url)`](<Événements et racine du module.md#openwebview>) ne capture pas les entrées du jeu. Si le navigateur change d’onglet, les [règles habituelles de focus et de visibilité de la page](#entrées-web) s’appliquent.
+
+Dans les lecteurs natifs, une requête acceptée capture les entrées du jeu indépendamment de `blockInput()` et des verrous de périphérique. Les requêtes d’entrée, les actions, l’UI native et les événements injectés restent supprimés tandis que les mises à jour et le rendu continuent, et `unblockInput()` ne peut pas y mettre fin. Après la fermeture de la WebView, les commandes maintenues doivent être relâchées avant de piloter à nouveau le gameplay.
 
 ## Annulation par le bouton Retour de la plateforme
 
@@ -151,7 +153,7 @@ Un [TextBox](<Contrôles UI interactifs et déclaratifs.md#textbox>) en cours d�
 `Engine.Input.captureInput()` renvoie un handle de capture qui bloque les entrées normales et l’interaction UI tandis que les mises à jour, le rendu et la planification latente continuent. `Engine.Input.isInputCaptured()` signale les captures actives ainsi que l’attente, après la libération, du relâchement des commandes maintenues.
 
 - **Confirmation :** désactivée initialement ; activez-la avec `handle:setConfirmEnabled(true)` et lisez-la avec `handle:consumeConfirm()`. Seuls de nouveaux appuis sur Enter/Space, le bouton gauche de la souris ou A/Cross logique, et les taps à un seul doigt confirment (les taps doivent commencer dans le viewport du pointeur après l’activation et se terminer sur le même handle actif ; un glissement ou un multi-toucher annule). Basculer l’activation rejette la confirmation en attente et les taps en cours.
-- **Empilement et libération :** appelez `handle:release()` lors de l’annulation ou de la destruction (idempotent ; la destruction du handle libère aussi la capture). Seul le handle actif le plus récent reçoit la confirmation, la WebView étant prioritaire. Libérer un handle laisse les captures restantes actives et bloque l’image de fermeture et les commandes maintenues jusqu’au relâchement.
+- **Empilement et libération :** appelez `handle:release()` lors de l’annulation ou de la destruction (idempotent ; la destruction du handle libère aussi la capture). Seul le handle actif le plus récent reçoit la confirmation, la WebView native étant prioritaire. Libérer un handle laisse les captures restantes actives et bloque l’image de fermeture et les commandes maintenues jusqu’au relâchement.
 
 ## VirtualJoystick
 
