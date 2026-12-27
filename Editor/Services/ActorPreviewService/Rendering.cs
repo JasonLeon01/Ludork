@@ -46,6 +46,11 @@ public sealed partial class ActorPreviewService
             };
             if (descriptor.InstancedSprites is { } instances)
                 item[InstancedSpriteFields.Name] = instances.ToJson();
+            if (descriptor.CanAnimateInstances)
+            {
+                item["frameCount"] = descriptor.FrameCount;
+                item["frameStartX"] = descriptor.BaseTextureRect.X;
+            }
             items.Add(item);
         }
         JsonObject request = new()

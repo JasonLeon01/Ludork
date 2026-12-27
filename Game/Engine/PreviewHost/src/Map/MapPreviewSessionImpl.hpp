@@ -5,6 +5,7 @@
 
 #include <Gameplay/TileLayer.hpp>
 #include <Graphics/MapRenderer.hpp>
+#include <Graphics/SpriteInstance.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 #include <Runtime/Graphics/GpuDistortionPass.hpp>
 #include <SFML/Window/Context.hpp>
@@ -34,6 +35,7 @@ public:
         sf::IntRect baseRect;
         float interval = DefaultAnimationInterval;
         int frames = 1;
+        std::vector<SpriteInstance> instances;
     };
 
     struct CachedTexture {

@@ -187,8 +187,8 @@ ActorBatchRenderer::Impl::parseVisual(const RuntimeData& value,
             throw std::invalid_argument(
                 "Actor material displacement exceeds the maximum atlas size");
         }
-        packed.instances =
-            previewSpriteInstances(fields, [this](const std::string& key) {
+        packed.instances = previewSpriteInstances(
+            fields, packed.visual.textureRect, [this](const std::string& key) {
                 const auto& entry = loadTexture(key);
                 if (!entry.texture) {
                     throw std::runtime_error(entry.error);

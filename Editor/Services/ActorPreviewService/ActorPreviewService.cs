@@ -34,6 +34,8 @@ public sealed record ActorVisualDescriptor(
 {
     public SurfaceProperties SurfaceProperties { get; init; } = SurfaceProperties.Default;
     internal InstancedSpriteVisual? InstancedSprites { get; init; }
+    internal bool CanAnimateInstances => InstancedSprites is not null && Animated && FrameCount > 1 && BaseTextureRect.Width > 0
+        && TextureSize.Width == BaseTextureRect.Width * FrameCount && BaseTextureRect.X % BaseTextureRect.Width == 0;
     public double MapPreviewOpacity => Visible ? 1.0 : 0.25;
     public bool RequiresRealtimePreview => Animated || Material.Length != 0 || InstancedSprites?.HasMaterial == true;
     public bool RequiresNativePreview => InstancedSprites is not null || Material.Length != 0 || SurfaceProperties != SurfaceProperties.Default;
@@ -532,6 +534,7 @@ public sealed partial class ActorPreviewService : IDisposable
             descriptor.SurfaceProperties.LightingWeight.ToString(CultureInfo.InvariantCulture),
             descriptor.Material,
             descriptor.MaterialParameters.ToJsonString(),
+            descriptor.CanAnimateInstances ? FormattableString.Invariant($"{descriptor.FrameCount}:{descriptor.BaseTextureRect.X}") : "",
             descriptor.InstancedSprites?.Fingerprint);
     }
 }

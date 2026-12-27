@@ -8,6 +8,7 @@
 #include <Runtime/RuntimeDataReader.hpp>
 #include <Runtime/StructuredArchive.hpp>
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -15,10 +16,11 @@
 namespace ludork::preview_host {
 
 std::shared_ptr<InstancedSpriteBatch> previewSpriteInstances(
-    const RuntimeData::Map& visual,
+    const RuntimeData::Map& visual, const sf::IntRect& hostFrame,
     const std::function<std::shared_ptr<sf::Texture>(const std::string&)>&
         loadTexture,
-    std::shared_ptr<InstancedSpriteBatch> batch) {
+    std::shared_ptr<InstancedSpriteBatch> batch,
+    std::vector<SpriteInstance>* animated) {
     namespace reader = runtime::value_reader;
     using runtime::StructuredArchive;
     constexpr auto name = "instancedSpriteComp";
@@ -62,6 +64,26 @@ std::shared_ptr<InstancedSpriteBatch> previewSpriteInstances(
         input.optional("visible", item.visible);
         item.validate(texture.get());
     }
+    const StructuredArchive::Reader owner(visual, "Actor preview");
+    const int columns = owner.valueOr<int>("frameCount", 1);
+    const int start = owner.valueOr<int>("frameStartX", hostFrame.position.x);
+    const int width = hostFrame.size.x;
+    const int atlasWidth = static_cast<int>(texture->getSize().x);
+    const bool aligned =
+        columns > 1 && width > 0 && atlasWidth % width == 0 &&
+        atlasWidth / width == columns && start % width == 0 &&
+        hostFrame.position.x >= 0 &&
+        hostFrame.position.x <= atlasWidth - width &&
+        std::all_of(instances.begin(), instances.end(),
+                    [&](const SpriteInstance& part) {
+                        return part.textureRect.size == hostFrame.size &&
+                               part.textureRect.position.x == start;
+                    });
+    if (aligned) {
+        for (auto& part : instances) {
+            part.textureRect.position.x = hostFrame.position.x;
+        }
+    }
     if (!batch) {
         batch = std::make_shared<InstancedSpriteBatch>();
     }
@@ -69,6 +91,9 @@ std::shared_ptr<InstancedSpriteBatch> previewSpriteInstances(
     batch->materialResource = std::move(material);
     batch->materialParameters = std::move(parameters);
     batch->reset(instances);
+    if (animated && aligned) {
+        *animated = std::move(instances);
+    }
     return batch;
 }
 

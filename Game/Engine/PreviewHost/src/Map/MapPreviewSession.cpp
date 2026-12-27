@@ -11,6 +11,7 @@
 #include <EngineState.hpp>
 #include <General/SurfaceProperties.hpp>
 #include <Graphics/AutoTileAtlas.hpp>
+#include <Graphics/InstancedSpriteBatch.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
 #include <Runtime/AssetStore.hpp>
 #include <Runtime/Graphics/StructuredTypes.hpp>
@@ -326,6 +327,7 @@ void MapPreviewSession::Impl::updateSprite(std::size_t index,
         ludork::engine::materials::MaterialResource::load(sprite.material);
     sprite.materialResource->validateParameters(sprite.materialParameters);
     animations.erase(sprite.id);
+    std::vector<SpriteInstance>* animatedInstances = nullptr;
     if (sprite.texture &&
         map_preview_data::boolean(fields, "animated", false)) {
         const float interval = map_preview_data::number(
@@ -336,16 +338,23 @@ void MapPreviewSession::Impl::updateSprite(std::size_t index,
                 "Map sprite animation interval and frame count must be "
                 "positive");
         }
-        animations.insert_or_assign(
-            sprite.id, Animation{index, sprite.textureRect, interval, frames});
+        auto& animation = animations[sprite.id];
+        animation = {index, sprite.textureRect, interval, frames, {}};
+        const int width = sprite.textureRect.size.x;
+        const int sheetWidth = static_cast<int>(sprite.texture->getSize().x);
+        if (width > 0 && sheetWidth % width == 0 &&
+            sheetWidth / width == frames) {
+            animatedInstances = &animation.instances;
+        }
     }
     const auto& previous = scene.sprites[index];
     sprite.instances = previewSpriteInstances(
-        fields,
+        fields, sprite.textureRect,
         [this](const std::string& key) {
             return texture(key);
         },
-        previous.id == sprite.id ? previous.instances : nullptr);
+        previous.id == sprite.id ? previous.instances : nullptr,
+        animatedInstances);
     scene.sprites[index] = std::move(sprite);
 }
 
@@ -695,7 +704,7 @@ RuntimeData MapPreviewSession::Impl::render(const RuntimeData::Map& request,
     options.activeLayer = map_preview_data::text(request, "selectedLayer");
     options.inactiveLayerOpacity =
         map_preview_data::number(request, "otherLayerOpacity", 1);
-    for (const auto& [id, animation] : animations) {
+    for (auto& [id, animation] : animations) {
         MapRenderer::Sprite& sprite = scene.sprites[animation.spriteIndex];
         const int frame = static_cast<int>(std::fmod(
             std::floor(options.time / animation.interval), animation.frames));
@@ -705,6 +714,14 @@ RuntimeData MapPreviewSession::Impl::render(const RuntimeData::Map& request,
                 (animation.baseRect.position.x +
                  frame * animation.baseRect.size.x) %
                 static_cast<int>(sprite.texture->getSize().x);
+        }
+        auto& instances = animation.instances;
+        if (!instances.empty() && instances.front().textureRect.position.x !=
+                                      sprite.textureRect.position.x) {
+            for (auto& instance : instances) {
+                instance.textureRect.position.x = sprite.textureRect.position.x;
+            }
+            sprite.instances->update(0, instances);
         }
     }
     const auto renderBegin = std::chrono::steady_clock::now();
