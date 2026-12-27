@@ -19,7 +19,6 @@ struct ClassRuntimeState {
             RuntimeValue defaultValue;
             std::optional<TypeSchema> schema;
             std::string declaringModule;
-            RuntimeValue componentType;
         };
         struct ConfigReference {
             std::string name;
@@ -33,6 +32,7 @@ struct ClassRuntimeState {
         std::shared_ptr<const ClassRecord> parentRecord;
         RuntimeHandle parentInit;
         std::vector<InstanceAttributePlan> attributes;
+        bool hasComponents = false;
         std::vector<ConfigReference> configReferences;
         RuntimeValue scriptTable;
         std::string scriptPath;

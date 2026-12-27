@@ -23,6 +23,13 @@ public:
         std::shared_ptr<TileLayer> layer;
         sf::Vector2i position;
     };
+    struct FrameScope {
+        explicit FrameScope(GameMapRendererImpl& renderer);
+        FrameScope(const FrameScope&) = delete;
+        FrameScope& operator=(const FrameScope&) = delete;
+        GameMapRendererImpl& owner;
+        ~FrameScope();
+    };
 
     GameMapRendererImpl(GameMapBase& map, std::shared_ptr<Tilemap> tilemap,
                         std::shared_ptr<Camera> camera,
@@ -77,6 +84,7 @@ public:
     std::unordered_map<std::uint64_t, std::shared_ptr<Actor>> actorOwners;
     std::unordered_set<std::uint64_t> spriteHookIds;
     bool hasActorDistortion = false;
+    bool frameActive = false;
     std::shared_ptr<FogController> fogController;
     MapRenderer renderer;
     std::shared_ptr<sf::RenderTexture> overlay;

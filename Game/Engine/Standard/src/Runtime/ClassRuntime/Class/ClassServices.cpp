@@ -1,13 +1,16 @@
 #include "Class/ClassRuntimeInternals.hpp"
 #include <ClassRuntimeProtocol.hpp>
 
+#include "Composite/CompositeRuntime.hpp"
 #include "Detail/Hierarchy.hpp"
 #include "Detail/LuaSupport.hpp"
+#include "Detail/RuntimeState.hpp"
 #include "Detail/TypeQueries.hpp"
 #include "Detail/TypedFields.hpp"
 #include "Native/NativeRuntime.hpp"
 
 #include <ClassServices.hpp>
+#include <LuaError.hpp>
 #include <LuaGlue/LuaGlue.hpp>
 
 #include <stdexcept>
@@ -62,9 +65,52 @@ bool hasManagedField(lua_glue::StateView lua, const lua_glue::Object& target,
 
 }  // namespace
 
+int detail::recordInitializerAssignment(lua_State* state) {
+    lua_pushcfunction(state, compositeNewIndex);
+    lua_pushvalue(state, 1);
+    lua_pushvalue(state, 2);
+    lua_pushvalue(state, 3);
+    lua_call(state, 3, 0);
+    return protectedLuaCallback(state, [&]() {
+        const bool handled =
+            !lua_isnil(state, 3) ||
+            hasManagedField(lua_glue::StateView(state),
+                            lua_glue::Read<lua_glue::Object>(state, 1),
+                            lua_glue::Read<lua_glue::Object>(state, 2));
+        lua_pushvalue(state, 2);
+        lua_pushboolean(state, handled);
+        lua_rawset(state, lua_upvalueindex(1));
+        return 0;
+    });
+}
+
 lua_glue::Table finalizeClass(lua_glue::Table definition,
                               const lua_glue::Table& bases) {
     return detail::finalizeClassImpl(std::move(definition), bases);
+}
+
+lua_glue::Function trackingConstructor(const lua_glue::Table& classTable,
+                                       const lua_glue::Table& assignments) {
+    lua_State* state = classTable.lua_state();
+    classTable.push(state);
+    assignments.push(state);
+    lua_pushcclosure(state, detail::classNew, 2);
+    auto constructor = lua_glue::Read<lua_glue::Function>(state, -1);
+    lua_pop(state, 1);
+    return constructor;
+}
+
+lua_glue::Table tableInitializerScope(const lua_glue::Table& values) {
+    lua_State* state = values.lua_state();
+    lua_glue::StackGuard stack(state);
+    if (lua_getfield(state, LUA_REGISTRYINDEX,
+                     detail::TABLE_INITIALIZER_SCOPE_KEY) != LUA_TTABLE) {
+        return {};
+    }
+    lua_rawgeti(state, -1, 1);
+    values.push(state);
+    return lua_rawequal(state, -1, -2) ? lua_glue::Table(state, -3)
+                                       : lua_glue::Table{};
 }
 
 lua_glue::Object protectedGet(lua_glue::StateView lua,

@@ -25,7 +25,7 @@ public:
     const std::unordered_map<Actor*, std::string>& actorLayers() const;
     void markViewsDirty();
     void destroyActor(Actor& actor);
-    void releaseEmitters() noexcept;
+    void releaseRenderResources(const ActorMapService& source) noexcept;
     void releaseBillboards() noexcept;
     void syncActorsRef(const ActorDict& actors, OccupancyIndexImpl& occupancy,
                        const std::optional<sf::Vector2u>& worldSize);
@@ -45,6 +45,7 @@ public:
     void syncActorOccupancy(OccupancyIndexImpl& occupancy,
                             const std::optional<sf::Vector2u>& worldSize);
     bool forgetActors(const std::vector<ActorPtr>& actors,
+                      const ActorMapService& source,
                       OccupancyIndexImpl& occupancy,
                       const std::optional<sf::Vector2u>& worldSize);
     void updateActors(float deltaTime);

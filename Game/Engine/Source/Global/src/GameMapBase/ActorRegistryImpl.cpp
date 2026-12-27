@@ -332,7 +332,8 @@ void ActorRegistryImpl::syncActorOccupancy(
 }
 
 bool ActorRegistryImpl::forgetActors(
-    const std::vector<ActorPtr>& actors, OccupancyIndexImpl& occupancy,
+    const std::vector<ActorPtr>& actors, const ActorMapService& source,
+    OccupancyIndexImpl& occupancy,
     const std::optional<sf::Vector2u>& worldSize) {
     std::unordered_set<Actor*> targets;
     targets.reserve(actors.size());
@@ -369,8 +370,7 @@ bool ActorRegistryImpl::forgetActors(
         if (occupancy.registeredCells(actor) != nullptr) {
             occupancy.unregisterActorOccupancy(*actor, worldSize);
         }
-        actor->releaseEmitter();
-        actor->releaseBillboard();
+        actor->releaseRenderResources(&source);
         actorLayerRef_.erase(actor);
         entries.erase(actor);
     }
@@ -455,10 +455,24 @@ void ActorRegistryImpl::destroyActor(Actor& actor) {
     }
 }
 
-void ActorRegistryImpl::releaseEmitters() noexcept {
+void ActorRegistryImpl::releaseRenderResources(
+    const ActorMapService& source) noexcept {
+    if (playerActor_ && !entries.contains(playerActor_.get())) {
+        playerActor_->releaseRenderResources(&source);
+    }
     for (const auto& [_, entry] : entries) {
         if (entry.owner != nullptr) {
-            entry.owner->releaseEmitter();
+            entry.owner->releaseRenderResources(&source);
+        }
+    }
+    for (const ActorDict* views : {&actorsRef_, &materialActorsRef_}) {
+        for (const auto& [_, actors] : *views) {
+            for (const auto& actor : actors) {
+                if (actor && actor != playerActor_ &&
+                    !entries.contains(actor.get())) {
+                    actor->releaseRenderResources(&source);
+                }
+            }
         }
     }
 }

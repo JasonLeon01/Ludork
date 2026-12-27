@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace ludork::preview_host {
 
@@ -21,10 +22,15 @@ public:
     void clear(bool releaseResources = false) noexcept;
 
 private:
+    struct Resource {
+        std::string signature;
+        EmitterConfiguration configuration;
+    };
+
     struct Entry {
         std::unique_ptr<Emitter> emitter;
-        std::string resource;
-        std::string signature;
+        std::string name;
+        std::shared_ptr<const Resource> resource;
         sf::Transform transform;
         sf::Color colour = sf::Color::White;
         bool moved = false;
@@ -34,16 +40,11 @@ private:
         bool initialize = true;
     };
 
-    struct Resource {
-        std::string signature;
-        EmitterConfiguration configuration;
-    };
-
     void draw(std::uint64_t id, sf::RenderTarget& target,
               const sf::RenderStates& states, bool before);
 
-    std::unordered_map<std::uint64_t, Entry> entries_;
-    std::unordered_map<std::string, Resource> resources_;
+    std::unordered_map<std::uint64_t, std::vector<Entry>> entries_;
+    std::unordered_map<std::string, std::shared_ptr<const Resource>> resources_;
     std::unique_ptr<sf::RenderTexture> simulationTarget_;
 };
 

@@ -87,12 +87,14 @@ void syncNativeRootDefaults(lua_glue::StateView lua,
                             const lua_glue::Object& instance,
                             const lua_glue::Table& root,
                             const lua_glue::Object& nativeObject,
+                            const lua_glue::Table& written,
                             NativeShadowSnapshot& shadowSnapshot);
 void replayNativeDirtyProperties(lua_glue::StateView lua,
                                  const lua_glue::Table& fields,
                                  const lua_glue::Table& root,
                                  const lua_glue::Object& source,
-                                 const lua_glue::Object& destination);
+                                 const lua_glue::Object& destination,
+                                 const lua_glue::Table& assignments);
 void syncNativeClassDefaults(lua_glue::StateView lua,
                              const lua_glue::Table& classTable,
                              const lua_glue::Object& instance);

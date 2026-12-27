@@ -8,6 +8,14 @@ struct lua_State;
 
 namespace ludork::standard::class_runtime::detail {
 
+struct NativeInitializerAssignments {
+    lua_glue::Table target;
+    lua_glue::Table written;
+    void replayMethods(const lua_glue::Object& previous,
+                       const lua_glue::Object& replacement) const;
+    void commit() const;
+};
+
 lua_glue::Object ensureDefaultNativeObject(lua_glue::StateView lua,
                                            const lua_glue::Object& instance,
                                            const lua_glue::Table& nativeType);

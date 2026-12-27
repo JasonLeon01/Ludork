@@ -12,7 +12,7 @@ extern "C" {
 #include <lauxlib.h>
 }
 
-#include <Runtime/Components/ComponentRuntime.hpp>
+#include <Runtime/Components/ComponentOwner.hpp>
 #include <Runtime/RuntimeValue.hpp>
 #include <RuntimeSession.hpp>
 #include <Runtime/RuntimeSession.hpp>
@@ -111,17 +111,6 @@ RuntimeValue cloneMetadataValue(const RuntimeValue& value,
     const std::string moduleName =
         fieldModule.empty() ? fallbackModule : fieldModule;
 
-    const RuntimeValue component =
-        rawGet(ludork::runtime::reference::intern(fieldMetadata), "component");
-    if (is<bool>(component) && as<bool>(component)) {
-        const RuntimeValue componentType =
-            dataValues.resolveMetadataType(runtimeType, moduleName);
-        if (!componentType.isNil()) {
-            return ludork::runtime::components::componentFromData(componentType,
-                                                                  value);
-        }
-        return deepCopy(value);
-    }
     if (!stored) {
         return deepCopy(dataValues.resolveRuntimeTypedValue(value, runtimeType,
                                                             moduleName));
@@ -162,7 +151,7 @@ ClassRuntimeState::ClassRecord::InstanceAttributePlan compileAttributePlan(
     const RuntimeValue& parentClass, const RuntimeValue& fieldMetadata,
     const RuntimeValue& targetType, bool copyOnly) {
     ClassRuntimeState::ClassRecord::InstanceAttributePlan plan{
-        name, value, std::nullopt, {}, RuntimeValue()};
+        name, value, std::nullopt, {}};
     if (copyOnly) {
         return plan;
     }
@@ -171,11 +160,6 @@ ClassRuntimeState::ClassRecord::InstanceAttributePlan compileAttributePlan(
         type = snapshot(rawGet(intern(fieldMetadata), "type"));
         plan.declaringModule =
             declaringModule(rawGet(intern(fieldMetadata), "module"));
-        if (boolean(rawGet(intern(fieldMetadata), "component"))) {
-            plan.componentType = typedDataService().resolveMetadataType(
-                type, plan.declaringModule);
-            return plan;
-        }
     } else {
         type = targetType.isNil()
                    ? typedDataService().resolveAttrValueType(parentClass, name)
@@ -280,10 +264,7 @@ void initializeGeneratedInstance(lua_State* state, const std::string& classPath,
                 continue;
             }
             RuntimeValue value;
-            if (!plan.componentType.isNil()) {
-                value = components::componentFromData(plan.componentType,
-                                                      plan.defaultValue);
-            } else if (plan.schema.has_value()) {
+            if (plan.schema.has_value()) {
                 value = deepCopy(typedDataService().resolveRuntimeTypedValue(
                     plan.defaultValue, *plan.schema, plan.declaringModule));
             } else {
@@ -298,6 +279,14 @@ void initializeGeneratedInstance(lua_State* state, const std::string& classPath,
         values.push_back(self);
         values.insert(values.end(), arguments.begin(), arguments.end());
         static_cast<void>(invoke(record->parentInit, values));
+    }
+    if (record->hasComponents) {
+        const auto owner = ludork::Cast<ComponentOwner>(object(self));
+        if (!owner || !isInstance(self, record->classType)) {
+            throw std::invalid_argument(
+                "Invalid component owner for Blueprint: " + classPath);
+        }
+        owner->initializeComponents();
     }
 }
 

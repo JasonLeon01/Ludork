@@ -181,8 +181,7 @@ GameMapBase::GameMapBase()
 }
 
 GameMapBase::~GameMapBase() {
-    releaseEmitters();
-    releaseBillboards();
+    releaseRenderResources();
 }
 
 std::tuple<float, std::vector<AnimationTimeTag>> GameMapBase::playParticleOnce(
@@ -283,9 +282,9 @@ void GameMapBase::collectEmitters(EmitterScheduler& scheduler) {
     }
 }
 
-void GameMapBase::releaseEmitters() noexcept {
+void GameMapBase::releaseRenderResources() noexcept {
     oneShotParticles_.clear();
-    actorRegistry_->releaseEmitters();
+    actorRegistry_->releaseRenderResources(*this);
 }
 
 void GameMapBase::releaseBillboards() noexcept {
@@ -417,8 +416,7 @@ void GameMapBase::withDeferredActorViewSync(std::function<void()> handler) {
 }
 
 void GameMapBase::drainActorLifecycle(
-    std::function<void(Actor&)> createHandler,
-    std::function<void(Actor&)> componentHandler) {
+    std::function<void(Actor&)> createHandler) {
     const auto wrapHandler = [this](std::function<void(Actor&)> handler) {
         return [this, handler = std::move(handler)](Actor& actor) {
             withInvalidatedOccupancy(actorOccupancyDirty_, [&]() {
@@ -426,9 +424,10 @@ void GameMapBase::drainActorLifecycle(
             });
         };
     };
-    actorRegistry_->drainActorLifecycle(
-        wrapHandler(std::move(createHandler)),
-        wrapHandler(std::move(componentHandler)));
+    actorRegistry_->drainActorLifecycle(wrapHandler(std::move(createHandler)),
+                                        wrapHandler([](Actor& actor) {
+                                            actor.attachComponents();
+                                        }));
 }
 
 std::shared_ptr<GameMapBase> GameMapBase::sharedMapOwner() {
@@ -449,7 +448,8 @@ void GameMapBase::syncActorViews(const ActorDict& actors) {
 }
 
 void GameMapBase::forgetActors(const std::vector<ActorPtr>& actors) {
-    actorRegistry_->forgetActors(actors, *occupancy_, sparseWorld_->size());
+    actorRegistry_->forgetActors(actors, *this, *occupancy_,
+                                 sparseWorld_->size());
 }
 
 void GameMapBase::updateActors(float deltaTime) {
@@ -829,7 +829,8 @@ void GameMapBase::sortInstanceHits(
     std::sort(hits.begin(), hits.end(),
               [&](const InstancedSpriteHit& a, const InstancedSpriteHit& b) {
                   if (a.actor == b.actor) {
-                      return a.instanceId > b.instanceId;
+                      return a.component->instanceIndex(a.instanceId) >
+                             b.component->instanceIndex(b.instanceId);
                   }
                   const int left = getActorLayerIndex(a.actor.get(), layers);
                   const int right = getActorLayerIndex(b.actor.get(), layers);

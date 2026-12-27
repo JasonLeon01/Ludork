@@ -1,4 +1,5 @@
 #include "Values.hpp"
+#include "ComponentList.hpp"
 
 #include <Runtime/RuntimeValue.hpp>
 #include <Runtime/TypeSchema.hpp>
@@ -37,10 +38,17 @@ constexpr std::string_view standardTypes[] = {
 constexpr std::string_view sfTypes[] = {
     "IntRect",  "FloatRect", "Color",    "Angle",    "Vector2i", "Vector2u",
     "Vector2f", "Vector2b",  "Vector3i", "Vector3u", "Vector3f", "Vector3b"};
-constexpr std::string_view identityFields[] = {
-    "ID",        "tag",      "mapTag",          "runtimeId",
-    "parent",    "children", "classVarChanges", "scriptMixin",
-    "scriptPath"};
+constexpr std::string_view identityFields[] = {"ID",
+                                               "tag",
+                                               "mapTag",
+                                               "runtimeId",
+                                               "parent",
+                                               "children",
+                                               "classVarChanges",
+                                               "scriptMixin",
+                                               "scriptPath",
+                                               "components",
+                                               "componentOverrides"};
 
 template <std::size_t Size>
 bool contains(const std::string_view (&names)[Size], std::string_view name) {
@@ -144,10 +152,10 @@ LuaValue sfSnapshot(const Environment& env, const LuaValue& value) {
         if (name == "IntRect" || name == "FloatRect") {
             const LuaValue position = value.get("position");
             const LuaValue size = value.get("size");
-            return array(
-                env.state,
-                {array(env.state, {position.get("x"), position.get("y")}),
-                 array(env.state, {size.get("x"), size.get("y")})});
+            const auto rect =
+                array(env.state, {position.get("x"), position.get("y"),
+                                  size.get("x"), size.get("y")});
+            return name == "IntRect" ? array(env.state, {rect}) : rect;
         }
         if (name == "Color") {
             return array(env.state, {value.get("r"), value.get("g"),
@@ -216,8 +224,7 @@ LuaValue encodeObject(const Environment& env, const LuaValue& value,
                       .call(dataType)
                       .entries(budget.nodes + 1);
         for (auto& [key, descriptor] : entries) {
-            if (descriptor.get("component").truthy() ||
-                !fieldType(env, descriptor).schema) {
+            if (!fieldType(env, descriptor).schema) {
                 return {};
             }
             descriptor = value.get(key);
@@ -494,15 +501,12 @@ bool readOnly(const LuaValue& metadata) {
     return flag(metadata, "readOnly") || flag(decorators(metadata), "ReadOnly");
 }
 
-LuaValue descriptorsFor(const Environment& env, const LuaValue& actor) {
+LuaValue descriptorsFor(const Environment& env, const LuaValue& actor,
+                        bool component = false) {
     const LuaValue actorType = env.classes.get("type").call(actor);
     if (actorType.type() != LUA_TTABLE) {
         throw std::invalid_argument("Actor runtime type must be a class");
     }
-    const LuaValue components = LuaValue::module(env.state, "GlobalFunctions")
-                                    .get("Components")
-                                    .get("getComponentTypes")
-                                    .call(actorType);
     std::unordered_set<std::string> invalid;
     for (const LuaValue& base :
          env.classes.get("getMro").call(actorType).items()) {
@@ -522,14 +526,81 @@ LuaValue descriptorsFor(const Environment& env, const LuaValue& actor) {
          env.engine.get("getAttrMetadata").call(actorType).entries()) {
         const std::string name = key.string();
         const LuaValue meta = decorators(descriptor.get("metadata"));
-        if (!contains(identityFields, name) && !invalid.contains(name) &&
-            !name.starts_with('_') && !descriptor.get("component").truthy() &&
-            components.get(key).isNil() &&
+        if ((component ? name != "name" : !contains(identityFields, name)) &&
+            !invalid.contains(name) && !name.starts_with('_') &&
             (meta.isNil() || !meta.get("BlueprintOnly").truthy())) {
             result.set(key, descriptor);
         }
     }
     return result;
+}
+
+constexpr std::string_view componentPrefix = "__component:";
+
+bool particleResource(const Environment& env, const LuaValue& component,
+                      const std::string& field, const LuaValue& descriptor) {
+    if (field != "resource" ||
+        !env.classes.get("isInstance")
+             .call(component, env.engine.get("EmitterComponent"))
+             .boolean()) {
+        return false;
+    }
+    const auto type = descriptor.get("type");
+    return type.type() == LUA_TTABLE &&
+           type.get("enum") == LuaValue::of(env.state, "Enums.Particle");
+}
+
+void readComponents(const Environment& env, const LuaValue& actor,
+                    const LuaValue& values, const LuaValue& schema) {
+    const LuaValue api =
+        LuaValue::module(env.state, "GlobalFunctions").get("Components");
+    const LuaValue definitions =
+        api.get("getComponentDefinitions")
+            .call(env.classes.get("type").call(actor), false);
+    int order = 0;
+    for (const LuaValue& component : actor.get("components").items()) {
+        const LuaValue definition = definitions.get(++order);
+        const LuaValue name = component.get("name");
+        if (definition.isNil() || name != definition.get("name")) {
+            throw std::invalid_argument(
+                "Mismatched Actor component definition");
+        }
+        const LuaValue members = LuaValue::table(env.state);
+        const LuaValue field = LuaValue::table(env.state);
+        for (const auto& [member, descriptor] :
+             descriptorsFor(env, component, true).entries()) {
+            if (readOnly(descriptor.get("metadata"))) {
+                continue;
+            }
+            const auto key = member.string();
+            if (ComponentList::supports(component, key)) {
+                field.set("collection",
+                          ComponentList(component, key).summary());
+                continue;
+            }
+            if (particleResource(env, component, key, descriptor)) {
+                members.set(member, component.get(member));
+                continue;
+            }
+            const FieldType type = fieldType(env, descriptor);
+            if (!type.schema) {
+                continue;
+            }
+            const LuaValue value =
+                fieldSnapshot(env, component.get(member), *type.schema,
+                              descriptor.get("module"));
+            if (!value.isNil()) {
+                members.set(member, value);
+            }
+        }
+        const std::string key = std::string(componentPrefix) + name.string();
+        field.set("component", true);
+        field.set("order", order);
+        field.set("type", definition.get("type"));
+        field.set("componentName", name);
+        schema.set(key, field);
+        values.set(key, members);
+    }
 }
 
 void refreshPresentation(const LuaValue& actor, const std::string& name) {
@@ -569,6 +640,74 @@ void refreshPresentation(const LuaValue& actor, const std::string& name) {
     }
 }
 
+void writeMember(const Environment& env, const LuaValue& actor,
+                 const LuaValue& name, const LuaValue& value, bool component) {
+    if (name.type() != LUA_TSTRING) {
+        throw std::invalid_argument("Variable name must be a string");
+    }
+    const std::string field = name.string();
+    const LuaValue descriptor = descriptorsFor(env, actor, component).get(name);
+    if (descriptor.isNil()) {
+        throw std::invalid_argument("Variable is not editable: " + field);
+    }
+    if (readOnly(descriptor.get("metadata"))) {
+        throw std::invalid_argument("Variable is read-only: " + field);
+    }
+    if (component && particleResource(env, actor, field, descriptor)) {
+        const auto key = value.string();
+        if (!key.empty()) {
+            const auto choices =
+                LuaValue::module(env.state, "Enums.Particle").entries();
+            if (std::none_of(choices.begin(), choices.end(),
+                             [&value](const auto& option) {
+                                 return option.second == value;
+                             })) {
+                throw std::invalid_argument("Unknown particle resource: " +
+                                            key);
+            }
+            env.engine.get("Emitter").get("new").call(key);
+        }
+        env.engine.get("setRuntimeTypedAttribute").call(actor, name, value);
+        return;
+    }
+    const LuaValue module = descriptor.get("module");
+    const auto type = fieldType(env, descriptor).schema;
+    const LuaValue current = type ? actor.get(name) : LuaValue{};
+    if (!type || fieldSnapshot(env, current, *type, module).isNil()) {
+        throw std::invalid_argument("Variable cannot be represented as JSON: " +
+                                    field);
+    }
+    const LuaValue input = encode(env, value);
+    if (input.isNil() || !literalInput(env, input, *type, module)) {
+        throw std::invalid_argument(
+            "Variable input cannot be represented safely: " + field);
+    }
+    const LuaValue previous = !component && field == "surfaceProperties"
+                                  ? current.method("copy")
+                                  : current;
+    const LuaValue resolved =
+        env.engine.get("resolveTypedDataValue")
+            .call(value == env.nullValue ? LuaValue{} : value,
+                  descriptor.get("type"), nullptr, module, false);
+    if (encode(env, resolved).isNil()) {
+        throw std::invalid_argument(
+            "Variable value cannot be represented safely: " + field);
+    }
+    env.engine.get("setRuntimeTypedAttribute").call(actor, name, resolved);
+    if (component) {
+        return;
+    }
+    refreshPresentation(actor, field);
+    const LuaValue changed = actor.get("onAttributeChanged");
+    if (changed.type() == LUA_TFUNCTION) {
+        changed.call(actor, name, previous);
+    }
+    const LuaValue map = actor.method("getMap");
+    if (!map.isNil()) {
+        map.method("markPassabilityDirty");
+    }
+}
+
 }  // namespace
 
 LuaValue readValues(const LuaValue& actor, const std::string& actorId) {
@@ -602,58 +741,49 @@ LuaValue readValues(const LuaValue& actor, const std::string& actorId) {
         schema.set(name, field);
     }
     const LuaValue result = LuaValue::table(env.state);
+    readComponents(env, actor, values, schema);
     result.set("actorId", actorId);
     result.set("values", values);
     result.set("schema", schema);
     return result;
 }
 
+LuaValue componentListPage(const LuaValue& actor, const LuaValue& request) {
+    const Environment env{actor.state()};
+    const auto component =
+        actor.method("findComponentByName", request.get("component").string());
+    const auto member = request.get("member").string();
+    if (component.isNil() || !ComponentList::supports(component, member)) {
+        throw std::invalid_argument("Unknown component list");
+    }
+    const auto descriptor = descriptorsFor(env, component, true).get(member);
+    if (descriptor.isNil() || readOnly(descriptor.get("metadata"))) {
+        throw std::invalid_argument("Component list is not editable");
+    }
+    return ComponentList(component, member).handle(request);
+}
+
 void writeValue(const LuaValue& actor, const LuaValue& name,
                 const LuaValue& value) {
-    if (name.type() != LUA_TSTRING) {
-        throw std::invalid_argument("Variable name must be a string");
-    }
     const Environment env{actor.state()};
-    const std::string field = name.string();
-    const LuaValue descriptor = descriptorsFor(env, actor).get(name);
-    if (descriptor.isNil()) {
-        throw std::invalid_argument("Variable is not editable: " + field);
+    if (name.type() == LUA_TSTRING &&
+        name.string().starts_with(componentPrefix)) {
+        const LuaValue component =
+            actor.method("findComponentByName",
+                         name.string().substr(componentPrefix.size()));
+        if (component.isNil() || value.type() != LUA_TTABLE) {
+            throw std::invalid_argument(
+                "Expected an existing Actor component and a member edit");
+        }
+        const auto members = value.entries(2);
+        if (members.size() != 1) {
+            throw std::invalid_argument("Edit one component member at a time");
+        }
+        writeMember(env, component, members.front().first,
+                    members.front().second, true);
+        return;
     }
-    if (readOnly(descriptor.get("metadata"))) {
-        throw std::invalid_argument("Variable is read-only: " + field);
-    }
-    const LuaValue module = descriptor.get("module");
-    const auto type = fieldType(env, descriptor).schema;
-    const LuaValue current = type ? actor.get(name) : LuaValue{};
-    if (!type || fieldSnapshot(env, current, *type, module).isNil()) {
-        throw std::invalid_argument("Variable cannot be represented as JSON: " +
-                                    field);
-    }
-    const LuaValue input = encode(env, value);
-    if (input.isNil() || !literalInput(env, input, *type, module)) {
-        throw std::invalid_argument(
-            "Variable input cannot be represented safely: " + field);
-    }
-    const LuaValue previous =
-        field == "surfaceProperties" ? current.method("copy") : current;
-    const LuaValue resolved =
-        env.engine.get("resolveTypedDataValue")
-            .call(value == env.nullValue ? LuaValue{} : value,
-                  descriptor.get("type"), nullptr, module, false);
-    if (encode(env, resolved).isNil()) {
-        throw std::invalid_argument(
-            "Variable value cannot be represented safely: " + field);
-    }
-    env.engine.get("setRuntimeTypedAttribute").call(actor, name, resolved);
-    refreshPresentation(actor, field);
-    const LuaValue changed = actor.get("onAttributeChanged");
-    if (changed.type() == LUA_TFUNCTION) {
-        changed.call(actor, name, previous);
-    }
-    const LuaValue map = actor.method("getMap");
-    if (!map.isNil()) {
-        map.method("markPassabilityDirty");
-    }
+    writeMember(env, actor, name, value, false);
 }
 
 }  // namespace ludork::live_debug

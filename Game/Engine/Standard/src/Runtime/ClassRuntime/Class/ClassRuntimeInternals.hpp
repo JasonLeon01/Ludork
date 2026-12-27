@@ -38,6 +38,7 @@ lua_glue::Table ownKeyList(lua_glue::StateView lua,
 lua_glue::Table mroCopy(lua_glue::StateView lua, const lua_glue::Object& value);
 int classNew(lua_State* state);
 int classCall(lua_State* state);
+int recordInitializerAssignment(lua_State* state);
 
 lua_glue::Object allocateInstance(
     lua_glue::StateView lua, const lua_glue::Table& classTable,

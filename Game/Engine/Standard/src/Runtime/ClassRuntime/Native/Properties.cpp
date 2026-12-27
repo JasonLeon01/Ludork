@@ -113,6 +113,7 @@ void syncNativeRootDefaults(lua_glue::StateView lua,
                             const lua_glue::Object& instance,
                             const lua_glue::Table& root,
                             const lua_glue::Object& nativeObject,
+                            const lua_glue::Table& written,
                             NativeShadowSnapshot& shadowSnapshot) {
     lua_glue::Table fields = class_native::getUserFields(lua, instance, false);
     std::vector<std::string> properties;
@@ -167,6 +168,10 @@ void syncNativeRootDefaults(lua_glue::StateView lua,
         const lua_glue::Object shadow = fields.raw_get<lua_glue::Object>(key);
         const bool hasShadow =
             shadow.valid() && shadow.get_type() != lua_glue::Type::Nil;
+        if (!hasShadow && written.valid() &&
+            rawBool(written, property.c_str())) {
+            continue;
+        }
         const lua_glue::Object value =
             hasShadow ? shadow : findClassOverride(lua, classTable, key);
         if (!value.valid() || value.get_type() == lua_glue::Type::Nil) {
@@ -197,7 +202,8 @@ void replayNativeDirtyProperties(lua_glue::StateView lua,
                                  const lua_glue::Table& fields,
                                  const lua_glue::Table& root,
                                  const lua_glue::Object& source,
-                                 const lua_glue::Object& destination) {
+                                 const lua_glue::Object& destination,
+                                 const lua_glue::Table& assignments) {
     if ((source.get_type() != lua_glue::Type::Userdata) ||
         (destination.get_type() != lua_glue::Type::Userdata)) {
         return;
@@ -218,6 +224,12 @@ void replayNativeDirtyProperties(lua_glue::StateView lua,
             continue;
         }
         const lua_glue::Object key = entry.first;
+        // A method transfer handles this field, including whether a later
+        // explicit table initialiser replaces it.
+        if (assignments.valid() && assignments.raw_get<lua_glue::Object>(key)
+                                       .is<lua_glue::Function>()) {
+            continue;
+        }
         const lua_glue::Object value = protectedIndex(lua, source, key);
         for (std::size_t index = 1; index <= nativeMro.size(); ++index) {
             const lua_glue::Object rawType =

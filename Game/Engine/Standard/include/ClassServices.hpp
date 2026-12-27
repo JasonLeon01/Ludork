@@ -13,6 +13,14 @@ namespace ludork::standard::class_runtime {
 LUDORK_STANDARD_API lua_glue::Table finalizeClass(lua_glue::Table definition,
                                                   const lua_glue::Table& bases);
 
+// Only the initialiser is observed. A successful assignment records true,
+// or false for a raw Lua nil that needs an explicit typed override.
+LUDORK_STANDARD_API lua_glue::Function trackingConstructor(
+    const lua_glue::Table& classTable, const lua_glue::Table& assignments);
+
+LUDORK_STANDARD_API lua_glue::Table tableInitializerScope(
+    const lua_glue::Table& values);
+
 LUDORK_STANDARD_API void registerNativeClass(lua_glue::Table nativeType,
                                              const lua_glue::Table& metadata);
 

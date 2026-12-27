@@ -21,12 +21,14 @@ from .binding_adapters import (
     module_property_bindings,
     native_base_expression,
     singleton_registrations,
+    table_initializer_factory,
 )
 from .binding_calls import (
     callable_overloads,
     class_property_registration,
     function_registrations,
     indexer_registration,
+    is_read_only_property,
     member_arities,
     minimum_member_arity,
     order_types,
@@ -39,7 +41,6 @@ from .binding_values import (
     lua_helper_binding_lines,
     reverse_table_binding_lines,
     table_default_factory,
-    table_initializer_factory,
     table_value_trait_lines,
 )
 from .constants import CPP_GENERATED_FILE_MARKER
@@ -586,6 +587,18 @@ def class_binding_body(
         output.append(
             f'    root["{public_name}"].get<lua_glue::Table>().raw_set("__nativeProperties", {identifier}NativeProperties);'
         )
+        read_only = [prop for prop in public_properties if is_read_only_property(prop)]
+        if read_only:
+            output.append(
+                f"    lua_glue::Table {identifier}ReadOnlyProperties = lua.create_table();"
+            )
+            for prop in read_only:
+                output.append(
+                    f'    {identifier}ReadOnlyProperties.raw_set("{prop.name}", true);'
+                )
+            output.append(
+                f'    root["{public_name}"].get<lua_glue::Table>().raw_set("__nativeReadOnlyProperties", {identifier}ReadOnlyProperties);'
+            )
     indexer_line = indexer_registration(context, info, public_name)
     if indexer_line is not None:
         output.append("    " + indexer_line)

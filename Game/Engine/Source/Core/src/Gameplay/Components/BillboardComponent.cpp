@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -30,16 +31,15 @@ float transitionValue(const Curve& curve, float elapsed, float initial) {
 BillboardComponent::BillboardComponent() : impl_(std::make_unique<Impl>()) {}
 
 BillboardComponent::BillboardComponent(const BillboardComponent& other)
-    : Component(),
-      items(other.items),
-      showRange(other.showRange),
-      impl_(std::make_unique<Impl>()) {}
+    : Component(), showRange(other.showRange), impl_(std::make_unique<Impl>()) {
+    setItems(other.items_);
+}
 
 BillboardComponent& BillboardComponent::operator=(
     const BillboardComponent& other) {
     if (this != &other) {
         release();
-        items = other.items;
+        setItems(other.items_);
         showRange = other.showRange;
     }
     return *this;
@@ -47,8 +47,130 @@ BillboardComponent& BillboardComponent::operator=(
 
 BillboardComponent::~BillboardComponent() = default;
 
+const std::vector<BillboardComponent::BillboardItem>&
+BillboardComponent::getItems() const {
+    return items_;
+}
+
+void BillboardComponent::setItems(const std::vector<BillboardItem>& values) {
+    if (values.empty() && items_.empty()) {
+        return;
+    }
+    if (values.size() >
+        static_cast<std::size_t>(std::numeric_limits<int>::max() -
+                                 impl_->nextId + 1)) {
+        throw std::overflow_error("Billboard item ID space exhausted");
+    }
+    impl_->ids.reserve(values.size());
+    items_ = values;
+    impl_->ids.resize(values.size());
+    for (int& id : impl_->ids) {
+        id = static_cast<int>(impl_->nextId++);
+    }
+    ++impl_->revision;
+}
+
+int BillboardComponent::getItemCount() const {
+    return static_cast<int>(items_.size());
+}
+
+std::int64_t BillboardComponent::getItemRevision() const {
+    return impl_->revision;
+}
+
+int BillboardComponent::getItemIdAt(int index) const {
+    return index >= 0 && index < getItemCount() ? impl_->ids[index] : 0;
+}
+
+int BillboardComponent::getItemIndex(int id) const {
+    const auto it = std::find(impl_->ids.begin(), impl_->ids.end(), id);
+    return it == impl_->ids.end() ? -1
+                                  : static_cast<int>(it - impl_->ids.begin());
+}
+
+BillboardComponent::BillboardItem BillboardComponent::getItem(int id) const {
+    const auto slot = getItemIndex(id);
+    if (slot < 0) {
+        throw std::out_of_range("Unknown billboard item ID");
+    }
+    return items_[slot];
+}
+
+void BillboardComponent::markItemsWritten() const {
+    markInitializerWrite("items", [](const Component& from, Component& to) {
+        const auto* source = ludork::Cast<const BillboardComponent>(&from);
+        auto* target = ludork::Cast<BillboardComponent>(&to);
+        if (!source || !target) {
+            return;
+        }
+        target->items_ = source->items_;
+        target->impl_->ids = source->impl_->ids;
+        target->impl_->nextId = source->impl_->nextId;
+        target->impl_->revision = source->impl_->revision;
+    });
+}
+
+int BillboardComponent::addItem(const BillboardItem& item) {
+    if (impl_->nextId > std::numeric_limits<int>::max()) {
+        throw std::overflow_error("Billboard item ID space exhausted");
+    }
+    const int id = static_cast<int>(impl_->nextId);
+    impl_->ids.reserve(items_.size() + 1);
+    items_.push_back(item);
+    impl_->ids.push_back(id);
+    ++impl_->nextId;
+    ++impl_->revision;
+    markItemsWritten();
+    return id;
+}
+
+bool BillboardComponent::updateItem(int id, const BillboardItem& item) {
+    const auto slot = getItemIndex(id);
+    if (slot < 0) {
+        return false;
+    }
+    if (items_[slot] != item) {
+        items_[slot] = item;
+        ++impl_->revision;
+        markItemsWritten();
+    }
+    return true;
+}
+
+bool BillboardComponent::removeItem(int id) {
+    const auto slot = getItemIndex(id);
+    if (slot < 0) {
+        return false;
+    }
+    items_.erase(items_.begin() + slot);
+    impl_->ids.erase(impl_->ids.begin() + slot);
+    ++impl_->revision;
+    markItemsWritten();
+    return true;
+}
+
+bool BillboardComponent::moveItem(int id, int index) {
+    const int from = getItemIndex(id);
+    if (from < 0 || index < 0 || index >= getItemCount()) {
+        return false;
+    }
+    if (from != index) {
+        const auto move = [from, index](auto& items) {
+            const auto begin = items.begin() + std::min(from, index);
+            const auto end = items.begin() + std::max(from, index) + 1;
+            std::rotate(begin, from < index ? begin + 1 : end - 1, end);
+        };
+        move(items_);
+        move(impl_->ids);
+        ++impl_->revision;
+        markItemsWritten();
+    }
+    return true;
+}
+
 RuntimeValue::Array BillboardComponent::onAttach(
     const RuntimeIdentityPtr& owner) {
+    Component::onAttach(owner);
     const std::shared_ptr<Actor> actor = ludork::Cast<Actor>(
         ludork::runtime::reference::object(RuntimeValue(owner)));
     if (actor == nullptr) {
@@ -71,12 +193,12 @@ void BillboardComponent::update(Actor& owner, float deltaTime,
     }
     if (!presentationVisible || owner.isDestroyed() ||
         !owner.isVisibleInHierarchy() || owner_.lock().get() != &owner ||
-        items.empty()) {
+        items_.empty()) {
         impl_->reset();
         return;
     }
     if (inRange || impl_->targetVisible || impl_->transitioning) {
-        impl_->refresh(items);
+        impl_->refresh(items_);
         impl_->loadCurves();
     }
     impl_->advance(deltaTime, inRange);

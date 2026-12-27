@@ -1,764 +1,488 @@
 #include <Runtime/Components/ComponentRuntime.hpp>
-#include <Runtime/Components/Component.hpp>
 
 #include <Components/ComponentRuntimeCache.hpp>
-#include <Components/ComponentFieldTarget.hpp>
-#include "LuaServices/RuntimeMetadataReferences.hpp"
-#include <Runtime/RuntimeReflection.hpp>
+#include <ClassRuntimeProtocol.hpp>
+#include "LuaServices/RuntimeBindingTraits.hpp"
+#include "LuaServices/RuntimeReferenceConversion.hpp"
+#include <LudorkRuntimeBinding/PureDataCodec.hpp>
 #include <Runtime/RuntimeReference.hpp>
 #include <Runtime/TypedDataService.hpp>
-#include <ClassRuntimeProtocol.hpp>
+#include <UnicodeText.hpp>
 
-#include <cstdint>
+extern "C" {
+#include <lua.h>
+}
+
+#include <algorithm>
 #include <stdexcept>
+#include <unordered_set>
 #include <utility>
 
-namespace ludork::runtime::components {
 namespace {
 
-std::string runtimeKind(const RuntimeValue& value) {
-    if (value.isNil()) {
-        return "nil";
-    }
-    if (value.getIf<bool>() != nullptr) {
-        return "boolean";
-    }
-    if (value.getIf<std::int64_t>() != nullptr ||
-        value.getIf<double>() != nullptr) {
-        return "number";
-    }
-    if (value.getIf<std::string>() != nullptr) {
-        return "string";
-    }
-    if (RuntimeValueView(value).array().has_value() ||
-        RuntimeValueView(value).map().has_value()) {
-        return "table";
-    }
-    return runtimeReflection().kind(value);
-}
+using Definition = ComponentRuntimeCache::Definition;
+using Lease = ComponentRuntimeCache::Lease;
+namespace reference = ludork::runtime::reference;
+namespace protocol = ludork::standard::class_runtime::protocol;
 
-RuntimeValue runtimeType(const RuntimeValue& value) {
-    return runtimeReflection().typeOf(value);
-}
-
-bool runtimeIsSubclass(const RuntimeValue& value, const RuntimeValue& base) {
-    return runtimeReflection().isSubclass(value, base);
-}
-
-bool runtimeIsInstance(const RuntimeValue& value, const RuntimeValue& type) {
-    return runtimeReflection().isInstance(value, type);
-}
-
-RuntimeValue::Array runtimeMro(const RuntimeValue& type) {
-    RuntimeValue::Array value =
-        runtimeReflection().mro(ludork::runtime::reference::intern(type));
-    if (!value.empty()) {
-        return value;
-    }
-    return runtimeKind(type) == "table" ? RuntimeValue::Array{type}
-                                        : RuntimeValue::Array{};
-}
-
-std::vector<std::string> runtimeKeys(const RuntimeValue& value, bool raw) {
-    if (value.isNil()) {
+RuntimeValue classOption(const RuntimeValue& classType,
+                         const std::string& key) {
+    const RuntimeValue metadata =
+        reference::typeMetadata(reference::intern(classType));
+    if (metadata.isNil()) {
         return {};
     }
-    if (std::optional<RuntimeMapView> map = RuntimeValueView(value).map()) {
-        std::vector<std::string> result;
-        result.reserve(map->size());
-        for (const auto& [name, _] : *map) {
-            result.push_back(name);
+    const RuntimeValue options =
+        reference::rawGet(reference::intern(metadata), "Meta");
+    return options.isNil() ? RuntimeValue()
+                           : reference::rawGet(reference::intern(options), key);
+}
+
+RuntimeValue resolveComponentClass(const std::string& type) {
+    const auto separator = type.rfind('.');
+    if (separator == std::string::npos || !separator ||
+        separator + 1 == type.size()) {
+        throw std::invalid_argument("Component type must include the module: " +
+                                    type);
+    }
+    return typedDataService().resolveMetadataType(RuntimeValue(
+        RuntimeValue::Array{RuntimeValue(type.substr(0, separator)),
+                            RuntimeValue(type.substr(separator + 1))}));
+}
+
+std::string requiredString(const RuntimeValue::Map& entry,
+                           const std::string& field) {
+    const auto found = entry.find(field);
+    const auto* value =
+        found == entry.end() ? nullptr : found->second.getIf<std::string>();
+    if (value == nullptr || value->empty() ||
+        ludork::standard::unicode::stripWhitespace(*value) != *value) {
+        throw std::invalid_argument("Invalid component " + field);
+    }
+    for (std::size_t offset = 0; offset < value->size();) {
+        const auto cp =
+            ludork::standard::unicode::decodeUtf8Codepoint(*value, offset);
+        if (cp.value < 0x20 || (cp.value >= 0x7F && cp.value <= 0x9F)) {
+            throw std::invalid_argument(
+                "Invalid control character in component " + field);
         }
-        return result;
+        offset += cp.length;
     }
-    return runtimeReflection().keys(
-        ludork::runtime::reference::intern(value),
-        raw ? RuntimeReflectionFacade::RuntimeLookupMode::Own
-            : RuntimeReflectionFacade::RuntimeLookupMode::Visible);
+    return *value;
 }
 
-RuntimeValue runtimeGet(const RuntimeValue& value, const std::string& name,
-                        bool raw = false) {
-    if (std::optional<RuntimeMapView> map = RuntimeValueView(value).map()) {
-        const auto iterator = map->find(name);
-        return !iterator ? RuntimeValue() : iterator->toValue();
+RuntimeData::Map readMembers(const RuntimeValue& config,
+                             const std::string& name) {
+    const auto members = reference::mapValues(config);
+    if (!members) {
+        throw std::invalid_argument(
+            "Expected an object of component members for " + name);
     }
-    return runtimeReflection().get(
-        ludork::runtime::reference::intern(value), name,
-        raw ? RuntimeReflectionFacade::RuntimeLookupMode::Own
-            : RuntimeReflectionFacade::RuntimeLookupMode::Visible);
-}
-
-void runtimeSet(const RuntimeValue& value, const std::string& name,
-                const RuntimeValue& member) {
-    runtimeReflection().set(ludork::runtime::reference::intern(value), name,
-                            member);
-}
-
-bool runtimeHasOwnField(const RuntimeValue& value, const std::string& name) {
-    if (value.tag() != RuntimeValue::Tag::Handle &&
-        value.tag() != RuntimeValue::Tag::NativeObject) {
-        const std::optional<RuntimeMapView> map = value.view().map();
-        return map && map->find(name).has_value();
-    }
-    return ludork::runtime::reference::hasOwnField(
-        ludork::runtime::reference::intern(value), RuntimeValue(name));
-}
-
-void runtimeSetTyped(const RuntimeValue& value, const std::string& name,
-                     const RuntimeValue& member) {
-    runtimeReflection().setTyped(ludork::runtime::reference::intern(value),
-                                 name, member);
-}
-
-RuntimeValue cloneComponentRuntimeValue(RuntimeValueView value) {
-    if (std::optional<RuntimeArrayView> array =
-            RuntimeValueView(value).array()) {
-        RuntimeValue::Array result;
-        result.reserve(array->size());
-        for (RuntimeValueView item : *array) {
-            result.push_back(cloneComponentRuntimeValue(item));
-        }
-        return RuntimeValue(std::move(result));
-    }
-    if (std::optional<RuntimeMapView> map = RuntimeValueView(value).map()) {
-        RuntimeValue::Map result;
-        result.reserve(map->size());
-        for (const auto& [key, item] : *map) {
-            result.emplace(key, cloneComponentRuntimeValue(item));
-        }
-        return RuntimeValue(std::move(result));
-    }
-    if (value.getIf<RuntimeValue::Object>() != nullptr ||
-        value.getIf<RuntimeHandle>() != nullptr) {
-        RuntimeValue cloned = runtimeReflection().clone(value.toValue());
-        return cloned.isNil() && !value.isNil() ? value.toValue() : cloned;
-    }
-    return value.toValue();
-}
-
-void loadComponentTypes(ComponentRuntimeCache::Lease& cache,
-                        const RuntimeValue& classValue);
-void loadComponentFieldMap(ComponentRuntimeCache::Lease& cache,
-                           const RuntimeValue& classValue);
-
-void loadComponentFieldDefaults(ComponentRuntimeCache::Lease& cache,
-                                const RuntimeValue& componentType) {
-    if (cache.initialized()) {
-        return;
-    }
-    RuntimeValue::Map defaults;
-    RuntimeValue::Array mro = runtimeMro(componentType);
-    for (auto iterator = mro.rbegin(); iterator != mro.rend(); ++iterator) {
-        for (const std::string& name : runtimeKeys(*iterator, true)) {
-            const RuntimeValue value = runtimeGet(*iterator, name, true);
-            if (!name.starts_with("__") && name != "new" &&
-                runtimeKind(value) != "function") {
-                defaults[name] = cloneComponentRuntimeValue(value);
-            }
-        }
-    }
-    const RuntimeValue metadata =
-        typedDataService().getAttrMetadata(componentType);
-    for (const std::string& name : runtimeKeys(metadata, false)) {
-        const RuntimeValue descriptor = runtimeGet(metadata, name);
-        const RuntimeValue member = runtimeGet(descriptor, "metadata");
-        const RuntimeValue defaultValue = runtimeGet(member, "default");
-        if (!defaultValue.isNil()) {
-            defaults[name] =
-                cloneComponentFieldValue(componentType, name, defaultValue);
-        }
-    }
-    auto& values =
-        cache.descriptor<ComponentRuntimeCache::FieldDefaults>().values;
-    values.clear();
-    for (const auto& [name, value] : defaults) {
-        values.emplace(name, cache.store(value));
-    }
-    cache.complete();
-}
-
-std::vector<std::string> componentFieldNames(
-    const RuntimeValue& componentType) {
-    ComponentRuntimeCache::Lease cache(
-        ComponentRuntimeCache::Kind::FieldDefaults, componentType);
-    loadComponentFieldDefaults(cache, componentType);
-    std::vector<std::string> names;
-    const auto& values =
-        cache.descriptor<ComponentRuntimeCache::FieldDefaults>().values;
-    names.reserve(values.size());
-    for (const auto& [name, slot] : values) {
-        names.push_back(name);
-    }
-    return names;
-}
-
-bool isNativeComponentField(const RuntimeValue& componentType,
-                            const std::string& fieldName) {
-    for (const RuntimeValue& type : runtimeMro(componentType)) {
-        const auto properties = ludork::runtime::reference::arrayValues(
-            runtimeGet(type,
-                       ludork::standard::class_runtime::protocol::
-                           NATIVE_PROPERTIES_FIELD,
-                       true));
-        if (!properties) {
-            continue;
-        }
-        for (const RuntimeValue& property : *properties) {
-            const std::string* name = property.getIf<std::string>();
-            if (name != nullptr && *name == fieldName) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-RuntimeValue normaliseNativeComponentValue(const RuntimeValue& value,
-                                           const TypeSchema& type,
-                                           const std::string& declaringModule) {
-    if (value.isNil() || type.kind == TypeSchema::Kind::Union) {
-        return value;
-    }
-    if (type.kind == TypeSchema::Kind::Optional) {
-        return normaliseNativeComponentValue(value, type.arguments.front(),
-                                             declaringModule);
-    }
-    if (type.kind == TypeSchema::Kind::List ||
-        type.kind == TypeSchema::Kind::Tuple) {
-        auto array = ludork::runtime::reference::arrayValues(value);
-        if (!array || (type.kind == TypeSchema::Kind::Tuple &&
-                       array->size() != type.arguments.size())) {
-            return value;
-        }
-        for (std::size_t index = 0; index < array->size(); ++index) {
-            const TypeSchema& itemType = type.kind == TypeSchema::Kind::List
-                                             ? type.arguments.front()
-                                             : type.arguments[index];
-            (*array)[index] = normaliseNativeComponentValue(
-                (*array)[index], itemType, declaringModule);
-        }
-        return RuntimeValue(std::move(*array));
-    }
-    if (type.kind == TypeSchema::Kind::Dictionary) {
-        auto map = ludork::runtime::reference::mapValues(value);
-        if (!map) {
-            return value;
-        }
-        for (auto& [_, item] : *map) {
-            item = normaliseNativeComponentValue(item, type.arguments.front(),
-                                                 declaringModule);
-        }
-        return RuntimeValue(std::move(*map));
-    }
-    TypedDataService& service = typedDataService();
-    const RuntimeValue namedType =
-        type.module.empty()
-            ? RuntimeValue(type.name)
-            : RuntimeValue(RuntimeValue::Array{RuntimeValue(type.module),
-                                               RuntimeValue(type.name)});
-    if (service.isStandardValueType(namedType) ||
-        (type.module.empty() &&
-         (type.name == "function" || type.name == "event")) ||
-        (!ludork::runtime::reference::mapValues(value) &&
-         !ludork::runtime::reference::arrayValues(value))) {
-        return value;
-    }
-    return service.constructTypedValue(value, namedType, declaringModule);
-}
-
-RuntimeValue cloneRuntimeComponentFieldValue(const RuntimeValue& componentType,
-                                             const std::string& fieldName,
-                                             const RuntimeValue& value,
-                                             bool nativeReadback = false) {
-    const RuntimeValue metadata =
-        typedDataService().resolveAttrMetadata(componentType, fieldName);
-    if (metadata.isNil()) {
-        return cloneComponentRuntimeValue(value);
-    }
-    const RuntimeValue type = runtimeGet(metadata, "type");
-    const RuntimeValue moduleValue = runtimeGet(metadata, "module");
-    const std::string* module = moduleValue.getIf<std::string>();
-    TypedDataService& service = typedDataService();
-    const TypeSchema schema = service.compileType(type);
-    const std::string declaringModule =
-        module == nullptr ? std::string{} : *module;
-    const RuntimeValue normalised =
-        nativeReadback && isNativeComponentField(componentType, fieldName)
-            ? normaliseNativeComponentValue(value, schema, declaringModule)
-            : value;
-    const RuntimeValue resolved =
-        service.resolveRuntimeTypedValue(normalised, schema, declaringModule);
-    return cloneComponentRuntimeValue(resolved);
-}
-
-RuntimeValue resolveRuntimeType(const std::string& name) {
-    RuntimeValue::Array typeReference{
-        RuntimeValue(std::string("Engine")),
-        RuntimeValue(name),
-    };
-    return typedDataService().resolveMetadataType(
-        RuntimeValue(std::move(typeReference)));
-}
-
-RuntimeValue::Map runtimeStringMap(const RuntimeValue& value) {
-    if (std::optional<RuntimeMapView> map = RuntimeValueView(value).map()) {
-        return map->toMap();
-    }
-    RuntimeValue::Map result;
-    for (const std::string& name : runtimeKeys(value, false)) {
-        result.emplace(name, runtimeGet(value, name));
+    RuntimeData::Map result;
+    for (const auto& [key, value] : *members) {
+        result.emplace(key, reference::data(value));
     }
     return result;
 }
 
-void loadInheritedComponentDefaults(ComponentRuntimeCache::Lease& cache,
-                                    const RuntimeValue& classValue,
-                                    ComponentRuntimeCache::Lease& types) {
-    if (cache.initialized()) {
+RuntimeValue declaredDefault(const RuntimeHandle& field) {
+    const auto metadata = reference::rawGet(field, "metadata");
+    return metadata.isNil()
+               ? RuntimeValue()
+               : reference::rawGet(reference::intern(metadata), "default");
+}
+
+void resetMaterialParameters(Definition& target,
+                             const RuntimeData::Map& members) {
+    const auto material = members.find("material");
+    if (material == members.end() || members.contains("materialParameters")) {
         return;
     }
-    auto& result =
-        cache.descriptor<ComponentRuntimeCache::InheritedDefaults>().values;
-    result.clear();
-    const RuntimeValue::Array mro = runtimeMro(classValue);
-    for (const auto& [componentName, typeSlot] :
-         types.descriptor<ComponentRuntimeCache::Types>().values) {
-        if (types.descriptor<ComponentRuntimeCache::Types>().scoped.contains(
-                componentName)) {
-            continue;
+    const auto type = resolveComponentClass(target.type);
+    if (!runtimeReflection().isSubclass(
+            type, resolveComponentClass("Engine.InstancedSpriteComponent"))) {
+        return;
+    }
+    const auto inherited = target.attrs.find("material");
+    const auto previous =
+        inherited == target.attrs.end()
+            ? reference::data(declaredDefault(reference::intern(
+                  typedDataService().resolveAttrMetadata(type, "material"))))
+            : inherited->second;
+    if (!material->second.equals(previous)) {
+        target.attrs["materialParameters"] = RuntimeData(RuntimeData::Map{});
+    }
+}
+
+void applyMembers(Definition& target, RuntimeData::Map members) {
+    resetMaterialParameters(target, members);
+    for (auto& [key, member] : members) {
+        target.attrs.insert_or_assign(key, std::move(member));
+    }
+}
+
+void appendComponents(std::vector<Definition>& definitions,
+                      const RuntimeValue& value) {
+    if (value.isNil()) {
+        return;
+    }
+    const auto entries = reference::arrayValues(value);
+    if (!entries) {
+        throw std::invalid_argument("components must be an ordered array");
+    }
+    for (const RuntimeValue& raw : *entries) {
+        const auto entry = reference::mapValues(raw);
+        if (!entry || entry->size() != 3 || !entry->contains("attrs")) {
+            throw std::invalid_argument(
+                "Expected a component entry with name, type and attrs");
         }
-        const RuntimeValue componentType = types.value(typeSlot);
-        std::unordered_map<std::string, int> componentDefaults;
-        std::optional<std::vector<std::string>> fieldNames;
-        for (std::size_t index = 1; index < mro.size(); ++index) {
-            const RuntimeValue parentValue =
-                runtimeGet(mro[index], componentName, true);
-            if (parentValue.isNil()) {
+        Definition definition;
+        definition.name = requiredString(*entry, "name");
+        definition.type = requiredString(*entry, "type");
+        applyMembers(definition,
+                     readMembers(entry->at("attrs"), definition.name));
+        definitions.push_back(std::move(definition));
+    }
+}
+
+void overrideComponents(std::vector<Definition>& definitions,
+                        const RuntimeValue& value) {
+    if (value.isNil()) {
+        return;
+    }
+    const auto overrides = reference::mapValues(value);
+    if (!overrides) {
+        throw std::invalid_argument("componentOverrides must be an object");
+    }
+    for (const auto& [name, changes] : *overrides) {
+        const auto target =
+            std::find_if(definitions.begin(), definitions.end(),
+                         [&key = name](const Definition& definition) {
+                             return definition.name == key;
+                         });
+        if (target == definitions.end()) {
+            throw std::invalid_argument("Unknown inherited component: " + name);
+        }
+        applyMembers(*target, readMembers(changes, name));
+    }
+}
+
+bool acceptsMemberTable(const RuntimeValue& type) {
+    const auto initializer = reference::get(reference::intern(type), "init");
+    if (!reference::isFunction(initializer)) {
+        return false;
+    }
+    ludork::runtime::RuntimeScope scope;
+    lua_State* state = scope.state();
+    reference::pushValue(state, initializer);
+    const bool native = lua_iscfunction(state, -1);
+    lua_Debug info{};
+    if (!lua_getinfo(state, ">u", &info)) {
+        throw std::invalid_argument("Cannot inspect component initializer");
+    }
+    return !native && (info.isvararg || info.nparams > 1);
+}
+
+bool readOnlyMember(const RuntimeValue& descriptor) {
+    const RuntimeValue metadata =
+        reference::rawGet(reference::intern(descriptor), "metadata");
+    if (metadata.isNil()) {
+        return false;
+    }
+    const RuntimeHandle field = reference::intern(metadata);
+    const RuntimeValue decorators = reference::rawGet(field, "Meta");
+    return reference::boolean(reference::rawGet(field, "readOnly")) ||
+           (!decorators.isNil() &&
+            reference::boolean(
+                reference::rawGet(reference::intern(decorators), "ReadOnly")));
+}
+
+std::unordered_set<std::string> getterOnlyProperties(
+    const RuntimeValue::Array& hierarchy) {
+    std::unordered_set<std::string> result;
+    for (auto it = hierarchy.rbegin(); it != hierarchy.rend(); ++it) {
+        const auto type = reference::intern(*it);
+        if (reference::isNativeType(*it)) {
+            const auto names = reference::arrayValues(
+                reference::rawGet(type, protocol::NATIVE_PROPERTIES_FIELD));
+            if (!names) {
                 continue;
             }
-            if (!fieldNames) {
-                fieldNames = componentFieldNames(componentType);
-            }
-            const RuntimeValue parentComponent =
-                componentFromData(componentType, parentValue);
-            for (const std::string& fieldName : *fieldNames) {
-                if (componentDefaults.contains(fieldName)) {
-                    continue;
-                }
-                const RuntimeValue parent =
-                    runtimeGet(parentComponent, fieldName);
-                if (!isBlankComponentValue(parent) ||
-                    (parent.isNil() &&
-                     runtimeHasOwnField(parentComponent, fieldName))) {
-                    componentDefaults.emplace(
-                        fieldName,
-                        cache.store(cloneRuntimeComponentFieldValue(
-                            componentType, fieldName, parent, true)));
+            const auto readOnly = reference::mapValues(reference::rawGet(
+                type, protocol::NATIVE_READ_ONLY_PROPERTIES_FIELD));
+            for (const auto& name : *names) {
+                const auto key = reference::as<std::string>(name);
+                if (readOnly && readOnly->contains(key)) {
+                    result.insert(key);
+                } else {
+                    result.erase(key);
                 }
             }
-        }
-        if (!componentDefaults.empty()) {
-            result.emplace(componentName, std::move(componentDefaults));
-        }
-    }
-    cache.complete();
-}
-
-void mergeComponentDefaultsImpl(const RuntimeValue& object,
-                                const RuntimeValue& objectType,
-                                ComponentRuntimeCache::Lease& types) {
-    ComponentRuntimeCache::Lease inherited(
-        ComponentRuntimeCache::Kind::InheritedDefaults, objectType);
-    loadInheritedComponentDefaults(inherited, objectType, types);
-    const auto& inheritedValues =
-        inherited.descriptor<ComponentRuntimeCache::InheritedDefaults>().values;
-    for (const auto& [componentName, typeSlot] :
-         types.descriptor<ComponentRuntimeCache::Types>().values) {
-        const RuntimeValue componentType = types.value(typeSlot);
-        RuntimeValue value = runtimeGet(object, componentName);
-        if (value.isNil()) {
-            continue;
-        }
-        if (!runtimeIsInstance(value, componentType)) {
-            value = componentFromData(componentType, value);
-            runtimeSet(object, componentName, value);
-        }
-        const auto componentDefaults = inheritedValues.find(componentName);
-        if (componentDefaults == inheritedValues.end()) {
-            continue;
-        }
-        for (const auto& [fieldName, slot] : componentDefaults->second) {
-            const RuntimeValue current = runtimeGet(value, fieldName);
-            if (isBlankComponentValue(current) &&
-                !(current.isNil() && runtimeHasOwnField(value, fieldName))) {
-                runtimeSetTyped(
-                    value, fieldName,
-                    cloneRuntimeComponentFieldValue(componentType, fieldName,
-                                                    inherited.value(slot)));
+        } else if (!result.empty()) {
+            const auto setters = reference::mapValues(
+                reference::rawGet(type, protocol::CLASS_SETTERS_FIELD));
+            if (setters) {
+                for (const auto& [key, setter] : *setters) {
+                    if (reference::isFunction(setter)) {
+                        result.erase(key);
+                    }
+                }
             }
         }
     }
+    return result;
 }
 
-void normaliseInstanceComponentsImpl(const RuntimeValue& object,
-                                     const RuntimeValue& objectType,
-                                     ComponentRuntimeCache::Lease& types) {
-    for (const auto& [componentName, typeSlot] :
-         types.descriptor<ComponentRuntimeCache::Types>().values) {
-        const RuntimeValue componentType = types.value(typeSlot);
-        RuntimeValue value = runtimeGet(object, componentName);
-        if (!value.isNil() && !runtimeIsInstance(value, componentType)) {
-            runtimeSet(object, componentName,
-                       componentFromData(componentType, value));
+void compileMembers(Lease& cache, Definition& definition,
+                    const RuntimeValue& componentType,
+                    const RuntimeValue::Array& hierarchy) {
+    const auto fields =
+        reference::mapValues(typedDataService().getAttrMetadata(componentType));
+    if (!fields) {
+        throw std::invalid_argument("Invalid component metadata: " +
+                                    definition.type);
+    }
+    const auto getterOnly = getterOnlyProperties(hierarchy);
+    std::unordered_set<std::string> invalid;
+    for (const RuntimeValue& ancestor : hierarchy) {
+        const auto metadata =
+            reference::typeMetadata(reference::intern(ancestor));
+        if (metadata.isNil()) {
+            continue;
+        }
+        const auto names = reference::arrayValues(
+            reference::rawGet(reference::intern(metadata), "InvalidVars"));
+        if (names) {
+            for (const auto& name : *names) {
+                invalid.insert(reference::as<std::string>(name));
+            }
         }
     }
-    mergeComponentDefaultsImpl(object, objectType, types);
+    for (const auto& [name, value] : definition.attrs) {
+        if (name == "name" || name.starts_with('_') ||
+            !fields->contains(name)) {
+            throw std::invalid_argument(
+                "Unknown component member: " + definition.name + "." + name);
+        }
+        if (getterOnly.contains(name) || invalid.contains(name) ||
+            readOnlyMember(fields->at(name))) {
+            throw std::invalid_argument(
+                "Component member is not configurable: " + definition.name +
+                "." + name);
+        }
+    }
+    RuntimeValue::Map values;
+    const RuntimeHandle prototype = reference::intern(componentType);
+    for (const auto& [name, descriptor] : *fields) {
+        if (name == "name" || name.starts_with('_') ||
+            getterOnly.contains(name)) {
+            continue;
+        }
+        const RuntimeHandle field = reference::intern(descriptor);
+        const auto configured = definition.attrs.find(name);
+        RuntimeValue value;
+        if (configured != definition.attrs.end()) {
+            value = RuntimeValue(configured->second);
+        } else {
+            value = declaredDefault(field);
+            if (value.isNil()) {
+                if (definition.script) {
+                    const RuntimeValue defaultValue =
+                        reference::get(prototype, name);
+                    if (!defaultValue.isNil()) {
+                        values.emplace(name, reference::deepCopy(defaultValue));
+                    }
+                }
+                continue;
+            }
+            value = reference::snapshot(value);
+        }
+        const RuntimeValue module = reference::rawGet(field, "module");
+        const auto* moduleName = module.getIf<std::string>();
+        const RuntimeValue schema =
+            reference::snapshot(reference::rawGet(field, "type"));
+        RuntimeValue resolved = typedDataService().resolveTypedDataValue(
+            value, schema, {}, moduleName ? *moduleName : std::string());
+        if (resolved.isNil()) {
+            definition.nilFields.push_back(name);
+        } else {
+            values.emplace(name, std::move(resolved));
+        }
+    }
+    if (definition.script) {
+        definition.instancedSprite =
+            fields->contains("materialParameters") &&
+            runtimeReflection().isSubclass(
+                componentType,
+                resolveComponentClass("Engine.InstancedSpriteComponent"));
+        std::unordered_set<std::string> ordered;
+        for (auto it = hierarchy.rbegin(); it != hierarchy.rend(); ++it) {
+            const auto metadata =
+                reference::typeMetadata(reference::intern(*it));
+            if (metadata.isNil()) {
+                continue;
+            }
+            const auto attrs = reference::arrayValues(
+                reference::rawGet(reference::intern(metadata), "attrs"));
+            if (!attrs) {
+                continue;
+            }
+            for (const auto& attr : *attrs) {
+                const auto name = reference::as<std::string>(attr);
+                if (values.contains(name) && ordered.insert(name).second) {
+                    definition.scriptFields.push_back(name);
+                }
+            }
+        }
+        for (const auto& [name, value] : values) {
+            if (!ordered.contains(name)) {
+                definition.scriptFields.push_back(name);
+            }
+        }
+    }
+    definition.valuesSlot = cache.store(RuntimeValue(std::move(values)));
 }
 
-ComponentFieldTarget resolveComponentFieldTarget(const RuntimeValue& object,
-                                                 const std::string& fieldName) {
-    const RuntimeValue objectType = runtimeType(object);
-    ComponentRuntimeCache::Lease fields(ComponentRuntimeCache::Kind::FieldMap,
-                                        objectType);
-    loadComponentFieldMap(fields, objectType);
-    const auto& fieldMap =
-        fields.descriptor<ComponentRuntimeCache::FieldMap>().values;
-    const auto fieldIterator = fieldMap.find(fieldName);
-    if (fieldIterator == fieldMap.end()) {
-        return {};
-    }
-    ComponentRuntimeCache::Lease types(ComponentRuntimeCache::Kind::Types,
-                                       objectType);
-    loadComponentTypes(types, objectType);
-    const auto& componentTypes =
-        types.descriptor<ComponentRuntimeCache::Types>().values;
-    const auto typeIterator = componentTypes.find(fieldIterator->second);
-    if (typeIterator == componentTypes.end()) {
-        return {};
-    }
-    const std::string& componentName = fieldIterator->second;
-    RuntimeValue component = runtimeGet(object, componentName);
-    if (component.isNil()) {
-        throw std::runtime_error("Component field '" + componentName +
-                                 "' is missing while resolving member '" +
-                                 fieldName + "'");
-    }
-    const RuntimeValue componentType = types.value(typeIterator->second);
-    if (!runtimeIsInstance(component, componentType)) {
-        throw std::runtime_error(
-            "Component field '" + componentName +
-            "' has the wrong type while resolving member '" + fieldName + "'");
-    }
-    return {std::move(component), componentType, true};
-}
-
-void loadComponentTypes(ComponentRuntimeCache::Lease& cache,
-                        const RuntimeValue& classValue) {
-    if (cache.initialized()) {
+void compileComponents(Lease& cache) {
+    if (cache.definitions().empty()) {
+        cache.complete();
         return;
     }
-    RuntimeValue::Map result;
-    RuntimeValue::Array mro = runtimeMro(classValue);
-    for (auto iterator = mro.rbegin(); iterator != mro.rend(); ++iterator) {
-        const RuntimeValue declared =
-            runtimeGet(*iterator, "_componentTypes", true);
-        for (auto& [name, componentType] : runtimeStringMap(declared)) {
-            if (isComponentType(componentType)) {
-                result[name] = std::move(componentType);
-            }
+    const RuntimeValue base = resolveComponentClass("Engine.Component");
+    std::unordered_set<std::string> names;
+    RuntimeValue::Array uniqueTypes;
+    for (Definition& definition : cache.definitions()) {
+        if (!names.insert(definition.name).second) {
+            throw std::invalid_argument("Duplicate component name: " +
+                                        definition.name);
         }
-    }
-    auto& types = cache.descriptor<ComponentRuntimeCache::Types>();
-    types.scoped.clear();
-    for (const detail::ComponentTypeReference& reference :
-         detail::componentTypeReferences(classValue)) {
-        RuntimeValue componentType = typedDataService().resolveMetadataType(
-            reference.type, reference.module);
-        if (isComponentType(componentType)) {
-            result[reference.name] = std::move(componentType);
-            if (reference.scoped) {
-                types.scoped.insert(reference.name);
-            }
+        const RuntimeValue type = resolveComponentClass(definition.type);
+        if (type.isNil() || reference::rawEqual(type, base) ||
+            !runtimeReflection().isSubclass(type, base)) {
+            throw std::invalid_argument("Invalid component type: " +
+                                        definition.type);
         }
-    }
-    auto& values = types.values;
-    values.clear();
-    for (const auto& [name, value] : result) {
-        values.emplace(name, cache.store(value));
+        const auto hierarchy = reference::classMro(reference::intern(type));
+        for (const RuntimeValue& ancestor : hierarchy) {
+            if (!reference::boolean(classOption(ancestor, "UniqueComponent"))) {
+                continue;
+            }
+            if (std::any_of(uniqueTypes.begin(), uniqueTypes.end(),
+                            [&ancestor](const RuntimeValue& other) {
+                                return reference::rawEqual(ancestor, other);
+                            })) {
+                throw std::invalid_argument("Duplicate unique component: " +
+                                            definition.type);
+            }
+            uniqueTypes.push_back(ancestor);
+        }
+        definition.classSlot = cache.store(type);
+        definition.script = reference::isClass(type);
+        definition.passValues = !definition.script || acceptsMemberTable(type);
+        compileMembers(cache, definition, type, hierarchy);
     }
     cache.complete();
 }
 
-void loadComponentFieldMap(ComponentRuntimeCache::Lease& cache,
-                           const RuntimeValue& classValue) {
-    if (cache.initialized()) {
-        return;
-    }
-    ComponentRuntimeCache::Lease types(ComponentRuntimeCache::Kind::Types,
-                                       classValue);
-    loadComponentTypes(types, classValue);
-    auto& result = cache.descriptor<ComponentRuntimeCache::FieldMap>().values;
-    result.clear();
-    for (const auto& [componentName, typeSlot] :
-         types.descriptor<ComponentRuntimeCache::Types>().values) {
-        if (types.descriptor<ComponentRuntimeCache::Types>().scoped.contains(
-                componentName)) {
-            continue;
-        }
-        for (const std::string& fieldName :
-             componentFieldNames(types.value(typeSlot))) {
-            result[fieldName] = componentName;
-        }
-    }
-    cache.complete();
-}
 }  // namespace
 
-RuntimeValue cloneComponentValue(const RuntimeValue& value,
-                                 const RuntimeValue& valueType,
-                                 const RuntimeValue& declaringModule) {
-    RuntimeValue resolved = value;
-    TypedDataService& dataValues = typedDataService();
-    if (!valueType.isNil()) {
-        const std::string* module = declaringModule.getIf<std::string>();
-        resolved = dataValues.resolveTypedDataValue(
-            resolved, valueType, RuntimeValue::Map{},
-            module == nullptr ? std::string() : *module);
+void ComponentRuntimeCache::Lease::inherit(const Lease& base,
+                                           std::size_t first) {
+    const auto& entries = base.entry_->definitions;
+    for (std::size_t index = first; index < entries.size(); ++index) {
+        Definition copy;
+        copy.name = entries[index].name;
+        copy.type = entries[index].type;
+        copy.attrs = entries[index].attrs;
+        definitions().push_back(std::move(copy));
     }
-    return cloneComponentRuntimeValue(resolved);
 }
 
-RuntimeValue cloneComponentFieldValue(const RuntimeValue& componentType,
-                                      const std::string& fieldName,
-                                      const RuntimeValue& value) {
-    const RuntimeValue metadata =
-        typedDataService().resolveAttrMetadata(componentType, fieldName);
-    if (metadata.isNil()) {
-        return cloneComponentRuntimeValue(value);
+void ComponentRuntimeCache::Lease::load(const RuntimeValue& classType) {
+    if (initialized()) {
+        return;
     }
-    return cloneComponentValue(value, runtimeGet(metadata, "type"),
-                               runtimeGet(metadata, "module"));
-}
-
-bool isComponentType(const RuntimeValue& value) {
-    if (runtimeKind(value) != "table") {
-        return false;
-    }
-    const RuntimeValue base = resolveRuntimeType("Component");
-    return !base.isNil() && runtimeIsSubclass(value, base);
-}
-
-RuntimeValue::Map getComponentTypes(const RuntimeValue& classValue) {
-    if (runtimeKind(classValue) != "table") {
-        return {};
-    }
-    ComponentRuntimeCache::Lease cache(ComponentRuntimeCache::Kind::Types,
-                                       classValue);
-    loadComponentTypes(cache, classValue);
-    RuntimeValue::Map result;
-    for (const auto& [name, slot] :
-         cache.descriptor<ComponentRuntimeCache::Types>().values) {
-        result.emplace(name, cache.value(slot));
-    }
-    return result;
-}
-
-RuntimeValue::Map getComponentFieldDefaults(const RuntimeValue& componentType) {
-    ComponentRuntimeCache::Lease cache(
-        ComponentRuntimeCache::Kind::FieldDefaults, componentType);
-    loadComponentFieldDefaults(cache, componentType);
-    RuntimeValue::Map result;
-    for (const auto& [name, slot] :
-         cache.descriptor<ComponentRuntimeCache::FieldDefaults>().values) {
-        const RuntimeValue value = cache.value(slot);
-        result.emplace(name, cloneComponentRuntimeValue(value));
-    }
-    return result;
-}
-
-std::unordered_map<std::string, std::string> getComponentFieldMap(
-    const RuntimeValue& classValue) {
-    ComponentRuntimeCache::Lease cache(ComponentRuntimeCache::Kind::FieldMap,
-                                       classValue);
-    loadComponentFieldMap(cache, classValue);
-    return cache.descriptor<ComponentRuntimeCache::FieldMap>().values;
-}
-
-RuntimeValue componentFromData(const RuntimeValue& componentType,
-                               const RuntimeValue& data) {
-    const RuntimeValue& source = data;
-    const bool runtimeSource = runtimeIsInstance(source, componentType);
-    if (runtimeSource) {
-        const auto native =
-            ludork::Cast<Component>(ludork::runtime::reference::object(source));
-        if (auto copy = native ? native->clonePreset() : nullptr) {
-            RuntimeValue result(std::move(copy));
-            if (ludork::runtime::reference::rawEqual(runtimeType(result),
-                                                     componentType)) {
-                return result;
+    const auto mro = reference::classMro(reference::intern(classType));
+    for (auto it = mro.rbegin(); it != mro.rend(); ++it) {
+        if (reference::isClass(*it) &&
+            !reference::rawGet(reference::intern(*it), "__blueprintClassPath")
+                 .isNil()) {
+            Lease base(*it);
+            if (!base.initialized()) {
+                throw std::invalid_argument(
+                    "Missing Blueprint component definitions");
             }
-        }
-    }
-    const bool hasSourceFields =
-        runtimeSource || runtimeKind(source) == "table";
-    ComponentRuntimeCache::Lease defaults(
-        ComponentRuntimeCache::Kind::FieldDefaults, componentType);
-    loadComponentFieldDefaults(defaults, componentType);
-    RuntimeValue::Map values;
-    for (const auto& [name, slot] :
-         defaults.descriptor<ComponentRuntimeCache::FieldDefaults>().values) {
-        const RuntimeValue supplied =
-            hasSourceFields ? runtimeGet(source, name) : RuntimeValue();
-        if (runtimeSource || !supplied.isNil()) {
-            values.emplace(name, runtimeSource
-                                     ? cloneRuntimeComponentFieldValue(
-                                           componentType, name, supplied, true)
-                                     : cloneComponentFieldValue(
-                                           componentType, name, supplied));
+            if (base.entry_->overridesSlot != 0) {
+                overrideComponents(definitions(),
+                                   base.value(base.entry_->overridesSlot));
+            }
+            inherit(base, base.entry_->firstLocal);
         } else {
-            const RuntimeValue defaultValue = defaults.value(slot);
-            values.emplace(name, cloneComponentRuntimeValue(defaultValue));
+            appendComponents(definitions(), classOption(*it, "Components"));
         }
     }
-    std::vector<std::string> nilFields;
-    for (const auto& [name, value] : values) {
-        if (value.isNil()) {
-            nilFields.push_back(name);
-        }
+    compileComponents(*this);
+}
+
+void ComponentRuntimeCache::Lease::loadBlueprint(
+    const Lease& parent, const RuntimeValue& components,
+    const RuntimeValue& overrides) {
+    inherit(parent, 0);
+    entry_->firstLocal = definitions().size();
+    if (!overrides.isNil()) {
+        entry_->overridesSlot = store(overrides);
+        overrideComponents(definitions(), overrides);
     }
-    const RuntimeValue result = runtimeReflection().construct(
-        ludork::runtime::reference::intern(componentType),
-        {RuntimeValue(std::move(values))});
-    for (const std::string& name : nilFields) {
-        runtimeSetTyped(result, name, RuntimeValue());
+    appendComponents(definitions(), components);
+    compileComponents(*this);
+}
+
+namespace ludork::runtime::components {
+
+bool registerBlueprintComponents(const RuntimeValue& classType,
+                                 const RuntimeValue& parentClass,
+                                 const RuntimeValue& components,
+                                 const RuntimeValue& overrides) {
+    Lease parent(parentClass);
+    parent.load(parentClass);
+    const bool hasDeclarations =
+        !components.isNil() &&
+        !reference::rawGet(reference::requireTable(components), 1).isNil();
+    const bool hasOverrides =
+        !overrides.isNil() &&
+        !reference::entries(reference::requireTable(overrides)).empty();
+    if ((!parent.definitions().empty() || hasDeclarations || hasOverrides) &&
+        !runtimeReflection().isSubclass(
+            classType, resolveComponentClass("Engine.Actor"))) {
+        throw std::invalid_argument(
+            "Only Actor Blueprints can declare or override components");
+    }
+    Lease cache(classType);
+    cache.loadBlueprint(parent, components, overrides);
+    return !cache.definitions().empty();
+}
+
+RuntimeValue::Array getComponentDefinitions(const RuntimeValue& classType,
+                                            bool includeAttributes) {
+    Lease cache(classType);
+    cache.load(classType);
+    RuntimeValue::Array result;
+    result.reserve(cache.definitions().size());
+    for (const Definition& entry : cache.definitions()) {
+        RuntimeValue::Map fields{
+            {"name", RuntimeValue(entry.name)},
+            {"type", RuntimeValue(entry.type)},
+        };
+        if (includeAttributes) {
+            const RuntimeScope scope;
+            fields.emplace("attrs", detail::readRuntimeReference(
+                                        binding::writePureDataValue(
+                                            lua_glue::StateView(scope.state()),
+                                            RuntimeData(entry.attrs))));
+        }
+        result.emplace_back(std::move(fields));
     }
     return result;
-}
-
-RuntimeValue::Map componentToData(const RuntimeValue& value) {
-    const std::string kind = runtimeKind(value);
-    std::vector<std::string> keys;
-    if (kind == "table") {
-        keys = runtimeKeys(value, false);
-    } else if (kind == "userdata") {
-        const RuntimeValue componentBase = resolveRuntimeType("Component");
-        if (!runtimeIsInstance(value, componentBase)) {
-            return {};
-        }
-        keys = componentFieldNames(runtimeType(value));
-    } else {
-        return {};
-    }
-    RuntimeValue::Map result;
-    for (const std::string& key : keys) {
-        if (!key.empty() && key.front() != '_') {
-            const RuntimeValue member = runtimeGet(value, key);
-            result[key] = cloneComponentRuntimeValue(member);
-        }
-    }
-    return result;
-}
-
-std::tuple<RuntimeValue, std::optional<std::string>, RuntimeValue>
-getComponentFieldTarget(const RuntimeValue& object,
-                        const std::string& fieldName) {
-    ComponentFieldTarget target =
-        resolveComponentFieldTarget(object, fieldName);
-    if (!target.found) {
-        return {RuntimeValue(), std::nullopt, RuntimeValue()};
-    }
-    return {std::move(target.component), fieldName,
-            std::move(target.componentType)};
-}
-
-RuntimeValue getComponentFieldValue(const RuntimeValue& object,
-                                    const std::string& fieldName,
-                                    const RuntimeValue& defaultValue) {
-    ComponentFieldTarget target =
-        resolveComponentFieldTarget(object, fieldName);
-    if (!target.found) {
-        return defaultValue;
-    }
-    const RuntimeValue value = runtimeGet(target.component, fieldName);
-    return value.isNil() ? defaultValue : value;
-}
-
-bool setComponentFieldValue(const RuntimeValue& object,
-                            const std::string& fieldName,
-                            const RuntimeValue& value) {
-    ComponentFieldTarget target =
-        resolveComponentFieldTarget(object, fieldName);
-    if (!target.found) {
-        return false;
-    }
-    runtimeSetTyped(target.component, fieldName,
-                    cloneRuntimeComponentFieldValue(target.componentType,
-                                                    fieldName, value));
-    return true;
-}
-
-bool isBlankComponentValue(const RuntimeValue& value) {
-    if (value.isNil()) {
-        return true;
-    }
-    if (const std::string* text = value.getIf<std::string>()) {
-        return text->empty();
-    }
-    if (std::optional<RuntimeArrayView> array =
-            RuntimeValueView(value).array()) {
-        return array->empty();
-    }
-    if (std::optional<RuntimeMapView> map = RuntimeValueView(value).map()) {
-        return map->empty();
-    }
-    return runtimeKind(value) == "table" && runtimeKeys(value, false).empty();
-}
-
-void mergeComponentDefaults(const RuntimeValue& object) {
-    const RuntimeValue objectType = runtimeType(object);
-    ComponentRuntimeCache::Lease types(ComponentRuntimeCache::Kind::Types,
-                                       objectType);
-    loadComponentTypes(types, objectType);
-    mergeComponentDefaultsImpl(object, objectType, types);
-}
-
-void normaliseInstanceComponents(const RuntimeValue& object) {
-    const RuntimeValue objectType = runtimeType(object);
-    ComponentRuntimeCache::Lease types(ComponentRuntimeCache::Kind::Types,
-                                       objectType);
-    loadComponentTypes(types, objectType);
-    normaliseInstanceComponentsImpl(object, objectType, types);
-}
-
-RuntimeValue::Array attachInstanceComponents(const RuntimeValue& object) {
-    const RuntimeValue objectType = runtimeType(object);
-    ComponentRuntimeCache::Lease types(ComponentRuntimeCache::Kind::Types,
-                                       objectType);
-    loadComponentTypes(types, objectType);
-    normaliseInstanceComponentsImpl(object, objectType, types);
-    RuntimeValue::Array spawned;
-    const RuntimeValue componentBase = resolveRuntimeType("Component");
-    for (const auto& [componentName, slot] :
-         types.descriptor<ComponentRuntimeCache::Types>().values) {
-        const RuntimeValue component = runtimeGet(object, componentName);
-        if (!runtimeIsInstance(component, componentBase)) {
-            continue;
-        }
-        const RuntimeValue::Array results = runtimeReflection().call(
-            ludork::runtime::reference::intern(component), "onAttach",
-            {object});
-        if (results.empty()) {
-            continue;
-        }
-        if (std::optional<RuntimeArrayView> actors =
-                RuntimeValueView(results.front()).array()) {
-            for (RuntimeValueView actor : *actors) {
-                spawned.push_back(actor.toValue());
-            }
-        }
-    }
-    return spawned;
 }
 
 }  // namespace ludork::runtime::components

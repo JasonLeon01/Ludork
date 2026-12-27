@@ -3,6 +3,7 @@
 #include "Composite/CompositeRuntime.hpp"
 #include "Detail/Hierarchy.hpp"
 #include "Detail/LuaSupport.hpp"
+#include <ClassRuntimeProtocol.hpp>
 #include "Instance/InstanceRuntime.hpp"
 #include "Native/NativeRuntime.hpp"
 
@@ -58,6 +59,24 @@ lua_glue::Table constructorClass(lua_State* state) {
 // ── Class construction entry points ──────────────────────────────────────────
 
 namespace {
+
+void trackAssignments(lua_glue::StateView lua,
+                      const lua_glue::Object& instance) {
+    lua_State* state = lua.lua_state();
+    lua_glue::Table metatable = lua.create_table();
+    for (const auto& entry : constructingCompositeMetatable(lua)) {
+        metatable.raw_set(entry.first, entry.second);
+    }
+    instance.push(state);
+    metatable.push(state);
+    lua_pushvalue(state, lua_upvalueindex(2));
+    lua_setfield(state, -2, protocol::INITIALIZER_ASSIGNMENTS_FIELD);
+    lua_pushvalue(state, lua_upvalueindex(2));
+    lua_pushcclosure(state, recordInitializerAssignment, 1);
+    lua_setfield(state, -2, "__newindex");
+    lua_setmetatable(state, -2);
+    lua_pop(state, 1);
+}
 
 void callConstructorFunction(lua_State* state, const lua_glue::Object& function,
                              const lua_glue::Object& instance,
@@ -129,6 +148,10 @@ int constructClassInstance(lua_State* state, int firstArgument) {
         validateNativeInstanceShape(lua, classTable, instance);
         syncNativeClassDefaults(lua, classTable, instance);
         if (hasInitializer) {
+            if (lua_istable(state, lua_upvalueindex(2)) &&
+                instance.get_type() == lua_glue::Type::Userdata) {
+                trackAssignments(lua, instance);
+            }
             callConstructorFunction(state, initializer, instance, firstArgument,
                                     originalTop);
         }

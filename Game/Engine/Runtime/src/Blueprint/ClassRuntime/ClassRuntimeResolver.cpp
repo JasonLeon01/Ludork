@@ -363,14 +363,7 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
             rawSet(definition, entry.first, resolvedValue);
         }
         rawSet(instanceAttrs, entry.first, deepCopy(resolvedValue));
-        const RuntimeValue component =
-            isTable(rawFieldMetadata)
-                ? rawGet(ludork::runtime::reference::intern(rawFieldMetadata),
-                         "component")
-                : RuntimeValue();
-        if (!boolean(component)) {
-            rawSet(copyAttrs, entry.first, true);
-        }
+        rawSet(copyAttrs, entry.first, true);
     }
 
     if (!scriptMixin) {
@@ -414,6 +407,14 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
     record->parentClass = intern(parentClass);
     record->parentRecord = state.records.at(parentPath);
     record->configReferences = references;
+    try {
+        record->hasComponents = components::registerBlueprintComponents(
+            generatedClass, parentClass, rawGet(program, "components"),
+            rawGet(program, "componentOverrides"));
+    } catch (const std::exception& error) {
+        throw std::invalid_argument("Invalid Blueprint '" + classPath +
+                                    "': " + error.what());
+    }
     for (const auto& [key, value] : entries(instanceAttrs)) {
         if (is<std::string>(key)) {
             record->attributes.push_back(
@@ -424,11 +425,8 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
     }
     for (const auto& [key, value] : entries(nilAttrs)) {
         if (is<std::string>(key)) {
-            record->attributes.push_back({as<std::string>(key),
-                                          RuntimeValue(),
-                                          std::nullopt,
-                                          {},
-                                          RuntimeValue()});
+            record->attributes.push_back(
+                {as<std::string>(key), RuntimeValue(), std::nullopt, {}});
         }
     }
     record->scriptTable = rawMixin;

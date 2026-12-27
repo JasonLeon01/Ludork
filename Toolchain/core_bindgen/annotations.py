@@ -243,7 +243,7 @@ def parse_binding_options(
     annotation_kind: str,
 ) -> tuple[dict[str, str], list[tuple[str, dict[str, str]]]]:
     allowed_decorators = {
-        "CLASS": {"invalid_vars", "rect_range_vars"},
+        "CLASS": {"meta", "invalid_vars", "rect_range_vars"},
         "METHOD": {"meta", "latent", "outpins", "loop_node"},
         "FUNCTION": {"meta", "latent", "outpins", "loop_node"},
         "PROPERTY": {"meta"},
@@ -412,7 +412,7 @@ def parse_binding_options(
         "type",
     }
     if "property" in options:
-        reserved_options.update({"component", "default", "retain"})
+        reserved_options.update({"default", "retain"})
     unsupported_options = {
         key: value for key, value in options.items() if key not in reserved_options
     }
@@ -776,7 +776,7 @@ def validate_lowercase_literals(
     for kind, decorator_options in decorators:
         values.extend((kind, value) for value in decorator_options.values())
     for option_name, value in values:
-        if option_name == "default" and isinstance(value, QuotedAnnotationValue):
+        if isinstance(value, QuotedAnnotationValue):
             continue
         quote = ""
         escaped = False
@@ -934,7 +934,7 @@ def parse_header(
     legacy_annotations = (
         (
             "META",
-            "use meta(...) inside BIND_PROPERTY, BIND_METHOD, or BIND_FUNCTION",
+            "use meta(...) inside BIND_CLASS, BIND_PROPERTY, BIND_METHOD, or BIND_FUNCTION",
         ),
         ("PURE", "use Pure = true inside BIND_METHOD or BIND_FUNCTION"),
         (
@@ -1045,6 +1045,9 @@ def parse_header(
             "CLASS",
         )
         class_line = text.count("\n", 0, annotation.start) + 1
+        validate_lowercase_literals(
+            class_options, class_decorators, f"{path}:{class_line}: {native.name}"
+        )
         if "callbacks" in class_options and (
             class_options["callbacks"].lower() != "true"
         ):

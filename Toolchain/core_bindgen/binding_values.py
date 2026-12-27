@@ -363,7 +363,8 @@ def table_value_trait_declaration_lines(types: list[TypeInfo]) -> list[str]:
                 f"template <> struct TableValueTraits<{info.cpp_name}> {{",
                 "    static constexpr bool enabled = true;",
                 "    static bool canRead(const lua_glue::Object &value);",
-                f"    static void readInto({info.cpp_name} &result, const lua_glue::Table &value);",
+                f"    static void readInto({info.cpp_name} &result, const lua_glue::Table &value, "
+                "const lua_glue::Table *assigned = nullptr);",
                 f"    static {info.cpp_name} read(const lua_glue::Object &value);",
                 (
                     "    static lua_glue::Object write(lua_glue::StateView lua, "
@@ -459,7 +460,8 @@ def table_value_trait_lines(
             [
                 (
                     f"inline void TableValueTraits<{info.cpp_name}>::readInto("
-                    f"{info.cpp_name} &result, const lua_glue::Table &value) {{"
+                    f"{info.cpp_name} &result, const lua_glue::Table &value, "
+                    "const lua_glue::Table *assigned) {"
                 ),
             ]
         )
@@ -486,6 +488,7 @@ def table_value_trait_lines(
                     "        } catch (const std::exception& error) {",
                     f'            throw std::invalid_argument("{info.cpp_name}.{prop.name}: " + std::string(error.what()));',
                     "        }",
+                    f'        if (assigned) assigned->raw_set("{prop.name}", true);',
                     "    }",
                 ]
             )
@@ -570,18 +573,6 @@ def table_value_trait_lines(
         )
     lines.extend(["} // namespace ludork::runtime::binding", ""])
     return lines
-
-
-def table_initializer_factory(info: TypeInfo, owning_bases: list[str]) -> str:
-    owner_types = [info.cpp_name, *owning_bases]
-    base_arguments = f"<{', '.join(owner_types)}>"
-    return (
-        "[lua](lua_glue::Table values) -> lua_glue::Object { "
-        f"auto result = std::make_shared<{info.cpp_name}>(); "
-        f"ludork::runtime::binding::TableValueTraits<{info.cpp_name}>::readInto(*result, values); "
-        "return ludork::runtime::binding::writeOwningLuaObject"
-        f"{base_arguments}(lua, result); }}"
-    )
 
 
 def table_default_factory(info: TypeInfo, owning_bases: list[str]) -> str:

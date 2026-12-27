@@ -2,7 +2,6 @@
 #include <Runtime/RuntimeReference.hpp>
 #include "ClassRuntimeInternal.hpp"
 
-#include <Runtime/Components/ComponentRuntime.hpp>
 #include <LuaError.hpp>
 #include <Runtime/RuntimeValue.hpp>
 #include <Runtime/ScriptStore.hpp>
@@ -56,6 +55,7 @@ std::string normalizeScriptMixinPath(const std::string& value) {
 bool isScriptMixinReservedName(const std::string& name) {
     return name.starts_with("__") || name == "init" || name == "new" ||
            name == "scriptMixin" || name == "scriptPath" ||
+           name == "components" || name == "componentOverrides" ||
            name == "_GENERATED_CLASS" || name == "_graph" ||
            name == "_hasImplementationOwner";
 }

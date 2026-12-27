@@ -13,6 +13,7 @@ EmitterComponent::~EmitterComponent() {
 
 RuntimeValue::Array EmitterComponent::onAttach(
     const RuntimeIdentityPtr& owner) {
+    Component::onAttach(owner);
     const std::shared_ptr<Actor> actor = ludork::Cast<Actor>(
         ludork::runtime::reference::object(RuntimeValue(owner)));
     if (actor == nullptr) {

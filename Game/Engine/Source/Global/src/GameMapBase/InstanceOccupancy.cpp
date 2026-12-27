@@ -165,7 +165,7 @@ void OccupancyIndexImpl::updateInstances(
             }
             const auto entry = index.ids.find({cell.x, cell.y});
             auto& ids = entry->second;
-            ids.erase(std::lower_bound(ids.begin(), ids.end(), id));
+            ids.erase(std::find(ids.begin(), ids.end(), id));
             if (ids.empty()) {
                 index.ids.erase(entry);
                 if (!hasBodyAt(body, cell)) {
@@ -181,10 +181,16 @@ void OccupancyIndexImpl::updateInstances(
             if (ids.empty()) {
                 registerCell(actor, cell, worldSize);
             }
-            if (ids.empty() || ids.back() < id) {
+            if (rebuild || ids.empty() ||
+                component->instanceIndex(ids.back()) < slot) {
                 ids.push_back(id);
             } else {
-                ids.insert(std::lower_bound(ids.begin(), ids.end(), id), id);
+                const auto at = std::lower_bound(
+                    ids.begin(), ids.end(), *slot,
+                    [&component](int existing, std::size_t order) {
+                        return component->instanceIndex(existing) < order;
+                    });
+                ids.insert(at, id);
             }
         });
     }

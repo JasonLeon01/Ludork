@@ -100,6 +100,7 @@ void OccupancyIndexImpl::updateActorOccupancy(
         unregisterActorOccupancy(actor, worldSize);
         return;
     }
+    actor.initializeComponents();
     auto cells = actor.isInstanceOnly() ? std::vector<sf::Vector2i>{}
                                         : actor.getOccupiedMapCells();
     auto& registered = registeredOccupancyCells_[&actor];

@@ -38,6 +38,9 @@ public:
     std::string toString(const RuntimeValue& value) const;
     RuntimeValue construct(const RuntimeHandle& classType,
                            const RuntimeValue::Array& arguments = {}) const;
+    RuntimeValue construct(const RuntimeHandle& classType,
+                           const RuntimeValue::Array& arguments,
+                           const RuntimeHandle& assignments) const;
     RuntimeValue::Array call(const RuntimeHandle& receiver,
                              const std::string& name,
                              const RuntimeValue::Array& arguments = {}) const;

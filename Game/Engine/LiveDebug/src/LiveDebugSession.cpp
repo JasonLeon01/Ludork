@@ -175,11 +175,7 @@ void stopMovement(const View& view, const LuaValue& actor) {
 
 void addInfo(const LuaValue& result, const LuaValue& actor,
              const std::string& id) {
-    auto info = readValues(actor, id);
-    auto variables = LuaValue::table(actor.state());
-    variables.set(id, info.get("values"));
-    result.set("info", info);
-    result.set("variables", variables);
+    result.set("info", readValues(actor, id));
 }
 }  // namespace
 
@@ -242,14 +238,17 @@ LuaValue LiveDebugSession::poll(const LuaValue& request, const View& view,
     if (status_ != "ready") {
         return result;
     }
-    auto actors = snapshot_.actors(view);
-    result.set("actors", actors);
     const bool refresh =
         action == "start" ||
         request.get("context") != LuaValue::of(state_, context_);
+    const auto known = request.get("spriteRevisions");
+    auto actors = snapshot_.actors(view, refresh ? LuaValue{} : known);
+    result.set("actors", actors);
     auto [full, changes] = tiles_.collect(view, refresh);
     if (full) {
-        result.set("map", snapshot_.map(view, actors));
+        result.set("map", snapshot_.map(view, known.type() == LUA_TTABLE
+                                                  ? LuaValue::table(state_)
+                                                  : actors));
     }
     result.set("tileUpdated", full || !changes.isNil());
     result.set("tileChanges", changes);
@@ -313,6 +312,13 @@ LuaValue LiveDebugSession::handle(const LuaValue& request) {
     if (action == "info") {
         auto result = response();
         addInfo(result, actor, id);
+        return result;
+    }
+    if (action == "componentList") {
+        auto result = response();
+        result.set("actorId", id);
+        result.set("component", request.get("component"));
+        result.set("page", componentListPage(actor, request));
         return result;
     }
     if (action == "move") {

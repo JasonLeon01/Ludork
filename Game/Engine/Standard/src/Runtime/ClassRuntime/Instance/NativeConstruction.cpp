@@ -138,10 +138,38 @@ lua_glue::Table nativeCallbacks(lua_glue::StateView lua,
 // ── Native object management
 // ──────────────────────────────────────────────────
 
-lua_glue::Object invokeNativeFactory(lua_glue::StateView lua,
-                                     const lua_glue::Table& nativeType,
-                                     const lua_glue::Object& instance,
-                                     const lua_glue::Object& rawArguments) {
+void NativeInitializerAssignments::replayMethods(
+    const lua_glue::Object& previous,
+    const lua_glue::Object& replacement) const {
+    if (!target.valid()) {
+        return;
+    }
+    for (const auto& [key, value] : target) {
+        if (!value.is<lua_glue::Function>() ||
+            (written.valid() &&
+             written.raw_get<lua_glue::Object>(key).valid())) {
+            continue;
+        }
+        const auto result =
+            value.as<lua_glue::Function>()(previous, replacement);
+        if (!result.valid()) {
+            throw std::runtime_error(result.error());
+        }
+    }
+}
+
+void NativeInitializerAssignments::commit() const {
+    if (written.valid()) {
+        for (const auto& field : written) {
+            target.raw_set(field.first, true);
+        }
+    }
+}
+
+lua_glue::Object invokeNativeFactory(
+    lua_glue::StateView lua, const lua_glue::Table& nativeType,
+    const lua_glue::Object& instance, const lua_glue::Object& rawArguments,
+    NativeInitializerAssignments& assignments) {
     lua_glue::Object rawFactory =
         nativeType.raw_get<lua_glue::Object>(CLASS_FACTORY_FIELD);
     const bool isClassFactory = rawFactory.is<lua_glue::Function>();
@@ -184,7 +212,29 @@ lua_glue::Object invokeNativeFactory(lua_glue::StateView lua,
             arguments.push_back(packed.raw_get<lua_glue::Object>(index));
         }
     }
+    lua_glue::Table scope;
+    lua_glue::Object previousScope;
+    if (arguments.size() == (isClassFactory ? 2U : 1U) &&
+        arguments.back().is<lua_glue::Table>()) {
+        const auto target = class_native::getObjectMetatable(lua, instance)
+                                .raw_get<lua_glue::Object>(
+                                    protocol::INITIALIZER_ASSIGNMENTS_FIELD);
+        if (target.is<lua_glue::Table>()) {
+            assignments.target = target.as<lua_glue::Table>();
+            scope = lua.create_table();
+            scope.raw_set(1, arguments.back());
+            previousScope = lua.registry().raw_get<lua_glue::Object>(
+                TABLE_INITIALIZER_SCOPE_KEY);
+            lua.registry().raw_set(TABLE_INITIALIZER_SCOPE_KEY, scope);
+        }
+    }
     const int stackBase = lua_gettop(state);
+    const auto restore = [&]() {
+        lua_settop(state, stackBase);
+        if (scope.valid()) {
+            lua.registry().raw_set(TABLE_INITIALIZER_SCOPE_KEY, previousScope);
+        }
+    };
     lua_glue::Object nativeObject;
     try {
         const int resultCount = ludork::standard::invokeLuaFunction(
@@ -192,15 +242,21 @@ lua_glue::Object invokeNativeFactory(lua_glue::StateView lua,
         nativeObject = resultCount == 0 ? nilObject(lua)
                                         : lua_glue::Read<lua_glue::Object>(
                                               state, stackBase + 1);
-        lua_settop(state, stackBase);
     } catch (...) {
-        lua_settop(state, stackBase);
+        restore();
         throw;
     }
+    restore();
     if (nativeObject.get_type() != lua_glue::Type::Userdata) {
         throw std::runtime_error("Native class factory for " +
                                  nativeTypeName(lua, nativeType) +
                                  " did not return userdata");
+    }
+    if (scope.valid()) {
+        const auto fields = scope.raw_get<lua_glue::Object>(nativeObject);
+        if (fields.is<lua_glue::Table>()) {
+            assignments.written = fields.as<lua_glue::Table>();
+        }
     }
     return nativeObject;
 }
@@ -307,6 +363,7 @@ void clearNativeMethodCaches(lua_glue::StateView lua,
                              const lua_glue::Object& instance,
                              lua_glue::Table fields) {
     fields.raw_set(NATIVE_METHOD_CACHE_FIELD, lua_glue::nil);
+    fields.raw_set(FAST_INDEX_CACHE_FIELD, lua_glue::nil);
     registryTable(lua, SUPER_PROXY_CACHE_KEY, "k")
         .raw_set(instance, lua_glue::nil);
 }
@@ -368,11 +425,14 @@ lua_glue::Object constructNativeRoot(lua_glue::StateView lua,
     lua_glue::Object nativeObject = nilObject(lua);
     NativeShadowSnapshot shadowSnapshot;
     try {
-        nativeObject = invokeNativeFactory(lua, root, instance, arguments);
+        NativeInitializerAssignments assignments;
+        nativeObject =
+            invokeNativeFactory(lua, root, instance, arguments, assignments);
         addNativeObject(lua, nativeObjects, root, nativeObject);
         registerNativeOwner(lua, nativeObject, instance);
         syncNativeRootDefaults(lua, classTable, instance, root, nativeObject,
-                               shadowSnapshot);
+                               assignments.written, shadowSnapshot);
+        assignments.commit();
     } catch (...) {
         if ((nativeObject.get_type() == lua_glue::Type::Userdata)) {
             removeNativeObject(lua, nativeObjects, root, nativeObject);
@@ -485,17 +545,21 @@ int nativeBaseInitializer(lua_State* state) {
         NativeShadowSnapshot shadowSnapshot;
         bool replaced = false;
         try {
-            nativeObject =
-                invokeNativeFactory(lua, nativeType, instance, arguments);
+            NativeInitializerAssignments assignments;
+            nativeObject = invokeNativeFactory(lua, nativeType, instance,
+                                               arguments, assignments);
             validateNativeObject(lua, nativeType, nativeObject);
             replaceNativeObject(lua, nativeObjects, nativeType, previous,
                                 nativeObject);
             replaced = true;
             registerNativeOwner(lua, nativeObject, instance);
             syncNativeRootDefaults(lua, classTable, instance, nativeType,
-                                   nativeObject, shadowSnapshot);
+                                   nativeObject, assignments.written,
+                                   shadowSnapshot);
             replayNativeDirtyProperties(lua, fields, nativeType, previous,
-                                        nativeObject);
+                                        nativeObject, assignments.target);
+            assignments.replayMethods(previous, nativeObject);
+            assignments.commit();
         } catch (...) {
             if (replaced) {
                 replaceNativeObject(lua, nativeObjects, nativeType,

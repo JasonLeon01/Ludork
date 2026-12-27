@@ -17,7 +17,7 @@ public:
     EmitterComponent() = default;
     ~EmitterComponent() override;
 
-    BIND_METHOD()
+    BIND_METHOD(metadata = false)
     RuntimeValue::Array onAttach(const RuntimeIdentityPtr& owner) override;
 
     BIND_METHOD()

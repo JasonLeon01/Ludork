@@ -165,8 +165,6 @@ BlueprintAttributeDeclarations resolveBlueprintAttributeDeclarations(
         const auto descriptor = reference::table();
         reference::rawSet(descriptor, "type", type);
         reference::rawSet(descriptor, "module", rawModule);
-        reference::rawSet(descriptor, "component",
-                          reference::rawGet(member, "component"));
         reference::rawSet(descriptor, "metadata", member);
         reference::rawSet(result.metadata, name, descriptor);
     }

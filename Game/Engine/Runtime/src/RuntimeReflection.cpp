@@ -272,6 +272,12 @@ std::string RuntimeReflectionFacade::toString(const RuntimeValue& value) const {
 RuntimeValue RuntimeReflectionFacade::construct(
     const RuntimeHandle& classType,
     const RuntimeValue::Array& arguments) const {
+    return construct(classType, arguments, {});
+}
+
+RuntimeValue RuntimeReflectionFacade::construct(
+    const RuntimeHandle& classType, const RuntimeValue::Array& arguments,
+    const RuntimeHandle& assignments) const {
     ludork::runtime::RuntimeScope runtime;
     lua_glue::StateView lua = lua_glue::StateView(runtime.state());
     const lua_glue::Object rawClass = writeValue(lua, classType);
@@ -280,8 +286,12 @@ RuntimeValue RuntimeReflectionFacade::construct(
             "Runtime class constructor requires a class");
     }
     const lua_glue::Object constructor =
-        ludork::standard::class_runtime::protectedGet(
-            lua, rawClass, lua_glue::MakeObject(lua, "new"));
+        assignments.isNil()
+            ? ludork::standard::class_runtime::protectedGet(
+                  lua, rawClass, lua_glue::MakeObject(lua, "new"))
+            : ludork::standard::class_runtime::trackingConstructor(
+                  rawClass.as<lua_glue::Table>(),
+                  writeValue(lua, assignments).as<lua_glue::Table>());
     if (!constructor.is<lua_glue::Function>()) {
         throw std::runtime_error("Runtime class has no new constructor");
     }

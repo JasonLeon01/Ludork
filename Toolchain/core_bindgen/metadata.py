@@ -956,8 +956,6 @@ def generate_metadata(
                 output.append(
                     f"            default = {lua_data_value(default, '            ', 'default')},"
                 )
-            if member.options.get("component", "false").lower() == "true":
-                output.append("            component = true,")
             output.extend(decorator_lines(member.decorators, "            "))
             output.append("        },")
         for member in decorated_methods:

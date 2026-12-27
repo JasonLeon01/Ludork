@@ -458,20 +458,37 @@ def adapter_factory_lambda(
     return f"[lua]({', '.join(parameters)}) -> lua_glue::Object {{ {' '.join(body)} }}"
 
 
+def table_initializer_factory(
+    info: TypeInfo, owning_bases: list[str], adapter: str | None = None
+) -> str:
+    owner_types = ", ".join([info.cpp_name, *owning_bases])
+    parameters = "lua_glue::Table values"
+    construct = f"std::make_shared<{info.cpp_name}>()"
+    if adapter is not None:
+        parameters = "lua_glue::Table callbacks, " + parameters
+        construct = (
+            f"std::static_pointer_cast<{info.cpp_name}>("
+            f"std::make_shared<{adapter}>(std::move(callbacks)))"
+        )
+    return (
+        f"[lua]({parameters}) -> lua_glue::Object {{ "
+        f"auto result = {construct}; "
+        "auto scope = ludork::standard::class_runtime::tableInitializerScope(values); "
+        "auto assigned = scope.valid() ? lua.create_table() : lua_glue::Table{}; "
+        f"ludork::runtime::binding::TableValueTraits<{info.cpp_name}>::readInto("
+        "*result, values, scope.valid() ? &assigned : nullptr); "
+        f"auto object = ludork::runtime::binding::writeOwningLuaObject<{owner_types}>(lua, result); "
+        "if (scope.valid()) scope.raw_set(object, assigned); "
+        "return object; }"
+    )
+
+
 def adapter_factories(
     context: GeneratorContext, info: TypeInfo, adapter: str, owning_bases: list[str]
 ) -> list[str]:
     result: list[str] = []
     if info.options.get("table_init", "false").lower() == "true":
-        owner_types = ", ".join([info.cpp_name, *owning_bases])
-        result.append(
-            "[lua](lua_glue::Table callbacks, lua_glue::Table values) -> lua_glue::Object { "
-            f"auto result = std::static_pointer_cast<{info.cpp_name}>("
-            f"std::make_shared<{adapter}>(std::move(callbacks))); "
-            f"ludork::runtime::binding::TableValueTraits<{info.cpp_name}>::readInto(*result, values); "
-            "return ludork::runtime::binding::writeOwningLuaObject"
-            f"<{owner_types}>(lua, result); }}"
-        )
+        result.append(table_initializer_factory(info, owning_bases, adapter))
     if not info.constructors:
         constructor = Member(info.name, f"{info.name}()", "", "INIT", cpp_scope=tuple(info.cpp_name.split("::")))
         result.append(

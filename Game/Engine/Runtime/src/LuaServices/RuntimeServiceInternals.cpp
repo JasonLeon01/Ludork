@@ -404,10 +404,6 @@ lua_glue::Table collectRuntimeAttrMetadata(lua_glue::StateView lua,
             }
             lua_glue::Table descriptor = lua.create_table();
             descriptor.raw_set("type", type);
-            const lua_glue::Object component =
-                member.raw_get<lua_glue::Object>("component");
-            descriptor.raw_set("component",
-                               component.is<bool>() && component.as<bool>());
             const lua_glue::Object declaredModule =
                 member.raw_get<lua_glue::Object>("module");
             if (declaredModule.is<std::string>()) {
@@ -439,10 +435,6 @@ lua_glue::Table collectRuntimeAttrMetadata(lua_glue::StateView lua,
             descriptor.raw_set("type", entry.second);
             if (existing.is<lua_glue::Table>()) {
                 const lua_glue::Table previous = existing.as<lua_glue::Table>();
-                const lua_glue::Object component =
-                    previous.raw_get<lua_glue::Object>("component");
-                descriptor.raw_set(
-                    "component", component.is<bool>() && component.as<bool>());
                 const lua_glue::Object previousModule =
                     previous.raw_get<lua_glue::Object>("module");
                 if (previousModule.is<std::string>()) {
@@ -453,11 +445,8 @@ lua_glue::Table collectRuntimeAttrMetadata(lua_glue::StateView lua,
                 if (metadata.get_type() != lua_glue::Type::Nil) {
                     descriptor.raw_set("metadata", metadata);
                 }
-            } else {
-                descriptor.raw_set("component", false);
-                if (module.is<std::string>()) {
-                    descriptor.raw_set("module", module);
-                }
+            } else if (module.is<std::string>()) {
+                descriptor.raw_set("module", module);
             }
             result.raw_set(name, descriptor);
         }

@@ -21,6 +21,8 @@ inline constexpr const char* COMPOSITE_METATABLE_KEY =
     "Ludork.Class.compositeMetatable";
 inline constexpr const char* CONSTRUCTING_COMPOSITE_METATABLE_KEY =
     "Ludork.Class.constructingCompositeMetatable";
+inline constexpr const char* TABLE_INITIALIZER_SCOPE_KEY =
+    "Ludork.Class.tableInitializerScope";
 inline constexpr const char* NATIVE_OWNERS_KEY = "Ludork.Class.nativeOwners";
 inline constexpr const char* SUPER_PROXY_CACHE_KEY =
     "Ludork.Class.superProxyCache";

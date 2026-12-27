@@ -20,6 +20,9 @@ struct BillboardComponent::Impl {
               sf::Vector2f head);
 
     std::vector<BillboardItem> cachedItems;
+    std::vector<int> ids;
+    std::int64_t nextId = 1;
+    std::int64_t revision = 0;
     std::vector<ItemVisual> visuals;
     std::shared_ptr<sf::Font> font;
     std::array<std::shared_ptr<Curve>, 4> curves;

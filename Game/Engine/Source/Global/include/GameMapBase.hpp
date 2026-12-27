@@ -56,7 +56,7 @@ public:
     void drawOneShotDistortion(
         ludork::runtime::graphics::GpuDistortionPass& pass,
         const sf::View& view) const;
-    void releaseEmitters() noexcept;
+    void releaseRenderResources() noexcept;
 
     /// Play one cycle at a fixed world position. Return the emission duration
     /// in seconds and the resource's time tags in chronological order.
@@ -318,8 +318,7 @@ public:
     void withDeferredActorViewSync(std::function<void()> handler);
 
     BIND_METHOD(name = "_drainActorLifecycle", metadata = false)
-    void drainActorLifecycle(std::function<void(Actor&)> createHandler,
-                             std::function<void(Actor&)> componentHandler);
+    void drainActorLifecycle(std::function<void(Actor&)> createHandler);
 
     BIND_METHOD(name = "_syncActorViews", metadata = false)
     void syncActorViews(const ActorDict& actors);

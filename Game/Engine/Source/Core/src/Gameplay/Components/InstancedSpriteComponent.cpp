@@ -3,7 +3,6 @@
 #include <Gameplay/Actor.hpp>
 #include <Runtime/AssetInputStream.hpp>
 #include <Runtime/AssetStore.hpp>
-#include <Runtime/RuntimeReference.hpp>
 
 #include <algorithm>
 #include <limits>
@@ -33,14 +32,12 @@ InstancedSpriteComponent& InstancedSpriteComponent::operator=(
 InstancedSpriteComponent::~InstancedSpriteComponent() = default;
 
 std::shared_ptr<Component> InstancedSpriteComponent::clonePreset() const {
-    return std::make_shared<InstancedSpriteComponent>(*this);
+    return cloneSpritePreset();
 }
 
-RuntimeValue::Array InstancedSpriteComponent::onAttach(
-    const RuntimeIdentityPtr& owner) {
-    attach(ludork::Cast<Actor>(
-        ludork::runtime::reference::object(RuntimeValue(owner))));
-    return {};
+std::shared_ptr<InstancedSpriteComponent>
+InstancedSpriteComponent::cloneSpritePreset() const {
+    return std::make_shared<InstancedSpriteComponent>(*this);
 }
 
 void InstancedSpriteComponent::attach(const std::shared_ptr<Actor>& actor) {
@@ -64,6 +61,28 @@ void InstancedSpriteComponent::detach() noexcept {
 
 void InstancedSpriteComponent::release() noexcept {
     impl_->batch.reset();
+}
+
+void InstancedSpriteComponent::markInstancesWritten() const {
+    markInitializerWrite("instances", [](const Component& from, Component& to) {
+        const auto* source =
+            ludork::Cast<const InstancedSpriteComponent>(&from);
+        auto* target = ludork::Cast<InstancedSpriteComponent>(&to);
+        if (!source || !target) {
+            return;
+        }
+        const Impl& old = *source->impl_;
+        Impl& next = *target->impl_;
+        for (const auto& instance : old.instances) {
+            instance.validate(next.texture.get());
+        }
+        next.instances = old.instances;
+        next.ids = old.ids;
+        next.indices = old.indices;
+        next.nextId = old.nextId;
+        next.revision = old.revision;
+        next.refreshAll();
+    });
 }
 
 void InstancedSpriteComponent::Impl::refreshOccupancy() {
@@ -200,7 +219,7 @@ void InstancedSpriteComponent::setInstances(
     for (const auto& value : values) {
         value.validate(impl_->texture.get());
     }
-    if (impl_->instances != values) {
+    if (!impl_->instances.empty() || !values.empty()) {
         ++impl_->revision;
     }
     impl_->instances.clear();
@@ -226,6 +245,44 @@ int InstancedSpriteComponent::getInstanceCount() const {
 
 std::vector<int> InstancedSpriteComponent::getInstanceIds() const {
     return impl_->ids;
+}
+
+int InstancedSpriteComponent::getInstanceIdAt(int index) const {
+    return index >= 0 && index < getInstanceCount() ? impl_->ids[index] : 0;
+}
+
+int InstancedSpriteComponent::getInstanceIndex(int id) const {
+    const auto slot = instanceIndex(id);
+    return slot ? static_cast<int>(*slot) : -1;
+}
+
+bool InstancedSpriteComponent::moveInstance(int id, int index) {
+    const int from = getInstanceIndex(id);
+    if (from < 0 || index < 0 || index >= getInstanceCount()) {
+        return false;
+    }
+    if (from == index) {
+        return true;
+    }
+    const int first = std::min(from, index);
+    const int last = std::max(from, index);
+    const auto move = [first, last, from](auto& items) {
+        const auto begin = items.begin() + first;
+        const auto end = items.begin() + last + 1;
+        std::rotate(begin, from == first ? begin + 1 : end - 1, end);
+    };
+    move(impl_->ids);
+    move(impl_->instances);
+    for (int i = first; i <= last; ++i) {
+        impl_->indices.at(impl_->ids[i]) = static_cast<std::size_t>(i);
+    }
+    ++impl_->revision;
+    impl_->updateBatch(first, last - first + 1);
+    impl_->changedAll = true;
+    impl_->changedIds.clear();
+    impl_->refreshOccupancy();
+    markInstancesWritten();
+    return true;
 }
 
 const std::vector<int>& InstancedSpriteComponent::instanceIds() const {
@@ -269,6 +326,7 @@ int InstancedSpriteComponent::addInstance(const SpriteInstance& instance) {
         impl_->updateBatch(impl_->instances.size() - 1, 1);
     }
     impl_->refreshOccupancy();
+    markInstancesWritten();
     return id;
 }
 
@@ -290,6 +348,9 @@ std::vector<int> InstancedSpriteComponent::addInstances(
         impl_->updateBatch(first, instances.size());
     }
     impl_->refreshOccupancy();
+    if (!instances.empty()) {
+        markInstancesWritten();
+    }
     return {impl_->ids.begin() + static_cast<std::ptrdiff_t>(first),
             impl_->ids.end()};
 }
@@ -304,6 +365,7 @@ bool InstancedSpriteComponent::updateInstance(int id,
     if (impl_->change(found->second, instance)) {
         ++impl_->revision;
         impl_->refreshOccupancy();
+        markInstancesWritten();
     }
     return true;
 }
@@ -332,6 +394,7 @@ bool InstancedSpriteComponent::updateInstances(
     if (changed) {
         ++impl_->revision;
         impl_->refreshOccupancy();
+        markInstancesWritten();
     }
     return true;
 }
@@ -375,11 +438,13 @@ bool InstancedSpriteComponent::removeInstances(const std::vector<int>& ids) {
         impl_->updateBatch(first, write - first);
     }
     impl_->refreshOccupancy();
+    markInstancesWritten();
     return true;
 }
 
 void InstancedSpriteComponent::clearInstances() {
     setInstances({});
+    markInstancesWritten();
 }
 
 const std::vector<int>& InstancedSpriteComponent::changedInstanceIds() const {
@@ -425,6 +490,7 @@ bool InstancedSpriteComponent::setField(int id, T SpriteInstance::* field,
     if (impl_->change(it->second, instance)) {
         ++impl_->revision;
         impl_->refreshOccupancy();
+        markInstancesWritten();
     }
     return true;
 }

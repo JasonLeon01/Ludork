@@ -11,7 +11,7 @@
 class Actor;
 class InstancedSpriteBatch;
 
-BIND_CLASS(table_init = true)
+BIND_CLASS(table_init = true, meta(UniqueComponent = true))
 class LUDORK_ENGINE_API InstancedSpriteComponent : public Component {
 public:
     LUDORK_CAST_DERIVED(InstancedSpriteComponent, Component)
@@ -22,8 +22,8 @@ public:
     InstancedSpriteComponent& operator=(const InstancedSpriteComponent& other);
     ~InstancedSpriteComponent() override;
 
-    BIND_METHOD()
-    RuntimeValue::Array onAttach(const RuntimeIdentityPtr& owner) override;
+    BIND_METHOD(name = "clonePreset", metadata = false, nonnull_return = true)
+    std::shared_ptr<InstancedSpriteComponent> cloneSpritePreset() const;
 
     BIND_METHOD(property = "texture", setter = "setTexture", default = "",
                 meta(PathVars = "/Game/Assets",
@@ -54,6 +54,18 @@ public:
 
     BIND_METHOD(Pure = true)
     std::vector<int> getInstanceIds() const;
+
+    /// Return the ID at a zero-based draw index, or 0.
+    BIND_METHOD(metadata = false)
+    int getInstanceIdAt(int index) const;
+
+    /// Return the zero-based draw index, or -1 for an unknown ID.
+    BIND_METHOD(metadata = false)
+    int getInstanceIndex(int id) const;
+
+    /// Move a sprite to a zero-based draw index without changing any ID.
+    BIND_METHOD(metadata = false)
+    bool moveInstance(int id, int index);
 
     BIND_METHOD(Pure = true)
     bool isInstanceValid(int id) const;
@@ -130,8 +142,6 @@ public:
     int lineTrace(sf::Vector2f start, sf::Vector2f end) const;
 
     std::shared_ptr<Component> clonePreset() const override;
-    void attach(const std::shared_ptr<Actor>& actor);
-    void detach() noexcept;
     void release() noexcept;
     const std::vector<int>& instanceIds() const;
     std::optional<std::size_t> instanceIndex(int id) const;
@@ -143,6 +153,10 @@ public:
     std::shared_ptr<InstancedSpriteBatch> drawableBatch();
 
 private:
+    friend class Actor;
+    void markInstancesWritten() const;
+    void attach(const std::shared_ptr<Actor>& actor);
+    void detach() noexcept;
     template <typename T>
     bool setField(int id, T SpriteInstance::* field, T value);
     struct Impl;

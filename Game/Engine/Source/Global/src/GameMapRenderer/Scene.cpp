@@ -72,9 +72,26 @@ MapRenderer::Sprite GameMapRendererImpl::actorSprite(
     return sprite;
 }
 
+GameMapRendererImpl::FrameScope::FrameScope(GameMapRendererImpl& renderer)
+    : owner(renderer) {
+    if (owner.frameActive) {
+        throw std::logic_error("Cannot re-enter an active map renderer");
+    }
+    owner.frameActive = true;
+}
+
+GameMapRendererImpl::FrameScope::~FrameScope() {
+    owner.scene.sprites.clear();
+    owner.actorOwners.clear();
+    owner.frameActive = false;
+}
+
 void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
     prepareVisibleLayers();
-    scene = {};
+    scene.lights.clear();
+    scene.ambientLight = sf::Color::White;
+    scene.panorama.reset();
+    scene.fog = {};
     scene.cellSize = map.getSize();
     scene.layerOrder = layerNames;
     scene.regions = map.getRenderRegions();
@@ -82,7 +99,6 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
     if (!world) {
         scene.regions.push_back({"", {}, tilemap});
     }
-    actorOwners.clear();
     spriteHookIds.clear();
     hasActorDistortion = false;
     if (previewSpritesInstalled) {
@@ -169,24 +185,28 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
                 effectHiddenActors.contains(actor.get());
             if (hiddenByEffect) {
                 sprite.presentationOpacity = 0.0f;
-            } else if (const auto component = actor->getEmitterComponent();
-                       component || actor->getBillboardComponent()) {
+            } else if (const auto& emitters = actor->getEmitterComponents();
+                       !emitters.empty() || actor->getBillboardComponent()) {
                 spriteHookIds.insert(sprite.id);
-                if (component && !hasActorDistortion) {
-                    const auto* emitter = component->drawableEmitter(*actor);
-                    hasActorDistortion = emitter && emitter->hasDistortion();
+                if (!hasActorDistortion) {
+                    hasActorDistortion = std::any_of(
+                        emitters.begin(), emitters.end(),
+                        [&actor](const auto& component) {
+                            const auto* emitter =
+                                component->drawableEmitter(*actor);
+                            return emitter && emitter->hasDistortion();
+                        });
                 }
             }
             actorOwners.emplace(sprite.id, actor);
-            if (actor->lightComp && actor->lightComp->lightRadius > 0.0f) {
+            if (const auto& light = actor->getLightComponent();
+                light && light->lightRadius > 0.0f) {
                 const sf::FloatRect bounds = actor->getLocalBounds();
-                const sf::Vector2f local = bounds.position +
-                                           bounds.size * 0.5f +
-                                           actor->lightComp->lightOffset;
+                const sf::Vector2f local =
+                    bounds.position + bounds.size * 0.5f + light->lightOffset;
                 scene.lights.push_back(
                     {actor->getTransform().transformPoint(local),
-                     actor->lightComp->lightColour,
-                     actor->lightComp->lightRadius, 1.0f, sprite.id});
+                     light->lightColour, light->lightRadius, 1.0f, sprite.id});
             }
             scene.sprites.push_back(std::move(sprite));
         }
@@ -198,6 +218,7 @@ void GameMapRendererImpl::drawContent(
     float time, int materialRevision,
     const std::function<void(const std::string&, sf::RenderTarget&,
                              const sf::RenderStates&)>& effects) {
+    const FrameScope frame{*this};
     buildScene(applyCover, materialRevision);
     MapRenderer::Options options;
     options.time = time;
@@ -260,6 +281,7 @@ void GameMapRendererImpl::renderFrame(
     const std::function<void(const std::string&, sf::RenderTarget&,
                              const sf::RenderStates&)>& effects,
     const std::function<void()>& overlays) {
+    const FrameScope frame{*this};
     buildScene(applyPlayerCover, materialRevision);
     scene.ambientLight = ambient;
     scene.panorama = PanoramaController::getTexture();
@@ -303,11 +325,12 @@ void GameMapRendererImpl::renderFrame(
                 return;
             }
             const auto& actor = *found->second;
-            const auto component = actor.getEmitterComponent();
-            if (auto* emitter =
-                    component ? component->drawableEmitter(actor) : nullptr) {
-                emitter->drawDistortion(distortion, world,
-                                        opacity * actor.getColor().a / 255.f);
+            for (const auto& component : actor.getEmitterComponents()) {
+                if (auto* emitter = component->drawableEmitter(actor)) {
+                    emitter->drawDistortion(
+                        distortion, world,
+                        opacity * actor.getColor().a / 255.f);
+                }
             }
         };
     }
@@ -319,6 +342,7 @@ void GameMapRendererImpl::renderFrame(
 }
 
 void GameMapRendererImpl::prewarm(const sf::Color& ambient, float time) {
+    const FrameScope frame{*this};
     buildScene(false, 0);
     scene.ambientLight = ambient;
     scene.panorama = PanoramaController::getTexture();

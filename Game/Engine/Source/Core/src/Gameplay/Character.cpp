@@ -1,6 +1,7 @@
 #include <Gameplay/Character.hpp>
 
 #include <Runtime/RuntimeReflection.hpp>
+#include <Runtime/RuntimeReference.hpp>
 
 #include <cmath>
 #include <stdexcept>
@@ -68,10 +69,13 @@ RuntimeValue Character::GenActor(const RuntimeIdentityPtr& actorModel,
     RuntimeValue result = runtimeReflection().construct(
         ludork::runtime::reference::intern(RuntimeValue(actorModel)),
         {RuntimeValue(texture), optionalStringValue(tag)});
-    if (result.isNil()) {
+    const auto character =
+        ludork::Cast<Character>(ludork::runtime::reference::object(result));
+    if (!character) {
         throw std::runtime_error(
-            "Character runtime construction returned no instance");
+            "Character runtime construction returned no Character");
     }
+    character->initializeComponents();
     return result;
 }
 

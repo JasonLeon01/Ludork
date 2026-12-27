@@ -12,7 +12,7 @@ struct View;
 class Snapshot {
 public:
     explicit Snapshot(lua_State* state);
-    LuaValue actors(const View& view);
+    LuaValue actors(const View& view, const LuaValue& spriteRevisions);
     LuaValue map(const View& view, const LuaValue& actors) const;
     LuaValue findActor(const std::string& id, const View& view) const;
     LuaValue actorId(const LuaValue& actor);

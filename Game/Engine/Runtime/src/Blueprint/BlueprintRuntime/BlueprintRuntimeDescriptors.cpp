@@ -1,7 +1,6 @@
 #include <Runtime/RuntimeReference.hpp>
 #include "BlueprintRuntimeInternal.hpp"
 
-#include <Runtime/Components/ComponentRuntime.hpp>
 #include <Runtime/Blueprint/ClassRuntime.hpp>
 #include <RuntimeSession.hpp>
 #include <Utf8Path.hpp>

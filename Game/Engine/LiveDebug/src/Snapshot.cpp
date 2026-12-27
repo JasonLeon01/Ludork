@@ -76,9 +76,11 @@ LuaValue fog(const LuaValue& settings) {
 
 LuaValue light(const LuaValue& actor, const View& view, lua_Integer cellSize,
                bool visible, const LuaValue& null) {
-    const LuaValue component = actor.get("lightComp");
-    if (component.isNil() || !visible ||
-        component.get("lightRadius").number() <= 0) {
+    if (!visible) {
+        return null;
+    }
+    const LuaValue component = actor.method("getLightComponent");
+    if (component.isNil() || component.get("lightRadius").number() <= 0) {
         return null;
     }
     const LuaValue bounds = actor.method("getLocalBounds");
@@ -177,7 +179,9 @@ int copySpriteInstances(lua_State* state) {
     lua_pushvalue(state, actor);
     lua_rawget(state, cache);
     const int previous = lua_gettop(state);
-    lua_getfield(state, actor, "instancedSpriteComp");
+    lua_getfield(state, actor, "getInstancedSpriteComponent");
+    lua_pushvalue(state, actor);
+    lua_call(state, 1, 1);
     const int component = lua_gettop(state);
     if (lua_isnil(state, component) ||
         instanceInteger(state, component, "getInstanceCount") == 0 ||
@@ -200,10 +204,10 @@ int copySpriteInstances(lua_State* state) {
         lua_setfield(state, result, name);
     }
 
-    // The Actor is the weak key. Keeping the component with the records lets
-    // the cache distinguish replacements even when their revisions match.
     const auto revision =
         instanceInteger(state, component, "getInstanceRevision");
+    lua_pushinteger(state, revision);
+    lua_setfield(state, result, "revision");
     if (lua_istable(state, previous)) {
         lua_getfield(state, previous, "component");
         lua_getfield(state, previous, "revision");
@@ -362,7 +366,7 @@ LuaValue Snapshot::lookup(const std::string& id) const {
     return actorsById_.get(id);
 }
 
-LuaValue Snapshot::actors(const View& view) {
+LuaValue Snapshot::actors(const View& view, const LuaValue& spriteRevisions) {
     lua_State* state = view.gameMap.state();
     const LuaValue classes = LuaValue::global(state, "Class");
     const LuaValue engine = LuaValue::module(state, "Engine");
@@ -401,7 +405,8 @@ LuaValue Snapshot::actors(const View& view) {
             row.set("type", path);
             const LuaValue tag = actor.method("getMapTag");
             row.set("tag", tag.isNil() ? "" : tag.string());
-            row.set("runtimeId", actorId(actor));
+            const LuaValue id = actorId(actor);
+            row.set("runtimeId", id);
             const LuaValue parent = actor.method("getParent");
             if (!parent.isNil()) {
                 row.set("parentRuntimeId", actorId(parent));
@@ -409,9 +414,17 @@ LuaValue Snapshot::actors(const View& view) {
             row.set("position",
                     array(state, position.get("x").integer() - view.x,
                           position.get("y").integer() - view.y));
-            row.set("visual",
-                    visual(actor, view, position, classes, engine,
-                           textureManager, null, cellSize, instanceSnapshots_));
+            const auto appearance =
+                visual(actor, view, position, classes, engine, textureManager,
+                       null, cellSize, instanceSnapshots_);
+            if (spriteRevisions.type() == LUA_TTABLE) {
+                const auto group = appearance.get("instancedSpriteComp");
+                if (!group.isNil() &&
+                    spriteRevisions.get(id) == group.get("revision")) {
+                    group.set("instances", nullptr);
+                }
+            }
+            row.set("visual", appearance);
             rows.set(rows.size() + 1, row);
         }
         for (const LuaValue& child : actor.method("getChildren").items()) {

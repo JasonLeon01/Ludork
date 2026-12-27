@@ -4,7 +4,7 @@
 
 #include <Runtime/Components/Component.hpp>
 
-BIND_CLASS(table_init = true)
+BIND_CLASS(table_init = true, meta(UniqueComponent = true))
 class LightComponent : public Component {
 public:
     LUDORK_CAST_DERIVED(LightComponent, Component)
