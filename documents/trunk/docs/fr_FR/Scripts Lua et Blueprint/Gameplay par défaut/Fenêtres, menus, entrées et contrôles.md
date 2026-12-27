@@ -41,11 +41,24 @@ Les entrées d’exécution proviennent du service d’entrées C++ plutôt que 
 
 ### Joystick virtuel
 
-Lorsqu’il est empaqueté avec [**Activer le joystick virtuel**](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage>), le joystick virtuel s’affiche sur l’écran de titre, dans les menus et sur la carte ; le jeu par défaut ne l’utilise que pour le déplacement sur la carte.
+Avec l’option [**Activer le joystick virtuel**](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md#empaquetage>), le joystick est masqué au démarrage. Par défaut, la scène de carte l’affiche à l’entrée et le masque à la sortie. Il reste donc masqué sur l’écran de titre. Lorsqu’un menu, un dialogue bloquant ou un combat se superpose à la carte, le joystick reste visible mais ne permet plus de déplacer le personnage.
 
 - **Disposition et ressources** : ancré au coin inférieur gauche de la fenêtre complète ou du canvas du navigateur, de sorte que sa base peut se trouver en partie ou entièrement dans la marge letterbox autour du jeu. La base et le stick mesurent `96` et `36` unités indépendantes de la densité de diamètre (pixels CSS sur Web, points sur iOS, dp sur Android et vp sur HarmonyOS), en retrait de `16` unités des bords gauche et inférieur ; les très petites fenêtres mettent le joystick et ses retraits à l’échelle ensemble pour tenir. Les projets activant le joystick doivent conserver `/Game/Assets/System/VirtualJoystickBase.png` (base) et `/Game/Assets/System/VirtualJoystickThumb.png` (stick).
 - **Déplacement sur la carte et priorité** : pendant le contrôle de la carte, touchez l’intérieur de la base et faites glisser (ou glissez avec le bouton gauche de la souris sur Web) pour marcher cellule par cellule. Le stick suit le pointeur jusqu’au bord de la base et conserve sa direction si l’on continue à glisser au-delà. Le déplacement s’engage dès que le déplacement horizontal ou vertical dépasse `10%` de la course maximale ; l’axe dominant sélectionne haut, bas, gauche ou droite, les diagonales exactes étant résolues horizontalement. Les directions maintenues au clavier ou sur une manette physique ont la priorité. Relâcher recentre le stick et laisse le pas en cours se terminer.
-- **Possession des gestes et réinitialisation** : les appuis et appuis longs commençant à l’intérieur de la base appartiennent au joystick même s’ils sont relâchés au-dessus de la carte, tandis que les gestes commençant ailleurs conservent leur comportement normal de carte ou d’UI en la traversant. Le [geste Cancel à deux doigts](<../Modules globaux et Core/Core Modules/Engine/Entrées et services.md#possession-du-toucher-brut>) continue de fonctionner normalement. Ouvrir un menu, entrer dans un dialogue ou tutoriel bloquant, changer de carte, annuler le geste ou perdre le focus efface la direction maintenue, ce qui exige une nouvelle pression lorsque le contrôle de la carte reprend.
+- **Possession des gestes et réinitialisation** : les appuis et appuis longs commençant à l’intérieur de la base visible appartiennent au joystick même s’ils sont relâchés au-dessus de la carte, tandis que les gestes commençant ailleurs conservent leur comportement normal de carte ou d’UI en la traversant. Le [geste Cancel à deux doigts](<../Modules globaux et Core/Core Modules/Engine/Entrées et services.md#possession-du-toucher-brut>) continue de fonctionner normalement. Ouvrir un menu, entrer dans un dialogue ou tutoriel bloquant, changer de carte, annuler le geste ou perdre le focus efface la direction maintenue, ce qui exige une nouvelle pression lorsque le contrôle de la carte reprend.
+
+**Pour un projet existant**, mettez à jour le lecteur et reprenez les appels à `setVisible` du fichier `Scripts/Source/Scenes/MapSceneBase.lua` du modèle. Si vous redéfinissez `onEnter` ou `onQuit`, appelez la méthode correspondante de la classe de base. Si votre scène n’hérite pas de cette classe, utilisez une fonction qui vérifie la disponibilité de [`VIRTUAL_JOYSTICK_OBJ`](<../Modules globaux et Core/Core Modules/Engine/Entrées et services.md#virtualjoystick>).
+
+```lua
+local function setVirtualJoystickVisible(visible)
+    local joystick = VIRTUAL_JOYSTICK_OBJ
+    if joystick ~= nil then
+        joystick:setVisible(visible)
+    end
+end
+```
+
+Appelez `setVirtualJoystickVisible(true)` dans `onEnter` et `setVirtualJoystickVisible(false)` dans `onQuit`.
 
 ## Focus et navigation
 

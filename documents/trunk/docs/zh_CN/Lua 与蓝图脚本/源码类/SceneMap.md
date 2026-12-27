@@ -16,6 +16,8 @@
 | `Source.Scenes.SceneMap.SaveWindows` | 存读档按需窗口句柄（`openSaveUI`、`openLoadUI`）与延迟存读档请求。 |
 | `Source.Scenes.SceneMap.Environment` | 地图 BGM/BGS、音频过滤器、远景设置、返回场景恢复与大地图环境光过渡。 |
 
+若[虚拟摇杆](<../默认玩法/窗口、菜单、输入与控件.md#虚拟摇杆>)可用，`MapSceneBase:onEnter()` 会显示摇杆，`MapSceneBase:onQuit()` 会隐藏摇杆。重写这两个方法时，请调用对应的基类方法。
+
 ## 函数
 
 实例方法省略隐式 `self` 接收者（`Source.Scenes.MapSceneBase` / `Source.Scenes.SceneMap`），蓝图节点将其作为首个目标引脚暴露。

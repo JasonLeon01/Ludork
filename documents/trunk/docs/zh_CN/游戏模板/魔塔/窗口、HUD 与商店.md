@@ -47,7 +47,7 @@
 2. **楼层传送器**（玩家持有 `Item.Teleport` 时显示，复用物品图标）。
 3. **已访问商店**（`GameInstance` 至少含一条商店记录时显示，使用 `Assets/System/shop.png`，并遵守[已访问商店](#已访问商店)的打开规则，包括持有楼层传送器）。
 
-在默认 HUD 比例下，图标尺寸为 `32 × 32`，间距 `8` 像素；移动端与 Web 将各按钮的[触摸热区](<../../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/运行时值与功能控件.md#触摸捕获>)扩至 `40 × 40`。当[虚拟摇杆](<../../Lua 与蓝图脚本/默认玩法/窗口、菜单、输入与控件.md#虚拟摇杆>)会与 HUD 重叠时，状态栏会收紧行距，钥匙与快捷按钮随之上移；若空间仍不足，HUD 将整体等比缩小。窗口尺寸变化时会重新检测重叠；若摇杆能完全落在游戏画布左侧的留白区域内，HUD 保持默认布局。点击快捷按钮不会抢占键盘焦点，也不会替代快捷键。
+在默认 HUD 比例下，图标尺寸为 `32 × 32`，间距 `8` 像素；移动端与 Web 将各按钮的[触摸热区](<../../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/运行时值与功能控件.md#触摸捕获>)扩至 `40 × 40`。当可见的[虚拟摇杆](<../../Lua 与蓝图脚本/默认玩法/窗口、菜单、输入与控件.md#虚拟摇杆>)会与 HUD 重叠时，状态栏会收紧行距，钥匙与快捷按钮随之上移；若空间仍不足，HUD 将整体等比缩小。窗口尺寸或摇杆可见性变化时会重新检测重叠。若摇杆已隐藏或完全位于游戏画布左侧的留白区域内，HUD 保持默认布局。点击快捷按钮不会抢占键盘焦点，也不会替代快捷键。
 
 - **绑定与事件驱动刷新**：`Source.Windows.HUDPlayerAttr.new(instance, openMenuCallback?, shortcutCallbacks?)` 绑定至 `GameInstance`（`SceneMap` 负责接入可选的 `enemyBook`、`floorTeleporter` 与 `shopRecords` 回调）。读档或切换主玩家后请调用 `setInstance(instance)`。快捷按钮仅在初始化、重新绑定、当前玩家触发 `PlayerChanged` 背包事件以及当前实例发生[商店记录变更](<玩法配置与存档.md#存档数据集合>)时重建，绝不逐帧轮询。
 - **HUD 事件订阅**：订阅 `Enums.EventKey.LocaleChanged`、`Enums.MotaEventKey.AbilitySystemChanged` 与 `Enums.MotaEventKey.PlayerChanged`，忽略 `owner` 非当前玩家的通知，并仅更新发生变化的控件。载荷类型使用 `Source.Configs.EventChangePayload` 下的 `Enums.AbilitySystemChangeKind`（`Attribute`、`State`）或 `Enums.PlayerChangeKind`（`Inventory`、`Name`、`Map`）。订阅与回调随 HUD 释放一并清理。

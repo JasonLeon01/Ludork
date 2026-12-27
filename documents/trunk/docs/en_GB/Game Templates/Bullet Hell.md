@@ -4,7 +4,7 @@ Choose **Bullet Hell** (`STG`) when [creating a project](<../Getting Started/Pro
 
 ## Flying and collecting upgrades
 
-Move with **WASD**, a gamepad's left stick or its directional pad. On touch devices (mobile and touch browsers), hold and drag the character directly or use the lower-left analogue stick supplied by the HUD. Packaging with [**Enable Virtual Joystick**](<../Editor User Guide/Run Debug and Package.md#packaging>) hides the HUD stick and switches to Ludork's built-in four-direction stick. Press **Enter**, **Space** or gamepad **A** — or click or tap — to advance dialogue and confirm the result screen.
+Move with **WASD**, a gamepad's left stick or its directional pad. On touch devices (mobile and touch browsers), hold and drag the character directly or use the lower-left analogue stick supplied by the HUD. Packaging with [**Enable Virtual Joystick**](<../Editor User Guide/Run Debug and Package.md#packaging>) hides the HUD stick and uses Ludork's [built-in four-direction stick](<../Lua and Blueprint Scripting/Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>) in the map scene. Press **Enter**, **Space** or gamepad **A** — or click or tap — to advance dialogue and confirm the result screen.
 
 On WebGL, losing focus stops player movement while automatic fire, enemies and projectiles keep running, so you can still lose lives in a background tab; open the Save/Load window to pause combat before switching away.
 

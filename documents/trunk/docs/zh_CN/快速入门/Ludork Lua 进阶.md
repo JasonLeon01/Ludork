@@ -181,7 +181,7 @@ Standard 在 Lua 标准库基础上扩展了以下辅助函数：
 
 `PLATFORM` 为目标平台的小写名称（`win32`、`darwin`、`ios`、`android`、`ohos`、`web` 或 CMake 系统名）。`LUDORK_MOBILE` 与 `LUDORK_DESKTOP` 暴露运行时宿主类别：在 HarmonyOS 上，手机与平板报告为移动端，二合一设备报告为桌面端。请勿通过路径或环境变量推断运行平台。
 
-布尔全局变量 `LUDORK_ENABLE_VIRTUAL_JOYSTICK` 表示当前玩家程序是否启用了虚拟摇杆，其取值规则见[应用宿主与构建选项](<../C++ 原生开发/构建与模块布局.md#应用宿主与构建选项>)。
+布尔全局变量 `LUDORK_ENABLE_VIRTUAL_JOYSTICK` 表示当前玩家程序是否启用了虚拟摇杆，其取值规则见[应用宿主与构建选项](<../C++ 原生开发/构建与模块布局.md#应用宿主与构建选项>)。若要查询或修改摇杆的可见性，请在 [`VIRTUAL_JOYSTICK_OBJ`](<../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/输入与服务.md#virtualjoystick>) 可用时调用其方法。
 
 Standard 会在 `Scripts/Entry.lua` 运行前设置布尔型全局变量 `DEBUG`。客户端使用 CMake 的 `Debug` 配置构建时，即使开启优化，该值也为 `true`，其他配置下均为 `false`。可用 `if DEBUG then` 让快捷键仅在 Debug 构建中生效。该值与[实时调试](<../Lua 与蓝图脚本/Lua 运行时与模块.md#实时调试>)开关无关，也不能用来判断游戏是否已打包或服务器使用了哪种构建配置。
 

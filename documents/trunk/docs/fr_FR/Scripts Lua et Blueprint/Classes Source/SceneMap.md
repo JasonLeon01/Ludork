@@ -16,6 +16,8 @@ Dans la base de projet Vide, `Source.Scenes.SceneMap` hérite directement de `So
 | `Source.Scenes.SceneMap.SaveWindows` | Handles paresseux de la fenêtre Save/Load (`openSaveUI`, `openLoadUI`) et requêtes différées de sauvegarde/chargement. |
 | `Source.Scenes.SceneMap.Environment` | BGM/BGS de carte, filtres audio, réglages de panorama, restauration au retour de scène et transitions de lumière ambiante de monde. |
 
+`MapSceneBase:onEnter()` affiche le [joystick virtuel](<../Gameplay par défaut/Fenêtres, menus, entrées et contrôles.md#joystick-virtuel>) s’il est disponible et `MapSceneBase:onQuit()` le masque. Si vous redéfinissez ces méthodes, appelez celles de la classe de base.
+
 ## Fonctions
 
 Les méthodes d’instance omettent le récepteur implicite `self` (`Source.Scenes.MapSceneBase` / `Source.Scenes.SceneMap`), que les nœuds Blueprint exposent comme première broche cible.

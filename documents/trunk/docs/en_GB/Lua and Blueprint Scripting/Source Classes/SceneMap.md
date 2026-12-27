@@ -16,6 +16,8 @@ In the Empty project base, `Source.Scenes.SceneMap` inherits directly from `Sour
 | `Source.Scenes.SceneMap.SaveWindows` | Lazy Save/Load window handles (`openSaveUI`, `openLoadUI`) and deferred save/load requests. |
 | `Source.Scenes.SceneMap.Environment` | Map BGM/BGS, audio filters, panorama settings, return-to-scene restoration and world ambient-light transitions. |
 
+`MapSceneBase:onEnter()` shows the [virtual joystick](<../Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>) if available. `MapSceneBase:onQuit()` hides it. Call the base methods when overriding these hooks.
+
 ## Functions
 
 Instance methods omit the implicit `self` receiver (`Source.Scenes.MapSceneBase` / `Source.Scenes.SceneMap`), which Blueprint nodes expose as the first target pin.

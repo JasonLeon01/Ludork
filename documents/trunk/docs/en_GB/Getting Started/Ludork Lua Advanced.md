@@ -181,7 +181,7 @@ Standard adds these helpers to Lua's existing libraries:
 
 `PLATFORM` is the lowercase target name (`win32`, `darwin`, `ios`, `android`, `ohos`, `web` or the CMake system name). `LUDORK_MOBILE` and `LUDORK_DESKTOP` expose the runtime host category: on HarmonyOS, phones and tablets report mobile and 2-in-1 devices report desktop. Do not infer the platform from paths or environment variables.
 
-`LUDORK_ENABLE_VIRTUAL_JOYSTICK` is a boolean indicating whether the current player includes the virtual joystick (see [Application hosts and build options](<../Native C++ Development/Build and Module Layout.md#application-hosts-and-build-options>)).
+`LUDORK_ENABLE_VIRTUAL_JOYSTICK` is a boolean indicating whether the current player includes the virtual joystick (see [Application hosts and build options](<../Native C++ Development/Build and Module Layout.md#application-hosts-and-build-options>)). To check or change visibility, use [`VIRTUAL_JOYSTICK_OBJ`](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Input and Services.md#virtualjoystick>) when available.
 
 Standard sets the global boolean `DEBUG` before `Scripts/Entry.lua` runs. It is `true` for clients built with CMake’s `Debug` configuration, even with optimisation enabled, and `false` for all other configurations. Use `if DEBUG then` to enable a shortcut only in Debug builds. This flag is independent of [Live Debug](<../Lua and Blueprint Scripting/Lua Runtime and Modules.md#live-debug>) and does not indicate whether the game is packaged or how the server was built.
 

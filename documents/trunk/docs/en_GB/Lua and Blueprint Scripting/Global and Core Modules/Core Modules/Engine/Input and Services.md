@@ -1,6 +1,6 @@
 # Engine: Input and Services
 
-This page documents logical gamepad buttons (`JoystickButton`), WebGL input rules, input records (`InputActionKey`, `InjectedInputEvent`, `JoystickAxisEvent`), input hint tracking, touch/WebView/text-session capture, and the `Input` singleton and `Service` class. `Engine.Service` instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; `Engine.Input` exposes matching static singleton wrappers with no receiver.
+This page documents logical gamepad buttons (`JoystickButton`), WebGL input rules, input records (`InputActionKey`, `InjectedInputEvent`, `JoystickAxisEvent`), input hint tracking, touch/WebView/text-session capture, the [virtual joystick](#virtualjoystick), the `Input` singleton and `Service` class. `Engine.Service` instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; `Engine.Input` exposes matching static singleton wrappers with no receiver.
 
 ## JoystickButton
 
@@ -118,7 +118,7 @@ Read this value when resolving Tutorial text, help lists or other input prompts,
 
 ## Raw touch ownership
 
-- **Primary finger selection:** The service never assumes raw touch ID `0`. When no accepted touches are tracked, the first `TouchBegan` inside the pointer viewport becomes the primary finger for single-touch state, tap, position and delta queries, unless it starts on the [virtual joystick](<../../../Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>). Touches starting on the joystick base (including in the window margin) belong to the joystick, though they still count towards two-finger cancellation. If the primary finger ends while another finger remains down, a new primary begins only after all tracked fingers end and a subsequent valid `TouchBegan` arrives.
+- **Primary finger selection:** The service never assumes raw touch ID `0`. When no accepted touches are tracked, the first `TouchBegan` inside the pointer viewport becomes the primary finger for single-touch state, tap, position and delta queries, unless it starts on the visible [virtual joystick](<../../../Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>). Touches starting on the joystick base (including in the window margin) belong to the joystick, though they still count towards two-finger cancellation. If the primary finger ends while another finger remains down, a new primary begins only after all tracked fingers end and a subsequent valid `TouchBegan` arrives.
 - **Two-finger cancel:** Starting a second accepted finger immediately cancels the active single-touch gesture and emits the synthetic right-mouse press and release used for menu cancellation. Secondary-finger movement or release cannot resume the cancelled gesture, become primary or emit a tap.
 - **Explicit teardown (`cancelTouchGesture`):** Cancels the primary gesture and suppresses its remaining began, moved, ended and tap state until every finger in the physical gesture is released, after which the next valid `TouchBegan` starts normally.
 - **Long press (`isTouchLongPressed`):** `isTouchLongPressed(handled = false)` fires once when a primary touch is held for at least `600` ms within the `8`-logical-pixel drag tolerance, and cannot fire again until a new physical gesture starts. `getTouchLongPressPosition()` returns the position in window-view coordinates (matching `getTouchTapPosition()`) or `nil` outside that frame.
@@ -153,6 +153,15 @@ An editing [TextBox](<Interactive and Declarative UI Controls.md#textbox>) consu
 - **Confirmation:** Disabled initially; enable with `handle:setConfirmEnabled(true)` and read with `handle:consumeConfirm()`. Only fresh Enter/Space, left-mouse or logical A/Cross presses and single-finger taps confirm (taps must start inside the pointer viewport after enabling and end on the same active handle; dragging or multi-touch cancels). Toggling enabled discards pending confirmation and in-progress taps.
 - **Stacking and release:** Call `handle:release()` on cancellation or disposal (idempotent; handle destruction also releases). Only the newest active handle receives confirmation, with WebView taking priority. Releasing one handle keeps remaining captures active and blocks the closing frame and held controls until release.
 
+## VirtualJoystick
+
+When `LUDORK_ENABLE_VIRTUAL_JOYSTICK` is `true`, `require("Engine")` sets the Lua global `VIRTUAL_JOYSTICK_OBJ` to the engine’s `Engine.VirtualJoystick` instance. The global is `nil` before the module loads and on players without joystick support. The joystick starts hidden. Its Lua object remains available while hidden.
+
+- `VIRTUAL_JOYSTICK_OBJ:getVisible()` returns the current visibility as a boolean.
+- `VIRTUAL_JOYSTICK_OBJ:setVisible(visible)` takes a boolean and returns no value. Hiding the joystick releases its pointer, recentres the thumb and clears the held direction. The hidden base accepts no touches or mouse presses. Showing it again requires a fresh press to move.
+
+Showing or hiding the joystick preserves the movement setting and the WebGL canvas layout. Use `Engine.Input.setVirtualJoystickMovementEnabled(enabled)` to control movement separately. See [map scene setup](<../../../Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>).
+
 ## Input
 
 `Engine.Input` exposes bound static singleton wrappers for the public `Engine.Service` methods below. Their Blueprint nodes take the same parameters and defaults with no `self` input — for example, `Engine.Input.getKeyDown(key)` uses the active input service directly, whereas `Engine.Service.getKeyDown(self, key)` takes an explicit `Service` receiver.
@@ -171,9 +180,9 @@ Manages per-frame polling, event injection, device blocking and action queries f
 | `update` | `window: sf.RenderWindow` | — | — |
 | `injectEvent` | `event: Engine.InjectedInputEvent` | — | — |
 | `setUseInjectedMouseOnly` | `value: bool` | — | — |
-| `getVirtualJoystickBounds` | — | `sf.FloatRect?` | Returns the virtual joystick base's bounding rectangle in logical game coordinates (may be negative or extend outside the game canvas when sitting in a window margin), or `nil` when disabled in the build or before window layout exists. |
-| `setVirtualJoystickMovementEnabled` | `enabled: bool` | — | Enables or disables directional movement from the visible virtual joystick (disabled by default when a scene starts). Toggling clears the current direction and requires a fresh press. |
-| `getVirtualJoystickMoveOffset` | — | `sf.Vector2i?` | Returns a one-cell cardinal offset (`(-1, 0)`, `(1, 0)`, `(0, -1)` or `(0, 1)`), or `nil` when neutral, movement is disabled, focus is lost or a modal holds input capture. |
+| `getVirtualJoystickBounds` | — | `sf.FloatRect?` | Returns the virtual joystick base's bounding rectangle in logical game coordinates (may be negative or extend outside the game canvas when sitting in a window margin), or `nil` if the joystick is unavailable or hidden, or before the window has a layout. |
+| `setVirtualJoystickMovementEnabled` | `enabled: bool` | — | Enables or disables directional movement from the visible virtual joystick without changing its visibility. Scene entry and exit disable movement. Toggling movement clears the current direction and requires a fresh press. |
+| `getVirtualJoystickMoveOffset` | — | `sf.Vector2i?` | Returns a one-cell cardinal offset (`(-1, 0)`, `(1, 0)`, `(0, -1)` or `(0, 1)`). Returns `nil` if the joystick is unavailable, hidden or neutral. It also returns `nil` if movement is disabled, the game loses focus or a modal captures input. |
 | `getInputHintDevice` | — | `Engine.InputHintDevice` | Pure. Blueprint enum: `Enums.Engine.InputHintDevice`. |
 | `isFocused` | — | `bool` | Pure. |
 | `isFocusLost` | — | `bool` | Pure. |

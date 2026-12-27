@@ -41,11 +41,24 @@ Runtime input comes from the C++ input service rather than editor state (embedde
 
 ### Virtual joystick
 
-When packaged with [**Enable Virtual Joystick**](<../../Editor User Guide/Run Debug and Package.md#packaging>), the virtual joystick is displayed on the title screen, in menus and on the map; the default game uses it solely for map movement.
+With [**Enable Virtual Joystick**](<../../Editor User Guide/Run Debug and Package.md#packaging>), the joystick starts hidden. The default map scene shows it on entry and hides it on exit, so the title screen stays clear. While a menu, blocking dialogue or battle overlays the map, the joystick stays visible but cannot move the player.
 
 - **Layout and assets**: Anchored to the lower-left corner of the full window or browser canvas, so its base may sit partly or wholly in the letterbox margin around the game. The base and thumb measure `96` and `36` density-independent units in diameter (CSS pixels on Web, points on iOS, dp on Android and vp on HarmonyOS), inset `16` units from the left and bottom edges; very small windows scale the joystick and its insets together to fit. Projects enabling the joystick must keep `/Game/Assets/System/VirtualJoystickBase.png` (base) and `/Game/Assets/System/VirtualJoystickThumb.png` (thumb).
 - **Map movement and priority**: While controlling the map, touch inside the base and drag (or left-drag with a mouse on Web) to walk one cell at a time. The thumb tracks the pointer up to the base rim and holds its direction if dragged further. Movement engages once horizontal or vertical displacement exceeds `10%` of maximum travel; the dominant axis selects up, down, left or right, resolving exact diagonals horizontally. Held keyboard or physical controller directions take priority. Releasing recentres the thumb and lets the current step finish.
-- **Gesture ownership and reset**: Taps and long presses starting inside the base belong to the joystick even if released over the map, whereas gestures starting elsewhere retain their normal map or UI behaviour when crossing it. The [two-finger Cancel gesture](<../Global and Core Modules/Core Modules/Engine/Input and Services.md#raw-touch-ownership>) continues to work normally. Opening a menu, entering a blocking dialogue or tutorial, transferring maps, cancelling the gesture or losing focus clears the held direction, requiring a fresh press once map control resumes.
+- **Gesture ownership and reset**: Taps and long presses starting inside the visible base belong to the joystick even if released over the map, whereas gestures starting elsewhere retain their normal map or UI behaviour when crossing it. The [two-finger Cancel gesture](<../Global and Core Modules/Core Modules/Engine/Input and Services.md#raw-touch-ownership>) continues to work normally. Opening a menu, entering a blocking dialogue or tutorial, transferring maps, cancelling the gesture or losing focus clears the held direction, requiring a fresh press once map control resumes.
+
+**When upgrading an existing project**, update the player and merge the visibility calls from the template’s `Scripts/Source/Scenes/MapSceneBase.lua`. If you override `onEnter` or `onQuit`, call the corresponding base method. For a scene with its own lifecycle, use a helper that checks whether [`VIRTUAL_JOYSTICK_OBJ`](<../Global and Core Modules/Core Modules/Engine/Input and Services.md#virtualjoystick>) is available.
+
+```lua
+local function setVirtualJoystickVisible(visible)
+    local joystick = VIRTUAL_JOYSTICK_OBJ
+    if joystick ~= nil then
+        joystick:setVisible(visible)
+    end
+end
+```
+
+Call `setVirtualJoystickVisible(true)` in `onEnter` and `setVirtualJoystickVisible(false)` in `onQuit`.
 
 ## Focus and navigation
 

@@ -1,6 +1,6 @@
 # Engine : Entrées et services
 
-Cette page documente les boutons de manette logiques (`JoystickButton`), les règles d’entrée WebGL, les enregistrements d’entrée (`InputActionKey`, `InjectedInputEvent`, `JoystickAxisEvent`), le suivi des invites d’entrée, la capture des entrées par le toucher, la WebView et les sessions de texte, ainsi que le singleton `Input` et la classe `Service`. Les tableaux de méthodes d’instance de `Engine.Service` omettent le receveur implicite `self`, exposé comme première broche de cible Blueprint ; `Engine.Input` expose des enveloppes statiques de singleton correspondantes, sans receveur.
+Cette page documente les boutons de manette logiques (`JoystickButton`), les règles d’entrée WebGL, les enregistrements d’entrée (`InputActionKey`, `InjectedInputEvent`, `JoystickAxisEvent`), le suivi des invites d’entrée, la capture des entrées par le toucher, la WebView et les sessions de texte, le [joystick virtuel](#virtualjoystick), le singleton `Input` et la classe `Service`. Les tableaux de méthodes d’instance de `Engine.Service` omettent le receveur implicite `self`, exposé comme première broche de cible Blueprint ; `Engine.Input` expose des enveloppes statiques de singleton correspondantes, sans receveur.
 
 ## JoystickButton
 
@@ -118,7 +118,7 @@ Lisez cette valeur lors de la résolution du texte des tutoriels, des listes d�
 
 ## Possession du toucher brut
 
-- **Sélection du doigt principal :** le service ne suppose jamais que l’ID de toucher brut vaut `0`. Lorsqu’aucun toucher accepté n’est suivi, le premier `TouchBegan` dans le viewport du pointeur devient le doigt principal pour l’état à un seul doigt et les requêtes de tap, de position et de delta, à moins qu’il ne commence sur le [joystick virtuel](<../../../Gameplay par défaut/Fenêtres, menus, entrées et contrôles.md#joystick-virtuel>). Les touchers qui commencent sur la base du joystick (y compris dans la marge de la fenêtre) appartiennent au joystick, même s’ils comptent toujours pour l’annulation à deux doigts. Si le doigt principal se lève alors qu’un autre doigt reste posé, un nouveau doigt principal ne commence qu’après la levée de tous les doigts suivis et l’arrivée d’un `TouchBegan` valide ultérieur.
+- **Sélection du doigt principal :** le service ne suppose jamais que l’ID de toucher brut vaut `0`. Lorsqu’aucun toucher accepté n’est suivi, le premier `TouchBegan` dans le viewport du pointeur devient le doigt principal pour l’état à un seul doigt et les requêtes de tap, de position et de delta, à moins qu’il ne commence sur le [joystick virtuel](<../../../Gameplay par défaut/Fenêtres, menus, entrées et contrôles.md#joystick-virtuel>) visible. Les touchers qui commencent sur la base du joystick (y compris dans la marge de la fenêtre) appartiennent au joystick, même s’ils comptent toujours pour l’annulation à deux doigts. Si le doigt principal se lève alors qu’un autre doigt reste posé, un nouveau doigt principal ne commence qu’après la levée de tous les doigts suivis et l’arrivée d’un `TouchBegan` valide ultérieur.
 - **Annulation à deux doigts :** poser un deuxième doigt accepté annule immédiatement le geste actif à un seul doigt et émet l’appui puis le relâchement synthétiques du bouton droit de la souris utilisés pour l’annulation des menus. Le mouvement ou la levée du doigt secondaire ne peut ni reprendre le geste annulé, ni devenir principal, ni émettre un tap.
 - **Annulation explicite (`cancelTouchGesture`) :** annule le geste principal et supprime ses états restants de début, de mouvement, de fin et de tap jusqu’à ce que tous les doigts du geste physique soient levés ; le prochain `TouchBegan` valide démarre ensuite normalement.
 - **Appui long (`isTouchLongPressed`) :** `isTouchLongPressed(handled = false)` se déclenche une seule fois lorsqu’un toucher principal est maintenu pendant au moins `600` ms dans la tolérance de glissement de `8` pixels logiques, et ne peut pas se redéclencher avant qu’un nouveau geste physique ne commence. `getTouchLongPressPosition()` renvoie la position dans les coordonnées de la vue de fenêtre (comme `getTouchTapPosition()`), ou `nil` en dehors de cette image.
@@ -153,6 +153,15 @@ Un [TextBox](<Contrôles UI interactifs et déclaratifs.md#textbox>) en cours d�
 - **Confirmation :** désactivée initialement ; activez-la avec `handle:setConfirmEnabled(true)` et lisez-la avec `handle:consumeConfirm()`. Seuls de nouveaux appuis sur Enter/Space, le bouton gauche de la souris ou A/Cross logique, et les taps à un seul doigt confirment (les taps doivent commencer dans le viewport du pointeur après l’activation et se terminer sur le même handle actif ; un glissement ou un multi-toucher annule). Basculer l’activation rejette la confirmation en attente et les taps en cours.
 - **Empilement et libération :** appelez `handle:release()` lors de l’annulation ou de la destruction (idempotent ; la destruction du handle libère aussi la capture). Seul le handle actif le plus récent reçoit la confirmation, la WebView étant prioritaire. Libérer un handle laisse les captures restantes actives et bloque l’image de fermeture et les commandes maintenues jusqu’au relâchement.
 
+## VirtualJoystick
+
+Si `LUDORK_ENABLE_VIRTUAL_JOYSTICK` vaut `true`, `require("Engine")` affecte l’instance `Engine.VirtualJoystick` du moteur à la variable globale Lua `VIRTUAL_JOYSTICK_OBJ`. Cette variable vaut `nil` avant le chargement du module et sur les lecteurs sans prise en charge du joystick virtuel. Le joystick est masqué par défaut. L’objet reste accessible même lorsque le joystick est masqué.
+
+- `VIRTUAL_JOYSTICK_OBJ:getVisible()` renvoie un booléen indiquant si le joystick est visible.
+- `VIRTUAL_JOYSTICK_OBJ:setVisible(visible)` prend un booléen et ne renvoie aucune valeur. Masquer le joystick libère le pointeur capturé, recentre le stick et efface la direction maintenue. La base masquée n’intercepte ni les touchers ni les clics. Lorsque le joystick réapparaît, un nouvel appui est nécessaire pour se déplacer.
+
+Changer la visibilité préserve le réglage de déplacement et la disposition du canvas WebGL. Utilisez `Engine.Input.setVirtualJoystickMovementEnabled(enabled)` pour autoriser le déplacement séparément. Consultez [le réglage du joystick dans une scène de carte](<../../../Gameplay par défaut/Fenêtres, menus, entrées et contrôles.md#joystick-virtuel>).
+
 ## Input
 
 `Engine.Input` expose des enveloppes statiques de singleton liées pour les méthodes publiques de `Engine.Service` ci-dessous. Leurs nœuds de Blueprint prennent les mêmes paramètres et valeurs par défaut, sans entrée `self` — par exemple, `Engine.Input.getKeyDown(key)` utilise directement le service d’entrées actif, tandis que `Engine.Service.getKeyDown(self, key)` prend un receveur `Service` explicite.
@@ -171,9 +180,9 @@ Gère l’interrogation des entrées à chaque image, l’injection d’événem
 | `update` | `window: sf.RenderWindow` | — | — |
 | `injectEvent` | `event: Engine.InjectedInputEvent` | — | — |
 | `setUseInjectedMouseOnly` | `value: bool` | — | — |
-| `getVirtualJoystickBounds` | — | `sf.FloatRect?` | Renvoie le rectangle englobant de la base du joystick virtuel en coordonnées de jeu logiques (il peut être négatif ou s’étendre au-delà du canvas de jeu lorsqu’il se trouve dans une marge de fenêtre), ou `nil` lorsqu’il est désactivé dans la compilation ou avant que la disposition de la fenêtre n’existe. |
-| `setVirtualJoystickMovementEnabled` | `enabled: bool` | — | Active ou désactive le déplacement directionnel depuis le joystick virtuel visible (désactivé par défaut au démarrage d’une scène). Basculer efface la direction actuelle et exige un nouvel appui. |
-| `getVirtualJoystickMoveOffset` | — | `sf.Vector2i?` | Renvoie un décalage cardinal d’une cellule (`(-1, 0)`, `(1, 0)`, `(0, -1)` ou `(0, 1)`), ou `nil` au point neutre, lorsque le déplacement est désactivé, que le focus est perdu ou qu’une fenêtre modale détient la capture des entrées. |
+| `getVirtualJoystickBounds` | — | `sf.FloatRect?` | Renvoie le rectangle englobant de la base du joystick virtuel en coordonnées de jeu logiques (il peut être négatif ou s’étendre au-delà du canvas de jeu lorsqu’il se trouve dans une marge de fenêtre), ou `nil` si le joystick est indisponible ou masqué, ou si la disposition de la fenêtre n’est pas encore établie. |
+| `setVirtualJoystickMovementEnabled` | `enabled: bool` | — | Active ou désactive le déplacement directionnel depuis le joystick virtuel visible sans modifier sa visibilité. L’entrée et la sortie de scène désactivent le déplacement. Changer ce réglage efface la direction actuelle et exige un nouvel appui. |
+| `getVirtualJoystickMoveOffset` | — | `sf.Vector2i?` | Renvoie un décalage cardinal d’une cellule (`(-1, 0)`, `(1, 0)`, `(0, -1)` ou `(0, 1)`), ou `nil` si le joystick est indisponible, masqué ou au point neutre, si le déplacement est désactivé, si le jeu perd le focus ou si une fenêtre modale capture les entrées. |
 | `getInputHintDevice` | — | `Engine.InputHintDevice` | Pure. Énumération Blueprint : `Enums.Engine.InputHintDevice`. |
 | `isFocused` | — | `bool` | Pure. |
 | `isFocusLost` | — | `bool` | Pure. |
