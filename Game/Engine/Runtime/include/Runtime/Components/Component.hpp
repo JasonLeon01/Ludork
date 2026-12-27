@@ -16,6 +16,8 @@ public:
 
     virtual ~Component() = default;
 
+    virtual std::shared_ptr<Component> clonePreset() const;
+
     BIND_METHOD()
     virtual RuntimeValue::Array onAttach(const RuntimeIdentityPtr& owner);
 };

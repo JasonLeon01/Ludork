@@ -5,6 +5,7 @@
 #include <Graphics/Materials/MaterialSurfaceField.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,7 @@ public:
         std::vector<Uniform> uniforms;
         std::shared_ptr<const MaterialAnalysisProgram> analysisProgram;
         bool usesLocalPosition = false;
+        std::optional<bool> usesSpriteFrame;
     };
 
 #ifdef LUDORK_PREVIEW_HOST_RUNTIME

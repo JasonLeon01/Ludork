@@ -56,6 +56,7 @@ public:
         TextureBinding ambientLight;
         TextureBinding directLight;
         TextureBinding reflectionSource;
+        std::shared_ptr<sf::rhi::Texture> instanceData;
     };
 
     struct ActiveContextUniforms {
@@ -83,6 +84,7 @@ public:
         bool ambientLight = false;
         bool directLight = false;
         bool reflectionSource = false;
+        bool instanceData = false;
     };
 
     struct Program {

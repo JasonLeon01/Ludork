@@ -6,13 +6,13 @@ uniform float u_lightBlock;
 uniform float u_lightingWeight;
 uniform float u_premultipliedSource;
 vec2 materialFrameSize() {
-    return u_tile > 0.5 ? vec2(u_cellSize) : abs(u_textureRect.zw);
+    return u_tile > 0.5 ? vec2(u_cellSize) : abs(LUDORK_FRAME_RECT.zw);
 }
 vec2 materialFrameOrigin() {
-    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : u_textureRect.xy;
+    return u_tile > 0.5 ? floor(v_tileSample.xy / u_cellSize) * u_cellSize : LUDORK_FRAME_RECT.xy;
 }
 vec2 materialFrameExtent() {
-    return u_tile > 0.5 ? vec2(u_cellSize) : u_textureRect.zw;
+    return u_tile > 0.5 ? vec2(u_cellSize) : LUDORK_FRAME_RECT.zw;
 }
 vec2 materialUV() {
     vec2 pixel = u_tile > 0.5 ? v_tileSample.xy : v_texCoord * u_textureSize;

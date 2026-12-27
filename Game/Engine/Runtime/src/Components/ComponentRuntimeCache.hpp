@@ -3,6 +3,7 @@
 #include <Runtime/RuntimeValue.hpp>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <variant>
 
 class ComponentRuntimeCache {
@@ -14,6 +15,7 @@ public:
         InheritedDefaults
     };
     struct Types {
+        std::unordered_set<std::string> scoped;
         std::unordered_map<std::string, int> values;
     };
     struct FieldDefaults {

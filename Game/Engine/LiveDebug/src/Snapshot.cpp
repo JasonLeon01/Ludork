@@ -107,10 +107,134 @@ LuaValue light(const LuaValue& actor, const View& view, lua_Integer cellSize,
     return result;
 }
 
+void appendXY(lua_State* state, int index) {
+    lua_getfield(state, -1, "x");
+    lua_rawseti(state, -3, index);
+    lua_getfield(state, -1, "y");
+    lua_rawseti(state, -3, index + 1);
+    lua_pop(state, 1);
+}
+
+void pushInstanceRecords(lua_State* state, int component) {
+    lua_getfield(state, component, "instances");
+    const int source = lua_gettop(state);
+    const int count = static_cast<int>(lua_rawlen(state, source));
+    lua_createtable(state, count, 0);
+    const int instances = lua_gettop(state);
+    for (int index = 1; index <= count; ++index) {
+        lua_geti(state, source, index);
+        const int instance = lua_gettop(state);
+        lua_createtable(state, 0, 7);
+        const int item = lua_gettop(state);
+        lua_getfield(state, instance, "textureRect");
+        const int rect = lua_gettop(state);
+        lua_createtable(state, 4, 0);
+        lua_getfield(state, rect, "position");
+        appendXY(state, 1);
+        lua_getfield(state, rect, "size");
+        appendXY(state, 3);
+        lua_setfield(state, item, "textureRect");
+        lua_pop(state, 1);
+        for (const char* name : {"position", "scale", "origin"}) {
+            lua_createtable(state, 2, 0);
+            lua_getfield(state, instance, name);
+            appendXY(state, 1);
+            lua_setfield(state, item, name);
+        }
+        lua_getfield(state, instance, "color");
+        const int color = lua_gettop(state);
+        lua_createtable(state, 4, 0);
+        int channel = 1;
+        for (const char* name : {"r", "g", "b", "a"}) {
+            lua_getfield(state, color, name);
+            lua_rawseti(state, -2, channel++);
+        }
+        lua_setfield(state, item, "color");
+        lua_pop(state, 1);
+        for (const char* name : {"rotation", "visible"}) {
+            lua_getfield(state, instance, name);
+            lua_setfield(state, item, name);
+        }
+        lua_rawseti(state, instances, index);
+        lua_pop(state, 1);
+    }
+    lua_remove(state, source);
+}
+
+lua_Integer instanceInteger(lua_State* state, int component,
+                            const char* method) {
+    lua_getfield(state, component, method);
+    lua_pushvalue(state, component);
+    lua_call(state, 1, 1);
+    const lua_Integer value = luaL_checkinteger(state, -1);
+    lua_pop(state, 1);
+    return value;
+}
+
+int copySpriteInstances(lua_State* state) {
+    constexpr int actor = 1;
+    constexpr int cache = 2;
+    lua_pushvalue(state, actor);
+    lua_rawget(state, cache);
+    const int previous = lua_gettop(state);
+    lua_getfield(state, actor, "instancedSpriteComp");
+    const int component = lua_gettop(state);
+    if (lua_isnil(state, component) ||
+        instanceInteger(state, component, "getInstanceCount") == 0 ||
+        lua_getfield(state, component, "texture") != LUA_TSTRING ||
+        lua_rawlen(state, -1) == 0) {
+        if (!lua_isnil(state, previous)) {
+            lua_pushvalue(state, actor);
+            lua_pushnil(state);
+            lua_rawset(state, cache);
+        }
+        return 0;
+    }
+    const int texture = lua_gettop(state);
+    lua_createtable(state, 0, 4);
+    const int result = lua_gettop(state);
+    lua_pushvalue(state, texture);
+    lua_setfield(state, result, "texture");
+    for (const char* name : {"material", "materialParameters"}) {
+        lua_getfield(state, component, name);
+        lua_setfield(state, result, name);
+    }
+
+    // The Actor is the weak key. Keeping the component with the records lets
+    // the cache distinguish replacements even when their revisions match.
+    const auto revision =
+        instanceInteger(state, component, "getInstanceRevision");
+    if (lua_istable(state, previous)) {
+        lua_getfield(state, previous, "component");
+        lua_getfield(state, previous, "revision");
+        const bool current = lua_tointeger(state, -1) == revision &&
+                             lua_compare(state, -2, component, LUA_OPEQ);
+        lua_pop(state, 2);
+        if (current) {
+            lua_getfield(state, previous, "instances");
+            lua_setfield(state, result, "instances");
+            return 1;
+        }
+    }
+    pushInstanceRecords(state, component);
+    const int instances = lua_gettop(state);
+    lua_pushvalue(state, actor);
+    lua_createtable(state, 0, 3);
+    lua_pushvalue(state, component);
+    lua_setfield(state, -2, "component");
+    lua_pushinteger(state, revision);
+    lua_setfield(state, -2, "revision");
+    lua_pushvalue(state, instances);
+    lua_setfield(state, -2, "instances");
+    lua_rawset(state, cache);
+    lua_setfield(state, result, "instances");
+    return 1;
+}
+
 LuaValue visual(const LuaValue& actor, const View& view, const LuaValue& cell,
                 const LuaValue& classes, const LuaValue& engine,
                 const LuaValue& textureManager, const LuaValue& null,
-                lua_Integer cellSize) {
+                lua_Integer cellSize, const LuaValue& snapshots) {
     lua_State* state = actor.state();
     const LuaValue result = LuaValue::table(state);
     const LuaValue texture = actor.method("getTexture");
@@ -143,6 +267,11 @@ LuaValue visual(const LuaValue& actor, const View& view, const LuaValue& cell,
     result.set("material", actor.method("getMaterial"));
     result.set("materialParameters", actor.get("materialParameters"));
     result.set("light", light(actor, view, cellSize, visible.truthy(), null));
+    const auto group =
+        LuaValue::of(state, &copySpriteInstances).call(actor, snapshots);
+    if (!group.isNil()) {
+        result.set("instancedSpriteComp", group);
+    }
     return result;
 }
 
@@ -207,7 +336,8 @@ LuaValue layerSnapshot(const View& view, const LuaValue& name,
 
 Snapshot::Snapshot(lua_State* state)
     : actorIds_(LuaValue::weakTable(state, "k")),
-      actorsById_(LuaValue::weakTable(state, "v")) {}
+      actorsById_(LuaValue::weakTable(state, "v")),
+      instanceSnapshots_(LuaValue::weakTable(state, "k")) {}
 
 LuaValue Snapshot::actorId(const LuaValue& actor) {
     LuaValue id = actorIds_.get(actor);
@@ -279,8 +409,9 @@ LuaValue Snapshot::actors(const View& view) {
             row.set("position",
                     array(state, position.get("x").integer() - view.x,
                           position.get("y").integer() - view.y));
-            row.set("visual", visual(actor, view, position, classes, engine,
-                                     textureManager, null, cellSize));
+            row.set("visual",
+                    visual(actor, view, position, classes, engine,
+                           textureManager, null, cellSize, instanceSnapshots_));
             rows.set(rows.size() + 1, row);
         }
         for (const LuaValue& child : actor.method("getChildren").items()) {

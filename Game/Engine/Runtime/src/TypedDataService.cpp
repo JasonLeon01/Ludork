@@ -187,14 +187,16 @@ RuntimeValue resolveStored(const TypedDataService& service,
                            const RuntimeValue::Map& environment,
                            const std::string& declaringModule,
                            const std::string& path, bool strict,
-                           bool evaluateAnyExpressions = true);
+                           bool evaluateAnyExpressions = true,
+                           std::optional<RuntimeValue>* recordFields = nullptr);
 
 RuntimeValue resolveStoredRecord(const TypedDataService& service,
                                  const RuntimeValue& value,
                                  const TypeSchema& type,
                                  const RuntimeValue::Map& environment,
                                  const std::string& declaringModule,
-                                 const std::string& path) {
+                                 const std::string& path,
+                                 std::optional<RuntimeValue>* recordFields) {
     const RuntimeValue target =
         service.resolveMetadataType(schemaValue(type), declaringModule);
     if (target.isNil()) {
@@ -204,9 +206,12 @@ RuntimeValue resolveStoredRecord(const TypedDataService& service,
     RuntimeValue result = value;
     const std::optional<RuntimeMapView> map = value.view().map();
     if (map) {
-        const RuntimeValue metadata = service.getAttrMetadata(target);
-        const RuntimeValue ownedMetadata = snapshotContainer(metadata);
-        const std::optional<RuntimeMapView> fields = ownedMetadata.view().map();
+        std::optional<RuntimeValue> standalone;
+        auto& metadata = recordFields ? *recordFields : standalone;
+        if (!metadata) {
+            metadata = snapshotContainer(service.getAttrMetadata(target));
+        }
+        const auto fields = metadata->view().map();
         RuntimeValue::Map values = map->toMap();
         if (fields) {
             for (auto& [name, item] : values) {
@@ -239,7 +244,8 @@ RuntimeValue resolveStored(const TypedDataService& service,
                            const RuntimeValue::Map& environment,
                            const std::string& declaringModule,
                            const std::string& path, bool strict,
-                           bool evaluateAnyExpressions) {
+                           bool evaluateAnyExpressions,
+                           std::optional<RuntimeValue>* recordFields) {
     validateEnumSchemas(type);
     if (type.kind == TypeSchema::Kind::Enum) {
         return resolveStored(service, value, enumValueType(type), environment,
@@ -313,6 +319,8 @@ RuntimeValue resolveStored(const TypedDataService& service,
             valueTypeError(path, type);
         }
         RuntimeValue::Array result;
+        result.reserve(array->size());
+        std::optional<RuntimeValue> itemFields;
         for (std::size_t index = 0; index < array->size(); ++index) {
             const TypeSchema& itemType = type.kind == TypeSchema::Kind::List
                                              ? type.arguments.front()
@@ -320,7 +328,8 @@ RuntimeValue resolveStored(const TypedDataService& service,
             result.push_back(resolveStored(
                 service, (*array)[index], itemType, environment,
                 declaringModule, path + "[" + std::to_string(index + 1) + "]",
-                strict, false));
+                strict, false,
+                type.kind == TypeSchema::Kind::List ? &itemFields : nullptr));
         }
         return RuntimeValue(std::move(result));
     }
@@ -386,7 +395,7 @@ RuntimeValue resolveStored(const TypedDataService& service,
         valueTypeError(path, type);
     }
     return resolveStoredRecord(service, resolved, type, environment,
-                               declaringModule, path);
+                               declaringModule, path, recordFields);
 }
 
 }  // namespace

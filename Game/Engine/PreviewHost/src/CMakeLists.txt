@@ -10,6 +10,7 @@ target_sources(PreviewHostExecutable PRIVATE
     Protocol/FrameFiles.cpp
     Protocol/PreviewProtocol.cpp
     Rendering/PixelConversion.cpp
+    Rendering/SpriteInstances.cpp
     Rendering/MapRenderStatistics.cpp
     Rendering/PreviewResources.cpp
     Subtitle/SubtitlePreviewSession.cpp

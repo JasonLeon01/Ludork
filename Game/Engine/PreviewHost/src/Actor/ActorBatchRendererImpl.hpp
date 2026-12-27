@@ -4,6 +4,7 @@
 
 #include <General/SurfaceProperties.hpp>
 #include <Graphics/Materials/MaterialProgramCache.hpp>
+#include <Graphics/InstancedSpriteBatch.hpp>
 
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/Graphics/RenderTexture.hpp>
@@ -51,7 +52,10 @@ private:
         actor_batch_detail::ActorVisualRequest visual;
         std::size_t page = 0;
         sf::Vector2u position;
-        sf::Vector2u padding;
+        sf::Vector2i offset;
+        sf::Vector2u frameSize;
+        float scale = 1.f;
+        std::shared_ptr<InstancedSpriteBatch> instances;
         std::shared_ptr<const ludork::engine::materials::MaterialResource>
             material;
         bool materialError = false;
@@ -69,8 +73,8 @@ private:
         std::string error;
     };
 
-    PackedActorVisual parseVisual(const RuntimeData& value,
-                                  std::size_t index) const;
+    PackedActorVisual parseVisual(const RuntimeData& value, std::size_t index,
+                                  unsigned int limit);
     std::vector<AtlasLayout> pack(std::vector<PackedActorVisual>& visuals,
                                   unsigned int limit) const;
     std::vector<std::uint8_t> renderPage(
@@ -79,11 +83,12 @@ private:
     sf::RenderTexture& pageBuffer(const sf::Vector2u& size,
                                   std::size_t pageIndex);
     void renderVisual(sf::RenderTexture& target, PackedActorVisual& packed,
-                      float time);
+                      float time, sf::BlendMode blend);
     const TextureCacheEntry& loadTexture(const std::string& path);
     sf::Shader& requireErrorShader();
     void drawError(sf::RenderTexture& target, const sf::Texture& texture,
-                   const sf::IntRect& rect, const sf::Vector2u& position);
+                   const sf::IntRect& rect, const sf::Transform& transform,
+                   sf::BlendMode blend);
 
     std::unordered_map<std::string, TextureCacheEntry> textures_;
     ludork::engine::materials::MaterialProgramCache materials_;

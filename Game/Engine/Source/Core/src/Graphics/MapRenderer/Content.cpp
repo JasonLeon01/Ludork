@@ -2,6 +2,7 @@
 
 #include <Direction.hpp>
 #include <EngineState.hpp>
+#include <Graphics/InstancedSpriteBatch.hpp>
 #include <Runtime/Graphics/ScopedSceneLighting.hpp>
 #include <Utils/Render.hpp>
 
@@ -86,7 +87,8 @@ void MapRenderer::Impl::drawSprite(const Sprite& value,
                                    sf::RenderTarget& target,
                                    const sf::RenderStates& states, float time,
                                    const ReflectionPages* pages) {
-    if (!value.visible || !value.texture || value.presentationOpacity <= 0.0f ||
+    if (!value.visible || !value.texture || value.textureRect.size.x == 0 ||
+        value.textureRect.size.y == 0 || value.presentationOpacity <= 0.0f ||
         value.surfaceProperties.opacity <= 0.0f) {
         return;
     }
@@ -122,6 +124,25 @@ void MapRenderer::Impl::drawSprite(const Sprite& value,
         page.bind(context);
         draw();
     }
+}
+
+void MapRenderer::Impl::drawInstances(const Sprite& sprite,
+                                      sf::RenderTarget& target,
+                                      const sf::RenderStates& states,
+                                      float time) {
+    auto context = materialContext_;
+    context.time = time;
+    context.surfaceProperties = sprite.surfaceProperties;
+    const auto& cover = sprite.instanceCover;
+    context.tint = cover ? cover->tint : sprite.colour;
+    context.tint.a = static_cast<std::uint8_t>(
+        std::clamp(context.tint.a * sprite.presentationOpacity, 0.0f, 255.0f));
+    sf::RenderStates instanceStates = states;
+    instanceStates.transform.combine(sprite.transform);
+    const auto slots = cover ? std::span<const std::size_t>(cover->slots)
+                             : std::span<const std::size_t>{};
+    sprite.instances->draw(target, instanceStates, materialPrograms_, context,
+                           slots, cover ? cover->alpha : 255);
 }
 
 void MapRenderer::Impl::drawContent(const Scene& scene,
@@ -327,23 +348,15 @@ void MapRenderer::Impl::drawSprites(std::span<const std::size_t> indices,
         const bool needsHooks =
             hasAnyHooks &&
             (!hooks.hasSpriteHooks || hooks.hasSpriteHooks(sprite.id));
-        const bool drawable = (capture || prepared.inView) &&
-                              sprite.presentationOpacity > 0.0f &&
-                              sprite.surfaceProperties.opacity > 0.0f;
-        if (!drawable) {
-            if (needsHooks) {
-                flush();
-                if (hooks.beforeSprite) {
-                    hooks.beforeSprite(sprite.id, target, states);
-                }
-                if (hooks.afterSprite) {
-                    hooks.afterSprite(sprite.id, target, states);
-                }
-            }
+        const bool hasOpacity = sprite.presentationOpacity > 0.0f &&
+                                sprite.surfaceProperties.opacity > 0.0f;
+        const bool drawable = hasOpacity && (capture || prepared.inView);
+        const bool instances = hasOpacity && !capture && sprite.instances;
+        if (!drawable && !needsHooks && !instances) {
             continue;
         }
-        const bool batchable = !needsHooks && !pages &&
-                               prepared.resource != nullptr &&
+        const bool batchable = drawable && !instances && !needsHooks &&
+                               !pages && prepared.resource != nullptr &&
                                materialPrograms_.canBatchSprites(
                                    *prepared.resource, materialPass_);
         if (batchable) {
@@ -362,7 +375,12 @@ void MapRenderer::Impl::drawSprites(std::span<const std::size_t> indices,
         if (needsHooks && hooks.beforeSprite) {
             hooks.beforeSprite(sprite.id, target, states);
         }
-        drawSprite(sprite, target, states, options.time, pages);
+        if (drawable) {
+            drawSprite(sprite, target, states, options.time, pages);
+        }
+        if (instances) {
+            drawInstances(sprite, target, states, options.time);
+        }
         if (needsHooks && hooks.afterSprite) {
             hooks.afterSprite(sprite.id, target, states);
         }

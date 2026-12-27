@@ -543,7 +543,9 @@ void refreshPresentation(const LuaValue& actor, const std::string& name) {
                           .call(path);
         }
         actor.method("setTexture", texture, true);
-        actor.method("setTextureRect", actor.get("defaultRect"));
+        if (!texture.isNil()) {
+            actor.method("setTextureRect", actor.get("defaultRect"));
+        }
     } else if (name == "defaultRect") {
         actor.method("setTextureRect", actor.get(name));
     } else if (name == "defaultTranslation") {

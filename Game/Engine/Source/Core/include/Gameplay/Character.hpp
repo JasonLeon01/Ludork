@@ -37,7 +37,8 @@ public:
     void setSpriteTexture(std::shared_ptr<sf::Texture> texture,
                           bool resetRect = false) override;
 
-    BIND_METHOD(outpins(default = nil), defaults = {nil, false})
+    BIND_METHOD(allow_nil = "texture", outpins(default = nil),
+                defaults = {nil, false})
     void setTexture(std::shared_ptr<sf::Texture> texture,
                     bool resetRect = false) override;
 

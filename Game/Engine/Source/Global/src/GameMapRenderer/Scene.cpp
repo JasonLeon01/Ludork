@@ -3,6 +3,7 @@
 #include <Fog/FogController.hpp>
 #include <Gameplay/Character.hpp>
 #include <Gameplay/Components/EmitterComponent.hpp>
+#include <Gameplay/Components/InstancedSpriteComponent.hpp>
 #include <Emitters/Emitter.hpp>
 #include <Panorama/PanoramaController.hpp>
 #include <Graphics.hpp>
@@ -10,6 +11,43 @@
 #include <algorithm>
 #include <cstdint>
 #include <stdexcept>
+#include <unordered_map>
+
+namespace {
+
+using InstanceCover = MapRenderer::Sprite::InstanceCover;
+using InstanceCovers =
+    std::unordered_map<const Actor*, std::shared_ptr<InstanceCover>>;
+
+InstanceCovers instanceCovers(GameMapBase& map, const Actor& player,
+                              std::uint8_t alpha) {
+    InstanceCovers result;
+    if (!player.getSpriteTexture()) {
+        return result;
+    }
+    for (const auto& hit :
+         map.getInstanceHitsInRect(player.getGlobalBounds())) {
+        if (hit.actor.get() == &player || !hit.component) {
+            continue;
+        }
+        const auto slot = hit.component->instanceIndex(hit.instanceId);
+        if (!slot) {
+            continue;
+        }
+        auto& cover = result[hit.actor.get()];
+        if (!cover) {
+            cover = std::make_shared<InstanceCover>();
+            cover->alpha = alpha;
+        }
+        cover->slots.push_back(*slot);
+    }
+    for (auto& [actor, cover] : result) {
+        std::sort(cover->slots.begin(), cover->slots.end());
+    }
+    return result;
+}
+
+}  // namespace
 
 MapRenderer::Sprite GameMapRendererImpl::actorSprite(
     const std::shared_ptr<Actor>& actor, const std::string& layer,
@@ -19,6 +57,9 @@ MapRenderer::Sprite GameMapRendererImpl::actorSprite(
         reinterpret_cast<std::uintptr_t>(actor.get()));
     sprite.layer = layer;
     sprite.texture = actor->getSpriteTexture();
+    if (const auto component = actor->getInstancedSpriteComponent()) {
+        sprite.instances = component->drawableBatch();
+    }
     sprite.textureRect = actor->getTextureRect();
     sprite.isCharacter = ludork::Cast<Character>(actor.get()) != nullptr;
     sprite.transform = actor->getTransform();
@@ -52,6 +93,10 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
             sprite.id = index;
             sprite.layer = entry.data.layer;
             sprite.texture = entry.data.texture;
+            if (entry.data.instancedSpriteComp) {
+                sprite.instances =
+                    entry.data.instancedSpriteComp->drawableBatch();
+            }
             sprite.textureRect = entry.data.rect;
             sprite.transform = entry.transform;
             sprite.surfaceProperties = entry.data.surfaceProperties;
@@ -78,6 +123,7 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
     }
     const std::shared_ptr<Actor>& player = map.getPlayerActorForRenderer();
     const ActorDict& actors = map.getMaterialActorsForRenderer();
+    std::optional<InstanceCovers> covered;
     for (std::size_t index = 0; index < layerNames.size(); ++index) {
         const std::string& name = layerNames[index];
         const auto found = actors.find(name);
@@ -96,12 +142,29 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
                  !actorVisibilityFilter(*actor, name))) {
                 continue;
             }
-            int alpha = 255;
-            if (playerLayer >= 0 && static_cast<int>(index) > playerLayer &&
-                player && actor != player && actor->intersects(*player)) {
-                alpha = coverAlpha;
+            MapRenderer::Sprite sprite = actorSprite(actor, name, 255);
+            if (coverAlpha < 255 && playerLayer >= 0 &&
+                static_cast<int>(index) > playerLayer && player &&
+                actor != player) {
+                const bool coverMain = actor->intersects(*player);
+                if (sprite.instances) {
+                    if (!covered) {
+                        covered = instanceCovers(map, *player, coverAlpha);
+                    }
+                    const auto entry = covered->find(actor.get());
+                    if (entry != covered->end()) {
+                        sprite.instanceCover = entry->second;
+                    } else if (coverMain) {
+                        // Keep an uncovered group independent of the faded
+                        // body.
+                        sprite.instanceCover =
+                            std::make_shared<InstanceCover>();
+                    }
+                }
+                if (coverMain) {
+                    sprite.colour.a = coverAlpha;
+                }
             }
-            MapRenderer::Sprite sprite = actorSprite(actor, name, alpha);
             const bool hiddenByEffect =
                 effectHiddenActors.contains(actor.get());
             if (hiddenByEffect) {

@@ -1,4 +1,5 @@
 #include <Runtime/Components/ComponentRuntime.hpp>
+#include <Runtime/Components/Component.hpp>
 
 #include <Components/ComponentRuntimeCache.hpp>
 #include <Components/ComponentFieldTarget.hpp>
@@ -323,6 +324,10 @@ void loadInheritedComponentDefaults(ComponentRuntimeCache::Lease& cache,
     const RuntimeValue::Array mro = runtimeMro(classValue);
     for (const auto& [componentName, typeSlot] :
          types.descriptor<ComponentRuntimeCache::Types>().values) {
+        if (types.descriptor<ComponentRuntimeCache::Types>().scoped.contains(
+                componentName)) {
+            continue;
+        }
         const RuntimeValue componentType = types.value(typeSlot);
         std::unordered_map<std::string, int> componentDefaults;
         std::optional<std::vector<std::string>> fieldNames;
@@ -464,15 +469,20 @@ void loadComponentTypes(ComponentRuntimeCache::Lease& cache,
             }
         }
     }
+    auto& types = cache.descriptor<ComponentRuntimeCache::Types>();
+    types.scoped.clear();
     for (const detail::ComponentTypeReference& reference :
          detail::componentTypeReferences(classValue)) {
         RuntimeValue componentType = typedDataService().resolveMetadataType(
             reference.type, reference.module);
         if (isComponentType(componentType)) {
             result[reference.name] = std::move(componentType);
+            if (reference.scoped) {
+                types.scoped.insert(reference.name);
+            }
         }
     }
-    auto& values = cache.descriptor<ComponentRuntimeCache::Types>().values;
+    auto& values = types.values;
     values.clear();
     for (const auto& [name, value] : result) {
         values.emplace(name, cache.store(value));
@@ -492,6 +502,10 @@ void loadComponentFieldMap(ComponentRuntimeCache::Lease& cache,
     result.clear();
     for (const auto& [componentName, typeSlot] :
          types.descriptor<ComponentRuntimeCache::Types>().values) {
+        if (types.descriptor<ComponentRuntimeCache::Types>().scoped.contains(
+                componentName)) {
+            continue;
+        }
         for (const std::string& fieldName :
              componentFieldNames(types.value(typeSlot))) {
             result[fieldName] = componentName;
@@ -575,6 +589,17 @@ RuntimeValue componentFromData(const RuntimeValue& componentType,
                                const RuntimeValue& data) {
     const RuntimeValue& source = data;
     const bool runtimeSource = runtimeIsInstance(source, componentType);
+    if (runtimeSource) {
+        const auto native =
+            ludork::Cast<Component>(ludork::runtime::reference::object(source));
+        if (auto copy = native ? native->clonePreset() : nullptr) {
+            RuntimeValue result(std::move(copy));
+            if (ludork::runtime::reference::rawEqual(runtimeType(result),
+                                                     componentType)) {
+                return result;
+            }
+        }
+    }
     const bool hasSourceFields =
         runtimeSource || runtimeKind(source) == "table";
     ComponentRuntimeCache::Lease defaults(

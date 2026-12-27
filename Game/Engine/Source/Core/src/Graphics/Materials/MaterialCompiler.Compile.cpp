@@ -44,6 +44,7 @@ MaterialCompiledStage compileStage(
     stage.surface = compiler.compile(fields);
     stage.body = compiler.body();
     stage.uniforms = compiler.uniforms();
+    stage.usesSpriteFrame = compiler.usesSpriteFrame();
     const auto& names = GraphCompilerImpl::surfaceFields();
     for (std::size_t index = 0; index < stage.surface.size(); ++index) {
         if ((index == surfaceFieldIndex(MaterialSurfaceField::VertexOffset)) !=
@@ -89,18 +90,31 @@ std::string declarations(
 
 namespace materialShaders = ludork::generated::shaders::Material;
 
-std::string varyings(bool vertex) {
-    return ludork::runtime::graphics::expandShader(
+std::string varyings(bool vertex, bool instances) {
+    std::string result = ludork::runtime::graphics::expandShader(
         materialShaders::VaryingsVertex,
         {{"LUDORK_QUALIFIER", vertex ? "out" : "in"}});
+    if (instances) {
+        result += vertex ? "flat out vec4 v_instanceRect;\n"
+                         : "flat in vec4 v_instanceRect;\n";
+    }
+    return result;
 }
 
-std::string vertexSource(const MaterialCompiledStage& stage) {
+std::string vertexSource(const MaterialCompiledStage& stage, bool instances) {
     return ludork::runtime::graphics::expandShader(
         materialShaders::MaterialVertex,
-        {{"// LUDORK_VARYINGS\n", varyings(true)},
+        {{"// LUDORK_VARYINGS\n", varyings(true, instances)},
          {"// LUDORK_COMMON\n", materialShaders::CommonVertex},
          {"// LUDORK_UNIFORMS\n", declarations(stage.uniforms)},
+         {"// LUDORK_SPRITE_INSTANCES\n",
+          instances ? materialShaders::SpriteInstancesVertex : ""},
+         {"// LUDORK_SPRITE_INPUT\n",
+          instances ? "    mat2 instanceBasis = prepareSpriteInstance();\n"
+                    : ""},
+         {"LUDORK_VERTEX_OFFSET", instances
+                                      ? "instanceBasis * surface.VertexOffset"
+                                      : "surface.VertexOffset"},
          {"// LUDORK_BODY\n", stage.body}});
 }
 
@@ -123,13 +137,17 @@ std::string fragmentPass(const MaterialCompiledStage& stage,
 }
 
 std::string fragmentSource(const MaterialCompiledStage& stage,
-                           MaterialCompiler::Pass pass) {
+                           MaterialCompiler::Pass pass, bool instances) {
+    const std::string helpers = ludork::runtime::graphics::expandShader(
+        materialShaders::HelpersFragment,
+        {{"LUDORK_FRAME_RECT",
+          instances ? "v_instanceRect" : "u_textureRect"}});
     return ludork::runtime::graphics::expandShader(
         materialShaders::MaterialFragment,
-        {{"// LUDORK_VARYINGS\n", varyings(false)},
+        {{"// LUDORK_VARYINGS\n", varyings(false, instances)},
          {"// LUDORK_COMMON\n", materialShaders::CommonVertex},
          {"// LUDORK_UNIFORMS\n", declarations(stage.uniforms)},
-         {"// LUDORK_HELPERS\n", materialShaders::HelpersFragment},
+         {"// LUDORK_HELPERS\n", helpers},
          {"// LUDORK_BODY\n", stage.body},
          {"// LUDORK_PASS\n", fragmentPass(stage, pass)}});
 }
@@ -177,13 +195,17 @@ MaterialCompiler::Sources MaterialCompiler::compile(
             ? complete
             : compileStage(material, false, fields);
     Sources result;
-    result.vertex = vertexSource(vertex);
-    result.fragment = fragmentSource(fragment, pass);
+    result.usesLocalPosition =
+        complete.body.find("v_localPosition") != std::string::npos;
+    result.usesSpriteFrame = complete.usesSpriteFrame;
+    const bool instances = complete.usesSpriteFrame ||
+                           result.usesLocalPosition ||
+                           material.maximumVertexOffset() != sf::Vector2f{};
+    result.vertex = vertexSource(vertex, instances);
+    result.fragment = fragmentSource(fragment, pass, instances);
     appendUniforms(result.uniforms, vertex.uniforms);
     appendUniforms(result.uniforms, fragment.uniforms);
     result.analysisProgram = std::move(analysisProgram);
-    result.usesLocalPosition =
-        complete.body.find("v_localPosition") != std::string::npos;
     return result;
 }
 

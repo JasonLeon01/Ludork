@@ -33,6 +33,9 @@ void OccupancyIndexImpl::clearActorOccupancy() {
     occupancyMap_.clear();
     sparseOccupancyPages_.clear();
     registeredOccupancyCells_.clear();
+    instances_.clear();
+    exteriorInstances_.clear();
+    instanceCount_ = 0;
     activeActors_.clear();
     actorOrder_.clear();
 }
@@ -97,13 +100,21 @@ void OccupancyIndexImpl::updateActorOccupancy(
         unregisterActorOccupancy(actor, worldSize);
         return;
     }
-    std::vector<sf::Vector2i> cells = actor.getOccupiedMapCells();
-    const std::vector<sf::Vector2i>* registered = registeredCells(&actor);
-    if (registered != nullptr && *registered == cells) {
-        return;
+    auto cells = actor.isInstanceOnly() ? std::vector<sf::Vector2i>{}
+                                        : actor.getOccupiedMapCells();
+    auto& registered = registeredOccupancyCells_[&actor];
+    if (registered != cells) {
+        for (const auto cell : registered) {
+            if (instancesAtCell(&actor, cell).empty()) {
+                unregisterCell(actor, cell, worldSize);
+            }
+        }
+        for (const auto cell : cells) {
+            registerCell(actor, cell, worldSize);
+        }
+        registered = std::move(cells);
     }
-    unregisterActorOccupancy(actor, worldSize);
-    registerActorOccupancy(actor, std::move(cells), worldSize);
+    updateInstances(actor, worldSize);
 }
 
 const std::vector<Actor*>* OccupancyIndexImpl::findActorsAtCell(
@@ -173,27 +184,19 @@ std::vector<Actor*> OccupancyIndexImpl::getActorsInRangeImpl(
     return result;
 }
 
-void OccupancyIndexImpl::registerActorOccupancy(
-    Actor& actor, std::vector<sf::Vector2i> cells,
+void OccupancyIndexImpl::registerCell(
+    Actor& actor, sf::Vector2i cell,
     const std::optional<sf::Vector2u>& worldSize) {
-    const auto registered =
-        registeredOccupancyCells_.emplace(&actor, std::move(cells)).first;
-    for (const sf::Vector2i& cell : registered->second) {
-        if (worldSize.has_value()) {
-            const IntPair pageKey = getOccupancyPageKey(cell.x, cell.y);
-            const std::size_t cellIndex =
-                getOccupancyPageCellIndex(cell.x, cell.y);
-            SparseOccupancyPage& page = sparseOccupancyPages_[pageKey];
-            std::vector<Actor*>& actorsAtCell = page.cells[cellIndex];
-            if (actorsAtCell.empty()) {
-                ++page.occupiedCellCount;
-            }
-            insertActorInCell(actorsAtCell, actor);
-            continue;
+    if (worldSize) {
+        SparseOccupancyPage& page =
+            sparseOccupancyPages_[getOccupancyPageKey(cell.x, cell.y)];
+        auto& actors = page.cells[getOccupancyPageCellIndex(cell.x, cell.y)];
+        if (actors.empty()) {
+            ++page.occupiedCellCount;
         }
-        auto key = std::make_pair(cell.x, cell.y);
-        auto& actorsAtCell = occupancyMap_[key];
-        insertActorInCell(actorsAtCell, actor);
+        insertActorInCell(actors, actor);
+    } else {
+        insertActorInCell(occupancyMap_[{cell.x, cell.y}], actor);
     }
 }
 
@@ -214,37 +217,56 @@ void OccupancyIndexImpl::reorderActorCells(
     const std::vector<Actor*>& actors,
     const std::optional<sf::Vector2u>& worldSize) {
     std::unordered_set<IntPair, GridPointHash> reorderedCells;
-    for (Actor* actor : actors) {
-        const std::vector<sf::Vector2i>* cells = registeredCells(actor);
-        if (cells == nullptr) {
-            continue;
+    const auto reorder = [&](sf::Vector2i cell) {
+        if (!reorderedCells.emplace(cell.x, cell.y).second) {
+            return;
         }
-        for (const sf::Vector2i& cell : *cells) {
-            if (!reorderedCells.emplace(cell.x, cell.y).second) {
-                continue;
+        auto* values = const_cast<std::vector<Actor*>*>(
+            findActorsAtCell(cell.x, cell.y, worldSize));
+        if (values) {
+            std::sort(values->begin(), values->end(),
+                      [&](Actor* left, Actor* right) {
+                          return actorOrder_.at(left) < actorOrder_.at(right);
+                      });
+        }
+    };
+    for (Actor* actor : actors) {
+        if (const auto* cells = registeredCells(actor)) {
+            for (const auto cell : *cells) {
+                reorder(cell);
             }
-            std::vector<Actor*>* actorsAtCell = nullptr;
-            if (worldSize.has_value()) {
-                const auto page = sparseOccupancyPages_.find(
-                    getOccupancyPageKey(cell.x, cell.y));
-                if (page != sparseOccupancyPages_.end()) {
-                    actorsAtCell =
-                        &page->second
-                             .cells[getOccupancyPageCellIndex(cell.x, cell.y)];
-                }
-            } else {
-                const auto entry = occupancyMap_.find({cell.x, cell.y});
-                if (entry != occupancyMap_.end()) {
-                    actorsAtCell = &entry->second;
-                }
+        }
+        if (const auto found = instances_.find(actor);
+            found != instances_.end()) {
+            for (const auto& [cell, ids] : found->second.ids) {
+                reorder({cell.first, cell.second});
             }
-            if (actorsAtCell != nullptr) {
-                std::sort(actorsAtCell->begin(), actorsAtCell->end(),
-                          [&](Actor* left, Actor* right) {
-                              return actorOrder_.at(left) <
-                                     actorOrder_.at(right);
-                          });
-            }
+        }
+    }
+}
+
+void OccupancyIndexImpl::unregisterCell(
+    Actor& actor, sf::Vector2i cell,
+    const std::optional<sf::Vector2u>& worldSize) {
+    if (worldSize) {
+        auto pageIt =
+            sparseOccupancyPages_.find(getOccupancyPageKey(cell.x, cell.y));
+        if (pageIt == sparseOccupancyPages_.end()) {
+            return;
+        }
+        SparseOccupancyPage& page = pageIt->second;
+        auto& actors = page.cells[getOccupancyPageCellIndex(cell.x, cell.y)];
+        if (std::erase(actors, &actor) && actors.empty() &&
+            --page.occupiedCellCount == 0) {
+            sparseOccupancyPages_.erase(pageIt);
+        }
+        return;
+    }
+    auto found = occupancyMap_.find({cell.x, cell.y});
+    if (found != occupancyMap_.end()) {
+        std::erase(found->second, &actor);
+        if (found->second.empty()) {
+            occupancyMap_.erase(found);
         }
     }
 }
@@ -255,40 +277,9 @@ void OccupancyIndexImpl::unregisterActorOccupancy(
     if (registeredIt == registeredOccupancyCells_.end()) {
         return;
     }
-    for (const sf::Vector2i& cell : registeredIt->second) {
-        if (worldSize.has_value()) {
-            const IntPair pageKey = getOccupancyPageKey(cell.x, cell.y);
-            auto pageIt = sparseOccupancyPages_.find(pageKey);
-            if (pageIt == sparseOccupancyPages_.end()) {
-                continue;
-            }
-            SparseOccupancyPage& page = pageIt->second;
-            std::vector<Actor*>& actorsAtCell =
-                page.cells[getOccupancyPageCellIndex(cell.x, cell.y)];
-            const bool wasOccupied = !actorsAtCell.empty();
-            actorsAtCell.erase(
-                std::remove(actorsAtCell.begin(), actorsAtCell.end(), &actor),
-                actorsAtCell.end());
-            if (wasOccupied && actorsAtCell.empty()) {
-                --page.occupiedCellCount;
-                if (page.occupiedCellCount == 0) {
-                    sparseOccupancyPages_.erase(pageIt);
-                }
-            }
-            continue;
-        }
-        auto key = std::make_pair(cell.x, cell.y);
-        auto occupancyIt = occupancyMap_.find(key);
-        if (occupancyIt == occupancyMap_.end()) {
-            continue;
-        }
-        auto& actorsAtCell = occupancyIt->second;
-        actorsAtCell.erase(
-            std::remove(actorsAtCell.begin(), actorsAtCell.end(), &actor),
-            actorsAtCell.end());
-        if (actorsAtCell.empty()) {
-            occupancyMap_.erase(occupancyIt);
-        }
+    unregisterInstances(actor, worldSize);
+    for (const auto cell : registeredIt->second) {
+        unregisterCell(actor, cell, worldSize);
     }
     registeredOccupancyCells_.erase(registeredIt);
 }

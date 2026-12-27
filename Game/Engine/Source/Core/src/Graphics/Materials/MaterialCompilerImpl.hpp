@@ -8,6 +8,7 @@ struct MaterialCompiledStage {
     std::string body;
     GraphCompilerImpl::Surface surface;
     std::vector<MaterialCompiler::Uniform> uniforms;
+    bool usesSpriteFrame = false;
 };
 
 }  // namespace ludork::engine::materials

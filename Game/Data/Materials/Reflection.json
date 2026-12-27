@@ -271,6 +271,7 @@
       ""
     ],
     "usesLocalPosition": false,
+    "usesSpriteFrame": false,
     "analysis": {
       "version": 1,
       "instructions": [

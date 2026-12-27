@@ -257,6 +257,7 @@ def _validate_material(value: dict, path: pathlib.Path, *, is_default: bool) -> 
     analysis = content.get("analysis")
     if (not isinstance(uniforms, dict) or not all(isinstance(uniforms.get(name), list) for name in passes)
             or not isinstance(content.get("usesLocalPosition"), bool)
+            or ("usesSpriteFrame" in content and not isinstance(content["usesSpriteFrame"], bool))
             or not isinstance(analysis, dict) or type(analysis.get("version")) is not int
             or analysis["version"] != MATERIAL_ANALYSIS_VERSION or not isinstance(analysis.get("instructions"), list)
             or not isinstance(analysis.get("outputs"), list)):

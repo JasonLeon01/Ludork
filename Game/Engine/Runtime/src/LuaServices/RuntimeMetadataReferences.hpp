@@ -11,6 +11,7 @@ struct ComponentTypeReference {
     std::string name;
     RuntimeValue type;
     std::string module;
+    bool scoped = false;
 };
 
 RuntimeValue::Map classConfigReferences(const RuntimeValue& owner);

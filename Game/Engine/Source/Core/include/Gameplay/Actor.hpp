@@ -13,6 +13,8 @@
 #include <Gameplay/Components/LightComponent.hpp>
 #include <Gameplay/Components/EmitterComponent.hpp>
 #include <Gameplay/Components/BillboardComponent.hpp>
+#include <Gameplay/Components/InstancedSpriteComponent.hpp>
+#include <Gameplay/InstancedSpriteHit.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 
 #include <SFML/Audio/Sound.hpp>
@@ -250,7 +252,8 @@ public:
     virtual void setSpriteTexture(std::shared_ptr<sf::Texture> texture,
                                   bool resetRect = false);
 
-    BIND_METHOD(outpins(default = nil), defaults = {nil, false})
+    BIND_METHOD(allow_nil = "texture", outpins(default = nil),
+                defaults = {nil, false})
     virtual void setTexture(std::shared_ptr<sf::Texture> texture,
                             bool resetRect = false);
 
@@ -336,6 +339,15 @@ public:
     BIND_PROPERTY(default = {0.0, 0.0})
     sf::Vector2f defaultOrigin{0.0f, 0.0f};
 
+    BIND_METHOD(property = "instancedSpriteComp",
+                setter = "setInstancedSpriteComponent", component = true,
+                meta(ScopedComponent = true))
+    std::shared_ptr<InstancedSpriteComponent> getInstancedSpriteComponent()
+        const;
+    void setInstancedSpriteComponent(
+        const std::shared_ptr<InstancedSpriteComponent>& component);
+    bool isInstanceOnly() const;
+
     BIND_PROPERTY(component = true)
     std::shared_ptr<LightComponent> lightComp;
 
@@ -417,6 +429,16 @@ public:
     BIND_REGISTER_EVENT()
     BIND_METHOD()
     virtual void onOverlap(const std::vector<Actor*>& other);
+
+    BIND_REGISTER_EVENT()
+    BIND_METHOD()
+    virtual void onInstanceCollision(
+        Actor& other, const std::vector<InstancedSpriteHit>& hits);
+
+    BIND_REGISTER_EVENT()
+    BIND_METHOD()
+    virtual void onInstanceOverlap(Actor& other,
+                                   const std::vector<InstancedSpriteHit>& hits);
 
     BIND_METHOD(outpins(default = nil))
     virtual void destroy();
@@ -513,6 +535,8 @@ private:
     RuntimeData::Map materialParameters_;
 
     std::weak_ptr<ActorMapService> map_;
+    void refreshInstanceOccupancy();
+    std::shared_ptr<InstancedSpriteComponent> instancedSpriteComp_;
     std::shared_ptr<EmitterComponent> emitterComp_;
     std::shared_ptr<BillboardComponent> billboardComp_;
     std::unordered_set<Actor*> descendantActors_;

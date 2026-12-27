@@ -14,6 +14,7 @@
 #include <vector>
 
 class Tilemap;
+class InstancedSpriteBatch;
 
 class LUDORK_ENGINE_API MapRenderer {
 public:
@@ -33,6 +34,12 @@ public:
     };
 
     struct Sprite {
+        struct InstanceCover {
+            sf::Color tint = sf::Color::White;
+            std::uint8_t alpha = 255;
+            std::vector<std::size_t> slots;
+        };
+
         std::uint64_t id = 0;
         std::string layer;
         std::string regionId;
@@ -49,6 +56,8 @@ public:
         bool visible = true;
         bool affectsLighting = true;
         bool isCharacter = false;
+        std::shared_ptr<InstancedSpriteBatch> instances;
+        std::shared_ptr<const InstanceCover> instanceCover;
     };
 
     struct Light {

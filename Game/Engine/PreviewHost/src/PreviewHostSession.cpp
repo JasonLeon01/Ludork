@@ -149,6 +149,7 @@ RuntimeData PreviewHostSession::handshake(const RuntimeData::Map& request) {
     capabilities.emplace_back(RuntimeData("materialSnapshots"));
     capabilities.emplace_back(RuntimeData("mapActorChanges"));
     capabilities.emplace_back(RuntimeData("mapEmitters"));
+    capabilities.emplace_back(RuntimeData("instancedSprites"));
     capabilities.emplace_back(RuntimeData("mapMaterialSnapshots"));
     capabilities.emplace_back(RuntimeData("persistentFrames"));
     return RuntimeData(object({

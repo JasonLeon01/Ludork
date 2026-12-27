@@ -3,6 +3,7 @@
 #include <Graphics/MapRenderer.hpp>
 #include <Graphics/AnimationTimeTag.hpp>
 #include <Gameplay/ActorMapService.hpp>
+#include <Gameplay/InstancedSpriteHit.hpp>
 #include <Gameplay/TileLayer.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
 
@@ -101,7 +102,8 @@ public:
     PathTransitionQuery createPathTransitionQuery(
         std::shared_ptr<Actor> actor, const sf::Vector2i& start,
         const sf::Vector2i& goal,
-        const std::vector<std::shared_ptr<Actor>>& additionalBlockers);
+        const std::vector<std::shared_ptr<Actor>>& additionalBlockers,
+        const std::vector<std::shared_ptr<Actor>>& instanceBlockers);
 
     ////////////////////////////////////////////////////////////
     /// \brief Recompute tile passability and actor occupancy caches
@@ -140,6 +142,37 @@ public:
     std::vector<Actor*> getCollision(Actor& actor,
                                      const sf::Vector2i& position) override;
     std::vector<Actor*> getOverlaps(Actor& actor) override;
+    BIND_METHOD(returns = "hits")
+    std::vector<InstancedSpriteHit> getInstanceCollisions(
+        Actor& actor, const sf::Vector2i& position) override;
+    BIND_METHOD(returns = "hits")
+    std::vector<InstancedSpriteHit> getInstanceOverlaps(Actor& actor) override;
+    BIND_METHOD(Pure = true, returns = "hits")
+    std::vector<InstancedSpriteHit> getInstanceHitsAt(const sf::Vector2i& cell);
+    BIND_METHOD(Pure = true, returns = "hit")
+    std::optional<InstancedSpriteHit> pickInstance(const sf::Vector2f& point);
+    BIND_METHOD(Pure = true, returns = "hits")
+    std::vector<InstancedSpriteHit> getInstanceHitsInRect(
+        const sf::FloatRect& rect);
+    BIND_METHOD(Pure = true, returns = "hits")
+    std::vector<InstancedSpriteHit> getInstanceHitsInCircle(
+        const sf::Vector2f& center, float radius);
+    BIND_METHOD(Pure = true, returns = "hits")
+    std::vector<InstancedSpriteHit> getInstanceHitsOverlappingActor(
+        const Actor& actor);
+    BIND_METHOD(Pure = true, returns = "hit")
+    std::optional<InstancedSpriteHit> traceInstanceSegment(
+        const sf::Vector2f& start, const sf::Vector2f& end);
+    BIND_METHOD(metadata = false)
+    bool hasInstancedSprites();
+    BIND_METHOD(name = "_hasInstanceAtCell", metadata = false)
+    bool hasInstanceAtCell(Actor& actor, const sf::Vector2i& cell);
+    BIND_METHOD(name = "_getInteractionCells", metadata = false)
+    std::vector<sf::Vector2i> getInteractionCells(
+        const Actor& actor, const sf::Vector2i& position) const;
+    BIND_METHOD(name = "_getInstanceContactsInRect", metadata = false)
+    std::vector<InstancedSpriteHit> getInstanceContactsInRect(
+        Actor& actor, const sf::FloatRect& rect, bool blocking);
     std::optional<std::string> getTopMaterial(
         const sf::Vector2i& position) const override;
     void updateActorList() override;
@@ -347,8 +380,19 @@ private:
     };
     std::vector<OneShotParticle> oneShotParticles_;
 
-    using PathBlockers =
-        std::unordered_map<const Actor*, std::shared_ptr<Actor>>;
+    struct PathBlocker {
+        std::shared_ptr<Actor> actor;
+        bool instancesOnly;
+    };
+    using PathBlockers = std::unordered_map<const Actor*, PathBlocker>;
+    std::vector<sf::Vector2i> currentInteractionCells(const Actor& actor) const;
+    std::vector<InstancedSpriteHit> instanceContacts(
+        Actor& actor, const std::vector<sf::Vector2i>& cells, bool blocking);
+    std::vector<InstancedSpriteHit> queryInstances(
+        sf::Vector2f minimum, sf::Vector2f maximum,
+        const std::function<std::optional<sf::Vector2f>(sf::FloatRect)>&
+            intersect);
+    void sortInstanceHits(std::vector<InstancedSpriteHit>& hits) const;
 
     std::shared_ptr<GameMapBase> sharedMapOwner();
     bool passableForActor(const sf::Vector2i& cell, const sf::Vector2i& start,

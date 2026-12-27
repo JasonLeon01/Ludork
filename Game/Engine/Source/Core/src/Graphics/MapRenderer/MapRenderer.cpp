@@ -35,6 +35,9 @@ void MapRenderer::drawContent(const Scene& scene, sf::RenderTarget& target,
 void MapRenderer::drawSprite(const Sprite& sprite, sf::RenderTarget& target,
                              const sf::RenderStates& states, float time) {
     impl_->drawSprite(sprite, target, states, time);
+    if (sprite.instances && sprite.visible) {
+        impl_->drawInstances(sprite, target, states, time);
+    }
 }
 
 const MapRenderer::Statistics& MapRenderer::statistics() const {

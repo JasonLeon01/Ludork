@@ -29,6 +29,7 @@ public:
                       MaterialAnalysisProgram* analysisProgram = nullptr);
     Surface compile(unsigned int fields = AllMaterialSurfaceFields);
     const std::string& body() const;
+    bool usesSpriteFrame() const;
     const std::vector<MaterialCompiler::Uniform>& uniforms() const;
     static Surface initialSurface(MaterialAnalysisProgram* program);
     static const std::array<const char*, MaterialSurfaceFieldCount>&
@@ -69,6 +70,7 @@ private:
                                const std::string& fallback) const;
     const MaterialResource& resource_;
     bool vertex_;
+    bool usesSpriteFrame_ = false;
     Surface incoming_;
     MaterialAnalysisProgram* analysisProgram_ = nullptr;
     std::unordered_map<std::string, const MaterialDefinition::Node*> nodes_;

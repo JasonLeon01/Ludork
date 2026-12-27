@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
@@ -187,6 +188,9 @@ void MaterialGenerated::prepare(MaterialResource& material,
         MaterialAnalysisProgram::deserialize(required(fields, "analysis"));
     const auto local = StructuredArchive::read<bool>(
         required(fields, "usesLocalPosition"), "usesLocalPosition");
+    std::optional<bool> spriteFrame;
+    StructuredArchive::Reader(fields, programSource)
+        .present("usesSpriteFrame", spriteFrame);
     static_cast<void>(analysis->evaluate(material.resolveParameters({})));
 #else
     static_cast<void>(root);
@@ -203,6 +207,7 @@ void MaterialGenerated::prepare(MaterialResource& material,
             readUniforms(required(uniforms, passNames[index]), material);
         pass.analysisProgram = analysis;
         pass.usesLocalPosition = local;
+        pass.usesSpriteFrame = spriteFrame;
 #endif
     }
     material.program_ = std::move(program);
@@ -216,6 +221,7 @@ RuntimeData MaterialGenerated::compile(const MaterialResource& material) {
     program.field("vertex", lines(passes.front().vertex));
     program.field("analysis", passes.front().analysisProgram->serialize());
     program.field("usesLocalPosition", passes.front().usesLocalPosition);
+    program.field("usesSpriteFrame", passes.front().usesSpriteFrame.value());
     RuntimeData::Map uniforms;
     const StructuredArchive::Writer bindings(uniforms, "material uniforms");
     for (std::size_t index = 0; index < passes.size(); ++index) {

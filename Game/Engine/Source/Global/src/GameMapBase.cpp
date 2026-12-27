@@ -4,6 +4,9 @@
 #include "GameMapBase/OccupancyIndexImpl.hpp"
 #include "GameMapBase/SparseWorldImpl.hpp"
 #include "GameMapBase/GridPointHash.hpp"
+#include "GameMapBase/InstanceCells.hpp"
+#include <Gameplay/Components/InstancedSpriteComponent.hpp>
+#include <Gameplay/InstancedSpriteHit.hpp>
 #include <Gameplay/ActorMapService.hpp>
 #include <Gameplay/TileLayer.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
@@ -40,6 +43,85 @@
 #include <vector>
 
 namespace {
+
+namespace grid = ludork::global::game_map_base_impl;
+constexpr float cellSize = static_cast<float>(EngineState::CellSize);
+
+std::shared_ptr<Actor> ownerOf(Actor& actor) {
+    auto owner = actor.runtimeOwner();
+    if (!owner) {
+        owner = actor.weak_from_this().lock();
+    }
+    if (!owner) {
+        throw std::logic_error("Sprite instance has no active owner");
+    }
+    return std::shared_ptr<Actor>(std::move(owner), &actor);
+}
+
+void requireFinite(sf::Vector2f point) {
+    if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
+        throw std::invalid_argument(
+            "Sprite instance query coordinates must be finite");
+    }
+}
+
+sf::Vector2i hitCell(sf::Vector2f point, sf::FloatRect bounds) {
+    const auto cells = grid::instanceFootprint(bounds);
+    const auto cell = grid::instanceCell(point);
+    if (cells == sf::IntRect{}) {
+        return cell;
+    }
+    return {std::clamp(cell.x, cells.position.x,
+                       cells.position.x + cells.size.x - 1),
+            std::clamp(cell.y, cells.position.y,
+                       cells.position.y + cells.size.y - 1)};
+}
+
+std::vector<sf::Vector2i> interactionCells(
+    const Actor& actor, std::optional<sf::Vector2i> position) {
+    std::vector<sf::Vector2i> result;
+    if (!actor.isInstanceOnly()) {
+        result = position ? actor.getOccupiedMapCellsAtMapPosition(*position)
+                          : actor.getOccupiedMapCells();
+    }
+    const auto component = actor.getInstancedSpriteComponent();
+    if (!component) {
+        return result;
+    }
+    std::unordered_set<IntPair, grid::GridPointHash> seen;
+    for (const auto cell : result) {
+        seen.emplace(cell.x, cell.y);
+    }
+    const auto delta =
+        position ? sf::Vector2f(*position) * cellSize - actor.getPosition()
+                 : sf::Vector2f{};
+    const auto& transform = actor.getTransform();
+    const auto count = component->instanceIds().size();
+    seen.reserve(result.size() + count);
+    result.reserve(result.size() + count);
+    for (std::size_t index = 0; index < count; ++index) {
+        auto bounds = component->instanceBoundsAt(index, transform);
+        bounds.position += delta;
+        grid::forEachCell(grid::instanceFootprint(bounds),
+                          [&](sf::Vector2i cell) {
+                              if (seen.emplace(cell.x, cell.y).second) {
+                                  result.push_back(cell);
+                              }
+                          });
+    }
+    return result;
+}
+
+InstancedSpriteHit contactHit(Actor& actor, int id, sf::Vector2i cell,
+                              bool blocking) {
+    const auto component = actor.getInstancedSpriteComponent();
+    const sf::FloatRect tile(sf::Vector2f(cell) * cellSize,
+                             {cellSize, cellSize});
+    const auto intersection =
+        component->getInstanceBounds(id).findIntersection(tile);
+    return {ownerOf(actor), component, id,
+            cell,           blocking,  intersection.value_or(tile).getCenter()};
+}
 
 const AutoTileCell& autoTileCellAt(const AutoTileGrid& grid,
                                    sf::Vector2i cell) {
@@ -423,7 +505,8 @@ void GameMapBase::setPlayerActor(ActorPtr actor) {
 GameMapBase::PathTransitionQuery GameMapBase::createPathTransitionQuery(
     std::shared_ptr<Actor> actor, const sf::Vector2i& start,
     const sf::Vector2i& goal,
-    const std::vector<std::shared_ptr<Actor>>& additionalBlockers) {
+    const std::vector<std::shared_ptr<Actor>>& additionalBlockers,
+    const std::vector<std::shared_ptr<Actor>>& instanceBlockers) {
     if (!actor) {
         throw std::invalid_argument("Path transition query requires an actor");
     }
@@ -432,7 +515,10 @@ GameMapBase::PathTransitionQuery GameMapBase::createPathTransitionQuery(
     refreshActorOccupancyCache();
     PathBlockers blockers;
     for (const auto& blocker : additionalBlockers) {
-        blockers.emplace(blocker.get(), blocker);
+        blockers.emplace(blocker.get(), PathBlocker{blocker, false});
+    }
+    for (const auto& blocker : instanceBlockers) {
+        blockers.emplace(blocker.get(), PathBlocker{blocker, true});
     }
     return [map = sharedMapOwner(), actor = std::move(actor), start, goal,
             size = getSize(), layerNames = std::move(layerNames),
@@ -450,7 +536,7 @@ bool GameMapBase::transitionPassableForActor(
     const Actor& movingActor, const std::vector<std::string>& layerNames,
     const PathBlockers& additionalBlockers) {
     const std::vector<sf::Vector2i> cells =
-        movingActor.getOccupiedMapCellsAtMapPosition(to);
+        getInteractionCells(movingActor, to);
     if (cells.empty()) {
         return passableForActor(to, start, goal, nullptr, layerNames,
                                 additionalBlockers) &&
@@ -486,7 +572,7 @@ bool GameMapBase::directionPassableForActor(
         return true;
     }
     const std::vector<sf::Vector2i> fromCells =
-        movingActor.getOccupiedMapCellsAtMapPosition(fromPosition);
+        getInteractionCells(movingActor, fromPosition);
     std::unordered_set<IntPair,
                        ludork::global::game_map_base_impl::GridPointHash>
         fromCellSet;
@@ -664,6 +750,276 @@ sf::Vector2u GameMapBase::getSize() const {
     return tilemap_ == nullptr ? sf::Vector2u{} : tilemap_->getSize();
 }
 
+std::vector<sf::Vector2i> GameMapBase::getInteractionCells(
+    const Actor& actor, const sf::Vector2i& position) const {
+    return interactionCells(actor, position);
+}
+
+std::vector<sf::Vector2i> GameMapBase::currentInteractionCells(
+    const Actor& actor) const {
+    return interactionCells(actor, std::nullopt);
+}
+
+bool GameMapBase::hasInstancedSprites() {
+    ensureActorOccupancyCache();
+    return occupancy_->hasInstances();
+}
+
+bool GameMapBase::hasInstanceAtCell(Actor& actor, const sf::Vector2i& cell) {
+    ensureActorOccupancyCache();
+    return !occupancy_->instancesAtCell(&actor, cell).empty();
+}
+
+std::vector<InstancedSpriteHit> GameMapBase::getInstanceCollisions(
+    Actor& actor, const sf::Vector2i& position) {
+    if (!actor.getCollisionEnabled() || !actor.isVisibleInHierarchy() ||
+        !hasInstancedSprites()) {
+        return {};
+    }
+    return instanceContacts(actor, getInteractionCells(actor, position), true);
+}
+
+std::vector<InstancedSpriteHit> GameMapBase::getInstanceOverlaps(Actor& actor) {
+    if (!actor.isVisibleInHierarchy() || !hasInstancedSprites()) {
+        return {};
+    }
+    return instanceContacts(actor, currentInteractionCells(actor), false);
+}
+
+std::vector<InstancedSpriteHit> GameMapBase::getInstanceContactsInRect(
+    Actor& actor, const sf::FloatRect& rect, bool blocking) {
+    if (!actor.isVisibleInHierarchy() ||
+        (blocking && !actor.getCollisionEnabled()) || !hasInstancedSprites()) {
+        return {};
+    }
+    std::vector<sf::Vector2i> cells;
+    grid::forEachCell(grid::instanceFootprint(rect, getSize()),
+                      [&](sf::Vector2i cell) {
+                          cells.push_back(cell);
+                      });
+    return instanceContacts(actor, cells, blocking);
+}
+
+std::vector<InstancedSpriteHit> GameMapBase::instanceContacts(
+    Actor& actor, const std::vector<sf::Vector2i>& cells, bool blocking) {
+    std::vector<InstancedSpriteHit> result;
+    std::unordered_map<Actor*, std::unordered_set<int>> seen;
+    for (const auto cell : cells) {
+        const auto actors = blocking ? getCollisionAt(cell.x, cell.y, actor)
+                                     : getOverlapsAt(cell.x, cell.y, actor);
+        for (Actor* other : actors) {
+            const auto& ids = occupancy_->instancesAtCell(other, cell);
+            for (std::size_t i = 0; i < ids.size(); ++i) {
+                const int id = ids[blocking ? ids.size() - 1 - i : i];
+                if (seen[other].insert(id).second) {
+                    result.push_back(contactHit(*other, id, cell, blocking));
+                }
+            }
+        }
+    }
+    return result;
+}
+
+void GameMapBase::sortInstanceHits(
+    std::vector<InstancedSpriteHit>& hits) const {
+    if (hits.size() < 2) {
+        return;
+    }
+    const auto layers = getTopFirstLayerNames();
+    std::sort(hits.begin(), hits.end(),
+              [&](const InstancedSpriteHit& a, const InstancedSpriteHit& b) {
+                  if (a.actor == b.actor) {
+                      return a.instanceId > b.instanceId;
+                  }
+                  const int left = getActorLayerIndex(a.actor.get(), layers);
+                  const int right = getActorLayerIndex(b.actor.get(), layers);
+                  return left != right
+                             ? left < right
+                             : occupancy_->actorOrder(a.actor.get()) >
+                                   occupancy_->actorOrder(b.actor.get());
+              });
+}
+
+std::vector<InstancedSpriteHit> GameMapBase::getInstanceHitsAt(
+    const sf::Vector2i& cell) {
+    const auto size = getSize();
+    if (cell.x < 0 || cell.y < 0 || static_cast<unsigned>(cell.x) >= size.x ||
+        static_cast<unsigned>(cell.y) >= size.y) {
+        return getInstanceHitsInRect(
+            {sf::Vector2f(cell) * cellSize, {cellSize, cellSize}});
+    }
+    ensureActorOccupancyCache();
+    std::vector<InstancedSpriteHit> result;
+    const auto* actors =
+        occupancy_->findActorsAtCell(cell.x, cell.y, sparseWorld_->size());
+    if (!actors) {
+        return result;
+    }
+    for (Actor* actor : *actors) {
+        if (!isActorVisibleOnMap(*actor)) {
+            continue;
+        }
+        for (int id : occupancy_->instancesAtCell(actor, cell)) {
+            result.push_back(
+                contactHit(*actor, id, cell, actor->getCollisionEnabled()));
+        }
+    }
+    sortInstanceHits(result);
+    return result;
+}
+
+std::vector<InstancedSpriteHit> GameMapBase::queryInstances(
+    sf::Vector2f minimum, sf::Vector2f maximum,
+    const std::function<std::optional<sf::Vector2f>(sf::FloatRect)>&
+        intersect) {
+    requireFinite(minimum);
+    requireFinite(maximum);
+    ensureActorOccupancyCache();
+    std::vector<InstancedSpriteHit> result;
+    occupancy_->visitInstanceCandidates(
+        minimum, maximum, sparseWorld_->size(), getSize(), nullptr,
+        [&](Actor& actor, int id, const sf::FloatRect& bounds) {
+            const auto point = intersect(bounds);
+            if (point && isActorVisibleOnMap(actor)) {
+                result.push_back({ownerOf(actor),
+                                  actor.getInstancedSpriteComponent(), id,
+                                  hitCell(*point, bounds),
+                                  actor.getCollisionEnabled(), *point});
+            }
+        });
+    sortInstanceHits(result);
+    return result;
+}
+
+std::optional<InstancedSpriteHit> GameMapBase::pickInstance(
+    const sf::Vector2f& point) {
+    auto hits = queryInstances(
+        point, point, [&](sf::FloatRect bounds) -> std::optional<sf::Vector2f> {
+            if (bounds.contains(point)) {
+                return point;
+            }
+            return std::nullopt;
+        });
+    if (hits.empty()) {
+        return std::nullopt;
+    }
+    return hits.front();
+}
+
+std::vector<InstancedSpriteHit> GameMapBase::getInstanceHitsInRect(
+    const sf::FloatRect& rect) {
+    requireFinite(rect.position);
+    requireFinite(rect.size);
+    if (rect.size.x < 0.f || rect.size.y < 0.f) {
+        throw std::invalid_argument(
+            "Sprite instance query rectangle dimensions must be non-negative");
+    }
+    if (rect.size.x == 0.f || rect.size.y == 0.f) {
+        return {};
+    }
+    return queryInstances(
+        rect.position, rect.position + rect.size,
+        [&](sf::FloatRect bounds) -> std::optional<sf::Vector2f> {
+            if (const auto contact = rect.findIntersection(bounds)) {
+                return contact->getCenter();
+            }
+            return std::nullopt;
+        });
+}
+
+std::vector<InstancedSpriteHit> GameMapBase::getInstanceHitsInCircle(
+    const sf::Vector2f& center, float radius) {
+    if (!std::isfinite(radius) || radius < 0.f) {
+        throw std::invalid_argument(
+            "Sprite instance query radius must be finite and non-negative");
+    }
+    const sf::Vector2f extent(radius, radius);
+    return queryInstances(
+        center - extent, center + extent,
+        [&](sf::FloatRect bounds) -> std::optional<sf::Vector2f> {
+            const sf::Vector2f nearest(
+                std::clamp(center.x, bounds.position.x,
+                           bounds.position.x + bounds.size.x),
+                std::clamp(center.y, bounds.position.y,
+                           bounds.position.y + bounds.size.y));
+            if ((nearest - center).lengthSquared() <= radius * radius) {
+                return nearest;
+            }
+            return std::nullopt;
+        });
+}
+
+std::vector<InstancedSpriteHit> GameMapBase::getInstanceHitsOverlappingActor(
+    const Actor& actor) {
+    if (actor.isDestroyed() || !actor.isVisibleInHierarchy()) {
+        return {};
+    }
+    ensureActorOccupancyCache();
+    std::vector<InstancedSpriteHit> result;
+    std::unordered_map<Actor*, std::unordered_set<int>> seen;
+    sf::FloatRect source;
+    const auto& worldSize = sparseWorld_->size();
+    const auto mapSize = getSize();
+    const grid::OccupancyIndexImpl::InstanceVisitor visit =
+        [&](Actor& target, int id, const sf::FloatRect& bounds) {
+            const auto contact = bounds.findIntersection(source);
+            if (!contact || !seen[&target].insert(id).second ||
+                !isActorVisibleOnMap(target)) {
+                return;
+            }
+            const auto point = contact->getCenter();
+            result.push_back(
+                {ownerOf(target), target.getInstancedSpriteComponent(), id,
+                 hitCell(point, bounds), target.getCollisionEnabled(), point});
+        };
+    const auto intersect = [&](const sf::FloatRect& rect) {
+        if (rect.size.x <= 0.f || rect.size.y <= 0.f || rect == source) {
+            return;
+        }
+        source = rect;
+        occupancy_->visitInstanceCandidates(rect.position,
+                                            rect.position + rect.size,
+                                            worldSize, mapSize, &actor, visit);
+    };
+    if (!actor.isInstanceOnly()) {
+        intersect(actor.getGlobalBounds());
+    }
+    if (const auto component = actor.getInstancedSpriteComponent()) {
+        const auto& transform = actor.getTransform();
+        const auto count = component->instanceIds().size();
+        for (std::size_t i = 0; i < count; ++i) {
+            intersect(component->instanceBoundsAt(i, transform));
+        }
+    }
+    sortInstanceHits(result);
+    return result;
+}
+
+std::optional<InstancedSpriteHit> GameMapBase::traceInstanceSegment(
+    const sf::Vector2f& start, const sf::Vector2f& end) {
+    requireFinite(start);
+    requireFinite(end);
+    const auto hits = queryInstances(
+        {std::min(start.x, end.x), std::min(start.y, end.y)},
+        {std::max(start.x, end.x), std::max(start.y, end.y)},
+        [&](sf::FloatRect bounds) -> std::optional<sf::Vector2f> {
+            if (const auto time =
+                    spriteInstanceSegmentHit(start, end, bounds)) {
+                return start + (end - start) * *time;
+            }
+            return std::nullopt;
+        });
+    if (hits.empty()) {
+        return std::nullopt;
+    }
+    return *std::min_element(
+        hits.begin(), hits.end(),
+        [&](const InstancedSpriteHit& a, const InstancedSpriteHit& b) {
+            return (a.point - start).lengthSquared() <
+                   (b.point - start).lengthSquared();
+        });
+}
+
 bool GameMapBase::isPassable(const Actor& actor,
                              const sf::Vector2i& position) const {
     if (!actor.getCollisionEnabled() || !actor.isVisibleInHierarchy()) {
@@ -673,7 +1029,7 @@ bool GameMapBase::isPassable(const Actor& actor,
     ensureTerrainPassabilityCache(layerNames);
     const sf::Vector2u size = getSize();
     const std::vector<sf::Vector2i> occupied =
-        actor.getOccupiedMapCellsAtMapPosition(position);
+        getInteractionCells(actor, position);
     GameMapBase* self = const_cast<GameMapBase*>(this);
     for (const sf::Vector2i& cell : occupied) {
         if (cell.x < 0 || cell.y < 0 || cell.x >= static_cast<int>(size.x) ||
@@ -710,8 +1066,7 @@ std::vector<Actor*> GameMapBase::getCollision(Actor& actor,
     ensureActorOccupancyCache();
     std::vector<Actor*> result;
     std::unordered_set<Actor*> seen;
-    for (const sf::Vector2i& cell :
-         actor.getOccupiedMapCellsAtMapPosition(position)) {
+    for (const sf::Vector2i& cell : getInteractionCells(actor, position)) {
         for (Actor* other : getCollisionAt(cell.x, cell.y, actor)) {
             if (seen.insert(other).second) {
                 result.push_back(other);
@@ -728,7 +1083,7 @@ std::vector<Actor*> GameMapBase::getOverlaps(Actor& actor) {
     ensureActorOccupancyCache();
     std::vector<Actor*> result;
     std::unordered_set<Actor*> seen;
-    for (const sf::Vector2i& cell : actor.getOccupiedMapCells()) {
+    for (const sf::Vector2i& cell : currentInteractionCells(actor)) {
         for (Actor* other : getOverlapsAt(cell.x, cell.y, actor)) {
             if (seen.insert(other).second) {
                 result.push_back(other);
@@ -887,8 +1242,11 @@ bool GameMapBase::passableForActor(const sf::Vector2i& cell,
                                        topmostLayerIndex, layerNames)) {
                     continue;
                 }
+                const auto extra = additionalBlockers.find(actor);
                 if (actor->getCollisionEnabled() ||
-                    additionalBlockers.contains(actor)) {
+                    (extra != additionalBlockers.end() &&
+                     (!extra->second.instancesOnly ||
+                      !occupancy_->instancesAtCell(actor, cell).empty()))) {
                     return false;
                 }
             }

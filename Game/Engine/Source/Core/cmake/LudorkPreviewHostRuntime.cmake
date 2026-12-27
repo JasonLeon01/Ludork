@@ -32,6 +32,7 @@ function(ludork_add_preview_host_runtime target)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/General/TileLayerData.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/General/Tileset.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Graphics/RectBase.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/Graphics/SpriteInstance.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Graphics/TilemapGraphics.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Utils/Math.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/Utils/Render.cpp"

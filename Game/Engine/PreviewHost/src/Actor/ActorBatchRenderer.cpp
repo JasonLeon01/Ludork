@@ -7,6 +7,7 @@
 #include "Protocol/FrameFiles.hpp"
 #include "Protocol/PreviewProtocol.hpp"
 #include "Rendering/PixelConversion.hpp"
+#include "Rendering/SpriteInstances.hpp"
 
 #include <Runtime/AssetPath.hpp>
 #include <Runtime/AssetStore.hpp>
@@ -78,22 +79,22 @@ RuntimeData ActorBatchRenderer::Impl::render(const RuntimeData::Map& request,
             ludork::runtime::value_reader::requireValue(request, "items",
                                                         "Actor render request"),
             "Actor render request.items");
-    std::vector<PackedActorVisual> visuals;
-    visuals.reserve(itemValues.size());
-    for (std::size_t index = 0; index < itemValues.size(); ++index) {
-        visuals.push_back(parseVisual(itemValues[index], index));
-    }
-    std::stable_sort(
-        visuals.begin(), visuals.end(),
-        [](const PackedActorVisual& left, const PackedActorVisual& right) {
-            return left.visual.id < right.visual.id;
-        });
     const unsigned int limit =
         std::min(maximumAtlasSize, sf::Texture::getMaximumSize());
     if (limit <= atlasGutter * 2) {
         throw std::runtime_error(
             "OpenGL maximum texture size cannot hold an actor atlas");
     }
+    std::vector<PackedActorVisual> visuals;
+    visuals.reserve(itemValues.size());
+    for (std::size_t index = 0; index < itemValues.size(); ++index) {
+        visuals.push_back(parseVisual(itemValues[index], index, limit));
+    }
+    std::stable_sort(
+        visuals.begin(), visuals.end(),
+        [](const PackedActorVisual& left, const PackedActorVisual& right) {
+            return left.visual.id < right.visual.id;
+        });
     std::vector<AtlasLayout> layouts = pack(visuals, limit);
     pageBuffers_.resize(layouts.size());
     std::vector<std::vector<std::uint8_t>> pagePixels;
@@ -126,12 +127,10 @@ RuntimeData ActorBatchRenderer::Impl::render(const RuntimeData::Map& request,
         writer.field("page", visual.page);
         writer.field("x", visual.position.x);
         writer.field("y", visual.position.y);
-        writer.field("width",
-                     visual.visual.textureRect.size.x + visual.padding.x * 2);
-        writer.field("height",
-                     visual.visual.textureRect.size.y + visual.padding.y * 2);
-        writer.field("offsetX", -static_cast<std::int64_t>(visual.padding.x));
-        writer.field("offsetY", -static_cast<std::int64_t>(visual.padding.y));
+        writer.field("width", visual.frameSize.x);
+        writer.field("height", visual.frameSize.y);
+        writer.field("offsetX", visual.offset.x);
+        writer.field("offsetY", visual.offset.y);
         writer.field("materialError", visual.materialError);
         writer.field("error", visual.error);
         items.emplace_back(std::move(item));
@@ -147,7 +146,7 @@ RuntimeData ActorBatchRenderer::Impl::render(const RuntimeData::Map& request,
 
 ActorBatchRenderer::Impl::PackedActorVisual
 ActorBatchRenderer::Impl::parseVisual(const RuntimeData& value,
-                                      std::size_t index) const {
+                                      std::size_t index, unsigned int limit) {
     const std::string source =
         "Actor render request.items[" + std::to_string(index) + "]";
     const runtime::StructuredArchive::Reader item(
@@ -155,7 +154,11 @@ ActorBatchRenderer::Impl::parseVisual(const RuntimeData& value,
     const auto rect = item.record("textureRect");
     const auto width = rect.required<int>("width");
     const auto height = rect.required<int>("height");
-    if (width <= 0 || height <= 0) {
+    const auto& fields = runtime::value_reader::requireMap(value, source);
+    const auto path = item.required<std::string>("texturePath");
+    const bool componentOnly =
+        path.empty() && fields.contains("instancedSpriteComp");
+    if (!componentOnly && (width <= 0 || height <= 0)) {
         throw std::invalid_argument(source +
                                     ".textureRect must have positive size");
     }
@@ -163,7 +166,7 @@ ActorBatchRenderer::Impl::parseVisual(const RuntimeData& value,
     auto parameters = item.valueOr<RuntimeData::Map>("materialParameters", {});
     actor_batch_detail::ActorVisualRequest visual{
         item.required<std::string>("id"),
-        actorTexturePath(item.required<std::string>("texturePath")),
+        componentOnly ? std::string{} : actorTexturePath(path),
         sf::IntRect({rect.required<int>("x"), rect.required<int>("y")},
                     {width, height}),
         std::move(material),
@@ -171,18 +174,65 @@ ActorBatchRenderer::Impl::parseVisual(const RuntimeData& value,
         {}};
     PackedActorVisual packed;
     packed.visual = std::move(visual);
+    packed.frameSize = componentOnly
+                           ? sf::Vector2u{1, 1}
+                           : sf::Vector2u(packed.visual.textureRect.size);
     try {
         item.optional("surfaceProperties", packed.visual.surfaceProperties);
         packed.material = ludork::engine::materials::MaterialResource::load(
             packed.visual.material);
         packed.material->validateParameters(packed.visual.materialParameters);
         const sf::Vector2f offset = packed.material->maximumVertexOffset();
-        if (offset.x > maximumAtlasSize || offset.y > maximumAtlasSize) {
+        if (offset.x > limit || offset.y > limit) {
             throw std::invalid_argument(
                 "Actor material displacement exceeds the maximum atlas size");
         }
-        packed.padding = {static_cast<unsigned int>(std::ceil(offset.x)),
-                          static_cast<unsigned int>(std::ceil(offset.y))};
+        packed.instances =
+            previewSpriteInstances(fields, [this](const std::string& key) {
+                const auto& entry = loadTexture(key);
+                if (!entry.texture) {
+                    throw std::runtime_error(entry.error);
+                }
+                return entry.texture;
+            });
+        sf::Vector2f first{-std::ceil(offset.x), -std::ceil(offset.y)};
+        sf::Vector2f last = sf::Vector2f(packed.frameSize) - first;
+        if (packed.instances) {
+            const auto bounds = packed.instances->localBounds();
+            if (bounds.size.x > 0 && bounds.size.y > 0) {
+                const auto end = bounds.position + bounds.size;
+                first =
+                    componentOnly
+                        ? bounds.position
+                        : sf::Vector2f{std::min(first.x, bounds.position.x),
+                                       std::min(first.y, bounds.position.y)};
+                last = componentOnly ? end
+                                     : sf::Vector2f{std::max(last.x, end.x),
+                                                    std::max(last.y, end.y)};
+            }
+        }
+        first = {std::floor(first.x), std::floor(first.y)};
+        const sf::Vector2f extent{std::ceil(last.x) - first.x,
+                                  std::ceil(last.y) - first.y};
+        if (!std::isfinite(extent.x) || !std::isfinite(extent.y) ||
+            std::abs(first.x) > 2147483520.f ||
+            std::abs(first.y) > 2147483520.f) {
+            throw std::invalid_argument(
+                "Actor preview exceeds the coordinate range");
+        }
+        const float available = static_cast<float>(limit - 2 * atlasGutter);
+        const float longest = std::max(extent.x, extent.y);
+        if (packed.instances && longest > available) {
+            packed.scale = available / longest;
+        }
+        packed.offset = sf::Vector2i(first);
+        const auto dimension = [&](float length) {
+            const float pixels =
+                std::max(1.f, std::ceil(length * packed.scale));
+            return static_cast<unsigned int>(
+                packed.instances ? std::min(available, pixels) : pixels);
+        };
+        packed.frameSize = {dimension(extent.x), dimension(extent.y)};
     } catch (const std::exception& exception) {
         packed.materialError = true;
         packed.error = exception.what();
@@ -203,12 +253,8 @@ ActorBatchRenderer::Impl::pack(std::vector<PackedActorVisual>& visuals,
     unsigned int rowHeight = 0;
     for (std::size_t index = 0; index < visuals.size(); ++index) {
         PackedActorVisual& visual = visuals[index];
-        const unsigned int width =
-            static_cast<unsigned int>(visual.visual.textureRect.size.x) +
-            visual.padding.x * 2;
-        const unsigned int height =
-            static_cast<unsigned int>(visual.visual.textureRect.size.y) +
-            visual.padding.y * 2;
+        const unsigned int width = visual.frameSize.x;
+        const unsigned int height = visual.frameSize.y;
         if (width + atlasGutter * 2 > limit ||
             height + atlasGutter * 2 > limit) {
             throw std::invalid_argument(
@@ -243,12 +289,19 @@ std::vector<std::uint8_t> ActorBatchRenderer::Impl::renderPage(
     sf::RenderTexture& target = pageBuffer(layout.size, pageIndex);
     target.setSmooth(false);
     target.clear(sf::Color::Transparent);
+    const bool composite =
+        std::any_of(layout.visualIndices.begin(), layout.visualIndices.end(),
+                    [&](std::size_t index) {
+                        return visuals[index].instances != nullptr;
+                    });
     for (const std::size_t index : layout.visualIndices) {
-        renderVisual(target, visuals[index], time);
+        renderVisual(target, visuals[index], time,
+                     composite ? sf::BlendAlpha : sf::BlendNone);
     }
     target.display();
     const sf::Image image = target.getTexture().copyToImage();
-    return premultipliedBgraFromStraightRgba(image, layout.size);
+    return composite ? bgraFromPremultipliedRgba(image, layout.size)
+                     : premultipliedBgraFromStraightRgba(image, layout.size);
 }
 
 sf::RenderTexture& ActorBatchRenderer::Impl::pageBuffer(
@@ -263,48 +316,65 @@ sf::RenderTexture& ActorBatchRenderer::Impl::pageBuffer(
 
 void ActorBatchRenderer::Impl::renderVisual(sf::RenderTexture& target,
                                             PackedActorVisual& packed,
-                                            float time) {
-    const TextureCacheEntry& textureEntry =
-        loadTexture(packed.visual.texturePath);
-    if (textureEntry.texture == nullptr) {
-        packed.error = textureEntry.error;
-        return;
+                                            float time, sf::BlendMode blend) {
+    sf::Transform transform;
+    transform.translate(sf::Vector2f(packed.position));
+    transform.scale({packed.scale, packed.scale});
+    transform.translate(-sf::Vector2f(packed.offset));
+    ludork::engine::materials::MaterialProgramCache::Context context;
+    context.time = time;
+    context.surfaceProperties = packed.visual.surfaceProperties;
+    context.worldTransform = transform;
+    context.targetSize = target.getSize();
+    if (!packed.visual.texturePath.empty()) {
+        const TextureCacheEntry& textureEntry =
+            loadTexture(packed.visual.texturePath);
+        if (!textureEntry.texture) {
+            packed.error = textureEntry.error;
+            return;
+        }
+        const sf::Vector2u textureSize = textureEntry.texture->getSize();
+        const sf::IntRect& rect = packed.visual.textureRect;
+        if (rect.position.x < 0 || rect.position.y < 0 ||
+            static_cast<unsigned int>(rect.position.x) +
+                    static_cast<unsigned int>(rect.size.x) >
+                textureSize.x ||
+            static_cast<unsigned int>(rect.position.y) +
+                    static_cast<unsigned int>(rect.size.y) >
+                textureSize.y) {
+            packed.error = "Actor textureRect is outside the texture";
+            return;
+        }
+        if (packed.materialError) {
+            drawError(target, *textureEntry.texture, rect, transform, blend);
+            return;
+        }
+        try {
+            context.textureSize = textureSize;
+            context.textureRect = rect;
+            const auto program = materials_.bind(
+                *packed.material, packed.visual.materialParameters,
+                ludork::engine::materials::MaterialCompiler::Pass::Color,
+                context);
+            sf::RenderStates states(blend);
+            states.transform = transform;
+            states.shader = program.get();
+            target.draw(sf::Sprite(*textureEntry.texture, rect), states);
+        } catch (const std::exception& exception) {
+            packed.materialError = true;
+            packed.error = exception.what();
+            drawError(target, *textureEntry.texture, rect, transform, blend);
+            return;
+        }
     }
-    const sf::Vector2u textureSize = textureEntry.texture->getSize();
-    const sf::IntRect& rect = packed.visual.textureRect;
-    if (rect.position.x < 0 || rect.position.y < 0 ||
-        static_cast<unsigned int>(rect.position.x + rect.size.x) >
-            textureSize.x ||
-        static_cast<unsigned int>(rect.position.y + rect.size.y) >
-            textureSize.y) {
-        packed.error = "Actor textureRect is outside the texture";
-        return;
-    }
-    const sf::Vector2u sourcePosition = packed.position + packed.padding;
-    if (packed.materialError) {
-        drawError(target, *textureEntry.texture, rect, sourcePosition);
-        return;
-    }
-    sf::Sprite source(*textureEntry.texture, rect);
-    source.setPosition(sf::Vector2f(sourcePosition));
-    try {
-        ludork::engine::materials::MaterialProgramCache::Context context;
-        context.surfaceProperties = packed.visual.surfaceProperties;
-        context.textureSize = textureSize;
-        context.textureRect = rect;
-        context.time = time;
-        context.worldTransform = source.getTransform();
-        context.targetSize = target.getSize();
-        const std::shared_ptr<sf::Shader> program = materials_.bind(
-            *packed.material, packed.visual.materialParameters,
-            ludork::engine::materials::MaterialCompiler::Pass::Color, context);
-        sf::RenderStates states(sf::BlendNone);
-        states.shader = program.get();
-        target.draw(source, states);
-    } catch (const std::exception& exception) {
-        packed.materialError = true;
-        packed.error = exception.what();
-        drawError(target, *textureEntry.texture, rect, sourcePosition);
+    if (packed.instances && !packed.materialError) {
+        try {
+            packed.instances->draw(target, sf::RenderStates(transform),
+                                   materials_, context);
+        } catch (const std::exception& exception) {
+            packed.materialError = true;
+            packed.error = exception.what();
+        }
     }
 }
 
@@ -351,12 +421,13 @@ sf::Shader& ActorBatchRenderer::Impl::requireErrorShader() {
 void ActorBatchRenderer::Impl::drawError(sf::RenderTexture& target,
                                          const sf::Texture& texture,
                                          const sf::IntRect& rect,
-                                         const sf::Vector2u& position) {
+                                         const sf::Transform& transform,
+                                         sf::BlendMode blend) {
     sf::Sprite source(texture, rect);
-    source.setPosition(sf::Vector2f(position));
     sf::Shader& shader = requireErrorShader();
     shader.setUniform("texture", sf::Shader::CurrentTexture);
-    sf::RenderStates states(sf::BlendNone);
+    sf::RenderStates states(blend);
+    states.transform = transform;
     states.shader = &shader;
     target.draw(source, states);
 }

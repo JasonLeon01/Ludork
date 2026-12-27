@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import re
 
+from Toolchain.lua_syntax.identifiers import is_identifier
 from .context import GeneratorContext
 from .model import (
     CallbackCodec,
@@ -834,10 +835,10 @@ def exposed_parameters(member: Member) -> list[tuple[str, str]]:
 def lua_parameters(context: GeneratorContext, member: Member) -> list[tuple[str, str]]:
     result: list[tuple[str, str]] = []
     overrides = dict(exposed_parameters(member))
+    names = parameter_names(member.declaration)
+    used = set(overrides) | set(names)
     allow_nil = set(option_list(member.options, "allow_nil"))
-    for name, type_name in zip(
-        parameter_names(member.declaration), parameter_types(member.declaration)
-    ):
+    for name, type_name in zip(names, parameter_types(member.declaration)):
         if type_name == "lua_glue::ThisState":
             continue
         if type_name == "lua_glue::Arguments":
@@ -846,6 +847,13 @@ def lua_parameters(context: GeneratorContext, member: Member) -> list[tuple[str,
             parameter_type = lua_type(context, overrides.get(name, type_name))
             if name in allow_nil:
                 parameter_type = nullable_lua_type(parameter_type)
+            if not is_identifier(name):
+                name += "_"
+                if not is_identifier(name):
+                    raise ValueError(f"Invalid Lua stub parameter in {member.declaration}")
+                while name in used:
+                    name += "_"
+                used.add(name)
             result.append((name, parameter_type))
     return result
 

@@ -5,6 +5,7 @@
 #include "Protocol/FrameFiles.hpp"
 #include "Protocol/PreviewProtocol.hpp"
 #include "Rendering/PixelConversion.hpp"
+#include "Rendering/SpriteInstances.hpp"
 #include "Rendering/MapRenderStatistics.hpp"
 
 #include <EngineState.hpp>
@@ -338,6 +339,13 @@ void MapPreviewSession::Impl::updateSprite(std::size_t index,
         animations.insert_or_assign(
             sprite.id, Animation{index, sprite.textureRect, interval, frames});
     }
+    const auto& previous = scene.sprites[index];
+    sprite.instances = previewSpriteInstances(
+        fields,
+        [this](const std::string& key) {
+            return texture(key);
+        },
+        previous.id == sprite.id ? previous.instances : nullptr);
     scene.sprites[index] = std::move(sprite);
 }
 

@@ -85,6 +85,9 @@ bool Actor::isDestroyed() const {
 }
 
 Actor::~Actor() {
+    if (instancedSpriteComp_) {
+        instancedSpriteComp_->detach();
+    }
     cancelAsyncOperations();
     releaseEmitter();
     releaseBillboard();
@@ -93,9 +96,53 @@ Actor::~Actor() {
 void Actor::markDestroyed(bool destroyed) {
     destroyed_ = destroyed;
     if (destroyed_) {
+        if (instancedSpriteComp_) {
+            instancedSpriteComp_->release();
+        }
         cancelAsyncOperations();
         releaseEmitter();
         releaseBillboard();
+    }
+}
+
+std::shared_ptr<InstancedSpriteComponent> Actor::getInstancedSpriteComponent()
+    const {
+    return instancedSpriteComp_;
+}
+
+void Actor::setInstancedSpriteComponent(
+    const std::shared_ptr<InstancedSpriteComponent>& component) {
+    if (instancedSpriteComp_ == component) {
+        return;
+    }
+    if (component) {
+        auto owner = runtimeOwner();
+        if (!owner) {
+            owner = weak_from_this().lock();
+        }
+        if (!owner) {
+            throw std::logic_error("Sprite component requires a managed Actor");
+        }
+        component->attach(std::shared_ptr<Actor>(std::move(owner), this));
+    }
+    if (instancedSpriteComp_) {
+        instancedSpriteComp_->detach();
+    }
+    instancedSpriteComp_ = component;
+    if (const auto map = getMap()) {
+        map->updateActorOccupancy(*this);
+    }
+}
+
+bool Actor::isInstanceOnly() const {
+    return instancedSpriteComp_ && !spriteTexture_;
+}
+
+void Actor::refreshInstanceOccupancy() {
+    if (instancedSpriteComp_) {
+        if (const auto map = getMap()) {
+            map->updateActorOccupancy(*this);
+        }
     }
 }
 
@@ -228,6 +275,11 @@ void Actor::onCollision(const std::vector<Actor*>& other) {
 void Actor::onOverlap(const std::vector<Actor*>& other) {
     static_cast<void>(other);
 }
+
+void Actor::onInstanceCollision(Actor&,
+                                const std::vector<InstancedSpriteHit>&) {}
+
+void Actor::onInstanceOverlap(Actor&, const std::vector<InstancedSpriteHit>&) {}
 
 void Actor::destroy() {
     if (isDestroyed()) {
@@ -425,6 +477,7 @@ void Actor::setPosition(const sf::Vector2f& position) {
         child->_updatePositionFromParent();
     }
     syncMapCache();
+    refreshInstanceOccupancy();
 }
 
 void Actor::setRelativePosition(const sf::Vector2f& position) {
@@ -449,6 +502,7 @@ void Actor::move(const sf::Vector2f& offset) {
         child->_updatePositionFromParent();
     }
     syncMapCache();
+    refreshInstanceOccupancy();
 }
 
 sf::Angle Actor::getRotation() const {
@@ -470,6 +524,7 @@ void Actor::setRotation(sf::Angle angle) {
         child->_updateRotationFromParent();
     }
     syncMapCache();
+    refreshInstanceOccupancy();
 }
 
 void Actor::setRotationDegrees(float angle) {
@@ -484,6 +539,7 @@ void Actor::rotate(sf::Angle angle) {
         child->_updateRotationFromParent();
     }
     syncMapCache();
+    refreshInstanceOccupancy();
 }
 
 void Actor::rotateDegrees(float angle) {
@@ -519,6 +575,7 @@ void Actor::setScale(const sf::Vector2f& factors) {
         child->_updateScaleFromParent();
     }
     syncMapCache();
+    refreshInstanceOccupancy();
 }
 
 void Actor::scale(const sf::Vector2f& factor) {
@@ -528,6 +585,7 @@ void Actor::scale(const sf::Vector2f& factor) {
         child->_updateScaleFromParent();
     }
     syncMapCache();
+    refreshInstanceOccupancy();
 }
 
 void Actor::setRelativeScale(const sf::Vector2f& scale) {
@@ -544,6 +602,7 @@ sf::Vector2f Actor::getOrigin() const {
 void Actor::setOrigin(const sf::Vector2f& origin) {
     sf::Sprite::setOrigin(origin);
     syncMapCache();
+    refreshInstanceOccupancy();
 }
 
 sf::Vector2f Actor::getTranslation() const {
@@ -571,6 +630,9 @@ std::shared_ptr<ActorMapService> Actor::getMap() const {
 void Actor::setMap(const std::shared_ptr<ActorMapService>& inMap) {
     if (const std::shared_ptr<ActorMapService> previous = map_.lock();
         previous != nullptr && previous != inMap) {
+        if (instancedSpriteComp_) {
+            instancedSpriteComp_->release();
+        }
         cancelAsyncOperations();
         releaseEmitter();
         releaseBillboard();
@@ -659,6 +721,7 @@ void Actor::_updatePositionFromParent() {
     for (const std::shared_ptr<Actor>& child : children_) {
         child->_updatePositionFromParent();
     }
+    refreshInstanceOccupancy();
 }
 
 void Actor::_updateRotationFromParent() {
@@ -671,6 +734,7 @@ void Actor::_updateRotationFromParent() {
     for (const std::shared_ptr<Actor>& child : children_) {
         child->_updateRotationFromParent();
     }
+    refreshInstanceOccupancy();
 }
 
 void Actor::_updateScaleFromParent() {
@@ -682,6 +746,7 @@ void Actor::_updateScaleFromParent() {
     for (const std::shared_ptr<Actor>& child : children_) {
         child->_updateScaleFromParent();
     }
+    refreshInstanceOccupancy();
 }
 
 bool Actor::intersects(const Actor& other) const {
@@ -792,11 +857,21 @@ void Actor::setSpriteTexture(std::shared_ptr<sf::Texture> texture,
     spriteTexture_ = std::move(texture);
     sf::Sprite::setTexture(*spriteTexture_, resetRect);
     syncMapCache();
+    refreshInstanceOccupancy();
 }
 
 void Actor::setTexture(std::shared_ptr<sf::Texture> texture, bool resetRect) {
-    texture_ = texture;
-    setSpriteTexture(std::move(texture), resetRect);
+    if (!texture) {
+        sf::Sprite::setTexture(textureOrBlank(nullptr), true);
+        spriteTexture_.reset();
+        texture_.reset();
+        setTextureRect({});
+        syncMapCache();
+        refreshInstanceOccupancy();
+        return;
+    }
+    setSpriteTexture(texture, resetRect);
+    texture_ = std::move(texture);
 }
 
 void Actor::setTextureRect(const sf::IntRect& rectangle) {
@@ -804,6 +879,7 @@ void Actor::setTextureRect(const sf::IntRect& rectangle) {
     sf::Sprite::setTextureRect(rectangle);
     if (previousSize != rectangle.size) {
         syncMapCache();
+        refreshInstanceOccupancy();
     }
 }
 

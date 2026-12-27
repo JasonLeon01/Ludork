@@ -2,7 +2,11 @@
 
 #include "GridPointHash.hpp"
 #include <Gameplay/Actor.hpp>
+#include <Gameplay/Components/InstancedSpriteComponent.hpp>
 #include <array>
+#include <memory>
+#include <functional>
+#include <unordered_set>
 #include <unordered_map>
 #include <vector>
 #include <cstddef>
@@ -29,6 +33,16 @@ public:
     const std::vector<sf::Vector2i>* registeredCells(Actor* actor) const;
     const std::vector<Actor*>* findActorsAtCell(
         int x, int y, const std::optional<sf::Vector2u>& worldSize) const;
+    const std::vector<int>& instancesAtCell(Actor* actor,
+                                            sf::Vector2i cell) const;
+    using InstanceVisitor =
+        std::function<void(Actor&, int, const sf::FloatRect&)>;
+    void visitInstanceCandidates(sf::Vector2f minimum, sf::Vector2f maximum,
+                                 const std::optional<sf::Vector2u>& worldSize,
+                                 sf::Vector2u mapSize, const Actor* excluded,
+                                 const InstanceVisitor& visit) const;
+    std::size_t actorOrder(Actor* actor) const;
+    bool hasInstances() const;
     std::vector<Actor*> getActorsInRangeImpl(
         int x, int y, int radius, const Actor* excludedActor,
         const std::optional<sf::Vector2u>& worldSize) const;
@@ -41,8 +55,24 @@ private:
             cells;
         std::size_t occupiedCellCount = 0;
     };
-    void registerActorOccupancy(Actor& actor, std::vector<sf::Vector2i> cells,
-                                const std::optional<sf::Vector2u>& worldSize);
+    struct InstanceOccupancy {
+        std::weak_ptr<InstancedSpriteComponent> component;
+        sf::Transform transform;
+        struct Entry {
+            sf::FloatRect bounds;
+            sf::IntRect occupied;
+        };
+        std::unordered_map<int, Entry> entries;
+        std::unordered_map<IntPair, std::vector<int>, GridPointHash> ids;
+    };
+    void updateInstances(Actor& actor,
+                         const std::optional<sf::Vector2u>& worldSize);
+    void unregisterInstances(Actor& actor,
+                             const std::optional<sf::Vector2u>& worldSize);
+    void registerCell(Actor& actor, sf::Vector2i cell,
+                      const std::optional<sf::Vector2u>& worldSize);
+    void unregisterCell(Actor& actor, sf::Vector2i cell,
+                        const std::optional<sf::Vector2u>& worldSize);
     void insertActorInCell(std::vector<Actor*>& actors, Actor& actor);
     void reorderActorCells(const std::vector<Actor*>& actors,
                            const std::optional<sf::Vector2u>& worldSize);
@@ -54,5 +84,8 @@ private:
         sparseOccupancyPages_;
     std::unordered_map<Actor*, std::vector<sf::Vector2i>>
         registeredOccupancyCells_;
+    std::unordered_map<Actor*, InstanceOccupancy> instances_;
+    std::unordered_map<Actor*, std::unordered_set<int>> exteriorInstances_;
+    std::size_t instanceCount_ = 0;
 };
 }  // namespace ludork::global::game_map_base_impl

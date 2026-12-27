@@ -40,6 +40,7 @@ public:
         bool reflection = false;
         bool premultipliedSource = false;
         sf::Transform worldToLightUV;
+        std::shared_ptr<sf::rhi::Texture> instanceData;
     };
 
     struct ReflectionPage {
@@ -68,6 +69,7 @@ public:
                                      const Context& context);
     bool canBatchSprites(const MaterialResource& material,
                          MaterialCompiler::Pass pass);
+    static bool needsSpriteInstanceData(const MaterialResource& material);
     void clear();
     std::uint64_t bindCount() const;
 

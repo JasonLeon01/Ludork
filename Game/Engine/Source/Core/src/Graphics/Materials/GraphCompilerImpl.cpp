@@ -410,9 +410,11 @@ GraphCompilerImpl::Expression GraphCompilerImpl::evaluate(
             throw std::invalid_argument(
                 type + " is only available in the fragment stage: " + node.id);
         }
-        return {
-            type == schema::node_type::LocalUV ? "materialUV()" : "v_texCoord",
-            2};
+        if (type == schema::node_type::LocalUV) {
+            usesSpriteFrame_ = true;
+            return {"materialUV()", 2};
+        }
+        return {"v_texCoord", 2};
     }
     if (type == schema::node_type::LocalPosition) {
         return {"v_localPosition", 2};
@@ -426,6 +428,7 @@ GraphCompilerImpl::Expression GraphCompilerImpl::evaluate(
                 "FrameSize is only available in the fragment stage: " +
                 node.id);
         }
+        usesSpriteFrame_ = true;
         return {"materialFrameSize()", 2};
     }
     if (type == schema::node_type::SampleSprite ||
@@ -446,6 +449,10 @@ GraphCompilerImpl::Expression GraphCompilerImpl::evaluate(
             if (port == schema::port_name::RGBA) {
                 return {"original", 4, false};
             }
+        }
+        if (type == schema::node_type::SampleSprite ||
+            !node.inputs.contains(schema::port_name::UV)) {
+            usesSpriteFrame_ = true;
         }
         Expression uv =
             expect(input(node, schema::port_name::UV, {"materialUV()", 2}), 2,
@@ -787,6 +794,9 @@ GraphCompilerImpl::Surface GraphCompilerImpl::compile(unsigned int fields) {
 
 const std::string& GraphCompilerImpl::body() const {
     return body_;
+}
+bool GraphCompilerImpl::usesSpriteFrame() const {
+    return usesSpriteFrame_;
 }
 const std::vector<MaterialCompiler::Uniform>& GraphCompilerImpl::uniforms()
     const {

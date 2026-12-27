@@ -120,6 +120,8 @@ public:
     void drawSprite(const Sprite& sprite, sf::RenderTarget& target,
                     const sf::RenderStates& states, float time,
                     const ReflectionPages* pages = nullptr);
+    void drawInstances(const Sprite& sprite, sf::RenderTarget& target,
+                       const sf::RenderStates& states, float time);
     void flushSpriteBatch(
         sf::RenderTarget& target, const sf::RenderStates& baseStates,
         const PreparedSprite& batch,

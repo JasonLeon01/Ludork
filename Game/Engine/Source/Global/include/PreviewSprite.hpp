@@ -2,6 +2,7 @@
 
 #include <CoreMinimal.hpp>
 #include <General/SurfaceProperties.hpp>
+#include <Gameplay/Components/InstancedSpriteComponent.hpp>
 #include <Runtime/RuntimeData.hpp>
 
 BIND_CLASS(copyable = true, table_init = true, metadata = false)
@@ -10,6 +11,8 @@ struct PreviewSprite {
     std::string layer;
     BIND_PROPERTY()
     std::shared_ptr<sf::Texture> texture;
+    BIND_PROPERTY()
+    std::shared_ptr<InstancedSpriteComponent> instancedSpriteComp;
     BIND_PROPERTY()
     sf::IntRect rect;
     BIND_PROPERTY()

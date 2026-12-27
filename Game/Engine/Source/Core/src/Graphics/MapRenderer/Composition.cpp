@@ -108,7 +108,8 @@ void MapRenderer::Impl::prepareSprites(const Scene& scene,
         }
         entry.inView = false;
         entry.reflections = nullptr;
-        if (sprite.texture && visibleLayer) {
+        if (sprite.texture && sprite.textureRect.size.x != 0 &&
+            sprite.textureRect.size.y != 0 && visibleLayer) {
             const auto resource =
                 sprite.materialResource
                     ? sprite.materialResource
@@ -138,8 +139,9 @@ void MapRenderer::Impl::prepareSprites(const Scene& scene,
             entry.resource.reset();
             entry.parameters.clear();
         }
-        if (visibleLayer && (entry.resource || hooks.beforeSprite ||
-                             hooks.afterSprite || hooks.drawDistortion)) {
+        if (visibleLayer &&
+            (entry.resource || sprite.instances || hooks.beforeSprite ||
+             hooks.afterSprite || hooks.drawDistortion)) {
             const auto found = regionPriorities.find(sprite.regionId);
             const int priority =
                 found == regionPriorities.end() ? 0 : found->second;

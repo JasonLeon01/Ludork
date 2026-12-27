@@ -85,6 +85,11 @@ std::shared_ptr<sf::Shader> MaterialProgramCache::bind(
     const MaterialResource& material, const RuntimeData::Map& parameters,
     MaterialCompiler::Pass pass, const Context& context) {
     Impl::Program& program = impl_->program(material, pass);
+    if (context.instanceData && !program.activeContext.instanceData) {
+        throw std::runtime_error(
+            "Missing sprite instance sampler. Export the material: " +
+            material.path());
+    }
 #ifdef __EMSCRIPTEN__
     if (program.uniformRevision != *program.sharedUniformRevision) {
         program.contextState.initialized = false;
@@ -108,6 +113,20 @@ bool MaterialProgramCache::canBatchSprites(const MaterialResource& material,
     }
     const Impl::Program& program = impl_->program(material, pass);
     return !program.activeContext.textureRect && !program.usesLocalPosition;
+}
+
+bool MaterialProgramCache::needsSpriteInstanceData(
+    const MaterialResource& material) {
+    const auto& sources =
+        MaterialGenerated::sources(material, MaterialCompiler::Pass::Color);
+    if (!sources.usesSpriteFrame.has_value() && !material.path().empty()) {
+        throw std::runtime_error(
+            "Export the material to use it with instanced sprites: " +
+            material.path());
+    }
+    return sources.usesSpriteFrame.value_or(false) ||
+           sources.usesLocalPosition ||
+           material.maximumVertexOffset() != sf::Vector2f{};
 }
 
 void MaterialProgramCache::clear() {
@@ -195,6 +214,7 @@ MaterialProgramCache::Impl::Program& MaterialProgramCache::Impl::program(
     value.activeContext.ambientLight = has("u_ambientLight");
     value.activeContext.directLight = has("u_directLight");
     value.activeContext.reflectionSource = has("u_reflectionSource");
+    value.activeContext.instanceData = has("u_instanceData");
     value.cachedParameters.reserve(sources.uniforms.size());
     for (const MaterialCompiler::Uniform& uniform : sources.uniforms) {
         if (!value.activeUniforms.contains(uniform.name)) {
@@ -363,6 +383,13 @@ void MaterialProgramCache::Impl::context(Program& program,
     const bool force = !state.initialized;
     if (active.texture && force) {
         shader.setUniform("u_texture", sf::Shader::CurrentTexture);
+    }
+    if (active.instanceData &&
+        (force || state.instanceData != context.instanceData)) {
+        shader.setUniform("u_instanceBatch", context.instanceData ? 1.f : 0.f);
+        sf::rhi::getShader(shader)->setSampler(
+            "u_instanceData", context.instanceData, !context.instanceData);
+        state.instanceData = context.instanceData;
     }
     if (active.time && (force || state.time != context.time)) {
         shader.setUniform("u_time", context.time);

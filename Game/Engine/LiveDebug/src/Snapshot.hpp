@@ -21,6 +21,7 @@ public:
 private:
     LuaValue actorIds_;
     LuaValue actorsById_;
+    LuaValue instanceSnapshots_;
     std::uint64_t nextActorId_{};
 };
 
