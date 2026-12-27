@@ -42,6 +42,9 @@ end
 local function copyData(source)
     return {
         texturePath = source.texturePath,
+        instancedSpriteComp = source.instancedSpriteComp ~= nil
+            and ComponentsFunctions.componentFromData(Engine.InstancedSpriteComponent, source.instancedSpriteComp)
+            or nil,
         rect = source.rect:copy(),
         translation = source.translation:copy(),
         rotation = source.rotation,
@@ -71,6 +74,7 @@ function ActorPreviews:_getTemplate(classPath)
     ---@type Global.Data.ActorPreviewData
     local data = {
         texturePath = classModel.texturePath or "",
+        instancedSpriteComp = classModel.instancedSpriteComp,
         rect = classModel.defaultRect:copy(),
         translation = classModel.defaultTranslation:copy(),
         rotation = classModel.defaultRotation,
@@ -173,6 +177,12 @@ function ActorPreviews:_get(classPath, classVarChanges, ancestors)
                         data.materialParameters = {}
                     end
                     data[target] = resolved
+                elseif key == "instancedSpriteComp" then
+                    assert(Class.isInstance(value, "table"), "Sprite component override must be a table")
+                    ---@cast value table<string, Global.Data.ClassVarValue>
+                    data.instancedSpriteComp = BlueprintActorOverrides.ResolveInstancedSprites(
+                        data.instancedSpriteComp, value
+                    )
                 elseif key == "childActorComp" and template.componentType ~= nil then
                     assert(
                         Class.isInstance(value, "table"), "Blueprint component override childActorComp must be a table"

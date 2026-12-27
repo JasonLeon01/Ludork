@@ -1,21 +1,22 @@
 ---@meta Global.Data.ActorPreviews
 
 ---@class Global.Data.ActorPreviewData
----@field texturePath        string
----@field rect               sf.IntRect
----@field translation        sf.Vector2f
----@field rotation           number
----@field scale              sf.Vector2f
----@field origin             sf.Vector2f
----@field visible            boolean
----@field surfaceProperties  Engine.SurfaceProperties
----@field material           string
----@field materialParameters table<string, any>
----@field conditionVariable  string
----@field conditionOperator  string
----@field conditionValue     number | boolean | string
----@field child              Global.Data.ActorPreviewData | nil
----@field childOffset        sf.Vector2f
+---@field texturePath         string
+---@field instancedSpriteComp Engine.InstancedSpriteComponent | nil
+---@field rect                sf.IntRect
+---@field translation         sf.Vector2f
+---@field rotation            number
+---@field scale               sf.Vector2f
+---@field origin              sf.Vector2f
+---@field visible             boolean
+---@field surfaceProperties   Engine.SurfaceProperties
+---@field material            string
+---@field materialParameters  table<string, any>
+---@field conditionVariable   string
+---@field conditionOperator   string
+---@field conditionValue      number | boolean | string
+---@field child               Global.Data.ActorPreviewData | nil
+---@field childOffset         sf.Vector2f
 
 ---@class Global.Data.ActorPreviewTemplate
 ---@field classModel     Class.ClassType<any>

@@ -19,6 +19,20 @@ local _METADATA = {
         MapViewRect = {
             type = "sf.IntRect",
         },
+        screenToWorldPosition = {
+            type = "function",
+            parameters = { "self", "position", self = { "Global.GameMap", "GameMap" }, position = "sf.Vector2i" },
+            default = { [1] = "self" },
+            ["return"] = { "point", point = "sf.Vector2f" },
+            Pure = true,
+        },
+        pickInstanceAtScreenPosition = {
+            type = "function",
+            parameters = { "self", "position", self = { "Global.GameMap", "GameMap" }, position = "sf.Vector2i" },
+            default = { [1] = "self" },
+            ["return"] = { "hit", hit = { "Engine", "InstancedSpriteHit" } },
+            Pure = true,
+        },
         getPlayer = {
             type = "function",
             parameters = {

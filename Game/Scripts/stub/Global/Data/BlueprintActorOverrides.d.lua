@@ -24,4 +24,9 @@ function BlueprintActorOverrides.ResolveValue(owner, actorType, key, value, desc
 ---@return boolean
 function BlueprintActorOverrides.IsBlueprintOnly(descriptor) end
 
+---@param component Engine.InstancedSpriteComponent | nil
+---@param changes   table<string, Global.Data.ClassVarValue> | nil
+---@return Engine.InstancedSpriteComponent
+function BlueprintActorOverrides.ResolveInstancedSprites(component, changes) end
+
 return BlueprintActorOverrides

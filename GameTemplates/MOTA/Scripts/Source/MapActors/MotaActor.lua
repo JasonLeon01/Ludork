@@ -1,9 +1,8 @@
 local Engine = require("Engine")
+local InstanceContacts = require("Global.GameMap.InstanceContacts")
 local MovementLatentOutput = require("Enums.MovementLatentOutput")
 local BaseActor = require("Global.BaseActor")
 local Pathfinding = require("Source.MapActors.MotaActor.Pathfinding")
-
-local Actor = Engine.Actor
 
 ---@class Source.MapActors.MotaActor
 local MotaActor = {}
@@ -35,28 +34,6 @@ function MotaActor:moveTo(destination)
     return found
 end
 
----@param actor  Source.MapActors.MotaActor
----@param map    Engine.ActorMapService
----@param target sf.Vector2i
-local function dispatchCollision(actor, map, target)
-    local others = map:getCollision(actor, target)
-    if #others == 0 then
-        return
-    end
-    Actor.BlueprintEvent(actor, Actor, "onCollision", { other = others })
-    for _, other in ipairs(others) do
-        if actor:isDestroyed() or not actor:isVisibleInHierarchy() then
-            break
-        end
-        if not other:isDestroyed() and other:isVisibleInHierarchy() then
-            Actor.BlueprintEvent(other, Actor, "onCollision", { other = { actor } })
-            if other:isDestroyed() or not other:isVisibleInHierarchy() then
-                break
-            end
-        end
-    end
-end
-
 function MotaActor:MapMove(offset)
     local map = self:getMap()
     if not self._moveEnabled or map == nil or self._moveDestination ~= nil then
@@ -69,7 +46,7 @@ function MotaActor:MapMove(offset)
         return false
     end
     if not map:isPassable(self, target) then
-        dispatchCollision(self, map, target)
+        InstanceContacts.DispatchCollision(self, map, target)
         return false
     end
     local cellSize = Engine.GetCellSize()
@@ -181,18 +158,7 @@ function MotaActor:_dispatchArrival(map, position)
     if not stillAtArrival(self, map, position) then
         return false
     end
-    local others = map:getOverlaps(self)
-    if #others > 0 then
-        Actor.BlueprintEvent(self, Actor, "onOverlap", { other = others })
-        for _, other in ipairs(others) do
-            if not stillAtArrival(self, map, position) then
-                return false
-            end
-            if not other:isDestroyed() and other:isVisibleInHierarchy() and other:getMap() == map then
-                Actor.BlueprintEvent(other, Actor, "onOverlap", { other = { self } })
-            end
-        end
-    end
+    InstanceContacts.DispatchOverlaps(self, map, position)
     if not stillAtArrival(self, map, position) then
         return false
     end

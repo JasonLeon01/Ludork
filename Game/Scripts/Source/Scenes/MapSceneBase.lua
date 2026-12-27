@@ -101,6 +101,13 @@ function Scene:getPlayer()
     return self.player
 end
 
+function Scene:peekGameMap()
+    if not Class.hasOwnField(self, "_maps") then
+        return nil
+    end
+    return self._maps:peekGameMap()
+end
+
 function Scene:getGameMap()
     return self._maps:getGameMap()
 end

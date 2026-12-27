@@ -212,7 +212,9 @@ function Flight:update(dt)
     local elapsed = math.min(dt, 0.2)
     local steps = math.max(1, math.ceil(elapsed * 30))
     for _ = 1, steps do
-        self:_step(elapsed / steps)
+        if not self:_step(elapsed / steps) then
+            return
+        end
         if not self:isPlaying() then
             break
         end
@@ -223,9 +225,32 @@ function Flight:update(dt)
     end
 end
 
+function Flight:_syncPlayerPosition()
+    local position = self._player:getPosition()
+    self.x, self.y = position.x + 16, position.y + 16
+    self.map:updateActorOccupancy(self._player)
+    self._resync = false
+end
+
 function Flight:_step(dt)
+    if not self.movement:isActivePlayer(self._player) then
+        self.movement:clearContacts()
+        self._resync = true
+        return false
+    end
+    if self._resync then
+        self:_syncPlayerPosition()
+    end
     self.x, self.y = self.movement:move(self.x, self.y, self.top, dt)
     self._player:setPosition(sf.Vector2f.new(self.x - 16, self.y - 16))
+    if not self.movement:dispatchContacts(self._player, self.x, self.y) then
+        if self.movement:isActivePlayer(self._player) then
+            self:_syncPlayerPosition()
+        else
+            self._resync = true
+        end
+        return false
+    end
     if self._protection > 0 then
         self._protection = math.max(0, self._protection - dt)
         local flash = math.floor(self._protection * 12) % 2 == 1
@@ -238,7 +263,7 @@ function Flight:_step(dt)
         end
     end
     if self.phase == "advance" and self:_advance(dt) then
-        return
+        return true
     end
     self._cooldown = self._cooldown - dt
     if self._cooldown <= 0 then
@@ -258,6 +283,7 @@ function Flight:_step(dt)
             end
         end
     end
+    return true
 end
 
 function Flight:dispose()

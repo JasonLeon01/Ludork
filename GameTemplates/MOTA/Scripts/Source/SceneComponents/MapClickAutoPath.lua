@@ -1,13 +1,11 @@
 local Engine = require("Engine")
-local GlobalCore = require("GlobalCore")
+local InstanceContacts = require("Global.GameMap.InstanceContacts")
 local ComponentBase = require("Global.Components.ComponentBase")
 local Pool = require("Global.Pool")
 local MovementSpecials = require("Source.Utils.MovementSpecials")
 local MapClickAutoPathRuntime = require("Source.SceneComponents.MapClickAutoPathRuntime")
 
-local Display = GlobalCore.Display
 local Input = Engine.Input
-local Actor = Engine.Actor
 local NEIGHBOUR_OFFSET_DOWN = sf.Vector2i.new(0, 1)
 local NEIGHBOUR_OFFSET_UP = sf.Vector2i.new(0, -1)
 local NEIGHBOUR_OFFSET_RIGHT = sf.Vector2i.new(1, 0)
@@ -261,18 +259,7 @@ end
 
 ---@param player Source.MapActors.Player.Player
 function MapClickAutoPath:_dispatchInstantMoveOverlaps(player)
-    local overlaps = self._parent:getOverlaps(player)
-    if not bool(overlaps) then
-        return
-    end
-    Actor.BlueprintEvent(player, Actor, "onOverlap", {
-        other = overlaps
-    })
-    for _, overlap in ipairs(overlaps) do
-        Actor.BlueprintEvent(overlap, Actor, "onOverlap", {
-            other = { player }
-        })
-    end
+    InstanceContacts.DispatchOverlaps(player, self._parent, player:getPosition())
 end
 
 ---@param actor           Source.MapActors.MotaActor
@@ -384,8 +371,7 @@ end
 
 ---@return sf.Vector2i | nil
 function MapClickAutoPath:_getMouseMapPosition()
-    local mousePos = Input.getMousePosition()
-    return self:_getInputMapPosition(mousePos.x, mousePos.y)
+    return self:_getInputMapPosition(Input.getMousePosition())
 end
 
 ---@return sf.Vector2i | nil
@@ -394,32 +380,16 @@ function MapClickAutoPath:_getTouchMapPosition()
     if touchPos == nil then
         return nil
     end
-    return self:_getInputMapPosition(touchPos.x, touchPos.y)
+    return self:_getInputMapPosition(touchPos)
 end
 
----@param positionX number
----@param positionY number
+---@param position sf.Vector2i
 ---@return sf.Vector2i | nil
-function MapClickAutoPath:_getInputMapPosition(positionX, positionY)
-    local scale = Display.getScale()
-    if scale > 0.0 then
-        positionX = math.floor(positionX / scale)
-        positionY = math.floor(positionY / scale)
-    end
-    local mapViewRect = self._parent:getMapViewRect()
-    local mapViewPixel = Pool.Get("sf.Vector2i", sf.Vector2i, {
-        x = positionX,
-        y = positionY
-    })
-    if not mapViewRect:contains(mapViewPixel) then
-        Pool.Put("sf.Vector2i", mapViewPixel)
+function MapClickAutoPath:_getInputMapPosition(position)
+    local worldPos = self._parent:screenToWorldPosition(position)
+    if worldPos == nil then
         return nil
     end
-    mapViewPixel.x = mapViewPixel.x - mapViewRect.position.x
-    mapViewPixel.y = mapViewPixel.y - mapViewRect.position.y
-    local camera = assert(self._parent:getCamera(), "Map click pathfinding requires a camera")
-    local worldPos = camera:mapPixelToCoords(mapViewPixel)
-    Pool.Put("sf.Vector2i", mapViewPixel)
     local mapPosition = sf.Vector2i.new(
         math.floor(worldPos.x / Engine.GetCellSize()), math.floor(worldPos.y / Engine.GetCellSize())
     )

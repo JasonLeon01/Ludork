@@ -1,13 +1,19 @@
 ---@meta Source.Stg.Movement
 
+---@alias Source.Stg.Movement.Contacts table<Engine.InstancedSpriteComponent, table<integer, boolean>>
+
 ---@class Source.Stg.Movement
----@field private _tiles   boolean[][]
----@field private _size    sf.Vector2i
----@field private _gesture "stick" | "drag" | nil
----@field private _grabX   number
----@field private _grabY   number
----@field private _stickX  number
----@field private _stickY  number
+---@field private _map         GameMap
+---@field private _pending     Engine.InstancedSpriteHit[] | nil
+---@field private _blocked     Source.Stg.Movement.Contacts | nil
+---@field private _overlapping Source.Stg.Movement.Contacts | nil
+---@field private _tiles       boolean[][]
+---@field private _size        sf.Vector2i
+---@field private _gesture     "stick" | "drag" | nil
+---@field private _grabX       number
+---@field private _grabY       number
+---@field private _stickX      number
+---@field private _stickY      number
 local Movement = {}
 
 --- Snapshot an ordinary map's terrain passability for the current stage.
@@ -41,6 +47,27 @@ function Movement:_input(x, y, distance) end
 ---@param y number
 ---@return boolean
 function Movement:isBlocked(x, y) end
+
+---@private
+---@param x      number
+---@param y      number
+---@param player Engine.Actor | nil
+---@return boolean
+function Movement:_fits(x, y, player) end
+
+--- Forget contacts when a movement step is interrupted.
+function Movement:clearContacts() end
+
+---@param player Engine.Actor
+---@return boolean
+function Movement:isActivePlayer(player) end
+
+--- Dispatch contacts once when the player enters a sprite instance or starts pushing against it.
+---@param player Engine.Actor
+---@param x      number
+---@param y      number
+---@return boolean False if a callback moved, hid, destroyed, detached or replaced the player.
+function Movement:dispatchContacts(player, x, y) end
 
 --- Move the player's centre in world pixels inside the current viewport.
 ---@param x   number

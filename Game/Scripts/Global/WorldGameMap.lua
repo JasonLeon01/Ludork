@@ -36,7 +36,7 @@ local function isActorPositionReady(world, actor, position)
     if not world:isSparseWorldGameplayPositionReady(position) then
         return false
     end
-    for _, occupiedPosition in ipairs(actor:getOccupiedMapCellsAtMapPosition(position)) do
+    for _, occupiedPosition in ipairs(world:_getInteractionCells(actor, position)) do
         if not world:isSparseWorldGameplayPositionReady(occupiedPosition) then
             return false
         end

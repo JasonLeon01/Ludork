@@ -36,22 +36,41 @@ end
 
 local function applyTexture(actor, loadTexture)
     local texturePath = actor.texturePath
-    if texturePath == nil then
-        texturePath = ""
+    if not bool(texturePath) then
+        actor:setTexture(nil, true)
+        return
     end
-    local texture = bool(texturePath) and loadTexture(texturePath) or nil
-    if texture ~= nil then
-        actor:setTexture(texture, true)
-    end
+    actor:setTexture(loadTexture(texturePath), true)
     local rect = actor.defaultRect
     if rect ~= nil then
         actor:setTextureRect(rect)
     end
 end
 
+function BlueprintActorOverrides.ResolveInstancedSprites(component, changes)
+    local fields = component ~= nil and ComponentsFunctions.componentToData(component) or {}
+    if changes ~= nil then
+        if changes.material ~= nil and fields.material ~= changes.material then
+            fields.materialParameters = {}
+        end
+        for key, value in pairs(changes) do
+            assert(
+                Engine.resolveAttrMetadata(Engine.InstancedSpriteComponent, key) ~= nil,
+                "Unknown sprite component member " .. tostring(key)
+            )
+            fields[key] = value
+        end
+    end
+    return ComponentsFunctions.componentFromData(Engine.InstancedSpriteComponent, fields)
+end
+
 local function applyComponentChange(actor, componentName, componentType, value)
     assert(Class.isInstance(value, "table"), "Blueprint component override " .. componentName .. " must be a table")
     local component = actor[componentName]
+    if componentType == Engine.InstancedSpriteComponent then
+        actor[componentName] = BlueprintActorOverrides.ResolveInstancedSprites(component, value)
+        return
+    end
     assert(
         Class.isInstance(component, componentType),
         "Blueprint component field " .. componentName .. " is not an instance of its declared type"

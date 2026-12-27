@@ -8,21 +8,30 @@ end
 
 local GameMap = {}
 
----@return GameMap | nil
-local function getCurrentGameMap()
-    return loadContext().RequireSceneMap():getGameMap()
+function GameMap.GetCurrentGameMap()
+    local GlobalCore = require("GlobalCore")
+    local scene = GlobalCore.SceneManager.getScene()
+    if scene == nil then
+        return nil
+    end
+    local MapSceneBase = require("Source.Scenes.MapSceneBase")
+    if not Class.isInstance(scene, MapSceneBase) then
+        return nil
+    end
+    ---@cast scene Source.Scenes.MapSceneBase
+    return scene:peekGameMap()
 end
 
 function GameMap.IsLayerVisible(layerName)
-    return assert(getCurrentGameMap(), "No active game map"):isLayerVisible(layerName)
+    return assert(GameMap.GetCurrentGameMap(), "No active game map"):isLayerVisible(layerName)
 end
 
 function GameMap.SetLayerVisible(layerName, visible)
-    assert(getCurrentGameMap(), "No active game map"):setLayerVisible(layerName, visible)
+    assert(GameMap.GetCurrentGameMap(), "No active game map"):setLayerVisible(layerName, visible)
 end
 
 function GameMap.GetActorByTag(tag)
-    local gameMap = getCurrentGameMap()
+    local gameMap = GameMap.GetCurrentGameMap()
     if gameMap == nil then
         return nil
     end
@@ -30,7 +39,7 @@ function GameMap.GetActorByTag(tag)
 end
 
 function GameMap.GetAllActors()
-    local gameMap = getCurrentGameMap()
+    local gameMap = GameMap.GetCurrentGameMap()
     if gameMap == nil then
         return {}
     end

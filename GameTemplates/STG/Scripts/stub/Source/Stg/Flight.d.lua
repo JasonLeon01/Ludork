@@ -32,6 +32,7 @@
 ---@alias Source.Stg.Phase "fight" | "advance" | "intro" | "outro" | "transfer" | "clear" | "over" | "title"
 
 ---@class Source.Stg.Flight
+---@field private _resync     boolean | nil
 ---@field new                 fun(map: GameMap, stage: Source.Stg.Stage, pilot: Source.Stg.Pilot): Source.Stg.Flight
 ---@field map                 GameMap
 ---@field stage               Source.Stg.Stage
@@ -92,7 +93,11 @@ function Flight:_confirm() end
 function Flight:isPlaying() end
 
 ---@private
+function Flight:_syncPlayerPosition() end
+
+---@private
 ---@param dt number
+---@return boolean False when the current frame must stop after a player state change.
 function Flight:_step(dt) end
 
 ---@param dt number

@@ -72,6 +72,7 @@ function FloorMapPreview:_append(appearance, tag, layer, position, parentIndex, 
     local sprite = GlobalCore.PreviewSprite.new({
         layer = layer,
         texture = texture,
+        instancedSpriteComp = appearance.instancedSpriteComp,
         rect = appearance.rect,
         position = position,
         mapPosition = sf.Vector2i.new(

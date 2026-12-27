@@ -280,10 +280,16 @@ end
 
 ---@param self GameMapImplState
 function GameMapActors.HasPathBlockingOverlapActor(self, actor, targetPosition)
-    for _, cell in ipairs(actor:getOccupiedMapCellsAtMapPosition(targetPosition)) do
+    for _, cell in ipairs(self:_getInteractionCells(actor, targetPosition)) do
         for _, other in ipairs(self:getOverlapsAt(cell.x, cell.y, actor)) do
-            if Actor.HasBlueprintEvent(other, "onOverlap") and not other:getCollisionEnabled() then
-                return true
+            if not other:getCollisionEnabled() then
+                if Actor.HasBlueprintEvent(other, "onOverlap") then
+                    return true
+                end
+                if other.instancedSpriteComp ~= nil and self:_hasInstanceAtCell(other, cell)
+                    and Actor.HasBlueprintEvent(other, "onInstanceOverlap") then
+                    return true
+                end
             end
         end
     end

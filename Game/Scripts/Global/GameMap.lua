@@ -457,13 +457,17 @@ function GameMap:playActorPixelShatterEffect(actor)
 end
 
 function GameMap:preparePathTransitionQuery(actor, start, goal)
-    local blockers = {}
+    local blockers, instanceBlockers = {}, {}
     for _, other in ipairs(self:getAllActors()) do
-        if not other:getCollisionEnabled() and Actor.HasBlueprintEvent(other, "onOverlap") then
-            blockers[#blockers + 1] = other
+        if not other:getCollisionEnabled() then
+            if Actor.HasBlueprintEvent(other, "onOverlap") then
+                blockers[#blockers + 1] = other
+            elseif other.instancedSpriteComp ~= nil and Actor.HasBlueprintEvent(other, "onInstanceOverlap") then
+                instanceBlockers[#instanceBlockers + 1] = other
+            end
         end
     end
-    return self:_createPathTransitionQuery(actor, start, goal, blockers)
+    return self:_createPathTransitionQuery(actor, start, goal, blockers, instanceBlockers)
 end
 
 function GameMap:findPathResult(start, goal, actor, excludedAnchors)
@@ -564,6 +568,26 @@ end
 
 function GameMap:setPlayer(player)
     return GameMapPresentation.SetPlayer(self, player)
+end
+
+function GameMap:screenToWorldPosition(position)
+    local scale = Display.getScale()
+    local pixel = scale > 0 and sf.Vector2i.new(math.floor(position.x / scale), math.floor(position.y / scale))
+        or position
+    local view = self:getMapViewRect()
+    local camera = self:getCamera()
+    if camera == nil or not view:contains(pixel) then
+        return nil
+    end
+    return camera:mapPixelToCoords(pixel - view.position)
+end
+
+function GameMap:pickInstanceAtScreenPosition(position)
+    local point = self:screenToWorldPosition(position)
+    if point ~= nil then
+        return self:pickInstance(point)
+    end
+    return nil
 end
 
 function GameMap:worldToMapViewPosition(position)

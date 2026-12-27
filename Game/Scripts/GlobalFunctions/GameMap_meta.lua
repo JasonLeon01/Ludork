@@ -1,6 +1,12 @@
 local _METADATA = {
     GameMap = {
         attrs = {},
+        GetCurrentGameMap = {
+            type = "function",
+            parameters = {},
+            ["return"] = { "map", map = { "Global.GameMap", "GameMap" } },
+            Pure = true,
+        },
         IsLayerVisible = {
             type = "function",
             parameters = { "layerName", layerName = "string" },
