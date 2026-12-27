@@ -262,7 +262,7 @@ public sealed partial class BlueprintPreviewService : IDisposable
     private ActorVisualDescriptor? createActorVisual(ResolvedBlueprintClass resolved, string blueprintReference,
         string texturePath, PixelSize? sourceSize)
     {
-        InstancedSpriteVisual? instances = InstancedSpriteVisual.FromPreset(getResolvedValue(resolved, InstancedSpriteFields.Name));
+        InstancedSpriteVisual? instances = InstancedSpriteVisual.FromPreset(resolved.ComponentsOfType(InstancedSpriteFields.ComponentType).FirstOrDefault()?.Value);
         if (sourceSize is null && instances is null)
             return null;
         PixelSize textureSize = sourceSize.GetValueOrDefault();

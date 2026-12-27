@@ -1,9 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Threading;
 using Ludork.Models;
 using Ludork.Services;
@@ -69,8 +66,6 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
 
     private event Action<string>? sourceChanged;
     public event EventHandler<BlueprintVariableValueChangedEventArgs>? ValueChanged;
-    public event EventHandler<BlueprintComponentFieldsEventArgs>? ComponentAddRequested;
-    public event EventHandler<BlueprintComponentFieldEventArgs>? ComponentRemoveRequested;
 
     public IReadOnlyList<BlueprintVariableField> Fields => fields;
     internal ResourcePreviewContext? ResourcePreviews { get; set; }
@@ -81,8 +76,6 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
     public Func<BlueprintVariableEditorRequest, Control?>? PathActionFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control?>? CustomValueEditorFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control>? PlainTextEditorFactory { get; set; }
-    internal Func<BlueprintVariableField, bool>? CanAddComponent { get; set; }
-    public Func<BlueprintVariableField, bool>? CanRemoveComponent { get; set; }
 
     public IGameVariableCatalog? GameVariables
     {
@@ -162,6 +155,11 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
     }
 
     public bool ShowSourceGroups { get; set; }
+    internal string? ComponentName { get; set; }
+    internal LiveComponentList? RuntimeList { get; set; }
+
+    private bool usesMaterialField(BlueprintVariableField field, string name)
+        => field.Name == name && (ComponentName is null || field.IsInstancedSpriteMember);
 
     public void SetFields(IEnumerable<BlueprintVariableField> nextFields)
     {
@@ -241,19 +239,9 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
 
     private IEnumerable<bool> buildFieldRows()
     {
-        List<BlueprintVariableField> componentFields = fields
-            .Where(field => field.IsComponent && !field.IsMultiSelection)
-            .ToList();
-        if (componentFields.Count > 0)
-        {
-            addComponentRow(componentFields);
-            yield return true;
-        }
-
-        IEnumerable<BlueprintVariableField> variableFields = fields.Where(field => !field.IsComponent || field.IsMultiSelection);
         if (ShowSourceGroups)
         {
-            foreach (IGrouping<string?, BlueprintVariableField> group in variableFields.GroupBy(
+            foreach (IGrouping<string?, BlueprintVariableField> group in fields.GroupBy(
                 field => field.SourceClass, StringComparer.Ordinal))
             {
                 Grid target = string.IsNullOrWhiteSpace(group.Key) ? form : addSourceGroup(group.Key);
@@ -266,7 +254,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         }
         else
         {
-            foreach (BlueprintVariableField field in variableFields)
+            foreach (BlueprintVariableField field in fields)
             {
                 addFieldRow(field, form);
                 yield return true;
@@ -322,128 +310,6 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         SetFields(nextFields);
     }
 
-    internal async Task EditComponentAsync(BlueprintVariableField field)
-    {
-        if (TopLevel.GetTopLevel(this) is not Window owner)
-            return;
-        using IDisposable interaction = BeginInteraction();
-        JsonObject? result = await BlueprintStructureWindow.ShowAsync(
-            owner,
-            getDisplayName(field),
-            materializeStructureFields(field),
-            getFieldValue(field) as JsonObject,
-            AssetsDirectory,
-            CellSize,
-            GameVariables,
-            isReadOnly || field.IsReadOnly,
-            enums: EnumService, previews: ResourcePreviews);
-        if (result is not null && fields.Contains(field))
-            commit(field, result, true);
-    }
-
-    private void addComponentRow(IReadOnlyList<BlueprintVariableField> componentFields)
-    {
-        List<BlueprintVariableField> activeFields = componentFields
-            .Where(field => getFieldValue(field) is not null)
-            .ToList();
-        List<BlueprintVariableField> addableFields = componentFields
-            .Where(field => getFieldValue(field) is null && (CanAddComponent?.Invoke(field) ?? true))
-            .ToList();
-        List<ListBoxItem> items = [];
-        foreach (BlueprintVariableField field in activeFields)
-        {
-            ListBoxItem item = new()
-            {
-                Content = new HintedTextPresenter
-                {
-                    Text = getDisplayName(field),
-                },
-                Tag = field,
-            };
-            string description = field.Description;
-            if (!string.IsNullOrWhiteSpace(description))
-                ToolTip.SetTip(item, description);
-            items.Add(item);
-        }
-
-        ListBox list = new()
-        {
-            ItemsSource = items,
-            Height = Math.Max(72, Math.Min(160, items.Count * 28 + 12)),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        Task editSelectedComponentAsync() => list.SelectedItem is ListBoxItem { Tag: BlueprintVariableField field }
-            ? EditComponentAsync(field) : Task.CompletedTask;
-        list.DoubleTapped += async (_, _) => await editSelectedComponentAsync();
-        list.AddHandler(KeyDownEvent, async (_, args) =>
-        {
-            if (args.Key != Key.Space || args.KeyModifiers != KeyModifiers.None || list.SelectedItem is null)
-                return;
-            args.Handled = true;
-            await editSelectedComponentAsync();
-        }, RoutingStrategies.Tunnel);
-        if (items.Count > 0)
-            list.SelectedIndex = 0;
-
-        Button add = new()
-        {
-            Content = "+",
-            Width = 24,
-            Height = EditorInputs.FieldMinHeight,
-            Padding = new Thickness(0),
-            IsEnabled = !isReadOnly && ComponentAddRequested is not null && addableFields.Count > 0,
-        };
-        add.Click += (_, _) => ComponentAddRequested?.Invoke(
-            this,
-            new BlueprintComponentFieldsEventArgs(addableFields));
-        Button remove = new()
-        {
-            Content = "-",
-            Width = 24,
-            Height = EditorInputs.FieldMinHeight,
-            Padding = new Thickness(0),
-        };
-        void updateRemoveState()
-        {
-            remove.IsEnabled = !isReadOnly
-                && ComponentRemoveRequested is not null
-                && list.SelectedItem is ListBoxItem selected
-                && selected.Tag is BlueprintVariableField field
-                && (CanRemoveComponent?.Invoke(field) ?? true);
-        }
-        remove.Click += (_, _) =>
-        {
-            if (list.SelectedItem is ListBoxItem selected
-                && selected.Tag is BlueprintVariableField field)
-            {
-                ComponentRemoveRequested?.Invoke(this, new BlueprintComponentFieldEventArgs(field));
-            }
-        };
-        list.SelectionChanged += (_, _) => updateRemoveState();
-        updateRemoveState();
-        StackPanel buttons = new()
-        {
-            Orientation = Orientation.Vertical,
-            Spacing = 4,
-            Children =
-            {
-                add,
-                remove,
-            },
-        };
-        Grid container = new()
-        {
-            ColumnDefinitions = new ColumnDefinitions("*,4,24"),
-        };
-        container.Children.Add(list);
-        Grid.SetColumn(buttons, 2);
-        container.Children.Add(buttons);
-
-        addGridRow(
-            new BlueprintVariableNameLabel(LocaleService.Get("COMPONENTS"), LocaleService.Get("COMPONENTS")),
-            container);
-    }
-
     private static Grid createFormGrid()
     {
         return new Grid
@@ -456,38 +322,17 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
 
     private Grid addSourceGroup(string sourceClass)
     {
-        TextBlock title = new()
+        TextBlock title = BlueprintFieldGroup.Title(ComponentName ?? LuaTypeReference.Parse(sourceClass).TypeName);
+        if (ComponentName is not null)
         {
-            Text = LuaTypeReference.Parse(sourceClass).TypeName,
-            FontSize = 12,
-            Foreground = EditorTheme.Brush("TextMuted"),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        ToolTip.SetTip(title, sourceClass);
+            title.MaxWidth = BlueprintComponentPanel.ComponentLabelWidth;
+            title.HorizontalAlignment = HorizontalAlignment.Left;
+        }
+        ToolTip.SetTip(title, ComponentName is null ? sourceClass : $"{ComponentName} ({sourceClass})");
         Grid groupForm = createFormGrid();
-        Grid content = new()
-        {
-            RowDefinitions = new RowDefinitions("Auto,Auto"),
-            RowSpacing = 6,
-            Margin = new Thickness(8),
-            Children = { title, groupForm },
-        };
-        Grid.SetRow(groupForm, 1);
-        Grid container = new()
-        {
-            Margin = new Thickness(0, form.RowDefinitions.Count == 0 ? 0 : 4, 0, 0),
-            Children =
-            {
-                new Avalonia.Controls.Shapes.Rectangle
-                {
-                    Stroke = EditorTheme.Brush("Border"),
-                    StrokeThickness = 1,
-                    StrokeDashArray = [4, 3],
-                    IsHitTestVisible = false,
-                },
-                content,
-            },
-        };
+        Grid container = BlueprintFieldGroup.Create(title, groupForm);
+        if (form.RowDefinitions.Count != 0)
+            container.Margin = new Thickness(0, 4, 0, 0);
         int row = form.RowDefinitions.Count;
         form.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Grid.SetRow(container, row);
@@ -520,6 +365,13 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         rows[field.Name] = new BlueprintVariableRow(field, label, editor, description, dependency);
         fieldValueEditors[field] = editor;
         Control? action = FieldActionFactory?.Invoke(field);
+        if (editor is SpriteInstanceListEditor or LiveComponentListEditor)
+        {
+            if (action is not null)
+                action.VerticalAlignment = VerticalAlignment.Top;
+            addGridRow(null, editor, action, target);
+            return;
+        }
         if (surfaceGroup)
         {
             Expander expander = new()
@@ -575,6 +427,28 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
     {
         if (field.IsMultiSelection)
             return createMultipleValueEditor(field, field);
+        if (RuntimeList is { } target && target.Member == field.Name)
+        {
+            LiveComponentListEditor live = new(target, field, this, values.GetValueOrDefault("texture"));
+            nestedHistoryForms.Add(live.Detail);
+            live.Detail.SuspensionStateChanged += onNestedSuspensionStateChanged;
+            return live;
+        }
+        if (field.IsSpriteInstanceList)
+        {
+            SpriteInstanceListEditor sprites = new(field, this, values.GetValueOrDefault("texture"),
+                instances => changed(instances, false));
+            nestedHistoryForms.Add(sprites.Detail);
+            sprites.Detail.SuspensionStateChanged += onNestedSuspensionStateChanged;
+            void updateAtlas(string name)
+            {
+                if (name == "texture")
+                    sprites.SetTexture(values.GetValueOrDefault(name));
+            }
+            sprites.AttachedToVisualTree += (_, _) => sourceChanged += updateAtlas;
+            sprites.DetachedFromVisualTree += (_, _) => sourceChanged -= updateAtlas;
+            return sprites;
+        }
         if (PlainTextEditorFactory is not null)
         {
             BlueprintVariableField resolved = resolveInstanceVariableValueField(field, dictionaryKey);
@@ -599,7 +473,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             input.PlaceholderText = "self";
             return input;
         }
-        if (field.Name == "materialParameters"
+        if (usesMaterialField(field, "materialParameters")
             && (HistoryGameData ?? (ResourcePreviews?.IsNode == false ? ResourcePreviews.Data : null)) is ProjectDataStore materialData)
             return new MaterialInstanceParameterEditor(materialData,
                 getText(values.GetValueOrDefault("material")), displayValue, changed, ResourcePreviews);
@@ -617,7 +491,8 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             return customEditor;
         if (ResourcePreviews is { } context && JsonScalar.Bool(getMetadataNode(field, "BlueprintClassVars")))
             return BlueprintNodeParameterEditorFactory.CreateBlueprintClassEditor(context.Data,
-                new BlueprintVariableEditorRequest(field, displayValue, changed) { ResourcePreviews = context }, () => !disposed);
+                new BlueprintVariableEditorRequest(field, displayValue, changed) { ResourcePreviews = context }, () => !disposed,
+                allowEmpty: ComponentName is not null);
 
         if (BillboardItemEditor.Supports(field))
         {
@@ -777,7 +652,7 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         if (building)
             return;
         ValueChanged?.Invoke(this, new BlueprintVariableValueChangedEventArgs(
-            field.Name, (member is null ? next : next?[member])?.DeepClone(), refresh || field.Name == "material",
+            field.Name, (member is null ? next : next?[member])?.DeepClone(), refresh || usesMaterialField(field, "material"),
             member is null ? null : [member]));
         if (instanceVariableSources.Contains(field.Name))
         {
@@ -893,7 +768,6 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             DefaultValue = field.DefaultValue?.DeepClone(),
             DisplayValue = field.DisplayValue?.DeepClone(),
             Meta = field.Meta.DeepClone() as JsonObject ?? [],
-            IsComponent = field.IsComponent,
             IsReadOnly = field.IsReadOnly,
             UseJsonTableEditor = field.UseJsonTableEditor,
             PreserveNullValue = field.PreserveNullValue,

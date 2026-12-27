@@ -34,17 +34,15 @@ internal sealed class BlueprintStructureWindow : Window
         LuaMetadataType? spriteInput)
     {
         Title = title;
-        BlueprintVariableField? instances = fields.FirstOrDefault(field =>
-            field.Name == "instances" && field.Type == InstancedSpriteFields.InstanceType + "[]");
-        double contentHeight = instances is null ? Math.Max(200, fields.Count * 38 + 68) : fields.Count == 1 ? 410 : 540;
+        BlueprintVariableField? instances = spriteInput?.Kind == LuaMetadataTypeKind.List ? fields.Single() : null;
+        double contentHeight = instances is null ? Math.Max(200, fields.Count * 38 + 68) : 410;
         Width = instances is null ? 520 : 780;
         Height = Math.Min(contentHeight, 640);
         MinWidth = instances is null ? 420 : 698;
         MinHeight = Math.Min(contentHeight, instances is null ? 640 : 410);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         EditorWindowIcon.Apply(this);
-        EditorLayoutService.AttachWindow(this, instances is null ? nameof(BlueprintStructureWindow)
-            : fields.Count == 1 ? "SpriteInstanceList" : nameof(SpriteInstanceListEditor));
+        EditorLayoutService.AttachWindow(this, instances is null ? nameof(BlueprintStructureWindow) : "SpriteInstanceList");
 
         value = initialValue is JsonObject record ? record.DeepClone().AsObject() : [];
         variableForm = new BlueprintVariableForm
@@ -63,16 +61,6 @@ internal sealed class BlueprintStructureWindow : Window
         {
             value[args.Name] = args.Value?.DeepClone();
             hasEdits = true;
-            if (list is not null && args.Name == "texture")
-                list.SetTexture(args.Value);
-            if (list is not null && args.Name == "material")
-            {
-                value["materialParameters"] = new JsonObject();
-                BlueprintVariableField parameters = variableForm.Fields.Single(field => field.Name == "materialParameters");
-                parameters.Value = new JsonObject();
-                parameters.DisplayValue = null;
-                variableForm.RefreshEditors();
-            }
             if (args.RequiresRefresh && createFields is not null)
                 variableForm.SetFields(createFields(value));
         };
@@ -111,16 +99,6 @@ internal sealed class BlueprintStructureWindow : Window
                 if (error is not null)
                 {
                     await AlertDialog.ShowAsync(this, LocaleService.Get("ERROR"), error);
-                    return;
-                }
-            }
-            else if (list is not null && previews is not null && hasEdits)
-            {
-                IReadOnlyList<string> errors = new InstancedSpriteValidation(previews.Data)
-                    .Validate(value, InstancedSpriteFields.Name);
-                if (errors.Count > 0)
-                {
-                    await AlertDialog.ShowAsync(this, LocaleService.Get("ERROR"), string.Join(Environment.NewLine, errors));
                     return;
                 }
             }

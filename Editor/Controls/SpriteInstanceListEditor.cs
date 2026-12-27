@@ -7,10 +7,12 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ludork.Models;
 using Ludork.Services;
+using Ludork.Views.Utils;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -23,8 +25,9 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
 {
     private readonly BlueprintVariableField field;
     private readonly BlueprintVariableForm detail;
+    private readonly Action<JsonArray>? commit;
     private readonly ObservableCollection<Row> rows = [];
-    private readonly ListBox list = new();
+    private readonly ListBox list = new() { Focusable = true };
     private readonly TextBlock count = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock empty = new()
     {
@@ -34,16 +37,19 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
         Foreground = EditorTheme.Brush("TextMuted"),
     };
 
-    public SpriteInstanceListEditor(BlueprintVariableField field, BlueprintVariableForm component, JsonNode? texture)
+    public SpriteInstanceListEditor(BlueprintVariableField field, BlueprintVariableForm component, JsonNode? texture,
+        Action<JsonArray>? commit = null)
     {
         this.field = field;
+        this.commit = commit;
         detail = new BlueprintVariableForm
         {
             AssetsDirectory = component.AssetsDirectory,
             ProjectDirectory = component.ProjectDirectory,
             CellSize = component.CellSize,
-            IsReadOnly = component.IsReadOnly,
+            IsReadOnly = component.IsReadOnly || field.IsReadOnly,
             ResourcePreviews = component.ResourcePreviews,
+            HistoryGameData = component.HistoryGameData,
             UseWholeTextureDefault = true,
         };
         SetTexture(texture);
@@ -53,7 +59,7 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
                 return;
             record[args.Name] = args.Value?.DeepClone();
             row.Refresh();
-            HasChanges = true;
+            changed();
         };
 
         if (field.Value is JsonArray instances)
@@ -67,41 +73,71 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
             return text;
         });
         list.SelectionChanged += (_, _) => showSelection();
-        if (!component.IsReadOnly)
+        AddHandler(PointerPressedEvent, (_, args) =>
+        {
+            if (args.Source is Visual source && !detail.IsVisualAncestorOf(source) && !detail.CanSwitchFields())
+                args.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        if (!detail.IsReadOnly)
         {
             list.AddHandler(ContextRequestedEvent, onContextRequested, RoutingStrategies.Tunnel);
             list.KeyDown += onListKeyDown;
+            list.DetachedFromVisualTree += (_, _) =>
+            {
+                list.ContextMenu?.Close();
+                list.ContextMenu = null;
+            };
         }
         Button add = new()
         {
             Content = LocaleService.Get("SPRITE_INSTANCE_ADD"),
             HorizontalAlignment = HorizontalAlignment.Right,
-            IsEnabled = !component.IsReadOnly,
+            IsEnabled = !detail.IsReadOnly,
         };
-        add.Click += (_, _) => insert(rows.Count);
+        add.Click += (_, _) =>
+        {
+            if (canEditList())
+                insert(rows.Count);
+        };
         Grid header = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { count, add } };
         SetColumn(add, 1);
-        Grid body = new()
+        Grid body = new() { Children = { list, detail, empty } };
+        if (commit is null)
         {
-            ColumnDefinitions = new ColumnDefinitions("200,*"),
-            ColumnSpacing = 12,
-            Children = { list, detail, empty },
-        };
-        SetColumn(detail, 1);
-        SetColumn(empty, 1);
+            body.ColumnDefinitions = new ColumnDefinitions("200,*");
+            body.ColumnSpacing = 12;
+            SetColumn(detail, 1);
+            SetColumn(empty, 1);
+            Height = 334;
+        }
+        else
+        {
+            list.MinHeight = EditorInputs.FieldMinHeight;
+            list.MaxHeight = EditorInputs.FieldMinHeight * 5;
+            body.RowDefinitions = new RowDefinitions("Auto,Auto");
+            body.RowSpacing = 6;
+            SetRow(detail, 1);
+            SetRow(empty, 1);
+        }
         RowDefinitions = new RowDefinitions("Auto,*");
         RowSpacing = 6;
-        Height = 334;
         Children.Add(header);
         Children.Add(body);
         SetRow(body, 1);
-        refreshOrder(0, 0);
+        refreshOrder(0, 0, false);
     }
 
     public bool HasChanges { get; private set; }
+    internal BlueprintVariableForm Detail => detail;
     public JsonArray Snapshot() => new(rows.Select(row => row.Value?.DeepClone()).ToArray());
     public void SetTexture(JsonNode? texture) => detail.SetDependencyValue("texture", texture);
     public void Dispose() => detail.Dispose();
+
+    private void changed()
+    {
+        HasChanges = true;
+        commit?.Invoke(Snapshot());
+    }
 
     private void showSelection()
     {
@@ -114,19 +150,22 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
             return;
         }
         empty.IsVisible = false;
-        detail.SetFields(field.Fields.Select(definition =>
+        detail.SetFields(ItemFields(field, record, detail.ResourcePreviews?.IsNode != true));
+    }
+
+    internal static BlueprintVariableField[] ItemFields(BlueprintVariableField field, JsonObject record, bool useAtlas)
+        => field.Fields.Select(definition =>
         {
             BlueprintVariableField child = definition.Clone();
             if (record.TryGetPropertyValue(child.Name, out JsonNode? value))
                 child.Value = value?.DeepClone();
             child.DisplayValue = null;
-            if (child.Name == "textureRect" && detail.ResourcePreviews?.IsNode != true)
+            if (child.Name == "textureRect" && useAtlas)
                 child.Meta["RectRangeVars"] = "texture";
             return child;
-        }));
-    }
+        }).ToArray();
 
-    private void refreshOrder(int first, int selected)
+    private void refreshOrder(int first, int selected, bool restoreFocus = true)
     {
         for (int index = first; index < rows.Count; index++)
             rows[index].SetIndex(index);
@@ -138,6 +177,16 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
             showSelection();
         if (target >= 0)
             list.ScrollIntoView(target);
+        if (restoreFocus)
+        {
+            list.Focus();
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (list.SelectedIndex >= 0 && TopLevel.GetTopLevel(list) is TopLevel host
+                    && (list.IsKeyboardFocusWithin || host.FocusManager?.GetFocusedElement() is null))
+                    list.ContainerFromIndex(list.SelectedIndex)?.Focus();
+            }, DispatcherPriority.Loaded);
+        }
     }
 
     private void insert(int index, Row? source = null)
@@ -146,30 +195,35 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
             new KeyValuePair<string, JsonNode?>(child.Name,
                 (child.Value ?? child.DefaultValue)?.DeepClone())));
         rows.Insert(index, new Row(index, instance));
-        HasChanges = true;
         refreshOrder(index, index);
+        changed();
     }
 
     private void remove(int index)
     {
         rows.RemoveAt(index);
-        HasChanges = true;
         refreshOrder(index, index);
+        changed();
     }
 
     private void move(int index, int offset)
     {
         rows.Move(index, index + offset);
-        HasChanges = true;
         refreshOrder(Math.Min(index, index + offset), index + offset);
+        changed();
     }
+
+    private bool canEditList() => IsEffectivelyEnabled && !field.IsReadOnly && !detail.IsReadOnly
+        && TopLevel.GetTopLevel(list) is not null && detail.CanSwitchFields();
 
     private void onListKeyDown(object? sender, KeyEventArgs args)
     {
+        if (!list.IsKeyboardFocusWithin || !canEditList())
+            return;
         int index = list.SelectedIndex;
         if (args.Key == Key.Insert && args.KeyModifiers == KeyModifiers.None)
             insert(rows.Count);
-        else if (index >= 0 && args.Key == Key.Delete && args.KeyModifiers == KeyModifiers.None)
+        else if (index >= 0 && args.Key is Key.Delete or Key.Back && args.KeyModifiers == KeyModifiers.None)
             remove(index);
         else if (index >= 0 && args.Key == Key.D && args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
             insert(index + 1, rows[index]);
@@ -181,6 +235,9 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
     private void onContextRequested(object? sender, ContextRequestedEventArgs args)
     {
         bool pointer = args.TryGetPosition(list, out Point point);
+        args.Handled = true;
+        if (!pointer && !list.IsKeyboardFocusWithin || !canEditList())
+            return;
         int index = list.SelectedIndex;
         if (pointer)
         {
@@ -194,7 +251,11 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
         MenuItem command(string key, bool enabled, Action action)
         {
             MenuItem item = new() { Header = LocaleService.Get(key), IsEnabled = enabled };
-            item.Click += (_, _) => action();
+            item.Click += (_, _) =>
+            {
+                if (canEditList())
+                    action();
+            };
             return item;
         }
         ContextMenu menu = new()
@@ -208,10 +269,10 @@ internal sealed class SpriteInstanceListEditor : Grid, IDisposable
                 command("DELETE", index >= 0, () => remove(index)),
             },
             Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom,
+            PlacementTarget = !pointer && index >= 0 ? list.ContainerFromIndex(index) ?? list : list,
         };
         list.ContextMenu = menu;
-        menu.Open(!pointer && index >= 0 ? list.ContainerFromIndex(index) ?? list : list);
-        args.Handled = true;
+        menu.Open(list);
     }
 
     private sealed class Row(int index, JsonNode? value) : ObservableObject

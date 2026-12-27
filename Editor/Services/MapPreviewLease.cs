@@ -18,6 +18,8 @@ public sealed class MapPreviewLease : IDisposable
     internal string Id { get; } = Guid.NewGuid().ToString("N");
     internal string SceneKey => Id + "/" + identity;
     internal bool IsThumbnail { get; }
+    internal MapPreviewClient? ComponentClient { get; init; }
+    internal bool RenderingComponents { get; set; }
     internal bool Pending { get; set; }
     internal bool PriorityPending { get; set; } = true;
     internal double RetryAfter { get; set; }

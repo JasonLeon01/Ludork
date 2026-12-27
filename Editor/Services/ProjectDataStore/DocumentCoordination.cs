@@ -18,11 +18,13 @@ public sealed partial class ProjectDataStore
             return new HistoryResult(false, "File creation and deletion cannot be undone.") { IsBlocked = true };
         try
         {
-            validateRestoredReferences(document, candidate, state.Key);
+            if (entry.ComponentEdit is null)
+                validateRestoredReferences(document, candidate, state.Key);
             bool restored = entry.GeneralMemberRename is GeneralMemberRename rename
                 ? commitGeneralMemberRename(document.Key, undo ? rename.NewId : rename.OldId,
                     undo ? rename.OldId : rename.NewId, candidate)
-                : commitResourceChange(document.Section, document.Key, state.Key, candidate, recordSource: false);
+                : commitResourceChange(document.Section, document.Key, state.Key, candidate, recordSource: false,
+                    componentEdit: entry.ComponentEdit, undoComponentEdit: undo);
             if (!restored)
                 return new HistoryResult(false, "The document could not be restored because its name or references changed.");
             return new HistoryResult(true) { Changes = [document.Path] };
@@ -34,7 +36,8 @@ public sealed partial class ProjectDataStore
     }
 
     internal bool commitResourceChange(string section, string oldKey, string newKey, JsonObject candidate,
-        JsonObject? worldCandidate = null, bool recordSource = true, HistoryMarker? sourceMarker = null)
+        JsonObject? worldCandidate = null, bool recordSource = true, HistoryMarker? sourceMarker = null,
+        BlueprintComponentEdit? componentEdit = null, bool undoComponentEdit = false)
     {
         EditorDocument? source = GetDocument(section, oldKey);
         if (source is null || source.InternalData is null)
@@ -93,7 +96,9 @@ public sealed partial class ProjectDataStore
             if (!JsonNode.DeepEquals(world.InternalData, composition))
                 changes[world] = (worldKey, composition);
         }
-        validateBlueprintResourceChanges(changes);
+        if (componentEdit is not null)
+            applyComponentReferences(componentEdit, !recordSource, undoComponentEdit, changes);
+        validateBlueprintResourceChanges(changes, restoring: !recordSource, componentHistory: !recordSource && componentEdit is not null);
         using EditorDocumentTransaction transaction = Documents.BeginTransaction(changes.Keys);
         foreach (KeyValuePair<EditorDocument, (string Key, JsonObject Data)> change in changes)
         {
@@ -120,6 +125,8 @@ public sealed partial class ProjectDataStore
             updateDocumentCatalog(document.Section, previousKey, change.Value.Key, change.Value.Data);
         }
         CompleteDocumentChanges();
+        if (componentEdit is not null && recordSource)
+            source.UndoEntries[^1] = source.UndoEntries[^1] with { ComponentEdit = componentEdit };
         if (renamed && section == "General")
             SetRenamedReferences(RenamedReferences.WithGeneralTypeRename(oldKey, newKey));
         transaction.Commit();

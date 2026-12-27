@@ -219,6 +219,8 @@ internal sealed partial class DocumentReferenceScanner
         JsonObject attrs = data["attrs"] as JsonObject ?? [];
         ResolvedBlueprintClass resolved = classResolver.ResolveBlueprint(data, key);
         scanResolvedFieldReferences(sourceId, resolved, $"Blueprints/{key}.attrs", "attribute", attrs);
+        scanComponentReferences(sourceId, resolved, $"Blueprints/{key}", "attribute",
+            data["components"] as JsonArray, data["componentOverrides"] as JsonObject);
         foreach (string name in new[] { "texturePath" })
         {
             JsonNode? value = attrs[name] ?? resolved.GetValue(name);

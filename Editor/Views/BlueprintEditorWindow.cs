@@ -24,7 +24,7 @@ using System.Threading.Tasks;
 
 namespace Ludork.Views;
 
-public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
+public sealed partial class BlueprintEditorWindow : Window, IProjectSaveParticipant
 {
     private readonly BlueprintEditorViewModel viewModel;
     private BlueprintEditorDocument document => viewModel.Document;
@@ -121,6 +121,11 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
             search.Changed += onNodeSearchChanged;
         }
         LocaleService.LanguageChanged += onLoadLanguageChanged;
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty || args.Property == WindowStateProperty)
+                updatePreviewVisibility();
+        };
         Closed += onClosed;
         Deactivated += (_, _) => flushGraphViews();
         AddHandler(KeyDownEvent, onKeyDown, RoutingStrategies.Tunnel);
@@ -155,7 +160,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         Button parentPicker = content.FindControl<Button>("ParentPicker")!;
         parentPicker.Height = EditorInputs.FieldMinHeight;
         parentPicker.Click += async (_, _) => await selectParentAsync();
-        Button addAttribute = content.FindControl<Button>("AddAttributeButton")!;
+        addAttribute = content.FindControl<Button>("AddAttributeButton")!;
         addAttribute.Height = EditorInputs.FieldMinHeight;
         addAttribute.Click += async (_, _) => await addAttributeAsync();
         validateButton = content.FindControl<Button>("ValidateButton")!;
@@ -174,10 +179,17 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         variableForm.FieldActionFactory = createAttributeAction;
         variableForm.SurfaceActionFactory = createDefaultAttributeAction;
         variableForm.PathActionFactory = createPathAction;
-        variableForm.CanRemoveComponent = field => viewModel.HasLocalAttribute(field.Name);
         variableForm.ValueChanged += onVariableChanged;
-        variableForm.ComponentAddRequested += onComponentAddRequested;
-        variableForm.ComponentRemoveRequested += onComponentRemoveRequested;
+        componentPanel = content.FindControl<BlueprintComponentPanel>("ComponentPanel")!;
+        componentPanel.CanChangeSelection = variableForm.CanSwitchFields;
+        componentPanel.SelectionChanged += name =>
+        {
+            viewModel.SelectedComponentName = name;
+            refreshAttributes();
+        };
+        componentPanel.ContextRequested += onComponentContextRequested;
+        componentPanel.AddButton.IsVisible = document.CanEditAttributes;
+        componentPanel.AddButton.Click += (_, _) => showComponentPicker();
         graphList.SelectionChanged += onGraphSelectionChanged;
         graphList.AddHandler(ContextRequestedEvent, onGraphListContextRequested, RoutingStrategies.Bubble);
         attributeScroll = content.FindControl<ContentWidthScrollViewer>("AttributeScroll")!;
@@ -192,14 +204,17 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         splitLayout = editorLayout;
         contentSplitter = splitter;
         EditorLayoutService.BindColumns(editorLayout, splitter, "BlueprintEditor.Columns", 0, 2);
+        double actorWidth = 0;
         void updateVariableColumnWidth()
         {
             double availableWidth = editorLayout.Bounds.Width;
             double splitterWidth = splitter.IsVisible ? splitter.Bounds.Width : 0;
             double maximum = availableWidth > 0 ? Math.Max(0, availableWidth - splitterWidth) : double.PositiveInfinity;
             ColumnDefinition column = editorLayout.ColumnDefinitions[0];
+            if (viewModel.SelectedComponentName is null)
+                actorWidth = attributeScroll.RequiredWidth;
             column.MaxWidth = maximum;
-            column.MinWidth = Math.Min(attributeScroll.RequiredWidth, maximum);
+            column.MinWidth = Math.Min(Math.Max(attributeScroll.RequiredWidth, actorWidth), maximum);
             attributeScroll.MaxWidth = maximum;
         }
         attributeScroll.RequiredWidthChanged += (_, _) => updateVariableColumnWidth();
@@ -400,7 +415,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
             };
             return createMaterial;
         }
-        if (!viewModel.IsBlueprint || request.Field.Name != "scriptPath")
+        if (!viewModel.IsBlueprint || viewModel.SelectedComponentName is not null || request.Field.Name != "scriptPath")
             return null;
         Button create = new()
         {
@@ -508,8 +523,10 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
 
     private Control? createAttributeAction(BlueprintVariableField field)
     {
-        Control? standard = createDefaultAttributeAction(field);
-        if (field.Name != "material" || !GameDataPath.TryGetMaterialKey(JsonScalar.String(field.Value), out string key)
+        Control? standard = viewModel.SelectedComponentName is string componentName
+            ? createComponentAction(componentName, field) : createDefaultAttributeAction(field);
+        if (field.Name != "material" || viewModel.SelectedComponentName is not null && !field.IsInstancedSpriteMember
+            || !GameDataPath.TryGetMaterialKey(JsonScalar.String(field.Value), out string key)
             || gameData.GetDocument("Materials", key) is not { Exists: true })
             return standard;
         StackPanel actions = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
@@ -523,7 +540,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
 
     private Control? createDefaultAttributeAction(BlueprintVariableField field, string? member = null)
     {
-        if (!document.CanEditAttributes || field.IsComponent || field.IsReadOnly)
+        if (!document.CanEditAttributes || field.IsReadOnly)
             return null;
         if (field.Name == "scriptPath" && resolvedClass?.HasBlueprintParent != true)
             return null;
@@ -531,17 +548,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         ResolvedBlueprintField? parentField = resolvedParent?.GetField(field.Name);
         if (parentField is not null)
         {
-            Button revert = new()
-            {
-                Content = "↶",
-                Width = 20,
-                Height = 20,
-                Padding = new Thickness(0),
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                VerticalAlignment = VerticalAlignment.Center,
-                IsEnabled = hasLocalValue && canRevertAttribute(field.Name, field.Value, parentField.Value),
-            };
+            Button revert = createRevertButton(hasLocalValue && canRevertAttribute(field.Name, field.Value, parentField.Value));
             revertActions[(field.Name, member)] = (revert, parentField.Value?.DeepClone());
             revert.Click += async (_, _) =>
             {
@@ -577,6 +584,23 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         return remove;
     }
 
+    private static Button createRevertButton(bool enabled)
+    {
+        Button button = new()
+        {
+            Content = "↶",
+            Width = 20,
+            Height = 20,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsEnabled = enabled,
+        };
+        ToolTip.SetTip(button, LocaleService.Get("RESET_OVERRIDE"));
+        return button;
+    }
+
     private static bool canRevertAttribute(string name, JsonNode? value, JsonNode? parentValue)
     {
         return name is "material" or SurfacePropertyFields.Name || !JsonNode.DeepEquals(value, parentValue);
@@ -606,60 +630,13 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         }
     }
 
-    private async void onComponentAddRequested(
-        object? sender,
-        BlueprintComponentFieldsEventArgs args)
-    {
-        Dictionary<string, BlueprintVariableField> choices = [];
-        foreach (BlueprintVariableField field in args.Fields)
-        {
-            string display = DisplayNameService.Resolve(
-                Ludork.Plugin.Abstractions.DisplayNameKind.Label,
-                field.Name,
-                gameData.ProjectPath,
-                field.DisplayName);
-            string label = $"{display} ({field.Type})";
-            if (choices.ContainsKey(label))
-                label = $"{display} [{field.Name}] ({field.Type})";
-            choices[label] = field;
-        }
-        if (choices.Count == 0)
-            return;
-        string? selected = await ItemSelectorDialog.ShowAsync(
-            this,
-            LocaleService.Get("ADD_COMPONENT"),
-            LocaleService.Get("ADD_COMPONENT"),
-            choices.Keys);
-        if (selected is null
-            || !choices.TryGetValue(selected, out BlueprintVariableField? selectedField))
-        {
-            return;
-        }
-        if (await tryChangeAttributesAsync(() => viewModel.AddComponent(selectedField)))
-        {
-            refreshAttributes();
-            refreshPreview(resolvedClass);
-        }
-    }
-
-    private async void onComponentRemoveRequested(
-        object? sender,
-        BlueprintComponentFieldEventArgs args)
-    {
-        if (await tryChangeAttributesAsync(() => viewModel.RemoveAttribute(args.Field.Name)))
-        {
-            refreshAttributes();
-            refreshPreview(resolvedClass);
-        }
-    }
-
     private async Task initializeFieldsAsync(CancellationToken cancellationToken)
     {
         refreshing = true;
         parentField.Text = viewModel.ParentReference;
         IReadOnlyList<BlueprintVariableField> fields;
         using (IDisposable? read = beginNodeMetadataRead())
-            fields = viewModel.RefreshFields();
+            fields = refreshFieldSelection();
         revertActions.Clear();
         await variableForm.SetFieldsAsync(fields, cancellationToken);
         updateGraphMode();
@@ -673,7 +650,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         using IDisposable? read = beginNodeMetadataRead();
         refreshing = true;
         parentField.Text = viewModel.ParentReference;
-        IReadOnlyList<BlueprintVariableField> fields = viewModel.RefreshFields();
+        IReadOnlyList<BlueprintVariableField> fields = refreshFieldSelection();
         revertActions.Clear();
         variableForm.SetFields(fields);
         updateGraphMode();
@@ -686,7 +663,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         using IDisposable? read = beginNodeMetadataRead();
         refreshing = true;
         parentField.Text = viewModel.ParentReference;
-        IReadOnlyList<BlueprintVariableField> fields = viewModel.RefreshFields();
+        IReadOnlyList<BlueprintVariableField> fields = refreshFieldSelection();
         revertActions.Clear();
         variableForm.SetFields(fields);
         bool graphModeChanged = updateGraphMode();
@@ -701,9 +678,12 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
             return;
         resolved ??= viewModel.ResolveClass();
         previewSession.IsReadOnly = viewModel.IsGraphReadOnly;
-        previewSession.IsVisible = previewPanel.IsVisible;
+        updatePreviewVisibility();
         await previewSession.RefreshAsync(resolved, suppressLiveVisualInvalidation);
     }
+
+    private void updatePreviewVisibility()
+        => previewSession.IsVisible = !closed && IsVisible && WindowState != WindowState.Minimized && previewPanel?.IsVisible == true;
 
     private void onPreviewFrameChanged(object? sender, EventArgs args)
     {
@@ -897,6 +877,11 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
     {
         if (refreshing)
             return;
+        if (viewModel.SelectedComponentName is string componentName)
+        {
+            await changeComponentMemberAsync(componentName, args.Name, args.Value, false, args.RequiresRefresh);
+            return;
+        }
         if (args.Name == "scriptPath")
         {
             await commitScriptPathAsync(args.Value);
@@ -1225,6 +1210,12 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         }
         if (!initializer.IsInitialized)
             return;
+        if (componentPanel.IsListFocused && isComponentShortcut(args))
+        {
+            args.Handled = true;
+            await runComponentCommandAsync(args.Key, viewModel.SelectedComponentName);
+            return;
+        }
         if (args.Key == Key.F2 && graphList.IsKeyboardFocusWithin)
         {
             if (viewModel.IsGraphReadOnly || !document.CanEditGraphEvents)

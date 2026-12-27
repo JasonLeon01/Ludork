@@ -32,6 +32,19 @@ public sealed partial class ActorInfoViewModel
         => !isRuntime && cachedProjectFields.Count != 0 && classResolver is not null && metadataService is not null
             && classResolver.Revision == fieldResolverRevision && metadataService.CacheRevision == fieldMetadataRevision;
 
+    private bool deferFieldRefresh(MapDataEditedEventArgs edits)
+    {
+        if (SelectedComponentName is not null
+            && FormFields.Any(field => field.IsInstancedSpriteMember && field.Name == "materialParameters")
+            && edits.Edits.Any(edit => edit.Path.Count <= 2 || edit.Path[2] is "componentOverrides"))
+        {
+            MaterialRefreshPending = true;
+            return true;
+        }
+        return edits.Edits.All(edit => edit.Path.Count >= 3)
+            && edits.Edits.Any(edit => edit.Path[2] is string name && !isTransformField(name));
+    }
+
     internal void ApplyActorDataChanged(MapPreviewChangedEventArgs args,
         bool preservePositionDraft = false, bool preserveClassDraft = false)
     {
@@ -44,8 +57,7 @@ public sealed partial class ActorInfoViewModel
                 MapDocumentCodec.ApplyEdits(mapSnapshot, edits);
                 if (TryApplyTransformEdits(edits))
                     return;
-                if (preserveClassDraft && edits.Edits.All(edit => edit.Path.Count >= 3)
-                    && edits.Edits.Any(edit => edit.Path[2] is string name && !isTransformField(name)))
+                if (ReferenceEquals(edits.Origin, this) || preserveClassDraft && deferFieldRefresh(edits))
                 {
                     cacheProjectFields([]);
                     return;
@@ -59,7 +71,7 @@ public sealed partial class ActorInfoViewModel
 
     internal bool TryApplyTransformEdits(MapDataEditedEventArgs edits)
     {
-        if (mapSnapshot is null || !isProjectFieldCacheCurrent()
+        if (SelectedComponentName is not null || mapSnapshot is null || !isProjectFieldCacheCurrent()
             || edits.Edits.Any(edit => edit.Path.Count != 3 || edit.Path[0] is not "BPClassVarChanged"
                 || edit.Path[1] is not string || edit.Path[2] is not string name || !isTransformField(name)
                 || edit.Kind is not (JsonDataEdit.Operation.Set or JsonDataEdit.Operation.Remove)))

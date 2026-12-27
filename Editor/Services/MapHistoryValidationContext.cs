@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace Ludork.Services;
 
 internal sealed class MapHistoryValidationContext(string projectPath,
-    IReadOnlyDictionary<string, JsonObject> blueprints, ProjectEnumCatalog enums)
+    IReadOnlyDictionary<string, JsonObject> blueprints, ProjectEnumCatalog enums, InstancedSpriteValidation sprites)
 {
     internal MapHistoryValidationResult Validate(string mapKey, IReadOnlyList<MapHistoryActorChange> changes)
     {
@@ -19,7 +19,7 @@ internal sealed class MapHistoryValidationContext(string projectPath,
         using (BlueprintClassResolver resolver = new(metadata, readBlueprint))
         {
             DocumentReferenceScanner scanner = new(metadata, resolver, () => enums);
-            references = scanner.ScanMapHistoryReferences(mapKey, changes);
+            references = scanner.ScanMapHistoryReferences(mapKey, changes, sprites);
         }
         return new MapHistoryValidationResult(references, dependencies.Capture());
 

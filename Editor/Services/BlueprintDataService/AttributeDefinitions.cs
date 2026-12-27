@@ -1,6 +1,7 @@
 using Ludork.Models;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 
@@ -50,32 +51,50 @@ public sealed partial class BlueprintDataService
         return changed && UpdateBlueprint(key, next);
     }
 
+    private static IEnumerable<(string? Name, string? Type)> componentStructure(JsonObject data)
+        => (data["components"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(item => (JsonScalar.String(item["name"]), JsonScalar.String(item["type"])));
+
+    private static IEnumerable<(string Name, string? Class)> childActors(ResolvedBlueprintClass resolved)
+        => resolved.ComponentsOfType(BlueprintClassResolver.ChildActorType)
+            .Select(item => (item.Name, JsonScalar.String(item.Value?["className"])?.Trim()));
+
     private void validateAttributeChange(string key, JsonObject candidate)
     {
         attributeMetadata ??= new LuaMetadataService(store.ProjectPath, strictReads: true, enums: store.Enums);
         using BlueprintClassResolver resolver = new(attributeMetadata, reference => reference == key
             ? candidate : blueprintDocuments.TryGetValue(reference, out JsonObject? document) ? document : null);
-        resolver.ResolveBlueprint(candidate, key);
-        HashSet<string> affected = new(StringComparer.Ordinal) { key };
-        bool added;
-        do
+        InstancedSpriteValidation? sprites = null;
+        void validate(ResolvedBlueprintClass resolved)
         {
-            added = false;
-            foreach (KeyValuePair<string, JsonObject> document in blueprintDocuments)
-            {
-                string? parent = document.Value["parent"] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
-                if (BlueprintReference.IsReference(parent) && affected.Contains(BlueprintReference.NormalizeKey(parent))
-                    && affected.Add(document.Key))
-                    added = true;
-            }
-        } while (added);
+            resolver.ValidateChildActors(resolved);
+            if (!resolved.ComponentsOfType(InstancedSpriteFields.ComponentType).Any())
+                return;
+            sprites ??= new InstancedSpriteValidation(store);
+            IReadOnlyList<string> errors = sprites.Validate(resolved, resolved.ClassReference + ".");
+            if (errors.Count != 0)
+                throw new InvalidDataException(string.Join(Environment.NewLine, errors));
+        }
+
+        ResolvedBlueprintClass current = resolver.ResolveBlueprint(candidate, key);
+        validate(current);
+        HashSet<string> affected = store.blueprintFamily(key);
         foreach (string dependent in affected.Where(reference => reference != key))
-            resolver.Resolve(BlueprintReference.ToReference(dependent));
-        if (blueprintDocuments.TryGetValue(key, out JsonObject? previous)
-            && (!JsonNode.DeepEquals(previous["attrDefs"], candidate["attrDefs"])
-                || !JsonNode.DeepEquals(previous["parent"], candidate["parent"])
-                || !JsonNode.DeepEquals(previous["attrs"]?["scriptPath"], candidate["attrs"]?["scriptPath"])
-                || !JsonNode.DeepEquals(previous["attrs"]?["scriptMixin"], candidate["attrs"]?["scriptMixin"])))
-            store.ValidateBlueprintMapOverrides(key, candidate);
+            validate(resolver.Resolve(BlueprintReference.ToReference(dependent)));
+        if (!blueprintDocuments.TryGetValue(key, out JsonObject? previous))
+            return;
+        ResolvedBlueprintClass? before = null;
+        ResolvedBlueprintClass original() => before ??= store.BlueprintClasses.Resolve(BlueprintReference.ToReference(key));
+        bool parentChanged = !JsonNode.DeepEquals(previous["parent"], candidate["parent"]);
+        bool lostActorBase = parentChanged && !current.SupportsComponents && original().SupportsComponents;
+        bool childLinksChanged = current.ComponentsOfType(BlueprintClassResolver.ChildActorType).Any()
+            && !childActors(current).SequenceEqual(childActors(original()));
+        if (parentChanged || childLinksChanged || !JsonNode.DeepEquals(previous["attrDefs"], candidate["attrDefs"])
+            || !componentStructure(previous).SequenceEqual(componentStructure(candidate))
+            || !JsonNode.DeepEquals(previous["attrs"]?["scriptPath"], candidate["attrs"]?["scriptPath"])
+            || !JsonNode.DeepEquals(previous["attrs"]?["scriptMixin"], candidate["attrs"]?["scriptMixin"])
+            || current.ComponentsOfType(InstancedSpriteFields.ComponentType).Any()
+                && InstancedSpriteValidation.CanInvalidateMapOverrides(original(), current))
+            store.ValidateBlueprintDependents(key, candidate, childLinksChanged || lostActorBase ? null : affected, sprites, lostActorBase);
     }
 }

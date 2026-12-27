@@ -114,14 +114,6 @@ internal sealed class BlueprintExport
         IReadOnlyList<string> errors = GeneralDataSchemaValidation.Validate(general.General, reads.CreateEnums);
         if (errors.Count != 0)
             throw new AssetCompilationException(string.Join(Environment.NewLine, errors));
-        Unit[] groups = units.Values.Where(unit => unit.File.Section == "Blueprints"
-            && unit.Source["attrs"] is JsonObject attrs && attrs[InstancedSpriteFields.Name] is JsonObject).ToArray();
-        string[] invalidSprites = EditorValidationBatch.RunFiles(groups, unit =>
-            sprites.Validate(unit.Source["attrs"]![InstancedSpriteFields.Name]!.AsObject(),
-                unit.Id + ".attrs." + InstancedSpriteFields.Name), token).SelectMany(messages => messages).ToArray();
-        if (invalidSprites.Length != 0)
-            throw new AssetCompilationException(string.Join(Environment.NewLine, invalidSprites));
-
         HashSet<string> changed = dependencies.Keys.Concat(previous?.Dependencies.Keys ?? Enumerable.Empty<string>())
             .Where(path => previous?.Dependencies.GetValueOrDefault(path) != dependencies.GetValueOrDefault(path))
             .ToHashSet(StringComparer.Ordinal);
@@ -130,6 +122,13 @@ internal sealed class BlueprintExport
         Unit[] pending = units.Values.Where(unit => all || !debugCache.Programs.ContainsKey(unit.Graph) || outputs[unit.Id] == "missing"
             || previous!.Outputs.GetValueOrDefault(unit.Id) != outputs[unit.Id]
             || inputsChanged(unit, previous, changed)).OrderBy(unit => unit.Id, StringComparer.Ordinal).ToArray();
+        Unit[] cachedBlueprints = units.Values.Except(pending).Where(unit => unit.File.Section == "Blueprints").ToArray();
+        string[] invalidSprites = EditorValidationBatch.RunFiles(cachedBlueprints,
+            () => new BlueprintValidationWorker(projectPath, blueprints, general.Catalog, reads),
+            (worker, unit) => sprites.Validate(worker.Resolver.Resolve(BlueprintReference.ToReference(unit.Key)), unit.Id + "."),
+            worker => worker.Dispose(), token).SelectMany(messages => messages).ToArray();
+        if (invalidSprites.Length != 0)
+            throw new AssetCompilationException(string.Join(Environment.NewLine, invalidSprites));
         if (pending.Length == 0)
             return new Snapshot(inputs, dependencies, outputs, debugCache.Stage(units.Values.Select(unit => unit.Graph), batch));
 
@@ -139,7 +138,7 @@ internal sealed class BlueprintExport
             {
                 try
                 {
-                    return BlueprintLuaCompiler.Compile(unit.File.Section, unit.Key, unit.Source, worker);
+                    return BlueprintLuaCompiler.Compile(unit.File.Section, unit.Key, unit.Source, worker, sprites);
                 }
                 catch (Exception exception) when (exception is InvalidDataException or InterpreterException
                     or InvalidOperationException or ArgumentException or KeyNotFoundException or JsonException)

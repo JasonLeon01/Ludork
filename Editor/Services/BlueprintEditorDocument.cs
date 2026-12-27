@@ -245,6 +245,80 @@ public sealed class BlueprintEditorDocument : IDisposable
         return true;
     }
 
+    internal bool IsLocalComponent(string name) => findComponent(data, name) is not null;
+
+    internal bool HasComponentMember(string name, string member)
+        => (findComponent(data, name)?["attrs"] as JsonObject ?? data["componentOverrides"]?[name] as JsonObject)
+            ?.ContainsKey(member) == true;
+
+    internal bool AddComponent(string name, LuaTypeReference type, JsonObject attrs)
+    {
+        JsonObject local = [];
+        if (attrs.Count > 0)
+        {
+            ResolvedBlueprintClass defaults = gameData.BlueprintClasses.Resolve(type.QualifiedName);
+            bool sprites = gameData.BlueprintClasses.IsDerivedFrom(defaults, InstancedSpriteFields.ComponentType);
+            foreach ((string member, JsonNode? value) in attrs)
+            {
+                ResolvedBlueprintField? field = defaults.GetField(member);
+                if (defaults.InvalidVars.Contains(member) || field?.Metadata?.IsReadOnly == true)
+                    continue;
+                if (!BlueprintComponentOverrides.MatchesTypeDefault(defaults, attrs, member, value, sprites))
+                    local[member] = value?.DeepClone();
+            }
+        }
+        JsonObject next = (JsonObject)data.DeepClone();
+        if (next["components"] is not JsonArray components)
+            next["components"] = components = [];
+        components.Add(new JsonObject
+        {
+            ["name"] = name,
+            ["type"] = type.QualifiedName,
+            ["attrs"] = local,
+        });
+        return commitComponents(next);
+    }
+
+    internal bool SetComponentMember(ResolvedBlueprintField component, string member, JsonNode? value, bool reset)
+    {
+        JsonObject next = (JsonObject)data.DeepClone();
+        if (findComponent(next, component.Name)?["attrs"] is JsonObject attrs)
+        {
+            if (!reset)
+                reset = BlueprintComponentOverrides.MatchesTypeDefault(gameData.BlueprintClasses.Resolve(component.Type.QualifiedName),
+                    attrs, member, value, BlueprintComponentOverrides.IsSprite(component));
+            if (!BlueprintComponentOverrides.SetMember(attrs, component, member, value, reset))
+                return false;
+        }
+        else
+        {
+            if (!reset && JsonScalar.String(data["parent"]) is string parent
+                && gameData.BlueprintClasses.Resolve(parent).Components.FirstOrDefault(item => item.Name == component.Name)
+                    ?.Value is JsonObject inherited)
+                reset = BlueprintComponentOverrides.MatchesDefault(component, member, value, inherited);
+            if (next["componentOverrides"] is not JsonObject overrides)
+                next["componentOverrides"] = overrides = [];
+            if (!BlueprintComponentOverrides.Set(overrides, component, member, value, reset))
+                return false;
+            if (overrides.Count == 0)
+                next.Remove("componentOverrides");
+        }
+        return commitComponents(next);
+    }
+
+    private static JsonObject? findComponent(JsonObject blueprint, string name)
+        => (blueprint["components"] as JsonArray)?.OfType<JsonObject>()
+            .FirstOrDefault(item => JsonScalar.String(item["name"]) == name);
+
+    private bool commitComponents(JsonObject next)
+    {
+        if (!CanEditAttributes || blueprintKey is null || !mutate(() => gameData.Blueprints.UpdateBlueprint(blueprintKey, next)))
+            return false;
+        Reload();
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
     public bool RemoveAttribute(string name)
     {
         if (!CanEditAttributes || blueprintKey is null

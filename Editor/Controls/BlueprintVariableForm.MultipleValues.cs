@@ -43,21 +43,8 @@ public sealed partial class BlueprintVariableForm
     private Control createMultipleValueEditor(BlueprintVariableField root, BlueprintVariableField field)
     {
         Control editor;
-        if (field.IsComponent && field.Type == InstancedSpriteFields.ComponentType)
-        {
-            if (field.IsMixedValue || getFieldValue(field) is not JsonObject sprites)
-                editor = EditorInputs.CreateReadOnlyTextBox(LocaleService.Get(field.IsMixedValue ? "MULTIPLE_CHOICES" : "REFERENCE_NONE"));
-            else
-            {
-                Button edit = new()
-                {
-                    Content = string.Format(LocaleService.Get("SPRITE_INSTANCES_COUNT"), (sprites["instances"] as JsonArray)?.Count ?? 0),
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                };
-                edit.Click += async (_, _) => await EditComponentAsync(field);
-                editor = edit;
-            }
-        }
+        if (BlueprintMultiSelectionFields.HasMixedSpriteValues(field, fields))
+            editor = EditorInputs.CreateReadOnlyTextBox(LocaleService.Get("MULTIPLE_CHOICES"));
         else if (field.IsMultiEditContainer)
         {
             bool surface = SurfacePropertyFields.IsActorField(field.Name, field.SourceClass) && SurfaceActionFactory is not null;
@@ -152,7 +139,8 @@ public sealed partial class BlueprintVariableForm
             };
             return selector;
         }
-        if (getAssetSubdirectory(field) is not null || field.EditorKind is not BlueprintVariableEditorKind.Default
+        if (getAssetSubdirectory(field) is not null || JsonScalar.Bool(getMetadataNode(field, "BlueprintClassVars"))
+            || field.EditorKind is not BlueprintVariableEditorKind.Default
             and not BlueprintVariableEditorKind.ObjectReference)
             return createMixedNativeEditor(field, changed);
         if (declared.IsAny)
@@ -354,6 +342,7 @@ public sealed partial class BlueprintVariableForm
         root.Value = BlueprintMultiSelectionFields.Replace(getFieldValue(root), field.EditPath, value);
         values[root.Name] = root.Value?.DeepClone();
         sourceChanged?.Invoke(root.Name);
-        ValueChanged?.Invoke(this, new BlueprintVariableValueChangedEventArgs(root.Name, value?.DeepClone(), refresh || root.Name == "material", field.EditPath));
+        ValueChanged?.Invoke(this, new BlueprintVariableValueChangedEventArgs(root.Name, value?.DeepClone(),
+            refresh || usesMaterialField(root, "material"), field.EditPath));
     }
 }

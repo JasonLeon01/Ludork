@@ -81,6 +81,13 @@ public sealed class MapPreviewService : IDisposable
         return lease;
     }
 
+    internal MapPreviewLease AcquireComponentPreview()
+    {
+        MapPreviewLease lease = new(this, false) { ComponentClient = new MapPreviewClient(runtime) };
+        leases.Add(lease);
+        return lease;
+    }
+
     public void SetOptions(MapPreviewOptions options)
     {
         if (Options == options)
@@ -98,6 +105,8 @@ public sealed class MapPreviewService : IDisposable
 
     internal void Schedule(MapPreviewLease lease, bool changed)
     {
+        if (lease.ComponentClient is not null)
+            return;
         if (!lease.IsThumbnail)
         {
             if (!ReferenceEquals(active, lease))
@@ -139,6 +148,11 @@ public sealed class MapPreviewService : IDisposable
     internal void Release(MapPreviewLease lease)
     {
         leases.Remove(lease);
+        if (lease.ComponentClient is not null)
+        {
+            lease.ComponentClient.Dispose();
+            return;
+        }
         if (ReferenceEquals(active, lease))
             active = null;
         if (!disposed)
@@ -157,6 +171,15 @@ public sealed class MapPreviewService : IDisposable
         if (disposed)
             return;
         scheduleForeground();
+        foreach (MapPreviewLease lease in leases)
+        {
+            if (lease.ComponentClient is not MapPreviewClient client || lease.RenderingComponents || lease.Scene is null)
+                continue;
+            if (!lease.CanRender)
+                lease.SuspendParticles();
+            else if (now >= lease.RetryAfter && (lease.Pending || lease.Options.Realtime))
+                _ = renderAsync(lease, client, false);
+        }
         if (!thumbnailsBusy && active is not { CanRender: true, IsInteracting: true }
             && now - lastThumbnail >= 0.1 && now - lastForegroundChange >= 0.1 && leases.FirstOrDefault(lease => lease.IsThumbnail && lease.CanRender && lease.Pending && lease.Scene is not null && now >= lease.RetryAfter) is MapPreviewLease thumbnail)
             _ = renderAsync(thumbnail, thumbnails, true);
@@ -164,7 +187,9 @@ public sealed class MapPreviewService : IDisposable
 
     private async Task renderAsync(MapPreviewLease lease, MapPreviewClient client, bool thumbnail)
     {
-        if (thumbnail)
+        if (lease.ComponentClient is not null)
+            lease.RenderingComponents = true;
+        else if (thumbnail)
         {
             thumbnailsBusy = true;
             lastThumbnail = clock.Elapsed.TotalSeconds;
@@ -192,7 +217,7 @@ public sealed class MapPreviewService : IDisposable
             ["resourceRevision"] = resourceRevision, ["materialRevision"] = nextMaterialRevision,
             ["width"] = size.Width, ["height"] = size.Height,
             ["view"] = new JsonObject { ["x"] = view.X, ["y"] = view.Y, ["width"] = view.Width, ["height"] = view.Height, ["rotation"] = 0 },
-            ["time"] = thumbnail ? 0 : animationTime, ["lit"] = options.Lit, ["showFog"] = options.ShowFog,
+            ["time"] = lease.ComponentClient is not null ? clock.Elapsed.TotalSeconds : thumbnail ? 0 : animationTime, ["lit"] = options.Lit, ["showFog"] = options.ShowFog,
             ["showPanorama"] = options.ShowPanorama, ["selectedLayer"] = lease.SelectedLayer, ["otherLayerOpacity"] = 0.5,
             ["particleDelta"] = particleDelta, ["resetParticleMotion"] = resetParticleMotion,
         };
@@ -202,7 +227,7 @@ public sealed class MapPreviewService : IDisposable
             Bitmap bitmap = await client.RenderAsync(request, lease.Scene!, materialSnapshot, lifetime.Token);
             if (disposed || !lease.CanRender || epoch != lease.Epoch || sequence <= lease.PublishedSequence
                 || resourceRevision != ResourceRevision || nextMaterialRevision != materialRevision
-                || thumbnail && generation != lease.Generation)
+                || (thumbnail || lease.ComponentClient is not null) && generation != lease.Generation)
             {
                 bitmap.Dispose();
                 return;
@@ -230,9 +255,15 @@ public sealed class MapPreviewService : IDisposable
         }
         finally
         {
-            if (thumbnail) thumbnailsBusy = false; else foregroundBusy = false;
-            if (!thumbnail)
+            if (lease.ComponentClient is not null)
+                lease.RenderingComponents = false;
+            else if (thumbnail)
+                thumbnailsBusy = false;
+            else
+            {
+                foregroundBusy = false;
                 scheduleForeground();
+            }
         }
     }
 

@@ -42,7 +42,7 @@ public sealed partial class MapPreviewSceneBuilder
                 {
                     if (JsonNode.DeepEquals(old.Source, actor))
                         continue;
-                    if (old.Source.Count == actor.Count && actor.All(field => field.Key == "position"
+                    if (old.Children is null && old.Source.Count == actor.Count && actor.All(field => field.Key == "position"
                         || JsonNode.DeepEquals(old.Source[field.Key], field.Value)))
                     {
                         double x = (JsonScalar.FiniteNumber(position[0]) + offsetX) * gameData.Configs.getCellSize();
@@ -60,7 +60,7 @@ public sealed partial class MapPreviewSceneBuilder
                 JsonArray sprites = [];
                 JsonArray lights = [];
                 appendActor(key, offsetX, offsetY, layer, map, actor, sprites, lights);
-                cacheActor(cache, key, layer, map, actor, sprites, lights, false);
+                cacheActor(cache, key, layer, map, actor, sprites, lights, addOrder: false);
                 sprites.Clear();
                 lights.Clear();
             }
@@ -81,6 +81,12 @@ public sealed partial class MapPreviewSceneBuilder
                 {
                     CachedActor actor = cache.Actors[id];
                     outputSprites.Add(actor.Sprite);
+                    if (actor.Children is not null)
+                        foreach (JsonObject itemSprite in actor.Children)
+                            outputSprites.Add(itemSprite);
+                    if (actor.ChildLights is not null)
+                        foreach (JsonObject itemLight in actor.ChildLights)
+                            outputLights.Add(itemLight);
                     if (actor.Light is not null)
                         outputLights.Add(actor.Light);
                 }
@@ -127,15 +133,18 @@ public sealed partial class MapPreviewSceneBuilder
         => map["BPClassVarChanged"]?[actor["tag"]?.GetValue<string>() ?? string.Empty];
 
     private static void cacheActor(SceneActors cache, string key, string layer, JsonObject map, JsonObject actor,
-        JsonArray sprites, JsonArray lights, bool addOrder = true)
+        JsonArray sprites, JsonArray lights, int start = 0, int lightStart = 0, bool addOrder = true)
     {
         string id = actorId(key, layer, actor);
-        if (sprites.LastOrDefault() is not JsonObject sprite || sprite["id"]?.GetValue<string>() != id)
+        if (sprites.Count <= start || sprites[start] is not JsonObject sprite || sprite["id"]?.GetValue<string>() != id)
             return;
-        JsonObject? light = lights.LastOrDefault() as JsonObject;
+        JsonObject? light = lights.Count > lightStart ? lights[^1] as JsonObject : null;
         if (light?["ownerId"]?.GetValue<string>() != id)
             light = null;
-        cache.Actors[id] = new((JsonObject)actor.DeepClone(), actorOverrides(map, actor)?.DeepClone(), sprite, light);
+        int childLights = lights.Count - lightStart - (light is null ? 0 : 1);
+        cache.Actors[id] = new((JsonObject)actor.DeepClone(), actorOverrides(map, actor)?.DeepClone(), sprite, light,
+            sprites.Count > start + 1 ? sprites.Skip(start + 1).Cast<JsonObject>().ToArray() : null,
+            childLights > 0 ? lights.Skip(lightStart).Take(childLights).Cast<JsonObject>().ToArray() : null);
         if (addOrder)
         {
             if (!cache.Order.TryGetValue(key, out List<string>? order))
@@ -150,5 +159,6 @@ public sealed partial class MapPreviewSceneBuilder
         public Dictionary<string, List<string>> Order { get; } = new(StringComparer.Ordinal);
     }
 
-    private sealed record CachedActor(JsonObject Source, JsonNode? Overrides, JsonObject Sprite, JsonObject? Light);
+    private sealed record CachedActor(JsonObject Source, JsonNode? Overrides, JsonObject Sprite, JsonObject? Light,
+        JsonObject[]? Children = null, JsonObject[]? ChildLights = null);
 }

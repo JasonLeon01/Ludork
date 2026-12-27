@@ -34,7 +34,7 @@ public sealed class BlueprintVariableFieldBuilder
         {
             if (invalidVars.Contains(field.Name)
                 || field.IsUnknown && !field.HasBlueprintDefaultValue
-                || !field.HasValue && field.Metadata?.Component != true)
+                || !field.HasValue)
             {
                 continue;
             }
@@ -61,6 +61,15 @@ public sealed class BlueprintVariableFieldBuilder
         if (generalDataFields is not null && !addedGeneralDataPreview)
             result.Add(createGeneralDataAttributesField(generalDataFields, resolved.GetField("ID")?.SourceClass));
         return result;
+    }
+
+    internal IReadOnlyList<BlueprintVariableField> BuildComponent(
+        ResolvedBlueprintField component, JsonObject? defaults)
+    {
+        using IDisposable metadataRead = metadataService.BeginRead();
+        return createStructuredFields(component.Type, null, component.Value,
+            new HashSet<string>(StringComparer.Ordinal), component.Type.QualifiedName, defaults)
+            .Where(field => BlueprintComponents.IsPublicMember(field.Name)).ToArray();
     }
 
     public LuaEnumService EnumService => metadataService.Enums;
@@ -201,7 +210,8 @@ public sealed class BlueprintVariableFieldBuilder
         bool hasDefault,
         string? rectSource,
         HashSet<string> resolving,
-        bool isReadOnly = false)
+        bool isReadOnly = false,
+        bool instancedSpriteMember = false)
     {
         BlueprintFieldMetadata? fieldMetadata = field.Metadata;
         string? defaultModule = fieldMetadata?.DeclaringType.ModuleName;
@@ -223,8 +233,8 @@ public sealed class BlueprintVariableFieldBuilder
             HasDefaultValue = hasDefault,
             DisplayValue = getConfigDisplayValue(field.Name, field.Value, meta),
             Meta = meta,
-            IsComponent = fieldMetadata?.Component == true,
-            IsReadOnly = isReadOnly,
+            IsReadOnly = isReadOnly || fieldMetadata?.IsReadOnly == true,
+            IsInstancedSpriteMember = instancedSpriteMember,
             PreserveNullValue = field.Value is null,
             RectSourceField = rectSource,
             Fields = nestedFields,
@@ -235,7 +245,9 @@ public sealed class BlueprintVariableFieldBuilder
         LuaTypeReference fieldType,
         string? defaultModule,
         JsonNode? value,
-        HashSet<string> resolving)
+        HashSet<string> resolving,
+        string? sourceClass = null,
+        JsonObject? defaults = null)
     {
         LuaMetadataType schemaType = fieldType.Schema;
         if (schemaType.Kind == LuaMetadataTypeKind.List)
@@ -278,6 +290,7 @@ public sealed class BlueprintVariableFieldBuilder
         }
 
         JsonObject valueObject = value as JsonObject ?? [];
+        bool sprites = sourceClass is not null && mro.Any(item => item.Type.QualifiedName == InstancedSpriteFields.ComponentType);
         List<BlueprintVariableField> result = [];
         HashSet<string> added = new(StringComparer.Ordinal);
         foreach (string name in order)
@@ -288,6 +301,12 @@ public sealed class BlueprintVariableFieldBuilder
             bool hasValue = valueObject.TryGetPropertyValue(name, out JsonNode? childValue);
             bool hasDefaultValue = metadata.HasDefaultValue;
             JsonNode? childDefault = metadata.DefaultValue;
+            if (defaults is not null && defaults.TryGetPropertyValue(name, out JsonNode? inherited))
+            {
+                hasDefaultValue = true;
+                childDefault = sprites && name == "materialParameters" && !JsonNode.DeepEquals(defaults["material"], valueObject["material"])
+                    ? new JsonObject() : inherited;
+            }
             if (!hasValue && !hasDefaultValue)
                 continue;
             if (!hasValue)
@@ -299,14 +318,16 @@ public sealed class BlueprintVariableFieldBuilder
                 childDefault,
                 metadata,
                 false,
-                hasDefaultValue);
+                hasDefaultValue,
+                sourceClass);
             rectSources.TryGetValue(name, out string? rectSource);
             result.Add(createFormField(
                 nestedField,
                 childDefault,
                 hasDefaultValue,
                 rectSource,
-                resolving));
+                resolving,
+                instancedSpriteMember: sprites));
             added.Add(name);
         }
 
@@ -321,7 +342,8 @@ public sealed class BlueprintVariableFieldBuilder
                 null,
                 null,
                 true,
-                false);
+                false,
+                sourceClass);
             result.Add(createFormField(
                 nestedField,
                 null,

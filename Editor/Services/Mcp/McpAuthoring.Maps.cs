@@ -47,7 +47,7 @@ internal static partial class McpAuthoring
             ("layer", layer, true), ("tag", McpSchema.String("Required for existing Actors, optional desired tag for additions."), false),
             ("x", x, false), ("y", y, false), ("blueprint", McpSchema.String("Actor Blueprint key for add."), false),
             ("name", McpSchema.String("New tag for rename or field for removeOverride."), false),
-            ("overrides", objectSchema("Actor attribute values for add or override. " + InstancedSpriteGuidance), false));
+            ("overrides", objectSchema("Actor attributes, including componentOverrides keyed by existing component name. Supply the complete override dictionary. Map instances cannot change component composition. " + InstancedSpriteGuidance), false));
         yield return new McpTool("map_actors", "Apply ordered Actor edits atomically. Add and move require x and y. Returns resulting tags.",
             McpAccess.Edit, McpSchema.Object(("key", key, true), ("edits", arraySchema(actor), true)),
             (context, args, token) => changeMapAsync(context, args, actors, token));

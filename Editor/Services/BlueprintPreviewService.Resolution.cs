@@ -19,7 +19,7 @@ public sealed partial class BlueprintPreviewService
         return new ResolutionBatch(this, metadataRead);
     }
 
-    private ResolvedBlueprintClass resolveActorClass(string reference, JsonObject? overrides)
+    internal ResolvedBlueprintClass resolveActorClass(string reference, JsonObject? overrides)
     {
         if (resolutionBatchDepth == 0 || overrides is { Count: > 0 })
             return classResolver.Resolve(reference, overrides);

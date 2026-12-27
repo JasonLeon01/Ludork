@@ -16,6 +16,8 @@ internal sealed partial class DocumentReferenceScanner
         JsonObject? storedFields = null,
         IReadOnlySet<string>? selectedFields = null)
     {
+        if (kind == "mapActor" && (selectedFields is null || selectedFields.Contains("componentOverrides")))
+            scanComponentReferences(sourceId, resolved, path, kind, null, storedFields?["componentOverrides"] as JsonObject);
         foreach (ResolvedBlueprintField field in resolved.Fields)
         {
             if (selectedFields is not null && !selectedFields.Contains(field.Name))
@@ -40,6 +42,33 @@ internal sealed partial class DocumentReferenceScanner
                     field.Metadata?.Meta, resolved.Meta, field.Metadata?.DeclaringType.ModuleName,
                     fieldPath, kind, []);
             }
+        }
+    }
+
+    private void scanComponentReferences(string sourceId, ResolvedBlueprintClass resolved, string path,
+        string kind, JsonArray? definitions, JsonObject? overrides)
+    {
+        if (resolved.Components.Count == 0)
+            return;
+        Dictionary<string, ResolvedBlueprintField> components = resolved.Components.ToDictionary(item => item.Name, StringComparer.Ordinal);
+        if (definitions is not null)
+            for (int index = 0; index < definitions.Count; index++)
+            {
+                JsonObject item = definitions[index]!.AsObject();
+                scan(components[item["name"]!.GetValue<string>()], item["attrs"], $"{path}.components[{index}].attrs");
+            }
+        if (overrides is not null)
+            foreach ((string name, JsonNode? value) in overrides)
+                scan(components[name], value, $"{path}.componentOverrides.{name}");
+        foreach (ResolvedBlueprintField item in resolved.Components)
+            if (!BlueprintReference.IsReference(item.SourceClass))
+                scanReadOnlyReferences(() => scan(item, item.Value, $"{path}.components.{item.Name}"));
+
+        void scan(ResolvedBlueprintField item, JsonNode? value, string location)
+        {
+            scanGenericReferences(sourceId, value, location);
+            scanTypedReferences(sourceId, item.Type.Schema, value, item.Name, item.Metadata?.Meta, resolved.Meta,
+                item.Type.ModuleName, location, kind, []);
         }
     }
 
@@ -128,7 +157,7 @@ internal sealed partial class DocumentReferenceScanner
                 {
                     if (field.Metadata?.HasDefaultValue == true)
                         child = field.Metadata.DefaultValue;
-                    else if (field.Metadata?.Component != true)
+                    else
                         continue;
                 }
                 string fieldPath = $"{path}.{field.Name}";

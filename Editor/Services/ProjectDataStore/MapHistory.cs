@@ -47,7 +47,7 @@ public sealed partial class ProjectDataStore
                 Dictionary<string, JsonObject> blueprints = sections["Blueprints"].ToDictionary(pair => pair.Key,
                     pair => Documents.Find("Blueprints", pair.Key)?.CaptureState().InternalData
                         ?? (JsonObject)pair.Value.DeepClone(), StringComparer.Ordinal);
-                MapHistoryValidationContext context = new(ProjectPath, blueprints, GetProjectEnumCatalog());
+                MapHistoryValidationContext context = new(ProjectPath, blueprints, GetProjectEnumCatalog(), new InstancedSpriteValidation(this));
                 progress?.Report(new EditorOperationProgress("EDIT_OPERATION_VALIDATING", document.Path));
                 validation = await Task.Run(() => context.Validate(document.Key, impact.Actors));
                 if (!await Task.Run(validation.IsCurrent))
@@ -59,7 +59,7 @@ public sealed partial class ProjectDataStore
                 (validation?.References.References ?? []).Concat(impact.AutoTiles).ToArray(),
                 validation?.References.GeneralMemberTypes ?? new Dictionary<string, string>(StringComparer.Ordinal));
             if (references.References.Count != 0)
-                validateMapHistoryReferences(references);
+                validateHistoryReferences(references);
             if (impact.Tags.Count != 0)
                 validateMapHistoryTags(document.Key, target.InternalData!, impact.Tags
                     .Select(actor => JsonScalar.String(actor.Actor, "tag", string.Empty))
@@ -81,7 +81,7 @@ public sealed partial class ProjectDataStore
         }
     }
 
-    private void validateMapHistoryReferences(DocumentReferenceResult references)
+    private void validateHistoryReferences(DocumentReferenceResult references)
     {
         HashSet<string> referencedMembers = references.References.Where(reference => reference.StoragePath is not null)
             .Select(reference => reference.Target).ToHashSet(StringComparer.Ordinal);

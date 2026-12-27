@@ -86,6 +86,8 @@ public sealed class BlueprintCreationService
             ["attrs"] = attrs,
             ["graph"] = CreateInitialGraph(metadataService, classResolver, parent),
         };
+        if (classResolver.IsDerivedFrom(resolved, "Engine.Actor"))
+            blueprint.Insert(2, "components", new JsonArray());
         bool created = gameData.Blueprints.CreateBlueprint(key, blueprint);
         return new BlueprintCreationResult(
             created,

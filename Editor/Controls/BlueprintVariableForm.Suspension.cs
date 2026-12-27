@@ -23,6 +23,19 @@ public sealed partial class BlueprintVariableForm
     internal bool HasTransientInput => transientInputs.Count != 0
         || nestedHistoryForms.Any(nested => nested.HasTransientInput);
 
+    internal bool CanSwitchFields()
+    {
+        if (building || disposed)
+            return false;
+        if (transientInputs.FirstOrDefault() is Control invalid)
+        {
+            if (!invalid.IsKeyboardFocusWithin)
+                invalid.Focus();
+            return false;
+        }
+        return nestedHistoryForms.All(nested => nested.CanSwitchFields());
+    }
+
     internal bool CanSuspend => !disposed && !building && !IsKeyboardFocusWithin
         && !HasTransientInput && activeInteractions == 0
         && !interactionPointers.Any(pointer => pointer.Captured is Visual captured

@@ -10,7 +10,8 @@ namespace Ludork.Services;
 
 internal sealed partial class DocumentReferenceScanner
 {
-    internal DocumentReferenceResult ScanMapHistoryReferences(string mapKey, IReadOnlyList<MapHistoryActorChange> changes)
+    internal DocumentReferenceResult ScanMapHistoryReferences(string mapKey, IReadOnlyList<MapHistoryActorChange> changes,
+        InstancedSpriteValidation sprites)
     {
         projectEnums = getProjectEnums();
         references.Clear();
@@ -36,6 +37,8 @@ internal sealed partial class DocumentReferenceScanner
             ResolvedBlueprintClass resolved = change.Fields is null
                 ? classResolver.Resolve(classReference, overrides)
                 : classResolver.ResolveFields(classReference, overrides, change.Fields);
+            if (change.Fields is null || change.Fields.Contains("componentOverrides"))
+                classResolver.ValidateMapComponents(resolved, null, sprites);
             scanResolvedFieldReferences(source, resolved, overridesPath, "mapActor", overrides, change.Fields);
             if (overrides is not null)
             {

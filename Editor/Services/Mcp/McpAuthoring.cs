@@ -51,6 +51,8 @@ internal static partial class McpAuthoring
                 require(result.Success, result.Detail);
                 return Task.FromResult<object>(new { key = name, deleted = true });
             });
+        foreach (McpTool tool in componentTools())
+            yield return tool;
         foreach (McpTool tool in mapTools())
             yield return tool;
     }

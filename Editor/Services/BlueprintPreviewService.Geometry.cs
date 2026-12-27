@@ -7,6 +7,8 @@ namespace Ludork.Services;
 
 public sealed partial class BlueprintPreviewService
 {
+    internal PixelSize GetAtlasSize(string texture) => getSourceImageSize(resolveTextureFilePath(texture)) ?? default;
+
     private Size getActorBounds(ResolvedBlueprintClass resolved)
     {
         bool isCharacter = classResolver.IsDerivedFrom(resolved, "Engine.Character");

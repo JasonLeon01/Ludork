@@ -51,6 +51,17 @@ public sealed class ResolvedBlueprintClass
         fieldsByName = lookup;
     }
 
+    public IReadOnlyList<ResolvedBlueprintField> Components { get; init; } = [];
+    internal Func<IReadOnlyList<BlueprintFieldMetadata>>? ReadComponentTypes { get; init; }
+    public bool SupportsComponents => ReadComponentTypes is not null;
+    public IReadOnlyList<BlueprintFieldMetadata> ComponentTypes => ReadComponentTypes?.Invoke() ?? [];
+    internal bool CanAddComponent(BlueprintFieldMetadata type) =>
+        !Components.Any(component => component.Metadata is { } current
+            && current.UniqueComponentBases.Any(type.UniqueComponentBases.Contains));
+
+    internal IEnumerable<ResolvedBlueprintField> ComponentsOfType(string type) =>
+        Components.Where(component => component.Metadata?.ComponentBases.Any(parent => parent.QualifiedName == type) == true);
+
     public string ClassReference { get; }
     public string? TerminalReference { get; }
     public LuaTypeReference? RootType { get; }

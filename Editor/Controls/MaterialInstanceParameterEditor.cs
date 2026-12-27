@@ -16,6 +16,7 @@ internal sealed class MaterialInstanceParameterEditor : UserControl
     private readonly StackPanel panel = new() { Spacing = 6 };
     private readonly List<BlueprintVariableForm> forms = [];
     private readonly ResourcePreviewContext? previews;
+    private int formGeneration;
 
     public MaterialInstanceParameterEditor(ProjectDataStore gameData, string path, JsonNode? value, Action<JsonNode?, bool> changed,
         ResourcePreviewContext? previews = null)
@@ -39,6 +40,7 @@ internal sealed class MaterialInstanceParameterEditor : UserControl
 
     private void clearForms()
     {
+        formGeneration++;
         foreach (BlueprintVariableForm form in forms)
             form.Dispose();
         forms.Clear();
@@ -48,6 +50,20 @@ internal sealed class MaterialInstanceParameterEditor : UserControl
     {
         clearForms();
         panel.Children.Clear();
+        int generation = formGeneration;
+        void toggleOverride(string id, bool enable, JsonNode? defaultValue = null)
+        {
+            if (generation != formGeneration)
+                return;
+            if (enable)
+                values[id] = defaultValue?.DeepClone();
+            else
+                values.Remove(id);
+            changed(values.DeepClone(), false);
+            if (generation == formGeneration)
+                refresh();
+        }
+
         JsonArray parameters = GameDataPath.TryGetMaterialKey(path, out string key)
             && gameData.Assets.MaterialsData.TryGetValue(key, out Models.MaterialSnapshot? material)
             ? material.ToJson()["parameters"] as JsonArray ?? [] : [];
@@ -57,15 +73,7 @@ internal sealed class MaterialInstanceParameterEditor : UserControl
             string id = parameter["id"]!.GetValue<string>();
             declared.Add(id);
             CheckBox enabled = new() { Content = MaterialDisplayNames.Parameter(parameter, gameData.ProjectPath), IsChecked = values.ContainsKey(id) };
-            enabled.IsCheckedChanged += (_, _) =>
-            {
-                if (enabled.IsChecked == true)
-                    values[id] = parameter["default"]?.DeepClone();
-                else
-                    values.Remove(id);
-                changed(values.DeepClone(), false);
-                refresh();
-            };
+            enabled.IsCheckedChanged += (_, _) => toggleOverride(id, enabled.IsChecked == true, parameter["default"]);
             panel.Children.Add(enabled);
             if (values.ContainsKey(id))
             {
@@ -81,7 +89,7 @@ internal sealed class MaterialInstanceParameterEditor : UserControl
         foreach (string unknown in values.Select(pair => pair.Key).Where(key => !declared.Contains(key)).ToArray())
         {
             Button remove = new() { Content = LocaleService.Get("MATERIAL_REMOVE_UNKNOWN") + " " + unknown };
-            remove.Click += (_, _) => { values.Remove(unknown); changed(values.DeepClone(), false); refresh(); };
+            remove.Click += (_, _) => toggleOverride(unknown, false);
             panel.Children.Add(remove);
         }
         if (parameters.Count == 0 && values.Count == 0)

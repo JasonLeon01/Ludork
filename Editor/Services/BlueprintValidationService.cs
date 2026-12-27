@@ -87,6 +87,7 @@ public sealed class BlueprintValidationService
         try
         {
             resolved = validateScriptMixin(key, data, errors);
+            classResolver.ValidateChildActors(resolved);
         }
         catch (InvalidDataException exception)
         {
@@ -94,13 +95,10 @@ public sealed class BlueprintValidationService
             return new BlueprintValidationResult(key, false, errors);
         }
         validatePathAttributes(data, resolved, errors);
-        if (resolved.GetField(InstancedSpriteFields.Name)?.Value is JsonObject component)
-        {
-            if (sprites is null && store is not null)
-                sprites = new InstancedSpriteValidation(store);
-            if (sprites is not null)
-                errors.AddRange(sprites.Validate(component, "attrs." + InstancedSpriteFields.Name));
-        }
+        if (sprites is null && store is not null && resolved.Components.Count != 0)
+            sprites = new InstancedSpriteValidation(store);
+        if (sprites is not null)
+            errors.AddRange(sprites.Validate(resolved));
 
         bool hasGraph = data.TryGetPropertyValue("graph", out JsonNode? graphNode);
         if (!hasGraph)
@@ -708,6 +706,26 @@ public sealed class BlueprintValidationService
         }
     }
 
+    internal static void ValidateFieldPath(BlueprintFieldMetadata field, IReadOnlyList<LuaTypeMetadata> owners,
+        JsonNode? value, string path, ICollection<string> errors)
+    {
+        string? hint(string key)
+        {
+            if (getMetaReference(field.Meta[key], field.Name) is string local)
+                return local;
+            foreach (LuaTypeMetadata owner in owners)
+                if (getMetaReference(owner.Meta[key], field.Name) is string inherited)
+                    return inherited;
+            return null;
+        }
+        if (hint("PathVars") is string directory)
+            validatePath(value, hint("PathRoot"), directory, path, errors);
+        if (field.Meta["ItemMeta"] is JsonObject item && JsonScalar.String(item["PathVars"]) is string itemDirectory
+            && value is JsonArray items)
+            for (int index = 0; index < items.Count; index++)
+                validatePath(items[index], JsonScalar.String(item["PathRoot"]), itemDirectory, $"{path}[{index}]", errors);
+    }
+
     private static void validatePathParameters(
         string eventName,
         int nodeIndex,
@@ -747,6 +765,11 @@ public sealed class BlueprintValidationService
         string path,
         ICollection<string> errors)
     {
+        if (value is JsonObject branch && branch.ContainsKey("$type") && branch.ContainsKey("$value"))
+        {
+            validatePath(branch["$value"], root, directory, path + ".$value", errors);
+            return;
+        }
         string? text = JsonScalar.String(value);
         if (string.IsNullOrEmpty(text) || root == "Project")
             return;

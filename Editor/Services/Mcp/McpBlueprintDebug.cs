@@ -58,9 +58,11 @@ internal static class McpBlueprintDebug
     private static object status(McpContext context)
     {
         BlueprintDebugSession debug = context.Session.BlueprintDebug;
+        LiveDebugSession? live = context.Session.MapWorkspace.LiveSession;
         return new
         {
             sessionId = context.Tasks.SessionId, debug.RunId, active = debug.IsActive, connected = debug.IsConnected,
+            mapContext = live?.Context, mapKey = live?.MapKey, liveEditable = live?.IsEditable == true,
             debug.Synchronized, debug.Status, debug.Error, paused = debug.IsPaused, debug.PauseId,
             debug.SelectedInstanceId, debug.Instances, debug.Muted, debug.BreakOnError, debug.CanPause,
             debug.PauseError, debug.ErrorStage, debug.ErrorPin,

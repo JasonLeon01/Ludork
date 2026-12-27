@@ -1,6 +1,7 @@
 using Ludork.Models;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 
@@ -59,7 +60,8 @@ public sealed partial class MapDataService
                 && int.TryParse(position[1]?.ToString(), out int actorY) && actorY == y) == true)
             return null;
         string reference = JsonScalar.String(source, "bp", string.Empty);
-        if (reference.Length == 0)
+        InstancedSpriteValidation? sprites = null;
+        if (!validActorComponents(reference, source, overrides, ref sprites))
             return null;
         JsonObject candidate = (JsonObject)source.DeepClone();
         string tag = MapTagService.CreateDefault(store, mapKey, reference, x, y);
@@ -117,10 +119,34 @@ public sealed partial class MapDataService
     {
         if (!tryGetEditableActor(mapKey, layerName, index, expectedTag, out JsonObject map, out JsonObject actor))
             return false;
+        if (name == "components" || name == "componentOverrides" && !validComponentOverrides(JsonScalar.String(actor["bp"]), value))
+            return false;
         List<JsonDataEdit> edits = [new(JsonDataEdit.Operation.Set, ["BPClassVarChanged", expectedTag, name], value)];
         if (name == "material" && store.Blueprints.ActorMaterialChanges(actor["bp"], map["BPClassVarChanged"]?[expectedTag]?[name], value))
             edits.Add(new(JsonDataEdit.Operation.Set, ["BPClassVarChanged", expectedTag, "materialParameters"], new JsonObject()));
         return commitMapEdits(mapKey, map, edits);
+    }
+
+    private bool validActorComponents(string reference, JsonObject source, JsonObject? overrides, ref InstancedSpriteValidation? sprites)
+        => !string.IsNullOrWhiteSpace(reference) && !source.ContainsKey("components") && !source.ContainsKey("componentOverrides")
+            && overrides?.ContainsKey("components") != true
+            && (overrides?.ContainsKey("componentOverrides") != true
+                || validComponentOverrides(reference, overrides["componentOverrides"], sprites ??= new InstancedSpriteValidation(store)));
+
+    private bool validComponentOverrides(string? reference, JsonNode? value, InstancedSpriteValidation? sprites = null)
+    {
+        if (value is not JsonObject overrides || string.IsNullOrWhiteSpace(reference))
+            return false;
+        try
+        {
+            ResolvedBlueprintClass resolved = store.BlueprintClasses.Resolve(reference, new JsonObject { ["componentOverrides"] = value.DeepClone() });
+            store.BlueprintClasses.ValidateMapComponents(resolved, overrides, sprites ?? new InstancedSpriteValidation(store));
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
     }
 
     public bool RemoveMapActorOverrides(string mapKey, string layerName, int index, string expectedTag, string? name = null)

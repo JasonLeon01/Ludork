@@ -8,7 +8,7 @@ using MoonSharp.Interpreter;
 
 namespace Ludork.Services;
 
-public sealed class BlueprintClassResolver : IDisposable
+public sealed partial class BlueprintClassResolver : IDisposable
 {
     private readonly EditorDocumentRegistry? documents;
     private readonly Func<string, JsonObject?> readBlueprint;
@@ -404,6 +404,12 @@ public sealed class BlueprintClassResolver : IDisposable
             }
         }
 
+        bool isActor = mergedMetadataTypes.Any(type => type.QualifiedName == "Engine.Actor");
+        BlueprintComponents components = new(attributeSchema, isActor ? getComponentTypes : null);
+        foreach (LuaTypeReference type in mergedMetadataTypes)
+            if (metadataService.GetType(type)?.Meta["Components"] is JsonNode defaults)
+                addComponents(components, type.QualifiedName, defaults, dependencyTypes);
+
         HashSet<string> localDeclarations = new(StringComparer.Ordinal);
         HashSet<string> memberNames = new(mergedMetadataTypes
             .SelectMany(type => metadataService.GetType(type)?.MemberNames ?? []), StringComparer.Ordinal);
@@ -417,6 +423,9 @@ public sealed class BlueprintClassResolver : IDisposable
             (string reference, JsonObject blueprint) = blueprintChain[index];
             if (blueprint["attrs"] is not JsonObject attrs)
                 throw BlueprintAttributeSchema.Error(reference, "attrs must be an object");
+            components.ApplyInheritedOverrides(reference, blueprint);
+            if (blueprint.TryGetPropertyValue("components", out JsonNode? localComponents))
+                addComponents(components, reference, localComponents, dependencyTypes);
             if (index == blueprintChain.Count - 1)
                 parentScriptMixin = scriptMixin;
             if (attrs.ContainsKey("scriptMixin"))
@@ -553,6 +562,7 @@ public sealed class BlueprintClassResolver : IDisposable
             dependencies,
             blueprintDependencies,
             attributeSchema,
+            components,
             selectedFields
         );
     }
@@ -659,7 +669,6 @@ public sealed class BlueprintClassResolver : IDisposable
             derived.Type,
             hasDefault,
             defaultValue,
-            derived.Component || inherited.Component,
             meta,
             derived.DeclaringType);
     }
@@ -822,6 +831,7 @@ public sealed class BlueprintClassResolver : IDisposable
         private readonly LuaMetadataDependencySnapshot dependencies;
         private readonly IReadOnlySet<string> blueprintDependencies;
         private readonly BlueprintAttributeSchema attributeSchema;
+        private readonly BlueprintComponents components;
         private readonly IReadOnlySet<string>? selectedFields;
 
         public ResolvedBlueprintTemplate(
@@ -848,10 +858,12 @@ public sealed class BlueprintClassResolver : IDisposable
             LuaMetadataDependencySnapshot dependencies,
             IReadOnlySet<string> blueprintDependencies,
             BlueprintAttributeSchema attributeSchema,
+            BlueprintComponents components,
             IReadOnlySet<string>? selectedFields)
         {
             this.classReference = classReference;
             this.attributeSchema = attributeSchema;
+            this.components = components;
             this.selectedFields = selectedFields;
             this.terminalReference = terminalReference;
             this.rootType = rootType;
@@ -900,12 +912,12 @@ public sealed class BlueprintClassResolver : IDisposable
             {
                 foreach (KeyValuePair<string, JsonNode?> entry in overrides)
                 {
-                    if (!includesField(entry.Key))
+                    if (entry.Key == "componentOverrides" || !includesField(entry.Key))
                         continue;
                     if (!schema.TryGetValue(entry.Key, out BlueprintFieldMetadata? field))
                         throw BlueprintAttributeSchema.Error(classReference, "undeclared override '" + entry.Key + "'");
                     attributeSchema.ValidateValue(field.Type.WithDefaultModule(field.DeclaringType.ModuleName).Schema,
-                        entry.Value, classReference, "overrides." + entry.Key);
+                        entry.Value, classReference, "overrides." + entry.Key, instanceOverride: true);
                 }
             }
             List<ResolvedBlueprintField> fields = [];
@@ -920,8 +932,6 @@ public sealed class BlueprintClassResolver : IDisposable
                 JsonNode? value = hasOverride ? overrides![name] : blueprintDefaultValue;
                 if (hasOverride && value is JsonObject surface && SurfacePropertyFields.IsActorField(name, fieldSources.GetValueOrDefault(name)))
                     value = SurfacePropertyFields.Merge(blueprintDefaultValue, surface);
-                if (hasOverride && name == InstancedSpriteFields.Name && value is JsonObject sprites)
-                    value = InstancedSpriteFields.Merge(blueprintDefaultValue, sprites);
                 if (name == "materialParameters" && !hasOverride && overrides?["material"] is JsonValue material
                     && fieldSources.GetValueOrDefault(name) == "Engine.Actor"
                     && material.GetValue<string>() != JsonScalar.String(getBlueprintDefault("material"), string.Empty))
@@ -971,7 +981,7 @@ public sealed class BlueprintClassResolver : IDisposable
             {
                 foreach (KeyValuePair<string, JsonNode?> pair in overrides)
                 {
-                    if (!includesField(pair.Key))
+                    if (pair.Key == "componentOverrides" || !includesField(pair.Key))
                         continue;
                     if (added.Contains(pair.Key))
                         continue;
@@ -1012,7 +1022,11 @@ public sealed class BlueprintClassResolver : IDisposable
                 scriptMixinError,
                 resolverRevision,
                 MetadataRevision,
-                blueprintDependencies);
+                blueprintDependencies)
+            {
+                Components = components.Materialize(classReference, overrides),
+                ReadComponentTypes = components.ReadTypes,
+            };
         }
 
         private JsonNode? getBlueprintDefault(string name) =>

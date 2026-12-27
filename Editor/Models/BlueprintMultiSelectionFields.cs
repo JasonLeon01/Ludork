@@ -38,6 +38,11 @@ public static class BlueprintMultiSelectionFields
     public static JsonNode? EffectiveValue(BlueprintVariableField field)
         => field.PreserveNullValue ? field.Value : field.Value ?? field.DefaultValue;
 
+    internal static bool HasMixedSpriteValues(BlueprintVariableField field, IReadOnlyList<BlueprintVariableField> fields)
+        => field.IsInstancedSpriteMember && field.Name is "instances" or "materialParameters"
+            && (field.IsMixedValue || fields.Any(other => other.IsMixedValue
+                && other.Name == (field.IsSpriteInstanceList ? "texture" : "material")));
+
     public static bool TryRead(JsonNode? value, IReadOnlyList<string> path, out JsonNode? result)
     {
         result = value;
@@ -194,7 +199,8 @@ public static class BlueprintMultiSelectionFields
     private static bool compatible(BlueprintVariableField left, BlueprintVariableField right)
     {
         return left.Type == right.Type && compatibleValueKinds(left, right) && left.EditorKind == right.EditorKind
-            && left.IsComponent == right.IsComponent && left.UseJsonTableEditor == right.UseJsonTableEditor
+            && left.IsInstancedSpriteMember == right.IsInstancedSpriteMember
+            && left.UseJsonTableEditor == right.UseJsonTableEditor
             && left.RelatedFieldName == right.RelatedFieldName && left.AssetSubdirectory == right.AssetSubdirectory
             && left.RectSourceField == right.RectSourceField && left.Range == right.Range
             && JsonNode.DeepEquals(left.Meta, right.Meta)
@@ -219,10 +225,10 @@ public static class BlueprintMultiSelectionFields
 
     private static bool isContainer(BlueprintVariableField field)
     {
-        if (field.IsComponent && field.Type == InstancedSpriteFields.ComponentType)
+        if (field.IsInstancedSpriteMember && field.Name is "instances" or "materialParameters")
             return false;
         LuaMetadataType type = LuaMetadataType.Parse(field.Type);
-        return EffectiveValue(field) is JsonObject or JsonArray || field.Fields.Count > 0 || field.IsComponent
+        return EffectiveValue(field) is JsonObject or JsonArray || field.Fields.Count > 0
             || type.Kind is LuaMetadataTypeKind.List or LuaMetadataTypeKind.Dictionary or LuaMetadataTypeKind.Tuple
                 or LuaMetadataTypeKind.Table or LuaMetadataTypeKind.Union;
     }

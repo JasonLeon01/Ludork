@@ -23,9 +23,9 @@
                         </Button>
                     </Grid>
                     <Border Height="1" Background="{DynamicResource Editor.BorderSubtleBrush}" />
+                    <controls:BlueprintComponentPanel x:Name="ComponentPanel" IsVisible="False" />
                     <controls:BlueprintVariableForm x:Name="VariableForm" />
-                    <Button x:Name="AddAttributeButton" Content="+" HorizontalAlignment="Stretch"
-                            IsVisible="{Binding CanEditAttributes}" />
+                    <Button x:Name="AddAttributeButton" Content="+" HorizontalAlignment="Stretch" />
                 </StackPanel>
             </utils:ContentWidthScrollViewer>
         </Border>

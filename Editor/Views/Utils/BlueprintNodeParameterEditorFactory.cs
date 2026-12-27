@@ -125,7 +125,8 @@ public sealed class BlueprintNodeParameterEditorFactory
     internal static Control CreateBlueprintClassEditor(
         ProjectDataStore gameData,
         BlueprintVariableEditorRequest request,
-        Func<bool> isAlive)
+        Func<bool> isAlive,
+        bool allowEmpty = false)
     {
         string current = JsonScalar.String(request.Value, string.Empty);
         TextBox summary = EditorInputs.CreateReadOnlyTextBox(current);
@@ -134,6 +135,34 @@ public sealed class BlueprintNodeParameterEditorFactory
         preview?.SetReference(current);
         Button browseButton = createBrowseButton();
         Grid editor = createSummaryEditor((Control?)preview ?? summary, browseButton);
+        Button? clear = null;
+        void setReference(string value)
+        {
+            current = value;
+            if (preview is null)
+                summary.Text = value;
+            else
+                preview.SetReference(value);
+            if (clear is not null)
+                clear.IsEnabled = value.Length != 0;
+            request.Commit(JsonValue.Create(value), false);
+        }
+        if (allowEmpty)
+        {
+            clear = new Button
+            {
+                Content = "×",
+                Width = 24,
+                MinHeight = EditorInputs.FieldMinHeight,
+                Padding = new Thickness(0),
+                IsEnabled = current.Length != 0 || request.Field.IsMixedValue,
+            };
+            ToolTip.SetTip(clear, LocaleService.Get("CLEAR"));
+            clear.Click += (_, _) => setReference(string.Empty);
+            editor.ColumnDefinitions = new ColumnDefinitions("*,4,Auto,4,Auto");
+            Grid.SetColumn(clear, 4);
+            editor.Children.Add(clear);
+        }
         browseButton.Click += async (_, _) =>
         {
             if (TopLevel.GetTopLevel(editor) is not Window owner)
@@ -151,12 +180,7 @@ public sealed class BlueprintNodeParameterEditorFactory
             {
                 return;
             }
-            current = selected;
-            if (preview is null)
-                summary.Text = current;
-            else
-                preview.SetReference(current);
-            request.Commit(JsonValue.Create(current), false);
+            setReference(selected);
         };
         return editor;
     }

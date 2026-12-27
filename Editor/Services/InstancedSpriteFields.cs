@@ -14,30 +14,6 @@ internal static class InstancedSpriteFields
     public static bool IsInstanceInput(LuaMetadataType type) => type.Name == InstanceType
         || type.Kind == LuaMetadataTypeKind.List && type.Arguments[0].Name == InstanceType;
 
-    public static JsonObject Merge(JsonNode? inherited, JsonObject overrides)
-    {
-        JsonObject result = inherited?.DeepClone() as JsonObject ?? [];
-        if (overrides["material"] is JsonValue material && !overrides.ContainsKey("materialParameters")
-            && JsonScalar.String(material) != JsonScalar.String(result["material"], string.Empty))
-            result["materialParameters"] = new JsonObject();
-        foreach ((string name, JsonNode? value) in overrides)
-            result[name] = value?.DeepClone();
-        return result;
-    }
-
-    public static JsonObject Override(JsonObject inherited, JsonObject current)
-    {
-        JsonObject result = [];
-        bool changedMaterial = !JsonNode.DeepEquals(inherited["material"], current["material"]);
-        foreach ((string name, JsonNode? value) in current)
-        {
-            if (name == "materialParameters" && changedMaterial
-                ? value is JsonObject { Count: > 0 } : !JsonNode.DeepEquals(value, inherited[name]))
-                result[name] = value?.DeepClone();
-        }
-        return result;
-    }
-
     public static string? InstanceError(JsonNode? value, string path, (int Width, int Height)? bounds = null)
     {
         if (value is not JsonObject record)

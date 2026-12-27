@@ -4,6 +4,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 
 namespace Ludork.Services;
@@ -29,6 +30,41 @@ internal sealed class InstancedSpriteValidation
         dimensions = new(StringComparer.Ordinal);
         resolveTexture = reference => GameAssetPath.TryResolveExistingFile(projectPath, reference, out string file)
             ? file : null;
+    }
+
+    internal static bool CanInvalidateMapOverrides(ResolvedBlueprintClass previous, ResolvedBlueprintClass current)
+    {
+        JsonNode? before = previous.ComponentsOfType(InstancedSpriteFields.ComponentType).FirstOrDefault()?.Value;
+        JsonNode? after = current.ComponentsOfType(InstancedSpriteFields.ComponentType).FirstOrDefault()?.Value;
+        if (!JsonNode.DeepEquals(before?["texture"], after?["texture"])
+            || !JsonNode.DeepEquals(before?["material"], after?["material"]))
+            return true;
+        (long width, long height) = requiredAtlasSize(before?["instances"] as JsonArray);
+        (long nextWidth, long nextHeight) = requiredAtlasSize(after?["instances"] as JsonArray);
+        return nextWidth > width || nextHeight > height;
+    }
+
+    private static (long Width, long Height) requiredAtlasSize(JsonArray? instances)
+    {
+        long width = 0;
+        long height = 0;
+        if (instances is not null)
+            foreach (JsonNode? item in instances)
+                if (item?["textureRect"]?[0] is JsonArray rect)
+                {
+                    width = Math.Max(width, JsonScalar.Int64(rect[0]) + Math.Max(0, JsonScalar.Int64(rect[2])));
+                    height = Math.Max(height, JsonScalar.Int64(rect[1]) + Math.Max(0, JsonScalar.Int64(rect[3])));
+                }
+        return (width, height);
+    }
+
+    internal IReadOnlyList<string> Validate(ResolvedBlueprintClass resolved, string prefix = "", JsonObject? overrides = null)
+    {
+        ResolvedBlueprintField? group = resolved.ComponentsOfType(InstancedSpriteFields.ComponentType).FirstOrDefault();
+        if (group?.Value is not JsonObject component || overrides is not null && !overrides.ContainsKey(group.Name))
+            return [];
+        string path = overrides is null ? $"components[{group.Name}].attrs" : $"componentOverrides.{group.Name}";
+        return Validate(component, prefix + path);
     }
 
     public IReadOnlyList<string> Validate(JsonObject component, string path)

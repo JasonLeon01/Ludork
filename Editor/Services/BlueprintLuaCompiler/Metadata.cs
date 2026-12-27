@@ -45,8 +45,6 @@ internal sealed partial class BlueprintLuaCompiler
                 meta.Append(", default = ").Append(literal(attr.DefaultValue, "nil"));
             else if (source["attrDefs"]?[attr.Name] is not null && source["attrs"]?[attr.Name] is JsonNode value)
                 meta.Append(", default = ").Append(literal(value, "nil"));
-            if (attr.Component)
-                meta.Append(", component = true");
             if (attr.Meta.Count > 0)
                 meta.Append(", Meta = ").Append(literal(attr.Meta, "nil"));
             meta.Append(" },\n");

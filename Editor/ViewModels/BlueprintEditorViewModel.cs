@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 namespace Ludork.ViewModels;
 
-internal sealed class BlueprintEditorViewModel : ViewModelBase, IDisposable
+internal sealed partial class BlueprintEditorViewModel : ViewModelBase, IDisposable
 {
     private readonly LuaMetadataService metadata;
     private readonly ProjectDataStore gameData;
@@ -61,6 +61,12 @@ internal sealed class BlueprintEditorViewModel : ViewModelBase, IDisposable
         ResolvedParent = ParentReference.Length == 0 ? null : resolver.Resolve(ParentReference);
         OnPropertyChanged(nameof(ParentReference));
         OnPropertyChanged(nameof(IsGraphReadOnly));
+        if (SelectedComponent is ResolvedBlueprintField component)
+        {
+            ResolvedBlueprintField? inherited = ResolvedParent?.Components.FirstOrDefault(field => field.Name == component.Name);
+            return FieldBuilder.BuildComponent(component, inherited?.Value as JsonObject);
+        }
+        SelectedComponentName = null;
         return FieldBuilder.Build(resolved, IsBlueprint);
     }
 
@@ -183,7 +189,6 @@ internal sealed class BlueprintEditorViewModel : ViewModelBase, IDisposable
             : null;
     }
 
-    public bool AddComponent(BlueprintVariableField field) => Document.CommitAttribute(field.Name, materializeComponent(field));
     public bool AddAttribute(BlueprintAttributeCreation creation)
     {
         ResolvedBlueprintClass resolved = ResolveClass();
@@ -300,17 +305,4 @@ internal sealed class BlueprintEditorViewModel : ViewModelBase, IDisposable
     }
 
     public void Dispose() => Document.Dispose();
-
-    private static JsonNode materializeComponent(BlueprintVariableField field)
-    {
-        if (field.Value is not null)
-            return field.Value.DeepClone();
-        if (field.DefaultValue is not null)
-            return field.DefaultValue.DeepClone();
-        JsonObject result = [];
-        foreach (BlueprintVariableField child in field.Fields)
-            result[child.Name] = child.Fields.Count > 0 ? materializeComponent(child)
-                : child.Value?.DeepClone() ?? child.DefaultValue?.DeepClone() ?? JsonValue.Create(string.Empty);
-        return result;
-    }
 }

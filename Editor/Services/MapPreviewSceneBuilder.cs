@@ -43,8 +43,10 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
                     continue;
                 foreach (JsonObject actor in actors.OfType<JsonObject>())
                 {
+                    int start = sprites.Count;
+                    int lightStart = lights.Count;
                     appendActor(key, x, y, group.Key, map, actor, sprites, lights);
-                    cacheActor(cached, key, group.Key, map, actor, sprites, lights);
+                    cacheActor(cached, key, group.Key, map, actor, sprites, lights, start, lightStart);
                 }
             }
         }
@@ -68,7 +70,8 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
         return scene;
     }
 
-    private void appendActor(string region, int offsetX, int offsetY, string layer, JsonObject map, JsonObject actor, JsonArray sprites, JsonArray lights)
+    private void appendActor(string region, int offsetX, int offsetY, string layer, JsonObject map, JsonObject actor, JsonArray sprites, JsonArray lights,
+        ResolvedBlueprintClass? resolved = null, HashSet<string>? ancestors = null)
     {
         if (actor["position"] is not JsonArray { Count: >= 2 } position)
             return;
@@ -77,7 +80,7 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
         double y = (JsonScalar.FiniteNumber(position[1]) + offsetY) * cellSize;
         string id = region + "/" + layer + "/" + (actor["runtimeId"] ?? actor["tag"])?.ToString();
         JsonObject? runtimeVisual = actor["visual"] as JsonObject;
-        ResolvedBlueprintClass? resolved = runtimeVisual is null ? preview.tryResolveMapActorClass(map, actor) : null;
+        resolved ??= runtimeVisual is null ? preview.tryResolveMapActorClass(map, actor) : null;
         ActorVisualDescriptor? visual = resolved is null ? null
             : preview.tryResolveActorVisual(resolved, actor["bp"]?.GetValue<string>() ?? string.Empty);
         JsonObject sprite = new()
@@ -129,17 +132,20 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
             }
             return;
         }
-        ActorEmitterDescriptor? emitter = resolved is null ? null : preview.tryResolveActorEmitter(resolved);
-        if (emitter is not null)
+        if (resolved is null)
+            return;
+        foreach (ActorEmitterDescriptor emitter in preview.ResolveActorEmitters(resolved))
         {
-            sprite["emitter"] = new JsonObject
+            JsonArray emitters = (sprite["emitters"] ??= new JsonArray()).AsArray();
+            emitters.Add(new JsonObject
             {
-                ["resource"] = emitter.Resource, ["anchor"] = vector(emitter.Anchor), ["offset"] = vector(emitter.Offset),
+                ["name"] = emitter.Name, ["resource"] = emitter.Resource, ["anchor"] = vector(emitter.Anchor), ["offset"] = vector(emitter.Offset),
                 ["rotation"] = emitter.Rotation, ["scale"] = vector(emitter.Scale), ["beforeActor"] = emitter.BeforeActor,
                 ["bounds"] = new JsonArray(emitter.Bounds.Width, emitter.Bounds.Height),
-            };
+            });
         }
-        ActorLightDescriptor? light = resolved is null ? null : preview.tryResolveActorLight(resolved);
+        appendChildActors(region, offsetX, offsetY, layer, map, actor, sprites, lights, resolved, ancestors);
+        ActorLightDescriptor? light = preview.tryResolveActorLight(resolved);
         if (light is null || map["layers"]?[layer]?["visible"]?.GetValue<bool>() == false)
             return;
         Point emitterPosition = light.GetWorldPosition(new Point(x, y));
@@ -155,7 +161,8 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
     private JsonObject captureParticles(JsonArray sprites, JsonObject? previous = null)
     {
         HashSet<string> resources = sprites.OfType<JsonObject>()
-            .Select(sprite => sprite["emitter"]?["resource"]?.GetValue<string>())
+            .SelectMany(sprite => (sprite["emitters"] as JsonArray)?.OfType<JsonObject>() ?? [])
+            .Select(emitter => emitter["resource"]?.GetValue<string>())
             .OfType<string>().ToHashSet(StringComparer.Ordinal);
         if (previous is not null && previous.Count == resources.Count && resources.All(previous.ContainsKey))
             return previous;

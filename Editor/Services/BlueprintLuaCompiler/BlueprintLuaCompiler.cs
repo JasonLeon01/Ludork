@@ -50,12 +50,13 @@ internal sealed partial class BlueprintLuaCompiler
         className = allocate(typeName, "Blueprint");
     }
 
-    internal static Output Compile(string section, string key, JsonObject data, BlueprintValidationWorker worker)
+    internal static Output Compile(string section, string key, JsonObject data, BlueprintValidationWorker worker,
+        InstancedSpriteValidation sprites)
     {
         BlueprintNodeDefinitionSet? definitions;
         BlueprintValidationResult validation = section switch
         {
-            "Blueprints" => worker.Validation.ValidateBlueprint(key, data, out definitions),
+            "Blueprints" => worker.Validation.ValidateBlueprint(key, data, out definitions, sprites),
             "CommonFunctions" or "General" =>
                 worker.Validation.ValidateFunctionGraph(key, data, section == "General", out definitions),
             _ => throw new ArgumentOutOfRangeException(nameof(section)),
@@ -115,7 +116,16 @@ internal sealed partial class BlueprintLuaCompiler
                 lua.Append("    ").Append(field(name)).Append(" = ").Append(literal(value)).Append(",\n");
         }
         lua.Append("}\n").Append(methods).Append("\nreturn ");
-        lua.Append(isClass ? $"Runtime.DefineClass({className}, metadata)" : className);
+        if (isClass)
+        {
+            lua.Append("Runtime.DefineClass(").Append(className).Append(", metadata");
+            if (source["components"] is JsonArray { Count: > 0 } || source["componentOverrides"] is JsonObject { Count: > 0 })
+                lua.Append(", ").Append(source["components"] is JsonNode components ? literal(components) : "nil")
+                    .Append(", ").Append(source["componentOverrides"] is JsonNode overrides ? literal(overrides) : "nil");
+            lua.Append(')');
+        }
+        else
+            lua.Append(className);
         return lua.Append('\n').ToString();
     }
 

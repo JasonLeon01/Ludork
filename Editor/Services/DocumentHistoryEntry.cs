@@ -1,3 +1,4 @@
+using Ludork.Models;
 using System.Text.Json.Nodes;
 
 namespace Ludork.Services;
@@ -30,6 +31,7 @@ public sealed record DocumentHistoryEntry(
     string? Description = null,
     HistoryMarker? Marker = null)
 {
+    internal BlueprintComponentEdit? ComponentEdit { get; init; }
     internal GeneralMemberRename? GeneralMemberRename { get; init; }
     internal MapHistoryEdits? MapEdits { get; init; }
 }

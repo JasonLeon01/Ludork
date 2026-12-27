@@ -28,6 +28,7 @@ public sealed partial class MapWorkspaceViewModel
     public string LiveDebugLabel => LocaleService.Get("LIVE_DEBUG");
     public bool CanUseMapTools => CanEdit || liveDebugSession?.IsEditable == true;
     public bool IsLiveDebugActive => liveDebugSession is not null;
+    internal LiveDebugSession? LiveSession => liveDebugSession;
 
     public void SetLiveDebugSession(LiveDebugSession? session)
     {

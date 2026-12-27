@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Media;
 using Ludork.Models;
 using System;
+using System.Linq;
 using System.Text.Json.Nodes;
 
 namespace Ludork.Services;
@@ -18,7 +19,7 @@ public sealed partial class BlueprintPreviewService
 
     internal ActorLightDescriptor? tryResolveActorLight(ResolvedBlueprintClass resolved)
     {
-        ResolvedBlueprintField? field = resolved.GetField("lightComp");
+        ResolvedBlueprintField? field = resolved.ComponentsOfType("Engine.LightComponent").FirstOrDefault();
         if (field?.Value is not JsonObject light || !JsonScalar.Bool(getResolvedValue(resolved, "visible"), true))
             return null;
         JsonObject? defaults = field.BlueprintDefaultValue as JsonObject;

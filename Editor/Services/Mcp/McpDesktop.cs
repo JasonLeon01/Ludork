@@ -51,37 +51,55 @@ internal static class McpDesktop
                     ?? throw new InvalidDataException("Missing project connection settings.");
                 options.Validate();
                 McpContext? context = null;
+                async Task<JsonObject> dispatchAsync(McpTool tool, JsonObject arguments, CancellationToken token)
+                {
+                    Task<JsonObject> call = await Dispatcher.UIThread.InvokeAsync(async () =>
+                    {
+                        if (context is null)
+                        {
+                            Views.MainWindow window = await app.ConnectProjectAsync(options, token);
+                            ToolsetRegistry<McpTool> registry = new(McpRegistry.BuiltIn.Tools, app.Plugins?.GetTools(window.ProjectPath) ?? []);
+                            ToolDefinition[] plugins = registry.ListVisible(options.Allows).Where(item => item.PluginId is not null).ToArray<ToolDefinition>();
+                            if (plugins.Length != 0)
+                            {
+                                JsonObject snapshot = new() { ["pluginTools"] = JsonSerializer.SerializeToNode(plugins) };
+                                await McpPipe.WriteAsync(pipe, snapshot, token);
+                            }
+                            context = new McpContext(window, options) { Registry = registry };
+                        }
+                        return await context.InvokeAsync(tool, arguments, token);
+                    }, DispatcherPriority.Normal, token);
+                    return await call;
+                }
+
+                Task<JsonObject>? nextRequest = null;
                 while (!stopping.IsCancellationRequested)
                 {
-                    JsonObject request = await McpPipe.ReadAsync(pipe, stopping);
+                    JsonObject request = await (nextRequest ?? McpPipe.ReadAsync(pipe, stopping));
+                    nextRequest = null;
                     JsonObject response;
                     try
                     {
                         JsonObject arguments = request["args"]!.AsObject();
                         string name = request["tool"]!.GetValue<string>();
                         McpTool tool = (context?.Registry ?? McpRegistry.BuiltIn).Resolve(options.Allows, name, arguments);
-                        Task<JsonObject> call = await Dispatcher.UIThread.InvokeAsync(async () =>
+                        using CancellationTokenSource? operation = tool.Name is "live_component_read" or "live_component_edit"
+                            ? CancellationTokenSource.CreateLinkedTokenSource(stopping) : null;
+                        Task<JsonObject> call = dispatchAsync(tool, arguments, operation?.Token ?? stopping);
+                        if (operation is not null && !call.IsCompleted)
                         {
-                            if (context is null)
-                            {
-                                Views.MainWindow window = await app.ConnectProjectAsync(options, stopping);
-                                ToolsetRegistry<McpTool> registry = new(McpRegistry.BuiltIn.Tools, app.Plugins?.GetTools(window.ProjectPath) ?? []);
-                                ToolDefinition[] plugins = registry.ListVisible(options.Allows).Where(item => item.PluginId is not null).ToArray<ToolDefinition>();
-                                if (plugins.Length != 0)
-                                {
-                                    JsonObject snapshot = new() { ["pluginTools"] = JsonSerializer.SerializeToNode(plugins) };
-                                    await McpPipe.WriteAsync(pipe, snapshot, stopping);
-                                }
-                                context = new McpContext(window, options) { Registry = registry };
-                            }
-                            return await context.InvokeAsync(tool, arguments, stopping);
-                        }, DispatcherPriority.Normal, stopping);
+                            nextRequest = McpPipe.ReadAsync(pipe, stopping);
+                            if (await Task.WhenAny(call, nextRequest) == nextRequest && !nextRequest.IsCompletedSuccessfully)
+                                operation.Cancel();
+                        }
                         response = await call;
                     }
                     catch (Exception error) when (!stopping.IsCancellationRequested)
                     {
                         response = McpRegistry.Failure(error);
                     }
+                    if (nextRequest is { IsCompleted: true, IsCompletedSuccessfully: false })
+                        await nextRequest;
                     try
                     {
                         await McpPipe.WriteAsync(pipe, response, stopping);

@@ -16,7 +16,7 @@ internal sealed class BlueprintAttributeSchema(LuaMetadataService metadata)
         string.IsNullOrWhiteSpace(name) || char.IsDigit(name[0]) || name != name.Trim()
         || name.StartsWith("__", StringComparison.Ordinal)
         || name is "init" or "new" or "scriptMixin" or "scriptPath"
-            or "_GENERATED_CLASS" or "_graph" or "_hasImplementationOwner";
+            or "components" or "componentOverrides" or "_GENERATED_CLASS" or "_graph" or "_hasImplementationOwner";
 
     public BlueprintFieldMetadata ReadDefinition(string blueprint, string name, JsonNode? raw)
     {
@@ -50,7 +50,7 @@ internal sealed class BlueprintAttributeSchema(LuaMetadataService metadata)
         else if (definition.ContainsKey("base"))
             throw Error(blueprint, $"attrDefs.{name}.base requires type file");
         return new BlueprintFieldMetadata(name, LuaTypeReference.FromSchema(type), false, null,
-            false, meta, LuaTypeReference.Parse(blueprint));
+            meta, LuaTypeReference.Parse(blueprint));
     }
 
     public void ValidateType(LuaMetadataType type, string blueprint, string path)
@@ -72,15 +72,8 @@ internal sealed class BlueprintAttributeSchema(LuaMetadataService metadata)
             ValidateType(argument, blueprint, path);
     }
 
-    public void ValidateValue(LuaMetadataType type, JsonNode? value, string blueprint, string path)
+    public void ValidateValue(LuaMetadataType type, JsonNode? value, string blueprint, string path, bool instanceOverride = false)
     {
-        if (type.Name == InstancedSpriteFields.ComponentType)
-        {
-            if (value is not JsonObject component)
-                throw Error(blueprint, path + " must be a sprite component object");
-            if (JsonScalar.String(component["texture"]) is { Length: > 0 } texture && !GameAssetPath.IsCanonical(texture))
-                throw Error(blueprint, path + ".texture must use a canonical /Game/Assets/ path");
-        }
         if (type.Name == InstancedSpriteFields.InstanceType && InstancedSpriteFields.InstanceError(value, path) is string issue)
             throw Error(blueprint, issue);
         List<string> errors = [];
@@ -90,22 +83,22 @@ internal sealed class BlueprintAttributeSchema(LuaMetadataService metadata)
         if (type.Kind == LuaMetadataTypeKind.List && value is JsonArray list)
         {
             for (int index = 0; index < list.Count; index++)
-                ValidateValue(type.Arguments[0], list[index], blueprint, $"{path}[{index}]");
+                ValidateValue(type.Arguments[0], list[index], blueprint, $"{path}[{index}]", instanceOverride);
         }
         else if (type.Kind == LuaMetadataTypeKind.Dictionary && value is JsonObject dictionary)
         {
             foreach (KeyValuePair<string, JsonNode?> entry in dictionary)
-                ValidateValue(type.Arguments[1], entry.Value, blueprint, path + "." + entry.Key);
+                ValidateValue(type.Arguments[1], entry.Value, blueprint, path + "." + entry.Key, instanceOverride);
         }
         else if (type.Kind == LuaMetadataTypeKind.Tuple && value is JsonArray tuple)
         {
             for (int index = 0; index < tuple.Count; index++)
-                ValidateValue(type.Arguments[index], tuple[index], blueprint, $"{path}[{index}]");
+                ValidateValue(type.Arguments[index], tuple[index], blueprint, $"{path}[{index}]", instanceOverride);
         }
         else if (type.Kind == LuaMetadataTypeKind.Union && value is JsonObject union)
         {
             LuaMetadataType branch = type.Arguments.First(argument => JsonNode.DeepEquals(argument.ToSchema(), union["$type"]));
-            ValidateValue(branch, union["$value"], blueprint, path + ".$value");
+            ValidateValue(branch, union["$value"], blueprint, path + ".$value", instanceOverride);
         }
         else if (type.Kind == LuaMetadataTypeKind.Named && type.Name == "file"
             && value is JsonValue scalar && scalar.TryGetValue(out string? file) && !string.IsNullOrEmpty(file)
@@ -119,18 +112,36 @@ internal sealed class BlueprintAttributeSchema(LuaMetadataService metadata)
                 if (!SurfacePropertyFields.IsValidValue(id, number))
                     throw Error(blueprint, path + "." + id + " is not a valid surface property value");
         }
-        else if (type.Kind == LuaMetadataTypeKind.Named && value is JsonObject record && metadata.GetType(type.Name) is not null)
+        else if (type.Kind == LuaMetadataTypeKind.Named && metadata.GetType(type.Name) is not null)
         {
+            IReadOnlyList<LuaTypeMetadata> owners = metadata.ResolveMro(type.Name);
+            bool sprites = owners.Any(owner => owner.Type.QualifiedName == InstancedSpriteFields.ComponentType);
+            if (value is not JsonObject record)
+            {
+                if (sprites)
+                    throw Error(blueprint, path + " must be a sprite component object");
+                return;
+            }
+            if (sprites && JsonScalar.String(record["texture"]) is { Length: > 0 } texture && !GameAssetPath.IsCanonical(texture))
+                throw Error(blueprint, path + ".texture must use a canonical /Game/Assets/ path");
+            bool component = owners.Any(owner => owner.Type.QualifiedName == "Engine.Component");
             Dictionary<string, BlueprintFieldMetadata> fields = new(StringComparer.Ordinal);
-            foreach (LuaTypeMetadata owner in metadata.ResolveMro(type.Name).Reverse())
+            foreach (LuaTypeMetadata owner in owners.Reverse())
                 foreach (KeyValuePair<string, BlueprintFieldMetadata> field in owner.Fields)
                     fields[field.Key] = field.Value;
             foreach (KeyValuePair<string, JsonNode?> entry in record)
             {
                 if (!fields.TryGetValue(entry.Key, out BlueprintFieldMetadata? field))
                     throw Error(blueprint, path + "." + entry.Key + " is not declared");
+                if (component && (field.IsReadOnly || owners.Any(owner => owner.InvalidVars.Contains(entry.Key))))
+                    throw Error(blueprint, path + "." + entry.Key + " cannot be configured");
+                if (instanceOverride && JsonScalar.Bool(field.Meta, "BlueprintOnly"))
+                    throw Error(blueprint, path + "." + entry.Key + " can only be set on the Blueprint");
+                BlueprintValidationService.ValidateFieldPath(field, owners, entry.Value, path + "." + entry.Key, errors);
+                if (errors.Count > 0)
+                    throw Error(blueprint, string.Join("; ", errors));
                 ValidateValue(field.Type.WithDefaultModule(field.DeclaringType.ModuleName).Schema,
-                    entry.Value, blueprint, path + "." + entry.Key);
+                    entry.Value, blueprint, path + "." + entry.Key, instanceOverride);
             }
         }
     }

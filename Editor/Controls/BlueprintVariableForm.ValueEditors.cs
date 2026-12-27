@@ -600,7 +600,8 @@ public sealed partial class BlueprintVariableForm
                 changed(JsonValue.Create(next), false);
             };
         }
-        Control? action = PathActionFactory?.Invoke(new BlueprintVariableEditorRequest(field, value, changed));
+        Control? action = ComponentName is not null && field.Name == "material" && !material
+            ? null : PathActionFactory?.Invoke(new BlueprintVariableEditorRequest(field, value, changed));
         StackPanel buttons = new()
         {
             Orientation = Orientation.Horizontal,

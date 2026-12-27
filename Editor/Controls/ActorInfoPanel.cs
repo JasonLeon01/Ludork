@@ -1,7 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Ludork.Models;
 using Ludork.Services;
 using Ludork.ViewModels;
@@ -22,6 +25,7 @@ public sealed partial class ActorInfoPanel : UserControl
     private readonly Dictionary<(string Name, string? Member), Button> resetButtons = [];
     private ProjectDataStore? historyData;
     private MapPanel? editorPanel;
+    private TextBox? materialDraft;
     private bool loading;
 
     public event EventHandler<ActorSelectionChangedEventArgs>? ActorTagChanged;
@@ -65,21 +69,40 @@ public sealed partial class ActorInfoPanel : UserControl
                 BlueprintLocateRequested?.Invoke(this, viewModel.BlueprintReference);
         };
         ResetAllButton.Click += (_, _) => viewModel.resetAllOverrides();
+        ComponentPanel.CanChangeSelection = ClassForm.CanSwitchFields;
+        ComponentPanel.SelectionChanged += viewModel.SelectComponent;
+        viewModel.ComponentEditRejected += async message =>
+        {
+            if (TopLevel.GetTopLevel(this) is Window { IsVisible: true } owner)
+                await AlertDialog.ShowAsync(owner, LocaleService.Get("ERROR"), message);
+        };
         ClassForm.ShowSourceGroups = true;
         ClassForm.FieldActionFactory = field => createResetAction(field);
-        ClassForm.CanAddComponent = field => !viewModel.IsRuntime && field.Type == InstancedSpriteFields.ComponentType;
-        ClassForm.CanRemoveComponent = field => !viewModel.IsRuntime && field.Type == InstancedSpriteFields.ComponentType
-            && viewModel.IsOverridden(field.Name);
-        ClassForm.ComponentAddRequested += async (_, args) =>
-        {
-            if (viewModel.CanEdit && args.Fields.Count == 1)
-                await ClassForm.EditComponentAsync(args.Fields[0]);
-        };
-        ClassForm.ComponentRemoveRequested += (_, args) => viewModel.resetOverride(args.Field.Name);
         ClassForm.ValueChanged += (_, args) =>
         {
+            if (args.Name == "materialParameters")
+                materialDraft = null;
             if (!loading)
                 viewModel.SetVariable(args.Name, args.Value, args.RequiresRefresh, args.Path);
+        };
+        ClassForm.AddHandler(TextBox.TextChangingEvent, (_, args) =>
+        {
+            if (!loading && !viewModel.IsRuntime && viewModel.SelectedComponentName is not null
+                && args.Source is TextBox { IsKeyboardFocusWithin: true } input
+                && input.FindAncestorOfType<MaterialInstanceParameterEditor>() is not null)
+                materialDraft = input;
+        }, RoutingStrategies.Bubble, true);
+        ClassForm.AddHandler(KeyDownEvent, (_, args) =>
+        {
+            if (args.Key == Key.Enter)
+                checkMaterialDraft(args);
+        }, RoutingStrategies.Bubble, true);
+        ClassForm.AddHandler(LostFocusEvent, (_, args) => checkMaterialDraft(args), RoutingStrategies.Bubble, true);
+        ClassForm.SuspensionStateChanged += (_, _) =>
+        {
+            if (viewModel.MaterialRefreshPending && !loading && ClassForm.CanSuspend && IsEffectivelyVisible
+                && TopLevel.GetTopLevel(this) is Window { IsVisible: true })
+                viewModel.refreshClassDetail();
         };
         ScrollArea.ScrollChanged += (_, args) =>
         {
@@ -98,6 +121,15 @@ public sealed partial class ActorInfoPanel : UserControl
             new ActorSelectionChangedEventArgs(viewModel.MapKey, viewModel.LayerName, viewModel.ActorIndex, viewModel.ActorData?.ToJson()));
         updateHeader();
         updateEditableState();
+    }
+
+    private void checkMaterialDraft(RoutedEventArgs args)
+    {
+        if (materialDraft is null || !ReferenceEquals(args.Source, materialDraft))
+            return;
+        materialDraft = null;
+        if (!loading && IsEffectivelyVisible && TopLevel.GetTopLevel(this) is Window { IsVisible: true })
+            viewModel.CheckMaterialDraft();
     }
 
     public void configure(
@@ -202,13 +234,17 @@ public sealed partial class ActorInfoPanel : UserControl
         PositionY.IsReadOnly = !viewModel.CanMove;
         PositionX.Focusable = viewModel.CanMove;
         PositionY.Focusable = viewModel.CanMove;
+        bool unlockComponent = ClassForm.IsReadOnly && viewModel.CanEdit && ClassForm.ComponentName is not null;
         ClassForm.IsReadOnly = !viewModel.CanEdit;
+        if (unlockComponent)
+            ClassForm.RefreshEditors();
         BlueprintOpenButton.IsEnabled = viewModel.HasProjectBlueprint;
         BlueprintLocateButton.IsEnabled = viewModel.HasProjectBlueprint;
         LayerReadOnlyLabel.IsVisible = viewModel.HasSelection && !viewModel.CanEdit;
         ResetAllButton.IsVisible = !viewModel.IsRuntime;
         ClassSeparator.IsVisible = viewModel.ClassDetailVisible;
         ClassTitleContainer.IsVisible = viewModel.ClassDetailVisible;
+        ComponentPanel.IsVisible = viewModel.ClassDetailVisible && viewModel.SupportsComponents;
         ClassForm.IsVisible = viewModel.ClassDetailVisible;
         updateResetActions();
     }
@@ -216,7 +252,11 @@ public sealed partial class ActorInfoPanel : UserControl
     private void updateClassFields()
     {
         loading = true;
+        materialDraft = null;
         resetButtons.Clear();
+        ComponentPanel.SetComponents(viewModel.Components, viewModel.SelectedComponentName, ClassForm.ProjectDirectory);
+        ClassForm.ComponentName = viewModel.SelectedComponentName;
+        ClassForm.RuntimeList = viewModel.IsRuntime ? viewModel.RuntimeList : null;
         ClassForm.SurfaceActionFactory = viewModel.IsRuntime ? null : createResetAction;
         if (viewModel.FormFields.Count == 0)
             ClassForm.Clear();

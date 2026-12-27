@@ -32,8 +32,9 @@ public sealed class BlueprintVariableField
     public IReadOnlyList<string> EditPath { get; set; } = [];
     public IReadOnlyList<JsonNode?> MultiEditValues { get; set; } = [];
     public IReadOnlyList<BlueprintVariableField> MultiEditChildren { get; set; } = [];
-    public bool IsComponent { get; init; }
     public bool IsReadOnly { get; init; }
+    internal bool IsInstancedSpriteMember { get; init; }
+    internal bool IsSpriteInstanceList => IsInstancedSpriteMember && Name == "instances";
     public bool UseJsonTableEditor { get; init; }
     public bool PreserveNullValue { get; set; }
     public BlueprintVariableEditorKind EditorKind { get; init; }
@@ -70,8 +71,8 @@ public sealed class BlueprintVariableField
             EditPath = EditPath.ToArray(),
             MultiEditValues = MultiEditValues.Select(value => value?.DeepClone()).ToArray(),
             MultiEditChildren = MultiEditChildren.Select(field => field.Clone()).ToArray(),
-            IsComponent = IsComponent,
             IsReadOnly = IsReadOnly,
+            IsInstancedSpriteMember = IsInstancedSpriteMember,
             UseJsonTableEditor = UseJsonTableEditor,
             PreserveNullValue = PreserveNullValue,
             EditorKind = EditorKind,

@@ -23,18 +23,6 @@ public sealed partial class BlueprintVariableForm
         return key;
     }
 
-    private string getDisplayName(BlueprintVariableField field)
-    {
-        string projectPath = getProjectDirectory();
-        if (string.IsNullOrWhiteSpace(projectPath))
-            projectPath = ProjectWindowContext.Find(this)?.GameData.ProjectPath ?? string.Empty;
-        return DisplayNameService.Resolve(
-            Ludork.Plugin.Abstractions.DisplayNameKind.Label,
-            field.Name,
-            projectPath,
-            field.DisplayName);
-    }
-
     private static string createTooltip(
         string description,
         BlueprintVariableDependency? dependency)

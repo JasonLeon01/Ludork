@@ -11,6 +11,7 @@ public sealed partial class ActorInfoViewModel
 {
     private IReadOnlyList<MapActorReference> projectActors = [];
     private MapActorReference? projectPrimary;
+    private readonly Dictionary<MapActorReference, string?> displayedSelectionMaterials = [];
 
     public bool IsMultipleSelection => projectActors.Count > 1;
     public bool IsPositionXMixed { get; private set; }
@@ -24,6 +25,8 @@ public sealed partial class ActorInfoViewModel
             return;
         bool sameSelection = mapKey == nextMapKey && projectActors.Count == actors.Count
             && projectActors.All(actors.Contains);
+        if (!sameSelection)
+            SelectedComponentName = null;
         mapKey = string.IsNullOrWhiteSpace(nextMapKey) ? null : nextMapKey;
         readMapSnapshot();
         string? selectedLayer = primary?.LayerName ?? actors.FirstOrDefault()?.LayerName;
@@ -177,29 +180,46 @@ public sealed partial class ActorInfoViewModel
         return null;
     }
 
-    private List<ProjectActorFields>? readProjectSelectionFields()
+    private List<ProjectActorFields>? readProjectSelectionFields(bool refreshComponents = false)
     {
         if (classResolver is null || fieldBuilder is null)
             return null;
         IReadOnlyDictionary<MapActorReference, MapActorSnapshot> actors = resolveProjectSelectionActors();
         using IDisposable batch = classResolver.BeginBatch();
-        List<ProjectActorFields> result = [];
+        List<(MapActorReference Reference, ResolvedBlueprintClass Resolved)> resolvedActors = [];
         foreach (MapActorReference reference in projectActors)
         {
             MapActorSnapshot? actor = actors.GetValueOrDefault(reference);
             if (actor is null)
                 return null;
             ResolvedBlueprintClass resolved = classResolver.Resolve(actor.Blueprint, mapSnapshot?.ReadActorOverrides(actor.Tag));
-            IReadOnlyList<BlueprintVariableField> fields = fieldBuilder.Build(resolved)
-                .Where(field => field.Name != "tag" && !isBlueprintOnly(field.Meta["BlueprintOnly"])).ToArray();
-            result.Add(new ProjectActorFields(reference, resolved, fields));
+            resolvedActors.Add((reference, resolved));
         }
-        return result;
+        if (refreshComponents)
+        {
+            ResolvedBlueprintField[] common = resolvedActors[0].Resolved.Components.Where(component => resolvedActors
+                .All(actor => actor.Resolved.Components.Any(other => other.Name == component.Name && other.Type == component.Type))).ToArray();
+            setComponents(common, resolvedActors.All(actor => actor.Resolved.SupportsComponents));
+            if (SelectedComponentName is string selected && common.Any(component =>
+                component.Name == selected && BlueprintComponentOverrides.IsSprite(component)))
+            {
+                foreach ((MapActorReference reference, ResolvedBlueprintClass resolved) in resolvedActors)
+                    displayedSelectionMaterials[reference] = selectedMaterial(resolved, selected);
+            }
+        }
+        else if (SelectedComponentName is string name)
+        {
+            LuaTypeReference? type = Components.FirstOrDefault(component => component.Name == name)?.Type;
+            if (resolvedActors.Any(actor => !actor.Resolved.Components.Any(field => field.Name == name && field.Type == type)))
+                return null;
+        }
+        return resolvedActors.Select(actor => new ProjectActorFields(actor.Reference, actor.Resolved,
+            buildProjectFields(actor.Resolved, SelectedComponentName))).ToList();
     }
 
     private void refreshProjectSelectionFields()
     {
-        List<ProjectActorFields>? selections = readProjectSelectionFields();
+        List<ProjectActorFields>? selections = readProjectSelectionFields(refreshComponents: true);
         if (selections is null || selections.Count != projectActors.Count)
         {
             clearClassDetail();
@@ -212,7 +232,7 @@ public sealed partial class ActorInfoViewModel
         updateProjectOverriddenFields(selections);
         FieldsChanged?.Invoke(this, EventArgs.Empty);
         OverridesChanged?.Invoke(this, EventArgs.Empty);
-        SetClassDetailVisible(FormFields.Count > 0);
+        SetClassDetailVisible(SupportsComponents || FormFields.Count > 0);
     }
 
     private void updateProjectOverriddenFields(IReadOnlyList<ProjectActorFields> selections, IReadOnlySet<string>? names = null)
@@ -230,13 +250,15 @@ public sealed partial class ActorInfoViewModel
                 continue;
             foreach (ProjectActorFields selection in selections)
             {
-                if ((mapSnapshot?.Data["BPClassVarChanged"]?[selection.Reference.Tag] as JsonObject)?.ContainsKey(common.Name) != true)
+                JsonObject? changes = mapSnapshot?.Data["BPClassVarChanged"]?[selection.Reference.Tag] as JsonObject;
+                if (SelectedComponentName is string component)
+                    changes = changes?["componentOverrides"]?[component] as JsonObject;
+                if (changes?.ContainsKey(common.Name) != true)
                     continue;
-                ResolvedBlueprintField? resolved = selection.Resolved.GetField(common.Name);
                 BlueprintVariableField? field = selection.Fields.FirstOrDefault(item => item.Name == common.Name);
                 JsonNode? current = field is null ? null : BlueprintMultiSelectionFields.EffectiveValue(field);
                 if (SurfacePropertyFields.IsActorField(common.Name, common.SourceClass) || leaves.Any(leaf => leaf.EditPath.Count == 0
-                    || !BlueprintMultiSelectionFields.TryRead(resolved?.BlueprintDefaultValue, leaf.EditPath, out JsonNode? defaultValue)
+                    || !BlueprintMultiSelectionFields.TryRead(field?.DefaultValue, leaf.EditPath, out JsonNode? defaultValue)
                     || !BlueprintMultiSelectionFields.TryRead(current, leaf.EditPath, out JsonNode? currentValue)
                     || !JsonNode.DeepEquals(currentValue, defaultValue)))
                 {
@@ -247,20 +269,36 @@ public sealed partial class ActorInfoViewModel
         }
     }
 
-    private void setProjectSelectionVariable(string name, JsonNode? nextValue, IReadOnlyList<string> path, bool requiresRefresh)
+    private static string? selectedMaterial(ResolvedBlueprintClass resolved, string component)
+        => JsonScalar.String(resolved.Components.First(field => field.Name == component).Value?["material"]);
+
+    private List<ProjectActorFields>? readSelectionForEdit(string? name)
     {
-        readMapSnapshot();
-        if (!canEditActor || gameData is null || mapKey is null)
-            return;
         List<ProjectActorFields>? selections = readProjectSelectionFields();
         if (selections is null)
         {
             refreshActorInfo();
-            return;
+            return null;
         }
+        if (name == "materialParameters" && SelectedComponentName is string component && displayedSelectionMaterials.Count != 0
+            && selections.Any(selection => !displayedSelectionMaterials.TryGetValue(selection.Reference, out string? displayed)
+                || displayed != selectedMaterial(selection.Resolved, component)))
+        {
+            rejectStaleMaterial();
+            return null;
+        }
+        return selections;
+    }
+
+    private void setProjectSelectionVariable(string name, JsonNode? nextValue, IReadOnlyList<string> path, bool requiresRefresh)
+    {
+        readMapSnapshot();
+        if (!canEditActor || gameData is null || mapKey is null || readSelectionForEdit(name) is not { } selections)
+            return;
         IReadOnlyList<BlueprintVariableField> commonFields = BlueprintMultiSelectionFields.Build(selections.Select(selection => selection.Fields).ToArray());
         BlueprintVariableField? common = commonFields.FirstOrDefault(field => field.Name == name);
-        if (common is null || !BlueprintMultiSelectionFields.EditableLeaves(common).Any(leaf => leaf.EditPath.SequenceEqual(path)))
+        if (common is null || BlueprintMultiSelectionFields.HasMixedSpriteValues(common, commonFields)
+            || !BlueprintMultiSelectionFields.EditableLeaves(common).Any(leaf => leaf.EditPath.SequenceEqual(path)))
             return;
         List<MapActorOverrideEdit> edits = [];
         foreach (ProjectActorFields selection in selections)
@@ -274,20 +312,36 @@ public sealed partial class ActorInfoViewModel
             }
             BlueprintVariableField field = selection.Fields.First(item => item.Name == name);
             JsonNode? value = BlueprintMultiSelectionFields.Replace(BlueprintMultiSelectionFields.EffectiveValue(field), path, nextValue);
-            ResolvedBlueprintField? resolved = selection.Resolved.GetField(name);
-            bool remove = name != "material" && resolved?.HasBlueprintDefaultValue == true && JsonNode.DeepEquals(value, resolved.BlueprintDefaultValue);
-            if (!remove && name == InstancedSpriteFields.Name && value is JsonObject instances
-                && resolved?.BlueprintDefaultValue is JsonObject inherited)
-                value = InstancedSpriteFields.Override(inherited, instances);
-            edits.Add(new MapActorOverrideEdit(selection.Reference, name, value, remove));
+            if (SelectedComponentName is string component)
+            {
+                JsonObject overrides = componentOverrides(selection.Reference.Tag);
+                ResolvedBlueprintField target = selection.Resolved.Components.First(item => item.Name == component);
+                bool remove = BlueprintComponentOverrides.MatchesDefault(target, name, value, target.BlueprintDefaultValue);
+                if (BlueprintComponentOverrides.Set(overrides, target, name, value, remove))
+                    edits.Add(new MapActorOverrideEdit(selection.Reference, "componentOverrides", overrides, overrides.Count == 0));
+            }
+            else
+                edits.Add(new MapActorOverrideEdit(selection.Reference, name, value,
+                    name != "material" && field.HasDefaultValue && JsonNode.DeepEquals(value, field.DefaultValue)));
         }
-        if (!gameData.Maps.ApplyMapActorOverrides(mapKey, edits))
+        if (edits.Count == 0)
+            return;
+        if (!gameData.Maps.ApplyMapActorOverrides(mapKey, edits, SelectedComponentName is null ? null : this))
         {
-            refreshActorInfo();
+            if (SelectedComponentName is string failedComponent)
+                rejectComponentEdit(failedComponent, name);
+            else
+                refreshActorInfo();
             return;
         }
-        if (isTransformField(name))
+        if (SelectedComponentName is null && isTransformField(name))
             return;
+        if (common.IsInstancedSpriteMember && name == "material")
+        {
+            refreshClassDetail();
+            RefreshSelectedActorRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         readMapSnapshot();
         List<ProjectActorFields>? updated = readProjectSelectionFields();
         if (updated is not null)
@@ -299,52 +353,97 @@ public sealed partial class ActorInfoViewModel
         RefreshSelectedActorRequested?.Invoke(this, EventArgs.Empty);
         OverridesChanged?.Invoke(this, EventArgs.Empty);
         FieldStatesChanged?.Invoke(this, EventArgs.Empty);
-        if (requiresRefresh || name == "material")
+        if (requiresRefresh || SelectedComponentName is null && name == "material"
+            || common.IsInstancedSpriteMember && name == "texture")
             ClassRefreshRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void resetProjectSelectionOverrides(string? name)
     {
         readMapSnapshot();
-        if (!canEditActor || gameData is null || mapKey is null)
+        if (!canEditActor || gameData is null || mapKey is null || readSelectionForEdit(name) is not { } selections)
             return;
-        List<ProjectActorFields>? selections = readProjectSelectionFields();
-        if (selections is null)
-        {
-            refreshActorInfo();
-            return;
-        }
-        IReadOnlyList<BlueprintVariableField> commonFields = BlueprintMultiSelectionFields.Build(selections.Select(selection => selection.Fields).ToArray());
-        List<MapActorOverrideEdit> edits = [];
-        foreach (BlueprintVariableField common in commonFields.Where(field => name is null || field.Name == name))
-        {
-            IReadOnlyList<BlueprintVariableField> leaves = BlueprintMultiSelectionFields.EditableLeaves(common).ToArray();
-            if (leaves.Count == 0)
-                continue;
-            foreach (ProjectActorFields selection in selections)
-            {
-                IReadOnlyList<BlueprintVariableField> targetFields = BlueprintMultiSelectionFields.Build([selection.Fields]);
-                BlueprintVariableField field = targetFields.First(item => item.Name == common.Name);
-                ResolvedBlueprintField? resolved = selection.Resolved.GetField(common.Name);
-                (JsonNode? value, bool remove) = BlueprintMultiSelectionFields.ResetCommonValue(field, common,
-                    resolved?.BlueprintDefaultValue, resolved?.HasBlueprintDefaultValue == true);
-                remove |= resolved?.HasBlueprintDefaultValue == true && JsonNode.DeepEquals(value, resolved.BlueprintDefaultValue);
-                edits.Add(new MapActorOverrideEdit(selection.Reference, common.Name, value, remove));
-            }
-        }
-        HashSet<MapActorReference> materialChanges = new(edits.Where(edit => edit.Name == "material"
-            && !JsonNode.DeepEquals(BlueprintMultiSelectionFields.EffectiveValue(selections.First(selection => selection.Reference == edit.Actor)
-                .Fields.First(field => field.Name == "material")), edit.Value)).Select(edit => edit.Actor));
-        edits.RemoveAll(edit => edit.Name == "materialParameters" && materialChanges.Contains(edit.Actor));
+        List<MapActorOverrideEdit> edits = projectSelectionResetEdits(selections, name);
         if (edits.Count == 0)
             return;
         if (!gameData.Maps.ApplyMapActorOverrides(mapKey, edits))
         {
-            refreshActorInfo();
+            if (name is not null && SelectedComponentName is string component)
+                rejectComponentEdit(component, name, true);
+            else
+            {
+                refreshActorInfo();
+                ComponentEditRejected?.Invoke(LocaleService.Get("COMPONENT_OVERRIDE_RESET_FAILED"));
+            }
             return;
         }
         RefreshSelectedActorRequested?.Invoke(this, EventArgs.Empty);
         refreshClassDetail();
+    }
+
+    private List<MapActorOverrideEdit> projectSelectionResetEdits(IReadOnlyList<ProjectActorFields> selections, string? name)
+    {
+        List<MapActorOverrideEdit> edits = [];
+        Dictionary<MapActorReference, JsonObject> componentEdits = [];
+        void resetFields(string? component)
+        {
+            JsonObject? stored(MapActorReference reference)
+            {
+                JsonObject? changes = mapSnapshot?.Data["BPClassVarChanged"]?[reference.Tag] as JsonObject;
+                return component is null ? changes : changes?["componentOverrides"]?[component] as JsonObject;
+            }
+            if (!selections.Any(selection => stored(selection.Reference)?.Any(pair => component is not null || pair.Key != "componentOverrides") == true))
+                return;
+            IReadOnlyList<BlueprintVariableField>[] fields = selections.Select(selection => component == SelectedComponentName
+                ? selection.Fields : buildProjectFields(selection.Resolved, component)).ToArray();
+            IReadOnlyList<BlueprintVariableField> commonFields = BlueprintMultiSelectionFields.Build(fields);
+            for (int index = 0; index < selections.Count; index++)
+            {
+                MapActorReference reference = selections[index].Reference;
+                if (stored(reference) is not JsonObject changes)
+                    continue;
+                IReadOnlyList<BlueprintVariableField> targetFields = BlueprintMultiSelectionFields.Build([fields[index]]);
+                foreach (BlueprintVariableField common in commonFields)
+                {
+                    if (name is not null && common.Name != name || !changes.TryGetPropertyValue(common.Name, out JsonNode? current)
+                        || !BlueprintMultiSelectionFields.EditableLeaves(common).Any())
+                        continue;
+                    BlueprintVariableField field = targetFields.First(item => item.Name == common.Name);
+                    (JsonNode? value, bool remove) = BlueprintMultiSelectionFields.ResetCommonValue(field, common,
+                        field.DefaultValue, field.HasDefaultValue);
+                    remove |= field.HasDefaultValue && JsonNode.DeepEquals(value, field.DefaultValue);
+                    if (!remove && JsonNode.DeepEquals(current, value))
+                        continue;
+                    if (component is null)
+                        edits.Add(new MapActorOverrideEdit(reference, common.Name, value, remove));
+                    else
+                    {
+                        if (!componentEdits.TryGetValue(reference, out JsonObject? overrides))
+                            componentEdits[reference] = overrides = componentOverrides(reference.Tag);
+                        if (overrides[component] is JsonObject members && members.ContainsKey(common.Name))
+                        {
+                            ResolvedBlueprintField target = selections[index].Resolved.Components.First(item => item.Name == component);
+                            BlueprintComponentOverrides.Set(overrides, target, common.Name, value, remove);
+                        }
+                    }
+                }
+            }
+        }
+        if (name is not null)
+            resetFields(SelectedComponentName);
+        else
+        {
+            resetFields(null);
+            foreach (ResolvedBlueprintField component in Components)
+                resetFields(component.Name);
+        }
+        foreach ((MapActorReference reference, JsonObject overrides) in componentEdits)
+            edits.Add(new MapActorOverrideEdit(reference, "componentOverrides", overrides, overrides.Count == 0));
+        HashSet<MapActorReference> materialChanges = new(edits.Where(edit => edit.Name == "material"
+            && !JsonNode.DeepEquals(selections.First(selection => selection.Reference == edit.Actor)
+                .Resolved.GetValue("material"), edit.Value)).Select(edit => edit.Actor));
+        edits.RemoveAll(edit => edit.Name == "materialParameters" && materialChanges.Contains(edit.Actor));
+        return edits;
     }
 
     private sealed record ProjectActorFields(MapActorReference Reference, ResolvedBlueprintClass Resolved,

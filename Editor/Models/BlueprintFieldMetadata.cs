@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Nodes;
 
 namespace Ludork.Models;
@@ -9,7 +10,6 @@ public sealed class BlueprintFieldMetadata
         LuaTypeReference type,
         bool hasDefaultValue,
         JsonNode? defaultValue,
-        bool component,
         JsonObject meta,
         LuaTypeReference declaringType
     )
@@ -18,7 +18,6 @@ public sealed class BlueprintFieldMetadata
         Type = type;
         HasDefaultValue = hasDefaultValue;
         DefaultValue = defaultValue?.DeepClone();
-        Component = component;
         Meta = (JsonObject)meta.DeepClone();
         DeclaringType = declaringType;
     }
@@ -27,7 +26,9 @@ public sealed class BlueprintFieldMetadata
     public LuaTypeReference Type { get; }
     public bool HasDefaultValue { get; }
     public JsonNode? DefaultValue { get; }
-    public bool Component { get; }
+    internal IReadOnlyList<LuaTypeReference> ComponentBases { get; init; } = [];
+    internal IReadOnlyList<LuaTypeReference> UniqueComponentBases { get; init; } = [];
     public JsonObject Meta { get; }
+    public bool IsReadOnly => Meta["ReadOnly"] is JsonValue value && value.TryGetValue(out bool flag) && flag;
     public LuaTypeReference DeclaringType { get; }
 }

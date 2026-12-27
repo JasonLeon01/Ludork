@@ -38,11 +38,16 @@ public sealed partial class MapDataService
         Dictionary<string, Dictionary<string, int>> layerTagIndices = new(StringComparer.Ordinal);
         JsonObject? root = map["BPClassVarChanged"] as JsonObject;
         Dictionary<string, ActorOverrideChanges> changes = new(StringComparer.Ordinal);
+        InstancedSpriteValidation? sprites = null;
         foreach (MapActorOverrideEdit change in overrides)
         {
             if (string.IsNullOrEmpty(change.Name)
                 || !tryFindEditableBatchActor(map, change.Actor, layerTagIndices, out int index)
                 || root?[change.Actor.Tag] is not null and not JsonObject)
+                return false;
+            if (change.Name == "components" || change.Name == "componentOverrides" && !change.Remove
+                && !validComponentOverrides(JsonScalar.String(map["actors"]![change.Actor.LayerName]![index]!["bp"]),
+                    change.Value, sprites ??= new InstancedSpriteValidation(store)))
                 return false;
             if (!changes.TryGetValue(change.Actor.Tag, out ActorOverrideChanges? actorChanges))
             {
@@ -168,11 +173,12 @@ public sealed partial class MapDataService
                     occupied.Add((x, y));
             }
         }
+        InstancedSpriteValidation? sprites = null;
         foreach (MapActorPasteEntry entry in entries)
         {
             if (!isMapPositionValid(map, entry.X, entry.Y)
                 || !occupied.Add((entry.X, entry.Y))
-                || string.IsNullOrEmpty(JsonScalar.String(entry.ActorData["bp"])))
+                || !validActorComponents(JsonScalar.String(entry.ActorData, "bp", string.Empty), entry.ActorData, entry.Overrides, ref sprites))
                 return null;
         }
         JsonArray candidates = actors?.DeepClone() as JsonArray ?? [];

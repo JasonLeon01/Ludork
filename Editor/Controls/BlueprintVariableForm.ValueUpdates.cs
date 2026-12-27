@@ -94,7 +94,7 @@ public sealed partial class BlueprintVariableForm
             || field.SourceClass != next.SourceClass || field.HasDefaultValue != next.HasDefaultValue
             || !JsonNode.DeepEquals(field.DefaultValue, next.DefaultValue) || !JsonNode.DeepEquals(field.Meta, next.Meta)
             || field.IsMultiSelection != next.IsMultiSelection || field.IsMultiEditContainer != next.IsMultiEditContainer
-            || !field.EditPath.SequenceEqual(next.EditPath) || field.IsComponent != next.IsComponent
+            || !field.EditPath.SequenceEqual(next.EditPath) || field.IsInstancedSpriteMember != next.IsInstancedSpriteMember
             || field.IsReadOnly != next.IsReadOnly || field.UseJsonTableEditor != next.UseJsonTableEditor
             || field.EditorKind != next.EditorKind || field.RelatedFieldName != next.RelatedFieldName
             || field.AssetSubdirectory != next.AssetSubdirectory || field.RectSourceField != next.RectSourceField

@@ -13,6 +13,17 @@ internal static partial class McpAuthoring
 {
     private static void checkBlueprintFields(ProjectDataStore store, JsonObject fields)
     {
+        if (fields.ContainsKey("components"))
+        {
+            if (fields["components"] is not JsonArray components)
+                throw invalid("components must be an array.");
+            foreach (JsonNode? node in components)
+            {
+                if (node is not JsonObject component)
+                    throw invalid("Each component must be an object.");
+                checkType(store, LuaMetadataType.Parse(text(component, "type")));
+            }
+        }
         if (fields.ContainsKey("graph"))
             only(objectField(fields, "graph"), "nodeGraph", "startNodes");
         if (fields.ContainsKey("parent"))
@@ -74,6 +85,14 @@ internal static partial class McpAuthoring
         }
         if (JsonNode.DeepEquals(current, candidate))
             return;
+        if (section == "Blueprints" && changes["components"] is JsonArray components && current["components"] is JsonArray previous)
+        {
+            HashSet<(string Name, string Type)> retained = components.OfType<JsonObject>()
+                .Select(item => (text(item, "name"), text(item, "type"))).ToHashSet();
+            foreach (JsonObject item in previous.OfType<JsonObject>())
+                if (!retained.Contains((text(item, "name"), text(item, "type"))))
+                    throw invalid("Use the Blueprint component rename or delete tools to rename, remove or replace a component.");
+        }
         bool changed = section switch
         {
             "Blueprints" => store.Blueprints.UpdateBlueprint(key, candidate),

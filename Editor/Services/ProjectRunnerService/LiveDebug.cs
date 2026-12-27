@@ -14,8 +14,13 @@ public sealed partial class ProjectRunnerService
     private readonly ConcurrentDictionary<string, LiveDebugRequest> liveDebugRequests = new(StringComparer.Ordinal);
     private long nextLiveDebugRequest;
 
-    public async Task<JsonObject?> SendLiveDebugRequestAsync(
+    public Task<JsonObject?> SendLiveDebugRequestAsync(
         JsonObject request, long generation, long connection, CancellationToken cancellationToken)
+        => SendLiveDebugRequestAsync(request, generation, connection, cancellationToken, default);
+
+    internal async Task<JsonObject?> SendLiveDebugRequestAsync(
+        JsonObject request, long generation, long connection, CancellationToken cancellationToken,
+        CancellationToken beforeSend)
     {
         if (!IsCurrentConnection(generation, connection))
             return null;
@@ -26,21 +31,34 @@ public sealed partial class ProjectRunnerService
         message["run"] = generation.ToString(CultureInfo.InvariantCulture);
         message["requestId"] = requestId;
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(message);
+        if (json.Length > MaximumBridgeMessageSize && message.Remove("spriteRevisions"))
+            json = JsonSerializer.SerializeToUtf8Bytes(message);
         if (json.Length > MaximumBridgeMessageSize)
-            return new JsonObject { ["success"] = false, ["error"] = $"Live Debug request exceeds the {MaximumBridgeMessageSize / 1024} KiB message limit." };
+            return new JsonObject
+            {
+                ["success"] = false, ["code"] = "request_too_large",
+                ["error"] = $"Live Debug request exceeds the {MaximumBridgeMessageSize / 1024} KiB message limit."
+            };
         LiveDebugRequest pending = new(generation, connection);
         liveDebugRequests[requestId] = pending;
         try
         {
-            if (!await sendBridgeBytesAsync(json, generation, connection, cancellationToken))
-                return null;
+            using (CancellationTokenSource? sending = beforeSend.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, beforeSend) : null)
+            {
+                if (!await sendBridgeBytesAsync(json, generation, connection, sending?.Token ?? cancellationToken))
+                {
+                    beforeSend.ThrowIfCancellationRequested();
+                    return null;
+                }
+            }
             return await pending.Completion.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
         }
         catch (TimeoutException)
         {
-            return new JsonObject { ["success"] = false, ["error"] = "Live Debug request timed out." };
+            return new JsonObject { ["success"] = false, ["code"] = "timeout", ["error"] = "Live Debug request timed out." };
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return null;
         }

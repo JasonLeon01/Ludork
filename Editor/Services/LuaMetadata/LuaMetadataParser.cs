@@ -165,14 +165,14 @@ internal sealed class LuaMetadataParser
             JsonNode? defaultNode = hasDefaultValue
                 ? toJsonNode(defaultValue, fieldType.Schema)
                 : null;
-            bool component = fieldTable.Get("component").CastToBool();
             JsonObject meta = toJsonObject(fieldTable.Get("Meta"));
+            if (fieldTable.Get("readOnly") is { Type: DataType.Boolean, Boolean: true })
+                meta["ReadOnly"] = true;
             fields[attr] = new BlueprintFieldMetadata(
                 attr,
                 fieldType,
                 hasDefaultValue,
                 defaultNode,
-                component,
                 meta,
                 declaringType
             );

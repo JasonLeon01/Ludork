@@ -17,6 +17,7 @@ public sealed partial class ActorInfoViewModel
     private MapDocumentSnapshot? mapSnapshot;
     private string? runtimeActorId;
     private JsonObject? displayedRuntimeValues;
+    internal LiveComponentList? RuntimeList { get; private set; }
     private JsonObject? displayedRuntimeSchema;
     private bool isRuntime => editingContext?.IsRuntime == true;
     private bool canEditActor => layerEditable && editingContext?.IsEditable == true;
@@ -36,7 +37,7 @@ public sealed partial class ActorInfoViewModel
     public bool CanEdit => canEditActor && HasSelection;
     public bool CanMove => canMoveActor && HasSelection;
     public bool HasProjectBlueprint => !IsBlueprintMixed && gameData?.Blueprints.ContainsReference(blueprintReference) == true;
-    public bool HasOverrides => overriddenFields.Count != 0;
+    public bool HasOverrides => overriddenFields.Count != 0 || hasComponentOverrides();
     public bool ClassDetailVisible { get; private set; }
     public string Tag { get; private set; } = string.Empty;
     public string BlueprintReference { get; private set; } = string.Empty;
@@ -51,6 +52,8 @@ public sealed partial class ActorInfoViewModel
     public IReadOnlyList<BlueprintVariableField> FormFields { get; private set; } = [];
     public bool IsOverridden(string name, string? member = null)
     {
+        if (SelectedComponentName is not null)
+            return overriddenFields.Contains(name);
         if (member is null)
             return overriddenFields.Contains(name);
         bool hasMember(string tag) => mapSnapshot?.Data["BPClassVarChanged"]?[tag]?[name] is JsonObject values && values.ContainsKey(member);
@@ -80,6 +83,8 @@ public sealed partial class ActorInfoViewModel
             return false;
         projectActors = [];
         projectPrimary = null;
+        SelectedComponentName = null;
+        RuntimeList = null;
         editingContext = context;
         runtimeActorId = null;
         displayedRuntimeValues = null;
@@ -143,6 +148,8 @@ public sealed partial class ActorInfoViewModel
         bool sameRuntimeActor = isRuntime && runtimeActorId is not null
             && string.Equals(runtimeActorId, actorData?.RuntimeId, StringComparison.Ordinal)
             && string.Equals(mapKey, nextMapKey, StringComparison.Ordinal);
+        if (!sameRuntimeActor && (isRuntime || mapKey != nextMapKey || layerName != nextLayerName || actorTag != actorData?.Tag))
+            SelectedComponentName = null;
         mapKey = string.IsNullOrWhiteSpace(nextMapKey) ? null : nextMapKey;
         readMapSnapshot();
         layerName = nextLayerName;
@@ -214,10 +221,12 @@ public sealed partial class ActorInfoViewModel
 
     private void clearClassDetail()
     {
+        RuntimeList = null;
         cacheProjectFields([]);
         defaultValues.Clear();
         fieldsWithDefaults.Clear();
         overriddenFields.Clear();
+        setComponents([], false);
         FormFields = [];
         FieldsChanged?.Invoke(this, EventArgs.Empty);
         SetClassDetailVisible(false);
@@ -246,6 +255,11 @@ public sealed partial class ActorInfoViewModel
         if (projectActors.Count > 1)
         {
             resetProjectSelectionOverrides(name);
+            return;
+        }
+        if (SelectedComponentName is string componentName)
+        {
+            editComponentOverride(componentName, name, null, true, true);
             return;
         }
         readMapSnapshot();
@@ -325,19 +339,18 @@ public sealed partial class ActorInfoViewModel
         defaultValues.Clear();
         fieldsWithDefaults.Clear();
         overriddenFields.Clear();
+        setComponents(resolved.Components, resolved.SupportsComponents);
+        if (SelectedComponentName is string componentName)
+            overrides = overrides?["componentOverrides"]?[componentName] as JsonObject;
         if (overrides is not null)
         {
             foreach (string name in overrides.Select(pair => pair.Key))
                 overriddenFields.Add(name);
         }
-        List<BlueprintVariableField> formFields = [];
-        foreach (BlueprintVariableField formField in fieldBuilder.Build(resolved))
+        IReadOnlyList<BlueprintVariableField> formFields = buildProjectFields(resolved, SelectedComponentName);
+        foreach (BlueprintVariableField formField in formFields)
         {
-            if (string.Equals(formField.Name, "tag", StringComparison.Ordinal)
-                || isBlueprintOnly(formField.Meta["BlueprintOnly"]))
-                continue;
-            formFields.Add(formField);
-            if (resolved.GetField(formField.Name)?.HasBlueprintDefaultValue == true)
+            if (formField.HasDefaultValue)
             {
                 fieldsWithDefaults.Add(formField.Name);
                 defaultValues[formField.Name] = cloneNode(formField.DefaultValue);
@@ -388,6 +401,16 @@ public sealed partial class ActorInfoViewModel
 
     public void SetVariable(string name, JsonNode? nextValue, bool requiresRefresh, IReadOnlyList<string>? path = null)
     {
+        if (SelectedComponentName is string componentName)
+        {
+            if (isRuntime)
+                setRuntimeComponentMember(componentName, name, nextValue);
+            else if (IsMultipleSelection)
+                setProjectSelectionVariable(name, nextValue, path ?? [], requiresRefresh);
+            else
+                editComponentOverride(componentName, name, nextValue, false, requiresRefresh);
+            return;
+        }
         if (!isRuntime && isTransformField(name) && !isProjectFieldCacheCurrent())
             refreshClassDetail();
         if (trySetCachedTransform(name, nextValue, path ?? []))
@@ -416,9 +439,6 @@ public sealed partial class ActorInfoViewModel
             : cloneNode(nextValue);
         bool isDefault = surface ? value is null : name != "material" && fieldsWithDefaults.Contains(name)
             && blueprintValuesEqual(value, defaultValues.GetValueOrDefault(name));
-        if (!isDefault && name == InstancedSpriteFields.Name && value is JsonObject instances
-            && defaultValues.GetValueOrDefault(name) is JsonObject inherited)
-            value = InstancedSpriteFields.Override(inherited, instances);
         bool currentExists = changes?.ContainsKey(name) == true;
         if (isDefault && !currentExists)
             return;
@@ -550,11 +570,15 @@ public sealed partial class ActorInfoViewModel
         }
         JsonObject values = getMapData()?.ReadActorOverrides(runtimeActorId)
             ?? info["values"] as JsonObject ?? [];
-        if (JsonNode.DeepEquals(displayedRuntimeValues, values) && JsonNode.DeepEquals(displayedRuntimeSchema, schema))
+        string? selectedKey = SelectedComponentName is string selectedName ? "__component:" + selectedName : null;
+        if (displayedRuntimeValues is not null && JsonNode.DeepEquals(displayedRuntimeSchema, schema)
+            && (selectedKey is null ? JsonNode.DeepEquals(displayedRuntimeValues, values)
+                : JsonNode.DeepEquals(displayedRuntimeValues[selectedKey], values[selectedKey])))
             return;
         string reference = getActorData()?.Type ?? blueprintReference ?? "Engine.Actor";
         LuaTypeReference declaringType = LuaTypeReference.Parse(reference);
         List<ResolvedBlueprintField> fields = [];
+        List<(int Order, ResolvedBlueprintField Field)> components = [];
         Dictionary<string, BlueprintVariableField> readOnlyFields = new(StringComparer.Ordinal);
         foreach (KeyValuePair<string, JsonNode?> entry in schema)
         {
@@ -563,8 +587,18 @@ public sealed partial class ActorInfoViewModel
                 continue;
             JsonObject meta = descriptor["Meta"] as JsonObject ?? [];
             bool component = descriptor["component"]?.GetValue<bool>() ?? false;
-            if (isBlueprintOnly(meta["BlueprintOnly"]) || component)
+            if (isBlueprintOnly(meta["BlueprintOnly"]))
                 continue;
+            if (component)
+            {
+                if (value is JsonObject && JsonScalar.String(descriptor["componentName"]) is string componentName)
+                {
+                    LuaTypeReference type = LuaTypeReference.FromSchema(LuaMetadataType.Parse(descriptor["type"]));
+                    components.Add((descriptor["order"]?.GetValue<int>() ?? components.Count,
+                        new ResolvedBlueprintField(componentName, type, value, value, null, false, sourceClass: reference)));
+                }
+                continue;
+            }
             if (descriptor["readOnly"]?.GetValue<bool>() == true)
             {
                 string typeName = descriptor["type"] is JsonValue typeValue && typeValue.TryGetValue(out string? name)
@@ -583,7 +617,7 @@ public sealed partial class ActorInfoViewModel
                 continue;
             }
             LuaTypeReference fieldType = LuaTypeReference.FromSchema(LuaMetadataType.Parse(descriptor["type"]));
-            BlueprintFieldMetadata metadata = new(entry.Key, fieldType, true, value, component, meta, declaringType);
+            BlueprintFieldMetadata metadata = new(entry.Key, fieldType, true, value, meta, declaringType);
             fields.Add(new ResolvedBlueprintField(entry.Key, fieldType, value, value, metadata, false, true, reference));
         }
         ResolvedBlueprintClass resolved = new(reference, reference, declaringType, fields, [], [], [],
@@ -591,19 +625,30 @@ public sealed partial class ActorInfoViewModel
         defaultValues.Clear();
         fieldsWithDefaults.Clear();
         overriddenFields.Clear();
-        Dictionary<string, BlueprintVariableField> availableFields = new(readOnlyFields, StringComparer.Ordinal);
-        foreach (BlueprintVariableField field in fieldBuilder.Build(resolved))
-            availableFields[field.Name] = field;
-        List<BlueprintVariableField> formFields = [];
-        foreach (KeyValuePair<string, JsonNode?> entry in schema)
-            if (availableFields.TryGetValue(entry.Key, out BlueprintVariableField? field))
-                formFields.Add(field);
-        FormFields = formFields;
+        setComponents(components.OrderBy(item => item.Order).Select(item => item.Field).ToArray(), true);
+        RuntimeList = null;
+        if (SelectedComponentName is string selected)
+        {
+            ResolvedBlueprintField component = Components.First(field => field.Name == selected);
+            if (editingContext is LiveDebugSession session
+                && JsonScalar.String(schema["__component:" + selected]?["collection"]) is string member)
+                RuntimeList = new LiveComponentList(session, session.Context, session.Connection, runtimeActorId, selected, member);
+            FormFields = fieldBuilder.BuildComponent(component, null)
+                .Where(field => (component.Value!.AsObject().ContainsKey(field.Name) || field.Name == RuntimeList?.Member)
+                    && !isBlueprintOnly(field.Meta["BlueprintOnly"])).ToArray();
+        }
+        else
+        {
+            Dictionary<string, BlueprintVariableField> availableFields = new(readOnlyFields, StringComparer.Ordinal);
+            foreach (BlueprintVariableField field in fieldBuilder.Build(resolved))
+                availableFields[field.Name] = field;
+            FormFields = schema.Select(entry => availableFields.GetValueOrDefault(entry.Key)).OfType<BlueprintVariableField>().ToArray();
+        }
         FieldsChanged?.Invoke(this, EventArgs.Empty);
         displayedRuntimeValues = values.DeepClone() as JsonObject;
         displayedRuntimeSchema = schema.DeepClone() as JsonObject;
         OverridesChanged?.Invoke(this, EventArgs.Empty);
-        SetClassDetailVisible(formFields.Count != 0);
+        SetClassDetailVisible(true);
     }
 
     private void setRuntimeActorVariable(string name, JsonNode? nextValue)
@@ -616,8 +661,7 @@ public sealed partial class ActorInfoViewModel
             return;
         MapActorSnapshot? actor = getEditableActorData();
         JsonObject? values = actor is null ? null : getClassVarChanges(actor);
-        if (values is null || !values.ContainsKey(name)
-            || (descriptor["component"]?.GetValue<bool>() ?? false) && (values[name] is null || nextValue is null))
+        if (values is null || !values.ContainsKey(name))
             return;
         displayedRuntimeValues = null;
         if (!editingContext.SetActorVariable(mapKey, layerName, runtimeActorId, name, cloneNode(nextValue)))

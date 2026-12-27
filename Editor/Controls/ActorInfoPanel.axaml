@@ -36,6 +36,7 @@
                         <TextBlock x:Name="ClassTitleLabel" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <Button x:Name="ResetAllButton" Grid.Column="1" Height="28" Padding="8,0" HorizontalAlignment="Right" />
                     </Grid>
+                    <controls:BlueprintComponentPanel x:Name="ComponentPanel" IsVisible="False" />
                     <controls:BlueprintVariableForm x:Name="ClassForm" />
                 </StackPanel>
             </ScrollViewer>
