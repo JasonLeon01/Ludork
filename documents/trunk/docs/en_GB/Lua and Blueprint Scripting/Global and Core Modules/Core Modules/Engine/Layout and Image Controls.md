@@ -8,6 +8,7 @@ This page documents image, character-preview, layout container and rectangle con
 
 Displays a stretched or tiled image (`FunctionalImage` inherits this API).
 
+- **Transform origin.** `setOrigin` and `getOrigin` use an `sf.Vector2f` in local logical pixels. The origin stays at the control’s position as the image rotates or scales. To centre an 81 × 81 texture region, use `image:setOrigin(sf.Vector2f.new(40.5, 40.5))`. Keep the same values at every display scale.
 - **`drawAs` mode:** Uses the bound `Engine.ImageDrawAs` enum (`Image` or `Tile`, defaulting to `Engine.ImageDrawAs.Image`) via `getDrawAs()`, `setDrawAs(mode)` or the `drawAs` property. Lua must pass enum members (such as `image:setDrawAs(Engine.ImageDrawAs.Tile)`) rather than numbers or strings; declarative JSON serialises `"Image"` or `"Tile"` and decodes to the enum value.
 - **Scaling and tiling:** `Image` stretches the picture as local scale grows, whereas `Tile` repeats source-sized tiles via SFML texture repetition and crops partial edge tiles. Global UI Scale scales the final result in both modes.
 - **Private repeating texture:** Each `Image` owns its repeating texture so switching modes does not affect other controls sharing the source texture. An optional `textureRect` defines the tile and refreshes that private texture whenever the texture or rectangle changes.
@@ -165,10 +166,14 @@ Window-skin-styled selection or highlight rectangle with adjustable opacity mult
 
 Solid-colour rectangle control with configurable fill colour, outline colour and outline thickness.
 
+To keep a 61 × 61 rectangle concentric with the [image](#image), give both controls the same position and set the rectangle’s origin with `rect:setOrigin(sf.Vector2f.new(30.5, 30.5))`. Each control can then scale independently.
+
 ### Functions and events
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
+| `getOrigin` | — | `sf.Vector2f` | Pure. |
+| `setOrigin` | `origin: sf.Vector2f` | — | — |
 | `getSize` | — | `sf.Vector2f` | Pure. |
 | `setSize` | `size: sf.Vector2f` | — | — |
 | `getFillColor` | — | `sf.Color` | Pure. |

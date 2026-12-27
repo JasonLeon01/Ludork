@@ -50,6 +50,8 @@ Declarative properties include `gamepadButton` (default `""`) and `gamepadLongPr
 
 Offscreen UI composition surface owning a z-ordered child tree, animations, view transforms and an optional CPU particle system.
 
+When the display scale changes, the default view fits the new pixel dimensions of the canvas, keeping nested controls aligned. If you used `setView` to change the centre or size, the canvas preserves both in logical coordinates.
+
 ### Functions and events
 
 | Method | Parameters | Returns | Notes |

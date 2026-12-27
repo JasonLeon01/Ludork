@@ -8,6 +8,7 @@ Cette page documente les contrôles d’image, d’aperçu de personnage, de con
 
 Affiche une image étirée ou en mosaïque (`FunctionalImage` hérite de cette API).
 
+- **Origine des transformations.** `setOrigin` et `getOrigin` utilisent un vecteur `sf.Vector2f` exprimé en pixels logiques dans le repère local du contrôle. Lors d’une rotation ou d’une mise à l’échelle de l’image, l’origine reste à la position du contrôle. Pour centrer une région de texture de 81 × 81, utilisez `image:setOrigin(sf.Vector2f.new(40.5, 40.5))`. Conservez ces valeurs quelle que soit l’échelle d’affichage.
 - **Mode `drawAs` :** utilise l’énumération liée `Engine.ImageDrawAs` (`Image` ou `Tile`, par défaut `Engine.ImageDrawAs.Image`) via `getDrawAs()`, `setDrawAs(mode)` ou la propriété `drawAs`. Lua doit passer des membres d’énumération (comme `image:setDrawAs(Engine.ImageDrawAs.Tile)`) plutôt que des nombres ou des chaînes ; le JSON déclaratif sérialise `"Image"` ou `"Tile"` et décode vers la valeur d’énumération.
 - **Mise à l’échelle et mosaïque :** `Image` étire l’image à mesure que l’échelle locale grandit, tandis que `Tile` répète des motifs de la taille de la source via la répétition de texture SFML et découpe les motifs partiels en bordure. L’échelle UI globale met le résultat final à l’échelle dans les deux modes.
 - **Texture de répétition privée :** chaque `Image` possède sa propre texture de répétition, si bien que changer de mode n’affecte pas les autres contrôles qui partagent la texture source. Un `textureRect` facultatif définit le motif et rafraîchit cette texture privée chaque fois que la texture ou le rectangle change.
@@ -165,10 +166,14 @@ Rectangle de sélection ou de surbrillance habillé par l’apparence de fenêtr
 
 Contrôle rectangulaire de couleur unie, avec couleur de remplissage, couleur de contour et épaisseur de contour configurables.
 
+Pour qu’un rectangle de 61 × 61 et l’[image de l’exemple](#image) aient le même centre, donnez aux deux contrôles la même position et réglez l’origine du rectangle avec `rect:setOrigin(sf.Vector2f.new(30.5, 30.5))`. Vous pouvez ensuite modifier l’échelle de chaque contrôle sans décaler ce centre.
+
 ### Fonctions et événements
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
+| `getOrigin` | — | `sf.Vector2f` | Pure. |
+| `setOrigin` | `origin: sf.Vector2f` | — | — |
 | `getSize` | — | `sf.Vector2f` | Pure. |
 | `setSize` | `size: sf.Vector2f` | — | — |
 | `getFillColor` | — | `sf.Color` | Pure. |

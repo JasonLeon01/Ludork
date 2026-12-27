@@ -50,6 +50,8 @@ Les propriétés déclaratives incluent `gamepadButton` (par défaut `""`) et `g
 
 Surface de composition UI hors écran possédant un arbre d’enfants ordonné en Z, des animations, des transformations de vue et un système de particules CPU facultatif.
 
+Lorsque l’échelle d’affichage change, la vue par défaut s’adapte aux nouvelles dimensions du canevas en pixels. Les contrôles imbriqués restent ainsi alignés. Si vous avez modifié le centre ou la taille de la vue avec `setView`, le canevas conserve ces deux valeurs en coordonnées logiques.
+
 ### Fonctions et événements
 
 | Méthode | Paramètres | Retour | Notes |
