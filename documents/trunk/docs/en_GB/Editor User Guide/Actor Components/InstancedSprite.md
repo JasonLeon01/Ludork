@@ -14,6 +14,10 @@ The list numbers show drawing order. Later entries cover earlier ones. The group
 
 The group inherits the host’s hue, opacity and lighting weight. On ordinary maps with player cover enabled, only instances on higher layers whose transformed bounds intersect the player’s main sprite fade; each restores its own alpha once the player moves clear, and the host’s main sprite is checked separately. Composite worlds do not apply cover fading. Instances receive scene lighting, but do not cast shadows or appear in reflection captures.
 
+When the host’s main sprite animates in the Blueprint or map preview, a matching group follows the same frame column. Use the same number of columns in both images, with no partial column. Give every instance an explicit `textureRect` with the same frame size and starting column as the host. Each instance keeps its own row. For a four-frame creature, for example, each body part can occupy a different row in a four-column atlas.
+
+The preview leaves the group still if the layout differs or the host animation is off. Live Debug shows the frames reported by the game. To synchronise the group during play, update its rectangles from the host’s current frame in a Blueprint or Lua.
+
 ## Overrides and interaction
 
 A child Blueprint can override members of the inherited group. In **Actor Info**, select the existing group to edit one placed Actor. Neither a map instance nor game code can add, replace or remove the component. You can still add, remove and edit the sprites inside it.

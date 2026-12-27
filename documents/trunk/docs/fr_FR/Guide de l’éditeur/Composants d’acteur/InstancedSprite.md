@@ -14,6 +14,10 @@ La numérotation suit l’ordre de dessin. Les dernières entrées recouvrent le
 
 Le groupe reprend la teinte, l’opacité et le poids de l’éclairage de l’hôte. Sur une carte ordinaire avec transparence des obstacles activée, seules les instances des calques supérieurs dont le rectangle englobant transformé recoupe le sprite principal du joueur deviennent translucides ; chacune retrouve son opacité dès que le joueur s’éloigne, tandis que le sprite principal de l’hôte est évalué séparément. Cet effet ne s’applique pas aux mondes composites. Les instances reçoivent l’éclairage de la scène, mais ne projettent pas d’ombre et ne figurent pas dans les captures de réflexion.
 
+Dans l’aperçu du Blueprint ou de la carte, lorsque le sprite principal de l’hôte s’anime, le groupe suit la même colonne si les images ont le même nombre de colonnes complètes, sans colonne partielle. Donnez à chaque instance un `textureRect` explicite de même taille que celui de l’hôte et choisissez la même colonne de départ. Chaque instance conserve sa ligne. Pour une créature animée sur quatre images, chaque partie du corps peut ainsi occuper une ligne différente d’un atlas de quatre colonnes.
+
+Si la disposition diffère ou si l’animation de l’hôte est désactivée, le groupe reste fixe dans l’aperçu. Le débogage en direct affiche les images transmises par le jeu. Pour synchroniser le groupe en jeu, mettez à jour les rectangles en fonction de l’image courante de l’hôte dans un Blueprint ou en Lua.
+
 ## Surcharges et interactions
 
 Un Blueprint enfant peut surcharger les membres du groupe hérité. Dans **Infos acteur**, sélectionnez le groupe existant pour modifier un acteur placé. Les instances de carte et le code du jeu ne peuvent ni ajouter, ni remplacer, ni supprimer le composant. Vous pouvez toujours ajouter, retirer et modifier les sprites de ce groupe.
