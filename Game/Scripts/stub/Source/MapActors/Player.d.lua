@@ -1,12 +1,13 @@
 ---@meta Source.MapActors.Player
 
 ---@class Source.MapActors.Player.SaveData
----@field playerClass string
----@field tag string
----@field position integer[]
+---@field playerClass  string
+---@field tag          string
+---@field position     integer[]
+---@field childActors? Source.GameInstance.PlayerChildren
 
 ---@class Source.MapActors.Player.Player: Engine.Actor
----@field ID string
+---@field ID         string
 ---@field _classPath string
 local Player = {}
 

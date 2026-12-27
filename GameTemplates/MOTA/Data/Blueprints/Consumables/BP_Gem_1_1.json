@@ -10,17 +10,23 @@
     "texturePath": "/Game/Assets/Characters/items/classic-gems.png",
     "ATTR_key": "ATK",
     "plus": 1,
-    "lightComp": {
-      "lightColour": [
-        255,
-        96,
-        96,
-        128
-      ],
-      "lightRadius": 16.0
-    },
     "tag": ""
   },
+  "components": [
+    {
+      "name": "Light",
+      "type": "Engine.LightComponent",
+      "attrs": {
+        "lightColour": [
+          255,
+          96,
+          96,
+          128
+        ],
+        "lightRadius": 16.0
+      }
+    }
+  ],
   "graph": {
     "nodeGraph": {
       "onCreate": {
@@ -67,7 +73,6 @@
       "local BP_Gem_1_1 = {",
       "    ATTR_key = \"ATK\",",
       "    collisionEnabled = true,",
-      "    lightComp = {lightColour = {255, 96, 96, 128}, lightRadius = 16.0},",
       "    plus = 1,",
       "    scriptMixin = true,",
       "    scriptPath = \"Consumables/Gem.lua\",",
@@ -76,7 +81,7 @@
       "    texturePath = \"/Game/Assets/Characters/items/classic-gems.png\",",
       "}",
       "",
-      "return Runtime.DefineClass(BP_Gem_1_1, metadata)",
+      "return Runtime.DefineClass(BP_Gem_1_1, metadata, {{attrs = {lightColour = {255, 96, 96, 128}, lightRadius = 16.0}, name = \"Light\", type = \"Engine.LightComponent\"}}, nil)",
       ""
     ],
     "meta": [

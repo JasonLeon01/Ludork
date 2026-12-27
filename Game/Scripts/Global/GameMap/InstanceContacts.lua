@@ -51,8 +51,9 @@ local function liveHits(actor, map, other, hits, blocking)
         or blocking and (not actor:getCollisionEnabled() or not other:getCollisionEnabled()) then
         return result
     end
+    local hostComponent = other:getInstancedSpriteComponent()
     for _, hit in ipairs(hits) do
-        if hit.component ~= nil and other.instancedSpriteComp == hit.component
+        if hit.component ~= nil and hostComponent == hit.component
             and hit.component:isInstanceValid(hit.instanceId) and hit.component:isInstanceVisible(hit.instanceId) then
             result[#result + 1] = hit
         end

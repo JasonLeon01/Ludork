@@ -2,6 +2,7 @@ local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local RegionTerrain = require("Global.GameMap.RegionTerrain")
 local Data = require("Global.Data")
+local ChildActorComponent = require("Source.Components.ChildActorComponent")
 local ActorVisibility = require("Source.Utils.ActorVisibility")
 
 local FloorMapPreview = {}
@@ -27,7 +28,7 @@ function FloorMapPreview:init(tilemap, data, state)
     end
     for _, layerName in ipairs(data.layerOrder) do
         for _, actor in ipairs(data.actors[layerName] or {}) do
-            if not excluded[actor.tag] then
+            if not bool(actor.tag) or not excluded[actor.tag] then
                 local changes = data.BPClassVarChanged ~= nil and data.BPClassVarChanged[tostring(actor.tag or "")]
                     or nil
                 self:_addRecord(
@@ -48,25 +49,27 @@ end
 
 function FloorMapPreview:_addRecord(classPath, tag, layer, position, changes, destroyed, positions)
     tag = tag or ""
-    if destroyed[tag] then
+    if tag ~= "" and destroyed[tag] then
         return
     end
     local appearance = Data.GetActorPreviewData(classPath, changes)
     if appearance == nil then
         return
     end
-    local restored = positions[tag] or position
-    local pixelPosition = sf.Vector2f.new(restored.x * Engine.GetCellSize(), restored.y * Engine.GetCellSize())
+    local pixelPosition = sf.Vector2f.new(position.x * Engine.GetCellSize(), position.y * Engine.GetCellSize())
     self:_append(appearance, tag, layer, pixelPosition, -1, destroyed, positions)
 end
 
 function FloorMapPreview:_append(appearance, tag, layer, position, parentIndex, destroyed, positions)
-    if destroyed[tag] then
-        return
-    end
-    local restored = positions[tag]
-    if restored ~= nil then
-        position = sf.Vector2f.new(restored.x * Engine.GetCellSize(), restored.y * Engine.GetCellSize())
+    if tag ~= "" then
+        if destroyed[tag] then
+            return
+        end
+        local restored = positions[tag]
+        if restored ~= nil then
+            position = sf.Vector2f.new(restored.x * Engine.GetCellSize(), restored.y * Engine.GetCellSize())
+        end
+        self._tags[tag] = true
     end
     local texture = appearance.texturePath ~= "" and GlobalCore.TextureManager.load(appearance.texturePath) or nil
     local sprite = GlobalCore.PreviewSprite.new({
@@ -91,14 +94,12 @@ function FloorMapPreview:_append(appearance, tag, layer, position, parentIndex, 
     local index = #self._sprites
     self._sprites[index + 1] = sprite
     self._appearances[index + 1] = appearance
-    self._tags[tag] = true
     if appearance.conditionVariable ~= "" then
         self._conditionVariables[appearance.conditionVariable] = true
     end
-    if appearance.child ~= nil then
-        self:_append(
-            appearance.child, tag .. "_child", layer, position + appearance.childOffset, index, destroyed, positions
-        )
+    for _, child in ipairs(appearance.children) do
+        local childTag = ChildActorComponent.ChildTag(tag, child.name)
+        self:_append(child.appearance, childTag, layer, position + child.relativePosition, index, destroyed, positions)
     end
 end
 

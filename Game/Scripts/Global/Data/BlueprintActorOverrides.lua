@@ -1,8 +1,6 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
-local GlobalFunctions = require("GlobalFunctions")
 
-local ComponentsFunctions = GlobalFunctions.Components
 local TextureManager = GlobalCore.TextureManager
 
 local BlueprintActorOverrides = {}
@@ -47,47 +45,98 @@ local function applyTexture(actor, loadTexture)
     end
 end
 
-function BlueprintActorOverrides.ResolveInstancedSprites(component, changes)
-    local fields = component ~= nil and ComponentsFunctions.componentToData(component) or {}
-    if changes ~= nil then
-        if changes.material ~= nil and fields.material ~= changes.material then
-            fields.materialParameters = {}
-        end
-        for key, value in pairs(changes) do
-            assert(
-                Engine.resolveAttrMetadata(Engine.InstancedSpriteComponent, key) ~= nil,
-                "Unknown sprite component member " .. tostring(key)
-            )
-            fields[key] = value
+local function invalidComponentFields(componentType)
+    local invalid = {}
+    for _, base in ipairs(Class.getMro(componentType)) do
+        local metadata = Engine.getClassTypeMetadata(base)
+        if metadata ~= nil and metadata.InvalidVars ~= nil then
+            for _, name in ipairs(metadata.InvalidVars) do
+                invalid[name] = true
+            end
         end
     end
-    return ComponentsFunctions.componentFromData(Engine.InstancedSpriteComponent, fields)
+    return invalid
 end
 
-local function applyComponentChange(actor, componentName, componentType, value)
-    assert(Class.isInstance(value, "table"), "Blueprint component override " .. componentName .. " must be a table")
-    local component = actor[componentName]
-    if componentType == Engine.InstancedSpriteComponent then
-        actor[componentName] = BlueprintActorOverrides.ResolveInstancedSprites(component, value)
-        return
-    end
-    assert(
-        Class.isInstance(component, componentType),
-        "Blueprint component field " .. componentName .. " is not an instance of its declared type"
-    )
-    local fieldDefaults = ComponentsFunctions.getComponentFieldDefaults(componentType)
-    for fieldName, fieldValue in pairs(value) do
-        assert(
-            Class.isInstance(fieldName, "string")
-                and (fieldDefaults[fieldName] ~= nil or Engine.resolveAttrMetadata(componentType, fieldName) ~= nil),
-            "Unknown component member " .. tostring(fieldName) .. " in " .. componentName
-        )
-        local descriptor = Engine.resolveAttrMetadata(componentType, fieldName)
-        local resolvedValue = fieldValue
-        if descriptor ~= nil then
-            resolvedValue = Engine.resolveTypedDataValue(fieldValue, descriptor.type, nil, descriptor.module)
+local function isReadOnly(descriptor)
+    local metadata = descriptor.metadata
+    return metadata ~= nil and (metadata.readOnly == true or metadata.Meta ~= nil and metadata.Meta.ReadOnly == true)
+end
+
+function BlueprintActorOverrides.ComponentDescriptors(overrides, resolveType)
+    assert(Class.isInstance(overrides, "table"), "componentOverrides must be a table")
+    ---@type table<string, table<string, Global.Data.ComponentFieldDescriptor>>
+    local descriptors = {}
+    for name, fields in pairs(overrides) do
+        assert(Class.isInstance(name, "string"), "Component overrides must use string keys")
+        assert(Class.isInstance(fields, "table"), "Component override " .. name .. " must be a table")
+        local componentType = assert(resolveType(name), "Unknown component " .. name)
+        local invalid = invalidComponentFields(componentType)
+        local members = {}
+        for field in pairs(fields) do
+            assert(Class.isInstance(field, "string"), "Component members must use string keys")
+            local descriptor = Engine.resolveAttrMetadata(componentType, field)
+            assert(
+                field ~= "name" and field:sub(1, 1) ~= "_" and not invalid[field] and descriptor ~= nil
+                    and not BlueprintActorOverrides.IsBlueprintOnly(descriptor) and not isReadOnly(descriptor),
+                "Invalid component override " .. name .. "." .. field
+            )
+            members[field] = descriptor
         end
-        Engine.setRuntimeTypedAttribute(component, fieldName, deepcopy(resolvedValue))
+        descriptors[name] = members
+    end
+    return descriptors
+end
+
+function BlueprintActorOverrides.ApplyComponentMembers(component, fields, descriptors)
+    if fields.texture ~= nil and fields.instances ~= nil
+        and Class.isInstance(component, Engine.InstancedSpriteComponent) then
+        ---@cast component Engine.InstancedSpriteComponent
+        if component.texture ~= fields.texture then
+            component:clearInstances()
+        end
+    end
+    for _, key in ipairs(table.orderedStringKeys(fields, { "texture", "material", "materialParameters", "instances" })) do
+        local descriptor = descriptors[key]
+        local resolved = Engine.resolveTypedDataValue(fields[key], descriptor.type, nil, descriptor.module)
+        Engine.setRuntimeTypedAttribute(component, key, deepcopy(resolved))
+    end
+end
+
+---@param actor         Engine.Actor
+---@param overrides     Global.Blueprint.ComponentOverrides
+---@param storedChanges table<string, Global.Data.ClassVarValue>
+local function applyComponentChanges(actor, overrides, storedChanges)
+    local targets = {}
+    local descriptors = BlueprintActorOverrides.ComponentDescriptors(overrides, function (name)
+        local component = actor:findComponentByName(name)
+        if component == nil then
+            return nil
+        end
+        targets[name] = component
+        return Class.type(component)
+    end)
+    local stored = storedChanges.componentOverrides or {}
+    ---@cast stored Global.Blueprint.ComponentOverrides
+    for name, fields in pairs(overrides) do
+        local previous = stored[name] or {}
+        local component = targets[name]
+        if fields.material ~= nil and Class.isInstance(component, Engine.InstancedSpriteComponent) then
+            ---@cast component Engine.InstancedSpriteComponent
+            if component.material ~= fields.material then
+                previous.materialParameters = nil
+            end
+        end
+        BlueprintActorOverrides.ApplyComponentMembers(component, fields, descriptors[name])
+        for field, value in pairs(fields) do
+            previous[field] = deepcopy(value)
+        end
+        if bool(previous) then
+            stored[name] = previous
+        end
+    end
+    if bool(stored) then
+        storedChanges.componentOverrides = stored
     end
 end
 
@@ -104,9 +153,11 @@ function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver, lo
     local descriptors = {}
     for key in pairs(changes) do
         assert(Class.isInstance(key, "string"), "Blueprint instance overrides must use string keys")
-        local descriptor = Engine.resolveAttrMetadata(actorType, key)
-        assert(descriptor ~= nil, "Undeclared Blueprint instance override '" .. key .. "'")
-        descriptors[key] = descriptor
+        if key ~= "componentOverrides" then
+            local descriptor = Engine.resolveAttrMetadata(actorType, key)
+            assert(descriptor ~= nil, "Undeclared Blueprint instance override '" .. key .. "'")
+            descriptors[key] = descriptor
+        end
     end
     ---@type Global.Data.GeneratedActor
     local generatedActor = actor
@@ -116,10 +167,12 @@ function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver, lo
     else
         storedChanges = deepcopy(storedChanges)
     end
-    local componentTypes = ComponentsFunctions.getComponentTypes(actorType)
+    if changes.componentOverrides ~= nil then
+        applyComponentChanges(actor, changes.componentOverrides, storedChanges)
+    end
     for _, key in ipairs(table.orderedStringKeys(changes, { "material", "materialParameters" })) do
         local value = changes[key]
-        if Class.isInstance(key, "string") then
+        if key ~= "componentOverrides" then
             local descriptor = descriptors[key]
             if not BlueprintActorOverrides.IsBlueprintOnly(descriptor) then
                 local previous = storedChanges[key]
@@ -129,18 +182,13 @@ function BlueprintActorOverrides.ApplyChanges(actor, changes, configResolver, lo
                 else
                     storedChanges[key] = deepcopy(value)
                 end
-                local componentType = componentTypes[key]
-                if componentType ~= nil then
-                    applyComponentChange(actor, key, componentType, value)
-                else
-                    local resolved = BlueprintActorOverrides.ResolveValue(
-                        actor, actorType, key, value, descriptor, configResolver
-                    )
-                    if key == "material" and actor.material ~= resolved then
-                        storedChanges.materialParameters = nil
-                    end
-                    Engine.setRuntimeTypedAttribute(actor, key, resolved)
+                local resolved = BlueprintActorOverrides.ResolveValue(
+                    actor, actorType, key, value, descriptor, configResolver
+                )
+                if key == "material" and actor.material ~= resolved then
+                    storedChanges.materialParameters = nil
                 end
+                Engine.setRuntimeTypedAttribute(actor, key, resolved)
             end
         end
     end

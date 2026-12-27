@@ -86,7 +86,7 @@
 ---@field recordWorldMovedActor       fun(self: Source.GameInstance.GameInstance, worldPath: string, actor: Engine.Actor, definitionRegion: string, currentRegion: string, layerName: string, actorPosition?: sf.Vector2i)
 ---@field removeWorldMovedActor       fun(self: Source.GameInstance.GameInstance, worldPath: string, actorTag: string)
 ---@field getWorldMovedActors         fun(self: Source.GameInstance.GameInstance, worldPath: string): Source.GameInstance.WorldMovedActorRecord[]
----@field recordDestroyedActorTag     fun(self: Source.GameInstance.GameInstance, mapPath: string, actorTag: string)
+---@field recordDestroyedActorTag     fun(self: Source.GameInstance.GameInstance, mapPath: string, actorTag: string): boolean
 ---@field recordDestroyedActor        fun(self: Source.GameInstance.GameInstance, mapPath: string, actor: Engine.Actor)
 ---@field setCurrentRegion            fun(self: Source.GameInstance.GameInstance, region: string)
 local GameInstance = {}
@@ -248,7 +248,7 @@ function GameInstance:removePlayerByClass(playerClass) end
 ---@param position sf.Vector2i | nil
 function GameInstance:applyMapInfo(mapPath, position) end
 
----@brief Record an added actor for persistence.
+---@brief Record an added root Actor for persistence. Attached children are skipped.
 ---
 --- - @param mapPath The map path where the actor was added.
 --- - @param actor The added actor, identified by its non-empty map-placement tag.
@@ -310,9 +310,10 @@ function GameInstance:removeWorldMovedActor(worldPath, actorTag) end
 ---@return Source.GameInstance.WorldMovedActorRecord[]
 function GameInstance:getWorldMovedActors(worldPath) end
 
----@brief Record a destroyed Actor map-placement tag for persistence.
+---@brief Record a destroyed Actor tag for the current player or the map.
 ---@param mapPath  string
 ---@param actorTag string
+---@return boolean mapRecord True for a map record, false for a player child or an empty tag.
 function GameInstance:recordDestroyedActorTag(mapPath, actorTag) end
 
 ---@brief Record a destroyed actor for persistence.

@@ -1,8 +1,18 @@
 ---@meta Global.Data.ActorPreviews
 
+---@class Global.Data.ActorPreviewChild
+---@field name             string
+---@field relativePosition sf.Vector2f
+---@field appearance       Global.Data.ActorPreviewData
+
+---@class Global.Data.ActorPreviewChildDefinition
+---@field name             string
+---@field className        string
+---@field relativePosition sf.Vector2f
+
 ---@class Global.Data.ActorPreviewData
----@field texturePath         string
 ---@field instancedSpriteComp Engine.InstancedSpriteComponent | nil
+---@field texturePath         string
 ---@field rect                sf.IntRect
 ---@field translation         sf.Vector2f
 ---@field rotation            number
@@ -15,15 +25,15 @@
 ---@field conditionVariable   string
 ---@field conditionOperator   string
 ---@field conditionValue      number | boolean | string
----@field child               Global.Data.ActorPreviewData | nil
----@field childOffset         sf.Vector2f
+---@field children            Global.Data.ActorPreviewChild[]
 
 ---@class Global.Data.ActorPreviewTemplate
 ---@field classModel     Class.ClassType<any>
 ---@field conditional    boolean
 ---@field data           Global.Data.ActorPreviewData
----@field childClassName string
----@field componentType  Class.ClassType<Engine.Component> | nil
+---@field children       Global.Data.ActorPreviewChildDefinition[]
+---@field componentTypes table<string, Class.ClassType<Engine.Component>>
+---@field spriteName     string | nil
 
 ---@class Global.Data.ActorPreviews
 ---@field private _classDict               Engine.ClassDict

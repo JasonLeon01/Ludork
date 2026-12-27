@@ -1,6 +1,7 @@
 local WorldGameMap = require("Global.WorldGameMap")
 local Data = require("Global.Data")
 local WorldActorRecords = require("Source.SceneComponents.MapBuilder.WorldActorRecords")
+local ChildActors = require("Source.Utils.GameInstance.ChildActors")
 
 ---@diagnostic disable-next-line: cast-type-mismatch, inherited constructor type does not retain the derived init signature
 ---@cast WorldGameMap Class.ClassType<Global.WorldGameMap.WorldGameMap>
@@ -111,6 +112,7 @@ function MapBuilderWorldActors.GenerateWorldGameMap(self, worldPath, worldData, 
         worldData, createRegionBuildState, WorldActorRecords.CollectReservedTags(inst, worldPath),
         createRegionBuildState
     )
+    ChildActors.BindMap(gameMap, inst, worldPath)
     gameMap:setDestroyedActorTagProvider(function ()
         return inst:getDestroyedActors(worldPath)
     end)

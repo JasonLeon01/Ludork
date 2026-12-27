@@ -116,13 +116,13 @@ function Scene.GetTerrainTile(layerName, position) end
 ---@return sf.Vector2i[]
 function Scene.GetTerrainTilePositions(layerName, tileID) end
 
----@brief Record an added actor for persistence on the current map scene.
+---@brief Record an added root Actor on the current map. Attached children are skipped.
 ---
 --- - @param actor The added actor.
 ---@param actor Engine.Actor
 function Scene.RecordAddedActor(actor) end
 
----@brief Record the blueprint owner as an added actor for persistence on the current map scene.
+---@brief Record the Blueprint owner as an added root Actor if it has no parent.
 function Scene.SelfRecordAdded() end
 
 ---@brief Record an actor position change for persistence on the current map scene.

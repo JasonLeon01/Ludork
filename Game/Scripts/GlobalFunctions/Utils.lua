@@ -14,14 +14,6 @@ local function loadGlobalCore()
     return GlobalCore
 end
 
-local GlobalFunctions
-local function loadGlobalFunctions()
-    if GlobalFunctions == nil then
-        GlobalFunctions = require("GlobalFunctions")
-    end
-    return GlobalFunctions
-end
-
 local Logging
 local function loadLogging()
     if Logging == nil then
@@ -184,21 +176,11 @@ function AttrRef:init(obj, name)
 end
 
 function AttrRef:get()
-    local value = loadGlobalFunctions().Components.getComponentFieldValue(self.obj, self.name)
-    if value ~= nil then
-        return value
-    end
-    value = self.obj[self.name]
-    if value == nil then
-        error("attribute not found: " .. tostring(self.name))
-    end
-    return value
+    return Utils.GetAttr(self.obj, self.name)
 end
 
 function AttrRef:set(value)
-    if not loadGlobalFunctions().Components.setComponentFieldValue(self.obj, self.name, value) then
-        self.obj[self.name] = value
-    end
+    self.obj[self.name] = value
     return value
 end
 
@@ -340,11 +322,7 @@ function Utils.GetAttrRef(obj, attrName)
 end
 
 function Utils.GetAttr(obj, attrName)
-    local value = loadGlobalFunctions().Components.getComponentFieldValue(obj, attrName)
-    if value ~= nil then
-        return value
-    end
-    value = obj[attrName]
+    local value = obj[attrName]
     if value == nil then
         error("attribute not found: " .. tostring(attrName))
     end
@@ -352,9 +330,7 @@ function Utils.GetAttr(obj, attrName)
 end
 
 function Utils.SetAttr(obj, attrName, value)
-    if not loadGlobalFunctions().Components.setComponentFieldValue(obj, attrName, value) then
-        obj[attrName] = value
-    end
+    obj[attrName] = value
 end
 
 function Utils.GetScene()

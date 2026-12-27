@@ -6,10 +6,11 @@ local Records = {}
 ---@return string
 function Records.RequirePlayerKey(player) end
 
----@param players    table<string, Source.MapActors.Player.Player>
----@param playerKeys string[]
----@param player     Source.MapActors.Player.Player
-function Records.AppendPlayer(players, playerKeys, player) end
+---@param players      table<string, Source.MapActors.Player.Player>
+---@param playerKeys   string[]
+---@param player       Source.MapActors.Player.Player
+---@param childActors? Source.GameInstance.PlayerChildren
+function Records.AppendPlayer(players, playerKeys, player, childActors) end
 
 ---@param records Source.GameInstance.AddedActorRecord[]
 ---@param record  Source.GameInstance.AddedActorRecord

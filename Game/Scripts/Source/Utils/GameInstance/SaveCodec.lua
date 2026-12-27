@@ -1,7 +1,8 @@
 local cjson = require("cjson")
 local Data = require("Global.Data")
-local Records = require("Source.Utils.GameInstance.Records")
 local MapPath = require("Global.Utils.MapPath")
+local Records = require("Source.Utils.GameInstance.Records")
+local ChildActors = require("Source.Utils.GameInstance.ChildActors")
 
 local SaveCodec = {}
 local SAVE_VERSION = 1
@@ -20,23 +21,29 @@ local function savedVector2i(position)
     return result
 end
 
+local function restoredActor(record)
+    local actor = {
+        bp = Data.ResolveClassPath(record.bp),
+        layer = record.layer,
+        position = savedVector2i(record.position),
+        tag = record.tag,
+    }
+    local changes = Records.NormaliseClassVarChanges(record.classVarChanges)
+    if bool(changes) then
+        actor.classVarChanges = changes
+    end
+    return actor
+end
+
 local function normaliseAddedActors(addedActors)
     local result = {}
     for mapPath, records in pairs(addedActors) do
         local bucket = {}
         result[MapPath.Normalise(mapPath)] = bucket
         for _, record in ipairs(records) do
-            local actorRecord = {
-                bp = Data.ResolveClassPath(record.bp),
-                layer = record.layer,
-                position = savedVector2i(record.position),
-                tag = record.tag
-            }
-            local changes = Records.NormaliseClassVarChanges(record.classVarChanges)
-            if bool(changes) then
-                actorRecord.classVarChanges = changes
+            if not ChildActors.IsLegacyPlayerTag(record.tag) then
+                Records.UpsertTaggedRecord(bucket, restoredActor(record))
             end
-            Records.UpsertTaggedRecord(bucket, actorRecord)
         end
     end
     return result
@@ -51,7 +58,7 @@ local function serialiseAddedActors(addedActors)
                 bp = record.bp,
                 layer = record.layer,
                 position = vectorArray(record.position),
-                tag = record.tag
+                tag = record.tag,
             }
             if bool(record.classVarChanges) then
                 serialisedRecord.classVarChanges = record.classVarChanges
@@ -65,6 +72,35 @@ local function serialiseAddedActors(addedActors)
     return result
 end
 
+local function restoredWorldRoot(record, tags)
+    assert(
+        Class.isInstance(record.tag, "string") and bool(record.tag), "Moved world Actor tag must be a non-empty string"
+    )
+    if ChildActors.IsLegacyPlayerTag(record.tag) then
+        return nil
+    end
+    assert(Class.isInstance(record.bp, "string") and bool(record.bp), "Moved world Actor bp must be a non-empty string")
+    assert(
+        Class.isInstance(record.layer, "string") and bool(record.layer),
+        "Moved world Actor layer must be a non-empty string"
+    )
+    assert(Class.isInstance(record.definitionRegion, "string"), "Moved world Actor definitionRegion must be a string")
+    assert(Class.isInstance(record.currentRegion, "string"), "Moved world Actor currentRegion must be a string")
+    local definitionRegion = MapPath.Normalise(record.definitionRegion)
+    local currentRegion = MapPath.Normalise(record.currentRegion)
+    assert(not tags[record.tag], "Duplicate moved world Actor tag: " .. record.tag)
+    assert(bool(definitionRegion), "Moved world Actor definitionRegion must be a non-empty map path")
+    assert(
+        currentRegion ~= definitionRegion,
+        "Moved world Actor currentRegion must differ from definitionRegion: " .. record.tag
+    )
+    tags[record.tag] = true
+    local actor = restoredActor(record)
+    actor.definitionRegion = definitionRegion
+    actor.currentRegion = currentRegion
+    return actor
+end
+
 local function normaliseWorldMovedActors(worldMovedActors)
     assert(Class.isInstance(worldMovedActors, "table"), "worldMovedActors must be an object")
     local result = {}
@@ -73,45 +109,10 @@ local function normaliseWorldMovedActors(worldMovedActors)
         local tags = {}
         result[MapPath.Normalise(worldPath)] = bucket
         for _, record in ipairs(records) do
-            assert(
-                Class.isInstance(record.bp, "string") and bool(record.bp),
-                "Moved world Actor bp must be a non-empty string"
-            )
-            assert(
-                Class.isInstance(record.layer, "string") and bool(record.layer),
-                "Moved world Actor layer must be a non-empty string"
-            )
-            assert(
-                Class.isInstance(record.tag, "string") and bool(record.tag),
-                "Moved world Actor tag must be a non-empty string"
-            )
-            assert(
-                Class.isInstance(record.definitionRegion, "string"),
-                "Moved world Actor definitionRegion must be a string"
-            )
-            assert(Class.isInstance(record.currentRegion, "string"), "Moved world Actor currentRegion must be a string")
-            local definitionRegion = MapPath.Normalise(record.definitionRegion)
-            local currentRegion = MapPath.Normalise(record.currentRegion)
-            assert(not tags[record.tag], "Duplicate moved world Actor tag: " .. record.tag)
-            assert(bool(definitionRegion), "Moved world Actor definitionRegion must be a non-empty map path")
-            assert(
-                currentRegion ~= definitionRegion,
-                "Moved world Actor currentRegion must differ from definitionRegion: " .. record.tag
-            )
-            tags[record.tag] = true
-            local actorRecord = {
-                bp = Data.ResolveClassPath(record.bp),
-                layer = record.layer,
-                position = savedVector2i(record.position),
-                tag = record.tag,
-                definitionRegion = definitionRegion,
-                currentRegion = currentRegion
-            }
-            local changes = Records.NormaliseClassVarChanges(record.classVarChanges)
-            if bool(changes) then
-                actorRecord.classVarChanges = changes
+            local actor = restoredWorldRoot(record, tags)
+            if actor ~= nil then
+                bucket[#bucket + 1] = actor
             end
-            bucket[#bucket + 1] = actorRecord
         end
     end
     return result
@@ -128,7 +129,7 @@ local function serialiseWorldMovedActors(worldMovedActors)
                 position = vectorArray(record.position),
                 tag = record.tag,
                 definitionRegion = record.definitionRegion,
-                currentRegion = record.currentRegion
+                currentRegion = record.currentRegion,
             }
             if bool(record.classVarChanges) then
                 serialisedRecord.classVarChanges = record.classVarChanges
@@ -148,7 +149,9 @@ local function normaliseActorPositions(actorPositions)
         local bucket = {}
         result[MapPath.Normalise(mapPath)] = bucket
         for actorTag, position in pairs(records) do
-            bucket[actorTag] = savedVector2i(position)
+            if not ChildActors.IsLegacyPlayerTag(actorTag) then
+                bucket[actorTag] = savedVector2i(position)
+            end
         end
     end
     return result
@@ -174,7 +177,7 @@ local function normaliseDestroyedActors(destroyedActors)
         local bucket = {}
         result[MapPath.Normalise(mapPath)] = bucket
         for _, actorTag in ipairs(actorTags) do
-            if not table.contains(bucket, actorTag) then
+            if not ChildActors.IsLegacyPlayerTag(actorTag) and not table.contains(bucket, actorTag) then
                 bucket[#bucket + 1] = actorTag
             end
         end
@@ -201,7 +204,7 @@ local function serialiseTerrainDestructions(terrainDestructions)
             for _, change in ipairs(orderedChanges) do
                 serialisedChanges[#serialisedChanges + 1] = {
                     position = vectorArray(change.position),
-                    tileID = change.tileID == nil and cjson.null or change.tileID
+                    tileID = change.tileID == nil and cjson.null or change.tileID,
                 }
             end
             if bool(serialisedChanges) then
@@ -277,6 +280,7 @@ function SaveCodec.Encode(state)
         )
         assert(players[playerKey] == nil, "Duplicate player key: " .. playerKey)
         players[playerKey] = state.players[playerKey]:asDict()
+        players[playerKey].childActors = ChildActors.SavePlayer(state.players[playerKey])
     end
     for playerKey in pairs(state.players) do
         assert(players[playerKey] ~= nil, "Player key is missing from playerKeys: " .. playerKey)
@@ -314,7 +318,7 @@ function SaveCodec.Decode(data)
         local playerData = assert(data.players[playerKey], "Player data is missing for key: " .. playerKey)
         local player = Player.FromDict(playerData)
         assert(Records.RequirePlayerKey(player) == playerKey, "Player ID does not match player key: " .. playerKey)
-        Records.AppendPlayer(state.players, state.playerKeys, player)
+        Records.AppendPlayer(state.players, state.playerKeys, player, playerData.childActors)
     end
     for playerKey in pairs(data.players) do
         assert(state.players[playerKey] ~= nil, "Player key is missing from playerKeys: " .. playerKey)

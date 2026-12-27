@@ -3,20 +3,21 @@ local _METADATA = {
         moduleReturn = true,
         attrs = {
             "className",
-            "relativePosition"
+            "relativePosition",
         },
         bases = {
-            { "Engine", "Component" }
+            { "Engine", "Component" },
         },
         className = {
             type = "string",
-            default = ""
+            default = "",
+            Meta = { BlueprintClassVars = true },
         },
         relativePosition = {
             type = "sf.Vector2f",
-            default = { 0.0, 0.0 }
-        }
-    }
+            default = { 0.0, 0.0 },
+        },
+    },
 }
 
 return _METADATA

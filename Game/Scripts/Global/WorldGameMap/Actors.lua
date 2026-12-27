@@ -656,8 +656,11 @@ end
 ---@param position sf.Vector2i | nil
 ---@param self     WorldGameMapImplState
 function WorldGameMapActors.RecordWorldActorPosition(self, actor, position)
-    position = position or actor:getMapCell()
     local root = self._worldActorRoots[actor] or actor
+    if root ~= actor or actor:getParent() ~= nil then
+        return
+    end
+    position = position or actor:getMapCell()
     local regionIndex = self:getSparseWorldRegionIndexAt(position)
     local currentRegion = regionIndex ~= nil and self._worldRegions[regionIndex] or nil
     self:_recordWorldRootPosition(root, currentRegion ~= nil and currentRegion.path or "", position)

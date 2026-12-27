@@ -13,52 +13,66 @@
         32
       ]
     ],
-    "emitterComp": {
-      "resource": "ResidentAura",
-      "anchor": [
-        0.5,
-        0.5
-      ],
-      "scale": [
-        0.6,
-        0.6
-      ],
-      "beforeActor": false
-    },
-    "billboardComp": {
-      "items": [
-        {
-          "kind": "image",
-          "image": "/Game/Assets/Icons/classic-equips-0-0.png"
-        },
-        {
-          "kind": "text",
-          "text": "EmitterShowcase",
-          "color": [
-            255,
-            255,
-            255,
-            255
-          ]
-        }
-      ],
-      "showRange": 128
-    },
-    "tag": "",
-    "lightComp": {
-      "lightColour": [
-        255,
-        255,
-        255,
-        255
-      ],
-      "lightRadius": 48,
-      "lightOffset": [
-        0,
-        0
-      ]
-    }
+    "tag": ""
   },
+  "components": [
+    {
+      "name": "ResidentAura",
+      "type": "Engine.EmitterComponent",
+      "attrs": {
+        "resource": "ResidentAura",
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "scale": [
+          0.6,
+          0.6
+        ],
+        "beforeActor": false
+      }
+    },
+    {
+      "name": "Billboard",
+      "type": "Engine.BillboardComponent",
+      "attrs": {
+        "items": [
+          {
+            "kind": "image",
+            "image": "/Game/Assets/Icons/classic-equips-0-0.png"
+          },
+          {
+            "kind": "text",
+            "text": "EmitterShowcase",
+            "color": [
+              255,
+              255,
+              255,
+              255
+            ]
+          }
+        ],
+        "showRange": 128
+      }
+    },
+    {
+      "name": "Light",
+      "type": "Engine.LightComponent",
+      "attrs": {
+        "lightColour": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "lightRadius": 48,
+        "lightOffset": [
+          0,
+          0
+        ]
+      }
+    }
+  ],
   "graph": {
     "nodeGraph": {
       "onCollision": {
@@ -145,11 +159,8 @@
       "",
       "local BP_EmitterShowcase = {",
       "    animatable = true,",
-      "    billboardComp = {items = {{image = \"/Game/Assets/Icons/classic-equips-0-0.png\", kind = \"image\"}, {color = {255, 255, 255, 255}, kind = \"text\", text = \"EmitterShowcase\"}}, showRange = 128},",
       "    collisionEnabled = true,",
       "    defaultRect = {{0, 192, 32, 32}},",
-      "    emitterComp = {anchor = {0.5, 0.5}, beforeActor = false, resource = \"ResidentAura\", scale = {0.6, 0.6}},",
-      "    lightComp = {lightColour = {255, 255, 255, 255}, lightOffset = {0, 0}, lightRadius = 48},",
       "    tag = \"\",",
       "    texturePath = \"/Game/Assets/Characters/npcs/classic-npcs-50F-single.png\",",
       "    tickable = false,",
@@ -169,7 +180,7 @@
       "        function() end)",
       "end",
       "",
-      "return Runtime.DefineClass(BP_EmitterShowcase, metadata)",
+      "return Runtime.DefineClass(BP_EmitterShowcase, metadata, {{attrs = {anchor = {0.5, 0.5}, beforeActor = false, resource = \"ResidentAura\", scale = {0.6, 0.6}}, name = \"ResidentAura\", type = \"Engine.EmitterComponent\"}, {attrs = {items = {{image = \"/Game/Assets/Icons/classic-equips-0-0.png\", kind = \"image\"}, {color = {255, 255, 255, 255}, kind = \"text\", text = \"EmitterShowcase\"}}, showRange = 128}, name = \"Billboard\", type = \"Engine.BillboardComponent\"}, {attrs = {lightColour = {255, 255, 255, 255}, lightOffset = {0, 0}, lightRadius = 48}, name = \"Light\", type = \"Engine.LightComponent\"}}, nil)",
       ""
     ],
     "meta": [

@@ -9,17 +9,23 @@
     "collisionEnabled": true,
     "texturePath": "/Game/Assets/Characters/items/classic-potions.png",
     "HP_plus": 200,
-    "lightComp": {
-      "lightColour": [
-        255,
-        96,
-        96,
-        128
-      ],
-      "lightRadius": 16.0
-    },
     "tag": ""
   },
+  "components": [
+    {
+      "name": "Light",
+      "type": "Engine.LightComponent",
+      "attrs": {
+        "lightColour": [
+          255,
+          96,
+          96,
+          128
+        ],
+        "lightRadius": 16.0
+      }
+    }
+  ],
   "graph": {
     "nodeGraph": {
       "onCreate": {
@@ -66,7 +72,6 @@
       "local BP_Bottle_200 = {",
       "    HP_plus = 200,",
       "    collisionEnabled = true,",
-      "    lightComp = {lightColour = {255, 96, 96, 128}, lightRadius = 16.0},",
       "    scriptMixin = true,",
       "    scriptPath = \"Consumables/Bottle.lua\",",
       "    surfaceProperties = {hue = 0, lightBlock = 0.16, lightingWeight = 1, opacity = 1},",
@@ -74,7 +79,7 @@
       "    texturePath = \"/Game/Assets/Characters/items/classic-potions.png\",",
       "}",
       "",
-      "return Runtime.DefineClass(BP_Bottle_200, metadata)",
+      "return Runtime.DefineClass(BP_Bottle_200, metadata, {{attrs = {lightColour = {255, 96, 96, 128}, lightRadius = 16.0}, name = \"Light\", type = \"Engine.LightComponent\"}}, nil)",
       ""
     ],
     "meta": [

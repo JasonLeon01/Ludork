@@ -1,4 +1,5 @@
 local MapPath = require("Global.Utils.MapPath")
+local ChildActors = require("Source.Utils.GameInstance.ChildActors")
 
 local GameInstanceWorldPersistence = {}
 
@@ -24,6 +25,9 @@ end
 
 ---@param self Source.GameInstance.GameInstance
 function GameInstanceWorldPersistence.RecordActorPosition(self, mapPath, actor, actorPosition)
+    if ChildActors.IsPlayerChild(actor) then
+        return
+    end
     mapPath = MapPath.Normalise(mapPath)
     local actorTag = actor:getMapTag()
     if not bool(actorTag) then
@@ -45,6 +49,9 @@ end
 function GameInstanceWorldPersistence.RecordWorldMovedActor(
     self, worldPath, actor, definitionRegion, currentRegion, layerName, actorPosition
 )
+    if actor:getParent() ~= nil then
+        return
+    end
     assert(bool(layerName), "Moved world Actor layer must be a non-empty string")
     worldPath = MapPath.Normalise(worldPath)
     definitionRegion = MapPath.Normalise(definitionRegion)
@@ -127,21 +134,27 @@ function GameInstanceWorldPersistence.ValidateWorldActorRecordTags(addedActors, 
 end
 
 ---@param self Source.GameInstance.GameInstance
+---@return boolean mapRecord
 function GameInstanceWorldPersistence.RecordDestroyedActorTag(self, mapPath, actorTag)
-    mapPath = MapPath.Normalise(mapPath)
-    if not bool(actorTag) then
-        return
+    if not bool(actorTag) or ChildActors.RecordDestroyed(self:getPlayer(), actorTag) then
+        return false
     end
+    mapPath = MapPath.Normalise(mapPath)
     local records = self._cachedDestroyedActors[mapPath] or {}
     self._cachedDestroyedActors[mapPath] = records
     if not table.contains(records, actorTag) then
         records[#records + 1] = actorTag
     end
     self:removeWorldMovedActor(mapPath, actorTag)
+    return true
 end
 
 ---@param self Source.GameInstance.GameInstance
 function GameInstanceWorldPersistence.RecordDestroyedActor(self, mapPath, actor)
+    if ChildActors.IsPlayerChild(actor) then
+        ChildActors.RecordDestroyed(actor, actor:getMapTag())
+        return
+    end
     self:recordDestroyedActorTag(mapPath, actor:getMapTag())
 end
 

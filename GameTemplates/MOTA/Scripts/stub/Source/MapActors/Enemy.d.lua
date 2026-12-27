@@ -4,7 +4,6 @@
 ---@field ID                         string
 ---@field DefeatShatterEffectEnabled boolean
 ---@field attributes                 Source.Configs.GeneralDataTypes.EnemyAttributeSet
----@field childActorComp             Source.Components.ChildActorComponent
 ---@field afterBattleVarChanges      table<string, { [1]: string, [2]: any }>
 ---@field private _battleCondition   Engine.AsyncOperation | nil
 ---@field private _defeatFinalising  boolean

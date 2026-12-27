@@ -5,12 +5,12 @@ local Utils = {}
 ---@alias GlobalFunctions.Utils.NodeReference<T> GlobalFunctions.Utils.AttrRef<T> | GlobalFunctions.Utils.LocalRef<T>
 
 ---@class GlobalFunctions.Utils.AttrRef<T>
----@field obj  table
+---@field obj  table | userdata
 ---@field name string
 local AttrRef = {}
 
 ---@generic T
----@param obj  table
+---@param obj  table | userdata
 ---@param name string
 function AttrRef:init(obj, name) end
 
@@ -179,19 +179,19 @@ function Utils.SUPER(obj, params, refLocal, eventName) end
 function Utils.SELF() end
 
 ---@generic T
----@param obj      table
+---@param obj      table | userdata
 ---@param attrName string
 ---@return GlobalFunctions.Utils.AttrRef<T>
 function Utils.GetAttrRef(obj, attrName) end
 
 ---@generic T
----@param obj      table
+---@param obj      table | userdata
 ---@param attrName string
 ---@return T
 function Utils.GetAttr(obj, attrName) end
 
 ---@generic T
----@param obj      table
+---@param obj      table | userdata
 ---@param attrName string
 ---@param value    T
 function Utils.SetAttr(obj, attrName, value) end

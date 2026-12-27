@@ -2,8 +2,16 @@ local Engine = require("Engine")
 local cjson = require("cjson")
 local WorldGeometry = require("Global.WorldGeometry")
 local Data = require("Global.Data")
+local ChildActors = require("Source.Utils.GameInstance.ChildActors")
 
 local Records = {}
+
+---@param rect sf.IntRect | sf.FloatRect
+---@return number[]
+local function rectangleValues(rect)
+    local position, size = rect.position, rect.size
+    return { position.x, position.y, size.x, size.y }
+end
 
 local function normaliseRecordValue(value)
     if value == cjson.null then
@@ -19,8 +27,22 @@ local function normaliseRecordValue(value)
     if not Class.isInstance(value, "userdata") then
         return value
     end
-    if Class.isInstance(value, sf.IntRect) or Class.isInstance(value, sf.FloatRect) then
-        return { normaliseRecordValue(value.position), normaliseRecordValue(value.size) }
+    if Class.isInstance(value, Engine.SpriteInstance) then
+        return {
+            textureRect = normaliseRecordValue(value.textureRect),
+            position = normaliseRecordValue(value.position),
+            rotation = value.rotation,
+            scale = normaliseRecordValue(value.scale),
+            origin = normaliseRecordValue(value.origin),
+            color = normaliseRecordValue(value.color),
+            visible = value.visible,
+        }
+    end
+    if Class.isInstance(value, sf.IntRect) then
+        return { rectangleValues(value) }
+    end
+    if Class.isInstance(value, sf.FloatRect) then
+        return rectangleValues(value)
     end
     if Class.isInstance(value, sf.Vector2i) or Class.isInstance(value, sf.Vector2u)
         or Class.isInstance(value, sf.Vector2f) or Class.isInstance(value, sf.Vector2b) then
@@ -81,9 +103,10 @@ function Records.RequirePlayerKey(player)
     return playerKey
 end
 
-function Records.AppendPlayer(players, playerKeys, player)
+function Records.AppendPlayer(players, playerKeys, player, childActors)
     local playerKey = Records.RequirePlayerKey(player)
     assert(players[playerKey] == nil, "Duplicate player key: " .. playerKey)
+    ChildActors.RestorePlayer(player, childActors)
     playerKeys[#playerKeys + 1] = playerKey
     players[playerKey] = player
 end
@@ -104,7 +127,7 @@ end
 
 function Records.BuildAddedActorRecord(actor, layerName)
     local actorTag = actor:getMapTag()
-    if not bool(actorTag) then
+    if not bool(actorTag) or actor:getParent() ~= nil then
         return nil
     end
     local actorPosition = actor:getMapCell()
@@ -132,7 +155,7 @@ function Records.BuildWorldMovedActorRecord(actor, definitionRegion, currentRegi
         position = actorPosition:copy(),
         tag = actorRecord.tag,
         definitionRegion = definitionRegion,
-        currentRegion = currentRegion
+        currentRegion = currentRegion,
     }
     if actorRecord.classVarChanges ~= nil then
         movedRecord.classVarChanges = actorRecord.classVarChanges

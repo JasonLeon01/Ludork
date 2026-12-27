@@ -14,8 +14,12 @@ local Input = Engine.Input
 ---@param player  Engine.Actor
 ---@param powered boolean
 local function syncStardust(player, powered)
-    local component = player.emitterComp
-    if component == nil or component.resource ~= Particle.Stardust then
+    local component = player:findComponentByName("Stardust")
+    if not Class.isInstance(component, Engine.EmitterComponent) then
+        return
+    end
+    ---@cast component Engine.EmitterComponent
+    if component.resource ~= Particle.Stardust then
         return
     end
     local emitter = assert(component:getEmitter())

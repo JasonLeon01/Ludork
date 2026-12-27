@@ -1,4 +1,4 @@
----@type { conditionalActorBase?: Class.ClassType<Engine.Actor>, childActorComponentBase?: Class.ClassType<Engine.Component> }
+---@type { conditionalActorBase?: Class.ClassType<Engine.Actor> }
 local types = {}
 
 return types

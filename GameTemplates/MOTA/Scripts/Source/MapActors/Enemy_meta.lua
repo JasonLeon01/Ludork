@@ -3,7 +3,6 @@ local _METADATA = {
         moduleReturn = true,
         attrs = {
             "ID",
-            "childActorComp",
             "collisionEnabled",
             "animatable",
             "animateWithoutMoving",
@@ -17,15 +16,13 @@ local _METADATA = {
             type = { enum = "Enums.GeneralData.Enemy", valueType = "string" },
             default = "FILL_IT_BY_YOURSELF"
         },
-        childActorComp = {
-            type = {
-                "Source.Components.ChildActorComponent",
-                "ChildActorComponent"
-            },
-            component = true,
-            default = {
-                className = "Source.MapActors.EnemyDamageText",
-                relativePosition = { 0.0, 0.0 }
+        Meta = {
+            Components = {
+                {
+                    name = "DamageText",
+                    type = "Source.Components.ChildActorComponent.ChildActorComponent",
+                    attrs = { className = "Source.MapActors.EnemyDamageText" }
+                }
             }
         },
         collisionEnabled = {

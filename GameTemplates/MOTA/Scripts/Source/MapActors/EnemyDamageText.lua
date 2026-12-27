@@ -73,8 +73,9 @@ function EnemyDamageText:init(_texture, _rect, tag)
     })
     self._currentParentRevision = nil
     self._currentPlayerRevision = nil
-    self._currentOffsetX = nil
-    self._currentOffsetY = nil
+    self._attachmentPosition = nil
+    self._currentOffsetX = 0
+    self._currentOffsetY = 0
     self._overlayVisible = false
     self._renderDirty = true
     self._fillColor = sf.Color.White
@@ -291,9 +292,10 @@ function EnemyDamageText:_updateOverlayPosition()
     if self.damageTextOffset.x == self._currentOffsetX and self.damageTextOffset.y == self._currentOffsetY then
         return
     end
+    self._attachmentPosition = self._attachmentPosition or self:getRelativePosition()
+    self:setRelativePosition(self._attachmentPosition + self.damageTextOffset)
     self._currentOffsetX = self.damageTextOffset.x
     self._currentOffsetY = self.damageTextOffset.y
-    self:setRelativePosition(self.damageTextOffset)
 end
 
 ---@param parent Engine.Actor | nil

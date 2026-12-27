@@ -462,7 +462,7 @@ function GameMap:preparePathTransitionQuery(actor, start, goal)
         if not other:getCollisionEnabled() then
             if Actor.HasBlueprintEvent(other, "onOverlap") then
                 blockers[#blockers + 1] = other
-            elseif other.instancedSpriteComp ~= nil and Actor.HasBlueprintEvent(other, "onInstanceOverlap") then
+            elseif other:getInstancedSpriteComponent() ~= nil and Actor.HasBlueprintEvent(other, "onInstanceOverlap") then
                 instanceBlockers[#instanceBlockers + 1] = other
             end
         end

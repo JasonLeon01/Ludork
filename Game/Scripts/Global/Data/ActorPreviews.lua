@@ -5,6 +5,8 @@ local BlueprintActorOverrides = require("Global.Data.BlueprintActorOverrides")
 local ComponentsFunctions = GlobalFunctions.Components
 local Actor = Engine.Actor
 
+local spriteMembers = { "texture", "material", "materialParameters", "instances" }
+
 local displayFields = {
     texturePath = "texturePath",
     defaultRect = "rect",
@@ -42,9 +44,7 @@ end
 local function copyData(source)
     return {
         texturePath = source.texturePath,
-        instancedSpriteComp = source.instancedSpriteComp ~= nil
-            and ComponentsFunctions.componentFromData(Engine.InstancedSpriteComponent, source.instancedSpriteComp)
-            or nil,
+        instancedSpriteComp = source.instancedSpriteComp and source.instancedSpriteComp:clonePreset(),
         rect = source.rect:copy(),
         translation = source.translation:copy(),
         rotation = source.rotation,
@@ -57,8 +57,20 @@ local function copyData(source)
         conditionVariable = source.conditionVariable,
         conditionOperator = source.conditionOperator,
         conditionValue = source.conditionValue,
-        childOffset = source.childOffset:copy(),
+        children = {},
     }
+end
+
+local function resolveComponentField(componentType, attrs, key)
+    local descriptor = assert(Engine.resolveAttrMetadata(componentType, key))
+    local value = attrs[key]
+    if value == nil and descriptor.metadata ~= nil then
+        value = descriptor.metadata.default
+    end
+    if value == nil then
+        return componentType[key]
+    end
+    return Engine.resolveTypedDataValue(value, descriptor.type, nil, descriptor.module)
 end
 
 function ActorPreviews:_getTemplate(classPath)
@@ -74,7 +86,7 @@ function ActorPreviews:_getTemplate(classPath)
     ---@type Global.Data.ActorPreviewData
     local data = {
         texturePath = classModel.texturePath or "",
-        instancedSpriteComp = classModel.instancedSpriteComp,
+        instancedSpriteComp = nil,
         rect = classModel.defaultRect:copy(),
         translation = classModel.defaultTranslation:copy(),
         rotation = classModel.defaultRotation,
@@ -87,22 +99,33 @@ function ActorPreviews:_getTemplate(classPath)
         conditionVariable = conditional and classModel.conditionVariable or "",
         conditionOperator = conditional and classModel.conditionOperator or "==",
         conditionValue = conditional and classModel.conditionValue or 0,
-        childOffset = sf.Vector2f.new(0.0, 0.0),
+        children = {},
     }
     if conditional then
         data.conditionValue = classModel.conditionValue
     end
-    local childClassName = ""
-    local componentType = ComponentsFunctions.getComponentTypes(classModel).childActorComp
-    if componentType ~= nil then
-        if self._childActorComponentBase ~= nil and Class.isSubclass(componentType, self._childActorComponentBase) then
-            local component = classModel.childActorComp
-            local defaults = ComponentsFunctions.getComponentFieldDefaults(componentType)
-            childClassName = component ~= nil and component.className or defaults.className
-            local offset = component ~= nil and component.relativePosition or defaults.relativePosition
-            data.childOffset = offset:copy()
-        else
-            componentType = nil
+    local children = {}
+    local componentTypes = {}
+    local spriteName
+    for _, definition in ipairs(ComponentsFunctions.getComponentDefinitions(classModel)) do
+        local module, name = definition.type:match("^(.+)%.([^.]+)$")
+        local componentType = assert(
+            Engine.resolveMetadataType({ module, name }), "Unknown component type " .. definition.type
+        )
+        componentTypes[definition.name] = componentType
+        if Class.isSubclass(componentType, Engine.InstancedSpriteComponent) then
+            spriteName = definition.name
+            local preset = {}
+            for _, member in ipairs(spriteMembers) do
+                preset[member] = resolveComponentField(componentType, definition.attrs, member)
+            end
+            data.instancedSpriteComp = Engine.InstancedSpriteComponent.new(preset)
+        elseif self._childActorComponentBase ~= nil and Class.isSubclass(componentType, self._childActorComponentBase) then
+            children[#children + 1] = {
+                name = definition.name,
+                className = resolveComponentField(componentType, definition.attrs, "className"),
+                relativePosition = resolveComponentField(componentType, definition.attrs, "relativePosition"),
+            }
         end
     end
     ---@type Global.Data.ActorPreviewTemplate
@@ -110,40 +133,12 @@ function ActorPreviews:_getTemplate(classPath)
         classModel = classModel,
         conditional = conditional,
         data = data,
-        childClassName = childClassName,
-        componentType = componentType,
+        children = children,
+        componentTypes = componentTypes,
+        spriteName = spriteName,
     }
     self._templates[classPath] = template
     return template
-end
-
----@param template Global.Data.ActorPreviewTemplate
----@param data     Global.Data.ActorPreviewData
----@param changes  table<string, Global.Data.ClassVarValue>
----@return string
-local function applyChildChanges(template, data, changes)
-    assert(Class.isInstance(changes, "table"), "Blueprint component override childActorComp must be a table")
-    local componentType = assert(template.componentType)
-    local defaults = ComponentsFunctions.getComponentFieldDefaults(componentType)
-    local childClassName = template.childClassName
-    for fieldName, value in pairs(changes) do
-        local descriptor = Engine.resolveAttrMetadata(componentType, fieldName)
-        assert(
-            Class.isInstance(fieldName, "string") and (defaults[fieldName] ~= nil or descriptor ~= nil),
-            "Unknown component member " .. tostring(fieldName) .. " in childActorComp"
-        )
-        if fieldName == "className" or fieldName == "relativePosition" then
-            local resolved = descriptor ~= nil
-                and Engine.resolveTypedDataValue(value, descriptor.type, nil, descriptor.module)
-                or value
-            if fieldName == "className" then
-                childClassName = resolved
-            else
-                data.childOffset = resolved:copy()
-            end
-        end
-    end
-    return childClassName
 end
 
 function ActorPreviews:_get(classPath, classVarChanges, ancestors)
@@ -157,19 +152,39 @@ function ActorPreviews:_get(classPath, classVarChanges, ancestors)
         return nil
     end
     local data = copyData(template.data)
-    local childClassName = template.childClassName
+    ---@type Global.Blueprint.ComponentOverrides | nil
+    local overrides
     if classVarChanges ~= nil then
         assert(Class.isInstance(classVarChanges, "table"), "Blueprint instance overrides must be a table")
         for _, key in ipairs(table.orderedStringKeys(classVarChanges, { "material", "materialParameters" })) do
             local value = classVarChanges[key]
             assert(Class.isInstance(key, "string"), "Blueprint instance overrides must use string keys")
-            local descriptor = Engine.resolveAttrMetadata(template.classModel, key)
-            assert(descriptor ~= nil, "Undeclared Blueprint instance override '" .. key .. "'")
-            if not BlueprintActorOverrides.IsBlueprintOnly(descriptor) then
+            if key == "componentOverrides" then
+                ---@cast value Global.Blueprint.ComponentOverrides
+                overrides = value
+                local descriptors = BlueprintActorOverrides.ComponentDescriptors(value, function (name)
+                    return template.componentTypes[name]
+                end)
+                if template.spriteName ~= nil and data.instancedSpriteComp ~= nil then
+                    local fields = value[template.spriteName]
+                    if fields ~= nil then
+                        local changes = {}
+                        for _, member in ipairs(spriteMembers) do
+                            changes[member] = fields[member]
+                        end
+                        BlueprintActorOverrides.ApplyComponentMembers(
+                            data.instancedSpriteComp, changes, descriptors[template.spriteName]
+                        )
+                    end
+                end
+            else
+                local descriptor = Engine.resolveAttrMetadata(template.classModel, key)
+                assert(descriptor ~= nil, "Undeclared Blueprint instance override '" .. key .. "'")
                 local target = displayFields[key]
                 local conditionField = key == "conditionVariable" or key == "conditionOperator"
                     or key == "conditionValue"
-                if target ~= nil and (not conditionField or template.conditional) then
+                if target ~= nil and (not conditionField or template.conditional)
+                    and not BlueprintActorOverrides.IsBlueprintOnly(descriptor) then
                     local resolved = BlueprintActorOverrides.ResolveValue(
                         data, template.classModel, key, value, descriptor, self._configResolver
                     )
@@ -177,28 +192,37 @@ function ActorPreviews:_get(classPath, classVarChanges, ancestors)
                         data.materialParameters = {}
                     end
                     data[target] = resolved
-                elseif key == "instancedSpriteComp" then
-                    assert(Class.isInstance(value, "table"), "Sprite component override must be a table")
-                    ---@cast value table<string, Global.Data.ClassVarValue>
-                    data.instancedSpriteComp = BlueprintActorOverrides.ResolveInstancedSprites(
-                        data.instancedSpriteComp, value
-                    )
-                elseif key == "childActorComp" and template.componentType ~= nil then
-                    assert(
-                        Class.isInstance(value, "table"), "Blueprint component override childActorComp must be a table"
-                    )
-                    ---@cast value table<string, Global.Data.ClassVarValue>
-                    childClassName = applyChildChanges(template, data, value)
                 end
             end
         end
     end
-    childClassName = string.strip(childClassName)
-    if bool(childClassName) then
-        ancestors[classPath] = true
-        data.child = self:_get(childClassName, nil, ancestors)
-        ancestors[classPath] = nil
+    ancestors[classPath] = true
+    for _, child in ipairs(template.children) do
+        local fields = overrides and overrides[child.name]
+        local childClassName = child.className
+        local offset = child.relativePosition
+        if fields ~= nil then
+            local componentType = template.componentTypes[child.name]
+            if fields.className ~= nil then
+                childClassName = resolveComponentField(componentType, fields, "className")
+            end
+            if fields.relativePosition ~= nil then
+                offset = resolveComponentField(componentType, fields, "relativePosition")
+            end
+        end
+        childClassName = string.strip(childClassName)
+        if bool(childClassName) then
+            local appearance = self:_get(childClassName, nil, ancestors)
+            if appearance ~= nil then
+                data.children[#data.children + 1] = {
+                    name = child.name,
+                    relativePosition = offset:copy(),
+                    appearance = appearance,
+                }
+            end
+        end
     end
+    ancestors[classPath] = nil
     return data
 end
 

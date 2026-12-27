@@ -11,16 +11,22 @@
       ]
     ],
     "animatable": true,
-    "collisionEnabled": false,
-    "emitterComp": {
-      "resource": "Stardust",
-      "anchor": [
-        0.5,
-        0.8
-      ],
-      "beforeActor": true
-    }
+    "collisionEnabled": false
   },
+  "components": [
+    {
+      "name": "Stardust",
+      "type": "Engine.EmitterComponent",
+      "attrs": {
+        "resource": "Stardust",
+        "anchor": [
+          0.5,
+          0.8
+        ],
+        "beforeActor": true
+      }
+    }
+  ],
   "graph": {
     "nodeGraph": {
       "onCollision": {
@@ -73,11 +79,10 @@
       "    animatable = true,",
       "    collisionEnabled = false,",
       "    defaultRect = {{0, 96, 32, 32}},",
-      "    emitterComp = {anchor = {0.5, 0.8}, beforeActor = true, resource = \"Stardust\"},",
       "    texturePath = \"/Game/Assets/Characters/actors/classic-cha-braver01.png\",",
       "}",
       "",
-      "return Runtime.DefineClass(BP_Player, metadata)",
+      "return Runtime.DefineClass(BP_Player, metadata, {{attrs = {anchor = {0.5, 0.8}, beforeActor = true, resource = \"Stardust\"}, name = \"Stardust\", type = \"Engine.EmitterComponent\"}}, nil)",
       ""
     ],
     "meta": [

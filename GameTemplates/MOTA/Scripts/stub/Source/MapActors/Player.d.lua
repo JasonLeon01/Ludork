@@ -1,14 +1,15 @@
 ---@meta Source.MapActors.Player
 ---@class Source.MapActors.Player.SaveData
----@field playerClass string
----@field customName  string
----@field tag         string
----@field position    integer[]
----@field attr        table<string, number>
----@field items       table<string, integer>
----@field equips      table<string, integer>
----@field equipInfo   table<string, string>
----@field states      table<string, integer>
+---@field playerClass  string
+---@field customName   string
+---@field tag          string
+---@field position     integer[]
+---@field childActors? Source.GameInstance.PlayerChildren
+---@field attr         table<string, number>
+---@field items        table<string, integer>
+---@field equips       table<string, integer>
+---@field equipInfo    table<string, string>
+---@field states       table<string, integer>
 
 ---@class Source.MapActors.Player.Player: Source.MapActors.MotaActor, Engine.Character, Source.Battler.Battler
 ---@field ID                                 string

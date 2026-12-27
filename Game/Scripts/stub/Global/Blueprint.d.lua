@@ -4,12 +4,21 @@
 ---@field lua  string[] | string
 ---@field meta string[] | string
 
+---@class Global.Blueprint.ComponentDefinition
+---@field name  string
+---@field type  string
+---@field attrs table<string, Global.Data.ClassVarValue>
+
+---@alias Global.Blueprint.ComponentOverrides table<string, table<string, Global.Data.ClassVarValue>>
+
 ---@class Global.Blueprint.Program
----@field attrs     table
----@field methods   table<string, function>
----@field metadata  table
----@field dispatch  function
----@field classType Class.ClassType<any>
+---@field components         Global.Blueprint.ComponentDefinition[]
+---@field componentOverrides Global.Blueprint.ComponentOverrides
+---@field attrs              table
+---@field methods            table<string, function>
+---@field metadata           table
+---@field dispatch           function
+---@field classType          Class.ClassType<any>
 
 local Runtime = {}
 
@@ -42,10 +51,12 @@ function Runtime.CopyLiteral(value) end
 ---@return any
 function Runtime.Input(value, schema, module, receiver) end
 
----@param definition table
----@param metadata   table
+---@param definition          table
+---@param metadata            table
+---@param components?         Global.Blueprint.ComponentDefinition[]
+---@param componentOverrides? Global.Blueprint.ComponentOverrides
 ---@return Global.Blueprint.Program
-function Runtime.DefineClass(definition, metadata) end
+function Runtime.DefineClass(definition, metadata, components, componentOverrides) end
 
 ---@return table<string, any> | nil
 function Runtime.Locals() end

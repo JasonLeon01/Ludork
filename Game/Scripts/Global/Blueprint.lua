@@ -125,7 +125,8 @@ end
 function Runtime.LoadClass(content, path)
     local program = loadProgram(content, path)
     assert(
-        program.attrs and program.methods and program.metadata and program.dispatch,
+        program.attrs and program.methods and program.metadata and program.dispatch
+            and Class.isInstance(program.components, "table") and Class.isInstance(program.componentOverrides, "table"),
         "Invalid generated class in " .. path .. ". Run Export."
     )
     return program
@@ -276,9 +277,20 @@ local function newFrame(owner, key, locals)
     return { id = serial, owner = owner, key = key, locals = locals or {}, active = 0, pending = 0, steps = 0 }
 end
 
-function Runtime.DefineClass(definition, metadata)
+function Runtime.DefineClass(definition, metadata, components, componentOverrides)
+    assert(components == nil or Class.isInstance(components, "table"), "Blueprint components must be an array")
+    assert(
+        componentOverrides == nil or Class.isInstance(componentOverrides, "table"),
+        "Blueprint componentOverrides must be an object"
+    )
     local _, info = next(metadata)
-    local program = { attrs = {}, metadata = info, methods = {} }
+    local program = {
+        attrs = {},
+        metadata = info,
+        methods = {},
+        components = components or {},
+        componentOverrides = componentOverrides or {},
+    }
     local running = setmetatable({}, { __mode = "k" })
     local function execute(self, key, args, locals, completion)
         local locks = running[self]
