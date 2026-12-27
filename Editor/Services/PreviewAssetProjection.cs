@@ -128,6 +128,11 @@ internal sealed class PreviewAssetProjection(ProjectAssetPaths assetPaths)
         {
             projectValue(sprite, "texturePath");
             projectInstanceParameters(sprite);
+            if (sprite[InstancedSpriteFields.Name] is JsonObject component)
+            {
+                projectValue(component, "texture");
+                projectInstanceParameters(component);
+            }
         }
     }
 

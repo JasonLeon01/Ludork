@@ -25,15 +25,11 @@ public sealed partial class BlueprintPreviewService
         int size,
         CancellationToken cancellationToken = default)
     {
-        string? texture = getResolvedValue(resolved, "texturePath")?.ToString();
-        if (string.IsNullOrWhiteSpace(texture))
-            return (null, null);
-        string path = await gameData.Thumbnails.ReadAsync(() => resolveTextureFilePath(texture), cancellationToken);
-        if (path.Length == 0)
-            return (null, null);
-        using EditorThumbnailLease? source = await gameData.Thumbnails.AcquireAsync(path, 0, cancellationToken);
-        if (source is null)
-            return (null, null);
+        string texture = getResolvedValue(resolved, "texturePath")?.ToString() ?? string.Empty;
+        string path = string.IsNullOrWhiteSpace(texture) ? string.Empty
+            : await gameData.Thumbnails.ReadAsync(() => resolveTextureFilePath(texture), cancellationToken);
+        using EditorThumbnailLease? source = path.Length == 0 ? null
+            : await gameData.Thumbnails.AcquireAsync(path, 0, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         ActorVisualDescriptor? visual;
         (int sx, int sy, int w, int h)? rect;
@@ -41,7 +37,9 @@ public sealed partial class BlueprintPreviewService
         (double x, double y) scale;
         using (classResolver.BeginBatch())
         {
-            visual = createActorVisual(resolved, blueprintReference, source.Bitmap.PixelSize);
+            visual = createActorVisual(resolved, blueprintReference, texture, source?.Bitmap.PixelSize);
+            if (source is null || visual is { TexturePath.Length: 0 })
+                return (null, visual);
             rect = parseRect(getResolvedValue(resolved, "defaultRect"))
                 ?? defaultRect(classResolver.IsDerivedFrom(resolved, "Engine.Character"),
                     source.Bitmap.PixelSize.Width, source.Bitmap.PixelSize.Height);

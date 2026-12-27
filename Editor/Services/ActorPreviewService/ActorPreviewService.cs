@@ -33,9 +33,10 @@ public sealed record ActorVisualDescriptor(
     int FrameCount)
 {
     public SurfaceProperties SurfaceProperties { get; init; } = SurfaceProperties.Default;
+    internal InstancedSpriteVisual? InstancedSprites { get; init; }
     public double MapPreviewOpacity => Visible ? 1.0 : 0.25;
-    public bool RequiresRealtimePreview => Animated || Material.Length != 0;
-    public bool RequiresNativePreview => Material.Length != 0 || SurfaceProperties != SurfaceProperties.Default;
+    public bool RequiresRealtimePreview => Animated || Material.Length != 0 || InstancedSprites?.HasMaterial == true;
+    public bool RequiresNativePreview => InstancedSprites is not null || Material.Length != 0 || SurfaceProperties != SurfaceProperties.Default;
     public bool RequiresPreviewService => Animated || RequiresNativePreview;
 
     public PixelRect GetTextureRect(TimeSpan elapsed)
@@ -285,6 +286,19 @@ public sealed partial class ActorPreviewService : IDisposable
                     publishUnavailableFallback(lease, elapsed);
                 return;
             }
+            if (!connection.Capabilities.Contains(InstancedSpriteFields.PreviewCapability))
+            {
+                bool unsupported(ActorPreviewLease lease)
+                {
+                    if (lease.Descriptor.InstancedSprites is null)
+                        return false;
+                    cancelFallback(lease);
+                    lease.clearFrame(lease.getTextureRect(elapsed), LocaleService.Get("SPRITE_INSTANCE_PREVIEW_UNAVAILABLE"));
+                    return true;
+                }
+                realtimeNative.RemoveAll(unsupported);
+                staticNative.RemoveAll(unsupported);
+            }
             foreach (IGrouping<TimeSpan?, ActorPreviewLease> group in staticNative.GroupBy(lease => lease.StaticTime))
             {
                 List<ActorPreviewLease> snapshots = group.ToList();
@@ -338,7 +352,7 @@ public sealed partial class ActorPreviewService : IDisposable
     {
         if (disposed || lease.IsDisposed || !lease.IsActive)
             return false;
-        if (lease.UsesAtlas)
+        if (lease.UsesAtlas || lease.Descriptor.TexturePath.Length == 0)
         {
             lease.clearFrame(textureRect);
             return false;
@@ -453,8 +467,7 @@ public sealed partial class ActorPreviewService : IDisposable
     {
         bool realtime = !disposed && leases.Any(lease => lease.IsActive && !lease.IsDisposed
             && !lease.IsStatic
-            && (lease.Descriptor.Animated
-                || IsAvailable && lease.Descriptor.Material.Length != 0));
+            && (lease.Descriptor.Animated || IsAvailable && lease.Descriptor.RequiresRealtimePreview));
         bool retryConnection = !disposed && !IsAvailable
             && leases.Any(lease => lease.IsActive && !lease.IsDisposed
                 && lease.Descriptor.RequiresNativePreview
@@ -518,6 +531,7 @@ public sealed partial class ActorPreviewService : IDisposable
             descriptor.SurfaceProperties.LightBlock.ToString(CultureInfo.InvariantCulture),
             descriptor.SurfaceProperties.LightingWeight.ToString(CultureInfo.InvariantCulture),
             descriptor.Material,
-            descriptor.MaterialParameters.ToJsonString());
+            descriptor.MaterialParameters.ToJsonString(),
+            descriptor.InstancedSprites?.Fingerprint);
     }
 }

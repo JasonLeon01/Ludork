@@ -219,6 +219,8 @@ public static class BlueprintMultiSelectionFields
 
     private static bool isContainer(BlueprintVariableField field)
     {
+        if (field.IsComponent && field.Type == InstancedSpriteFields.ComponentType)
+            return false;
         LuaMetadataType type = LuaMetadataType.Parse(field.Type);
         return EffectiveValue(field) is JsonObject or JsonArray || field.Fields.Count > 0 || field.IsComponent
             || type.Kind is LuaMetadataTypeKind.List or LuaMetadataTypeKind.Dictionary or LuaMetadataTypeKind.Tuple

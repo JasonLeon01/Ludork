@@ -1,3 +1,4 @@
+using Ludork.Services;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -63,7 +64,8 @@ public sealed class BlueprintGraphPort : INotifyPropertyChanged
     public bool IsValueModified => isValueModified;
     public int ConnectionCount => connectionCount;
     public bool IsConnected => connectionCount > 0;
-    public string? ValueDiagnostic => valueDiagnostic;
+    public string? ValueDiagnostic => valueDiagnostic is not null && IsConnected
+        && InstancedSpriteFields.IsInstanceInput(LuaMetadataType.Parse(TypeName)) ? null : valueDiagnostic;
     public bool IsEditorVisible => Direction == BlueprintGraphPortDirection.Input
         && Kind == BlueprintGraphPortKind.Params
         && SupportsEditor
@@ -114,6 +116,8 @@ public sealed class BlueprintGraphPort : INotifyPropertyChanged
     {
         notifyPropertyChanged(nameof(ConnectionCount));
         notifyPropertyChanged(nameof(IsConnected));
+        if (valueDiagnostic is not null)
+            notifyPropertyChanged(nameof(ValueDiagnostic));
         notifyPropertyChanged(nameof(IsEditorVisible));
     }
 

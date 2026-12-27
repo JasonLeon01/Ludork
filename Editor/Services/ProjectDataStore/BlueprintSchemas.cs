@@ -66,18 +66,26 @@ public sealed partial class ProjectDataStore
             : blueprints.GetValueOrDefault(key));
     }
 
-    private Dictionary<string, string> getBlueprintSchemaErrors(IReadOnlyDictionary<string, JsonObject> blueprints)
+    private Dictionary<string, string> getBlueprintSchemaErrors(IReadOnlyDictionary<string, JsonObject> blueprints,
+        InstancedSpriteValidation? sprites = null)
     {
         KeyValuePair<string, JsonObject>[] entries = blueprints.ToArray();
         ProjectEnumCatalog enums = GetProjectEnumCatalog();
         LuaValidationReadCache reads = new(ProjectPath, enums, loadCancellationToken);
-        string?[] results = EditorValidationBatch.Run(entries,
+        string?[] results = EditorValidationBatch.RunFiles(entries,
             () => new BlueprintValidationWorker(ProjectPath, blueprints, enums, reads, true),
             (worker, entry) =>
             {
                 try
                 {
-                    worker.Resolver.ResolveBlueprint(entry.Value, entry.Key);
+                    ResolvedBlueprintClass resolved = worker.Resolver.ResolveBlueprint(entry.Value, entry.Key);
+                    if (sprites is not null && entry.Value["attrs"]?[InstancedSpriteFields.Name] is JsonObject
+                        && resolved.GetValue(InstancedSpriteFields.Name) is JsonObject component)
+                    {
+                        IReadOnlyList<string> errors = sprites.Validate(component, "attrs." + InstancedSpriteFields.Name);
+                        if (errors.Count != 0)
+                            return string.Join(Environment.NewLine, errors);
+                    }
                     return null;
                 }
                 catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -99,7 +107,7 @@ public sealed partial class ProjectDataStore
     }
 
     private Exception?[] validateBlueprintMaps(IReadOnlyDictionary<string, JsonObject> blueprints,
-        IReadOnlyList<BlueprintMapValidationInput> inputs)
+        IReadOnlyList<BlueprintMapValidationInput> inputs, InstancedSpriteValidation? sprites = null)
     {
         ProjectEnumCatalog enums = GetProjectEnumCatalog();
         LuaValidationReadCache reads = new(ProjectPath, enums, loadCancellationToken);
@@ -109,7 +117,7 @@ public sealed partial class ProjectDataStore
             {
                 try
                 {
-                    validateMapBlueprintData(input.Key, input.Data ?? readMapBlueprintData(input.Path), worker.Resolver);
+                    validateMapBlueprintData(input.Key, input.Data ?? readMapBlueprintData(input.Path), worker.Resolver, sprites);
                     return null;
                 }
                 catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
@@ -171,10 +179,11 @@ public sealed partial class ProjectDataStore
         }
         Dictionary<string, JsonObject> blueprints = sections["Blueprints"].ToDictionary(
             entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        foreach ((string key, string error) in getBlueprintSchemaErrors(blueprints))
+        InstancedSpriteValidation sprites = new(this);
+        foreach ((string key, string error) in getBlueprintSchemaErrors(blueprints, sprites))
             errors.Add($"Data/Blueprints/{key}.json: {error}");
         BlueprintMapValidationInput[] maps = getBlueprintMapKeys().Select(key => captureBlueprintMap(key)).ToArray();
-        Exception?[] mapErrors = validateBlueprintMaps(blueprints, maps);
+        Exception?[] mapErrors = validateBlueprintMaps(blueprints, maps, sprites);
         for (int index = 0; index < maps.Length; index++)
             if (mapErrors[index] is Exception exception)
                 errors.Add($"Data/Maps/{maps[index].Key}.json: {exception.Message}");
@@ -214,7 +223,7 @@ public sealed partial class ProjectDataStore
     }
 
     internal Dictionary<string, string> getLoadedMapBlueprintErrors(
-        IEnumerable<(string Key, JsonObject? Data)> maps)
+        IEnumerable<(string Key, JsonObject? Data)> maps, InstancedSpriteValidation? sprites = null)
     {
         BlueprintMapValidationInput[] inputs = maps.Where(map => map.Data is not null)
             .Select(map => new BlueprintMapValidationInput(map.Key, map.Data, string.Empty)).ToArray();
@@ -222,7 +231,7 @@ public sealed partial class ProjectDataStore
             return new(StringComparer.Ordinal);
         Dictionary<string, JsonObject> blueprints = sections["Blueprints"].ToDictionary(
             entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        Exception?[] errors = validateBlueprintMaps(blueprints, inputs);
+        Exception?[] errors = validateBlueprintMaps(blueprints, inputs, sprites);
         Dictionary<string, string> result = new(StringComparer.Ordinal);
         for (int index = 0; index < inputs.Length; index++)
             if (errors[index] is Exception exception)
@@ -266,7 +275,8 @@ public sealed partial class ProjectDataStore
         return data;
     }
 
-    private static void validateMapBlueprintData(string key, JsonObject map, BlueprintClassResolver resolver)
+    private static void validateMapBlueprintData(string key, JsonObject map, BlueprintClassResolver resolver,
+        InstancedSpriteValidation? sprites = null)
     {
         using IDisposable metadataRead = resolver.BeginBatch();
         JsonObject? overrides = map["BPClassVarChanged"] as JsonObject;
@@ -287,7 +297,14 @@ public sealed partial class ProjectDataStore
                     throw new InvalidDataException($"Maps/{key}.actors.{tag}.bp must be a class reference");
                 try
                 {
-                    resolver.Resolve(reference, values as JsonObject);
+                    ResolvedBlueprintClass resolved = resolver.Resolve(reference, values as JsonObject);
+                    if (sprites is not null && values?[InstancedSpriteFields.Name] is JsonObject
+                        && resolved.GetValue(InstancedSpriteFields.Name) is JsonObject component)
+                    {
+                        IReadOnlyList<string> errors = sprites.Validate(component, InstancedSpriteFields.Name);
+                        if (errors.Count != 0)
+                            throw new InvalidDataException(string.Join(Environment.NewLine, errors));
+                    }
                 }
                 catch (InvalidDataException exception)
                 {

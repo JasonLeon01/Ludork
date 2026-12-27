@@ -47,7 +47,7 @@ internal static partial class McpAuthoring
             ("layer", layer, true), ("tag", McpSchema.String("Required for existing Actors, optional desired tag for additions."), false),
             ("x", x, false), ("y", y, false), ("blueprint", McpSchema.String("Actor Blueprint key for add."), false),
             ("name", McpSchema.String("New tag for rename or field for removeOverride."), false),
-            ("overrides", objectSchema("Actor attribute values for add or override."), false));
+            ("overrides", objectSchema("Actor attribute values for add or override. " + InstancedSpriteGuidance), false));
         yield return new McpTool("map_actors", "Apply ordered Actor edits atomically. Add and move require x and y. Returns resulting tags.",
             McpAccess.Edit, McpSchema.Object(("key", key, true), ("edits", arraySchema(actor), true)),
             (context, args, token) => changeMapAsync(context, args, actors, token));
@@ -91,7 +91,7 @@ internal static partial class McpAuthoring
                 throw new McpException("not_found", $"Map {key} not found.");
             object result = run(store, key, args);
             JsonObject map = store.Maps.getMap(key)!;
-            checkErrors(store.getLoadedMapBlueprintErrors([(key, map)]).Values);
+            checkErrors(store.getLoadedMapBlueprintErrors([(key, map)], new InstancedSpriteValidation(store)).Values);
             checkErrors(ProjectDataStore.validateGameAssetPaths("Maps", key, map, store.GetReferenceSection("Materials")));
             token.ThrowIfCancellationRequested();
             return result;

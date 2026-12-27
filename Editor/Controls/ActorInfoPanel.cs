@@ -67,6 +67,15 @@ public sealed partial class ActorInfoPanel : UserControl
         ResetAllButton.Click += (_, _) => viewModel.resetAllOverrides();
         ClassForm.ShowSourceGroups = true;
         ClassForm.FieldActionFactory = field => createResetAction(field);
+        ClassForm.CanAddComponent = field => !viewModel.IsRuntime && field.Type == InstancedSpriteFields.ComponentType;
+        ClassForm.CanRemoveComponent = field => !viewModel.IsRuntime && field.Type == InstancedSpriteFields.ComponentType
+            && viewModel.IsOverridden(field.Name);
+        ClassForm.ComponentAddRequested += async (_, args) =>
+        {
+            if (viewModel.CanEdit && args.Fields.Count == 1)
+                await ClassForm.EditComponentAsync(args.Fields[0]);
+        };
+        ClassForm.ComponentRemoveRequested += (_, args) => viewModel.resetOverride(args.Field.Name);
         ClassForm.ValueChanged += (_, args) =>
         {
             if (!loading)

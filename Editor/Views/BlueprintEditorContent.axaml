@@ -49,7 +49,8 @@
                     <Image x:Name="PreviewImage" Stretch="Uniform" Margin="24"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <TextBlock x:Name="PreviewPlaceholder" Foreground="{DynamicResource Editor.TextMutedBrush}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                               TextAlignment="Center" Margin="20" MaxWidth="480" />
                 </Grid>
             </Grid>
         </Grid>

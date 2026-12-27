@@ -74,12 +74,14 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
 
     public IReadOnlyList<BlueprintVariableField> Fields => fields;
     internal ResourcePreviewContext? ResourcePreviews { get; set; }
+    internal bool UseWholeTextureDefault { get; init; }
 
     public Func<BlueprintVariableField, Control?>? FieldActionFactory { get; set; }
     internal Func<BlueprintVariableField, string, Control?>? SurfaceActionFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control?>? PathActionFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control?>? CustomValueEditorFactory { get; set; }
     public Func<BlueprintVariableEditorRequest, Control>? PlainTextEditorFactory { get; set; }
+    internal Func<BlueprintVariableField, bool>? CanAddComponent { get; set; }
     public Func<BlueprintVariableField, bool>? CanRemoveComponent { get; set; }
 
     public IGameVariableCatalog? GameVariables
@@ -320,13 +322,32 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
         SetFields(nextFields);
     }
 
+    internal async Task EditComponentAsync(BlueprintVariableField field)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+        using IDisposable interaction = BeginInteraction();
+        JsonObject? result = await BlueprintStructureWindow.ShowAsync(
+            owner,
+            getDisplayName(field),
+            materializeStructureFields(field),
+            getFieldValue(field) as JsonObject,
+            AssetsDirectory,
+            CellSize,
+            GameVariables,
+            isReadOnly || field.IsReadOnly,
+            enums: EnumService, previews: ResourcePreviews);
+        if (result is not null && fields.Contains(field))
+            commit(field, result, true);
+    }
+
     private void addComponentRow(IReadOnlyList<BlueprintVariableField> componentFields)
     {
         List<BlueprintVariableField> activeFields = componentFields
             .Where(field => getFieldValue(field) is not null)
             .ToList();
         List<BlueprintVariableField> addableFields = componentFields
-            .Where(field => getFieldValue(field) is null)
+            .Where(field => getFieldValue(field) is null && (CanAddComponent?.Invoke(field) ?? true))
             .ToList();
         List<ListBoxItem> items = [];
         foreach (BlueprintVariableField field in activeFields)
@@ -351,27 +372,8 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             Height = Math.Max(72, Math.Min(160, items.Count * 28 + 12)),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        async Task editSelectedComponentAsync()
-        {
-            if (list.SelectedItem is not ListBoxItem item || item.Tag is not BlueprintVariableField field)
-                return;
-            Window? owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner is null)
-                return;
-            using IDisposable interaction = BeginInteraction();
-            JsonObject? result = await BlueprintStructureWindow.ShowAsync(
-                owner,
-                getDisplayName(field),
-                materializeStructureFields(field),
-                getFieldValue(field) as JsonObject,
-                AssetsDirectory,
-                CellSize,
-                GameVariables,
-                isReadOnly || field.IsReadOnly,
-                enums: EnumService, previews: ResourcePreviews);
-            if (result is not null)
-                commit(field, result, true);
-        }
+        Task editSelectedComponentAsync() => list.SelectedItem is ListBoxItem { Tag: BlueprintVariableField field }
+            ? EditComponentAsync(field) : Task.CompletedTask;
         list.DoubleTapped += async (_, _) => await editSelectedComponentAsync();
         list.AddHandler(KeyDownEvent, async (_, args) =>
         {
@@ -597,14 +599,18 @@ public sealed partial class BlueprintVariableForm : UserControl, IDisposable
             input.PlaceholderText = "self";
             return input;
         }
-        if (field.Name == "materialParameters" && HistoryGameData is not null)
-            return new MaterialInstanceParameterEditor(HistoryGameData,
+        if (field.Name == "materialParameters"
+            && (HistoryGameData ?? (ResourcePreviews?.IsNode == false ? ResourcePreviews.Data : null)) is ProjectDataStore materialData)
+            return new MaterialInstanceParameterEditor(materialData,
                 getText(values.GetValueOrDefault("material")), displayValue, changed, ResourcePreviews);
         LuaMetadataType declaredType = LuaMetadataType.Parse(field.Type);
         if (declaredType.Kind == LuaMetadataTypeKind.Enum)
             return createEnumEditor(declaredType, displayValue, changed);
         if (declaredType.Kind == LuaMetadataTypeKind.Union)
             return createUnionEditor(field, declaredType, displayValue, changed, dictionaryKey);
+        if (ResourcePreviews?.IsNode == true && InstancedSpriteFields.IsInstanceInput(declaredType)
+            && field.Fields.Count > 0)
+            return createSpriteInput(field, declaredType.Kind == LuaMetadataTypeKind.List, displayValue, changed);
         Control? customEditor = CustomValueEditorFactory?.Invoke(
             new BlueprintVariableEditorRequest(field, displayValue, changed) { ResourcePreviews = ResourcePreviews });
         if (customEditor is not null)

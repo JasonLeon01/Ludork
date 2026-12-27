@@ -23,12 +23,14 @@ public sealed class BlueprintValidationService
     private readonly Func<ProjectEnumCatalog> captureEnums;
     private readonly LuaMetadataService metadataService;
     private readonly BlueprintClassResolver classResolver;
+    private readonly ProjectDataStore? store;
 
     public BlueprintValidationService(
         ProjectDataStore gameData,
         LuaMetadataService metadataService,
         BlueprintClassResolver classResolver)
     {
+        store = gameData;
         projectPath = gameData.ProjectPath;
         readBlueprint = gameData.ReadReferenceBlueprint;
         captureBlueprints = () => gameData.GetReferenceSection("Blueprints")
@@ -56,7 +58,7 @@ public sealed class BlueprintValidationService
         => ValidateBlueprint(blueprintKey, data, out _);
 
     internal BlueprintValidationResult ValidateBlueprint(string blueprintKey, JsonObject? data,
-        out BlueprintNodeDefinitionSet? definitions)
+        out BlueprintNodeDefinitionSet? definitions, InstancedSpriteValidation? sprites = null)
     {
         definitions = null;
         string key = BlueprintReference.NormalizeKey(blueprintKey);
@@ -92,6 +94,13 @@ public sealed class BlueprintValidationService
             return new BlueprintValidationResult(key, false, errors);
         }
         validatePathAttributes(data, resolved, errors);
+        if (resolved.GetField(InstancedSpriteFields.Name)?.Value is JsonObject component)
+        {
+            if (sprites is null && store is not null)
+                sprites = new InstancedSpriteValidation(store);
+            if (sprites is not null)
+                errors.AddRange(sprites.Validate(component, "attrs." + InstancedSpriteFields.Name));
+        }
 
         bool hasGraph = data.TryGetPropertyValue("graph", out JsonNode? graphNode);
         if (!hasGraph)
@@ -226,9 +235,10 @@ public sealed class BlueprintValidationService
         IReadOnlyDictionary<string, JsonObject> blueprints = captureBlueprints();
         ProjectEnumCatalog enums = captureEnums();
         LuaValidationReadCache reads = new(projectPath, enums);
-        return EditorValidationBatch.Run(keys,
+        InstancedSpriteValidation? sprites = store is null ? null : new InstancedSpriteValidation(store);
+        return EditorValidationBatch.RunFiles(keys,
             () => new BlueprintValidationWorker(projectPath, blueprints, enums, reads: reads),
-            (worker, key) => worker.Validation.ValidateBlueprint(key),
+            (worker, key) => worker.Validation.ValidateBlueprint(key, null, out _, sprites),
             worker => worker.Dispose(),
             completed: completed => progress?.Report(new EditorOperationProgress(
                 "EDIT_OPERATION_VALIDATING", null, completed, keys.Length)));
@@ -524,9 +534,16 @@ public sealed class BlueprintValidationService
                     {
                         continue;
                     }
-                    LuaMetadataLiteralValidation.ValidateNodeParameter(
-                        LuaMetadataType.Parse(port.TypeName), values[parameterIndex],
-                        $"graph.nodeGraph[\"{pair.Key}\"].nodes[{nodeIndex}].params[{parameterIndex}]", errors, metadataService.Enums.Read);
+                    LuaMetadataType type = LuaMetadataType.Parse(port.TypeName);
+                    string path = $"graph.nodeGraph[\"{pair.Key}\"].nodes[{nodeIndex}].params[{parameterIndex}]";
+                    if (InstancedSpriteFields.IsInstanceInput(type))
+                    {
+                        if (!isConnected(links, nodeIndex, port.PinIndex)
+                            && InstancedSpriteValidation.NodeInputError(metadataService, type, values[parameterIndex], key, path) is string issue)
+                            errors.Add(issue);
+                        continue;
+                    }
+                    LuaMetadataLiteralValidation.ValidateNodeParameter(type, values[parameterIndex], path, errors, metadataService.Enums.Read);
                 }
             }
 
@@ -592,6 +609,12 @@ public sealed class BlueprintValidationService
         return definitionSet;
     }
 
+    private static bool isConnected(JsonArray links, int nodeIndex, int pinIndex) =>
+        links.OfType<JsonObject>().Any(link =>
+            JsonScalar.String(link["linkType"]) == "Params"
+            && JsonScalar.TryGetInt32(link["right"], out int right) && right == nodeIndex
+            && JsonScalar.TryGetInt32(link["rightInPin"], out int pin) && pin == pinIndex);
+
     private void validateReceiverParameter(
         string eventName,
         int nodeIndex,
@@ -610,10 +633,7 @@ public sealed class BlueprintValidationService
             && port.Name == "self");
         if (receiver is null
             || LuaTypeReference.Parse(receiver.TypeName).ModuleName is null
-            || links.OfType<JsonObject>().Any(link =>
-                JsonScalar.String(link["linkType"]) == "Params"
-                && JsonScalar.TryGetInt32(link["right"], out int right) && right == nodeIndex
-                && JsonScalar.TryGetInt32(link["rightInPin"], out int pin) && pin == receiver.PinIndex))
+            || isConnected(links, nodeIndex, receiver.PinIndex))
         {
             return;
         }

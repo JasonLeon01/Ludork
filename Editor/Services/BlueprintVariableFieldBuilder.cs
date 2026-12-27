@@ -101,7 +101,8 @@ public sealed class BlueprintVariableFieldBuilder
         bool receiver = port.ParameterIndex == 0
             && port.Name == "self"
             && namedReference?.ModuleName is not null;
-        bool constructedType = !receiver && isConstructedNodeType(type);
+        bool sprites = !receiver && InstancedSpriteFields.IsInstanceInput(type);
+        bool constructedType = !receiver && !sprites && isConstructedNodeType(type);
         string editorType = constructedType ? "any[]" : type.ToString();
         return new BlueprintVariableField(port.Name, editorType, value)
         {
@@ -116,6 +117,8 @@ public sealed class BlueprintVariableFieldBuilder
             RelatedFieldName = relatedFieldName,
             AssetSubdirectory = assetSubdirectory,
             Options = getNodeParameterOptions(port.Name, meta),
+            Fields = sprites ? createStructuredFields(LuaTypeReference.FromSchema(type), null, value,
+                new HashSet<string>(StringComparer.Ordinal)) : [],
         };
     }
 

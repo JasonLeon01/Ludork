@@ -26,7 +26,8 @@ internal sealed class BlueprintEditorPreviewSession : IDisposable
     }
 
     public event EventHandler? FrameChanged;
-    public Bitmap? Frame => lease?.Frame ?? thumbnail?.Bitmap;
+    public string? Error => lease?.Descriptor.InstancedSprites is null ? null : lease.MaterialError;
+    public Bitmap? Frame => Error is null ? lease?.Frame ?? thumbnail?.Bitmap : null;
 
     public bool IsVisible
     {

@@ -40,7 +40,7 @@ public static class MaterialAssetSchema
     }
 
     internal static void ValidateParameters(JsonNode? material, JsonNode? values, string path,
-        IReadOnlyDictionary<string, JsonObject> materials, ICollection<string> errors)
+        IReadOnlyDictionary<string, JsonObject> materials, ICollection<string> errors, Func<string, bool>? textureExists = null)
     {
         if (values is null or JsonObject { Count: 0 })
             return;
@@ -57,7 +57,7 @@ public static class MaterialAssetSchema
         }
         validateOverrides(key, overrides, path,
             id => parameters.OfType<JsonObject>().FirstOrDefault(item => JsonScalar.String(item["id"]) == id),
-            (field, message) => errors.Add(field + " " + message));
+            (field, message) => errors.Add(field + " " + message), textureExists);
     }
 
     internal static void ValidateUiParameters(string key, JsonArray? parameters, JsonObject? overrides, string path,

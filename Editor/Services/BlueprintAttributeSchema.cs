@@ -10,7 +10,7 @@ namespace Ludork.Services;
 internal sealed class BlueprintAttributeSchema(LuaMetadataService metadata)
 {
     public static InvalidDataException Error(string blueprint, string message) =>
-        new($"Invalid Blueprint '{blueprint}': {message}");
+        new(blueprint.Length == 0 ? message : $"Invalid Blueprint '{blueprint}': {message}");
 
     public static bool IsReservedName(string name) =>
         string.IsNullOrWhiteSpace(name) || char.IsDigit(name[0]) || name != name.Trim()
@@ -74,6 +74,15 @@ internal sealed class BlueprintAttributeSchema(LuaMetadataService metadata)
 
     public void ValidateValue(LuaMetadataType type, JsonNode? value, string blueprint, string path)
     {
+        if (type.Name == InstancedSpriteFields.ComponentType)
+        {
+            if (value is not JsonObject component)
+                throw Error(blueprint, path + " must be a sprite component object");
+            if (JsonScalar.String(component["texture"]) is { Length: > 0 } texture && !GameAssetPath.IsCanonical(texture))
+                throw Error(blueprint, path + ".texture must use a canonical /Game/Assets/ path");
+        }
+        if (type.Name == InstancedSpriteFields.InstanceType && InstancedSpriteFields.InstanceError(value, path) is string issue)
+            throw Error(blueprint, issue);
         List<string> errors = [];
         LuaMetadataLiteralValidation.ValidateLiteral(type, value, path, errors, metadata.Enums.Read);
         if (errors.Count != 0)

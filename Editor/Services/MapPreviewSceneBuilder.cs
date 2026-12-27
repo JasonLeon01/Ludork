@@ -106,11 +106,13 @@ public sealed partial class MapPreviewSceneBuilder(ProjectDataStore gameData, Bl
         }
         if (runtimeVisual is not null)
         {
-            foreach (string name in new[] { "texturePath", "textureRect", "isCharacter", "translation", "scale", "origin", "rotation", "visible", "material", "materialParameters", "colour" })
+            foreach (string name in new[] { "texturePath", "textureRect", "isCharacter", "translation", "scale", "origin", "rotation", "visible", "material", "materialParameters", "colour", InstancedSpriteFields.Name })
                 if (runtimeVisual[name] is JsonNode value)
                     sprite[name] = value.DeepClone();
             sprite["animated"] = false;
         }
+        else if (visual?.InstancedSprites is { } instances)
+            sprite[InstancedSpriteFields.Name] = instances.ToJson();
         sprite["presentationOpacity"] = sprite["visible"]?.GetValue<bool>() == false ? 0.25 : 1.0;
         sprite[SurfacePropertyFields.Name] = SurfacePropertyFields.ToJson(visual?.SurfaceProperties ??
             SurfacePropertyFields.Read(runtimeVisual?[SurfacePropertyFields.Name] ?? resolved?.GetField(SurfacePropertyFields.Name)?.Value));

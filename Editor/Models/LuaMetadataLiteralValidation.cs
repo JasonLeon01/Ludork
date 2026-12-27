@@ -1,3 +1,4 @@
+using Ludork.Services;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,6 +19,12 @@ internal static class LuaMetadataLiteralValidation
     public static void ValidateNodeParameter(LuaMetadataType type, JsonNode? value, string path, ICollection<string> errors,
         Func<LuaMetadataType, LuaEnumDefinition>? resolveEnum = null)
     {
+        if (InstancedSpriteFields.IsInstanceInput(type))
+        {
+            if (InstancedSpriteValidation.NodeInputError(null, type, value, string.Empty, path) is string issue)
+                errors.Add(issue);
+            return;
+        }
         if (ValidateSchema(type, path, errors, resolveEnum) && value is not null)
             validate(type, value, path, errors, true, resolveEnum);
     }

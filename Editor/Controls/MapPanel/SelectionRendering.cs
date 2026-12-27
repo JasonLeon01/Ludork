@@ -28,11 +28,16 @@ public sealed partial class MapPanel
                     continue;
                 Rect cell = getLocalTileRect(x, y);
                 Point[] corners = [cell.TopLeft, cell.TopRight, cell.BottomRight, cell.BottomLeft];
-                if (actor.Image is not null && actor.Scale.X != 0 && actor.Scale.Y != 0)
+                if ((actor.Image is not null || actor.InstanceBounds is not null) && actor.Scale.X != 0 && actor.Scale.Y != 0)
                 {
                     Rect source = getActorRenderSource(actor);
                     Rect bounds = new((actor.PreviewLease?.FrameOffset.X ?? 0) - actor.Origin.X,
                         (actor.PreviewLease?.FrameOffset.Y ?? 0) - actor.Origin.Y, source.Width, source.Height);
+                    if (actor.InstanceBounds is { Bounds: { Width: > 0, Height: > 0 } instances })
+                    {
+                        Rect local = instances.Translate(-actor.Origin);
+                        bounds = actor.Image is null ? local : bounds.Union(local);
+                    }
                     if (bounds.Width > 0 && bounds.Height > 0)
                     {
                         Matrix transform = createActorTransform(x, y, actor.Translation, actor.Scale, actor.Rotation);

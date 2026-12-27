@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -51,6 +52,9 @@ internal sealed class MapPreviewClient(PreviewRuntimeService runtime) : IDisposa
             if (!connection.Capabilities.Contains("map") || !connection.Capabilities.Contains("mapActorChanges")
                 || !connection.Capabilities.Contains("mapEmitters") || !connection.Capabilities.Contains("mapMaterialSnapshots"))
                 throw new InvalidOperationException(LocaleService.Get("MAP_PREVIEW_UNAVAILABLE"));
+            if (!connection.Capabilities.Contains(InstancedSpriteFields.PreviewCapability)
+                && nextScene.Sprites.Values.Any(sprite => sprite[InstancedSpriteFields.Name] is JsonObject))
+                throw new InvalidOperationException(LocaleService.Get("SPRITE_INSTANCE_PREVIEW_UNAVAILABLE"));
             (Bitmap bitmap, JsonObject response) = await Task.Run(() => renderAsync(request, cancellationToken), cancellationToken);
             LastResponse = response;
             sceneKey = key;

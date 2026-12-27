@@ -128,7 +128,7 @@ public sealed class ActorPreviewLease : IDisposable
                 publishedPixels,
                 width,
                 height,
-                Descriptor with { Origin = Descriptor.Origin - offset },
+                Descriptor with { Origin = Descriptor.InstancedSprites is null ? Descriptor.Origin - offset : default },
                 presentationSize);
             sourceStride = width * 4;
             sourceX = 0;

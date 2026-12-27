@@ -60,7 +60,8 @@ internal sealed class GeneralDataExport
         }
         General = collections["General"];
         Catalog = new ProjectEnumCatalog(General, collections["Animations"].Keys, collections["Particles"].Keys);
-        Blueprints = new BlueprintExport(projectPath, contents.Where(file => file.Section != "Materials").ToArray(), collections["Blueprints"]);
+        Blueprints = new BlueprintExport(projectPath, contents.Where(file => file.Section != "Materials").ToArray(),
+            collections["Blueprints"], collections["Materials"]);
         Materials = new MaterialExport(projectPath, preview, contents.Where(file => file.Section == "Materials").ToArray());
         string[] expected = generator.GetOutputPaths(Catalog);
         ObsoletePaths = generator.GetObsoletePaths(expected, token);

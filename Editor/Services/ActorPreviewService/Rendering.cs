@@ -29,7 +29,7 @@ public sealed partial class ActorPreviewService
             string id = createRequestId(descriptor, textureRect);
             if (!descriptors.TryAdd(id, descriptor))
                 continue;
-            items.Add(new JsonObject
+            JsonObject item = new()
             {
                 ["id"] = id,
                 ["texturePath"] = descriptor.TexturePath,
@@ -43,7 +43,10 @@ public sealed partial class ActorPreviewService
                 ["material"] = descriptor.Material,
                 ["materialParameters"] = descriptor.MaterialParameters.DeepClone(),
                 [SurfacePropertyFields.Name] = SurfacePropertyFields.ToJson(descriptor.SurfaceProperties),
-            });
+            };
+            if (descriptor.InstancedSprites is { } instances)
+                item[InstancedSpriteFields.Name] = instances.ToJson();
+            items.Add(item);
         }
         JsonObject request = new()
         {

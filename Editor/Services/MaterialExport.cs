@@ -92,10 +92,11 @@ internal sealed class MaterialExport
         {
             token.ThrowIfCancellationRequested();
             JsonObject compiled = takeResult(results, file.Path);
-            if (JsonNode.DeepEquals(compiled, file.Data["compiledContent"]))
+            string hash = EmbeddedContent.Hash(compiled);
+            if (hash == Current.Outputs[file.Path])
                 continue;
             file.Data["compiledContent"] = compiled;
-            updated[file.Path] = EmbeddedContent.Hash(compiled);
+            updated[file.Path] = hash;
             writes.Add(file.Path, file.Content);
             batch.Write(Path.Combine(projectPath, file.Path), EmbeddedContent.Serialize(file.Data, file.Content));
         }
@@ -148,6 +149,7 @@ internal sealed class MaterialExport
     {
         if (!results.Remove(path, out JsonNode? node) || node is not JsonObject content
             || content["usesLocalPosition"] is not JsonValue flag || !flag.TryGetValue<bool>(out _)
+            || content.ContainsKey("usesSpriteFrame") && (content["usesSpriteFrame"] is not JsonValue frame || !frame.TryGetValue<bool>(out _))
             || content["analysis"] is not JsonObject analysis || analysis["version"] is not JsonValue version
             || !version.TryGetValue<int>(out int analysisVersion) || analysisVersion != RuntimeConstants.MaterialAnalysisVersion
             || content["uniforms"] is not JsonObject uniforms)
@@ -160,6 +162,23 @@ internal sealed class MaterialExport
                 || stage != "vertex" && uniforms[stage] is not JsonArray)
                 throw new InvalidDataException($"Invalid material program: {path}.{stage}");
         }
+        orderFields(content, "vertex", "usesLocalPosition", "usesSpriteFrame", "analysis", "uniforms", "source", "color", "transmission");
+        orderFields(analysis, "version", "instructions", "outputs");
+        if (analysis["instructions"] is JsonArray instructions)
+            foreach (JsonObject instruction in instructions.OfType<JsonObject>())
+                orderFields(instruction, "operation", "width", "parameter", "inputs", "time", "zero", "channels", "constant");
+        orderFields(uniforms, "source", "color", "transmission");
+        foreach (JsonArray bindings in uniforms.Select(entry => entry.Value).OfType<JsonArray>())
+            foreach (JsonObject binding in bindings.OfType<JsonObject>())
+                orderFields(binding, "name", "parameter", "type");
         return content;
+    }
+
+    private static void orderFields(JsonObject data, params ReadOnlySpan<string> fields)
+    {
+        int index = 0;
+        foreach (string field in fields)
+            if (data.Remove(field, out JsonNode? value))
+                data.Insert(index++, field, value);
     }
 }

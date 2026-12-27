@@ -93,17 +93,17 @@ public sealed partial class MapPanel
             if (!tryGetActorPosition(actor.Actor, out int x, out int y))
                 continue;
             Bitmap? image = actor.PreviewLease?.Frame ?? actor.Image;
-            if (image is null)
-            {
-                if (getLocalTileRect(x, y).Contains(mapPosition))
-                    return index;
+            if (image is null && getLocalTileRect(x, y).Contains(mapPosition))
+                return index;
+            if (image is null && actor.InstanceBounds is null)
                 continue;
-            }
             Rect source = getActorRenderSource(actor);
             Matrix transform = createActorTransform(x, y, actor.Translation, actor.Scale, actor.Rotation);
             if (!transform.TryInvert(out Matrix inverse))
                 continue;
             Point local = inverse.Transform(mapPosition);
+            if (actor.InstanceBounds?.Contains(local + actor.Origin) == true)
+                return index;
             if (new Rect((actor.PreviewLease?.FrameOffset.X ?? 0) - actor.Origin.X, (actor.PreviewLease?.FrameOffset.Y ?? 0) - actor.Origin.Y, source.Width, source.Height).Contains(local))
                 return index;
         }
@@ -500,6 +500,7 @@ public sealed partial class MapPanel
         public double Interval { get; } = interval;
         public int FrameCount { get; } = frameCount;
         public ActorPreviewLease? PreviewLease { get; } = previewLease;
+        public InstancedSpriteBounds? InstanceBounds { get; init; }
 
         public static ActorRenderState Missing(MapActorSnapshot actor)
         {

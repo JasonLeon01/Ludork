@@ -9,6 +9,13 @@ namespace Ludork.Services.Mcp;
 
 internal static partial class McpAuthoring
 {
+    private const string InstancedSpriteGuidance =
+        "instancedSpriteComp takes texture (/Game/Assets/ image), material (Data/Materials/*.json or empty), "
+        + "materialParameters (object) and instances (ordered array). Each item accepts textureRect [[x,y,width,height]] "
+        + "(all zeros for the full atlas), position and origin [x,y] in local pixels, rotation in degrees, scale [x,y], "
+        + "color [r,g,b,a] in 0..255 and visible (boolean). Replace the instances array in full. "
+        + "Runtime instance IDs are not saved. The Actor's collisionEnabled controls the whole group.";
+
     private const string ParticleFields = "Use integer simulationRate (1..240) and seed (0..16777215). "
         + "Supply complete tracks and/or soundTracks arrays. All track names must be unique. "
         + "Each non-empty track texture must resolve under /Game/Assets/. Texture paths must use PNG, JPG, JPEG, BMP or GIF. "
@@ -147,7 +154,8 @@ internal static partial class McpAuthoring
             + "Child keys use World/Child.", new { ambientLight = new[] { 240, 220, 200, 255 } }),
         "WorldMaps" => ("Use a single key without a directory. Use ludork_world_place for child placements.", new { name = "Valley" }),
         "CommonFunctions" => ("Supply complete nodeGraph and startNodes objects. Omit generated compiledContent.", new { startNodes = new { } }),
-        "Blueprints" => ("Creation requires an Actor parent. A complete graph contains nodeGraph and startNodes. Omit generated compiledContent.",
+        "Blueprints" => ("Creation requires an Actor parent. A complete graph contains nodeGraph and startNodes. "
+            + "Omit generated compiledContent. Under attrs, " + InstancedSpriteGuidance,
             new { parent = "Source.MapActors.Player" }),
         "Animations" => ("frameRate must be positive. Each timeLines entry needs timeSegments with zero-based asset indices.", new { frameRate = 30 }),
         "Particles" => (ParticleFields, new { seed = 42, simulationRate = 60 }),

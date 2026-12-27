@@ -40,7 +40,7 @@ public sealed partial class MapPanel
             ActorRenderState actor = actors[index];
             if (!tryGetActorPosition(actor.Actor, out int gridX, out int gridY))
                 continue;
-            if (actor.Image is null)
+            if (actor.Image is null && actor.InstanceBounds is null)
             {
                 Rect placeholder = getLocalTileRect(gridX, gridY);
                 context.FillRectangle(MissingActorBrush, placeholder);
@@ -200,13 +200,16 @@ public sealed partial class MapPanel
         if (descriptor is null)
             return ActorRenderState.Missing(actor);
         Bitmap? image = getActorBitmap(descriptor.TexturePath);
-        if (image is null)
+        InstancedSpriteBounds? instanceBounds = descriptor.InstancedSprites is { } instances
+            && getActorBitmap(instances.Texture) is Bitmap atlas
+            ? new InstancedSpriteBounds(instances, atlas.PixelSize) : null;
+        if (image is null && instanceBounds is null)
             return ActorRenderState.Missing(actor);
         PixelRect textureRect = descriptor.BaseTextureRect;
         Rect source = new(textureRect.X, textureRect.Y, textureRect.Width, textureRect.Height);
-        if (source.Width <= 0 || source.Height <= 0 || source.Right > image.PixelSize.Width || source.Bottom > image.PixelSize.Height)
+        if (image is not null && (source.Width <= 0 || source.Height <= 0
+            || source.Right > image.PixelSize.Width || source.Bottom > image.PixelSize.Height))
             return ActorRenderState.Missing(actor);
-        ActorPreviewLease? previewLease = null;
         return new ActorRenderState(
             actor,
             image,
@@ -219,7 +222,10 @@ public sealed partial class MapPanel
             descriptor.Animated,
             descriptor.SwitchInterval,
             descriptor.FrameCount,
-            previewLease);
+            null)
+        {
+            InstanceBounds = instanceBounds,
+        };
     }
 
     private Rect getActorRenderSource(ActorRenderState actor)
@@ -290,7 +296,8 @@ public sealed partial class MapPanel
             }
         }
         if (pendingActorRenderState?.PreviewLease is { } pendingLease)
-            pendingLease.IsActive = panelActive && previewService?.MapPreviews.Options.Realtime == true
+            pendingLease.IsActive = panelActive && (previewService?.MapPreviews.Options.Realtime == true
+                || pendingLease.Descriptor.InstancedSprites is not null)
                 && EditMode == MapEditMode.Actor && hoverGrid is not null;
     }
 

@@ -43,18 +43,21 @@ public sealed partial class MapPanel
                 await previews.LoadPreviewAsync(reference, 80, cancellationToken);
             thumbnail?.Dispose();
             cancellationToken.ThrowIfCancellationRequested();
-            if (descriptor is null || !data.AssetPaths.TryResolveAsset(descriptor.TexturePath, out string path))
+            if (descriptor is null)
                 return;
-            loaded = await data.Thumbnails.AcquireAsync(path, 0, cancellationToken);
-            if (loaded is null)
-                return;
+            PixelRect rect = descriptor.BaseTextureRect;
+            if (descriptor.TexturePath.Length != 0)
+            {
+                if (!data.AssetPaths.TryResolveAsset(descriptor.TexturePath, out string path))
+                    return;
+                loaded = await data.Thumbnails.AcquireAsync(path, 0, cancellationToken);
+                if (loaded is null || rect.X < 0 || rect.Y < 0 || rect.Width <= 0 || rect.Height <= 0
+                    || rect.Right > loaded.Bitmap.PixelSize.Width || rect.Bottom > loaded.Bitmap.PixelSize.Height)
+                    return;
+            }
             cancellationToken.ThrowIfCancellationRequested();
             if (VisualRoot is null || IsRuntimeEditing || !ReferenceEquals(gameData, data)
                 || !ReferenceEquals(previewService, previews) || CurrentMapKey != mapKey || pendingActor != reference)
-                return;
-            PixelRect rect = descriptor.BaseTextureRect;
-            if (rect.X < 0 || rect.Y < 0 || rect.Width <= 0 || rect.Height <= 0
-                || rect.Right > loaded.Bitmap.PixelSize.Width || rect.Bottom > loaded.Bitmap.PixelSize.Height)
                 return;
             ActorPreviewLease? previewLease = null;
             if (descriptor.RequiresNativePreview)
@@ -65,7 +68,7 @@ public sealed partial class MapPanel
             pendingActorImage = loaded;
             loaded = null;
             pendingActorRenderState = new ActorRenderState(MapDocumentCodec.CreateActor(reference),
-                pendingActorImage.Bitmap, new Rect(rect.X, rect.Y, rect.Width, rect.Height),
+                pendingActorImage?.Bitmap, new Rect(rect.X, rect.Y, rect.Width, rect.Height),
                 descriptor.Translation, descriptor.Scale, descriptor.Origin, descriptor.Rotation,
                 descriptor.MapPreviewOpacity, descriptor.Animated, descriptor.SwitchInterval,
                 descriptor.FrameCount, previewLease);

@@ -416,6 +416,9 @@ public sealed partial class ActorInfoViewModel
             : cloneNode(nextValue);
         bool isDefault = surface ? value is null : name != "material" && fieldsWithDefaults.Contains(name)
             && blueprintValuesEqual(value, defaultValues.GetValueOrDefault(name));
+        if (!isDefault && name == InstancedSpriteFields.Name && value is JsonObject instances
+            && defaultValues.GetValueOrDefault(name) is JsonObject inherited)
+            value = InstancedSpriteFields.Override(inherited, instances);
         bool currentExists = changes?.ContainsKey(name) == true;
         if (isDefault && !currentExists)
             return;

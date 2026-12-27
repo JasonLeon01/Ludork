@@ -221,7 +221,7 @@ internal static partial class McpAuthoring
                 checkErrors(world.Issues.Select(issue => issue.Message));
         }
         else if (section == "Maps")
-            checkErrors(store.getLoadedMapBlueprintErrors([(key, data)]).Values);
+            checkErrors(store.getLoadedMapBlueprintErrors([(key, data)], new InstancedSpriteValidation(store)).Values);
         checkErrors(ProjectDataStore.validateGameAssetPaths(section, key, data, store.GetReferenceSection("Materials")));
         if (section == "Particles")
             validateParticleReferences(store, data);

@@ -920,6 +920,8 @@ public sealed class BlueprintClassResolver : IDisposable
                 JsonNode? value = hasOverride ? overrides![name] : blueprintDefaultValue;
                 if (hasOverride && value is JsonObject surface && SurfacePropertyFields.IsActorField(name, fieldSources.GetValueOrDefault(name)))
                     value = SurfacePropertyFields.Merge(blueprintDefaultValue, surface);
+                if (hasOverride && name == InstancedSpriteFields.Name && value is JsonObject sprites)
+                    value = InstancedSpriteFields.Merge(blueprintDefaultValue, sprites);
                 if (name == "materialParameters" && !hasOverride && overrides?["material"] is JsonValue material
                     && fieldSources.GetValueOrDefault(name) == "Engine.Actor"
                     && material.GetValue<string>() != JsonScalar.String(getBlueprintDefault("material"), string.Empty))

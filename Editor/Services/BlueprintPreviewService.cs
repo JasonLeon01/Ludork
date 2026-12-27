@@ -251,21 +251,25 @@ public sealed partial class BlueprintPreviewService : IDisposable
 
     private ActorVisualDescriptor? createActorVisual(
         ResolvedBlueprintClass resolved,
-        string blueprintReference,
-        PixelSize? preparedSize = null)
+        string blueprintReference)
     {
         string texturePath = getResolvedValue(resolved, "texturePath")?.ToString() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(texturePath))
+        PixelSize? sourceSize = string.IsNullOrWhiteSpace(texturePath)
+            ? null : getSourceImageSize(resolveTextureFilePath(texturePath));
+        return createActorVisual(resolved, blueprintReference, texturePath, sourceSize);
+    }
+
+    private ActorVisualDescriptor? createActorVisual(ResolvedBlueprintClass resolved, string blueprintReference,
+        string texturePath, PixelSize? sourceSize)
+    {
+        InstancedSpriteVisual? instances = InstancedSpriteVisual.FromPreset(getResolvedValue(resolved, InstancedSpriteFields.Name));
+        if (sourceSize is null && instances is null)
             return null;
-        PixelSize? sourceSize = preparedSize ?? getSourceImageSize(resolveTextureFilePath(texturePath));
-        if (sourceSize is null)
-            return null;
-        PixelSize textureSize = sourceSize.Value;
-        bool isCharacter = blueprintReference.Length != 0
+        PixelSize textureSize = sourceSize.GetValueOrDefault();
+        bool isCharacter = sourceSize.HasValue && blueprintReference.Length != 0
             && classResolver.IsDerivedFrom(resolved, "Engine.Character");
-        (int sx, int sy, int w, int h)? parsedRect = parseRect(getResolvedValue(resolved, "defaultRect"));
-        PixelRect rect;
-        bool animated = JsonScalar.Bool(getResolvedValue(resolved, "animatable"), false);
+        PixelRect rect = default;
+        bool animated = sourceSize.HasValue && JsonScalar.Bool(getResolvedValue(resolved, "animatable"), false);
         if (isCharacter && textureSize.Width >= 4 && textureSize.Height >= 4)
         {
             int width = Math.Max(1, textureSize.Width / 4);
@@ -274,28 +278,34 @@ public sealed partial class BlueprintPreviewService : IDisposable
             rect = new PixelRect(0, direction * height, width, height);
             animated = animated && JsonScalar.Bool(getResolvedValue(resolved, "animateWithoutMoving"), false);
         }
-        else
+        else if (sourceSize.HasValue)
         {
-            (int sx, int sy, int w, int h)? fallback = parsedRect
+            (int sx, int sy, int w, int h)? fallback = parseRect(getResolvedValue(resolved, "defaultRect"))
                 ?? defaultRect(false, textureSize.Width, textureSize.Height);
             if (fallback is null)
                 return null;
             (int sx, int sy, int w, int h) value = fallback.Value;
             rect = new PixelRect(value.sx, value.sy, value.w, value.h);
         }
-        if (rect.X < 0 || rect.Y < 0 || rect.Width <= 0 || rect.Height <= 0
-            || rect.Right > textureSize.Width || rect.Bottom > textureSize.Height)
+        if (sourceSize.HasValue && (rect.X < 0 || rect.Y < 0 || rect.Width <= 0 || rect.Height <= 0
+            || rect.Right > textureSize.Width || rect.Bottom > textureSize.Height))
         {
-            return null;
+            if (instances is null)
+                return null;
+            sourceSize = null;
+            textureSize = default;
+            rect = default;
+            isCharacter = false;
+            animated = false;
         }
         (double x, double y) translation = parseVec2(getResolvedValue(resolved, "defaultTranslation"), 0, 0);
         (double x, double y) scale = parseVec2(getResolvedValue(resolved, "defaultScale"), 1, 1);
         (double x, double y) origin = parseVec2(getResolvedValue(resolved, "defaultOrigin"), 0, 0);
         double interval = Math.Max(0.001, JsonScalar.NumberFromText(getResolvedValue(resolved, "switchInterval"), 0.2));
-        int frameCount = Math.Max(1, textureSize.Width / rect.Width);
+        int frameCount = rect.Width == 0 ? 1 : Math.Max(1, textureSize.Width / rect.Width);
         return new ActorVisualDescriptor(
             blueprintReference,
-            texturePath,
+            sourceSize.HasValue ? texturePath : string.Empty,
             textureSize,
             rect,
             getResolvedValue(resolved, "material")?.ToString() ?? string.Empty,
@@ -311,6 +321,7 @@ public sealed partial class BlueprintPreviewService : IDisposable
             frameCount)
         {
             SurfaceProperties = SurfacePropertyFields.Read(getResolvedValue(resolved, SurfacePropertyFields.Name)),
+            InstancedSprites = instances,
         };
     }
 

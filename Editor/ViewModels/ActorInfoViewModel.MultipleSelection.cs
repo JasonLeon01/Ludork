@@ -276,6 +276,9 @@ public sealed partial class ActorInfoViewModel
             JsonNode? value = BlueprintMultiSelectionFields.Replace(BlueprintMultiSelectionFields.EffectiveValue(field), path, nextValue);
             ResolvedBlueprintField? resolved = selection.Resolved.GetField(name);
             bool remove = name != "material" && resolved?.HasBlueprintDefaultValue == true && JsonNode.DeepEquals(value, resolved.BlueprintDefaultValue);
+            if (!remove && name == InstancedSpriteFields.Name && value is JsonObject instances
+                && resolved?.BlueprintDefaultValue is JsonObject inherited)
+                value = InstancedSpriteFields.Override(inherited, instances);
             edits.Add(new MapActorOverrideEdit(selection.Reference, name, value, remove));
         }
         if (!gameData.Maps.ApplyMapActorOverrides(mapKey, edits))

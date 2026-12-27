@@ -66,15 +66,18 @@ public sealed partial class MapPanel
     {
         if (actor.ReadVisual() is not JsonObject visual
             || visual["texturePath"]?.GetValue<string>() is not string path
-            || visual["textureRect"] is not JsonArray rectangle || rectangle.Count != 4
-            || getActorBitmap(path) is not Bitmap texture)
+            || visual["textureRect"] is not JsonArray rectangle || rectangle.Count != 4)
+            return null;
+        Bitmap? texture = getActorBitmap(path);
+        InstancedSpriteVisual? instances = InstancedSpriteVisual.FromRuntime(visual);
+        if (texture is null && instances is null)
             return null;
         PixelRect rect = new(JsonScalar.ParseInt32(rectangle[0]), JsonScalar.ParseInt32(rectangle[1]),
             JsonScalar.ParseInt32(rectangle[2]), JsonScalar.ParseInt32(rectangle[3]));
         return new ActorVisualDescriptor(
             string.IsNullOrEmpty(actor.Blueprint) ? actor.Type : actor.Blueprint,
             path,
-            texture.PixelSize,
+            texture?.PixelSize ?? default,
             rect,
             visual["material"]?.GetValue<string>() ?? string.Empty,
             visual["materialParameters"]?.DeepClone() as JsonObject ?? new JsonObject(),
@@ -89,6 +92,7 @@ public sealed partial class MapPanel
             1)
         {
             SurfaceProperties = SurfacePropertyFields.Read(visual[SurfacePropertyFields.Name]),
+            InstancedSprites = instances,
         };
     }
 

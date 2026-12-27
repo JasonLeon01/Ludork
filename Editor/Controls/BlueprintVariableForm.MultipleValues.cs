@@ -43,7 +43,22 @@ public sealed partial class BlueprintVariableForm
     private Control createMultipleValueEditor(BlueprintVariableField root, BlueprintVariableField field)
     {
         Control editor;
-        if (field.IsMultiEditContainer)
+        if (field.IsComponent && field.Type == InstancedSpriteFields.ComponentType)
+        {
+            if (field.IsMixedValue || getFieldValue(field) is not JsonObject sprites)
+                editor = EditorInputs.CreateReadOnlyTextBox(LocaleService.Get(field.IsMixedValue ? "MULTIPLE_CHOICES" : "REFERENCE_NONE"));
+            else
+            {
+                Button edit = new()
+                {
+                    Content = string.Format(LocaleService.Get("SPRITE_INSTANCES_COUNT"), (sprites["instances"] as JsonArray)?.Count ?? 0),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                };
+                edit.Click += async (_, _) => await EditComponentAsync(field);
+                editor = edit;
+            }
+        }
+        else if (field.IsMultiEditContainer)
         {
             bool surface = SurfacePropertyFields.IsActorField(field.Name, field.SourceClass) && SurfaceActionFactory is not null;
             Grid children = new()

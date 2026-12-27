@@ -446,6 +446,29 @@ public sealed partial class BlueprintVariableForm
         return panel;
     }
 
+    private Control createSpriteInput(BlueprintVariableField field, bool list, JsonNode? value, Action<JsonNode?, bool> changed)
+    {
+        string label = list
+            ? string.Format(LocaleService.Get("SPRITE_INSTANCES_COUNT"), (value as JsonArray)?.Count ?? 0)
+            : EditorDisplayName.Format("SpriteInstance");
+        Button edit = new() { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch };
+        edit.Click += async (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(edit) is not Window owner)
+                return;
+            using IDisposable interaction = BeginInteraction();
+            JsonNode? initial = list ? new JsonObject { ["instances"] = value?.DeepClone() ?? new JsonArray() } : value;
+            IReadOnlyList<BlueprintVariableField> definitions = list
+                ? [field.Clone("instances")] : materializeStructureFields(field);
+            JsonObject? result = await BlueprintStructureWindow.ShowAsync(owner, label, definitions, initial,
+                AssetsDirectory, CellSize, GameVariables, isReadOnly || field.IsReadOnly,
+                enums: EnumService, previews: ResourcePreviews, spriteInput: LuaMetadataType.Parse(field.Type));
+            if (result is not null && !disposed && TopLevel.GetTopLevel(edit) == owner && edit.IsEffectivelyEnabled)
+                changed(list ? result["instances"] : result, true);
+        };
+        return edit;
+    }
+
     private Control createInlineStructureEditor(
         BlueprintVariableField field,
         Action<JsonNode?, bool> changed)

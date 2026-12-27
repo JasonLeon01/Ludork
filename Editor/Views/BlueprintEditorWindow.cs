@@ -638,6 +638,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         if (await tryChangeAttributesAsync(() => viewModel.AddComponent(selectedField)))
         {
             refreshAttributes();
+            refreshPreview(resolvedClass);
         }
     }
 
@@ -646,7 +647,10 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         BlueprintComponentFieldEventArgs args)
     {
         if (await tryChangeAttributesAsync(() => viewModel.RemoveAttribute(args.Field.Name)))
+        {
             refreshAttributes();
+            refreshPreview(resolvedClass);
+        }
     }
 
     private async Task initializeFieldsAsync(CancellationToken cancellationToken)
@@ -716,6 +720,7 @@ public sealed class BlueprintEditorWindow : Window, IProjectSaveParticipant
         if (closed)
             return;
         previewImage.Source = previewSession.Frame;
+        previewPlaceholder.Text = previewSession.Error ?? LocaleService.Get("PREVIEW");
         previewPlaceholder.IsVisible = previewImage.Source is null;
         previewImage.InvalidateVisual();
     }

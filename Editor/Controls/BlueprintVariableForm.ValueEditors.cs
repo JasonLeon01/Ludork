@@ -666,8 +666,9 @@ public sealed partial class BlueprintVariableForm
     {
         RectRangeSelection initial = parseRect(value, new RectRangeSelection(0, 0, CellSize, CellSize));
         string source = getRectSourceField(field)!;
-        bool optional = ResourcePreviews?.CanClearRegion == true;
-        RectRangeSelection? selection = optional && value is null ? null : initial;
+        bool optional = UseWholeTextureDefault || ResourcePreviews?.CanClearRegion == true;
+        RectRangeSelection? selection = (optional && value is null) || (UseWholeTextureDefault && initial == default)
+            ? null : initial;
         TextBox box = EditorInputs.CreateReadOnlyTextBox();
         ResourcePreview? preview = ResourcePreviews is null ? null
             : new ResourcePreview(ResourcePreviews, box, ResourcePreview.Kind.Region);
@@ -679,14 +680,22 @@ public sealed partial class BlueprintVariableForm
             Padding = new Thickness(0),
         };
         Button? clear = optional ? new Button { Content = "×", Width = 24, Padding = new Thickness(0) } : null;
+        RectRangeSelection? displayRect()
+        {
+            if (!UseWholeTextureDefault || selection is not { } region || region.Width >= 0 && region.Height >= 0)
+                return selection;
+            return new RectRangeSelection(region.X + Math.Min(0, region.Width), region.Y + Math.Min(0, region.Height),
+                Math.Abs(region.Width), Math.Abs(region.Height));
+        }
         void updateRegion(string name)
         {
             if (name != source)
                 return;
             string texture = getText(values.GetValueOrDefault(source));
-            box.Text = selection is { } selected ? formatRect(selected) : LocaleService.Get("REFERENCE_NONE");
+            box.Text = selection is { } selected ? formatRect(selected)
+                : LocaleService.Get(UseWholeTextureDefault ? "SPRITE_INSTANCE_WHOLE_TEXTURE" : "REFERENCE_NONE");
             bool mixed = field.IsMixedValue || fields.Any(item => item.Name == source && item.IsMixedValue);
-            preview?.SetReference(mixed ? string.Empty : texture, selection);
+            preview?.SetReference(mixed ? string.Empty : texture, displayRect());
             if (clear is not null)
                 clear.IsEnabled = selection.HasValue;
             if (preview is not null)
@@ -716,10 +725,12 @@ public sealed partial class BlueprintVariableForm
             RectRangeSelection? result = await RectRangeWindow.ShowAsync(
                 owner,
                 imagePath,
-                selection ?? initial,
-                ResourcePreviews?.IsNode == true ? 1 : Math.Max(1, CellSize / 2));
+                displayRect() ?? (UseWholeTextureDefault ? new RectRangeSelection(0, 0, CellSize, CellSize) : initial),
+                UseWholeTextureDefault || ResourcePreviews?.IsNode == true ? 1 : Math.Max(1, CellSize / 2));
             if (result is not RectRangeSelection rect || disposed || TopLevel.GetTopLevel(box) != owner
                 || getText(values.GetValueOrDefault(source)) != relativePath)
+                return;
+            if (UseWholeTextureDefault && (rect.Width <= 0 || rect.Height <= 0))
                 return;
             selection = rect;
             field.IsMixedValue = false;
@@ -742,7 +753,7 @@ public sealed partial class BlueprintVariableForm
             {
                 selection = null;
                 updateRegion(source);
-                changed(null, true);
+                changed(UseWholeTextureDefault ? rectToJson(default) : null, true);
             };
             grid.Children.Add(clear);
         }

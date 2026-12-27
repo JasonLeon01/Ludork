@@ -30,6 +30,7 @@ internal sealed class BlueprintExport
 
     private readonly string projectPath;
     private readonly IReadOnlyDictionary<string, JsonObject> blueprints;
+    private readonly InstancedSpriteValidation sprites;
     private readonly Dictionary<string, Unit> units = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, string> inputs = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, string> outputs = new(StringComparer.Ordinal);
@@ -37,10 +38,12 @@ internal sealed class BlueprintExport
     private readonly HashSet<Document> writes = [];
     private BlueprintDebugCache? debugCache;
 
-    internal BlueprintExport(string projectPath, Document[] documents, IReadOnlyDictionary<string, JsonObject> blueprints)
+    internal BlueprintExport(string projectPath, Document[] documents, IReadOnlyDictionary<string, JsonObject> blueprints,
+        IReadOnlyDictionary<string, JsonObject> materials)
     {
         this.projectPath = projectPath;
         this.blueprints = blueprints;
+        sprites = new InstancedSpriteValidation(projectPath, materials);
         foreach (Document file in documents)
         {
             foreach ((string member, JsonObject source) in EmbeddedContent.Sources(file.Section, file.Data))
@@ -111,6 +114,13 @@ internal sealed class BlueprintExport
         IReadOnlyList<string> errors = GeneralDataSchemaValidation.Validate(general.General, reads.CreateEnums);
         if (errors.Count != 0)
             throw new AssetCompilationException(string.Join(Environment.NewLine, errors));
+        Unit[] groups = units.Values.Where(unit => unit.File.Section == "Blueprints"
+            && unit.Source["attrs"] is JsonObject attrs && attrs[InstancedSpriteFields.Name] is JsonObject).ToArray();
+        string[] invalidSprites = EditorValidationBatch.RunFiles(groups, unit =>
+            sprites.Validate(unit.Source["attrs"]![InstancedSpriteFields.Name]!.AsObject(),
+                unit.Id + ".attrs." + InstancedSpriteFields.Name), token).SelectMany(messages => messages).ToArray();
+        if (invalidSprites.Length != 0)
+            throw new AssetCompilationException(string.Join(Environment.NewLine, invalidSprites));
 
         HashSet<string> changed = dependencies.Keys.Concat(previous?.Dependencies.Keys ?? Enumerable.Empty<string>())
             .Where(path => previous?.Dependencies.GetValueOrDefault(path) != dependencies.GetValueOrDefault(path))
