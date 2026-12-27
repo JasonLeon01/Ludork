@@ -18,7 +18,7 @@ Activez l’intégration h5mota par l’un des trois points d’entrée d’empa
 
 ### Fichiers empaquetés et tests locaux
 
-Lorsque h5mota est activé, `index.html` charge d’abord le fichier d’entrée `main.js` (nom fixe en minuscules). Déployez `main.js` avec les fichiers du runtime munis d’une empreinte (`Main.<hash>.js`, `Main.<hash>.wasm`, `Main.<hash>.data`) ainsi que le dossier `project/` généré le cas échéant (`project/data.js` et `project/floors.min.js`).
+Lorsque h5mota est activé, `index.html` charge d’abord le fichier d’entrée `main.js` (nom fixe en minuscules). Déployez [tout le contenu du dossier de sortie WebGL](<Exécution, débogage et empaquetage.md#webgl>), y compris `main.js` et le dossier `project/` généré le cas échéant (`project/data.js` et `project/floors.min.js`).
 
 > **Avertissement :** comme le point d’envoi de h5mota accepte les requêtes inter-origines, tester localement un paquet activé avec un `APP_NAME` enregistré envoie de vraies statistiques et de vrais scores à h5mota tant que les requêtes réseau ne sont pas bloquées ou simulées.
 

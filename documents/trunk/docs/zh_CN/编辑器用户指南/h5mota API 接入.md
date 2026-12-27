@@ -18,7 +18,7 @@ Ludork 的 WebGL 打包器与 Lua 运行时内置了对[魔塔广场（h5mota）
 
 ### 打包产物与本地测试
 
-启用 h5mota 后，`index.html` 会优先加载固定小写的入口文件 `main.js`。部署时须保留 `main.js`、带哈希的运行时文件（`Main.<hash>.js`、`Main.<hash>.wasm`、`Main.<hash>.data`）以及打包生成的 `project/` 目录（`project/data.js` 与 `project/floors.min.js`，如有）。
+启用 h5mota 后，`index.html` 会优先加载固定小写的入口文件 `main.js`。请部署[完整的 WebGL 输出目录](<运行、调试与打包.md#webgl>)，包括 `main.js` 以及打包生成的 `project/` 目录（`project/data.js` 与 `project/floors.min.js`，如有）。
 
 > **警告**：由于魔塔广场上传接口允许跨域请求，在本地试玩启用了该选项且 `APP_NAME` 为已登记塔名的发行包时，除非拦截或模拟网络请求，否则会直接向线上发送真实的统计与成绩数据。
 

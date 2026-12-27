@@ -18,7 +18,7 @@ Enable h5mota integration through any of the three WebGL packaging entry points:
 
 ### Packaged files and local testing
 
-With h5mota enabled, `index.html` loads a fixed lowercase `main.js` entry first. Deploy `main.js` alongside the hashed runtime files (`Main.<hash>.js`, `Main.<hash>.wasm`, `Main.<hash>.data`) and any generated `project/` directory (`project/data.js` and `project/floors.min.js`).
+With h5mota enabled, `index.html` loads a fixed lowercase `main.js` entry first. Deploy the [complete WebGL output directory](<Run Debug and Package.md#webgl>), including `main.js` and any generated `project/` directory (`project/data.js` and `project/floors.min.js`).
 
 > **Warning:** Because h5mota's upload endpoint accepts cross-origin requests, testing an enabled package locally with a registered `APP_NAME` sends live statistics and scores to h5mota unless network requests are blocked or simulated.
 
