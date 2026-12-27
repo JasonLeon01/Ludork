@@ -8,6 +8,10 @@
 #include <string_view>
 #include <utility>
 
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#endif
+
 namespace {
 
 ludork::runtime::webview::WebViewServiceImpl& state() {
@@ -35,6 +39,27 @@ bool validUrl(const std::string& url) {
                return ch <= 0x20 || ch == 0x7f || ch == '\\';
            });
 }
+
+#if defined(__EMSCRIPTEN__)
+// clang-format off
+EM_JS(bool, openWebViewTab, (const char* url), {
+    let tab;
+    try {
+        const target = new URL(UTF8ToString(url));
+        // The noopener feature also returns null on success. Detach the
+        // blank tab before navigating so a blocked request stays detectable.
+        tab = window.open('about:blank', '_blank');
+        if (!tab || tab.closed) return false;
+        tab.opener = null;
+        tab.location.replace(target.href);
+        return true;
+    } catch {
+        if (tab) tab.close();
+        return false;
+    }
+});
+// clang-format on
+#endif
 
 }  // namespace
 
@@ -122,6 +147,9 @@ bool OpenWebView(const std::string& url) {
     if (!validUrl(url)) {
         return false;
     }
+#if defined(__EMSCRIPTEN__)
+    return openWebViewTab(url.c_str());
+#else
     const std::lock_guard operation(state().operations);
     std::shared_ptr<webview::Host> host;
     std::uint64_t id = 0;
@@ -151,6 +179,7 @@ bool OpenWebView(const std::string& url) {
         state().finishRequest(id, accepted);
     }
     return accepted;
+#endif
 }
 
 }  // namespace ludork::runtime
