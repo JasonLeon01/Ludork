@@ -12,11 +12,11 @@ A Blueprint key is its case-preserving path relative to `Data/Blueprints` using 
 
 ## Class and instance values
 
-Class attributes supply defaults for every instance, while map Actors may override individual fields. Metadata-declared components appear as structured fields, and fields listed in `InvalidVars` are hidden from ordinary editing.
+Class attributes provide defaults that map instances can override. Fields listed in `InvalidVars` stay hidden from ordinary editing.
 
 The Blueprint editor resolves attributes and components across the entire inheritance chain, giving child overrides precedence over ancestor defaults (see [Actor Components](<Actor Components/Overview.md>)). When a Blueprint's `ID` selects a General Data member, its `attributes` display read-only — edit those values in General Data.
 
-In both the Blueprint editor and **Actor Info**, ordinary variables sit inside grey dashed frames beneath the component list, grouped by the class, Script Mixin or Blueprint that first declared them. Hover over a group heading to view its full class reference; inherited fields stay in their declaring group even when overridden.
+In the Blueprint editor and **Actor Info**, select the Actor root in the dashed **Components** panel to see ordinary variables grouped by the class, Script Mixin or Blueprint that first declared them. Hover over a heading to see the full class reference. Overridden fields stay in their original groups. Selecting a component replaces these groups with its members.
 
 ### Add a typed attribute
 

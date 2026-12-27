@@ -38,8 +38,7 @@ Chaque table de type liste ses champs modifiables dans un tableau `attrs` ordonn
 - **Primitifs** : `bool`, `int`, `float`, `string`, `function`, `event`, `any` et `Pair`.
 - **Types SFML et Core** : Les valeurs SFML utilisent le préfixe `sf.`. Les types Core et Lua utilisent `{ "Module", "Type" }`, avec `[]` sur le second élément pour les tableaux.
 - **Conteneurs récursifs** : `T[]` est une liste de longueur variable, `Dict[string, T]` est un dictionnaire à clés de chaînes et `Tuple[T1, T2, ...]` est un tableau hétérogène de longueur fixe (par exemple `Dict[string, Tuple[string, any]]`, `Dict[string, int[]]` ou `int[][]`).
-- **Contrôles de composant et composites** : `component = true` marque les champs de composant. Les contrôles composites sont sélectionnés d’après leur type réel (vecteurs, couleur, rectangles et `Pair`, où `Pair` est un contrôle numérique à deux composantes plutôt qu’un `Tuple` hétérogène). `RectRangeVars` ajoute la sélection d’une plage de texture à `sf.IntRect`.
-- **Composants à portée isolée (`Meta = { ScopedComponent = true }`)** : le runtime résout les champs directement sur le composant, ignore la recherche abrégée sur l’acteur et conserve les champs explicitement vides lors du rattachement. Par exemple, `instancedSpriteComp.material` reste indépendant du champ `material` de l’acteur.
+- **Contrôles composites**. Le type du champ détermine le contrôle. Les vecteurs et les couleurs ont des contrôles dédiés, et `Pair` permet de modifier deux nombres ensemble. Pour un tuple hétérogène, utilisez `Tuple`. `RectRangeVars` ajoute la sélection d’une zone de texture à `sf.IntRect`.
 
 Les jetons `Dict[...]` et `Tuple[...]`, écrits avec une majuscule, décrivent des schémas de métadonnées, et non des constructeurs pour les conteneurs runtime `dict` et `tuple` en minuscules de Standard. Les valeurs par défaut des métadonnées doivent être des données pures convertibles en JSON, sous forme de tables Lua ordinaires plutôt que de valeurs natives `list`, `tuple` ou `dict`. Les broches du runtime qui acceptent des conteneurs natifs doivent déclarer leur type qualifié (comme `{ "_G", "list" }`) ou l’inclure dans une union ; les broches `T[]` acceptent les tableaux Lua et exigent un nœud de conversion explicite pour une `list` native.
 
@@ -98,6 +97,53 @@ Une entrée `attrDefs` ne contient que `type` et, facultativement, `base` pour l
 - **Héritage** : Résolvez les déclarations à partir des métadonnées Lua/natives, du Mixin de script actif et des Blueprints ancêtres avant d’ajouter les `attrDefs` locaux. Un enfant hérite à la fois du type et de la valeur par défaut : il peut remplacer la valeur dans `attrs`, mais ne doit pas répéter ni modifier une déclaration héritée dans `attrDefs`. Les noms locaux ne doivent pas entrer en collision avec des champs, des méthodes ou des noms réservés du runtime existants (par exemple, `speed` ou le `needKeyCount` d’un Mixin est une surcharge de valeur, pas une nouvelle déclaration).
 - **Validation stricte** : Chaque attribut enregistré et chaque membre d’enregistrement typé imbriqué doit être déclaré et correspondre à son schéma. Les champs inconnus, les définitions manquantes, les schémas invalides et les déclarations en conflit font échouer le chargement en indiquant le chemin du Blueprint et le nom du champ ; ni l’éditeur ni le runtime ne déduisent les déclarations manquantes et ne convertissent les anciennes formes non typées.
 - **Autres ressources de graphe** : Les entrées `BPClassVarChanged` des cartes ne stockent que des valeurs et sont validées selon le schéma hérité de la classe de l’acteur. Les fonctions communes qui n’existent que sous forme de graphe et les graphes membres des données générales n’ont pas de déclarations de classe.
+
+## Composants nommés des acteurs
+
+Un Blueprint d’acteur stocke ses propres variables dans `attrs`. La [liste des composants](<../../Guide de l’éditeur/Composants d’acteur/Vue d’ensemble.md#configuration>) enregistre les déclarations locales dans l’ordre, dans le tableau `components` au même niveau. Cet extrait définit un émetteur nommé `Smoke`.
+
+```json
+{
+  "attrs": { "visible": true },
+  "components": [
+    {
+      "name": "Smoke",
+      "type": "Engine.EmitterComponent",
+      "attrs": { "resource": "Smoke", "offset": [0, 8] }
+    }
+  ]
+}
+```
+
+Chaque entrée comporte exactement `name`, `type` et l’objet `attrs`. Le nom tient compte de la casse. Il doit être non vide, sans caractère de contrôle ni espace en début ou fin, et unique parmi les composants hérités et locaux. Utilisez le nom complet du module et du type d’une classe dérivée de `Engine.Component`. Ses métadonnées définissent les champs admis et leurs valeurs par défaut. Pour conserver toutes ces valeurs, utilisez `"attrs": {}`.
+
+Les membres appartiennent au composant nommé. Par exemple, `material` sur un `Engine.InstancedSpriteComponent` est indépendant du champ `attrs.material` de l’acteur. Régler le matériau du composant sur `""` sélectionne le matériau par défaut. La valeur explicite `"instances":[]` remplace la liste héritée par une liste vide.
+
+Omettre un membre conserve sa valeur héritée. Si son type admet une valeur nulle, `null` l’efface explicitement. L’export préserve ces valeurs, même au milieu ou à la fin d’un tableau ou d’un tuple. Une union exige toujours l’enveloppe avec `$type` et `$value`.
+
+Un Blueprint enfant conserve l’ordre des composants hérités puis ajoute les siens. Pour changer uniquement le décalage de `Smoke`, placez `"componentOverrides": {"Smoke": {"offset": [0, 12]}}` à la racine du Blueprint enfant. Pour un seul acteur placé, ajoutez ce même champ dans `BPClassVarChanged[tagDeCarte]` sur la carte. Seuls les membres déclarés de composants existants acceptent des surcharges. Les noms inconnus, les doublons et les types de membres incorrects font échouer la validation. Les noms `components` et `componentOverrides` sont réservés et ne peuvent pas servir de noms de variables de Blueprint.
+
+Une classe d’acteur peut déclarer des composants par défaut héritables dans `Meta.Components` au niveau de la classe. Voici les métadonnées de l’affichage des dégâts de la classe `Enemy` de Tour magique. Le nom final apparaît deux fois car le dernier segment désigne le type exporté par le module qui le précède.
+
+```lua
+Meta = {
+    Components = {
+        {
+            name = "DamageText",
+            type = "Source.Components.ChildActorComponent.ChildActorComponent",
+            attrs = { className = "Source.MapActors.EnemyDamageText" }
+        }
+    }
+}
+```
+
+Pour un composant Lua, déclarez ses membres modifiables dans les métadonnées `attrs` de son type. La méthode `init(values)` reçoit la configuration résolue de l’instance. Ses affectations explicites ont priorité, y compris celles de propriétés natives ou d’une valeur `nil`. Le moteur complète les membres que le constructeur n’a pas renseignés. Avec `init()` sans paramètre, il applique la configuration après la construction.
+
+Le moteur définit séparément le nom `name`, en lecture seule. Les champs privés commençant par `_`, les champs de `InvalidVars` et les champs en lecture seule ne sont pas configurables dans `attrs` ou `componentOverrides`. Un membre `BlueprintOnly` peut être configuré dans le Blueprint mais ne peut pas être surchargé sur un acteur placé.
+
+Pour limiter un type à un composant par acteur, définissez `Meta.UniqueComponent = true` sur la classe du composant. Le contrôle tient compte des composants hérités et des classes dérivées du type marqué. Les autres types acceptent plusieurs instances nommées.
+
+Une classe Lua dérivée d’un Blueprint d’acteur hérite de ses composants nommés et de leurs surcharges. Si deux classes de base partagent un ancêtre, les composants de cet ancêtre n’apparaissent qu’une fois.
 
 ## Schémas d’énumération
 

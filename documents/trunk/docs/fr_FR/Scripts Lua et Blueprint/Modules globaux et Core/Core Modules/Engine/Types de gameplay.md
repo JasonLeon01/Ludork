@@ -49,15 +49,15 @@ Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRe
 | `defaultRotation` | `float` | `0` | — |
 | `defaultScale` | `sf.Vector2f` | `[1, 1]` | — |
 | `defaultOrigin` | `sf.Vector2f` | `[0, 0]` | — |
-| `lightComp` | `Engine.LightComponent` | — | Composant. |
-| `emitterComp` | `Engine.EmitterComponent` | — | Composant ; voir [Lecture de particules GPU](<Temps, rendu et particules.md#emittercomponent>). |
-| `instancedSpriteComp` | `Engine.InstancedSpriteComponent` | — | Composant ; voir [InstancedSpriteComponent](#instancedspritecomponent). |
-| `billboardComp` | `Engine.BillboardComponent` | — | Composant ; voir [BillboardComponent](#billboardcomponent). |
+| `components` | `Engine.Component[]` | `[]` | Lua uniquement. Cette propriété en lecture seule renvoie un instantané ordonné. Modifier le tableau laisse la liste de l’acteur intacte. Les éléments sont les objets actifs. |
 
 ### Fonctions et événements
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
+| `findComponentByName` | `name: string` | `component: Engine.Component?` | Pure. Recherche le nom exact sur cet acteur en respectant la casse. Renvoie `nil` en son absence. Voir [Component](#component). |
+| `getInstancedSpriteComponent` | — | `component: Engine.InstancedSpriteComponent?` | Fonction pure. Renvoie l’unique groupe de sprites de cet acteur ou `nil`. |
+| `getLightComponent` | — | `Engine.LightComponent?` | Lua uniquement. Renvoie la lumière configurée ou `nil`. |
 | `getCollisionEnabled` | — | `bool` | Pure. |
 | `setCollisionEnabled` | `enabled: bool` | — | Exécution (`default`). |
 | `isDestroyed` | — | `bool` | Pure. |
@@ -187,26 +187,34 @@ La méthode réservée à Lua `setMovementPresentation(moving, facingVelocity?)`
 
 ## Component
 
-Classe de base des composants d’acteur attachables.
+`Engine.Component` est la classe de base des composants nommés configurés dans [Composants d’acteur](<../../../../Guide de l’éditeur/Composants d’acteur/Vue d’ensemble.md#configuration>). Son champ `name` est une chaîne en lecture seule. Chaque acteur possède ses propres instances. Utilisez `actor:findComponentByName(name)` pour accéder à une instance, modifier ses membres publics ou appeler ses méthodes. La recherche renvoie le composant actif ou `nil`. Une torche peut par exemple avoir un composant Light nommé `Lantern`.
 
-### Fonctions et événements
+```lua
+local Engine = require("Engine")
+local lamp = actor:findComponentByName("Lantern")
+if Class.isInstance(lamp, Engine.LightComponent) then
+    lamp.lightRadius = 48
+end
+```
 
-| Méthode | Paramètres | Retour | Notes |
-|---|---|---|---|
-| `onAttach` | `owner: any` | `any[]` | — |
+Vérifiez le type concret avant d’appeler une méthode spécialisée comme `getEmitter()` de [`Engine.EmitterComponent`](<Temps, rendu et particules.md#emittercomponent>). Dans un Blueprint, testez la sortie du nœud **Rechercher un composant par nom** avec `IsValidValue` avant de relier le composant à l’entrée objet de `GetAttr` ou `SetAttr`.
+
+Lors de l’initialisation de la carte, le moteur appelle `onAttach(owner)` après `onCreate` de l’acteur. Un composant Lua qui redéfinit cette méthode doit d’abord appeler `Engine.Component.onAttach(self, owner)`, puis renvoyer un tableau des acteurs créés ou `{}`. Le seul fait de renvoyer un tableau ne crée pas les acteurs.
+
+Le code du jeu ne peut pas ajouter, supprimer, remplacer, renommer, réordonner ou rattacher des composants. Les méthodes `addChild` et `removeChild` gèrent séparément la hiérarchie des acteurs.
 
 ## InstancedSpriteComponent
 
 **Hérite de :** `Engine.Component`
 
-Ajoutez un [composant de sprites instanciés](<../../../../Guide de l’éditeur/Composants d’acteur/InstancedSprite.md>) à un acteur pour dessiner ensemble plusieurs régions d’un même atlas. Dans `onCreate`, ce code Lua crée un sprite puis change son image en conservant son identifiant. Si le Blueprint fournit déjà le composant, utilisez directement `self.instancedSpriteComp` pour conserver ses instances.
+Dans le Blueprint, configurez un [composant de sprites instanciés](<../../../../Guide de l’éditeur/Composants d’acteur/InstancedSprite.md>) nommé `Trees` avec un atlas d’au moins 64 × 32 pixels. Dans `onCreate`, cet exemple ajoute un sprite au groupe existant et change son image sans modifier son identifiant. Vous pouvez aussi utiliser `self:getInstancedSpriteComponent()` pour retrouver le groupe quel que soit son nom.
 
 ```lua
 local Engine = require("Engine")
-local group = Engine.InstancedSpriteComponent.new({
-    texture = "/Game/Assets/Characters/actors/classic-cha-braver01.png"
-})
-self.instancedSpriteComp = group
+local group = self:findComponentByName("Trees")
+if not Class.isInstance(group, Engine.InstancedSpriteComponent) then
+    return
+end
 local id = group:addInstance(Engine.SpriteInstance.new({
     position = sf.Vector2f.new(64, 32),
     textureRect = sf.IntRect.new(0, 0, 32, 32)
@@ -214,7 +222,9 @@ local id = group:addInstance(Engine.SpriteInstance.new({
 group:setInstanceTextureRect(id, sf.IntRect.new(32, 0, 32, 32))
 ```
 
-Le composant contient le chemin de l’atlas (`texture`, vide pour désactiver le dessin), le matériau (`material`, vide pour celui par défaut), les paramètres `materialParameters` et la liste `instances`, initialement vides. Changer de matériau efface ses paramètres. Lisez ces champs sur le composant. L’acteur garde son propre matériau et peut avoir un sprite principal distinct. Un composant ne peut appartenir qu’à un seul acteur à la fois.
+Le composant contient le chemin de l’atlas (`texture`, vide pour désactiver le dessin), le matériau (`material`, vide pour celui par défaut), les paramètres `materialParameters` et la liste `instances`, initialement vides. Changer de matériau efface ses paramètres. Lisez ces champs sur le composant. L’acteur garde son propre matériau et peut avoir un sprite principal distinct. Le composant reste attaché à son propriétaire. Un acteur peut en avoir un au maximum.
+
+En Lua, `clonePreset()` renvoie une copie détachée de type `Engine.InstancedSpriteComponent` pour les aperçus. Elle partage l’atlas et copie les paramètres du matériau et la liste de sprites. Utilisez les identifiants de la copie. Ses modifications laissent l’original intact.
 
 ### SpriteInstance
 
@@ -251,7 +261,9 @@ Ces requêtes du composant renvoient des tableaux d’identifiants dans l’ordr
 - `getInstancesOverlappingRect(rect)`, `getInstancesOverlappingCircle(center, radius)` et `getInstancesOverlappingActor(actor)` testent un `sf.FloatRect`, un cercle en pixels du monde ou les limites du sprite principal de l’acteur. Les dimensions et le rayon doivent être positifs ou nuls.
 - `lineTrace(start, end)` renvoie uniquement l’identifiant de l’intersection la plus proche, ou `0` si aucune instance n’est touchée. Les extrémités sont des `sf.Vector2f` en pixels du monde. À distance égale, la dernière instance dessinée est retenue.
 
-La méthode Lua `getInstanceRevision()` renvoie le compteur des modifications apportées aux données d’affichage des instances. Un changement d’atlas ou de matériau ne le fait pas augmenter. Utilisez les identifiants ci-dessus pour distinguer les sprites.
+En Lua, `getInstanceIdAt(index)` renvoie l’identifiant à l’indice de dessin indiqué, à partir de zéro, ou `0` si l’indice est hors limites. `getInstanceIndex(id)` renvoie l’indice actuel ou `-1` si l’identifiant est inconnu. `moveInstance(id, index)` déplace un sprite sans changer les identifiants et renvoie `false` si l’identifiant ou la destination est invalide.
+
+`getInstanceRevision()` compte les changements de liste et d’ordre de dessin. Remplacer une liste non vide par des valeurs identiques attribue de nouveaux identifiants et incrémente le compteur. Changer seulement l’atlas ou le matériau ne le modifie pas. Ces quatre méthodes sont réservées à Lua.
 
 ### InstancedSpriteHit
 
@@ -263,8 +275,9 @@ Les modèles Tour magique et Tir en barrage émettent ces événements pendant l
 
 ```lua
 function Pickups:onInstanceOverlap(other, hits)
+    local group = self:getInstancedSpriteComponent()
     for _, hit in ipairs(hits) do
-        if hit.actor == self and hit.component ~= nil and hit.component == self.instancedSpriteComp then
+        if hit.actor == self and hit.component ~= nil and hit.component == group then
             hit.component:removeInstance(hit.instanceId)
         end
     end
@@ -275,12 +288,16 @@ end
 
 **Hérite de :** `Engine.Component`
 
-Attaché à `Actor.billboardComp` pour afficher au-dessus de la tête d’un acteur une pile d’étiquettes de texte et d’images, toujours verticales. Pour la configuration dans l’éditeur, voir [Composant Billboard](<../../../../Guide de l’éditeur/Composants d’acteur/Billboard.md>).
+Un [composant d’affichage](<../../../../Guide de l’éditeur/Composants d’acteur/Billboard.md>) affiche au-dessus de l’acteur une pile d’images et de textes qui restent verticaux.
 
 | Propriété | Type | Valeur par défaut | Description |
 |---|---|---|---|
 | `items` | `Engine.BillboardItem[]` | `[]` | Entrées d’image et de texte ordonnées de haut en bas. |
 | `showRange` | `float` | `128` | Distance maximale entre les positions monde du joueur et de l’acteur, en pixels logiques de carte (incluse). |
+
+En Lua, `getItemCount()` renvoie le nombre de lignes. `getItemIdAt(index)` renvoie l’identifiant à l’indice indiqué, à partir de zéro, ou `0` si l’indice est invalide. `getItemIndex(id)` renvoie l’indice actuel ou `-1` si l’identifiant est inconnu. Les identifiants sont propres à chaque composant. Remplacer `items` les invalide tous, même si les nouvelles lignes sont identiques.
+
+`getItem(id)` renvoie une copie et signale une erreur si l’identifiant est inconnu. `addItem(item)` ajoute une ligne à la fin et renvoie son identifiant. `updateItem(id, item)`, `moveItem(id, index)` et `removeItem(id)` renvoient un booléen. Un identifiant inconnu ou une destination invalide donne `false`. Les autres lignes conservent leurs identifiants. `getItemRevision()` compte les modifications. Ces méthodes sont réservées à Lua.
 
 ### BillboardItem
 
@@ -296,7 +313,7 @@ Le texte est rendu avec la police par défaut du système et les images sont ren
 
 ### Visibilité et animation
 
-L’affichage exige que le joueur soit à portée de `showRange` et que les limites de l’acteur intersectent la vue de la caméra, sous réserve de la visibilité de l’acteur et de ses ancêtres, de l’activité de la région de carte et de la visibilité des calques (`tickable` n’affecte pas l’affichage). La pile est dessinée après son acteur et son émetteur attaché — ce qui permet aux acteurs et calques ultérieurs de la recouvrir — et est rognée à la fenêtre de carte.
+L’affichage exige que le joueur soit à portée de `showRange` et que les limites de l’acteur intersectent la vue de la caméra, sous réserve de la visibilité de l’acteur et de ses ancêtres, de l’activité de la région de carte et de la visibilité des calques (`tickable` n’affecte pas l’affichage). La pile est dessinée après son acteur et tous les émetteurs qui lui sont attachés — ce qui permet aux acteurs et calques ultérieurs de la recouvrir — et est rognée à la fenêtre de carte.
 
 L’entrée et la sortie animent une montée et un fondu sur `0.35` secondes à l’aide de quatre courbes système (les clés par défaut utilisent une interpolation linéaire et une extrapolation constante) :
 
@@ -313,7 +330,7 @@ L’opacité de l’animation multiplie l’alpha des entrées. Inverser une tra
 
 **Hérite de :** `Engine.Component`
 
-Attaché à `Actor.lightComp` pour émettre une lumière ponctuelle dynamique depuis un acteur. Pour la configuration dans l’éditeur, voir [Composant Light](<../../../../Guide de l’éditeur/Composants d’acteur/Light.md>).
+Un acteur peut porter une seule lumière ponctuelle dynamique. Ajoutez le [composant d’éclairage](<../../../../Guide de l’éditeur/Composants d’acteur/Light.md>) dans le Blueprint, puis modifiez ses propriétés publiques.
 
 ### Propriétés
 

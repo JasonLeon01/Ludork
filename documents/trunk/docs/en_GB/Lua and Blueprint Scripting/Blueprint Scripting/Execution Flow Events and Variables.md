@@ -97,6 +97,8 @@ An enum selector displays keys and saves the underlying scalar value, rereading 
 
 A Blueprint stores attribute values in `attrs` and declares newly introduced variables in a sibling `attrDefs` object with an explicit `type`; **Add Attribute** writes both. Inherited metadata, Script Mixin and ancestor Blueprint fields already carry declarations, so a child Blueprint overrides only the value in `attrs`. Field access nodes and Actor Info use that inherited type, including enum identity and nested container types.
 
+Actor Blueprints declare [named components](<Metadata Schema and Decorators.md#named-actor-components>) in `components`. Component member overrides are keyed by name in `componentOverrides`. Export after changes and restart the game to use the updated class.
+
 > **Important:** Missing declarations, incompatible values and duplicate declarations fail both editor and runtime loads. Neither global save nor **Save Invalid Blueprint** bypasses class schema validation.
 
 Map Actor overrides validate against the same resolved class schema. See [Blueprint attribute declarations](<Metadata Schema and Decorators.md#blueprint-attribute-declarations>) for JSON examples.

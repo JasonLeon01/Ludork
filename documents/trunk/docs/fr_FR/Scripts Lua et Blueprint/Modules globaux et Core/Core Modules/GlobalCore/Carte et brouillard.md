@@ -143,6 +143,8 @@ Les modifications de terrain reconstruisent la connectivité et les sources de r
 - `drawContent` préserve les états de rendu fournis pour le dessin hors écran.
 - `prewarm(ambientLight, time)` rend une image éclairée complète vers la cible hors écran du moteur de rendu lorsqu’elle est appelée explicitement (le rendu normal des cartes et des mondes ne l’appelle pas automatiquement) ; `setFogController(controller)` attache le contrôleur de brouillard de la carte et `setLayerOrder(names)` suit les changements de calques du monde.
 
+Attendez la fin de l’appel à `renderFrame`, `drawContent` ou `prewarm` avant de rappeler l’une de ces méthodes sur le même moteur de rendu. Par exemple, lancer une seconde image depuis `drawOverlay` provoque une erreur. Dessinez la superposition dans l’image en cours ou reportez le rendu suivant à la fin de cette image.
+
 Pour le moteur de rendu partagé et le flux de données des aperçus de l’éditeur, voir [PreviewHost : architecture et flux de données](<../../../../PreviewHost/Architecture et flux de données.md>). Pour les options d’affichage de l’éditeur, voir [Aperçus de carte et de monde](<../../../../PreviewHost/Aperçus de carte et de monde.md>).
 
 ## Rendu d’aperçu statique

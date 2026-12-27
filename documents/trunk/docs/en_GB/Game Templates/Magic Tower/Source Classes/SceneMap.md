@@ -38,9 +38,9 @@ Instance methods omit the implicit `self` receiver (`Source.Scenes.SceneMap`, me
 | `showFloorTeleporter` | — | — | Opens the floor-teleporter window. Default execution output. |
 | `showShopRecords` | — | — | Opens the visited-shop list (Lua callers receive a boolean indicating whether it opened). Default execution output. |
 | `openMenu` | — | — | Opens the in-game menu. Default execution output. |
-| `recordAddedActor` | `actor: Engine.Actor` | — | Records an added Actor in map persistence. Default execution output. |
+| `recordAddedActor` | `actor: Engine.Actor` | — | Records a tagged root Actor. Attached children are skipped. Default execution output. |
 | `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | Records the Actor's current position, or explicit `position` when supplied. Default execution output. |
-| `recordDestroyedActor` | `actor: Engine.Actor` | — | Records a destroyed Actor in map persistence. Default execution output. |
+| `recordDestroyedActor` | `actor: Engine.Actor` | — | Records destruction without removing the live Actor. Default execution output. |
 
 ### Script operations and lifetime
 
@@ -64,4 +64,4 @@ The map, Actors, fog and ambient-light transitions remain alive. Returning neith
 
 `getGameMap` returns `Global.GameMap` or a compatible `WorldGameMap`. `gotoMapAndPos` accepts either world coordinates for a manifest or local coordinates for a placed child, and stores the manifest as the primary player's map. `blockTransition` skips the mask, but not the target readiness checks.
 
-World Actor records use the manifest. Terrain uses child paths and local cells. `recordActorPosition` updates moved-root ownership. Its optional `position` input defaults to `nil`, which records the Actor's current position; an explicit `sf.Vector2i` records that position instead. `recordDestroyedActorTag` releases a resident match's condition subscriptions and suppresses its tree without destruction events or child I/O. `recordDestroyedActor` is record-only.
+World Actor records use the manifest. Terrain uses child paths and local cells. `recordActorPosition` updates regional ownership only for roots. Saving a [child’s position](<../../../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#child-actor-persistence>) leaves the root in its own region. Its optional `position` input defaults to `nil`, which records the Actor's current position; an explicit `sf.Vector2i` records that position instead. For a map tag, `recordDestroyedActorTag` releases the matching resident tree’s condition subscriptions and suppresses that tree without loading an absent region. For a player’s child, it records destruction for that party member without releasing subscriptions or removing the Actor. `recordDestroyedActor` only records destruction.

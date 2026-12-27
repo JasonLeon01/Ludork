@@ -71,7 +71,7 @@
 
 - `getTilemap()` 返回稀疏底层存储，而非扁平化后的大地图。
 - `getActorByTag` 不执行 I/O，仅在 Active 或曾经激活过的驻留根节点中查找。
-- 给已在大地图中注册的 Actor 挂接子 Actor 后，调用地图的 `spawnActor` 为子 Actor 注册图层。子 Actor 随整棵树的根节点一起休眠和唤醒。重新激活时，它保留自己的图层，与父节点同层时绘制在父节点之后。
+- 给已在大地图中注册的 Actor 挂接子 Actor 后，调用地图的 `spawnActor` 为子 Actor 注册图层。子 Actor 随整棵树的根节点一起休眠和唤醒。重新激活时，它保留自己的图层，与父节点同层时绘制在父节点之后。`ChildActorComponent` 会自动完成注册。即使记录的[子 Actor 位置](<../../默认玩法/运行时数据、配置与存档.md#子-actor-持久化>)落在另一个区域，根 Actor 仍归属原区域。
 - `getGameplayCellRect()` 返回复制后的格子矩形而不触发区域加载：普通地图返回完整边界，大地图返回 Active 边界（Active 区域尚未建立时退回可见边界）。
 - `prepareViewportAt` 统一排队加载目标摄像机邻域内的未加载子地图，复用进行中的读取请求，完成所需 Actor 与区域的发布，并在绘制目的地后返回。外围摆放区域继续异步流送；必需子地图、Actor 或发布环节失败时，错误会向上传播。
 
@@ -79,7 +79,7 @@
 
 普通地图、组合式大地图与楼层预览都将地图内容交由共用的原生 `MapRenderer` 绘制。游戏适配层保留 Actor 回调、粒子、Billboard、图层特效以及普通地图的玩家遮挡。大地图按全局图层顺序绘制各区域，Actor 光源与图块遮光共享世界坐标，因此光照可跨越摆放边界。
 
-地图光源来自 `Actor.lightComp`，环境光由 `getAmbientLight` 与 `setAmbientLight` 控制。
+Actor 的 `Engine.LightComponent` 提供点光源。环境光由 `getAmbientLight` 与 `setAmbientLight` 控制。
 
 每个 `GameMap` 各自持有一个独立的雾控制器。运行时 Lua 方法 `getFogSettings()` 返回 `Engine.MapFogSettings` 的副本，`setFogSettings(settings)` 替换当前地图的雾配置。`getRegionFogSettings(path)` 返回大地图子区域的雾配置，无驻留配置时返回 `nil`。
 

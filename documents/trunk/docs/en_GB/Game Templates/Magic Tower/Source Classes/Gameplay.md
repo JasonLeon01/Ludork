@@ -13,9 +13,9 @@
 |---|---|---|---|
 | `getGameMap` | — | `Global.GameMap` | Returns the scene's loaded map. |
 | `getGameInstance` | — | `Source.GameInstance` | Returns the game instance that owns variables and persistence state. |
-| `recordAddedActor` | `actor: Engine.Actor` | — | Records an added Actor in persistence state. |
-| `recordDestroyedActor` | `actor: Engine.Actor` | — | Records a destroyed Actor in persistence state. |
-| `recordActorPosition` | `actor: Engine.Actor`, `position` | — | Records the Actor's map position. |
+| `recordAddedActor` | `actor: Engine.Actor` | — | Records a tagged root Actor. Attached children are skipped. |
+| `recordDestroyedActor` | `actor: Engine.Actor` | — | Records destruction without removing the live Actor. |
+| `recordActorPosition` | `actor: Engine.Actor`, `position` | — | Records the Actor's map position. See [how player children are saved](<../../../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#child-actor-persistence>). |
 | `requestFloorStep` | `teleporter`, `step: int` | `bool` | Accepts one adjacent-floor request; `step` must be `1` or `-1`. Arrival selects the nearest visible, surviving stair of the opposite direction. |
 | `requestMapTransfer` | `teleporter`, `mapPath: string`, `position: sf.Vector2i`, `record?: bool = true` | `bool` | Accepts one transfer to the specified tile without searching for a stair; optionally records each endpoint on its own map. |
 | `showDamageText` | `player`, `damage: number`, `delay: number` | — | Shows positive damage at the player's current position. A delay of zero displays it immediately. A positive delay in seconds uses a non-blocking timer. Changing maps or leaving the scene cancels pending text. |

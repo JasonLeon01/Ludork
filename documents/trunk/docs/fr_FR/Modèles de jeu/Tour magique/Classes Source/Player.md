@@ -55,7 +55,7 @@ Les méthodes d’instance omettent le receveur implicite `self` (`Source.MapAct
 | `init` | `texture?`, `tag?` | — | Construit l’ensemble d’attributs, le système de capacités et un état d’inventaire et d’équipement vide. |
 | `InitPlayer` | `playerPath: string`, `applyInitialEquipment?: bool = true` | `Source.MapActors.Player` | Statique. Construit un Player à partir d’un chemin de classe Blueprint et applique facultativement l’équipement initial de la Class. |
 | `FromDict` | `data: table` | `Source.MapActors.Player` | Statique. Restaure les valeurs de base, les capacités d’inventaire, les effets d’équipement et les effets d’état sans appliquer l’équipement initial de la Class ni exécuter les graphes de membre. |
-| `asDict` | — | `SaveData` | Sérialise l’état stable, en excluant les handles d’effets runtime. |
+| `asDict` | — | `SaveData` | Sérialise l’état stable, en excluant les handles d’effets runtime. Lors de la sauvegarde du groupe, `SaveCodec` ajoute le [champ facultatif `childActors`](<../../../Scripts Lua et Blueprint/Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#persistance-des-acteurs-enfants>) à la fiche du joueur. |
 | `activateItem` | `itemID: string` | `GlobalCore.GameplayAbilityResult` | Active `GeneralData.Item.<id>.onUse`. |
 | `consumeMovementSpecialPath` | — | `sf.Vector2i[]` | Récupère et efface les cellules de carte parcourues à l’arrivée. |
 | `setVirtualJoystickMoveOffset` | `offset: sf.Vector2i?` | — | Définit un décalage cardinal d’une cellule pour le mouvement sur la carte maintenu au [joystick virtuel](<../../../Scripts Lua et Blueprint/Gameplay par défaut/Fenêtres, menus, entrées et contrôles.md#joystick-virtuel>), ou l’efface avec `nil`. |

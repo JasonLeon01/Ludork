@@ -38,9 +38,9 @@ Les méthodes d’instance omettent le receveur implicite `self` (`Source.Scenes
 | `showFloorTeleporter` | — | — | Ouvre la fenêtre du téléporteur d’étage. Sortie d’exécution par défaut. |
 | `showShopRecords` | — | — | Ouvre la liste des boutiques visitées (les appelants Lua reçoivent un booléen indiquant si elle s’est ouverte). Sortie d’exécution par défaut. |
 | `openMenu` | — | — | Ouvre le menu en jeu. Sortie d’exécution par défaut. |
-| `recordAddedActor` | `actor: Engine.Actor` | — | Enregistre un acteur ajouté dans la persistance de la carte. Sortie d’exécution par défaut. |
+| `recordAddedActor` | `actor: Engine.Actor` | — | Enregistre un acteur racine doté d’un tag de carte. Les enfants rattachés sont ignorés. Sortie d’exécution par défaut. |
 | `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | Enregistre la position actuelle de l’acteur, ou la `position` explicite lorsqu’elle est fournie. Sortie d’exécution par défaut. |
-| `recordDestroyedActor` | `actor: Engine.Actor` | — | Enregistre un acteur détruit dans la persistance de la carte. Sortie d’exécution par défaut. |
+| `recordDestroyedActor` | `actor: Engine.Actor` | — | Consigne la destruction et laisse l’acteur en jeu. Sortie d’exécution par défaut. |
 
 ### Opérations de script et cycle de vie
 
@@ -64,4 +64,4 @@ La carte, les acteurs, le brouillard et les transitions de lumière ambiante res
 
 `getGameMap` renvoie une `Global.GameMap` ou une `WorldGameMap` compatible. `gotoMapAndPos` accepte soit des coordonnées du monde pour un manifeste, soit des coordonnées locales pour un enfant placé, et enregistre le manifeste comme carte du joueur principal. `blockTransition` ignore le masque, mais pas les vérifications de disponibilité de la cible.
 
-Les enregistrements d’acteurs du monde utilisent le manifeste. Le terrain utilise les chemins des enfants et les cellules locales. `recordActorPosition` met à jour l’appartenance de la racine déplacée. Son entrée facultative `position` vaut `nil` par défaut, ce qui enregistre la position actuelle de l’acteur ; un `sf.Vector2i` explicite enregistre cette position à la place. `recordDestroyedActorTag` libère les abonnements de condition d’une correspondance résidente et masque son arbre sans événements de destruction ni E/S sur les enfants. `recordDestroyedActor` ne fait qu’enregistrer.
+Les enregistrements d’acteurs du monde utilisent le manifeste. Le terrain utilise les chemins des enfants et les cellules locales. `recordActorPosition` met à jour la région d’appartenance des racines uniquement. Enregistrer [la position d’un enfant](<../../../Scripts Lua et Blueprint/Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#persistance-des-acteurs-enfants>) laisse sa racine dans sa région. Son entrée facultative `position` vaut `nil` par défaut, ce qui enregistre la position actuelle de l’acteur ; un `sf.Vector2i` explicite enregistre cette position à la place. Pour un tag de carte ordinaire, `recordDestroyedActorTag` libère les abonnements aux conditions de l’arbre résident correspondant et écarte cet arbre sans charger de région absente. Pour un enfant du joueur, l’appel consigne la destruction pour le membre actif et conserve les abonnements et l’instance en jeu. `recordDestroyedActor` se limite à consigner la destruction.

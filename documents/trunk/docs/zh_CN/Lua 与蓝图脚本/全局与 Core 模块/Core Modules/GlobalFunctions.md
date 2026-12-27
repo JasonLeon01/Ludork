@@ -10,27 +10,13 @@
 
 ## Components
 
-`Components` 分组支持类元数据、序列化与组件挂载。以 `_` 开头或标记为 `metadata = false` 的函数属于运行时基础设施，项目玩法逻辑应使用公开的类与组件工作流。
-
-> **注意**：`getComponentFieldValue` 与 `setComponentFieldValue` 要求已声明的组件实例存在。组件缺失或类型不匹配时会直接抛出错误，而不会自动重建。
+要查找某个组件，请用 [`actor:findComponentByName(name)`](<Engine/玩法类型.md#component>)。要按顺序读取现有组件实例，请遍历 `actor.components`。如需在不创建 Actor 的情况下预览，可读取下列类定义快照。
 
 | 函数 | 参数 | 返回值 | 说明 |
 |---|---|---|---|
-| `_cloneComponentValue` | `value: any`, `valueType: any = nil`, `declaringModule: any = nil` | `any` | 运行时基础设施。 |
-| `_cloneComponentFieldValue` | `componentType: any`, `fieldName: string`, `value: any` | `any` | 运行时基础设施。 |
-| `isComponentType` | `value: any` | `bool` | — |
-| `getComponentTypes` | `classValue: any` | `table` | — |
-| `getComponentFieldDefaults` | `componentType: any` | `table` | — |
-| `getComponentFieldMap` | `classValue: any` | `table` | — |
-| `componentFromData` | `componentType: any`, `data: any` | `any` | — |
-| `componentToData` | `value: any` | `table` | — |
-| `_getComponentFieldTarget` | `object: any`, `fieldName: string` | `any`, `string?`, `any` | 运行时基础设施。 |
-| `getComponentFieldValue` | `object: any`, `fieldName: string`, `defaultValue: any = nil` | `any` | — |
-| `setComponentFieldValue` | `object: any`, `fieldName: string`, `value: any` | `bool` | — |
-| `_isBlankValue` | `value: any` | `bool` | 运行时基础设施。 |
-| `_mergeComponentDefaults` | `object: any` | — | 运行时基础设施。 |
-| `normaliseInstanceComponents` | `object: any` | — | — |
-| `attachInstanceComponents` | `object: any` | `any[]` | — |
+| `getComponentDefinitions` | `classType: any`, `includeAttributes: bool = true` | `any[]` | 传入 Actor 类，返回继承项与本地项的有序定义快照。每项包含 `name`、`type` 和应用蓝图覆盖后的配置 `attrs`。第二个参数传 `false` 可省略 `attrs`。查询不会创建 Actor。 |
+
+在 Lua 脚本中先用 `local cjson = require("cjson")` 加载模块。省略的成员在 `attrs` 中没有对应的键。允许空值的成员被显式清空后，键仍保留，可将其值与 `cjson.null` 比较。读取列表时，`n` 表示长度，空位的值为 `nil`。`Runtime` 是编译后蓝图代码块的局部变量。
 
 ## Manager
 

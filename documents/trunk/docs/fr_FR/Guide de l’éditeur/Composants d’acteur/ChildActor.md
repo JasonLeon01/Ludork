@@ -1,14 +1,12 @@
 # Composant ChildActor
 
-Crée un acteur enfant à partir d’une référence de classe et le positionne par rapport à l’acteur qui le possède. Le modèle [Tour magique](<../../Modèles de jeu/Tour magique/Vue d’ensemble.md>) fournit ce composant pour afficher les dégâts subis par les ennemis.
-
-`Source.MapActors.Enemy` déclare `childActorComp` (`Source.Components.ChildActorComponent`), ce qui le rend disponible pour les Blueprints Enemy et leurs descendants ; `Engine.Actor` natif ne déclare pas ce champ.
+Tous les modèles incluent [`Source.Components.ChildActorComponent`](<../../Scripts Lua et Blueprint/Classes Source/ChildActorComponent.md>). Chaque composant peut créer un acteur enfant sur le calque de son propriétaire. Un garde peut par exemple porter deux lanternes de la même classe, une de chaque côté.
 
 ## Configuration
 
-1. Ouvrez un Blueprint Enemy ou sélectionnez une instance Enemy sur une carte, puis ouvrez `childActorComp` sous **Composants** (voir [Composants d’acteur](<Vue d’ensemble.md#configuration>)).
-2. Réglez `className` sur la référence complète de la classe d’acteur (Enemy utilise `Source.MapActors.EnemyDamageText` par défaut ; les enfants de Blueprint utilisent des chemins tels que `Data.Blueprints.Actors.Guard`). Laisser `className` vide ne crée aucun enfant.
-3. Réglez `relativePosition` sur le décalage local de l’enfant par rapport à son propriétaire (par défaut `[0, 0]`).
-4. Enregistrez le Blueprint ou la carte.
+1. Dans la [liste des composants](<Vue d’ensemble.md#configuration>), ajoutez **Composant d’acteur enfant** et nommez-le `LeftLantern`.
+2. Dans `className`, indiquez la classe d’acteur, par exemple `Data.Blueprints.Actors.Lantern`. Une valeur vide empêche la création de l’enfant.
+3. Définissez le décalage `relativePosition` en pixels locaux, par exemple `[-12, 0]`. La valeur par défaut est `[0, 0]`.
+4. Copiez et collez le composant, renommez-le `RightLantern` et réglez son décalage sur `[12, 0]` pour la seconde lanterne.
 
-**Références API :** [ChildActorComponent](<../../Modèles de jeu/Tour magique/Classes Source/ChildActorComponent.md>) · [Enemy](<../../Modèles de jeu/Tour magique/Classes Source/Enemy.md>) · [EnemyDamageText](<../../Modèles de jeu/Tour magique/Classes Source/EnemyDamageText.md>)
+La chaîne de classes enfant ne peut pas revenir à un ancêtre. Dans Tour magique, [`Enemy`](<../../Modèles de jeu/Tour magique/Classes Source/Enemy.md>) possède déjà le composant `DamageText`, qui crée par défaut un acteur de classe [`Source.MapActors.EnemyDamageText`](<../../Modèles de jeu/Tour magique/Classes Source/EnemyDamageText.md>).

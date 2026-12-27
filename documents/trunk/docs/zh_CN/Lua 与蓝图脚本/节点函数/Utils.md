@@ -27,9 +27,9 @@
 | `GetAnimVisualLength` | `animName: string` | `value: float` | 纯函数（Pure）。`Enums.Animation` 选择器。返回动画视觉时长。 |
 | `SUPER` | `obj: any`, `params: any[] = {}` | `value: bool` | 在 `obj` 上调用当前蓝图事件的父级实现。 |
 | `SELF` | — | `value: any` | 纯函数（Pure）。返回当前蓝图的所属对象。 |
-| `GetAttrRef` | `obj: any`, `attrName: string` | `value: any` | 纯函数（Pure）。返回组件字段或对象属性的可变引用。 |
-| `GetAttr` | `obj: any`, `attrName: string` | `value: any` | 纯函数（Pure）。读取组件字段或对象属性。 |
-| `SetAttr` | `obj: any`, `attrName: string`, `value: any` | — | 写入组件字段或对象属性。 |
+| `GetAttrRef` | `obj: any`, `attrName: string` | `value: any` | 纯函数。返回 `obj` 上指定属性的可变引用。 |
+| `GetAttr` | `obj: any`, `attrName: string` | `value: any` | 纯函数。读取 `obj` 上的指定属性。 |
+| `SetAttr` | `obj: any`, `attrName: string`, `value: any` | — | 写入 `obj` 上的指定属性。 |
 | `GetScene` | — | `value: GlobalCore.SceneBase` | 纯函数（Pure）。从 `SceneManager` 返回当前活动场景。 |
 | `IsValidValue` | `value: any` | `value: bool` | 纯函数（Pure）。当 `value` 非 `nil` 时返回 `true`。 |
 | `ToShortNumber` | `value: any = 0` | `value: any` | 纯函数（Pure）。将数值格式化为紧凑短记法。 |
@@ -43,9 +43,9 @@
 | `BackToTitle` | — | — | 返回标题场景。 |
 | `Print` | `message: any = ""` | — | 将 `message` 输出至控制台。 |
 | `EXEC` | `script: string = ""` | — | 执行一段 Lua 脚本字符串。 |
-| `GetSelfAttr` | `attrName: string` | `value: any` | 纯函数（Pure）。读取当前蓝图所属对象的组件字段或属性。 |
-| `SetSelfAttr` | `attrName: string`, `value: any` | — | 写入当前蓝图所属对象的组件字段或属性。 |
+| `GetSelfAttr` | `attrName: string` | `value: any` | 纯函数。读取当前图所属对象的属性。 |
+| `SetSelfAttr` | `attrName: string`, `value: any` | — | 写入当前图所属对象的属性。 |
 | `IfPlayerOverlaps` | — | `value: bool` | 纯函数（Pure）。返回玩家是否与当前 Actor 重叠。 |
 | `IfGameVar` | `varName: string = ""`, `op: string = "=="`, `value: any` | `bool` | 执行分支：`TRUE`（`true`）、`FALSE`（`false`）。`op` 下拉选项：`==`、`!=`、`<`、`<=`、`>`、`>=`。`varName` 使用 `InstVar` 选择器；`InstVarValue` 将 `value` 绑定至 `varName`。 |
 
-`GetAttr` 与经由 `GetAttrRef` 的读取在组件字段非 `nil` 时返回该字段值，否则读取对象自身属性。两者均会保留 `false`、`0` 与空字符串；若不存在任何非 `nil` 值则会抛出错误。读取 Actor 的 `tag` 会得到字符串值，可直接连接至对话节点的 `refActorTag` 输入引脚。
+`GetAttr` 和通过 `GetAttrRef` 进行的读取都会保留 `false`、`0` 和空字符串。属性缺失或值为 `nil` 时会报错。请传入持有该属性的对象。例如，读取 Actor 的 `tag` 可以接到对话节点的 `refActorTag`。要读取多个发射器中某一个的 `offset`，先调用 [`findComponentByName`](<../全局与 Core 模块/Core Modules/Engine/玩法类型.md#component>)，用 `IsValidValue` 判空，再将该组件接到 `obj`。

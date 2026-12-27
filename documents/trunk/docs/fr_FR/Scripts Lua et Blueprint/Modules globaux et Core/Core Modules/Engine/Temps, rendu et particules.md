@@ -245,8 +245,12 @@ Chaque entrée de `track.forceFields` suit les [réglages et limites des champs 
 Pour suivre le joueur, réglez `targetSpace` sur `world` et `targetParameter` sur `"Target"` pour un champ d’attraction ou un tourbillon. Dans la fonction de mise à jour, transmettez la position courante du joueur en pixels logiques de la carte.
 
 ```lua
-local emitter = actor.emitterComp:getEmitter()
-emitter:setVector2Parameter("Target", playerPosition)
+local Engine = require("Engine")
+local sparks = actor:findComponentByName("Sparks")
+if Class.isInstance(sparks, Engine.EmitterComponent) then
+    local emitter = sparks:getEmitter()
+    emitter:setVector2Parameter("Target", playerPosition)
+end
 ```
 
 Dans l’interface, obtenez l’émetteur avec `emitterView:getEmitter()` et utilisez les coordonnées logiques du Canvas parent. Tous les champs de cet émetteur employant le même nom partagent la même valeur.
@@ -285,7 +289,7 @@ Instantané renvoyé par `Emitter:getStatistics()` (`ludork::runtime::graphics::
 
 **Hérite de :** `Engine.Component`
 
-Attaché à `Actor.emitterComp` pour lire un effet de particules GPU ancré à un acteur (n’accepte qu’un propriétaire `Actor` via le protocole standard d’attachement des composants). Pour la configuration dans l’éditeur, voir [Composant Emitter](<../../../../Guide de l’éditeur/Composants d’acteur/Emitter.md>).
+Chaque [composant Emitter](<../../../../Guide de l’éditeur/Composants d’acteur/Emitter.md>) nommé joue un effet de particules GPU indépendant attaché à son acteur. Plusieurs composants peuvent utiliser la même ressource.
 
 | Propriété | Type | Valeur par défaut | Description |
 |---|---|---|---|
@@ -299,7 +303,7 @@ Attaché à `Actor.emitterComp` pour lire un effet de particules GPU ancré à u
 Règles de propriété et de cycle de vie :
 
 - `getEmitter()` renvoie son `Engine.Emitter` à la demande ; changer ou vider `resource` libère l’instance précédente. L’état des particules au runtime n’est pas sérialisé.
-- Remplacer `actor.emitterComp` ou affecter `nil` efface immédiatement la lecture du composant précédent, même si l’acteur est en veille ou qu’une autre référence retient l’ancien composant ou émetteur. L’apparition normale sur la carte appelle `onAttach(actor)` ; les composants installés après l’apparition doivent aussi être attachés via le protocole des composants pour rejoindre la lecture de la scène.
+- Le moteur attache les émetteurs configurés. Ceux dont `beforeActor = true` se dessinent dans l’ordre des composants avant l’acteur. Les autres se dessinent dans le même ordre juste après lui. Régler les paramètres d’un émetteur ne modifie pas les autres.
 - Le rendu de la carte conserve l’ordre normal de la liste d’acteurs et des calques. Les acteurs invisibles ou en veille figent la lecture sans changer son indicateur de pause ; la destruction, l’éviction de région, le remplacement de carte et l’arrêt de la scène effacent et libèrent la lecture. Le composant détient une référence faible vers l’acteur et ne possède que son instance de lecture.
 
 ## EmitterView

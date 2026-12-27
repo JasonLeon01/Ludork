@@ -67,6 +67,18 @@ void _updateCache();
 
 Method names exposed in Blueprint metadata must be unique within a type.
 
+### Actor components
+
+For an Actor component, derive the bound class from `Component`. Use `BIND_CLASS(table_init = true)` to initialise the public fields from a table. To permit only one instance per Actor, use `BIND_CLASS(table_init = true, meta(UniqueComponent = true))` as in `LightComponent`. The restriction covers inherited components and derived types. A repeatable class such as `EmitterComponent` omits `UniqueComponent`. For the corresponding data and Lua metadata see [component definitions](<../Lua and Blueprint Scripting/Blueprint Scripting/Metadata Schema and Decorators.md#named-actor-components>).
+
+If a Lua subclass assigns a native property in `init(values)`, that assignment takes precedence even when it restores the C++ default. For example, setting `self.lightRadius = 16` leaves the radius at 16 while the engine still applies the configured `lightOffset`. A call such as `Engine.LightComponent.init(self, { lightRadius = 62 })` follows the same rule for each writable field the native table initialiser successfully sets. With a parameterless `init()`, the engine applies all configured values after construction.
+
+If the configured list is `[A]` and `init(values)` only calls `self:addInstance(B)`, the resulting list is `[B]` and B keeps its ID. To obtain `[A, B]`, first call `Engine.InstancedSpriteComponent.init(self, values)`. Calling `clearInstances()` explicitly clears the list even if it starts empty.
+
+In a custom native component, call the protected `markInitializerWrite("instances")` with each member name your method successfully changes. Skip queries, failed operations and batches with no targets. If a later base initialiser can replace the native object, pass an `InitializerTransfer` callback as the second argument. It copies the member and any IDs from the old component to the replacement when the initialiser omits that member. An explicit replacement value takes precedence.
+
+Use `invalid_vars(...)` on a class to hide inherited fields, or `meta(ReadOnly = true)` on a property to prevent configuration. These fields retain their construction defaults. A native property without a setter takes its value from the getter. The engine skips the default assignment unless a derived type provides a setter. Use `meta(BlueprintOnly = true)` when a Blueprint may configure the property but a map instance may not override it.
+
 ## Declare properties
 
 `BIND_PROPERTY()` exposes an instance data member. Safe boolean, numeric, string and `{}` initialisers become metadata defaults automatically. Use annotation-native pure data for explicit defaults, and put editor semantics that cannot be inferred from the C++ type inside `meta(...)`:
@@ -113,8 +125,6 @@ void setVolume(float value);
 The getter return type becomes the property type unless `type` overrides it. This declaration exposes one property and does not also generate getter and setter nodes.
 
 For a property whose getter returns a stable `std::shared_ptr<T>`, set `retain = true` so the owner keeps the returned Lua wrapper alive across garbage collection between reads, allowing field subscriptions to persist. The getter still runs on each read; for example, `Actor.surfaceProperties` keeps one shared object whose setter copies the supplied values into it.
-
-A computed property may also set `component = true`, preserving component metadata while routing assignments through the setter. `Actor.emitterComp` uses this form to release the previous effect immediately when replaced or assigned `nil`, including while its Actor is dormant.
 
 ## Review constructors and exclusions
 

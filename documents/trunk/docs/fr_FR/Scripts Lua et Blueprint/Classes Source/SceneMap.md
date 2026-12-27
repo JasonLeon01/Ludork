@@ -25,11 +25,11 @@ Les méthodes d’instance omettent le récepteur implicite `self` (`Source.Scen
 | `getGameMap` | — | `gameMap: Global.GameMap` | Pure. Renvoie la `GameMap` chargée ou un `WorldGameMap` compatible. |
 | `peekGameMap` | — | `Global.GameMap \| nil` | Lua uniquement. Renvoie la carte chargée ou `nil` si elle est indisponible. Utilisez `getGameMap()` si la carte doit être chargée. |
 | `applyLoadedGame` | `inst: Source.GameInstance` | — | Relie le joueur et les fenêtres depuis `inst` et force un rechargement de carte. |
-| `recordAddedActor` | `actor: Engine.Actor` | — | Enregistre un acteur ajouté dans la persistance de carte. |
-| `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | Enregistre la position actuelle de l’acteur, ou `position` lorsqu’elle est fournie. |
-| `recordDestroyedActor` | `actor: Engine.Actor` | — | Enregistre un acteur détruit dans la persistance de carte. |
+| `recordAddedActor` | `actor: Engine.Actor` | — | Enregistre un acteur racine doté d’un tag de carte. Les enfants rattachés sont ignorés. |
+| `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | Enregistre la position actuelle de l’acteur, ou `position` lorsqu’elle est fournie. Pour un [enfant du joueur](<../Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#persistance-des-acteurs-enfants>), la sauvegarde retient son décalage relatif réel, même si vous indiquez une case. |
+| `recordDestroyedActor` | `actor: Engine.Actor` | — | Consigne la destruction et laisse l’acteur en jeu. |
 
 ## Pile de scènes et comportement en monde composite
 
 - **Remplacement de carte et sortie de scène** : annulent les transferts en attente et les minuteries de scène, et écartent les requêtes différées de sauvegarde/chargement. Empiler une autre scène arrête la BGM/BGS de la carte et efface la météo et le panorama ; `SceneManager.popScene()` restaure l’audio et le panorama configurés sans recharger la carte ni répéter l’`onCreate` des acteurs.
-- **Mondes composites** : `gotoMapAndPos(mapPath, pos, blockTransition?)` accepte des coordonnées monde pour un manifeste `_world.json` ou des coordonnées locales pour un enfant placé et enregistre le manifeste comme carte du joueur principal. `recordDestroyedActorTag` supprime un arbre d’acteurs résident du monde sans charger les enfants absents.
+- **Mondes composites** : `gotoMapAndPos(mapPath, pos, blockTransition?)` accepte des coordonnées monde pour un manifeste `_world.json` ou des coordonnées locales pour un enfant placé et enregistre le manifeste comme carte du joueur principal. Pour un tag de carte ordinaire, `recordDestroyedActorTag` écarte l’arbre résident sans charger les régions absentes. Pour [un enfant du joueur](<../Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#persistance-des-acteurs-enfants>), l’appel consigne la destruction pour le membre actif et laisse l’arbre en jeu.

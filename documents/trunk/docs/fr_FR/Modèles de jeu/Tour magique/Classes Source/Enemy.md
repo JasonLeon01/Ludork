@@ -6,6 +6,8 @@
 
 **Hérite de :** `Source.MapActors.ConditionalActor`, `Source.Battler` (voir [Source.MapActors.ConditionalActor](<ConditionalActor.md>) pour les conditions de visibilité héritées).
 
+`Enemy` déclare un [`ChildActorComponent`](<../../../Scripts Lua et Blueprint/Classes Source/ChildActorComponent.md>) nommé `DamageText` qui crée par défaut un [affichage des dégâts](<EnemyDamageText.md>). Les Blueprints enfants en héritent. Laissez son `className` vide pour désactiver cet affichage. Les autres composants enfant se règlent séparément.
+
 L’éditeur de Blueprint synthétise un aperçu en lecture seule de `Source.Configs.GeneralDataTypes.EnemyAttributeSet` pour `attributes`. L’aperçu n’est pas sérialisé dans le JSON du Blueprint.
 
 ## Propriétés
@@ -13,7 +15,6 @@ L’éditeur de Blueprint synthétise un aperçu en lecture seule de `Source.Con
 | Champ | Type | Valeur par défaut | Notes |
 |---|---|---|---|
 | `ID` | `string` | `"FILL_IT_BY_YOURSELF"` | Sélecteur d’énumération `Enums.GeneralData.Enemy`. |
-| `childActorComp` | `Source.Components.ChildActorComponent` | Enfant de texte de dégâts | Composant. |
 | `collisionEnabled` | `bool` | `true` | — |
 | `animatable` | `bool` | `true` | — |
 | `animateWithoutMoving` | `bool` | `true` | — |

@@ -6,7 +6,7 @@ Reference of the `BIND_*` and `LUDORK_CAST_*` declaration markers used across na
 
 | Macro | Purpose |
 |---|---|
-| `BIND_CLASS` | Declare a bound class and its unique module-root name. `callbacks = true` selects this class's non-static virtual bound methods for C++-to-Lua dispatch |
+| `BIND_CLASS` | Declare a bound class and its unique module-root name. `callbacks = true` selects this class's non-static virtual bound methods for C++-to-Lua dispatch. For one component per Actor use [`meta(UniqueComponent = true)`](<Binding a Class.md#actor-components>). |
 | `BIND_ENUM` | Expose a scoped C++ enum as one module-root Lua table and LuaLS type |
 | `BIND_FUNCTION` | Bind a free function; `outpins(...)` and `latent(...)` are inline options |
 | `BIND_FUNCTION_GROUP` | Place all bound free functions declared in a header into one table |

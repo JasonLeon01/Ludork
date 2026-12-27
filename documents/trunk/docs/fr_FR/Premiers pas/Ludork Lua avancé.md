@@ -26,7 +26,7 @@ return class(Pickup, Actor)
 
 ### Valeurs par défaut et état des instances
 
-Les valeurs par défaut modifiables ou héritables se placent sur la table de définition avant la finalisation, y compris les champs de métadonnées, les valeurs par défaut des composants, les valeurs d’apparition `default*` et les identifiants remplaçables par Blueprint.
+Placez sur la table de définition les valeurs par défaut modifiables ou héritables avant de finaliser la classe. Cela inclut les champs décrits par les métadonnées, les valeurs de création `default*` et les identifiants modifiables dans un Blueprint. Déclarez [les composants nommés](<../Scripts Lua et Blueprint/Scripts Blueprint/Schéma des métadonnées et décorateurs.md#composants-nommés-des-acteurs>) dans les métadonnées de l’acteur.
 
 `init` applique les arguments du constructeur et crée l’état propre à chaque instance. Copiez les valeurs par défaut mutables de la classe chaque fois que chaque instance doit posséder une valeur indépendante :
 

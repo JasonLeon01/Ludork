@@ -71,7 +71,7 @@ For world manifests, `WorldGameMap` exposes world coordinates backed by a native
 
 - `getTilemap()` returns sparse backing storage rather than a flattened world.
 - `getActorByTag` performs no I/O and searches Active or previously activated resident roots.
-- When you attach a child to an Actor already registered in the world, call `map:spawnActor(child, layer)` to register the child on its layer. The child sleeps and wakes with the root of the tree. On reactivation it keeps its own layer and draws after its parent if both share that layer.
+- When you attach a child to an Actor already registered in the world, call `map:spawnActor(child, layer)` to register the child on its layer. The child sleeps and wakes with the root of the tree. On reactivation it keeps its own layer and draws after its parent if both share that layer. `ChildActorComponent` handles this registration automatically. Recording a [child’s position](<../../Default Gameplay/Runtime Data Configuration and Saves.md#child-actor-persistence>) in another region leaves the root in its current region.
 - `getGameplayCellRect()` returns a copied cell rectangle without loading regions: full bounds for an ordinary map, or Active bounds for a world map (falling back to visible bounds until the Active area exists).
 - `prepareViewportAt` queues the required camera neighbourhood's cold child maps together, reuses reads already in flight, completes their Actors and publication, and renders the destination before returning. Surrounding placements continue streaming asynchronously; failures in a required child, Actor or publication propagate.
 
@@ -79,7 +79,7 @@ For world manifests, `WorldGameMap` exposes world coordinates backed by a native
 
 Ordinary maps, composite worlds and floor previews delegate map content to the shared native `MapRenderer`. The game adapter preserves Actor callbacks, particles, billboards, layer effects and ordinary-map player cover. World regions draw in global layer order, and their Actor lights and tile blockers share world coordinates so lighting crosses placement boundaries.
 
-Map lights come from `Actor.lightComp`, while ambient light uses `getAmbientLight` and `setAmbientLight`.
+An Actor’s `Engine.LightComponent` supplies its point light. Use `getAmbientLight` and `setAmbientLight` for ambient light.
 
 Each `GameMap` owns a separate fog controller. The runtime Lua methods `getFogSettings()` and `setFogSettings(settings)` read a copy of or replace its `Engine.MapFogSettings`. `getRegionFogSettings(path)` returns a world child's settings, or `nil` when it has no resident configuration.
 

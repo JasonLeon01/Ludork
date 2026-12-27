@@ -10,27 +10,13 @@ See [Lua Runtime and Modules](<../../Lua Runtime and Modules.md#entry-and-module
 
 ## Components
 
-The `Components` group supports class metadata, serialisation and component attachment. Functions prefixed with `_` and functions marked `metadata = false` are runtime infrastructure; project gameplay should use the public class and component workflow instead.
-
-> **Note:** `getComponentFieldValue` and `setComponentFieldValue` require the declared component instance to be present. A missing or wrong-type component raises an error instead of rebuilding it.
+Look up one component with [`actor:findComponentByName(name)`](<Engine/Gameplay Types.md#component>). Iterate over `actor.components` to read the live components in order. For a preview without a live Actor, inspect the class definitions below.
 
 | Function | Parameters | Returns | Notes |
 |---|---|---|---|
-| `_cloneComponentValue` | `value: any`, `valueType: any = nil`, `declaringModule: any = nil` | `any` | Runtime infrastructure. |
-| `_cloneComponentFieldValue` | `componentType: any`, `fieldName: string`, `value: any` | `any` | Runtime infrastructure. |
-| `isComponentType` | `value: any` | `bool` | — |
-| `getComponentTypes` | `classValue: any` | `table` | — |
-| `getComponentFieldDefaults` | `componentType: any` | `table` | — |
-| `getComponentFieldMap` | `classValue: any` | `table` | — |
-| `componentFromData` | `componentType: any`, `data: any` | `any` | — |
-| `componentToData` | `value: any` | `table` | — |
-| `_getComponentFieldTarget` | `object: any`, `fieldName: string` | `any`, `string?`, `any` | Runtime infrastructure. |
-| `getComponentFieldValue` | `object: any`, `fieldName: string`, `defaultValue: any = nil` | `any` | — |
-| `setComponentFieldValue` | `object: any`, `fieldName: string`, `value: any` | `bool` | — |
-| `_isBlankValue` | `value: any` | `bool` | Runtime infrastructure. |
-| `_mergeComponentDefaults` | `object: any` | — | Runtime infrastructure. |
-| `normaliseInstanceComponents` | `object: any` | — | — |
-| `attachInstanceComponents` | `object: any` | `any[]` | — |
+| `getComponentDefinitions` | `classType: any`, `includeAttributes: bool = true` | `any[]` | Pass an Actor class for an ordered snapshot of inherited and local definitions, without creating an Actor. Each entry contains `name`, `type` and the configured `attrs` after Blueprint overrides. Pass `false` as the second argument to omit `attrs`. |
+
+In Lua, load `local cjson = require("cjson")`. An omitted member is absent from `attrs`. A member explicitly cleared with a supported null value remains present as `cjson.null`. In a list, use `n` for the length and expect `nil` at a null index. Compiled Blueprint chunks receive `Runtime` as a local variable.
 
 ## Manager
 

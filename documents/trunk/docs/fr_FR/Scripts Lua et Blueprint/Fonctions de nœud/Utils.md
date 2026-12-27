@@ -27,9 +27,9 @@
 | `GetAnimVisualLength` | `animName: string` | `value: float` | Pure. Sélecteur `Enums.Animation`. Renvoie la durée visuelle de l’animation. |
 | `SUPER` | `obj: any`, `params: any[] = {}` | `value: bool` | Appelle l’implémentation de l’événement Blueprint parent sur `obj`. |
 | `SELF` | — | `value: any` | Pure. Renvoie le propriétaire du graphe actuel. |
-| `GetAttrRef` | `obj: any`, `attrName: string` | `value: any` | Pure. Renvoie une référence modifiable vers un champ de composant ou un attribut d’objet. |
-| `GetAttr` | `obj: any`, `attrName: string` | `value: any` | Pure. Lit un champ de composant ou un attribut d’objet. |
-| `SetAttr` | `obj: any`, `attrName: string`, `value: any` | — | Écrit un champ de composant ou un attribut d’objet. |
+| `GetAttrRef` | `obj: any`, `attrName: string` | `value: any` | Pure. Renvoie une référence modifiable vers l’attribut nommé de `obj`. |
+| `GetAttr` | `obj: any`, `attrName: string` | `value: any` | Pure. Lit l’attribut nommé de `obj`. |
+| `SetAttr` | `obj: any`, `attrName: string`, `value: any` | — | Modifie l’attribut nommé de `obj`. |
 | `GetScene` | — | `value: GlobalCore.SceneBase` | Pure. Renvoie la scène active depuis `SceneManager`. |
 | `IsValidValue` | `value: any` | `value: bool` | Pure. Renvoie `true` lorsque `value` n’est pas `nil`. |
 | `ToShortNumber` | `value: any = 0` | `value: any` | Pure. Formate un nombre en notation abrégée compacte. |
@@ -43,9 +43,9 @@
 | `BackToTitle` | — | — | Revient à la scène de titre. |
 | `Print` | `message: any = ""` | — | Journalise `message` dans la sortie console. |
 | `EXEC` | `script: string = ""` | — | Exécute une chaîne de script Lua. |
-| `GetSelfAttr` | `attrName: string` | `value: any` | Pure. Lit un champ de composant ou un attribut sur le propriétaire du graphe actuel. |
-| `SetSelfAttr` | `attrName: string`, `value: any` | — | Écrit un champ de composant ou un attribut sur le propriétaire du graphe actuel. |
+| `GetSelfAttr` | `attrName: string` | `value: any` | Pure. Lit un attribut du propriétaire du graphe actuel. |
+| `SetSelfAttr` | `attrName: string`, `value: any` | — | Modifie un attribut du propriétaire du graphe actuel. |
 | `IfPlayerOverlaps` | — | `value: bool` | Pure. Indique si le joueur chevauche l’acteur actuel. |
 | `IfGameVar` | `varName: string = ""`, `op: string = "=="`, `value: any` | `bool` | Branches d’exécution : `TRUE` (`true`), `FALSE` (`false`). Liste déroulante `op` : `==`, `!=`, `<`, `<=`, `>`, `>=`. `InstVar` sur `varName` ; `InstVarValue` lie `value` à `varName`. |
 
-`GetAttr` et une lecture via `GetAttrRef` renvoient tous deux la valeur du champ de composant lorsqu’elle n’est pas `nil` ; sinon, ils lisent l’attribut de l’objet. Tous deux préservent `false`, `0` et les chaînes vides, et tous deux lèvent une erreur lorsqu’aucune valeur non `nil` n’existe. Lire le `tag` d’un acteur renvoie sa valeur de chaîne, qui peut se connecter directement à l’entrée `refActorTag` des nœuds de dialogue.
+`GetAttr` et les lectures via `GetAttrRef` préservent `false`, `0` et les chaînes vides. Un attribut absent ou de valeur `nil` provoque une erreur. Passez l’objet qui possède l’attribut. Par exemple, lisez `tag` sur l’acteur pour alimenter l’entrée `refActorTag` d’un nœud de dialogue. Pour lire `offset` sur l’un de plusieurs émetteurs, appelez [`findComponentByName`](<../Modules globaux et Core/Core Modules/Engine/Types de gameplay.md#component>), vérifiez le résultat avec `IsValidValue` puis passez le composant à `obj`.

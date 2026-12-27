@@ -97,6 +97,8 @@ Un sélecteur d’énumération affiche les clés et enregistre la valeur scalai
 
 Un Blueprint stocke les valeurs d’attributs dans `attrs` et déclare les variables nouvellement introduites dans l’objet `attrDefs` situé au même niveau, avec un `type` explicite ; **Ajouter un attribut** écrit les deux. Les champs hérités des métadonnées, des Mixins de script et des Blueprints ancêtres portent déjà leurs déclarations : un Blueprint enfant ne remplace donc que la valeur dans `attrs`. Les nœuds d’accès aux champs et Infos acteur utilisent ce type hérité, y compris l’identité d’énumération et les types de conteneurs imbriqués.
 
+Les Blueprints d’acteur déclarent [les composants nommés](<Schéma des métadonnées et décorateurs.md#composants-nommés-des-acteurs>) dans `components`. Les surcharges de leurs membres sont indexées par nom dans `componentOverrides`. Exportez les modifications et redémarrez le jeu pour utiliser la classe mise à jour.
+
 > **Important :** Les déclarations manquantes, les valeurs incompatibles et les déclarations en double font échouer le chargement, aussi bien dans l’éditeur qu’au runtime. Ni l’enregistrement global ni **Enregistrer malgré tout** ne contournent la validation du schéma de classe.
 
 Les valeurs remplacées des acteurs de carte sont validées selon le même schéma de classe résolu. Voir [Déclarations d’attributs de Blueprint](<Schéma des métadonnées et décorateurs.md#déclarations-dattributs-de-blueprint>) pour des exemples JSON.

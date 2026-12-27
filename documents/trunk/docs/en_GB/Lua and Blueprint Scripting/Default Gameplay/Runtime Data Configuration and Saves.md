@@ -27,9 +27,9 @@ This page documents the base project's configuration files, data-service bootstr
 |---|---|
 | `configResolver` | `(configName: string, settingName: string) -> string`; resolves config references for empty string overrides. |
 | `conditionalActorBase` | `Class.ClassType<Engine.Actor>` (optional); Actor base whose subclasses expose `conditionVariable`, `conditionOperator` and `conditionValue` in previews. |
-| `childActorComponentBase` | `Class.ClassType<Engine.Component>` (optional); component base whose subclasses supply `className` and `relativePosition` through `childActorComp` in previews. |
+| `childActorComponentBase` | Optional `Class.ClassType<Engine.Component>`. Previews use `className` and `relativePosition` from every component of this class or a subclass. |
 
-Pass finalised class objects (not module-name strings or instances) satisfying `Class.isSubclass` against `Engine.Actor` and `Engine.Component`. Default Gameplay supplies `Source.System.GetConfigValue`, and Magic Tower adds `Source.MapActors.ConditionalActor` and `Source.Components.ChildActorComponent` as preview bases. Configuration provider registration is handled separately by `Source.System.InstallRuntimeProviders()`.
+Pass finalised class objects satisfying `Class.isSubclass` against `Engine.Actor` and `Engine.Component` respectively. All templates supply `Source.System.GetConfigValue` and [`Source.Components.ChildActorComponent`](<../Source Classes/ChildActorComponent.md>). Magic Tower also supplies `Source.MapActors.ConditionalActor`. `Source.System.InstallRuntimeProviders()` separately registers the configuration provider.
 
 ## Runtime state
 
@@ -43,8 +43,8 @@ Keep static definitions in Blueprint, Config and General Data files, and mutable
 `Global.Data.GetActorPreviewData(classPath, classVarChanges?)` returns `Global.Data.ActorPreviewData` (or `nil` for an empty path; invalid paths and non-`Engine.Actor` classes raise an error):
 
 - **Resolution**: Merges inherited Blueprint and Script Mixin defaults, then applies declared display and condition overrides using typed conversion. Unknown overrides fail; unrelated gameplay values and `BlueprintOnly` overrides are skipped.
-- **Returned record**: Contains texture and material paths, first-frame `rect`, `translation`, rotation (degrees), `scale`, `origin`, `visible`, `surfaceProperties`, `materialParameters`, condition fields and optional recursive `child` with `childOffset` (from declarative `childActorComp`; cycles raise an error). Every call returns independent copies of `Engine.SurfaceProperties`, tables and mutable `sf` vectors/rectangles so shared templates cannot be mutated.
-- **No gameplay side effects**: Extraction neither constructs gameplay Actors, runs event methods, loads textures, runs component/lifecycle callbacks nor initialises combat state. Call `Global.Data.ClearActorPreviewCache()` to discard cached class display templates without affecting shared class definitions (clearing the floor-preview cache calls it automatically).
+- **Returned record**: The result contains the texture and material paths, first-frame `rect`, `translation`, `rotation` in degrees, `scale`, `origin`, `visible`, `surfaceProperties`, `materialParameters` and condition fields. Its `children` array follows component order, skipping empty class names. Each child has a component `name`, a `relativePosition` in local pixels and its own recursive `appearance` record. Cycles raise an error. Each call copies the tables, `Engine.SurfaceProperties` and mutable `sf` vectors and rectangles.
+- **Preview resources**: An Actor with a sprite group supplies an independent `instancedSpriteComp` on the preview record, including member overrides. Its atlas and material can be loaded for display. Extraction does not construct gameplay Actors, invoke lifecycle callbacks or initialise combat. `Global.Data.ClearActorPreviewCache()` clears cached display templates without changing class definitions. Clearing the floor preview cache also calls it.
 
 ### Players
 
@@ -59,11 +59,25 @@ Initial game variables load from generated `Scripts/Source/Configs/GameVariables
 
 ### Map Actor identity
 
-- **Map tags**: Map JSON `tag` becomes the Actor's map-persistence tag read by `Actor:getMapTag()` — `GameMap:getActorByTag` and `GameInstance` persistence use only this tag, keeping `Actor.tag` independent. Untagged Actors are not persisted, and map paths normalise via `Global.Utils.MapPath.Normalise`.
-- **Added and destroyed pairs**: Runtime-spawned Actors that must survive map rebuilds save as added-Actor records with generated placement tags; destroying them writes a destroyed record that suppresses the addition (`Reborn` enemies use this same mechanism instead of reusing the original tag).
+- **Map tags**: The placement `tag` in map JSON is the value of `Actor:getMapTag()`. Both `GameMap:getActorByTag` and the persistence records for placed Actors use this tag independently of `Actor.tag`. Actors without a map tag have no map record. `Global.Utils.MapPath.Normalise` normalises map paths.
+- **Added and destroyed Actors**: `scene:recordAddedActor(actor)` saves a runtime-spawned root with a placement tag. A child with a parent cannot be saved as a separate root. A destruction record for that tag suppresses the addition when the map reloads. `Reborn` enemies use this mechanism with a new tag.
 - **Composite-world tags**: World runtime tags use `<child-file-stem>.runtime_default_<N>` inside placements and `<world-directory>.runtime_default_<N>` in holes; all tags stay reserved for the world's lifetime and conflicts raise errors. Editor tags are unique world-wide and survive map renames.
-- **Typed overrides**: Map `BPClassVarChanged` and persisted `classVarChanges` store values only for declared class fields resolved from metadata, Script Mixins and `attrDefs`. Unknown names or schema mismatches fail loading; enum overrides store scalar values, and vectors/records apply typed conversion.
+- **Typed overrides**: Map `BPClassVarChanged` and saved `classVarChanges` can hold declared Actor fields from metadata, Script Mixins and `attrDefs`, plus [`componentOverrides`](<../Blueprint Scripting/Metadata Schema and Decorators.md#named-actor-components>) keyed by existing component name. Overrides merge member by member. Unknown names and schema mismatches fail loading. Enums store scalar values. Vectors and records use typed conversion. For a spawned Actor or a root moved across regions, an `instances` override can contain `Engine.SpriteInstance` values. Each entry saves its frame, position, rotation, scale, origin, colour and visibility. Reacquire instance IDs after loading.
 - **Surface property overrides**: Successive `surfaceProperties` overrides on the same Actor merge field by field. When recording an added Actor or a root moved between regions, `classVarChanges` keeps the last explicit value of each overridden field (including defaults such as `opacity = 1`), whereas inherited values and temporary script edits alone do not create overrides.
+
+### Child Actor persistence
+
+For a map Actor, `scene:recordActorPosition(child)` stores the child’s absolute cell under its [map tag](<../Source Classes/ChildActorComponent.md#creation-and-identity>). `scene:recordDestroyedActor(child)` records a destruction without destroying the live object. When the map or region loads again, the game skips that child and its descendants before they can run `onCreate`. A child with no saved position starts at its configured offset. Magic Tower floor previews use the same tags and positions.
+
+A player’s children travel with that player. Move one with `child:setRelativePosition(offset)`. Saving captures each child’s current pixel offset from its **immediate parent**, including fractional values, without a separate position record. A destroyed child stays absent when the player changes maps, crosses a world region or rejoins play after loading.
+
+Suppose two party members each have a child named `Lamp`. With the first member active, `scene:recordDestroyedActorTag("PLAYER/child/Lamp")` marks only that member’s lamp. The lamp and its descendants remain active on the current map, including in a composite world. Saving immediately keeps the destruction marker. The tree is absent when that member next enters a map, returns to play or loads a save. The other member’s lamp is independent.
+
+To remove the lamp immediately after recording it, call `lamp:destroy()`. The `RecordAndDestroyActor` node combines both operations. In Lua, load `local Scene = require("GlobalFunctions.Scene")` and call `Scene.RecordAndDestroyActor(lamp)` to do both.
+
+In a version `1` save, the optional `players[Player.ID].childActors` object uses component names along the path from the player, separated by `/`. Each name escapes `%` as `%25` and `/` as `%2F`. For example, a child named `Lamp/1` under `Hand` has the key `Hand/Lamp%2F1`. Its record holds either `{"relativePosition":[2.5,-6.25]}` or `{"destroyed":true}`. The player tag and each path segment must be non-empty.
+
+An absent record uses Blueprint defaults. Renaming a component changes its path and the paths below it. Loading skips old `PLAYER/child/…` entries in `addedActors`, `actorPositions`, `worldMovedActors` and `destroyedActors` because the shared tag cannot identify the owner. Other tags containing `/child/` retain their map records.
 
 ### Composite-world persistence
 

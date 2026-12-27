@@ -143,6 +143,8 @@ Terrain edits rebuild connectivity and replacement sources. Moving within one re
 - `drawContent` preserves supplied render states for offscreen drawing.
 - `prewarm(ambientLight, time)` renders a full lit frame to the renderer's offscreen target when called explicitly (normal map and world rendering do not invoke it automatically); `setFogController(controller)` attaches the map fog controller and `setLayerOrder(names)` tracks world layer changes.
 
+Wait for `renderFrame`, `drawContent` or `prewarm` to return before calling any of them again on the same renderer. For example, starting another frame from `drawOverlay` raises an error. Draw the overlay in the current frame or schedule the next render after the callback returns and the frame finishes.
+
 For the shared renderer and editor preview data flow, see [PreviewHost: Architecture and Data Flow](<../../../../PreviewHost/Architecture and Data Flow.md>). For editor display options, see [Map and World Previews](<../../../../PreviewHost/Map and World Previews.md>).
 
 ## Static preview rendering

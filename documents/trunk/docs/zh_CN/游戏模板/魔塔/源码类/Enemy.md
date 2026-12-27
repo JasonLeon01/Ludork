@@ -6,6 +6,8 @@
 
 **继承**：`Source.MapActors.ConditionalActor`、`Source.Battler`（继承的可见性条件见 [Source.MapActors.ConditionalActor](<ConditionalActor.md>)）。
 
+`Enemy` 声明的 [`ChildActorComponent`](<../../../Lua 与蓝图脚本/源码类/ChildActorComponent.md>) 名为 `DamageText`，默认生成[伤害提示](<EnemyDamageText.md>)。子蓝图继承该组件，将其 `className` 留空即可取消提示。其他子 Actor 组件可以独立配置。
+
 蓝图编辑器会合成只读的 `Source.Configs.GeneralDataTypes.EnemyAttributeSet` 属性预览（`attributes`），该预览不会序列化到蓝图 JSON 中。
 
 ## 属性
@@ -13,7 +15,6 @@
 | 字段 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | `ID` | `string` | `"FILL_IT_BY_YOURSELF"` | `Enums.GeneralData.Enemy` 枚举选择器。 |
-| `childActorComp` | `Source.Components.ChildActorComponent` | 伤害文本子 Actor | 组件。 |
 | `collisionEnabled` | `bool` | `true` | — |
 | `animatable` | `bool` | `true` | — |
 | `animateWithoutMoving` | `bool` | `true` | — |

@@ -47,7 +47,7 @@ Pour former un anneau complet, affectez `360 / count` à `gap`. Gardez `interval
 
 ## Scripts, effets et HUD
 
-`Source.Scenes.SceneMap` étend `Source.Scenes.MapSceneBase` (`Scripts/Source/Scenes/SceneMap.lua`). Dans `Scripts/Source/Stg`, `Flight.lua` gère la progression des vagues, les combats et les dialogues, `Movement.lua` traite les entrées et les collisions avec les tuiles, et `Projectiles.lua` pilote les tirs, les bonus et les étincelles d’impact via `Engine.ParticleSystem`. Le Blueprint du joueur (`Data/Blueprints/Players/BP_Player.json`) utilise l’effet de [particules communes](<../Guide de l’éditeur/Particules communes.md>) `Stardust` pour sa traînée.
+`Source.Scenes.SceneMap` étend `Source.Scenes.MapSceneBase` (`Scripts/Source/Scenes/SceneMap.lua`). Dans `Scripts/Source/Stg`, `Flight.lua` gère la progression des vagues, les combats et les dialogues, `Movement.lua` traite les entrées et les collisions avec les tuiles, et `Projectiles.lua` pilote les tirs, les bonus et les étincelles d’impact via `Engine.ParticleSystem`. Le Blueprint du joueur (`Data/Blueprints/Players/BP_Player.json`) utilise l’effet de [particules communes](<../Guide de l’éditeur/Particules communes.md>) `Stardust` pour sa traînée. `Flight.lua` recherche l’émetteur par son nom de composant `Stardust` pour régler `Intensity`. Si vous le renommez, modifiez aussi la recherche dans le script.
 
 Pendant un bonus d’arme, `Flight.lua` règle le paramètre partagé `Intensity` de la traînée à `1.3` pour l’émission et la taille. Le script applique le bonus courant à l’entrée dans la carte et rétablit le multiplicateur `1` à son expiration.
 

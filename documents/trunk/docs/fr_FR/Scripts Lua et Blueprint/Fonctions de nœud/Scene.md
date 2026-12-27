@@ -23,14 +23,16 @@
 | `DestroyTerrainList` | `layerName: string`, `positions: sf.Vector2i[] = {}`, `tileID: any` | — | Détruit les tuiles de terrain sur `layerName` à chaque position de `positions`. |
 | `GetTerrainTile` | `layerName: string`, `position: sf.Vector2i` | `tileID: any` | Pure. Renvoie l’ID de tuile sur `layerName` à `position`. |
 | `GetTerrainTilePositions` | `layerName: string`, `tileID: any` | `positions: sf.Vector2i[]` | Pure. Renvoie toutes les positions de `layerName` correspondant à `tileID`. |
-| `RecordAddedActor` | `actor: Engine.Actor` | — | Enregistre `actor` comme ajouté dans la persistance de carte. |
-| `SelfRecordAdded` | — | — | Enregistre l’acteur propriétaire du graphe actuel comme ajouté dans la persistance de carte. |
+| `RecordAddedActor` | `actor: Engine.Actor` | — | Enregistre `actor` comme nouvelle racine s’il possède un tag de carte et n’a pas de parent. |
+| `SelfRecordAdded` | — | — | Applique les mêmes critères de racine et de tag à l’acteur propriétaire du graphe. |
 | `RecordActorPosition` | `actor: Engine.Actor` | — | Enregistre la position actuelle de `actor` dans la persistance de carte. |
 | `SelfRecordActorPosition` | — | — | Enregistre la position de l’acteur propriétaire du graphe actuel dans la persistance de carte. |
-| `RecordDestroyedActor` | `actor: Engine.Actor` | — | Enregistre `actor` comme détruit dans la persistance de carte sans le détruire. |
-| `SelfRecordDestroyed` | — | — | Enregistre l’acteur propriétaire du graphe actuel comme détruit dans la persistance de carte. |
+| `RecordDestroyedActor` | `actor: Engine.Actor` | — | Consigne la destruction de `actor` en laissant l’instance en jeu. |
+| `SelfRecordDestroyed` | — | — | Consigne la destruction du propriétaire du graphe en laissant l’instance en jeu. |
 | `RecordAndDestroyActor` | `actor: Engine.Actor` | — | Enregistre `actor` comme détruit, puis le détruit. |
 | `SelfRecordAndDestroy` | — | — | Enregistre l’acteur propriétaire du graphe actuel comme détruit, puis le détruit. |
+
+Les nœuds ci-dessus utilisent les tags de carte pour les acteurs ordinaires. Pour les [enfants du joueur](<../Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#persistance-des-acteurs-enfants>), le jeu enregistre automatiquement les décalages et associe les destructions au membre concerné.
 
 ### Destinations de carte du monde de GotoMap
 

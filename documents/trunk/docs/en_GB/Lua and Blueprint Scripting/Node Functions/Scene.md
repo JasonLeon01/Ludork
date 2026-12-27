@@ -23,14 +23,16 @@
 | `DestroyTerrainList` | `layerName: string`, `positions: sf.Vector2i[] = {}`, `tileID: any` | — | Destroys terrain tiles on `layerName` at each position in `positions`. |
 | `GetTerrainTile` | `layerName: string`, `position: sf.Vector2i` | `tileID: any` | Pure. Returns the tile ID on `layerName` at `position`. |
 | `GetTerrainTilePositions` | `layerName: string`, `tileID: any` | `positions: sf.Vector2i[]` | Pure. Returns all positions on `layerName` matching `tileID`. |
-| `RecordAddedActor` | `actor: Engine.Actor` | — | Records `actor` as added in map persistence. |
-| `SelfRecordAdded` | — | — | Records the current graph owner Actor as added in map persistence. |
+| `RecordAddedActor` | `actor: Engine.Actor` | — | Records `actor` as an added root if it has a map tag and no parent. |
+| `SelfRecordAdded` | — | — | Applies the same root and tag checks to the Actor that owns the current graph. |
 | `RecordActorPosition` | `actor: Engine.Actor` | — | Records `actor`'s current position in map persistence. |
 | `SelfRecordActorPosition` | — | — | Records the current graph owner Actor's position in map persistence. |
-| `RecordDestroyedActor` | `actor: Engine.Actor` | — | Records `actor` as destroyed in map persistence without destroying it. |
-| `SelfRecordDestroyed` | — | — | Records the current graph owner Actor as destroyed in map persistence. |
+| `RecordDestroyedActor` | `actor: Engine.Actor` | — | Records destruction and leaves `actor` running. |
+| `SelfRecordDestroyed` | — | — | Records destruction and leaves the current graph owner running. |
 | `RecordAndDestroyActor` | `actor: Engine.Actor` | — | Records `actor` as destroyed and destroys it. |
 | `SelfRecordAndDestroy` | — | — | Records the current graph owner Actor as destroyed and destroys it. |
+
+The record nodes above use map tags for ordinary Actors. For [children attached to a player](<../Default Gameplay/Runtime Data Configuration and Saves.md#child-actor-persistence>), the game saves offsets automatically and associates destruction records with that party member.
 
 ### GotoMap world destinations
 

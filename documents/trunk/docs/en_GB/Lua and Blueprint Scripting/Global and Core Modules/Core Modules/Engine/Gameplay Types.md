@@ -49,15 +49,15 @@ A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosit
 | `defaultRotation` | `float` | `0` | — |
 | `defaultScale` | `sf.Vector2f` | `[1, 1]` | — |
 | `defaultOrigin` | `sf.Vector2f` | `[0, 0]` | — |
-| `lightComp` | `Engine.LightComponent` | — | Component. |
-| `emitterComp` | `Engine.EmitterComponent` | — | Component; see [GPU particle playback](<Time Rendering and Particles.md#emittercomponent>). |
-| `instancedSpriteComp` | `Engine.InstancedSpriteComponent` | — | Component; see [InstancedSpriteComponent](#instancedspritecomponent). |
-| `billboardComp` | `Engine.BillboardComponent` | — | Component; see [BillboardComponent](#billboardcomponent). |
+| `components` | `Engine.Component[]` | `[]` | Lua only. Read-only ordered snapshot. Changing the array leaves the Actor’s list intact. Its entries are live objects. |
 
 ### Functions and events
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
+| `findComponentByName` | `name: string` | `component: Engine.Component?` | Pure. Exact, case-sensitive lookup on this Actor. Returns `nil` if absent. See [Component](#component). |
+| `getInstancedSpriteComponent` | — | `component: Engine.InstancedSpriteComponent?` | Pure. Returns the Actor’s unique sprite group or `nil`. |
+| `getLightComponent` | — | `Engine.LightComponent?` | Lua only. Returns the configured light or `nil`. |
 | `getCollisionEnabled` | — | `bool` | Pure. |
 | `setCollisionEnabled` | `enabled: bool` | — | Exec (`default`). |
 | `isDestroyed` | — | `bool` | Pure. |
@@ -187,26 +187,34 @@ The Lua-only `setMovementPresentation(moving, facingVelocity?)` (`metadata = fal
 
 ## Component
 
-Base class for attachable Actor components.
+`Engine.Component` is the base class of the named components configured in [Actor Components](<../../../../Editor User Guide/Actor Components/Overview.md#configuration>). Its `name` is a read-only string. Each Actor has separate instances. Use `actor:findComponentByName(name)` to read or change public members and call methods on one instance. For example, a torch may have a Light named `Lantern`.
 
-### Functions and events
+```lua
+local Engine = require("Engine")
+local lamp = actor:findComponentByName("Lantern")
+if Class.isInstance(lamp, Engine.LightComponent) then
+    lamp.lightRadius = 48
+end
+```
 
-| Method | Parameters | Returns | Notes |
-|---|---|---|---|
-| `onAttach` | `owner: any` | `any[]` | — |
+Check the concrete type before using a specialised method such as [`Engine.EmitterComponent`](<Time Rendering and Particles.md#emittercomponent>)’s `getEmitter()`. In a Blueprint, check the **Find Component by Name** output with `IsValidValue` before passing the component to `GetAttr` or `SetAttr`.
+
+The engine calls `onAttach(owner)` during map initialisation after the Actor’s `onCreate`. A Lua component overriding it calls `Engine.Component.onAttach(self, owner)` first and returns an array of spawned Actors or `{}`. Returning an array alone does not spawn the Actors.
+
+Game code cannot add, remove, replace, rename, reorder or reattach components. `addChild` and `removeChild` operate on the Actor hierarchy independently.
 
 ## InstancedSpriteComponent
 
 **Inherits:** `Engine.Component`
 
-Attach one [instanced sprite component](<../../../../Editor User Guide/Actor Components/InstancedSprite.md>) to an Actor to draw many regions of one atlas together. In an Actor’s `onCreate`, the following Lua code creates one sprite and switches its frame without changing its ID. If the Blueprint already supplies a component, use `self.instancedSpriteComp` directly to keep its presets.
+Configure one [instanced sprite component](<../../../../Editor User Guide/Actor Components/InstancedSprite.md>) named `Trees` in the Blueprint. Give it an atlas at least 64 × 32 pixels in size. In `onCreate`, this example adds a sprite to the existing group and changes its frame without changing its ID. You can also use `self:getInstancedSpriteComponent()` to find the group regardless of its name.
 
 ```lua
 local Engine = require("Engine")
-local group = Engine.InstancedSpriteComponent.new({
-    texture = "/Game/Assets/Characters/actors/classic-cha-braver01.png"
-})
-self.instancedSpriteComp = group
+local group = self:findComponentByName("Trees")
+if not Class.isInstance(group, Engine.InstancedSpriteComponent) then
+    return
+end
 local id = group:addInstance(Engine.SpriteInstance.new({
     position = sf.Vector2f.new(64, 32),
     textureRect = sf.IntRect.new(0, 0, 32, 32)
@@ -214,7 +222,9 @@ local id = group:addInstance(Engine.SpriteInstance.new({
 group:setInstanceTextureRect(id, sf.IntRect.new(32, 0, 32, 32))
 ```
 
-The component owns its atlas path (`texture`, empty disables drawing), `material` (empty selects the default), `materialParameters` (initially empty) and `instances` (initially empty). Changing the material clears its parameters. Read these fields on the component. The Actor keeps its own material and can have a separate main sprite. A component can belong to only one Actor at a time.
+The component owns its atlas path (`texture`, empty disables drawing), `material` (empty selects the default), `materialParameters` (initially empty) and `instances` (initially empty). Changing the material clears its parameters. Read these fields on the component. The Actor keeps its own material and can have a separate main sprite. The component stays with its original Actor. Each Actor can have at most one such component.
+
+Lua’s `clonePreset()` returns a detached `Engine.InstancedSpriteComponent` for a preview. It shares the atlas and copies the material parameters and sprite list. Use the copy’s own IDs. Modifying it leaves the original intact.
 
 ### SpriteInstance
 
@@ -251,7 +261,9 @@ The following component methods return ID arrays in draw order. They test axis-a
 - `getInstancesOverlappingRect(rect)`, `getInstancesOverlappingCircle(center, radius)` and `getInstancesOverlappingActor(actor)` test an `sf.FloatRect`, a circle in world pixels or the Actor’s main bounds. Dimensions and radius must be non-negative.
 - `lineTrace(start, end)` returns one ID for the nearest segment hit, or `0` on a miss. Both endpoints are `sf.Vector2f` in world pixels. The last drawn instance wins a tie.
 
-`getInstanceRevision()` is a Lua-only change counter for the displayed instance list. Changing the atlas or material does not increment it. Use the IDs above to identify sprites.
+In Lua, `getInstanceIdAt(index)` returns the ID at a zero-based draw index or `0` if out of range. `getInstanceIndex(id)` returns that index or `-1` for an unknown ID. `moveInstance(id, index)` moves a sprite without changing IDs. It returns `false` for an unknown ID or an invalid destination.
+
+`getInstanceRevision()` tracks changes to the list and draw order, including replacement of a nonempty list with equal values and new IDs. Changing only the atlas or material leaves this counter unchanged. These four methods are Lua-only.
 
 ### InstancedSpriteHit
 
@@ -263,8 +275,9 @@ Magic Tower and Bullet Hell dispatch these events during movement. For your own 
 
 ```lua
 function Pickups:onInstanceOverlap(other, hits)
+    local group = self:getInstancedSpriteComponent()
     for _, hit in ipairs(hits) do
-        if hit.actor == self and hit.component ~= nil and hit.component == self.instancedSpriteComp then
+        if hit.actor == self and hit.component ~= nil and hit.component == group then
             hit.component:removeInstance(hit.instanceId)
         end
     end
@@ -275,12 +288,16 @@ end
 
 **Inherits:** `Engine.Component`
 
-Attached to `Actor.billboardComp` to display stacked upright text and image labels above an Actor's head. For editor configuration, see [Billboard Component](<../../../../Editor User Guide/Actor Components/Billboard.md>).
+One [Billboard](<../../../../Editor User Guide/Actor Components/Billboard.md>) displays a stack of upright text and images above the Actor’s head.
 
 | Property | Type | Default | Description |
 |---|---|---|---|
 | `items` | `Engine.BillboardItem[]` | `[]` | Image and text items ordered from top to bottom. |
 | `showRange` | `float` | `128` | Maximum player-to-Actor world-position distance in map logical pixels (inclusive). |
+
+In Lua, `getItemCount()` returns the number of rows. `getItemIdAt(index)` returns the item ID at a zero-based index or `0` for an invalid index. `getItemIndex(id)` returns the current index or `-1`. IDs belong to one component. Replacing `items` invalidates all prior IDs, even when the new entries look identical.
+
+`getItem(id)` returns a copy and raises an error for an unknown ID. `addItem(item)` appends a row and returns its ID. `updateItem(id, item)`, `moveItem(id, index)` and `removeItem(id)` return a boolean. An unknown ID or invalid destination returns `false`. The other rows keep their IDs. `getItemRevision()` tracks changes. These methods are Lua-only.
 
 ### BillboardItem
 
@@ -296,7 +313,7 @@ Text renders with the system default font and images render at native pixel size
 
 ### Visibility and animation
 
-Display requires the player to be within `showRange` and the Actor bounds to intersect the Camera view, subject to Actor/ancestor visibility, map region activity and layer visibility (`tickable` does not affect display). The stack draws after its Actor and attached emitter — allowing later Actors and layers to cover it — and clips to the map window.
+Display requires the player to be within `showRange` and the Actor bounds to intersect the Camera view, subject to Actor/ancestor visibility, map region activity and layer visibility (`tickable` does not affect display). The stack draws after its Actor and all its attached emitters — allowing later Actors and layers to cover it — and clips to the map window.
 
 Entrance and exit rise and fade over `0.35` seconds using four system curves (default keys use linear interpolation and constant extrapolation):
 
@@ -313,7 +330,7 @@ Animation opacity multiplies item alpha. Reversing a transition continues smooth
 
 **Inherits:** `Engine.Component`
 
-Attached to `Actor.lightComp` to emit dynamic point light from an Actor. For editor configuration, see [Light Component](<../../../../Editor User Guide/Actor Components/Light.md>).
+An Actor can carry one dynamic point light. Add a [Light](<../../../../Editor User Guide/Actor Components/Light.md>) in the Blueprint and change its public properties on the component.
 
 ### Properties
 

@@ -115,7 +115,7 @@ The primary modifier is `Ctrl` on Windows and `Command` on macOS.
 In a graph window, `F9` toggles a breakpoint on one selected, reachable execution node. The [Blueprint debugger](<Run Debug and Package.md#blueprint-debugger>) handles `F5`, `F10`, `F11` and `Shift+F11` while paused. At an error pause only `F5` resumes execution.
 
 - World maps, curves and reference trees fit their contents again. Other views return to their default scale, normally 100%. In File Explorer, only the current tab changes. The shortcut leaves Actor and asset properties unchanged and is inactive while editing text or numbers.
-- **Context-specific `F2` rename:** Renames the selected event tab (Blueprint editor), Common Function (Common Functions window), file (File Explorer on Windows/Linux; unavailable on macOS) or time tag (animation or common particle editor). Windows do not display an `F2` hint.
+- **`F2`** renames the selected event tab in the Blueprint editor. With focus in the component list, it renames a component declared in the current Blueprint. The Actor root and inherited components cannot be renamed there. The same key renames a Common Function in the Common Functions window, a time tag in the animation or common particle editor, or a file in File Explorer on Windows and Linux. File Explorer on macOS does not support `F2`. The shortcut works even without a visible hint.
 - **Dialog keys:** Single-button hint and error dialogs close with `Enter`, `Return`, `Space` or `Escape`. Confirmation dialogs confirm with `Enter`, `Return` or `Space`, and cancel with `Escape`.
 
 ## Editing and saving

@@ -5,7 +5,7 @@ Le modèle Tour magique inclut les exemples de Mixins de script ci-dessous. Chac
 | Script | Capacité parentale | Comportement |
 |---|---|---|
 | `Consumables/Bottle.lua` | Acteur avec collision | Détecte le joueur, restaure `HP`, joue un son configuré et détruit l’objet à ramasser. |
-| `Consumables/Gem.lua` | Acteur avec collision | Ajoute une valeur à un attribut direct du joueur ou au champ correspondant d’un composant. |
+| `Consumables/Gem.lua` | Acteur avec collision | Applique un effet additif à l’attribut numérique du joueur désigné par `ATTR_key`. |
 | `Doors/Door.lua` | `DoorBase` | S’ouvre à la collision et se protège contre les ouvertures répétées. |
 | `Doors/KeyDoor.lua` | Blueprint de porte à Mixin de script | Exige et consomme un objet configuré des données générales avant d’appeler la méthode de collision parente. |
 | `Doors/ConditionDoor.lua` | `DoorBase` | N’active la scrutation que lorsqu’une variable de jeu est configurée, et ouvre la porte une fois le seuil atteint. |

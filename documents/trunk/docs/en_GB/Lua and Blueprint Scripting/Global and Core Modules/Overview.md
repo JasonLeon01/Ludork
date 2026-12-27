@@ -33,4 +33,4 @@ Load native modules by root name (`require("Engine")`) and project modules by th
 | Attributes, abilities, Effects and gameplay tags | [GlobalCore Gameplay API](<Global APIs/Gameplay.md>) |
 | Texture, font, shader and sound loading (`/Game/Assets/...` paths) | [GlobalCore: Resource Managers](<Core Modules/GlobalCore/Resource Managers.md>) |
 | `EventBus`, JSON data, resource-file constants, save previews and the `Engine` module root | [Engine: Events and Module Root](<Core Modules/Engine/Events and Module Root.md>) |
-| Component metadata, serialisation helpers and colour helpers | [GlobalFunctions Lua API](<Core Modules/GlobalFunctions.md>) |
+| Component definitions, live components and colour helpers | [GlobalFunctions Lua API](<Core Modules/GlobalFunctions.md>) |

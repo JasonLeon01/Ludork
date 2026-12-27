@@ -9,8 +9,8 @@
 - **材质**：即使 `material = ""`，也可单独设置每个 Actor 的 `surfaceProperties`。多个 Actor 可共享同一 `Data/Materials/...json` 资产并使用各自的参数覆盖；请先指定 `material` 再设置 `materialParameters`，运行时修改若需跨存档保留须显式记录。材质不会改变移动速度。参见[材质资源](<../../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/地图与材质.md#材质资源>)。
 - **墙镜**：`Map_03` 的 `floor` 层放置了三个 `BP_Mirror` 实例，各通过 `defaultRect` 从 `/Game/Assets/Characters/blocks/classic-mirrors.png` 选取对应帧，并配合同布局的 `/Game/Assets/Masks/classic-mirrors-mask.png`（`reflectionMask`）区分金属镜框与玻璃区域。`Reflection` 材质参数 `reflectUpwards = true`、`reflectionStrength = 0.8` 配合 Actor 自身的 `surfaceProperties.lightingWeight = 0`，使镜框与玻璃高光在暗处依然清晰，同时镜中物体保留各自受光效果。宽 32 像素、高 `h` 像素的镜面以 `defaultOrigin = (16, h)` 锚定在底边中点，三者共用 `defaultTranslation = (16, 44)`，将[反射轴](<../../编辑器用户指南/材质.md#湖面与墙镜>)落在所在格子下沿下方 12 像素处。
 - **可见性（`Actor.visible`）**：默认为 `true`。直接赋值仅更新当前 Actor（`getVisible()` 读取该值）；`setVisible(value, applyToChildren = true)` 可向子代传播。自身或祖先隐藏的 Actor 不会渲染、遮挡光线、碰撞、触发重叠（overlap）、占用寻路格或响应地图点击交互，隐藏的敌人也不贡献移动危险或进入怪物手册列表。修改可见性会刷新受影响的缓存，同时保留实例、维持 `Tick` 活跃，并保持碰撞与动画设置不变。
-- **粒子发射器（`emitterComp`）**：配置 `Engine.EmitterComponent` 可附加[通用粒子](<../../编辑器用户指南/通用粒子.md>)特效，特效跟随 Actor 变换并按列表顺序紧接宿主前后绘制。隐藏或休眠的 Actor 会冻结 GPU 播放，同时保留状态与手动暂停设置；销毁、世界逐出、地图替换与场景退出会释放特效。
-- **公告板与子 Actor**：通过 `billboardComp`（[`Engine.BillboardComponent`](<../../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/玩法类型.md#billboardcomponent>)）在玩家靠近时显示头顶图像或文本，通过 `childActorComp` 挂载嵌套子 Actor（如 `Enemy` 伤害读数，参见 [ChildActor 组件](<../../编辑器用户指南/Actor 组件/ChildActor.md>)）。编辑器组件配置（含光源）见 [Actor 组件](<../../编辑器用户指南/Actor 组件/概述.md>)。
+- 每个 [`Engine.EmitterComponent`](<../../编辑器用户指南/Actor 组件/Emitter.md>) 挂载一个[通用粒子](<../../编辑器用户指南/通用粒子.md>)特效。各个具名发射器跟随 Actor 变换，按组件顺序紧邻宿主之前或之后绘制。隐藏或休眠会冻结 GPU 播放并保留手动暂停状态。销毁 Actor、卸载所在区域、更换地图或退出场景都会释放播放实例。
+- 用 [`Engine.BillboardComponent`](<../../Lua 与蓝图脚本/全局与 Core 模块/Core Modules/Engine/玩法类型.md#billboardcomponent>) 在玩家接近时显示头顶图文。`Enemy` 用名为 `DamageText` 的 [`ChildActorComponent`](<../../编辑器用户指南/Actor 组件/ChildActor.md>) 显示伤害提示。配置方法和光照见[Actor 组件](<../../编辑器用户指南/Actor 组件/概述.md>)。
 
 ### 条件出现
 
@@ -27,7 +27,7 @@
 - **统一注册表**：`WorldGameMap` 维护单一世界坐标 Actor 注册表；跨越已就绪子地图边界时，同一实例会重新归属新子地图。空洞属于大地图的一部分：带碰撞的 Actor 无法进入未加载的摆放区，无碰撞的根 Actor 则进入休眠并异步请求未加载区域。
 - **区块激活**：仅位于 `Active` 状态 32×32 格区块中的根 Actor 参与模拟与渲染。离开区块时触发 `onWorldSleep()`，返回时触发 `onWorldWake(elapsedSeconds)`，两者均不替代 `onCreate` 或 `onDestroy`。从未激活过的 `Prepared` 根 Actor 不接收生命周期回调，也不进入玩法查询结果。
 - **绘制顺序与图层**：图块与 Actor 按清单的 `layerOrder` 绘制，仅运行时图层按首次使用顺序追加，玩家在所属图层中始终最后绘制。隐藏子地图的图块图层会同步将对应 Actor 从颜色与光照表面中隐藏。
-- **查找与屏蔽**：`getActorByTag` 在不加载缺失子地图的前提下查找 `Active` Actor 及激活后休眠的驻留根 Actor；被逐出的 Actor 在重新加载前保持缺失。`SceneMap:recordDestroyedActorTag` 会在驻留数据及未来子地图载荷中屏蔽该标签且不加载缺失子地图（阻止生命周期执行、查找或在逐出后重现），而 `recordDestroyedActor` 仅负责写入记录。
+- **查找与屏蔽**。`getActorByTag` 可查找处于 `Active` 状态的 Actor 和激活后休眠的驻留根 Actor，不会加载尚未载入的区域。对普通地图标签，`SceneMap:recordDestroyedActorTag` 会屏蔽当前驻留区域和后续加载区域中匹配该标签的子树。场上的 Actor 可能收到 `onDestroy`。对[玩家随身子项](<../../Lua 与蓝图脚本/默认玩法/运行时数据、配置与存档.md#子-actor-持久化>)，调用只会为对应队员写入销毁记录。
 
 ## 移动、寻路与动画
 

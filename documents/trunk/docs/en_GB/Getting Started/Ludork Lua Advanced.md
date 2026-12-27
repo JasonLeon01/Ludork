@@ -26,7 +26,7 @@ return class(Pickup, Actor)
 
 ### Defaults and instance state
 
-Editable or inheritable defaults belong on the definition table before finalisation, including metadata fields, component defaults, `default*` spawn values and Blueprint-overridable identifiers.
+Set editable and inheritable defaults on the definition table before finalising the class. These include fields described by metadata, `default*` spawn values and identifiers that Blueprints may override. Declare [named components](<../Lua and Blueprint Scripting/Blueprint Scripting/Metadata Schema and Decorators.md#named-actor-components>) in the Actor’s metadata.
 
 `init` applies constructor arguments and creates per-instance state. Copy mutable class defaults whenever each instance must own an independent value:
 

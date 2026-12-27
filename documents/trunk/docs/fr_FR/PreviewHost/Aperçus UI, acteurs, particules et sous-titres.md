@@ -20,6 +20,8 @@ Sélectionner un fichier JSON Blueprint dans un sélecteur de fichiers affiche u
 
 Les miniatures de l’**Explorateur de fichiers** et les surfaces d’édition de Blueprint d’acteur affichent les apparences résolues : la région de texture, l’animation de personnage, `surfaceProperties`, `material` et `materialParameters` proviennent des valeurs courantes du Blueprint, les instances de carte appliquant leurs propres surcharges. Toute modification des valeurs par défaut héritées (y compris Annuler/Rétablir) actualise les aperçus concernés.
 
+L’aperçu dans l’éditeur de Blueprint inclut les acteurs enfants et les effets des émetteurs. La modification d’un Blueprint enfant, d’une particule ou d’une courbe utilisée par cette particule actualise l’aperçu du parent sans avoir à le rouvrir. Le cadrage tient compte des sprites visibles et de la position des émetteurs, y compris pour les groupes de sprites éloignés de l’origine d’un acteur sans texture principale. Les scènes statiques se redessinent lors des modifications. Les animations, particules et matériaux continuent à évoluer tant que l’aperçu est visible.
+
 Voir [Placement des acteurs et Infos acteur](<../Guide de l’éditeur/Blueprints, fonctions communes et acteurs.md#placement-des-acteurs-et-infos-acteur>) pour la sélection des Blueprints et la modification des instances, et [Aperçus de carte et de monde](<Aperçus de carte et de monde.md>) pour l’éclairage de carte, les aides de sélection et l’affichage du Débogage en direct.
 
 ## Aperçus de matériaux

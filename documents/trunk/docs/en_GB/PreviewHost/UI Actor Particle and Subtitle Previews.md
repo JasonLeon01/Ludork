@@ -20,6 +20,8 @@ Selecting a Blueprint JSON file in a file selector previews its current appearan
 
 **File Explorer** thumbnails and Actor Blueprint editing surfaces display resolved appearances: texture regions, character frame animation, `surfaceProperties`, `material` and `materialParameters` come from current Blueprint values, with map instances applying their own overrides. Updating inherited defaults (including Undo/Redo) refreshes affected previews.
 
+The Blueprint editor’s preview includes child Actors and emitter effects. Editing a child Blueprint, particle or particle curve refreshes the scene without reopening the parent. The view frames visible sprites and emitter positions, including sprite groups far from an Actor with no main texture. Static scenes redraw on changes. Animations, particles and materials keep updating while the preview is visible.
+
 See [Actor placement and Actor Info](<../Editor User Guide/Blueprints Common Functions and Actors.md#actor-placement-and-actor-info>) for selecting Blueprints and editing instances, and [Map and World Previews](<Map and World Previews.md>) for map lighting, selection aids and Live Debug display.
 
 ## Material previews

@@ -6,6 +6,8 @@
 
 **Inherits:** `Source.MapActors.ConditionalActor`, `Source.Battler` (see [Source.MapActors.ConditionalActor](<ConditionalActor.md>) for inherited visibility conditions).
 
+The [`ChildActorComponent`](<../../../Lua and Blueprint Scripting/Source Classes/ChildActorComponent.md>) named `DamageText` creates a [damage readout](<EnemyDamageText.md>) by default. Child Blueprints inherit this component. Set its `className` to an empty string to omit the readout. Other child components can be configured independently.
+
 The Blueprint editor synthesises a read-only `attributes` preview of `Source.Configs.GeneralDataTypes.EnemyAttributeSet`. The preview is not serialised into the Blueprint JSON.
 
 ## Properties
@@ -13,7 +15,6 @@ The Blueprint editor synthesises a read-only `attributes` preview of `Source.Con
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `ID` | `string` | `"FILL_IT_BY_YOURSELF"` | `Enums.GeneralData.Enemy` enum selector. |
-| `childActorComp` | `Source.Components.ChildActorComponent` | Damage-text child | Component. |
 | `collisionEnabled` | `bool` | `true` | — |
 | `animatable` | `bool` | `true` | — |
 | `animateWithoutMoving` | `bool` | `true` | — |

@@ -245,8 +245,12 @@ Each entry of `track.forceFields` has the [force-field settings and limits](<../
 To make particles follow a moving player, set `targetSpace` to `world` and `targetParameter` to `"Target"` on an attraction or vortex field. In the update callback, pass the current map position in logical pixels.
 
 ```lua
-local emitter = actor.emitterComp:getEmitter()
-emitter:setVector2Parameter("Target", playerPosition)
+local Engine = require("Engine")
+local sparks = actor:findComponentByName("Sparks")
+if Class.isInstance(sparks, Engine.EmitterComponent) then
+    local emitter = sparks:getEmitter()
+    emitter:setVector2Parameter("Target", playerPosition)
+end
 ```
 
 For UI, obtain the emitter with `emitterView:getEmitter()` and use the parent Canvas’s logical coordinates. All matching fields on the emitter share the same value.
@@ -285,7 +289,7 @@ Snapshot returned by `Emitter:getStatistics()` (`ludork::runtime::graphics::Emit
 
 **Inherits:** `Engine.Component`
 
-Attached to `Actor.emitterComp` to play a GPU particle effect anchored to an Actor (accepts only an `Actor` owner via the standard Component attachment protocol). For editor configuration, see [Emitter Component](<../../../../Editor User Guide/Actor Components/Emitter.md>).
+Each named [Emitter component](<../../../../Editor User Guide/Actor Components/Emitter.md>) plays an independent GPU particle effect anchored to its owning Actor. Multiple components can use the same resource.
 
 | Property | Type | Default | Description |
 |---|---|---|---|
@@ -299,7 +303,7 @@ Attached to `Actor.emitterComp` to play a GPU particle effect anchored to an Act
 Ownership and lifecycle rules:
 
 - `getEmitter()` lazily returns its `Engine.Emitter`; changing or clearing `resource` releases the previous instance. Runtime particle state is not serialised.
-- Replacing `actor.emitterComp` or assigning `nil` clears the previous component's playback immediately, even if the Actor is dormant or another reference retains the old component or emitter. Normal map spawning invokes `onAttach(actor)`; components installed after spawning must also be attached through the Component protocol to join scene playback.
+- The engine attaches all configured emitters. Components with `beforeActor = true` draw in component order before the Actor. The rest draw in component order just after it. Changing one emitter’s parameters does not affect its neighbours.
 - Map rendering keeps normal Actor-list and layer order. Invisible and dormant Actors freeze playback without changing its pause flag; destruction, region eviction, map replacement and scene shutdown clear and release playback. The component holds a weak Actor reference and owns only its playback instance.
 
 ## EmitterView

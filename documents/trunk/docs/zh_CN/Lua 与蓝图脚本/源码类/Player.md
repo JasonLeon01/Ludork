@@ -20,6 +20,6 @@
 |---|---|---|---|
 | `InitPlayer` | `path: string` | `Source.MapActors.Player` | 静态方法。根据蓝图类路径构造 Player 并记录其类路径。 |
 | `FromDict` | `data: SaveData` | `Source.MapActors.Player` | 静态方法。根据保存的 `playerClass`、`tag` 与 `position` 重建 Player。 |
-| `asDict` | — | `SaveData` | 为 `Source.MapGameInstance` 序列化 `{ playerClass, tag, position }`。 |
+| `asDict` | — | `SaveData` | 为 `Source.MapGameInstance` 序列化 `{ playerClass, tag, position }`。保存队伍时，`SaveCodec` 会在玩家记录中补充可选的 [`childActors` 字段](<../默认玩法/运行时数据、配置与存档.md#子-actor-持久化>)。 |
 | `getClassPath` | — | `string` | 返回可重建的蓝图类路径。 |
 | `setClassPath` | `path: string` | — | 设置可重建的蓝图类路径。 |

@@ -20,7 +20,7 @@ The readout follows its enemy through world streaming. It checks visibility and 
 | `collisionEnabled` | `bool` | `false` | — |
 | `requiredItemID` | `string` | `"EnemyBook"` | `Enums.GeneralData.Item` enum selector. |
 | `textConfig` | `string` | `"Enemy/DamageReadout"` | Text configuration key for the damage readout. |
-| `damageTextOffset` | `sf.Vector2f` | `sf.Vector2f(0, 0)` | Render offset for the damage readout. |
+| `damageTextOffset` | `sf.Vector2f` | `sf.Vector2f(0, 0)` | Extra offset from the child Actor’s attachment position. A zero offset preserves the component’s `relativePosition`. |
 
 ### Functions and events
 

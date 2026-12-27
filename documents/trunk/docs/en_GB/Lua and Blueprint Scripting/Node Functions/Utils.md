@@ -27,9 +27,9 @@
 | `GetAnimVisualLength` | `animName: string` | `value: float` | Pure. `Enums.Animation` selector. Returns the animation visual duration. |
 | `SUPER` | `obj: any`, `params: any[] = {}` | `value: bool` | Invokes the parent Blueprint event implementation on `obj`. |
 | `SELF` | — | `value: any` | Pure. Returns the current graph owner. |
-| `GetAttrRef` | `obj: any`, `attrName: string` | `value: any` | Pure. Returns a mutable reference to a component field or object attribute. |
-| `GetAttr` | `obj: any`, `attrName: string` | `value: any` | Pure. Reads a component field or object attribute. |
-| `SetAttr` | `obj: any`, `attrName: string`, `value: any` | — | Writes a component field or object attribute. |
+| `GetAttrRef` | `obj: any`, `attrName: string` | `value: any` | Pure. Returns a mutable reference to the named attribute of `obj`. |
+| `GetAttr` | `obj: any`, `attrName: string` | `value: any` | Pure. Reads the named attribute of `obj`. |
+| `SetAttr` | `obj: any`, `attrName: string`, `value: any` | — | Writes the named attribute of `obj`. |
 | `GetScene` | — | `value: GlobalCore.SceneBase` | Pure. Returns the active Scene from `SceneManager`. |
 | `IsValidValue` | `value: any` | `value: bool` | Pure. Returns `true` when `value` is not `nil`. |
 | `ToShortNumber` | `value: any = 0` | `value: any` | Pure. Formats a number using compact short notation. |
@@ -43,9 +43,9 @@
 | `BackToTitle` | — | — | Returns to the title Scene. |
 | `Print` | `message: any = ""` | — | Logs `message` to the console output. |
 | `EXEC` | `script: string = ""` | — | Executes a Lua script string. |
-| `GetSelfAttr` | `attrName: string` | `value: any` | Pure. Reads a component field or attribute on the current graph owner. |
-| `SetSelfAttr` | `attrName: string`, `value: any` | — | Writes a component field or attribute on the current graph owner. |
+| `GetSelfAttr` | `attrName: string` | `value: any` | Pure. Reads an attribute of the current graph owner. |
+| `SetSelfAttr` | `attrName: string`, `value: any` | — | Writes an attribute of the current graph owner. |
 | `IfPlayerOverlaps` | — | `value: bool` | Pure. Returns whether the Player overlaps the current Actor. |
 | `IfGameVar` | `varName: string = ""`, `op: string = "=="`, `value: any` | `bool` | Execution branches: `TRUE` (`true`), `FALSE` (`false`). `op` drop-down: `==`, `!=`, `<`, `<=`, `>`, `>=`. `InstVar` on `varName`; `InstVarValue` binds `value` to `varName`. |
 
-`GetAttr` and a read through `GetAttrRef` both return the component field value when it is non-nil; otherwise they read the object's attribute. Both preserve `false`, `0` and empty strings, and both raise an error when no non-nil value exists. Reading an Actor's `tag` returns its string value, which can connect directly to the `refActorTag` input of dialogue nodes.
+`GetAttr` and reads through `GetAttrRef` preserve `false`, `0` and empty strings. A missing attribute or `nil` value raises an error. Pass the object that owns the attribute. For example, read `tag` on the Actor for a dialogue node’s `refActorTag`. To read `offset` on one of several emitters, use [`findComponentByName`](<../Global and Core Modules/Core Modules/Engine/Gameplay Types.md#component>), check the result with `IsValidValue` and pass the component as `obj`.

@@ -38,9 +38,9 @@
 | `showFloorTeleporter` | — | — | 打开楼层传送器窗口。默认执行出口。 |
 | `showShopRecords` | — | — | 打开已访问商店列表（Lua 调用方会收到表示是否打开成功的布尔值）。默认执行出口。 |
 | `openMenu` | — | — | 打开游戏内菜单。默认执行出口。 |
-| `recordAddedActor` | `actor: Engine.Actor` | — | 在地图持久化状态中记录新增的 Actor。默认执行出口。 |
+| `recordAddedActor` | `actor: Engine.Actor` | — | 仅记录有地图标签的新增根 Actor。已挂接的子项会跳过。默认执行出口。 |
 | `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | 记录 Actor 当前位置；传入显式 `position` 时记录指定位置。默认执行出口。 |
-| `recordDestroyedActor` | `actor: Engine.Actor` | — | 在地图持久化状态中记录已销毁的 Actor。默认执行出口。 |
+| `recordDestroyedActor` | `actor: Engine.Actor` | — | 只记录销毁状态，场上的 Actor 继续运行。默认执行出口。 |
 
 ### 脚本操作与生命周期
 
@@ -64,4 +64,4 @@ Lua 还可调用 `showVoiceMessage(name, message, voiceFileName, refActor, minDi
 
 `getGameMap` 返回 `Global.GameMap` 或兼容的 `WorldGameMap`。`gotoMapAndPos` 接受清单路径加世界坐标，或已摆放子地图路径加局部坐标，并将世界清单路径保存为主玩家所在地图。`blockTransition` 仅跳过转场遮罩，不跳过目标就绪检查。
 
-大地图的 Actor 记录归属世界清单，地形改动则按子地图路径与局部格坐标存储。`recordActorPosition` 会更新已移动根 Actor 的归属关系；可选参数 `position` 默认为 `nil`（记录当前位置），显式传入 `sf.Vector2i` 时记录指定位置。`recordDestroyedActorTag` 会释放匹配到的驻留项的条件订阅并抑制其子树，不派发销毁事件也不触发子地图 I/O；`recordDestroyedActor` 仅写入记录。
+大地图的 Actor 记录归属世界清单，地形改动则按子地图路径与局部格坐标存储。仅记录根 Actor 时，`recordActorPosition` 才会更新其所属区域。记录[子 Actor 的位置](<../../../Lua 与蓝图脚本/默认玩法/运行时数据、配置与存档.md#子-actor-持久化>)不会改变根 Actor 的归属。可选参数 `position` 默认为 `nil`（记录当前位置），显式传入 `sf.Vector2i` 时记录指定位置。对普通地图标签，`recordDestroyedActorTag` 会释放驻留对象的条件订阅并屏蔽对应子树，不会加载尚未载入的区域。对玩家随身子项，它只为当前队员写入销毁记录，保留订阅和当前实例。`recordDestroyedActor` 仅写入记录。

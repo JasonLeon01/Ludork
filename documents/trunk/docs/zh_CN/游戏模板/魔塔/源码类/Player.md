@@ -55,7 +55,7 @@
 | `init` | `texture?`, `tag?` | — | 构造 Attribute Set、Ability System 以及空的背包与装备状态。 |
 | `InitPlayer` | `playerPath: string`, `applyInitialEquipment?: bool = true` | `Source.MapActors.Player` | 静态方法。按蓝图类路径构造 Player，并可选应用职业（Class）初始装备。 |
 | `FromDict` | `data: table` | `Source.MapActors.Player` | 静态方法。恢复基础值、背包能力、装备效果与 State 效果，不应用职业初始装备，也不执行成员图。 |
-| `asDict` | — | `SaveData` | 序列化稳定状态，不包含运行时效果句柄。 |
+| `asDict` | — | `SaveData` | 序列化稳定状态，不包含运行时效果句柄。保存队伍时，`SaveCodec` 会在玩家记录中补充可选的 [`childActors` 字段](<../../../Lua 与蓝图脚本/默认玩法/运行时数据、配置与存档.md#子-actor-持久化>)。 |
 | `activateItem` | `itemID: string` | `GlobalCore.GameplayAbilityResult` | 激活 `GeneralData.Item.<id>.onUse`。 |
 | `consumeMovementSpecialPath` | — | `sf.Vector2i[]` | 取出并清空已到达的地图格路径。 |
 | `setVirtualJoystickMoveOffset` | `offset: sf.Vector2i?` | — | 设置[虚拟摇杆](<../../../Lua 与蓝图脚本/默认玩法/窗口、菜单、输入与控件.md#虚拟摇杆>)持续移动的一格四向偏移量（由地图场景传入）；传入 `nil` 清除。 |

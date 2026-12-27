@@ -20,7 +20,7 @@ L’affichage des dégâts suit la mise en veille et le réveil de l’ennemi. I
 | `collisionEnabled` | `bool` | `false` | — |
 | `requiredItemID` | `string` | `"EnemyBook"` | Sélecteur d’énumération `Enums.GeneralData.Item`. |
 | `textConfig` | `string` | `"Enemy/DamageReadout"` | Clé de configuration de texte pour l’affichage des dégâts. |
-| `damageTextOffset` | `sf.Vector2f` | `sf.Vector2f(0, 0)` | Décalage de rendu pour l’affichage des dégâts. |
+| `damageTextOffset` | `sf.Vector2f` | `sf.Vector2f(0, 0)` | Décalage supplémentaire par rapport au point d’attache de l’acteur enfant. Un décalage nul conserve la valeur `relativePosition` du composant. |
 
 ### Fonctions et événements
 

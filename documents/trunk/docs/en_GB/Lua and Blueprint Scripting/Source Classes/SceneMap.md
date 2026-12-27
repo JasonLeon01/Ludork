@@ -25,11 +25,11 @@ Instance methods omit the implicit `self` receiver (`Source.Scenes.MapSceneBase`
 | `getGameMap` | — | `gameMap: Global.GameMap` | Pure. Returns the loaded `GameMap` or compatible `WorldGameMap`. |
 | `peekGameMap` | — | `Global.GameMap \| nil` | Lua only. Returns the loaded map or `nil` while unavailable. Use `getGameMap()` when a loaded map is required. |
 | `applyLoadedGame` | `inst: Source.GameInstance` | — | Rebinds the player and windows from `inst` and forces a map reload. |
-| `recordAddedActor` | `actor: Engine.Actor` | — | Records an added Actor in map persistence. |
-| `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | Records the Actor's current position, or explicit `position` when supplied. |
-| `recordDestroyedActor` | `actor: Engine.Actor` | — | Records a destroyed Actor in map persistence. |
+| `recordAddedActor` | `actor: Engine.Actor` | — | Records a tagged root Actor. Attached children are skipped. |
+| `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | Records the Actor's current position, or explicit `position` when supplied. For a [player’s child](<../Default Gameplay/Runtime Data Configuration and Saves.md#child-actor-persistence>), the save uses its live relative offset even if you supply a cell. |
+| `recordDestroyedActor` | `actor: Engine.Actor` | — | Records destruction without removing the live Actor. |
 
 ## Scene stack and world behaviour
 
 - **Map replacement and scene exit:** Cancel pending transfers and scene timers and discard deferred save/load requests. Pushing another Scene stops map BGM/BGS and clears weather and panorama; `SceneManager.popScene()` restores the map's configured audio and panorama without reloading the map or repeating Actor `onCreate`.
-- **Composite worlds:** `gotoMapAndPos(mapPath, pos, blockTransition?)` accepts world coordinates for a `_world.json` manifest or local coordinates for a placed child and records the manifest as the primary player's map. `recordDestroyedActorTag` suppresses a resident world Actor tree without loading absent children.
+- **Composite worlds:** `gotoMapAndPos(mapPath, pos, blockTransition?)` accepts world coordinates for a `_world.json` manifest or local coordinates for a placed child and records the manifest as the primary player's map. For ordinary world tags, `recordDestroyedActorTag` suppresses the resident tree without loading absent regions. For a [player’s child](<../Default Gameplay/Runtime Data Configuration and Saves.md#child-actor-persistence>), it records destruction for the current party member and leaves the live tree in place.

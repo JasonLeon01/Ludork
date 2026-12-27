@@ -25,11 +25,11 @@
 | `getGameMap` | — | `gameMap: Global.GameMap` | Pure。返回当前加载的 `GameMap` 或兼容的 `WorldGameMap`。 |
 | `peekGameMap` | — | `Global.GameMap \| nil` | 仅供 Lua 使用。返回已加载的地图，不可用时返回 `nil`。要求地图必须已加载时使用 `getGameMap()`。 |
 | `applyLoadedGame` | `inst: Source.GameInstance` | — | 根据 `inst` 重新绑定玩家与窗口，并强制重载地图。 |
-| `recordAddedActor` | `actor: Engine.Actor` | — | 在地图持久化中记录新增的 Actor。 |
-| `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | 记录 Actor 当前坐标，或在传入 `position` 时记录指定坐标。 |
-| `recordDestroyedActor` | `actor: Engine.Actor` | — | 在地图持久化中记录已销毁的 Actor。 |
+| `recordAddedActor` | `actor: Engine.Actor` | — | 仅记录有地图标签的新增根 Actor。已挂接的子项会跳过。 |
+| `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | 记录 Actor 当前坐标，或在传入 `position` 时记录指定坐标。对于[玩家随身的子项](<../默认玩法/运行时数据、配置与存档.md#子-actor-持久化>)，即使传入格坐标，存档也会使用实际相对偏移。 |
+| `recordDestroyedActor` | `actor: Engine.Actor` | — | 只记录销毁状态，场上的 Actor 继续运行。 |
 
 ## 场景栈与大地图行为
 
 - **地图替换与场景退出**：取消待处理的传送与场景计时器，并丢弃延迟的存读档请求。压入其他场景会停止地图 BGM/BGS 并清除天气与远景；`SceneManager.popScene()` 返回时会恢复地图配置的音频与远景，不重载地图也不重复执行 Actor `onCreate`。
-- **组合式大地图**：`gotoMapAndPos(mapPath, pos, blockTransition?)` 支持 `_world.json` 清单的世界坐标或已摆放子地图的局部坐标，并将清单路径记为主玩家当前地图。`recordDestroyedActorTag` 在不加载缺失子地图的前提下屏蔽驻留的大地图 Actor 树。
+- **组合式大地图**：`gotoMapAndPos(mapPath, pos, blockTransition?)` 支持 `_world.json` 清单的世界坐标或已摆放子地图的局部坐标，并将清单路径记为主玩家当前地图。对普通地图标签，`recordDestroyedActorTag` 会屏蔽驻留的 Actor 树，且不会加载尚未载入的区域。对[玩家随身子项](<../默认玩法/运行时数据、配置与存档.md#子-actor-持久化>)，它只为当前队员写入销毁记录，保留场上的子项及其后代。

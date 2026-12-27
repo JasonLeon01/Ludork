@@ -20,6 +20,6 @@ Les méthodes d’instance omettent le récepteur implicite `self` (`Source.MapA
 |---|---|---|---|
 | `InitPlayer` | `path: string` | `Source.MapActors.Player` | Statique. Construit un Player à partir d’un chemin de classe Blueprint et l’enregistre sur l’instance. |
 | `FromDict` | `data: SaveData` | `Source.MapActors.Player` | Statique. Reconstruit le Player depuis les champs enregistrés `playerClass`, `tag` et `position`. |
-| `asDict` | — | `SaveData` | Sérialise `{ playerClass, tag, position }` pour `Source.MapGameInstance`. |
+| `asDict` | — | `SaveData` | Sérialise `{ playerClass, tag, position }` pour `Source.MapGameInstance`. Lors de la sauvegarde du groupe, `SaveCodec` ajoute le [champ facultatif `childActors`](<../Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#persistance-des-acteurs-enfants>) à la fiche du joueur. |
 | `getClassPath` | — | `string` | Renvoie le chemin de classe Blueprint reconstructible. |
 | `setClassPath` | `path: string` | — | Définit le chemin de classe Blueprint reconstructible. |

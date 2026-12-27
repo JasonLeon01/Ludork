@@ -13,9 +13,9 @@
 |---|---|---|---|
 | `getGameMap` | — | `Global.GameMap` | 返回场景当前已加载的地图。 |
 | `getGameInstance` | — | `Source.GameInstance` | 返回持有变量与持久化状态的游戏实例。 |
-| `recordAddedActor` | `actor: Engine.Actor` | — | 在持久化状态中记录新增的 Actor。 |
-| `recordDestroyedActor` | `actor: Engine.Actor` | — | 在持久化状态中记录已销毁的 Actor。 |
-| `recordActorPosition` | `actor: Engine.Actor`, `position` | — | 记录 Actor 的地图位置。 |
+| `recordAddedActor` | `actor: Engine.Actor` | — | 仅记录有地图标签的新增根 Actor。已挂接的子项会跳过。 |
+| `recordDestroyedActor` | `actor: Engine.Actor` | — | 只记录销毁状态，场上的 Actor 继续运行。 |
+| `recordActorPosition` | `actor: Engine.Actor`, `position` | — | 记录 Actor 的地图位置。玩家随身子项的规则见[子 Actor 持久化](<../../../Lua 与蓝图脚本/默认玩法/运行时数据、配置与存档.md#子-actor-持久化>)。 |
 | `requestFloorStep` | `teleporter`, `step: int` | `bool` | 受理一次相邻楼层移动请求；`step` 必须为 `1` 或 `-1`。抵达时选择最近的、可见且未销毁的反方向楼梯。 |
 | `requestMapTransfer` | `teleporter`, `mapPath: string`, `position: sf.Vector2i`, `record?: bool = true` | `bool` | 受理一次前往指定地图格子的传送，不搜索楼梯；可选将出发与抵达端点分别记录在各自地图上。 |
 | `showDamageText` | `player`, `damage: number`, `delay: number` | — | 伤害大于零时才会在玩家当前位置显示飘字。延迟为零时立即显示，大于零时使用非阻塞计时器，单位为秒。更换地图或退出场景会取消待显示的飘字。 |

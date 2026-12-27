@@ -38,8 +38,7 @@ return _METADATA
 - **基础类型**：`bool`、`int`、`float`、`string`、`function`、`event`、`any` 与 `Pair`。
 - **SFML 与 Core 类型**：SFML 值使用 `sf.` 前缀。Core 与 Lua 类型写作 `{ "Module", "Type" }`，表示数组时在第二项末尾加上 `[]`。
 - **递归容器**：`T[]` 表示可变长度列表，`Dict[string, T]` 表示字符串键字典，`Tuple[T1, T2, ...]` 表示固定长度的异构数组（例如 `Dict[string, Tuple[string, any]]`、`Dict[string, int[]]` 或 `int[][]`）。
-- **组件与复合控件**：`component = true` 用于标记组件字段。复合控件按实际类型自动选择（向量、颜色、矩形与 `Pair`，其中 `Pair` 是二分量数值控件，并非异构的 `Tuple`）。`RectRangeVars` 为 `sf.IntRect` 附加纹理区域选择语义。
-- **作用域组件（`Meta = { ScopedComponent = true }`）**：运行时直接通过组件自身解析字段，不参与宿主的组件字段简写查找，并在挂载时保留显式留空的字段。例如，`instancedSpriteComp.material` 与宿主的 `material` 相互独立。
+- **复合控件**按字段类型选择。向量和颜色有专用控件，`Pair` 同时编辑两个数值。异构元组使用 `Tuple`。`RectRangeVars` 为 `sf.IntRect` 提供纹理区域选择功能。
 
 大写的 `Dict[...]` 与 `Tuple[...]` 仅表示元数据 Schema，不是 Standard 运行时中小写 `dict` 与 `tuple` 容器的构造函数。元数据默认值必须是可转换为 JSON 的纯数据，应使用普通 Lua 表，不得使用原生 `list`、`tuple` 或 `dict` 值。接受原生容器的运行时引脚必须声明限定类型（例如 `{ "_G", "list" }`）或将其纳入联合类型；`T[]` 引脚接受 Lua 数组，传入原生 `list` 需使用显式转换节点。
 
@@ -98,6 +97,53 @@ return _METADATA
 - **继承规则**：本地 `attrDefs` 之前，系统会先解析 Lua/原生元数据、当前启用的 Script Mixin 以及祖先蓝图的声明。子类同时继承类型与默认值：可在 `attrs` 中覆盖值，但不得在 `attrDefs` 中重复声明或更改继承类型。本地字段名不得与已有字段、方法或运行时保留名冲突（例如继承的 `speed` 或 Mixin 的 `needKeyCount` 属于值覆盖，无需重新声明）。
 - **严格校验**：所有已保存属性及带类型记录的嵌套成员均须有声明且符合对应 Schema。未知字段、缺失声明、无效 Schema 或声明冲突均会导致加载失败，并指出蓝图路径与字段名；编辑器与运行时不会自动推断缺失声明，也不会转换旧的无类型数据。
 - **其他图资产**：地图 `BPClassVarChanged` 条目只保存值，并按 Actor 类的继承 Schema 校验。纯图实现的公共函数与通用数据成员图不具备类声明。
+
+## 具名 Actor 组件
+
+Actor 蓝图将自身变量保存在 `attrs` 中。[组件列表](<../../编辑器用户指南/Actor 组件/概述.md#配置步骤>)按顺序将本地声明写入同级 `components` 数组。以下片段定义一个名为 `Smoke` 的发射器。
+
+```json
+{
+  "attrs": { "visible": true },
+  "components": [
+    {
+      "name": "Smoke",
+      "type": "Engine.EmitterComponent",
+      "attrs": { "resource": "Smoke", "offset": [0, 8] }
+    }
+  ]
+}
+```
+
+每项恰好包含三个字段，分别是 `name`、`type` 和对象 `attrs`。名称须非空、区分大小写，同一 Actor 上的本地项和继承项不能重名。名称不能含控制字符，首尾不能有空白。`type` 使用派生自 `Engine.Component` 的类的完整模块名和类型名。允许的字段和默认值由该类元数据定义。全部使用默认值时写 `"attrs": {}`。
+
+每个组件的成员都属于该具名项。例如，`Engine.InstancedSpriteComponent` 的 `material` 与 Actor 的 `attrs.material` 相互独立。把组件的材质设为 `""` 会选用默认材质，显式写入 `"instances":[]` 会用空列表覆盖继承的实例列表。
+
+省略成员会继承原值。对允许空值的成员，显式写入 `null` 表示清空。导出会保留这些空值，包括数组和元组中的空位。联合类型仍需使用包含 `$type` 和 `$value` 的包装对象。
+
+子蓝图保留继承组件的顺序，再追加本地组件。若只想调整 `Smoke` 的偏移，在子蓝图根对象中写 `"componentOverrides": {"Smoke": {"offset": [0, 12]}}`。若只调整一个地图实例，则把同一字段写在地图的 `BPClassVarChanged[地图标签]` 下。覆盖只能改动已有组件声明的成员。未知名称、重复声明和不匹配的成员类型都会导致校验失败。声明蓝图变量时不能使用保留名称 `components` 或 `componentOverrides`。
+
+Actor 类可通过类级 `Meta.Components` 声明可继承的默认组件。以下是魔塔 `Enemy` 的伤害数字配置。`type` 中最后两段名称相同，前一段是模块名的一部分，末段是该模块导出的类型名。
+
+```lua
+Meta = {
+    Components = {
+        {
+            name = "DamageText",
+            type = "Source.Components.ChildActorComponent.ChildActorComponent",
+            attrs = { className = "Source.MapActors.EnemyDamageText" }
+        }
+    }
+}
+```
+
+Lua 组件在类型的 `attrs` 元数据中声明可编辑成员。`init(values)` 收到当前实例解析后的配置。构造函数里明确写入的值优先生效，包括对原生属性的赋值以及显式写入的 `nil`。未写入的成员由引擎按配置补齐。如果只声明无参数的 `init()`，引擎在构造完成后应用配置。
+
+只读的 `name` 由引擎单独设置。以 `_` 开头的私有字段、`InvalidVars` 中的字段和只读字段都不能通过 `attrs` 或 `componentOverrides` 配置。标有 `BlueprintOnly` 的成员可以在蓝图中配置，地图实例不能覆盖。
+
+要限制每个 Actor 最多挂载一个该类型的组件，在组件类上设置 `Meta.UniqueComponent = true`。继承的组件和派生类型也计入限制。其余组件类型允许多个具名实例。
+
+Lua 类继承 Actor 蓝图时，也会继承蓝图的具名组件和成员覆盖。多个基类继承同一祖先时，该祖先的组件只出现一次。
 
 ## 枚举 Schema
 

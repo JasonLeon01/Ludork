@@ -4,11 +4,11 @@ Utilisez `Engine.InstancedSpriteComponent` pour dessiner plusieurs sprites ensem
 
 ## Configurer un groupe
 
-1. Dans la [liste des composants](<Vue d’ensemble.md#configuration>), ajoutez `instancedSpriteComp` au Blueprint ou ouvrez ce composant dans **Infos acteur** pour un acteur déjà placé.
+1. Dans la [liste des composants](<Vue d’ensemble.md#configuration>) du Blueprint, ajoutez un **Composant de sprites instanciés** et nommez-le `Trees`. Sélectionnez `Trees` pour modifier ses membres sous la liste. Chaque acteur peut avoir un seul groupe de ce type.
 2. Choisissez une image pour `texture`. Elle sert d’atlas commun à toutes les instances. Laissez `material` vide pour utiliser le rendu par défaut ou affectez un [matériau partagé](<../Matériaux.md#créer-et-affecter>).
 3. Cliquez sur **Ajouter une instance**. Dans `textureRect`, sélectionnez une zone de l’atlas ou cliquez sur **×** pour rétablir **Texture entière**. Chaque zone doit tenir dans l’image.
 4. Définissez `position` en pixels dans le repère de l’acteur : le pivot indiqué par `origin` (mesuré depuis le coin supérieur gauche de la zone sélectionnée) s’y place. Réglez `rotation` en degrés horaires, `scale` par axe (une valeur négative inverse l’axe) et `color` avec son canal alpha.
-5. Faites un clic droit sur une entrée pour la dupliquer, la supprimer ou la déplacer dans la liste. Quand la liste a le focus, appuyez sur `Inser` pour ajouter une instance à la fin, sur `Ctrl+D` ou `Commande+D` pour dupliquer la sélection et sur `Suppr` pour la supprimer. Confirmez, enregistrez et lancez **Exporter**.
+5. Faites un clic droit sur une entrée pour la dupliquer, la supprimer ou la déplacer dans la liste. Quand la liste a le focus, appuyez sur `Inser` pour ajouter une instance à la fin, sur `Ctrl+D` ou `Commande+D` pour dupliquer la sélection et sur `Suppr` pour la supprimer. Enregistrez le Blueprint et lancez **Exporter**.
 
 La numérotation suit l’ordre de dessin. Les dernières entrées recouvrent les premières. Le moteur dessine le groupe après le sprite principal de l’acteur, en un seul appel dans la passe de couleur principale. Pour intercaler un personnage entre deux rangées d’arbres, affectez les rangées à deux acteurs sur des calques de part et d’autre du personnage.
 
@@ -16,10 +16,20 @@ Le groupe reprend la teinte, l’opacité et le poids de l’éclairage de l’h
 
 ## Surcharges et interactions
 
-Un Blueprint enfant hérite du composant omis. Définir son propre composant remplace toute la configuration héritée. Dans **Infos acteur**, vous pouvez aussi ajouter un groupe à un seul acteur de la carte. Les membres omis héritent du Blueprint, mais la modification de la liste la remplace en entier. Supprimer la dernière entrée conserve une liste explicitement vide. Sélectionnez le composant surchargé et cliquez sur **−** pour rétablir le Blueprint ou retirer un groupe ajouté uniquement sur la carte.
+Un Blueprint enfant peut surcharger les membres du groupe hérité. Dans **Infos acteur**, sélectionnez le groupe existant pour modifier un acteur placé. Les instances de carte et le code du jeu ne peuvent ni ajouter, ni remplacer, ni supprimer le composant. Vous pouvez toujours ajouter, retirer et modifier les sprites de ce groupe.
+
+Modifier `instances` remplace toute la liste. Supprimer la dernière entrée conserve le composant. La liste du type intégré est vide par défaut. Dans le Blueprint qui déclare le composant, l’éditeur omet alors `attrs.instances` et désactive son bouton de réinitialisation. Dans un Blueprint enfant ou sur une instance de carte, vider la liste héritée enregistre la surcharge `[]`. La liste reste vide si le parent ajoute des sprites. Réinitialisez ce membre pour hériter à nouveau de la liste.
+
+Changer `material` efface les paramètres du matériau précédent. Définissez les valeurs de `materialParameters` sur le composant, indépendamment du matériau de l’acteur. Si vous choisissez un autre matériau que celui du parent, l’éditeur conserve les paramètres que vous saisissez même quand leurs valeurs coïncident avec celles du parent.
+
+Si le matériau change ailleurs pendant que vous modifiez ses paramètres dans **Infos acteur**, l’éditeur refuse la saisie en cours, vous avertit et actualise le panneau. Si plusieurs acteurs sont sélectionnés, il suffit que le matériau de l’un d’eux change pour que la saisie soit annulée pour toute la sélection. Vérifiez le matériau actuel avant de saisir à nouveau la valeur.
+
+L’éditeur vérifie le groupe avec les surcharges des Blueprints enfants et des acteurs placés. Si un atlas plus petit laisse une zone surchargée hors de l’image, ajustez ou réinitialisez cette zone au préalable. L’export vérifie aussi les groupes déclarés dans les métadonnées des classes Lua, même pour un Blueprint sans composant local.
 
 Activez `collisionEnabled` sur l’acteur pour que le groupe bloque le passage. Chaque sprite visible occupe les cases couvertes par son cadre englobant après transformation, pixels transparents compris. Une case entre deux arbres reste libre si aucun ne l’occupe. Désactivez les collisions pour les objets que le joueur ramasse en passant dessus.
 
 Utilisez les [identifiants stables des instances](<../../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Types de gameplay.md#instancedspritecomponent>) fournis par les résultats de détection ou par `getInstanceIds()` pour modifier les sprites individuellement. La suppression d’une entrée peut changer les numéros des autres. En Lua ou par des nœuds Blueprint, animez un sprite en changeant son rectangle de texture.
+
+Dans le graphe Blueprint, reliez la sortie `component` de **Obtenir le composant de sprites instanciés** à l’entrée `self` de **Ajouter une instance** ou d’un autre nœud d’instance. La liaison reste valide si le groupe change de nom. Si l’acteur peut ne pas avoir de groupe, testez le résultat avec `IsValidValue` et utilisez une branche avant l’appel. **Rechercher un composant par nom** renvoie le type général `Engine.Component`.
 
 Sur un nœud d’ajout ou de mise à jour, ouvrez l’éditeur de l’entrée `instance` ou `instances` non connectée et saisissez les coordonnées de la région en pixels. L’atlas dépend du composant cible à l’exécution.

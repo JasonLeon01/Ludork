@@ -59,13 +59,17 @@ For resources, assets and UI controls, `offset` starts at 0 and `limit` defaults
 1. Find an entry with `ludork_resource_list`. For `Data/UI/Title.json`, pass `{"section":"UI","key":"Title"}` to `ludork_resource_read`. Use `ludork_ui_controls` for available controls, `ludork_api_search` for declarations and `ludork_source_search` for local examples or `ludork_docs_search` for the online manual matching the editor version and language.
 2. Check proposed fields with `ludork_resource_validate`. Include the latest project `revision` with every edit, including file operations. Send `changes` to `ludork_resource_edit`. Omitted fields stay unchanged. Supply complete arrays and subtrees when replacing them. Use `ludork_resource_create` for a new resource or `ludork_resource_batch` for an ordered group that must succeed together.
 
+   For [Actor component data](<../Lua and Blueprint Scripting/Blueprint Scripting/Metadata Schema and Decorators.md#named-actor-components>), call `ludork_resource_schema` with `{"section":"Blueprints"}`. Inspect the available types, members and uniqueness rules. Include the Blueprint `key` to see its effective components. Supply the full `components` array when adding or editing local entries. Use `componentOverrides` for inherited members. For a map Actor, send the full dictionary of member overrides under `overrides.componentOverrides` with `ludork_map_actors`. A member with `blueprintOnly: true` can be set in a Blueprint but cannot be overridden on a map instance.
+
+   With `edit` permission, call `ludork_blueprint_component_rename` with `key`, `name`, `newName` and the current `revision`. For deletion, pass `key`, `name` and `revision` to `ludork_blueprint_component_delete_preview`. Review the child Blueprints and map instances that will lose overrides. Within two minutes, send those same three arguments and the single-use `confirmation` to `ludork_blueprint_component_delete` on the same connection. If the project changes, request a fresh preview. Both `ludork_resource_edit` and `ludork_resource_batch` must preserve each existing component’s name and type. They cannot rename, remove or change the type of an existing component by replacing the array.
+
    For `Particles`, submit the complete `tracks` array (including `distortion`, `curves.distortion`, `ribbon`, `curves.width` and `curves.progress` where used) and the complete `soundTracks` array when changing sound events. Keep track names unique across both arrays and use `/Game/Assets/` paths for images and audio; see [screen distortion](<Common Particles.md#screen-distortion>), [ribbons](<Common Particles.md#ribbons-and-trails>) and [sound tracks](<Common Particles.md#sound-tracks>).
 
    `ludork_resource_validate` and `ludork_resource_edit` validate the [path and image extension](<Common Particles.md#authoring>) of every non-empty texture (including `distortion.texture`), and verify that regular textures, audio files and enabled `texture`-mode displacement maps exist on disk. They also validate active curve references and types—`curve` for scalar channels and `vector4Curve` for gradients—including `curves.distortion` whenever a `distortion` object is present, even if disabled. Unresolved references in inactive colour modes do not block edits. Preview backgrounds, distortion comparison, guides, test motion and muting are local preview controls outside MCP resource edits.
 
    Edit `GameVariables` individually. `ludork_variable_delete` removes a variable in memory with `edit` permission. For map editing use `ludork_map_layers`, `ludork_map_paint`, `ludork_map_actors` and `ludork_world_place`. Removing a layer removes its tiles and Actors. Assign map materials through `Tilesets` and `AutoTiles`; edit material graphs in `Materials` and run **Export** to generate `compiledContent`.
 
-   For [instanced sprites](<Actor Components/InstancedSprite.md>), use `attrs.instancedSpriteComp` in `Blueprints` or `overrides.instancedSpriteComp` in `ludork_map_actors`. Supply the complete `instances` array when replacing it. A 32 × 64 region at the atlas origin is stored as `"textureRect": [[0, 0, 32, 64]]`. Omit runtime IDs. Validation checks the atlas bounds and shared material parameters.
+   For [instanced sprites](<Actor Components/InstancedSprite.md>), declare an entry with `"name":"Trees"` and `"type":"Engine.InstancedSpriteComponent"` in `components`. Put the atlas, material and sprites in that entry’s `attrs`. To clear the list on a map Actor, set `"Trees":{"instances":[]}` inside `overrides.componentOverrides` and keep any other overrides. A replacement list must be complete. A 32 × 64 area at the atlas origin uses `"textureRect":[[0,0,32,64]]`. Omit runtime IDs. Validation checks atlas bounds and shared material parameters. Use `ludork_api_search` with `query` set to `getInstancedSpriteComponent` to find the typed output for instance nodes.
 
    With `edit` permission, `ludork_map_replace_region` replaces terrain and Actors in one undoable edit to the working copy. Supply `revision`, map `key`, visible `terrainLayer` and `actorLayer` (they may match), the bound `tileset`, and `region` with zero-based `x`, `y`, `width` and `height`. Supply `tiles` as rows covering that rectangle, using `-1` to clear a tile. The operation clears AutoTiles there and **removes all Actors and their overrides in that region on the Actor layer**. Each entry in `placements` needs `blueprint` and absolute map coordinates `x`, `y`. An empty array leaves the region cleared of Actors.
 
@@ -113,10 +117,26 @@ Use the event's exact name and the zero-based node and pin indices in the curren
 | `ludork_blueprint_debug_control` | `run` | `runId`, `action` |
 | `ludork_blueprint_debug_values` | `read` | `runId`, `pauseId` |
 | `ludork_blueprint_debug_watch` | `run` | `sessionId`, `runId` |
+| `ludork_live_component_read` | `read` | `runId`, `mapContext`, `instanceId` |
+| `ludork_live_component_edit` | `run` | `runId`, `mapContext`, `instanceId`, `component`, `member`, `operation` |
 
 Read status first. It returns the project `sessionId`, connection `runId` (empty before Play), instance filter, available instances, breakpoints with `hitMode`, `hitEvery` and `hitCount`, watches, pause state, stack and up to 100 recent execution edges.
 
 The flags `muted`, `breakOnError` and `canPause` show which controls are active or available. Wait for `connected` and `synchronized` before triggering a breakpoint. Reconnecting changes `runId`. If the project closes during a pause, resume or step request, the tool returns `project_closed`. An obsolete `runId` gives `stale_session`. Read status again after a step or on `stale_session` or `stale_pause`. Preserve 64-bit integers for numeric IDs, references and cursors.
+
+#### Inspect and edit live components
+
+Wait for `liveEditable` in `ludork_blueprint_debug_status`. Use its `runId`, `mapContext` and an Actor’s `instances[].id` as `instanceId`. Pass these three arguments to `ludork_live_component_read` to get component names, types, supported values and list summaries. A map change invalidates the old context.
+
+For a page, also pass `component` and `member` (`instances` for sprites or `items` for a billboard). Use a zero-based `offset` and a `limit` of 1–64, default 32. Each row has an `id` and a `value`. Pass that ID as `rowId` to locate the current page for that row.
+
+`ludork_live_component_edit` affects the running game. To change an emitter, set `member` to `resource` and `operation` to `set`. Send `"changes":{"resource":"Smoke"}` or use `""` to clear it. For a list, `add` appends a default row without a row ID. The operations `set`, `duplicate`, `up`, `down` and `remove` require `rowId`. Only `set` takes `changes`, with exactly one field such as `{"visible":false}` or `{"text":"Market"}`.
+
+Use the returned page and `selectedId` after an edit. Removing the last row keeps the component and returns `rows: []` with `count`, `offset` and `selectedId` all set to `0`.
+
+If a read returns `selectionLost` or an edit fails with `stale_item`, read the list again and select a current row ID. For `stale_session` or `actor_missing`, refresh `ludork_blueprint_debug_status` and check the intended Actor.
+
+A `live_read_failed` error means the current data could not be read. After `live_edit_failed`, cancellation, a timeout or a disconnect, an edit sent to the game may already have taken effect. Check its result before retrying. Repeating an unconfirmed insertion could add a second row.
 
 #### Manage breakpoints
 

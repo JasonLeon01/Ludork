@@ -10,27 +10,13 @@ Voir [Runtime Lua et modules](<../../Runtime Lua et modules.md#entrée-et-ordre-
 
 ## Components
 
-Le groupe `Components` prend en charge les métadonnées de classe, la sérialisation et l’attachement de composants. Les fonctions préfixées par `_` et les fonctions marquées `metadata = false` sont de l’infrastructure du runtime ; le gameplay du projet doit plutôt utiliser le workflow public des classes et des composants.
-
-> **Remarque :** `getComponentFieldValue` et `setComponentFieldValue` exigent que l’instance de composant déclarée soit présente. Un composant absent ou d’un type incorrect lève une erreur au lieu d’être reconstruit.
+Utilisez [`actor:findComponentByName(name)`](<Engine/Types de gameplay.md#component>) pour rechercher un composant. Parcourez `actor.components` pour lire les instances dans l’ordre. Pour un aperçu sans créer d’acteur, consultez les déclarations de classe avec la fonction ci-dessous.
 
 | Fonction | Paramètres | Retour | Notes |
 |---|---|---|---|
-| `_cloneComponentValue` | `value: any`, `valueType: any = nil`, `declaringModule: any = nil` | `any` | Infrastructure du runtime. |
-| `_cloneComponentFieldValue` | `componentType: any`, `fieldName: string`, `value: any` | `any` | Infrastructure du runtime. |
-| `isComponentType` | `value: any` | `bool` | — |
-| `getComponentTypes` | `classValue: any` | `table` | — |
-| `getComponentFieldDefaults` | `componentType: any` | `table` | — |
-| `getComponentFieldMap` | `classValue: any` | `table` | — |
-| `componentFromData` | `componentType: any`, `data: any` | `any` | — |
-| `componentToData` | `value: any` | `table` | — |
-| `_getComponentFieldTarget` | `object: any`, `fieldName: string` | `any`, `string?`, `any` | Infrastructure du runtime. |
-| `getComponentFieldValue` | `object: any`, `fieldName: string`, `defaultValue: any = nil` | `any` | — |
-| `setComponentFieldValue` | `object: any`, `fieldName: string`, `value: any` | `bool` | — |
-| `_isBlankValue` | `value: any` | `bool` | Infrastructure du runtime. |
-| `_mergeComponentDefaults` | `object: any` | — | Infrastructure du runtime. |
-| `normaliseInstanceComponents` | `object: any` | — | — |
-| `attachInstanceComponents` | `object: any` | `any[]` | — |
+| `getComponentDefinitions` | `classType: any`, `includeAttributes: bool = true` | `any[]` | Passez la classe d’acteur pour obtenir les déclarations héritées et locales dans l’ordre, sans créer d’acteur. Chaque entrée contient `name`, `type` et les champs `attrs` configurés après les surcharges de Blueprint. Passez `false` comme second argument pour omettre `attrs`. |
+
+En Lua, chargez le module avec `local cjson = require("cjson")`. Un membre omis n’a pas de clé dans `attrs`. Si le type autorise une valeur nulle explicite, sa clé est conservée et sa valeur est `cjson.null`. Pour une liste, `n` indique la longueur et une case vide vaut `nil`. Les blocs de Blueprint compilés reçoivent `Runtime` comme variable locale.
 
 ## Manager
 

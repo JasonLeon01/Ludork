@@ -6,7 +6,7 @@ Référence des marqueurs de déclaration `BIND_*` et `LUDORK_CAST_*` utilisés 
 
 | Macro | Rôle |
 |---|---|
-| `BIND_CLASS` | Déclare une classe liée et son nom unique à la racine du module. `callbacks = true` sélectionne les méthodes liées virtuelles non statiques de cette classe pour l’aiguillage de C++ vers Lua |
+| `BIND_CLASS` | Déclare une classe liée et son nom unique à la racine du module. `callbacks = true` sélectionne les méthodes liées virtuelles non statiques de cette classe pour l’aiguillage de C++ vers Lua. Pour limiter ce composant à une instance par acteur, utilisez [`meta(UniqueComponent = true)`](<Lier une classe.md#composants-dacteur>). |
 | `BIND_ENUM` | Expose une énumération C++ à portée comme une table Lua à la racine du module et un type LuaLS |
 | `BIND_FUNCTION` | Lie une fonction libre ; `outpins(...)` et `latent(...)` sont des options en ligne |
 | `BIND_FUNCTION_GROUP` | Place toutes les fonctions libres liées déclarées dans un en-tête dans une seule table |

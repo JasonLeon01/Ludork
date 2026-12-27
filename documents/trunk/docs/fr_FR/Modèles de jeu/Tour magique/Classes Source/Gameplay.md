@@ -13,9 +13,9 @@
 |---|---|---|---|
 | `getGameMap` | — | `Global.GameMap` | Renvoie la carte chargée de la scène. |
 | `getGameInstance` | — | `Source.GameInstance` | Renvoie l’instance de jeu qui possède les variables et l’état de persistance. |
-| `recordAddedActor` | `actor: Engine.Actor` | — | Enregistre un acteur ajouté dans l’état de persistance. |
-| `recordDestroyedActor` | `actor: Engine.Actor` | — | Enregistre un acteur détruit dans l’état de persistance. |
-| `recordActorPosition` | `actor: Engine.Actor`, `position` | — | Enregistre la position de l’acteur sur la carte. |
+| `recordAddedActor` | `actor: Engine.Actor` | — | Enregistre un acteur racine doté d’un tag de carte. Les enfants rattachés sont ignorés. |
+| `recordDestroyedActor` | `actor: Engine.Actor` | — | Consigne la destruction et laisse l’acteur en jeu. |
+| `recordActorPosition` | `actor: Engine.Actor`, `position` | — | Enregistre la position de l’acteur sur la carte. Voir [la sauvegarde des enfants du joueur](<../../../Scripts Lua et Blueprint/Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#persistance-des-acteurs-enfants>). |
 | `requestFloorStep` | `teleporter`, `step: int` | `bool` | Accepte une requête vers un étage adjacent ; `step` doit valoir `1` ou `-1`. L’arrivée sélectionne l’escalier visible et survivant le plus proche dans la direction opposée. |
 | `requestMapTransfer` | `teleporter`, `mapPath: string`, `position: sf.Vector2i`, `record?: bool = true` | `bool` | Accepte un transfert vers la tuile indiquée sans rechercher d’escalier ; enregistre en option chaque extrémité sur sa propre carte. |
 | `showDamageText` | `player`, `damage: number`, `delay: number` | — | Affiche uniquement les dégâts strictement positifs à la position actuelle du joueur. Un délai nul donne un affichage immédiat. Un délai positif en secondes utilise une minuterie non bloquante. Changer de carte ou quitter la scène annule l’affichage en attente. |

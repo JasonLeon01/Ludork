@@ -38,8 +38,7 @@ Every type table lists its editable fields in an ordered `attrs` array; table ke
 - **Primitives**: `bool`, `int`, `float`, `string`, `function`, `event`, `any` and `Pair`.
 - **SFML and Core types**: SFML values use the `sf.` prefix. Core and Lua types use `{ "Module", "Type" }`, with `[]` on the second item for arrays.
 - **Recursive containers**: `T[]` is a variable-length list, `Dict[string, T]` is a string-keyed dictionary and `Tuple[T1, T2, ...]` is a fixed-length heterogeneous array (for example `Dict[string, Tuple[string, any]]`, `Dict[string, int[]]` or `int[][]`).
-- **Component and composite controls**: `component = true` marks component fields. Composite controls are selected from their real type (vectors, colour, rectangles and `Pair`, where `Pair` is a two-component numeric control rather than a heterogeneous `Tuple`). `RectRangeVars` adds texture-range selection to `sf.IntRect`.
-- **Scoped components (`Meta = { ScopedComponent = true }`)**: The runtime resolves fields directly on the component, skips the host’s shorthand component-field lookup and preserves explicitly empty fields on attachment. For example, `instancedSpriteComp.material` stays independent from the Actor’s `material`.
+- **Composite controls** use the field type. Vectors and colours have dedicated controls, and `Pair` edits two numbers together. Use `Tuple` for a heterogeneous tuple. `RectRangeVars` adds texture selection to `sf.IntRect`.
 
 The capitalised `Dict[...]` and `Tuple[...]` tokens describe metadata schemas, not constructors for Standard's lower-case runtime `dict` and `tuple` containers. Metadata defaults must be JSON-convertible pure data using plain Lua tables rather than native `list`, `tuple` or `dict` values. Runtime pins that accept native containers must declare their qualified type (such as `{ "_G", "list" }`) or include it in a union; `T[]` pins accept Lua arrays and require an explicit conversion node for a native `list`.
 
@@ -98,6 +97,53 @@ An `attrDefs` entry contains only `type` and optional file `base`; values and in
 - **Inheritance**: Resolve declarations from Lua/native metadata, the active Script Mixin and ancestor Blueprints before adding local `attrDefs`. A child inherits both type and default: it may override the value in `attrs`, but must not repeat or alter an inherited declaration in `attrDefs`. Local names must not collide with existing fields, methods or reserved runtime names (for example, `speed` or a Mixin's `needKeyCount` is a value override, not a new declaration).
 - **Strict validation**: Every saved attribute and nested typed record member must be declared and match its schema. Unknown fields, missing definitions, invalid schemas and conflicting declarations fail loading with the Blueprint path and field name; neither editor nor runtime infers missing declarations or converts legacy untyped shapes.
 - **Other graph assets**: Map `BPClassVarChanged` entries store values only and validate against the Actor class's inherited schema. Graph-only Common Functions and General Data member graphs have no class declarations.
+
+## Named Actor components
+
+An Actor Blueprint stores its own variables in `attrs`. The sibling `components` array stores local declarations in the order shown in the [component list](<../../Editor User Guide/Actor Components/Overview.md#configuration>). This fragment defines one named emitter.
+
+```json
+{
+  "attrs": { "visible": true },
+  "components": [
+    {
+      "name": "Smoke",
+      "type": "Engine.EmitterComponent",
+      "attrs": { "resource": "Smoke", "offset": [0, 8] }
+    }
+  ]
+}
+```
+
+Each entry requires exactly `name`, `type` and an `attrs` object. Use a non-empty, case-sensitive name with no leading or trailing whitespace or control characters. The name must be unique across inherited and local entries. Use the full module and type name of a class derived from `Engine.Component`. Its metadata defines the allowed fields and defaults. Use `"attrs": {}` for all defaults.
+
+A component’s members belong to that named entry. For example, `material` on an `Engine.InstancedSpriteComponent` is independent of the Actor’s `attrs.material`. Setting the component’s material to `""` selects the default, and an explicit `"instances":[]` overrides an inherited list with an empty one.
+
+Omitting a member keeps its inherited value. For a member that accepts a null value, an explicit `null` clears it. Export preserves these entries, including null positions inside arrays and tuples. A union still needs its `$type` and `$value` wrapper.
+
+A child Blueprint keeps inherited components in place and appends its own. To change only the offset of `Smoke`, put `"componentOverrides": {"Smoke": {"offset": [0, 12]}}` at the root of the child Blueprint. For one placed Actor, put the same field under `BPClassVarChanged[mapTag]` in the map. Overrides can only change declared members of existing components. Unknown names, duplicate declarations and invalid member types fail validation. Both `components` and `componentOverrides` are reserved names for Blueprint attributes.
+
+An Actor class can declare inherited defaults in its class-level `Meta.Components`. For example, the Magic Tower `Enemy` metadata declares its damage readout as follows. The repeated final name is intentional. The first part identifies the module and the last segment identifies its exported type.
+
+```lua
+Meta = {
+    Components = {
+        {
+            name = "DamageText",
+            type = "Source.Components.ChildActorComponent.ChildActorComponent",
+            attrs = { className = "Source.MapActors.EnemyDamageText" }
+        }
+    }
+}
+```
+
+Declare editable members in the Lua component type’s `attrs` metadata. In `init(values)` the engine passes the resolved configuration. Explicit assignments in this constructor take precedence, including assignments to native properties or an explicit `nil`. The engine fills in members the constructor leaves untouched. With `init()`, the engine applies the configuration after construction.
+
+The engine assigns the read-only `name` separately. Fields beginning with `_`, fields in `InvalidVars` and read-only fields cannot be configured in `attrs` or `componentOverrides`. A `BlueprintOnly` member can be configured on a Blueprint but cannot be overridden on a placed Actor.
+
+To limit a component type to one per Actor, set `Meta.UniqueComponent = true` on the component class. The check includes inherited components and subclasses of the marked type. Other component types allow multiple named instances.
+
+A Lua class derived from an Actor Blueprint inherits its named components and their overrides. A common ancestor contributes its declarations once, even if two bases inherit from it.
 
 ## Enum schemas
 

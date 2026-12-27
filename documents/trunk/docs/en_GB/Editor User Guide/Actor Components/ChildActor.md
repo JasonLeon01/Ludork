@@ -1,14 +1,12 @@
 # ChildActor Component
 
-Spawn a child Actor from a class reference and position it relative to its owning Actor. The [Magic Tower](<../../Game Templates/Magic Tower/Overview.md>) template provides this component to display the enemy damage readout.
-
-`Source.MapActors.Enemy` declares `childActorComp` (`Source.Components.ChildActorComponent`), making it available to Enemy Blueprints and their descendants; native `Engine.Actor` does not declare this field.
+Every template includes [`Source.Components.ChildActorComponent`](<../../Lua and Blueprint Scripting/Source Classes/ChildActorComponent.md>). Each component can spawn one child Actor on the owner’s layer. For example, a guard can have two lanterns of the same class on opposite sides.
 
 ## Configuration
 
-1. Open an Enemy Blueprint or select an Enemy map instance, then open `childActorComp` under **Components** (see [Actor Components](<Overview.md#configuration>)).
-2. Set `className` to the full Actor class reference (Enemy defaults to `Source.MapActors.EnemyDamageText`; Blueprint children use paths such as `Data.Blueprints.Actors.Guard`). Leaving `className` empty spawns no child.
-3. Set `relativePosition` to the child's local offset from the owner (default `[0, 0]`).
-4. Save the Blueprint or map.
+1. In the [component list](<Overview.md#configuration>), add **Child Actor Component** and give it a name such as `LeftLantern`.
+2. Set `className` to the Actor class, for example `Data.Blueprints.Actors.Lantern`. An empty value spawns no child.
+3. Set `relativePosition` in local pixels, for example `[-12, 0]`. Its default is `[0, 0]`.
+4. For the other lantern, copy and paste the component, rename it `RightLantern` and set the offset to `[12, 0]`.
 
-**API references:** [ChildActorComponent](<../../Game Templates/Magic Tower/Source Classes/ChildActorComponent.md>) · [Enemy](<../../Game Templates/Magic Tower/Source Classes/Enemy.md>) · [EnemyDamageText](<../../Game Templates/Magic Tower/Source Classes/EnemyDamageText.md>)
+A chain of child classes cannot lead back to an ancestor. In Magic Tower, [`Enemy`](<../../Game Templates/Magic Tower/Source Classes/Enemy.md>) already has a `DamageText` component whose default class is [`Source.MapActors.EnemyDamageText`](<../../Game Templates/Magic Tower/Source Classes/EnemyDamageText.md>).

@@ -59,13 +59,17 @@ C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 
 1. 用 `ludork_resource_list` 查找资源。读取 `Data/UI/Title.json` 时，向 `ludork_resource_read` 传入 `{"section":"UI","key":"Title"}`。用 `ludork_ui_controls` 查看可用控件，用 `ludork_api_search` 查询声明，用 `ludork_source_search` 查找本地示例，或用 `ludork_docs_search` 查询与编辑器版本及语言对应的在线手册。
 2. 用 `ludork_resource_validate` 校验拟修改的字段。每次编辑都要传入最新的项目修订号 `revision`，包括文件操作。调用 `ludork_resource_edit` 时，通过 `changes` 指定修改。省略的字段保持原值，替换数组或子树需传入完整内容。新建资源用 `ludork_resource_create`。多项修改需要按顺序一起生效时，用 `ludork_resource_batch`。
 
+   编辑 [Actor 组件数据](<../Lua 与蓝图脚本/蓝图脚本/元数据结构与 Decorator.md#具名-actor-组件>)时，先以 `{"section":"Blueprints"}` 调用 `ludork_resource_schema`，查看可用类型、成员及唯一性限制。传入蓝图 `key` 还可查看继承后生效的组件。新增或编辑本地组件时，提交完整的 `components` 数组。覆盖继承成员用 `componentOverrides`。通过 `ludork_map_actors` 修改地图 Actor 时，在 `overrides.componentOverrides` 下传入完整的组件成员覆盖字典。标有 `blueprintOnly: true` 的成员只能在蓝图中设置，地图实例不能覆盖。
+
+   重命名需要 `edit` 权限。调用 `ludork_blueprint_component_rename` 时传入 `key`、`name`、`newName` 和当前 `revision`。删除前，向 `ludork_blueprint_component_delete_preview` 传入 `key`、`name` 和 `revision`，核对将丢失覆盖的子蓝图与地图实例。两分钟内在同一连接上调用 `ludork_blueprint_component_delete`，传入相同的三个参数和一次性 `confirmation`。项目发生变化后需要重新预览。`ludork_resource_edit` 与 `ludork_resource_batch` 必须保留每个已有组件的名称和类型，不能通过替换数组来改名、删除或原地更换类型。
+
    编辑 `Particles` 资源时，须提交完整的 `tracks` 数组（按需包含 `distortion`、`curves.distortion`、`ribbon`、`curves.width` 与 `curves.progress`），调整音效事件时须提交完整的 `soundTracks` 数组。两个数组中的轨道名不能重复，图片与音频均使用 `/Game/Assets/` 路径；详见[画面扭曲](<通用粒子.md#画面扭曲>)、[带状轨迹](<通用粒子.md#带状轨迹>)与[音效轨道](<通用粒子.md#音效轨道>)。
 
    `ludork_resource_validate` 和 `ludork_resource_edit` 都会校验所有非空贴图（含 `distortion.texture`）的[路径与图片扩展名](<通用粒子.md#编辑资源>)，并检查常规贴图、音频文件以及已启用的 `texture` 模式位移贴图是否存在于磁盘上。两项操作还会校验当前生效的曲线引用与类型——标量通道要求 `curve`，渐变要求 `vector4Curve`——且只要轨道包含 `distortion` 对象，即使未启用也会校验 `curves.distortion`。未选中的颜色模式中即使存在未解析引用，也不会阻止编辑。预览背景、扭曲对比开关、辅助线、测试运动及静音仅作用于本地预览，不通过 MCP 写入资源。
 
    `GameVariables` 须逐个编辑。有 `edit` 权限时，`ludork_variable_delete` 可在内存中移除变量。地图操作使用 `ludork_map_layers`、`ludork_map_paint`、`ludork_map_actors` 和 `ludork_world_place`。移除图层也会移除其图块和 Actor。请通过 `Tilesets` 和 `AutoTiles` 为地图图块指定材质；在 `Materials` 中编辑材质图，并执行**导出**生成 `compiledContent`。
 
-   配置[精灵实例](<Actor 组件/InstancedSprite.md>)时，在 `Blueprints` 中使用 `attrs.instancedSpriteComp`，或在 `ludork_map_actors` 中使用 `overrides.instancedSpriteComp`。替换 `instances` 时传入完整数组。从图集左上角截取 32 × 64 像素区域可写为 `"textureRect": [[0, 0, 32, 64]]`。省略运行时 ID。校验会检查选区是否超出图集，并核对共享材质参数。
+   配置[精灵实例](<Actor 组件/InstancedSprite.md>)时，在 `components` 中声明一项，使用 `"name":"Trees"` 和 `"type":"Engine.InstancedSpriteComponent"`，将图集、材质和精灵放在该项的 `attrs` 中。要清空某个地图 Actor 的精灵列表，在 `overrides.componentOverrides` 内写入 `"Trees":{"instances":[]}`，同时保留其他覆盖。替换列表时须传入完整数组。从图集左上角截取 32 × 64 像素区域可写为 `"textureRect":[[0,0,32,64]]`。省略运行时 ID。校验会检查图集范围与共享材质参数。将 `ludork_api_search` 的 `query` 设为 `getInstancedSpriteComponent`，可以查到能直接连接实例节点的输出引脚。
 
    有 `edit` 权限时，可用 `ludork_map_replace_region` 在工作副本中一次替换地形和 Actor，支持一步撤销。传入 `revision`、地图 `key`、可见的 `terrainLayer` 与 `actorLayer`（可以相同）、已绑定的 `tileset`，以及带有起点 `x`、`y`（从 0 开始）和尺寸 `width`、`height` 的 `region`。按行传入覆盖矩形的 `tiles`，用 `-1` 清空图块。操作会清空地形层矩形内的自动图块，并**移除 Actor 层矩形内的全部 Actor 及实例覆盖**。`placements` 的每项包含 `blueprint` 和地图绝对坐标 `x`、`y`。空数组表示不放置新 Actor。
 
@@ -113,10 +117,26 @@ C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 
 | `ludork_blueprint_debug_control` | `run` | `runId`、`action` |
 | `ludork_blueprint_debug_values` | `read` | `runId`、`pauseId` |
 | `ludork_blueprint_debug_watch` | `run` | `sessionId`、`runId` |
+| `ludork_live_component_read` | `read` | `runId`、`mapContext`、`instanceId` |
+| `ludork_live_component_edit` | `run` | `runId`、`mapContext`、`instanceId`、`component`、`member`、`operation` |
 
 先查询调试器状态。返回值包括项目会话 `sessionId`、当前连接 `runId`（运行前为空字符串）、实例筛选和可用实例、每个断点的 `hitMode`、`hitEvery` 和 `hitCount`、观察项、暂停状态、调用栈及最近最多 100 条执行连线记录。
 
 `muted`、`breakOnError` 和 `canPause` 分别表示是否静音、是否在报错时中断以及能否请求暂停。等到 `connected` 和 `synchronized` 均为真后，再触发断点。重新连接会改变 `runId`。暂停、继续或单步请求尚未完成时关闭项目，工具会返回 `project_closed`。`runId` 已失效时返回 `stale_session`。每次单步后或收到 `stale_session`、`stale_pause` 时，请重新查询状态。数字类型的 ID、引用和游标须保留 64 位整数精度。
+
+#### 查看和修改运行中的组件
+
+先调用 `ludork_blueprint_debug_status`，等 `liveEditable` 为真。取返回的 `runId`、`mapContext` 和目标 Actor 在 `instances` 中的 `id`，将该 ID 作为 `instanceId`。向 `ludork_live_component_read` 传入这三个参数，获取组件名称、类型、可编辑的值和列表摘要。换图后要重新获取上下文。
+
+读取一页时，另传 `component` 和 `member`。精灵实例列表用 `instances`，公告板用 `items`。`offset` 从 0 开始，`limit` 取 1 至 64，默认 32。每行返回 `id` 和 `value`。将该行的 ID 作为 `rowId` 传回，即可定位到它所在的页。
+
+`ludork_live_component_edit` 修改正在运行的游戏。切换发射器时将 `member` 设为 `resource`，`operation` 设为 `set`，传入 `"changes":{"resource":"Smoke"}`，清空时把资源名设为 `""`。列表操作 `add` 在末尾添加默认条目，不传行 ID。`set`、`duplicate`、`up`、`down` 和 `remove` 都需要 `rowId`。只有 `set` 需要 `changes`，且每次只写一个字段，例如 `{"visible":false}` 或 `{"text":"集市"}`。
+
+编辑后使用返回的新页面和 `selectedId`。删除最后一项时保留组件，返回 `rows: []`，`count`、`offset` 和 `selectedId` 均为 `0`。
+
+读取时返回 `selectionLost` 或编辑时遇到 `stale_item`，请重新读取列表并选择有效的行 ID。遇到 `stale_session` 或 `actor_missing`，请重新查询 `ludork_blueprint_debug_status` 并确认目标 Actor。
+
+`live_read_failed` 表示未能读取当前数据。遇到 `live_edit_failed`、取消、超时或断线时，已经发往游戏的修改可能已经生效。请先核实结果，再决定是否重试，以免重复添加条目。
 
 #### 管理断点
 

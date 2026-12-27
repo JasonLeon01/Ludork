@@ -71,7 +71,7 @@ Pour les manifestes de monde, `WorldGameMap` expose des coordonnées du monde ad
 
 - `getTilemap()` renvoie le stockage sous-jacent creux plutôt qu’un monde aplati.
 - `getActorByTag` n’effectue aucune E/S et recherche les racines résidentes Active ou précédemment activées.
-- Après avoir rattaché un acteur enfant à un acteur déjà enregistré dans le monde, appelez `spawnActor` sur la carte pour enregistrer le calque de l’enfant. L’enfant se met en veille et se réveille avec la racine de son arbre. À la réactivation, il conserve son calque et se dessine après son parent si les deux partagent le même calque.
+- Après avoir rattaché un acteur enfant à un acteur déjà enregistré dans le monde, appelez `spawnActor` sur la carte pour enregistrer le calque de l’enfant. L’enfant se met en veille et se réveille avec la racine de son arbre. À la réactivation, il conserve son calque et se dessine après son parent si les deux partagent le même calque. `ChildActorComponent` effectue cet enregistrement automatiquement. Si [la position enregistrée de l’enfant](<../../Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#persistance-des-acteurs-enfants>) se trouve dans une autre région, la racine reste dans sa région actuelle.
 - `getGameplayCellRect()` renvoie une copie du rectangle de cellules sans charger de régions : les bornes complètes pour une carte ordinaire, ou les bornes Active pour une carte du monde (avec repli sur les bornes visibles tant que la zone Active n’existe pas).
 - `prepareViewportAt` met en file ensemble les cartes enfants froides du voisinage de caméra requis, réutilise les lectures déjà en cours, termine leurs acteurs et leur publication, et effectue le rendu de la destination avant de revenir. Les placements environnants continuent leur streaming de manière asynchrone ; les échecs d’un enfant, d’un acteur ou d’une publication requis se propagent.
 
@@ -79,7 +79,7 @@ Pour les manifestes de monde, `WorldGameMap` expose des coordonnées du monde ad
 
 Les cartes ordinaires, les mondes composites et les aperçus d’étage délèguent le contenu de carte au `MapRenderer` natif partagé. L’adaptateur de jeu préserve les callbacks d’acteurs, les particules, les Billboards, les effets de calque et la couverture du joueur des cartes ordinaires. Les régions du monde se dessinent dans l’ordre global des calques, et les lumières d’acteurs et les bloqueurs de lumière des tuiles partagent les coordonnées du monde, si bien que l’éclairage traverse les frontières de placement.
 
-Les lumières de carte proviennent de `Actor.lightComp`, tandis que la lumière ambiante utilise `getAmbientLight` et `setAmbientLight`.
+Le composant `Engine.LightComponent` fournit la lumière ponctuelle d’un acteur. Utilisez `getAmbientLight` et `setAmbientLight` pour la lumière ambiante.
 
 Chaque `GameMap` possède un contrôleur de brouillard distinct. Les méthodes Lua runtime `getFogSettings()` et `setFogSettings(settings)` lisent une copie de ses `Engine.MapFogSettings` ou les remplacent. `getRegionFogSettings(path)` renvoie les paramètres d’un enfant du monde, ou `nil` lorsqu’il n’a pas de configuration résidente.
 

@@ -5,7 +5,7 @@ The Magic Tower template includes the Script Mixin examples below. Each requires
 | Script | Parent capability | Behaviour |
 |---|---|---|
 | `Consumables/Bottle.lua` | Collidable Actor | Detects the Player, restores `HP`, plays a configured sound and destroys the pickup. |
-| `Consumables/Gem.lua` | Collidable Actor | Adds a value to a direct Player attribute or matching component field. |
+| `Consumables/Gem.lua` | Collidable Actor | Applies an additive effect to the numeric Player attribute named by `ATTR_key`. |
 | `Doors/Door.lua` | `DoorBase` | Opens on collision and guards against repeated opening. |
 | `Doors/KeyDoor.lua` | Script Mixin door Blueprint | Requires and consumes a configured General Data item before calling the parent collision method. |
 | `Doors/ConditionDoor.lua` | `DoorBase` | Enables polling only when a game variable is configured, and opens the door once it reaches the threshold. |

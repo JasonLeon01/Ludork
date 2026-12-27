@@ -47,7 +47,7 @@ For a full ring, set `gap` to `360 / count`. Keep `interval` positive and ensure
 
 ## Scripts, effects and HUD
 
-`Source.Scenes.SceneMap` extends `Source.Scenes.MapSceneBase` (`Scripts/Source/Scenes/SceneMap.lua`). Under `Scripts/Source/Stg`, `Flight.lua` runs wave progression, encounters and dialogue, `Movement.lua` handles input and tile collisions, and `Projectiles.lua` drives shots, pickups and hit sparks through `Engine.ParticleSystem`. The Player Blueprint (`Data/Blueprints/Players/BP_Player.json`) uses the [Common Particle](<../Editor User Guide/Common Particles.md>) effect `Stardust` for its trail.
+`Source.Scenes.SceneMap` extends `Source.Scenes.MapSceneBase` (`Scripts/Source/Scenes/SceneMap.lua`). Under `Scripts/Source/Stg`, `Flight.lua` runs wave progression, encounters and dialogue, `Movement.lua` handles input and tile collisions, and `Projectiles.lua` drives shots, pickups and hit sparks through `Engine.ParticleSystem`. The Player Blueprint (`Data/Blueprints/Players/BP_Player.json`) uses the [Common Particle](<../Editor User Guide/Common Particles.md>) effect `Stardust` for its trail. `Flight.lua` looks up the emitter by the component name `Stardust` to adjust `Intensity`. If you rename it, change the lookup in the script too.
 
 While a weapon upgrade is active, `Flight.lua` sets the trail’s shared `Intensity` parameter to `1.3` for both emission and size. It applies the current bonus on map entry and resets the multiplier to `1` when the bonus expires.
 

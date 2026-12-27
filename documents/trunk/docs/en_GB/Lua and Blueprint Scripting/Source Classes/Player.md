@@ -20,6 +20,6 @@ Instance methods omit the implicit `self` receiver (`Source.MapActors.Player`); 
 |---|---|---|---|
 | `InitPlayer` | `path: string` | `Source.MapActors.Player` | Static. Constructs a Player from a Blueprint class path and records it on the instance. |
 | `FromDict` | `data: SaveData` | `Source.MapActors.Player` | Static. Reconstructs the Player from saved `playerClass`, `tag` and `position`. |
-| `asDict` | — | `SaveData` | Serialises `{ playerClass, tag, position }` for `Source.MapGameInstance`. |
+| `asDict` | — | `SaveData` | Serialises `{ playerClass, tag, position }` for `Source.MapGameInstance`. The shared save codec adds the optional [`childActors` record](<../Default Gameplay/Runtime Data Configuration and Saves.md#child-actor-persistence>) when saving the party. |
 | `getClassPath` | — | `string` | Returns the reconstructable Blueprint class path. |
 | `setClassPath` | `path: string` | — | Sets the reconstructable Blueprint class path. |

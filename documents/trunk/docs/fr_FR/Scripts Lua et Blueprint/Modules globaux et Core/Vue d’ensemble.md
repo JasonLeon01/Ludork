@@ -33,4 +33,4 @@ Chargez les modules natifs par leur nom racine (`require("Engine")`) et les modu
 | Attributs, capacités, effets et étiquettes de gameplay | [API Gameplay GlobalCore](<Global APIs/Gameplay.md>) |
 | Chargement des textures, polices, shaders et sons (chemins `/Game/Assets/...`) | [GlobalCore : gestionnaires de ressources](<Core Modules/GlobalCore/Gestionnaires de ressources.md>) |
 | `EventBus`, données JSON, constantes de fichiers de ressources, aperçus de sauvegarde et racine du module `Engine` | [Engine : événements et racine du module](<Core Modules/Engine/Événements et racine du module.md>) |
-| Métadonnées de composants, helpers de sérialisation et helpers de couleur | [API Lua GlobalFunctions](<Core Modules/GlobalFunctions.md>) |
+| Définitions et instances de composants, fonctions de couleur | [API Lua GlobalFunctions](<Core Modules/GlobalFunctions.md>) |

@@ -12,11 +12,11 @@ La clé d’un Blueprint est son chemin relatif à `Data/Blueprints`, à casse p
 
 ## Valeurs de classe et d’instance
 
-Les attributs de classe fournissent les valeurs par défaut de chaque instance, tandis que les acteurs de carte peuvent surcharger des champs individuels. Les composants déclarés dans les métadonnées apparaissent comme des champs structurés, et les champs listés dans `InvalidVars` sont masqués à l’édition ordinaire.
+Les attributs de classe fournissent des valeurs par défaut que les instances de carte peuvent surcharger. Les champs énumérés dans `InvalidVars` restent masqués dans l’éditeur de variables.
 
 L’éditeur de Blueprint résout les attributs et les composants sur toute la chaîne d’héritage, en donnant la priorité aux surcharges de l’enfant sur les valeurs par défaut des ancêtres (voir [Composants d’acteur](<Composants d’acteur/Vue d’ensemble.md>)). Lorsque l’`ID` d’un Blueprint sélectionne un membre des données générales, ses `attributes` s’affichent en lecture seule — modifiez ces valeurs dans les données générales.
 
-Dans l’éditeur de Blueprint comme dans **Infos acteur**, les variables ordinaires se trouvent dans des cadres gris en pointillés sous la liste des composants, groupées par la classe, le Mixin de script ou le Blueprint qui les a déclarées en premier. Survolez un titre de groupe pour voir sa référence de classe complète ; les champs hérités restent dans leur groupe déclarant même lorsqu’ils sont surchargés.
+Dans l’éditeur de Blueprint et dans **Infos acteur**, sélectionnez la racine de l’acteur dans le cadre en pointillés **Composants**. Les variables ordinaires sont regroupées selon la classe, le Mixin de script ou le Blueprint qui les a déclarées en premier. Survolez un titre pour voir la référence de classe complète. Les champs surchargés restent dans leur groupe d’origine. Sélectionnez un composant pour afficher ses membres à la place de ces groupes.
 
 ### Ajouter un attribut typé
 

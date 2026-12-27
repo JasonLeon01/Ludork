@@ -20,7 +20,7 @@
 | `collisionEnabled` | `bool` | `false` | — |
 | `requiredItemID` | `string` | `"EnemyBook"` | `Enums.GeneralData.Item` 枚举选择器。 |
 | `textConfig` | `string` | `"Enemy/DamageReadout"` | 伤害读数所使用的文本配置键。 |
-| `damageTextOffset` | `sf.Vector2f` | `sf.Vector2f(0, 0)` | 伤害读数的渲染位置偏移。 |
+| `damageTextOffset` | `sf.Vector2f` | `sf.Vector2f(0, 0)` | 相对挂载位置的额外偏移。偏移为零时保留组件设置的 `relativePosition`。 |
 
 ### 函数与事件
 

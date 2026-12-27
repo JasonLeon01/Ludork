@@ -169,9 +169,15 @@ The editor follows the player's current ordinary map or active composite-world c
 |---|---|---|
 | **Tiles** | Paint, erase, sample and fill on editable layers (same brush as [project map editing](<Tilesets Autotiles and Maps.md#layers-and-painting>)). | Layer structure, visibility, tileset assignment, map properties, world placements and hidden layers. |
 | **Actors** | Select and delete live Actors (including the player, runtime-spawned Actors and child Actors); move top-level Actors (cancels active movement routes). | Adding, pasting or duplicating Actors; direct child-Actor movement (including **Actor Info** coordinates). |
-| **Actor Info** | Inspect values and edit ordinary variables, including `Optional[T]` when `T` is supported (`nil` accepted; non-nil requires the declared type). | **Components**, parent class, Blueprint identity and map tags. |
+| **Actor Info** | Inspect the Actor and its components. Edit supported variables and public component members, including `Optional[T]` when `T` is supported (`nil` or a value of the declared type). | Changing the component list or names, resetting instance overrides, changing the parent class, Blueprint identity or map tags. |
 
-**Actor Info** marks a field read-only when its metadata sets `readOnly = true` or `Meta.ReadOnly = true`. If Live Debug cannot parse or display a field's declared type, it shows a read-only summary for that field while leaving other supported fields on the same Actor editable.
+**Actor Info** marks Actor fields with `readOnly = true` or `Meta.ReadOnly = true` as read-only and shows a summary for unsupported Actor types. Select a component to edit its supported public members. Choose a particle resource or clear the selection to stop the effect. You can edit sprite instances and billboard text or images while the game runs.
+
+Long lists show 32 entries per page. Use the page number or arrows to navigate. Right-click a row to duplicate, move or delete it. With the list focused, `Insert` appends a row, `Ctrl+D` (`Command+D` on macOS) duplicates the selection and `Delete` removes it. Moving a sprite preserves its [instance ID](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Gameplay Types.md#editing-instances>) and changes which sprite appears on top.
+
+The last write applied by the game wins for each field. Changing a sprite’s colour preserves a position that game logic just updated. If the game removes the selected row or replaces the entire list, reselect the item. Language changes can rebuild billboard text.
+
+Deleting the last row leaves the component in place. Use the add button to start a new list. If a refresh fails, the last page you saw may be out of date. Check the current list before repeating an edit.
 
 - **Live synchronisation:** Actor positions, creation, destruction and inspected values track the running game. Deletion executes normal Actor destruction and lifecycle callbacks. Hidden Actors follow [map preview rules](<../PreviewHost/Map and World Previews.md#actor-and-layer-assistance>).
 - **Child Actors:** **World Outliner** nests children under their current parents. Clicking or dragging a child on the map selects and moves its top-level owner and descendants. Select a child in **World Outliner** to inspect or edit ordinary variables, or delete it through its normal lifecycle.

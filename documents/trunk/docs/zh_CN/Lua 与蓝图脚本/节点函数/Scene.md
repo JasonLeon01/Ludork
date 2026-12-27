@@ -23,14 +23,16 @@
 | `DestroyTerrainList` | `layerName: string`, `positions: sf.Vector2i[] = {}`, `tileID: any` | — | 销毁 `layerName` 图层在 `positions` 各坐标处的地形图块。 |
 | `GetTerrainTile` | `layerName: string`, `position: sf.Vector2i` | `tileID: any` | 纯函数（Pure）。返回 `layerName` 图层 `position` 处的图块 ID。 |
 | `GetTerrainTilePositions` | `layerName: string`, `tileID: any` | `positions: sf.Vector2i[]` | 纯函数（Pure）。返回 `layerName` 图层上所有匹配 `tileID` 的坐标列表。 |
-| `RecordAddedActor` | `actor: Engine.Actor` | — | 在地图持久化状态中记录 `actor` 为新增。 |
-| `SelfRecordAdded` | — | — | 在地图持久化状态中记录当前蓝图所属 Actor 为新增。 |
+| `RecordAddedActor` | `actor: Engine.Actor` | — | 仅当 `actor` 有地图标签且没有父对象时，将其记录为新增根 Actor。 |
+| `SelfRecordAdded` | — | — | 对当前蓝图所属的 Actor 执行与 `RecordAddedActor` 相同的检查和记录。 |
 | `RecordActorPosition` | `actor: Engine.Actor` | — | 在地图持久化状态中记录 `actor` 的当前位置。 |
 | `SelfRecordActorPosition` | — | — | 在地图持久化状态中记录当前蓝图所属 Actor 的当前位置。 |
-| `RecordDestroyedActor` | `actor: Engine.Actor` | — | 仅在地图持久化状态中记录 `actor` 已销毁，不销毁实例本身。 |
-| `SelfRecordDestroyed` | — | — | 在地图持久化状态中记录当前蓝图所属 Actor 已销毁。 |
+| `RecordDestroyedActor` | `actor: Engine.Actor` | — | 仅记录 `actor` 已销毁，保留当前实例。 |
+| `SelfRecordDestroyed` | — | — | 仅记录当前蓝图所属的 Actor 已销毁，保留当前实例。 |
 | `RecordAndDestroyActor` | `actor: Engine.Actor` | — | 将 `actor` 记录为已销毁并立即销毁它。 |
 | `SelfRecordAndDestroy` | — | — | 将当前蓝图所属 Actor 记录为已销毁并立即销毁它。 |
+
+上表中的记录节点按地图标签处理普通 Actor。对于[玩家随身的子项](<../默认玩法/运行时数据、配置与存档.md#子-actor-持久化>)，游戏会自动保存偏移，并将销毁记录关联到对应队员。
 
 ### GotoMap 的大地图目的地
 

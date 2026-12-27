@@ -55,7 +55,7 @@ Instance methods omit the implicit `self` receiver (`Source.MapActors.Player`); 
 | `init` | `texture?`, `tag?` | — | Constructs the Attribute Set, Ability System and empty inventory/equipment state. |
 | `InitPlayer` | `playerPath: string`, `applyInitialEquipment?: bool = true` | `Source.MapActors.Player` | Static. Constructs a Player from a Blueprint class path and optionally applies Class initial equipment. |
 | `FromDict` | `data: table` | `Source.MapActors.Player` | Static. Restores Bases, inventory abilities, equipment Effects and State Effects without applying Class initial equipment or executing member graphs. |
-| `asDict` | — | `SaveData` | Serialises stable state, excluding runtime Effect handles. |
+| `asDict` | — | `SaveData` | Serialises stable state, excluding runtime Effect handles. The shared save codec adds the optional [`childActors` record](<../../../Lua and Blueprint Scripting/Default Gameplay/Runtime Data Configuration and Saves.md#child-actor-persistence>) when saving the party. |
 | `activateItem` | `itemID: string` | `GlobalCore.GameplayAbilityResult` | Activates `GeneralData.Item.<id>.onUse`. |
 | `consumeMovementSpecialPath` | — | `sf.Vector2i[]` | Takes and clears arrived map cells. |
 | `setVirtualJoystickMoveOffset` | `offset: sf.Vector2i?` | — | Sets a one-cell cardinal offset for held [virtual joystick](<../../../Lua and Blueprint Scripting/Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>) map movement, or clears it with `nil`. |

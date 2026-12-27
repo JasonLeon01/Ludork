@@ -123,7 +123,7 @@ Each brush stroke, rectangle or flood-fill is one Undo step. Saving during a str
 
 ## Lights and Actors
 
-Use Actor mode to place Blueprint instances, move them and edit exposed attributes (instance overrides never alter Blueprint defaults). Attach lights via `lightComp` and edit them in **Actor Info**; see [Light Component](<Actor Components/Light.md>) for Blueprint defaults and fields.
+Use Actor mode to place and move Blueprint instances. In **Actor Info**, select the Actor or one of its components to override values for that instance. To adjust one torch’s radius, select its [Light component](<Actor Components/Light.md>). The Blueprint defaults stay unchanged.
 
 ![Actor Info showing the four built-in surface properties above the Poison material](../../../images/editor/actor-mode.webp)
 
@@ -144,8 +144,8 @@ Project editing supports single or multiple Actor selection on the active layer 
 | **Map:** `Shift-click` / `Ctrl/Command-click` | Add / toggle that Actor. |
 
 - **Gesture thresholds:** Map modifier clicks apply on release; moving at least `4` device-independent screen pixels on either axis starts a drag and cancels the click. Modifier drags must begin on an already-selected Actor or the entire gesture is ignored. With multiple Actors selected, a plain click on empty map space clears the selection without placing an instance; otherwise normal placement applies. Switching maps or leaving Actor mode clears selection.
-- **Multi-selection in Actor Info:** Displays only properties common to all selected Actors with compatible types and editing rules (including common children of structures, components, lists and dictionaries). Values reflect inherited defaults and overrides, showing **multiple choices** where values differ. Editing one sub-field (such as a vector's X) updates only that sub-field across the group. Dependent properties are editable only when their condition holds for every selected Actor.
-- **Multi-selection restrictions:** Tag is read-only; Blueprint displays a shared reference (with Open/Locate) or **multiple choices**; container add/remove and type-switching controls are disabled. Resetting a property or all overrides restores each Actor's own defaults for common editable fields while preserving others. Batch edits apply atomically or fail without partial changes.
+- **Multi-selection in Actor Info:** Displays only properties common to all selected Actors with compatible types and editing rules (including common children of structures, components, lists and dictionaries). Values reflect inherited defaults and overrides, showing **multiple choices** where values differ. Editing one sub-field (such as a vector's X) updates only that sub-field across the group. Dependent properties are editable only when their condition holds for every selected Actor. A component must have the same name and type on every selected Actor. For instanced sprites, the list is editable only when both `texture` and `instances` match. Editing shared material parameters requires matching materials and parameter values.
+- **Multi-selection restrictions:** Tag is read-only. The Blueprint field shows a shared reference with Open and Locate actions or **multiple choices**. You cannot add or remove container entries or switch their types. **Reset All** is available when a common editable field on the Actor or a shared component has an override, regardless of which item is selected. A reset restores each Actor’s own defaults for the common fields and preserves other overrides. If any change fails validation, the entire selection retains its previous values.
 
 ### Moving and transforming Actors
 
@@ -163,7 +163,7 @@ These transform shortcuts do not apply in Live Debug. A complete group drag, bat
 
 Copy or delete the selection from the World Outliner or map context menu, or press `Ctrl/Command+C` and `Delete`/`Backspace`. Right-clicking a selected Actor preserves the group; right-clicking an unselected Actor selects it alone first.
 
-Paste via the map context menu or `Ctrl/Command+V` at the pointer's grid cell. The primary Actor anchors to that cell while other copied Actors keep their relative offsets. Paste targets the active layer, preserves instance overrides, generates unique tags for the map or world, and selects the pasted group. If any target cell is out of bounds, occupied or self-colliding, the entire paste fails without changing the map.
+Paste via the map context menu or `Ctrl/Command+V` at the pointer's grid cell. The primary Actor anchors to that cell while other copied Actors keep their relative offsets. Paste targets the active layer, preserves instance overrides, generates unique tags for the map or world, and selects the pasted group. The entire paste fails if a target cell lies outside the map, is occupied or receives two Actors. Component overrides must still fit the current Blueprints. For example, a removed component, a sprite rectangle outside its atlas or a circular child Actor reference blocks the whole paste. Undo and Redo also check these dependencies before changing the map.
 
 See [Actor and layer assistance](<../PreviewHost/Map and World Previews.md#actor-and-layer-assistance>) for invisible Actors, layer dimming and light-range overlays.
 

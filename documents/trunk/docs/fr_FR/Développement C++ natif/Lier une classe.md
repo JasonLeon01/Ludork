@@ -67,6 +67,18 @@ void _updateCache();
 
 Les noms de méthode exposés dans les métadonnées Blueprint doivent être uniques au sein d’un type.
 
+### Composants d’acteur
+
+Pour créer un composant d’acteur, dérivez la classe liée de `Component`. Utilisez `BIND_CLASS(table_init = true)` pour initialiser les champs publics depuis une table. Pour autoriser une seule instance par acteur, écrivez `BIND_CLASS(table_init = true, meta(UniqueComponent = true))` comme dans `LightComponent`. La limite inclut les composants hérités et les types dérivés. Une classe réutilisable comme `EmitterComponent` omet `UniqueComponent`. Pour les données et les métadonnées Lua correspondantes, voir les [déclarations de composants](<../Scripts Lua et Blueprint/Scripts Blueprint/Schéma des métadonnées et décorateurs.md#composants-nommés-des-acteurs>).
+
+Si une sous-classe Lua affecte une valeur à une propriété native dans `init(values)`, cette valeur est prioritaire, même si elle correspond à la valeur par défaut en C++. Par exemple, après `self.lightRadius = 16`, le rayon reste à 16 et le moteur applique le décalage `lightOffset` configuré. Un appel tel que `Engine.LightComponent.init(self, { lightRadius = 62 })` suit la même règle pour chaque champ modifiable que le constructeur natif initialise à partir de la table. Avec un `init()` sans paramètre, le moteur applique toutes les valeurs configurées après la construction.
+
+Si la liste configurée est `[A]` et que `init(values)` appelle seulement `self:addInstance(B)`, la liste finale est `[B]` et B conserve son identifiant. Pour obtenir `[A, B]`, appelez d’abord `Engine.InstancedSpriteComponent.init(self, values)`. L’appel à `clearInstances()` vide explicitement la liste, même si elle est initialement vide.
+
+Dans un composant natif personnalisé, appelez la méthode protégée `markInitializerWrite("instances")` avec le nom de chaque membre effectivement modifié. Ignorez les lectures, les échecs et les opérations par lot sans cible. Si une initialisation ultérieure de la classe de base peut remplacer l’objet natif, passez une fonction de rappel `InitializerTransfer` en deuxième argument. Elle copie le membre et ses identifiants de l’ancien composant vers le nouveau lorsque l’initialiseur omet ce membre. Une valeur de remplacement explicite est prioritaire.
+
+Utilisez `invalid_vars(...)` sur une classe pour masquer des champs hérités, ou `meta(ReadOnly = true)` sur une propriété pour empêcher sa configuration. Ces champs conservent leurs valeurs par défaut à la construction. Une propriété native sans accesseur en écriture prend la valeur fournie par son accesseur en lecture. Le moteur ignore l’affectation par défaut sauf si un type dérivé fournit un accesseur en écriture. Utilisez `meta(BlueprintOnly = true)` pour autoriser la configuration dans le Blueprint tout en interdisant sa redéfinition sur une instance de la carte.
+
 ## Déclarer des propriétés
 
 `BIND_PROPERTY()` expose un membre de données d’instance. Les initialiseurs sûrs de type booléen, numérique, chaîne et `{}` deviennent automatiquement les valeurs par défaut des métadonnées. Pour des valeurs par défaut explicites, utilisez la syntaxe de données pures de l’annotation, et placez dans `meta(...)` la sémantique d’éditeur qui ne peut pas être déduite du type C++ :
@@ -113,8 +125,6 @@ void setVolume(float value);
 Le type de retour du getter devient le type de la propriété, sauf si `type` le redéfinit. Cette déclaration expose une seule propriété et ne génère pas en plus des nœuds de getter et de setter.
 
 Pour une propriété dont le getter renvoie un `std::shared_ptr<T>` stable, définissez `retain = true` afin que le propriétaire garde le wrapper Lua renvoyé en vie entre deux lectures lors des passages du ramasse-miettes, ce qui permet aux abonnements sur ses champs de persister. Le getter s’exécute tout de même à chaque lecture ; par exemple, `Actor.surfaceProperties` conserve un même objet partagé dans lequel le setter copie les valeurs fournies.
-
-Une propriété calculée peut aussi définir `component = true`, ce qui préserve les métadonnées de composant tout en faisant passer les affectations par le setter. `Actor.emitterComp` utilise cette forme pour libérer immédiatement l’effet précédent lorsqu’il est remplacé ou reçoit `nil`, y compris lorsque son Actor est dormant.
 
 ## Passer en revue les constructeurs et les exclusions
 
