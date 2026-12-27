@@ -9,11 +9,20 @@ SolidRect::SolidRect(const sf::Vector2f& size, const sf::Color& fillColor,
                      const sf::Color& outlineColor, float outlineThickness)
     : size_(size),
       shape_(size * engineState().getScale()),
-      outlineThickness_(outlineThickness) {
+      outlineThickness_(outlineThickness),
+      displayScale_(engineState().getScale()) {
     fillColor_ = fillColor;
     outlineColor_ = outlineColor;
     applyColours();
     shape_.setOutlineThickness(outlineThickness * engineState().getScale());
+}
+
+sf::Vector2f SolidRect::getOrigin() const {
+    return ControlBase::getOrigin() / displayScale_;
+}
+
+void SolidRect::setOrigin(const sf::Vector2f& origin) {
+    ControlBase::setOrigin(origin * displayScale_);
 }
 
 sf::Vector2f SolidRect::getSize() const {
@@ -63,8 +72,11 @@ sf::FloatRect SolidRect::getGlobalBounds() const {
 }
 
 void SolidRect::refreshDisplayScale() {
-    shape_.setSize(size_ * engineState().getScale());
-    shape_.setOutlineThickness(outlineThickness_ * engineState().getScale());
+    const sf::Vector2f origin = getOrigin();
+    displayScale_ = engineState().getScale();
+    setOrigin(origin);
+    shape_.setSize(size_ * displayScale_);
+    shape_.setOutlineThickness(outlineThickness_ * displayScale_);
     ControlBase::refreshDisplayScale();
 }
 

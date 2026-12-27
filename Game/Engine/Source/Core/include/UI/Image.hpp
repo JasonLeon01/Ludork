@@ -21,6 +21,14 @@ public:
     virtual ~Image() = default;
 
     BIND_METHOD(Pure = true)
+    sf::Vector2f getOrigin() const override;
+
+    BIND_METHOD()
+    void setOrigin(const sf::Vector2f& origin) override;
+
+    void refreshDisplayScale() override;
+
+    BIND_METHOD(Pure = true)
     BIND_METHOD(property = "drawAs", setter = "setDrawAs")
     DrawAs getDrawAs() const;
 
@@ -29,6 +37,7 @@ public:
 
 protected:
     void onTextureChanged() override;
+    sf::FloatRect getPresentationBounds() const override;
 
     BIND_METHOD()
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
@@ -43,5 +52,6 @@ private:
     void prepareTileTexture() const;
 
     DrawAs drawAs_ = DrawAs::Image;
+    float displayScale_;
     mutable std::unique_ptr<sf::Texture> tileTexture_;
 };

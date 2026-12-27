@@ -13,7 +13,29 @@
 
 Image::Image(std::shared_ptr<sf::Texture> texture,
              std::optional<sf::IntRect> rect)
-    : SpriteBase(std::move(texture), rect) {}
+    : SpriteBase(std::move(texture), rect),
+      displayScale_(engineState().getScale()) {}
+
+sf::Vector2f Image::getOrigin() const {
+    return SpriteBase::getOrigin() / displayScale_;
+}
+
+void Image::setOrigin(const sf::Vector2f& origin) {
+    SpriteBase::setOrigin(origin * displayScale_);
+}
+
+void Image::refreshDisplayScale() {
+    const sf::Vector2f origin = getOrigin();
+    displayScale_ = engineState().getScale();
+    setOrigin(origin);
+    SpriteBase::refreshDisplayScale();
+}
+
+sf::FloatRect Image::getPresentationBounds() const {
+    // Image scales its sprite after the animation transform. Its texture
+    // rect already describes the logical size used to compute the pivot.
+    return {{}, getSize()};
+}
 
 Image::DrawAs Image::getDrawAs() const {
     return drawAs_;

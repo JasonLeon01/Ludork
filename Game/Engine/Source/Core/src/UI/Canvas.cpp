@@ -260,13 +260,21 @@ const sf::RenderTexture& Canvas::getRenderTexture() const {
 void Canvas::refreshDisplayScale() {
     if (displayScale_ != engineState().getScale()) {
         const sf::View pixelView = canvas_->getView();
+        const sf::View& defaultView = canvas_->getDefaultView();
+        const bool customView =
+            pixelView.getCenter() != defaultView.getCenter() ||
+            pixelView.getSize() != defaultView.getSize();
         const sf::View logicalView(pixelView.getCenter() / displayScale_,
                                    pixelView.getSize() / displayScale_);
         const sf::Vector2f logicalOrigin =
             SpriteBase::getOrigin() / displayScale_;
         displayScale_ = engineState().getScale();
         resize(size_);
-        setView(logicalView);
+        // Resize installs the exact default view of the new pixel grid.
+        // Rescaling the old rounded extent would shift nested animations.
+        if (customView) {
+            setView(logicalView);
+        }
         setOrigin(logicalOrigin);
     }
     ControlBase::refreshDisplayScale();

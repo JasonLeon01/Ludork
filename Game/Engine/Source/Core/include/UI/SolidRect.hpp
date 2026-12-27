@@ -17,6 +17,12 @@ public:
     virtual ~SolidRect() = default;
 
     BIND_METHOD(Pure = true)
+    sf::Vector2f getOrigin() const override;
+
+    BIND_METHOD()
+    void setOrigin(const sf::Vector2f& origin) override;
+
+    BIND_METHOD(Pure = true)
     virtual sf::Vector2f getSize() const override;
 
     BIND_METHOD()
@@ -61,6 +67,7 @@ private:
     sf::Vector2f size_;
     sf::RectangleShape shape_;
     float outlineThickness_ = 0.0f;
+    float displayScale_;
     sf::Color fillColor_ = sf::Color::White;
     sf::Color outlineColor_ = sf::Color::Transparent;
 };
