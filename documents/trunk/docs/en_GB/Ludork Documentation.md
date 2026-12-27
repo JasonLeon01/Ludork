@@ -10,7 +10,7 @@ Downloads and project information are available on the [Ludork website](https://
 |---|---|
 | Make a playable project | [Create Your First Project](<Getting Started/Create Your First Project.md>) |
 | Author maps, assets and project data | [Start Page, Workspace and Shortcuts](<Editor User Guide/Start Page Workspace and Shortcuts.md>) |
-| Configure Actor labels, lights, particles and child Actors | [Actor Components](<Editor User Guide/Actor Components/Overview.md>) |
+| Configure Actor labels, lights, particles, instanced sprites and child Actors | [Actor Components](<Editor User Guide/Actor Components/Overview.md>) |
 | Look up what each Palette control does | [UI Controls in the Palette](<Editor User Guide/UI Controls in the Palette.md>) |
 | Create material effects and instance parameter overrides | [Materials](<Editor User Guide/Materials.md>) |
 | Build GPU particle effects for Actors and UI | [Common Particles](<Editor User Guide/Common Particles.md>) |

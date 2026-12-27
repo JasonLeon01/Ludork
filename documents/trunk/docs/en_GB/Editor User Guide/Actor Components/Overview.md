@@ -7,6 +7,7 @@ Attach optional presentation or child-Actor behaviour to an Actor by configuring
 | [Billboard](<Billboard.md>) | `billboardComp` | `Engine.Actor` and derived classes | Stack of images and text above the Actor |
 | [Light](<Light.md>) | `lightComp` | `Engine.Actor` and derived classes | Dynamic light following the Actor's transform |
 | [Emitter](<Emitter.md>) | `emitterComp` | `Engine.Actor` and derived classes | Common Particle effect attached to the Actor |
+| [InstancedSprite](<InstancedSprite.md>) | `instancedSpriteComp` | `Engine.Actor` and derived classes | Draw a group from one atlas and identify individual sprites on contact |
 | [ChildActor](<ChildActor.md>) | `childActorComp` | Default Gameplay `Source.MapActors.Enemy` and derived classes | Child Actor (used for the enemy damage readout) |
 
 Available components come from the selected class's metadata and inheritance chain. For example, `childActorComp` is declared on `Enemy`, not native `Engine.Actor`; adding a component never introduces a new field onto an arbitrary class.

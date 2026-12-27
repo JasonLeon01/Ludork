@@ -1,6 +1,6 @@
 # Engine : Types de gameplay
 
-Cette page documente les types d’objets de gameplay principaux sous `Engine` : `Actor`, `BPBase`, `Character`, `Component`, `BillboardComponent` et `LightComponent`. Les tables de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche de cible Blueprint ; les méthodes statiques et les événements n’ont pas de receveur.
+Cette page documente les types d’objets de gameplay principaux sous `Engine` : `Actor`, `BPBase`, `Character`, `Component`, `InstancedSpriteComponent`, `BillboardComponent` et `LightComponent`. Les tables de méthodes d’instance omettent le receveur implicite `self`, exposé comme première broche de cible Blueprint ; les méthodes statiques et les événements n’ont pas de receveur.
 
 ## Actor
 
@@ -51,6 +51,7 @@ Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRe
 | `defaultOrigin` | `sf.Vector2f` | `[0, 0]` | — |
 | `lightComp` | `Engine.LightComponent` | — | Composant. |
 | `emitterComp` | `Engine.EmitterComponent` | — | Composant ; voir [Lecture de particules GPU](<Temps, rendu et particules.md#emittercomponent>). |
+| `instancedSpriteComp` | `Engine.InstancedSpriteComponent` | — | Composant ; voir [InstancedSpriteComponent](#instancedspritecomponent). |
 | `billboardComp` | `Engine.BillboardComponent` | — | Composant ; voir [BillboardComponent](#billboardcomponent). |
 
 ### Fonctions et événements
@@ -108,7 +109,7 @@ Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRe
 | `getSpriteTexture` | — | `texture: sf.Texture` | Pure. |
 | `getTexture` | — | `texture: sf.Texture` | Pure. |
 | `setSpriteTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exécution (`default`). |
-| `setTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exécution (`default`). |
+| `setTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exécution (`default`). Passez `nil` pour effacer la texture principale et son rectangle sans retirer le groupe de sprites. Une surcharge vide de `texturePath` sur la carte a le même effet. |
 | `setTextureRect` | `rectangle: sf.IntRect` | — | — |
 | `getTextureRect` | — | `sf.IntRect` | Pure. |
 | `getMaterial` | — | `material: string` | Pure. |
@@ -128,6 +129,8 @@ Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRe
 | `onWorldWake` | `elapsedSeconds: float` | — | Événement. Exécution (`default`). |
 | `onCollision` | `other: Engine.Actor[]` | — | Événement. Exécution (`default`). |
 | `onOverlap` | `other: Engine.Actor[]` | — | Événement. Exécution (`default`). |
+| `onInstanceCollision` | `other: Engine.Actor`, `hits: Engine.InstancedSpriteHit[]` | — | Événement. Exécution (`default`). |
+| `onInstanceOverlap` | `other: Engine.Actor`, `hits: Engine.InstancedSpriteHit[]` | — | Événement. Exécution (`default`). |
 | `destroy` | — | — | Exécution (`default`). |
 | `getTickable` | — | `tickable: bool` | Pure. |
 | `setTickable` | `tickable: bool = nil`, `applyToChildren: bool = true` | — | Exécution (`default`). |
@@ -191,6 +194,82 @@ Classe de base des composants d’acteur attachables.
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
 | `onAttach` | `owner: any` | `any[]` | — |
+
+## InstancedSpriteComponent
+
+**Hérite de :** `Engine.Component`
+
+Ajoutez un [composant de sprites instanciés](<../../../../Guide de l’éditeur/Composants d’acteur/InstancedSprite.md>) à un acteur pour dessiner ensemble plusieurs régions d’un même atlas. Dans `onCreate`, ce code Lua crée un sprite puis change son image en conservant son identifiant. Si le Blueprint fournit déjà le composant, utilisez directement `self.instancedSpriteComp` pour conserver ses instances.
+
+```lua
+local Engine = require("Engine")
+local group = Engine.InstancedSpriteComponent.new({
+    texture = "/Game/Assets/Characters/actors/classic-cha-braver01.png"
+})
+self.instancedSpriteComp = group
+local id = group:addInstance(Engine.SpriteInstance.new({
+    position = sf.Vector2f.new(64, 32),
+    textureRect = sf.IntRect.new(0, 0, 32, 32)
+}))
+group:setInstanceTextureRect(id, sf.IntRect.new(32, 0, 32, 32))
+```
+
+Le composant contient le chemin de l’atlas (`texture`, vide pour désactiver le dessin), le matériau (`material`, vide pour celui par défaut), les paramètres `materialParameters` et la liste `instances`, initialement vides. Changer de matériau efface ses paramètres. Lisez ces champs sur le composant. L’acteur garde son propre matériau et peut avoir un sprite principal distinct. Un composant ne peut appartenir qu’à un seul acteur à la fois.
+
+### SpriteInstance
+
+Créez les données avec `Engine.SpriteInstance.new({...})`. Les positions sont en pixels logiques dans le repère de l’acteur. La transformation de l’acteur s’applique au groupe entier.
+
+| Champ | Type et valeur par défaut | Rôle |
+|---|---|---|
+| `textureRect` | `sf.IntRect`, quatre zéros | Quatre zéros sélectionnent l’atlas entier. Tout autre rectangle doit tenir dans l’atlas et avoir deux dimensions non nulles. |
+| `position`, `origin` | `sf.Vector2f(0, 0)` | Position du pivot dans le repère de l’acteur et coordonnées du pivot dans l’image, en pixels. |
+| `rotation`, `scale` | `float` 0°, `sf.Vector2f(1, 1)` | Rotation horaire et mise à l’échelle autour du pivot. Une valeur négative inverse l’axe correspondant. |
+| `color`, `visible` | `sf.Color` blanc opaque, `bool` `true` | Teinte RGBA et visibilité individuelle. Modifiez l’alpha pour un fondu et passez `visible` à `false` pour exclure aussi l’instance des interactions. |
+
+### Modifier les instances
+
+Chaque identifiant est un entier positif propre au composant. Supprimer une instance préserve les identifiants et l’ordre relatif de dessin des autres. `instances` et `getInstance(id)` renvoient des copies. Remplacer toute la liste ou appeler `clearInstances()` invalide tous les anciens identifiants. Conservez l’identifiant renvoyé à l’ajout ou utilisez `getInstanceIds()` pour les instances prédéfinies. Les identifiants peuvent changer d’une session à l’autre.
+
+| Méthode | Résultat |
+|---|---|
+| `getInstanceCount()`, `getInstanceIds()` | Nombre et tableau des identifiants dans l’ordre de dessin, y compris les instances masquées. |
+| `addInstance(instance)`, `addInstances(instances)` | Nouvel identifiant ou tableau des nouveaux identifiants dans l’ordre des entrées. |
+| `isInstanceValid(id)`, `isInstanceVisible(id)` | Booléen. Les deux renvoient `false` si l’identifiant est inconnu. |
+| `getInstance(id)`, `getInstanceBounds(id)` | Données ou `sf.FloatRect` dans le monde. Un identifiant invalide provoque une erreur. Les limites sont vides si l’instance est masquée ou sans atlas. |
+| `updateInstance(id, instance)`, `updateInstances(ids, instances)` | Remplacent les valeurs en conservant les identifiants. Les deux tableaux se correspondent dans l’ordre. Des longueurs différentes provoquent une erreur. |
+| `removeInstance(id)`, `removeInstances(ids)`, `clearInstances()` | Suppriment la sélection ou vident le groupe. Le vidage ne renvoie rien. |
+| `setInstancePosition`, `setInstanceRotation`, `setInstanceScale`, `setInstanceOrigin`, `setInstanceTextureRect`, `setInstanceColor`, `setInstanceVisible` | Passez `(id, value)` avec le type du champ indiqué plus haut. |
+
+Les mises à jour, suppressions par identifiant et modifications individuelles renvoient `true` en cas de succès. Un identifiant inconnu ou répété renvoie `false` sans appliquer une partie du lot. Un rectangle invalide ou une transformation non finie provoque une erreur. Pour animer plusieurs sprites, modifiez les copies et passez-les ensemble à `updateInstances`.
+
+### Rechercher des instances
+
+Ces requêtes du composant renvoient des tableaux d’identifiants dans l’ordre de dessin. Elles utilisent les rectangles englobants alignés sur les axes après transformation de l’instance et de l’acteur, indépendamment du blocage des déplacements. Le composant parcourt sa liste. Pour les sélections fréquentes ou les petites zones, utilisez l’index par case des [requêtes de la carte](<../GlobalCore/Carte et brouillard.md#requêtes-sur-les-instances-de-sprites>).
+
+- `getInstancesAtCell(cell)` attend une case `sf.Vector2i`. `getInstancesAtPoint(point)` attend un `sf.Vector2f` en pixels du monde.
+- `getInstancesOverlappingRect(rect)`, `getInstancesOverlappingCircle(center, radius)` et `getInstancesOverlappingActor(actor)` testent un `sf.FloatRect`, un cercle en pixels du monde ou les limites du sprite principal de l’acteur. Les dimensions et le rayon doivent être positifs ou nuls.
+- `lineTrace(start, end)` renvoie uniquement l’identifiant de l’intersection la plus proche, ou `0` si aucune instance n’est touchée. Les extrémités sont des `sf.Vector2f` en pixels du monde. À distance égale, la dernière instance dessinée est retenue.
+
+La méthode Lua `getInstanceRevision()` renvoie le compteur des modifications apportées aux données d’affichage des instances. Un changement d’atlas ou de matériau ne le fait pas augmenter. Utilisez les identifiants ci-dessus pour distinguer les sprites.
+
+### InstancedSpriteHit
+
+Le champ `collisionEnabled` de l’acteur commande le blocage pour tout le groupe. Les espaces entre les sprites restent libres. Désactiver le blocage conserve les événements de chevauchement et les requêtes explicites. Les déplacements visuels des sommets ne modifient pas les limites de collision.
+
+Les modèles Tour magique et Tir en barrage émettent ces événements pendant les déplacements. Si vous programmez vos propres déplacements, interrogez la carte lors du contrôle de la destination et après l’arrivée.
+
+`onInstanceCollision(other, hits)` signale un mouvement bloqué et `onInstanceOverlap(other, hits)` un chevauchement. L’acteur mobile et le propriétaire des instances reçoivent chacun l’autre acteur et le tableau des contacts avec ce propriétaire. Chaque entrée contient le propriétaire `actor`, son composant `component`, l’identifiant stable `instanceId`, la case `cell` (`sf.Vector2i`), le point du monde `point` (`sf.Vector2f`) et le booléen `blocking`. Une instance sur plusieurs cases ne produit qu’un contact. Ce Script Mixin d’objets à ramasser retire uniquement ses propres instances touchées.
+
+```lua
+function Pickups:onInstanceOverlap(other, hits)
+    for _, hit in ipairs(hits) do
+        if hit.actor == self and hit.component ~= nil and hit.component == self.instancedSpriteComp then
+            hit.component:removeInstance(hit.instanceId)
+        end
+    end
+end
+```
 
 ## BillboardComponent
 

@@ -23,6 +23,7 @@ Instance methods omit the implicit `self` receiver (`Source.Scenes.MapSceneBase`
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `getGameMap` | — | `gameMap: Global.GameMap` | Pure. Returns the loaded `GameMap` or compatible `WorldGameMap`. |
+| `peekGameMap` | — | `Global.GameMap \| nil` | Lua only. Returns the loaded map or `nil` while unavailable. Use `getGameMap()` when a loaded map is required. |
 | `applyLoadedGame` | `inst: Source.GameInstance` | — | Rebinds the player and windows from `inst` and forces a map reload. |
 | `recordAddedActor` | `actor: Engine.Actor` | — | Records an added Actor in map persistence. |
 | `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | Records the Actor's current position, or explicit `position` when supplied. |

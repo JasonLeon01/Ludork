@@ -20,6 +20,10 @@ When the [online leaderboard](<Overview.md#online-leaderboards>) is enabled, the
 
 Open `Scripts/Source/Configs/Stages.lua`. Each key in `maps` is a path relative to `Data/Maps`, including `.json`. The `waves` array lists formations from the bottom of the map upwards; each formation spans one 640 × 480 screen (20 × 15 cells of 32 pixels), so a map's height must be exactly 15 rows per wave. The two sample maps have three formations each and measure 20 × 45 cells. Impassable tiles act as solid obstacles that block player movement and both player and enemy projectiles across their pixel area; keep the starting position and the path into the next screen clear.
 
+For [sprite instances](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Gameplay Types.md#instancedspritecomponent>), movement tests the cells covered by a 14 × 14 logical pixel square centred on the player. The default Player has `collisionEnabled = false` and can fly through instances. Enable collision on both the Player and the host to block movement. `onInstanceCollision` fires when the player starts pushing against an instance, and `onInstanceOverlap` fires on entry. Holding contact does not repeat the event. Projectiles keep their own collision rules.
+
+If an instance callback teleports the Player, the current movement step stops and the next update starts at the new position. Hiding, destroying, replacing or removing the Player from the map also stops the remaining steps for that Player. No further contacts are dispatched at the old position.
+
 Every regular formation holds one or more spawns, with `x` and `y` giving the enemy's centre in logical pixels from that screen's top-left corner (Y increases downwards). To add a `Scout` that drops `twin`, insert this entry:
 
 ```lua

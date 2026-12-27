@@ -23,6 +23,7 @@ Les méthodes d’instance omettent le récepteur implicite `self` (`Source.Scen
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
 | `getGameMap` | — | `gameMap: Global.GameMap` | Pure. Renvoie la `GameMap` chargée ou un `WorldGameMap` compatible. |
+| `peekGameMap` | — | `Global.GameMap \| nil` | Lua uniquement. Renvoie la carte chargée ou `nil` si elle est indisponible. Utilisez `getGameMap()` si la carte doit être chargée. |
 | `applyLoadedGame` | `inst: Source.GameInstance` | — | Relie le joueur et les fenêtres depuis `inst` et force un rechargement de carte. |
 | `recordAddedActor` | `actor: Engine.Actor` | — | Enregistre un acteur ajouté dans la persistance de carte. |
 | `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | Enregistre la position actuelle de l’acteur, ou `position` lorsqu’elle est fournie. |

@@ -39,6 +39,7 @@ return _METADATA
 - **SFML 与 Core 类型**：SFML 值使用 `sf.` 前缀。Core 与 Lua 类型写作 `{ "Module", "Type" }`，表示数组时在第二项末尾加上 `[]`。
 - **递归容器**：`T[]` 表示可变长度列表，`Dict[string, T]` 表示字符串键字典，`Tuple[T1, T2, ...]` 表示固定长度的异构数组（例如 `Dict[string, Tuple[string, any]]`、`Dict[string, int[]]` 或 `int[][]`）。
 - **组件与复合控件**：`component = true` 用于标记组件字段。复合控件按实际类型自动选择（向量、颜色、矩形与 `Pair`，其中 `Pair` 是二分量数值控件，并非异构的 `Tuple`）。`RectRangeVars` 为 `sf.IntRect` 附加纹理区域选择语义。
+- **作用域组件（`Meta = { ScopedComponent = true }`）**：运行时直接通过组件自身解析字段，不参与宿主的组件字段简写查找，并在挂载时保留显式留空的字段。例如，`instancedSpriteComp.material` 与宿主的 `material` 相互独立。
 
 大写的 `Dict[...]` 与 `Tuple[...]` 仅表示元数据 Schema，不是 Standard 运行时中小写 `dict` 与 `tuple` 容器的构造函数。元数据默认值必须是可转换为 JSON 的纯数据，应使用普通 Lua 表，不得使用原生 `list`、`tuple` 或 `dict` 值。接受原生容器的运行时引脚必须声明限定类型（例如 `{ "_G", "list" }`）或将其纳入联合类型；`T[]` 引脚接受 Lua 数组，传入原生 `list` 需使用显式转换节点。
 

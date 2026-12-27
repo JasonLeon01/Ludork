@@ -125,7 +125,28 @@ Les requêtes de visibilité s’actualisent après les modifications de terrain
 
 ### Fonctions et événements
 
-La carte délègue `findPath(start, goal, actor, excludedAnchors?)` à la méthode Lua `findPathResult(start, goal, excludedAnchors, self)` de l’acteur et renvoie ses décalages successifs. Lua peut obtenir le résultat complet avec `map:findPathResult(start, goal, actor, excludedAnchors?)` ; les acteurs dépourvus de `findPathResult` renvoient un chemin vide. Les algorithmes de recherche Lua personnalisés peuvent appeler `map:preparePathTransitionQuery(actor, start, goal)` pour obtenir un prédicat synchrone de transition entre cases adjacentes `(fromX, fromY, toX, toY) -> boolean` reflétant la praticabilité du terrain, les règles directionnelles, l’occupation des acteurs et les bloqueurs de transit `onOverlap` sans collision (renvoie `nil` sur une `WorldGameMap` lorsque `start` ou `goal` n’est pas encore prêt).
+La carte délègue `findPath(start, goal, actor, excludedAnchors?)` à la méthode Lua `findPathResult(start, goal, excludedAnchors, self)` de l’acteur et renvoie ses décalages successifs. Lua peut obtenir le résultat complet avec `map:findPathResult(start, goal, actor, excludedAnchors?)`. Les acteurs dépourvus de `findPathResult` renvoient un chemin vide.
+
+Un algorithme de recherche personnalisé en Lua peut appeler `map:preparePathTransitionQuery(actor, start, goal)` pour obtenir une fonction synchrone `(fromX, fromY, toX, toY) -> boolean` qui vérifie le passage entre deux cases adjacentes. Elle tient compte du terrain, des restrictions directionnelles et de l’empreinte des acteurs. Sur une `WorldGameMap`, la méthode renvoie `nil` si le départ ou la destination n’est pas encore prêt.
+
+En chemin, la recherche automatique contourne les acteurs sans collision qui implémentent `onOverlap`. Si l’hôte implémente uniquement `onInstanceOverlap`, seules les cases occupées par ses instances sont contournées. Le départ et la destination sont exemptés de cette règle. Le joueur peut donc se rendre volontairement sur un déclencheur.
+
+Utilisez les [requêtes sur les instances de sprites](<../Core Modules/GlobalCore/Carte et brouillard.md#requêtes-sur-les-instances-de-sprites>) pour identifier une image précise. Passez la position de la souris ou du contact tactile en pixels d’affichage à `screenToWorldPosition` ou à `pickInstanceAtScreenPosition`. Les deux méthodes tiennent compte de l’échelle d’affichage, du décalage de la vue de carte et de la caméra. Elles renvoient `nil` hors de la vue ou en l’absence de caméra.
+
+Dans une scène de carte, ce code colore en jaune l’instance au premier plan sous le pointeur.
+
+```lua
+local Engine = require("Engine")
+local Maps = require("GlobalFunctions.GameMap")
+
+local map = Maps.GetCurrentGameMap()
+if map ~= nil then
+    local hit = map:pickInstanceAtScreenPosition(Engine.Input.getMousePosition())
+    if hit ~= nil and hit.component ~= nil then
+        hit.component:setInstanceColor(hit.instanceId, sf.Color.Yellow)
+    end
+end
+```
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
@@ -140,6 +161,8 @@ La carte délègue `findPath(start, goal, actor, excludedAnchors?)` à la métho
 | `spawnActor` | `actor: Engine.Actor`, `layer: string`, `emitCreateEvent: bool = true` | — | Exécution (`default`). |
 | `createActor` | `actorClass: Engine.Actor`, `layer: string`, `kwargs: any`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | Exécution (`default`). |
 | `destroyActor` | `actor: Engine.Actor` | — | Exécution (`default`). |
+| `screenToWorldPosition` | `position: sf.Vector2i` | `point: sf.Vector2f?` | Pure. Renvoie les coordonnées en pixels du monde. |
+| `pickInstanceAtScreenPosition` | `position: sf.Vector2i` | `hit: Engine.InstancedSpriteHit?` | Pure. Renvoie `nil` si aucune instance n’est touchée. |
 | `getCamera` | — | `camera: GlobalCore.Camera` | Pure. |
 | `setCamera` | `camera: GlobalCore.Camera` | — | Exécution (`default`). |
 | `getTilemap` | — | `tilemap: Engine.Tilemap` | Pure. |

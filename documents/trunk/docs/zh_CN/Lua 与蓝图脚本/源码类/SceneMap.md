@@ -23,6 +23,7 @@
 | 方法 | 参数 | 返回值 | 说明 |
 |---|---|---|---|
 | `getGameMap` | — | `gameMap: Global.GameMap` | Pure。返回当前加载的 `GameMap` 或兼容的 `WorldGameMap`。 |
+| `peekGameMap` | — | `Global.GameMap \| nil` | 仅供 Lua 使用。返回已加载的地图，不可用时返回 `nil`。要求地图必须已加载时使用 `getGameMap()`。 |
 | `applyLoadedGame` | `inst: Source.GameInstance` | — | 根据 `inst` 重新绑定玩家与窗口，并强制重载地图。 |
 | `recordAddedActor` | `actor: Engine.Actor` | — | 在地图持久化中记录新增的 Actor。 |
 | `recordActorPosition` | `actor: Engine.Actor`, `position: sf.Vector2i = nil` | — | 记录 Actor 当前坐标，或在传入 `position` 时记录指定坐标。 |

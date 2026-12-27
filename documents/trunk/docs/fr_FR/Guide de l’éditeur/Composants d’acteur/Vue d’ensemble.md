@@ -7,6 +7,7 @@ Attachez à un acteur un comportement facultatif de présentation ou d’acteur 
 | [Billboard](<Billboard.md>) | `billboardComp` | `Engine.Actor` et classes dérivées | Pile d’images et de texte au-dessus de l’acteur |
 | [Light](<Light.md>) | `lightComp` | `Engine.Actor` et classes dérivées | Lumière dynamique suivant la transformation de l’acteur |
 | [Emitter](<Emitter.md>) | `emitterComp` | `Engine.Actor` et classes dérivées | Effet de particule commune attaché à l’acteur |
+| [InstancedSprite](<InstancedSprite.md>) | `instancedSpriteComp` | `Engine.Actor` et classes dérivées | Dessiner plusieurs sprites à partir d’un atlas et identifier les instances touchées |
 | [ChildActor](<ChildActor.md>) | `childActorComp` | `Source.MapActors.Enemy` du Gameplay par défaut et classes dérivées | Acteur enfant (utilisé pour l’affichage des dégâts subis par les ennemis) |
 
 Les composants disponibles proviennent des métadonnées et de la chaîne d’héritage de la classe sélectionnée. Par exemple, `childActorComp` est déclaré sur `Enemy`, pas sur `Engine.Actor` natif ; ajouter un composant n’introduit jamais un nouveau champ sur une classe arbitraire.

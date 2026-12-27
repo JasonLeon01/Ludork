@@ -95,6 +95,33 @@ Cet appel ne renvoie aucune référence à l’émetteur. Pour suivre une cible 
 
 Les méthodes réservées au runtime (`metadata = false`) couvrent les requêtes synchrones de transition de chemin (`_createPathTransitionQuery`), l’état de préparation des régions creuses, `getSparseWorldRegionIndexAt(position)` indexé à partir de 1, ainsi que l’installation et le retrait des régions.
 
+### Requêtes sur les instances de sprites
+
+Ces méthodes de la carte active permettent d’identifier chaque [instance de sprite](<../Engine/Types de gameplay.md#instancedspritecomponent>). Un résultat contient l’acteur hôte, le composant et l’identifiant stable `instanceId`. Conservez le composant avec l’identifiant, car deux composants peuvent attribuer le même numéro. Une instance qui couvre plusieurs cases ne figure qu’une fois dans la liste.
+
+`cell` et `position` désignent des cases de la carte, numérotées à partir de zéro. Les autres coordonnées, les dimensions et le rayon s’expriment en pixels logiques du monde. Les tests utilisent le rectangle englobant aligné sur les axes après transformation de l’image entière, pixels transparents compris. Le déplacement des sommets par le matériau n’affecte que le rendu. Une instance masquée, sans texture ou de surface nulle est ignorée, tout comme celles d’un acteur masqué, inactif ou placé sur un calque masqué.
+
+| Méthode | Paramètres | Retour | Comportement |
+|---|---|---|---|
+| `getInstanceHitsAt` | `cell: sf.Vector2i` | `Engine.InstancedSpriteHit[]` | Toutes les instances occupant cette case sur les calques visibles. |
+| `pickInstance` | `point: sf.Vector2f` | `Engine.InstancedSpriteHit?` | L’instance au premier plan à ce point, ou `nil`. |
+| `getInstanceHitsInRect` | `rect: sf.FloatRect` | `Engine.InstancedSpriteHit[]` | Toutes les instances dont l’intersection avec le rectangle a une surface positive. |
+| `getInstanceHitsInCircle` | `center: sf.Vector2f`, `radius: float` | `Engine.InstancedSpriteHit[]` | Toutes les instances qui touchent ou recouvrent le disque, même partiellement. |
+| `getInstanceHitsOverlappingActor` | `actor: Engine.Actor` | `Engine.InstancedSpriteHit[]` | Toutes les instances qui croisent le sprite principal ou une instance de l’acteur. L’acteur lui-même et ses descendants sont exclus. |
+| `traceInstanceSegment` | `start: sf.Vector2f`, `end: sf.Vector2f` | `Engine.InstancedSpriteHit?` | L’intersection la plus proche de `start` sur le segment qui va jusqu’à `end`, ou `nil`. À distance égale, l’instance au premier plan est prioritaire. |
+| `getInstanceCollisions` | `actor: Engine.Actor`, `position: sf.Vector2i` | `Engine.InstancedSpriteHit[]` | Les instances qui bloquent l’empreinte de l’acteur à la destination tentée. Les deux acteurs doivent avoir activé les collisions. |
+| `getInstanceOverlaps` | `actor: Engine.Actor` | `Engine.InstancedSpriteHit[]` | Les instances qui occupent une case en commun avec l’acteur à sa position actuelle, quel que soit le réglage des collisions. |
+
+Les six requêtes spatiales de `getInstanceHitsAt` à `traceInstanceSegment` sont des nœuds Blueprint purs qui ne possèdent que des broches de données. Elles détectent aussi la partie d’une instance visible déjà chargée qui dépasse les limites de la carte. Le déplacement et la recherche de chemin restent limités à la carte. Aucune nouvelle région n’est chargée par une requête.
+
+**Requêtes par case, point, zone ou segment :** la visibilité suit `isActorVisibleOnMap`, y compris le masquage des régions déconnectées. Les résultats vont du premier plan vers l’arrière-plan. Sur un même calque, le dernier acteur dessiné est prioritaire, puis la dernière instance ajoutée à son composant. Ces requêtes fonctionnent même si les collisions sont désactivées. Le champ `blocking` indique alors la valeur de `collisionEnabled` de l’hôte. Les coordonnées doivent être finies. Une dimension ou un rayon négatif provoque une erreur.
+
+Le champ `point` contient le point sélectionné, la première intersection le long du segment ou le point du rectangle englobant le plus proche du centre du disque. Pour un rectangle, un acteur ou une case, il indique le centre de la zone commune.
+
+**Requêtes de déplacement :** ces requêtes ignorent l’acteur en mouvement et ses descendants, puis examinent le calque occupé le plus haut de chaque case. Le masquage des régions ne modifie que l’affichage. Dans une case, les collisions suivent l’ordre inverse du dessin et les chevauchements suivent l’ordre du dessin. Le champ `cell` conserve la première case touchée et `point` donne le centre de son intersection avec l’instance. Le champ `blocking` vaut `true` pour les collisions et `false` pour les chevauchements.
+
+La modification des instances actualise automatiquement les cases occupées. Les espaces entre elles restent libres. Un hôte sans sprite principal occupe uniquement les cases de ses instances. Les méthodes `getActorsAt`, `getActorsInRange`, `getCollisionAt` et `getOverlapsAt` renvoient toujours l’hôte une seule fois.
+
 ### Visibilité des régions
 
 Pour les cartes ordinaires finies, les API de visibilité fonctionnent ainsi :
@@ -125,7 +152,8 @@ Pour le moteur de rendu partagé et le flux de données des aperçus de l’édi
 | Champ | Type | Valeur par défaut | Description |
 |---|---|---|---|
 | `layer` | `string` | — | Nom du calque cible. |
-| `texture` | `sf.Texture \| nil` | `nil` | Texture conservée, ou `nil` pour ne rien dessiner tout en préservant la géométrie et le rôle de parent. |
+| `texture` | `sf.Texture \| nil` | `nil` | Texture conservée. Avec `nil`, le sprite principal est ignoré, mais la transformation et le rôle de parent sont conservés. |
+| `instancedSpriteComp` | `Engine.InstancedSpriteComponent \| nil` | `nil` | Groupe de sprites facultatif, dessiné même si le sprite principal n’a pas de texture. |
 | `rect` | `sf.IntRect` | — | Rectangle source en pixels de texture. |
 | `position` | `sf.Vector2f` | — | Ancre en pixels, en coordonnées de carte. |
 | `mapPosition` | `sf.Vector2i` | — | Cellule utilisée pour les vérifications de visibilité de région. |

@@ -125,7 +125,28 @@ Actor 可见性遵循以下几何规则：
 
 ### 函数与事件
 
-地图将 `findPath(start, goal, actor, excludedAnchors?)` 委托给 Actor 的 Lua 方法 `findPathResult(start, goal, excludedAnchors, self)`，并返回其每步偏移量。Lua 可使用 `map:findPathResult(start, goal, actor, excludedAnchors?)` 获取完整结果；未提供 `findPathResult` 的 Actor 返回空路径。自定义 Lua 寻路器可调用 `map:preparePathTransitionQuery(actor, start, goal)` 获取同步相邻格通行谓词 `(fromX, fromY, toX, toY) -> boolean`，该谓词综合地形通行性、方向通行边界、Actor 占用与无碰撞的 `onOverlap` 途经阻挡（在 `WorldGameMap` 中，起点或终点未就绪时返回 `nil`）。
+地图将 `findPath(start, goal, actor, excludedAnchors?)` 委托给 Actor 的 Lua 方法 `findPathResult(start, goal, excludedAnchors, self)`，并返回其每步偏移量。Lua 可使用 `map:findPathResult(start, goal, actor, excludedAnchors?)` 获取完整结果。未提供 `findPathResult` 的 Actor 返回空路径。
+
+自定义 Lua 寻路器可调用 `map:preparePathTransitionQuery(actor, start, goal)`，取得同步判断相邻格能否通行的函数 `(fromX, fromY, toX, toY) -> boolean`。它会检查地形、方向通行限制和 Actor 占格。在 `WorldGameMap` 中，起点或终点尚未就绪时返回 `nil`。
+
+自动寻路在途中会绕开关闭碰撞且实现了 `onOverlap` 的 Actor。如果宿主只实现了 `onInstanceOverlap`，则只绕开实例占用的格子。起点和终点不受这条绕行规则限制，因此可以主动走到触发物所在格。
+
+要定位同一 Actor 下的某个精灵，可以使用[精灵实例查询](<../Core Modules/GlobalCore/地图与雾效.md#精灵实例查询>)。将鼠标或触摸点的显示像素坐标传给 `screenToWorldPosition` 或 `pickInstanceAtScreenPosition`。两者都会处理显示缩放、地图视口偏移和摄像机变换。坐标在视口外或地图没有摄像机时，两者都返回 `nil`。
+
+在地图场景中，下面的代码会把鼠标下方最上层的实例染成黄色。
+
+```lua
+local Engine = require("Engine")
+local Maps = require("GlobalFunctions.GameMap")
+
+local map = Maps.GetCurrentGameMap()
+if map ~= nil then
+    local hit = map:pickInstanceAtScreenPosition(Engine.Input.getMousePosition())
+    if hit ~= nil and hit.component ~= nil then
+        hit.component:setInstanceColor(hit.instanceId, sf.Color.Yellow)
+    end
+end
+```
 
 | 方法 | 参数 | 返回值 | 说明 |
 |---|---|---|---|
@@ -140,6 +161,8 @@ Actor 可见性遵循以下几何规则：
 | `spawnActor` | `actor: Engine.Actor`, `layer: string`, `emitCreateEvent: bool = true` | — | 执行引脚（`default`）。 |
 | `createActor` | `actorClass: Engine.Actor`, `layer: string`, `kwargs: any`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | 执行引脚（`default`）。 |
 | `destroyActor` | `actor: Engine.Actor` | — | 执行引脚（`default`）。 |
+| `screenToWorldPosition` | `position: sf.Vector2i` | `point: sf.Vector2f?` | 纯函数（Pure）。返回世界像素坐标。 |
+| `pickInstanceAtScreenPosition` | `position: sf.Vector2i` | `hit: Engine.InstancedSpriteHit?` | 纯函数（Pure）。未命中时返回 `nil`。 |
 | `getCamera` | — | `camera: GlobalCore.Camera` | 纯函数（Pure）。 |
 | `setCamera` | `camera: GlobalCore.Camera` | — | 执行引脚（`default`）。 |
 | `getTilemap` | — | `tilemap: Engine.Tilemap` | 纯函数（Pure）。 |

@@ -65,6 +65,8 @@ C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 
 
    `GameVariables` 须逐个编辑。有 `edit` 权限时，`ludork_variable_delete` 可在内存中移除变量。地图操作使用 `ludork_map_layers`、`ludork_map_paint`、`ludork_map_actors` 和 `ludork_world_place`。移除图层也会移除其图块和 Actor。请通过 `Tilesets` 和 `AutoTiles` 为地图图块指定材质；在 `Materials` 中编辑材质图，并执行**导出**生成 `compiledContent`。
 
+   配置[精灵实例](<Actor 组件/InstancedSprite.md>)时，在 `Blueprints` 中使用 `attrs.instancedSpriteComp`，或在 `ludork_map_actors` 中使用 `overrides.instancedSpriteComp`。替换 `instances` 时传入完整数组。从图集左上角截取 32 × 64 像素区域可写为 `"textureRect": [[0, 0, 32, 64]]`。省略运行时 ID。校验会检查选区是否超出图集，并核对共享材质参数。
+
    有 `edit` 权限时，可用 `ludork_map_replace_region` 在工作副本中一次替换地形和 Actor，支持一步撤销。传入 `revision`、地图 `key`、可见的 `terrainLayer` 与 `actorLayer`（可以相同）、已绑定的 `tileset`，以及带有起点 `x`、`y`（从 0 开始）和尺寸 `width`、`height` 的 `region`。按行传入覆盖矩形的 `tiles`，用 `-1` 清空图块。操作会清空地形层矩形内的自动图块，并**移除 Actor 层矩形内的全部 Actor 及实例覆盖**。`placements` 的每项包含 `blueprint` 和地图绝对坐标 `x`、`y`。空数组表示不放置新 Actor。
 
    可选参数 `baseRevision` 用于校验预览时的地图修订号。设置 `requireOpenGround: true` 时，清空的格子必须可通行，相邻空格之间必须能相互移动，绘制的格子必须阻挡移动。成功后返回 `key`、`region` 和放置数量 `placed`，需另行审阅和保存。

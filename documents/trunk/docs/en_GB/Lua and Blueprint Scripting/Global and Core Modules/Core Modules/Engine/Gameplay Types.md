@@ -1,6 +1,6 @@
 # Engine: Gameplay Types
 
-This page documents core gameplay object types under `Engine`: `Actor`, `BPBase`, `Character`, `Component`, `BillboardComponent` and `LightComponent`. Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; static methods and events take no receiver.
+This page documents core gameplay object types under `Engine`: `Actor`, `BPBase`, `Character`, `Component`, `InstancedSpriteComponent`, `BillboardComponent` and `LightComponent`. Instance method tables omit the implicit `self` receiver exposed as the first Blueprint target pin; static methods and events take no receiver.
 
 ## Actor
 
@@ -51,6 +51,7 @@ A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosit
 | `defaultOrigin` | `sf.Vector2f` | `[0, 0]` | — |
 | `lightComp` | `Engine.LightComponent` | — | Component. |
 | `emitterComp` | `Engine.EmitterComponent` | — | Component; see [GPU particle playback](<Time Rendering and Particles.md#emittercomponent>). |
+| `instancedSpriteComp` | `Engine.InstancedSpriteComponent` | — | Component; see [InstancedSpriteComponent](#instancedspritecomponent). |
 | `billboardComp` | `Engine.BillboardComponent` | — | Component; see [BillboardComponent](#billboardcomponent). |
 
 ### Functions and events
@@ -108,7 +109,7 @@ A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosit
 | `getSpriteTexture` | — | `texture: sf.Texture` | Pure. |
 | `getTexture` | — | `texture: sf.Texture` | Pure. |
 | `setSpriteTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exec (`default`). |
-| `setTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exec (`default`). |
+| `setTexture` | `texture: sf.Texture = nil`, `resetRect: bool = false` | — | Exec (`default`). Pass `nil` to clear the main texture and frame without removing the sprite group. An empty `texturePath` override has the same effect. |
 | `setTextureRect` | `rectangle: sf.IntRect` | — | — |
 | `getTextureRect` | — | `sf.IntRect` | Pure. |
 | `getMaterial` | — | `material: string` | Pure. |
@@ -128,6 +129,8 @@ A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosit
 | `onWorldWake` | `elapsedSeconds: float` | — | Event. Exec (`default`). |
 | `onCollision` | `other: Engine.Actor[]` | — | Event. Exec (`default`). |
 | `onOverlap` | `other: Engine.Actor[]` | — | Event. Exec (`default`). |
+| `onInstanceCollision` | `other: Engine.Actor`, `hits: Engine.InstancedSpriteHit[]` | — | Event. Exec (`default`). |
+| `onInstanceOverlap` | `other: Engine.Actor`, `hits: Engine.InstancedSpriteHit[]` | — | Event. Exec (`default`). |
 | `destroy` | — | — | Exec (`default`). |
 | `getTickable` | — | `tickable: bool` | Pure. |
 | `setTickable` | `tickable: bool = nil`, `applyToChildren: bool = true` | — | Exec (`default`). |
@@ -191,6 +194,82 @@ Base class for attachable Actor components.
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `onAttach` | `owner: any` | `any[]` | — |
+
+## InstancedSpriteComponent
+
+**Inherits:** `Engine.Component`
+
+Attach one [instanced sprite component](<../../../../Editor User Guide/Actor Components/InstancedSprite.md>) to an Actor to draw many regions of one atlas together. In an Actor’s `onCreate`, the following Lua code creates one sprite and switches its frame without changing its ID. If the Blueprint already supplies a component, use `self.instancedSpriteComp` directly to keep its presets.
+
+```lua
+local Engine = require("Engine")
+local group = Engine.InstancedSpriteComponent.new({
+    texture = "/Game/Assets/Characters/actors/classic-cha-braver01.png"
+})
+self.instancedSpriteComp = group
+local id = group:addInstance(Engine.SpriteInstance.new({
+    position = sf.Vector2f.new(64, 32),
+    textureRect = sf.IntRect.new(0, 0, 32, 32)
+}))
+group:setInstanceTextureRect(id, sf.IntRect.new(32, 0, 32, 32))
+```
+
+The component owns its atlas path (`texture`, empty disables drawing), `material` (empty selects the default), `materialParameters` (initially empty) and `instances` (initially empty). Changing the material clears its parameters. Read these fields on the component. The Actor keeps its own material and can have a separate main sprite. A component can belong to only one Actor at a time.
+
+### SpriteInstance
+
+Use `Engine.SpriteInstance.new({...})` to create a value. Coordinates are logical pixels in the host’s local space. The host transform applies to the whole group.
+
+| Field | Type and default | Meaning |
+|---|---|---|
+| `textureRect` | `sf.IntRect`, all zeros | An all-zero rectangle uses the entire atlas. Any other frame must stay inside the atlas and have non-zero width and height. |
+| `position`, `origin` | `sf.Vector2f(0, 0)` | Position of the pivot in host space and pivot in frame pixels. |
+| `rotation`, `scale` | `float` 0°, `sf.Vector2f(1, 1)` | Clockwise rotation and scale about the pivot. A negative scale mirrors that axis. |
+| `color`, `visible` | `sf.Color` opaque white, `bool` true | RGBA tint and individual visibility. Use alpha for fading and `visible = false` to exclude the instance from interaction too. |
+
+### Editing instances
+
+IDs are positive integers local to a component. Removing another instance preserves the ID and relative draw order. `instances` and `getInstance(id)` return copies. Assigning the entire list or calling `clearInstances()` invalidates all previous IDs. Keep the ID returned by insertion or use `getInstanceIds()` for presets. IDs have no cross-session guarantee.
+
+| Method | Result |
+|---|---|
+| `getInstanceCount()`, `getInstanceIds()` | Count and ID array in draw order, including hidden entries. |
+| `addInstance(instance)`, `addInstances(instances)` | New ID or array of new IDs in input order. |
+| `isInstanceValid(id)`, `isInstanceVisible(id)` | Boolean. An unknown ID returns `false` for both. |
+| `getInstance(id)`, `getInstanceBounds(id)` | Instance value or world-space `sf.FloatRect`. An invalid ID raises an error. A hidden instance or missing atlas gives empty bounds. |
+| `updateInstance(id, instance)`, `updateInstances(ids, instances)` | Replace one or more values without changing IDs. Pair the two arrays in order. Different lengths raise an error. |
+| `removeInstance(id)`, `removeInstances(ids)`, `clearInstances()` | Remove the specified entries or clear the entire group. Clear has no return value. |
+| `setInstancePosition`, `setInstanceRotation`, `setInstanceScale`, `setInstanceOrigin`, `setInstanceTextureRect`, `setInstanceColor`, `setInstanceVisible` | Pass `(id, value)` with the field type above. |
+
+Updates, removals by ID and individual setters return `true` on success. Missing or repeated IDs return `false` without applying part of a batch. Invalid atlas rectangles and non-finite transforms raise errors. To animate many sprites, update the copies and submit them together with `updateInstances`.
+
+### Looking up instances
+
+The following component methods return ID arrays in draw order. They test axis-aligned bounds after the instance and host transforms, independently of movement blocking. Component queries scan the list. For frequent picking or small areas, the map’s cell index narrows the search to [visible targets across Actors](<../GlobalCore/Map and Fog.md#sprite-instance-queries>).
+
+- `getInstancesAtCell(cell)` takes an `sf.Vector2i` grid coordinate. `getInstancesAtPoint(point)` takes an `sf.Vector2f` in world pixels.
+- `getInstancesOverlappingRect(rect)`, `getInstancesOverlappingCircle(center, radius)` and `getInstancesOverlappingActor(actor)` test an `sf.FloatRect`, a circle in world pixels or the Actor’s main bounds. Dimensions and radius must be non-negative.
+- `lineTrace(start, end)` returns one ID for the nearest segment hit, or `0` on a miss. Both endpoints are `sf.Vector2f` in world pixels. The last drawn instance wins a tie.
+
+`getInstanceRevision()` is a Lua-only change counter for the displayed instance list. Changing the atlas or material does not increment it. Use the IDs above to identify sprites.
+
+### InstancedSpriteHit
+
+The host’s `collisionEnabled` controls blocking for the group. Gaps between sprites stay passable. Turning blocking off keeps overlap events and explicit queries available. Visual vertex displacement leaves collision bounds unchanged.
+
+Magic Tower and Bullet Hell dispatch these events during movement. For your own movement rules, call the map’s instance queries when checking a proposed step or after arriving.
+
+`onInstanceCollision(other, hits)` reports blocked movement and `onInstanceOverlap(other, hits)` reports overlaps. The moving Actor and the instance owner receive the other Actor plus an array of contacts with that owner. Each entry identifies the owner (`actor`), its `component`, the stable `instanceId`, the map `cell` (`sf.Vector2i`), the world `point` (`sf.Vector2f`) and the `blocking` flag. Several cells of one instance produce one contact. In a pickup Actor’s Script Mixin, remove only its own touched instances.
+
+```lua
+function Pickups:onInstanceOverlap(other, hits)
+    for _, hit in ipairs(hits) do
+        if hit.actor == self and hit.component ~= nil and hit.component == self.instancedSpriteComp then
+            hit.component:removeInstance(hit.instanceId)
+        end
+    end
+end
+```
 
 ## BillboardComponent
 

@@ -20,6 +20,10 @@ Lorsque le [classement en ligne](<Vue d’ensemble.md#classements-en-ligne>) est
 
 Ouvrez `Scripts/Source/Configs/Stages.lua`. Chaque clé de `maps` est un chemin relatif à `Data/Maps`, extension `.json` comprise. Le tableau `waves` énumère les formations du bas de la carte vers le haut ; chaque formation occupe un écran de 640 × 480 pixels (20 × 15 cases de 32 pixels), si bien que la hauteur de la carte doit être exactement de 15 lignes par vague. Les deux cartes d’exemple comportent chacune trois formations et mesurent 20 × 45 cases. Les tuiles infranchissables agissent comme des obstacles solides qui bloquent le joueur ainsi que les projectiles alliés et ennemis sur toute leur surface ; laissez le point de départ et le passage vers l’écran suivant dégagés.
 
+Pour les [instances de sprites](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/Engine/Types de gameplay.md#instancedspritecomponent>), le déplacement teste les cases couvertes par un carré de 14 × 14 pixels logiques centré sur le joueur. Par défaut, le Player a `collisionEnabled = false` et peut traverser les instances. Activez les collisions sur le Player et sur l’hôte pour bloquer le passage. Le premier choc déclenche `onInstanceCollision` et l’entrée dans une zone de chevauchement déclenche `onInstanceOverlap`. Tant que le contact persiste, l’événement ne se répète pas. Les projectiles conservent leurs propres règles de collision.
+
+Si un rappel de contact téléporte le joueur, le pas en cours s’interrompt et la mise à jour suivante reprend à la nouvelle position. Si le joueur est masqué, détruit, remplacé ou retiré de la carte, les pas restants de ce joueur sont annulés. Aucun autre contact n’est signalé à l’ancienne position.
+
 Chaque formation ordinaire contient une ou plusieurs apparitions, où `x` et `y` indiquent le centre de l’ennemi en pixels logiques depuis le coin supérieur gauche de cet écran (l’axe Y augmente vers le bas). Pour ajouter un `Scout` qui laisse tomber `twin`, insérez cette entrée :
 
 ```lua

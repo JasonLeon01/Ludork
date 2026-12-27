@@ -95,6 +95,33 @@ This call does not return an emitter handle. To update a moving target, use an A
 
 Runtime-only methods (`metadata = false`) cover synchronous path-transition queries (`_createPathTransitionQuery`), sparse-region readiness, the 1-based `getSparseWorldRegionIndexAt(position)`, and region installation and removal.
 
+### Sprite instance queries
+
+Use these methods on the current map to identify individual [sprite instances](<../Engine/Gameplay Types.md#instancedspritecomponent>). A hit identifies the host Actor, component and stable `instanceId`. Keep the component and ID together because different components can issue the same ID. Lists include each instance once, even if it touches several cells.
+
+`cell` and `position` use zero-based map cells. Other coordinates, dimensions and radii use logical world pixels. Tests use the axis-aligned bounds of each transformed frame, including transparent pixels. Material vertex displacement affects drawing only. Queries skip hidden instances, frames without a texture or with zero area, hidden layers and hidden or inactive hosts.
+
+| Method | Parameters | Returns | Behaviour |
+|---|---|---|---|
+| `getInstanceHitsAt` | `cell: sf.Vector2i` | `Engine.InstancedSpriteHit[]` | All instances occupying the cell, across visible layers. |
+| `pickInstance` | `point: sf.Vector2f` | `Engine.InstancedSpriteHit?` | The topmost instance at the point, or `nil`. |
+| `getInstanceHitsInRect` | `rect: sf.FloatRect` | `Engine.InstancedSpriteHit[]` | All instances sharing positive area with the rectangle. |
+| `getInstanceHitsInCircle` | `center: sf.Vector2f`, `radius: float` | `Engine.InstancedSpriteHit[]` | All instances intersecting the disc, including those that only touch its edge. |
+| `getInstanceHitsOverlappingActor` | `actor: Engine.Actor` | `Engine.InstancedSpriteHit[]` | All instances intersecting the Actor’s main sprite or its instances. Excludes the Actor and its descendants. |
+| `traceInstanceSegment` | `start: sf.Vector2f`, `end: sf.Vector2f` | `Engine.InstancedSpriteHit?` | The nearest intersection from `start` to `end`, or `nil`. The topmost instance wins a tie. |
+| `getInstanceCollisions` | `actor: Engine.Actor`, `position: sf.Vector2i` | `Engine.InstancedSpriteHit[]` | Instances blocking the Actor’s footprint at the attempted destination. Requires collision enabled on both Actors. |
+| `getInstanceOverlaps` | `actor: Engine.Actor` | `Engine.InstancedSpriteHit[]` | Instances sharing cells with the Actor at its current position, regardless of collision settings. |
+
+The six spatial queries from `getInstanceHitsAt` through `traceInstanceSegment` are pure Blueprint nodes with data pins only. They can hit the part of a loaded, visible instance outside the map. Movement and pathfinding stay within map bounds. Queries do not load additional regions.
+
+**Cell, point, area and segment queries** use `isActorVisibleOnMap`, including disconnected-region visibility. Results follow front-to-back draw order. Within a layer the last drawn Actor comes first, then its most recently added instance. These queries still work with collision disabled. `blocking` reports the host’s `collisionEnabled` setting. Coordinates must be finite, and negative dimensions or radii raise an error.
+
+The hit’s `point` is the selected point, the first intersection along a segment, or the point on or inside the instance nearest the circle’s centre. For a rectangle, Actor or cell, it is the centre of the intersecting area.
+
+**Movement queries** use the highest occupied layer in each tested cell, excluding the mover and its descendants. Region masking affects the image only. Within a cell, collisions follow reverse draw order and overlaps follow draw order. The first matching cell supplies `cell`, and `point` is the centre of its intersection with the instance. A collision hit has `blocking = true`, an overlap hit has `blocking = false`.
+
+Instance edits refresh occupancy automatically. Gaps between instances remain clear. A host with no main sprite occupies only the cells covered by its instances. The Actor queries `getActorsAt`, `getActorsInRange`, `getCollisionAt` and `getOverlapsAt` still report the host once.
+
 ### Region visibility
 
 For ordinary finite maps, the visibility APIs operate as follows:
@@ -125,7 +152,8 @@ For the shared renderer and editor preview data flow, see [PreviewHost: Architec
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `layer` | `string` | — | Target layer name. |
-| `texture` | `sf.Texture \| nil` | `nil` | Retained texture, or `nil` to draw nothing while preserving geometry and parent role. |
+| `texture` | `sf.Texture \| nil` | `nil` | The retained texture. With `nil` the main sprite is skipped, but the record keeps its transform and parent role. |
+| `instancedSpriteComp` | `Engine.InstancedSpriteComponent \| nil` | `nil` | An optional sprite group, drawn even when the main sprite has no texture. |
 | `rect` | `sf.IntRect` | — | Source rectangle in texture pixels. |
 | `position` | `sf.Vector2f` | — | Pixel anchor in map coordinates. |
 | `mapPosition` | `sf.Vector2i` | — | Cell used for region-visibility checks. |

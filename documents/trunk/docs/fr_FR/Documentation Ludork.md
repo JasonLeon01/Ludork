@@ -10,7 +10,7 @@ Les téléchargements et les informations sur le projet sont disponibles sur le 
 |---|---|
 | Créer un projet jouable | [Créer votre premier projet](<Premiers pas/Créer votre premier projet.md>) |
 | Créer des cartes, des ressources et des données de projet | [Page d’accueil, espace de travail et raccourcis](<Guide de l’éditeur/Page d’accueil, espace de travail et raccourcis.md>) |
-| Configurer les étiquettes, les lumières, les particules et les acteurs enfants d’un acteur | [Composants d’acteur](<Guide de l’éditeur/Composants d’acteur/Vue d’ensemble.md>) |
+| Configurer les étiquettes, les lumières, les particules, les sprites instanciés et les acteurs enfants d’un acteur | [Composants d’acteur](<Guide de l’éditeur/Composants d’acteur/Vue d’ensemble.md>) |
 | Consulter le rôle de chaque contrôle de la Palette | [Contrôles UI de la palette](<Guide de l’éditeur/Contrôles UI de la palette.md>) |
 | Créer des effets de matériau et des surcharges de paramètres d’instance | [Matériaux](<Guide de l’éditeur/Matériaux.md>) |
 | Créer des effets de particules GPU pour les acteurs et l’UI | [Particules communes](<Guide de l’éditeur/Particules communes.md>) |

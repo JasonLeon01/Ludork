@@ -125,7 +125,28 @@ Visibility queries refresh after terrain edits or observer movement without wait
 
 ### Functions and events
 
-The map delegates `findPath(start, goal, actor, excludedAnchors?)` to the Actor's Lua `findPathResult(start, goal, excludedAnchors, self)` implementation and returns its step offsets. Lua can request the full result with `map:findPathResult(start, goal, actor, excludedAnchors?)`; Actors without `findPathResult` return empty paths. Custom Lua pathfinders can call `map:preparePathTransitionQuery(actor, start, goal)` to obtain a synchronous adjacent-cell predicate `(fromX, fromY, toX, toY) -> boolean` reflecting terrain passability, directional edges, Actor occupancy and non-colliding `onOverlap` transit blockers (returning `nil` on a `WorldGameMap` when `start` or `goal` is not yet ready).
+The map delegates `findPath(start, goal, actor, excludedAnchors?)` to the Actor's Lua `findPathResult(start, goal, excludedAnchors, self)` implementation and returns its step offsets. Lua can request the full result with `map:findPathResult(start, goal, actor, excludedAnchors?)`. Actors without `findPathResult` return empty paths.
+
+Custom Lua pathfinders can call `map:preparePathTransitionQuery(actor, start, goal)` for a synchronous test of adjacent cells, `(fromX, fromY, toX, toY) -> boolean`. It considers terrain, directional edges and Actor footprints. On a `WorldGameMap`, it returns `nil` if either endpoint is unready.
+
+During transit, automatic paths avoid non-blocking Actors with an implemented `onOverlap`. If the host implements only `onInstanceOverlap`, avoidance applies only to cells occupied by its instances. Start and goal cells are exempt from transit avoidance. This lets a player deliberately walk onto a trigger without crossing it on another route.
+
+Use [sprite instance queries](<../Core Modules/GlobalCore/Map and Fog.md#sprite-instance-queries>) to identify a specific image. Pass a mouse or touch position in display pixels to `screenToWorldPosition` or `pickInstanceAtScreenPosition`. Both account for display scale, the map viewport and the camera. Both return `nil` outside the viewport or without a camera.
+
+In a map scene, this highlights the topmost instance under the pointer.
+
+```lua
+local Engine = require("Engine")
+local Maps = require("GlobalFunctions.GameMap")
+
+local map = Maps.GetCurrentGameMap()
+if map ~= nil then
+    local hit = map:pickInstanceAtScreenPosition(Engine.Input.getMousePosition())
+    if hit ~= nil and hit.component ~= nil then
+        hit.component:setInstanceColor(hit.instanceId, sf.Color.Yellow)
+    end
+end
+```
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
@@ -140,6 +161,8 @@ The map delegates `findPath(start, goal, actor, excludedAnchors?)` to the Actor'
 | `spawnActor` | `actor: Engine.Actor`, `layer: string`, `emitCreateEvent: bool = true` | — | Exec (`default`). |
 | `createActor` | `actorClass: Engine.Actor`, `layer: string`, `kwargs: any`, `emitCreateEvent: bool = true` | `actor: Engine.Actor` | Exec (`default`). |
 | `destroyActor` | `actor: Engine.Actor` | — | Exec (`default`). |
+| `screenToWorldPosition` | `position: sf.Vector2i` | `point: sf.Vector2f?` | Pure. Returns world pixels. |
+| `pickInstanceAtScreenPosition` | `position: sf.Vector2i` | `hit: Engine.InstancedSpriteHit?` | Pure. Returns `nil` if nothing is hit. |
 | `getCamera` | — | `camera: GlobalCore.Camera` | Pure. |
 | `setCamera` | `camera: GlobalCore.Camera` | — | Exec (`default`). |
 | `getTilemap` | — | `tilemap: Engine.Tilemap` | Pure. |

@@ -41,6 +41,10 @@
           "path": "Emitter.md"
         },
         {
+          "key": "02/13/05",
+          "path": "InstancedSprite.md"
+        },
+        {
           "key": "02/13/04",
           "path": "ChildActor.md"
         }
