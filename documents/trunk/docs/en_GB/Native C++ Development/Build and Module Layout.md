@@ -52,14 +52,17 @@ Desktop C++ Source builds produce `LudorkLiveDebug` from `Engine/LiveDebug/` alo
 
 `AssetStore`, `DataStore` and `ScriptStore` define the read-only Asset, Data and Lua-module boundaries for both loose directories and `.ldpak` archives, with a user-directory overlay. Core supplies the user root after `setAppName`; Runtime owns lookup and never calls back into Core to choose that directory. `AssetStore::stat(path)` returns `std::nullopt` for a missing entry, and for a resolved file or directory sets `fromUserData` to `true` when supplied from the user-data root and `false` when supplied from loose or archived runtime assets. See [Runtime resource lookup](<../Editor User Guide/Project Settings and Asset Layout.md#runtime-resource-lookup>) for priority and format rules.
 
+`AssetStore::prepareStream(path)` resolves user overrides immediately. For a packed asset, it defers opening the archive file until the first read, so a font cache hit only needs the stream’s `archiveIdentity()`. Loose files still open immediately. Use `AssetStore::open(path)` when file-opening errors must be detected before the first read.
+
 Standard receives `DataStore` file access only, so script archives never appear through filesystem APIs. Private zlib handles archive decompression and CRC32 checks.
 
 `.ldpak` v1 uses a little-endian layout:
 
 - **Header:** The `LDPK` header stores the format version, group, entry count, index range and CRC32.
 - **Index:** Sorted in UTF-8 byte order; records paths, directory flags, 64-bit data offsets, original and stored sizes, file CRC32 and block counts. Each path is followed by its block descriptors: stored size, compression flag and original-data CRC32.
-- **Blocks:** File data starts on an 8-byte boundary. Blocks follow consecutively, with original sizes derived from the 1 MiB block size and file size; empty files have no blocks. Each block is compressed with an independent zlib level-6 stream and stored compressed only when smaller than the original.
-- **Decoding and validation:** Archive and stream readers share block decoding. Each stream caches only its current decoded block, seeks in original bytes and validates block CRC32 on load; complete reads also validate file CRC32. Invalid block ranges, lengths, truncated or trailing compressed data and checksum failures are rejected: streams return their failure result, and complete-file reads throw an error.
+- **Blocks:** File data starts on an 8-byte boundary and stores blocks consecutively. Each block has an original size of 1 MiB, except for a shorter final block derived from the file size; empty files have no blocks. The packager tries an independent level-6 zlib stream for each block and stores compressed bytes only when they save at least 5%. The v1 reader accepts any valid compressed block smaller than the original.
+- **Decoding:** Archive and stream readers share block decoding. Whole-file reads and sequential full-block uncompressed reads go directly into the destination buffer. Streams seek by uncompressed byte offset and cache the current decoded block for partial reads. If a stream jumps back to the block it just evicted, it may retain one extra block; consecutive reads within the same block preserve that eviction history and extra block, while advancing sequentially to another block or reading directly into the destination clears the history and releases the extra block. The runtime allows up to four extra blocks in total; once all four are in use, other streams cache only their current block.
+- **Validation:** Block CRC32 checks run on load, and complete-file reads also validate file CRC32. Invalid block ranges or lengths, truncated or trailing compressed data and checksum failures are rejected: stream reads return their failure result, and whole-file APIs throw an error.
 
 ### Blueprint runtime and host boundaries
 

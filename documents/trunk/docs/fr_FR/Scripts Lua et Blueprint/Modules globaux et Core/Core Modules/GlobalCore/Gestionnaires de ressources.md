@@ -67,7 +67,7 @@ Les effets sonores et les voix partagent un cache de 8 Mio de PCM décodé. Les 
 
 ## FontManager
 
-Charge et interroge les ressources `sf.Font` mises en cache.
+Charge et interroge les ressources `sf.Font` mises en cache. Pour chaque police de `Assets.ldpak`, `FontManager` et les configurations de texte qui indiquent explicitement son chemin partagent en mémoire une seule copie des données d’origine. Le moteur libère ces données à la disparition de la dernière référence. Les polices hors archive, y compris celles du répertoire de données utilisateur qui remplacent les polices du jeu, sont chargées en flux.
 
 ### Fonctions et événements
 
@@ -79,7 +79,7 @@ Charge et interroge les ressources `sf.Font` mises en cache.
 | `getFontList` | — | `string[]` | Statique. |
 | `getFontFilenameList` | — | `string[]` | Statique. |
 | `hasFont` | `fontName: string` | `bool` | Statique. |
-| `getMemory` | — | `int` | Statique. |
+| `getMemory` | — | `int` | Statique. Estime la mémoire utilisée en octets. Chaque tampon partagé d’une police archivée compte une seule fois. Le calcul exclut la mémoire vidéo des textures de glyphes. |
 
 ## ShaderManager
 

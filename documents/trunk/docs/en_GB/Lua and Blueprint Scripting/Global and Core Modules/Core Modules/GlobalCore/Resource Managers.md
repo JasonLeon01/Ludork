@@ -67,7 +67,7 @@ Sound effects and voices share an 8 MiB cache of decoded PCM. Overlapping source
 
 ## FontManager
 
-Loads and queries cached `sf.Font` resources.
+Loads and queries cached `sf.Font` resources. For each font in `Assets.ldpak`, `FontManager` and any text configurations that specify its path share one in-memory copy of the original font bytes. The runtime releases those bytes when the last reference is gone. Loose fonts, including user-data overrides, load from a stream.
 
 ### Functions and events
 
@@ -79,7 +79,7 @@ Loads and queries cached `sf.Font` resources.
 | `getFontList` | — | `string[]` | Static. |
 | `getFontFilenameList` | — | `string[]` | Static. |
 | `hasFont` | `fontName: string` | `bool` | Static. |
-| `getMemory` | — | `int` | Static. |
+| `getMemory` | — | `int` | Static. Estimates memory use in bytes. Counts each shared archive font buffer once and excludes GPU memory for glyph textures. |
 
 ## ShaderManager
 
