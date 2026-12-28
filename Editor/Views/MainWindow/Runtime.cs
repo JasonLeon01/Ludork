@@ -143,7 +143,7 @@ public partial class MainWindow
     void IProjectOperationInteraction.BeginOutput()
     {
         resetConsoleOutput();
-        performanceMonitorWindow?.ClearData();
+        performanceMonitorWindow?.ClearLocalData();
         string? error = consoleLogSession.Start(ProjectPath);
         if (error is not null)
             appendConsoleLine("[Console] Failed to create the log file: " + error);
@@ -217,7 +217,7 @@ public partial class MainWindow
 
     private void onPerformanceSampleReceived(object? sender, PerformanceSample sample)
     {
-        performanceMonitorWindow?.AddSample(sample);
+        performanceMonitorWindow?.AddLocalSample(sample);
     }
 
     private void onProjectRunStateChanged(object? sender, ProjectRunState state)
@@ -257,27 +257,33 @@ public partial class MainWindow
                 && activeWindowMode == ProjectWindowMode.Embedded);
             if (!available || projectRunner is null)
                 return;
-            bool enabled = performanceMonitorWindow is not null;
+            bool enabled = performanceMonitorWindow?.IsLocal == true;
             if (enabled)
-                performanceMonitorWindow?.ClearData();
+                performanceMonitorWindow?.ClearLocalData();
             _ = projectRunner.SetPerformanceMonitoringAsync(enabled, projectRunner.RunGeneration);
         });
     }
 
-    private void onOpenPerformanceMonitor(object? sender, EventArgs args)
+    private void onOpenPerformanceMonitor(object? sender, EventArgs args) => OpenPerformanceMonitor();
+
+    internal PerformanceMonitorWindow? PerformanceWindow => performanceMonitorWindow;
+
+    internal PerformanceMonitorWindow OpenPerformanceMonitor()
     {
         if (performanceMonitorWindow is not null)
         {
             performanceMonitorWindow.Show();
             performanceMonitorWindow.Activate();
-            return;
+            return performanceMonitorWindow;
         }
-        PerformanceMonitorWindow window = new();
+        PerformanceMonitorWindow window = new(projectSession!.ProjectConfig, projectSession.ProjectRunner,
+            projectSession.GameData.Configs.GameDisplayName ?? Path.GetFileName(ProjectPath));
         performanceMonitorWindow = window;
         window.Closed += onPerformanceMonitorClosed;
         window.Show(this);
         if (projectRunner?.CanSendCommand == true)
             _ = projectRunner.SetPerformanceMonitoringAsync(true, projectRunner.RunGeneration);
+        return window;
     }
 
     private void onPerformanceMonitorClosed(object? sender, EventArgs args)

@@ -108,6 +108,8 @@ public sealed class ProjectSaveService
     {
         progress?.Report(new EditorOperationProgress("EDIT_OPERATION_PREPARING"));
         FlushPendingChanges();
+        if (await projectConfig.FlushSaveAsync() is string configError)
+            return new ProjectSaveAttempt(false, false, [], new SaveResult(false, configError));
         if (!externalChangesChecked && ExternalChanges is not null && !await Task.Run(ExternalChanges.IsCurrent))
             return new ProjectSaveAttempt(false, false, [], new SaveResult(false, LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED")));
         IReadOnlyList<string> inputErrors = PendingInputErrors;

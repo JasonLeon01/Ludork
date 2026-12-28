@@ -41,6 +41,13 @@ public partial class MainWindow
 
     private void onExitRequested(object? sender, EventArgs args) => Close();
 
+    private void onProjectConfigSaveErrorChanged(object? sender, string? message)
+    {
+        viewModel?.SaveCommand.NotifyCanExecuteChanged();
+        if (message is not null)
+            toast.ShowMessage(message, 6000);
+    }
+
     private async void onNewProjectRequested(object? sender, EventArgs args)
     {
         if (viewModel?.GameData.EditOperations.IsBusy == true || editorSettings is null || !await confirmLeaveAsync())
@@ -95,7 +102,8 @@ public partial class MainWindow
     internal bool CanCloseImmediately()
     {
         viewModel?.ProjectSave.FlushPendingChanges();
-        return !IsClosingProject && viewModel?.IsModified != true && viewModel?.GameData.EditOperations.IsBusy != true
+        return !IsClosingProject && viewModel?.IsModified != true && viewModel?.ProjectConfig.HasPendingSave != true
+            && viewModel?.GameData.EditOperations.IsBusy != true
             && projectOperations?.IsPending != true && (projectRunner is null || projectRunner.State == ProjectRunState.Idle);
     }
 
@@ -128,11 +136,33 @@ public partial class MainWindow
     {
         if (viewModel?.GameData.EditOperations.IsBusy == true)
             return false;
-        viewModel?.ProjectSave.FlushPendingChanges();
-        if (viewModel?.IsModified != true)
+        if (viewModel is null)
             return true;
-        UnsavedChangesResult result = await new UnsavedChangesDialog(viewModel.GameData.GetUnsavedDocumentPaths()
-                .Concat(viewModel.ProjectSave.PendingInputPaths).Distinct(StringComparer.Ordinal).ToArray(), ProjectPath).ShowDialog<UnsavedChangesResult>(this);
+        viewModel.ProjectSave.FlushPendingChanges();
+        bool configFailed = false;
+        if (viewModel.ProjectConfig.HasPendingSave)
+        {
+            EditorEditOperationService edits = viewModel.GameData.EditOperations;
+            if (!edits.TryBegin())
+                return false;
+            try
+            {
+                configFailed = await viewModel.ProjectConfig.FlushSaveAsync() is not null;
+            }
+            finally
+            {
+                edits.Complete();
+            }
+            if (viewModel?.GameData.EditOperations != edits || edits.IsBusy)
+                return false;
+        }
+        if (!viewModel.IsModified && !configFailed)
+            return true;
+        IEnumerable<string> paths = viewModel.GameData.GetUnsavedDocumentPaths().Concat(viewModel.ProjectSave.PendingInputPaths);
+        if (configFailed)
+            paths = paths.Append(Path.Combine(ProjectPath, "Main.proj"));
+        UnsavedChangesResult result = await new UnsavedChangesDialog(paths.Distinct(StringComparer.Ordinal).ToArray(),
+            ProjectPath).ShowDialog<UnsavedChangesResult>(this);
         if (result == UnsavedChangesResult.Cancel)
             return false;
         if (result == UnsavedChangesResult.Save)

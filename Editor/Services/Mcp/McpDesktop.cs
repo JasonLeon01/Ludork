@@ -84,6 +84,7 @@ internal static class McpDesktop
                         string name = request["tool"]!.GetValue<string>();
                         McpTool tool = (context?.Registry ?? McpRegistry.BuiltIn).Resolve(options.Allows, name, arguments);
                         using CancellationTokenSource? operation = tool.Name is "live_component_read" or "live_component_edit"
+                            or "performance_scan" or "performance_attach"
                             ? CancellationTokenSource.CreateLinkedTokenSource(stopping) : null;
                         Task<JsonObject> call = dispatchAsync(tool, arguments, operation?.Token ?? stopping);
                         if (operation is not null && !call.IsCompleted)

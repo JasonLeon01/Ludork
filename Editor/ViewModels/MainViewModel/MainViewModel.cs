@@ -50,7 +50,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         MapWorkspace = mapWorkspace;
         MapWorkspace.PropertyChanged += onMapWorkspacePropertyChanged;
         MapWorkspace.SelectedMapChanged += onUndoRedoStateChanged;
-        SaveCommand = new RelayCommand(() => SaveRequested?.Invoke(this, EventArgs.Empty), () => CanEdit && IsModified);
+        SaveCommand = new RelayCommand(() => SaveRequested?.Invoke(this, EventArgs.Empty),
+            () => CanEdit && (IsModified || ProjectConfig.HasSaveError));
         NewProjectCommand = new RelayCommand(() => NewProjectRequested?.Invoke(this, EventArgs.Empty), () => !GameData.EditOperations.IsBusy);
         OpenProjectCommand = new RelayCommand(() => OpenProjectRequested?.Invoke(this, EventArgs.Empty), () => !GameData.EditOperations.IsBusy);
         ExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty), () => !GameData.EditOperations.IsBusy);

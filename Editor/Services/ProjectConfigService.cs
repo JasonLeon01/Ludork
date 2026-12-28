@@ -1,11 +1,13 @@
 using Ludork.Models;
 using Ludork.Plugin.Abstractions;
+using Microsoft.Win32.SafeHandles;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 
 namespace Ludork.Services;
 
@@ -14,14 +16,18 @@ public sealed class ProjectConfigService
     private static readonly JsonSerializerOptions ViewportJsonOptions = new(JsonSerializerDefaults.Web);
     private readonly string configPath;
     private readonly (BigInteger Major, BigInteger Minor) projectVersion;
+    private JsonObject saved;
     private JsonObject data;
+    private Task writing = Task.CompletedTask;
+    private string? saveError;
 
     public ProjectConfigService(string projectPath)
     {
         configPath = Path.Combine(Path.GetFullPath(projectPath), "Main.proj");
-        data = File.Exists(configPath) && JsonNode.Parse(File.ReadAllText(configPath)) is JsonObject loaded
+        saved = File.Exists(configPath) && JsonNode.Parse(File.ReadAllText(configPath)) is JsonObject loaded
             ? loaded
             : [];
+        data = (JsonObject)saved.DeepClone();
         string? version = JsonScalar.String(data["version"]);
         if (!ProjectVersionService.TryParse(version, out projectVersion))
             throw new InvalidDataException("The project version must use the v<major>.<minor> format.");
@@ -46,9 +52,28 @@ public sealed class ProjectConfigService
         }
         if (changed)
             save(data);
+        else
+            data = saved;
     }
 
     public string Version { get; }
+    internal bool HasPendingSave => !ReferenceEquals(data, saved);
+    internal bool HasSaveError => saveError is not null;
+    internal event EventHandler<string?>? SaveErrorChanged;
+
+    internal string? ProjectId
+    {
+        get
+        {
+            if (EditorPathSandbox.IsLink(configPath)
+                || JsonNode.Parse(File.ReadAllText(configPath)) is not JsonObject config
+                || !JsonScalar.TryGetString(config["projectId"], out string value)
+                || !Guid.TryParseExact(value, "D", out Guid id) || id == Guid.Empty)
+                return null;
+            string canonical = id.ToString("D");
+            return value.Equals(canonical, StringComparison.OrdinalIgnoreCase) ? canonical : null;
+        }
+    }
 
     public bool IsVersionInRange(string minimumVersion, string? maximumVersion = null)
     {
@@ -279,18 +304,128 @@ public sealed class ProjectConfigService
         return editor;
     }
 
+    private async ValueTask<SafeFileHandle?> lockForSaveAsync()
+    {
+        if (IsStandalone)
+            return null;
+        string project = Path.GetDirectoryName(configPath)!;
+        string path = Path.Combine(ProjectToolConstants.EditorCacheDirectory, "ProjectConfig.lock");
+        if (!EditorPathSandbox.TryResolve(project, path, out string fullPath, allowMissing: true))
+            throw new IOException("Invalid project configuration lock path.");
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        long deadline = Environment.TickCount64 + 10_000;
+        while (true)
+        {
+            try
+            {
+                return File.OpenHandle(fullPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException error) when (OperatingSystem.IsWindows()
+                ? (error.HResult & 0xffff) is 32 or 33 : error.HResult is 11 or 35)
+            {
+                if (Environment.TickCount64 >= deadline)
+                    throw new IOException(LocaleService.Get("PROJECT_CONFIG_LOCK_TIMEOUT"), error);
+                await Task.Delay(50);
+            }
+        }
+    }
+
     private void save(JsonObject updated)
     {
-        if (File.Exists(configPath) && JsonNode.Parse(File.ReadAllText(configPath)) is JsonObject current)
-        {
-            if (current.TryGetPropertyValue("compiler", out JsonNode? compiler))
-                updated["compiler"] = compiler?.DeepClone();
-            else
-                updated.Remove("compiler");
-        }
         removeObsoleteEditorState(updated);
-        FilePersistence.WriteAllTextAtomic(configPath, updated.ToJsonString(new() { WriteIndented = true, NewLine = "\n" }));
         data = updated;
+        if (writing.IsCompleted)
+            writing = writeAsync();
+    }
+
+    internal async Task<string?> FlushSaveAsync()
+    {
+        if (HasPendingSave && writing.IsCompleted)
+            writing = writeAsync();
+        Task active;
+        do
+        {
+            active = writing;
+            await active;
+        } while (writing != active);
+        return saveError;
+    }
+
+    private async Task writeAsync()
+    {
+        while (HasPendingSave)
+        {
+            try
+            {
+                using SafeFileHandle? configLock = await lockForSaveAsync();
+                JsonObject requested = data;
+                JsonObject current;
+                if (OperatingSystem.IsWindows())
+                {
+                    JsonObject before = (JsonObject)saved.DeepClone();
+                    JsonObject after = (JsonObject)requested.DeepClone();
+                    current = await Task.Run(() => writeSnapshot(before, after));
+                }
+                else
+                    current = writeSnapshot(saved, requested);
+                if (ReferenceEquals(requested, data))
+                    saved = data = current;
+                else
+                    saved = requested;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            {
+                setSaveError(string.Format(LocaleService.Get("PROJECT_CONFIG_SAVE_FAILED"), error.Message));
+                return;
+            }
+            if (!HasPendingSave)
+                setSaveError(null);
+        }
+    }
+
+    private JsonObject writeSnapshot(JsonObject before, JsonObject after)
+    {
+        if (EditorPathSandbox.IsLink(configPath)
+            || JsonNode.Parse(File.ReadAllText(configPath)) is not JsonObject current)
+            throw new IOException("Main.proj must be a regular file containing an object.");
+        mergeChanges(current, before, after);
+        FilePersistence.WriteAllTextAtomic(configPath, current.ToJsonString(new() { WriteIndented = true, NewLine = "\n" }));
+        return current;
+    }
+
+    private void setSaveError(string? message)
+    {
+        if (saveError == message)
+            return;
+        saveError = message;
+        SaveErrorChanged?.Invoke(this, message);
+    }
+
+    private static void mergeChanges(JsonObject current, JsonObject before, JsonObject after)
+    {
+        foreach ((string key, JsonNode? value) in before)
+        {
+            if (after.ContainsKey(key))
+                continue;
+            if (value is JsonObject removed && current[key] is JsonObject existing)
+            {
+                mergeChanges(existing, removed, []);
+                if (existing.Count != 0)
+                    continue;
+            }
+            current.Remove(key);
+        }
+        foreach ((string key, JsonNode? value) in after)
+        {
+            if (before.TryGetPropertyValue(key, out JsonNode? previous) && JsonNode.DeepEquals(previous, value))
+                continue;
+            if (value is JsonObject updated && current[key] is JsonObject existing)
+            {
+                mergeChanges(existing, previous as JsonObject ?? [], updated);
+                continue;
+            }
+            current[key] = value?.DeepClone();
+        }
     }
 
     private static void removeObsoleteEditorState(JsonObject updated)

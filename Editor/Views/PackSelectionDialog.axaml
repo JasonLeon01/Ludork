@@ -101,6 +101,7 @@
                                        Foreground="{DynamicResource Editor.ErrorBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                         <CheckBox x:Name="VirtualJoystickOption" IsVisible="False" IsChecked="False" />
+                        <CheckBox x:Name="PerformanceMonitorOption" IsVisible="False" IsChecked="False" />
                         <TextBlock x:Name="XcodeProjectHint" IsVisible="False" TextWrapping="Wrap" />
                         <CheckBox x:Name="ExportToIPhoneOption" IsVisible="{Binding #IosPanel.IsVisible}" IsChecked="False" />
                         <CheckBox x:Name="ExportToHarmonyDeviceOption" IsVisible="{Binding #HarmonyPanel.IsVisible}" IsChecked="False" />

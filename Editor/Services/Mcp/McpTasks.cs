@@ -32,6 +32,7 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
                 ("liveDebug", McpSchema.Boolean("Play only. Use Live Debug for this run without changing the project preference. Requires an individual window."), false),
                 ("enableH5motaApi", McpSchema.Boolean("web-pack only. Enable the h5mota API using APP_NAME. Default false."), false),
                 ("compileLua", McpSchema.Boolean("WebGL and Xcode only. Compile scripts with luac. Default false."), false),
+                ("enablePerformanceMonitor", McpSchema.Boolean("ios-xcode only. Enable attachment to this project's running game. Default false."), false),
                 ("enableVirtualJoystick", McpSchema.Boolean("web-pack and ios-xcode only. Enable the virtual joystick. Default false."), false),
                 ("encryptShaders", McpSchema.Boolean("Xcode only. Encrypt shader files. Default false."), false),
                 ("encryptData", McpSchema.Boolean("Xcode only. Encrypt Data. Default false."), false),
@@ -70,6 +71,8 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
         }
         if (action != WebPack && args.ContainsKey("enableH5motaApi"))
             throw new McpException("invalid_arguments", "enableH5motaApi requires web-pack.");
+        if (action != IOSXcode && args.ContainsKey("enablePerformanceMonitor"))
+            throw new McpException("invalid_arguments", "enablePerformanceMonitor requires ios-xcode.");
         if (action == MacOSXcode && args.ContainsKey("enableVirtualJoystick"))
             throw new McpException("invalid_arguments", "enableVirtualJoystick requires web-pack or ios-xcode.");
         if (action == WebPack && (args.ContainsKey("encryptShaders") || args.ContainsKey("encryptData")
@@ -95,6 +98,7 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
             Dev = session.ProjectConfig.PackagingDev,
             EnableH5motaApi = enabled("enableH5motaApi"),
             EnableVirtualJoystick = enabled("enableVirtualJoystick"),
+            EnablePerformanceMonitor = enabled("enablePerformanceMonitor"),
         };
         return start(action, pack: pack);
     }
@@ -165,6 +169,11 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
         ProjectPackResult? package = null;
         await coordinator.PackAsync(async token =>
         {
+            if (await session.ProjectConfig.FlushSaveAsync() is string configError)
+            {
+                package = ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid, configError);
+                return;
+            }
             await using IAsyncDisposable? suspension = OperatingSystem.IsWindows()
                 ? await session.PreviewService.Runtime.SuspendAsync() : null;
             ProjectExportService export = session.ProjectRunner.ExportState;

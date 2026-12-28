@@ -12,18 +12,22 @@ public static class XcodeToolchainService
 {
     private static readonly Uri appStoreUri = new("macappstores://apps.apple.com/app/id497799835?mt=12");
 
-    public static async Task<bool> IsInstalledAsync(CancellationToken cancellationToken = default)
+    public static async Task<bool> IsInstalledAsync(CancellationToken cancellationToken = default) =>
+        await FindDeveloperDirectoryAsync(cancellationToken).ConfigureAwait(false) is not null;
+
+    internal static async Task<string?> FindDeveloperDirectoryAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsMacOS())
-            return false;
-        if (hasToolchain(Environment.GetEnvironmentVariable("DEVELOPER_DIR")))
-            return true;
+            return null;
+        string? configured = resolveDeveloperDirectory(Environment.GetEnvironmentVariable("DEVELOPER_DIR"));
+        if (configured is not null)
+            return configured;
         string? selected = await readSelectedDirectoryAsync(cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        return hasToolchain(selected)
-            || hasToolchain("/Applications/Xcode.app/Contents/Developer")
-            || hasToolchain(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        return resolveDeveloperDirectory(selected)
+            ?? resolveDeveloperDirectory("/Applications/Xcode.app/Contents/Developer")
+            ?? resolveDeveloperDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 "Applications", "Xcode.app", "Contents", "Developer"));
     }
 
@@ -40,21 +44,22 @@ public static class XcodeToolchainService
         }
     }
 
-    private static bool hasToolchain(string? path)
+    private static string? resolveDeveloperDirectory(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
-            return false;
+            return null;
         path = path.Trim();
         if (path.StartsWith("~/", StringComparison.Ordinal))
             path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path[2..]);
         if (!Path.IsPathFullyQualified(path))
-            return false;
+            return null;
         string developerDirectory = Path.Combine(path, "Contents", "Developer");
         if (Directory.Exists(developerDirectory))
             path = developerDirectory;
         return File.Exists(Path.Combine(path, "usr", "bin", "xcodebuild"))
             && File.Exists(Path.Combine(path, "Toolchains", "XcodeDefault.xctoolchain", "usr", "bin", "clang"))
-            && Directory.Exists(Path.Combine(path, "Platforms", "MacOSX.platform", "Developer", "SDKs"));
+            && Directory.Exists(Path.Combine(path, "Platforms", "MacOSX.platform", "Developer", "SDKs"))
+            ? path : null;
     }
 
     private static async Task<string?> readSelectedDirectoryAsync(CancellationToken cancellationToken)

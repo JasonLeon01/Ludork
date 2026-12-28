@@ -127,7 +127,7 @@ def check_catalogue(tools, capabilities, contract, permissions):
         schema = entries["ludork_project_start"]["inputSchema"]
         require(schema["required"] == ["operation"] and all(
             schema["properties"][field]["type"] == "boolean"
-            for field in ("enableH5motaApi", "compileLua", "enableVirtualJoystick",
+            for field in ("enableH5motaApi", "compileLua", "enableVirtualJoystick", "enablePerformanceMonitor",
                           "encryptShaders", "encryptData", "encryptSaves", "useLdPak")),
             "Missing optional packaging flags")
     return access
@@ -196,6 +196,7 @@ async def exercise(editor, project, contract, permissions, plugins=()):
             ("macos-xcode", "encryptData", "dist"),
             ("ios-xcode", "enableVirtualJoystick", "signingIdentity"),
             ("ios-xcode", "useLdPak", "serverKey"),
+            ("ios-xcode", "enablePerformanceMonitor", "projectId"),
         ), start=8):
             args = {"operation": operation, flag: True}
             if "run" in permissions:
@@ -204,6 +205,12 @@ async def exercise(editor, project, contract, permissions, plugins=()):
             expected = "invalid_arguments" if "run" in permissions else "permission_denied"
             require(bad.get("isError") and bad["structuredContent"]["error"] == expected,
                     f"{operation} accepted {forbidden} or bypassed run permissions")
+        for request_id, tool in enumerate(("performance_scan", "performance_attach", "performance_status",
+                                          "performance_detach"), start=20):
+            bad = await send("tools/call", {"name": "ludork_" + tool, "arguments": {"port": 12345}}, request_id)
+            expected = "invalid_arguments" if "run" in permissions else "permission_denied"
+            require(bad.get("isError") and bad["structuredContent"]["error"] == expected,
+                    f"{tool} accepted a raw port or bypassed run permissions")
         process.stdin.close()
         require(await asyncio.wait_for(process.wait(), 10) == 0, "MCP process failed on EOF")
         return access
@@ -228,7 +235,8 @@ async def main():
             require(subset == expected, f"Wrong initial tools for {permissions} and plug-ins {plugins}")
         for name, access in (("resource_schema", "read"), ("project_status", "read"), ("project_save", "edit"),
                              ("file_delete_preview", "delete"), ("file_delete", "delete"),
-                             ("project_start", "run"), ("task_cancel", "run")):
+                             ("project_start", "run"), ("task_cancel", "run"), ("performance_scan", "run"),
+                             ("performance_attach", "run"), ("performance_status", "run"), ("performance_detach", "run")):
             require(full["ludork_" + name] == access, f"Wrong permission for {name}")
         check_prompts(project, full)
         print(f"Verified {len(full)} Ludork MCP tools, project templates and client configurations")

@@ -104,6 +104,7 @@ public sealed class ProjectTemplateService
             JsonObject config = new()
             {
                 ["version"] = gameVersion,
+                ["projectId"] = Guid.NewGuid().ToString("D"),
                 ["Cpp"] = !standalone,
                 ["IncludeServer"] = includeServer,
                 ["RunLocalServer"] = includeServer,

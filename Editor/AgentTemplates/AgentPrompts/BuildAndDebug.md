@@ -4,12 +4,22 @@
 
 1. Call `ludork_project_status` and `ludork_project_validate`. Inspect the entire `ludork_project_changes` result. If saving is authorised, pass its current `revision` to `ludork_project_save`. A global save includes work in other editor windows for this project. On `save_required` or a version conflict, review the changes again.
 2. Use `ludork_project_start` with one `operation` at a time. Choose `construct` for the first C++ Source build or changed native inputs. Standalone skips this step. Choose `export` for the first export and whenever saved inputs require it. Choose `play` after the required steps succeed.
-   - On Windows or macOS, use `web-pack`, `macos-xcode` or `ios-xcode` to package a C++ Source project. Each runs Export and the package hooks, then writes to `dist` with the saved version and Dev setting. All three accept `compileLua`. Only `web-pack` and `ios-xcode` accept `enableVirtualJoystick`. All optional flags default to false.
+   - On Windows or macOS, use `web-pack`, `macos-xcode` or `ios-xcode` to package a C++ Source project. Each runs Export and the package hooks, then writes to `dist` with the saved version and Dev setting. All three accept `compileLua`. Only `web-pack` and `ios-xcode` accept `enableVirtualJoystick`. Only `ios-xcode` accepts `enablePerformanceMonitor`. All optional flags default to false.
    - `macos-xcode` and `ios-xcode` export a project for Xcode and CMake on a Mac. They also accept `encryptShaders`, `encryptData`, `encryptSaves` and `useLdPak`. Leave signing and any Ludork Server configuration to the build Mac. Never pass credentials or output paths.
    - `web-pack` builds WebGL with server integration off. Only this operation accepts `enableH5motaApi`. Enable h5mota only when requested. The game's `APP_NAME` must match the work's registered name on h5mota. Use simulated responses for tests to avoid submitting real statistics or scores.
 3. Check `ludork_task_status` with the returned `taskId` for progress, connection readiness and outcome. Read `ludork_task_logs` incrementally by passing `nextCursor` as the next `cursor`. Capture the first actionable error before starting another task, as only the latest task is retained. A task ID confirms acceptance only. On failure, examine the named resource, node or compiler input before retrying.
 4. Exercise the requested behaviour if interaction is available. For plug-in tasks, use a connection authorised for the same plug-in and check the completed task's `output`. Use `ludork_task_cancel` for the specific running test or preparation task and confirm its final state. Keep unrelated sessions intact.
 5. Report the operations that actually completed, observed results, useful log excerpts and any unverified steps. Omit credentials and private paths.
+
+## Device performance
+
+All performance tools require `run`. Use `ludork_performance_status` to inspect the shared Performance Monitor, including local Play. In Standalone projects, scan, attach and detach return `unsupported` even if the project has a `projectId`.
+
+For C++ Source projects, use `ludork_performance_scan` to find running builds packaged with **Allow performance monitoring**. Windows supports Android. macOS supports Android, HarmonyOS and iOS. Scanning opens the monitor without installing or starting the game. A ready iOS device running no matching game adds no target or warning.
+
+Pass the authorised device’s `targetId` to `ludork_performance_attach` within 60 seconds. Rescan on `stale_target`. If another monitor connects first, the call returns `busy`. Leave that session intact and rescan after it ends.
+
+Check `ludork_performance_status` for the latest five seconds of samples and the dropped batch count. A `null` summary means that range has no valid frame interval. Report device and emulator measurements separately. End your subscription with `ludork_performance_detach` and the same `targetId`.
 
 ## Blueprint debugging
 

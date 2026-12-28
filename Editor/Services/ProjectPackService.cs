@@ -117,6 +117,7 @@ public sealed record ProjectPackOptions(
     public bool Dev { get; init; }
     public bool EnableH5motaApi { get; init; }
     public bool EnableVirtualJoystick { get; init; }
+    public bool EnablePerformanceMonitor { get; init; }
     public bool ExportToIPhone { get; init; }
     public bool SignIOS { get; init; } = true;
     public bool ExportToHarmonyDevice { get; init; }
@@ -131,10 +132,14 @@ public sealed record ProjectPackOptions(
     internal ServerPackSettings? ServerPackage { get; init; }
 
     internal static bool SupportsVirtualJoystick(ProjectPackKind kind, ProjectPackPlatform? platform) =>
+        IsMobileTarget(kind, platform)
+        || (kind == ProjectPackKind.Game && platform == ProjectPackPlatform.WebGL);
+
+    internal static bool IsMobileTarget(ProjectPackKind kind, ProjectPackPlatform? platform) =>
         kind switch
         {
             ProjectPackKind.Game => platform is ProjectPackPlatform.IOS or ProjectPackPlatform.HarmonyOS
-                or ProjectPackPlatform.Android or ProjectPackPlatform.WebGL,
+                or ProjectPackPlatform.Android,
             ProjectPackKind.XcodeProject => platform == ProjectPackPlatform.IOS,
             _ => false,
         };
@@ -259,6 +264,9 @@ public sealed class ProjectPackService
         if (options.EnableH5motaApi && (options.Kind != ProjectPackKind.Game || options.Platform != ProjectPackPlatform.WebGL))
             return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid,
                 "The h5mota API requires a WebGL game package.");
+        if (options.EnablePerformanceMonitor && !ProjectPackOptions.IsMobileTarget(options.Kind, options.Platform))
+            return ProjectPackResult.Failed(ProjectPackFailure.ProjectInvalid,
+                "Performance monitoring requires an Android, iOS or HarmonyOS game package or an iOS Xcode project.");
         if (options.Kind == ProjectPackKind.XcodeProject
             && (options.Server.Enabled || options.ServerPackage is not null
                 || options.MacOSSigning is not null || options.IOSSigning is not null
@@ -751,6 +759,7 @@ public sealed class ProjectPackService
             + (options.UseLuac ? " --compile-lua" : string.Empty)
             + (options.EnableH5motaApi ? " --enable-h5mota-api" : string.Empty)
             + (options.EnableVirtualJoystick ? " --enable-virtual-joystick" : string.Empty)
+            + (options.EnablePerformanceMonitor ? " --enable-performance-monitor" : string.Empty)
             + (options.EncryptShaders ? " --encrypt-shaders" : string.Empty)
             + (options.EncryptData ? " --encrypt-data" : string.Empty)
             + (options.EncryptSaves ? " --encrypt-saves" : string.Empty)
@@ -994,6 +1003,8 @@ public sealed class ProjectPackService
             startInfo.ArgumentList.Add("--enable-h5mota-api");
         if (options.EnableVirtualJoystick)
             startInfo.ArgumentList.Add("--enable-virtual-joystick");
+        if (options.EnablePerformanceMonitor)
+            startInfo.ArgumentList.Add("--enable-performance-monitor");
         if (options.EncryptShaders)
             startInfo.ArgumentList.Add("--encrypt-shaders");
         if (options.EncryptData)

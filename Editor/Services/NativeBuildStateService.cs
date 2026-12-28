@@ -113,6 +113,8 @@ public sealed class NativeBuildStateService : IDisposable
             && savedPlatform.ValueKind == JsonValueKind.String && savedPlatform.GetString() == platform
             && record.TryGetProperty("architecture", out JsonElement savedArchitecture)
             && savedArchitecture.ValueKind == JsonValueKind.String && savedArchitecture.GetString() == architecture
+            && record.TryGetProperty("standalone", out JsonElement standalone)
+            && standalone.ValueKind == JsonValueKind.False
             && record.TryGetProperty("configuration", out JsonElement configuration)
             && configuration.ValueKind == JsonValueKind.String && configuration.GetString() == "Debug";
     }

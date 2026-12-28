@@ -83,7 +83,7 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
         followLive();
     }
 
-    public void AddSample(PerformanceSample sample)
+    public void AddSample(PerformanceSample sample, bool gap)
     {
         if (sample.ProtocolVersion != PerformanceSample.CurrentProtocolVersion)
             return;
@@ -95,6 +95,9 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
             && currentTarget > 0
             ? currentTarget
             : null;
+        if (sample.MainFrames.Count != 0 && mainFrames.Count != 0
+            && sample.MainFrames[0].Time <= mainFrames[^1].Frame.Time)
+            ClearData();
         foreach (MainFrameTiming frame in sample.MainFrames)
         {
             if (!double.IsFinite(frame.Time)
@@ -102,10 +105,20 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
                 || !double.IsFinite(frame.Interval)
                 || frame.Interval < 0
                 || !double.IsFinite(frame.Active)
-                || frame.Active < 0)
+                || frame.Active < 0
+                || mainFrames.Count != 0 && frame.Time <= mainFrames[^1].Frame.Time)
             {
+                gap = true;
                 continue;
             }
+            if (!gap && mainFrames.Count != 0 && frame.Interval > 0)
+            {
+                FrameEntry previous = mainFrames[^1];
+                double elapsed = (frame.Time - previous.Frame.Time) * 1000.0;
+                if (Math.Abs(elapsed - frame.Interval) <= Math.Max(0.01, frame.Time * 0.000001))
+                    previous.Interval = frame.Interval;
+            }
+            gap = false;
             mainFrames.Add(new FrameEntry(
                 frame,
                 memory,
@@ -117,7 +130,6 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
             if (double.IsFinite(tick.Time) && tick.Time >= 0)
                 logicTicks.Add(tick);
         }
-        mainFrames.Sort((left, right) => left.Frame.Time.CompareTo(right.Frame.Time));
         logicTicks.Sort((left, right) => left.Time.CompareTo(right.Time));
         trimHistory();
         updateHistory();
@@ -207,22 +219,29 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
             Math.Max(1.0, dividerY - GraphTop - 14.0 - history.DesiredSize.Height));
         liveActionBounds = new Rect(Math.Max(8.0, bounds.Right - 104.0), 8.0, 92.0, 24.0);
         drawLiveAction(context);
-        if (mainFrames.Count == 0 || getSelectedFrame() is not FrameEntry selectedFrame)
+        if (mainFrames.Count == 0)
         {
-            drawWaiting(context, bounds);
+            drawMessage(context, bounds, "PERFORMANCE_MONITOR_WAITING");
+            return;
+        }
+
+        (double minimumTime, double maximumTime) = getGraphTimeRange();
+        FpsStatistics statistics = getFpsStatistics(minimumTime, maximumTime);
+        FrameEntry? selectedFrame = statistics.IntervalCount > 0 ? getSelectedFrame() : null;
+        drawHeader(context, statistics, selectedFrame);
+        drawFpsGrid(context, statistics.AxisMaximum);
+        drawTimeLabels(context, minimumTime, maximumTime);
+        context.DrawLine(dividerPen, new Point(0, dividerY), new Point(bounds.Right, dividerY));
+        if (selectedFrame is null)
+        {
+            drawMessage(context, graphBounds, "PERFORMANCE_MONITOR_NO_INTERVALS");
             return;
         }
 
         SelectionMode selectionMode = getSelectionMode();
-        (double minimumTime, double maximumTime) = getGraphTimeRange();
-        FpsStatistics statistics = getFpsStatistics(minimumTime, maximumTime);
-        drawHeader(context, statistics, selectedFrame);
-        drawFpsGrid(context, statistics.AxisMaximum);
         drawTargetFps(context, selectedFrame, statistics.AxisMaximum);
         drawFpsCurve(context, minimumTime, maximumTime, statistics.AxisMaximum);
-        drawTimeLabels(context, minimumTime, maximumTime);
         drawSelection(context, selectedFrame, selectionMode, minimumTime, maximumTime, statistics.AxisMaximum);
-        context.DrawLine(dividerPen, new Point(0, dividerY), new Point(bounds.Right, dividerY));
         drawFrameDetails(context, bounds, dividerY, selectedFrame, selectionMode);
     }
 
@@ -297,7 +316,7 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
             return locked;
         if (hoveredFrameTime is double hoverTime && findFrame(hoverTime) is FrameEntry hovered)
             return hovered;
-        return frozenRange is null ? mainFrames[^1] : findNearestFrame(graphBounds.Right);
+        return frozenRange is null ? mainFrames.FindLast(entry => entry.Interval > 0) : findNearestFrame(graphBounds.Right);
     }
 
     private SelectionMode getSelectionMode()
@@ -330,7 +349,7 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
         for (int index = 0; index < mainFrames.Count; index += 1)
         {
             FrameEntry candidate = mainFrames[index];
-            if (candidate.Frame.Time < minimumTime || candidate.Frame.Time > maximumTime)
+            if (candidate.Interval <= 0 || candidate.Frame.Time < minimumTime || candidate.Frame.Time > maximumTime)
                 continue;
             double distance = Math.Abs(candidate.Frame.Time - targetTime);
             if (distance >= closestDistance)
@@ -341,10 +360,10 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
         return closest;
     }
 
-    private (double Minimum, double Maximum) getGraphTimeRange()
+    private (double Minimum, double Maximum) getGraphTimeRange() => frozenRange ?? liveRange();
+
+    private (double Minimum, double Maximum) liveRange()
     {
-        if (frozenRange is { } range)
-            return range;
         double maximum = mainFrames[^1].Frame.Time;
         double minimum = Math.Max(mainFrames[0].Frame.Time, maximum - VisibleSeconds);
         if (maximum - minimum < 0.001)
@@ -360,41 +379,46 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
     {
         double minimum = double.MaxValue;
         double maximum = 0.0;
-        double totalActive = 0.0;
+        double totalInterval = 0.0;
+        int frames = 0;
         int count = 0;
         foreach (FrameEntry entry in mainFrames)
         {
             if (entry.Frame.Time < minimumTime || entry.Frame.Time > maximumTime)
                 continue;
-            double fps = getFrameFps(entry.Frame);
+            frames++;
+            double fps = entry.Fps;
             if (fps <= 0)
                 continue;
             minimum = Math.Min(minimum, fps);
             maximum = Math.Max(maximum, fps);
-            totalActive += duration(entry.Frame.Active);
+            totalInterval += entry.Interval;
             count += 1;
         }
         if (count == 0)
-            return new FpsStatistics(0.0, 0.0, 0.0, 65.0, 0);
+            return new FpsStatistics(0.0, 0.0, 0.0, 65.0, frames, 0);
         return new FpsStatistics(
-            count * 1000.0 / totalActive,
+            count * 1000.0 / totalInterval,
             minimum,
             maximum,
             Math.Max(65.0, maximum * 1.1),
+            frames,
             count);
     }
 
     private void drawHeader(
         DrawingContext context,
         FpsStatistics statistics,
-        FrameEntry selectedFrame)
+        FrameEntry? selectedFrame)
     {
+        string formatFps(double fps) => statistics.IntervalCount == 0 ? "—" : fps.ToString("F1", CultureInfo.CurrentCulture);
         string text = LocaleService.Get("PERFORMANCE_MONITOR_FRAME_STATS")
-            .Replace("{avg:.1f}", statistics.Average.ToString("F1", CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{max:.1f}", statistics.Maximum.ToString("F1", CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{min:.1f}", statistics.Minimum.ToString("F1", CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{memory:.1f}", selectedFrame.MemoryMegabytes.ToString("F1", CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{count}", statistics.Count.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal);
+            .Replace("{avg:.1f}", formatFps(statistics.Average), StringComparison.Ordinal)
+            .Replace("{max:.1f}", formatFps(statistics.Maximum), StringComparison.Ordinal)
+            .Replace("{min:.1f}", formatFps(statistics.Minimum), StringComparison.Ordinal)
+            .Replace("{memory:.1f}", formatMemory(selectedFrame?.MemoryMegabytes ?? 0, "F1"), StringComparison.Ordinal)
+            .Replace("{count}", statistics.FrameCount.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal)
+            .Replace("{intervals}", statistics.IntervalCount.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal);
         using (context.PushClip(new Rect(
             0.0,
             0.0,
@@ -421,11 +445,14 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
     private void drawFpsGrid(DrawingContext context, double maximum)
     {
         context.DrawRectangle(null, panelPen, graphBounds);
-        foreach (int mark in new[] { 30, 60, 90, 120, 150 })
+        int lines = Math.Clamp((int)(graphBounds.Height / 18.0), 2, 8);
+        double step = 30.0 * Math.Ceiling(maximum / lines / 30.0);
+        for (int index = 1; index <= lines; index++)
         {
+            double mark = index * step;
+            if (mark > maximum || !double.IsFinite(mark))
+                break;
             double y = graphBounds.Bottom - mark / maximum * graphBounds.Height;
-            if (y < graphBounds.Top || y > graphBounds.Bottom)
-                continue;
             context.DrawLine(gridPen, new Point(graphBounds.Left, y), new Point(graphBounds.Right, y));
             FormattedText label = createText(mark.ToString(CultureInfo.InvariantCulture), 8, labelBrush);
             context.DrawText(label, new Point(5, y - label.Height / 2.0));
@@ -456,7 +483,7 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
                 previous = null;
                 continue;
             }
-            double fps = getFrameFps(entry.Frame);
+            double fps = entry.Fps;
             if (fps <= 0)
             {
                 previous = null;
@@ -489,7 +516,7 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
         double maximumTime,
         double maximumFps)
     {
-        double fps = getFrameFps(frame.Frame);
+        double fps = frame.Fps;
         double x = timeToX(frame.Frame.Time, minimumTime, maximumTime);
         double y = graphBounds.Bottom - Math.Clamp(fps / maximumFps, 0.0, 1.0) * graphBounds.Height;
         Pen pen = mode switch
@@ -525,11 +552,33 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
         };
     }
 
-    private static double getFrameFps(MainFrameTiming frame)
+    internal object? LatestSummary()
     {
-        double active = duration(frame.Active);
-        return active > 0 ? 1000.0 / active : 0.0;
+        FrameEntry? latest = mainFrames.FindLast(entry => entry.Interval > 0);
+        if (latest is null)
+            return null;
+        (double minimum, double maximum) = liveRange();
+        FpsStatistics stats = getFpsStatistics(minimum, maximum);
+        if (stats.IntervalCount == 0)
+            return null;
+        return new
+        {
+            timeSeconds = latest.Frame.Time,
+            fps = latest.Fps,
+            averageFps = stats.Average,
+            minimumFps = stats.Minimum,
+            maximumFps = stats.Maximum,
+            stats.FrameCount,
+            stats.IntervalCount,
+            intervalMs = latest.Interval,
+            activeMs = latest.Frame.Active,
+            memoryMiB = latest.MemoryMegabytes > 0 ? latest.MemoryMegabytes : (double?)null,
+            latest.TargetFps
+        };
     }
+
+    private static string formatMemory(double memory, string format) =>
+        memory > 0 ? memory.ToString(format, CultureInfo.CurrentCulture) : "—";
 
     private static double duration(double value)
     {
@@ -542,12 +591,14 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
         return graphBounds.Left + (time - minimumTime) / range * graphBounds.Width;
     }
 
-    private static void drawWaiting(DrawingContext context, Rect bounds)
+    private static void drawMessage(DrawingContext context, Rect bounds, string key)
     {
-        FormattedText text = createText(LocaleService.Get("PERFORMANCE_MONITOR_WAITING"), 12, waitingBrush);
-        context.DrawText(text, new Point(
-            Math.Max(0.0, (bounds.Width - text.Width) / 2.0),
-            Math.Max(0.0, (bounds.Height - text.Height) / 2.0)));
+        FormattedText text = createText(LocaleService.Get(key), 12, waitingBrush);
+        Point origin = new(
+            bounds.Left + Math.Max(0.0, (bounds.Width - text.Width) / 2.0),
+            bounds.Top + Math.Max(0.0, (bounds.Height - text.Height) / 2.0));
+        context.FillRectangle(backgroundBrush, new Rect(origin, new Size(text.Width, text.Height)).Inflate(5));
+        context.DrawText(text, origin);
     }
 
     private static FormattedText createText(string text, double size, IBrush brush)
@@ -573,12 +624,17 @@ internal sealed partial class PerformanceMonitorCanvas : Decorator
         MainFrameTiming Frame,
         double MemoryMegabytes,
         double? TargetFps,
-        long DroppedLogicTicks);
+        long DroppedLogicTicks)
+    {
+        public double Interval { get; set; }
+        public double Fps => Interval > 0 ? 1000.0 / Interval : 0;
+    }
 
     private sealed record FpsStatistics(
         double Average,
         double Minimum,
         double Maximum,
         double AxisMaximum,
-        int Count);
+        int FrameCount,
+        int IntervalCount);
 }

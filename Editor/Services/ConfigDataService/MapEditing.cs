@@ -27,12 +27,18 @@ public sealed partial class ConfigDataService
         return (width > 0 ? width : 640, height > 0 ? height : 480);
     }
 
-    public string getGameTitle()
+    internal string? GameDisplayName
     {
-        if (!SystemConfigData.TryGetValue("System", out ConfigSnapshot? system))
-            return "Ludork";
-        string? title = system.Fields.TryGetValue("title", out ConfigFieldSnapshot? field) ? field.CurrentValue?.GetValue<string>() : null;
-        return string.IsNullOrWhiteSpace(title) ? "Ludork" : $"Ludork - {title.Trim()}";
+        get
+        {
+            if (!SystemConfigData.TryGetValue("System", out ConfigSnapshot? system)
+                || !system.Fields.TryGetValue("title", out ConfigFieldSnapshot? field))
+                return null;
+            string? title = field.CurrentValue?.GetValue<string>();
+            return string.IsNullOrWhiteSpace(title) ? null : title.Trim();
+        }
     }
+
+    public string getGameTitle() => GameDisplayName is string title ? $"Ludork - {title}" : "Ludork";
 
 }

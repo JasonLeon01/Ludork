@@ -49,6 +49,8 @@ internal sealed class ProjectCompilerCoordinator(
                 return false;
             async Task<bool> switchAsync()
             {
+                if (await session.ProjectConfig.FlushSaveAsync() is string configError)
+                    throw new IOException(configError);
                 await WindowsCompilerService.ValidateAsync(target);
                 if (!WindowsCompilerService.SameCompiler(previous, session.ProjectConfig.CompilerPath))
                     throw new IOException(LocaleService.Get("COMPILER_PROJECT_CHANGED"));

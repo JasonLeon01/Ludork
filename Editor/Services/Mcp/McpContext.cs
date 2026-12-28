@@ -16,6 +16,8 @@ internal sealed partial class McpContext(MainWindow window, McpOptions options)
     internal ToolsetRegistry<McpTool> Registry { get; init; } = McpRegistry.BuiltIn;
     internal McpOptions Options { get; } = options;
     internal EditorProjectSession Session { get; } = window.McpSession;
+    internal PerformanceMonitorWindow? PerformanceWindow => window.PerformanceWindow;
+    internal PerformanceMonitorWindow OpenPerformanceMonitor() => window.OpenPerformanceMonitor();
     internal McpTasks Tasks { get; } = window.McpTasks;
     internal IReadOnlyList<string> ImportRoots => Options.ImportRoots;
     internal ProjectDataStore Data => Session.GameData;

@@ -55,7 +55,7 @@ public sealed record WorldStreamingTiming(
     int VisibleTileChunks,
     int ActiveActors);
 
-public sealed record PerformanceSample(double Fps, double MemoryMegabytes)
+public sealed partial record PerformanceSample(double Fps, double MemoryMegabytes)
 {
     public const int CurrentProtocolVersion = RuntimeConstants.ProfilerVersion;
     public int ProtocolVersion { get; init; } = CurrentProtocolVersion;

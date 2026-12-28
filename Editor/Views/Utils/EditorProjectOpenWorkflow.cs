@@ -26,6 +26,8 @@ internal static class EditorProjectOpenWorkflow
         timer.Start();
         try
         {
+            if (await config.FlushSaveAsync() is string configError)
+                throw new IOException(configError);
             if (plugins is not null)
                 await plugins.InitializeProjectAsync(projectPath, token, progress);
             token.ThrowIfCancellationRequested();

@@ -72,6 +72,7 @@ public partial class PackSelectionDialog : Window
         DevOption.Content = LocaleService.Get("PACK_DEV");
         H5motaApiOption.Content = LocaleService.Get("PACK_ENABLE_H5MOTA_API");
         VirtualJoystickOption.Content = LocaleService.Get("PACK_ENABLE_VIRTUAL_JOYSTICK");
+        PerformanceMonitorOption.Content = LocaleService.Get("PACK_PERFORMANCE_MONITOR");
         XcodeProjectHint.Text = LocaleService.Get("PACK_XCODE_PROJECT_HINT");
         EditorInputs.ApplyEditable(VersionBox);
         VersionBox.Text = projectConfig?.PackagingVersion ?? "1.0.0";
@@ -549,6 +550,7 @@ public partial class PackSelectionDialog : Window
                 Dev = !convertsToStandalone && !isStandalone && DevOption.IsChecked == true,
                 EnableH5motaApi = H5motaApiOption.IsVisible && H5motaApiOption.IsChecked == true,
                 EnableVirtualJoystick = VirtualJoystickOption.IsVisible && VirtualJoystickOption.IsChecked == true,
+                EnablePerformanceMonitor = PerformanceMonitorOption.IsVisible && PerformanceMonitorOption.IsChecked == true,
                 ExportToIPhone = IosPanel.IsVisible
                     && exportsToDevice(ProjectPackPlatform.IOS, ExportToIPhoneOption),
                 SignIOS = !IosPanel.IsVisible || IosSignOption.IsChecked == true,
@@ -569,6 +571,11 @@ public partial class PackSelectionDialog : Window
                 return;
             if (!convertsToStandalone)
                 projectConfig?.SetPackaging(options.Version, options.Dev);
+            if (projectConfig is not null && await projectConfig.FlushSaveAsync() is string configError)
+            {
+                showVersionError(configError);
+                return;
+            }
             confirming = false;
             Close(options);
         }
@@ -649,6 +656,7 @@ public partial class PackSelectionDialog : Window
         WebLuacOption.IsVisible = selectedKind == ProjectPackKind.Game && platform == ProjectPackPlatform.WebGL;
         H5motaApiOption.IsVisible = WebLuacOption.IsVisible;
         VirtualJoystickOption.IsVisible = ProjectPackOptions.SupportsVirtualJoystick(selectedKind, platform);
+        PerformanceMonitorOption.IsVisible = ProjectPackOptions.IsMobileTarget(selectedKind, platform);
         macOSSigning.SupportsNotarization = !convertsToStandalone;
         MacOSSigningOption.Content = LocaleService.Get(convertsToStandalone
             ? "PACK_MACOS_SIGN_STANDALONE" : "PACK_MACOS_SIGN_APP");

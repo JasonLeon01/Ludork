@@ -146,6 +146,7 @@ public partial class MainWindow
             if (actorPreviewService is not null)
                 actorPreviewService.StatusChanged -= onActorPreviewStatusChanged;
             viewModel.PropertyChanged -= onViewModelPropertyChanged;
+            viewModel.ProjectConfig.SaveErrorChanged -= onProjectConfigSaveErrorChanged;
             viewModel.MapWorkspace.PropertyChanged -= onViewModelPropertyChanged;
             viewModel.MapWorkspace.SelectedMapChanged -= onSelectedMapChanged;
             viewModel.LanguageChangeRequested -= onLanguageChangeRequested;
@@ -181,6 +182,7 @@ public partial class MainWindow
             viewModel.GameVariables,
             EditorPanel);
         viewModel.PropertyChanged += onViewModelPropertyChanged;
+        viewModel.ProjectConfig.SaveErrorChanged += onProjectConfigSaveErrorChanged;
         viewModel.MapWorkspace.PropertyChanged += onViewModelPropertyChanged;
         viewModel.MapWorkspace.SelectedMapChanged += onSelectedMapChanged;
         EditorPanel.setPendingActor(viewModel.PendingActorReference);

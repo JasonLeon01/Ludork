@@ -36,17 +36,16 @@ internal sealed partial class PerformanceMonitorCanvas
         FrameEntry selectedFrame,
         SelectionMode selectionMode)
     {
-        int frameIndex = mainFrames.IndexOf(selectedFrame);
-        double intervalEnd = getFrameIntervalEnd(frameIndex);
+        double intervalEnd = selectedFrame.Frame.Time + selectedFrame.Interval / 1000.0;
         LogicAggregate logic = getLogicAggregate(selectedFrame.Frame.Time, intervalEnd);
         string mode = getSelectionModeText(selectionMode);
         string summary = LocaleService.Get("PERFORMANCE_MONITOR_SELECTED_FRAME")
             .Replace("{mode}", mode, StringComparison.Ordinal)
             .Replace("{time:.3f}", selectedFrame.Frame.Time.ToString("F3", CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{fps:.1f}", getFrameFps(selectedFrame.Frame).ToString("F1", CultureInfo.CurrentCulture), StringComparison.Ordinal)
+            .Replace("{fps:.1f}", selectedFrame.Fps.ToString("F1", CultureInfo.CurrentCulture), StringComparison.Ordinal)
             .Replace("{active:.2f}", selectedFrame.Frame.Active.ToString("F2", CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{interval:.2f}", selectedFrame.Frame.Interval.ToString("F2", CultureInfo.CurrentCulture), StringComparison.Ordinal)
-            .Replace("{memory:.2f}", selectedFrame.MemoryMegabytes.ToString("F2", CultureInfo.CurrentCulture), StringComparison.Ordinal);
+            .Replace("{interval:.2f}", selectedFrame.Interval.ToString("F2", CultureInfo.CurrentCulture), StringComparison.Ordinal)
+            .Replace("{memory:.2f}", formatMemory(selectedFrame.MemoryMegabytes, "F2"), StringComparison.Ordinal);
         context.DrawText(createText(summary, 9, whiteBrush), new Point(10, dividerY + 7.0));
 
         double panelTop = dividerY + 27.0;
@@ -61,7 +60,7 @@ internal sealed partial class PerformanceMonitorCanvas
             Math.Max(1.0, panelBottom - panelTop));
         drawMainThreadPanel(context, mainPanel, selectedFrame.Frame);
         drawLogicThreadPanel(context, logicPanel, logic, selectedFrame.DroppedLogicTicks);
-        string note = LocaleService.Get("PERFORMANCE_MONITOR_THREADS_INDEPENDENT");
+        string note = LocaleService.Get("PERFORMANCE_MONITOR_LOGIC_INCLUDED");
         context.DrawText(createText(note, 8, mutedBrush), new Point(10.0, bounds.Bottom - 18.0));
     }
 
@@ -219,18 +218,6 @@ internal sealed partial class PerformanceMonitorCanvas
                 + " ms";
             context.DrawText(createText(text, 8, labelBrush), new Point(x + 11.0, y));
         }
-    }
-
-    private double getFrameIntervalEnd(int frameIndex)
-    {
-        MainFrameTiming frame = mainFrames[frameIndex].Frame;
-        if (frameIndex + 1 < mainFrames.Count
-            && mainFrames[frameIndex + 1].Frame.Time > frame.Time)
-        {
-            return mainFrames[frameIndex + 1].Frame.Time;
-        }
-        double intervalSeconds = Math.Max(duration(frame.Interval), duration(frame.Active)) / 1000.0;
-        return frame.Time + Math.Max(0.001, intervalSeconds);
     }
 
     private LogicAggregate getLogicAggregate(double startTime, double endTime)
