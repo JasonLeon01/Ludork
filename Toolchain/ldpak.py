@@ -45,6 +45,9 @@ from .runtime_formats import (
 )
 
 
+_MINIMUM_SAVINGS_PERCENT = 5
+
+
 class LdPakError(RuntimeError):
     pass
 
@@ -232,7 +235,7 @@ def _compress_block(
     if not data:
         return entry, None
     compressed = zlib.compress(data, COMPRESSION_LEVEL)
-    use_compressed = len(compressed) < len(data)
+    use_compressed = len(compressed) * 100 <= len(data) * (100 - _MINIMUM_SAVINGS_PERCENT)
     stored = compressed if use_compressed else data
     index = _ArchiveBlock(len(stored), BLOCK_ZLIB_FLAG if use_compressed else 0, zlib.crc32(data))
     return entry, _StoredBlock(stored, len(data), file_crc32, index)

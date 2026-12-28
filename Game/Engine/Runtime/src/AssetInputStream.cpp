@@ -50,9 +50,16 @@ AssetInputStream::AssetInputStream(
     }
     impl_->size = entry.size;
     impl_->archive = std::move(archive);
-    impl_->reader = std::make_unique<detail::LdPakEntryReader>(
-        impl_->archive->path(), entry);
+    impl_->entry = &entry;
 }
+
+void AssetInputStream::openArchive() {
+    if (impl_->archive && !impl_->reader) {
+        impl_->reader = std::make_unique<detail::LdPakEntryReader>(
+            impl_->archive->path(), *impl_->entry);
+    }
+}
+
 AssetInputStream::AssetInputStream(AssetInputStream&&) noexcept = default;
 AssetInputStream& AssetInputStream::operator=(AssetInputStream&&) noexcept =
     default;
@@ -68,8 +75,9 @@ std::optional<std::size_t> AssetInputStream::read(void* data,
     if (requested == 0) {
         return 0;
     }
-    if (impl_->reader) {
+    if (impl_->archive) {
         try {
+            openArchive();
             impl_->reader->read(impl_->position, data, requested);
         } catch (const std::exception&) {
             return std::nullopt;
@@ -92,7 +100,7 @@ std::optional<std::size_t> AssetInputStream::read(void* data,
 }
 
 std::optional<std::size_t> AssetInputStream::seek(std::size_t position) {
-    if (impl_ && impl_->reader) {
+    if (impl_ && impl_->archive) {
         if (position > impl_->size) {
             return std::nullopt;
         }
@@ -125,6 +133,13 @@ std::optional<std::size_t> AssetInputStream::getSize() {
     return impl_ == nullptr ? std::nullopt
                             : std::optional<std::size_t>(
                                   static_cast<std::size_t>(impl_->size));
+}
+
+std::weak_ptr<const void> AssetInputStream::archiveIdentity() const noexcept {
+    if (!impl_) {
+        return {};
+    }
+    return impl_->archive;
 }
 
 }  // namespace ludork::runtime

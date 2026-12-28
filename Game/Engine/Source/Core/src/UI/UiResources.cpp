@@ -1,9 +1,77 @@
 #include <UI/UiResources.hpp>
 
+#include "FontResource.hpp"
+#include <Runtime/AssetStore.hpp>
+#include <Runtime/ConcurrentResourceCache.hpp>
 #include <UI/UIState.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <stdexcept>
 #include <utility>
+
+namespace {
+
+using ludork::engine::FontResource;
+using FontCache =
+    ludork::runtime::ConcurrentResourceCache<const FontResource::PackedData>;
+std::atomic<std::size_t> packedFontBytes{0};
+
+std::shared_ptr<FontCache> fontCache(const std::weak_ptr<const void>& archive) {
+    static std::mutex mutex;
+    static std::weak_ptr<const void> current;
+    static std::shared_ptr<FontCache> cache;
+    const std::lock_guard lock(mutex);
+    if (!cache || current.owner_before(archive) ||
+        archive.owner_before(current)) {
+        cache = std::make_shared<FontCache>();
+        current = archive;
+    }
+    return cache;
+}
+
+}  // namespace
+
+ludork::engine::FontResource::PackedData::PackedData(
+    runtime::AssetInputStream& stream, const std::string& path)
+    : bytes(stream.getSize().value()) {
+    if (stream.read(bytes.data(), bytes.size()) != bytes.size()) {
+        throw std::runtime_error("Failed to read complete asset: " + path);
+    }
+    packedFontBytes.fetch_add(bytes.capacity(), std::memory_order_relaxed);
+}
+
+ludork::engine::FontResource::PackedData::~PackedData() {
+    packedFontBytes.fetch_sub(bytes.capacity(), std::memory_order_relaxed);
+}
+
+std::shared_ptr<sf::Font> UiResources::loadFont(
+    const std::string& assetKey) const {
+    auto stream = ludork::runtime::assetStore().prepareStream(assetKey);
+    auto owner = std::make_shared<FontResource>();
+    const auto archive = stream->archiveIdentity();
+    if (!archive.expired()) {
+        owner->packed = fontCache(archive)->getOrLoad(assetKey, [&] {
+            return std::make_shared<const FontResource::PackedData>(*stream,
+                                                                    assetKey);
+        });
+        const auto& bytes = owner->packed->bytes;
+        if (!owner->font.openFromMemory(bytes.data(), bytes.size())) {
+            return nullptr;
+        }
+    } else {
+        owner->stream = std::move(stream);
+        if (!owner->font.openFromStream(*owner->stream)) {
+            return nullptr;
+        }
+    }
+    return std::shared_ptr<sf::Font>(owner, &owner->font);
+}
+
+std::size_t UiResources::getPackedFontMemory() const noexcept {
+    return packedFontBytes.load(std::memory_order_relaxed);
+}
 
 const std::shared_ptr<sf::Font>& UiResources::getDefaultFont() const {
     return defaultFont;

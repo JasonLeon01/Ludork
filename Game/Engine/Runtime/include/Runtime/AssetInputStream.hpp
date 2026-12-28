@@ -29,6 +29,7 @@ public:
         std::size_t position) override;
     [[nodiscard]] std::optional<std::size_t> tell() override;
     [[nodiscard]] std::optional<std::size_t> getSize() override;
+    [[nodiscard]] std::weak_ptr<const void> archiveIdentity() const noexcept;
 
 private:
     friend class AssetStore;
@@ -38,6 +39,7 @@ private:
                      std::uint64_t size);
     AssetInputStream(std::shared_ptr<const detail::LdPakArchive> archive,
                      const std::string& relativePath);
+    void openArchive();
 
     std::unique_ptr<Impl> impl_;
 };

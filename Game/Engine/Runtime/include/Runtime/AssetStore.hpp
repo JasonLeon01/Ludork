@@ -49,6 +49,8 @@ public:
     [[nodiscard]] bool exists(const std::string& assetPath) const;
     [[nodiscard]] std::optional<AssetStat> stat(
         const std::string& assetPath) const;
+    [[nodiscard]] std::unique_ptr<AssetInputStream> prepareStream(
+        const std::string& assetPath) const;
     [[nodiscard]] std::unique_ptr<AssetInputStream> open(
         const std::string& assetPath) const;
     [[nodiscard]] std::vector<std::uint8_t> readAll(

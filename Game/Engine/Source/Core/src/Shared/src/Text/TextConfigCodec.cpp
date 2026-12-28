@@ -2,7 +2,6 @@
 #include <LudorkGenerated/UiLimits.hpp>
 #include "TextConfigCodecImpl.hpp"
 #include <CoreShared/TextConfigCodec.hpp>
-#include <Runtime/AssetInputStream.hpp>
 #include <UI/PlainTextConfig.hpp>
 #include <UI/RichText.hpp>
 #include <UI/TextGlowConfig.hpp>
@@ -10,10 +9,10 @@
 #include <UI/TextOutlineConfig.hpp>
 #include <UI/TextStyle.hpp>
 
-#include <Runtime/AssetStore.hpp>
 #include <Runtime/RuntimeDataReader.hpp>
 #include <Runtime/StructuredArchive.hpp>
 #include <UI/UIState.hpp>
+#include <UI/UiResources.hpp>
 #include <UI/UiVector4CurveResource.hpp>
 #include <Runtime/Data.hpp>
 
@@ -306,12 +305,11 @@ std::shared_ptr<sf::Font> loadFont(const std::string& fontKey,
         }
         return defaultFont;
     }
-    std::shared_ptr<FontResource> owner = std::make_shared<FontResource>();
-    owner->stream = ludork::runtime::assetStore().open(fontKey);
-    if (!owner->font.openFromStream(*owner->stream)) {
+    auto font = uiResources().loadFont(fontKey);
+    if (!font) {
         throw std::runtime_error("Failed to load UI font: " + fontKey);
     }
-    return std::shared_ptr<sf::Font>(owner, &owner->font);
+    return font;
 }
 
 sf::Text::LineAlignment parseLineAlignment(const std::string& value,

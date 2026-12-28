@@ -13,6 +13,7 @@ namespace ludork::runtime {
 struct AssetInputStream::Impl {
     std::ifstream stream;
     std::shared_ptr<const detail::LdPakArchive> archive;
+    const detail::LdPakEntry* entry = nullptr;
     std::unique_ptr<detail::LdPakEntryReader> reader;
     std::uint64_t offset = 0;
     std::uint64_t size = 0;

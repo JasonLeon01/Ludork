@@ -1,9 +1,7 @@
 #include "FontManagerImpl.hpp"
 #include <Manager/FontManager.hpp>
-#include <Runtime/AssetInputStream.hpp>
-
-#include <Runtime/AssetStore.hpp>
 #include <Runtime/ConcurrentResourceCache.hpp>
+#include <UI/UiResources.hpp>
 
 #include <cstdint>
 #include <iostream>
@@ -34,14 +32,12 @@ std::shared_ptr<sf::Font> FontManager::load(const std::string& filePath) {
     }
     const std::shared_ptr<sf::Font> font =
         impl.resources.getOrLoad(filePath, [&]() {
-            std::shared_ptr<FontManager::FontResource> owner =
-                std::make_shared<FontManager::FontResource>();
-            owner->stream = ludork::runtime::assetStore().open(filePath);
-            if (!owner->font.openFromStream(*owner->stream)) {
+            auto loaded = uiResources().loadFont(filePath);
+            if (!loaded) {
                 throw std::runtime_error("Failed to load font from file: " +
                                          filePath);
             }
-            return std::shared_ptr<sf::Font>(owner, &owner->font);
+            return loaded;
         });
     const std::string family = font->getInfo().family;
     std::unique_lock lock(impl.mutex);
@@ -120,8 +116,9 @@ bool FontManager::hasFont(const std::string& fontName) {
 std::size_t FontManager::getMemory() {
     FontManager::Impl& impl = fontManagerImpl();
     std::shared_lock lock(impl.mutex);
-    std::size_t total = sizeof(impl) + impl.resources.entryCount() *
-                                           sizeof(std::weak_ptr<sf::Font>);
+    std::size_t total =
+        sizeof(impl) + uiResources().getPackedFontMemory() +
+        impl.resources.entryCount() * sizeof(std::weak_ptr<sf::Font>);
     for (const auto& [name, font] : impl.fonts) {
         total += name.capacity() + sizeof(font) + sizeof(sf::Font);
     }
