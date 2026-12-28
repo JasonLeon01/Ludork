@@ -7,6 +7,9 @@ on:
       templates:
         type: boolean
         default: false
+      reuse_templates:
+        type: boolean
+        default: false
       release:
         type: boolean
         default: false
@@ -27,6 +30,7 @@ concurrency:
 
 jobs:
   preparation:
+    if: ${{ !inputs.reuse_templates }}
     uses: ./.github/workflows/build-templates.yml
     with:
       templates: ${{ inputs.templates == true }}
@@ -36,6 +40,7 @@ jobs:
   windows:
     name: Windows x64
     needs: preparation
+    if: ${{ !cancelled() && (inputs.reuse_templates || needs.preparation.result == 'success') }}
     runs-on: windows-2022
     timeout-minutes: 180
     env:

@@ -281,9 +281,9 @@ The hook runs `python -m Toolchain.cli.check global-functions . --staged` agains
 
 | Workflow | Development output |
 |---|---|
-| [Export Package](../.github/workflows/export-package.yml) | Both platforms, the four native project bases per platform, cross-platform gameplay overlays and Empty all-platform game package verification (no game artefacts uploaded). |
+| [Export Package](../.github/workflows/export-package.yml) | Both platforms, the four native project bases per platform, cross-platform gameplay overlays and all-platform Empty game package verification. Game checks run alongside editor packaging and reuse each host's native environment, `luac` and non-FFmpeg templates from the same workflow run. |
 | [Export Package Windows](../.github/workflows/export-package-windows.yml) / [macOS](../.github/workflows/export-package-macos.yml) | The same complete package for one platform. |
-| [Export Editor](../.github/workflows/export-editor.yml) | Both platforms with `--without-templates` and Empty all-platform game package verification (no game artefacts uploaded). |
+| [Export Editor](../.github/workflows/export-editor.yml) | Both platforms with `--without-templates`, without game package verification. |
 | [Export Editor Windows](../.github/workflows/export-editor-windows.yml) / [macOS](../.github/workflows/export-editor-macos.yml) | The same template-free package for one platform. |
 | [Game Package Check](../.github/workflows/game-packages.yml) | Reusable workflow verifying unsigned Empty (non-FFmpeg) game builds across Windows, Linux AppImage, macOS, Android, WebGL, iOS and HarmonyOS without uploading artefacts. HarmonyOS uses repository variables `HOS_DEVECO_PACKAGE` and `HOS_DEVECO_SHA256` (skipped on fork PRs). |
 

@@ -69,28 +69,35 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  windows:
-    name: Windows x64
+  templates:
+    name: Native inputs
     needs: package_decision
     if: needs.package_decision.outputs.should_build == 'true'
+    uses: ./.github/workflows/build-templates.yml
+
+  windows:
+    name: Windows x64
+    needs: templates
     uses: ./.github/workflows/export-package-windows.yml
     with:
+      reuse_templates: true
       release: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 
   macos:
     name: macOS ARM64
-    needs: package_decision
-    if: needs.package_decision.outputs.should_build == 'true'
+    needs: templates
     uses: ./.github/workflows/export-package-macos.yml
     with:
+      reuse_templates: true
       release: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     secrets: inherit
 
   game_packages:
     name: Game packages
-    needs: package_decision
-    if: needs.package_decision.outputs.should_build == 'true'
+    needs: templates
     uses: ./.github/workflows/game-packages.yml
+    with:
+      reuse_templates: true
 
   package_complete:
     name: Record successful package (${{ github.sha }})

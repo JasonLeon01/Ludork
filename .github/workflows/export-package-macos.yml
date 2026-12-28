@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      reuse_templates:
+        type: boolean
+        default: false
       release:
         type: boolean
         default: false
@@ -18,5 +21,6 @@ jobs:
     uses: ./.github/workflows/export-editor-macos.yml
     with:
       templates: true
+      reuse_templates: ${{ inputs.reuse_templates == true }}
       release: ${{ inputs.release == true }}
     secrets: inherit
