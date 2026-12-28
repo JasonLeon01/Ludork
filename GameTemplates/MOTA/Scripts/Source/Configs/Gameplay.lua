@@ -78,7 +78,7 @@ function GameplayConfig.Apply()
         local EnemyDamageText = require("Source.MapActors.EnemyDamageText")
 
         ---@cast damageHintLevel Enums.DamageHintLevel
-        EnemyDamageText.EnemyDamageHintLevel = damageHintLevel
+        EnemyDamageText.SetEnemyDamageHintLevel(damageHintLevel)
     end
     if defeatShatterEffectEnabled ~= nil then
         local Enemy = require("Source.MapActors.Enemy")

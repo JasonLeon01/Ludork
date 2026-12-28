@@ -13,7 +13,7 @@ local _METADATA = {
         },
         tickable = {
             type = "bool",
-            default = true
+            default = false
         },
         collisionEnabled = {
             type = "bool",
@@ -30,18 +30,6 @@ local _METADATA = {
         damageTextOffset = {
             type = "sf.Vector2f",
             default = { 0.0, 0.0 }
-        },
-        onTick = {
-            type = "event",
-            parameters = {
-                "deltaTime",
-                deltaTime = "float"
-            },
-            ["return"] = {},
-            ExecSplit = {
-                "default",
-                default = "nil"
-            }
         }
     }
 }
