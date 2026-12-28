@@ -26,15 +26,15 @@ int GameMapRendererImpl::playerLayerIndex() const {
     return -1;
 }
 
-bool GameMapRendererImpl::preparePlayerCover(int layerIndex,
-                                             int materialRevision,
-                                             sf::Vector2i& playerPosition) {
+bool GameMapRendererImpl::preparePlayerCover(
+    int layerIndex, int materialRevision, sf::Vector2i& playerPosition,
+    GameMapBase::VisibilityCells* cells) {
     const std::shared_ptr<Actor>& player = map.getPlayerActorForRenderer();
     if (!player || !player->isVisibleInHierarchy() || layerIndex < 0) {
         resetTransparentTiles();
         return false;
     }
-    playerPosition = player->getMapCell();
+    playerPosition = GameMapBase::visibilityCell(*player, cells);
     bool reusable = coverPlayerPosition == playerPosition &&
                     coverPlayerLayerIndex == layerIndex &&
                     coverMaterialRevision == materialRevision &&

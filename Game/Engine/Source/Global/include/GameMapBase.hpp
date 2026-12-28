@@ -13,6 +13,7 @@
 #include <Runtime/Graphics/EmitterParameters.hpp>
 #include <optional>
 #include <tuple>
+#include <unordered_map>
 
 using ActorPtr = std::shared_ptr<Actor>;
 using ActorDict = std::unordered_map<std::string, std::vector<ActorPtr>>;
@@ -373,6 +374,17 @@ public:
     const ActorPtr& getPlayerActorForRenderer() const;
 
 private:
+    friend class GameMapRendererImpl;
+
+    using VisibilityCells = std::unordered_map<const Actor*, sf::Vector2i>;
+    static sf::Vector2i visibilityCell(const Actor& actor,
+                                       VisibilityCells* cells);
+    bool checkActorVisibility(const Actor& actor, VisibilityCells* cells) const;
+    bool isSpriteInVisibleRegion(const sf::Vector2i& position,
+                                 const sf::FloatRect& bounds,
+                                 const sf::Transform& transform) const;
+    std::vector<std::vector<sf::Vector2i>> displayTileSources() const;
+
     struct OneShotParticle {
         std::shared_ptr<Emitter> emitter;
         sf::Transform transform;
@@ -420,11 +432,20 @@ private:
                              const sf::Vector2i& toPosition,
                              int direction) const;
 
+    enum class TerrainQuery {
+        LayersOnly,
+        Passability,
+        Visibility
+    };
+
     void rebuildTerrainPassabilityCache(const sf::Vector2u& size);
-    void ensureTerrainPassabilityCache(
-        const std::vector<std::string>& layerNames) const;
-    void refreshTerrainLayers(
-        const std::vector<std::string>& topFirstNames) const;
+    sf::Vector2u ensureTerrainPassabilityCache(
+        std::vector<std::string>* outTopFirstNames = nullptr) const;
+    sf::Vector2u refreshTerrainLayers(
+        TerrainQuery query,
+        std::vector<std::string>* outTopFirstNames = nullptr) const;
+    std::optional<sf::Vector2u> tryRefreshTerrainLayers(
+        TerrainQuery query, std::vector<std::string>* outTopFirstNames) const;
     bool terrainPassableAt(const sf::Vector2i& position) const;
     void ensureActorOccupancyCache() const;
     void refreshActorOccupancyCache();
@@ -485,13 +506,14 @@ private:
         std::size_t revision = 0;
         bool operator==(const TerrainLayerState&) const = default;
     };
-    void ensureVisibilityCache() const;
+    void ensureVisibilityCache(VisibilityCells* cells = nullptr) const;
     std::unique_ptr<ludork::global::game_map_base_impl::RegionVisibilityImpl>
         regionVisibility_;
     bool hideDisconnectedRegions_ = false;
     std::optional<sf::Vector2i> visibilityObserver_;
     mutable bool visibilityDirty_ = true;
     mutable std::size_t visibilityRevision_ = 0;
+    mutable std::optional<Tilemap::TerrainRevision> terrainLayerRevision_;
     mutable std::vector<TerrainLayerState> terrainLayers_;
 
     std::shared_ptr<Tilemap> tilemap_;

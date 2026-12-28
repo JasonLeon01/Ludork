@@ -3,6 +3,7 @@
 #include <Gameplay/AttributeSet.hpp>
 #include <Gameplay/GameplayAbilitySpec.hpp>
 #include <Gameplay/ActiveGameplayEffect.hpp>
+#include <Runtime/RuntimeValue.hpp>
 #include <functional>
 
 namespace ludork::global::ability_system_impl {
@@ -33,6 +34,7 @@ struct AbilitySystemImpl {
         RuntimeValue::Array params;
     };
 
+    RuntimeValue owner;
     std::shared_ptr<AttributeSet> attributeSet;
     std::vector<std::string> numericAttributes;
     GameplayNumbers baseValues;

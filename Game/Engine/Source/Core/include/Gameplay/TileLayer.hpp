@@ -5,6 +5,8 @@
 #include <General/TileLayerData.hpp>
 #include <Graphics/TilemapGraphics.hpp>
 
+#include <cstdint>
+
 BIND_CLASS(callbacks = true)
 class LUDORK_ENGINE_API TileLayer : public TileLayerGraphics {
 public:
@@ -88,11 +90,15 @@ public:
     BIND_METHOD(metadata = false)
     bool isCellBuilt(const sf::Vector2i& position) const;
 
-    BIND_PROPERTY()
-    bool visible = true;
+    BIND_METHOD(property = "visible", setter = "setOwnVisible", default = true)
+    bool getOwnVisible() const;
+    void setOwnVisible(bool value);
 
 private:
+    friend class Tilemap;
     friend class WorldTerrainLayer;
+    static std::uint64_t changeSequence() noexcept;
+    static void notifyLayerShown();
     void writeValidatedBlock(int x, int y, const TileGrid& tileBlock,
                              const AutoTileGrid& autoTileBlock);
     TileLayer(TileLayerData data, TileGrid graphicsTiles,
@@ -117,6 +123,7 @@ private:
         const TileLayerData& data, const std::vector<int>& frameCounts);
     void invalidateContent();
 
+    bool visible_ = true;
     TileLayerData data_;
     std::size_t contentRevision_ = 0;
     int width_ = 0;

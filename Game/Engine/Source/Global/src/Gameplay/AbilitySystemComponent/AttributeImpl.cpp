@@ -1,9 +1,13 @@
-#include <Gameplay/GameplayAttributeChangeSource.hpp>
-#include <Gameplay/GameplayModifier.hpp>
 #include "AttributeImpl.hpp"
 #include "EffectImpl.hpp"
+
+#include <Gameplay/GameplayAttributeChangeSource.hpp>
 #include <Gameplay/GameplayEffect.hpp>
+#include <Gameplay/GameplayModifier.hpp>
+#include <Utils/EventBus.hpp>
+
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace ludork::global::ability_system_impl {
@@ -259,11 +263,21 @@ AppliedCurrentValues applyCurrentValues(
     return applied;
 }
 
+void notifyRevisionChanged(const AbilitySystemImpl& state) {
+    if (!state.owner.isNil()) {
+        static const std::string event = "AbilitySystemRevisionChanged";
+        DefaultEventBus->publish(event, state.owner);
+    }
+}
+
 void flushAppliedCurrentValues(AbilitySystemImpl& state,
                                AppliedCurrentValues applied,
                                bool bumpRevision) {
     if (bumpRevision) {
         ++state.revision;
+        // An effect can also grant or revoke abilities. Publish once after
+        // both its abilities and current values have been applied.
+        notifyRevisionChanged(state);
     }
     for (const AppliedCurrentValues::Notification& notification :
          applied.pending) {

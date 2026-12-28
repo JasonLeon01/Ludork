@@ -57,8 +57,10 @@ public:
     BIND_PROPERTY()
     bool animatable = false;
 
-    BIND_PROPERTY()
-    bool visible = true;
+    BIND_METHOD(property = "visible", setter = "setOwnVisible", default = true)
+    bool getOwnVisible() const;
+
+    void setOwnVisible(bool value);
 
     BIND_METHOD(property = "surfaceProperties", type = "SurfaceProperties",
                 setter = "setSurfaceProperties", retain = true,
@@ -233,6 +235,9 @@ public:
     /// map layer suspends map updates as well as drawing and interaction.
     BIND_METHOD(Pure = true)
     bool isVisibleInHierarchy() const;
+
+    BIND_METHOD(metadata = false)
+    bool isLayerHierarchyVisible() const;
 
     BIND_METHOD(outpins(default = nil), defaults = {nil, true})
     virtual void setVisible(bool visible, bool applyToChildren = true);
@@ -496,10 +501,35 @@ protected:
     void applyAutoSoundParams();
     SoundFilter buildAutoSoundFilter() const;
 
+    // A Character may replace the full texture rectangle with its frame
+    // rectangle in the same operation. Only expose the final size.
+    template <typename Update>
+    void applyTextureChange(Update&& update) {
+        if (changingTexture_) {
+            update();
+            return;
+        }
+        const sf::Vector2i previousSize = sf::Sprite::getTextureRect().size;
+        {
+            struct Reset {
+                bool& flag;
+                ~Reset() {
+                    flag = false;
+                }
+            } reset{changingTexture_};
+            changingTexture_ = true;
+            update();
+        }
+        if (previousSize != sf::Sprite::getTextureRect().size) {
+            notifyVisualChange();
+        }
+    }
+
 private:
     friend class ActorUpdateBatch;
     void onComponentsInitialized() override;
     bool hierarchyEnabled(bool checkActorVisibility) const;
+    void notifyVisualChange(bool wasMapped = false);
 
     class ImplHandle {
     public:
@@ -542,7 +572,9 @@ private:
     std::shared_ptr<sf::Texture> texture_;
     std::shared_ptr<sf::Texture> spriteTexture_;
     std::string mapTag_;
+    bool visible_ = true;
     bool destroyed_ = false;
+    bool changingTexture_ = false;
 
     ImplHandle impl_;
 };

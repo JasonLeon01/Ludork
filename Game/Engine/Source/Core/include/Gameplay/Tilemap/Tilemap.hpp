@@ -4,6 +4,8 @@
 #include <EngineRuntimeApi.hpp>
 #include <General/TileLayerData.hpp>
 
+#include <cstdint>
+
 class TileLayer;
 
 BIND_CLASS(callbacks = true)
@@ -17,6 +19,13 @@ public:
 
     BIND_METHOD()
     void addLayer(const std::shared_ptr<TileLayer>& layer);
+
+    struct TerrainRevision {
+        std::uint64_t layout;
+        std::uint64_t layerChanges;
+        bool operator==(const TerrainRevision&) const = default;
+    };
+    TerrainRevision getTerrainRevision() const noexcept;
 
     BIND_METHOD(Pure = true, returns = "layer")
     virtual std::shared_ptr<TileLayer> getLayer(const std::string& name) const;
@@ -41,6 +50,9 @@ public:
     void updateAutoTileAnimation(float deltaTime, float frameInterval = 0.5f);
 
 private:
+    bool insertOrReplaceLayer(const std::shared_ptr<TileLayer>& layer);
+
     std::unordered_map<std::string, std::shared_ptr<TileLayer>> layers_;
     std::vector<std::string> layerNames_;
+    std::uint64_t layoutRevision_ = 0;
 };

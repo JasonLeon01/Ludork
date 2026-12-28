@@ -1,25 +1,45 @@
 #include <Gameplay/Tilemap/Tilemap.hpp>
 #include <Gameplay/TileLayer.hpp>
 
+#include <atomic>
+#include <cstdint>
 #include <stdexcept>
 
 Tilemap::Tilemap(const std::vector<std::shared_ptr<TileLayer>>& layers) {
     for (const std::shared_ptr<TileLayer>& layer : layers) {
-        addLayer(layer);
+        insertOrReplaceLayer(layer);
     }
 }
 
 Tilemap::~Tilemap() = default;
 
 void Tilemap::addLayer(const std::shared_ptr<TileLayer>& layer) {
+    const bool replaced = insertOrReplaceLayer(layer);
+    if (replaced) {
+        TileLayer::notifyLayerShown();
+    }
+}
+
+bool Tilemap::insertOrReplaceLayer(const std::shared_ptr<TileLayer>& layer) {
     if (layer == nullptr) {
         throw std::invalid_argument("Tilemap layer must not be null");
     }
     const std::string name = layer->getName();
-    if (!layers_.contains(name)) {
+    const auto existing = layers_.find(name);
+    const bool replacing = existing != layers_.end();
+    if (!replacing) {
         layerNames_.push_back(name);
+    } else if (existing->second == layer) {
+        return false;
     }
     layers_.insert_or_assign(name, layer);
+    static std::atomic<std::uint64_t> nextLayout{1};
+    layoutRevision_ = nextLayout.fetch_add(1, std::memory_order_relaxed);
+    return replacing;
+}
+
+Tilemap::TerrainRevision Tilemap::getTerrainRevision() const noexcept {
+    return {layoutRevision_, TileLayer::changeSequence()};
 }
 
 std::shared_ptr<TileLayer> Tilemap::getLayer(const std::string& name) const {

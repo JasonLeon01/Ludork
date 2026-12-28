@@ -39,7 +39,7 @@ public:
     void setPreviewSprites(const std::vector<PreviewSprite>& sprites);
     void setPreviewVisibility(const std::vector<bool>& visibility);
     void refreshPreviewVisibility();
-    void prepareVisibleLayers();
+    void prepareVisibleLayers(GameMapBase::VisibilityCells* cells);
     void drawContent(
         sf::RenderTarget& target, const sf::RenderStates& states,
         bool applyPlayerCover, float shaderTime, int materialRevision,
@@ -64,7 +64,8 @@ public:
     MapRenderer::View renderView() const;
     int playerLayerIndex() const;
     bool preparePlayerCover(int layerIndex, int materialRevision,
-                            sf::Vector2i& position);
+                            sf::Vector2i& position,
+                            GameMapBase::VisibilityCells* cells);
     void resetTransparentTiles();
     void applyPlayerCover(TileLayer& layer, int layerIndex, int playerLayer,
                           const sf::Vector2i& playerPosition);
@@ -81,6 +82,7 @@ public:
     std::vector<PreviewState> previewSprites;
     std::unordered_set<Actor*> effectHiddenActors;
     std::function<bool(Actor&, const std::string&)> actorVisibilityFilter;
+    GameMapBase::VisibilityCells sampledCells;
     std::unordered_map<std::uint64_t, std::shared_ptr<Actor>> actorOwners;
     std::unordered_set<std::uint64_t> spriteHookIds;
     bool hasActorDistortion = false;

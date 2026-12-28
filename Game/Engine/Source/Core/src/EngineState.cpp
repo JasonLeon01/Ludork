@@ -1,9 +1,14 @@
-#include <DisplayScaleLimits.hpp>
-#include <Direction.hpp>
 #include <EngineState.hpp>
+
+#include <Direction.hpp>
+#include <DisplayScaleLimits.hpp>
+#ifndef LUDORK_PREVIEW_HOST_RUNTIME
+#include <Utils/EventBus.hpp>
+#endif
 
 #include <algorithm>
 #include <stdexcept>
+#include <string>
 
 const sf::Vector2f ZeroVector2f = {0.0f, 0.0f};
 const sf::Vector2i ZeroVector2i = {0, 0};
@@ -17,7 +22,15 @@ float EngineState::getScale() const {
 }
 
 void EngineState::setScale(float scale) {
-    scale_ = std::max(DisplayScaleLimits::MINIMUM_RENDER_SCALE, scale);
+    const float effective =
+        std::max(DisplayScaleLimits::MINIMUM_RENDER_SCALE, scale);
+    if (scale_ != effective) {
+        scale_ = effective;
+#ifndef LUDORK_PREVIEW_HOST_RUNTIME
+        static const std::string event = "RenderScaleChanged";
+        publishEvent(event);
+#endif
+    }
 }
 
 sf::Vector2u EngineState::getGameSize() const {

@@ -81,13 +81,18 @@ GameMapRendererImpl::FrameScope::FrameScope(GameMapRendererImpl& renderer)
 }
 
 GameMapRendererImpl::FrameScope::~FrameScope() {
+    owner.sampledCells.clear();
     owner.scene.sprites.clear();
     owner.actorOwners.clear();
     owner.frameActive = false;
 }
 
 void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
-    prepareVisibleLayers();
+    // A per-layer script filter can change the map between two queries.
+    auto* cells = map.getHideDisconnectedRegions() && !actorVisibilityFilter
+                      ? &sampledCells
+                      : nullptr;
+    prepareVisibleLayers(cells);
     scene.lights.clear();
     scene.ambientLight = sf::Color::White;
     scene.panorama.reset();
@@ -127,7 +132,8 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
     const int playerLayer = applyCover && !world ? playerLayerIndex() : -1;
     sf::Vector2i playerPosition;
     if (applyCover && !world &&
-        preparePlayerCover(playerLayer, materialRevision, playerPosition)) {
+        preparePlayerCover(playerLayer, materialRevision, playerPosition,
+                           cells)) {
         for (std::size_t index = 0; index < layerNames.size(); ++index) {
             const std::shared_ptr<TileLayer> layer =
                 tilemap->getLayer(layerNames[index]);
@@ -153,7 +159,7 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
             }
         }
         for (const std::shared_ptr<Actor>& actor : found->second) {
-            if (!actor || !map.isActorVisibleOnMap(*actor) ||
+            if (!actor || !map.checkActorVisibility(*actor, cells) ||
                 (actorVisibilityFilter &&
                  !actorVisibilityFilter(*actor, name))) {
                 continue;

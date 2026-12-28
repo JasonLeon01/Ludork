@@ -4,7 +4,6 @@
 
 struct AbilitySystemComponent::Impl {
     AbilitySystemComponent* component;
-    RuntimeValue owner;
     std::unordered_map<std::string, NumericConstraint> constraints;
     ludork::global::ability_system_impl::AbilitySystemImpl state;
 

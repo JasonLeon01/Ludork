@@ -67,7 +67,8 @@ void GameMapRendererImpl::refreshPreviewVisibility() {
             sprite.data.visible && (!layer || layer->getVisible()) &&
             (parent < 0 ||
              previewSprites[static_cast<std::size_t>(parent)].visibleOnMap) &&
-            map.isSpriteVisibleOnMap(sprite.data.mapPosition, sprite.bounds,
-                                     sprite.transform);
+            (!map.getHideDisconnectedRegions() ||
+             map.isSpriteInVisibleRegion(sprite.data.mapPosition, sprite.bounds,
+                                         sprite.transform));
     }
 }

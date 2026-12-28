@@ -14,6 +14,7 @@
 #include <Utils/Render.hpp>
 #include <BatchWorkerPool.hpp>
 #include <Camera.hpp>
+#include <Cast.hpp>
 #include <Graphics.hpp>
 #include <FileWorkers.hpp>
 #include <Gameplay/Components/BillboardComponent.hpp>
@@ -46,6 +47,12 @@ namespace {
 
 namespace grid = ludork::global::game_map_base_impl;
 constexpr float cellSize = static_cast<float>(EngineState::CellSize);
+
+std::vector<std::string> topFirstLayerNames(const Tilemap& tilemap) {
+    auto names = tilemap.getLayerNameList();
+    std::reverse(names.begin(), names.end());
+    return names;
+}
 
 std::shared_ptr<Actor> ownerOf(Actor& actor) {
     auto owner = actor.runtimeOwner();
@@ -346,6 +353,7 @@ const ActorPtr& GameMapBase::getPlayerActorForRenderer() const {
 
 void GameMapBase::setTilemap(std::shared_ptr<Tilemap> tilemap) {
     tilemap_ = std::move(tilemap);
+    terrainLayerRevision_.reset();
     terrainLayers_.clear();
     visibilityDirty_ = true;
     tilePassableGrid_.clear();
@@ -510,8 +518,8 @@ GameMapBase::PathTransitionQuery GameMapBase::createPathTransitionQuery(
     if (!actor) {
         throw std::invalid_argument("Path transition query requires an actor");
     }
-    auto layerNames = getTopFirstLayerNames();
-    ensureTerrainPassabilityCache(layerNames);
+    std::vector<std::string> layerNames;
+    const auto size = ensureTerrainPassabilityCache(&layerNames);
     refreshActorOccupancyCache();
     PathBlockers blockers;
     for (const auto& blocker : additionalBlockers) {
@@ -520,10 +528,9 @@ GameMapBase::PathTransitionQuery GameMapBase::createPathTransitionQuery(
     for (const auto& blocker : instanceBlockers) {
         blockers.emplace(blocker.get(), PathBlocker{blocker, true});
     }
-    return [map = sharedMapOwner(), actor = std::move(actor), start, goal,
-            size = getSize(), layerNames = std::move(layerNames),
-            blockers = std::move(blockers)](int fromX, int fromY, int toX,
-                                            int toY) {
+    return [map = sharedMapOwner(), actor = std::move(actor), start, goal, size,
+            layerNames = std::move(layerNames), blockers = std::move(blockers)](
+               int fromX, int fromY, int toX, int toY) {
         return map->transitionPassableForActor({fromX, fromY}, {toX, toY},
                                                start, goal, size, *actor,
                                                layerNames, blockers);
@@ -634,6 +641,7 @@ void GameMapBase::configureSparseWorld(
             "Disconnected-region hiding requires an ordinary tile map");
     }
     sparseWorld_->configureSparseWorld(size, layerOrder, regionRects);
+    terrainLayerRevision_.reset();
     resetActorOccupancyCache();
     tilePassableGrid_.clear();
     terrainPassabilityDirty_ = true;
@@ -679,6 +687,7 @@ std::optional<sf::Vector2f> GameMapBase::sparseWorldCameraPosition(
 
 void GameMapBase::clearSparseWorld() {
     sparseWorld_->clearSparseWorld();
+    terrainLayerRevision_.reset();
     resetActorOccupancyCache();
     tilePassableGrid_.clear();
     terrainPassabilityDirty_ = true;
@@ -691,7 +700,7 @@ std::size_t GameMapBase::getSparseOccupancyPageCount() const {
 std::vector<std::vector<bool>> GameMapBase::rebuildPassabilityCache(
     const sf::Vector2u& size) {
     if (!sparseWorld_->size()) {
-        refreshTerrainLayers(getTopFirstLayerNames());
+        refreshTerrainLayers(TerrainQuery::LayersOnly);
     }
     rebuildTerrainPassabilityCache(size);
     refreshActorOccupancyCache();
@@ -1026,9 +1035,7 @@ bool GameMapBase::isPassable(const Actor& actor,
     if (!actor.getCollisionEnabled() || !actor.isVisibleInHierarchy()) {
         return true;
     }
-    const std::vector<std::string> layerNames = getTopFirstLayerNames();
-    ensureTerrainPassabilityCache(layerNames);
-    const sf::Vector2u size = getSize();
+    const sf::Vector2u size = ensureTerrainPassabilityCache();
     const std::vector<sf::Vector2i> occupied =
         getInteractionCells(actor, position);
     GameMapBase* self = const_cast<GameMapBase*>(this);
@@ -1328,26 +1335,28 @@ void GameMapBase::updateActorOccupancy(Actor& actor) {
     occupancy_->updateActorOccupancy(actor, sparseWorld_->size());
 }
 
-void GameMapBase::ensureTerrainPassabilityCache(
-    const std::vector<std::string>& layerNames) const {
+sf::Vector2u GameMapBase::ensureTerrainPassabilityCache(
+    std::vector<std::string>* outTopFirstNames) const {
     if (sparseWorld_->size().has_value()) {
-        if (!terrainPassabilityDirty_) {
-            return;
+        if (outTopFirstNames) {
+            *outTopFirstNames = getTopFirstLayerNames();
         }
-        GameMapBase* self = const_cast<GameMapBase*>(this);
-        self->rebuildTerrainPassabilityCache(*sparseWorld_->size());
-        return;
+        if (terrainPassabilityDirty_) {
+            auto* self = const_cast<GameMapBase*>(this);
+            self->rebuildTerrainPassabilityCache(*sparseWorld_->size());
+        }
+        return getSize();
     }
-    refreshTerrainLayers(layerNames);
-    const sf::Vector2u size = getSize();
+    const auto size =
+        refreshTerrainLayers(TerrainQuery::Passability, outTopFirstNames);
     const bool wrongHeight = tilePassableGrid_.size() != size.y;
     const bool wrongWidth = !tilePassableGrid_.empty() &&
                             tilePassableGrid_.front().size() != size.x;
-    if (!terrainPassabilityDirty_ && !wrongHeight && !wrongWidth) {
-        return;
+    if (terrainPassabilityDirty_ || wrongHeight || wrongWidth) {
+        auto* self = const_cast<GameMapBase*>(this);
+        self->rebuildTerrainPassabilityCache(size);
     }
-    GameMapBase* self = const_cast<GameMapBase*>(this);
-    self->rebuildTerrainPassabilityCache(size);
+    return size;
 }
 
 void GameMapBase::ensureActorOccupancyCache() const {
@@ -1376,9 +1385,7 @@ std::vector<std::string> GameMapBase::getTopFirstLayerNames() const {
     if (!tilemap_) {
         return {};
     }
-    std::vector<std::string> layerNames = tilemap_->getLayerNameList();
-    std::reverse(layerNames.begin(), layerNames.end());
-    return layerNames;
+    return topFirstLayerNames(*tilemap_);
 }
 
 void GameMapBase::setHideDisconnectedRegions(bool enabled) {
@@ -1401,32 +1408,110 @@ void GameMapBase::setVisibilityObserver(std::optional<sf::Vector2i> position) {
     visibilityObserver_ = position;
 }
 
-void GameMapBase::refreshTerrainLayers(
-    const std::vector<std::string>& topFirstNames) const {
+sf::Vector2u GameMapBase::refreshTerrainLayers(
+    TerrainQuery query, std::vector<std::string>* outTopFirstNames) const {
+    // A virtual getter may replace the map. Retry a single handoff, but
+    // never let a pair of getters keep switching maps indefinitely.
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (const auto size =
+                tryRefreshTerrainLayers(query, outTopFirstNames)) {
+            return *size;
+        }
+    }
+    throw std::logic_error(
+        "Tilemap changed repeatedly while reading terrain layers");
+}
+
+std::optional<sf::Vector2u> GameMapBase::tryRefreshTerrainLayers(
+    TerrainQuery query, std::vector<std::string>* outTopFirstNames) const {
+    const auto needsSize = [this, query](
+                               const std::vector<TerrainLayerState>* pending =
+                                   nullptr) {
+        return query == TerrainQuery::Passability ||
+               (query == TerrainQuery::Visibility && hideDisconnectedRegions_ &&
+                (visibilityDirty_ || (pending && *pending != terrainLayers_)));
+    };
+    if (!tilemap_) {
+        if (outTopFirstNames) {
+            outTopFirstNames->clear();
+        }
+        return needsSize() ? getSize() : sf::Vector2u{};
+    }
+    const auto revision = tilemap_->getTerrainRevision();
+    if (terrainLayerRevision_ == revision) {
+        if (outTopFirstNames) {
+            *outTopFirstNames = topFirstLayerNames(*tilemap_);
+        }
+        if (!needsSize()) {
+            return sf::Vector2u{};
+        }
+        const auto source = tilemap_;
+        const auto size = getSize();
+        if (source != tilemap_ || !terrainLayerRevision_) {
+            return std::nullopt;
+        }
+        return size;
+    }
+    // Keep the source alive until all getters return. Even rebinding the
+    // same tilemap clears the previous snapshot during a callback.
+    const auto source = tilemap_;
+    auto names = topFirstLayerNames(*source);
+    if (source != tilemap_) {
+        return std::nullopt;
+    }
+    bool cacheable =
+        !sparseWorld_->size() && source->ludorkDynamicTypeKey() ==
+                                     ludork::detail::CastTypeKey<Tilemap>();
     std::vector<TerrainLayerState> layers;
-    layers.reserve(topFirstNames.size());
-    for (const auto& name : topFirstNames) {
-        const auto layer = tilemap_->getLayer(name);
+    layers.reserve(names.size());
+    for (const auto& name : names) {
+        const auto layer = source->getLayer(name);
+        if (source != tilemap_) {
+            return std::nullopt;
+        }
+        cacheable = cacheable && layer &&
+                    layer->ludorkDynamicTypeKey() ==
+                        ludork::detail::CastTypeKey<TileLayer>();
         layers.push_back({layer, layer && layer->getVisible(),
                           layer ? layer->getContentRevision() : 0});
+        if (source != tilemap_) {
+            return std::nullopt;
+        }
+    }
+    const auto size = needsSize(&layers) ? getSize() : sf::Vector2u{};
+    if (source != tilemap_) {
+        return std::nullopt;
     }
     if (layers != terrainLayers_) {
         terrainLayers_ = std::move(layers);
         terrainPassabilityDirty_ = true;
         visibilityDirty_ = true;
     }
+    terrainLayerRevision_ = cacheable ? std::optional{revision} : std::nullopt;
+    if (outTopFirstNames) {
+        *outTopFirstNames = std::move(names);
+    }
+    return size;
 }
 
-void GameMapBase::ensureVisibilityCache() const {
-    if (tilemap_) {
-        auto names = tilemap_->getLayerNameList();
-        std::reverse(names.begin(), names.end());
-        refreshTerrainLayers(names);
+sf::Vector2i GameMapBase::visibilityCell(const Actor& actor,
+                                         VisibilityCells* cells) {
+    if (!cells) {
+        return actor.getMapCell();
     }
+    const auto [it, inserted] = cells->try_emplace(&actor);
+    if (inserted) {
+        it->second = actor.getMapCell();
+    }
+    return it->second;
+}
+
+void GameMapBase::ensureVisibilityCache(VisibilityCells* cells) const {
+    const auto size = refreshTerrainLayers(TerrainQuery::Visibility);
     if (visibilityDirty_) {
         if (hideDisconnectedRegions_) {
             auto* self = const_cast<GameMapBase*>(this);
-            self->rebuildTerrainPassabilityCache(getSize());
+            self->rebuildTerrainPassabilityCache(size);
             const auto sameTiles = [this](sf::Vector2i a, sf::Vector2i b) {
                 // Cover copies the whole layer stack. Match both ordinary
                 // tiles and autotile assignments, including overlays.
@@ -1459,7 +1544,7 @@ void GameMapBase::ensureVisibilityCache() const {
     if (!observer) {
         const auto& player = getPlayerActorForRenderer();
         if (player && !player->isDestroyed() && isActorLayerVisible(*player)) {
-            observer = player->getMapCell();
+            observer = visibilityCell(*player, cells);
         }
     }
     if (regionVisibility_->setObserver(observer)) {
@@ -1476,6 +1561,11 @@ bool GameMapBase::isCellVisible(const sf::Vector2i& position) const {
 }
 
 bool GameMapBase::isActorVisibleOnMap(const Actor& actor) const {
+    return checkActorVisibility(actor, nullptr);
+}
+
+bool GameMapBase::checkActorVisibility(const Actor& actor,
+                                       VisibilityCells* cells) const {
     if (actor.isDestroyed() || !actor.isVisibleInHierarchy()) {
         return false;
     }
@@ -1485,9 +1575,13 @@ bool GameMapBase::isActorVisibleOnMap(const Actor& actor) const {
     std::shared_ptr<Actor> parent;
     for (const Actor* current = &actor; current != nullptr;
          current = parent.get()) {
-        if (!isSpriteVisibleOnMap(current->getMapCell(),
-                                  current->getLocalBounds(),
-                                  current->getTransform())) {
+        const auto cell = visibilityCell(*current, cells);
+        const auto bounds = current->getLocalBounds();
+        const auto& transform = current->getTransform();
+        const bool visible =
+            cells ? isSpriteInVisibleRegion(cell, bounds, transform)
+                  : isSpriteVisibleOnMap(cell, bounds, transform);
+        if (!visible) {
             return false;
         }
         parent = current->getParent();
@@ -1502,6 +1596,12 @@ bool GameMapBase::isSpriteVisibleOnMap(const sf::Vector2i& position,
         return true;
     }
     ensureVisibilityCache();
+    return isSpriteInVisibleRegion(position, bounds, transform);
+}
+
+bool GameMapBase::isSpriteInVisibleRegion(
+    const sf::Vector2i& position, const sf::FloatRect& bounds,
+    const sf::Transform& transform) const {
     return regionVisibility_->isActorVisible(position, bounds, transform,
                                              EngineState::CellSize);
 }
@@ -1514,6 +1614,10 @@ std::size_t GameMapBase::getVisibilityRevision() const {
 std::vector<std::vector<sf::Vector2i>> GameMapBase::getDisplayTileSources()
     const {
     ensureVisibilityCache();
+    return displayTileSources();
+}
+
+std::vector<std::vector<sf::Vector2i>> GameMapBase::displayTileSources() const {
     const sf::Vector2u size = getSize();
     std::vector<std::vector<sf::Vector2i>> sources(
         size.y, std::vector<sf::Vector2i>(size.x));

@@ -69,6 +69,7 @@
 ---@field _camera                   GlobalCore.Camera | nil
 ---@field _mapViewRect              sf.IntRect
 ---@field _components               ComponentBase[]
+---@field _renderUpdates            table<fun(gameMap: GameMap), boolean>
 ---@field _actors                   table<string, Engine.Actor[]>
 ---@field _player                   Engine.Actor | nil
 ---@field _scene                    GlobalCore.SceneBase | nil
@@ -575,6 +576,15 @@ function GameMap:onLateTick(deltaTime) end
 --- - @param fixedDelta Fixed timestep in seconds.
 ---@param fixedDelta number
 function GameMap:onFixedTick(fixedDelta) end
+
+--- Run once before the next map content draw. Repeated requests for the same callback coalesce.
+--- Requests made during the callback apply to the next draw.
+---@param callback fun(gameMap: GameMap)
+function GameMap:requestRenderUpdate(callback) end
+
+--- Cancel a callback waiting for the next draw.
+---@param callback fun(gameMap: GameMap)
+function GameMap:cancelRenderUpdate(callback) end
 
 ---@brief Draw visible tile layers and actors to a render target.
 ---

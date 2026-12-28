@@ -24,15 +24,17 @@ Character::Character(std::shared_ptr<sf::Texture> texture, std::string actorTag)
 
 void Character::setSpriteTexture(std::shared_ptr<sf::Texture> texture,
                                  bool resetRect) {
-    const int column = rectSize_.x == 0 ? 0 : frameX_ / rectSize_.x;
-    const int row = rectSize_.y == 0 ? 0 : frameY_ / rectSize_.y;
-    Actor::setSpriteTexture(texture, resetRect);
-    if (!resetRect) {
-        return;
-    }
-    rectSize_ = rectSize(texture);
-    setTextureRect(
-        sf::IntRect({column * rectSize_.x, row * rectSize_.y}, rectSize_));
+    applyTextureChange([&] {
+        const int column = rectSize_.x == 0 ? 0 : frameX_ / rectSize_.x;
+        const int row = rectSize_.y == 0 ? 0 : frameY_ / rectSize_.y;
+        Actor::setSpriteTexture(texture, resetRect);
+        if (!resetRect) {
+            return;
+        }
+        rectSize_ = rectSize(texture);
+        setTextureRect(
+            sf::IntRect({column * rectSize_.x, row * rectSize_.y}, rectSize_));
+    });
 }
 
 void Character::setTexture(std::shared_ptr<sf::Texture> texture,

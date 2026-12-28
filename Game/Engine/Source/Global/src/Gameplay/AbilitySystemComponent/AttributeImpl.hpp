@@ -40,6 +40,8 @@ void notify(const AbilitySystemImpl& state, const std::string& name,
             const GameplayNumber& oldValue, const GameplayNumber& newValue,
             const AbilitySystemImpl::AttributeChange& change);
 
+void notifyRevisionChanged(const AbilitySystemImpl& state);
+
 struct AppliedCurrentValues {
     struct Notification {
         std::string name;

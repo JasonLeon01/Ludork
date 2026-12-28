@@ -2,6 +2,7 @@
 #include <Filters/SoundFilter.hpp>
 #include <Gameplay/ActorMapService.hpp>
 #include <Gameplay/AutoSoundParams.hpp>
+#include <Utils/EventBus.hpp>
 
 #include "Actor/ActorImpl.hpp"
 #include "Actor/AudioImpl.hpp"
@@ -11,13 +12,16 @@
 
 #include <Runtime/Blueprint/BPBase.hpp>
 #include <EngineState.hpp>
+#include <Runtime/RuntimeObject.hpp>
 #include <Runtime/RuntimeReflection.hpp>
 #include <Runtime/RuntimeReference.hpp>
 #include <Runtime/RuntimeValue.hpp>
 
 #include <algorithm>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace {
@@ -95,10 +99,28 @@ Actor::~Actor() {
 }
 
 void Actor::markDestroyed(bool destroyed) {
+    const bool changed = destroyed_ != destroyed;
     destroyed_ = destroyed;
     if (destroyed_) {
         cancelAsyncOperations();
         releaseRenderResources();
+    }
+    if (changed) {
+        notifyVisualChange();
+    }
+}
+
+void Actor::notifyVisualChange(bool wasMapped) {
+    if (!wasMapped && map_.expired()) {
+        return;
+    }
+    auto owner = runtimeOwner();
+    if (!owner) {
+        owner = weak_from_this().lock();
+    }
+    if (owner) {
+        static const std::string event = "ActorVisualChanged";
+        publishEvent(event, RuntimeValue(std::move(owner)));
     }
 }
 
@@ -648,12 +670,16 @@ void Actor::setMap(const std::shared_ptr<ActorMapService>& inMap) {
     if (inMap) {
         initializeComponents();
     }
-    if (const std::shared_ptr<ActorMapService> previous = map_.lock();
-        previous != nullptr && previous != inMap) {
+    const auto previous = map_.lock();
+    if (previous == inMap) {
+        return;
+    }
+    if (previous) {
         cancelAsyncOperations();
         releaseRenderResources();
     }
     map_ = ludork::runtime::detail::canonicalRuntimeOwner(inMap);
+    notifyVisualChange(previous != nullptr);
 }
 
 std::shared_ptr<Actor> Actor::getParent() const {
@@ -661,7 +687,11 @@ std::shared_ptr<Actor> Actor::getParent() const {
 }
 
 void Actor::setParent(const std::shared_ptr<Actor>& parent) {
+    if (parent_.lock() == parent) {
+        return;
+    }
     parent_ = ludork::runtime::detail::canonicalRuntimeOwner(parent);
+    notifyVisualChange();
 }
 
 const std::vector<std::shared_ptr<Actor>>& Actor::getChildren() const {
@@ -812,12 +842,27 @@ Actor::getMaterialResource() const {
     return impl_.get().visual.getMaterial(material_);
 }
 
+bool Actor::getOwnVisible() const {
+    return visible_;
+}
+
+void Actor::setOwnVisible(bool value) {
+    if (visible_ != value) {
+        visible_ = value;
+        notifyVisualChange();
+    }
+}
+
 bool Actor::getVisible() const {
-    return visible;
+    return getOwnVisible();
 }
 
 bool Actor::isVisibleInHierarchy() const {
     return hierarchyEnabled(true);
+}
+
+bool Actor::isLayerHierarchyVisible() const {
+    return hierarchyEnabled(false);
 }
 
 bool Actor::hierarchyEnabled(bool checkActorVisibility) const {
@@ -836,9 +881,10 @@ bool Actor::hierarchyEnabled(bool checkActorVisibility) const {
 }
 
 void Actor::setVisible(bool visible, bool applyToChildren) {
-    this->visible = visible;
+    setOwnVisible(visible);
     if (applyToChildren) {
-        for (const std::shared_ptr<Actor>& child : children_) {
+        const auto children = children_;
+        for (const std::shared_ptr<Actor>& child : children) {
             child->setVisible(visible, true);
         }
     }
@@ -870,24 +916,28 @@ void Actor::setSpriteTexture(std::shared_ptr<sf::Texture> texture,
     if (!texture) {
         throw std::invalid_argument("Actor texture must not be null");
     }
-    spriteTexture_ = std::move(texture);
-    sf::Sprite::setTexture(*spriteTexture_, resetRect);
-    syncMapCache();
-    refreshInstanceOccupancy();
+    applyTextureChange([&] {
+        spriteTexture_ = std::move(texture);
+        sf::Sprite::setTexture(*spriteTexture_, resetRect);
+        syncMapCache();
+        refreshInstanceOccupancy();
+    });
 }
 
 void Actor::setTexture(std::shared_ptr<sf::Texture> texture, bool resetRect) {
-    if (!texture) {
-        sf::Sprite::setTexture(textureOrBlank(nullptr), true);
-        spriteTexture_.reset();
-        texture_.reset();
-        setTextureRect({});
-        syncMapCache();
-        refreshInstanceOccupancy();
-        return;
-    }
-    setSpriteTexture(texture, resetRect);
-    texture_ = std::move(texture);
+    applyTextureChange([&] {
+        if (!texture) {
+            sf::Sprite::setTexture(textureOrBlank(nullptr), true);
+            spriteTexture_.reset();
+            texture_.reset();
+            setTextureRect({});
+            syncMapCache();
+            refreshInstanceOccupancy();
+            return;
+        }
+        setSpriteTexture(texture, resetRect);
+        texture_ = std::move(texture);
+    });
 }
 
 void Actor::setTextureRect(const sf::IntRect& rectangle) {
@@ -896,6 +946,9 @@ void Actor::setTextureRect(const sf::IntRect& rectangle) {
     if (previousSize != rectangle.size) {
         syncMapCache();
         refreshInstanceOccupancy();
+        if (!changingTexture_) {
+            notifyVisualChange();
+        }
     }
 }
 

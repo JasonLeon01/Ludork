@@ -3,13 +3,26 @@
 #include <BatchWorkerPool.hpp>
 #include <EngineState.hpp>
 #include <FileWorkers.hpp>
+#ifndef LUDORK_PREVIEW_HOST_RUNTIME
+#include <Utils/EventBus.hpp>
+#endif
 #include <Utils/Inner.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
+
+namespace {
+
+// A layer can belong to several tilemaps. A change prompts each map to compare
+// its own layers, without keeping references or subscriptions to the maps.
+std::atomic<std::uint64_t> layerChangeSequence{0};
+
+}  // namespace
 
 TileLayer::TileLayer(
     const TileLayerData& data, std::shared_ptr<sf::Texture> texture,
@@ -39,7 +52,7 @@ TileLayer::TileLayer(
                         normalizeFrameCounts(data, autoTileFrameCounts), true,
                         displaySource, std::move(graphicsTiles),
                         std::move(graphicsAutoTiles)),
-      visible(visible),
+      visible_(visible),
       data_(std::move(data)),
       width_(layerWidth(data_)),
       height_(layerHeight(data_)),
@@ -109,6 +122,11 @@ void TileLayer::setAnimationTime(float seconds, float frameInterval) {
 
 void TileLayer::invalidateContent() {
     ++contentRevision_;
+    layerChangeSequence.fetch_add(1, std::memory_order_relaxed);
+}
+
+std::uint64_t TileLayer::changeSequence() noexcept {
+    return layerChangeSequence.load(std::memory_order_relaxed);
 }
 
 std::vector<std::shared_ptr<sf::Texture>> TileLayer::getAutoTileTextures()
@@ -125,7 +143,7 @@ std::shared_ptr<TileLayer> TileLayer::rebuild(
     const std::vector<std::shared_ptr<sf::Texture>>& autoTileTextures,
     const std::vector<int>& autoTileFrameCounts) const {
     return std::make_shared<TileLayer>(data, texture_, autoTileTextures,
-                                       autoTileFrameCounts, visible);
+                                       autoTileFrameCounts, visible_);
 }
 
 std::size_t TileLayer::getContentRevision() const {
@@ -189,7 +207,7 @@ std::shared_ptr<TileLayer> TileLayer::createDisplayLayer(
     }
     auto result = std::shared_ptr<TileLayer>(
         new TileLayer(displayData, texture_, autoTileTextures_,
-                      autoTileFrameCounts_, visible, true, this));
+                      autoTileFrameCounts_, visible_, true, this));
     result->buildDisplayChunks(*this, sources);
     result->syncDisplayAnimation(*this);
     return result;
@@ -200,12 +218,32 @@ void TileLayer::syncDisplayAnimation(const TileLayer& source) {
     materialTime_ = source.materialTime_;
 }
 
+bool TileLayer::getOwnVisible() const {
+    return visible_;
+}
+
+void TileLayer::setOwnVisible(bool value) {
+    if (visible_ != value) {
+        visible_ = value;
+        layerChangeSequence.fetch_add(1, std::memory_order_relaxed);
+        if (value) {
+            notifyLayerShown();
+        }
+    }
+}
+
+void TileLayer::notifyLayerShown() {
+#ifndef LUDORK_PREVIEW_HOST_RUNTIME
+    publishEvent("TileLayerShown");
+#endif
+}
+
 bool TileLayer::getVisible() const {
-    return visible;
+    return getOwnVisible();
 }
 
 void TileLayer::setVisible(bool value) {
-    visible = value;
+    setOwnVisible(value);
 }
 
 bool TileLayer::hasContent(const sf::Vector2i& position) const {

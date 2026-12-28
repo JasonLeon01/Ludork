@@ -13,7 +13,8 @@
 AbilitySystemComponent::Impl::Impl(AbilitySystemComponent* ownerComponent,
                                    RuntimeValue systemOwner,
                                    std::shared_ptr<AttributeSet> attributes)
-    : component(ownerComponent), owner(std::move(systemOwner)) {
+    : component(ownerComponent) {
+    state.owner = std::move(systemOwner);
     state.constrain = [this](const std::string& name, GameplayNumber value,
                              const GameplayNumbers& resolvedValues)
         -> std::optional<GameplayNumber> {
@@ -46,7 +47,7 @@ AbilitySystemComponent::AbilitySystemComponent(
 AbilitySystemComponent::~AbilitySystemComponent() = default;
 
 RuntimeValue AbilitySystemComponent::getOwner() const {
-    return impl_->owner;
+    return impl_->state.owner;
 }
 
 std::shared_ptr<AttributeSet> AbilitySystemComponent::getAttributeSet() const {
@@ -103,14 +104,21 @@ void AbilitySystemComponent::setNumericAttributeConstraint(
 
 std::shared_ptr<GameplayAbilitySpec> AbilitySystemComponent::giveAbility(
     std::shared_ptr<GameplayAbility> ability, RuntimeValue sourceKey) {
-    return ludork::global::ability_system_impl::giveAbility(
+    auto spec = ludork::global::ability_system_impl::giveAbility(
         impl_->state, std::move(ability), std::move(sourceKey));
+    ludork::global::ability_system_impl::notifyRevisionChanged(impl_->state);
+    return spec;
 }
 
 void AbilitySystemComponent::removeAbilitiesBySource(
     const RuntimeValue& sourceKey) {
+    const int previousRevision = impl_->state.revision;
     ludork::global::ability_system_impl::removeAbilitiesBySource(impl_->state,
                                                                  sourceKey);
+    if (impl_->state.revision != previousRevision) {
+        ludork::global::ability_system_impl::notifyRevisionChanged(
+            impl_->state);
+    }
 }
 
 std::shared_ptr<GameplayAbilityResult>
