@@ -2,14 +2,62 @@
 set -eu
 
 cd "$(git rev-parse --show-toplevel)"
-if command -v python >/dev/null 2>&1 && python -c 'import sys; assert sys.version_info >= (3, 12)' >/dev/null 2>&1; then
-    exec python -m Toolchain.cli.check global-functions . --staged
+
+find_python() {
+    if command -v python >/dev/null 2>&1 && python -c 'import sys; assert sys.version_info >= (3, 12)' >/dev/null 2>&1; then
+        printf '%s\n' "python"
+        return 0
+    fi
+    if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; assert sys.version_info >= (3, 12)' >/dev/null 2>&1; then
+        printf '%s\n' "python3"
+        return 0
+    fi
+    if command -v py >/dev/null 2>&1 && py -3 -c 'import sys; assert sys.version_info >= (3, 12)' >/dev/null 2>&1; then
+        printf '%s\n' "py -3"
+        return 0
+    fi
+    return 1
+}
+
+if ! python_cmd=$(find_python); then
+    echo "Python 3.12+ is required for the GlobalFunctions commit check" >&2
+    exit 1
 fi
-if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; assert sys.version_info >= (3, 12)' >/dev/null 2>&1; then
-    exec python3 -m Toolchain.cli.check global-functions . --staged
+
+# shellcheck disable=SC2086
+$python_cmd -m Toolchain.cli.check global-functions . --staged
+
+cpp_files=$(git diff --cached --name-only --diff-filter=ACMR | while IFS= read -r path; do
+    case "$path" in
+        *.c|*.cc|*.cpp|*.cxx|*.h|*.hh|*.hpp|*.hxx|*.m|*.mm)
+            case "$path" in
+                Game/Engine/ThirdParty/*|*/ThirdParty/*|Game/Intermediate/*|Game/build/*|Game/build-*/*|.GameTemplatesLocal/*|obj/*|bin/*)
+                    ;;
+                *)
+                    printf '%s\n' "$path"
+                    ;;
+            esac
+            ;;
+    esac
+done)
+
+if [ -n "$cpp_files" ]; then
+    if ! command -v clang-format >/dev/null 2>&1; then
+        echo "clang-format is required to verify staged first-party C++ files" >&2
+        exit 1
+    fi
+    failed_files=$(printf '%s\n' "$cpp_files" | while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        if ! git show ":$path" | clang-format --assume-filename="$path" --style=file:Game/.clang-format --dry-run --Werror >/dev/null 2>&1; then
+            printf '%s\n' "$path"
+        fi
+    done)
+    if [ -n "$failed_files" ]; then
+        echo "Staged C++ files do not match Game/.clang-format:" >&2
+        printf '%s\n' "$failed_files" | while IFS= read -r path; do
+            printf '  %s\n' "$path" >&2
+        done
+        echo "Run: clang-format -i --style=file:Game/.clang-format <file>" >&2
+        exit 1
+    fi
 fi
-if command -v py >/dev/null 2>&1 && py -3 -c 'import sys; assert sys.version_info >= (3, 12)' >/dev/null 2>&1; then
-    exec py -3 -m Toolchain.cli.check global-functions . --staged
-fi
-echo "Python 3 is required for the GlobalFunctions commit check" >&2
-exit 1
