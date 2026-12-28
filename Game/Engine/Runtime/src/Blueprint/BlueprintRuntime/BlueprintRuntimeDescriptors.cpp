@@ -1,31 +1,29 @@
-#include <Runtime/RuntimeReference.hpp>
 #include "BlueprintRuntimeInternal.hpp"
+#include "LuaServices/RuntimeBindingTraits.hpp"
 
-#include <Runtime/Blueprint/ClassRuntime.hpp>
-#include <RuntimeSession.hpp>
-#include <Utf8Path.hpp>
-#include <Runtime/TypedDataService.hpp>
+#include <Runtime/Detail/RuntimeServices.hpp>
+#include <Runtime/RuntimeReference.hpp>
 #include <Runtime/RuntimeSession.hpp>
 #include <LudorkRuntimeBinding/DynamicValueCodec.hpp>
-#include "LuaServices/RuntimeBindingTraits.hpp"
-#include "LuaServices/RuntimeReferenceConversion.hpp"
+#include <LudorkRuntimeBinding/FunctionAdapter.hpp>
+#include <LudorkRuntimeBinding/ValueCodec.hpp>
+
+#include <LuaInvocation.hpp>
+#include <Utf8Path.hpp>
+#include <LuaGlue/LuaGlue.hpp>
 
 extern "C" {
-#include <lauxlib.h>
+#include <lua.h>
 }
 
 #include <algorithm>
-#include <climits>
 #include <cstddef>
 #include <fstream>
-#include <functional>
 #include <memory>
-#include <new>
 #include <optional>
 #include <regex>
 #include <stdexcept>
 #include <string>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -35,63 +33,88 @@ using namespace ludork::runtime::reference;
 
 namespace {
 
-constexpr const char* descriptorMetatable = "Ludork.Runtime.EventDescriptor";
+unsigned char descriptorMetatableKey;
 using DescriptorOwner = std::shared_ptr<const EventDescriptor>;
 
+DescriptorOwner* descriptorOwner(lua_State* state, int index) {
+    if (lua_type(state, index) != LUA_TUSERDATA ||
+        lua_rawlen(state, index) != sizeof(DescriptorOwner) ||
+        !lua_getmetatable(state, index)) {
+        return nullptr;
+    }
+    lua_rawgetp(state, LUA_REGISTRYINDEX, &descriptorMetatableKey);
+    const bool matches = lua_rawequal(state, -1, -2) != 0;
+    lua_pop(state, 2);
+    return matches ? static_cast<DescriptorOwner*>(lua_touserdata(state, index))
+                   : nullptr;
+}
+
 int destroyDescriptor(lua_State* state) {
-    auto* owner = static_cast<DescriptorOwner*>(
-        luaL_checkudata(state, 1, descriptorMetatable));
-    owner->~shared_ptr();
+    if (auto* owner = descriptorOwner(state, 1)) {
+        std::destroy_at(owner);
+    }
     return 0;
 }
 
-RuntimeValue storeDescriptor(const DescriptorOwner& descriptor,
-                             const RuntimeValue& sourceMethod) {
-    RuntimeScope scope;
-    lua_State* state = scope.state();
-    lua_glue::StateView lua(state);
-    const lua_glue::Object method = binding::writeLuaValue(lua, sourceMethod);
-    if (luaL_newmetatable(state, descriptorMetatable)) {
+int allocateDescriptor(lua_State* state) {
+    if (lua_rawgetp(state, LUA_REGISTRYINDEX, &descriptorMetatableKey) !=
+        LUA_TTABLE) {
+        lua_pop(state, 1);
+        lua_createtable(state, 0, 2);
+        lua_pushliteral(state, "Ludork.Runtime.EventDescriptor");
+        lua_setfield(state, -2, "__name");
         lua_pushcfunction(state, destroyDescriptor);
         lua_setfield(state, -2, "__gc");
+        lua_pushvalue(state, -1);
+        lua_rawsetp(state, LUA_REGISTRYINDEX, &descriptorMetatableKey);
     }
-    lua_pop(state, 1);
-    new (lua_newuserdatauv(state, sizeof(DescriptorOwner), 1))
-        DescriptorOwner(descriptor);
-    luaL_setmetatable(state, descriptorMetatable);
-    method.push(state);
+    // Acquire ownership only after Lua has installed the finalizer.
+    auto* owner = static_cast<DescriptorOwner*>(
+        lua_newuserdatauv(state, sizeof(DescriptorOwner), 1));
+    std::construct_at(owner);
+    lua_pushvalue(state, -2);
+    lua_setmetatable(state, -2);
+    lua_pushvalue(state, 1);
     lua_setiuservalue(state, -2, 1);
-    const lua_glue::Object stored = lua_glue::Read<lua_glue::Object>(state, -1);
-    lua_pop(state, 1);
-    return detail::readRuntimeReference(stored);
+    return 1;
 }
 
-DescriptorOwner loadDescriptor(const RuntimeValue& value,
+lua_glue::Object storeDescriptor(lua_glue::StateView lua,
+                                 const DescriptorOwner& descriptor,
+                                 const RuntimeValue& sourceMethod) {
+    lua_State* state = lua.lua_state();
+    const lua_glue::StackGuard stack(state);
+    standard::ensureLuaStack(state, 2, "event descriptor allocation");
+    lua_pushcfunction(state, allocateDescriptor);
+    binding::writeLuaValue(lua, sourceMethod).push(state);
+    lua_glue::ProtectedStackCall(state, 1, 1);
+    *static_cast<DescriptorOwner*>(lua_touserdata(state, -1)) = descriptor;
+    return lua_glue::Read<lua_glue::Object>(state, -1);
+}
+
+DescriptorOwner loadDescriptor(const lua_glue::Object& stored,
                                const RuntimeValue* sourceMethod = nullptr) {
-    if (value.isNil()) {
+    if (binding::isNil(stored)) {
         return nullptr;
     }
-    RuntimeScope scope;
-    lua_State* state = scope.state();
-    lua_glue::StateView lua(state);
-    const lua_glue::Object stored = binding::writeLuaValue(lua, value);
-    const lua_glue::Object method = binding::writeLuaValue(
-        lua, sourceMethod == nullptr ? RuntimeValue() : *sourceMethod);
+    lua_State* state = stored.lua_state();
+    const lua_glue::StackGuard stack(state);
+    standard::ensureLuaStack(state, 4, "event descriptor lookup");
     stored.push(state);
-    auto* owner = static_cast<DescriptorOwner*>(
-        luaL_testudata(state, -1, descriptorMetatable));
-    DescriptorOwner result = owner == nullptr ? nullptr : *owner;
-    if (result != nullptr && sourceMethod != nullptr &&
-        !result->metadataFound) {
-        lua_getiuservalue(state, -1, 1);
-        method.push(state);
-        if (!lua_rawequal(state, -1, -2)) {
-            result.reset();
-        }
-        lua_pop(state, 2);
+    const int descriptor = lua_gettop(state);
+    const auto* owner = descriptorOwner(state, descriptor);
+    if (owner == nullptr || !*owner) {
+        return nullptr;
     }
-    lua_pop(state, 1);
-    return result;
+    if (sourceMethod != nullptr && !(*owner)->metadataFound) {
+        lua_getiuservalue(state, descriptor, 1);
+        binding::writeLuaValue(lua_glue::StateView(state), *sourceMethod)
+            .push(state);
+        if (!lua_rawequal(state, -1, -2)) {
+            return nullptr;
+        }
+    }
+    return *owner;
 }
 
 std::shared_ptr<EventDescriptor> createDescriptor(
@@ -103,35 +126,41 @@ std::shared_ptr<EventDescriptor> createDescriptor(
     return result;
 }
 
-DescriptorOwner callableRuntimeParameterDescriptor(const RuntimeValue& method) {
+DescriptorOwner callableRuntimeParameterDescriptor(lua_glue::StateView lua,
+                                                   const RuntimeValue& method) {
     if (!isFunction(method)) {
         return createDescriptor({});
     }
-    RuntimeHandle cache =
-        registryTable(BLUEPRINT_CALLABLE_PARAMETER_CACHE_KEY, WeakMode::Keys);
-    if (DescriptorOwner cached = loadDescriptor(rawGet(cache, method))) {
+    lua_glue::Table cache =
+        detail::registryTable(lua, BLUEPRINT_CALLABLE_PARAMETER_CACHE_KEY, "k");
+    const auto key = binding::writeLuaValue(lua, method);
+    if (DescriptorOwner cached =
+            loadDescriptor(cache.raw_get<lua_glue::Object>(key))) {
         return cached;
     }
     DescriptorOwner descriptor =
         createDescriptor(functionParameterNames(method));
-    rawSet(cache, method, storeDescriptor(descriptor, RuntimeValue()));
+    cache.raw_set(key, storeDescriptor(lua, descriptor, RuntimeValue()));
     return descriptor;
 }
 
-RuntimeHandle classRuntimeEventCache(const RuntimeValue& classType) {
-    RuntimeHandle cache =
-        registryTable(BLUEPRINT_EVENT_DESCRIPTOR_CACHE_KEY, WeakMode::Keys);
-    const RuntimeValue cached = rawGet(cache, classType);
-    if (isTable(cached)) {
-        return intern(cached);
+lua_glue::Table classRuntimeEventCache(lua_glue::StateView lua,
+                                       const RuntimeValue& classType) {
+    lua_glue::Table cache =
+        detail::registryTable(lua, BLUEPRINT_EVENT_DESCRIPTOR_CACHE_KEY, "k");
+    const auto key = binding::writeLuaValue(lua, classType);
+    const auto cached = cache.raw_get<lua_glue::Object>(key);
+    if (cached.is<lua_glue::Table>()) {
+        return cached.as<lua_glue::Table>();
     }
-    RuntimeHandle result = table();
-    rawSet(cache, classType, result);
+    lua_glue::Table result = lua.create_table();
+    cache.raw_set(key, result);
     return result;
 }
 
-RuntimeValue buildRuntimeEventDescriptor(const RuntimeValue& classType,
-                                         const std::string& eventName) {
+lua_glue::Object buildRuntimeEventDescriptor(lua_glue::StateView lua,
+                                             const RuntimeValue& classType,
+                                             const std::string& eventName) {
     for (const RuntimeValue& current : classMro(intern(classType))) {
         const RuntimeValue metadata = typeMetadata(intern(current));
         if (!isTable(metadata)) {
@@ -156,10 +185,11 @@ RuntimeValue buildRuntimeEventDescriptor(const RuntimeValue& classType,
         }
         auto descriptor = createDescriptor(std::move(names));
         descriptor->metadataFound = true;
-        return storeDescriptor(descriptor, RuntimeValue());
+        return storeDescriptor(lua, descriptor, RuntimeValue());
     }
     const RuntimeValue method = get(intern(classType), eventName);
-    return storeDescriptor(callableRuntimeParameterDescriptor(method), method);
+    return storeDescriptor(lua, callableRuntimeParameterDescriptor(lua, method),
+                           method);
 }
 
 }  // namespace
@@ -167,16 +197,18 @@ RuntimeValue buildRuntimeEventDescriptor(const RuntimeValue& classType,
 std::shared_ptr<const EventDescriptor> runtimeEventDescriptor(
     const RuntimeValue& method, const RuntimeValue& classType,
     const std::string& eventName) {
-    RuntimeHandle members = classRuntimeEventCache(classType);
-    RuntimeValue stored = rawGet(members, eventName);
-    if (stored.isNil()) {
-        stored = buildRuntimeEventDescriptor(classType, eventName);
-        rawSet(members, eventName, stored);
+    RuntimeScope scope;
+    const lua_glue::StateView lua(scope.state());
+    lua_glue::Table members = classRuntimeEventCache(lua, classType);
+    auto stored = members.raw_get<lua_glue::Object>(eventName);
+    if (binding::isNil(stored)) {
+        stored = buildRuntimeEventDescriptor(lua, classType, eventName);
+        members.raw_set(eventName, stored);
     }
     if (auto descriptor = loadDescriptor(stored, &method)) {
         return descriptor;
     }
-    return callableRuntimeParameterDescriptor(method);
+    return callableRuntimeParameterDescriptor(lua, method);
 }
 
 EventArguments eventArguments(const RuntimeValue& keywordArguments) {
@@ -202,6 +234,17 @@ void invokeNamedRuntimeMethod(const RuntimeValue& object,
     }
     const auto descriptor =
         runtimeEventDescriptor(method, classType, eventName);
+    if (keywordSource.isNil() && values.size() == 1 &&
+        descriptor->parameters.size() == 1 &&
+        descriptor->parameters.front() == values.front().name) {
+        RuntimeScope scope;
+        lua_State* state = scope.state();
+        standard::ensureLuaStack(state, 4, "runtime reference arguments");
+        binding::writeLuaValue(lua_glue::StateView(state), method).push(state);
+        binding::callPushedLuaFunction<void>(state, object,
+                                             values.front().value);
+        return;
+    }
     if (!keywordSource.isNil()) {
         for (const RuntimeValue& key : keys(keywordSource)) {
             if (is<std::string>(key) &&

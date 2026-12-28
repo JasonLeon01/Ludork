@@ -1,5 +1,4 @@
 #include "Native/NativeRuntime.hpp"
-#include <ClassRuntimeProtocol.hpp>
 
 #include "Detail/ClassNativeInterop.hpp"
 #include "Detail/Hierarchy.hpp"
@@ -7,7 +6,9 @@
 #include "Detail/RuntimeState.hpp"
 #include "Detail/TypeQueries.hpp"
 
+#include <ClassRuntimeProtocol.hpp>
 #include <ClassServices.hpp>
+#include <LuaError.hpp>
 #include <LuaGlue/LuaGlue.hpp>
 
 extern "C" {
@@ -18,6 +19,7 @@ extern "C" {
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ludork::standard::class_runtime::detail {
@@ -70,16 +72,13 @@ lua_glue::Object nativeClassDefaultResolverKey(lua_glue::StateView lua) {
 
 namespace {
 
-// The protected call owns all allocating Lua operations. Only the final
-// boolean crosses back to C++; intermediate cache tables stay on this stack.
-int nativePropertyLookup(lua_State* state) {
-    luaL_checktype(state, 1, LUA_TTABLE);
+// Called on a protected Lua stack. The caller discards temporary cache tables.
+bool lookupNativeProperty(lua_State* state, int type, int key) {
     lua_pushstring(state, protocol::NATIVE_PROPERTIES_FIELD);
-    lua_rawget(state, 1);
+    lua_rawget(state, type);
     const int properties = lua_absindex(state, -1);
     if (!lua_istable(state, properties) || lua_rawlen(state, properties) == 0) {
-        lua_pushboolean(state, false);
-        return 1;
+        return false;
     }
     const std::size_t count = lua_rawlen(state, properties);
     lua_pushstring(state, NATIVE_PROPERTY_CACHE_KEY);
@@ -96,7 +95,7 @@ int nativePropertyLookup(lua_State* state) {
         lua_rawset(state, LUA_REGISTRYINDEX);
     }
     const int cache = lua_absindex(state, -1);
-    lua_pushvalue(state, 1);
+    lua_pushvalue(state, type);
     lua_rawget(state, cache);
     const int entry = lua_absindex(state, -1);
     if (lua_istable(state, entry)) {
@@ -113,11 +112,9 @@ int nativePropertyLookup(lua_State* state) {
         lua_pushliteral(state, "members");
         lua_rawget(state, entry);
         if (sameSource && sameCount && lua_istable(state, -1)) {
-            lua_pushvalue(state, 2);
+            lua_pushvalue(state, key);
             lua_rawget(state, -2);
-            lua_pushboolean(
-                state, lua_isboolean(state, -1) && lua_toboolean(state, -1));
-            return 1;
+            return lua_isboolean(state, -1) && lua_toboolean(state, -1);
         }
         lua_pop(state, 1);
     }
@@ -139,14 +136,45 @@ int nativePropertyLookup(lua_State* state) {
     lua_setfield(state, -2, "count");
     lua_pushvalue(state, members);
     lua_setfield(state, -2, "members");
-    lua_pushvalue(state, 1);
+    lua_pushvalue(state, type);
     lua_pushvalue(state, -2);
     lua_rawset(state, cache);
-    lua_pushvalue(state, 2);
+    lua_pushvalue(state, key);
     lua_rawget(state, members);
-    lua_pushboolean(state,
-                    lua_isboolean(state, -1) && lua_toboolean(state, -1));
+    return lua_isboolean(state, -1) && lua_toboolean(state, -1);
+}
+
+int nativePropertyLookup(lua_State* state) {
+    luaL_checktype(state, 1, LUA_TTABLE);
+    lua_pushboolean(state, lookupNativeProperty(state, 1, 2));
     return 1;
+}
+
+// Leave only a matching owner and its nearest raw override on the stack.
+int nativePropertyOwner(lua_State* state) {
+    luaL_checkstack(state, 12, "Native property lookup stack cannot grow");
+    return ludork::standard::protectedLuaCallback(state, [state]() -> int {
+        pushClassLookupMro(state, 1);
+        const int mro = lua_gettop(state);
+        lua_pushnil(state);
+        const int overrideIndex = lua_gettop(state);
+        const auto count = static_cast<lua_Integer>(lua_rawlen(state, mro));
+        for (lua_Integer index = 1; index <= count; ++index) {
+            lua_settop(state, overrideIndex);
+            if (lua_rawgeti(state, mro, index) != LUA_TTABLE) {
+                continue;
+            }
+            if (lua_isnil(state, overrideIndex)) {
+                lua_pushvalue(state, 2);
+                lua_rawget(state, -2);
+                lua_replace(state, overrideIndex);
+            }
+            if (nativeTypeDeclaresProperty(state, -1, 2)) {
+                return 2;
+            }
+        }
+        return 0;
+    });
 }
 
 lua_glue::Object resolveNativeClassDefault(lua_glue::StateView lua,
@@ -264,6 +292,14 @@ void nativeClassNewIndex(lua_glue::Table nativeType, lua_glue::Object key,
 
 }  // namespace
 
+bool nativeTypeDeclaresProperty(lua_State* state, int type, int key) {
+    const int top = lua_gettop(state);
+    const bool found = lookupNativeProperty(state, lua_absindex(state, type),
+                                            lua_absindex(state, key));
+    lua_settop(state, top);
+    return found;
+}
+
 bool nativeTypeDeclaresProperty(const lua_glue::Table& nativeType,
                                 const lua_glue::Object& key) {
     if (key.get_type() != lua_glue::Type::String) {
@@ -288,56 +324,54 @@ bool nativeTypeDeclaresProperty(const lua_glue::Table& nativeType,
 bool nativeClassProperty(lua_glue::StateView lua,
                          const lua_glue::Table& nativeType,
                          const lua_glue::Object& key, lua_glue::Object& value) {
-    const lua_glue::Table mro = getMro(lua, nativeType);
-    lua_glue::Object rawOverride = nilObject(lua);
-    for (std::size_t index = 1; index <= mro.size(); ++index) {
-        const lua_glue::Object rawType = mro.raw_get<lua_glue::Object>(index);
-        if (!rawType.is<lua_glue::Table>()) {
-            continue;
-        }
-        const lua_glue::Table current = rawType.as<lua_glue::Table>();
-        if (rawOverride.get_type() == lua_glue::Type::Nil) {
-            const lua_glue::Object rawValue =
-                current.raw_get<lua_glue::Object>(key);
-            if (rawValue.valid() &&
-                rawValue.get_type() != lua_glue::Type::Nil) {
-                rawOverride = rawValue;
-            }
-        }
-        if (!nativeTypeDeclaresProperty(current, key)) {
-            continue;
-        }
-        if (rawOverride.get_type() != lua_glue::Type::Nil) {
-            value = rawOverride;
-            return true;
-        }
-        const lua_glue::Object rawDefaults =
-            current.raw_get<lua_glue::Object>(CLASS_DEFAULTS_FIELD);
-        if (rawDefaults.is<lua_glue::Table>()) {
-            lua_glue::Table defaults = rawDefaults.as<lua_glue::Table>();
-            value = defaults.raw_get<lua_glue::Object>(key);
-            if (value.valid() && value.get_type() != lua_glue::Type::Nil) {
-                value = resolveNativeClassDefault(lua, current, key, defaults,
-                                                  value);
-            }
-        } else {
-            value = nilObject(lua);
-        }
-        if (!value.valid()) {
-            value = nilObject(lua);
-        }
+    if (key.get_type() != lua_glue::Type::String) {
+        return false;
+    }
+    lua_State* state = lua.lua_state();
+    lua_glue::detail::AccessScope execution(state);
+    if (!execution.active() || !lua_checkstack(state, 3)) {
+        throw std::runtime_error(
+            "Native property lookup requires an active Lua stack");
+    }
+    lua_glue::StackGuard stack(state);
+    lua_pushcfunction(state, nativePropertyOwner);
+    nativeType.push(state);
+    key.push(state);
+    lua_glue::ProtectedStackCall(state, 2, 2);
+    if (!lua_istable(state, -1)) {
+        return false;
+    }
+    if (!lua_isnil(state, -2)) {
+        value = lua_glue::Object(state, -2);
         return true;
     }
-    return false;
+    const lua_glue::Table current(state, -1);
+    const lua_glue::Object rawDefaults =
+        current.raw_get<lua_glue::Object>(CLASS_DEFAULTS_FIELD);
+    if (rawDefaults.is<lua_glue::Table>()) {
+        lua_glue::Table defaults = rawDefaults.as<lua_glue::Table>();
+        value = defaults.raw_get<lua_glue::Object>(key);
+        if (value.valid() && value.get_type() != lua_glue::Type::Nil) {
+            value =
+                resolveNativeClassDefault(lua, current, key, defaults, value);
+        }
+    } else {
+        value = nilObject(lua);
+    }
+    if (!value.valid()) {
+        value = nilObject(lua);
+    }
+    return true;
+}
+
+bool nativeFallbackMemberEligible(std::string_view name) {
+    return !name.starts_with("__") && name != "class_check" &&
+           name != "class_cast";
 }
 
 bool nativeFallbackMemberEligible(const lua_glue::Object& key) {
-    if (!key.is<std::string>()) {
-        return true;
-    }
-    const std::string name = key.as<std::string>();
-    return !name.starts_with("__") && name != "class_check" &&
-           name != "class_cast";
+    return key.get_type() != lua_glue::Type::String ||
+           nativeFallbackMemberEligible(key.as<std::string_view>());
 }
 
 std::vector<lua_glue::Table> nativeRoots(lua_glue::StateView lua,
@@ -413,7 +447,7 @@ void registerNativeClass(lua_glue::Table nativeType,
         lua, lua_glue::MakeObject(lua, nativeType));
     const lua_glue::Object rawGuard =
         metatable.raw_get<lua_glue::Object>(NATIVE_CLASS_GUARD_FIELD);
-    if (rawGuard.is<bool>() && rawGuard.as<bool>()) {
+    if (rawGuard.is<lua_glue::Function>()) {
         return;
     }
     metatable.raw_set(NATIVE_CLASS_INDEX_FIELD,
@@ -422,7 +456,9 @@ void registerNativeClass(lua_glue::Table nativeType,
                       metatable.raw_get<lua_glue::Object>("__newindex"));
     metatable.set_function("__index", &nativeClassIndex);
     metatable.set_function("__newindex", &nativeClassNewIndex);
-    metatable.raw_set(NATIVE_CLASS_GUARD_FIELD, true);
+    // Keep the exact wrapper so a replacement __index is never bypassed.
+    metatable.raw_set(NATIVE_CLASS_GUARD_FIELD,
+                      metatable.raw_get<lua_glue::Object>("__index"));
 }
 
 void registerNativeClassDefaultResolver(lua_glue::StateView lua,

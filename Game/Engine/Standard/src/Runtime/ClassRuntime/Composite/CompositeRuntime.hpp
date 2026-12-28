@@ -14,6 +14,7 @@ lua_glue::Object compositeIndexSlow(lua_glue::Object target,
                                     lua_glue::Object key,
                                     lua_glue::ThisState state);
 void invalidateFastIndexEntry(lua_State* state, int cacheIndex);
+bool pushPlainFieldMro(lua_State* state, int fields, bool writing);
 int compositeIndex(lua_State* state);
 int compositeNewIndex(lua_State* state);
 lua_glue::Table compositeMetatable(lua_glue::StateView lua);

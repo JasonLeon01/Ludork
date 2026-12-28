@@ -24,6 +24,102 @@ namespace ludork::standard::class_runtime::detail {
 
 namespace {
 
+int rawField(lua_State* state, int table, const char* name) {
+    table = lua_absindex(state, table);
+    lua_pushstring(state, name);
+    return lua_rawget(state, table);
+}
+
+int rawKey(lua_State* state, int key) {
+    lua_pushvalue(state, key);
+    return lua_rawget(state, -2);
+}
+
+bool pushCachedSuperProxy(lua_State* state) {
+    if (lua_type(state, 2) != LUA_TUSERDATA || !lua_checkstack(state, 12) ||
+        rawField(state, LUA_REGISTRYINDEX, SUPER_PROXY_CACHE_KEY) !=
+            LUA_TTABLE ||
+        rawKey(state, 2) != LUA_TTABLE || rawKey(state, 1) != LUA_TTABLE) {
+        return false;
+    }
+    const int proxy = lua_gettop(state);
+    if (lua_rawgeti(state, proxy, 1) != LUA_TUSERDATA ||
+        !lua_rawequal(state, -1, 2) ||
+        lua_getiuservalue(state, 2, 1) != LUA_TTABLE ||
+        rawField(state, -1, CLASS_FIELD) != LUA_TTABLE ||
+        lua_rawgeti(state, proxy, 2) != LUA_TTABLE ||
+        !lua_rawequal(state, -1, -2) ||
+        rawField(state, -1, MRO_FIELD) != LUA_TTABLE ||
+        lua_rawgeti(state, proxy, 3) != LUA_TNUMBER ||
+        !lua_isinteger(state, -1)) {
+        return false;
+    }
+    lua_rawgeti(state, -2, lua_tointeger(state, -1));
+    if (!lua_rawequal(state, -1, 1)) {
+        return false;
+    }
+    lua_settop(state, proxy);
+    return true;
+}
+
+bool pushCachedNativeBaseMethod(lua_State* state) {
+    if (!lua_istable(state, 1) || lua_rawgeti(state, 1, 4) != LUA_TTABLE ||
+        rawKey(state, 2) != LUA_TTABLE || !lua_checkstack(state, 18)) {
+        return false;
+    }
+    const int entry = lua_gettop(state);
+    if (lua_rawgeti(state, 1, 1) != LUA_TUSERDATA ||
+        lua_getiuservalue(state, -1, 1) != LUA_TTABLE ||
+        rawField(state, -1, protocol::NATIVE_OBJECTS_FIELD) != LUA_TTABLE) {
+        return false;
+    }
+    const int natives = lua_gettop(state);
+    if (lua_rawgeti(state, 1, 3) != LUA_TNUMBER || !lua_isinteger(state, -1) ||
+        lua_rawgeti(state, 1, 2) != LUA_TTABLE) {
+        return false;
+    }
+    const lua_Integer start = lua_tointeger(state, -2);
+    pushClassLookupMro(state, -1);
+    const int mro = lua_gettop(state);
+    const auto count = static_cast<lua_Integer>(lua_rawlen(state, mro));
+    // Recheck the live lookup order. Replacing an existing field can bypass
+    // __newindex.
+    for (lua_Integer index = start; index > 0 && index < count; ++index) {
+        lua_settop(state, mro);
+        if (lua_rawgeti(state, mro, index + 1) != LUA_TTABLE) {
+            return false;
+        }
+        const int type = lua_gettop(state);
+        if (rawField(state, type, protocol::CLASS_GETTERS_FIELD) ==
+                LUA_TTABLE &&
+            rawKey(state, 2) == LUA_TFUNCTION) {
+            return false;
+        }
+        lua_settop(state, type);
+        if (isClass(state, type)) {
+            if (rawKey(state, 2) != LUA_TNIL) {
+                return false;
+            }
+            continue;
+        }
+        if (rawField(state, type, CLASS_BASE_METHODS_FIELD) != LUA_TTABLE ||
+            rawKey(state, 2) != LUA_TFUNCTION ||
+            lua_rawgeti(state, entry, 1) != LUA_TFUNCTION ||
+            !lua_rawequal(state, -1, -2)) {
+            return false;
+        }
+        rawField(state, type, NATIVE_INITIALIZER_FIELD);
+        return !lua_rawequal(state, -1, -2) && lua_getmetatable(state, type) &&
+               rawField(state, -1, protocol::CLASS_TYPE_FIELD) == LUA_TTABLE &&
+               rawField(state, -1, "name") == LUA_TSTRING &&
+               lua_rawget(state, natives) == LUA_TUSERDATA &&
+               lua_rawgeti(state, entry, 2) == LUA_TUSERDATA &&
+               lua_rawequal(state, -1, -2) &&
+               lua_rawgeti(state, entry, 3) == LUA_TFUNCTION;
+    }
+    return false;
+}
+
 lua_glue::Object cachedBoundMethod(lua_glue::StateView lua,
                                    lua_glue::Table proxy,
                                    const lua_glue::Object& key,
@@ -62,6 +158,10 @@ lua_glue::Object cachedBoundMethod(lua_glue::StateView lua,
 
 int superProxyIndex(lua_State* state) {
     return ludork::standard::protectedLuaCallback(state, [&]() -> int {
+        if (pushCachedNativeBaseMethod(state)) {
+            return 1;
+        }
+        lua_settop(state, 2);
         lua_glue::StateView lua(state);
         const lua_glue::Table proxy = lua_glue::Read<lua_glue::Table>(state, 1);
         const lua_glue::Object key = lua_glue::Read<lua_glue::Object>(state, 2);
@@ -230,6 +330,10 @@ int superFunction(lua_State* state) {
                 throw std::invalid_argument(
                     "super() first argument must be a class");
             }
+            if (pushCachedSuperProxy(state)) {
+                return 1;
+            }
+            lua_settop(state, 2);
             createSuperProxy(lua, lua_glue::Read<lua_glue::Table>(state, 1),
                              lua_glue::Read<lua_glue::Object>(state, 2))
                 .push(state);

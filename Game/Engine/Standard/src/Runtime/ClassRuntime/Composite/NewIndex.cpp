@@ -230,7 +230,16 @@ int compositeNewIndex(lua_State* state) {
                     }
                     lua_pop(state, 1);
                 }
-                lua_pop(state, 1);
+                lua_settop(state, fieldsIndex);
+                lua_getfield(state, fieldsIndex, NATIVE_INITIALIZING_FIELD);
+                if (!lua_toboolean(state, -1) &&
+                    pushPlainFieldMro(state, fieldsIndex, true)) {
+                    lua_pushvalue(state, 2);
+                    lua_pushvalue(state, 3);
+                    lua_rawset(state, fieldsIndex);
+                    clearExplicitNilField(state, 1, 2);
+                    return 0;
+                }
             }
         }
         lua_settop(state, 3);

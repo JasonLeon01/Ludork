@@ -5,6 +5,7 @@
 #include <LuaGlue/LuaGlue.hpp>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct lua_State;
@@ -13,6 +14,7 @@ namespace ludork::standard::class_runtime::detail {
 
 lua_glue::Object rawMember(lua_glue::StateView lua, const lua_glue::Table& type,
                            const lua_glue::Object& key);
+bool pushUndeclaredNativeMember(lua_State* state, int type, int key);
 void pushClassMember(lua_State* state, int classIndex, int keyIndex,
                      bool includeClass = true);
 bool nativeTypeAccepts(lua_glue::StateView lua,
@@ -45,9 +47,11 @@ lua_glue::Object nativeTypeDefinition(lua_glue::StateView lua,
                                       const lua_glue::Object& key);
 bool nativeTypeDeclaresProperty(const lua_glue::Table& nativeType,
                                 const lua_glue::Object& key);
+bool nativeTypeDeclaresProperty(lua_State* state, int type, int key);
 bool nativeClassProperty(lua_glue::StateView lua,
                          const lua_glue::Table& nativeType,
                          const lua_glue::Object& key, lua_glue::Object& value);
+bool nativeFallbackMemberEligible(std::string_view name);
 bool nativeFallbackMemberEligible(const lua_glue::Object& key);
 std::vector<lua_glue::Table> nativeRoots(lua_glue::StateView lua,
                                          const lua_glue::Table& classTable);

@@ -219,8 +219,14 @@ void pushClassLookupOwners(lua_State* state, int classIndex,
 void pushClassLookupMro(lua_State* state, int classIndex) {
     classIndex = lua_absindex(state, classIndex);
     pushRawField(state, classIndex, MRO_FIELD);
+    const char* set = MRO_SET_FIELD;
+    if (!lua_istable(state, -1)) {
+        lua_pop(state, 1);
+        pushRawField(state, classIndex, RUNTIME_MRO_FIELD);
+        set = RUNTIME_MRO_SET_FIELD;
+    }
     if (lua_istable(state, -1)) {
-        pushRawField(state, classIndex, MRO_SET_FIELD);
+        pushRawField(state, classIndex, set);
         const bool prepared = lua_istable(state, -1);
         lua_pop(state, 1);
         if (prepared) {
