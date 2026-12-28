@@ -71,6 +71,7 @@ Chargez une énumération avec `local StairDirection = require("Enums.StairDirec
 |---|---|
 | `Enums.WindowTransitionProfile` | `DEFAULT = "Default"`, `MENU = "Menu"` |
 | `Enums.EventKey` | `LocaleChanged` |
+| `Enums.MapEventKey` | [Notifications de changement sur la carte](<Modules globaux et Core/Global APIs/GameMap.md#notifications-de-changement-sur-la-carte>) |
 | `Enums.SaveLoadMode`, `Enums.SaveLoadCloseReason` | [Mode et motif de fermeture de la fenêtre de sauvegarde/chargement](<Gameplay par défaut/Données d’exécution, configuration et sauvegardes.md#sauvegardes>) |
 | `Enums.WorldActorState` | Libellés du cycle de vie des acteurs du monde : `NEVER_ACTIVE = "NeverActive"`, `ACTIVE = "Active"`, `DORMANT = "Dormant"` |
 | `Enums.WorldPublishPhase` | Libellés de publication des régions : `CONVERT = "convert"`, `BUILD = "build"`, `INDEX = "index"`, `FINALISE = "finalise"` |

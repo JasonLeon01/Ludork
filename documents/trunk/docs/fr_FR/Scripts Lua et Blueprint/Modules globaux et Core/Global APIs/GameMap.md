@@ -85,6 +85,22 @@ Chaque `GameMap` possède un contrôleur de brouillard distinct. Les méthodes L
 
 > **Remarque :** modifier une valeur de paramètres renvoyée par `getFogSettings()` ne modifie pas la carte. Passez la valeur mise à jour à `setFogSettings(settings)`.
 
+### Notifications de changement sur la carte
+
+En Lua, chargez les clés avec `local keys = require("Enums.MapEventKey")`. Par exemple, après `local token = Engine.subscribe(keys.ActorVisualChanged, handler)`, chaque changement concerné déclenche un appel synchrone à `handler(actor)`. Appelez `Engine.unsubscribe(token)` pour mettre fin à l’abonnement.
+
+| Clé | Argument du rappel | Déclenchement |
+|---|---|---|
+| `ActorVisualChanged` | Acteur | Un acteur rejoint, quitte ou change de carte. Sur la carte, un changement de parent, de visibilité propre, d’état de destruction ou de dimensions du rectangle de texture déclenche aussi cet événement. Un déplacement ou un simple changement d’origine du rectangle ne le déclenche pas. |
+| `AbilitySystemRevisionChanged` | Propriétaire du composant | Le numéro de révision d’un système de capacités doté d’un propriétaire change. |
+| `RenderScaleChanged` | `nil` | L’échelle de rendu effective change. |
+| `TileLayerShown` | `nil` | Un calque redevient visible ou `addLayer` remplace un calque de même nom. Vérifiez la visibilité actuelle du calque concerné. |
+| `PlayerChanged` (`MapPlayerChanged`) | Carte | `setPlayer` modifie le joueur associé à la carte. |
+
+La méthode Lua `map:requestRenderUpdate(callback)` permet de regrouper plusieurs changements. La carte appelle `callback(map)` une seule fois avant le prochain rendu de son contenu, avec la caméra ou hors écran, même si vous soumettez plusieurs fois la même fonction. L’ordre des rappels est indéterminé. Les demandes faites pendant les rappels attendent le rendu suivant.
+
+Passez la même fonction à `map:cancelRenderUpdate(callback)` pour annuler une demande en attente. L’annulation ne modifie pas le groupe de rappels déjà sélectionnés pour le rendu en cours.
+
 ### Visibilité des acteurs
 
 `getAllActors` et les recherches par tag incluent les instances masquées. Les requêtes par position et par rayon, la collision, le chevauchement et la recherche de chemin excluent les acteurs masqués par leur propre indicateur `visible` ou par celui d’un ancêtre. Le rendu exclut aussi leurs lumières attachées et leur blocage de lumière.
@@ -121,7 +137,7 @@ La visibilité des acteurs suit ces règles géométriques :
 
 Entrer dans une région la révèle et la quitter la masque à nouveau, sans stocker d’état d’exploration dans les sauvegardes. Le rendu supprime les acteurs des régions masquées, leurs descendants, les particules et lumières attachées, ainsi que le texte de dégâts dans les cellules masquées, sans modifier les indicateurs `visible` des acteurs, les données de terrain, la collision, la recherche de chemin ni les événements. Le manuel des monstres filtre via `isActorVisibleOnMap(actor)` avant de regrouper les ennemis.
 
-Les requêtes de visibilité s’actualisent après les modifications de terrain ou le déplacement de l’observateur, sans attendre le dessin. Pour les API natives d’observateur et de visibilité, voir [GameMapBase](<../Core Modules/GlobalCore/Carte et brouillard.md#gamemapbase>).
+Toute modification du terrain ou de la visibilité d’un calque et tout déplacement de l’observateur prennent effet dès la prochaine requête de visibilité, sans attendre le rendu. Le calcul de la cellule d’un acteur respecte les redéfinitions de `getMapPosition()`. Voir [GameMapBase](<../Core Modules/GlobalCore/Carte et brouillard.md#gamemapbase>).
 
 ### Fonctions et événements
 

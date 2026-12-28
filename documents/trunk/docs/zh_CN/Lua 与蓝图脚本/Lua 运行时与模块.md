@@ -71,6 +71,7 @@ return StairDirection
 |---|---|
 | `Enums.WindowTransitionProfile` | `DEFAULT = "Default"`、`MENU = "Menu"` |
 | `Enums.EventKey` | `LocaleChanged` |
+| `Enums.MapEventKey` | [地图变化通知](<全局与 Core 模块/Global APIs/GameMap.md#地图变化通知>) |
 | `Enums.SaveLoadMode`、`Enums.SaveLoadCloseReason` | [存读档窗口模式与关闭原因](<默认玩法/运行时数据、配置与存档.md#存档>) |
 | `Enums.WorldActorState` | 世界 Actor 生命周期标记：`NEVER_ACTIVE = "NeverActive"`、`ACTIVE = "Active"`、`DORMANT = "Dormant"` |
 | `Enums.WorldPublishPhase` | 区域发布阶段标记：`CONVERT = "convert"`、`BUILD = "build"`、`INDEX = "index"`、`FINALISE = "finalise"` |

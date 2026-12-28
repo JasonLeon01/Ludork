@@ -85,6 +85,22 @@ Actor 的 `Engine.LightComponent` 提供点光源。环境光由 `getAmbientLigh
 
 > **注意**：直接修改 `getFogSettings()` 返回的配置副本不会影响地图。修改完成后请将其传给 `setFogSettings(settings)`。
 
+### 地图变化通知
+
+在 Lua 中用 `local keys = require("Enums.MapEventKey")` 加载事件键。执行 `local token = Engine.subscribe(keys.ActorVisualChanged, handler)` 后，每次发生相关变化时都会同步调用 `handler(actor)`。无需继续监听时，调用 `Engine.unsubscribe(token)` 取消订阅。
+
+| 事件键 | 回调参数 | 触发时机 |
+|---|---|---|
+| `ActorVisualChanged` | Actor | Actor 加入、离开或更换地图，或在地图上更换父级、改变自身显隐标记、销毁状态或纹理矩形尺寸。普通移动或仅改变帧矩形起点不会触发。 |
+| `AbilitySystemRevisionChanged` | 能力系统组件的所有者 | 已绑定所有者的能力系统组件版本发生变化。 |
+| `RenderScaleChanged` | `nil` | 实际渲染倍率发生变化。 |
+| `TileLayerShown` | `nil` | 图层从隐藏变为显示，或 `addLayer` 替换了同名图层。收到通知后应重新检查目标图层当前是否可见。 |
+| `PlayerChanged`（`MapPlayerChanged`） | 地图 | `setPlayer` 改变了地图绑定的玩家。 |
+
+在 Lua 中调用 `map:requestRenderUpdate(callback)` 可合并多次变化。同一张地图在下次通过相机或离屏绘制地图内容前调用一次 `callback(map)`，重复提交同一个函数只执行一次。不同回调的执行顺序未指定。回调期间提交的请求留到下一次绘制。
+
+将同一个函数传给 `map:cancelRenderUpdate(callback)` 可取消待执行的请求。本次绘制已取出的整批回调不受影响。
+
 ### Actor 可见性
 
 `getAllActors` 与标签查询会包含隐藏实例。位置查询、范围查询、碰撞、重叠（Overlap）与寻路均排除因自身或祖先 `visible` 标记为 `false` 而隐藏的 Actor，渲染也会排除它们附带的光源与遮光效果。
@@ -121,7 +137,7 @@ Actor 可见性遵循以下几何规则：
 
 进入区域时显示，离开后再次隐藏，探索状态不写入存档。渲染会抑制隐藏区域内的 Actor 及其后代、附属粒子与光源以及隐藏格上的伤害文字，且不改变 Actor 的 `visible` 标记、地形数据、碰撞、寻路或事件。怪物手册在分组前通过 `isActorVisibleOnMap(actor)` 进行过滤。
 
-地形编辑或观察者移动后，可见性查询会立即刷新，无需等待渲染帧。原生观察者与可见性 API 见 [GameMapBase](<../Core Modules/GlobalCore/地图与雾效.md#gamemapbase>)。
+编辑地形、改变图层显隐或移动观察者后，下一次可见性查询就会反映变化，无需等待绘制。查询 Actor 所在格时会调用其覆写的 `getMapPosition()`。详见 [GameMapBase](<../Core Modules/GlobalCore/地图与雾效.md#gamemapbase>)。
 
 ### 函数与事件
 

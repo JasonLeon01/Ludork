@@ -8,7 +8,7 @@ This page documents Magic Tower's `Gameplay.json` overrides, General Data querie
 
 | Key | Type | Script default | Effect |
 |---|---|---|---|
-| `enemyDamageHintLevel` | `Enums.DamageHintLevel` | `BATTLE` (`1`) | Sets `EnemyDamageText.EnemyDamageHintLevel`: `NONE` (`0`) hides expected-damage hints, `BATTLE` shows enemy readouts, and `MAP` (`2`) also shows movement-danger cell totals. Owning the required Item gates hints; actual damage particles are unaffected. |
+| `enemyDamageHintLevel` | `Enums.DamageHintLevel` | `BATTLE` (`1`) | Applies the level through [`EnemyDamageText.SetEnemyDamageHintLevel`](<Source Classes/EnemyDamageText.md#enemydamagetext>). `NONE` (`0`) hides predicted damage, `BATTLE` shows enemy readouts, and `MAP` (`2`) also shows movement-danger totals per cell. The required Item gates hints. Actual damage particles are unaffected. |
 | `enemyDefeatShatterEffectEnabled` | boolean | `true` | Sets `Enemy.DefeatShatterEffectEnabled`, toggling the [enemy-defeat shatter effect](<Actors Enemies Items and Equipment.md#enemy-defeat-shatter-effect>). |
 | `hideDisconnectedRegions` | boolean | `false` | Sets `GameMap.HideDisconnectedRegions`, enabling the [tile mask for disconnected regions](<../../Lua and Blueprint Scripting/Global and Core Modules/Global APIs/GameMap.md#disconnected-regions>) on newly constructed ordinary maps. |
 | `enableShopRecord` | boolean | `true` | Sets `GameInstance.EnableShopRecord`. Disabling stops new shop records and the [visited-shop shortcut](<Windows HUD and Shops.md#visited-shops>) without deleting saved records. |

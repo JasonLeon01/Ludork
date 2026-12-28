@@ -17,7 +17,7 @@
 [`Source.MapActors.ConditionalActor`](<源码类/ConditionalActor.md>) 新增 `conditionVariable`、`conditionOperator` 与 `conditionValue`，根据已声明的游戏变量自动切换可见性：
 
 - **配置方式**：选定已声明的数值、布尔或字符串变量、比较运算符及目标值（编辑器按变量类型自动选择输入控件）。变量名为空时禁用条件控制。数值支持 `==`、`~=`、`>`、`>=`、`<` 与 `<=`，布尔与字符串支持 `==` 与 `~=`。非法数据直接抛出错误，不做隐式类型转换。
-- **继承范围**：`Enemy`、`Item`、`Equip`、`DoorBase`、`Teleporter` 以及默认玩法的直接地图 Actor 蓝图均继承 `ConditionalActor`。`Bottle` 与 `Gem` 采用 Script Mixin，`EnemyDamageText` 保持自身的提示与 `Tick` 策略。
+- **继承范围**：`Enemy`、`Item`、`Equip`、`DoorBase`、`Teleporter` 以及默认玩法的直接地图 Actor 蓝图均继承 `ConditionalActor`。`Bottle` 与 `Gem` 采用 Script Mixin。[`EnemyDamageText`](<源码类/EnemyDamageText.md#enemydamagetext>) 继承 `Engine.Actor`，在相关状态变化时刷新提示。
 - **订阅生命周期**：`onCreate` 完成订阅并立即求值；后续变量写入会动态切换可见性，隐藏中的 Actor 仍持续监听。`onDestroy` 与大地图休眠会取消订阅，大地图唤醒则重新订阅并求值。重写生命周期事件时务必链接父类调用（图模式蓝图需在执行路径上保留[父事件调用](<../../Lua 与蓝图脚本/蓝图脚本/执行流、事件与变量.md#父事件调用>)）。
 
 地图加载与生命周期顺序见 [SceneMap](<源码类/SceneMap.md>)，条件订阅与持久化见 [ConditionalActor](<源码类/ConditionalActor.md>)。

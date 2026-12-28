@@ -41,7 +41,7 @@ Stores chunked tile and autotile geometry organised into `32×32`-cell chunks so
 
 Obtain autotile textures through `TextureManager.requestAutoTile` before constructing layers (especially for streamed maps) so layers and world regions reuse prepared atlas pages. When given an unmanaged `sf.Texture` directly (for example from `TextureManager.load` or a writable texture), the layer captures a GPU snapshot of its source pixels during construction—including in deferred mode—and composes each atlas page on first use; display copies reuse the source layer's atlases. See [autotile request readiness](<../GlobalCore/Resource Managers.md#textureloadrequest>).
 
-On an ordinary map, changing `visible` through `setVisible` also controls movement and interaction for that layer. See [Layer visibility at runtime](<../../Global APIs/GameMap.md#layer-visibility-at-runtime>).
+Lua `layer.visible` accesses the layer's own flag directly. In C++, use `getOwnVisible()` and `setOwnVisible(value)`. The methods `getVisible()` and `setVisible(value)` support overrides. On an ordinary map, [layer visibility](<../../Global APIs/GameMap.md#layer-visibility-at-runtime>) also controls movement and interaction.
 
 ### Properties
 

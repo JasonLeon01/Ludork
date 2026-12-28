@@ -85,6 +85,22 @@ Each `GameMap` owns a separate fog controller. The runtime Lua methods `getFogSe
 
 > **Note:** Mutating a settings value returned by `getFogSettings()` does not modify the map. Pass the updated value to `setFogSettings(settings)`.
 
+### Map change notifications
+
+In Lua, load `local keys = require("Enums.MapEventKey")`. For example, `local token = Engine.subscribe(keys.ActorVisualChanged, handler)` calls `handler(actor)` synchronously on each change. Call `Engine.unsubscribe(token)` when the listener is no longer needed.
+
+| Key | Payload | When it fires |
+|---|---|---|
+| `ActorVisualChanged` | Actor | An Actor joins, leaves or changes maps, or its parent, own visibility, destruction state or texture rectangle size changes on the map. Moving or changing only the frame origin does not trigger it. |
+| `AbilitySystemRevisionChanged` | Component owner | An ability system with an owner changes revision. |
+| `RenderScaleChanged` | `nil` | The effective render scale changes. |
+| `TileLayerShown` | `nil` | A layer becomes visible or `addLayer` replaces a layer of the same name. Check the current visibility of the relevant layer. |
+| `PlayerChanged` (`MapPlayerChanged`) | Map | `setPlayer` changes the map's Player. |
+
+Use the Lua method `map:requestRenderUpdate(callback)` to combine changes before drawing. The map calls `callback(map)` once before its next camera or off-screen content draw, even if you submit the same function several times. Callback order is unspecified. Requests made during the callbacks wait for the following draw.
+
+Call `map:cancelRenderUpdate(callback)` with the same function to cancel a pending request. Once the map has collected the callbacks for the current draw, cancellation leaves that batch unchanged.
+
 ### Actor visibility
 
 `getAllActors` and tag lookups include hidden instances. Position and range queries, collision, overlap and pathfinding exclude Actors hidden by their own `visible` flag or by an ancestor's. Rendering also excludes their attached lights and light blocking.
@@ -121,7 +137,7 @@ Actor visibility follows these geometric rules:
 
 Entering a region reveals it and leaving hides it again without storing exploration state in saves. Rendering suppresses hidden-region Actors, their descendants, attached particles and lights, and damage text in hidden cells, without altering Actor `visible` flags, terrain data, collision, pathfinding or events. Enemy Book filters through `isActorVisibleOnMap(actor)` before grouping enemies.
 
-Visibility queries refresh after terrain edits or observer movement without waiting for drawing. For the native observer and visibility APIs, see [GameMapBase](<../Core Modules/GlobalCore/Map and Fog.md#gamemapbase>).
+Terrain edits, layer visibility changes and observer movement take effect on the next visibility query, even before drawing. Actor cell queries respect overrides of `getMapPosition()`. See [GameMapBase](<../Core Modules/GlobalCore/Map and Fog.md#gamemapbase>).
 
 ### Functions and events
 

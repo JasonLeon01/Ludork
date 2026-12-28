@@ -71,6 +71,7 @@ Load an enum with `local StairDirection = require("Enums.StairDirection")` and r
 |---|---|
 | `Enums.WindowTransitionProfile` | `DEFAULT = "Default"`, `MENU = "Menu"` |
 | `Enums.EventKey` | `LocaleChanged` |
+| `Enums.MapEventKey` | [Map change notifications](<Global and Core Modules/Global APIs/GameMap.md#map-change-notifications>) |
 | `Enums.SaveLoadMode`, `Enums.SaveLoadCloseReason` | [Save/load window mode and close reason](<Default Gameplay/Runtime Data Configuration and Saves.md#saves>) |
 | `Enums.WorldActorState` | World Actor lifecycle labels: `NEVER_ACTIVE = "NeverActive"`, `ACTIVE = "Active"`, `DORMANT = "Dormant"` |
 | `Enums.WorldPublishPhase` | Region publication labels: `CONVERT = "convert"`, `BUILD = "build"`, `INDEX = "index"`, `FINALISE = "finalise"` |
