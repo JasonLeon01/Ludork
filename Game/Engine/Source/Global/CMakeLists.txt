@@ -4,6 +4,15 @@ project(LudorkGlobal LANGUAGES CXX)
 
 file(GLOB_RECURSE LUDORK_GLOBAL_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+if(NOT LUDORK_ENABLE_PERFORMANCE_MONITOR)
+    list(REMOVE_ITEM LUDORK_GLOBAL_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/System/Diagnostics/PerformanceMonitor.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/System/Diagnostics/PerformanceProfiler.cpp")
+endif()
+list(REMOVE_ITEM LUDORK_GLOBAL_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/System/Diagnostics/FrameProbe.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/System/Diagnostics/ProfilerHooks.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/System/Platform/EmbeddedTextInputHostImpl.cpp")
 if(EMSCRIPTEN)
     # Emscripten 7.0.0 ThinLTO loses the SoundStream::setEffectProcessor
     # signature in this object, leaving an empty slot in the Web audio vtable.
@@ -37,7 +46,10 @@ ludork_generate_lua_bindings(
         "Engine=${LUDORK_RUNTIME_SOURCE_DIR}/include/Runtime")
 
 add_library(GlobalCore ${LUDORK_RUNTIME_LIBRARY_TYPE}
-    ${LUDORK_GLOBAL_SOURCES})
+    ${LUDORK_GLOBAL_SOURCES}
+    "$<${LUDORK_WITH_PROFILER}:src/System/Diagnostics/FrameProbe.cpp>"
+    "$<${LUDORK_WITH_PROFILER}:src/System/Diagnostics/ProfilerHooks.cpp>"
+    "$<${LUDORK_WITH_EDITOR_BRIDGE}:src/System/Platform/EmbeddedTextInputHostImpl.cpp>")
 add_library(GlobalCoreBindings OBJECT ${LUDORK_GLOBAL_BINDINGS})
 add_library(Ludork::Global ALIAS GlobalCore)
 foreach(target IN ITEMS GlobalCore GlobalCoreBindings)
@@ -63,6 +75,20 @@ foreach(target IN ITEMS GlobalCore GlobalCoreBindings)
     endif()
 endforeach()
 target_include_directories(GlobalCore PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/Shared/include")
+if(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+    target_compile_definitions(GlobalCore PRIVATE LUDORK_ENABLE_PERFORMANCE_MONITOR=1)
+    set_property(SOURCE src/System/Diagnostics/PerformanceMonitor.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS
+        LUDORK_MONITOR_PROJECT_ID="${LUDORK_MONITOR_PROJECT_ID}"
+        LUDORK_MONITOR_VERSION="${LUDORK_MONITOR_VERSION}")
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        find_library(CORE_FOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+        target_link_libraries(GlobalCore PRIVATE "${CORE_FOUNDATION_FRAMEWORK}")
+    else()
+        set_property(SOURCE src/System/Diagnostics/PerformanceMonitor.cpp APPEND PROPERTY
+            COMPILE_DEFINITIONS LUDORK_MONITOR_APP_ID="${LUDORK_MONITOR_APP_ID}")
+    endif()
+endif()
 if(APPLE)
     find_library(NETWORK_FRAMEWORK Network REQUIRED)
     target_link_libraries(GlobalCore PRIVATE "${NETWORK_FRAMEWORK}")

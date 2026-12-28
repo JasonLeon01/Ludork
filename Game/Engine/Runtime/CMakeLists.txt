@@ -11,6 +11,9 @@ if(LUDORK_WITH_LUA)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
     list(FILTER LUDORK_RUNTIME_SOURCES EXCLUDE REGEX
         ".*/src/(LuaServices|Metadata|Graphics|WebView)/.*\\.cpp$")
+    file(GLOB hot_reload_sources CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/HotReload*.cpp")
+    list(REMOVE_ITEM LUDORK_RUNTIME_SOURCES ${hot_reload_sources})
 else()
     set(LUDORK_RUNTIME_SOURCES
         src/Async/AsyncOperation.cpp
@@ -61,6 +64,7 @@ add_subdirectory(src/Graphics)
 add_subdirectory(src/WebView)
 
 if(LUDORK_WITH_LUA)
+    target_sources(LudorkRuntime PRIVATE "$<${LUDORK_WITH_EDITOR_BRIDGE}:${hot_reload_sources}>")
     add_subdirectory(src/Metadata)
     add_subdirectory(src/LuaServices)
 endif()

@@ -10,8 +10,9 @@ import sys
 import tempfile
 
 from . import server_config
+from .build_tools import supports_editor_bridge
 from .editor_cache import native_build_paths
-from .packaging_constants import PACKAGE_CACHE_DIRECTORIES, PROJECT_METADATA_DIRECTORIES
+from .packaging_constants import EDITOR_MODULE_LIBRARIES, PACKAGE_CACHE_DIRECTORIES, PROJECT_METADATA_DIRECTORIES
 from .resource_constants import RESOURCE_GROUPS
 from .windows_toolchain import project_compiler, toolchain_status
 
@@ -96,11 +97,16 @@ def _inputs(project: pathlib.Path, build_configuration: str) -> dict:
     }
 
 
-def _artifacts(project: pathlib.Path, configuration: str) -> dict:
+def _artifacts(project: pathlib.Path, configuration: str, standalone: bool) -> dict:
     directory = project / "bin" / configuration
     executable = directory / ("Main.exe" if sys.platform == "win32" else "Main")
     if not executable.is_file() or not os.access(executable, os.X_OK):
         raise ValueError(f"Native executable is missing or not executable: {executable}")
+    if (standalone or configuration == "Debug") and supports_editor_bridge(project):
+        for name in EDITOR_MODULE_LIBRARIES[sys.platform]:
+            module = directory / name
+            if not module.is_file() or module.stat().st_size == 0:
+                raise ValueError(f"Editor module is missing or empty: {module}")
     files = {}
     for path in sorted(directory.iterdir()):
         if path == executable or path.suffix.lower() in {".dll", ".dylib", ".so"} or ".so." in path.name:
@@ -111,12 +117,13 @@ def _artifacts(project: pathlib.Path, configuration: str) -> dict:
     return files
 
 
-def _context(configuration: str) -> dict:
+def _context(configuration: str, standalone: bool) -> dict:
     return {
         "formatVersion": 1,
         "platform": sys.platform,
         "architecture": platform.machine().lower(),
         "configuration": configuration,
+        "standalone": standalone,
     }
 
 
@@ -136,43 +143,46 @@ def _write(path: pathlib.Path, value: dict) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def begin(project: pathlib.Path, configuration: str) -> None:
+def begin(project: pathlib.Path, configuration: str, *, standalone: bool = False) -> None:
     _, pending_path = native_build_paths(project, configuration)
-    _write(pending_path, _context(configuration))
-    _write(pending_path, {**_context(configuration), "inputs": _inputs(project, configuration)})
+    context = _context(configuration, standalone)
+    _write(pending_path, context)
+    _write(pending_path, {**context, "inputs": _inputs(project, configuration)})
 
 
-def complete(project: pathlib.Path, configuration: str) -> bool:
+def complete(project: pathlib.Path, configuration: str, *, standalone: bool = False) -> bool:
     complete_path, pending_path = native_build_paths(project, configuration)
     pending = json.loads(pending_path.read_text(encoding="utf-8"))
     current = _inputs(project, configuration)
-    if pending != {**_context(configuration), "inputs": current}:
+    context = _context(configuration, standalone)
+    if pending != {**context, "inputs": current}:
         print("Native inputs changed during the build; compile the project again.", file=sys.stderr)
         return False
     _write(complete_path, {
-        **_context(configuration),
+        **context,
         "inputs": current["digest"],
-        "artifacts": _artifacts(project, configuration),
+        "artifacts": _artifacts(project, configuration, standalone),
     })
     pending_path.unlink(missing_ok=True)
     return True
 
 
-def check(project: pathlib.Path, configuration: str) -> tuple[bool, str]:
+def check(project: pathlib.Path, configuration: str, *, standalone: bool = False) -> tuple[bool, str]:
     if sys.platform == "win32" and toolchain_status(project, project_compiler(project))["needsCleanup"]:
         return False, "The Windows compiler changed; explicitly clean and rebuild the project."
     complete_path, pending_path = native_build_paths(project, configuration)
     if pending_path.exists() or not complete_path.is_file():
         return False, "Compile the project successfully before playing."
     saved = json.loads(complete_path.read_text(encoding="utf-8"))
+    context = _context(configuration, standalone)
     if not isinstance(saved, dict) or any(
-        saved.get(key) != value for key, value in _context(configuration).items()
+        type(saved.get(key)) is not type(value) or saved[key] != value for key, value in context.items()
     ):
         return False, "Compile this configuration for the current platform."
     if saved.get("inputs") != _inputs(project, configuration)["digest"]:
         return False, "Native sources changed; compile the project again."
     try:
-        artifacts = _artifacts(project, configuration)
+        artifacts = _artifacts(project, configuration, standalone)
     except (OSError, ValueError):
         return False, "Native build outputs are missing; compile the project again."
     if saved.get("artifacts") != artifacts:
@@ -187,19 +197,25 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("operation", choices=("begin", "complete", "check"))
     parser.add_argument("project", type=pathlib.Path)
     parser.add_argument("configuration", choices=("Debug", "Release"))
+    parser.add_argument("--standalone", action="store_true", help="Use the editable Standalone build state.")
+    parser.add_argument("--require-current", action="store_true", help="Exit with status 1 if check reports an outdated build.")
     args = parser.parse_args(arguments)
+    if args.require_current and args.operation != "check":
+        parser.error("--require-current is only valid with check")
     project = args.project.expanduser().resolve()
     try:
         if not (project / "CMakeLists.txt").is_file():
             raise ValueError(f"CMakeLists.txt was not found: {project}")
         if args.operation == "begin":
-            begin(project, args.configuration)
+            begin(project, args.configuration, standalone=args.standalone)
         elif args.operation == "complete":
-            if not complete(project, args.configuration):
+            if not complete(project, args.configuration, standalone=args.standalone):
                 return 1
         else:
-            current, detail = check(project, args.configuration)
+            current, detail = check(project, args.configuration, standalone=args.standalone)
             print(json.dumps({"current": current, "detail": detail}))
+            if args.require_current and not current:
+                return 1
         return 0
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)

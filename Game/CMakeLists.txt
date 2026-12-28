@@ -44,8 +44,53 @@ option(
     LUDORK_ENABLE_VIRTUAL_JOYSTICK
     "Enable the virtual joystick in mobile and Web players"
     OFF)
+option(
+    LUDORK_BUILD_STANDALONE
+    "Build the desktop runtime for an editable Standalone project"
+    OFF)
+option(
+    LUDORK_ENABLE_PERFORMANCE_MONITOR
+    "Allow the editor to monitor this mobile player over a device connection"
+    OFF)
+if(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+    if(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS"
+        AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        message(FATAL_ERROR "Device performance monitoring requires a mobile target.")
+    endif()
+    string(REGEX REPLACE "[0-9a-f]" "0" monitor_id_shape "${LUDORK_MONITOR_PROJECT_ID}")
+    if(NOT monitor_id_shape STREQUAL "00000000-0000-0000-0000-000000000000"
+        OR LUDORK_MONITOR_PROJECT_ID STREQUAL monitor_id_shape)
+        message(FATAL_ERROR "Device performance monitoring requires a non-zero project UUID.")
+    endif()
+    string(LENGTH "${LUDORK_MONITOR_VERSION}" monitor_version_length)
+    if(monitor_version_length GREATER 138 OR NOT LUDORK_MONITOR_VERSION MATCHES
+        "^[0-9]+[.][0-9]+[.][0-9]+([.][0-9]+)?$")
+        message(FATAL_ERROR "Device performance monitoring requires a package version.")
+    endif()
+    string(LENGTH "${LUDORK_MONITOR_APP_ID}" monitor_app_id_length)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND
+        (monitor_app_id_length GREATER 256 OR NOT LUDORK_MONITOR_APP_ID MATCHES "^[A-Za-z0-9_.-]+$"))
+        message(FATAL_ERROR "Device performance monitoring requires an application identifier.")
+    endif()
+endif()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkBuild.cmake")
+
+string(TOUPPER "${CMAKE_BUILD_TYPE}" ludork_build_type)
+set(LUDORK_WITH_EDITOR_BRIDGE 0)
+if(LUDORK_BUILD_GAME_APPLICATION AND NOT LUDORK_STATIC_LUA_MODULES AND NOT LUDORK_XCODE_PROJECT)
+    if(LUDORK_BUILD_STANDALONE)
+        set(LUDORK_WITH_EDITOR_BRIDGE 1)
+    elseif(CMAKE_CONFIGURATION_TYPES OR ludork_build_type STREQUAL "DEBUG")
+        set(LUDORK_WITH_EDITOR_BRIDGE "$<CONFIG:Debug>")
+    endif()
+elseif(LUDORK_BUILD_STANDALONE)
+    message(FATAL_ERROR "Standalone requires a desktop game build.")
+endif()
+set(LUDORK_WITH_PROFILER ${LUDORK_WITH_EDITOR_BRIDGE})
+if(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+    set(LUDORK_WITH_PROFILER 1)
+endif()
 
 if(LUDORK_BUILD_GAME_APPLICATION AND NOT LUDORK_WITH_LUA)
     message(FATAL_ERROR "The game application requires LUDORK_WITH_LUA=ON.")
@@ -103,6 +148,9 @@ add_subdirectory(Engine/ThirdParty/zlib zlib EXCLUDE_FROM_ALL)
 include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkRuntimeConstants.cmake")
 
 add_subdirectory(Engine/Standard)
+target_compile_definitions(LudorkStandard PUBLIC
+    LUDORK_WITH_EDITOR_BRIDGE=${LUDORK_WITH_EDITOR_BRIDGE}
+    LUDORK_WITH_PROFILER=${LUDORK_WITH_PROFILER})
 
 add_subdirectory(Engine/Runtime)
 
@@ -114,10 +162,23 @@ endif()
 
 if(LUDORK_BUILD_GAME_APPLICATION)
     include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkApplication.cmake")
-    if(NOT LUDORK_STATIC_LUA_MODULES AND NOT LUDORK_XCODE_PROJECT)
-        add_subdirectory(Engine/LiveDebug)
-        add_dependencies(Main LudorkLiveDebug)
-        target_compile_definitions(Main PRIVATE LUDORK_EDITOR_MODULE_SUFFIX="${CMAKE_SHARED_MODULE_SUFFIX}")
+    if(LUDORK_WITH_EDITOR_BRIDGE)
+        add_subdirectory(Engine/EditorBridge EXCLUDE_FROM_ALL)
+        add_subdirectory(Engine/LiveDebug EXCLUDE_FROM_ALL)
+        if(NOT CMAKE_CONFIGURATION_TYPES OR LUDORK_BUILD_STANDALONE)
+            add_dependencies(Main LudorkEditorBridge LudorkLiveDebug)
+        else()
+            add_custom_target(ValidateEditorModuleConfiguration
+                COMMAND "${CMAKE_COMMAND}"
+                    "-DWITH_EDITOR_BRIDGE=${LUDORK_WITH_EDITOR_BRIDGE}"
+                    "-DCONFIGURATION=$<CONFIG>"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/ValidateEditorModuleConfiguration.cmake"
+                VERBATIM)
+            add_dependencies(LudorkEditorBridge ValidateEditorModuleConfiguration)
+            add_dependencies(LudorkLiveDebug ValidateEditorModuleConfiguration)
+        endif()
+        target_compile_definitions(Main PRIVATE
+            "$<${LUDORK_WITH_EDITOR_BRIDGE}:LUDORK_EDITOR_MODULE_SUFFIX=\"${CMAKE_SHARED_MODULE_SUFFIX}\">")
     endif()
     if(EMSCRIPTEN)
         include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/cmake/LudorkWebApplication.cmake")
@@ -136,6 +197,8 @@ foreach(runtime_target IN ITEMS
     entry
     Main
     lua_cjson
+    LudorkEditorBridge
+    LudorkLiveDebug
     LudorkStandard
     LudorkRuntime
     Engine

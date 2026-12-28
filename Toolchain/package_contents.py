@@ -8,6 +8,7 @@ from fnmatch import fnmatchcase
 
 from .pack_error import DataCodecError
 from .packaging_constants import (
+    EDITOR_MODULE_NAMES,
     GAME_BUILD_TOOL_FILES,
     PACKAGE_CACHE_DIRECTORIES,
     PROJECT_METADATA_DIRECTORIES,
@@ -26,6 +27,9 @@ PACKAGE_RESOURCE_DIRECTORIES = RESOURCE_GROUPS
 PACKAGE_LICENSE_DIRECTORY = "Licenses"
 PACKAGE_THIRD_PARTY_DIRECTORY = "ThirdPartySource"
 PACKAGE_LEGAL_FILES = RUNTIME_LEGAL_FILES
+EDITOR_MODULE_PREFIXES = tuple(
+    prefix + name.casefold() + "." for name in EDITOR_MODULE_NAMES for prefix in ("", "lib")
+)
 LEGACY_LIVE_DEBUG_PATHS = (
     "Scripts/Internal/LiveDebug.lua",
     "Scripts/Internal/LiveDebug.luac",
@@ -49,6 +53,7 @@ EXCLUDED_PATHS = (
     "Intermediate",
     "Server",
     "Log",
+    "Engine/EditorBridge",
     "Engine/LiveDebug",
     *LEGACY_LIVE_DEBUG_PATHS,
     "Scripts/stub",
@@ -73,8 +78,8 @@ def reject_legacy_live_debug(project: pathlib.Path) -> None:
             )
 
 
-def is_live_debug_file(name: str) -> bool:
-    return name.casefold().startswith(("ludorklivedebug.", "libludorklivedebug."))
+def is_editor_module_file(name: str) -> bool:
+    return name.casefold().startswith(EDITOR_MODULE_PREFIXES)
 
 
 def _matches_path(parts: tuple[str, ...], pattern: str) -> bool:
@@ -88,7 +93,7 @@ def _is_copy_excluded(path: pathlib.PurePosixPath) -> bool:
     return (
         any(fnmatchcase(path.name, pattern) for pattern in EXCLUDED_NAMES)
         or any(_matches_path(path.parts, pattern) for pattern in EXCLUDED_PATHS)
-        or (is_live_debug_file(path.name) and path.parent.as_posix() in (".", "Binaries"))
+        or (is_editor_module_file(path.name) and path.parent.as_posix() in (".", "Binaries"))
         or is_preview_development_path(path)
     )
 

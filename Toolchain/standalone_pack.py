@@ -17,7 +17,7 @@ from .file_replace import remove_file, remove_tree, replace_path, wait_until_wri
 from .finalize_package import validate_asset_exports
 from .pack_error import PackError
 from .packaging_constants import (
-    EDITOR_CACHE_DIRECTORY, EXIT_PROJECT, EXIT_TOOLCHAIN, LIVE_DEBUG_LIBRARY, NATIVE_BUILD_DIRECTORIES,
+    EDITOR_CACHE_DIRECTORY, EDITOR_MODULE_LIBRARIES, EXIT_PROJECT, EXIT_TOOLCHAIN, NATIVE_BUILD_DIRECTORIES,
     RUNTIME_SETTINGS_FILES,
 )
 from .path_utils import is_link
@@ -86,7 +86,8 @@ def validate_source(project: pathlib.Path) -> None:
         raise PackError("Standalone conversion requires a C++ Source project.", EXIT_PROJECT)
     if not isinstance(config.get("packaging", {}), dict):
         raise PackError("Main.proj packaging must be an object.", EXIT_PROJECT)
-    for relative in ("CMakeLists.txt", "Scripts/Entry.lua", "Data/Configs/System.json"):
+    for relative in ("CMakeLists.txt", "Engine/EditorBridge/CMakeLists.txt", "Engine/LiveDebug/CMakeLists.txt",
+                     "Scripts/Entry.lua", "Data/Configs/System.json"):
         if not (project / relative).is_file():
             raise PackError(f"Required Source project file was not found: {relative}", EXIT_PROJECT)
     for name in RESOURCE_GROUPS:
@@ -178,7 +179,8 @@ def validate_output(destination: pathlib.Path) -> None:
         if not (destination / name).is_dir():
             raise PackError(f"Standalone output is missing {name}.")
     executables = ("Main.exe", "Binaries/Main.exe") if os.name == "nt" else ("Main",)
-    for name in (*executables, f"Binaries/{LIVE_DEBUG_LIBRARY[sys.platform]}"):
+    modules = tuple(f"Binaries/{name}" for name in EDITOR_MODULE_LIBRARIES[sys.platform])
+    for name in (*executables, *modules):
         if not (destination / name).is_file():
             raise PackError(f"Standalone output is missing {name}.")
     for name in (*RUNTIME_SETTINGS_FILES, GENERATED_MATERIAL_DIRECTORY,

@@ -19,7 +19,7 @@ from .package_process import run
 from .tool_process import cancellation_signals
 from .packaging_constants import (
     CPP_TEMPLATE_NAMES,
-    LIVE_DEBUG_LIBRARY,
+    EDITOR_MODULE_LIBRARIES,
     NATIVE_BUILD_DIRECTORIES,
     NATIVE_ENUM_DIRECTORIES,
     NATIVE_LUA_FILES,
@@ -101,7 +101,8 @@ def _require_file(path: pathlib.Path, *, nonempty: bool = False) -> None:
 
 def _validate_native_cache(build: TemplateBuild, entry: pathlib.Path) -> None:
     runtime = entry / "bin" / build.configuration
-    _require_file(runtime / LIVE_DEBUG_LIBRARY[build.platform], nonempty=True)
+    for name in EDITOR_MODULE_LIBRARIES[build.platform]:
+        _require_file(runtime / name, nonempty=True)
     if build.platform == "win32":
         for name in ("Main.exe", "Engine.dll", "GlobalCore.dll", "GlobalFunctions.dll", "LuaSF.dll", "LuaGlue.dll", "lua.dll"):
             _require_file(runtime / name, nonempty=True)

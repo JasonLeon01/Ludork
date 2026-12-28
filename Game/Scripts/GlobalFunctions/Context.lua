@@ -28,6 +28,21 @@ function Context.GetGraphOwner()
     return loadBlueprint().Owner()
 end
 
+---@return Source.Scenes.MapSceneBase | nil
+function Context.GetActiveMapScene()
+    local scene = loadGlobalCore().SceneManager.getScene()
+    ---@type Class.ClassType<Source.Scenes.MapSceneBase> | nil
+    local MapSceneBase = package.loaded["Source.Scenes.MapSceneBase"]
+    if scene == nil or MapSceneBase == nil or not Class.isInstance(scene, MapSceneBase) then
+        return nil
+    end
+    ---@cast scene Source.Scenes.MapSceneBase
+    if not scene:isGameplayRequestActive() then
+        return nil
+    end
+    return scene
+end
+
 ---@return Source.Scenes.SceneMap.SceneMap
 function Context.RequireSceneMap()
     local scene = loadGlobalCore().SceneManager.requireScene()

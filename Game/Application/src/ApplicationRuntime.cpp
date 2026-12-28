@@ -73,12 +73,68 @@ int initializeNativeModule(lua_State* state, const char* name,
     return stackBase + 1;
 }
 
-#ifdef LUDORK_EDITOR_MODULE_SUFFIX
+#if LUDORK_WITH_EDITOR_BRIDGE
+int openEditorModule(lua_State* state) {
+    const auto* file =
+        static_cast<const std::string*>(lua_touserdata(state, 1));
+    lua_getglobal(state, "package");
+    lua_getfield(state, -1, "loadlib");
+    lua_pushlstring(state, file->data(), file->size());
+    lua_pushliteral(state, "ludork_open_editor_module_v2");
+    lua_call(state, 2, 2);
+    if (!lua_isfunction(state, -2)) {
+        return lua_error(state);
+    }
+    lua_pop(state, 1);
+    lua_call(state, 0, 0);
+    return 0;
+}
+
 bool loadEditorModule(lua_State* state,
-                      const std::filesystem::path& executablePath) {
+                      const std::filesystem::path& executablePath,
+                      const std::string& name) {
+    const std::string filename = name + LUDORK_EDITOR_MODULE_SUFFIX;
+    const auto directory = executablePath.parent_path();
+    auto path = directory / filename;
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) {
+        path = directory / "Binaries" / filename;
+    }
+    auto file = path.generic_string();
+    ludork::standard::LuaExecutionScope execution(state);
+    if (!execution.active() || !lua_checkstack(state, 3)) {
+        ludork::application::detail::reportStartupError(
+            "Lua state unavailable while loading " + file);
+        return false;
+    }
+    const int base = lua_gettop(state);
+    lua_pushcfunction(state, openEditorModule);
+    lua_pushlightuserdata(state, &file);
+    if (ludork::standard::protectedLuaCall(state, 1, 0) == LUA_OK) {
+        return true;
+    }
+    const std::string message = ludork::standard::luaErrorMessage(state, -1);
+    lua_settop(state, base);
+    ludork::application::detail::reportStartupError(
+        "Cannot load editor module " + file +
+        ". Rebuild the C++ Source project or update the Standalone runtime. " +
+        message);
+    return false;
+}
+
+bool loadEditorModules(lua_State* state,
+                       const std::filesystem::path& executablePath) {
     const char* editor = std::getenv("LUDORK_EDITOR");
+    if (!editor || std::string_view(editor) != "1") {
+        return true;
+    }
+    const char* port = std::getenv("LUDORK_COMMAND_PORT");
+    if (port && *port &&
+        !loadEditorModule(state, executablePath, "LudorkEditorBridge")) {
+        return false;
+    }
     const char* module = std::getenv("LUDORK_EDITOR_MODULE");
-    if (!editor || std::string_view(editor) != "1" || !module || !*module) {
+    if (!module || !*module) {
         return true;
     }
     const std::string name(module);
@@ -91,40 +147,7 @@ bool loadEditorModule(lua_State* state,
             "Invalid editor module name");
         return false;
     }
-    const std::string filename = name + LUDORK_EDITOR_MODULE_SUFFIX;
-    ludork::standard::LuaExecutionScope execution(state);
-    if (!execution.active()) {
-        return false;
-    }
-    const auto directory = executablePath.parent_path();
-    auto path = directory / filename;
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error)) {
-        path = directory / "Binaries" / filename;
-    }
-    const auto file = path.generic_string();
-    const int base = lua_gettop(state);
-    lua_getglobal(state, "package");
-    lua_getfield(state, -1, "loadlib");
-    lua_pushlstring(state, file.data(), file.size());
-    lua_pushliteral(state, "ludork_open_editor_module_v2");
-    int status = ludork::standard::protectedLuaCall(state, 2, 2);
-    if (status == LUA_OK && lua_isfunction(state, -2)) {
-        lua_pop(state, 1);
-        status = ludork::standard::protectedLuaCall(state, 0, 0);
-        if (status == LUA_OK) {
-            lua_settop(state, base);
-            return true;
-        }
-    }
-    const std::string message =
-        ludork::application::detail::luaErrorMessage(state);
-    lua_settop(state, base);
-    ludork::application::detail::reportStartupError(
-        "Cannot load editor module " + file +
-        ". Rebuild the C++ Source project or update the Standalone runtime. " +
-        message);
-    return false;
+    return loadEditorModule(state, executablePath, name);
 }
 #endif
 
@@ -182,8 +205,8 @@ int runRuntime(const std::filesystem::path& executablePath, int argc,
     registerRuntimeModules(state);
     initializeRuntime(state);
     configureApplicationScriptEnvironment(state, executablePath);
-#ifdef LUDORK_EDITOR_MODULE_SUFFIX
-    if (!loadEditorModule(state, executablePath)) {
+#if LUDORK_WITH_EDITOR_BRIDGE
+    if (!loadEditorModules(state, executablePath)) {
         return 1;
     }
 #endif

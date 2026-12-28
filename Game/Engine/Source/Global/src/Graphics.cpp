@@ -3,12 +3,11 @@
 #include "System/FramePipelineImpl.hpp"
 #include "System/DisplayImpl.hpp"
 #include "System/Config/GraphicsConfigImpl.hpp"
-#include "System/Diagnostics/PerformanceProfiler.hpp"
+#include "System/Diagnostics/FrameProbe.hpp"
 #include <EngineState.hpp>
 #include <SceneTiming.hpp>
 #include <SFML/System/Sleep.hpp>
 #include <algorithm>
-#include <chrono>
 #include <utility>
 
 float Graphics::getMaximumRenderScale() {
@@ -86,12 +85,9 @@ void Graphics::presentSceneFrame() {
         if (delay == sf::Time::Zero) {
             return;
         }
-        const auto start = std::chrono::steady_clock::now();
-        sf::sleep(delay);
-        PerformanceProfiler::addPresentWait(
-            std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - start)
-                .count());
+        ludork::global::profilePresentWait([delay] {
+            sf::sleep(delay);
+        });
     }
 }
 

@@ -35,6 +35,7 @@ class LuaBoundary:
 
 
 CPP_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".mm"}
+ENGINE_MODULES = ("Runtime", "Standard", "EditorBridge", "LiveDebug")
 HOST_MEMBER_CANDIDATE = re.compile(
     r"^[ \t]*(?:[^;(){}\n]+[ \t]+)?([A-Za-z_]\w*)\s*::\s*"
     r"(?:[A-Za-z_]\w*\s*::\s*)*"
@@ -58,14 +59,14 @@ def _cpp_files(directory: pathlib.Path) -> list[pathlib.Path]:
 def _cpp_source_roots(project_root: pathlib.Path) -> list[pathlib.Path]:
     roots = [
         project_root / "Engine" / module
-        for module in ("Source", "Runtime", "Standard")
+        for module in ("Source", *ENGINE_MODULES)
     ]
     return [root for root in roots if root.is_dir()]
 
 
 def _cpp_include_roots(project_root: pathlib.Path) -> list[pathlib.Path]:
     roots = sorted((project_root / "Engine" / "Source").glob("*/include"))
-    for module in ("Runtime", "Standard"):
+    for module in ENGINE_MODULES:
         include_root = project_root / "Engine" / module / "include"
         if include_root.is_dir():
             roots.append(include_root)
@@ -77,7 +78,7 @@ def _cpp_include_roots(project_root: pathlib.Path) -> list[pathlib.Path]:
 
 def _cpp_private_roots(project_root: pathlib.Path) -> list[pathlib.Path]:
     roots = sorted((project_root / "Engine" / "Source").glob("*/src"))
-    roots.extend(project_root / "Engine" / module / "src" for module in ("Runtime", "Standard"))
+    roots.extend(project_root / "Engine" / module / "src" for module in ENGINE_MODULES)
     roots.append(project_root / "Application" / "src")
     return [root.resolve() for root in roots if root.is_dir()]
 

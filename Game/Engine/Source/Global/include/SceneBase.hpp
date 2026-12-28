@@ -14,8 +14,11 @@
 #include <Emitters/EmitterScheduler.hpp>
 #include <GameMapBase.hpp>
 
-#include <chrono>
 #include <mutex>
+
+namespace ludork::global {
+class FrameProbe;
+}
 
 namespace ludork::global::scene_base_impl {
 class LifecycleImpl;
@@ -110,16 +113,6 @@ private:
     static constexpr float DefaultFixedStep =
         1.0f / ludork::global::scene_timing::DefaultLogicFrameRate;
 
-    struct LogicStepPerformance {
-        double sceneTickMilliseconds{};
-        double maintenanceMilliseconds{};
-        double fixedTickMilliseconds{};
-        int fixedSteps{};
-
-        void record(std::chrono::steady_clock::time_point start,
-                    std::chrono::steady_clock::time_point end) const;
-    };
-
     void systemMain() final;
     void systemEnter() final;
     void systemQuit() final;
@@ -132,7 +125,7 @@ private:
     void updateCommonTipOverlay(float deltaTime);
     void fixedLogicHandle(float fixedDelta);
     void releaseBlockingTimer(const std::shared_ptr<TimerEntry>& entry);
-    LogicStepPerformance runLogicStep(float deltaTime, bool profile);
+    void runLogicStep(float deltaTime, const ludork::global::FrameProbe& frame);
     bool shouldStopFrame() const;
     void clearRuntimeState() noexcept;
 

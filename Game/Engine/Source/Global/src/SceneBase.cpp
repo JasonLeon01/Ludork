@@ -8,7 +8,8 @@
 #include "SceneBase/LifecycleImpl.hpp"
 #include "SceneBase/LogicImpl.hpp"
 #include "SceneBase/TimerImpl.hpp"
-#include "System/Diagnostics/PerformanceProfiler.hpp"
+#include "System/Diagnostics/FrameProbe.hpp"
+#include <ProfilerHooks.hpp>
 
 #include <Input/InputService.hpp>
 #include <LuaError.hpp>
@@ -24,12 +25,11 @@
 #include <BackgroundTask.hpp>
 
 #include <algorithm>
-#include <chrono>
 #include <exception>
 #include <stdexcept>
 #include <utility>
 
-using ludork::global::scene_base_impl::durationMilliseconds;
+using ProfileEvent = ludork::global::ProfilerHooks::Event;
 
 SceneBase::SceneBase()
     : uiManager_(std::make_shared<UIManager>()),
@@ -165,14 +165,7 @@ void SceneBase::systemMain() {
                 backgroundBudget;
 #endif
             ludork::standard::BackgroundTask::pollFrameTasks();
-            PerformanceProfiler::beginMainFrame();
-            const bool profile = PerformanceProfiler::isEnabled();
-            MainFramePerformanceMeasurement measurement;
-            std::chrono::steady_clock::time_point phaseStart;
-            if (profile) {
-                measurement.start = std::chrono::steady_clock::now();
-                phaseStart = measurement.start;
-            }
+            ludork::global::FrameProbe frame;
             processPendingVideoPlayback();
             if (shouldStopFrame()) {
                 break;
@@ -183,12 +176,7 @@ void SceneBase::systemMain() {
             if (shouldStopFrame()) {
                 break;
             }
-            if (profile) {
-                const auto phaseEnd = std::chrono::steady_clock::now();
-                measurement.runtimeMilliseconds =
-                    durationMilliseconds(phaseEnd - phaseStart);
-                phaseStart = phaseEnd;
-            }
+            frame.mark(ProfileEvent::RuntimeDone);
             bool resumed = false;
 #ifdef SFML_SYSTEM_EMSCRIPTEN
             bool dispatchSceneInput = false;
@@ -219,9 +207,7 @@ void SceneBase::systemMain() {
             if (resumed) {
                 TimeManager::update();
                 fixedAccumulator_ = 0.0f;
-                if (PerformanceProfiler::isEnabled()) {
-                    PerformanceProfiler::setEnabled(true);
-                }
+                frame.resume();
             }
 #endif
             if (uiManager_ != nullptr) {
@@ -233,12 +219,7 @@ void SceneBase::systemMain() {
             if (shouldStopFrame()) {
                 break;
             }
-            if (profile) {
-                const auto phaseEnd = std::chrono::steady_clock::now();
-                measurement.inputMilliseconds =
-                    durationMilliseconds(phaseEnd - phaseStart);
-                phaseStart = phaseEnd;
-            }
+            frame.mark(ProfileEvent::InputDone);
             const std::shared_ptr<sf::RenderWindow> uploadWindow =
                 TextureManager::hasReadyUploads() ? Display::getWindow()
                                                   : nullptr;
@@ -252,13 +233,7 @@ void SceneBase::systemMain() {
                     break;
                 }
             }
-            if (profile) {
-                const auto phaseEnd = std::chrono::steady_clock::now();
-                measurement.textureUploadMilliseconds =
-                    durationMilliseconds(phaseEnd - phaseStart);
-                measurement.textureStreaming = TextureManager::getStatistics();
-                phaseStart = phaseEnd;
-            }
+            frame.textureUploadDone();
             TimeManager::update();
             float deltaTime =
                 resumed ? 0.0f : TimeManager::getDeltaTime().asSeconds();
@@ -267,17 +242,9 @@ void SceneBase::systemMain() {
                 deltaTime = 0.0f;
                 fixedAccumulator_ = 0.0f;
             }
-            const auto logicStart =
-                profile ? std::chrono::steady_clock::now()
-                        : std::chrono::steady_clock::time_point{};
-            const LogicStepPerformance step = runLogicStep(deltaTime, profile);
-            if (profile) {
-                const auto logicEnd = std::chrono::steady_clock::now();
-                step.record(logicStart, logicEnd);
-                measurement.runtimeMilliseconds +=
-                    durationMilliseconds(logicEnd - logicStart);
-                phaseStart += logicEnd - logicStart;
-            }
+            frame.mark(ProfileEvent::LogicBegin);
+            runLogicStep(deltaTime, frame);
+            frame.mark(ProfileEvent::LogicDone);
             logicVideoSequence = getVideoPlaybackCompletionSequence();
             if (beforeLogic != logicVideoSequence) {
                 TimeManager::update();
@@ -322,71 +289,36 @@ void SceneBase::systemMain() {
                         });
                 }
             }
-            if (profile) {
-                const auto phaseEnd = std::chrono::steady_clock::now();
-                measurement.uiUpdateMilliseconds =
-                    durationMilliseconds(phaseEnd - phaseStart);
-                phaseStart = phaseEnd;
-            }
+            frame.mark(ProfileEvent::UiUpdateDone);
             Graphics::clearCanvas();
             _renderHandle(deltaTime);
             if (shouldStopFrame()) {
                 break;
             }
             Graphics::presentSceneFrame();
-            if (profile) {
-                const auto phaseEnd = std::chrono::steady_clock::now();
-                measurement.renderMilliseconds =
-                    durationMilliseconds(phaseEnd - phaseStart);
-            }
+            frame.mark(ProfileEvent::RenderDone);
             if (shouldStopFrame()) {
                 break;
             }
-            if (profile) {
-                phaseStart = std::chrono::steady_clock::now();
-            }
+            frame.mark(ProfileEvent::PhaseBegin);
             ludork::standard::dispatchLuaCallback("Scene.onLateTick", [&] {
                 onLateTick(deltaTime);
             });
-            if (profile) {
-                const auto phaseEnd = std::chrono::steady_clock::now();
-                measurement.lateUpdateMilliseconds =
-                    durationMilliseconds(phaseEnd - phaseStart);
-            }
+            frame.mark(ProfileEvent::LateTickDone);
             if (shouldStopFrame()) {
                 break;
             }
             if (commonTipParticleSystem_ != nullptr) {
-                if (profile) {
-                    phaseStart = std::chrono::steady_clock::now();
-                }
+                frame.mark(ProfileEvent::PhaseBegin);
                 commonTipParticleSystem_->onLateTick(deltaTime);
-                if (profile) {
-                    const auto phaseEnd = std::chrono::steady_clock::now();
-                    measurement.uiUpdateMilliseconds +=
-                        durationMilliseconds(phaseEnd - phaseStart);
-                }
+                frame.mark(ProfileEvent::UiUpdateDone);
             }
-            if (profile) {
-                phaseStart = std::chrono::steady_clock::now();
-            }
+            frame.mark(ProfileEvent::PhaseBegin);
             Graphics::completeFrame();
-            if (profile) {
-                measurement.targetFps = Display::getFrameRate();
-                const auto phaseEnd = std::chrono::steady_clock::now();
-                measurement.renderMilliseconds +=
-                    durationMilliseconds(phaseEnd - phaseStart);
-            }
-            if (profile) {
-                phaseStart = std::chrono::steady_clock::now();
-            }
+            frame.mark(ProfileEvent::RenderDone);
+            frame.mark(ProfileEvent::PhaseBegin);
             AudioManager::update();
-            if (profile) {
-                measurement.end = std::chrono::steady_clock::now();
-                measurement.audioMilliseconds =
-                    durationMilliseconds(measurement.end - phaseStart);
-                PerformanceProfiler::recordMainFrame(measurement);
-            }
+            frame.finish();
         }
     } catch (...) {
         failure = std::current_exception();
@@ -626,74 +558,36 @@ void SceneBase::releaseBlockingTimer(const std::shared_ptr<TimerEntry>& entry) {
     blockingTimerCount_ = std::max(0, blockingTimerCount_ - 1);
 }
 
-SceneBase::LogicStepPerformance SceneBase::runLogicStep(float deltaTime,
-                                                        bool profile) {
-    LogicStepPerformance performance;
-    std::chrono::steady_clock::time_point phaseStart;
-    if (profile) {
-        phaseStart = std::chrono::steady_clock::now();
-    }
+void SceneBase::runLogicStep(float deltaTime,
+                             const ludork::global::FrameProbe& frame) {
     ludork::standard::dispatchLuaCallback("Scene.onTick", [&] {
         onTick(deltaTime);
     });
-    if (profile) {
-        const auto phaseEnd = std::chrono::steady_clock::now();
-        performance.sceneTickMilliseconds =
-            durationMilliseconds(phaseEnd - phaseStart);
-        phaseStart = phaseEnd;
-    }
+    frame.mark(ProfileEvent::SceneTickDone);
     if (shouldStopFrame()) {
-        return performance;
+        return;
     }
     logicHandle(deltaTime);
-    if (profile) {
-        const auto phaseEnd = std::chrono::steady_clock::now();
-        performance.maintenanceMilliseconds =
-            durationMilliseconds(phaseEnd - phaseStart);
-    }
+    frame.mark(ProfileEvent::MaintenanceDone);
     fixedStep_ = ludork::global::scene_base_impl::fixedStepForFrameRate(
         Display::getFrameRate());
     fixedAccumulator_ += deltaTime;
-    while (fixedAccumulator_ >= fixedStep_ &&
-           performance.fixedSteps < maxFixedSteps_ && !shouldStopFrame()) {
-        if (profile) {
-            phaseStart = std::chrono::steady_clock::now();
-        }
+    int fixedSteps = 0;
+    while (fixedAccumulator_ >= fixedStep_ && fixedSteps < maxFixedSteps_ &&
+           !shouldStopFrame()) {
+        frame.mark(ProfileEvent::FixedTickBegin);
         ludork::standard::dispatchLuaCallback("Scene.onFixedTick", [&] {
             onFixedTick(fixedStep_);
         });
-        if (profile) {
-            const auto phaseEnd = std::chrono::steady_clock::now();
-            performance.fixedTickMilliseconds +=
-                durationMilliseconds(phaseEnd - phaseStart);
-            phaseStart = std::chrono::steady_clock::now();
-        }
-        ++performance.fixedSteps;
+        frame.mark(ProfileEvent::FixedTickDone);
+        ++fixedSteps;
         fixedAccumulator_ -= fixedStep_;
         if (shouldStopFrame()) {
             break;
         }
         fixedLogicHandle(fixedStep_);
-        if (profile) {
-            const auto phaseEnd = std::chrono::steady_clock::now();
-            performance.maintenanceMilliseconds +=
-                durationMilliseconds(phaseEnd - phaseStart);
-        }
+        frame.mark(ProfileEvent::MaintenanceDone);
     }
-    return performance;
-}
-
-void SceneBase::LogicStepPerformance::record(
-    std::chrono::steady_clock::time_point start,
-    std::chrono::steady_clock::time_point end) const {
-    LogicTickPerformanceMeasurement measurement;
-    measurement.start = start;
-    measurement.end = end;
-    measurement.sceneTickMilliseconds = sceneTickMilliseconds;
-    measurement.maintenanceMilliseconds = maintenanceMilliseconds;
-    measurement.fixedTickMilliseconds = fixedTickMilliseconds;
-    measurement.fixedSteps = fixedSteps;
-    PerformanceProfiler::recordLogicTick(measurement);
 }
 
 bool SceneBase::shouldStopFrame() const {

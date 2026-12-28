@@ -23,6 +23,7 @@ from .packaging_constants import EXIT_PROJECT, MOBILE_PROJECT_DIRECTORIES
 from .packaging_metadata import PackageMetadata, add_package_arguments, read_package_metadata
 from .packaging_names import validate_output_directory
 from .path_utils import is_link
+from .performance_monitor_pack import add_monitor_argument, check_monitor_project, monitor_cmake
 from .preview import PreviewArtifactsMissing, load_preview, prepare_registry
 from .tool_paths import resolve_toolchain_directory
 from .ui_property_values import UiAssetError
@@ -55,6 +56,8 @@ def resolve_project(folder: str | Path, args: argparse.Namespace) -> Path:
     for name in _PROJECT_FILES:
         if not (project / name).is_file():
             raise PackError(f"Update the C++ Source project for Xcode export. Missing: {project / name}", EXIT_PROJECT)
+    if args.enable_performance_monitor:
+        check_monitor_project(project)
     if not any((project / "Assets/System" / name).is_file() for name in ("icon.icns", "icon.png")):
         raise PackError("Missing Assets/System/icon.icns or icon.png.", EXIT_PROJECT)
     if config.get("ffmpeg") is True and not (project / "Engine/ThirdParty/ffmpeg/configure").is_file():
@@ -148,13 +151,17 @@ def generate_project(project: Path, root: Path, platform: str, metadata: Package
     for name in ("Build.sh", "ServerConfig.cmake"):
         (root / name).write_text((scripts / name).read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
     options = {
+        "LUDORK_BUILD_STANDALONE": False,
         "LUDORK_SAVE_AS_LDC": args.encrypt_saves,
         "LUDORK_ENABLE_VIRTUAL_JOYSTICK": args.enable_virtual_joystick,
     }
-    (root / "Options.cmake").write_text("".join(
-        f'set({name} {"ON" if enabled else "OFF"} CACHE BOOL "" FORCE)\n'
+    lines = [
+        f'set({name} {"ON" if enabled else "OFF"} CACHE BOOL "" FORCE)'
         for name, enabled in options.items()
-    ), encoding="utf-8", newline="\n")
+    ]
+    if platform == "ios":
+        lines.extend(monitor_cmake(project, args.enable_performance_monitor, metadata.full_version))
+    (root / "Options.cmake").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     prepare_generated_sources(project, root)
     prepare_runtime_resources(
         project, root / "Resources", metadata=metadata, registry=registry, licenses=True,
@@ -170,6 +177,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--platform", choices=("macos", "ios"), required=True)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--enable-virtual-joystick", action="store_true")
+    add_monitor_argument(parser)
     add_package_arguments(parser)
     add_resource_arguments(parser)
     parser.add_argument("project", type=Path)
@@ -177,6 +185,8 @@ def main(arguments: list[str] | None = None) -> int:
     args = parser.parse_args(arguments)
     if args.enable_virtual_joystick and args.platform != "ios":
         parser.error("--enable-virtual-joystick requires --platform ios")
+    if args.enable_performance_monitor and args.platform != "ios":
+        parser.error("--enable-performance-monitor requires --platform ios")
     try:
         project = resolve_project(args.project, args)
         metadata = read_package_metadata(project, args.version, args.dev)

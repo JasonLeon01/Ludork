@@ -8,8 +8,10 @@ if not exist "%TOOLCHAIN_DIRECTORY%" set "TOOLCHAIN_DIRECTORY=%ROOT_DIR%\.tools\
 
 set "USE_CURRENT_BUILD=0"
 set "BINARY_EXCLUSIONS=*.pdb"
+set "STANDALONE_OPTION=--standalone"
 if /I "%~1"=="--player-package" (
-    set "BINARY_EXCLUSIONS=*.pdb LudorkLiveDebug.* libLudorkLiveDebug.*"
+    set "STANDALONE_OPTION="
+    set "BINARY_EXCLUSIONS=*.pdb LudorkEditorBridge.* libLudorkEditorBridge.* LudorkLiveDebug.* libLudorkLiveDebug.*"
     shift
 ) else if /I "%~1"=="--use-current-build" (
     set "USE_CURRENT_BUILD=1"
@@ -48,12 +50,40 @@ if "%USE_CURRENT_BUILD%"=="1" (
         echo Toolchain was not found. Run tools\init.bat first.
         exit /b 1
     )
+    if exist "%CPP_DIR%\%EDITOR_CACHE_DIRECTORY%\NativeBuild-%CONFIG%.pending.json" (
+        echo The native build is incomplete. Rebuild before creating a Standalone project.
+        exit /b 1
+    )
+    if /I "%CONFIG%"=="Release" if exist "%CPP_DIR%\build\CMakeCache.txt" (
+        findstr /I /X /L /C:"LUDORK_BUILD_STANDALONE:BOOL=ON" /C:"LUDORK_BUILD_STANDALONE:BOOL=TRUE" /C:"LUDORK_BUILD_STANDALONE:BOOL=YES" /C:"LUDORK_BUILD_STANDALONE:BOOL=Y" /C:"LUDORK_BUILD_STANDALONE:BOOL=1" "%CPP_DIR%\build\CMakeCache.txt" >nul
+        if errorlevel 1 (
+            echo Build the editable runtime with native-build --standalone before reusing Release output.
+            exit /b 1
+        )
+    )
+    if /I "%CONFIG%"=="Release" if exist "%CPP_DIR%\%EDITOR_CACHE_DIRECTORY%\NativeBuild-Release.json" (
+        "%TOOLCHAIN_DIRECTORY%\ludork-build.exe" native-build-state check "%CPP_DIR%" Release --standalone --require-current >nul
+        if errorlevel 1 (
+            echo The editable Release runtime is out of date. Rebuild with native-build --standalone.
+            exit /b 1
+        )
+    )
+    for %%F in ("%CPP_DIR%\bin\%CONFIG%\LudorkEditorBridge.dll" "%CPP_DIR%\bin\%CONFIG%\LudorkLiveDebug.dll") do (
+        if not exist "%%~fF" (
+            echo The Standalone runtime is missing %%~nxF.
+            exit /b 1
+        )
+        if "%%~zF"=="0" (
+            echo The Standalone runtime contains an empty %%~nxF.
+            exit /b 1
+        )
+    )
     "%TOOLCHAIN_DIRECTORY%\ludork-assets.exe" ui-assets validate "%CPP_DIR%"
     if errorlevel 1 exit /b 1
 ) else (
-    "%TOOLCHAIN_DIRECTORY%\ludork-build.exe" native-build "%CPP_DIR%" "%CONFIG%" --tools-directory "%TOOLS_DIR%"
+    "%TOOLCHAIN_DIRECTORY%\ludork-build.exe" native-build "%CPP_DIR%" "%CONFIG%" %STANDALONE_OPTION% --tools-directory "%TOOLS_DIR%"
     if errorlevel 1 exit /b 1
-    "%TOOLCHAIN_DIRECTORY%\ludork-build.exe" native-build "%CPP_DIR%" "%CONFIG%" --target LudorkLauncher --tools-directory "%TOOLS_DIR%"
+    "%TOOLCHAIN_DIRECTORY%\ludork-build.exe" native-build "%CPP_DIR%" "%CONFIG%" %STANDALONE_OPTION% --target LudorkLauncher --tools-directory "%TOOLS_DIR%"
     if errorlevel 1 exit /b 1
 )
 

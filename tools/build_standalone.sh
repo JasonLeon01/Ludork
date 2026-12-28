@@ -56,9 +56,29 @@ for protected_name in $RESOURCE_GROUPS Binaries "$EDITOR_CACHE_DIRECTORY" Cache 
 done
 
 if [ "$USE_CURRENT_BUILD" -eq 1 ]; then
+    if [ -f "$CPP_DIR/$EDITOR_CACHE_DIRECTORY/NativeBuild-$CONFIG.pending.json" ]; then
+        echo "The native build is incomplete. Rebuild before creating a Standalone project." >&2
+        exit 1
+    fi
+    if [ "$CONFIG" = Release ] && [ -f "$CPP_DIR/build/CMakeCache.txt" ] &&
+        ! grep -Eiq '^LUDORK_BUILD_STANDALONE:BOOL=(ON|TRUE|YES|Y|1)$' "$CPP_DIR/build/CMakeCache.txt"; then
+        echo "Build the editable runtime with native-build --standalone before reusing Release output." >&2
+        exit 1
+    fi
+    if [ "$CONFIG" = Release ] && [ -f "$CPP_DIR/$EDITOR_CACHE_DIRECTORY/NativeBuild-Release.json" ] &&
+        ! "$TOOLCHAIN_DIRECTORY/ludork-build" native-build-state check "$CPP_DIR" Release --standalone --require-current >/dev/null; then
+        echo "The editable Release runtime is out of date. Rebuild with native-build --standalone." >&2
+        exit 1
+    fi
+    for module in LudorkEditorBridge.so LudorkLiveDebug.so; do
+        if [ ! -s "$CPP_DIR/bin/$CONFIG/$module" ]; then
+            echo "The Standalone runtime is missing $module." >&2
+            exit 1
+        fi
+    done
     "$TOOLCHAIN_DIRECTORY/ludork-assets" ui-assets validate "$CPP_DIR"
 else
-    "$TOOLCHAIN_DIRECTORY/ludork-build" native-build "$CPP_DIR" "$CONFIG" --tools-directory "$TOOLS_DIR"
+    "$TOOLCHAIN_DIRECTORY/ludork-build" native-build "$CPP_DIR" "$CONFIG" --standalone --tools-directory "$TOOLS_DIR"
 fi
 
 for resource in $RESOURCE_GROUPS; do

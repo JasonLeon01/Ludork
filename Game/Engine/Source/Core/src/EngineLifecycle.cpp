@@ -33,9 +33,11 @@ void initializeEngineLifecycle(lua_State* state) {
         ludork::engine::beginFileBatchDataConversion,
         ludork::engine::stepFileBatchDataConversion,
         ludork::engine::clearFileBatchDataConversion);
+#if LUDORK_WITH_EDITOR_BRIDGE
     ludork::standard::registerEditorCommandModule(
         state, "Engine", "Input", "injectEvent",
         ludork::standard::EditorCommandHandler::Input);
+#endif
 }
 
 namespace ludork::engine {
@@ -50,8 +52,10 @@ void shutdown(lua_State* state) noexcept {
     }
     saveFileService().shutdown();
     ludork::standard::clearFileBatchData(state);
+#if LUDORK_WITH_EDITOR_BRIDGE
     ludork::standard::unregisterEditorCommandModule(
         state, "Engine", ludork::standard::EditorCommandHandler::Input);
+#endif
     engineState().setGameRunning(false);
     shutdownEngineRuntimeServices(state);
     EngineDataProviders::clear();

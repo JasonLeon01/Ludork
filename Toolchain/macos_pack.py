@@ -27,7 +27,7 @@ def main(arguments: list[str] | None = None) -> int:
     add_resource_arguments(parser)
     macos_sign.add_signing_arguments(parser)
     parser.set_defaults(runtime_bundle=[], preview_template=[], templates=False, standalone=False,
-                        enable_virtual_joystick=False)
+                        enable_virtual_joystick=False, enable_performance_monitor=False)
     args = parser.parse_args(arguments)
     try:
         require_macos("macOS packaging")

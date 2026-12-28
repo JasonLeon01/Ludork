@@ -44,7 +44,9 @@ void setModuleState(
 
 void clearRuntimeState(lua_State* state) noexcept {
     using namespace ludork::runtime;
+#if LUDORK_WITH_EDITOR_BRIDGE
     shutdownHotReload(state);
+#endif
     AsyncOperation::clearAll(state);
     latentManager().clear();
     latentManager().setInitialised(false);
@@ -87,7 +89,9 @@ void initialize(lua_State* state) {
         blueprint_detail::clearBlueprintRuntimeCaches(state);
         componentRuntimeCache().clear(state);
         class_runtime_detail::initializeClassRuntime(state);
+#if LUDORK_WITH_EDITOR_BRIDGE
         initializeHotReload(state);
+#endif
     } catch (...) {
         clearRuntimeState(state);
         setModuleState(

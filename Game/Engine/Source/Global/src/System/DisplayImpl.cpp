@@ -5,7 +5,9 @@
 #include "Platform/NativeDisplay.hpp"
 #include "Platform/NativeInputMethod.hpp"
 #include "Platform/DesktopTextInputHost.hpp"
+#if LUDORK_WITH_EDITOR_BRIDGE
 #include "Platform/EmbeddedTextInputHostImpl.hpp"
+#endif
 #if defined(SFML_SYSTEM_IOS)
 #include "Platform/TextInputHostIOS.hpp"
 #elif defined(__EMSCRIPTEN__)
@@ -13,7 +15,7 @@
 #include <emscripten.h>
 #endif
 #include <Input/TextInputService.hpp>
-#include "Diagnostics/PerformanceProfiler.hpp"
+#include "Diagnostics/FrameProbe.hpp"
 #include <EngineState.hpp>
 #include <GlobalRuntimeApi.hpp>
 #include <Input/InputService.hpp>
@@ -314,10 +316,13 @@ void DisplayImpl::initializeInput() {
     ludork::engine::text_input::service().setHost(
         ludork::global::createWebTextInputHost(window_->getNativeHandle()));
 #elif defined(_WIN32) || defined(SFML_SYSTEM_MACOS)
+#if LUDORK_WITH_EDITOR_BRIDGE
     if (isEmbeddedDisplay()) {
         ludork::engine::text_input::service().setHost(
             std::make_shared<ludork::global::EmbeddedTextInputHostImpl>());
-    } else {
+    } else
+#endif
+    {
         ludork::engine::text_input::service().setHost(
             ludork::global::createDesktopTextInputHost(*window_));
     }
@@ -675,16 +680,9 @@ DisplayImpl::Presentation DisplayImpl::present() {
         drawJoystickImage(*window_, *joystickThumb_, thumb);
         window_->setView(sceneView);
     }
-    if (PerformanceProfiler::isEnabled()) {
-        const auto presentStart = std::chrono::steady_clock::now();
+    profilePresentWait([this] {
         presentWindow();
-        PerformanceProfiler::addPresentWait(
-            std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - presentStart)
-                .count());
-    } else {
-        presentWindow();
-    }
+    });
     return Presentation::Submitted;
 }
 

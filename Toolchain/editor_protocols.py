@@ -51,6 +51,10 @@ BRIDGE = {
 
 PROFILER = {
     "ProfilerVersion": 1,
+    "ProfilerDeviceVersion": 1,
+    "ProfilerDevicePayloadBytes": 1024 * 1024,
+    "ProfilerDevicePortBase": 40000,
+    "ProfilerDevicePortCount": 20000,
     "ProfilerPrefix": "__LUDORK_PERF__:",
     "ProfilerSampleFrames": 30,
     "ProfilerMaxLogicTicks": 256,

@@ -5,7 +5,21 @@ import pathlib
 import shutil
 import subprocess
 
+from .packaging_constants import EDITOR_MODULE_NAMES
 from .tool_process import run
+
+
+def supports_editor_bridge(project: pathlib.Path) -> bool:
+    return "LUDORK_BUILD_STANDALONE" in (project / "CMakeLists.txt").read_text(encoding="utf-8-sig")
+
+
+def native_targets(project: pathlib.Path, configuration: str, target: str, standalone: bool) -> list[str]:
+    if target == "Main" and configuration == "Debug" and not standalone and supports_editor_bridge(project):
+        cache = project / "build/CMakeCache.txt"
+        with cache.open(encoding="utf-8-sig", errors="replace") as stream:
+            if any(line.startswith("CMAKE_CONFIGURATION_TYPES:") and line.partition("=")[2].strip() for line in stream):
+                return [*EDITOR_MODULE_NAMES, target]
+    return [target]
 
 
 def find_cmake() -> pathlib.Path:

@@ -31,7 +31,17 @@ bool parseRuntimeLaunchOptions(ludork::global::RuntimeLaunchOptions& options,
     if (modeValue.empty()) {
         options.windowMode = ludork::global::RuntimeWindowMode::PlatformDefault;
     } else if (modeValue == "embedded") {
+#if LUDORK_WITH_EDITOR_BRIDGE
+        std::uintptr_t hostWindowHandle = 0;
+        if (!ludork::application::detail::resolveEmbeddedHostWindow(
+                hostWindowHandle, error)) {
+            return false;
+        }
         options.windowMode = ludork::global::RuntimeWindowMode::Embedded;
+        options.hostWindowHandle = hostWindowHandle;
+#else
+        options.windowMode = ludork::global::RuntimeWindowMode::PlatformDefault;
+#endif
     } else if (modeValue == "individual") {
         options.windowMode = ludork::global::RuntimeWindowMode::Individual;
     } else {
@@ -39,15 +49,6 @@ bool parseRuntimeLaunchOptions(ludork::global::RuntimeLaunchOptions& options,
         return false;
     }
 
-    if (options.windowMode != ludork::global::RuntimeWindowMode::Embedded) {
-        return true;
-    }
-    std::uintptr_t hostWindowHandle = 0;
-    if (!ludork::application::detail::resolveEmbeddedHostWindow(
-            hostWindowHandle, error)) {
-        return false;
-    }
-    options.hostWindowHandle = hostWindowHandle;
     return true;
 }
 

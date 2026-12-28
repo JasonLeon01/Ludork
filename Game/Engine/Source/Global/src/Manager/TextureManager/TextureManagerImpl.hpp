@@ -62,9 +62,11 @@ private:
     void workerLoop();
     void decodeNext();
     void shutdownWorkers() noexcept;
-    void decode(const std::shared_ptr<DecodeTicket>& ticket);
+    void decode(const std::shared_ptr<DecodeTicket>& ticket,
+                bool collectStatistics);
     void upload(const std::shared_ptr<TextureEntry>& entry,
-                std::unique_ptr<sf::Image> image, std::size_t bytes);
+                std::unique_ptr<sf::Image> image, std::size_t bytes,
+                bool collectStatistics);
     std::shared_ptr<sf::Texture> textureLocked(const RequestState& state) const;
     std::unique_ptr<sf::Image> claimUploadLocked(TextureEntry& entry);
     void removeQueuedLocked(const std::shared_ptr<DecodeTicket>& ticket);
@@ -89,7 +91,11 @@ private:
     std::deque<std::shared_ptr<DecodeTicket>> ready_;
     std::atomic_bool hasReadyUploads_{false};
     std::vector<ludork::standard::BackgroundTask> workers_;
-    TextureLoadingStatistics statistics_;
+#if LUDORK_WITH_PROFILER
+    std::unique_ptr<TextureLoadingStatistics> statistics_;
+#else
+    static constexpr TextureLoadingStatistics* statistics_ = nullptr;
+#endif
 };
 
 const std::shared_ptr<TextureManagerImpl>& textureManagerImpl();

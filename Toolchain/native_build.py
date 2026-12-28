@@ -14,17 +14,18 @@ from .ui_property_values import UiAssetError
 
 
 def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib.Path,
-          repository: pathlib.Path | None = None, luac_cache_file: pathlib.Path | None = None) -> None:
+          repository: pathlib.Path | None = None, luac_cache_file: pathlib.Path | None = None,
+          *, standalone: bool = False) -> None:
     if not (project / "CMakeLists.txt").is_file():
         raise ValueError(f"CMakeLists.txt was not found: {project}")
     if target == "PreviewHost":
         target = "PublishPreviewHost"
     if sys.platform == "win32":
         from .windows_native_build import build as build_windows
-        build_windows(project, configuration, target, tools, luac_cache_file)
+        build_windows(project, configuration, target, tools, luac_cache_file, standalone=standalone)
     else:
         from .unix_native_build import build as build_unix
-        build_unix(project, configuration, target, tools, repository, luac_cache_file)
+        build_unix(project, configuration, target, tools, repository, luac_cache_file, standalone=standalone)
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -33,6 +34,8 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("configuration", choices=("Debug", "Release"),
                         type=str.capitalize if sys.platform == "win32" else str)
     parser.add_argument("--target", choices=("Main", "PreviewHost", "LudorkLauncher"), default="Main")
+    parser.add_argument("--standalone", action="store_true",
+                        help="Build the desktop runtime for an editable Standalone project.")
     parser.add_argument("--tools-directory", type=pathlib.Path)
     parser.add_argument("--repository-root", type=pathlib.Path,
                         help="Enable repository dependency reuse for a source checkout's Main build.")
@@ -51,7 +54,7 @@ def main(arguments: list[str] | None = None) -> int:
             if luac is None:
                 luac = source_repository / ".tools/Lua" / ("luac.exe" if os.name == "nt" else "luac")
         with cancellation_signals():
-            build(project, args.configuration, args.target, tools, repository, luac)
+            build(project, args.configuration, args.target, tools, repository, luac, standalone=args.standalone)
             if args.target == "PreviewHost":
                 try:
                     snapshot = load_preview(project)

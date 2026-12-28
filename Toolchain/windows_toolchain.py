@@ -19,6 +19,7 @@ from .editor_cache import PREVIEW_BUILDING, PREVIEW_FILES, PREVIEW_MANIFEST, nat
 from .file_replace import remove_file, remove_tree, replace_path, wait_until_writable
 from .packaging_constants import EDITOR_CACHE_DIRECTORY, EXIT_TOOLCHAIN
 from .path_utils import is_link
+from .project_config_lock import project_config_lock
 from .windows_file_locks import describe_locks
 
 
@@ -591,33 +592,40 @@ def switch_toolchain(project: pathlib.Path, target: str | None, expected: str | 
         status = _clean_toolchain(project, selected)
         if status["needsCleanup"] or unidentified_outputs(project, set(), set()):
             raise ValueError("Windows native build outputs remain after cleanup. The project compiler was not changed.")
-        current_bytes = project_file.read_bytes()
-        config = json.loads(current_bytes.decode("utf-8-sig"))
-        if _config_compiler(config) != expected_key:
-            raise ValueError("The project compiler changed during cleanup. Refresh the compiler selection and retry.")
-        if selected:
-            config["compiler"] = selected
-        else:
-            config.pop("compiler", None)
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
-                                             prefix=".Main.proj-", suffix=".tmp", dir=project,
-                                             delete=False) as stream:
-                temporary = pathlib.Path(stream.name)
-                json.dump(config, stream, ensure_ascii=False, indent=2)
-                stream.write("\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            require_safe_path(project, project_file)
-            if project_file.read_bytes() != current_bytes:
-                raise ValueError("Main.proj changed while preparing the compiler update. Refresh and retry.")
-            replace_path(temporary, project_file)
-        finally:
-            if temporary is not None:
-                remove_file(temporary, missing_ok=True)
+        with project_config_lock(project):
+            _save_compiler(project, selected, expected_key)
         return {"needsCleanup": False, "currentCompiler": selected or None,
                 "targetCompiler": selected or None}
+
+
+def _save_compiler(project: pathlib.Path, selected: str, expected_key: str) -> None:
+    project_file = project / "Main.proj"
+    require_safe_path(project, project_file)
+    current_bytes = project_file.read_bytes()
+    config = json.loads(current_bytes.decode("utf-8-sig"))
+    if _config_compiler(config) != expected_key:
+        raise ValueError("The project compiler changed during cleanup. Refresh the compiler selection and retry.")
+    if selected:
+        config["compiler"] = selected
+    else:
+        config.pop("compiler", None)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                         prefix=".Main.proj-", suffix=".tmp", dir=project,
+                                         delete=False) as stream:
+            temporary = pathlib.Path(stream.name)
+            json.dump(config, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        require_safe_path(project, project_file)
+        if project_file.read_bytes() != current_bytes:
+            raise ValueError("Main.proj changed while preparing the compiler update. Refresh and retry.")
+        replace_path(temporary, project_file)
+    finally:
+        if temporary is not None:
+            remove_file(temporary, missing_ok=True)
 
 
 def unidentified_outputs(project: pathlib.Path, files: set[pathlib.Path],

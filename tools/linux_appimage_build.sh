@@ -22,6 +22,7 @@ cmake -S "$project" -B "$build" -G Ninja \
     -DSFML_USE_SYSTEM_DEPS=OFF \
     -DLUDORK_TOOLCHAIN_DIRECTORY="$toolchain" \
     -DLUDORK_BUILD_PREVIEW_HOST=OFF \
+    -DLUDORK_BUILD_STANDALONE=OFF \
     -DLUDORK_UI_REGISTRY_PATH="$registry" \
     -DLUDORK_RUNTIME_OUTPUT_DIRECTORY="$build/bin" \
     -DLUDORK_SAVE_AS_LDC="$encrypt_saves" "$@"
@@ -100,6 +101,12 @@ Terminal=false
 DESKTOP
 
 for executable in "$game/Main" "$game/Binaries/"*.so*; do
+    case "${executable##*/}" in
+        LudorkEditorBridge.*|libLudorkEditorBridge.*|LudorkLiveDebug.*|libLudorkLiveDebug.*|*PreviewHostRuntime.*)
+            printf 'Editor module found in Linux player: %s\n' "$executable" >&2
+            exit 1
+            ;;
+    esac
     [ ! -L "$executable" ] || continue
     dependencies=$(LC_ALL=C LD_LIBRARY_PATH="$game/Binaries" ldd "$executable")
     case "$dependencies" in

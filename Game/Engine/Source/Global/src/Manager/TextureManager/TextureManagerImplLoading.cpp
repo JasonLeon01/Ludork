@@ -23,6 +23,16 @@ namespace {
 constexpr bool PinTextures = std::string_view(LUDORK_PLATFORM) == "ios";
 constexpr std::chrono::duration<double, std::milli> UploadTimeLimit(1.0);
 
+std::chrono::steady_clock::time_point statisticsTime(
+    [[maybe_unused]] bool enabled) noexcept {
+#if LUDORK_WITH_PROFILER
+    if (enabled) {
+        return std::chrono::steady_clock::now();
+    }
+#endif
+    return {};
+}
+
 bool precedes(const std::shared_ptr<DecodeTicket>& left,
               const std::shared_ptr<DecodeTicket>& right) {
     return left->priority > right->priority ||
@@ -78,6 +88,7 @@ void TextureManagerImpl::workerLoop() {
 
 void TextureManagerImpl::decodeNext() {
     std::shared_ptr<DecodeTicket> ticket;
+    bool collectStatistics;
     {
         const std::lock_guard lock(mutex_);
         if (stopping_ || !canDecodeLocked()) {
@@ -95,12 +106,14 @@ void TextureManagerImpl::decodeNext() {
         queued_.erase(selected);
         ticket->stage = LoadStage::Decoding;
         ++activeDecodes_;
+        collectStatistics = statistics_ != nullptr;
     }
-    decode(ticket);
+    decode(ticket, collectStatistics);
 }
 
-void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
-    const auto started = std::chrono::steady_clock::now();
+void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket,
+                                bool collectStatistics) {
+    const auto started = statisticsTime(collectStatistics);
     std::unique_ptr<sf::Image> image;
     std::shared_ptr<ludork::engine::AutoTileAtlas> atlas;
     std::size_t bytes = 0;
@@ -126,14 +139,13 @@ void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
         failure = std::current_exception();
     }
     const double elapsed = std::chrono::duration<double, std::milli>(
-                               std::chrono::steady_clock::now() - started)
+                               statisticsTime(collectStatistics) - started)
                                .count();
     bool moreWork = false;
     {
         const std::lock_guard lock(mutex_);
         --activeDecodes_;
         if (ticket->generation == generation_ && !stopping_) {
-            statistics_.decodeMilliseconds += elapsed;
             const auto found = entries_.find(ticket->key);
             if (found == entries_.end() || found->second->ticket != ticket) {
                 ticket->stage = LoadStage::Cancelled;
@@ -148,8 +160,10 @@ void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
                         ticket->stage = LoadStage::Ready;
                         readyBytes_ += ticket->bytes;
                         hasReadyUploads_.store(true, std::memory_order_relaxed);
-                        statistics_.peakReadyBytes =
-                            std::max(statistics_.peakReadyBytes, readyBytes_);
+                        if (collectStatistics && statistics_) {
+                            statistics_->peakReadyBytes = std::max(
+                                statistics_->peakReadyBytes, readyBytes_);
+                        }
                     } catch (...) {
                         failure = std::current_exception();
                     }
@@ -159,10 +173,13 @@ void TextureManagerImpl::decode(const std::shared_ptr<DecodeTicket>& ticket) {
                     ticket->stage = LoadStage::Failed;
                 }
             }
-            if (failure) {
-                ++statistics_.failedCount;
-            } else {
-                ++statistics_.decodedCount;
+            if (collectStatistics && statistics_) {
+                statistics_->decodeMilliseconds += elapsed;
+                if (failure) {
+                    ++statistics_->failedCount;
+                } else {
+                    ++statistics_->decodedCount;
+                }
             }
         }
         moreWork = canDecodeLocked();
@@ -179,6 +196,7 @@ std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(RequestState& state) {
         std::shared_ptr<DecodeTicket> decodeTicket;
         std::unique_ptr<sf::Image> image;
         std::size_t bytes = 0;
+        bool collectStatistics;
         {
             std::unique_lock lock(mutex_);
             if (state.cancelled || state.entry == nullptr ||
@@ -186,6 +204,7 @@ std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(RequestState& state) {
                 return textureLocked(state);
             }
             DecodeTicket& ticket = *state.entry->ticket;
+            collectStatistics = statistics_ != nullptr;
             if (ticket.stage == LoadStage::Queued && !ticket.autoTile &&
                 activeDecodes_ < workerLimit_) {
                 removeQueuedLocked(state.entry->ticket);
@@ -219,9 +238,9 @@ std::shared_ptr<sf::Texture> TextureManagerImpl::resolve(RequestState& state) {
             }
         }
         if (decodeTicket != nullptr) {
-            decode(decodeTicket);
+            decode(decodeTicket, collectStatistics);
         } else if (entry != nullptr) {
-            upload(entry, std::move(image), bytes);
+            upload(entry, std::move(image), bytes, collectStatistics);
         }
     }
 }
@@ -249,8 +268,8 @@ std::unique_ptr<sf::Image> TextureManagerImpl::claimUploadLocked(
 
 void TextureManagerImpl::upload(const std::shared_ptr<TextureEntry>& entry,
                                 std::unique_ptr<sf::Image> image,
-                                std::size_t bytes) {
-    const auto started = std::chrono::steady_clock::now();
+                                std::size_t bytes, bool collectStatistics) {
+    const auto started = statisticsTime(collectStatistics);
     std::shared_ptr<sf::Texture> texture = entry->preparingTexture;
     std::shared_ptr<ludork::engine::AutoTileAtlas> atlas =
         entry->preparingAtlas;
@@ -280,18 +299,20 @@ void TextureManagerImpl::upload(const std::shared_ptr<TextureEntry>& entry,
     }
     image.reset();
     const double elapsed = std::chrono::duration<double, std::milli>(
-                               std::chrono::steady_clock::now() - started)
+                               statisticsTime(collectStatistics) - started)
                                .count();
     {
         const std::lock_guard lock(mutex_);
         DecodeTicket& ticket = *entry->ticket;
         if (ticket.generation == generation_ && !stopping_) {
-            statistics_.uploadMilliseconds += elapsed;
-            if (failure == nullptr && sourceUpload) {
-                ++statistics_.uploadedCount;
-                statistics_.uploadedBytes += bytes;
-            } else if (failure != nullptr) {
-                ++statistics_.failedCount;
+            if (collectStatistics && statistics_) {
+                statistics_->uploadMilliseconds += elapsed;
+                if (failure == nullptr && sourceUpload) {
+                    ++statistics_->uploadedCount;
+                    statistics_->uploadedBytes += bytes;
+                } else if (failure != nullptr) {
+                    ++statistics_->failedCount;
+                }
             }
             if (ticket.stage != LoadStage::Cancelled) {
                 if (failure == nullptr && atlas && !atlas->isReady()) {
@@ -303,7 +324,9 @@ void TextureManagerImpl::upload(const std::shared_ptr<TextureEntry>& entry,
                         hasReadyUploads_.store(true, std::memory_order_relaxed);
                     } catch (...) {
                         failure = std::current_exception();
-                        ++statistics_.failedCount;
+                        if (collectStatistics && statistics_) {
+                            ++statistics_->failedCount;
+                        }
                     }
                 }
                 if (failure != nullptr) {
@@ -357,6 +380,7 @@ void TextureManagerImpl::pumpUploads() {
         std::shared_ptr<TextureEntry> entry;
         std::unique_ptr<sf::Image> image;
         std::size_t bytes = 0;
+        bool collectStatistics;
         {
             const std::lock_guard lock(mutex_);
             if (stopping_ || ready_.empty()) {
@@ -379,8 +403,9 @@ void TextureManagerImpl::pumpUploads() {
                 return;
             }
             image = claimUploadLocked(*entry);
+            collectStatistics = statistics_ != nullptr;
         }
-        upload(entry, std::move(image), bytes);
+        upload(entry, std::move(image), bytes, collectStatistics);
         ++count;
         bytesUploaded += bytes;
     }

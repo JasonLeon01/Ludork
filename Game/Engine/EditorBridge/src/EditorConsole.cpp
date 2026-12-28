@@ -1,11 +1,11 @@
-#include <LudorkGenerated/EditorProtocolConstants.hpp>
-#include "Asyncio.hpp"
 #include "EditorConsole.hpp"
-#include "EditorConsoleImpl.hpp"
 
 #include <EditorCommandServices.hpp>
 #include <EditorMessageHandler.hpp>
 #include <LuaError.hpp>
+#include <LuaGlue/Value.hpp>
+#include <LudorkGenerated/EditorProtocolConstants.hpp>
+#include <ProfilerControl.hpp>
 #include <RuntimeSession.hpp>
 
 #include <SFML/Network/IpAddress.hpp>
@@ -21,22 +21,24 @@ extern "C" {
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
+#include <exception>
+#include <functional>
 #include <iostream>
-#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <thread>
-#include <unordered_map>
 #include <utility>
 
-namespace ludork::standard::runtime {
+namespace ludork::editor_bridge {
+using standard::EditorCommandHandler;
+using standard::EditorWaitResult;
 namespace {
 
-std::unique_ptr<EditorConsoleImpl> editorConsole;
 std::uint64_t nextConnectionId = 0;
 
 std::optional<unsigned short> readCommandPort() {
@@ -55,17 +57,14 @@ std::optional<unsigned short> readCommandPort() {
 }
 
 void writeLuaError(lua_State* state) {
-    const char* message = lua_tostring(state, -1);
+    const char* message =
+        lua_type(state, -1) == LUA_TSTRING ? lua_tostring(state, -1) : nullptr;
     std::cerr << "[Console] "
               << (message == nullptr ? "unknown Lua error" : message)
               << std::endl;
 }
 
-bool ensureEnvironment(lua_State* state, EditorConsoleImpl& runtime) {
-    if (runtime.environmentReference != LUA_NOREF) {
-        return true;
-    }
-
+void createEnvironment(lua_State* state, EditorConsole& runtime) {
     lua_newtable(state);
     int environmentIndex = lua_absindex(state, -1);
     lua_newtable(state);
@@ -73,10 +72,9 @@ bool ensureEnvironment(lua_State* state, EditorConsoleImpl& runtime) {
     lua_setfield(state, -2, "__index");
     lua_setmetatable(state, environmentIndex);
     runtime.environmentReference = luaL_ref(state, LUA_REGISTRYINDEX);
-    return true;
 }
 
-bool decodeMessage(lua_State* state, EditorConsoleImpl& runtime,
+bool decodeMessage(lua_State* state, EditorConsole& runtime,
                    const std::string& line) {
     if (runtime.jsonDecodeReference == LUA_NOREF) {
         return false;
@@ -109,7 +107,15 @@ bool setChunkEnvironment(lua_State* state, int environmentReference) {
 }
 
 bool appendResult(lua_State* state, int resultIndex, std::string& output) {
-    lua_getglobal(state, "tostring");
+    if (!lua_checkstack(state, 3)) {
+        throw std::runtime_error("Lua stack cannot grow for console results");
+    }
+    lua_pushcfunction(state, [](lua_State* target) {
+        lua_getglobal(target, "tostring");
+        lua_pushvalue(target, 1);
+        lua_call(target, 1, 1);
+        return 1;
+    });
     lua_pushvalue(state, resultIndex);
     if (ludork::standard::protectedLuaCall(state, 1, 1) != LUA_OK) {
         writeLuaError(state);
@@ -117,7 +123,9 @@ bool appendResult(lua_State* state, int resultIndex, std::string& output) {
         return false;
     }
     std::size_t length{};
-    const char* value = lua_tolstring(state, -1, &length);
+    const char* value = lua_type(state, -1) == LUA_TSTRING
+                            ? lua_tolstring(state, -1, &length)
+                            : nullptr;
     if (value != nullptr) {
         output.append(value, length);
     }
@@ -125,7 +133,7 @@ bool appendResult(lua_State* state, int resultIndex, std::string& output) {
     return true;
 }
 
-void executeCommand(lua_State* state, EditorConsoleImpl& runtime,
+void executeCommand(lua_State* state, EditorConsole& runtime,
                     const std::string& command) {
     if (command == "$r") {
         if (runtime.reloadHandler == nullptr) {
@@ -142,11 +150,6 @@ void executeCommand(lua_State* state, EditorConsoleImpl& runtime,
         return;
     }
     int stackBase = lua_gettop(state);
-    if (!ensureEnvironment(state, runtime)) {
-        lua_settop(state, stackBase);
-        return;
-    }
-
     std::string expression = "return " + command;
     bool expressionMode = true;
     int status = luaL_loadbufferx(state, expression.data(), expression.size(),
@@ -191,7 +194,7 @@ void executeCommand(lua_State* state, EditorConsoleImpl& runtime,
     lua_settop(state, stackBase);
 }
 
-bool injectInputEvents(lua_State* state, EditorConsoleImpl& runtime,
+bool injectInputEvents(lua_State* state, EditorConsole& runtime,
                        int messageIndex) {
     if (runtime.inputInjectReference == LUA_NOREF) {
         std::cerr << "[EditorBridge] No input handler is registered."
@@ -234,7 +237,7 @@ bool injectInputEvents(lua_State* state, EditorConsoleImpl& runtime,
     return true;
 }
 
-bool requestShutdown(lua_State* state, EditorConsoleImpl& runtime) {
+bool requestShutdown(lua_State* state, EditorConsole& runtime) {
     if (runtime.shutdownReference == LUA_NOREF) {
         std::cerr << "[EditorBridge] No shutdown handler is registered."
                   << std::endl;
@@ -249,21 +252,29 @@ bool requestShutdown(lua_State* state, EditorConsoleImpl& runtime) {
     return true;
 }
 
-void applyBoolControl(lua_State* state, EditorConsoleImpl& runtime,
-                      int messageIndex) {
-    lua_getfield(state, messageIndex, "name");
-    std::size_t nameLength{};
-    const char* rawName = lua_type(state, -1) == LUA_TSTRING
-                              ? lua_tolstring(state, -1, &nameLength)
-                              : nullptr;
-    std::string name =
-        rawName == nullptr ? std::string{} : std::string(rawName, nameLength);
-    lua_pop(state, 1);
+std::string_view pushStringField(lua_State* state, int messageIndex,
+                                 const char* field) {
+    if (lua_getfield(state, messageIndex, field) != LUA_TSTRING) {
+        return {};
+    }
+    std::size_t length{};
+    const char* text = lua_tolstring(state, -1, &length);
+    return {text, length};
+}
+
+void applyBoolControl(lua_State* state, int messageIndex) {
+    const auto name = pushStringField(state, messageIndex, "name");
     if (name.empty()) {
         std::cerr << "[EditorBridge] Control message requires a name."
                   << std::endl;
         return;
     }
+    if (name != ludork::generated::editor::BridgePerformanceMonitor) {
+        std::cerr << "[EditorBridge] Unknown bool control: " << name
+                  << std::endl;
+        return;
+    }
+    lua_pop(state, 1);
 
     lua_getfield(state, messageIndex, "enabled");
     if (!lua_isboolean(state, -1)) {
@@ -275,20 +286,12 @@ void applyBoolControl(lua_State* state, EditorConsoleImpl& runtime,
     bool enabled = lua_toboolean(state, -1) != 0;
     lua_pop(state, 1);
 
-    auto handler = runtime.boolControlHandlers.find(name);
-    if (handler == runtime.boolControlHandlers.end()) {
-        std::cerr << "[EditorBridge] Unknown bool control: " << name
-                  << std::endl;
-        return;
-    }
-    handler->second(enabled);
+    setProfilerEnabled(enabled);
 }
 
-bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
-                    const std::string& line) {
-    int stackBase = lua_gettop(state);
+bool dispatchMessage(lua_State* state, EditorConsole& runtime,
+                     const std::string& line) {
     if (!decodeMessage(state, runtime, line)) {
-        lua_settop(state, stackBase);
         return true;
     }
 
@@ -300,21 +303,15 @@ bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
     lua_pop(state, 1);
     if (!versionValid) {
         std::cerr << "[EditorBridge] Protocol version mismatch." << std::endl;
-        lua_settop(state, stackBase);
         return false;
     }
 
-    lua_getfield(state, messageIndex, "type");
-    const char* rawType = lua_tostring(state, -1);
-    std::string_view type = rawType == nullptr ? std::string_view{} : rawType;
-    lua_pop(state, 1);
+    const auto type = pushStringField(state, messageIndex, "type");
 
     bool defer = !runtime.debugActionPrefix.empty();
     if (defer && type == runtime.extension->type()) {
-        lua_getfield(state, messageIndex, "action");
-        const char* action = lua_tostring(state, -1);
-        defer = !action || !std::string_view(action).starts_with(
-                               runtime.debugActionPrefix);
+        const auto action = pushStringField(state, messageIndex, "action");
+        defer = !action.starts_with(runtime.debugActionPrefix);
         lua_pop(state, 1);
     }
     if (defer) {
@@ -322,7 +319,6 @@ bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
             runtime.stopRequested = true;
         } else if (runtime.deferredMessages.size() + line.size() + 1 >
                    ludork::generated::editor::BridgeOutputBytes) {
-            lua_settop(state, stackBase);
             return false;
         } else {
             runtime.deferredMessages.append(line).push_back('\n');
@@ -355,20 +351,44 @@ bool processMessage(lua_State* state, EditorConsoleImpl& runtime,
     } else if (type == ludork::generated::editor::BridgeShutdown) {
         requestShutdown(state, runtime);
     } else if (type == ludork::generated::editor::BridgeControl) {
-        applyBoolControl(state, runtime, messageIndex);
+        applyBoolControl(state, messageIndex);
     } else if (runtime.extension && type == runtime.extension->type()) {
-        bool delivered = runtime.extension->receive(messageIndex);
-        lua_settop(state, stackBase);
-        return delivered;
+        return runtime.extension->receive(messageIndex);
     } else {
         std::cerr << "[EditorBridge] Unknown message type." << std::endl;
     }
-
-    lua_settop(state, stackBase);
     return true;
 }
 
-bool processMessages(lua_State* state, EditorConsoleImpl& runtime) {
+bool processMessage(lua_State* state, EditorConsole& runtime,
+                    const std::string& line) {
+    struct Message {
+        EditorConsole& runtime;
+        const std::string& line;
+        bool accepted{};
+    } message{runtime, line};
+    try {
+        lua_glue::detail::ProtectedCallOperation(
+            state,
+            [](lua_State* target) {
+                return standard::protectedLuaCallback(target, [target] {
+                    auto& data =
+                        *static_cast<Message*>(lua_touserdata(target, 1));
+                    data.accepted =
+                        dispatchMessage(target, data.runtime, data.line);
+                    return 0;
+                });
+            },
+            &message);
+    } catch (const std::exception& error) {
+        std::cerr << "[EditorBridge] Message dispatch failed: " << error.what()
+                  << std::endl;
+        return false;
+    }
+    return message.accepted;
+}
+
+bool processMessages(lua_State* state, EditorConsole& runtime) {
     std::size_t newline = runtime.input.find('\n');
     while (newline != std::string::npos && runtime.canReceive()) {
         std::string line = runtime.input.substr(0, newline);
@@ -394,7 +414,8 @@ bool processMessages(lua_State* state, EditorConsoleImpl& runtime) {
     return true;
 }
 
-void disconnectClient(EditorConsoleImpl& runtime) {
+void disconnectClient(EditorConsole& runtime) {
+    setProfilerEnabled(false);
     runtime.client.disconnect();
     runtime.connected = false;
     runtime.input.clear();
@@ -406,10 +427,10 @@ void disconnectClient(EditorConsoleImpl& runtime) {
     }
     runtime.outputOffset = 0;
     runtime.outputSize = 0;
-    runtime.connectionId = 0;
+    runtime.connection = 0;
 }
 
-bool flushOutput(EditorConsoleImpl& runtime) {
+bool flushOutput(EditorConsole& runtime) {
     while (!runtime.output.empty()) {
         const std::string& message = runtime.output.front();
         std::size_t sent = 0;
@@ -433,7 +454,7 @@ bool flushOutput(EditorConsoleImpl& runtime) {
     return true;
 }
 
-bool queueMessage(EditorConsoleImpl& runtime, std::string_view message) {
+bool queueMessage(EditorConsole& runtime, std::string_view message) {
     if (!runtime.connected || message.empty() ||
         message.size() > ludork::generated::editor::BridgeMessageBytes ||
         message.find_first_of("\r\n") != std::string_view::npos) {
@@ -452,7 +473,7 @@ bool queueMessage(EditorConsoleImpl& runtime, std::string_view message) {
     return true;
 }
 
-bool pumpEditorMessages(EditorConsoleImpl& runtime) {
+bool pumpEditorMessages(EditorConsole& runtime) {
     lua_State* state = runtime.state;
     if (!runtime.connected) {
         sf::Socket::Status acceptStatus =
@@ -461,7 +482,7 @@ bool pumpEditorMessages(EditorConsoleImpl& runtime) {
             return acceptStatus == sf::Socket::Status::NotReady;
         }
         runtime.connected = true;
-        runtime.connectionId = ++nextConnectionId;
+        runtime.connection = ++nextConnectionId;
         runtime.input.clear();
         runtime.client.setBlocking(false);
         queueMessage(
@@ -532,7 +553,7 @@ bool pumpEditorMessages(EditorConsoleImpl& runtime) {
     return runtime.connected;
 }
 
-int& commandHandlerReference(EditorConsoleImpl& console,
+int& commandHandlerReference(EditorConsole& console,
                              EditorCommandHandler handler) {
     return handler == EditorCommandHandler::Input ? console.inputInjectReference
                                                   : console.shutdownReference;
@@ -540,146 +561,65 @@ int& commandHandlerReference(EditorConsoleImpl& console,
 
 }  // namespace
 
-void initializeEditorConsole(lua_State* state, int jsonDecodeIndex) {
-    if (editorConsole) {
-        shutdownEditorConsole(state);
-    }
-
-    const char* rawPort = std::getenv("LUDORK_COMMAND_PORT");
-    if (rawPort == nullptr || *rawPort == '\0') {
-        return;
-    }
-    std::optional<unsigned short> port = readCommandPort();
+EditorConsole::EditorConsole(lua_State* owner) : state(owner) {
+    const auto port = readCommandPort();
     if (!port) {
-        std::cerr << "[Console] Invalid LUDORK_COMMAND_PORT." << std::endl;
+        throw std::runtime_error("Invalid LUDORK_COMMAND_PORT");
+    }
+    if (listener.listen(*port, sf::IpAddress::LocalHostV4) !=
+        sf::Socket::Status::Done) {
+        throw std::runtime_error("Failed to listen on 127.0.0.1:" +
+                                 std::to_string(*port));
+    }
+    listener.setBlocking(false);
+    lua_glue::detail::ProtectedCallOperation(
+        state,
+        [](lua_State* target) {
+            auto* self = static_cast<EditorConsole*>(lua_touserdata(target, 1));
+            lua_getfield(target, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
+            lua_getfield(target, -1, "cjson");
+            if (lua_getfield(target, -1, "decode") != LUA_TFUNCTION) {
+                return luaL_error(target,
+                                  "cjson decode function is not defined");
+            }
+            self->jsonDecodeReference = luaL_ref(target, LUA_REGISTRYINDEX);
+            createEnvironment(target, *self);
+            return 0;
+        },
+        this);
+}
+
+EditorConsole::~EditorConsole() {
+    shutdownProfiler();
+    if (!lua_checkstack(state, 1)) {
         return;
     }
-    if (!lua_isfunction(state, jsonDecodeIndex)) {
-        std::cerr << "[Console] JSON codec is not callable." << std::endl;
-        return;
-    }
-    jsonDecodeIndex = lua_absindex(state, jsonDecodeIndex);
-
-    std::unique_ptr<EditorConsoleImpl> runtime =
-        std::make_unique<EditorConsoleImpl>();
-    sf::Socket::Status status =
-        runtime->listener.listen(*port, sf::IpAddress::LocalHostV4);
-    if (status != sf::Socket::Status::Done) {
-        std::cerr << "[Console] Failed to listen on 127.0.0.1:" << *port
-                  << std::endl;
-        return;
-    }
-    runtime->listener.setBlocking(false);
-    runtime->state = state;
-    lua_pushvalue(state, jsonDecodeIndex);
-    runtime->jsonDecodeReference = luaL_ref(state, LUA_REGISTRYINDEX);
-    editorConsole = std::move(runtime);
+    luaL_unref(state, LUA_REGISTRYINDEX, environmentReference);
+    luaL_unref(state, LUA_REGISTRYINDEX, jsonDecodeReference);
+    luaL_unref(state, LUA_REGISTRYINDEX, inputInjectReference);
+    luaL_unref(state, LUA_REGISTRYINDEX, shutdownReference);
 }
 
-void updateEditorConsole(lua_State* state) {
-    LuaExecutionScope execution(state);
-    if (!execution.active() || !editorConsole ||
-        editorConsole->state != state || editorConsole->waiting ||
-        editorConsole->stopRequested) {
-        return;
-    }
-    pumpEditorMessages(*editorConsole);
+bool EditorConsole::canReceive() const {
+    return !stopRequested && (!waiting || (*waiting)());
 }
 
-void shutdownEditorConsole(lua_State* state) noexcept {
-    if (!editorConsole || editorConsole->state != state) {
-        return;
-    }
-    if (editorConsole->environmentReference != LUA_NOREF) {
-        luaL_unref(state, LUA_REGISTRYINDEX,
-                   editorConsole->environmentReference);
-        editorConsole->environmentReference = LUA_NOREF;
-    }
-    if (editorConsole->jsonDecodeReference != LUA_NOREF) {
-        luaL_unref(state, LUA_REGISTRYINDEX,
-                   editorConsole->jsonDecodeReference);
-        editorConsole->jsonDecodeReference = LUA_NOREF;
-    }
-    if (editorConsole->inputInjectReference != LUA_NOREF) {
-        luaL_unref(state, LUA_REGISTRYINDEX,
-                   editorConsole->inputInjectReference);
-        editorConsole->inputInjectReference = LUA_NOREF;
-    }
-    if (editorConsole->shutdownReference != LUA_NOREF) {
-        luaL_unref(state, LUA_REGISTRYINDEX, editorConsole->shutdownReference);
-        editorConsole->shutdownReference = LUA_NOREF;
-    }
-    disconnectClient(*editorConsole);
-    editorConsole->listener.close();
-    editorConsole.reset();
-}
-
-void setEditorCommandReloadHandler(lua_State* state,
-                                   EditorCommandReloadHandler handler) {
-    if (editorConsole && editorConsole->state == state) {
-        editorConsole->reloadHandler = handler;
+void EditorConsole::update() {
+    if (!waiting && !stopRequested) {
+        pumpEditorMessages(*this);
     }
 }
 
-void setEditorCommandBoolControlHandler(
-    lua_State* state, const char* name,
-    EditorCommandBoolControlHandler handler) {
-    if (!editorConsole || editorConsole->state != state || name == nullptr ||
-        *name == '\0' || handler == nullptr) {
-        return;
-    }
-    editorConsole->boolControlHandlers[name] = handler;
+std::uint64_t EditorConsole::connectionId() const noexcept {
+    return connection;
 }
 
-void clearEditorCommandBoolControlHandler(lua_State* state,
-                                          const char* name) noexcept {
-    if (!editorConsole || editorConsole->state != state || name == nullptr ||
-        *name == '\0') {
-        return;
-    }
-    editorConsole->boolControlHandlers.erase(name);
+bool EditorConsole::send(std::uint64_t id, std::string_view message) {
+    return id != 0 && connection == id && queueMessage(*this, message);
 }
 
-}  // namespace ludork::standard::runtime
-
-namespace ludork::standard {
-
-std::uint64_t editorConnectionId() {
-    LuaExecutionScope execution;
-    if (!execution.active() || !runtime::editorConsole ||
-        runtime::editorConsole->state != execution.state()) {
-        return 0;
-    }
-    return runtime::editorConsole->connectionId;
-}
-
-bool sendEditorMessage(std::uint64_t connectionId, std::string_view message) {
-    LuaExecutionScope execution;
-    if (!execution.active() || !runtime::editorConsole || connectionId == 0 ||
-        runtime::editorConsole->state != execution.state() ||
-        runtime::editorConsole->connectionId != connectionId) {
-        return false;
-    }
-    return runtime::queueMessage(*runtime::editorConsole, message);
-}
-
-void setEditorPauseHandlers(lua_State* state,
-                            EditorPauseHandlers handlers) noexcept {
-    LuaExecutionScope execution(state);
-    if (execution.active() && runtime::editorConsole &&
-        runtime::editorConsole->state == execution.state()) {
-        runtime::editorConsole->pauseHandlers = handlers;
-    }
-}
-
-EditorWaitResult pollEditorDebugMessages(lua_State* state,
-                                         std::string_view actionPrefix) {
-    LuaExecutionScope execution(state);
-    if (!execution.active() || !runtime::editorConsole ||
-        runtime::editorConsole->state != execution.state()) {
-        return EditorWaitResult::Disconnected;
-    }
-    auto& console = *runtime::editorConsole;
+EditorWaitResult EditorConsole::poll(std::string_view actionPrefix) {
+    auto& console = *this;
     if (!console.connected || !console.extension) {
         return EditorWaitResult::Disconnected;
     }
@@ -688,16 +628,16 @@ EditorWaitResult pollEditorDebugMessages(lua_State* state,
         return EditorWaitResult::Completed;
     }
     struct PollScope {
-        runtime::EditorConsoleImpl& console;
+        EditorConsole& console;
         ~PollScope() {
             console.debugActionPrefix = {};
         }
     } scope{console};
     console.debugActionPrefix = actionPrefix;
-    if (!runtime::pumpEditorMessages(console)) {
+    if (!pumpEditorMessages(console)) {
         return EditorWaitResult::Disconnected;
     }
-    if (console.stopRequested || isRuntimeStopping(console.state)) {
+    if (console.stopRequested || standard::isRuntimeStopping(console.state)) {
         if (console.pauseHandlers.stop) {
             console.pauseHandlers.stop();
         }
@@ -706,27 +646,22 @@ EditorWaitResult pollEditorDebugMessages(lua_State* state,
     return EditorWaitResult::Completed;
 }
 
-EditorWaitResult waitForEditorMessages(lua_State* state, bool startup,
-                                       const std::function<bool()>& waiting) {
-    LuaExecutionScope execution(state);
-    if (!execution.active() || !runtime::editorConsole ||
-        runtime::editorConsole->state != execution.state()) {
-        return EditorWaitResult::Disconnected;
-    }
-    auto& console = *runtime::editorConsole;
-    if (console.stopRequested || isRuntimeStopping(console.state)) {
+EditorWaitResult EditorConsole::wait(bool startup,
+                                     const std::function<bool()>& predicate) {
+    auto& console = *this;
+    if (console.stopRequested || standard::isRuntimeStopping(console.state)) {
         return EditorWaitResult::Stopped;
     }
     if (!console.extension || (!startup && !console.connected)) {
         return EditorWaitResult::Disconnected;
     }
-    if (console.waiting || !waiting) {
+    if (console.waiting || !predicate) {
         throw std::logic_error("Invalid nested editor wait");
     }
 
     using Clock = std::chrono::steady_clock;
     struct WaitScope {
-        runtime::EditorConsoleImpl& console;
+        EditorConsole& console;
         bool startup;
         Clock::time_point started = Clock::now();
 
@@ -736,14 +671,14 @@ EditorWaitResult waitForEditorMessages(lua_State* state, bool startup,
                 if (console.pauseHandlers.setPaused) {
                     console.pauseHandlers.setPaused(false);
                 }
-                asyncio::excludePausedTime(
+                EditorConsole::excludePausedTime(
                     std::chrono::duration<double>(Clock::now() - started)
                         .count());
             }
         }
     };
     WaitScope scope{console, startup};
-    console.waiting = &waiting;
+    console.waiting = &predicate;
     if (!startup && console.pauseHandlers.setPaused) {
         console.pauseHandlers.setPaused(true);
     }
@@ -754,16 +689,17 @@ EditorWaitResult waitForEditorMessages(lua_State* state, bool startup,
             !console.pauseHandlers.pumpEvents()) {
             console.stopRequested = true;
         }
-        if (!console.stopRequested && !runtime::pumpEditorMessages(console)) {
+        if (!console.stopRequested && !pumpEditorMessages(console)) {
             return EditorWaitResult::Disconnected;
         }
-        if (console.stopRequested || isRuntimeStopping(console.state)) {
+        if (console.stopRequested ||
+            standard::isRuntimeStopping(console.state)) {
             if (console.pauseHandlers.stop) {
                 console.pauseHandlers.stop();
             }
             return EditorWaitResult::Stopped;
         }
-        if (!waiting() &&
+        if (!predicate() &&
             (!startup || (console.output.empty() &&
                           console.extension->nextMessage().empty()))) {
             return EditorWaitResult::Completed;
@@ -776,105 +712,74 @@ EditorWaitResult waitForEditorMessages(lua_State* state, bool startup,
     }
 }
 
-void registerEditorCommandModule(lua_State* state, const char* moduleName,
-                                 const char* typeName, const char* methodName,
-                                 EditorCommandHandler handler) {
-    LuaExecutionScope execution(state);
-    if (!execution.active() || !runtime::editorConsole ||
-        runtime::editorConsole->state != state || !moduleName || !*moduleName ||
-        !typeName || !methodName) {
+void EditorConsole::registerCommand(const char* moduleName,
+                                    const char* typeName,
+                                    const char* methodName,
+                                    EditorCommandHandler handler) {
+    if (!moduleName || !*moduleName || !typeName || !methodName) {
         return;
     }
-    const int stackBase = lua_gettop(state);
-    if (lua_getglobal(state, moduleName) == LUA_TTABLE) {
-        auto& console = *runtime::editorConsole;
-        if (console.extension) {
-            console.extension->moduleRegistered(moduleName);
-        }
-        runtime::ensureEnvironment(state, console);
-        lua_rawgeti(state, LUA_REGISTRYINDEX, console.environmentReference);
-        lua_pushvalue(state, -2);
-        lua_setfield(state, -2, moduleName);
-        lua_pop(state, 1);
-        if (lua_getfield(state, -1, typeName) == LUA_TTABLE &&
-            lua_getfield(state, -1, methodName) == LUA_TFUNCTION) {
-            int& reference = runtime::commandHandlerReference(console, handler);
-            luaL_unref(state, LUA_REGISTRYINDEX, reference);
-            reference = luaL_ref(state, LUA_REGISTRYINDEX);
-        }
+    struct Registration {
+        EditorConsole& console;
+        const char* module;
+        const char* type;
+        const char* method;
+        EditorCommandHandler handler;
+        bool found{};
+    } registration{*this, moduleName, typeName, methodName, handler};
+    lua_glue::detail::ProtectedCallOperation(
+        state,
+        [](lua_State* target) {
+            auto& data = *static_cast<Registration*>(lua_touserdata(target, 1));
+            if (lua_getglobal(target, data.module) != LUA_TTABLE) {
+                return 0;
+            }
+            data.found = true;
+            lua_rawgeti(target, LUA_REGISTRYINDEX,
+                        data.console.environmentReference);
+            lua_pushvalue(target, -2);
+            lua_setfield(target, -2, data.module);
+            lua_pop(target, 1);
+            if (lua_getfield(target, -1, data.type) == LUA_TTABLE &&
+                lua_getfield(target, -1, data.method) == LUA_TFUNCTION) {
+                int& reference =
+                    commandHandlerReference(data.console, data.handler);
+                const int next = luaL_ref(target, LUA_REGISTRYINDEX);
+                luaL_unref(target, LUA_REGISTRYINDEX, reference);
+                reference = next;
+            }
+            return 0;
+        },
+        &registration);
+    if (registration.found && extension) {
+        extension->moduleRegistered(moduleName);
     }
-    lua_settop(state, stackBase);
 }
 
-void unregisterEditorCommandModule(lua_State* state, const char* moduleName,
-                                   EditorCommandHandler handler) noexcept {
-    LuaExecutionScope execution(state);
-    if (!execution.active() || !runtime::editorConsole ||
-        runtime::editorConsole->state != state || !moduleName || !*moduleName) {
+void EditorConsole::unregisterCommand(const char* moduleName,
+                                      EditorCommandHandler handler) noexcept {
+    if (!moduleName || !*moduleName || !lua_checkstack(state, 3)) {
         return;
     }
-    auto& console = *runtime::editorConsole;
-    int& reference = runtime::commandHandlerReference(console, handler);
+    int& reference = commandHandlerReference(*this, handler);
     luaL_unref(state, LUA_REGISTRYINDEX, reference);
     reference = LUA_NOREF;
-    if (console.environmentReference != LUA_NOREF) {
-        lua_rawgeti(state, LUA_REGISTRYINDEX, console.environmentReference);
-        lua_pushnil(state);
-        lua_setfield(state, -2, moduleName);
-        lua_pop(state, 1);
-    }
-}
-
-void installEditorMessageHandler(
-    lua_State* state, std::unique_ptr<EditorMessageHandler> handler) {
-    LuaExecutionScope execution(state);
-    if (!execution.active() || !runtime::editorConsole ||
-        runtime::editorConsole->state != state ||
-        runtime::editorConsole->extension || !handler) {
-        throw std::runtime_error("Editor bridge unavailable or already in use");
-    }
-    registerRuntimeCleanup(state, [](lua_State* owner) noexcept {
-        LuaExecutionScope cleanup(owner);
-        if (cleanup.active() && runtime::editorConsole &&
-            runtime::editorConsole->state == owner) {
-            runtime::editorConsole->extension.reset();
+    if (environmentReference != LUA_NOREF) {
+        const int base = lua_gettop(state);
+        lua_pushcfunction(state, [](lua_State* target) {
+            lua_pushnil(target);
+            const auto* name =
+                static_cast<const char* const*>(lua_touserdata(target, 2));
+            lua_setfield(target, 1, *name);
+            return 0;
+        });
+        lua_rawgeti(state, LUA_REGISTRYINDEX, environmentReference);
+        lua_pushlightuserdata(state, &moduleName);
+        if (lua_pcall(state, 2, 0, 0) != LUA_OK) {
+            writeLuaError(state);
+            lua_settop(state, base);
         }
-    });
-    runtime::editorConsole->extension = std::move(handler);
-}
-
-void registerEditorCommandReloadHandler(lua_State* state,
-                                        EditorCommandReloadHandler handler) {
-    LuaExecutionScope execution(state);
-    if (execution.active()) {
-        runtime::setEditorCommandReloadHandler(execution.state(), handler);
     }
 }
 
-void unregisterEditorCommandReloadHandler(lua_State* state) noexcept {
-    LuaExecutionScope execution(state);
-    if (execution.active()) {
-        runtime::setEditorCommandReloadHandler(execution.state(), nullptr);
-    }
-}
-
-void registerEditorCommandBoolControlHandler(
-    lua_State* state, const char* name,
-    EditorCommandBoolControlHandler handler) {
-    LuaExecutionScope execution(state);
-    if (!execution.active()) {
-        return;
-    }
-    runtime::setEditorCommandBoolControlHandler(state, name, handler);
-}
-
-void unregisterEditorCommandBoolControlHandler(lua_State* state,
-                                               const char* name) noexcept {
-    LuaExecutionScope execution(state);
-    if (!execution.active()) {
-        return;
-    }
-    runtime::clearEditorCommandBoolControlHandler(state, name);
-}
-
-}  // namespace ludork::standard
+}  // namespace ludork::editor_bridge

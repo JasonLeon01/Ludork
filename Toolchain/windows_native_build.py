@@ -5,6 +5,7 @@ import pathlib
 import subprocess
 
 from . import native_build_state
+from .build_tools import native_targets
 from .tool_paths import resolve_toolchain_directory
 from .tool_process import run
 from .windows_toolchain import (
@@ -31,13 +32,13 @@ def _run(command: list[str], project: pathlib.Path, environment: dict[str, str])
 
 
 def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib.Path,
-          luac_cache_file: pathlib.Path | None = None) -> None:
+          luac_cache_file: pathlib.Path | None = None, *, standalone: bool = False) -> None:
     with native_operation_lock(project):
-        _build(project, configuration, target, tools, luac_cache_file)
+        _build(project, configuration, target, tools, luac_cache_file, standalone)
 
 
 def _build(project: pathlib.Path, configuration: str, target: str, tools: pathlib.Path,
-           luac_cache_file: pathlib.Path | None) -> None:
+           luac_cache_file: pathlib.Path | None, standalone: bool) -> None:
     if not (project / "CMakeLists.txt").is_file():
         raise ValueError(f"CMakeLists.txt was not found: {project}")
     selected = project_compiler(project)
@@ -86,6 +87,7 @@ def _build(project: pathlib.Path, configuration: str, target: str, tools: pathli
         configure.extend(["-G", "MinGW Makefiles", f"-DCMAKE_C_COMPILER={toolchain.c_compiler}",
                           f"-DCMAKE_CXX_COMPILER={toolchain.path}", f"-DCMAKE_MAKE_PROGRAM={make}"])
     configure.extend([f"-DCMAKE_BUILD_TYPE={configuration}",
+                      f"-DLUDORK_BUILD_STANDALONE={'ON' if standalone else 'OFF'}",
                       f"-DLUDORK_TOOLCHAIN_DIRECTORY={toolchain_directory}",
                       f"-DLUDORK_SAVE_AS_LDC={environment.get('LUDORK_SAVE_AS_LDC', '0')}",
                       "-DLUDORK_BUILD_PREVIEW_HOST=ON"])
@@ -95,15 +97,16 @@ def _build(project: pathlib.Path, configuration: str, target: str, tools: pathli
         configure.append(f"-DLUDORK_LUAC_CACHE_FILE={luac}")
     before = scan_native_files(project)
     if target == "Main":
-        native_build_state.begin(project, configuration)
+        native_build_state.begin(project, configuration, standalone=standalone)
     try:
         _run(configure, project, environment)
-        command = ["cmake", "--build", str(directory), "--config", configuration, "--target", target,
+        targets = native_targets(project, configuration, target, standalone)
+        command = ["cmake", "--build", str(directory), "--config", configuration, "--target", *targets,
                    "--parallel", environment.get("CMAKE_BUILD_PARALLEL_LEVEL", str(os.cpu_count() or 1))]
         _run(command, project, environment)
         if project_compiler(project) != selected:
             raise ValueError("The project compiler changed during compilation. Build again.")
-        if target == "Main" and not native_build_state.complete(project, configuration):
+        if target == "Main" and not native_build_state.complete(project, configuration, standalone=standalone):
             raise ValueError("Native build verification failed.")
     finally:
         record_owned_files(project, toolchain, before)

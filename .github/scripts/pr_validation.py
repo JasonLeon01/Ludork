@@ -24,6 +24,9 @@ NATIVE_INPUTS = (
     "Game/Main.*",
     "Game/Assets/System/icon.ico",
     "tools/build_standalone.*",
+    "tools/pack_project.*",
+    "tools/linux_appimage_*.sh",
+    "tools/linux_host_tool.sh",
     "tools/runtime_formats/*",
 )
 MANAGED_INPUTS = (

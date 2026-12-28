@@ -9,7 +9,9 @@
 #include "Bindings.hpp"
 #include "Runtime/Asyncio.hpp"
 #include "Runtime/ClassRuntime/ClassRuntime.hpp"
-#include "Runtime/EditorConsole.hpp"
+#if LUDORK_WITH_EDITOR_BRIDGE
+#include "Runtime/EditorBridgeRuntime.hpp"
+#endif
 
 #include <LuaGlue/LuaGlue.hpp>
 
@@ -104,14 +106,6 @@ void initialize(lua_State* state, int cjsonIndex) {
                                JSON_EMPTY_ARRAY_METATABLE_KEY,
                            jsonEmptyArrayMetatable);
     binding::registerContainers(lua);
-    const lua_glue::Object jsonDecode =
-        cjson.raw_get<lua_glue::Object>("decode");
-    if (!jsonDecode.is<lua_glue::Function>()) {
-        throw std::runtime_error("cjson decode function is not defined");
-    }
-    jsonDecode.push(state);
-    runtime::initializeEditorConsole(state, -1);
-    lua_pop(state, 1);
     lua_pushcfunction(state, updateFromLua);
     lua_setglobal(state, "_LUDORK_STANDARD_UPDATE");
 }
@@ -125,7 +119,9 @@ void update(lua_State* state) {
                                            callbackError.size()) != 0) {
         throw std::runtime_error(callbackError.data());
     }
-    runtime::updateEditorConsole(state);
+#if LUDORK_WITH_EDITOR_BRIDGE
+    runtime::updateEditorBridge(state);
+#endif
     asyncio::update(lua_glue::StateView(state));
 }
 
@@ -148,7 +144,9 @@ void shutdown(lua_State* state) noexcept {
         if (execution.active()) {
             state = execution.state();
             lua_glue::StateView lua(state);
-            runtime::shutdownEditorConsole(state);
+#if LUDORK_WITH_EDITOR_BRIDGE
+            runtime::shutdownEditorBridge();
+#endif
             binding::shutdownFileBatch(lua);
             asyncio::shutdown(lua);
             binding::shutdownContainers(state);

@@ -1,6 +1,9 @@
 #include "TextureManagerImpl.hpp"
 #include <BatchWorkerPool.hpp>
 #include <FileWorkers.hpp>
+#if LUDORK_WITH_EDITOR_BRIDGE
+#include <EditorBridge.hpp>
+#endif
 
 #include <algorithm>
 #include <limits>
@@ -24,8 +27,20 @@ void TextureManagerImpl::initialize() {
         if (stopping_) {
             stopping_ = false;
             nextSequence_ = 0;
-            statistics_ = {};
+#if LUDORK_WITH_PROFILER
+            statistics_.reset();
+#endif
         }
+#if LUDORK_WITH_PROFILER
+#if LUDORK_WITH_EDITOR_BRIDGE
+        if (!ludork::standard::hasEditorBridge()) {
+            return;
+        }
+#endif
+        if (!statistics_) {
+            statistics_ = std::make_unique<TextureLoadingStatistics>();
+        }
+#endif
     });
 }
 
@@ -48,9 +63,10 @@ void TextureManagerImpl::shutdownWorkers() noexcept {
         ++generation_;
         for (const std::weak_ptr<RequestState>& weak : requests_) {
             if (const std::shared_ptr<RequestState> state = weak.lock()) {
-                if (!state->cancelled && state->entry != nullptr &&
+                if (statistics_ && !state->cancelled &&
+                    state->entry != nullptr &&
                     isPending(state->entry->ticket->stage)) {
-                    ++statistics_.cancelledCount;
+                    ++statistics_->cancelledCount;
                 }
                 state->cancelled = true;
             }
@@ -117,10 +133,14 @@ std::shared_ptr<TextureLoadRequest> TextureManagerImpl::request(
         cached = found->second->texture.lock();
         if (cached != nullptr) {
             entry = found->second;
-            ++statistics_.cacheHits;
+            if (statistics_) {
+                ++statistics_->cacheHits;
+            }
         } else if (isPending(found->second->ticket->stage)) {
             entry = found->second;
-            ++statistics_.mergedRequests;
+            if (statistics_) {
+                ++statistics_->mergedRequests;
+            }
         }
     }
     const bool newDecode = entry == nullptr;
@@ -235,7 +255,9 @@ void TextureManagerImpl::cancel(RequestState& state) noexcept {
             return request == nullptr || request.get() == &state;
         });
         if (isPending(entry.ticket->stage)) {
-            ++statistics_.cancelledCount;
+            if (statistics_) {
+                ++statistics_->cancelledCount;
+            }
             if (entry.requests.empty()) {
                 removeQueuedLocked(entry.ticket);
                 const auto previousBytes = readyBytes_;
@@ -286,7 +308,10 @@ bool TextureManagerImpl::hasReadyUploads() const noexcept {
 
 TextureLoadingStatistics TextureManagerImpl::statistics() const {
     const std::lock_guard lock(mutex_);
-    TextureLoadingStatistics result = statistics_;
+    if (!statistics_) {
+        return {};
+    }
+    TextureLoadingStatistics result = *statistics_;
     result.pendingRequests = queued_.size();
     result.decodingRequests = activeDecodes_;
     result.readyRequests = ready_.size();

@@ -15,8 +15,8 @@ from .package_process import run
 from .packaging_constants import (
     CPP_TEMPLATE_NAMES,
     EDITOR_CACHE_DIRECTORY,
+    EDITOR_MODULE_LIBRARIES,
     IDE_DIRECTORIES,
-    LIVE_DEBUG_LIBRARY,
     NATIVE_BUILD_DIRECTORIES,
     NATIVE_ENUM_DIRECTORIES,
     NATIVE_LUA_FILES,
@@ -423,7 +423,8 @@ def validate_standalone_runtime_layout(
     binaries = template / "Binaries"
     if not binaries.is_dir():
         raise ValueError(f"Standalone runtime directory was not found: {binaries}")
-    _require_file(binaries / LIVE_DEBUG_LIBRARY[platform])
+    for name in EDITOR_MODULE_LIBRARIES[platform]:
+        _require_file(binaries / name)
     if windows:
         _require_file(binaries / "Main.exe")
     else:
@@ -507,7 +508,9 @@ def validate_templates(
                              "build-web", "dist", *GENERATED_IDE_PATHS):
                 _require_absent(template / relative)
             _require_file(template / "Engine/PreviewHost/CMakeLists.txt")
+            _require_file(template / "Engine/EditorBridge/CMakeLists.txt")
             _require_file(template / "Engine/LiveDebug/CMakeLists.txt")
+            _require_file(template / "Engine/cmake/ValidateEditorModuleConfiguration.cmake")
             _require_file(template / "Engine/AppleProject/Build.sh")
             _require_file(template / "Engine/AppleProject/ServerConfig.cmake")
             _require_file(template / "Engine/PlatformHosts/Web/index.html")

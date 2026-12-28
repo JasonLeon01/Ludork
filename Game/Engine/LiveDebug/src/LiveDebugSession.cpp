@@ -29,9 +29,10 @@ LuaValue currentScene(lua_State* state) {
 }
 
 std::string resolveView(lua_State* state, View& view, std::string& key) {
-    auto scene = currentScene(state);
-    if (scene.isNil() || !isInstance(scene, "Source.Scenes.MapSceneBase") ||
-        !scene.method("isGameplayRequestActive").truthy()) {
+    auto scene = LuaValue::module(state, "GlobalFunctions.Context")
+                     .get("GetActiveMapScene")
+                     .call();
+    if (scene.isNil()) {
         return "no_scene";
     }
     auto instance = scene.method("getGameInstance");

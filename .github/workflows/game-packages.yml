@@ -249,7 +249,7 @@ jobs:
 
       - name: Prepare and export the Empty project
         if: env.SKIP_TARGET != 'true'
-        run: python -X utf8 .github/scripts/game_package_check.py prepare obj/game-templates obj/game-editor
+        run: python -X utf8 .github/scripts/game_package_check.py prepare obj/game-templates obj/game-editor --target ${{ matrix.target }}
 
       - name: Build ${{ matrix.target }} game package
         if: env.SKIP_TARGET != 'true'

@@ -35,6 +35,7 @@ from .packaging_constants import (
     EXIT_TOOLCHAIN,
 )
 from .packaging_metadata import PackageMetadata, add_package_arguments, read_package_metadata
+from .performance_monitor_pack import add_monitor_argument
 from .ldpak import validate_runtime_ldpak_layout
 from .ios_device import device_identifier
 from .ios_device import has_available_iphone
@@ -150,6 +151,7 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--probe-device", action="store_true")
     add_resource_arguments(parser)
     parser.add_argument("--enable-virtual-joystick", action="store_true")
+    add_monitor_argument(parser)
     parser.add_argument("--sign", action="store_true")
     parser.add_argument("--export-to-iphone", action="store_true")
     parser.add_argument("--team-id")

@@ -46,8 +46,20 @@ export LUDORK_HOST_INPUTS="${resources%/*}/host-inputs"
 mkdir -p -- "$LUDORK_HOST_INPUTS"
 (
     cd "$src"
-    rsync -rltR Application Engine/Source Engine/Runtime Engine/Standard Engine/ThirdParty/LuaSF/include \
-        Scripts "$LUDORK_HOST_INPUTS/"
+    host_inputs=(
+        Application
+        Engine/Source
+        Engine/Runtime
+        Engine/Standard
+        Engine/ThirdParty/LuaSF/include
+        Scripts
+    )
+    for optional in Engine/EditorBridge Engine/LiveDebug; do
+        if [[ -d "$optional" ]]; then
+            host_inputs+=("$optional")
+        fi
+    done
+    rsync -rltR "${host_inputs[@]}" "$LUDORK_HOST_INPUTS/"
 )
 
 # Include the host tool identity in the generators' CMake input dependencies.

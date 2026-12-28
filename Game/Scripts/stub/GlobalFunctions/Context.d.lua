@@ -13,6 +13,9 @@ function Context.RequireGraphParent() end
 ---@return unknown
 function Context.GetGraphOwner() end
 
+---@return Source.Scenes.MapSceneBase | nil
+function Context.GetActiveMapScene() end
+
 ---@return Source.Scenes.SceneMap.SceneMap
 function Context.RequireSceneMap() end
 

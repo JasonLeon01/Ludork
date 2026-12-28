@@ -124,12 +124,18 @@ if "%USE_LDPAK%"=="1" (
     "%TOOLCHAIN_DIRECTORY%\ludork-assets.exe" validate-ldpak-source "%PROJECT_DIR%"
     if errorlevel 1 exit /b 1
 )
-robocopy "%PROJECT_DIR%" "%DIST_DIR%" /E /XF *.proj *.pdb *.anim.json *.py *.pyc *.pyo LudorkPreview-*.bin LudorkUiPreview-*.bin ^
-    "%PROJECT_DIR%\Binaries\LudorkLiveDebug.dll" "%PROJECT_DIR%\Binaries\LudorkLiveDebug.dll.manifest" ^
-    "%PROJECT_DIR%\Binaries\LudorkLiveDebug.lib" "%PROJECT_DIR%\Binaries\LudorkLiveDebug.exp" "%PROJECT_DIR%\Binaries\LudorkLiveDebug.ilk" ^
-    "%PROJECT_DIR%\Binaries\LudorkLiveDebug.dll.a" "%PROJECT_DIR%\Binaries\libLudorkLiveDebug.dll.a" ^
-    "%PROJECT_DIR%\Binaries\PreviewHost.exe" "%PROJECT_DIR%\Binaries\PreviewHostRuntime.dll" "%PROJECT_DIR%\Binaries\UiPreviewHost.exe" "%PROJECT_DIR%\Binaries\UiPreviewHostRuntime.dll" ^
-    /XD "%DIST_ROOT%" "%DIST_DIR%" "%PROJECT_DIR%\%EDITOR_CACHE_DIRECTORY%" "%PROJECT_DIR%\Cache" "%PROJECT_DIR%\Engine\LiveDebug" "%PROJECT_DIR%\Engine\PreviewHost" "%PROJECT_DIR%\Engine\UiPreviewHost" build bin dist dist-luac .venv __pycache__ /NFL /NDL /NJH /NJS /NP
+set "STANDALONE_EXCLUDED_FILES=*.proj *.pdb *.anim.json *.py *.pyc *.pyo LudorkPreview-*.bin LudorkUiPreview-*.bin"
+set "STANDALONE_EXCLUDED_DIRS=build bin dist dist-luac .venv __pycache__"
+robocopy "%PROJECT_DIR%" "%DIST_DIR%" /E /XF %STANDALONE_EXCLUDED_FILES% ^
+    /XD "%PROJECT_DIR%\Binaries" "%DIST_ROOT%" "%DIST_DIR%" "%PROJECT_DIR%\%EDITOR_CACHE_DIRECTORY%" "%PROJECT_DIR%\Cache" ^
+    "%PROJECT_DIR%\Engine\EditorBridge" "%PROJECT_DIR%\Engine\LiveDebug" "%PROJECT_DIR%\Engine\PreviewHost" "%PROJECT_DIR%\Engine\UiPreviewHost" ^
+    %STANDALONE_EXCLUDED_DIRS% /NFL /NDL /NJH /NJS /NP
+if errorlevel 8 exit /b %errorlevel%
+
+robocopy "%PROJECT_DIR%\Binaries" "%DIST_DIR%\Binaries" /E /XF %STANDALONE_EXCLUDED_FILES% ^
+    LudorkEditorBridge.* libLudorkEditorBridge.* LudorkLiveDebug.* libLudorkLiveDebug.* ^
+    PreviewHost.exe PreviewHostRuntime.dll UiPreviewHost.exe UiPreviewHostRuntime.dll ^
+    /XD %STANDALONE_EXCLUDED_DIRS% /NFL /NDL /NJH /NJS /NP
 if errorlevel 8 exit /b %errorlevel%
 
 if not exist "%DIST_DIR%\Main.exe" (

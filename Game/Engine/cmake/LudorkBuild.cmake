@@ -227,6 +227,8 @@ function(ludork_add_impl_boundary_validation_target target project_root)
         "${project_root}/Engine/Source/*"
         "${project_root}/Engine/Runtime/*"
         "${project_root}/Engine/Standard/*"
+        "${project_root}/Engine/EditorBridge/*"
+        "${project_root}/Engine/LiveDebug/*"
         "${project_root}/Application/*"
         "${project_root}/Scripts/*"
         "${project_root}/Engine/ThirdParty/LuaSF/include/*")

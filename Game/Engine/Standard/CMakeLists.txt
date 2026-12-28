@@ -9,13 +9,9 @@ if(LUDORK_WITH_LUA)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
     list(FILTER LUDORK_STANDARD_SOURCES EXCLUDE REGEX
         ".*/src/Runtime/ClassRuntime/.*\\.cpp$")
-    if(EMSCRIPTEN)
-        list(FILTER LUDORK_STANDARD_SOURCES EXCLUDE REGEX
-            ".*/src/Runtime/EditorConsole\\.cpp$")
-    else()
-        list(FILTER LUDORK_STANDARD_SOURCES EXCLUDE REGEX
-            ".*/src/Runtime/EditorConsoleWeb\\.cpp$")
-    endif()
+    set(editor_bridge_runtime "${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime/EditorBridgeRuntime.cpp")
+    list(REMOVE_ITEM LUDORK_STANDARD_SOURCES "${editor_bridge_runtime}")
+    list(APPEND LUDORK_STANDARD_SOURCES "$<${LUDORK_WITH_EDITOR_BRIDGE}:${editor_bridge_runtime}>")
 else()
     set(LUDORK_STANDARD_SOURCES
         src/Core/BackgroundTask.cpp
@@ -77,7 +73,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
 endif()
 if(LUDORK_WITH_LUA)
     target_link_libraries(LudorkStandard
-        PRIVATE LuaGlue::LuaGlue LuaSF::LuaSF LuaSF::Lua SFML::Network)
+        PRIVATE LuaGlue::LuaGlue LuaSF::LuaSF LuaSF::Lua)
     if(WIN32)
         target_link_libraries(LudorkStandard PRIVATE Psapi)
     elseif(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")

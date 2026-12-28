@@ -1,217 +1,332 @@
 #include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include "PerformanceProfiler.hpp"
+#if defined(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+#include "PerformanceMonitor.hpp"
+#endif
 
+#if LUDORK_WITH_EDITOR_BRIDGE
+#include <ProfilerControl.hpp>
+#endif
+#include <ProfilerHooks.hpp>
 #include <SystemServices.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iomanip>
 #include <iostream>
+#include <locale>
 #include <sstream>
 #include <utility>
 
-std::atomic_bool PerformanceProfiler::enabled_ = false;
 std::atomic_uint64_t PerformanceProfiler::generation_ = 0;
 std::mutex PerformanceProfiler::mutex_;
 std::chrono::steady_clock::time_point PerformanceProfiler::epoch_;
 std::optional<std::chrono::steady_clock::time_point>
     PerformanceProfiler::previousMainFrameStart_;
-std::optional<std::chrono::steady_clock::time_point>
-    PerformanceProfiler::batchStart_;
+#if defined(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+std::deque<PerformanceProfiler::Batch> PerformanceProfiler::pending_;
+std::uint64_t PerformanceProfiler::nextSequence_ = 1;
+#endif
 std::vector<PerformanceProfiler::MainFrameRecord>
     PerformanceProfiler::mainFrames_;
 std::vector<PerformanceProfiler::LogicTickRecord>
     PerformanceProfiler::logicTicks_;
 std::uint64_t PerformanceProfiler::droppedLogicTicks_ = 0;
-thread_local double PerformanceProfiler::presentWaitMilliseconds_ = 0.0;
-thread_local std::optional<PerformanceProfiler::PendingWorldStreamingRecord>
-    PerformanceProfiler::pendingWorldStreaming_;
+thread_local PerformanceProfiler::Frame PerformanceProfiler::frame_;
 
-bool PerformanceProfiler::isEnabled() noexcept {
-    return enabled_.load(std::memory_order_acquire);
+#if LUDORK_WITH_EDITOR_BRIDGE
+namespace ludork::editor_bridge {
+
+void setProfilerEnabled(bool enabled) {
+    PerformanceProfiler::setEnabled(enabled);
 }
 
+void shutdownProfiler() noexcept {
+    PerformanceProfiler::shutdown();
+}
+
+}  // namespace ludork::editor_bridge
+#endif
+
 void PerformanceProfiler::setEnabled(bool enabled) {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    enabled_.store(false, std::memory_order_release);
+    static constexpr ludork::global::ProfilerHooks hooks{
+        &mark, &recordTextures, &recordWorldStreaming, &finish, &resume};
+    const std::lock_guard lock(mutex_);
+    ludork::global::setProfilerHooks(nullptr);
     resetLocked(std::chrono::steady_clock::now());
-    enabled_.store(enabled, std::memory_order_release);
+#if defined(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+    nextSequence_ = 1;
+#endif
+    if (enabled) {
+        ludork::global::setProfilerHooks(&hooks);
+    }
+}
+
+void PerformanceProfiler::resume() {
+    const std::lock_guard lock(mutex_);
+    if (ludork::global::activeProfiler() != nullptr) {
+        resetLocked(std::chrono::steady_clock::now());
+    }
 }
 
 void PerformanceProfiler::shutdown() noexcept {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    enabled_.store(false, std::memory_order_release);
+    const std::lock_guard lock(mutex_);
+    ludork::global::setProfilerHooks(nullptr);
     resetLocked({});
 }
 
-void PerformanceProfiler::beginMainFrame() noexcept {
-    presentWaitMilliseconds_ = 0.0;
-}
-
-void PerformanceProfiler::addPresentWait(double millisecondsValue) noexcept {
-    if (!isEnabled() || !std::isfinite(millisecondsValue) ||
-        millisecondsValue <= 0.0) {
+void PerformanceProfiler::mark(
+    ludork::global::ProfilerHooks::Event event) noexcept {
+    using Event = ludork::global::ProfilerHooks::Event;
+    Frame& frame = frame_;
+    if (event == Event::Cancel) {
+        frame = {};
         return;
     }
-    presentWaitMilliseconds_ += millisecondsValue;
+    const auto now = std::chrono::steady_clock::now();
+    switch (event) {
+        case Event::Begin:
+            frame = {};
+            frame.generation = generation_.load(std::memory_order_acquire);
+            frame.start = frame.phaseStart = now;
+            break;
+        case Event::RuntimeDone:
+            frame.main.runtimeMilliseconds =
+                milliseconds(now - frame.phaseStart);
+            frame.phaseStart = now;
+            break;
+        case Event::InputDone:
+            frame.main.inputMilliseconds = milliseconds(now - frame.phaseStart);
+            frame.phaseStart = now;
+            break;
+        case Event::TextureUploadDone:
+            frame.main.textureUploadMilliseconds =
+                milliseconds(now - frame.phaseStart);
+            frame.phaseStart = now;
+            break;
+        case Event::LogicBegin:
+            frame.logicStart = frame.logicPhaseStart = now;
+            break;
+        case Event::SceneTickDone:
+            frame.logic.sceneTickMilliseconds =
+                milliseconds(now - frame.logicPhaseStart);
+            frame.logicPhaseStart = now;
+            break;
+        case Event::MaintenanceDone:
+            frame.logic.maintenanceMilliseconds +=
+                milliseconds(now - frame.logicPhaseStart);
+            break;
+        case Event::FixedTickBegin:
+            frame.logicPhaseStart = now;
+            break;
+        case Event::FixedTickDone:
+            frame.logic.fixedTickMilliseconds +=
+                milliseconds(now - frame.logicPhaseStart);
+            ++frame.logic.fixedSteps;
+            frame.logicPhaseStart = now;
+            break;
+        case Event::LogicDone:
+            frame.logic.iterationMilliseconds =
+                milliseconds(now - frame.logicStart);
+            frame.main.runtimeMilliseconds += frame.logic.iterationMilliseconds;
+            frame.phaseStart += now - frame.logicStart;
+            recordLogicTick();
+            break;
+        case Event::UiUpdateDone:
+            frame.main.uiUpdateMilliseconds +=
+                milliseconds(now - frame.phaseStart);
+            frame.phaseStart = now;
+            break;
+        case Event::RenderDone:
+            frame.main.renderCpuMilliseconds +=
+                milliseconds(now - frame.phaseStart);
+            break;
+        case Event::PhaseBegin:
+            frame.phaseStart = now;
+            break;
+        case Event::LateTickDone:
+            frame.main.lateUpdateMilliseconds =
+                milliseconds(now - frame.phaseStart);
+            break;
+        case Event::PresentWaitBegin:
+            frame.presentStart = now;
+            break;
+        case Event::PresentWaitDone:
+            frame.main.presentWaitMilliseconds +=
+                milliseconds(now - frame.presentStart);
+            break;
+        case Event::AudioDone:
+            frame.main.audioMilliseconds = milliseconds(now - frame.phaseStart);
+            frame.main.activeMilliseconds = milliseconds(now - frame.start);
+            break;
+        case Event::Cancel:
+            break;
+    }
 }
 
-void PerformanceProfiler::recordMainFrame(
-    const MainFramePerformanceMeasurement& measurement) {
-    if (!isEnabled()) {
-        return;
+void PerformanceProfiler::recordTextures(
+    const TextureLoadingStatistics& statistics) noexcept {
+    frame_.main.textureStreaming = statistics;
+}
+
+void PerformanceProfiler::finish(int targetFps) noexcept {
+    try {
+        submit(targetFps);
+    } catch (...) {
+        shutdown();
+        std::fputs("[Profiler] Failed to submit sample. Monitoring stopped.\n",
+                   stderr);
     }
-    std::optional<Batch> completedBatch;
-    {
-        const std::lock_guard<std::mutex> lock(mutex_);
-        if (!enabled_.load(std::memory_order_relaxed) ||
-            measurement.start < epoch_) {
+}
+
+bool PerformanceProfiler::isCurrentFrameLocked() noexcept {
+    return ludork::global::activeProfiler() != nullptr &&
+           frame_.generation == generation_.load(std::memory_order_relaxed) &&
+           frame_.start >= epoch_;
+}
+
+void PerformanceProfiler::recordLogicTick() noexcept {
+    try {
+        const std::lock_guard lock(mutex_);
+        if (!isCurrentFrameLocked()) {
             return;
         }
-        MainFrameRecord record;
-        record.timeSeconds = std::max(0.0, seconds(measurement.start - epoch_));
-        record.activeMilliseconds =
-            std::max(0.0, milliseconds(measurement.end - measurement.start));
-        record.intervalMilliseconds =
-            previousMainFrameStart_.has_value()
-                ? std::max(0.0, milliseconds(measurement.start -
-                                             *previousMainFrameStart_))
-                : record.activeMilliseconds;
-        record.runtimeMilliseconds =
-            std::max(0.0, measurement.runtimeMilliseconds);
-        record.sceneOperationsMilliseconds =
-            std::max(0.0, measurement.sceneOperationsMilliseconds);
-        record.inputMilliseconds = std::max(0.0, measurement.inputMilliseconds);
-        record.textureUploadMilliseconds =
-            std::max(0.0, measurement.textureUploadMilliseconds);
-        record.textureStreaming = measurement.textureStreaming;
-        record.uiUpdateMilliseconds =
-            std::max(0.0, measurement.uiUpdateMilliseconds);
-        record.presentWaitMilliseconds =
-            std::max(0.0, presentWaitMilliseconds_);
-        record.renderCpuMilliseconds =
-            std::max(0.0, measurement.renderMilliseconds -
-                              record.presentWaitMilliseconds);
-        record.lateUpdateMilliseconds =
-            std::max(0.0, measurement.lateUpdateMilliseconds);
-        record.audioMilliseconds = std::max(0.0, measurement.audioMilliseconds);
-        presentWaitMilliseconds_ = 0.0;
-        previousMainFrameStart_ = measurement.start;
-        if (!batchStart_.has_value()) {
-            batchStart_ = measurement.start;
+        if (logicTicks_.size() >=
+            ludork::generated::editor::ProfilerMaxLogicTicks) {
+            ++droppedLogicTicks_;
+            return;
         }
-        mainFrames_.push_back(record);
-        if (mainFrames_.size() ==
-            ludork::generated::editor::ProfilerSampleFrames) {
-            const double elapsedSeconds =
-                seconds(measurement.end - *batchStart_);
-            Batch batch;
-            batch.generation = generation_.load(std::memory_order_relaxed);
-            batch.fps =
-                elapsedSeconds > 0.0
-                    ? static_cast<double>(
-                          ludork::generated::editor::ProfilerSampleFrames) /
-                          elapsedSeconds
-                    : 0.0;
-            batch.memoryMegabytes = ludork::standard::processMemoryMegabytes();
-            batch.targetFps = measurement.targetFps;
-            batch.mainFrames.swap(mainFrames_);
-            batch.logicTicks.swap(logicTicks_);
-            batch.droppedLogicTicks = std::exchange(droppedLogicTicks_, 0);
-            batchStart_.reset();
-            completedBatch = std::move(batch);
-        }
-    }
-    if (completedBatch.has_value()) {
-        emit(std::move(*completedBatch));
+        frame_.logic.timeSeconds = seconds(frame_.logicStart - epoch_);
+        logicTicks_.push_back(frame_.logic);
+    } catch (...) {
+        shutdown();
+        std::fputs(
+            "[Profiler] Failed to record logic tick. Monitoring stopped.\n",
+            stderr);
     }
 }
 
-void PerformanceProfiler::recordLogicTick(
-    const LogicTickPerformanceMeasurement& measurement) {
-    std::optional<PendingWorldStreamingRecord> pendingWorldStreaming =
-        std::exchange(pendingWorldStreaming_, std::nullopt);
-    if (!isEnabled()) {
+void PerformanceProfiler::submit(int targetFps) {
+    std::unique_lock lock(mutex_);
+    if (!isCurrentFrameLocked()) {
         return;
     }
-    const std::lock_guard<std::mutex> lock(mutex_);
-    if (!enabled_.load(std::memory_order_relaxed) ||
-        measurement.start < epoch_) {
+
+    Frame& frame = frame_;
+    frame.main.timeSeconds = seconds(frame.start - epoch_);
+    if (previousMainFrameStart_) {
+        frame.main.intervalMilliseconds =
+            milliseconds(frame.start - *previousMainFrameStart_);
+    }
+    previousMainFrameStart_ = frame.start;
+    frame.main.renderCpuMilliseconds =
+        std::max(0.0, frame.main.renderCpuMilliseconds -
+                          frame.main.presentWaitMilliseconds);
+    mainFrames_.push_back(frame.main);
+    if (mainFrames_.size() != ludork::generated::editor::ProfilerSampleFrames) {
         return;
     }
-    if (logicTicks_.size() >=
-        ludork::generated::editor::ProfilerMaxLogicTicks) {
-        ++droppedLogicTicks_;
-        return;
+    Batch batch;
+    batch.generation = generation_.load(std::memory_order_relaxed);
+    batch.targetFps = targetFps;
+    batch.mainFrames.swap(mainFrames_);
+    batch.logicTicks.swap(logicTicks_);
+    batch.droppedLogicTicks = std::exchange(droppedLogicTicks_, 0);
+#if defined(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+    constexpr std::size_t queueCapacity = 3;
+    batch.sequence = nextSequence_++;
+    if (pending_.size() == queueCapacity) {
+        pending_.pop_front();
     }
-    LogicTickRecord record;
-    record.timeSeconds = std::max(0.0, seconds(measurement.start - epoch_));
-    record.iterationMilliseconds =
-        std::max(0.0, milliseconds(measurement.end - measurement.start));
-    record.sceneTickMilliseconds =
-        std::max(0.0, measurement.sceneTickMilliseconds);
-    record.maintenanceMilliseconds =
-        std::max(0.0, measurement.maintenanceMilliseconds);
-    record.fixedTickMilliseconds =
-        std::max(0.0, measurement.fixedTickMilliseconds);
-    record.sleepMilliseconds = std::max(0.0, measurement.sleepMilliseconds);
-    record.fixedSteps = std::max(0, measurement.fixedSteps);
-    if (pendingWorldStreaming.has_value() &&
-        pendingWorldStreaming->generation ==
-            generation_.load(std::memory_order_relaxed)) {
-        record.worldStreaming = pendingWorldStreaming->measurement;
+    pending_.push_back(std::move(batch));
+    PerformanceMonitor::instance().wake();
+#else
+    lock.unlock();
+    const std::string message =
+        std::string(ludork::generated::editor::ProfilerPrefix) +
+        serialize(batch) + '\n';
+    lock.lock();
+    if (ludork::global::activeProfiler() != nullptr &&
+        batch.generation == generation_.load(std::memory_order_relaxed)) {
+        std::cout.write(message.data(),
+                        static_cast<std::streamsize>(message.size()));
+        std::cout.flush();
     }
-    logicTicks_.push_back(record);
+#endif
 }
 
 void PerformanceProfiler::recordWorldStreaming(
-    const WorldStreamingPerformanceMeasurement& measurement) {
-    if (!isEnabled()) {
-        return;
-    }
+    const ludork::global::ProfilerHooks::WorldStreaming& measurement) noexcept {
     const auto nonnegative = [](int value) {
         return std::max(0, value);
     };
-    PendingWorldStreamingRecord record;
-    record.generation = generation_.load(std::memory_order_acquire);
-    record.measurement.queueDepth = nonnegative(measurement.queueDepth);
-    record.measurement.reading = nonnegative(measurement.reading);
-    record.measurement.prepared = nonnegative(measurement.prepared);
-    record.measurement.active = nonnegative(measurement.active);
-    record.measurement.dormant = nonnegative(measurement.dormant);
-    record.measurement.cacheBytes = static_cast<std::uint64_t>(
+    WorldStreamingRecord& record = frame_.logic.worldStreaming.emplace();
+    record.queueDepth = nonnegative(measurement.queueDepth);
+    record.reading = nonnegative(measurement.reading);
+    record.prepared = nonnegative(measurement.prepared);
+    record.active = nonnegative(measurement.active);
+    record.dormant = nonnegative(measurement.dormant);
+    record.cacheBytes = static_cast<std::uint64_t>(
         std::max<std::int64_t>(0, measurement.cacheBytes));
-    record.measurement.publishMilliseconds =
+    record.publishMilliseconds =
         std::isfinite(measurement.publishMilliseconds)
             ? std::max(0.0, measurement.publishMilliseconds)
             : 0.0;
-    record.measurement.visibleTileChunks =
-        nonnegative(measurement.visibleTileChunks);
-    record.measurement.activeActors = nonnegative(measurement.activeActors);
-    pendingWorldStreaming_ = std::move(record);
+    record.visibleTileChunks = nonnegative(measurement.visibleTileChunks);
+    record.activeActors = nonnegative(measurement.activeActors);
 }
 
 void PerformanceProfiler::resetLocked(
     std::chrono::steady_clock::time_point epoch) {
     epoch_ = epoch;
     previousMainFrameStart_.reset();
-    batchStart_.reset();
+#if defined(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+    pending_.clear();
+#endif
     mainFrames_.clear();
     logicTicks_.clear();
     droppedLogicTicks_ = 0;
-    presentWaitMilliseconds_ = 0.0;
     generation_.fetch_add(1, std::memory_order_release);
 }
 
-void PerformanceProfiler::emit(Batch batch) {
+#if defined(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+std::optional<PerformanceProfiler::Sample> PerformanceProfiler::takeSample() {
+    std::unique_lock lock(mutex_);
+    if (pending_.empty()) {
+        return std::nullopt;
+    }
+    Batch batch = std::move(pending_.front());
+    pending_.pop_front();
+    lock.unlock();
+    std::string json = serialize(batch);
+    if (batch.generation != generation_.load(std::memory_order_acquire)) {
+        return std::nullopt;
+    }
+    return Sample{batch.sequence, batch.generation, std::move(json)};
+}
+#endif
+
+std::string PerformanceProfiler::serialize(const Batch& batch) {
     const auto finite = [](double value) {
         return std::isfinite(value) ? std::max(0.0, value) : 0.0;
     };
+    double total = 0.0;
+    std::size_t intervals = 0;
+    for (const MainFrameRecord& frame : batch.mainFrames) {
+        if (frame.intervalMilliseconds > 0.0) {
+            total += frame.intervalMilliseconds;
+            ++intervals;
+        }
+    }
+    const double fps =
+        total > 0.0 ? 1000.0 * static_cast<double>(intervals) / total : 0.0;
     std::ostringstream output;
-    output << std::setprecision(10) << ludork::generated::editor::ProfilerPrefix
+    output.imbue(std::locale::classic());
+    output << std::setprecision(10)
            << "{\"v\":" << ludork::generated::editor::ProfilerVersion
-           << ",\"fps\":" << finite(batch.fps)
-           << ",\"memory\":" << finite(batch.memoryMegabytes)
+           << ",\"fps\":" << finite(fps) << ",\"memory\":"
+           << finite(ludork::standard::processMemoryMegabytes())
            << ",\"sampleFrames\":"
            << ludork::generated::editor::ProfilerSampleFrames
            << ",\"targetFps\":";
@@ -239,7 +354,7 @@ void PerformanceProfiler::emit(Batch batch) {
                << ",\"presentWait\":" << finite(record.presentWaitMilliseconds)
                << ",\"lateUpdate\":" << finite(record.lateUpdateMilliseconds)
                << ",\"audio\":" << finite(record.audioMilliseconds);
-        const TextureManager::Statistics& textures = record.textureStreaming;
+        const TextureLoadingStatistics& textures = record.textureStreaming;
         output << ",\"" << ludork::generated::editor::ProfilerTextureStreaming
                << "\":{\"cacheHits\":" << textures.cacheHits
                << ",\"mergedRequests\":" << textures.mergedRequests
@@ -287,16 +402,8 @@ void PerformanceProfiler::emit(Batch batch) {
         }
         output << '}';
     }
-    output << "],\"droppedLogicTicks\":" << batch.droppedLogicTicks << "}\n";
-    const std::string message = output.str();
-    const std::lock_guard<std::mutex> lock(mutex_);
-    if (!enabled_.load(std::memory_order_relaxed) ||
-        batch.generation != generation_.load(std::memory_order_acquire)) {
-        return;
-    }
-    std::cout.write(message.data(),
-                    static_cast<std::streamsize>(message.size()));
-    std::cout.flush();
+    output << "],\"droppedLogicTicks\":" << batch.droppedLogicTicks << '}';
+    return output.str();
 }
 
 double PerformanceProfiler::milliseconds(

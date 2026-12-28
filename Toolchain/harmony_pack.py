@@ -45,6 +45,7 @@ from .packaging_constants import (
 )
 from .packaging_names import read_app_name
 from .packaging_metadata import PackageMetadata, add_package_arguments, read_package_metadata
+from .performance_monitor_pack import add_monitor_argument, check_monitor_project, monitor_cmake
 from .resource_constants import PACKAGE_EXTENSION, RESOURCE_PACKAGES
 from .ui_property_values import UiAssetError
 from Toolchain.compile_lua import resolve_luac
@@ -135,6 +136,7 @@ class PackContext:
     bundle_name: str
     use_luac: bool
     enable_virtual_joystick: bool
+    enable_performance_monitor: bool
     encrypt_shaders: bool
     encrypt_data: bool
     encrypt_saves: bool
@@ -285,6 +287,8 @@ def create_context(arguments: argparse.Namespace) -> PackContext:
     if sys.platform != "darwin" or platform.machine() != "arm64":
         raise PackError("HarmonyOS packaging requires Apple Silicon macOS.", EXIT_TOOLCHAIN)
     project_dir = resolve_project(arguments.project_folder)
+    if arguments.enable_performance_monitor:
+        check_monitor_project(project_dir)
     metadata = read_package_metadata(project_dir, arguments.version, arguments.dev)
     if arguments.use_ldpak:
         validate_ldpak_source(project_dir)
@@ -313,6 +317,7 @@ def create_context(arguments: argparse.Namespace) -> PackContext:
         bundle_name=bundle_name,
         use_luac=arguments.compile_lua,
         enable_virtual_joystick=arguments.enable_virtual_joystick,
+        enable_performance_monitor=arguments.enable_performance_monitor,
         encrypt_shaders=arguments.encrypt_shaders,
         encrypt_data=arguments.encrypt_data,
         encrypt_saves=arguments.encrypt_saves,
@@ -598,12 +603,15 @@ def cmake_configuration(context: PackContext) -> str:
         "set(LUDORK_TOOLCHAIN_DIRECTORY "
         f"{cmake_bracket_literal(str(context.toolchain_directory))} CACHE PATH \"\" FORCE)",
         "set(LUDORK_BUILD_PREVIEW_HOST OFF CACHE BOOL \"\" FORCE)",
+        "set(LUDORK_BUILD_STANDALONE OFF CACHE BOOL \"\" FORCE)",
         "set(LUDORK_UI_REGISTRY_PATH "
         f"{cmake_bracket_literal(str(context.registry))} CACHE FILEPATH \"\" FORCE)",
         "set(LUDORK_SAVE_AS_LDC "
         f"{'ON' if context.encrypt_saves else 'OFF'} CACHE BOOL \"\" FORCE)",
         "set(LUDORK_ENABLE_VIRTUAL_JOYSTICK "
         f"{'ON' if context.enable_virtual_joystick else 'OFF'} CACHE BOOL \"\" FORCE)",
+        *monitor_cmake(context.project_dir, context.enable_performance_monitor,
+                       context.metadata.full_version, context.bundle_name),
     ]
     for name, source in cached_dependency_sources(context.project_dir).items():
         lines.append(
@@ -1491,6 +1499,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--key-alias")
     parser.add_argument("--compile-lua", action="store_true")
     parser.add_argument("--enable-virtual-joystick", action="store_true")
+    add_monitor_argument(parser)
     parser.add_argument("--encrypt-shaders", action="store_true")
     parser.add_argument("--encrypt-data", action="store_true")
     parser.add_argument("--encrypt-saves", action="store_true")

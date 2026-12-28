@@ -6,7 +6,7 @@ import platform
 import sys
 
 from . import native_build_state
-from .build_tools import find_cmake, parallel_jobs
+from .build_tools import find_cmake, native_targets, parallel_jobs
 from .tool_paths import resolve_toolchain_directory
 from .tool_process import run
 
@@ -34,7 +34,8 @@ def _prepare_dependency_cache(project: pathlib.Path, repository: pathlib.Path, c
 
 
 def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib.Path,
-          repository: pathlib.Path | None = None, luac_cache_file: pathlib.Path | None = None) -> None:
+          repository: pathlib.Path | None = None, luac_cache_file: pathlib.Path | None = None,
+          *, standalone: bool = False) -> None:
     if target == "LudorkLauncher":
         raise ValueError("The LudorkLauncher target requires Windows.")
     if sys.platform == "darwin" and platform.machine() != "arm64":
@@ -49,6 +50,7 @@ def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib
     jobs = parallel_jobs()
     print(f"Project: {project}\nConfiguration: {configuration}\nParallel jobs: {jobs}", flush=True)
     configure = [str(cmake), "-S", str(project), "-B", str(project / "build"),
+                 f"-DLUDORK_BUILD_STANDALONE={'ON' if standalone else 'OFF'}",
                  f"-DCMAKE_BUILD_TYPE={configuration}", f"-DLUDORK_TOOLCHAIN_DIRECTORY={toolchain}"]
     if luac_cache_file is not None:
         configure.append(f"-DLUDORK_LUAC_CACHE_FILE={luac_cache_file}")
@@ -61,14 +63,15 @@ def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib
     if sys.platform == "darwin":
         configure.extend(("-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.3"))
     if target == "Main":
-        native_build_state.begin(project, configuration)
+        native_build_state.begin(project, configuration, standalone=standalone)
     run(configure, check=True)
-    run([cmake, "--build", project / "build", "--config", configuration, "--target", target,
+    targets = native_targets(project, configuration, target, standalone)
+    run([cmake, "--build", project / "build", "--config", configuration, "--target", *targets,
          "--parallel", jobs], check=True)
     if target == "Main":
         output = project / "bin" / configuration / "Main"
         if not output.is_file() or not os.access(output, os.X_OK):
             raise ValueError(f"Build finished without producing {output}")
-        if not native_build_state.complete(project, configuration):
+        if not native_build_state.complete(project, configuration, standalone=standalone):
             raise ValueError("Native build verification failed.")
         print(f"Build complete: {output}", flush=True)

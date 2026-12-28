@@ -46,6 +46,7 @@ from .packaging_constants import (
 )
 from .packaging_names import read_app_name
 from .packaging_metadata import PackageMetadata, add_package_arguments, read_package_metadata
+from .performance_monitor_pack import add_monitor_argument, check_monitor_project, monitor_settings
 from .resource_constants import PACKAGE_EXTENSION
 from .ui_property_values import UiAssetError
 from Toolchain.preview import prepare_registry
@@ -150,6 +151,7 @@ class PackContext:
     application_id: str
     use_luac: bool
     enable_virtual_joystick: bool
+    enable_performance_monitor: bool
     encrypt_shaders: bool
     encrypt_data: bool
     encrypt_saves: bool
@@ -560,6 +562,8 @@ def require_supported_host() -> None:
 def create_context(arguments: argparse.Namespace) -> PackContext:
     require_supported_host()
     project_dir, requires_ffmpeg = resolve_project(arguments.project_folder)
+    if arguments.enable_performance_monitor:
+        check_monitor_project(project_dir)
     metadata = read_package_metadata(project_dir, arguments.version, arguments.dev)
     if arguments.use_ldpak:
         validate_ldpak_source(project_dir)
@@ -651,6 +655,7 @@ def create_context(arguments: argparse.Namespace) -> PackContext:
         application_id=application_id(metadata.app_name),
         use_luac=arguments.compile_lua,
         enable_virtual_joystick=arguments.enable_virtual_joystick,
+        enable_performance_monitor=arguments.enable_performance_monitor,
         encrypt_shaders=arguments.encrypt_shaders,
         encrypt_data=arguments.encrypt_data,
         encrypt_saves=arguments.encrypt_saves,
@@ -862,10 +867,14 @@ def native_configure_command(
         f"-DLUDORK_ANDROID_RUNTIME_HASH={runtime_hash}",
         f"-DLUDORK_TOOLCHAIN_DIRECTORY={context.toolchain_directory.as_posix()}",
         "-DLUDORK_BUILD_PREVIEW_HOST=OFF",
+        "-DLUDORK_BUILD_STANDALONE=OFF",
         f"-DLUDORK_UI_REGISTRY_PATH={context.registry.as_posix()}",
         f"-DLUDORK_SAVE_AS_LDC={'ON' if context.encrypt_saves else 'OFF'}",
         f"-DLUDORK_ENABLE_VIRTUAL_JOYSTICK={'ON' if context.enable_virtual_joystick else 'OFF'}",
     ]
+    settings = monitor_settings(context.project_dir, context.enable_performance_monitor,
+                                context.metadata.full_version, context.application_id)
+    command.extend(f"-D{key}={value}" for key, value in settings.items())
     if context.ffmpeg_tools:
         bash, make, host_cc, _ = context.ffmpeg_tools
         command.extend([f"-DLUDORK_ANDROID_SHELL={bash.as_posix()}",
@@ -1782,6 +1791,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--export-to-device", action="store_true")
     parser.add_argument("--compile-lua", action="store_true")
     parser.add_argument("--enable-virtual-joystick", action="store_true")
+    add_monitor_argument(parser)
     parser.add_argument("--encrypt-shaders", action="store_true")
     parser.add_argument("--encrypt-data", action="store_true")
     parser.add_argument("--encrypt-saves", action="store_true")

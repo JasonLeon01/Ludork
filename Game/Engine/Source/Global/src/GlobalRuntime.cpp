@@ -1,12 +1,14 @@
 #include <GlobalRuntimeApi.hpp>
 
+#if defined(LUDORK_ENABLE_PERFORMANCE_MONITOR)
 #include "System/Diagnostics/PerformanceProfiler.hpp"
+#include "System/Diagnostics/PerformanceMonitor.hpp"
+#endif
 
 #include <CustomParticles/CommonTipController.hpp>
 #include <Display.hpp>
 #include <EditorCommandServices.hpp>
 #include <EngineState.hpp>
-#include <LudorkGenerated/EditorProtocolConstants.hpp>
 #include <Panorama/PanoramaController.hpp>
 #include <Manager/ActorAudioBridge.hpp>
 #include <Manager/AudioManager.hpp>
@@ -29,6 +31,7 @@ namespace {
 
 ludork::global::RuntimeLaunchOptions launchOptions;
 
+#if LUDORK_WITH_EDITOR_BRIDGE
 bool pumpEditorWindow() {
     const auto window = Display::getWindow();
     if (!window) {
@@ -46,9 +49,6 @@ void registerEditorCommands(lua_State* state) {
     ludork::standard::registerEditorCommandModule(
         state, "GlobalCore", "System", "exit",
         ludork::standard::EditorCommandHandler::Shutdown);
-    ludork::standard::registerEditorCommandBoolControlHandler(
-        state, ludork::generated::editor::BridgePerformanceMonitor,
-        &PerformanceProfiler::setEnabled);
     ludork::standard::setEditorPauseHandlers(
         state,
         {&TimeManager::setEditorPaused, &pumpEditorWindow, []() noexcept {
@@ -58,17 +58,16 @@ void registerEditorCommands(lua_State* state) {
 
 void unregisterEditorCommands(lua_State* state) noexcept {
     ludork::standard::setEditorPauseHandlers(state, {});
-    ludork::standard::unregisterEditorCommandBoolControlHandler(
-        state, ludork::generated::editor::BridgePerformanceMonitor);
     ludork::standard::unregisterEditorCommandModule(
         state, "GlobalCore", ludork::standard::EditorCommandHandler::Shutdown);
 }
+
+#endif
 
 }  // namespace
 
 void initializeGlobalLifecycle(lua_State* state) {
     ludork::standard::registerRuntimeCleanup(state, ludork::global::shutdown);
-    PerformanceProfiler::setEnabled(false);
     System::initializeRuntimeSession();
     TextureManager::initialize();
     ludork::global::initializeServer();
@@ -76,7 +75,12 @@ void initializeGlobalLifecycle(lua_State* state) {
     initializeActorAudioBridge();
     initializeUiAudioBridge();
     initializeVideoPlayback();
+#if LUDORK_WITH_EDITOR_BRIDGE
     registerEditorCommands(state);
+#elif defined(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+    PerformanceProfiler::setEnabled(false);
+    PerformanceMonitor::instance().start();
+#endif
 }
 
 namespace ludork::global {
@@ -98,12 +102,16 @@ void shutdown(lua_State* state) noexcept {
     if (!execution.active()) {
         return;
     }
+#if LUDORK_WITH_EDITOR_BRIDGE
     unregisterEditorCommands(execution.state());
+#elif defined(LUDORK_ENABLE_PERFORMANCE_MONITOR)
+    PerformanceMonitor::instance().stop();
+    PerformanceProfiler::shutdown();
+#endif
     shutdownServer();
     ludork::standard::LuaExecutionPause pause;
     shutdownVideoPlayback();
     System::shutdownRuntime();
-    PerformanceProfiler::shutdown();
     UIManager::shutdown();
     WeatherController::shutdown();
     PanoramaController::shutdown();

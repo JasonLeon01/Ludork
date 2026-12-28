@@ -75,7 +75,9 @@ Launch the compiled editor with `--mcp --project <absolute-path-to-Main.proj>`. 
 
 With `--allow run`, `ludork_project_start` accepts `web-pack`, `macos-xcode` and `ios-xcode` for a saved C++ Source project on Windows or macOS. The editor runs Export and the before-Pack hooks, uses the saved version and Dev setting, and writes to the project's `dist` directory without server credentials. Track the returned `taskId` with `ludork_task_status` and `ludork_task_logs`, or pass it to `ludork_task_cancel`.
 
-For example, `{"operation":"ios-xcode","compileLua":true,"enableVirtualJoystick":true}` exports an iOS project with bytecode and an on-screen stick. All flags default to `false`. All three operations accept `compileLua`. WebGL and iOS accept `enableVirtualJoystick`. Only WebGL accepts `enableH5motaApi`. Both Xcode exports accept `encryptData`, `encryptShaders`, `encryptSaves` and `useLdPak`.
+For example, `{"operation":"ios-xcode","compileLua":true,"enableVirtualJoystick":true}` exports an iOS project with bytecode and an on-screen stick. All flags default to `false`. All three operations accept `compileLua`. WebGL and iOS accept `enableVirtualJoystick`. Only WebGL accepts `enableH5motaApi`. Both Xcode exports accept `encryptData`, `encryptShaders`, `encryptSaves` and `useLdPak`. Only `ios-xcode` accepts `enablePerformanceMonitor`.
+
+The four performance tools require `--allow run` and use the current project’s Performance Monitor. `ludork_performance_scan` opens the window and returns matching running games. Pass a returned `targetId` to `ludork_performance_attach` within 60 seconds, before scanning again. Use `ludork_performance_status` for the current target, latest five seconds of engine FPS and missing batch count. Pass the attached `targetId` to `ludork_performance_detach` to stop sampling without stopping the game.
 
 To expose a trusted plug-in's registered tools, repeat `--allow-plugin <exact-ID>` for each plug-in. Operation permissions still apply. Initial discovery lists built-ins without launching the desktop. Call `ludork_project_status` to connect, then refresh `tools/list` and compare it with `ludork_capabilities` on that connection. For resource fields and constraints, call `ludork_resource_schema` with a section and optionally an existing key.
 
@@ -133,11 +135,11 @@ Each output is published only after FFmpeg succeeds. Batch export continues afte
 
 | `ludork-build native-build-state` command | Result |
 |---|---|
-| `check <project> <Debug\|Release>` | JSON `{"current":true,"detail":""}` or `current:false` with a reason. Both exit 0; invalid input or unreadable state exits 2. |
+| `check <project> <Debug\|Release> [--require-current]` | Prints JSON with `current` and `detail`. A current build exits 0. An outdated build exits 0 by default or 1 with `--require-current`. Invalid input or unreadable state exits 2. |
 | `begin <project> <Debug\|Release>` | Starts the build record operation. |
 | `complete <project> <Debug\|Release>` | Completes it; exits 1 if inputs changed during compilation. |
 
-Checks compare first-party native sources (including built-in shaders under `Engine/Shaders`), CMake/resources, the `Main.proj` FFmpeg switch, Windows icon and executable/library identity. Lua, UI, locale, generated files and third-party trees are excluded. Records are specific to configuration, platform and architecture; editor Play requires Debug. Run `ludork-build native-build` after third-party or external CMake changes, or after a direct `cmake --build`, to publish the result for Play. Restoring unchanged source contents can reuse a successful record when no build is pending.
+Checks compare first-party native sources (including built-in shaders under `Engine/Shaders`), CMake/resources, the `Main.proj` FFmpeg switch, Windows icon and executable/library identity. Lua, UI, locale, generated files and third-party trees are excluded. Records are specific to configuration, platform, architecture and build purpose. Use `--standalone` with `begin`, `complete` and `check` for a build made with `native-build --standalone`. When opening a Source project, the editor requires a Debug record with `standalone` set to the JSON boolean `false`. A missing or incompatible record triggers Construct and Export. Run `ludork-build native-build` after third-party or external CMake changes, or after a direct `cmake --build`, to publish the result for Play. Restoring unchanged source contents can reuse a successful record when no build is pending.
 
 `ludork-build project-state-worker <project>` serves JSON Lines requests over stdin/stdout. Each request specifies an integer `id`, `version:1` and an `operation` (`ready`, `native-check` with `configuration` set to `Debug` or `Release`, `ui-manifest` or `preview`); responses echo `id` with `result` or `error`, and diagnostics go to stderr. The editor serialises requests, restarts the worker after bundle changes or process exit and stops it on cancellation or project close.
 
@@ -286,7 +288,7 @@ The hook runs `python -m Toolchain.cli.check global-functions . --staged` agains
 | [Export Package Windows](../.github/workflows/export-package-windows.yml) / [macOS](../.github/workflows/export-package-macos.yml) | The same complete package for one platform. |
 | [Export Editor](../.github/workflows/export-editor.yml) | Both platforms with `--without-templates`, without game package verification. |
 | [Export Editor Windows](../.github/workflows/export-editor-windows.yml) / [macOS](../.github/workflows/export-editor-macos.yml) | The same template-free package for one platform. |
-| [Game Package Check](../.github/workflows/game-packages.yml) | Unsigned Empty builds without FFmpeg on Windows, Linux AppImage, macOS, Android, WebGL, iOS and HarmonyOS. The workflow checks the outputs and discards the game packages. |
+| [Game Package Check](../.github/workflows/game-packages.yml) | Unsigned Empty builds without FFmpeg on Windows, Linux AppImage, macOS, Android, WebGL, iOS and HarmonyOS. Windows and macOS also package an editable Standalone template and check both player variants for editor modules. The Linux check extracts the AppImage in WSL2 and checks `usr/game/Main` and `usr/game/Binaries` for editor files and protocol markers. The Android, iOS and HarmonyOS checks enable device monitoring and verify the project ID in the native executable. The workflow discards the game packages. |
 
 Each workflow in the table supports manual dispatch. Three workflows also check pushes to `main` independently. A push that touches all three areas starts all three workflows. The `paths` lists in the linked workflows define the exact inputs.
 
@@ -374,11 +376,13 @@ Source checkouts and installed editors use `ludork-build native-build`. The edit
 
 | Command | Responsibility |
 |---|---|
-| `ludork-build native-build <project> <Debug\|Release> [--tools-directory <tools>]` | Configure CMake, build the selected desktop target and check its result; Main builds publish the [native build state](#native-build-state). |
+| `ludork-build native-build <project> <Debug\|Release> [--standalone] [--tools-directory <tools>]` | Configure CMake, build the selected desktop target and check its result; Main builds publish the [native build state](#native-build-state). |
 | `ludork-build editor-launcher --repository-root <repository> --build-directory <build> --version <base-version>` | Build the Windows x64 editor launcher in Release at `<build>/bin/Release/Ludork.exe`. |
 | `ludork-build lua-compiler --repository-root <repository> [--build-directory <build>] [--install-directory <output>]` | Build and install the host Lua compiler in Release from prepared Lua sources. Defaults are `obj/editor-luac` and `.tools/Lua` beneath the repository. |
 
 `native-build` locates the checkout's `tools` or the installed `BuildTools` directory from its executable. Use `--tools-directory` to select another prepared tools directory. `--target` defaults to `Main`; `PreviewHost` builds and validates the preview, and Windows also accepts `LudorkLauncher` for the game-package launcher. `--repository-root` enables the source checkout's complete dependency-cache reuse for Unix Main builds, and `--luac-cache-file` selects where CMake publishes the host Lua compiler. The checkout command also infers the applicable repository root and Lua compiler cache path. Platform compiler selection and output directories follow the [native build contract](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F01#build-the-project).
+
+Desktop Debug builds and `native-build --standalone` produce `LudorkEditorBridge` and `LudorkLiveDebug` next to `Main`. The latter command sets `LUDORK_BUILD_STANDALONE=ON` even in Release. Other builds reset that option to `OFF`. The editor requests the bridge for Play and loads Live Debug separately when enabled. A normal desktop Source Release omits both modules and the profiler.
 
 Editor packaging calls the same launcher builder unless `--launcher` supplies a prepared executable. CI restores Toolchain before building the launcher and passes that output to packaging. Editor-only preparation runs `lua-compiler` after preparing Lua sources; it does not configure Game. CI continues to own environment setup and artefact handoffs.
 
@@ -484,7 +488,7 @@ Validate host-to-implementation dependencies with:
 .tools\Toolchain\ludork-check.exe impl-boundary-check Game
 ```
 
-The checker discovers same-name C++ host/directory and Lua host/module pairs, excluding Lua children with their own mirrored declarations. It reports reverse dependencies, host definitions in implementation folders, Lua partial-class/mixin reuse and Standard ClassRuntime layer violations. Private-header checks cover both Engine and Application, including parent headers reached through include roots. First-party Engine C++ must not embed `Source.*` project Lua module paths or refer to those types in binding annotations; this check covers static strings and does not trace dynamically constructed paths. CMake exposes the incremental `ImplBoundaryValidate` target; its invalidation rules are documented under [Host and implementation sources](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F01#host-and-implementation-sources). Direct checker commands, including native CI's invocation, always run the full check.
+The checker discovers same-name C++ host/directory and Lua host/module pairs, excluding Lua children with their own mirrored declarations. It reports reverse dependencies, host definitions in implementation folders, Lua partial-class/mixin reuse and Standard ClassRuntime layer violations. Private-header checks cover Engine (including EditorBridge and LiveDebug) and Application, including parent headers reached through include roots. First-party Engine C++ must not embed `Source.*` project Lua module paths or refer to those types in binding annotations; this check covers static strings and does not trace dynamically constructed paths. CMake exposes the incremental `ImplBoundaryValidate` target; its invalidation rules are documented under [Host and implementation sources](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F01#host-and-implementation-sources). Direct checker commands, including native CI's invocation, always run the full check.
 
 ### Material export
 
@@ -520,9 +524,14 @@ Desktop game preferences and saves use `~/<APP_NAME>/` in editor Play, IDE launc
 | `--encrypt-data` | Convert staged JSON, including embedded material GLSL, to binary `.ldc` independently of Lua compilation. WebGL uses JSON. |
 | `--encrypt-shaders` | Encrypt standalone shader files in `Assets/Shaders`. Materials remain readable JSON when data encryption is off. |
 | `--enable-virtual-joystick` | Include the on-screen stick in `android-pack`, `ios-pack`, `xcode-project --platform ios`, `harmony-pack` or `web-pack` builds. Defaults to off. It is visible on title, menu and map screens on mobile devices and in browsers. The default game uses its four directions for map movement. |
+| `--enable-performance-monitor` | Allow attachment to this running game in `android-pack`, `harmony-pack`, `ios-pack` or `xcode-project --platform ios`. Defaults to off on every build, independently of `--dev`. Requires a C++ Source runtime with monitoring support. |
 | `--enable-h5mota-api` | Enable [h5mota integration](#webgl-game-packages) for this `web-pack` build. Defaults to off and works independently of Ludork Server. |
 | `--encrypt-saves` | Build a native C++ Source player with `LUDORK_SAVE_AS_LDC=ON`; Standalone rejects this option. |
 | `--use-ldpak` | Archive complete staged Assets/Data/pruned Scripts after encryption for native player packages. |
+
+**Device performance monitoring.** New projects store a unique `projectId` in `Main.proj`. For an older project with an updated runtime, the first monitoring build or export adds it if absent. A preflight with `--check` leaves the project unchanged. Preserve the ID across checkouts of the same project. Use a fresh UUID for a copy that becomes a different game. Rebuild the game after changing its ID. The ID identifies the project and is not a secret.
+
+Start the monitoring build and scan from the project's Performance Monitor. Android requires Android Studio and ADB on Windows or macOS. HarmonyOS requires DevEco Studio and HDC on macOS. iOS uses the macOS USB service directly. Only builds with `--enable-performance-monitor` compile the mobile profiler and listen on device loopback. Mobile builds omit the desktop command channel. Scanning does not install a package or start a game.
 
 Every player package removes editor data from the staging copy before data encryption and archiving. The finaliser removes `graph` from Blueprints, `graph` and `editor` from materials, and `nodeGraph` and `startNodes` from Common Functions and General Data member graphs. It preserves existing `type` fields, other resource data and `compiledContent`.
 
@@ -604,6 +613,10 @@ The native preview supplies the UI registry. Resources reuse `prepare_runtime_re
 
 Run `ludork-pack standalone-pack` on an exported C++ Source project. It builds the current desktop platform in Release through `build_standalone`, then publishes an editable project with its launcher, runtime libraries and matching preview. It does not create a game distribution or regenerate Export outputs.
 
+The editable project's `Binaries/` must include both editor modules. When updating an older Source project, update the runtime sources and CMake files together before conversion. Packaging the resulting Standalone project reuses its single prebuilt runtime and excludes the editor modules and preview files. The player can start without those modules. Its frame hooks remain inactive.
+
+Rebuilding PreviewHost during mobile or Web packaging can replace shared libraries in `bin/Release`. Rebuild with `native-build <project> Release --standalone` before reusing stale output with `build_standalone --use-current-build`. Normal conversion already rebuilds the runtime. An existing Standalone project keeps its own copy.
+
 ```sh
 ./.tools/Toolchain/ludork-pack standalone-pack --check /path/to/SourceProject
 ./.tools/Toolchain/ludork-pack standalone-pack /path/to/SourceProject /path/to/StandaloneProject
@@ -634,7 +647,7 @@ The output is `<dist>/<package-name>-<platform>-xcode/Main.xcodeproj`. The defau
 
 Both export and `--check` require a valid local PreviewHost and its matching UI registry. Changing the Windows compiler alone does not invalidate them for Xcode export. If the preview is missing or invalid, run **Construct** and **Export** again. The `--check` option checks prerequisites and the output path without creating the project or checking signing credentials.
 
-Both commands accept the [game packaging options](#game-packaging-options) for versions, Lua bytecode, encryption and archives. The iOS command also accepts the virtual joystick option. Export prepares the Lua bindings, built-in shaders, runtime constants and game resources. Re-export after changing their inputs. Ordinary C++ implementation changes can be built directly in Xcode.
+Both commands accept the [game packaging options](#game-packaging-options) for versions, Lua bytecode, encryption and archives. The iOS command also accepts `--enable-virtual-joystick` and `--enable-performance-monitor`. Export prepares the Lua bindings, built-in shaders, runtime constants and game resources. Re-export after changing their inputs. Ordinary C++ implementation changes can be built directly in Xcode.
 
 Use Xcode and CMake 3.28 or newer on an Apple Silicon Mac. Install CMake in `/Applications/CMake.app` or make `cmake` available on the build path. The first build may download third-party source dependencies. The Mac builds FFmpeg from source when enabled. Select the shared **Main** scheme, choose a signing team for iOS and run on the Mac or a physical iOS device. Run uses Debug and Archive uses Release. No Ludork installation is required on the target Mac.
 
