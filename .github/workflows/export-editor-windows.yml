@@ -29,18 +29,25 @@ concurrency:
   cancel-in-progress: ${{ inputs.verify_only == true }}
 
 jobs:
+  tools:
+    if: ${{ !inputs.templates }}
+    uses: ./.github/workflows/export-buildtools.yml
+    with:
+      host: windows
+
   preparation:
-    if: ${{ !inputs.reuse_templates }}
+    if: inputs.templates && !inputs.reuse_templates
     uses: ./.github/workflows/build-templates.yml
     with:
-      templates: ${{ inputs.templates == true }}
       windows: true
       macos: false
 
   windows:
     name: Windows x64
-    needs: preparation
-    if: ${{ !cancelled() && (inputs.reuse_templates || needs.preparation.result == 'success') }}
+    needs: [tools, preparation]
+    if: >-
+      !cancelled() && (inputs.templates && (inputs.reuse_templates || needs.preparation.result == 'success')
+      || needs.tools.result == 'success')
     runs-on: windows-2022
     timeout-minutes: 180
     env:
@@ -133,36 +140,10 @@ jobs:
         shell: cmd
         run: .tools\Toolchain\ludork-editor.exe package --repository-root . %TEMPLATE_OPTION% %TEMPLATE_DIRECTORY% --launcher "%CD%\obj\editor-launcher\bin\Release\Ludork.exe" %EDITOR_CHANNEL%
 
-      - name: Archive BuildTools
-        shell: python
-        working-directory: dist
-        run: |
-          import os
-          import pathlib
-          import tarfile
-
-          def set_script_mode(entry):
-              if entry.isfile() and entry.name.endswith(".sh"):
-                  entry.mode = 0o755
-              return entry
-
-          archive = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / f"Ludork-BuildTools-windows-x64.tar.gz"
-          with tarfile.open(archive, "w:gz") as output:
-              output.add("BuildTools", filter=set_script_mode)
-
-      - name: Validate relocated BuildTools
-        shell: cmd
-        run: python tools\validate_toolchain_bundle.py Ludork-BuildTools-windows-x64.tar.gz
-
-      - name: Upload BuildTools
-        if: inputs.verify_only != true
-        uses: actions/upload-artifact@v7
+      - name: Export packaged BuildTools
+        uses: ./.github/actions/export-buildtools
         with:
-          path: Ludork-BuildTools-windows-x64.tar.gz
-          archive: false
-          overwrite: true
-          if-no-files-found: error
-          retention-days: 7
+          verify_only: ${{ inputs.verify_only == true }}
 
       - name: Build editor MSI
         if: inputs.release && inputs.templates && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

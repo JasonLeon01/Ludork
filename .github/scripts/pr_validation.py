@@ -2,8 +2,6 @@ import argparse
 import fnmatch
 import json
 import os
-from pathlib import Path
-import shutil
 import subprocess
 import sys
 
@@ -56,7 +54,7 @@ MANAGED_INPUTS = (
 
 
 COMMON_INPUTS = (
-    ".github/workflows/*", ".github/scripts/*", "Toolchain/*",
+    ".github/workflows/*", ".github/scripts/*", ".github/actions/*", "Toolchain/*",
     "requirements.txt", "tools/setup_python.*", "tools/build_toolchain_bundle.py",
     "tools/toolchain_entrypoints/*", "tools/common.sh",
 )
@@ -109,7 +107,11 @@ def classify(paths: list[str]) -> dict[str, bool]:
 
 def changed_paths(base: str, head: str) -> list[str]:
     ancestor = subprocess.check_output(["git", "merge-base", base, head], text=True).strip()
-    raw = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "-z", ancestor, head, "--"])
+    return diff_paths(ancestor, head)
+
+
+def diff_paths(base: str, head: str) -> list[str]:
+    raw = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "-z", base, head, "--"])
     return [path.decode("utf-8") for path in raw.split(b"\0") if path]
 
 
@@ -140,31 +142,6 @@ def validate_results(needs: dict) -> None:
             raise ValueError(f"{job}: expected {'success' if required else 'skipped'}, received {result}")
 
 
-def tool(root: Path, name: str) -> Path:
-    return root / ".tools/Toolchain" / (name + (".exe" if os.name == "nt" else ""))
-
-
-def prepare_scripts(root: Path, templates: Path, only: str | None = None) -> None:
-    sample_entry = [str(tool(root, "ludork-build")), "sample-entry", str(root / "Game")]
-    subprocess.run(sample_entry, check=True)
-    files = subprocess.check_output([str(tool(root, "ludork-pack")), "content", "list", "native-lua-files"], text=True).splitlines()
-    if not files:
-        raise ValueError("Native Lua file manifest is empty")
-    for name in files:
-        destination = root / "Game/Scripts" / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(templates / "Cpp/Scripts" / name, destination)
-    directories = subprocess.check_output(
-        [str(tool(root, "ludork-pack")), "content", "list", "native-enum-directories"], text=True,
-    ).splitlines()
-    for name in directories:
-        shutil.copytree(templates / "Cpp/Scripts" / name, root / "Game/Scripts" / name, dirs_exist_ok=True)
-    command = [sys.executable, str(root / "tools/create_game_templates_local.py")]
-    if only:
-        command.append(only)
-    subprocess.run(command, cwd=root, check=True)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
@@ -172,8 +149,6 @@ def main() -> None:
     changes.add_argument("base")
     changes.add_argument("head")
     commands.add_parser("gate")
-    prepare = commands.add_parser("prepare-scripts")
-    prepare.add_argument("templates", type=Path)
     args = parser.parse_args()
     if args.command == "changes":
         flags = classify(changed_paths(args.base, args.head))
@@ -181,11 +156,9 @@ def main() -> None:
             for name, value in flags.items():
                 output.write(f"{name}={str(value).lower()}\n")
         print(json.dumps(flags))
-    elif args.command == "gate":
+    else:
         validate_results(json.loads(os.environ["VALIDATION_NEEDS"]))
         print("All required PR validations succeeded")
-    else:
-        prepare_scripts(Path(__file__).resolve().parents[2], args.templates.resolve())
 
 
 if __name__ == "__main__":

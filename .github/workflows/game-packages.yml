@@ -1,11 +1,40 @@
 name: Game Package Check
 
 on:
+  workflow_dispatch:
   workflow_call:
-    inputs:
-      reuse_templates:
-        type: boolean
-        default: false
+  push:
+    branches:
+      - main
+    paths:
+      - 'Game/Engine/**'
+      - 'Game/Application/**'
+      - 'Game/CMakeLists.txt'
+      - 'Game/Main.*'
+      - 'Game/Assets/**'
+      - 'Game/Data/**'
+      - 'Game/Scripts/**'
+      - 'Game/.emmyrc.json'
+      - 'Game/Server/lua/**'
+      - 'Game/Server/.emmyrc.json'
+      - 'GameTemplates/**'
+      - 'tools/luasf/**'
+      - 'tools/runtime_formats/**'
+      - 'tools/create_game_templates_local.py'
+      - 'tools/locale_xlsx_merge.py'
+      - 'versions.conf'
+      - '.github/workflows/game-packages.yml'
+      - '.github/workflows/build-templates.yml'
+      - '.github/actions/check-game-scripts/**'
+      - '.github/scripts/game_package_check.py'
+      - '.github/scripts/pr_validation.py'
+      - '.github/scripts/prepare_harmony.sh'
+      - '.github/scripts/select_xcode.py'
+      - '!**/*.md'
+      - 'Game/**/NOTICE.md'
+      - 'Game/**/LICENSE.md'
+      - 'Game/**/THIRD_PARTY_NOTICES*.md'
+      - 'GameTemplates/*/THIRD_PARTY_NOTICES*.md'
 
 permissions:
   contents: read
@@ -18,19 +47,14 @@ env:
 jobs:
   templates:
     name: Native inputs
-    if: ${{ !inputs.reuse_templates }}
     uses: ./.github/workflows/build-templates.yml
     with:
-      templates: true
-      windows: true
-      macos: true
       ffmpeg: false
       artifact_prefix: gamepkg-
 
   package:
     name: ${{ matrix.target }}
     needs: templates
-    if: ${{ !cancelled() && (inputs.reuse_templates || needs.templates.result == 'success') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
     strategy:
@@ -46,7 +70,7 @@ jobs:
           - { target: harmony, os: xcode-27, host: macos }
     env:
       CMAKE_GENERATOR: Ninja
-      ARTIFACT_PREFIX: ${{ !inputs.reuse_templates && 'gamepkg-' || '' }}
+      ARTIFACT_PREFIX: gamepkg-
       SKIP_TARGET: ${{ matrix.target == 'harmony' && github.event.pull_request.head.repo.fork == true }}
     steps:
       - name: Check out repository
@@ -230,3 +254,22 @@ jobs:
       - name: Build ${{ matrix.target }} game package
         if: env.SKIP_TARGET != 'true'
         run: python -X utf8 .github/scripts/game_package_check.py pack ${{ matrix.target }}
+
+  scripts:
+    name: Check Empty and gameplay Lua
+    needs: package
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: 'true'
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+          persist-credentials: false
+      - uses: ./.github/actions/check-game-scripts
+        with:
+          artifact-prefix: gamepkg-

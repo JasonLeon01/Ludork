@@ -118,23 +118,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - name: Prepare Windows build tools
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: |
-          call tools\setup_python.bat
-          if errorlevel 1 exit /b 1
-          .venv\Scripts\python.exe tools\build_toolchain_bundle.py
-          if errorlevel 1 exit /b 1
-      - name: Prepare macOS build tools
-        if: runner.os == 'macOS'
-        env:
-          PYTHON: python3
-          PIP_RETRIES: "3"
-          PIP_TIMEOUT: "60"
-        run: |
-          sh tools/setup_python.sh
-          .venv/bin/python tools/build_toolchain_bundle.py
+      - uses: ./.github/actions/build-toolchain
       - name: Compile Windows editor with locked dependencies
         if: runner.os == 'Windows'
         run: dotnet build Ludork.csproj --configuration Release -r win-x64 -p:RestoreLockedMode=true
@@ -214,101 +198,7 @@ jobs:
           GIT_CONFIG_VALUE_0: 'true'
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v8
-        with:
-          name: windows-native-environment.tar
-          path: obj/pr-inputs
-      - uses: actions/download-artifact@v8
-        with:
-          name: windows-templates-plain.tar
-          path: obj/pr-inputs
-      - uses: actions/download-artifact@v8
-        with:
-          name: windows-luac.tar
-          path: obj/pr-inputs
-      - name: Generate editor SDK configuration
-        run: python tools/build_toolchain.py editor-sdk
-      - uses: actions/setup-dotnet@v5
-        with:
-          global-json-file: global.json
-      - name: Restore native declarations and prepare the sample entry
-        shell: pwsh
-        run: |
-          python -X utf8 -m tarfile -e obj/pr-inputs/windows-native-environment.tar . --filter data
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -X utf8 -m tarfile -e obj/pr-inputs/windows-luac.tar .tools/Lua --filter data
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Force obj/pr-inputs/Templates | Out-Null
-          & "$env:SystemRoot\System32\tar.exe" -xf obj/pr-inputs/windows-templates-plain.tar -C obj/pr-inputs/Templates
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python .github/scripts/pr_validation.py prepare-scripts obj/pr-inputs/Templates
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Prepare editor and official Export plug-ins
-        shell: pwsh
-        run: |
-          dotnet build Ludork.csproj --configuration Release -r win-x64 -p:RestoreLockedMode=true --output obj/pr-inputs/editor
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./.tools/Toolchain/ludork-editor.exe editor-official-plugins prepare Plugins obj/pr-inputs/editor
-      - name: Export Blueprints, materials, project data, UI and locale
-        working-directory: obj/pr-inputs/editor
-        shell: pwsh
-        run: |
-          $template = "$env:GITHUB_WORKSPACE/obj/pr-inputs/Templates/Standalone"
-          foreach ($project in Get-ChildItem "$env:GITHUB_WORKSPACE/.GameTemplatesLocal" -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'Main.proj') }) {
-            & "$env:GITHUB_WORKSPACE/.tools/Toolchain/ludork-build.exe" preview copy $template $project.FullName
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            $config = Join-Path $project.FullName 'Main.proj'
-            $sourceConfig = [System.IO.File]::ReadAllBytes($config)
-            try {
-              Copy-Item -LiteralPath "$template/Main.proj" -Destination $config -Force
-              dotnet Ludork.dll --export-project $project.FullName
-              if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            } finally {
-              [System.IO.File]::WriteAllBytes($config, $sourceConfig)
-            }
-            $record = Get-Content (Join-Path $project.FullName 'EditorCache/ProjectExport.json') -Raw | ConvertFrom-Json -AsHashtable
-            if (-not $record.complete -or $null -eq $record.snapshot.blueprints.outputs) { throw "Missing Blueprint export in $project." }
-            if ($record.snapshot.blueprints.outputs.Values -contains 'missing') { throw "Incomplete Blueprint export in $project." }
-            $materials = $record.snapshot.materials.outputs
-            if (-not $materials['Data/DefaultMaterial.json'] -or $materials.Values -contains 'missing') { throw "Incomplete material export in $project." }
-            foreach ($workbook in 'Data/Locale/Locale.xlsx', 'Data/Locale/NodeLocale.xlsx', 'Data/Locale/LabelLocale.xlsx') {
-              if ((Test-Path (Join-Path $project.FullName $workbook)) -and -not $record.snapshot.inputs.Contains($workbook)) { throw "Official Locale Tools did not export $workbook in $project." }
-            }
-          }
-      - name: Install pinned EmmyLua checker
-        shell: pwsh
-        run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'emmylua-check-0.25.1.zip'
-          Invoke-WebRequest https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_check-win32-x64.zip -OutFile $archive
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '577982E68D925972D8AE35F54B5F384AD77A84A2E31E340BD663D1EFD2EF5983') { throw 'EmmyLua archive checksum mismatch' }
-          $destination = Join-Path $env:RUNNER_TEMP 'emmylua-check-0.25.1'
-          Expand-Archive -LiteralPath $archive -DestinationPath $destination
-          $destination >> $env:GITHUB_PATH
-      - name: Check composed game workspaces
-        shell: pwsh
-        run: |
-          $registry = "obj/pr-inputs/Templates/Standalone/EditorCache/UiPreview.registry.json"
-          foreach ($project in Get-ChildItem .GameTemplatesLocal -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'Main.proj') }) {
-            ./.tools/Toolchain/ludork-assets.exe ui-assets validate $project.FullName --registry $registry
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            ./.tools/Toolchain/ludork-check.exe impl-boundary-check $project.FullName
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            emmylua_check (Join-Path $project.FullName 'Server') --warnings-as-errors --output-format json --output "emmylua-diagnostics-server-$($project.Name).json"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            emmylua_check $project.FullName --warnings-as-errors --output-format json --output "emmylua-diagnostics-$($project.Name).json"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-      - name: Upload diagnostics
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: emmylua-diagnostics
-          path: emmylua-diagnostics-*.json
-          if-no-files-found: warn
-          retention-days: 7
+      - uses: ./.github/actions/check-game-scripts
 
   validation:
     name: PR Validation

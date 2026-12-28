@@ -1,0 +1,54 @@
+name: Check game scripts
+description: Export composed projects and check their client and server Lua workspaces on Windows.
+inputs:
+  artifact-prefix:
+    description: Prefix for the Windows native inputs from this run.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: ${{ inputs.artifact-prefix }}windows-{native-environment,luac,templates-plain}.tar
+        path: obj/game-inputs
+        merge-multiple: true
+    - name: Restore native inputs
+      shell: pwsh
+      env:
+        ARTIFACT_PREFIX: ${{ inputs.artifact-prefix }}
+      run: python -X utf8 .github/scripts/game_package_check.py restore windows obj/game-inputs obj/game-templates --prefix=$env:ARTIFACT_PREFIX
+    - name: Generate editor SDK configuration
+      shell: pwsh
+      run: python tools/build_toolchain.py editor-sdk
+    - uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+    - name: Build editor
+      shell: pwsh
+      run: dotnet build Ludork.csproj --configuration Release -r win-x64 -p:RestoreLockedMode=true --output obj/game-editor
+    - name: Install pinned EmmyLua checker
+      shell: pwsh
+      run: |
+        $archive = Join-Path $env:RUNNER_TEMP 'emmylua-check-0.25.1.zip'
+        Invoke-WebRequest https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_check-win32-x64.zip -OutFile $archive
+        if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '577982E68D925972D8AE35F54B5F384AD77A84A2E31E340BD663D1EFD2EF5983') { throw 'EmmyLua archive checksum mismatch' }
+        $destination = Join-Path $env:RUNNER_TEMP 'emmylua-check-0.25.1'
+        Expand-Archive -LiteralPath $archive -DestinationPath $destination
+        $destination >> $env:GITHUB_PATH
+    - name: Export and validate game workspaces
+      shell: pwsh
+      env:
+        BEFORE_SHA: ${{ github.event.before }}
+        AFTER_SHA: ${{ github.event.after }}
+      run: python -X utf8 .github/scripts/game_package_check.py scripts obj/game-templates obj/game-editor
+    - name: Upload diagnostics
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: emmylua-diagnostics
+        path: emmylua-diagnostics-*.json
+        if-no-files-found: warn
+        retention-days: 7

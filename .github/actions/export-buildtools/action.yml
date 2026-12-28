@@ -1,0 +1,55 @@
+name: Export BuildTools archive
+description: Archive and test the staged tools or the signed tools from the editor DMG build.
+inputs:
+  standalone:
+    description: Archive the standalone staging directory instead of using the editor package.
+    default: 'false'
+  verify_only:
+    description: Validate without publishing a distribution archive.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Archive and validate relocated BuildTools
+      id: archive
+      shell: python
+      env:
+        STANDALONE: ${{ inputs.standalone }}
+      run: |
+        import os
+        from pathlib import Path
+        import subprocess
+        import sys
+        import tarfile
+
+        def script_mode(entry):
+            if entry.isfile() and entry.name.endswith(".sh"):
+                entry.mode = 0o755
+            return entry
+
+        standalone = os.environ["STANDALONE"] == "true"
+        source = Path("obj/build-tools" if standalone else "dist")
+        if sys.platform == "win32":
+            archive = "Ludork-BuildTools-windows-x64.tar.gz"
+            with tarfile.open(archive, "w:gz") as output:
+                output.add(source / "BuildTools", arcname="BuildTools", filter=script_mode)
+        else:
+            archive = "Ludork-BuildTools-macos-arm64.tar.gz"
+            if standalone:
+                subprocess.run(["tar", "-czf", archive, "-C", source, "BuildTools"], check=True)
+            else:
+                (source / archive).rename(archive)
+
+        subprocess.run([sys.executable, "tools/validate_toolchain_bundle.py", archive], check=True)
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print(f"path={archive}", file=output)
+
+    - name: Upload BuildTools
+      if: inputs.verify_only != 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        path: ${{ steps.archive.outputs.path }}
+        archive: false
+        overwrite: true
+        if-no-files-found: error
+        retention-days: 7

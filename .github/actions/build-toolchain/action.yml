@@ -1,0 +1,23 @@
+name: Build Toolchain
+description: Prepare the repository Python environment and compile the Toolchain bundle.
+runs:
+  using: composite
+  steps:
+    - name: Build Windows Toolchain
+      if: runner.os == 'Windows'
+      shell: cmd
+      run: |
+        call tools\setup_python.bat
+        if errorlevel 1 exit /b 1
+        .venv\Scripts\python.exe tools\build_toolchain_bundle.py
+
+    - name: Build macOS Toolchain
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        PYTHON: python3
+        PIP_RETRIES: "3"
+        PIP_TIMEOUT: "60"
+      run: |
+        sh tools/setup_python.sh
+        .venv/bin/python tools/build_toolchain_bundle.py

@@ -281,15 +281,28 @@ The hook runs `python -m Toolchain.cli.check global-functions . --staged` agains
 
 | Workflow | Development output |
 |---|---|
-| [Export Package](../.github/workflows/export-package.yml) | Both platforms, the four native project bases per platform, cross-platform gameplay overlays and all-platform Empty game package verification. Game checks run alongside editor packaging and reuse each host's native environment, `luac` and non-FFmpeg templates from the same workflow run. |
+| [Export BuildTools](../.github/workflows/export-buildtools.yml) | Windows x64 and macOS ARM64 BuildTools archives without building the editor or native project templates. |
+| [Export Package](../.github/workflows/export-package.yml) | Both editors, the four native project bases per platform, BuildTools and the cross-platform gameplay overlays. |
 | [Export Package Windows](../.github/workflows/export-package-windows.yml) / [macOS](../.github/workflows/export-package-macos.yml) | The same complete package for one platform. |
 | [Export Editor](../.github/workflows/export-editor.yml) | Both platforms with `--without-templates`, without game package verification. |
 | [Export Editor Windows](../.github/workflows/export-editor-windows.yml) / [macOS](../.github/workflows/export-editor-macos.yml) | The same template-free package for one platform. |
-| [Game Package Check](../.github/workflows/game-packages.yml) | Reusable workflow verifying unsigned Empty (non-FFmpeg) game builds across Windows, Linux AppImage, macOS, Android, WebGL, iOS and HarmonyOS without uploading artefacts. HarmonyOS uses repository variables `HOS_DEVECO_PACKAGE` and `HOS_DEVECO_SHA256` (skipped on fork PRs). |
+| [Game Package Check](../.github/workflows/game-packages.yml) | Unsigned Empty builds without FFmpeg on Windows, Linux AppImage, macOS, Android, WebGL, iOS and HarmonyOS. The workflow checks the outputs and discards the game packages. |
 
-Combined workflows run at 02:00 and 14:00 UTC+8 (`0 6,18 * * *` UTC); all six allow manual dispatch. Pushes to `main` that add, modify, delete or rename files under `.github/**`, `GameTemplates/**`, `Editor/Assets/GameTemplates/**`, `Game/Scripts/Common/**`, `Game/Server/**`, `Toolchain/**` or `tools/**` immediately trigger both Export Editor and Export Package. Files ending in `.md` are excluded under `Toolchain` and `tools`; changes to other files in these directories still trigger exports when included in the same push. These pushes build development packages; other branch pushes and PRs do not trigger these exports. Each mode serialises push-triggered, scheduled and manual temporary runs and has its own successful default-branch dual-platform baseline. Scheduled runs compare the current main commit with the most recent successful package of the same mode. Push-triggered and manual runs always build and update that baseline only on successful default-branch runs. Failed, cancelled, skipped, other-branch and tag runs do not update it; legacy complete-package runs named Export Editor do not count as editor-only successes.
+Each workflow in the table supports manual dispatch. Three workflows also check pushes to `main` independently. A push that touches all three areas starts all three workflows. The `paths` lists in the linked workflows define the exact inputs.
 
-All exports use clean runners without dependency/build caches. Tools, compiler, editor and Windows launcher are rebuilt; complete packages also rebuild both native template variants. Artefacts are passed only between jobs in the current run. Platform/mode concurrency groups are independent. Editor-only preparation builds Toolchain, `luac` and Windows GNU Make without configuring Game or downloading its native dependencies.
+| Push inputs | Workflow |
+|---|---|
+| Toolchain sources, entry points, Python dependencies, host Lua compiler, GNU Make preparation or distributed build and packaging scripts | Export BuildTools |
+| Game C++ and Lua, server Lua, game data, assets, gameplay overlays or game build inputs | Game Package Check |
+| Editor, plug-ins, locale, managed project inputs, launcher or DMG resources | Export Editor |
+
+After all seven builds pass, Game Package Check runs the pinned EmmyLua checker on Empty. It then compares the push's before and after commits and checks each changed gameplay template still present under `GameTemplates/`. Manual runs check every gameplay template after Empty. Each check composes and exports the project and runs `emmylua_check --warnings-as-errors` separately on the client and server workspaces. Only Empty is packaged. PR Validation keeps its own selection rules and runs the shared Lua checks in its existing template validation job. HarmonyOS uses repository variables `HOS_DEVECO_PACKAGE` and `HOS_DEVECO_SHA256` and is skipped on fork PRs.
+
+Export Editor and Export Package run at 02:00 and 14:00 UTC+8 (`0 6,18 * * *` UTC). Each serialises its temporary runs. Only scheduled runs skip an unchanged commit, using the latest successful dual-platform temporary build of that workflow on the default branch. Successful manual and eligible branch builds update the same baseline. Other refs, tag packages, failed, cancelled and skipped runs do not count.
+
+Ordinary branch pushes do not start Export Package. Its scheduled, manual and release builds run independently of Game Package Check. Game verification results do not gate the package success record or the draft Release.
+
+Exports use clean runners without dependency or build caches. Editor and native template jobs call Export BuildTools for their host environment. Editor-only runs prepare Toolchain, `luac` and Windows GNU Make without building native templates. Complete packages share one prepared environment per host between the plain and FFmpeg builds, taking `luac` from the plain build. Artefacts are shared only within the current run.
 
 Temporary packages use `--dev` and expire after seven days:
 
@@ -305,7 +318,7 @@ The Windows workflow uses the system `tar.exe` to create and check each developm
 
 Template-free consumers select a successful target-platform job with a unique unexpired exact-name artefact, continuing to earlier runs if unavailable. Combined Package consumers also require `Record successful package (<repository-SHA>)`; an unchanged scheduled run may succeed without producing artefacts. Editor-only baselines use `Record successful editor (<repository-SHA>)`.
 
-Each platform export archives the editor's `BuildTools/` directory as a separate seven-day artefact. Extract it with `tar -xzf <archive>` to run the native build and packaging commands from `BuildTools/Toolchain/`. On macOS, `ludork-editor package --repository-root . --with-build-tools` also writes the signed tools archive beside the DMG.
+Export BuildTools publishes a seven-day archive for each platform. Editor and package exports use the same archive checks on the packaged `BuildTools/` directory, including the signed macOS tools and the Windows release plug-in payload. Extract it with `tar -xzf <archive>` to run the native build and packaging commands from `BuildTools/Toolchain/`. On macOS, `ludork-editor package --repository-root . --with-build-tools` also writes the signed tools archive beside the DMG.
 
 Push `v<EDITOR_VERSION>` for a stable release or `v<EDITOR_VERSION>-rc.N` for a release candidate, where `N` is a positive integer without leading zeros. Both tags run Export Package with `--release` and create or update a **draft** Release under the full tag. New RC drafts are marked as prereleases. The draft has generated notes and one `GT_<PNG stem>.tar.gz` per gameplay overlay alongside Windows MSI and EXE, macOS DMG, six native project bases (two shared Source bases and four platform-specific Standalone bases) and two `Ludork-BuildTools-<EDITOR_VERSION>-<platform>.tar.gz` archives. Installers use the numeric `EDITOR_VERSION` and omit templates. The installed editor downloads uncached templates from the published Release at `v<EDITOR_VERSION>`.
 

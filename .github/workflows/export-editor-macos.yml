@@ -29,18 +29,25 @@ concurrency:
   cancel-in-progress: ${{ inputs.verify_only == true }}
 
 jobs:
+  tools:
+    if: ${{ !inputs.templates }}
+    uses: ./.github/workflows/export-buildtools.yml
+    with:
+      host: macos
+
   preparation:
-    if: ${{ !inputs.reuse_templates }}
+    if: inputs.templates && !inputs.reuse_templates
     uses: ./.github/workflows/build-templates.yml
     with:
-      templates: ${{ inputs.templates == true }}
       windows: false
       macos: true
 
   macos:
     name: macOS ARM64
-    needs: preparation
-    if: ${{ !cancelled() && (inputs.reuse_templates || needs.preparation.result == 'success') }}
+    needs: [tools, preparation]
+    if: >-
+      !cancelled() && (inputs.templates && (inputs.reuse_templates || needs.preparation.result == 'success')
+      || needs.tools.result == 'success')
     runs-on: xcode-27
     timeout-minutes: 180
     env:
@@ -199,21 +206,10 @@ jobs:
             printf '%s\n' "$MACOS_SIGNING_CERTIFICATE_PASSWORD"
           fi | .tools/Toolchain/ludork-editor package --repository-root . "$EDITOR_CHANNEL" "$@"
 
-      - name: Relocate BuildTools archive
-        run: mv dist/Ludork-BuildTools-macos-arm64.tar.gz Ludork-BuildTools-macos-arm64.tar.gz
-
-      - name: Validate relocated BuildTools
-        run: python3 tools/validate_toolchain_bundle.py Ludork-BuildTools-macos-arm64.tar.gz
-
-      - name: Upload BuildTools
-        if: inputs.verify_only != true
-        uses: actions/upload-artifact@v7
+      - name: Export packaged BuildTools
+        uses: ./.github/actions/export-buildtools
         with:
-          path: Ludork-BuildTools-macos-arm64.tar.gz
-          archive: false
-          overwrite: true
-          if-no-files-found: error
-          retention-days: 7
+          verify_only: ${{ inputs.verify_only == true }}
 
       - name: Upload editor DMG
         if: inputs.verify_only != true
