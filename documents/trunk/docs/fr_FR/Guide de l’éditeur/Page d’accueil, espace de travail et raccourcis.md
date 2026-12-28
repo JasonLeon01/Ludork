@@ -167,19 +167,51 @@ Il liste VS Code et Cursor installés, ainsi que CLion et Visual Studio 2022 (Wi
 
 ## Console et moniteur de performances
 
-**Console** collecte les sorties des extensions, de la compilation et du runtime, et n’accepte des entrées que lorsqu’une connexion runtime compatible est active. La saisie est désactivée pendant la connexion du débogueur de Blueprints et pendant les pauses. Ouvrez **Édition → Outils de développement et paramètres → Moniteur de performances** pour voir en direct les échantillons de fréquence d’images, de logique et de mémoire pendant que le jeu s’exécute.
-
-Le moniteur conserve les 30 dernières secondes de mesures. Utilisez la molette sur le graphique ou faites glisser la barre de défilement horizontale pour examiner un intervalle de cinq secondes. Le graphique et les statistiques restent sur cet intervalle tant qu’il est disponible. Survolez une image pour l’examiner et cliquez pour la verrouiller. Pour revenir au direct, cliquez à nouveau sur la même image, choisissez **Suivi en direct** ou faites défiler jusqu’au bord droit.
+**Console** collecte les sorties des extensions, de la compilation et du runtime, et n’accepte des entrées que lorsqu’une connexion runtime compatible est active. La saisie est désactivée pendant la connexion du débogueur de Blueprints et pendant les pauses.
 
 Cliquez sur la loupe près du champ de commande ou appuyez sur `Ctrl/Command+F` dans la console pour rechercher du texte dans les 5 000 dernières lignes, même quand le jeu est arrêté. La recherche ignore la casse par défaut et surligne toutes les occurrences sans masquer les autres lignes. Appuyez sur `Entrée` pour passer à l’occurrence suivante, sur `Maj+Entrée` pour revenir à la précédente et sur `Échap` pour fermer la recherche. L’arrivée de nouveaux messages ne fait pas défiler la vue jusqu’en bas.
 
 La sortie de Console est écrite dans `~/Ludork/Log/<project-key>/Ludork.log`, indexée par le chemin absolu du projet, de sorte que des projets homonymes dans des dossiers différents restent séparés. Chaque nouvelle session archive le journal précédent avec son horodatage de modification ; déplacer ou renommer un projet crée un nouveau répertoire de journaux, tandis que les journaux précédents restent sur le disque.
 
+![Sortie de Console après l’exportation d’un projet](../../../images/editor/console-output.webp)
+
+Ouvrez **Édition → Outils de développement et paramètres → Moniteur de performances** pour suivre un jeu local démarré avec [Lancer](<Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>). Vous pouvez ouvrir le moniteur avant ou pendant la partie ; fermer la fenêtre arrête l’échantillonnage local. Les projets Standalone ne prennent en charge que le suivi local et masquent la barre d’outils des appareils.
+
+### Connecter le moniteur à un jeu mobile
+
+Utilisez un projet C++ Source pour suivre un jeu sur un appareil. Installez un [paquet avec le suivi des performances activé](<Exécution, débogage et empaquetage.md#empaquetage>), lancez le jeu et ouvrez la scène à examiner.
+
+| Appareil | Système de l’éditeur | Conditions de détection |
+|---|---|---|
+| Android | Windows ou macOS | Installez Android Studio et l’outil ADB du SDK. Autorisez le débogage USB ou démarrez un émulateur Android ARM64 compatible. |
+| HarmonyOS | macOS | Installez DevEco Studio avec HDC et branchez un appareil autorisé pour le débogage. Si HDC indique `localhost`, le moniteur affiche le nom du modèle lorsqu’il est disponible. |
+| iOS | macOS | Branchez un iPhone ou un iPad en USB et faites confiance au Mac. L’éditeur utilise le service système `usbmuxd`, et Xcode peut fournir le nom et la disponibilité des appareils. Le simulateur iOS est exclu. |
+
+Un émulateur permet de vérifier que le moniteur se connecte et reçoit des mesures, mais les durées d’image dépendent alors de l’ordinateur hôte ; utilisez un appareil physique pour évaluer les performances d’un modèle précis.
+
+Cliquez sur **Rechercher des appareils** pour explorer les appareils connectés. L’éditeur ignore les plateformes dont les outils manquent et signale sous la barre d’outils les appareils indisponibles ou en attente d’autorisation. La liste affiche la plateforme, l’appareil, l’identifiant d’application et la version de chaque jeu actif doté d’un protocole compatible et du même [identifiant de projet](<Paramètres du projet et organisation des ressources.md#mainproj>) (les versions du jeu peuvent différer). La recherche ne lance pas le jeu et ne collecte pas d’images ; un iPhone ou iPad prêt sans jeu correspondant est ignoré sans avertissement de connexion afin de laisser les autres appareils accessibles.
+
+Sélectionnez une cible et cliquez sur **Connecter** dans les 60 secondes pour démarrer les mesures dans la scène en cours sans réinstaller ni redémarrer le jeu. Chaque instance n’accepte qu’un seul moniteur à la fois : si un autre moniteur s’est connecté après votre recherche, **Connecter** indique que le jeu est déjà utilisé. Relancez la recherche si le jeu redémarre, si la connexion est interrompue, si la sélection expire ou une fois l’autre moniteur déconnecté.
+
+Cliquez sur **Déconnecter** pour arrêter l’échantillonnage tout en gardant le graphique visible avec la plateforme, le nom de l’appareil et la version du jeu. Vous pouvez alors rechercher un autre jeu ou choisir **Jeu local** pour reprendre le suivi local (changer de source efface le graphique). Déconnecter le moniteur ou fermer sa fenêtre laisse le jeu tourner.
+
+![Moniteur de performances connecté à un jeu dans l’émulateur Android](../../../images/editor/console-performance.webp)
+
+### Lire les temps par image
+
+Le Moniteur de performances conserve les 30 dernières secondes de mesures. Utilisez la molette sur le graphique ou faites glisser la barre de défilement horizontale pour examiner une fenêtre de cinq secondes ; le graphique et les statistiques restent sur cet intervalle tant qu’il reste en mémoire. Survolez une image pour l’inspecter et cliquez pour la verrouiller ; cliquez de nouveau sur cette image, choisissez **Suivi en direct** ou faites défiler jusqu’au bord droit pour revenir au direct.
+
+Sur ordinateur comme sur mobile, le jeu envoie les mesures par lots de 30 images principales. **Intervalle** mesure le temps écoulé entre le début de l’image sélectionnée et le début de l’image suivante selon l’horloge du jeu — un intervalle de 50 ms donne `1000 ÷ 50 = 20` FPS pour l’image sélectionnée. Cette fréquence correspond à celle du moteur ; l’écran peut afficher les images à une fréquence différente. L’échelle verticale s’adapte au pic de FPS visible, et un trait bleu en pointillés marque la [fréquence cible du jeu](<../Scripts Lua et Blueprint/Modules globaux et Core/Core Modules/GlobalCore/Scènes et système.md#sémantique-de-la-fréquence-dimages>) lorsqu’elle est positive et comprise dans l’échelle. Sur mobile avec la synchronisation verticale activée, la fréquence mesurée peut dépasser cette cible.
+
+**Images** compte les images échantillonnées dans la vue et **Intervalles** compte les paires valides de débuts d’image consécutifs (les 30 premières images donnent 29 intervalles) ; la moyenne de FPS égale le nombre d’intervalles valides divisé par leur durée totale en secondes. Si la connexion reste ouverte lorsque le jeu mobile revient au premier plan, un nouvel historique démarre afin que le temps passé en arrière-plan n’affecte pas les FPS. Les lots manquants laissent des interruptions sur la courbe et le moniteur en indique le nombre. Si les cinq secondes affichées ne contiennent aucun intervalle valide, la grille, l’axe temporel et la barre de défilement restent visibles tandis que des tirets remplacent les valeurs de FPS et de mémoire et que le panneau de détails reste vide ; faites défiler jusqu’à une plage contenant des mesures ou choisissez **Suivi en direct**.
+
+**Actif** mesure le travail effectué dans l’image, y compris l’attente dans **Present/VSync** (ce temps de présentation ne permet pas d’estimer la durée d’exécution du GPU). **Runtime** inclut déjà les mises à jour affichées dans le panneau **Logique** ; ne les comptez pas deux fois. La mémoire du processus s’affiche en Mio pour le lot de l’image sélectionnée, ou sous forme de tiret si elle est indisponible.
+
 ### Streaming des textures
 
-Dans le panneau du thread principal, **Texture Upload** (`textureUpload`) indique le temps de transfert des textures en millisecondes pour l’image sélectionnée, et les cinq lignes situées dessous affichent l’instantané `textureStreaming` capturé avec cette image (y compris lors de la consultation de l’historique).
+Dans le panneau **Image principale**, **Texture Upload** (`textureUpload`) indique le temps de transfert des textures en millisecondes pour l’image sélectionnée, et les cinq lignes situées dessous affichent l’instantané `textureStreaming` capturé avec cette image (y compris lors de la consultation de l’historique).
 
-La version 1 du protocole de profilage exige ces deux champs sur chaque image du thread principal ; les images dont un champ manque ou est invalide sont ignorées tout en conservant les images valides du même lot. La console signale une fois par lot les champs concernés et les indices d’images à partir de zéro (par exemple, `mainFrames[1,4].textureUpload` désigne la deuxième et la cinquième image).
+La version 1 du protocole de profilage exige ces deux champs pour chaque image principale. En mode **Jeu local**, l’éditeur ignore les images dont un champ manque ou est invalide tout en conservant les images valides du même lot, et journalise dans la Console une fois par lot les champs concernés et les indices d’images à partir de zéro (par exemple, `mainFrames[1,4].textureUpload` désigne la deuxième et la cinquième image). Sur un appareil mobile, un lot invalide met fin à la session.
 
 | Mesure | Interprétation |
 |---|---|
@@ -203,9 +235,3 @@ Lors du profilage d’un monde composite, le Moniteur de performances inclut un 
 | `publishMilliseconds` | Temps consacré à la conversion et à la publication des régions pendant le tick de logique. |
 | `visibleTileChunks` | Chunks `TileLayer` distincts de 32×32 cellules soumis par les calques enfants visibles lors du dernier dessin. |
 | `activeActors` | Acteurs actuellement présents dans les lots de mise à jour et de rendu Active du monde. |
-
-![Sortie de Console après l’exportation d’un projet](../../../images/editor/console-output.webp)
-
-![Moniteur de performances affichant la télémétrie en direct de la fréquence d’images et des temps de thread](../../../images/editor/console-performance.webp)
-
-*Une fois une session de télémétrie runtime compatible connectée, Live Follow suit en direct la fréquence d’images et les temps de thread.*

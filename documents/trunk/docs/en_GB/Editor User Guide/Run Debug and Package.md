@@ -21,7 +21,7 @@ A bare CMake build does not enable **Play**; build Debug through **Construct** o
 
 ### Automatic preparation on project open
 
-When opening a C++ Source project, the editor checks generated native bindings, build and preview outputs, and exported project data, UI and plug-in files before validating project data. Missing files or preparation records automatically trigger a Debug build followed by Export using the files already on disk, without saving partially loaded project data.
+When opening a C++ Source project, the editor checks generated native bindings, build and preview outputs, and exported project data, UI and plug-in files before validating project data. Missing files or preparation records automatically trigger a Debug build followed by Export using the files already on disk, without saving partially loaded project data. The editor also rebuilds and exports if the Debug record lacks a boolean `standalone` field or its value is `true`.
 
 If those files are present and the last Export succeeded, the editor repairs missing or damaged `compiledContent` by running **Export** alone whenever the saved inputs and dependencies still match that export. If you edited a graph or dependency, open the project and run **Export** manually when ready. With current native outputs and a successful Export record, a material parse error alone does not trigger **Construct**.
 
@@ -39,8 +39,12 @@ After the first successful build and export, **Play** offers **Build and Play** 
 
 - **Editing locks:** Construct, Export and Play preparation disable repeated actions, open document editing, Undo/Redo and editing shortcuts until completion. Natural exit, cancellation and failures restore editing; closing the project cancels active preparation.
 - **Progress feedback:** An animated indicator appears on the toolbar during preparation, Construct, Export and Pack (hover for the active step) without switching away from the active tab; open **Console** manually to view logs. Saving and reference checks use the shared [editing progress dialog](<Start Page Workspace and Shortcuts.md#editing-and-saving>).
-- **Individual Window:** Opens a separate game window while keeping the selected map or world visible in the editor. Project editing stays locked during Play. [Live Debug](#live-debug) permits Blueprint debugging and changes to the running game. Console, Performance Monitor and Help remain available.
+- **Individual Window:** Opens a separate game window while keeping the selected map or world visible in the editor. Project editing stays locked during Play. [Live Debug](#live-debug) permits Blueprint debugging and changes to the running game. Console, [Performance Monitor](<Start Page Workspace and Shortcuts.md#read-frame-timings>) and Help remain available.
 - **Embedded mode (Windows only):** Displays the runtime inside the editor and locks the game viewport layout. Other platforms always use an individual window. An unavailable Windows embedded handle fails with `EmbeddedHandleUnavailable`.
+
+In either window mode, **Play** automatically loads the [desktop bridge](<../Native C++ Development/Build and Module Layout.md#module-architecture>) (`LudorkEditorBridge`), enabling Console commands, Lua hot reload and local performance monitoring even with Live Debug off. Starting the game directly loads neither the bridge nor the debugger.
+
+If a required module is missing or incompatible, **Play** cannot start: run **Construct** for a C++ Source project, or update the runtime and its modules together for a Standalone project.
 
 ## Windows project compiler
 
@@ -82,7 +86,7 @@ In a C++ Source project created with **Include Server**, click the arrow beside 
 
 Enable **Edit → Development Tools and Settings → Live Debug** before **Play** to follow Blueprint execution and edit the live map. It is off by default and requires **Individual Window**. Switching to embedded mode clears and disables it. You cannot change the setting during preparation or Play. Construct, Export and Play preparation keep their usual editing locks.
 
-Only **Play** with Live Debug enabled loads the [native debugging module](<../Native C++ Development/Build and Module Layout.md#module-architecture>). If it is missing or incompatible, startup fails. Rebuild the C++ Source project or update the Standalone runtime. If the Blueprint debug cache is missing or out of date, run [Export](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>) again. Player packages, including internal test packages, exclude the module and cache.
+With Live Debug enabled, **Play** loads `LudorkLiveDebug` after the bridge. If the Blueprint debug cache is missing or out of date, run [Export](<../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#blueprint-compilation>) again.
 
 Opening an existing project does not migrate it automatically. If packaging reports a legacy Live Debug implementation, update the project scripts and native runtime together: delete the old debugging scripts, remove their registration calls from the entry script and map scenes, and move any custom behaviour to the [optional scene and Actor methods](<../Lua and Blueprint Scripting/Lua Runtime and Modules.md#live-debug>).
 
@@ -209,9 +213,13 @@ Choose **File → Pack Project** and select a target from the list on the left.
 
 Choose [Server](<../Simple Server/Deployment and Editor Settings.md#obtain-the-server-package>) to build a deployment archive from the project's saved server sources. Set **Game port** and **Management port** to different free ports on the deployment host. This target skips client Save, Export and before-Pack hooks, uses Node.js 24 or newer and npm, and needs no client compiler or signing configuration; its release version applies only to the server archive and leaves the game's packaging preferences unchanged.
 
-The right pane shows the settings for the selected target. Native targets list **Release Version**, **Encrypt game data**, `.ldpak` archiving, **Enable Ludork Server**, **Enable Virtual Joystick** and device export in that order where supported. [WebGL](#webgl) shows **Compile scripts with luac** and **Enable h5mota API** below the version. Targets that require a Windows compiler show its selector alongside the release settings. Where supported, platform signing sits in a separate section below and expands when checked. Switching targets retains inputs entered during the current session, while **Confirm** applies only the selected target's settings and opens the build log window (showing an animated indicator until completion or failure, then enabling **Close**).
+The right pane shows the settings for the selected target. Native targets list **Release Version**, **Encrypt game data**, `.ldpak` archiving, **Enable Ludork Server**, **Enable Virtual Joystick**, **Allow performance monitoring** and device export in that order where supported. [WebGL](#webgl) shows **Compile scripts with luac** and **Enable h5mota API** below the version. Targets that require a Windows compiler show its selector alongside the release settings. Where supported, platform signing sits in a separate section below and expands when checked. Switching targets retains inputs entered during the current session, while **Confirm** applies only the selected target's settings and opens the build log window (showing an animated indicator until completion or failure, then enabling **Close**).
 
 **Enable Virtual Joystick** is available when packaging a C++ Source game for Android, iOS (including iOS Xcode projects), HarmonyOS or WebGL, providing the [on-screen joystick](<../Lua and Blueprint Scripting/Default Gameplay/Windows Menus Input and Controls.md#virtual-joystick>) for mobile players (phones and tablets on HarmonyOS) as well as desktop and mobile browsers. The default templates show it only in map scenes. The checkbox resets to unchecked each time **Pack Project** opens. On the command line, pass `--enable-virtual-joystick` to `android-pack`, `ios-pack`, `xcode-project --platform ios`, `harmony-pack` or `web-pack` for that build.
+
+Select **Allow performance monitoring** to [attach Performance Monitor to a running mobile game](<Start Page Workspace and Shortcuts.md#attach-to-a-mobile-game>). The checkbox resets to unchecked each time **Pack Project** opens and is independent of **Internal test package (dev)**. When unchecked, the mobile build excludes both the performance sampler and the monitoring listener; when enabled, the build listens only on the device's loopback address for performance queries and subscriptions and does not accept Console commands or input events over that connection.
+
+On the command line for C++ Source projects, pass `--enable-performance-monitor` to `android-pack`, `harmony-pack`, `ios-pack` or `xcode-project --platform ios`. An iOS Xcode export applies the chosen setting to both **Run** (Debug) and **Archive** (Release) and includes the [project ID](<Project Settings and Asset Layout.md#mainproj>) when enabled. If packaging reports missing monitoring support, update the project's native runtime and CMake files before rebuilding.
 
 On iOS, HarmonyOS and Android, checking the device export option immediately probes for a connected, compatible device; if none is ready, the editor clears and disables that checkbox without an alert until **Pack Project** is reopened.
 
@@ -271,7 +279,7 @@ The following entries are always excluded, and packaging fails if any of them (o
 - Project-root `EditorCache`, `Cache`, `Intermediate`, `Log` and `Scripts/stub`
 - The entire `Data/Locale/` tree, including custom workbooks, editor catalogues and all subdirectories. Every game target excludes this directory, even on the command line or without a localisation plug-in; exported game catalogues in `Scripts/Source/Locale/` are still packaged as `.lua` or `.luac` according to the script compilation settings.
 - [Map List order](<Tilesets Autotiles and Maps.md#map-list-and-composite-worlds>) files `Data/Maps/_info.json` and `Data/Maps/<world>/_info.json`
-- Build tools and preview components
+- Build tools, preview components, `LudorkEditorBridge`, `LudorkLiveDebug` and the Blueprint debug cache, including in internal test packages
 - Files excluded by before-Pack hooks
 
 Packaging also strips UI `editor` design data. UI asset keys stay extensionless and Controller references keep their logical Lua module paths across JSON, `.ldc` and `.ldpak`. Outside the excluded trees, directories named `EditorCache` or `Cache` inside `Assets`, `Data` or `Scripts`, and `_info.json` files elsewhere in `Data`, are packaged as ordinary project content.
@@ -309,7 +317,7 @@ Select **Enable h5mota API** (CLI `--enable-h5mota-api`) to include [h5mota stat
 
 ### Convert Source to a Standalone project
 
-With a C++ Source project open on Windows or macOS, select **Standalone project** in **Pack Project** to build a Release runtime and matching preview components for the host platform and output an editable project at `dist/<source-directory-name>-standalone`.
+With a C++ Source project open on Windows or macOS, select **Standalone project** in **Pack Project** to build a Release runtime and matching preview components for the host platform and output an editable project at `dist/<source-directory-name>-standalone`. The project's `Binaries/` directory contains both [desktop editor modules](<../Native C++ Development/Build and Module Layout.md#module-architecture>). If conversion reports a missing `Engine/EditorBridge/CMakeLists.txt`, update the project's native sources and build files together.
 
 - **Export and content:** Saves and runs a complete Export (including Export hooks), skipping before-Pack hooks. Preserves editable `Assets`, `Data`, `Scripts`, exported runtime Lua, material graphs, UI design data, Lua declarations, the entire `Data/Locale/` tree (workbooks and editor catalogues included), licences, third-party source, `.emmyrc.json` and VS Code Lua/EmmyLua settings.
   - Excludes native sources, build directories, Git, saves, logs and local caches; `EditorCache` holds published preview metadata only.
@@ -355,7 +363,7 @@ Choose **macOS Xcode project** or **iOS Xcode project** in **Pack Project** on W
 
 **Exporting again replaces the entire output directory.** Keep any local edits separately. You can rebuild changes to C++ function bodies in Xcode. To update generated Lua bindings, built-in shaders or packaged resources, change the original project and export the Xcode project again.
 
-After the editor's **Export**, run `ludork-pack xcode-project --platform ios <project> [dist]` or use `--platform macos`. `--check` checks prerequisites without writing the project. Both targets accept the version options, `--compile-lua`, `--encrypt-shaders`, `--encrypt-data`, `--encrypt-saves` and `--use-ldpak`. Only `ios` accepts `--enable-virtual-joystick`.
+After the editor's **Export**, run `ludork-pack xcode-project --platform ios <project> [dist]` or use `--platform macos`. `--check` checks prerequisites without writing the project. Both targets accept the version options, `--compile-lua`, `--encrypt-shaders`, `--encrypt-data`, `--encrypt-saves` and `--use-ldpak`. Only `ios` accepts `--enable-virtual-joystick` and [`--enable-performance-monitor`](#packaging).
 
 **Preview requirements.** Both `xcode-project` and `xcode-project --check` need a valid local PreviewHost and UI registry. Neither rebuilds them. If missing, run [**Construct** followed by **Export**](#construct-export-and-play). Changing only the Windows compiler does not invalidate an otherwise valid preview for this export. Platform, integrity and build-in-progress checks still apply.
 
@@ -365,7 +373,9 @@ After the editor's **Export**, run `ludork-pack xcode-project --platform ios <pr
 
 Windows outputs `dist/<game-name>-<full-version>/Main.exe` alongside its runtime files; macOS outputs `dist/<game-name>-<full-version>.app` using the System title as its display name. A custom output directory replaces `dist`. Neither the output directory nor its ancestors may be symbolic links or directory junctions.
 
-Game packages built from Standalone projects keep a root launcher and place runtime binaries in `Binaries` (Windows) or `Contents/Frameworks` (macOS). FFmpeg notices and source-offer files are included where applicable (see [FFmpeg option](<../Getting Started/Project Templates.md#ffmpeg-option>)).
+Standalone uses the same prebuilt runtime for **Play** and for the packaged game; packaging [removes the editor modules](#packaged-and-excluded-files), leaving the loading and sampling hooks inactive. Desktop packages built from C++ Source omit these hooks at compile time.
+
+Windows packages keep the launcher at the root and place the game executable and libraries in `Binaries`; macOS apps place the executable at `Contents/MacOS/Main` and the libraries in `Contents/Frameworks`. FFmpeg notices and source-offer files are included where applicable (see [FFmpeg option](<../Getting Started/Project Templates.md#ffmpeg-option>)).
 
 #### macOS signing and notarisation
 

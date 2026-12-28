@@ -107,7 +107,7 @@ The native module automatically recognises an active `Source.Scenes.MapSceneBase
 
 ## Lua hot reload
 
-In an editor-launched Debug or Release game running from loose `Scripts/` sources, save your edits and enter `$r` in the Console. Resume from a Blueprint pause before sending the command. On the next Console update (between gameplay callbacks), the runtime updates loaded project modules and used Script Mixins while keeping the active scene, live objects and Lua VM intact. Packed or compiled-only scripts do not support hot reload.
+In a C++ Source or Standalone project running from loose `Scripts/` sources through editor [Play](<../Editor User Guide/Run Debug and Package.md#construct-export-and-play>), save your edits and enter `$r` in the Console. Resume from a Blueprint pause before sending the command. On the next Console update (between gameplay callbacks), the runtime updates loaded project modules and used Script Mixins while keeping the active scene, live objects and Lua VM intact. Packed or compiled-only scripts do not support hot reload.
 
 ### What updates and what requires a restart
 

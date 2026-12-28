@@ -39,7 +39,7 @@ args = ["--mcp", "--project", "/Users/me/Games/Tower/Main.proj"]
 | 参数 | 作用 |
 |---|---|
 | `--allow edit` | 修改资源、撤销和重做、管理文件、保存全项目修改。 |
-| `--allow run` | 编译、导出、打包 WebGL、导出 Xcode 工程、运行或停止游戏，以及控制蓝图调试器。这些操作可能执行项目代码和插件钩子。 |
+| `--allow run` | 编译、导出、打包 WebGL、导出 Xcode 工程、运行或停止游戏、监视性能，以及控制蓝图调试器。这些操作可能执行项目代码和插件钩子。 |
 | `--allow edit,delete` | 另可预检并确认删除文件。`delete` 必须与 `edit` 一起使用。 |
 | `--import-root <绝对目录>` | 配合 `edit` 允许从该目录导入媒体。可重复指定多个来源目录。 |
 | `--allow-plugin <id>` | 允许使用指定插件注册的工具。按清单中的 ID 原样填写，每个插件单独指定一次。各工具仍需相应的操作权限。 |
@@ -98,9 +98,24 @@ C++ 源码项目在打开时若缺少必要的生成文件，自动准备需要 
 以下打包操作都接受 `compileLua`。可选的打包开关均为布尔值，默认 `false`。传入当前操作不支持的参数会返回 `invalid_arguments`。
 
 - [`web-pack`](<运行、调试与打包.md#webgl>) 还接受 `enableVirtualJoystick` 和用于 [h5mota 接入](<h5mota API 接入.md>)的 `enableH5motaApi`。Ludork 服务器集成保持关闭。
-- [`macos-xcode` 和 `ios-xcode`](<运行、调试与打包.md#xcode-工程>) 还接受 `encryptShaders`、`encryptData`、`encryptSaves` 和 `useLdPak`。其中只有 `ios-xcode` 支持 `enableVirtualJoystick`。请在构建用的 Mac 上配置签名和可选的服务器连接。
+- [`macos-xcode` 和 `ios-xcode`](<运行、调试与打包.md#xcode-工程>) 还接受 `encryptShaders`、`encryptData`、`encryptSaves` 和 `useLdPak`。其中只有 `ios-xcode` 支持 `enableVirtualJoystick` 和 `enablePerformanceMonitor`。请在构建用的 Mac 上配置签名和可选的服务器连接。
 
 将返回的 `taskId` 传给 `ludork_task_status`，通过 `finished` 和 `success` 判断任务是否完成并成功。运行时，`connected` 表示编辑器已能与游戏通信。读取 `ludork_task_logs` 后，用 `nextCursor` 作为下次读取的 `cursor`。编辑器保留最近一次任务及最多 2,000 行日志（每行最多 4,096 个字符），默认每页返回 100 行（最多 500 行）；`truncated` 为真表示更早的日志已移出缓冲区。调用 `ludork_task_cancel` 并传入该任务 ID 可取消准备或打包，或停止游戏。
+
+### 监视运行中的游戏
+
+以下四个工具均需要 `run` 权限，与编辑器共用[性能监视器](<启动页、工作区与快捷键.md#附加到移动端游戏>)。设备监视独立于本地运行任务，无需先在本地启动游戏。
+
+仅 C++ Source 项目支持设备监视。在 Standalone 项目中，`ludork_performance_status` 可查看本地运行状态；扫描、附加和断开均返回 `unsupported`，不会打开监视器或访问设备。
+
+1. `ludork_performance_scan` 打开监视器并返回当前项目的 `status`、`diagnostics` 和 `targets`。每个目标包含 `targetId`、`platform`、`device`、`applicationId` 和 `version`；请在 60 秒内且下一次扫描前使用该 `targetId` 附加。
+2. 在游戏已运行的前提下，将所选 `targetId` 传给 `ludork_performance_attach`。调用成功返回当前监视器状态；目标过期或不可用时返回 `stale_target`（请重新扫描）。
+3. `ludork_performance_status` 返回 `state`（`closed`、`local`、`pending`、`attached` 或 `detached`）。窗口打开时还会返回 `status`、`targetId`、`source`、`droppedBatches` 和 `summary`。断开后 `targetId` 变为 `null`，`source` 仍标明曲线对应的设备和游戏版本。
+4. 扫描其他游戏前，请将状态中当前的 `targetId` 传给 `ludork_performance_detach`。断开会返回更新后的状态，保持游戏继续运行并保留曲线；传入未附加或不匹配的 ID 会返回 `stale_target`。
+
+即使界面正在回看历史，`summary` 仍统计最近 5 秒的采样；若这 5 秒内没有有效帧间隔，则返回 `null`。其中 `frameCount` 和 `intervalCount` 分别表示帧数与有效间隔数，`averageFps`、`minimumFps` 和 `maximumFps` 基于这些有效间隔计算。针对最近一个完整帧间隔，`summary` 还提供 `timeSeconds`、`fps`、`intervalMs`、`activeMs`、`memoryMiB` 和 `targetFps`（最后两项不可用时为 `null`）。
+
+监视器已附加到设备或正在处理其他请求时，扫描或附加会返回 `busy`；若扫描后有其他监视器先连上了该游戏，附加同样返回 `busy`（等待对方断开后重新扫描）。在扫描、附加或断开过程中关闭监视器可能返回 `monitor_closed`。
 
 ### 调试蓝图
 

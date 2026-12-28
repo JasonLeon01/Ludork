@@ -210,12 +210,12 @@ Par exemple, pour un jeu `640×480` à l’échelle configurée `1.5` sur un aff
 
 ## RuntimeDiagnostics
 
-Expose des requêtes de profilage et des enregistreurs d’échantillons réservés à Lua (`metadata = false`, aucun nœud Blueprint) :
+Les méthodes statiques de `GlobalCore.RuntimeDiagnostics` sont accessibles en Lua dans toutes les configurations, même si le runtime ne contient aucun code d’échantillonnage. Elles ne génèrent aucun nœud Blueprint (`metadata = false`).
 
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
-| `isPerformanceProfilerEnabled` | — | `bool` | Statique. Lua uniquement (`metadata = false`). |
-| `recordWorldStreamingPerformance` | `queueDepth: int`, `reading: int`, `prepared: int`, `active: int`, `dormant: int`, `cacheBytes: int`, `publishMilliseconds: float`, `visibleTileChunks: int`, `activeActors: int` | — | Statique. Lua uniquement (`metadata = false`). |
+| `isPerformanceProfilerEnabled` | — | `bool` | Renvoie `true` pendant l’échantillonnage et `false` si celui-ci est arrêté ou indisponible. |
+| `recordWorldStreamingPerformance` | `queueDepth: int`, `reading: int`, `prepared: int`, `active: int`, `dormant: int`, `cacheBytes: int`, `publishMilliseconds: float`, `visibleTileChunks: int`, `activeActors: int` | — | Enregistre un [instantané du streaming du monde](<../../../../Guide de l’éditeur/Page d’accueil, espace de travail et raccourcis.md#échantillons-de-streaming-du-monde>) pour le tick logique en cours. Sans échantillonnage, l’appel reste sans effet. |
 
 Chaque entrée native `mainFrames` enregistre aussi `textureUpload` et `textureStreaming`. Le premier mesure le temps passé à activer le contexte graphique et à téléverser les textures source et les pages d’AutoTile pendant cette image, en millisecondes. Le second contient les champs suivants.
 

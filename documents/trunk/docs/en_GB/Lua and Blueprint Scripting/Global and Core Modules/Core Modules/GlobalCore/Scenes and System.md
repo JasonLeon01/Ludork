@@ -210,12 +210,12 @@ For example, for a `640×480` game at configured scale `1.5` on a Retina 2× dis
 
 ## RuntimeDiagnostics
 
-Exposes Lua-only profiling queries and sample recorders (`metadata = false`, no Blueprint nodes):
+The static methods of `GlobalCore.RuntimeDiagnostics` are available in Lua in every build, even when the runtime has no performance sampler. They have no Blueprint nodes (`metadata = false`).
 
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
-| `isPerformanceProfilerEnabled` | — | `bool` | Static. Lua only (`metadata = false`). |
-| `recordWorldStreamingPerformance` | `queueDepth: int`, `reading: int`, `prepared: int`, `active: int`, `dormant: int`, `cacheBytes: int`, `publishMilliseconds: float`, `visibleTileChunks: int`, `activeActors: int` | — | Static. Lua only (`metadata = false`). |
+| `isPerformanceProfilerEnabled` | — | `bool` | Returns `true` during sampling and `false` when sampling is stopped or unavailable. |
+| `recordWorldStreamingPerformance` | `queueDepth: int`, `reading: int`, `prepared: int`, `active: int`, `dormant: int`, `cacheBytes: int`, `publishMilliseconds: float`, `visibleTileChunks: int`, `activeActors: int` | — | Records a [world-streaming snapshot](<../../../../Editor User Guide/Start Page Workspace and Shortcuts.md#world-streaming-samples>) for the current logic tick. Does nothing when sampling is off. |
 
 Each native `mainFrames` entry also records `textureUpload` and `textureStreaming`. The former measures the time spent activating the graphics context and uploading source textures and autotile pages in that frame, in milliseconds. The latter contains the following fields.
 

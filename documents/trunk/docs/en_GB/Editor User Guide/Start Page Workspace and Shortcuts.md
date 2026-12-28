@@ -167,19 +167,51 @@ It lists installed VS Code and Cursor, plus installed CLion and Windows Visual S
 
 ## Console and performance monitor
 
-**Console** collects plug-in, build and runtime output and accepts input only while a compatible runtime connection is active and the Blueprint debugger is neither connecting nor paused. Open **Edit → Development Tools and Settings → Performance Monitor** to view live frame, logic and memory samples while the game runs.
-
-Performance Monitor keeps the last 30 seconds of samples. Use the mouse wheel over the graph or drag the horizontal scrollbar to review a five-second interval. The graph and statistics stay on that interval until it ages out. Hover to inspect a frame and click to lock it. Click the same frame again, select **Live Follow** or scroll to the right edge to return to live data.
+**Console** collects plug-in, build and runtime output and accepts input only while a compatible runtime connection is active and the Blueprint debugger is neither connecting nor paused.
 
 To search without hiding any lines, click the magnifying glass beside the command input or press `Ctrl/Command+F` in the Console. Search works even when the game is stopped. Matches are highlighted regardless of case by default. Press `Enter` for the next match, `Shift+Enter` for the previous one and `Esc` to close. Incoming output does not pull you away from the match. Only the latest 5,000 lines are searchable in the panel.
 
 Console output writes to `~/Ludork/Log/<project-key>/Ludork.log`, keyed by the project's absolute path so identically named projects in different folders stay separated. Each new session archives the previous log with its modification timestamp; moving or renaming a project starts a new log directory while previous logs stay on disk.
 
+![Console output after a project export](../../../images/editor/console-output.webp)
+
+Open **Edit → Development Tools and Settings → Performance Monitor** to follow a local game launched with [Play](<Run Debug and Package.md#construct-export-and-play>). You can open the monitor before or during Play; closing it stops local sampling. Standalone projects support local Play only and hide the device toolbar.
+
+### Attach to a mobile game
+
+Use a C++ Source project to monitor a game on a device. Install a [package with performance monitoring enabled](<Run Debug and Package.md#packaging>), start the game and enter the scene you want to inspect.
+
+| Device | Editor | Requirements for scanning |
+|---|---|---|
+| Android | Windows or macOS | Install Android Studio and the SDK's ADB tool. Authorise USB debugging or start a compatible ARM64 Android emulator. |
+| HarmonyOS | macOS | Install DevEco Studio with HDC and connect a device authorised for debugging. If HDC lists the device as `localhost`, the monitor shows its product name when available. |
+| iOS | macOS | Connect an iPhone or iPad by USB and trust the Mac. The editor uses the system's `usbmuxd` service, and Xcode can supply device names and availability. The iOS Simulator is excluded. |
+
+An emulator is useful for checking that the monitor connects and receives samples, but its frame timings depend on the host computer; use a physical device to measure performance on that model.
+
+Select **Scan devices** to search connected devices. The editor skips platforms whose tools are missing and reports unavailable devices below the toolbar. The list shows the platform, device, application identifier and version of each running game that uses a compatible protocol and the same [project ID](<Project Settings and Asset Layout.md#mainproj>) (game versions may differ). Scanning neither starts the game nor collects frames; a ready iPhone or iPad with no matching game is skipped without a connection warning so other devices remain selectable.
+
+Choose a target and select **Attach** within 60 seconds to start sampling in the current scene without reinstalling or restarting the game. Each game accepts one monitor at a time: if another monitor connects after your scan, **Attach** reports that the game is in use. Scan again if the game restarts, the connection drops, the selection expires or another monitor finishes using it.
+
+Select **Detach** to stop sampling while keeping the graph visible alongside the platform, device name and game version. From there, scan again to attach to another game or select **Local Play** to resume local monitoring (switching sources clears the graph). Detaching or closing the window leaves the game running.
+
+![Performance Monitor attached to a game running in the Android emulator](../../../images/editor/console-performance.webp)
+
+### Read frame timings
+
+Performance Monitor keeps the last 30 seconds of samples. Use the mouse wheel over the graph or drag the horizontal scrollbar to review a five-second interval; the graph and statistics stay on that interval until it ages out. Hover to inspect a frame and click to lock it, or click the same frame again, select **Live Follow** or scroll to the right edge to return to live data.
+
+Desktop and mobile games send samples in batches of 30 main frames. **Interval** measures the time from the start of the selected frame to the start of the next frame using the game's clock—a 50 ms interval gives `1000 ÷ 50 = 20` FPS for the selected frame. This reflects the engine's frame rate; the screen may display frames at a different rate. The vertical scale adjusts to the peak FPS in view, and a blue dashed line marks the game's [target frame rate](<../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/GlobalCore/Scenes and System.md#frame-rate-semantics>) when positive and within range. On mobile devices with Vertical Sync enabled, measured FPS can exceed that target.
+
+**Frames** counts the sampled frames in view and **Intervals** counts the valid pairs of consecutive frame starts (the first 30 frames give 29 intervals); average FPS equals the number of valid intervals divided by their total duration in seconds. If the connection stays open when a mobile game returns to the foreground, sampling starts a new history so time spent in the background does not affect FPS. Missing batches leave gaps in the graph and the monitor reports their count. When the five seconds in view contain no valid interval, the grid, time axis and scrollbar remain visible while dashes replace the FPS and memory readings and the frame details panel stays empty; scroll to a range with samples or select **Live Follow**.
+
+**Active** measures the work within the frame, including time spent waiting in **Present/VSync** (presentation time does not indicate how long the GPU ran). **Runtime** already includes the updates shown in the **Logic** panel, so do not add the two timings together. Process memory shows the reading for the selected frame's batch in MiB, or a dash when unavailable.
+
 ### Texture streaming
 
-In the main thread panel, **Texture Upload** (`textureUpload`) measures the milliseconds spent uploading textures during the selected frame, and the five rows beneath it display that frame's `textureStreaming` snapshot (including when reviewing earlier frames).
+In the **Main frame** panel, **Texture Upload** (`textureUpload`) measures the milliseconds spent uploading textures during the selected frame, and the five rows beneath it display that frame's `textureStreaming` snapshot (including when reviewing earlier frames).
 
-Profiler protocol version 1 requires both fields on every main frame; frames with missing or invalid fields are skipped while valid frames in the same batch are kept. The Console logs affected fields and zero-based frame indices once per batch (for example, `mainFrames[1,4].textureUpload` identifies the second and fifth frames).
+Profiler protocol version 1 requires both fields on every main frame. In local Play, the editor skips invalid frames while keeping the valid ones in the same batch, logging affected fields and zero-based frame indices to the Console once per batch (for example, `mainFrames[1,4].textureUpload` identifies the second and fifth frames). On a device connection, an invalid batch ends the session.
 
 | Measurement | What it covers |
 |---|---|
@@ -203,9 +235,3 @@ When profiling a composite world, Performance Monitor includes an optional `worl
 | `publishMilliseconds` | Time spent converting and publishing regions during the logic tick. |
 | `visibleTileChunks` | Unique 32×32-cell `TileLayer` chunks submitted by visible child layers in the latest draw. |
 | `activeActors` | Actors currently present in the world's Active update/render batches. |
-
-![Console output after a project export](../../../images/editor/console-output.webp)
-
-![Performance Monitor displaying live frame-rate and thread-timing telemetry](../../../images/editor/console-performance.webp)
-
-*Live Follow tracks frame rate and thread timings once a compatible runtime telemetry session connects.*

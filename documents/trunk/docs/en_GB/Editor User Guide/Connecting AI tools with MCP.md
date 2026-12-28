@@ -39,7 +39,7 @@ By default the client can inspect the project, validate data, search code and do
 | Option | Effect |
 |---|---|
 | `--allow edit` | Change resources, use history, manage files and save all project changes. |
-| `--allow run` | Build, export, package for WebGL, export Xcode projects, launch or stop the game and control the Blueprint debugger. These actions can execute project code and plug-in hooks. |
+| `--allow run` | Build, export, package for WebGL, export Xcode projects, launch or stop the game, monitor performance and control the Blueprint debugger. These actions can execute project code and plug-in hooks. |
 | `--allow edit,delete` | Also preview and confirm file deletions. `delete` requires `edit`. |
 | `--import-root <absolute-directory>` | Allow media imports from this directory with `edit`. Repeat for each source folder. |
 | `--allow-plugin <id>` | Allow registered tools from this plug-in. Repeat for each exact manifest ID. Each tool still requires its operation permissions. |
@@ -98,9 +98,24 @@ On Windows or macOS, `ludork_project_start` with `run` permission can package a 
 The following packaging operations accept `compileLua`. The optional packaging flags are boolean and default to `false`. Passing an unsupported flag returns `invalid_arguments`.
 
 - [`web-pack`](<Run Debug and Package.md#webgl>) also accepts `enableVirtualJoystick` and `enableH5motaApi` for [h5mota integration](<h5mota API Integration.md>). Ludork Server stays disabled.
-- [`macos-xcode` and `ios-xcode`](<Run Debug and Package.md#xcode-projects>) also accept `encryptShaders`, `encryptData`, `encryptSaves` and `useLdPak`. Of these two, only `ios-xcode` supports `enableVirtualJoystick`. Configure signing and any server connection on the build Mac.
+- [`macos-xcode` and `ios-xcode`](<Run Debug and Package.md#xcode-projects>) also accept `encryptShaders`, `encryptData`, `encryptSaves` and `useLdPak`. Of these two, only `ios-xcode` supports `enableVirtualJoystick` and `enablePerformanceMonitor`. Configure signing and any server connection on the build Mac.
 
 Use the returned `taskId` with `ludork_task_status` and check `finished` and `success` for completion. During Play, `connected` indicates that the editor can communicate with the game. Read `ludork_task_logs` using `nextCursor` as the next `cursor`. The editor keeps the latest task and up to 2,000 recent lines of 4,096 characters each, returning up to 100 lines per page by default (maximum 500); `truncated` is true when earlier lines have dropped out of the buffer. Call `ludork_task_cancel` with that ID to cancel preparation or packaging, or to stop the game.
+
+### Monitor a running game
+
+All four tools require `run` and share the editor's [Performance Monitor](<Start Page Workspace and Shortcuts.md#attach-to-a-mobile-game>). Device monitoring works independently of a local Play task.
+
+Only C++ Source projects support device monitoring. In Standalone projects, `ludork_performance_status` can inspect local Play, while scan, attach and detach return `unsupported` without opening the monitor or contacting devices.
+
+1. `ludork_performance_scan` opens the monitor and returns `status`, `diagnostics` and `targets` for the current project. Each target provides `targetId`, `platform`, `device`, `applicationId` and `version`; use `targetId` to attach within 60 seconds and before another scan.
+2. Pass the chosen `targetId` to `ludork_performance_attach` while the game is already running. It returns the current monitor status, or `stale_target` if the target expired or became unavailable (scan again).
+3. `ludork_performance_status` reports `state` (`closed`, `local`, `pending`, `attached` or `detached`). While the monitor is open, it also returns `status`, `targetId`, `source`, `droppedBatches` and `summary`. After detaching, `targetId` becomes `null`, while `source` still identifies the device and game version shown in the graph.
+4. Pass the active `targetId` from the status to `ludork_performance_detach` before scanning for another game. Detaching returns the updated status, keeps the game running and preserves the graph; passing an inactive or mismatched ID returns `stale_target`.
+
+`summary` covers the latest five seconds of samples even when reviewing history, and is `null` if that window contains no valid interval. `frameCount` and `intervalCount` count frames and valid intervals respectively, and `averageFps`, `minimumFps` and `maximumFps` are computed over those valid intervals. For the latest complete interval, `summary` also reports `timeSeconds`, `fps`, `intervalMs`, `activeMs`, `memoryMiB` and `targetFps` (the last two are `null` when unavailable).
+
+Scanning or attaching returns `busy` if the monitor is already connected to a device or processing another request; attaching also returns `busy` if another monitor connected to the game after the scan (wait for that session to end and scan again). Closing the monitor during a scan, attach or detach operation can return `monitor_closed`.
 
 ### Debug Blueprints
 

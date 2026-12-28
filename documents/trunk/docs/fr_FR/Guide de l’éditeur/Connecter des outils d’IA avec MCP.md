@@ -39,7 +39,7 @@ Par défaut, le client peut examiner le projet, valider les données, rechercher
 | Option | Effet |
 |---|---|
 | `--allow edit` | Modifier les ressources, utiliser l’historique, gérer les fichiers et enregistrer toutes les modifications du projet. |
-| `--allow run` | Compiler, exporter, empaqueter pour WebGL, exporter des projets Xcode, lancer ou arrêter le jeu et piloter le débogueur de Blueprints. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
+| `--allow run` | Compiler, exporter, empaqueter pour WebGL, exporter des projets Xcode, lancer ou arrêter le jeu, suivre ses performances et piloter le débogueur de Blueprints. Ces opérations peuvent exécuter du code du projet et des hooks d’extensions. |
 | `--allow edit,delete` | Permettre aussi de prévisualiser et de confirmer des suppressions de fichiers. `delete` exige `edit`. |
 | `--import-root <répertoire-absolu>` | Avec `edit`, autoriser l’importation de médias depuis ce dossier. Répétez l’option pour chaque dossier source. |
 | `--allow-plugin <id>` | Autoriser les outils inscrits par une extension. Répétez l’option pour chaque ID exact du manifeste. Chaque outil exige aussi les permissions correspondant à son action. |
@@ -98,9 +98,24 @@ Sous Windows ou macOS, la permission `run` autorise aussi `ludork_project_start`
 Les opérations d’empaquetage suivantes acceptent toutes `compileLua`. Les options d’empaquetage sont des booléens qui valent `false` par défaut. Une option non prise en charge par l’opération renvoie `invalid_arguments`.
 
 - [`web-pack`](<Exécution, débogage et empaquetage.md#webgl>) accepte aussi `enableVirtualJoystick` et `enableH5motaApi` pour [l’intégration h5mota](<Intégration de l’API h5mota.md>). Le serveur Ludork reste désactivé.
-- [`macos-xcode` et `ios-xcode`](<Exécution, débogage et empaquetage.md#projets-xcode>) acceptent aussi `encryptShaders`, `encryptData`, `encryptSaves` et `useLdPak`. Parmi ces deux opérations, seule `ios-xcode` accepte `enableVirtualJoystick`. Configurez la signature et, si nécessaire, la connexion au serveur sur le Mac de compilation.
+- [`macos-xcode` et `ios-xcode`](<Exécution, débogage et empaquetage.md#projets-xcode>) acceptent aussi `encryptShaders`, `encryptData`, `encryptSaves` et `useLdPak`. Parmi ces deux opérations, seule `ios-xcode` accepte `enableVirtualJoystick` et `enablePerformanceMonitor`. Configurez la signature et, si nécessaire, la connexion au serveur sur le Mac de compilation.
 
 Transmettez le `taskId` obtenu à `ludork_task_status` et vérifiez `finished` et `success` pour suivre l’avancement. Pendant le jeu, `connected` indique que l’éditeur peut communiquer avec le jeu. Consultez `ludork_task_logs` en passant `nextCursor` comme prochain `cursor`. L’éditeur conserve la dernière tâche et jusqu’à 2 000 lignes récentes de 4 096 caractères chacune, en renvoyant par défaut 100 lignes par page (maximum 500) ; `truncated` vaut vrai lorsque des lignes plus anciennes ont quitté le tampon. Appelez `ludork_task_cancel` avec cet identifiant pour annuler la préparation ou l’empaquetage, ou pour arrêter le jeu.
+
+### Suivre les performances d’un jeu en cours
+
+Ces quatre outils exigent la permission `run` et partagent le [Moniteur de performances](<Page d’accueil, espace de travail et raccourcis.md#connecter-le-moniteur-à-un-jeu-mobile>) de l’éditeur. Le suivi sur appareil est indépendant d’une tâche **Lancer** locale.
+
+Seuls les projets C++ Source prennent en charge le suivi sur appareil. Dans un projet Standalone, `ludork_performance_status` permet d’inspecter le jeu local, tandis que la recherche, la connexion et la déconnexion renvoient `unsupported` sans ouvrir le moniteur ni contacter les appareils.
+
+1. `ludork_performance_scan` ouvre le moniteur et renvoie `status`, `diagnostics` et `targets` pour le projet actuel. Chaque cible fournit `targetId`, `platform`, `device`, `applicationId` et `version` ; utilisez `targetId` pour vous connecter dans les 60 secondes et avant toute nouvelle recherche.
+2. Transmettez le `targetId` choisi à `ludork_performance_attach` pendant que le jeu est déjà lancé. L’outil renvoie l’état courant du moniteur, ou `stale_target` si la cible a expiré ou n’est plus disponible (relancez la recherche).
+3. `ludork_performance_status` indique `state` (`closed`, `local`, `pending`, `attached` ou `detached`). Tant que le moniteur est ouvert, il renvoie aussi `status`, `targetId`, `source`, `droppedBatches` et `summary`. Après déconnexion, `targetId` devient `null`, tandis que `source` identifie toujours l’appareil et la version du jeu affichés sur le graphique.
+4. Transmettez le `targetId` actif issu de l’état à `ludork_performance_detach` avant de rechercher un autre jeu. La déconnexion renvoie l’état mis à jour, laisse le jeu tourner et conserve le graphique ; un identifiant inactif ou différent renvoie `stale_target`.
+
+`summary` couvre les cinq dernières secondes de mesures même pendant la consultation de l’historique, et vaut `null` si cette fenêtre ne contient aucun intervalle valide. `frameCount` et `intervalCount` comptent respectivement les images et les intervalles valides, et `averageFps`, `minimumFps` et `maximumFps` sont calculés sur ces intervalles valides. Pour le dernier intervalle complet, `summary` fournit également `timeSeconds`, `fps`, `intervalMs`, `activeMs`, `memoryMiB` et `targetFps` (les deux derniers valent `null` lorsqu’ils sont indisponibles).
+
+Une recherche ou une connexion renvoie `busy` si le moniteur est déjà connecté à un appareil ou traite une autre demande ; la connexion renvoie aussi `busy` si un autre moniteur s’est connecté au jeu après la recherche (attendez sa déconnexion puis relancez la recherche). Fermer le moniteur pendant une recherche, une connexion ou une déconnexion peut renvoyer `monitor_closed`.
 
 ### Déboguer des Blueprints
 

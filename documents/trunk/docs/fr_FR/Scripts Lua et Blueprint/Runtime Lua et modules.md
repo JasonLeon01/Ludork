@@ -107,7 +107,7 @@ Le module natif reconnaît automatiquement la scène active lorsqu’elle est un
 
 ## Rechargement à chaud de Lua
 
-Dans un jeu Debug ou Release lancé depuis l’éditeur et exécuté à partir de sources `Scripts/` non archivées, enregistrez vos modifications puis saisissez `$r` dans la Console. En cas de pause dans un Blueprint, reprenez l’exécution avant d’envoyer la commande. À la mise à jour suivante de la Console (entre deux callbacks de gameplay), le runtime met à jour les modules du projet chargés et les Mixins de script utilisés, tout en conservant intacts la scène active, les objets vivants et la VM Lua. Les scripts empaquetés ou uniquement compilés ne prennent pas en charge le rechargement à chaud.
+Dans un projet C++ Source ou Standalone exécuté à partir des sources `Scripts/` non archivées via [Lancer](<../Guide de l’éditeur/Exécution, débogage et empaquetage.md#compiler-exporter-et-lancer>) dans l’éditeur, enregistrez vos modifications puis saisissez `$r` dans la Console. En cas de pause dans un Blueprint, reprenez l’exécution avant d’envoyer la commande. À la mise à jour suivante de la Console (entre deux callbacks de gameplay), le runtime met à jour les modules du projet chargés et les Mixins de script utilisés, tout en conservant intacts la scène active, les objets vivants et la VM Lua. Les scripts empaquetés ou uniquement compilés ne prennent pas en charge le rechargement à chaud.
 
 ### Ce qui est mis à jour et ce qui exige un redémarrage
 
