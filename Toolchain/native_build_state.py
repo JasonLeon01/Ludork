@@ -193,7 +193,7 @@ def check(project: pathlib.Path, configuration: str, *, standalone: bool = False
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build native-build-state")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build native-build-state")
     parser.add_argument("operation", choices=("begin", "complete", "check"))
     parser.add_argument("project", type=pathlib.Path)
     parser.add_argument("configuration", choices=("Debug", "Release"))

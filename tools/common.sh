@@ -68,8 +68,8 @@ absolute_path() {
 
 resolve_toolchain_directory() {
     if [ -n "${LUDORK_TOOLCHAIN_DIRECTORY:-}" ]; then
-        if [ ! -x "$LUDORK_TOOLCHAIN_DIRECTORY/ludork-build" ]; then
-            echo "LUDORK_TOOLCHAIN_DIRECTORY does not contain ludork-build: $LUDORK_TOOLCHAIN_DIRECTORY" >&2
+        if [ ! -x "$LUDORK_TOOLCHAIN_DIRECTORY/ludork-toolchain" ]; then
+            echo "LUDORK_TOOLCHAIN_DIRECTORY does not contain ludork-toolchain: $LUDORK_TOOLCHAIN_DIRECTORY" >&2
             return 1
         fi
         (CDPATH= cd -- "$LUDORK_TOOLCHAIN_DIRECTORY" && pwd)
@@ -79,7 +79,7 @@ resolve_toolchain_directory() {
         "$TOOLS_DIR/Toolchain" \
         "$PROJECT_ROOT/.tools/Toolchain"
     do
-        if [ -d "$candidate" ] && [ -x "$candidate/ludork-build" ]; then
+        if [ -d "$candidate" ] && [ -x "$candidate/ludork-toolchain" ]; then
             printf '%s\n' "$candidate"
             return
         fi

@@ -18,7 +18,7 @@ from .packaging_metadata import (
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack metadata")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack metadata")
     operations = parser.add_subparsers(dest="operation", required=True)
     checking = operations.add_parser("check")
     checking.add_argument("project", type=pathlib.Path)

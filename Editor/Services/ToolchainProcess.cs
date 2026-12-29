@@ -10,9 +10,17 @@ internal static class ToolchainProcess
     public static ProcessStartInfo CreateStartInfo(
         ToolchainTool role, IEnumerable<string> arguments, string? workingDirectory = null)
     {
-        string tool = EditorRuntimePaths.FindToolchainTool(role)
+        string tool = EditorRuntimePaths.FindToolchainExecutable()
             ?? throw new FileNotFoundException("Toolchain was not found in the editor installation.");
-        return CreateStartInfo(tool, arguments, workingDirectory);
+        return CreateStartInfo(tool, role, arguments, workingDirectory);
+    }
+
+    public static ProcessStartInfo CreateStartInfo(
+        string tool, ToolchainTool role, IEnumerable<string> arguments, string? workingDirectory = null)
+    {
+        List<string> fullArguments = [role.ToString().ToLowerInvariant()];
+        fullArguments.AddRange(arguments);
+        return CreateStartInfo(tool, fullArguments, workingDirectory);
     }
 
     public static ProcessStartInfo CreateStartInfo(

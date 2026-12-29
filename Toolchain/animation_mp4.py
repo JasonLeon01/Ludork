@@ -246,7 +246,7 @@ def export_animation(source: pathlib.Path, output: pathlib.Path, project: pathli
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-assets animation-mp4", description="Export Ludork source animation JSON to H.264/AAC MP4.")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain assets animation-mp4", description="Export Ludork source animation JSON to H.264/AAC MP4.")
     parser.add_argument("project", nargs="?", type=pathlib.Path)
     parser.add_argument("--input", type=pathlib.Path, help="JSON file or directory; default: <project>/Data/Animations")
     parser.add_argument("--output", type=pathlib.Path, help=f"MP4 file for a single input, or output directory; default: <project>/{EDITOR_CACHE_DIRECTORY}/AnimationMp4")

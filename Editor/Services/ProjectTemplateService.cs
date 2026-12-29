@@ -212,7 +212,7 @@ public sealed class ProjectTemplateService
         if (result.ExitCode == ProjectToolConstants.ProjectExitCode)
             throw new InvalidDataException(LocaleService.Get("NEW_PROJECT_TEMPLATE_INVALID") + " " + result.StandardError.Trim());
         if (result.ExitCode != 0)
-            throw new IOException($"ludork-pack ({result.ExitCode}) {result.StandardError.Trim()}");
+            throw new IOException($"ludork-toolchain pack ({result.ExitCode}) {result.StandardError.Trim()}");
         return result.StandardOutput;
     }
 
@@ -283,11 +283,11 @@ public sealed class ProjectTemplateService
         try
         {
             return JsonSerializer.Deserialize<string>(output)
-                ?? throw new IOException("Missing entry template from ludork-pack.");
+                ?? throw new IOException("Missing entry template from ludork-toolchain pack.");
         }
         catch (JsonException exception)
         {
-            throw new IOException("Invalid response from ludork-pack.", exception);
+            throw new IOException("Invalid response from ludork-toolchain pack.", exception);
         }
     }
 

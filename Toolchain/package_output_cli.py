@@ -10,7 +10,7 @@ from .packaging_names import prepare_output
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack output")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack output")
     operations = parser.add_subparsers(dest="operation", required=True)
     preparing = operations.add_parser("prepare")
     preparing.add_argument("project", type=Path)

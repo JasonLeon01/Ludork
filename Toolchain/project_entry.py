@@ -29,7 +29,7 @@ def initialize_sample_entry(project: pathlib.Path) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build sample-entry")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build sample-entry")
     parser.add_argument("project", type=pathlib.Path)
     parsed = parser.parse_args(arguments)
     initialize_sample_entry(parsed.project)

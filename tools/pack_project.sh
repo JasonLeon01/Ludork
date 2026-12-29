@@ -15,7 +15,7 @@ TEMPORARY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/ludork-pack.XXXXXX")
 
 cleanup_temporary() {
     if [ -n "${TOOLCHAIN_DIRECTORY:-}" ] && [ -n "${PROJECT_DIR:-}" ]; then
-        "$TOOLCHAIN_DIRECTORY/ludork-pack" server-config cleanup "$PROJECT_DIR"
+        "$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack server-config cleanup "$PROJECT_DIR"
     fi
     rm -rf "$TEMPORARY_DIR"
 }
@@ -115,10 +115,10 @@ fi
 if [ -n "$PACKAGE_CHANNEL" ]; then
     set -- "$@" "$PACKAGE_CHANNEL"
 fi
-"$TOOLCHAIN_DIRECTORY/ludork-pack" metadata resolve "$@"
-PACKAGE_NAME=$("$TOOLCHAIN_DIRECTORY/ludork-pack" metadata package-name --metadata "$PACKAGE_METADATA")
+"$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack metadata resolve "$@"
+PACKAGE_NAME=$("$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack metadata package-name --metadata "$PACKAGE_METADATA")
 APP_PATH="$DIST_DIR/$PACKAGE_NAME.app"
-PROJECT_MODE=$("$TOOLCHAIN_DIRECTORY/ludork-build" project-runtime-mode "$PROJECT_FILE")
+PROJECT_MODE=$("$TOOLCHAIN_DIRECTORY/ludork-toolchain" build project-runtime-mode "$PROJECT_FILE")
 
 set --
 if [ "$USE_LUAC" -eq 1 ]; then
@@ -144,7 +144,7 @@ if [ "$PROJECT_MODE" != "standalone" ]; then
     while IFS= read -r signing_argument; do
         set -- "$@" "$signing_argument"
     done < "$SIGNING_ARGUMENT_FILE"
-    "$TOOLCHAIN_DIRECTORY/ludork-pack" macos-pack "$@" --metadata "$PACKAGE_METADATA" "$PROJECT_DIR" "$DIST_DIR"
+    "$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack macos-pack "$@" --metadata "$PACKAGE_METADATA" "$PROJECT_DIR" "$DIST_DIR"
     exit 0
 fi
 
@@ -153,29 +153,29 @@ if [ "$ENCRYPT_SAVES" -eq 1 ]; then
     exit 1
 fi
 if [ "$USE_LDPAK" -eq 1 ]; then
-    "$TOOLCHAIN_DIRECTORY/ludork-assets" validate-ldpak-source "$PROJECT_DIR"
+    "$TOOLCHAIN_DIRECTORY/ludork-toolchain" assets validate-ldpak-source "$PROJECT_DIR"
 fi
 if [ "$CHECK_ONLY" -eq 1 ]; then
     set --
     while IFS= read -r signing_argument; do
         set -- "$@" "$signing_argument"
     done < "$SIGNING_ARGUMENT_FILE"
-    "$TOOLCHAIN_DIRECTORY/ludork-pack" macos-sign "$@" --check "$APP_PATH"
+    "$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack macos-sign "$@" --check "$APP_PATH"
     echo "Packaging prerequisites and signing material are ready."
     exit 0
 fi
-"$TOOLCHAIN_DIRECTORY/ludork-pack" content validate-exports "$PROJECT_DIR"
+"$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack content validate-exports "$PROJECT_DIR"
 mkdir -p "$DIST_DIR"
-"$TOOLCHAIN_DIRECTORY/ludork-pack" macos-bundle \
+"$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack macos-bundle \
     "$PROJECT_DIR" "$PROJECT_DIR" "$APP_PATH" --metadata "$PACKAGE_METADATA"
-UI_REGISTRY=$("$TOOLCHAIN_DIRECTORY/ludork-build" preview registry "$PROJECT_DIR")
-"$TOOLCHAIN_DIRECTORY/ludork-pack" finalize-package "$@" --registry "$UI_REGISTRY" \
+UI_REGISTRY=$("$TOOLCHAIN_DIRECTORY/ludork-toolchain" build preview registry "$PROJECT_DIR")
+"$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack finalize-package "$@" --registry "$UI_REGISTRY" \
     "$APP_PATH/Contents/Resources"
 plutil -lint "$APP_PATH/Contents/Info.plist"
 set --
 while IFS= read -r signing_argument; do
     set -- "$@" "$signing_argument"
 done < "$SIGNING_ARGUMENT_FILE"
-"$TOOLCHAIN_DIRECTORY/ludork-pack" macos-sign "$@" "$APP_PATH"
+"$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack macos-sign "$@" "$APP_PATH"
 echo "Pack complete: $APP_PATH"
 

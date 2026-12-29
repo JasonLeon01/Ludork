@@ -33,7 +33,7 @@ def build(repository: pathlib.Path, directory: pathlib.Path, version: str,
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build editor-launcher")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build editor-launcher")
     parser.add_argument("--repository-root", type=pathlib.Path, required=True)
     parser.add_argument("--build-directory", type=pathlib.Path, required=True)
     parser.add_argument("--version", required=True)

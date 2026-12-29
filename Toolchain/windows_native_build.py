@@ -6,7 +6,7 @@ import subprocess
 
 from . import native_build_state
 from .build_tools import native_targets
-from .tool_paths import resolve_toolchain_directory
+from .tool_paths import executable_name, resolve_toolchain_directory
 from .tool_process import run
 from .windows_toolchain import (
     project_compiler, read_cache, read_state, record_owned_files,
@@ -54,7 +54,7 @@ def _build(project: pathlib.Path, configuration: str, target: str, tools: pathli
     if toolchain.kind == "msvc" and cache.get("CMAKE_GENERATOR_INSTANCE"):
         if os.path.normcase(os.path.abspath(cache["CMAKE_GENERATOR_INSTANCE"])) != os.path.normcase(str(toolchain.path)):
             raise ValueError("The cached Visual Studio instance differs. Explicitly clean the native cache first.")
-    toolchain_directory = resolve_toolchain_directory(_tool(tools, "Toolchain/ludork-build.exe").parent)
+    toolchain_directory = resolve_toolchain_directory(_tool(tools, f"Toolchain/{executable_name()}").parent)
     gnu_make = _tool(tools, "gnu-make/gnumake.exe", required=False)
     luac = luac_cache_file
     if luac is None:

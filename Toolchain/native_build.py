@@ -29,7 +29,7 @@ def build(project: pathlib.Path, configuration: str, target: str, tools: pathlib
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build native-build")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build native-build")
     parser.add_argument("project", type=pathlib.Path)
     parser.add_argument("configuration", choices=("Debug", "Release"),
                         type=str.capitalize if sys.platform == "win32" else str)

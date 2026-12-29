@@ -1,4 +1,4 @@
-from Toolchain.cli.assets import main
+from .dispatch import main
 
 
 if __name__ == "__main__":

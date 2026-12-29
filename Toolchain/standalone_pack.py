@@ -29,7 +29,7 @@ from .ui_property_values import UiAssetError
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ludork-pack standalone-pack")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack standalone-pack")
     parser.add_argument("project", type=pathlib.Path)
     parser.add_argument("destination", type=pathlib.Path, nargs="?")
     parser.add_argument("--tools-directory", type=pathlib.Path)

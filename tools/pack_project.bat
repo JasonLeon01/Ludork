@@ -87,24 +87,24 @@ exit /b %PACK_EXIT_CODE%
 
 :pack_project
 if defined PACKAGE_VERSION (
-    "%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" metadata resolve "%PROJECT_DIR%" "%PACKAGE_METADATA%" --version "%PACKAGE_VERSION%" %PACKAGE_CHANNEL%
+    "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack metadata resolve "%PROJECT_DIR%" "%PACKAGE_METADATA%" --version "%PACKAGE_VERSION%" %PACKAGE_CHANNEL%
 ) else (
-    "%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" metadata resolve "%PROJECT_DIR%" "%PACKAGE_METADATA%" %PACKAGE_CHANNEL%
+    "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack metadata resolve "%PROJECT_DIR%" "%PACKAGE_METADATA%" %PACKAGE_CHANNEL%
 )
 if errorlevel 1 exit /b %errorlevel%
 set "EDITOR_CACHE_DIRECTORY="
-for /f "delims=" %%V in ('""%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" content list editor-cache-directory --separator space"') do set "EDITOR_CACHE_DIRECTORY=%%V"
+for /f "delims=" %%V in ('""%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack content list editor-cache-directory --separator space"') do set "EDITOR_CACHE_DIRECTORY=%%V"
 if not defined EDITOR_CACHE_DIRECTORY exit /b 1
 if "%USE_LDPAK%"=="1" (
-    "%TOOLCHAIN_DIRECTORY%\ludork-assets.exe" validate-ldpak-source "%PROJECT_DIR%"
+    "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" assets validate-ldpak-source "%PROJECT_DIR%"
     if errorlevel 1 exit /b 1
 )
 
-"%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" content validate-exports "%PROJECT_DIR%"
+"%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack content validate-exports "%PROJECT_DIR%"
 if errorlevel 1 exit /b 1
 set "DIST_DIR="
 set "NAME_OUTPUT=%TEMP%\ludork-pack-output-%RANDOM%-%RANDOM%.txt"
-"%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" output prepare "%PROJECT_DIR%" "%DIST_ROOT%" --metadata "%PACKAGE_METADATA%" > "%NAME_OUTPUT%"
+"%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack output prepare "%PROJECT_DIR%" "%DIST_ROOT%" --metadata "%PACKAGE_METADATA%" > "%NAME_OUTPUT%"
 set "PREPARE_EXIT_CODE=%ERRORLEVEL%"
 if "%PREPARE_EXIT_CODE%"=="0" for /f "usebackq delims=" %%V in ("%NAME_OUTPUT%") do set "DIST_DIR=%%V"
 del /Q "%NAME_OUTPUT%"
@@ -121,7 +121,7 @@ if "%ENCRYPT_SAVES%"=="1" (
     exit /b 1
 )
 if "%USE_LDPAK%"=="1" (
-    "%TOOLCHAIN_DIRECTORY%\ludork-assets.exe" validate-ldpak-source "%PROJECT_DIR%"
+    "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" assets validate-ldpak-source "%PROJECT_DIR%"
     if errorlevel 1 exit /b 1
 )
 set "STANDALONE_EXCLUDED_FILES=*.proj *.pdb *.anim.json *.py *.pyc *.pyo LudorkPreview-*.bin LudorkUiPreview-*.bin"
@@ -156,7 +156,7 @@ set "LUDORK_VALIDATE_LDPAK_SOURCE=%USE_LDPAK%"
 set "LUDORK_SAVE_AS_LDC=%ENCRYPT_SAVES%"
 call "%TOOLS_DIR%\build_standalone.bat" --player-package "%PROJECT_DIR%" "%%DIST_DIR%%" Release
 set "STANDALONE_EXIT_CODE=%ERRORLEVEL%"
-"%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" server-config cleanup "%PROJECT_DIR%"
+"%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack server-config cleanup "%PROJECT_DIR%"
 if errorlevel 1 exit /b 1
 set "LUDORK_VALIDATE_LDPAK_SOURCE="
 set "LUDORK_SAVE_AS_LDC="
@@ -168,7 +168,7 @@ if not exist "%DIST_DIR%\Main.exe" (
 )
 
 :complete_pack
-"%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" metadata write-build-info "%DIST_DIR%" --metadata "%PACKAGE_METADATA%"
+"%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack metadata write-build-info "%DIST_DIR%" --metadata "%PACKAGE_METADATA%"
 if errorlevel 1 exit /b %errorlevel%
 call :validate_runtime_layout
 if errorlevel 1 exit /b %errorlevel%
@@ -181,14 +181,14 @@ exit /b 0
 
 :finalize_package
 set "UI_REGISTRY="
-for /f "usebackq delims=" %%R in (`call "%TOOLCHAIN_DIRECTORY%\ludork-build.exe" preview registry "%PROJECT_DIR%"`) do set "UI_REGISTRY=%%R"
+for /f "usebackq delims=" %%R in (`call "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" build preview registry "%PROJECT_DIR%"`) do set "UI_REGISTRY=%%R"
 if not defined UI_REGISTRY exit /b 1
 set "FINALIZE_OPTIONS="
 if "%USE_LUAC%"=="1" set "FINALIZE_OPTIONS=%FINALIZE_OPTIONS% --compile-lua"
 if "%ENCRYPT_SHADERS%"=="1" set "FINALIZE_OPTIONS=%FINALIZE_OPTIONS% --encrypt-shaders"
 if "%ENCRYPT_DATA%"=="1" set "FINALIZE_OPTIONS=%FINALIZE_OPTIONS% --encrypt-data"
 if "%USE_LDPAK%"=="1" set "FINALIZE_OPTIONS=%FINALIZE_OPTIONS% --use-ldpak"
-"%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" finalize-package %FINALIZE_OPTIONS% --registry "%UI_REGISTRY%" "%DIST_DIR%"
+"%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack finalize-package %FINALIZE_OPTIONS% --registry "%UI_REGISTRY%" "%DIST_DIR%"
 exit /b %errorlevel%
 
 :validate_runtime_layout

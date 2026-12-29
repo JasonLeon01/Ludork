@@ -85,22 +85,23 @@ public static class EditorRuntimePaths
         return FindFile("tools", relativePath);
     }
 
+    internal static string ToolchainExecutableName => OperatingSystem.IsWindows()
+        ? "ludork-toolchain.exe"
+        : "ludork-toolchain";
+
     public static string? FindToolchainDirectory()
     {
-        string executable = OperatingSystem.IsWindows() ? "ludork-build.exe" : "ludork-build";
-        string? tool = FindBuildTool("Toolchain", executable)
-            ?? FindFile(".tools", "Toolchain", executable);
+        string? tool = FindBuildTool("Toolchain", ToolchainExecutableName)
+            ?? FindFile(".tools", "Toolchain", ToolchainExecutableName);
         return tool is null ? null : Path.GetDirectoryName(tool);
     }
 
-    public static string? FindToolchainTool(ToolchainTool role)
+    public static string? FindToolchainExecutable()
     {
         string? directory = FindToolchainDirectory();
         if (directory is null)
             return null;
-        string executable = "ludork-" + role.ToString().ToLowerInvariant()
-            + (OperatingSystem.IsWindows() ? ".exe" : string.Empty);
-        string path = Path.Combine(directory, executable);
+        string path = Path.Combine(directory, ToolchainExecutableName);
         return File.Exists(path) ? path : null;
     }
 

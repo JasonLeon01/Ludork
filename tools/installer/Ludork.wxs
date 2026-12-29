@@ -40,8 +40,8 @@
     <CustomAction Id="ApplyAssociations" BinaryRef="InstallerActions"
                   DllEntry="ApplyAssociations" Execute="deferred"
                   Impersonate="no" Return="check" />
-    <CustomAction Id="InstallOfficialPlugins" FileRef="ToolchainEditorExe"
-                  ExeCommand="editor-official-plugins install-current-user &quot;[INSTALLFOLDER]BuildTools\OfficialPlugins&quot; --expected-user-sid &quot;[UserSID]&quot;"
+    <CustomAction Id="InstallOfficialPlugins" FileRef="ToolchainExe"
+                  ExeCommand="editor editor-official-plugins install-current-user &quot;[INSTALLFOLDER]BuildTools\OfficialPlugins&quot; --expected-user-sid &quot;[UserSID]&quot;"
                   Execute="commit" Impersonate="yes" TerminalServerAware="yes" Return="check" />
     <InstallExecuteSequence>
       <Custom Action="Preflight" After="InstallValidate" />

@@ -97,9 +97,7 @@
   <PropertyGroup>
     <LudorkToolchainDirectory>$(MSBuildProjectDirectory)/.tools/Toolchain</LudorkToolchainDirectory>
     <LudorkToolchainExecutableSuffix Condition="$([MSBuild]::IsOSPlatform('Windows'))">.exe</LudorkToolchainExecutableSuffix>
-    <LudorkCodegenTool>$(LudorkToolchainDirectory)/ludork-codegen$(LudorkToolchainExecutableSuffix)</LudorkCodegenTool>
-    <LudorkEditorTool>$(LudorkToolchainDirectory)/ludork-editor$(LudorkToolchainExecutableSuffix)</LudorkEditorTool>
-    <LudorkPackTool>$(LudorkToolchainDirectory)/ludork-pack$(LudorkToolchainExecutableSuffix)</LudorkPackTool>
+    <LudorkToolchainExecutable>$(LudorkToolchainDirectory)/ludork-toolchain$(LudorkToolchainExecutableSuffix)</LudorkToolchainExecutable>
   </PropertyGroup>
 
   <ItemGroup>
@@ -159,7 +157,7 @@
     <PropertyGroup>
       <LudorkBuildInfoArgument Condition="'$(LudorkBuildInfo)' != ''">--build-info &quot;$(LudorkBuildInfo)&quot;</LudorkBuildInfoArgument>
     </PropertyGroup>
-    <Exec Command="&quot;$(LudorkEditorTool)&quot; editor-build-metadata csharp &quot;$(MSBuildProjectDirectory)/versions.conf&quot; &quot;$(IntermediateOutputPath)EditorBuildMetadata.g.cs&quot; --version &quot;$(Version)&quot; $(LudorkBuildInfoArgument)" />
+    <Exec Command="&quot;$(LudorkToolchainExecutable)&quot; editor editor-build-metadata csharp &quot;$(MSBuildProjectDirectory)/versions.conf&quot; &quot;$(IntermediateOutputPath)EditorBuildMetadata.g.cs&quot; --version &quot;$(Version)&quot; $(LudorkBuildInfoArgument)" />
     <ItemGroup>
       <FileWrites Include="$(IntermediateOutputPath)EditorBuildMetadata.g.cs" />
     </ItemGroup>
@@ -178,8 +176,8 @@
       Name="GenerateEngineConstants"
       Inputs="@(LudorkCodegenInput);@(EngineConstantsInput);$(IntermediateOutputPath)EngineConstants.g.cs"
       Outputs="$(IntermediateOutputPath)EngineConstants.g.cs.stamp">
-    <Error Condition="!Exists('$(LudorkCodegenTool)')" Text="Toolchain was not found. Run tools/init for this platform first." />
-    <Exec Command="&quot;$(LudorkCodegenTool)&quot; engine-constants &quot;$(MSBuildProjectDirectory)/Game/Engine/Source/Core/include/EngineState.hpp&quot; &quot;$(IntermediateOutputPath)EngineConstants.g.cs&quot;" />
+    <Error Condition="!Exists('$(LudorkToolchainExecutable)')" Text="Toolchain was not found. Run tools/init for this platform first." />
+    <Exec Command="&quot;$(LudorkToolchainExecutable)&quot; codegen engine-constants &quot;$(MSBuildProjectDirectory)/Game/Engine/Source/Core/include/EngineState.hpp&quot; &quot;$(IntermediateOutputPath)EngineConstants.g.cs&quot;" />
     <Touch Files="$(IntermediateOutputPath)EngineConstants.g.cs.stamp" AlwaysCreate="true" />
   </Target>
 
@@ -198,7 +196,7 @@
       DependsOnTargets="GenerateEngineConstants"
       Inputs="@(LudorkCodegenInput);@(ProjectToolConstantsInput);$(IntermediateOutputPath)ProjectToolConstants.g.cs"
       Outputs="$(IntermediateOutputPath)ProjectToolConstants.g.cs.stamp">
-    <Exec Command="&quot;$(LudorkCodegenTool)&quot; project-tool-constants &quot;$(IntermediateOutputPath)ProjectToolConstants.g.cs&quot;" />
+    <Exec Command="&quot;$(LudorkToolchainExecutable)&quot; codegen project-tool-constants &quot;$(IntermediateOutputPath)ProjectToolConstants.g.cs&quot;" />
     <Touch Files="$(IntermediateOutputPath)ProjectToolConstants.g.cs.stamp" AlwaysCreate="true" />
   </Target>
 
@@ -217,7 +215,7 @@
       DependsOnTargets="GenerateEngineConstants"
       Inputs="@(LudorkCodegenInput);@(RuntimeConstantsInput);$(IntermediateOutputPath)RuntimeConstants.g.cs"
       Outputs="$(IntermediateOutputPath)RuntimeConstants.g.cs.stamp">
-    <Exec Command="&quot;$(LudorkCodegenTool)&quot; runtime-constants csharp &quot;$(IntermediateOutputPath)RuntimeConstants.g.cs&quot;" />
+    <Exec Command="&quot;$(LudorkToolchainExecutable)&quot; codegen runtime-constants csharp &quot;$(IntermediateOutputPath)RuntimeConstants.g.cs&quot;" />
     <Touch Files="$(IntermediateOutputPath)RuntimeConstants.g.cs.stamp" AlwaysCreate="true" />
   </Target>
 
@@ -257,14 +255,14 @@
       Name="WriteLegalResourceOutput"
       AfterTargets="Build"
       Condition="'$(DesignTimeBuild)' != 'true'">
-    <Exec Command="&quot;$(LudorkPackTool)&quot; legal-resources editor &quot;$(MSBuildProjectDirectory)&quot; &quot;$(TargetDir)/.&quot;" />
+    <Exec Command="&quot;$(LudorkToolchainExecutable)&quot; pack legal-resources editor &quot;$(MSBuildProjectDirectory)&quot; &quot;$(TargetDir)/.&quot;" />
   </Target>
 
   <Target
       Name="WriteLegalResourcePublishOutput"
       AfterTargets="Publish"
       Condition="'$(DesignTimeBuild)' != 'true'">
-    <Exec Command="&quot;$(LudorkPackTool)&quot; legal-resources editor &quot;$(MSBuildProjectDirectory)&quot; &quot;$(PublishDir)/.&quot;" />
+    <Exec Command="&quot;$(LudorkToolchainExecutable)&quot; pack legal-resources editor &quot;$(MSBuildProjectDirectory)&quot; &quot;$(PublishDir)/.&quot;" />
   </Target>
 
   <Target

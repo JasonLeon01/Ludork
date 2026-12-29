@@ -446,7 +446,7 @@ def installCurrentUser(payloadRoot: pathlib.Path, expectedSid: str | None = None
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-editor editor-official-plugins")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain editor editor-official-plugins")
     subparsers = parser.add_subparsers(dest="command", required=True)
     prepareParser = subparsers.add_parser("prepare")
     prepareParser.add_argument("source", type=pathlib.Path)

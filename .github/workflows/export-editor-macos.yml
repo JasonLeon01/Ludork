@@ -145,11 +145,11 @@ jobs:
           LUDORK_MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
         run: |
           printf '%s\n' "$MACOS_SIGNING_CERTIFICATE_PASSWORD" |
-            .tools/Toolchain/ludork-pack macos-sign --templates obj/editor-inputs/Templates
+            .tools/Toolchain/ludork-toolchain pack macos-sign --templates obj/editor-inputs/Templates
 
       - name: Archive project templates
         if: inputs.templates
-        run: .tools/Toolchain/ludork-pack template-archive obj/editor-inputs/Templates obj/export-template-assets --platform macos
+        run: .tools/Toolchain/ludork-toolchain pack template-archive obj/editor-inputs/Templates obj/export-template-assets --platform macos
 
       - name: Upload Standalone template
         if: ${{ inputs.verify_only != true && (inputs.templates) }}
@@ -192,7 +192,7 @@ jobs:
           fi
           set -- "$@" --with-build-tools
           if [ "$SIGNING_ENABLED" != "true" ]; then
-            .tools/Toolchain/ludork-editor package --repository-root . "$EDITOR_CHANNEL" "$@"
+            .tools/Toolchain/ludork-toolchain editor package --repository-root . "$EDITOR_CHANNEL" "$@"
             exit 0
           fi
           notary_apple_id=${LUDORK_MACOS_NOTARY_APPLE_ID:-}
@@ -204,7 +204,7 @@ jobs:
             printf '%s\n%s\n' "$MACOS_SIGNING_CERTIFICATE_PASSWORD" "$MACOS_NOTARY_PASSWORD"
           else
             printf '%s\n' "$MACOS_SIGNING_CERTIFICATE_PASSWORD"
-          fi | .tools/Toolchain/ludork-editor package --repository-root . "$EDITOR_CHANNEL" "$@"
+          fi | .tools/Toolchain/ludork-toolchain editor package --repository-root . "$EDITOR_CHANNEL" "$@"
 
       - name: Export packaged BuildTools
         uses: ./.github/actions/export-buildtools

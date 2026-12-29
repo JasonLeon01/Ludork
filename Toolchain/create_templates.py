@@ -275,7 +275,7 @@ def create_templates(build: TemplateBuild, variant: str) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack create-templates")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack create-templates")
     parser.add_argument("--repository-root", type=pathlib.Path, required=True)
     parser.add_argument("--version")
     parser.add_argument("--variant", choices=("all", "plain", "ffmpeg"), default="all",

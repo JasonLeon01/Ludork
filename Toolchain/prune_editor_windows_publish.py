@@ -24,7 +24,7 @@ FOREIGN_PACKAGES = {
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-editor prune-editor-windows-publish")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain editor prune-editor-windows-publish")
     parser.add_argument("publish_folder", type=pathlib.Path)
     parsed = parser.parse_args(arguments)
     publishDirectory = parsed.publish_folder.resolve()

@@ -766,7 +766,7 @@ def verify_impl_boundaries(project_root: pathlib.Path) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-check impl-boundary-check")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain check impl-boundary-check")
     parser.add_argument("project_root", type=pathlib.Path)
     parsed = parser.parse_args(arguments)
     try:

@@ -12,7 +12,7 @@ from .cpp_dependencies.prepare import prepare_dependencies
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build dependencies")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build dependencies")
     parser.add_argument("project", type=pathlib.Path)
     parser.add_argument("--repository-root", type=pathlib.Path, required=True)
     parser.add_argument("--only", choices=DEPENDENCY_NAMES, action="append")

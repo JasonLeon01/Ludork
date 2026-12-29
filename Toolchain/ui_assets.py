@@ -655,7 +655,7 @@ def validate_assets(
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-assets ui-assets")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain assets ui-assets")
     operations = parser.add_subparsers(dest="operation", required=True)
     validate_parser = operations.add_parser("validate")
     validate_parser.add_argument("project_root", type=pathlib.Path)

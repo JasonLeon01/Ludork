@@ -159,7 +159,7 @@ def compile_scripts(scripts_dir: pathlib.Path, luac: pathlib.Path, *, protect_so
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-assets compile-lua")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain assets compile-lua")
     parser.add_argument("--luac")
     parser.add_argument("scripts_directory", type=pathlib.Path)
     parsed = parser.parse_args(arguments)

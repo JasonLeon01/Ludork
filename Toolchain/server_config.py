@@ -79,7 +79,7 @@ def cleanup(project: pathlib.Path) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack server-config")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack server-config")
     commands = parser.add_subparsers(dest="operation", required=True)
     generator = commands.add_parser("generate")
     generator.add_argument("directory", type=pathlib.Path)

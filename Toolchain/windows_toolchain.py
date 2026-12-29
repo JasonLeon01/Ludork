@@ -673,7 +673,7 @@ def scan_native_files(project: pathlib.Path) -> set[str]:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build windows-toolchain")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build windows-toolchain")
     commands = parser.add_subparsers(dest="operation", required=True)
     commands.add_parser("list").add_argument("--project", type=pathlib.Path)
     for operation in ("validate", "status", "clean", "switch"):

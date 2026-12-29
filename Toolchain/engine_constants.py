@@ -26,7 +26,7 @@ def generate(header_path: pathlib.Path, output_path: pathlib.Path) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-codegen engine-constants")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain codegen engine-constants")
     parser.add_argument("header_file", type=pathlib.Path)
     parser.add_argument("output_file", type=pathlib.Path)
     parsed = parser.parse_args(arguments)

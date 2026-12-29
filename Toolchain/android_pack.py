@@ -1784,7 +1784,7 @@ def validate_template_source(context: PackContext) -> None:
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ludork-pack android-pack")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack android-pack")
     add_package_arguments(parser)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--probe-device", action="store_true")

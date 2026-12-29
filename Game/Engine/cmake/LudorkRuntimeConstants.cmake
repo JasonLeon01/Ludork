@@ -11,8 +11,7 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/LudorkToolchain.cmake")
 
-ludork_get_tool(LUDORK_TOOL_CODEGEN codegen)
-ludork_get_tool(LUDORK_TOOL_PACK pack)
+ludork_get_toolchain_executable(LUDORK_TOOLCHAIN_EXECUTABLE)
 
 set(LUDORK_RUNTIME_CONSTANTS_DIRECTORY
     "${LUDORK_INTERMEDIATE_DIRECTORY}/RuntimeConstants")
@@ -35,9 +34,9 @@ if(EMSCRIPTEN)
     list(APPEND ludork_server_target_arguments --target web)
 endif()
 add_custom_target(RuntimeConstantsGenerate
-    COMMAND "${LUDORK_TOOL_CODEGEN}" runtime-constants cpp
+    COMMAND "${LUDORK_TOOLCHAIN_EXECUTABLE}" codegen runtime-constants cpp
         "${LUDORK_PROJECT_SOURCE_DIR}" "${LUDORK_RUNTIME_CONSTANTS_DIRECTORY}"
-    COMMAND "${LUDORK_TOOL_PACK}" server-config generate
+    COMMAND "${LUDORK_TOOLCHAIN_EXECUTABLE}" pack server-config generate
         "${LUDORK_SERVER_CONFIG_DIRECTORY}" "$<CONFIG>" --project "${LUDORK_PROJECT_SOURCE_DIR}" ${ludork_server_target_arguments}
     BYPRODUCTS
         ${ludork_shader_headers}

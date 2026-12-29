@@ -237,7 +237,7 @@ def create_icon(project_dir: pathlib.Path, resources_dir: pathlib.Path) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack macos-bundle")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack macos-bundle")
     parser.add_argument("project", type=pathlib.Path)
     parser.add_argument("runtime", type=pathlib.Path)
     parser.add_argument("app_path", type=pathlib.Path)

@@ -5,7 +5,7 @@ import posixpath
 from collections.abc import Iterator
 
 from . import tool_process
-from .tool_paths import TOOL_ROLES, executable_name
+from .tool_paths import executable_name
 
 
 MACHO_MAGICS = {b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
@@ -113,26 +113,16 @@ def validate_dependencies(root: pathlib.Path) -> None:
             is_macho = stream.read(4) in MACHO_MAGICS
         if is_macho:
             binaries[path] = _load_paths(path)
-    entries: list[pathlib.Path] = []
-    reached: set[pathlib.Path] = set()
-    for role in TOOL_ROLES:
-        path = root / executable_name(role)
-        if path not in binaries:
-            raise ValueError(f"Runtime bundle entry is not Mach-O: {path}")
-        entries.append(path)
-        reached.update(_validate_graph(path, root, binaries))
+    entry = root / executable_name()
+    if entry not in binaries:
+        raise ValueError(f"Runtime bundle entry is not Mach-O: {entry}")
+    reached = _validate_graph(entry, root, binaries)
+    entry_rpaths = _search_paths(binaries[entry][1], entry.parent, root, ())
     for path in binaries:
         if path in reached:
             continue
-        failures: list[str] = []
-        for entry in entries:
-            rpaths = _search_paths(binaries[entry][1], entry.parent, root, ())
-            try:
-                loaded = _validate_graph(path, root, binaries, rpaths)
-            except ValueError as error:
-                failures.append(f"{entry.name}: {error}")
-            else:
-                reached.update(loaded)
-                break
-        else:
-            raise ValueError(f"Runtime bundle module cannot load from any entry: {path}\n" + "\n".join(failures))
+        try:
+            loaded = _validate_graph(path, root, binaries, entry_rpaths)
+        except ValueError as error:
+            raise ValueError(f"Runtime bundle module cannot load from {entry.name}: {path}\n{error}") from error
+        reached.update(loaded)

@@ -51,7 +51,7 @@ class SigningSession:
 
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="ludork-pack macos-sign",
+        prog="ludork-toolchain pack macos-sign",
         usage=(
             "macos-sign [--signing-identity NAME] [--certificate PATH.p12] "
             "[--entitlements PATH.plist] [--notarize] [--notary-apple-id EMAIL] "

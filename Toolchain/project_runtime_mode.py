@@ -7,7 +7,7 @@ import sys
 def main(arguments: list[str] | None = None) -> int:
     command_arguments = sys.argv[1:] if arguments is None else arguments
     if len(command_arguments) != 1:
-        print("Usage: ludork-build project-runtime-mode <Main.proj>", file=sys.stderr)
+        print("Usage: ludork-toolchain build project-runtime-mode <Main.proj>", file=sys.stderr)
         return 1
     project_path = pathlib.Path(command_arguments[0])
     with project_path.open(encoding="utf-8") as stream:

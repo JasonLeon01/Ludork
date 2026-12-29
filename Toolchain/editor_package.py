@@ -26,7 +26,7 @@ from .versions import read_versions
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ludork-editor package")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain editor package")
     parser.add_argument("--repository-root", type=pathlib.Path, required=True)
     parser.add_argument("--version")
     channel = parser.add_mutually_exclusive_group()

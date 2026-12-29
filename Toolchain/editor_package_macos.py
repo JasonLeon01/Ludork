@@ -15,7 +15,7 @@ from .editor_package_contents import require_directory, require_file
 from .pack_error import PackError
 from .package_process import run
 from .packaging_constants import STANDALONE_TEMPLATE_NAMES
-from .tool_paths import resolve_tool
+from .tool_paths import tool_command
 
 
 SIGNING_ENVIRONMENT = {
@@ -114,7 +114,7 @@ class EditorDiskImage:
         return value
 
     def sign(self, mode: str, target: pathlib.Path, *, templates: bool = False) -> None:
-        command: list[str | pathlib.Path] = [resolve_tool(self.toolchain, "pack"), "macos-sign", "--ignore-environment"]
+        command: list[str | pathlib.Path] = [*tool_command(self.toolchain, "pack"), "macos-sign", "--ignore-environment"]
         options = {name: value for name, value in self.signing.items() if name != "entitlements"}
         for name, value in options.items():
             if value:

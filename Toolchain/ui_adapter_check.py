@@ -21,7 +21,7 @@ def verify_ui_adapters(project_root: pathlib.Path) -> str:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-check ui-adapter-check")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain check ui-adapter-check")
     parser.add_argument(
         "project_root", nargs="?", type=pathlib.Path, default=pathlib.Path.cwd()
     )

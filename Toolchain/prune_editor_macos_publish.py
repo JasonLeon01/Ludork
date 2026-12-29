@@ -131,7 +131,7 @@ def prunePublish(publishDirectory: pathlib.Path, foreignPackages: set[str], fore
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-editor prune-editor-macos-publish")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain editor prune-editor-macos-publish")
     parser.add_argument("publish_folder", type=pathlib.Path)
     parsed = parser.parse_args(arguments)
     publishDirectory = parsed.publish_folder.resolve()

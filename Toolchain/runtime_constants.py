@@ -61,7 +61,7 @@ def _server_protocol(project: pathlib.Path, *, check: bool) -> None:
     contents = ("\n".join(lines) + "\n").encode("utf-8")
     if check:
         if not path.is_file() or path.read_bytes() != contents:
-            raise ValueError(f"Missing or stale {path}. Run ludork-codegen runtime-constants ts \"{project}\".")
+            raise ValueError(f"Missing or stale {path}. Run ludork-toolchain codegen runtime-constants ts \"{project}\".")
     else:
         write_generated_file(path, contents, marker=_GENERATED_MARKER.encode(), exact_line=True)
 
@@ -273,7 +273,7 @@ def generate(project: pathlib.Path, output: pathlib.Path) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-codegen runtime-constants")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain codegen runtime-constants")
     languages = parser.add_subparsers(dest="language", required=True)
     cpp = languages.add_parser("cpp")
     cpp.add_argument("project_root", type=pathlib.Path)

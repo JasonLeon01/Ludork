@@ -334,7 +334,7 @@ def generateClionConfiguration(
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build ide-config")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build ide-config")
     subparsers = parser.add_subparsers(dest="ide", required=True)
     clionParser = subparsers.add_parser("clion")
     clionParser.add_argument("project", type=pathlib.Path)

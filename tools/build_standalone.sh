@@ -42,9 +42,9 @@ case "$CPP_DIR" in
         ;;
 esac
 TOOLCHAIN_DIRECTORY=$(resolve_toolchain_directory)
-EDITOR_CACHE_DIRECTORY=$("$TOOLCHAIN_DIRECTORY/ludork-pack" content list editor-cache-directory --separator space)
-RESOURCE_GROUPS=$("$TOOLCHAIN_DIRECTORY/ludork-pack" content list resource-groups --separator space)
-RUNTIME_LEGAL_FILES=$("$TOOLCHAIN_DIRECTORY/ludork-pack" content list runtime-legal-files --separator space)
+EDITOR_CACHE_DIRECTORY=$("$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack content list editor-cache-directory --separator space)
+RESOURCE_GROUPS=$("$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack content list resource-groups --separator space)
+RUNTIME_LEGAL_FILES=$("$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack content list runtime-legal-files --separator space)
 for protected_name in $RESOURCE_GROUPS Binaries "$EDITOR_CACHE_DIRECTORY" Cache bin build Licenses ThirdPartySource Engine Intermediate; do
     protected_source="$CPP_DIR/$protected_name"
     case "$STANDALONE_DIR" in
@@ -66,7 +66,7 @@ if [ "$USE_CURRENT_BUILD" -eq 1 ]; then
         exit 1
     fi
     if [ "$CONFIG" = Release ] && [ -f "$CPP_DIR/$EDITOR_CACHE_DIRECTORY/NativeBuild-Release.json" ] &&
-        ! "$TOOLCHAIN_DIRECTORY/ludork-build" native-build-state check "$CPP_DIR" Release --standalone --require-current >/dev/null; then
+        ! "$TOOLCHAIN_DIRECTORY/ludork-toolchain" build native-build-state check "$CPP_DIR" Release --standalone --require-current >/dev/null; then
         echo "The editable Release runtime is out of date. Rebuild with native-build --standalone." >&2
         exit 1
     fi
@@ -76,9 +76,9 @@ if [ "$USE_CURRENT_BUILD" -eq 1 ]; then
             exit 1
         fi
     done
-    "$TOOLCHAIN_DIRECTORY/ludork-assets" ui-assets validate "$CPP_DIR"
+    "$TOOLCHAIN_DIRECTORY/ludork-toolchain" assets ui-assets validate "$CPP_DIR"
 else
-    "$TOOLCHAIN_DIRECTORY/ludork-build" native-build "$CPP_DIR" "$CONFIG" --standalone --tools-directory "$TOOLS_DIR"
+    "$TOOLCHAIN_DIRECTORY/ludork-toolchain" build native-build "$CPP_DIR" "$CONFIG" --standalone --tools-directory "$TOOLS_DIR"
 fi
 
 for resource in $RESOURCE_GROUPS; do
@@ -88,7 +88,7 @@ for resource in $RESOURCE_GROUPS; do
     fi
 done
 if [ "${LUDORK_VALIDATE_LDPAK_SOURCE:-0}" = "1" ]; then
-    "$TOOLCHAIN_DIRECTORY/ludork-assets" validate-ldpak-source "$CPP_DIR"
+    "$TOOLCHAIN_DIRECTORY/ludork-toolchain" assets validate-ldpak-source "$CPP_DIR"
 fi
 
 mkdir -p "$STANDALONE_DIR"
@@ -161,7 +161,7 @@ for legal_name in $RUNTIME_LEGAL_FILES; do
 done
 
 rm -rf "$STANDALONE_DIR/$EDITOR_CACHE_DIRECTORY"
-"$TOOLCHAIN_DIRECTORY/ludork-build" preview copy "$CPP_DIR" "$STANDALONE_DIR"
+"$TOOLCHAIN_DIRECTORY/ludork-toolchain" build preview copy "$CPP_DIR" "$STANDALONE_DIR"
 rm -rf "$STANDALONE_DIR/Cache"
 
 unexpected_runtime=$(find "$STANDALONE_DIR" \

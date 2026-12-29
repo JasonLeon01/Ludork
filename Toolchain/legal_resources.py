@@ -43,7 +43,7 @@ def copy_resources(source_root: pathlib.Path, output_root: pathlib.Path, mode: s
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack legal-resources")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack legal-resources")
     parser.add_argument("mode", choices=("editor", "template-index"))
     parser.add_argument("source_root", type=pathlib.Path)
     parser.add_argument("output_root", type=pathlib.Path)

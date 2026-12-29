@@ -27,7 +27,7 @@ jobs:
       - name: Test GlobalFunctions checker
         run: python3 -m unittest tools.global_functions_check_test
       - name: Check native and Lua GlobalFunctions paths
-        run: python3 -m Toolchain.cli.check global-functions .
+        run: python3 -m Toolchain.cli check global-functions .
 
   changes:
     name: Detect affected checks
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m Toolchain.cli.pack game-template archive . obj/game-templates
+      - run: python -m Toolchain.cli pack game-template archive . obj/game-templates
 
   game_packages:
     name: Game packages
@@ -153,7 +153,7 @@ jobs:
       - name: Check Server toolchain
         run: python3 tools/build_toolchain.py verify server
       - name: Check generated network protocol constants
-        run: python3 -m Toolchain.cli.codegen runtime-constants ts Game --check
+        run: python3 -m Toolchain.cli codegen runtime-constants ts Game --check
       - name: Validate Server sources and shared Lua
         working-directory: Game/Server
         run: |

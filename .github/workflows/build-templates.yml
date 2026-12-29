@@ -87,12 +87,12 @@ jobs:
       - name: Build templates without FFmpeg
         if: matrix.component == 'templates-plain'
         shell: cmd
-        run: .tools\Toolchain\ludork-pack.exe create-templates --repository-root . --variant plain Release obj\export-editor-inputs\Templates
+        run: .tools\Toolchain\ludork-toolchain.exe pack create-templates --repository-root . --variant plain Release obj\export-editor-inputs\Templates
 
       - name: Build templates with FFmpeg
         if: matrix.component == 'templates-ffmpeg'
         shell: cmd
-        run: .tools\Toolchain\ludork-pack.exe create-templates --repository-root . --variant ffmpeg Release obj\export-editor-inputs\Templates
+        run: .tools\Toolchain\ludork-toolchain.exe pack create-templates --repository-root . --variant ffmpeg Release obj\export-editor-inputs\Templates
 
       - name: Archive templates without FFmpeg
         if: matrix.component == 'templates-plain'
@@ -173,13 +173,13 @@ jobs:
         if: matrix.component == 'templates-plain'
         run: |
           mkdir -p obj/export-editor-inputs
-          .tools/Toolchain/ludork-pack create-templates --repository-root . --variant plain Release obj/export-editor-inputs/Templates
+          .tools/Toolchain/ludork-toolchain pack create-templates --repository-root . --variant plain Release obj/export-editor-inputs/Templates
 
       - name: Build templates with FFmpeg
         if: matrix.component == 'templates-ffmpeg'
         run: |
           mkdir -p obj/export-editor-inputs
-          .tools/Toolchain/ludork-pack create-templates --repository-root . --variant ffmpeg Release obj/export-editor-inputs/Templates
+          .tools/Toolchain/ludork-toolchain pack create-templates --repository-root . --variant ffmpeg Release obj/export-editor-inputs/Templates
 
       - name: Archive templates without FFmpeg
         if: matrix.component == 'templates-plain'

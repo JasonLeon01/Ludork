@@ -80,10 +80,10 @@ ludork_discover_lua_binding_layouts(
     GlobalCore "${CMAKE_CURRENT_SOURCE_DIR}/Global/include"
     GlobalFunctions "${CMAKE_CURRENT_SOURCE_DIR}/GlobalFunctions/include")
 
-ludork_get_tool(LUDORK_TOOL_CODEGEN codegen)
+ludork_get_toolchain_executable(LUDORK_TOOLCHAIN_EXECUTABLE)
 
 add_custom_target(LudorkSfEnumModules
-    COMMAND "${LUDORK_TOOL_CODEGEN}" enum-modules
+    COMMAND "${LUDORK_TOOLCHAIN_EXECUTABLE}" codegen enum-modules
         --sfml-api "${LUASF_CALLBACK_CODECS_API_FILE}"
         --module sf
         --scripts-directory "${LUDORK_BINDING_SCRIPTS_DIRECTORY}"
@@ -124,7 +124,7 @@ function(ludork_configure_core_library target generated_traits)
                 "$<TARGET_FILE:${target}>"
                 "${target}_write_enum_catalogue"
                 "${enum_catalogue}"
-            COMMAND "${LUDORK_TOOL_CODEGEN}" enum-modules
+            COMMAND "${LUDORK_TOOLCHAIN_EXECUTABLE}" codegen enum-modules
                 --catalogue "${enum_catalogue}"
                 --module "${target}"
                 --scripts-directory "${LUDORK_BINDING_SCRIPTS_DIRECTORY}")

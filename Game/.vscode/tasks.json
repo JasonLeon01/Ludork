@@ -4,8 +4,9 @@
         {
             "label": "Ludork: Build Debug (Windows)",
             "type": "process",
-            "command": "${workspaceFolder}\\..\\.tools\\Toolchain\\ludork-build.exe",
+            "command": "${workspaceFolder}\\..\\.tools\\Toolchain\\ludork-toolchain.exe",
             "args": [
+                "build",
                 "native-build",
                 "${workspaceFolder}",
                 "Debug"

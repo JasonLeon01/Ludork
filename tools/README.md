@@ -2,7 +2,7 @@
 
 Run the examples from the repository root on Windows 10 or newer (x64) or Apple Silicon macOS 13.3 or newer. The `ludork-*` commands below live in `.tools/Toolchain` in a checkout or `BuildTools/Toolchain` in an editor installation. Windows executables use the `.exe` suffix. For the remaining shell scripts, use `.bat` on Windows and `.sh` on macOS. macOS tools find CMake from `PATH` or `/Applications/CMake.app`.
 
-The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` creates the ignored local `Game/Scripts/Entry.lua` with `APP_NAME = "LudorkSample"` when that file is missing and preserves an existing entry. To prepare only that file after building Toolchain, run `ludork-build sample-entry Game`. Source and Standalone templates retain only `Scripts/Entry.lua.in`; New Project expands its application-name placeholder into the new project's `Scripts/Entry.lua` and removes the template input. Game packages exclude the template input.
+The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` creates the ignored local `Game/Scripts/Entry.lua` with `APP_NAME = "LudorkSample"` when that file is missing and preserves an existing entry. To prepare only that file after building Toolchain, run `ludork-toolchain build sample-entry Game`. Source and Standalone templates retain only `Scripts/Entry.lua.in`; New Project expands its application-name placeholder into the new project's `Scripts/Entry.lua` and removes the template input. Game packages exclude the template input.
 
 `DOTNET_SDK_VERSION` in `versions.conf` owns the editor SDK version. After preparing Python, `tools/init.bat` and `tools/init.sh` generate the root `global.json` with exact version selection and prerelease SDKs disabled. Editor CI generates it before setting up .NET. This file is ignored by Git and must not be edited or committed. Before using an IDE or invoking `dotnet` directly after a fresh checkout or SDK-version change, run initialisation or refresh just this configuration with `python tools/build_toolchain.py editor-sdk` (`python3` on macOS). Generation does not install the SDK locally; install the configured version separately. The managed build settings apply only to the editor and its two plug-in contract projects. `SERVER_*` entries pin the tools used to validate `Game/Server/` in pull requests.
 
@@ -12,26 +12,26 @@ The repository owns the sample entry as `Game/Scripts/Entry.lua.in`. `init` crea
 | `python tools/create_game_templates_local.py [template]` | Create or refresh editable local Source projects under `.GameTemplatesLocal/` |
 | `python tools/create_vsc_workspace.py` | Create a local VS Code workspace for the project and the branch worktrees listed by the generator |
 | `tools/setup_python` | Create `.venv` and install build-time Python requirements |
-| `tools/build_toolchain_bundle.py` (with the repository `.venv` Python) | Build the executables in `.tools/Toolchain` |
-| `ludork-build dependencies <project> --repository-root .` | Prepare pinned C++ source dependencies |
+| `tools/build_toolchain_bundle.py` (with the repository `.venv` Python) | Build the executable bundle in `.tools/Toolchain` |
+| `ludork-toolchain build dependencies <project> --repository-root .` | Prepare pinned C++ source dependencies |
 | `python tools/luasf/initialize.py <project>` (checkout Python 3.12) | [Generate LuaSF and prepare LuaGlue](#native-dependency-preparation) from the project's installed SFML-ME headers |
 | `dotnet run --project Ludork.csproj` | Start the editor |
 | `dotnet run --project Ludork.csproj -- --export-project <project>` | Run project Export, including Blueprint compilation and the configured Export hooks |
-| `ludork-assets animation-mp4` | Export animation JSON files to H.264/AAC MP4 |
-| `ludork-build native-build <project> <Debug\|Release>` | Build a C++ project, preview and registry, and regenerate Core bindings, stubs and metadata |
-| `ludork-build native-build <project> <Debug\|Release> --target PreviewHost` | Build and publish just the project's preview snapshot |
+| `ludork-toolchain assets animation-mp4` | Export animation JSON files to H.264/AAC MP4 |
+| `ludork-toolchain build native-build <project> <Debug\|Release>` | Build a C++ project, preview and registry, and regenerate Core bindings, stubs and metadata |
+| `ludork-toolchain build native-build <project> <Debug\|Release> --target PreviewHost` | Build and publish just the project's preview snapshot |
 | `tools/build_standalone` | Build a desktop runtime with a root launcher and native code under `Binaries` |
-| `ludork-pack create-templates --repository-root .` | Recreate all Cpp and Standalone templates, or one pair with `--variant plain` or `--variant ffmpeg` |
+| `ludork-toolchain pack create-templates --repository-root .` | Recreate all Cpp and Standalone templates, or one pair with `--variant plain` or `--variant ffmpeg` |
 | `tools/pack_project` | Produce the desktop game distribution, with optional macOS signing and notarisation |
-| `ludork-pack standalone-pack` | Convert an exported C++ Source project to an editable desktop Standalone project |
-| `ludork-pack linux-pack` | Build a Linux x86_64 AppImage from a C++ Source project on Windows using WSL2 |
-| `ludork-pack web-pack` | Build a C++ Source game as a WebGL 2 website with Emscripten |
-| `ludork-pack ios-pack` | Build an iOS 16.3-or-newer IPA on macOS, unsigned by default with optional `--sign` automatic or manual signing |
-| `ludork-pack xcode-project` | Export a [macOS or iOS Xcode project](#xcode-projects) on Windows or macOS |
-| `ludork-pack harmony-pack` | Build a HarmonyOS API 22 arm64-v8a HAP on macOS, with optional signing and device export |
-| `ludork-pack android-pack` | Build an Android arm64-v8a Release APK on Windows or macOS, unsigned by default with optional signing and device export |
-| `ludork-editor package --repository-root .` | Publish and validate the self-contained Windows x64 editor or the macOS Apple Silicon editor DMG |
-| `ludork-editor package-validate <directory> --platform windows --channel <dev\|release> --phase layout` | Check the directory layout of a Windows editor package |
+| `ludork-toolchain pack standalone-pack` | Convert an exported C++ Source project to an editable desktop Standalone project |
+| `ludork-toolchain pack linux-pack` | Build a Linux x86_64 AppImage from a C++ Source project on Windows using WSL2 |
+| `ludork-toolchain pack web-pack` | Build a C++ Source game as a WebGL 2 website with Emscripten |
+| `ludork-toolchain pack ios-pack` | Build an iOS 16.3-or-newer IPA on macOS, unsigned by default with optional `--sign` automatic or manual signing |
+| `ludork-toolchain pack xcode-project` | Export a [macOS or iOS Xcode project](#xcode-projects) on Windows or macOS |
+| `ludork-toolchain pack harmony-pack` | Build a HarmonyOS API 22 arm64-v8a HAP on macOS, with optional signing and device export |
+| `ludork-toolchain pack android-pack` | Build an Android arm64-v8a Release APK on Windows or macOS, unsigned by default with optional signing and device export |
+| `ludork-toolchain editor package --repository-root .` | Publish and validate the self-contained Windows x64 editor or the macOS Apple Silicon editor DMG |
+| `ludork-toolchain editor package-validate <directory> --platform windows --channel <dev\|release> --phase layout` | Check the directory layout of a Windows editor package |
 | `tools/installer/build_installer.ps1 -Format msi` or `-Format exe` | Build Windows installers from the same release editor package |
 
 For a checkout sample, create a [local Source project](#templates-and-editor-packages) with its own `Main.proj`. Build its native bindings before **Export**. Direct runs and command-line packaging consume the existing Export results, including embedded Blueprint code, material programs, UI and locale files.
@@ -39,26 +39,26 @@ For a checkout sample, create a [local Source project](#templates-and-editor-pac
 ```sh
 ./tools/init.sh
 .venv/bin/python tools/create_game_templates_local.py Empty
-./.tools/Toolchain/ludork-build native-build .GameTemplatesLocal/Empty Debug
+./.tools/Toolchain/ludork-toolchain build native-build .GameTemplatesLocal/Empty Debug
 dotnet run --project Ludork.csproj -- --export-project .GameTemplatesLocal/Empty
 (cd .GameTemplatesLocal/Empty && ./bin/Debug/Main)
 ./tools/pack_project.sh .GameTemplatesLocal/Empty .GameTemplatesLocal/Empty/dist
-./.tools/Toolchain/ludork-pack harmony-pack .GameTemplatesLocal/Empty
-./.tools/Toolchain/ludork-pack android-pack .GameTemplatesLocal/Empty
-./.tools/Toolchain/ludork-editor package --repository-root .
+./.tools/Toolchain/ludork-toolchain pack harmony-pack .GameTemplatesLocal/Empty
+./.tools/Toolchain/ludork-toolchain pack android-pack .GameTemplatesLocal/Empty
+./.tools/Toolchain/ludork-toolchain editor package --repository-root .
 ```
 
 ```bat
 tools\init.bat
 .venv\Scripts\python.exe tools\create_game_templates_local.py Empty
-.tools\Toolchain\ludork-build.exe native-build .GameTemplatesLocal\Empty Debug
+.tools\Toolchain\ludork-toolchain.exe build native-build .GameTemplatesLocal\Empty Debug
 dotnet run --project Ludork.csproj -- --export-project .GameTemplatesLocal\Empty
 pushd .GameTemplatesLocal\Empty
 bin\Debug\Main.exe
 popd
 tools\pack_project.bat .GameTemplatesLocal\Empty
-.tools\Toolchain\ludork-pack.exe android-pack .GameTemplatesLocal\Empty
-.tools\Toolchain\ludork-editor.exe package --repository-root .
+.tools\Toolchain\ludork-toolchain.exe pack android-pack .GameTemplatesLocal\Empty
+.tools\Toolchain\ludork-toolchain.exe editor package --repository-root .
 ```
 
 Start a compiled game with its project directory as the working directory. A C++ Source game runs `bin/<Debug|Release>/Main` and an editable Standalone game runs `Main` in its project root. On Windows run `Main.exe` or the project's configured executable name.
@@ -101,19 +101,19 @@ Run `build_docs_release.bat 1.0` or `sh build_docs_release.sh 1.0` to copy the c
 
 Public routes are `/Ludork/`, `/Ludork/docs/trunk/`, `/Ludork/docs/v<major.minor>/`, `/Ludork/about/` and `/Ludork/notices/`. Pages accept `lang=en_GB` or `lang=zh_CN`; documentation accepts `doc` or `path` with optional heading fragments. Development editors, including local builds, use `trunk`; formal releases use the first two components of `EDITOR_VERSION` in `versions.conf`, such as `1.0` for `1.0.7`. About and notices receive the same documentation version through `version`; the editor adds `embedded=1`. Blueprint AI searches the matching version and language without falling back to another snapshot. Project compatibility versions remain numeric, such as `v1.0`, in both editor channels. Editor packages contain local licence texts and runtime notices, but no website sources or generated site assets.
 
-`ludork-pack legal-resources editor <repository-root> <output-root>` writes the editor licence, READMEs and licence indexes after resources are copied. `legal-resources template-index` takes the same arguments and writes only the two indexes, linked to the template's root runtime notices. Neither command modifies source documents.
+`ludork-toolchain pack legal-resources editor <repository-root> <output-root>` writes the editor licence, READMEs and licence indexes after resources are copied. `legal-resources template-index` takes the same arguments and writes only the two indexes, linked to the template's root runtime notices. Neither command modifies source documents.
 
 ## Animation MP4 export
 
 After changing Toolchain sources, [rebuild the bundle](#toolchain-maintenance-commands). The exporter uses Pillow from the Python requirements, included in the built bundle. Install FFmpeg with `libx264` and AAC on `PATH`, place it at `.tools/ffmpeg/ffmpeg.exe` (Windows) or `.tools/ffmpeg/ffmpeg` (macOS), or pass `--ffmpeg <executable>`. Editor packaging does not bundle this executable.
 
 ```bat
-.tools\Toolchain\ludork-assets.exe animation-mp4
-.tools\Toolchain\ludork-assets.exe animation-mp4 .GameTemplatesLocal/MOTA --input .GameTemplatesLocal/MOTA/Data/Animations/watershot.json --output .GameTemplatesLocal/MOTA/EditorCache/watershot.mp4
-.tools\Toolchain\ludork-assets.exe animation-mp4 Game --size 512x512 --background "#202020" --overwrite
+.tools\Toolchain\ludork-toolchain.exe assets animation-mp4
+.tools\Toolchain\ludork-toolchain.exe assets animation-mp4 .GameTemplatesLocal/MOTA --input .GameTemplatesLocal/MOTA/Data/Animations/watershot.json --output .GameTemplatesLocal/MOTA/EditorCache/watershot.mp4
+.tools\Toolchain\ludork-toolchain.exe assets animation-mp4 Game --size 512x512 --background "#202020" --overwrite
 ```
 
-On macOS use `./.tools/Toolchain/ludork-assets animation-mp4` with the same arguments. The project defaults to `Game`.
+On macOS use `./.tools/Toolchain/ludork-toolchain assets animation-mp4` with the same arguments. The project defaults to `Game`.
 
 | Option | Behaviour |
 |---|---|
@@ -131,17 +131,17 @@ Each output is published only after FFmpeg succeeds. Batch export continues afte
 
 ## Native build state
 
-`ludork-build native-build` records successful builds in `EditorCache/NativeBuild-<configuration>.json`. A pending marker preserves the previous record while a build runs; failure, cancellation or changed inputs leaves the build out of date. Only successful completion with unchanged inputs clears it.
+`ludork-toolchain build native-build` records successful builds in `EditorCache/NativeBuild-<configuration>.json`. A pending marker preserves the previous record while a build runs; failure, cancellation or changed inputs leaves the build out of date. Only successful completion with unchanged inputs clears it.
 
-| `ludork-build native-build-state` command | Result |
+| `ludork-toolchain build native-build-state` command | Result |
 |---|---|
 | `check <project> <Debug\|Release> [--require-current]` | Prints JSON with `current` and `detail`. A current build exits 0. An outdated build exits 0 by default or 1 with `--require-current`. Invalid input or unreadable state exits 2. |
 | `begin <project> <Debug\|Release>` | Starts the build record operation. |
 | `complete <project> <Debug\|Release>` | Completes it; exits 1 if inputs changed during compilation. |
 
-Checks compare first-party native sources (including built-in shaders under `Engine/Shaders`), CMake/resources, the `Main.proj` FFmpeg switch, Windows icon and executable/library identity. Lua, UI, locale, generated files and third-party trees are excluded. Records are specific to configuration, platform, architecture and build purpose. Use `--standalone` with `begin`, `complete` and `check` for a build made with `native-build --standalone`. When opening a Source project, the editor requires a Debug record with `standalone` set to the JSON boolean `false`. A missing or incompatible record triggers Construct and Export. Run `ludork-build native-build` after third-party or external CMake changes, or after a direct `cmake --build`, to publish the result for Play. Restoring unchanged source contents can reuse a successful record when no build is pending.
+Checks compare first-party native sources (including built-in shaders under `Engine/Shaders`), CMake/resources, the `Main.proj` FFmpeg switch, Windows icon and executable/library identity. Lua, UI, locale, generated files and third-party trees are excluded. Records are specific to configuration, platform, architecture and build purpose. Use `--standalone` with `begin`, `complete` and `check` for a build made with `native-build --standalone`. When opening a Source project, the editor requires a Debug record with `standalone` set to the JSON boolean `false`. A missing or incompatible record triggers Construct and Export. Run `ludork-toolchain build native-build` after third-party or external CMake changes, or after a direct `cmake --build`, to publish the result for Play. Restoring unchanged source contents can reuse a successful record when no build is pending.
 
-`ludork-build project-state-worker <project>` serves JSON Lines requests over stdin/stdout. Each request specifies an integer `id`, `version:1` and an `operation` (`ready`, `native-check` with `configuration` set to `Debug` or `Release`, `ui-manifest` or `preview`); responses echo `id` with `result` or `error`, and diagnostics go to stderr. The editor serialises requests, restarts the worker after bundle changes or process exit and stops it on cancellation or project close.
+`ludork-toolchain build project-state-worker <project>` serves JSON Lines requests over stdin/stdout. Each request specifies an integer `id`, `version:1` and an `operation` (`ready`, `native-check` with `configuration` set to `Debug` or `Release`, `ui-manifest` or `preview`); responses echo `id` with `result` or `error`, and diagnostics go to stderr. The editor serialises requests, restarts the worker after bundle changes or process exit and stops it on cancellation or project close.
 
 `preview` returns a validated snapshot with status `ready`, `unchanged` (reusing the previous snapshot in that session), `building`, `missing` or `invalid`. The worker writes no build or export records; for Standalone projects it may regenerate preview metadata from the installed host, whereas Source projects require a native build.
 
@@ -153,21 +153,21 @@ From a C++ Source project root, run `generate_vs2022.bat` to create `Main.sln`, 
 
 | Command or option | Contract |
 |---|---|
-| `ludork-pack create-templates --repository-root . --variant plain\|ffmpeg` | Build one Source/Standalone pair. Omitting `--variant` builds all four templates. |
-| `ludork-pack create-templates --repository-root . --version X.Y.Z` | Override the editor base version for this invocation; generated `Main.proj` uses `v<major.minor>`. |
-| `ludork-pack create-templates --repository-root . --native-cache <folder>` | Reuse native outputs by variant and Debug/Release configuration. Windows caches retain the matching MSVC build identity. Keep outside Game and template output; invalidate after native, binding, dependency or build-option changes. |
+| `ludork-toolchain pack create-templates --repository-root . --variant plain\|ffmpeg` | Build one Source/Standalone pair. Omitting `--variant` builds all four templates. |
+| `ludork-toolchain pack create-templates --repository-root . --version X.Y.Z` | Override the editor base version for this invocation; generated `Main.proj` uses `v<major.minor>`. |
+| `ludork-toolchain pack create-templates --repository-root . --native-cache <folder>` | Reuse native outputs by variant and Debug/Release configuration. Windows caches retain the matching MSVC build identity. Keep outside Game and template output; invalidate after native, binding, dependency or build-option changes. |
 | `build_standalone --use-current-build` | Package matching `bin/<configuration>` and Windows `build/launcher/<configuration>` outputs. |
-| `ludork-editor package --repository-root . --without-templates` | Skip embedding the four native project bases. Use this option without `--templates`. |
-| `ludork-editor package --repository-root . --templates <folder>` | Copy an existing four-template set in development mode. Keep outside the recreated `obj/editor-package` staging directory. |
-| `ludork-editor package --repository-root . --use-current-editor-build` | Restore NuGet and publish matching Release editor/contract outputs with `--no-build`; refresh Content and locale in clean staging. |
-| `ludork-editor package --repository-root . --launcher <file>` | Use a prepared launcher outside staging. |
-| `ludork-editor package --repository-root . --version <base-version> --dev\|--release` | Override package metadata for this invocation; default channel is dev. |
+| `ludork-toolchain editor package --repository-root . --without-templates` | Skip embedding the four native project bases. Use this option without `--templates`. |
+| `ludork-toolchain editor package --repository-root . --templates <folder>` | Copy an existing four-template set in development mode. Keep outside the recreated `obj/editor-package` staging directory. |
+| `ludork-toolchain editor package --repository-root . --use-current-editor-build` | Restore NuGet and publish matching Release editor/contract outputs with `--no-build`; refresh Content and locale in clean staging. |
+| `ludork-toolchain editor package --repository-root . --launcher <file>` | Use a prepared launcher outside staging. |
+| `ludork-toolchain editor package --repository-root . --version <base-version> --dev\|--release` | Override package metadata for this invocation; default channel is dev. |
 
 The repository's `Game/` is the empty game. The four native project bases are built from it. Each additional game has its own overlay in `GameTemplates/<name>/` and a matching 96 × 96 PNG under `Editor/Assets/GameTemplates/`. The packer writes each base’s `Main.proj` from the selected template parameters and declares `"gameTemplate": "EMPTY"` for base validation. The original PNG stem is the editor locale key. Folder matching ignores case. Release downloads use the uppercase key, for example `GT_STG.tar.gz`. `EMPTY.png` selects the base directly. At creation, the editor copies or extracts the selected base, replaces whole files at matching relative paths from the selected overlay (except matching locale workbooks, which the official localisation plug-in merges by key when installed), and then writes the application entry and project settings. Gameplay overlays exclude generated paths and extensions case-insensitively. They also exclude hidden files and directories except the root `.emmyrc.json` and empty placeholders in `Assets/Musics/` and `Scripts/Common/`. Each gameplay archive contains only the selected template's files. MOTA and STG each own their leaderboard scripts and `Scripts/Common/` enums. With [Include Server](#ludork-server) selected, the editor applies the gameplay overlay’s `Server/lua/` scripts to the base server. Use `Server/lua/Main.lua` as the entry and keep modules beside it or in subdirectories; `Framework`, `Common` and `stub` are reserved for the framework, shared modules and declarations. Development editors always include the gameplay overlays, including builds made with `--without-templates`. Release editors obtain them from versioned Release assets.
 
 After preparing the checkout, run `python tools/create_game_templates_local.py` to create or refresh all local C++ Source projects, or pass `Empty`, `MOTA` or `STG` to target one. Each sample has an independent `Main.proj`, a copy of the prepared C++ sources, and a local `Scripts/Entry.lua` generated from `Entry.lua.in` with the uppercase template key (`LudorkSample_EMPTY`, `LudorkSample_MOTA` and `LudorkSample_STG`) so settings and save directories stay separate.
 
-Creation and refresh enable video playback (`"ffmpeg": true`) and install the FFmpeg sources, matching source archive and licence files (if the checkout lacks the prepared sources or archive, run `./.tools/Toolchain/ludork-build dependencies Game --repository-root . --only ffmpeg` first). Run **Construct** and **Export** in the editor to build the game and preview. A refresh applies upstream changes while keeping local edits; if both sides changed the same file, it prints the relative path before writing changes for that project so you can reconcile them or restore one side.
+Creation and refresh enable video playback (`"ffmpeg": true`) and install the FFmpeg sources, matching source archive and licence files (if the checkout lacks the prepared sources or archive, run `./.tools/Toolchain/ludork-toolchain build dependencies Game --repository-root . --only ffmpeg` first). Run **Construct** and **Export** in the editor to build the game and preview. A refresh applies upstream changes while keeping local edits; if both sides changed the same file, it prints the relative path before writing changes for that project so you can reconcile them or restore one side.
 
 Each local sample starts with `IncludeServer` and `RunLocalServer` enabled. Each project keeps its own server sources, dependencies, build cache and local data. Refresh preserves the editor's **Run Local Server** choice. Run one local server at a time because they share the same loopback ports.
 
@@ -186,15 +186,15 @@ Templates retain editable material graphs with their exported `compiledContent` 
 `EDITOR_VERSION` is the editor base version; `GAME_VERSIONS` lists supported project versions and must include the current `v<major.minor>`. New projects use that current version. These are separate from a game's `packaging.version`; see [project compatibility](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F02#mainproj).
 
 ```bat
-.tools\Toolchain\ludork-editor.exe package --repository-root . --release
+.tools\Toolchain\ludork-toolchain.exe editor package --repository-root . --release
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\installer\build_installer.ps1 -Format msi
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\installer\build_installer.ps1 -Format exe
 ```
 
-For a development package, use `.tools\Toolchain\ludork-editor.exe package --repository-root . --version 1.0.1 --dev` without the installer steps.
+For a development package, use `.tools\Toolchain\ludork-toolchain.exe editor package --repository-root . --version 1.0.1 --dev` without the installer steps.
 
 ```sh
-./.tools/Toolchain/ludork-editor package --repository-root . --release
+./.tools/Toolchain/ludork-toolchain editor package --repository-root . --release
 ```
 
 Packers freeze `obj/editor-package-metadata/BuildInfo.json` for package filenames, MSI, EXE and macOS bundles. Dev full versions append the UTC+8 `YYYYMMDDHH` build hour. Assemblies embed only the base version, channel and supported game versions; published assembly versions contain no Git commit or build-hour suffix. Reused editor outputs must match the snapshot's base version and channel. Dev packages copy the snapshot to the Windows root or macOS `Contents/Resources`; **About** reads its full version from that location and rejects missing or invalid metadata, including a version, channel or hour inconsistent with the assembly or `builtAt`. Direct source runs without a snapshot default to dev and display the base version. Formal editors display the embedded base version and omit `BuildInfo.json`, as do template archives. The snapshot under `obj` is not uploaded.
@@ -209,7 +209,7 @@ Both formats request administrator permission and install for all users under th
 
 The EXE **Install Official Plug-ins** option is selected by default. MSI also installs them by default; use `INSTALL_OFFICIAL_PLUGINS=0` to skip. Installing official plug-ins replaces the entire user plug-in directory and registry, including third-party and project plug-ins and their data. Close Ludork and preserve anything needed first. Skipping installation or repairing the editor does not reset plug-ins; uninstall follows the user-data choice above. Installation uses the invoking user's identity rather than another administrator's profile supplied during UAC; service-account installations must skip user plug-ins. Explicitly starting setup as another account instead targets that account. The `install-current-user` command saves operation and recovery details to `~/Ludork/Log/OfficialPluginInstall.log` when that directory is writable; failure to save this diagnostic log does not undo a completed installation.
 
-On macOS, `ludork-editor package --repository-root .` requires Apple Silicon, a logged-in Finder session, .NET 9 SDK, CMake and prepared tools. It writes `dist/Ludork-<version>-macos-arm64.dmg` for macOS 13.3+. Resources live under `Contents/Resources`, with tools in `Contents/Resources/BuildTools`; executable/.NET dependencies under `Contents/MacOS`. The DMG includes `Ludork.app`, an Applications link and **Install Official Plugins**. The installer validates and replaces `~/Ludork/Plugins` and `~/Ludork/plugins.json`, including third-party plug-ins and `Plugins/.data`; failure attempts rollback and reports recovery details if rollback fails. To unregister file associations before removing the app:
+On macOS, `ludork-toolchain editor package --repository-root .` requires Apple Silicon, a logged-in Finder session, .NET 9 SDK, CMake and prepared tools. It writes `dist/Ludork-<version>-macos-arm64.dmg` for macOS 13.3+. Resources live under `Contents/Resources`, with tools in `Contents/Resources/BuildTools`; executable/.NET dependencies under `Contents/MacOS`. The DMG includes `Ludork.app`, an Applications link and **Install Official Plugins**. The installer validates and replaces `~/Ludork/Plugins` and `~/Ludork/plugins.json`, including third-party plug-ins and `Plugins/.data`; failure attempts rollback and reports recovery details if rollback fails. To unregister file associations before removing the app:
 
 ```sh
 /Applications/Ludork.app/Contents/Resources/BuildTools/unregister_editor.sh
@@ -222,11 +222,11 @@ The DMG packer configures Finder's layout on a temporary writable image, then cr
 For a repository checkout, explicitly prepare and install the official plug-ins after building Toolchain:
 
 ```sh
-.tools/Toolchain/ludork-editor editor-official-plugins prepare Plugins obj/official-plugins
-.tools/Toolchain/ludork-editor editor-official-plugins install-current-user obj/official-plugins
+.tools/Toolchain/ludork-toolchain editor editor-official-plugins prepare Plugins obj/official-plugins
+.tools/Toolchain/ludork-toolchain editor editor-official-plugins install-current-user obj/official-plugins
 ```
 
-On Windows, use `.tools\Toolchain\ludork-editor.exe` instead. Windows development archives load their bundled plug-ins directly when launched through the root `Ludork.exe`; no user-directory installation is needed. To retry a failed installer plug-in operation, run `BuildTools\Toolchain\ludork-editor.exe editor-official-plugins install-current-user BuildTools\OfficialPlugins` from the installed release directory. These commands replace all existing user plug-ins and their data; they are deliberate installation operations, not startup commands.
+On Windows, use `.tools\Toolchain\ludork-toolchain.exe editor` instead. Windows development archives load their bundled plug-ins directly when launched through the root `Ludork.exe`; no user-directory installation is needed. To retry a failed installer plug-in operation, run `BuildTools\Toolchain\ludork-toolchain.exe editor editor-official-plugins install-current-user BuildTools\OfficialPlugins` from the installed release directory. These commands replace all existing user plug-ins and their data; they are deliberate installation operations, not startup commands.
 
 All editor modes on Windows and macOS, including repository runs, use the current user's `~/Ludork` directory for persistent data. Windows typically resolves this to `C:\Users\<user>\Ludork`. No editor operation needs write access to Program Files. The shared locations are:
 
@@ -253,7 +253,7 @@ With **Include Server** selected, New Project keeps the template’s `Server/` d
 
 Creating a C++ Source project with a server requires Node.js 24 or newer and npm, and records `IncludeServer` and `RunLocalServer` in `Main.proj`. When both are enabled, Play prepares the project's server and waits until it is listening on loopback before starting the game, then stops the server when the session ends. Client packages exclude `Server/`; use the **Server** packaging target to build a separate deployment archive from project sources. See [Simple Server](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=06%2F01) for deployment, editor settings and production environment variables; [Native Client API](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=06%2F02) and [HTTP Protocol](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=06%2F03) cover client use.
 
-`ludork-pack server-config generate <directory> <configuration> [--project <project>]` creates private `LudorkGenerated/ServerConfig.hpp`. Debug builds with local Play enabled use `http://127.0.0.1:6666`. Release builds read the explicit packaging environment. Set `LUDORK_SERVER_URL` to the public game origin, such as `https://game.example.com` or `http://host:7100`, without a project path. Each instance serves one project. Choose distinct game and management ports when packaging the server. Enabled builds define `LUDORK_SERVER_AVAILABLE`; disabled builds retain the public API but only log a diagnostic and return without starting operations or invoking callbacks. `server-config cleanup <project>` removes generated Release headers after packaging or cancellation. Templates explicitly clear credentials and disable integration. Do not edit generated headers.
+`ludork-toolchain pack server-config generate <directory> <configuration> [--project <project>]` creates private `LudorkGenerated/ServerConfig.hpp`. Debug builds with local Play enabled use `http://127.0.0.1:6666`. Release builds read the explicit packaging environment. Set `LUDORK_SERVER_URL` to the public game origin, such as `https://game.example.com` or `http://host:7100`, without a project path. Each instance serves one project. Choose distinct game and management ports when packaging the server. Enabled builds define `LUDORK_SERVER_AVAILABLE`; disabled builds retain the public API but only log a diagnostic and return without starting operations or invoking callbacks. `server-config cleanup <project>` removes generated Release headers after packaging or cancellation. Templates explicitly clear credentials and disable integration. Do not edit generated headers.
 
 ## Pull requests and automated packages
 
@@ -263,7 +263,7 @@ PR validation selects additive checks from added, changed, deleted and renamed p
 |---|---|
 | Engine/native build or `tools/runtime_formats/` | Release plain and FFmpeg templates on Windows x64 and macOS ARM64. The Windows plain job also compares the C++ and Python binary codecs against fixed samples. |
 | Editor and its project/resource/generator dependencies | Avalonia builds, MCP contract checks and optional agent template installation on both platforms. |
-| Lua, EmmyLua configuration, gameplay overlays and previews, Blueprint and material compiler inputs, and source data for exported Lua and GLSL | Compose Empty and the gameplay Source projects, then Export each with `dotnet Ludork.dll --export-project <project>`. For each project run `ludork-assets ui-assets validate <project> --registry <Standalone>/EditorCache/UiPreview.registry.json`, `ludork-check impl-boundary-check <project>`, and pinned `emmylua_check <project> --warnings-as-errors`. The Windows plain-template build supplies the native stubs, matching control registry, PreviewHost and host `luac`. The CI job uses the Standalone preview and project configuration during Export, then restores the Source configuration. |
+| Lua, EmmyLua configuration, gameplay overlays and previews, Blueprint and material compiler inputs, and source data for exported Lua and GLSL | Compose Empty and the gameplay Source projects, then Export each with `dotnet Ludork.dll --export-project <project>`. For each project run `ludork-toolchain assets ui-assets validate <project> --registry <Standalone>/EditorCache/UiPreview.registry.json`, `ludork-toolchain check impl-boundary-check <project>`, and pinned `emmylua_check <project> --warnings-as-errors`. The Windows plain-template build supplies the native stubs, matching control registry, PreviewHost and host `luac`. The CI job uses the Standalone preview and project configuration during Export, then restores the Source configuration. |
 | Windows installer definitions, helpers, packers and tool versions | Parse PowerShell/WiX XML, compile native actions and compile the real Inno definition with `/O-` on Windows. Full WiX linking and product-payload validation run during release packaging. |
 | Server sources, shared Lua and tool versions | Check the generated protocol constants. In `Game/Server/`, run `npm ci`, `npm run typecheck`, `npm run lint` and `npm run build` with the pinned Server tools. Check the relative `lua/Common` link and the deployed directory. |
 | Shared build/CI inputs | Every affected category. |
@@ -279,7 +279,7 @@ Install the local staged-file check once per clone:
 git config --local core.hooksPath .githooks
 ```
 
-The hook runs `python -m Toolchain.cli.check global-functions . --staged` against the index. Omit `--staged` to check the worktree. Python 3.12+ is required. Lua modules under `Scripts/GlobalFunctions` must not occupy native function-group/root-function paths or call `require` at module scope; the check includes native declarations hidden from Blueprint metadata.
+The hook runs `python -m Toolchain.cli check global-functions . --staged` against the index. Omit `--staged` to check the worktree. Python 3.12+ is required. Lua modules under `Scripts/GlobalFunctions` must not occupy native function-group/root-function paths or call `require` at module scope; the check includes native declarations hidden from Blueprint metadata.
 
 | Workflow | Development output |
 |---|---|
@@ -320,7 +320,7 @@ The Windows workflow uses the system `tar.exe` to create and check each developm
 
 Template-free consumers select a successful target-platform job with a unique unexpired exact-name artefact, continuing to earlier runs if unavailable. Combined Package consumers also require `Record successful package (<repository-SHA>)`; an unchanged scheduled run may succeed without producing artefacts. Editor-only baselines use `Record successful editor (<repository-SHA>)`.
 
-Export BuildTools publishes a seven-day archive for each platform. Editor and package exports use the same archive checks on the packaged `BuildTools/` directory, including the signed macOS tools and the Windows release plug-in payload. Extract it with `tar -xzf <archive>` to run the native build and packaging commands from `BuildTools/Toolchain/`. On macOS, `ludork-editor package --repository-root . --with-build-tools` also writes the signed tools archive beside the DMG.
+Export BuildTools publishes a seven-day archive for each platform. Editor and package exports use the same archive checks on the packaged `BuildTools/` directory, including the signed macOS tools and the Windows release plug-in payload. Extract it with `tar -xzf <archive>` to run the native build and packaging commands from `BuildTools/Toolchain/`. On macOS, `ludork-toolchain editor package --repository-root . --with-build-tools` also writes the signed tools archive beside the DMG.
 
 Push `v<EDITOR_VERSION>` for a stable release or `v<EDITOR_VERSION>-rc.N` for a release candidate, where `N` is a positive integer without leading zeros. Both tags run Export Package with `--release` and create or update a **draft** Release under the full tag. New RC drafts are marked as prereleases. The draft has generated notes and one `GT_<PNG stem>.tar.gz` per gameplay overlay alongside Windows MSI and EXE, macOS DMG, six native project bases (two shared Source bases and four platform-specific Standalone bases) and two `Ludork-BuildTools-<EDITOR_VERSION>-<platform>.tar.gz` archives. Installers use the numeric `EDITOR_VERSION` and omit templates. The installed editor downloads uncached templates from the published Release at `v<EDITOR_VERSION>`.
 
@@ -345,24 +345,24 @@ Both macOS package modes use the same secrets. Set `MACOS_SIGNING_CERTIFICATE` t
 
 ## Toolchain maintenance commands
 
-After preparing `.venv` with the platform's `tools/setup_python` script, run `.venv\Scripts\python.exe tools\build_toolchain_bundle.py` on Windows or `.venv/bin/python tools/build_toolchain_bundle.py` on macOS. The builder compiles the Python sources under `Toolchain/` into six independent Nuitka standalone executables. Each executable includes its own commands and their imported dependencies; shared native libraries and extension modules are stored once in `.tools/Toolchain`. Both Windows and macOS use independent executable files. Common Python helpers may be compiled into more than one executable. Compiler output and each role's `compilation-report.xml` stay under `.tools/build/Toolchain/<role>`. Installed editors and standalone BuildTools archives keep the same bundle at `BuildTools/Toolchain` and require no system Python. Copy, sign and publish the entire bundle together; an entry point alone is not a distributable tool.
+After preparing `.venv` with the platform's `tools/setup_python` script, run `.venv\Scripts\python.exe tools\build_toolchain_bundle.py` on Windows or `.venv/bin/python tools/build_toolchain_bundle.py` on macOS. The builder compiles the Python sources under `Toolchain/` into a single Nuitka standalone executable (`ludork-toolchain.exe` on Windows, `ludork-toolchain` on macOS) with shared native libraries and extension modules stored in `.tools/Toolchain`. Six top-level role subcommands group the commands under that executable. Compiler output and `compilation-report.xml` stay under `.tools/build/Toolchain`. Installed editors and standalone BuildTools archives keep the same bundle at `BuildTools/Toolchain` and require no system Python. Copy, sign and publish the entire bundle together; the executable alone is not a distributable tool.
 
-| Entry point | Responsibility |
+| Subcommand | Responsibility |
 |---|---|
-| `ludork-build` | Native builds, dependency preparation, compiler selection, preview publication and project state |
-| `ludork-codegen` | Native bindings, enum modules and cross-language constants |
-| `ludork-assets` | UI assets, Lua compilation, animation export and resource preflight |
-| `ludork-pack` | Game packages, templates, package metadata, content rules and signing |
-| `ludork-editor` | Complete editor packaging, editor metadata, official plug-ins and publish trimming |
-| `ludork-check` | Source implementation boundaries, UI adapters and GlobalFunctions rules |
+| `ludork-toolchain build` | Native builds, dependency preparation, compiler selection, preview publication and project state |
+| `ludork-toolchain codegen` | Native bindings, enum modules and cross-language constants |
+| `ludork-toolchain assets` | UI assets, Lua compilation, animation export and resource preflight |
+| `ludork-toolchain pack` | Game packages, templates, package metadata, content rules and signing |
+| `ludork-toolchain editor` | Complete editor packaging, editor metadata, official plug-ins and publish trimming |
+| `ludork-toolchain check` | Source implementation boundaries, UI adapters and GlobalFunctions rules |
 
-Use `.tools/Toolchain/ludork-<role>` from the checkout, with `.exe` on Windows. Each entry lists its commands with `--help`; the tables below use the executable names without their directory. `ludork-pack create-templates` and `ludork-editor package` share template and editor content rules with package validation. Build and packaging commands consume the prepared executables; Python 3.12 is needed for initialisation and rebuilding the bundle.
+Use `.tools/Toolchain/ludork-toolchain` from the checkout, with `.exe` on Windows. Run `--help` to list role subcommands, or `<role> --help` to list the commands under a role; the tables below use `ludork-toolchain <role>` without its directory. `ludork-toolchain pack create-templates` and `ludork-toolchain editor package` share template and editor content rules with package validation. Build and packaging commands consume the prepared executable; Python 3.12 is needed for initialisation and rebuilding the bundle.
 
-CMake takes the complete bundle directory through `LUDORK_TOOLCHAIN_DIRECTORY` and resolves the required role within it. IDE generation accepts the same directory through `--toolchain-directory`. Development-only checks may run from source, for example `python -m Toolchain.cli.check global-functions .`; installed editors run the compiled entry points.
+CMake takes the complete bundle directory through `LUDORK_TOOLCHAIN_DIRECTORY` and resolves `ludork-toolchain` within it. IDE generation accepts the same directory through `--toolchain-directory`. Development-only checks may run from source, for example `python -m Toolchain.cli check global-functions .`; installed editors run the compiled executable.
 
 On Windows, bundle backup, publication, rollback and cleanup retry temporary access or sharing failures for up to ten seconds per operation. A failed publication or post-publication smoke check restores the previous bundle; if rollback also fails, the error reports both failures and the backup path. Persistent failures report the operation and affected paths. Close processes using the bundle before retrying `.venv\Scripts\python.exe tools\build_toolchain_bundle.py` or `tools\init.bat`.
 
-`runtime-versions.txt` records build/dependency versions; `runtime-files.json` records contents and the independent-entrypoint layout. `ludork-build runtime-bundle validate <bundle-directory>` checks the manifest, rejects linked or identical tool entries, and checks macOS dynamic-library paths. The builder rebuilds bundles whose manifest or source stamp fails validation and rejects conflicting shared files instead of overwriting them. It loads every command before publishing the complete bundle. Windows tool builds use deterministic MSVC compilation, `/Brepro`, disabled incremental linking and Nuitka `--reproducible=yes`; identical outputs require the same paths, sources, dependencies and toolchain. Editor-only and complete-package `luac` builds may differ; these settings do not make whole installers or signed macOS bundles byte-identical.
+`runtime-versions.txt` records build/dependency versions; `runtime-files.json` records contents and the single-entrypoint layout. `ludork-toolchain build runtime-bundle validate <bundle-directory>` checks the manifest, rejects a linked executable entry, and checks macOS dynamic-library paths. The builder rebuilds bundles whose manifest or source stamp fails validation and loads every command before publishing the complete bundle. Windows tool builds use deterministic MSVC compilation, `/Brepro`, disabled incremental linking and Nuitka `--reproducible=yes`; identical outputs require the same paths, sources, dependencies and toolchain. Editor-only and complete-package `luac` builds may differ; these settings do not make whole installers or signed macOS bundles byte-identical.
 
 `Toolchain/generated_files.py` provides byte comparison, single-file replacement, existing-permission preservation and marker-checked deletion. Generators own their encoding, ownership markers and obsolete-output selection; the UI generator also owns batch installation and rollback. See [generated output maintenance](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F07#regeneration) for unchanged-file timestamps and the binding completion stamp.
 
@@ -372,13 +372,13 @@ On Windows, bundle backup, publication, rollback and cleanup retry temporary acc
 
 ### Shared build tasks
 
-Source checkouts and installed editors use `ludork-build native-build`. The editor launcher and host Lua compiler each have a separate repository build command for local and CI use:
+Source checkouts and installed editors use `ludork-toolchain build native-build`. The editor launcher and host Lua compiler each have a separate repository build command for local and CI use:
 
 | Command | Responsibility |
 |---|---|
-| `ludork-build native-build <project> <Debug\|Release> [--standalone] [--tools-directory <tools>]` | Configure CMake, build the selected desktop target and check its result; Main builds publish the [native build state](#native-build-state). |
-| `ludork-build editor-launcher --repository-root <repository> --build-directory <build> --version <base-version>` | Build the Windows x64 editor launcher in Release at `<build>/bin/Release/Ludork.exe`. |
-| `ludork-build lua-compiler --repository-root <repository> [--build-directory <build>] [--install-directory <output>]` | Build and install the host Lua compiler in Release from prepared Lua sources. Defaults are `obj/editor-luac` and `.tools/Lua` beneath the repository. |
+| `ludork-toolchain build native-build <project> <Debug\|Release> [--standalone] [--tools-directory <tools>]` | Configure CMake, build the selected desktop target and check its result; Main builds publish the [native build state](#native-build-state). |
+| `ludork-toolchain build editor-launcher --repository-root <repository> --build-directory <build> --version <base-version>` | Build the Windows x64 editor launcher in Release at `<build>/bin/Release/Ludork.exe`. |
+| `ludork-toolchain build lua-compiler --repository-root <repository> [--build-directory <build>] [--install-directory <output>]` | Build and install the host Lua compiler in Release from prepared Lua sources. Defaults are `obj/editor-luac` and `.tools/Lua` beneath the repository. |
 
 `native-build` locates the checkout's `tools` or the installed `BuildTools` directory from its executable. Use `--tools-directory` to select another prepared tools directory. `--target` defaults to `Main`; `PreviewHost` builds and validates the preview, and Windows also accepts `LudorkLauncher` for the game-package launcher. `--repository-root` enables the source checkout's complete dependency-cache reuse for Unix Main builds, and `--luac-cache-file` selects where CMake publishes the host Lua compiler. The checkout command also infers the applicable repository root and Lua compiler cache path. Platform compiler selection and output directories follow the [native build contract](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F01#build-the-project).
 
@@ -390,7 +390,7 @@ Editor packaging calls the same launcher builder unless `--launcher` supplies a 
 
 In a source checkout, `tools/init.sh` and `tools/init.bat` prepare the native dependencies first, then call `tools/luasf/initialize.py <project>` directly with Python 3.12. The Windows and macOS prepare jobs in the [templates workflow](../.github/workflows/build-templates.yml) run the same two steps. The LuaSF generator is a checkout script, not a Nuitka Toolchain command. Template builds and exported C++ Source projects use the prepared LuaSF and LuaGlue sources directly; they do not need the generator or LLVM 18 to build those bindings.
 
-To prepare dependencies separately after building Toolchain, run `ludork-build dependencies <project> --repository-root <repository>`. It reads `versions.conf` without executing it and prepares six dependencies concurrently. Repeat `--only` to select from `sfml`, `lua`, `lua_cjson`, `zlib`, `ixwebsocket` and `ffmpeg`; editor-only preparation selects `--only lua`. A successful full Windows invocation also prepares GNU Make; selected-dependency invocations do not.
+To prepare dependencies separately after building Toolchain, run `ludork-toolchain build dependencies <project> --repository-root <repository>`. It reads `versions.conf` without executing it and prepares six dependencies concurrently. Repeat `--only` to select from `sfml`, `lua`, `lua_cjson`, `zlib`, `ixwebsocket` and `ffmpeg`; editor-only preparation selects `--only lua`. A successful full Windows invocation also prepares GNU Make; selected-dependency invocations do not.
 
 Matching `.ludork-version` markers and required files allow installed sources to be reused. Lua archives must match `LUA_SHA256`. Set `SFML_SOURCE_ARCHIVE` only to [import a local SFML source archive](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F01#third-party-source-dependencies): this replaces the project's SFML tree without changing `versions.conf`. FFmpeg retains `ThirdPartySource/ffmpeg-<version>.tar.gz` for source distribution and re-extracts it on each invocation, checking the pinned commit's source root and the `RELEASE` value. Keep that archive with FFmpeg-enabled templates and distributions.
 
@@ -418,17 +418,17 @@ Package metadata, content queries and output preparation have separate commands:
 
 | Command | Purpose |
 |---|---|
-| `ludork-pack content list <name> [--separator space] [--windows]` | Print a list, one entry per line by default; optionally use one line or Windows path separators. |
-| `ludork-pack metadata app-name <project-root> [--artifact]` | Print the static application name or its safe filename form. |
-| `ludork-pack metadata check <project-root> [--version <version>] [--dev\|--release]` | Validate identity, System title and release settings; invalid or missing metadata exits 23. |
-| `ludork-pack metadata release-version --version <version> [--dev\|--release]` | Print version-preview JSON without a project. |
-| `ludork-pack metadata release-build-info <directory> --version <version> [--dev\|--release]` | Write `BuildInfo.json` and print its full version. |
-| `ludork-pack metadata build-info <file> --field <name>` | Read a validated field, including `fullVersion`, `dev` or `appleBuildVersion`. |
-| `ludork-pack metadata resolve <project-root> <output-json> [overrides]` | Freeze metadata once per packaging invocation. |
-| `ludork-pack metadata package-name --metadata <snapshot-json>` | Print the versioned artefact name. |
-| `ludork-pack output prepare <project-root> <dist-root> --metadata <snapshot-json>` | Prepare `<dist-root>/<game>-<full-version>`, preserving siblings; reject links/ancestors or protected-content overlap. |
-| `ludork-pack metadata write-build-info <runtime-root> --metadata <snapshot-json>` | Write staged `Data/BuildInfo.json` before finalisation. |
-| `ludork-codegen project-tool-constants <output.cs>` | Generate `Ludork.Services.ProjectToolConstants`. |
+| `ludork-toolchain pack content list <name> [--separator space] [--windows]` | Print a list, one entry per line by default; optionally use one line or Windows path separators. |
+| `ludork-toolchain pack metadata app-name <project-root> [--artifact]` | Print the static application name or its safe filename form. |
+| `ludork-toolchain pack metadata check <project-root> [--version <version>] [--dev\|--release]` | Validate identity, System title and release settings; invalid or missing metadata exits 23. |
+| `ludork-toolchain pack metadata release-version --version <version> [--dev\|--release]` | Print version-preview JSON without a project. |
+| `ludork-toolchain pack metadata release-build-info <directory> --version <version> [--dev\|--release]` | Write `BuildInfo.json` and print its full version. |
+| `ludork-toolchain pack metadata build-info <file> --field <name>` | Read a validated field, including `fullVersion`, `dev` or `appleBuildVersion`. |
+| `ludork-toolchain pack metadata resolve <project-root> <output-json> [overrides]` | Freeze metadata once per packaging invocation. |
+| `ludork-toolchain pack metadata package-name --metadata <snapshot-json>` | Print the versioned artefact name. |
+| `ludork-toolchain pack output prepare <project-root> <dist-root> --metadata <snapshot-json>` | Prepare `<dist-root>/<game>-<full-version>`, preserving siblings; reject links/ancestors or protected-content overlap. |
+| `ludork-toolchain pack metadata write-build-info <runtime-root> --metadata <snapshot-json>` | Write staged `Data/BuildInfo.json` before finalisation. |
+| `ludork-toolchain codegen project-tool-constants <output.cs>` | Generate `Ludork.Services.ProjectToolConstants`. |
 
 List names are `editor-cache-directory`, `package-cache-directories`, `resource-groups`, `runtime-legal-files`, `template-names`, `cpp-template-names`, `standalone-template-names`, `plain-template-names`, `ffmpeg-template-names` `native-lua-files` and `native-enum-directories`. Reuse one metadata snapshot throughout a pack; BuildInfo readers reject fields inconsistent with their version/time.
 
@@ -436,17 +436,17 @@ Additional Toolchain commands:
 
 | Command | Purpose |
 |---|---|
-| `ludork-editor editor-build-metadata csharp <versions.conf> <output.cs> [--build-info <snapshot>]` | Generate assembly metadata; without a snapshot, use development metadata. |
-| `ludork-editor editor-build-metadata validate-payload <root> --build-info <snapshot> [--content-root <directory>]` | Validate dev/release BuildInfo placement. |
-| `ludork-pack game-template archive <repository> <output-directory>` | Archive each gameplay overlay once for all platforms. |
-| `ludork-pack game-template validate-project <root> --template <name> --stage <stage> [--include-server]` | Validate a base template (`base`) or a staged project after applying a gameplay overlay (`composed`), returning the entry template as a JSON string and exiting with code 23 when invalid. |
-| `ludork-pack game-template apply <overlay> <project>` | Copy gameplay files over a staged project by relative path. |
-| `ludork-pack template-archive <templates-root> <output-directory> --platform windows\|macos` | Archive all four game templates. |
-| `ludork-pack configure-project-template <Main.proj> <cpp:true\|false> <ffmpeg:true\|false> --versions-config <versions.conf> [--version X.Y.Z]` | Configure template version metadata. |
-| `ludork-codegen engine-constants <EngineState.hpp> <output.cs>` | Generate editor constants during .NET builds; C++ owns the cell size. |
-| `ludork-codegen runtime-constants csharp <output.cs>` | Generate `Ludork.Services.RuntimeConstants` during MSBuild from the shared resource, editor-protocol and UI-schema definitions. |
-| `ludork-codegen runtime-constants cpp <project-root> <output-directory>` | Generate neutral headers under `LudorkGenerated`, including `NetProtocolConstants.hpp`, `EditorProtocolConstants.hpp`, `ResourceFileConstants.hpp` and `UiLimits.hpp`. |
-| `ludork-codegen runtime-constants ts Game [--check]` | Generate `Game/Server/backend/net-protocol.generated.ts` from `Toolchain/runtime_formats.py`. Keep this file with the server sources. Pass `--check` to report missing or stale output without writing. |
+| `ludork-toolchain editor editor-build-metadata csharp <versions.conf> <output.cs> [--build-info <snapshot>]` | Generate assembly metadata; without a snapshot, use development metadata. |
+| `ludork-toolchain editor editor-build-metadata validate-payload <root> --build-info <snapshot> [--content-root <directory>]` | Validate dev/release BuildInfo placement. |
+| `ludork-toolchain pack game-template archive <repository> <output-directory>` | Archive each gameplay overlay once for all platforms. |
+| `ludork-toolchain pack game-template validate-project <root> --template <name> --stage <stage> [--include-server]` | Validate a base template (`base`) or a staged project after applying a gameplay overlay (`composed`), returning the entry template as a JSON string and exiting with code 23 when invalid. |
+| `ludork-toolchain pack game-template apply <overlay> <project>` | Copy gameplay files over a staged project by relative path. |
+| `ludork-toolchain pack template-archive <templates-root> <output-directory> --platform windows\|macos` | Archive all four game templates. |
+| `ludork-toolchain pack configure-project-template <Main.proj> <cpp:true\|false> <ffmpeg:true\|false> --versions-config <versions.conf> [--version X.Y.Z]` | Configure template version metadata. |
+| `ludork-toolchain codegen engine-constants <EngineState.hpp> <output.cs>` | Generate editor constants during .NET builds; C++ owns the cell size. |
+| `ludork-toolchain codegen runtime-constants csharp <output.cs>` | Generate `Ludork.Services.RuntimeConstants` during MSBuild from the shared resource, editor-protocol and UI-schema definitions. |
+| `ludork-toolchain codegen runtime-constants cpp <project-root> <output-directory>` | Generate neutral headers under `LudorkGenerated`, including `NetProtocolConstants.hpp`, `EditorProtocolConstants.hpp`, `ResourceFileConstants.hpp` and `UiLimits.hpp`. |
+| `ludork-toolchain codegen runtime-constants ts Game [--check]` | Generate `Game/Server/backend/net-protocol.generated.ts` from `Toolchain/runtime_formats.py`. Keep this file with the server sources. Pass `--check` to report missing or stale output without writing. |
 
 `runtime_formats.py` owns archive, encrypted-payload, network-protocol and embedded material-analysis version definitions; `editor_protocols.py` owns Bridge, Profiler, PreviewHost and ProjectStateWorker constants; `ui_schema.py` owns native UI limits and the shared editor schema. Runtime constants also read the single decimal `LUDORK_MAX_SHADER_LIGHTS` definition (1–256) in `Engine/Shaders/Lighting/UnoccludedLightPass.frag`. CMake generates headers for game, preview and no-Lua builds under Intermediate, without rewriting identical output. Rebuild Toolchain and native code after changing Python definitions, and rebuild native code after changing built-in shaders or the light limit.
 
@@ -458,17 +458,17 @@ See [UI Authoring Workflow](https://jasonleon01.github.io/Ludork/docs/trunk/?lan
 
 | Toolchain command | Purpose |
 |---|---|
-| `ludork-assets ui-assets generate <project-root> [--check]` | Generate Lua Views and window declarations; `--check` reports missing, stale or obsolete output without writing. |
-| `ludork-assets ui-assets manifest <project-root>` | Read-only JSON of input paths/SHA-256 hashes and expected/existing output paths, including window modules and Controller declarations. |
-| `ludork-assets ui-assets validate <project-root> [--registry <path>] [--structure-only]` | Validate UI assets; full validation requires source JSON for referenced data, whereas structural validation needs no preview registry. |
-| `ludork-check ui-adapter-check <project-root>` | Check native adapter consistency. |
-| `ludork-build preview validate <project-root>` | Check published preview artefacts. |
-| `ludork-build preview ensure <project-root>` | Recover missing or mismatched Standalone preview JSON. |
-| `ludork-build preview registry <project-root>` | Ensure and print the project registry path. |
-| `ludork-build preview begin-build <project-root> <bin-directory> --configuration <Debug\|Release>` | Stop project preview connections and mark a build pending. |
-| `ludork-build preview publish <project-root> <bin-directory> --configuration <Debug\|Release>` | Publish matched metadata after linking and dependency preparation. |
-| `ludork-build preview copy <source-project> <target-project>` | Copy matched binaries to `Binaries` and preview JSON to `EditorCache`. |
-| `ludork-build preview copy --runtime-directory bin/<configuration> <source> <target>` | Reuse copied native-cache outputs without another `Binaries` copy. |
+| `ludork-toolchain assets ui-assets generate <project-root> [--check]` | Generate Lua Views and window declarations; `--check` reports missing, stale or obsolete output without writing. |
+| `ludork-toolchain assets ui-assets manifest <project-root>` | Read-only JSON of input paths/SHA-256 hashes and expected/existing output paths, including window modules and Controller declarations. |
+| `ludork-toolchain assets ui-assets validate <project-root> [--registry <path>] [--structure-only]` | Validate UI assets; full validation requires source JSON for referenced data, whereas structural validation needs no preview registry. |
+| `ludork-toolchain check ui-adapter-check <project-root>` | Check native adapter consistency. |
+| `ludork-toolchain build preview validate <project-root>` | Check published preview artefacts. |
+| `ludork-toolchain build preview ensure <project-root>` | Recover missing or mismatched Standalone preview JSON. |
+| `ludork-toolchain build preview registry <project-root>` | Ensure and print the project registry path. |
+| `ludork-toolchain build preview begin-build <project-root> <bin-directory> --configuration <Debug\|Release>` | Stop project preview connections and mark a build pending. |
+| `ludork-toolchain build preview publish <project-root> <bin-directory> --configuration <Debug\|Release>` | Publish matched metadata after linking and dependency preparation. |
+| `ludork-toolchain build preview copy <source-project> <target-project>` | Copy matched binaries to `Binaries` and preview JSON to `EditorCache`. |
+| `ludork-toolchain build preview copy --runtime-directory bin/<configuration> <source> <target>` | Reuse copied native-cache outputs without another `Binaries` copy. |
 
 UI generation reads assets and declarations without executing Lua or requiring a Host. Window modules need direct `require` imports and one final `return Ui.DefineWindow(...)`; the optional native base defaults to `Engine.Canvas`. Conflicts are checked before writes; unchanged files retain timestamps and only obsolete generator-marked files are removed. Neither `generate` nor `manifest` runs plug-in hooks or publishes a complete editor Export record. Low-level builds/run/pack commands consume existing project exports; mobile `--check` is preflight only.
 
@@ -481,11 +481,11 @@ On macOS, preview binaries keep `@loader_path` and relative library links; publi
 Validate host-to-implementation dependencies with:
 
 ```sh
-.tools/Toolchain/ludork-check impl-boundary-check Game
+.tools/Toolchain/ludork-toolchain check impl-boundary-check Game
 ```
 
 ```bat
-.tools\Toolchain\ludork-check.exe impl-boundary-check Game
+.tools\Toolchain\ludork-toolchain.exe check impl-boundary-check Game
 ```
 
 The checker discovers same-name C++ host/directory and Lua host/module pairs, excluding Lua children with their own mirrored declarations. It reports reverse dependencies, host definitions in implementation folders, Lua partial-class/mixin reuse and Standard ClassRuntime layer violations. Private-header checks cover Engine (including EditorBridge and LiveDebug) and Application, including parent headers reached through include roots. First-party Engine C++ must not embed `Source.*` project Lua module paths or refer to those types in binding annotations; this check covers static strings and does not trace dynamically constructed paths. CMake exposes the incremental `ImplBoundaryValidate` target; its invalidation rules are documented under [Host and implementation sources](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=04%2F01#host-and-implementation-sources). Direct checker commands, including native CI's invocation, always run the full check.
@@ -535,11 +535,11 @@ Start the monitoring build and scan from the project's Performance Monitor. Andr
 
 Every player package removes editor data from the staging copy before data encryption and archiving. The finaliser removes `graph` from Blueprints, `graph` and `editor` from materials, and `nodeGraph` and `startNodes` from Common Functions and General Data member graphs. It preserves existing `type` fields, other resource data and `compiledContent`.
 
-Run `ludork-pack content validate-exports <project>` to check exported material programs and the structure of Blueprint, Common Function and General Data member chunks before packaging without comparing source hashes or regenerating code. Keep `Data`, `Data/DefaultMaterial.json`, the `Materials`, `Blueprints`, `CommonFunctions` and `General` directories and all entries beneath them free of symbolic links and directory junctions. Desktop, WebGL and mobile packagers run this validation before building (mobile packagers exit with code `23` on failure), whereas WebGL, Linux and mobile `--check` and Linux `--prepare` skip it.
+Run `ludork-toolchain pack content validate-exports <project>` to check exported material programs and the structure of Blueprint, Common Function and General Data member chunks before packaging without comparing source hashes or regenerating code. Keep `Data`, `Data/DefaultMaterial.json`, the `Materials`, `Blueprints`, `CommonFunctions` and `General` directories and all entries beneath them free of symbolic links and directory junctions. Desktop, WebGL and mobile packagers run this validation before building (mobile packagers exit with code `23` on failure), whereas WebGL, Linux and mobile `--check` and Linux `--prepare` skip it.
 
 To compile embedded Blueprint code without `--compile-lua`, call `CompileLuaDirectory("Scripts")` from a before-Pack plug-in or list `Scripts` in `LUDORK_PACK_COMPILE_LUA_DIRECTORIES` (one project-relative path per line); listing only a subdirectory such as `Scripts/Source` compiles that directory alone.
 
-`ludork-assets validate-ldpak-source <runtime-root>` runs source preflight. Standalone save defaults use `SAVE_AS_LDC` before any `require` in Entry; see [Saves](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=03%2F05%2F06#saves). Retain matching unstripped native outputs and debug symbols for release diagnostics.
+`ludork-toolchain assets validate-ldpak-source <runtime-root>` runs source preflight. Standalone save defaults use `SAVE_AS_LDC` before any `require` in Entry; see [Saves](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=03%2F05%2F06#saves). Retain matching unstripped native outputs and debug symbols for release diagnostics.
 
 Final distribution symbol handling is platform-specific:
 
@@ -557,9 +557,9 @@ Final distribution symbol handling is platform-specific:
 Run the Windows pack tool against an exported C++ Source project. The optional second directory selects the destination for `<game-name>-<full-version>-linux-x86_64.AppImage`. It accepts the standard game packaging options above. For player startup and the compatibility baseline, see [Linux AppImage packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#linux).
 
 ```powershell
-.tools\Toolchain\ludork-pack.exe linux-pack --probe
-.tools\Toolchain\ludork-pack.exe linux-pack --check --distribution Ubuntu .GameTemplatesLocal\Empty
-.tools\Toolchain\ludork-pack.exe linux-pack .GameTemplatesLocal\Empty
+.tools\Toolchain\ludork-toolchain.exe pack linux-pack --probe
+.tools\Toolchain\ludork-toolchain.exe pack linux-pack --check --distribution Ubuntu .GameTemplatesLocal\Empty
+.tools\Toolchain\ludork-toolchain.exe pack linux-pack .GameTemplatesLocal\Empty
 ```
 
 `--probe` reports a usable x86_64 WSL2 distribution with Windows interoperability as JSON. `--distribution <name>` selects a registered distribution explicitly. `--check` inspects prerequisites. A normal build prepares missing dependencies automatically on Ubuntu and Debian. Use `--prepare` to run that preparation separately. The build log identifies the distribution and glibc version. Build products and verified AppImage tools are cached inside the distribution under `${XDG_CACHE_HOME:-$HOME/.cache}/ludork/linux-pack`.
@@ -569,20 +569,20 @@ Run the Windows pack tool against an exported C++ Source project. The optional s
 Both targets require a C++ Source project. HarmonyOS builds on Apple Silicon macOS. Android builds on Windows x64 or Apple Silicon macOS. See [HarmonyOS packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#harmonyos) and [Android packaging](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#android) for Studio installation, platform requirements and output names.
 
 ```sh
-./.tools/Toolchain/ludork-pack harmony-pack .GameTemplatesLocal/Empty
-./.tools/Toolchain/ludork-pack android-pack --version 1.0.0 --release .GameTemplatesLocal/Empty
+./.tools/Toolchain/ludork-toolchain pack harmony-pack .GameTemplatesLocal/Empty
+./.tools/Toolchain/ludork-toolchain pack android-pack --version 1.0.0 --release .GameTemplatesLocal/Empty
 ```
 
 ```bat
-.tools\Toolchain\ludork-pack.exe android-pack --check .GameTemplatesLocal\Empty
-.tools\Toolchain\ludork-pack.exe android-pack --version 1.0.0 --release .GameTemplatesLocal\Empty
+.tools\Toolchain\ludork-toolchain.exe pack android-pack --check .GameTemplatesLocal\Empty
+.tools\Toolchain\ludork-toolchain.exe pack android-pack --version 1.0.0 --release .GameTemplatesLocal\Empty
 ```
 
-HarmonyOS uses OpenGL ES 3 on phones, tablets and 2-in-1 devices. `ludork-pack harmony-pack` produces one API 22 `<game-name>-<full-version>-harmony-unsigned.hap`. Add `--sign --keystore <absolute-p12-path> --certificate <absolute-cer-path> --profile <absolute-p7b-path> --key-alias <alias>` for a signed HAP. Provide exactly two UTF-8 newline-delimited passwords on stdin: keystore password, then key password (repeat the value if equal).
+HarmonyOS uses OpenGL ES 3 on phones, tablets and 2-in-1 devices. `ludork-toolchain pack harmony-pack` produces one API 22 `<game-name>-<full-version>-harmony-unsigned.hap`. Add `--sign --keystore <absolute-p12-path> --certificate <absolute-cer-path> --profile <absolute-p7b-path> --key-alias <alias>` for a signed HAP. Provide exactly two UTF-8 newline-delimited passwords on stdin: keystore password, then key password (repeat the value if equal).
 
 ```sh
 printf '%s\n%s\n' "$HOS_STORE_PASSWORD" "$HOS_KEY_PASSWORD" |
-  ./.tools/Toolchain/ludork-pack harmony-pack \
+  ./.tools/Toolchain/ludork-toolchain pack harmony-pack \
     --sign --keystore "$HOS_KEYSTORE" --certificate "$HOS_CERTIFICATE" \
     --profile "$HOS_PROFILE" --key-alias "$HOS_KEY_ALIAS" /absolute/path/to/game
 ```
@@ -591,7 +591,7 @@ A signed package requests system clipboard read access only when the verified Pr
 
 Hvigor first builds unsigned. Signing invokes `hap-sign-tool.jar sign-app` with `localSign`, `SHA256withECDSA` and API 22, verifies signature/Profile/bundle/version/libraries, then atomically publishes the signed HAP. Failures retain existing successful output; temporary signing work is cleaned and credentials are not persisted. `--check` validates without building or publishing; with `--sign`, it consumes the same passwords and checks tools, key and valid matching Debug/Release Profile. Add `--export-to-device` with signing to install and launch; `--check --export-to-device --sign` checks device match/authorisation without installing.
 
-Run `ludork-pack android-pack <project> [dist]` on Windows or macOS. The packer looks for the SDK under `ANDROID_SDK_ROOT`, then `ANDROID_HOME`, then `%LOCALAPPDATA%\Android\Sdk` on Windows or `~/Library/Android/sdk` on macOS. It uses the first existing directory. `--check` prints the selected SDK Platform, Build Tools, NDK, CMake and native build tool. For each Android SDK component, the packer selects the lowest complete stable version installed within the [supported range](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#android).
+Run `ludork-toolchain pack android-pack <project> [dist]` on Windows or macOS. The packer looks for the SDK under `ANDROID_SDK_ROOT`, then `ANDROID_HOME`, then `%LOCALAPPDATA%\Android\Sdk` on Windows or `~/Library/Android/sdk` on macOS. It uses the first existing directory. `--check` prints the selected SDK Platform, Build Tools, NDK, CMake and native build tool. For each Android SDK component, the packer selects the lowest complete stable version installed within the [supported range](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F11#android).
 
 Set `LUDORK_CMAKE` to override the host CMake executable. Windows uses Ninja on `PATH` and macOS uses `/usr/bin/make`. Keep the Gradle wrapper, its JAR, configuration and notices under the project's `Engine/PlatformHosts/Android`. Windows templates include `gradlew.bat`, and macOS templates retain the executable `gradlew`. The wrapper uses Gradle 9.5.0 with Android Gradle Plugin 9.3.0.
 
@@ -599,9 +599,9 @@ Android signing uses `--sign --keystore <absolute-path> --key-alias <alias>` and
 
 ## WebGL game packages
 
-Run `ludork-pack web-pack <project> [dist]` on Windows or macOS. Use `--tools-directory <tools>` to override the checkout or installed tools directory. Before entering Lua, the Web host downloads the complete `Main.data` containing the staged `Assets`, `Data` and `Scripts`, including videos. The player uses plain save files. Choose `--release` or `--dev`, and optionally pass `--compile-lua` for Lua bytecode. Server settings use the existing process environment and Web targets accept HTTP or HTTPS. Use `--check` for prerequisite validation and `--emsdk <directory>` to select an installed SDK explicitly.
+Run `ludork-toolchain pack web-pack <project> [dist]` on Windows or macOS. Use `--tools-directory <tools>` to override the checkout or installed tools directory. Before entering Lua, the Web host downloads the complete `Main.data` containing the staged `Assets`, `Data` and `Scripts`, including videos. The player uses plain save files. Choose `--release` or `--dev`, and optionally pass `--compile-lua` for Lua bytecode. Server settings use the existing process environment and Web targets accept HTTP or HTTPS. Use `--check` for prerequisite validation and `--emsdk <directory>` to select an installed SDK explicitly.
 
-For [h5mota statistics and score submission](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F16), run `ludork-pack web-pack --enable-h5mota-api <project> [dist]`. The API uses the exact `APP_NAME` from `Scripts/Entry.lua` as the registered game name. Deploy the fixed lowercase `main.js` alongside the hashed runtime files and any generated `project/` files. Include the same flag with `--check` to validate the project's h5mota support and metadata before building.
+For [h5mota statistics and score submission](https://jasonleon01.github.io/Ludork/docs/trunk/?lang=en_GB&doc=02%2F16), run `ludork-toolchain pack web-pack --enable-h5mota-api <project> [dist]`. The API uses the exact `APP_NAME` from `Scripts/Entry.lua` as the registered game name. Deploy the fixed lowercase `main.js` alongside the hashed runtime files and any generated `project/` files. Include the same flag with `--check` to validate the project's h5mota support and metadata before building.
 
 Use `--initial-heap-mib 64`, for example, to reserve a 64 MiB dynamic Wasm heap at startup. Omitting the option selects the SDK default on each build. Static data and the main stack are additional, and memory can grow in either configuration.
 
@@ -611,24 +611,24 @@ The native preview supplies the UI registry. Resources reuse `prepare_runtime_re
 
 ## Editable Standalone projects
 
-Run `ludork-pack standalone-pack` on an exported C++ Source project. It builds the current desktop platform in Release through `build_standalone`, then publishes an editable project with its launcher, runtime libraries and matching preview. It does not create a game distribution or regenerate Export outputs.
+Run `ludork-toolchain pack standalone-pack` on an exported C++ Source project. It builds the current desktop platform in Release through `build_standalone`, then publishes an editable project with its launcher, runtime libraries and matching preview. It does not create a game distribution or regenerate Export outputs.
 
 The editable project's `Binaries/` must include both editor modules. When updating an older Source project, update the runtime sources and CMake files together before conversion. Packaging the resulting Standalone project reuses its single prebuilt runtime and excludes the editor modules and preview files. The player can start without those modules. Its frame hooks remain inactive.
 
 Rebuilding PreviewHost during mobile or Web packaging can replace shared libraries in `bin/Release`. Rebuild with `native-build <project> Release --standalone` before reusing stale output with `build_standalone --use-current-build`. Normal conversion already rebuilds the runtime. An existing Standalone project keeps its own copy.
 
 ```sh
-./.tools/Toolchain/ludork-pack standalone-pack --check /path/to/SourceProject
-./.tools/Toolchain/ludork-pack standalone-pack /path/to/SourceProject /path/to/StandaloneProject
+./.tools/Toolchain/ludork-toolchain pack standalone-pack --check /path/to/SourceProject
+./.tools/Toolchain/ludork-toolchain pack standalone-pack /path/to/SourceProject /path/to/StandaloneProject
 ```
 
-On Windows use `.tools\Toolchain\ludork-pack.exe standalone-pack <source-project> [standalone-directory]`. The optional destination is the exact project directory; its default is `<source-project>/dist/<source-directory-name>-standalone`. `--check` validates source configuration, existing UI exports, output paths and applicable signing materials without building or publishing. Use `--tools-directory <tools>` to override the inferred tools directory.
+On Windows use `.tools\Toolchain\ludork-toolchain.exe pack standalone-pack <source-project> [standalone-directory]`. The optional destination is the exact project directory; its default is `<source-project>/dist/<source-directory-name>-standalone`. `--check` validates source configuration, existing UI exports, output paths and applicable signing materials without building or publishing. Use `--tools-directory <tools>` to override the inferred tools directory.
 
 The output retains editable Assets, Data and Scripts, existing exported Lua modules, Lua declarations, the locale workbook, UI design data, editable material graphs with exported programs and `Data/DefaultMaterial.json`, licences and applicable third-party source material. It retains `.emmyrc.json` and `.luafmt.toml` when present and filters optional VS Code settings to Lua settings, EmmyLua attach configurations and the EmmyLua extension. `Main.proj` sets `Cpp`, `IncludeServer`, `RunLocalServer` and `packaging.dev` to `false` and drops the compiler path. The project server, native source/build trees, animation caches, published runtime settings, local saves/logs and Git are excluded. Only preview publication metadata is copied into `EditorCache`; no `ProjectExport.json` is copied or fabricated. Existing exported files can run directly, while editor Play may require a new Export.
 
 Editor **Pack Project → Standalone project** saves and fully exports first, then calls this tool without before-Pack hooks. Conversion does not accept version/channel, encryption, Lua compilation or `.ldpak` options, and does not rewrite the source project's packaging preferences. CLI callers must export beforehand; missing or outdated UI outputs fail validation. `build_standalone` remains the lower-level runtime assembler used by templates and game packaging.
 
-macOS always signs the native code. It accepts `--signing-identity`, `--certificate`, `--entitlements` and `--ignore-environment` with the same environment/profile precedence and certificate-password stdin protocol as game packaging. Without an identity it uses ad-hoc signatures. It does not create an `.app`, seal the project directory or allow notarisation options. Entitlements apply only to root `Main`; signatures and the refreshed preview build ID are verified before publication. `ludork-pack macos-sign --standalone <project-directory>` provides the same signing operation for an existing project.
+macOS always signs the native code. It accepts `--signing-identity`, `--certificate`, `--entitlements` and `--ignore-environment` with the same environment/profile precedence and certificate-password stdin protocol as game packaging. Without an identity it uses ad-hoc signatures. It does not create an `.app`, seal the project directory or allow notarisation options. Entitlements apply only to root `Main`; signatures and the refreshed preview build ID are verified before publication. `ludork-toolchain pack macos-sign --standalone <project-directory>` provides the same signing operation for an existing project.
 
 Server integration is disabled by default. Explicit `LUDORK_SERVER_ENABLED=1`, `LUDORK_SERVER_URL` and `LUDORK_SERVER_KEY` compile the Release connection into the runtime; generated server configuration is cleaned up after the build. Changing that connection later requires another Source conversion. No signing or server secrets are written into project configuration.
 
@@ -639,8 +639,8 @@ Assembly and validation use a staging directory. Failed builds, signing or valid
 Run **Construct** and **Export** on a current C++ Source project. On Windows or macOS use the corresponding command from the installed Toolchain.
 
 ```sh
-ludork-pack xcode-project --platform macos <project> [dist]
-ludork-pack xcode-project --platform ios --enable-virtual-joystick <project> [dist]
+ludork-toolchain pack xcode-project --platform macos <project> [dist]
+ludork-toolchain pack xcode-project --platform ios --enable-virtual-joystick <project> [dist]
 ```
 
 The output is `<dist>/<package-name>-<platform>-xcode/Main.xcodeproj`. The default destination is the project's `dist`. Move the entire containing directory to the Mac. **Re-exporting replaces that directory**, including local Xcode edits. Save any changes elsewhere first.
@@ -653,11 +653,11 @@ Use Xcode and CMake 3.28 or newer on an Apple Silicon Mac. Install CMake in `/Ap
 
 The exported project leaves Ludork Server disabled by default. To enable it for one configuration, create `~/Library/Application Support/Ludork/Xcode/<bundle-identifier>/Debug.json` or `Release.json` on the Mac with string fields `url` and `key`. Use the [packaged client settings](#ludork-server) for a reachable server. Rebuild after changing or removing the file. Each enabled build embeds the project key in its executable.
 
-For direct C++ Source packaging, `tools/pack_project.sh` on macOS and `ludork-pack ios-pack` reuse a valid preview or build PreviewHost when its files are missing. This step requires the existing project Export and native enum modules. It does not run during `--check`. Both commands generate the same project in a temporary directory and run `xcodebuild` in Release. They use the existing packaging server settings independently of the Mac's local Xcode configuration. Standalone macOS packaging uses the prebuilt runtime.
+For direct C++ Source packaging, `tools/pack_project.sh` on macOS and `ludork-toolchain pack ios-pack` reuse a valid preview or build PreviewHost when its files are missing. This step requires the existing project Export and native enum modules. It does not run during `--check`. Both commands generate the same project in a temporary directory and run `xcodebuild` in Release. They use the existing packaging server settings independently of the Mac's local Xcode configuration. Standalone macOS packaging uses the prebuilt runtime.
 
 ## macOS signing and notarisation
 
-On macOS, `pack_project.sh` and `ludork-editor package` use the same signing service as `ludork-pack macos-sign`. With no identity they apply ad-hoc signatures. With a real identity they sign nested code before sealing the bundle, with hardened runtime and secure timestamps. Entitlements apply to the main executable. `Contents/MacOS` non-Mach-O signatures use extended attributes that must survive distribution. Editor packaging verifies the complete app before/after DMG creation and on the mounted final image.
+On macOS, `pack_project.sh` and `ludork-toolchain editor package` use the same signing service as `ludork-toolchain pack macos-sign`. With no identity they apply ad-hoc signatures. With a real identity they sign nested code before sealing the bundle, with hardened runtime and secure timestamps. Entitlements apply to the main executable. `Contents/MacOS` non-Mach-O signatures use extended attributes that must survive distribution. Editor packaging verifies the complete app before/after DMG creation and on the mounted final image.
 
 | Command line | Environment variable |
 |---|---|
@@ -689,7 +689,7 @@ Packaging uses these additional signer options:
 
 ## iOS signing
 
-Without `--sign`, `ludork-pack ios-pack` builds an unsigned `<package-name>-unsigned.ipa` with `CODE_SIGNING_ALLOWED=NO` and skips team lookup and `codesign --verify`. Signing options and `--export-to-iphone` require `--sign`. With `--sign` and no certificate, `ludork-pack ios-pack` uses the signed-in Xcode account and automatic signing. Supplying `--sign` with a certificate and provisioning profile selects manual signing, imports a temporary keychain and installs the profile for the build, removing it afterwards only if newly installed. The certificate password comes from stdin. Team/application mismatches are rejected.
+Without `--sign`, `ludork-toolchain pack ios-pack` builds an unsigned `<package-name>-unsigned.ipa` with `CODE_SIGNING_ALLOWED=NO` and skips team lookup and `codesign --verify`. Signing options and `--export-to-iphone` require `--sign`. With `--sign` and no certificate, `ludork-toolchain pack ios-pack` uses the signed-in Xcode account and automatic signing. Supplying `--sign` with a certificate and provisioning profile selects manual signing, imports a temporary keychain and installs the profile for the build, removing it afterwards only if newly installed. The certificate password comes from stdin. Team/application mismatches are rejected.
 
 | Command line | Environment variable |
 |---|---|

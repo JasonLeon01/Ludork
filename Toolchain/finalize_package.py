@@ -645,7 +645,7 @@ def finalize_package(
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack finalize-package")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack finalize-package")
     parser.add_argument("--compile-lua", action="store_true")
     parser.add_argument("--encrypt-shaders", action="store_true")
     parser.add_argument("--encrypt-data", action="store_true")

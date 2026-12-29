@@ -145,7 +145,7 @@ class PackContext:
 
 
 def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="ludork-pack ios-pack")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack ios-pack")
     add_package_arguments(parser)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--probe-device", action="store_true")

@@ -90,7 +90,7 @@ def write_archive(root: pathlib.Path, destination: pathlib.Path, entries: list[p
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack template-archive")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack template-archive")
     parser.add_argument("templates", type=pathlib.Path)
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--platform", choices=("windows", "macos"), required=True)

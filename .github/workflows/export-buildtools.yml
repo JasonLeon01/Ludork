@@ -78,18 +78,18 @@ jobs:
         if: ${{ !inputs.native }}
         shell: cmd
         run: |
-          .tools\Toolchain\ludork-build.exe dependencies Game --repository-root . --only lua
+          .tools\Toolchain\ludork-toolchain.exe build dependencies Game --repository-root . --only lua
           if errorlevel 1 exit /b 1
           call tools\init_gnu_make.bat
           if errorlevel 1 exit /b 1
-          .tools\Toolchain\ludork-build.exe lua-compiler --repository-root "%CD%"
+          .tools\Toolchain\ludork-toolchain.exe build lua-compiler --repository-root "%CD%"
           if errorlevel 1 exit /b 1
 
       - name: Initialize C++ dependencies
         if: inputs.native
         shell: cmd
         timeout-minutes: 20
-        run: .tools\Toolchain\ludork-build.exe dependencies Game --repository-root .
+        run: .tools\Toolchain\ludork-toolchain.exe build dependencies Game --repository-root .
 
       - name: Generate LuaSF sources with LLVM 18
         if: inputs.native
@@ -105,7 +105,7 @@ jobs:
         shell: cmd
         timeout-minutes: 10
         run: |
-          .tools\Toolchain\ludork-check.exe impl-boundary-check Game
+          .tools\Toolchain\ludork-toolchain.exe check impl-boundary-check Game
           if errorlevel 1 exit /b 1
 
       - name: Archive prepared environment
@@ -164,13 +164,13 @@ jobs:
       - name: Build tools without templates
         if: ${{ !inputs.native }}
         run: |
-          .tools/Toolchain/ludork-build dependencies Game --repository-root . --only lua
-          .tools/Toolchain/ludork-build lua-compiler --repository-root "$PWD"
+          .tools/Toolchain/ludork-toolchain build dependencies Game --repository-root . --only lua
+          .tools/Toolchain/ludork-toolchain build lua-compiler --repository-root "$PWD"
 
       - name: Initialize C++ dependencies
         if: inputs.native
         timeout-minutes: 25
-        run: .tools/Toolchain/ludork-build dependencies Game --repository-root .
+        run: .tools/Toolchain/ludork-toolchain build dependencies Game --repository-root .
 
       - name: Generate LuaSF sources with LLVM 18
         if: inputs.native
@@ -187,7 +187,7 @@ jobs:
         if: inputs.native
         timeout-minutes: 10
         run: |
-          .tools/Toolchain/ludork-check impl-boundary-check Game
+          .tools/Toolchain/ludork-toolchain check impl-boundary-check Game
 
       - name: Archive prepared environment
         if: inputs.native

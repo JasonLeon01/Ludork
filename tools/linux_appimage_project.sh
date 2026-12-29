@@ -63,10 +63,9 @@ mkdir -p -- "$LUDORK_HOST_INPUTS"
 )
 
 # Include the host tool identity in the generators' CMake input dependencies.
-for role in assets codegen check pack; do
-    wrapper="$wrappers/ludork-$role"
-    cmp -s "$tools/linux_host_tool.sh" "$wrapper" || install -m 755 "$tools/linux_host_tool.sh" "$wrapper"
-done
+rm -f -- "$wrappers"/ludork-assets "$wrappers"/ludork-codegen "$wrappers"/ludork-check "$wrappers"/ludork-pack
+wrapper="$wrappers/ludork-toolchain"
+cmp -s "$tools/linux_host_tool.sh" "$wrapper" || install -m 755 "$tools/linux_host_tool.sh" "$wrapper"
 stamp="$LUDORK_WINDOWS_TOOLCHAIN/source.sha256"
 cmp -s "$stamp" "$wrappers/source.sha256" || cp "$stamp" "$wrappers/source.sha256"
 

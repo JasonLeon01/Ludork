@@ -43,7 +43,7 @@ def validate_payload(root: pathlib.Path, build_info: pathlib.Path,
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-editor editor-build-metadata")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain editor editor-build-metadata")
     operations = parser.add_subparsers(dest="operation", required=True)
     generating = operations.add_parser("csharp")
     generating.add_argument("config", type=pathlib.Path)

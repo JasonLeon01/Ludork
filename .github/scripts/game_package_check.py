@@ -54,14 +54,14 @@ def restore(artifacts: Path, prefix: str, host: str, templates: Path) -> None:
     run([system_tar(), "-xf", artifacts / f"{prefix}{host}-templates-plain.tar", "-C", templates])
 
 
-def tool(name: str) -> Path:
-    return ROOT / ".tools/Toolchain" / (name + (".exe" if WINDOWS else ""))
+def tool(role: str) -> list[str | Path]:
+    return [ROOT / ".tools/Toolchain" / ("ludork-toolchain.exe" if WINDOWS else "ludork-toolchain"), role]
 
 
 def prepare_scripts(templates: Path, editor: Path) -> None:
-    sample_entry = [str(tool("ludork-build")), "sample-entry", str(ROOT / "Game")]
+    sample_entry = [*tool("build"), "sample-entry", str(ROOT / "Game")]
     run(sample_entry)
-    files = subprocess.check_output([str(tool("ludork-pack")), "content", "list", "native-lua-files"], text=True).splitlines()
+    files = subprocess.check_output([*tool("pack"), "content", "list", "native-lua-files"], text=True).splitlines()
     if not files:
         raise ValueError("Native Lua file manifest is empty")
     for name in files:
@@ -69,11 +69,11 @@ def prepare_scripts(templates: Path, editor: Path) -> None:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(templates / "Cpp/Scripts" / name, destination)
     directories = subprocess.check_output(
-        [str(tool("ludork-pack")), "content", "list", "native-enum-directories"], text=True,
+        [*tool("pack"), "content", "list", "native-enum-directories"], text=True,
     ).splitlines()
     for name in directories:
         shutil.copytree(templates / "Cpp/Scripts" / name, ROOT / "Game/Scripts" / name, dirs_exist_ok=True)
-    run([tool("ludork-editor"), "editor-official-plugins", "prepare", "Plugins", editor], cwd=ROOT)
+    run([*tool("editor"), "editor-official-plugins", "prepare", "Plugins", editor], cwd=ROOT)
 
 
 def export_project(project: Path, templates: Path, editor: Path, *, packaging: bool = False) -> None:
@@ -84,7 +84,7 @@ def export_project(project: Path, templates: Path, editor: Path, *, packaging: b
         settings = json.loads(prepared)
         settings["ffmpeg"] = False
         prepared = (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-    run([tool("ludork-build"), "preview", "copy", templates / "Standalone", project])
+    run([*tool("build"), "preview", "copy", templates / "Standalone", project])
     try:
         shutil.copyfile(templates / "Standalone/Main.proj", configuration)
         run(["dotnet", "Ludork.dll", "--export-project", project], cwd=editor)
@@ -121,8 +121,8 @@ def check_scripts(templates: Path, editor: Path) -> None:
         export_project(project, templates, editor)
         if event == "pull_request":
             registry = templates / "Standalone/EditorCache/UiPreview.registry.json"
-            run([tool("ludork-assets"), "ui-assets", "validate", project, "--registry", registry])
-            run([tool("ludork-check"), "impl-boundary-check", project])
+            run([*tool("assets"), "ui-assets", "validate", project, "--registry", registry])
+            run([*tool("check"), "impl-boundary-check", project])
         for workspace, prefix in ((project / "Server", "server-"), (project, "")):
             run(["emmylua_check", workspace, "--warnings-as-errors", "--output-format", "json",
                  "--output", f"emmylua-diagnostics-{prefix}{project.name}.json"])
@@ -135,7 +135,7 @@ def check_scripts(templates: Path, editor: Path) -> None:
 
 
 def pack_command(target: str, output: Path, standalone: Path | None = None) -> tuple[list[str], list[str] | None, str]:
-    pack = str(tool("ludork-pack"))
+    pack = [str(part) for part in tool("pack")]
     options = ["--release" if standalone else "--dev", *PACK_OPTIONS]
     paths = [str(standalone or PROJECT), str(output)]
     if target == "windows":
@@ -153,7 +153,7 @@ def pack_command(target: str, output: Path, standalone: Path | None = None) -> t
         options += ["--emsdk", os.environ["EMSDK"]]
         options.remove("--encrypt-data")
         options.remove("--use-ldpak")
-    arguments = [pack, names[target], *options]
+    arguments = [*pack, names[target], *options]
     expected = {"linux": "*.AppImage", "android": "*.apk", "web": "*-webgl/index.html", "ios": "*-unsigned.ipa",
                 "harmony": "*.hap"}[target]
     check = None if target == "linux" else arguments + ["--check", *paths]
@@ -290,7 +290,7 @@ def main() -> None:
                 with tempfile.TemporaryDirectory(dir=ROOT / "obj") as temporary:
                     standalone = Path(temporary) / "Standalone"
                     shutil.copytree(templates / "Standalone", standalone, symlinks=True)
-                    run([tool("ludork-build"), "sample-entry", standalone])
+                    run([*tool("build"), "sample-entry", standalone])
                     run(["dotnet", "Ludork.dll", "--export-project", standalone], cwd=editor)
                     package(args.target, standalone)
         else:

@@ -1,4 +1,4 @@
-from Toolchain.cli.pack import main
+from Toolchain.cli.dispatch import main
 
 
 if __name__ == "__main__":

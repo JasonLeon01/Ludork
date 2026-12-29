@@ -34,7 +34,7 @@ def execute(project: pathlib.Path, request: dict, preview: PreviewState, xcode_p
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build project-state-worker")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build project-state-worker")
     parser.add_argument("project", type=pathlib.Path)
     args = parser.parse_args(arguments)
     project = args.project.expanduser().resolve()

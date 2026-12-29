@@ -83,7 +83,7 @@ public sealed class ProjectStateWorker : IDisposable
         await requestLock.WaitAsync(cancellation.Token).ConfigureAwait(false);
         try
         {
-            string path = EditorRuntimePaths.FindToolchainTool(ToolchainTool.Build)
+            string path = EditorRuntimePaths.FindToolchainExecutable()
                 ?? throw new IOException("Toolchain was not found in the editor installation.");
             string identity = await hashToolAsync(path, cancellation.Token).ConfigureAwait(false);
             if (process is null || process.HasExited || toolPath != path || toolIdentity != identity)
@@ -177,7 +177,8 @@ public sealed class ProjectStateWorker : IDisposable
     private void startProcess(string path, string identity, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(path, ["project-state-worker", projectPath], projectPath);
+        ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(
+            path, ToolchainTool.Build, ["project-state-worker", projectPath], projectPath);
         startInfo.RedirectStandardInput = true;
         startInfo.StandardInputEncoding = new UTF8Encoding(false);
         startInfo.Environment[ProjectToolConstants.ProcessorCountEnvironment] =

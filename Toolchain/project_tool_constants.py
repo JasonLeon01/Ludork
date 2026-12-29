@@ -32,7 +32,7 @@ def generate(path: pathlib.Path) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-codegen project-tool-constants")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain codegen project-tool-constants")
     parser.add_argument("output", type=pathlib.Path)
     args = parser.parse_args(arguments)
     generate(args.output)

@@ -26,7 +26,7 @@ from .file_workers import process_worker_count
 from .json_utils import strict_json
 from .packaging_constants import EDITOR_CACHE_DIRECTORY
 from .path_utils import is_link
-from .tool_paths import resolve_tool
+from .tool_paths import tool_command
 from .ui_control_registry import (
     UiControlRegistry,
     UiRegistryError,
@@ -519,10 +519,10 @@ def prepare_registry(project: pathlib.Path, toolchain_directory: pathlib.Path,
     environment = (os.environ if environment is None else environment).copy()
     environment["LUDORK_TOOLCHAIN_DIRECTORY"] = str(toolchain_directory)
     try:
-        builder = resolve_tool(toolchain_directory, "build")
+        builder = tool_command(toolchain_directory, "build")
     except RuntimeError as error:
         raise UiRegistryError(str(error)) from error
-    command = [builder, "native-build", project, "Release", "--target", "PreviewHost"]
+    command = [*builder, "native-build", project, "Release", "--target", "PreviewHost"]
     result = tool_process.run(command, cwd=project, env=environment, check=False)
     if result.returncode:
         raise UiRegistryError(
@@ -1051,7 +1051,7 @@ class PreviewState:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build preview")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build preview")
     commands = parser.add_subparsers(dest="operation", required=True)
     for operation in ("publish", "begin-build"):
         command = commands.add_parser(operation)

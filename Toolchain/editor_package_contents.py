@@ -288,7 +288,7 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-editor package-validate")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain editor package-validate")
     parser.add_argument("root", type=pathlib.Path)
     parser.add_argument("--platform", choices=("windows", "macos"), required=True)
     parser.add_argument("--channel", choices=("dev", "release"), required=True)

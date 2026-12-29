@@ -878,7 +878,7 @@ def pack_ldpak(runtime_root: pathlib.Path) -> int:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-assets validate-ldpak-source")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain assets validate-ldpak-source")
     parser.add_argument("runtime_root", type=pathlib.Path)
     parsed = parser.parse_args(arguments)
     try:

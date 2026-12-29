@@ -25,7 +25,7 @@ if ! python_cmd=$(find_python); then
 fi
 
 # shellcheck disable=SC2086
-$python_cmd -m Toolchain.cli.check global-functions . --staged
+$python_cmd -m Toolchain.cli check global-functions . --staged
 
 cpp_files=$(git diff --cached --name-only --diff-filter=ACMR | while IFS= read -r path; do
     case "$path" in

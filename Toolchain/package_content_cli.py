@@ -24,7 +24,7 @@ def main(arguments: list[str] | None = None) -> int:
         "native-lua-files": constants.NATIVE_LUA_FILES,
         "native-enum-directories": constants.NATIVE_ENUM_DIRECTORIES,
     }
-    parser = argparse.ArgumentParser(prog="ludork-pack content")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack content")
     operations = parser.add_subparsers(dest="operation", required=True)
     checking = operations.add_parser("validate-exports")
     checking.add_argument("project", type=pathlib.Path)

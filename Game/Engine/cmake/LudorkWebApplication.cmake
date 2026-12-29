@@ -3,7 +3,7 @@ set(LUDORK_WEB_APP_NAME "" CACHE STRING "Web game application identity")
 set(LUDORK_WEB_TITLE "Ludork" CACHE STRING "Web game display title")
 set(LUDORK_WEB_INITIAL_HEAP_MIB "" CACHE STRING "Initial dynamic Wasm heap in MiB (empty uses the Emscripten default)")
 if(NOT IS_DIRECTORY "${LUDORK_WEB_RESOURCE_DIRECTORY}" OR LUDORK_WEB_APP_NAME STREQUAL "")
-    message(FATAL_ERROR "Web builds require prepared resources and LUDORK_WEB_APP_NAME; use ludork-pack web-pack.")
+    message(FATAL_ERROR "Web builds require prepared resources and LUDORK_WEB_APP_NAME; use ludork-toolchain pack web-pack.")
 endif()
 
 set(ludork_web_host "${LUDORK_PROJECT_SOURCE_DIR}/Engine/PlatformHosts/Web")

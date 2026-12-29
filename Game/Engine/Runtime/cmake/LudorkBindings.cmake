@@ -36,13 +36,13 @@ function(ludork_discover_lua_binding_layouts)
         math(EXPR argument_index "${argument_index} + 2")
     endwhile()
 
-    ludork_get_tool(LUDORK_TOOL_CODEGEN codegen)
+    ludork_get_toolchain_executable(LUDORK_TOOLCHAIN_EXECUTABLE)
 
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
         ${layout_dependencies})
     execute_process(
-        COMMAND "${LUDORK_TOOL_CODEGEN}"
-            core-bindgen-layout
+        COMMAND "${LUDORK_TOOLCHAIN_EXECUTABLE}"
+            codegen core-bindgen-layout
             ${layout_arguments}
         RESULT_VARIABLE layout_result
         OUTPUT_VARIABLE layout_json
@@ -117,7 +117,7 @@ function(ludork_generate_lua_bindings module_name include_directory output_varia
         set(${output_variable}_TRAITS "${traits}" PARENT_SCOPE)
         return()
     endif()
-    ludork_get_tool(LUDORK_TOOL_CODEGEN codegen)
+    ludork_get_toolchain_executable(LUDORK_TOOLCHAIN_EXECUTABLE)
     ludork_get_toolchain_dependencies(toolchain_dependencies)
     set(options)
     set(one_value_args)
@@ -256,8 +256,8 @@ function(ludork_generate_lua_bindings module_name include_directory output_varia
             ${stub_byproducts}
             "${metadata}"
             "${metadata_stamp}"
-        COMMAND "${LUDORK_TOOL_CODEGEN}"
-            core-bindgen
+        COMMAND "${LUDORK_TOOLCHAIN_EXECUTABLE}"
+            codegen core-bindgen
             --source-root "${LUDORK_BINDING_SOURCE_ROOT}"
             ${header_directory_arguments}
             ${include_directory_arguments}

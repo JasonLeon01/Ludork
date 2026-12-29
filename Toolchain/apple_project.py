@@ -173,7 +173,7 @@ def generate_project(project: Path, root: Path, platform: str, metadata: Package
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack xcode-project")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack xcode-project")
     parser.add_argument("--platform", choices=("macos", "ios"), required=True)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--enable-virtual-joystick", action="store_true")

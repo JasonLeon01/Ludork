@@ -169,7 +169,7 @@ def archive(repository: Path, destination: Path) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack game-template")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack game-template")
     commands = parser.add_subparsers(dest="command", required=True)
     apply_parser = commands.add_parser("apply", help="Replace project files with authored game template files")
     apply_parser.add_argument("source", type=Path)

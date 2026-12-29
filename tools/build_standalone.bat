@@ -27,13 +27,13 @@ for %%I in ("%~2") do set "STANDALONE_DIR=%%~fI"
 set "CONFIG=%~3"
 if /I not "%CONFIG%"=="Debug" if /I not "%CONFIG%"=="Release" goto :usage
 set "EDITOR_CACHE_DIRECTORY="
-for /f "delims=" %%V in ('""%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" content list editor-cache-directory --separator space"') do set "EDITOR_CACHE_DIRECTORY=%%V"
+for /f "delims=" %%V in ('""%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack content list editor-cache-directory --separator space"') do set "EDITOR_CACHE_DIRECTORY=%%V"
 if not defined EDITOR_CACHE_DIRECTORY exit /b 1
 set "RESOURCE_GROUPS="
-for /f "delims=" %%V in ('""%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" content list resource-groups --separator space"') do set "RESOURCE_GROUPS=%%V"
+for /f "delims=" %%V in ('""%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack content list resource-groups --separator space"') do set "RESOURCE_GROUPS=%%V"
 if not defined RESOURCE_GROUPS exit /b 1
 set "RUNTIME_LEGAL_FILES="
-for /f "delims=" %%V in ('""%TOOLCHAIN_DIRECTORY%\ludork-pack.exe" content list runtime-legal-files --separator space"') do set "RUNTIME_LEGAL_FILES=%%V"
+for /f "delims=" %%V in ('""%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" pack content list runtime-legal-files --separator space"') do set "RUNTIME_LEGAL_FILES=%%V"
 if not defined RUNTIME_LEGAL_FILES exit /b 1
 set "LUDORK_STANDALONE_SOURCE_PATH=%CPP_DIR%"
 set "LUDORK_STANDALONE_TARGET_PATH=%STANDALONE_DIR%"
@@ -62,7 +62,7 @@ if "%USE_CURRENT_BUILD%"=="1" (
         )
     )
     if /I "%CONFIG%"=="Release" if exist "%CPP_DIR%\%EDITOR_CACHE_DIRECTORY%\NativeBuild-Release.json" (
-        "%TOOLCHAIN_DIRECTORY%\ludork-build.exe" native-build-state check "%CPP_DIR%" Release --standalone --require-current >nul
+        "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" build native-build-state check "%CPP_DIR%" Release --standalone --require-current >nul
         if errorlevel 1 (
             echo The editable Release runtime is out of date. Rebuild with native-build --standalone.
             exit /b 1
@@ -78,12 +78,12 @@ if "%USE_CURRENT_BUILD%"=="1" (
             exit /b 1
         )
     )
-    "%TOOLCHAIN_DIRECTORY%\ludork-assets.exe" ui-assets validate "%CPP_DIR%"
+    "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" assets ui-assets validate "%CPP_DIR%"
     if errorlevel 1 exit /b 1
 ) else (
-    "%TOOLCHAIN_DIRECTORY%\ludork-build.exe" native-build "%CPP_DIR%" "%CONFIG%" %STANDALONE_OPTION% --tools-directory "%TOOLS_DIR%"
+    "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" build native-build "%CPP_DIR%" "%CONFIG%" %STANDALONE_OPTION% --tools-directory "%TOOLS_DIR%"
     if errorlevel 1 exit /b 1
-    "%TOOLCHAIN_DIRECTORY%\ludork-build.exe" native-build "%CPP_DIR%" "%CONFIG%" %STANDALONE_OPTION% --target LudorkLauncher --tools-directory "%TOOLS_DIR%"
+    "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" build native-build "%CPP_DIR%" "%CONFIG%" %STANDALONE_OPTION% --target LudorkLauncher --tools-directory "%TOOLS_DIR%"
     if errorlevel 1 exit /b 1
 )
 
@@ -104,7 +104,7 @@ if "%LUDORK_VALIDATE_LDPAK_SOURCE%"=="1" (
         echo Toolchain was not found. Run tools\init.bat first.
         exit /b 1
     )
-    "%TOOLCHAIN_DIRECTORY%\ludork-assets.exe" validate-ldpak-source "%CPP_DIR%"
+    "%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" assets validate-ldpak-source "%CPP_DIR%"
     if errorlevel 1 exit /b 1
 )
 
@@ -160,7 +160,7 @@ for %%F in (%RUNTIME_LEGAL_FILES%) do if exist "%CPP_DIR%\%%F" (
 
 if exist "%STANDALONE_DIR%\%EDITOR_CACHE_DIRECTORY%" rmdir /S /Q "%STANDALONE_DIR%\%EDITOR_CACHE_DIRECTORY%"
 if exist "%STANDALONE_DIR%\%EDITOR_CACHE_DIRECTORY%" exit /b 1
-"%TOOLCHAIN_DIRECTORY%\ludork-build.exe" preview copy "%CPP_DIR%" "%STANDALONE_DIR%"
+"%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" build preview copy "%CPP_DIR%" "%STANDALONE_DIR%"
 if errorlevel 1 exit /b %errorlevel%
 if exist "%STANDALONE_DIR%\Cache" rmdir /S /Q "%STANDALONE_DIR%\Cache"
 if exist "%STANDALONE_DIR%\Cache" exit /b 1

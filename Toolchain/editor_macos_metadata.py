@@ -61,7 +61,7 @@ def validate(buildInfoPath: pathlib.Path, plistPath: pathlib.Path) -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-editor editor-macos-metadata")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain editor editor-macos-metadata")
     subparsers = parser.add_subparsers(dest="command", required=True)
     generateParser = subparsers.add_parser("generate")
     generateParser.add_argument("output_file", type=pathlib.Path)

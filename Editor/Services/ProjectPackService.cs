@@ -181,7 +181,7 @@ public sealed class ProjectPackService
 
     internal static bool IsPackToolAvailable(ProjectPackOptions options) =>
         options.Kind == ProjectPackKind.Server
-            ? EditorRuntimePaths.FindToolchainTool(ToolchainTool.Pack) is not null
+            ? EditorRuntimePaths.FindToolchainExecutable() is not null
             : getPackCommand(options)?.FindTool() is not null;
 
     internal static async Task<string?> DetectWslDistributionAsync(CancellationToken cancellationToken)
@@ -341,7 +341,7 @@ public sealed class ProjectPackService
         string? tool = command.FindTool();
         if (tool is null)
             return ProjectPackResult.Failed(ProjectPackFailure.ToolMissing,
-                command.IsScript ? command.Name : "ludork-pack");
+                command.IsScript ? command.Name : EditorRuntimePaths.ToolchainExecutableName);
 
         if (temporarySigning is not null)
         {
@@ -811,7 +811,7 @@ public sealed class ProjectPackService
 
     private async Task<string?> cleanupServerConfigurationAsync(ProjectPackOptions options)
     {
-        string? tool = EditorRuntimePaths.FindToolchainTool(ToolchainTool.Pack);
+        string? tool = EditorRuntimePaths.FindToolchainExecutable();
         string detail = string.Empty;
         if (tool is not null)
         {
@@ -1124,12 +1124,12 @@ public sealed class ProjectPackService
     {
         public string? FindTool() => IsScript
             ? EditorRuntimePaths.FindBuildTool(Name)
-            : EditorRuntimePaths.FindToolchainTool(ToolchainTool.Pack);
+            : EditorRuntimePaths.FindToolchainExecutable();
 
         public ProcessStartInfo CreateStartInfo(string tool, string workingDirectory)
         {
             if (!IsScript)
-                return ToolchainProcess.CreateStartInfo(tool, [Name], workingDirectory);
+                return ToolchainProcess.CreateStartInfo(tool, ToolchainTool.Pack, [Name], workingDirectory);
             return OperatingSystem.IsWindows()
                 ? ToolchainProcess.CreateStartInfo(Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe",
                     ["/d", "/s", "/c", "call", tool], workingDirectory)

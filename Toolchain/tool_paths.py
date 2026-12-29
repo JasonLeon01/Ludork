@@ -6,20 +6,25 @@ import shutil
 import sys
 
 
+EXECUTABLE_STEM = "ludork-toolchain"
 TOOL_ROLES = ("build", "codegen", "assets", "pack", "editor", "check")
 
 
-def executable_name(role: str) -> str:
-    if role not in TOOL_ROLES:
-        raise ValueError(f"Unknown toolchain role: {role}")
-    return f"ludork-{role}" + (".exe" if os.name == "nt" else "")
+def executable_name() -> str:
+    return f"{EXECUTABLE_STEM}.exe" if os.name == "nt" else EXECUTABLE_STEM
 
 
-def resolve_tool(directory: Path, role: str) -> Path:
-    tool = directory.expanduser().resolve() / executable_name(role)
+def resolve_executable(directory: Path) -> Path:
+    tool = directory.expanduser().resolve() / executable_name()
     if not tool.is_file() or not os.access(tool, os.X_OK):
         raise RuntimeError(f"Toolchain executable was not found: {tool}")
     return tool
+
+
+def tool_command(directory: Path, role: str) -> list[str | Path]:
+    if role not in TOOL_ROLES:
+        raise ValueError(f"Unknown toolchain role: {role}")
+    return [resolve_executable(directory), role]
 
 
 def resolve_tools_directory(directory: Path | None = None, *, toolchain: Path | None = None) -> Path:
@@ -45,6 +50,5 @@ def _invoked_toolchain_directory() -> Path:
 
 def resolve_toolchain_directory(directory: Path | None = None) -> Path:
     root = directory.expanduser().resolve() if directory is not None else _invoked_toolchain_directory()
-    for role in TOOL_ROLES:
-        resolve_tool(root, role)
+    resolve_executable(root)
     return root

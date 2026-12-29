@@ -39,7 +39,7 @@ _WEB_EXCLUDED_PATHS = frozenset({
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ludork-pack web-pack")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack web-pack")
     parser.add_argument("project", type=pathlib.Path)
     parser.add_argument("dist", type=pathlib.Path, nargs="?")
     parser.add_argument("--tools-directory", type=pathlib.Path)

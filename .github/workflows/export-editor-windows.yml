@@ -130,7 +130,7 @@ jobs:
         run: |
           $version = (& dotnet msbuild Ludork.csproj -nologo -getProperty:Version).Trim()
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & .tools/Toolchain/ludork-build.exe editor-launcher --repository-root "$PWD" --build-directory obj/editor-launcher --version $version
+          & .tools/Toolchain/ludork-toolchain.exe build editor-launcher --repository-root "$PWD" --build-directory obj/editor-launcher --version $version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Package editor
@@ -138,7 +138,7 @@ jobs:
           TEMPLATE_OPTION: ${{ inputs.templates && !inputs.release && '--templates' || '--without-templates' }}
           TEMPLATE_DIRECTORY: ${{ inputs.templates && !inputs.release && 'obj/editor-inputs/Templates' || '' }}
         shell: cmd
-        run: .tools\Toolchain\ludork-editor.exe package --repository-root . %TEMPLATE_OPTION% %TEMPLATE_DIRECTORY% --launcher "%CD%\obj\editor-launcher\bin\Release\Ludork.exe" %EDITOR_CHANNEL%
+        run: .tools\Toolchain\ludork-toolchain.exe editor package --repository-root . %TEMPLATE_OPTION% %TEMPLATE_DIRECTORY% --launcher "%CD%\obj\editor-launcher\bin\Release\Ludork.exe" %EDITOR_CHANNEL%
 
       - name: Export packaged BuildTools
         uses: ./.github/actions/export-buildtools
@@ -158,7 +158,7 @@ jobs:
       - name: Archive project templates
         if: inputs.templates
         shell: cmd
-        run: .tools\Toolchain\ludork-pack.exe template-archive obj\editor-inputs\Templates obj\export-template-assets --platform windows
+        run: .tools\Toolchain\ludork-toolchain.exe pack template-archive obj\editor-inputs\Templates obj\export-template-assets --platform windows
 
       - name: Upload Source template
         if: ${{ inputs.verify_only != true && (inputs.templates) }}

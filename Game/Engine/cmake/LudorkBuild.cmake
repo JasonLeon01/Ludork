@@ -190,7 +190,7 @@ function(ludork_configure_visual_studio_play target)
         set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT ${target})
         return()
     endif()
-    ludork_get_tool(build_tool build)
+    ludork_get_toolchain_executable(toolchain_executable)
 
     set(ludork_play_source
         "${LUDORK_INTERMEDIATE_DIRECTORY}/LudorkPlay.cpp")
@@ -201,7 +201,7 @@ function(ludork_configure_visual_studio_play target)
         COMMAND "${CMAKE_COMMAND}" -E env
             "PYTHONUTF8=1"
             "PYTHONIOENCODING=utf-8"
-            "${build_tool}" native-build
+            "${toolchain_executable}" build native-build
             "${CMAKE_CURRENT_SOURCE_DIR}"
             Debug
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -220,7 +220,7 @@ function(ludork_configure_visual_studio_play target)
 endfunction()
 
 function(ludork_add_impl_boundary_validation_target target project_root)
-    ludork_get_tool(LUDORK_TOOL_CHECK check)
+    ludork_get_toolchain_executable(LUDORK_TOOLCHAIN_EXECUTABLE)
     ludork_get_toolchain_dependencies(checker_dependencies)
     file(GLOB_RECURSE boundary_entries LIST_DIRECTORIES true CONFIGURE_DEPENDS
         RELATIVE "${project_root}"
@@ -259,8 +259,8 @@ function(ludork_add_impl_boundary_validation_target target project_root)
     file(GENERATE OUTPUT "${validation_inputs}" CONTENT "${boundary_manifest}\n")
     add_custom_command(OUTPUT "${validation_stamp}"
         COMMAND "${CMAKE_COMMAND}" -E rm -f "${validation_stamp}"
-        COMMAND "${LUDORK_TOOL_CHECK}"
-            impl-boundary-check
+        COMMAND "${LUDORK_TOOLCHAIN_EXECUTABLE}"
+            check impl-boundary-check
             "${project_root}"
         COMMAND "${CMAKE_COMMAND}" -E touch "${validation_stamp}"
         DEPENDS

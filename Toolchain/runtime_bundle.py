@@ -10,12 +10,12 @@ import tempfile
 
 from . import tool_process
 from .cli.catalogue import COMMANDS
-from .tool_paths import TOOL_ROLES, executable_name
+from .tool_paths import EXECUTABLE_STEM, TOOL_ROLES, executable_name
 
 
 MANIFEST_FORMAT_VERSION = 1
 BUILD_MODE = "standalone"
-BUNDLE_LAYOUT = "independent-entrypoints"
+BUNDLE_LAYOUT = "single-entrypoint"
 MANIFEST_NAME = "runtime-files.json"
 SOURCE_STAMP_NAME = "source.sha256"
 VERSION_REPORT_NAME = "runtime-versions.txt"
@@ -23,25 +23,27 @@ VERSION_REPORT_NAME = "runtime-versions.txt"
 
 def smoke_bundle(directory: pathlib.Path, working_directory: pathlib.Path) -> None:
     environment = {key: value for key, value in os.environ.items() if key.upper() not in {"PYTHONHOME", "PYTHONPATH"}}
+    executable = str(directory / executable_name())
     with tempfile.TemporaryDirectory(prefix="toolchain smoke ", dir=working_directory) as temporary:
         project = pathlib.Path(temporary) / "Main.proj"
         project.write_text('{"Cpp":true}\n', encoding="utf-8")
+        probes: list[tuple[list[str], str]] = [(["--help"], EXECUTABLE_STEM)]
         for role in TOOL_ROLES:
-            probes = [(["--help"], f"ludork-{role}")]
+            probes.append(([role, "--help"], f"{EXECUTABLE_STEM} {role}"))
             for command in COMMANDS[role]:
                 if command == "project-runtime-mode":
-                    probes.append(([command, str(project)], "cpp"))
+                    probes.append(([role, command, str(project)], "cpp"))
                 else:
-                    probes.append(([command, "--help"], ""))
-            for arguments, expected in probes:
-                result = tool_process.run(
-                    [str(directory / executable_name(role)), *arguments],
-                    cwd=temporary, env=environment, capture_output=True, text=True, check=False,
+                    probes.append(([role, command, "--help"], ""))
+        for arguments, expected in probes:
+            result = tool_process.run(
+                [executable, *arguments],
+                cwd=temporary, env=environment, capture_output=True, text=True, check=False,
+            )
+            if result.returncode != 0 or expected not in result.stdout:
+                raise RuntimeError(
+                    f"Toolchain {' '.join(arguments)} smoke check failed: {result.stdout}{result.stderr}"
                 )
-                if result.returncode != 0 or expected not in result.stdout:
-                    raise RuntimeError(
-                        f"Toolchain {role} {' '.join(arguments)} smoke check failed: {result.stdout}{result.stderr}"
-                    )
 
 
 def _file_states(root: pathlib.Path) -> dict[str, dict[str, object]]:
@@ -87,10 +89,9 @@ def validate_bundle(directory: pathlib.Path, expected_source_hash: str | None = 
     root = directory.resolve()
     if not root.is_dir():
         raise ValueError(f"Runtime bundle directory was not found: {root}")
-    for role in TOOL_ROLES:
-        executable = root / executable_name(role)
-        if executable.is_symlink() or not executable.is_file() or not os.access(executable, os.X_OK):
-            raise ValueError(f"Runtime bundle entry must be a regular executable: {executable}")
+    executable = root / executable_name()
+    if executable.is_symlink() or not executable.is_file() or not os.access(executable, os.X_OK):
+        raise ValueError(f"Runtime bundle entry must be a regular executable: {executable}")
     for name in (SOURCE_STAMP_NAME, VERSION_REPORT_NAME, MANIFEST_NAME):
         if not (root / name).is_file():
             raise ValueError(f"Runtime bundle metadata is missing: {root / name}")
@@ -104,13 +105,6 @@ def validate_bundle(directory: pathlib.Path, expected_source_hash: str | None = 
     states = _file_states(root)
     if value.get("files") != states:
         raise ValueError("Runtime bundle files are missing, changed or unexpected")
-    entry_hashes: dict[str, str] = {}
-    for role in TOOL_ROLES:
-        name = executable_name(role)
-        digest = str(states[name]["sha256"])
-        if digest in entry_hashes:
-            raise ValueError(f"Runtime bundle entries must be independent: {entry_hashes[digest]} and {name}")
-        entry_hashes[digest] = name
     if sys.platform == "darwin":
         from .runtime_bundle_macos import validate_dependencies
 
@@ -118,7 +112,7 @@ def validate_bundle(directory: pathlib.Path, expected_source_hash: str | None = 
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build runtime-bundle")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build runtime-bundle")
     parser.add_argument("operation", choices=("validate",))
     parser.add_argument("directory", type=pathlib.Path)
     parsed = parser.parse_args(arguments)

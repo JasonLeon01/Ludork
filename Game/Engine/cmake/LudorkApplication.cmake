@@ -1,5 +1,5 @@
 if(NOT LUDORK_XCODE_PROJECT)
-    ludork_get_tool(LUDORK_TOOL_ASSETS assets)
+    ludork_get_toolchain_executable(LUDORK_TOOLCHAIN_EXECUTABLE)
     ludork_add_impl_boundary_validation_target(
         ImplBoundaryValidate
         "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -11,8 +11,8 @@ if(NOT LUDORK_XCODE_PROJECT)
             message(FATAL_ERROR "LUDORK_UI_REGISTRY_PATH must identify the desktop project's UI registry JSON")
         endif()
         add_custom_target(UiAssetValidate
-            COMMAND "${LUDORK_TOOL_ASSETS}"
-                ui-assets validate "${LUDORK_PROJECT_SOURCE_DIR}"
+            COMMAND "${LUDORK_TOOLCHAIN_EXECUTABLE}"
+                assets ui-assets validate "${LUDORK_PROJECT_SOURCE_DIR}"
                 --registry "${LUDORK_UI_REGISTRY_PATH}"
             WORKING_DIRECTORY "${LUDORK_PROJECT_SOURCE_DIR}"
             VERBATIM)

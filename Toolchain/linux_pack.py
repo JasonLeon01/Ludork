@@ -29,7 +29,7 @@ from .ui_asset_generation import generate_assets
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ludork-pack linux-pack")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack linux-pack")
     parser.add_argument("project", type=pathlib.Path, nargs="?")
     parser.add_argument("dist", type=pathlib.Path, nargs="?")
     mode = parser.add_mutually_exclusive_group()

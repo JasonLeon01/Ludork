@@ -47,4 +47,4 @@ find "$executable_dir" -type f -links +1 -exec sh -eu -c '
     done
 ' sh {} +
 
-"$TOOLCHAIN_DIRECTORY/ludork-pack" macos-sign --ignore-environment --signing-identity - "$bundle_dir"
+"$TOOLCHAIN_DIRECTORY/ludork-toolchain" pack macos-sign --ignore-environment --signing-identity - "$bundle_dir"

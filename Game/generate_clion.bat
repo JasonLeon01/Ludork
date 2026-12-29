@@ -17,7 +17,7 @@ if errorlevel 1 exit /b 1
 call :resolve_cmake
 if errorlevel 1 exit /b 1
 
-"%TOOLCHAIN_DIRECTORY%\ludork-build.exe" ide-config clion "%PROJECT_DIR%" --platform windows --toolchain-directory "%TOOLCHAIN_DIRECTORY%" --gnu-make "%GNU_MAKE%"
+"%TOOLCHAIN_DIRECTORY%\ludork-toolchain.exe" build ide-config clion "%PROJECT_DIR%" --platform windows --toolchain-directory "%TOOLCHAIN_DIRECTORY%" --gnu-make "%GNU_MAKE%"
 if errorlevel 1 exit /b %errorlevel%
 
 pushd "%PROJECT_DIR%" >nul
@@ -46,7 +46,7 @@ if defined LUDORK_TOOLS_DIR (
     exit /b 0
 )
 for %%I in ("%PROJECT_DIR%\..") do set "DEVELOPMENT_ROOT=%%~fI"
-if exist "!DEVELOPMENT_ROOT!\.tools\Toolchain\ludork-build.exe" if exist "!DEVELOPMENT_ROOT!\.tools\gnu-make\gnumake.exe" (
+if exist "!DEVELOPMENT_ROOT!\.tools\Toolchain\ludork-toolchain.exe" if exist "!DEVELOPMENT_ROOT!\.tools\gnu-make\gnumake.exe" (
     set "TOOLCHAIN_DIRECTORY=!DEVELOPMENT_ROOT!\.tools\Toolchain"
     set "GNU_MAKE=!DEVELOPMENT_ROOT!\.tools\gnu-make\gnumake.exe"
 )
@@ -69,7 +69,7 @@ exit /b 0
 
 :use_tools_dir
 for %%I in ("%~1") do set "CANDIDATE_TOOLS_DIR=%%~fI"
-if exist "!CANDIDATE_TOOLS_DIR!\Toolchain\ludork-build.exe" if exist "!CANDIDATE_TOOLS_DIR!\gnu-make\gnumake.exe" (
+if exist "!CANDIDATE_TOOLS_DIR!\Toolchain\ludork-toolchain.exe" if exist "!CANDIDATE_TOOLS_DIR!\gnu-make\gnumake.exe" (
     set "TOOLCHAIN_DIRECTORY=!CANDIDATE_TOOLS_DIR!\Toolchain"
     set "GNU_MAKE=!CANDIDATE_TOOLS_DIR!\gnu-make\gnumake.exe"
 )

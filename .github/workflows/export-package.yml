@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m Toolchain.cli.pack game-template archive . obj/game-templates
+      - run: python -m Toolchain.cli pack game-template archive . obj/game-templates
       - uses: actions/upload-artifact@v7
         with:
           name: GameTemplates

@@ -4,12 +4,12 @@ import pathlib
 import tempfile
 
 from .package_process import run
-from .tool_paths import resolve_tool, resolve_toolchain_directory
+from .tool_paths import resolve_toolchain_directory, tool_command
 
 
 def prepare_generated_sources(project: pathlib.Path, destination: pathlib.Path) -> None:
     toolchain = resolve_toolchain_directory()
-    codegen = resolve_tool(toolchain, "codegen")
+    codegen = tool_command(toolchain, "codegen")
     generated = destination / "Generated"
     engine = project / "Engine"
     source = engine / "Source"
@@ -19,14 +19,14 @@ def prepare_generated_sources(project: pathlib.Path, destination: pathlib.Path) 
         "GlobalCore": (source / "Global/include",),
         "GlobalFunctions": (source / "GlobalFunctions/include",),
     }
-    run([resolve_tool(toolchain, "check"), "impl-boundary-check", project])
-    run([codegen, "runtime-constants", "cpp", project, generated])
+    run([*tool_command(toolchain, "check"), "impl-boundary-check", project])
+    run([*codegen, "runtime-constants", "cpp", project, generated])
     registries: list[str] = []
     with tempfile.TemporaryDirectory(prefix="ludork-apple-bindgen-") as temporary:
         scratch = pathlib.Path(temporary)
         for module, headers in modules.items():
             arguments: list[str | pathlib.Path] = [
-                codegen, "core-bindgen", "--source-root", source, "--module", module,
+                *codegen, "core-bindgen", "--source-root", source, "--module", module,
                 "--bindings-directory", generated / module,
                 "--bindings-manifest", scratch / f"{module}.manifest",
                 "--bindings-stamp", scratch / f"{module}.stamp",

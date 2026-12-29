@@ -33,7 +33,7 @@ def build(repository: pathlib.Path, directory: pathlib.Path, destination: pathli
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-build lua-compiler")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain build lua-compiler")
     parser.add_argument("--repository-root", type=pathlib.Path, required=True)
     parser.add_argument("--build-directory", type=pathlib.Path)
     parser.add_argument("--install-directory", type=pathlib.Path)

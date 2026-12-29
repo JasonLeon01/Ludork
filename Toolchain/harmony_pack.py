@@ -1487,7 +1487,7 @@ def install_and_launch_harmony_hap(
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ludork-pack harmony-pack")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack harmony-pack")
     add_package_arguments(parser)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--probe-device", action="store_true")

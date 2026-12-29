@@ -240,12 +240,12 @@ public sealed partial class ProjectRunnerService : IDisposable
         try
         {
             setState(ProjectRunState.Building);
-            string? buildTool = EditorRuntimePaths.FindToolchainTool(ToolchainTool.Build);
+            string? buildTool = EditorRuntimePaths.FindToolchainExecutable();
             if (buildTool is null)
-                return ProjectRunResult.Failed(ProjectRunFailure.BuildToolMissing, "ludork-build");
+                return ProjectRunResult.Failed(ProjectRunFailure.BuildToolMissing, EditorRuntimePaths.ToolchainExecutableName);
             ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(
-                buildTool, ["native-build", projectPath, "Debug"], projectPath);
-            writeOutput($"> {buildTool} native-build \"{projectPath}\" Debug");
+                buildTool, ToolchainTool.Build, ["native-build", projectPath, "Debug"], projectPath);
+            writeOutput($"> {buildTool} build native-build \"{projectPath}\" Debug");
             int exitCode = await runProcessAsync(startInfo, cancellation.Token);
             if (cancellation.IsCancellationRequested)
                 return ProjectRunResult.CancelledResult();

@@ -20,7 +20,7 @@ from .packaging_names import validate_output_directory
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack macos-pack")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack macos-pack")
     parser.add_argument("project", type=Path)
     parser.add_argument("dist", type=Path, nargs="?")
     parser.add_argument("--metadata", type=Path)

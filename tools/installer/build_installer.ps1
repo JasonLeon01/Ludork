@@ -138,26 +138,24 @@ if ($ValidateOnly) {
 
 $dist = Join-Path $root 'dist'
 $toolchainDirectory = Join-Path $root '.tools\Toolchain'
-$packTool = Join-Path $toolchainDirectory 'ludork-pack.exe'
-$editorTool = Join-Path $toolchainDirectory 'ludork-editor.exe'
-Require-File $packTool
-Require-File $editorTool
+$toolchainTool = Join-Path $toolchainDirectory 'ludork-toolchain.exe'
+Require-File $toolchainTool
 Require-File $buildInfo
 Require-File (Join-Path $dist 'Ludork.exe')
-Require-File (Join-Path $dist 'BuildTools\Toolchain\ludork-editor.exe')
+Require-File (Join-Path $dist 'BuildTools\Toolchain\ludork-toolchain.exe')
 Require-File (Join-Path $dist 'BuildTools\OfficialPlugins\plugins.json')
-Invoke-Checked $editorTool @('package-validate', $dist, '--platform', 'windows', '--channel', 'release', '--phase', 'layout')
-$dev = & $packTool metadata build-info $buildInfo --field dev
+Invoke-Checked $toolchainTool @('editor', 'package-validate', $dist, '--platform', 'windows', '--channel', 'release', '--phase', 'layout')
+$dev = & $toolchainTool pack metadata build-info $buildInfo --field dev
 if ($LASTEXITCODE -ne 0 -or $dev -ne 'false') {
-    throw 'Windows installers require a release dist. Run .tools\Toolchain\ludork-editor.exe package --repository-root . --release first.'
+    throw 'Windows installers require a release dist. Run .tools\Toolchain\ludork-toolchain.exe editor package --repository-root . --release first.'
 }
-$productVersion = & $packTool metadata build-info $buildInfo --field version
+$productVersion = & $toolchainTool pack metadata build-info $buildInfo --field version
 if ($LASTEXITCODE -ne 0 -or $productVersion -notmatch '^\d+\.\d+\.\d+$') {
     throw "Cannot read a valid packaged editor version from $buildInfo."
 }
 Invoke-Checked (Join-Path $dist 'Binaries\Ludork.exe') @('--check-build-info', $buildInfo)
-Invoke-Checked $editorTool @('editor-build-metadata', 'validate-payload', $dist, '--build-info', $buildInfo)
-Invoke-Checked $editorTool @('editor-official-plugins', 'validate', (Join-Path $dist 'BuildTools\OfficialPlugins'))
+Invoke-Checked $toolchainTool @('editor', 'editor-build-metadata', 'validate-payload', $dist, '--build-info', $buildInfo)
+Invoke-Checked $toolchainTool @('editor', 'editor-official-plugins', 'validate', (Join-Path $dist 'BuildTools\OfficialPlugins'))
 if (Test-Path -LiteralPath (Join-Path $dist 'Templates')) {
     throw 'A release installer must not contain embedded development templates.'
 }

@@ -6,8 +6,6 @@ import json
 import pathlib
 import platform
 import ssl
-import shutil
-import stat
 import subprocess
 import sys
 
@@ -27,7 +25,7 @@ from Toolchain.runtime_bundle import (
     write_manifest,
 )
 
-from Toolchain.tool_paths import TOOL_ROLES, executable_name
+from Toolchain.tool_paths import EXECUTABLE_STEM, executable_name
 
 
 def _versions() -> dict[str, str]:
@@ -70,45 +68,6 @@ def _rename_runtime(source: pathlib.Path, destination: pathlib.Path, stage: str)
         retry_file_operation(lambda: source.rename(destination))
     except OSError as error:
         raise RuntimeError(f"Toolchain {stage} failed: {source} -> {destination}: {error}") from error
-
-
-def _distribution_entry(path: pathlib.Path, root: pathlib.Path) -> tuple[object, ...]:
-    mode = stat.S_IMODE(path.lstat().st_mode)
-    if path.is_symlink():
-        target = path.readlink()
-        if target.is_absolute() or not path.resolve().is_relative_to(root.resolve()) or not path.exists():
-            raise RuntimeError(f"Distribution link leaves its directory or is broken: {path}")
-        return ("link", mode, target.as_posix())
-    if path.is_dir():
-        return ("directory", mode)
-    if path.is_file():
-        with path.open("rb") as stream:
-            return ("file", mode, path.stat().st_size, hashlib.file_digest(stream, "sha256").hexdigest())
-    raise RuntimeError(f"Unsupported distribution entry: {path}")
-
-
-def _merge_distribution(source: pathlib.Path, destination: pathlib.Path, role: str,
-                        entries: dict[str, tuple[str, tuple[object, ...]]]) -> None:
-    for path in sorted(source.rglob("*")):
-        relative = path.relative_to(source)
-        key = relative.as_posix()
-        state = _distribution_entry(path, source)
-        previous = entries.get(key)
-        if previous is not None:
-            if previous[1] != state:
-                raise RuntimeError(f"Toolchain dependency conflict at {key}: {previous[0]} and {role}")
-            continue
-        target = destination / relative
-        if target.exists() or target.is_symlink():
-            raise RuntimeError(f"Toolchain dependency path collision at {key} from {role}")
-        if state[0] == "directory":
-            target.mkdir()
-            shutil.copystat(path, target)
-        elif state[0] == "link":
-            target.symlink_to(path.readlink(), target_is_directory=path.is_dir())
-        else:
-            shutil.copy2(path, target)
-        entries[key] = (role, state)
 
 
 def _publish(distribution: pathlib.Path, output: pathlib.Path, build: pathlib.Path) -> None:
@@ -158,28 +117,20 @@ def build(project: pathlib.Path) -> None:
     if backup.exists() or backup.is_symlink():
         raise RuntimeError(f"A preserved toolchain backup requires recovery: {backup}")
     intermediate.mkdir(parents=True, exist_ok=True)
-    distribution = intermediate / "Toolchain.dist"
+    distribution = intermediate / f"{EXECUTABLE_STEM}.dist"
     _remove_owned(distribution)
-    distribution.mkdir()
-    merged_entries: dict[str, tuple[str, tuple[object, ...]]] = {}
-    print("Building Toolchain runtime bundle...", flush=True)
-    for role in TOOL_ROLES:
-        role_build = intermediate / role
-        role_build.mkdir(exist_ok=True)
-        role_distribution = role_build / f"ludork-{role}.dist"
-        _remove_owned(role_distribution)
-        command = [
-            sys.executable, "-m", "nuitka", f"--mode={BUILD_MODE}", "--assume-yes-for-downloads",
-            f"--output-folder-name=ludork-{role}", f"--output-dir={role_build}",
-            f"--output-filename={executable_name(role)}", f"--report={role_build / 'compilation-report.xml'}",
-            *(f"--include-module=Toolchain.{module}" for module in sorted(set(COMMANDS[role].values()))),
-            str(entries / f"ludork-{role}.py"),
-        ]
-        if sys.platform == "win32":
-            command.append("--reproducible=yes")
-        print(f"Building ludork-{role}...", flush=True)
-        subprocess.run(command, cwd=project, check=True)
-        _merge_distribution(role_distribution, distribution, role, merged_entries)
+    modules = sorted({module for role_commands in COMMANDS.values() for module in role_commands.values()})
+    command = [
+        sys.executable, "-m", "nuitka", f"--mode={BUILD_MODE}", "--assume-yes-for-downloads",
+        f"--output-folder-name={EXECUTABLE_STEM}", f"--output-dir={intermediate}",
+        f"--output-filename={executable_name()}", f"--report={intermediate / 'compilation-report.xml'}",
+        *(f"--include-module=Toolchain.{module}" for module in modules),
+        str(entries / f"{EXECUTABLE_STEM}.py"),
+    ]
+    if sys.platform == "win32":
+        command.append("--reproducible=yes")
+    print(f"Building {EXECUTABLE_STEM} runtime bundle...", flush=True)
+    subprocess.run(command, cwd=project, check=True)
     smoke_bundle(distribution, intermediate)
     if source_hash != _source_hash(project, _versions()):
         raise RuntimeError("Toolchain inputs changed during compilation; rebuild the tools.")

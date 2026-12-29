@@ -34,7 +34,7 @@ def configure_project(project_file: pathlib.Path, versions_config: pathlib.Path,
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ludork-pack configure-project-template")
+    parser = argparse.ArgumentParser(prog="ludork-toolchain pack configure-project-template")
     parser.add_argument("project_file", type=pathlib.Path)
     parser.add_argument("cpp", choices=("true", "false"))
     parser.add_argument("ffmpeg", choices=("true", "false"))
