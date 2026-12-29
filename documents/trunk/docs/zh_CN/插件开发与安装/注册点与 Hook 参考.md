@@ -176,7 +176,7 @@ public void Register(IPluginRegistrar registrar)
 
 `RegisterTemplateMergeHook(IProjectTemplateMergeHook)` 允许全局插件在**新建项目**将玩法模板叠加到空模板上时合并结构化资产：
 
-- `GetManagedFiles(ProjectTemplateMergeContext)` 返回由该插件接管合并的项目相对路径（使用 `/` 分隔）；`ludork-pack game-template apply` 会跳过这些路径，不再整文件覆盖。多个插件不得认领同一路径。
+- `GetManagedFiles(ProjectTemplateMergeContext)` 返回由该插件接管合并的项目相对路径（使用 `/` 分隔）；`ludork-toolchain pack game-template apply` 会跳过这些路径，不再整文件覆盖。多个插件不得认领同一路径。
 - `MergeAsync(ProjectTemplateMergeContext)` 读取空模板副本（`BaseProjectPath`）与玩法模板副本（`GameTemplatePath`）并将合并结果写回 `BaseProjectPath`。任意失败都会中止新建并清理暂存目录。
 
 ## 蓝图助手

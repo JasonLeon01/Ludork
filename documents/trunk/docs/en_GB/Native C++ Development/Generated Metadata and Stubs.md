@@ -47,7 +47,7 @@ Mappings apply recursively. The explicit metadata type `Pair` selects a two-comp
 
 ## Generated enum modules
 
-A desktop native build invokes `<Module>_write_enum_catalogue` via `NativeStubDump` (without creating a Lua VM) to read actual C++ enumerator integers and scalar values from `const` maps marked `BIND_MODULE_PROPERTY(enum = true)`, writing a catalogue under `Intermediate`. `ludork-codegen enum-modules` then emits one annotated local constant table and return statement per enum under `Enums.Engine`, `Enums.GlobalCore` or the owning module's namespace, matching the native table exports.
+A desktop native build invokes `<Module>_write_enum_catalogue` via `NativeStubDump` (without creating a Lua VM) to read actual C++ enumerator integers and scalar values from `const` maps marked `BIND_MODULE_PROPERTY(enum = true)`, writing a catalogue under `Intermediate`. `ludork-toolchain codegen enum-modules` then emits one annotated local constant table and return statement per enum under `Enums.Engine`, `Enums.GlobalCore` or the owning module's namespace, matching the native table exports.
 
 - **LuaSF enums:** Modules under `Enums.sf` are generated from `sfml_api.json`. Nested names map to subdirectories (such as `Enums/sf/Keyboard/Scan.lua`), and the `Scancode` alias resolves to `Enums.sf.Keyboard.Scan`. Generating them does not add Blueprint nodes.
 - **Annotation format:** Enum modules carry their own annotations with no mirrored stub files. Native enums define a `---@class` table for `Enums.<Module>.<Name>`, and each scalar constant carries its native API type (for example, `A = (0 --[[@as sf.Keyboard.Key]])`), while the native enum definitions live in `Engine.d.lua`, `LuaSF.d.lua` and other owning stubs. Primitive constant maps share the `---@class` table identity with inferred scalar member types. Each module stores every constant once and returns the local table, without `---@meta` or runtime class construction.
@@ -65,4 +65,4 @@ Run the normal CMake build to add, update or remove generated class units and mo
 
 ## Generated UI Views
 
-UI Views and window declarations use a separate generator, `ludork-assets ui-assets generate <project-root>`. See [Declarative UI Authoring Workflow](<../Lua and Blueprint Scripting/Declarative UI/Authoring Workflow.md>) for generated file ownership and export steps.
+UI Views and window declarations use a separate generator, `ludork-toolchain assets ui-assets generate <project-root>`. See [Declarative UI Authoring Workflow](<../Lua and Blueprint Scripting/Declarative UI/Authoring Workflow.md>) for generated file ownership and export steps.

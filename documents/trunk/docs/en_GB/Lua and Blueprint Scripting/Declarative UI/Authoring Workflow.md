@@ -57,7 +57,7 @@ Scripts/Internal/UI/
 After moving an asset or renaming nodes, update handwritten `require` paths and node references, then click **Export**. To regenerate UI Views and declarations without a full export, run:
 
 ```bash
-ludork-assets ui-assets generate <project-root>
+ludork-toolchain assets ui-assets generate <project-root>
 ```
 
 Ordinary Save and Construct do not regenerate UI code; export before launching or packaging from the command line (see [Run, Debug and Package](<../../Editor User Guide/Run Debug and Package.md>)).

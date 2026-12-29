@@ -176,7 +176,7 @@ For example, a before-Pack hook can call `context.Packaging?.ExcludeDirectory("A
 
 `RegisterTemplateMergeHook(IProjectTemplateMergeHook)` lets global plug-ins merge structured assets when **New Project** applies a gameplay template on top of the Empty base:
 
-- `GetManagedFiles(ProjectTemplateMergeContext)` returns project-relative paths (using `/`) that the plug-in will merge; `ludork-pack game-template apply` skips those paths instead of overwriting them as whole files. Multiple plug-ins may not claim the same path.
+- `GetManagedFiles(ProjectTemplateMergeContext)` returns project-relative paths (using `/`) that the plug-in will merge; `ludork-toolchain pack game-template apply` skips those paths instead of overwriting them as whole files. Multiple plug-ins may not claim the same path.
 - `MergeAsync(ProjectTemplateMergeContext)` reads the base project (`BaseProjectPath`) and gameplay template (`GameTemplatePath`) copies and writes merged results into `BaseProjectPath`. Any failure aborts project creation and removes the staging directory.
 
 ## Blueprint assistants

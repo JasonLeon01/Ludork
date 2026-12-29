@@ -94,7 +94,7 @@ function Controller:updateCount(count) end
 function Controller:onReturn() end
 ```
 
-Run `ludork-assets ui-assets generate <project-root>` to generate the public window declaration. Callers require `Source.Windows.WindowInventory`; `Source.Windows.WindowInventory.Controller` is a private type rather than a module.
+Run `ludork-toolchain assets ui-assets generate <project-root>` to generate the public window declaration. Callers require `Source.Windows.WindowInventory`; `Source.Windows.WindowInventory.Controller` is a private type rather than a module.
 
 ## Bind a native callback
 

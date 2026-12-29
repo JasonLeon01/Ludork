@@ -51,7 +51,7 @@ Le JSON de la ressource est lu comme `RuntimeData` et chaque propriété est dé
 2. Ajoutez une entrée `BIND_UI_CONTROL` à `LUDORK_UI_CONTROL_DEFINITIONS` avec un ID de contrôle canonique stable, une politique d’enfants et un type de Slot.
 3. Déclarez les propriétés en utilisant les types de propriétés et la gestion des ressources déjà pris en charge. L’introduction d’un nouveau type de propriété exige aussi de mettre à jour le décodeur natif, l’éditeur et la Toolchain.
 4. Enregistrez l’étiquette dans `UiControlAdapterRegistry`, en fournissant la fabrique, le setter, la fonction de disposition et les callbacks d’enfants requis par le descripteur. Le registre copie les ID de propriétés d’adapter directement depuis le descripteur.
-5. Compilez le projet C++ avec `ludork-build native-build <project> Debug` pour actualiser PreviewHost, mettre à jour le registre de contrôles et valider les ressources UI. Les contrôles qui utilisent des types de propriétés existants ne nécessitent pas de recompiler l’éditeur ni la Toolchain.
+5. Compilez le projet C++ avec `ludork-toolchain build native-build <project> Debug` pour actualiser PreviewHost, mettre à jour le registre de contrôles et valider les ressources UI. Les contrôles qui utilisent des types de propriétés existants ne nécessitent pas de recompiler l’éditeur ni la Toolchain.
 
 ### Adapters de référence intégrés
 

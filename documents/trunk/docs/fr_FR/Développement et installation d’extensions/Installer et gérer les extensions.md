@@ -89,14 +89,14 @@ Le DMG macOS conserve les extensions en dehors de `Ludork.app` : le Finder affi
 Les copies de travail du dépôt chargent directement les extensions inscrites. Pour installer une copie utilisateur distincte en dehors de la copie de travail, compilez Toolchain, quittez Ludork et exécutez :
 
 ```sh
-.tools/Toolchain/ludork-editor editor-official-plugins prepare Plugins obj/official-plugins
-.tools/Toolchain/ludork-editor editor-official-plugins install-current-user obj/official-plugins
+.tools/Toolchain/ludork-toolchain editor editor-official-plugins prepare Plugins obj/official-plugins
+.tools/Toolchain/ludork-toolchain editor editor-official-plugins install-current-user obj/official-plugins
 ```
 
-Sous Windows, utilisez `.tools\Toolchain\ludork-editor.exe`. Pour réessayer une installation échouée depuis le répertoire d’installation d’une version Windows publiée de l’éditeur :
+Sous Windows, utilisez `.tools\Toolchain\ludork-toolchain.exe`. Pour réessayer une installation échouée depuis le répertoire d’installation d’une version Windows publiée de l’éditeur :
 
 ```bat
-BuildTools\Toolchain\ludork-editor.exe editor-official-plugins install-current-user BuildTools\OfficialPlugins
+BuildTools\Toolchain\ludork-toolchain.exe editor editor-official-plugins install-current-user BuildTools\OfficialPlugins
 ```
 
 Exécutez ces commandes en tant qu’utilisateur normal, sans **Exécuter en tant qu’administrateur** ni `sudo` ; les mêmes règles de remplacement intégral s’appliquent. Les opérations de l’installateur Windows et `install-current-user` écrivent leur dernier journal dans `~/Ludork/Log/OfficialPluginInstall.log` lorsqu’il est accessible en écriture. Si un programme d’installation EXE signale que l’installation des extensions a échoué, l’éditeur lui-même reste installé — examinez le journal et la sortie de l’installateur (ou la sortie de l’installateur seule si la résolution d’identité a échoué avant de résoudre le répertoire utilisateur) avant de réessayer. L’installateur du DMG macOS affiche ses propres détails d’état et de récupération.

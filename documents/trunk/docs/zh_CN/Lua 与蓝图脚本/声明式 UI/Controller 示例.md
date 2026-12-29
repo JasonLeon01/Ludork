@@ -94,7 +94,7 @@ function Controller:updateCount(count) end
 function Controller:onReturn() end
 ```
 
-运行 `ludork-assets ui-assets generate <project-root>` 生成公开窗口声明。调用方直接 `require("Source.Windows.WindowInventory")`；`Source.Windows.WindowInventory.Controller` 仅为私有类型而非可导入模块。
+运行 `ludork-toolchain assets ui-assets generate <project-root>` 生成公开窗口声明。调用方直接 `require("Source.Windows.WindowInventory")`；`Source.Windows.WindowInventory.Controller` 仅为私有类型而非可导入模块。
 
 ## 绑定原生回调
 

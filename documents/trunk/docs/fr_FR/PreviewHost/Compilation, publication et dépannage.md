@@ -4,23 +4,23 @@ PreviewHost appartient au projet modifiable. Gardez son exécutable, sa biblioth
 
 ## Préparation des projets Source et Standalone
 
-Pour un projet **C++ Source**, **Compiler** compile le jeu Debug et le runtime d’aperçu sans lancer le gameplay ; une compilation desktop complète avec `ludork-build native-build` produit également les artefacts d’aperçu. Les projets **Standalone** utilisent le runtime d’aperçu correspondant fourni dans `Binaries`. Les modifications de carte sont prévisualisées immédiatement après chaque changement, sans **Lancer** ni **Exporter**.
+Pour un projet **C++ Source**, **Compiler** compile le jeu Debug et le runtime d’aperçu sans lancer le gameplay ; une compilation desktop complète avec `ludork-toolchain build native-build` produit également les artefacts d’aperçu. Les projets **Standalone** utilisent le runtime d’aperçu correspondant fourni dans `Binaries`. Les modifications de carte sont prévisualisées immédiatement après chaque changement, sans **Lancer** ni **Exporter**.
 
 Les aperçus Windows x64 prennent en charge les mêmes chaînes d’outils MSVC, MinGW-w64 et LLVM Clang que les compilations du jeu. Suivez [Compiler le projet](<../Développement C++ natif/Compilation et organisation des modules.md#compiler-le-projet>) pour la configuration des chaînes d’outils et les DLL runtime embarquées par les projets modifiables et les paquets.
 
 Compilez uniquement l’hôte d’aperçu sur Windows avec :
 
 ```text
-.tools\Toolchain\ludork-build.exe native-build Game Debug --target PreviewHost
+.tools\Toolchain\ludork-toolchain.exe build native-build Game Debug --target PreviewHost
 ```
 
 Sur macOS :
 
 ```sh
-./.tools/Toolchain/ludork-build native-build Game Debug --target PreviewHost
+./.tools/Toolchain/ludork-toolchain build native-build Game Debug --target PreviewHost
 ```
 
-Validez les artefacts publiés du projet avec `ludork-build preview validate Game`, en remplaçant `Game` par la racine du projet si nécessaire.
+Validez les artefacts publiés du projet avec `ludork-toolchain build preview validate Game`, en remplaçant `Game` par la racine du projet si nécessaire.
 
 Les modifications de contrôles UI natifs exigent de recompiler le projet et de publier son registre mis à jour. Voir [Adapters UI natifs](<../Développement C++ natif/Adapters UI natifs.md>) pour l’enregistrement des contrôles et le [processus de création d’UI déclarative](<../Scripts Lua et Blueprint/UI déclarative/Processus de création.md>) pour la propriété des ressources et du code généré.
 
@@ -50,7 +50,7 @@ Une compilation native desktop produit :
 - **Échecs de compilation et validation UI :** les échecs de compilation, d’édition de liens, de description ou de publication rendent l’aperçu indisponible jusqu’à ce que la publication réussie suivante efface `EditorCache/Preview.building`. La validation complète des ressources UI s’exécute ensuite : une erreur de ressource peut faire échouer la compilation tout en laissant l’aperçu nouvellement publié utilisable pour l’édition.
 - **Identifiants runtime :** les services d’aperçu génériques utilisent `PreviewRuntimeService` et `PreviewRuntimeSnapshot` ; les composants spécifiques à l’UI utilisent `UiPreviewClient`, `UiPreviewSession` et `UiPreview.registry.json`.
 
-Les JSON d’aperçu **Standalone** manquants, endommagés ou non correspondants sont régénérés à partir du `Binaries/PreviewHost` actuel lors de la préparation de l’aperçu, d’**Enregistrer**, d’**Exporter** ou de `ludork-build preview ensure <project-root>`. La récupération ne remplace que les deux fichiers JSON d’aperçu et préserve les autres fichiers de cache.
+Les JSON d’aperçu **Standalone** manquants, endommagés ou non correspondants sont régénérés à partir du `Binaries/PreviewHost` actuel lors de la préparation de l’aperçu, d’**Enregistrer**, d’**Exporter** ou de `ludork-toolchain build preview ensure <project-root>`. La récupération ne remplace que les deux fichiers JSON d’aperçu et préserve les autres fichiers de cache.
 
 Même avec `formatVersion` égal à `1`, l’absence de `limits` ou une valeur par défaut incompatible avec le type ou les bornes déclarés invalide le registre ; si l’hôte fourni ne peut pas produire un registre valide, mettez à jour le runtime Standalone correspondant avant de régénérer les métadonnées.
 

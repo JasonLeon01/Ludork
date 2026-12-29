@@ -6,14 +6,14 @@ L’outil d’empaquetage WebGL et le runtime Lua de Ludork intègrent nativemen
 
 - **Projet et cible :** exige un projet **C++ Source** empaqueté pour [WebGL](<Exécution, débogage et empaquetage.md#webgl>). L’intégration fonctionne indépendamment de Ludork Server.
 - **Nom enregistré du jeu (`APP_NAME`) :** l’API transmet `APP_NAME` depuis `Scripts/Entry.lua` comme paramètre `name` de la plateforme ; cette valeur doit donc correspondre exactement au nom enregistré dans `/games/<APP_NAME>/` sur h5mota. Modifier `APP_NAME` change aussi le [répertoire des données utilisateur](<Paramètres du projet et organisation des ressources.md#configuration-du-jeu>) sans migrer les sauvegardes existantes.
-- **Sources de projet existantes :** les projets plus anciens doivent contenir le modèle d’hôte Web à jour (`Engine/PlatformHosts/Web/index.html` avec le marqueur de configuration h5mota, ainsi que `Engine/PlatformHosts/Web/main.js`). Exécutez `ludork-pack web-pack --check --enable-h5mota-api <project>` pour vérifier la prise en charge et les métadonnées avant de compiler.
+- **Sources de projet existantes :** les projets plus anciens doivent contenir le modèle d’hôte Web à jour (`Engine/PlatformHosts/Web/index.html` avec le marqueur de configuration h5mota, ainsi que `Engine/PlatformHosts/Web/main.js`). Exécutez `ludork-toolchain pack web-pack --check --enable-h5mota-api <project>` pour vérifier la prise en charge et les métadonnées avant de compiler.
 
 ## Activer et empaqueter pour WebGL
 
 Activez l’intégration h5mota par l’un des trois points d’entrée d’empaquetage WebGL :
 
 - **Éditeur :** ouvrez **Fichier → Empaqueter le projet**, sélectionnez **WebGL**, puis cochez **Activer l’API h5mota**. Cette case réservée à WebGL revient à l’état décoché à chaque ouverture de **Empaqueter le projet**.
-- **Ligne de commande :** lancez d’abord **Exporter** dans l’éditeur, puis exécutez `ludork-pack web-pack --enable-h5mota-api <project> [dist]`. Ajoutez `--check --enable-h5mota-api` pour valider les prérequis, la prise en charge du projet et les métadonnées sans compiler.
+- **Ligne de commande :** lancez d’abord **Exporter** dans l’éditeur, puis exécutez `ludork-toolchain pack web-pack --enable-h5mota-api <project> [dist]`. Ajoutez `--check --enable-h5mota-api` pour valider les prérequis, la prise en charge du projet et les métadonnées sans compiler.
 - **MCP :** avec la permission `run` sous Windows ou macOS, appelez `ludork_project_start` avec `{"operation":"web-pack","enableH5motaApi":true}` (voir [Connecter des outils d’IA avec MCP](<Connecter des outils d’IA avec MCP.md#exécuter-un-projet>)).
 
 ### Fichiers empaquetés et tests locaux

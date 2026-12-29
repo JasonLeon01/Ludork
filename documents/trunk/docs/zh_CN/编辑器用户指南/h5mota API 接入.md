@@ -6,14 +6,14 @@ Ludork 的 WebGL 打包器与 Lua 运行时内置了对[魔塔广场（h5mota）
 
 - **项目类型与目标平台**：需要 **C++ Source** 项目并打包为 [WebGL](<运行、调试与打包.md#webgl>)。该接入不依赖 Ludork 服务器，可独立启用。
 - **作品登记名（`APP_NAME`）**：接口会将 `Scripts/Entry.lua` 中的 `APP_NAME` 作为平台的 `name` 参数提交，因此它必须与魔塔广场路径 `/games/<APP_NAME>/` 中的作品登记名完全一致。更改 `APP_NAME` 同时会切换[用户数据目录](<项目设置与资产布局.md#游戏配置>)，且不会自动迁移已有存档。
-- **既有项目源码**：旧项目需包含最新的 Web 平台宿主模板（含 h5mota 配置占位符的 `Engine/PlatformHosts/Web/index.html` 以及 `Engine/PlatformHosts/Web/main.js`）。打包前可先运行 `ludork-pack web-pack --check --enable-h5mota-api <项目>` 校验支持情况与元数据。
+- **既有项目源码**：旧项目需包含最新的 Web 平台宿主模板（含 h5mota 配置占位符的 `Engine/PlatformHosts/Web/index.html` 以及 `Engine/PlatformHosts/Web/main.js`）。打包前可先运行 `ludork-toolchain pack web-pack --check --enable-h5mota-api <项目>` 校验支持情况与元数据。
 
 ## 启用与打包
 
 可通过以下任意一种 WebGL 打包入口启用 h5mota 接入：
 
 - **编辑器**：打开**文件 → 打包项目**，选择 **WebGL**，勾选**接入h5mota API**。此选项仅适用于 WebGL，每次打开**打包项目**时都会重置为未勾选。
-- **命令行**：先在编辑器内完成**导出**，再执行 `ludork-pack web-pack --enable-h5mota-api <项目> [dist]`。搭配 `--check --enable-h5mota-api` 可仅校验前置条件、项目支持与元数据而不执行构建。
+- **命令行**：先在编辑器内完成**导出**，再执行 `ludork-toolchain pack web-pack --enable-h5mota-api <项目> [dist]`。搭配 `--check --enable-h5mota-api` 可仅校验前置条件、项目支持与元数据而不执行构建。
 - **MCP**：在 Windows 或 macOS 上具备 `run` 权限时，可调用 `ludork_project_start` 并传入 `{"operation":"web-pack","enableH5motaApi":true}`（详见[用 MCP 连接 AI 工具](<用 MCP 连接 AI 工具.md#运行项目>)）。
 
 ### 打包产物与本地测试

@@ -4,23 +4,23 @@ PreviewHost belongs to the editable project. Keep its executable, dedicated runt
 
 ## Preparing Source and Standalone projects
 
-For a **C++ Source** project, **Construct** builds the Debug game and preview runtime without launching gameplay; a full desktop `ludork-build native-build` build also produces the preview artefacts. **Standalone** projects use the matching preview runtime bundled in `Binaries`. Map edits preview immediately after each change without **Play** or **Export**.
+For a **C++ Source** project, **Construct** builds the Debug game and preview runtime without launching gameplay; a full desktop `ludork-toolchain build native-build` build also produces the preview artefacts. **Standalone** projects use the matching preview runtime bundled in `Binaries`. Map edits preview immediately after each change without **Play** or **Export**.
 
 Windows x64 previews support the same MSVC, MinGW-w64 and LLVM Clang toolchains as game builds. Follow [Build the project](<../Native C++ Development/Build and Module Layout.md#build-the-project>) for toolchain setup and the runtime DLLs carried by editable projects and packages.
 
 Build only the preview host on Windows with:
 
 ```text
-.tools\Toolchain\ludork-build.exe native-build Game Debug --target PreviewHost
+.tools\Toolchain\ludork-toolchain.exe build native-build Game Debug --target PreviewHost
 ```
 
 On macOS:
 
 ```sh
-./.tools/Toolchain/ludork-build native-build Game Debug --target PreviewHost
+./.tools/Toolchain/ludork-toolchain build native-build Game Debug --target PreviewHost
 ```
 
-Validate published project artefacts with `ludork-build preview validate Game`, replacing `Game` with the project root when necessary.
+Validate published project artefacts with `ludork-toolchain build preview validate Game`, replacing `Game` with the project root when necessary.
 
 Native UI control changes require rebuilding the project and publishing its updated registry. See [Native UI Adapters](<../Native C++ Development/Native UI Adapters.md>) for control registration and [Declarative UI Authoring Workflow](<../Lua and Blueprint Scripting/Declarative UI/Authoring Workflow.md>) for asset and generated-code ownership.
 
@@ -50,7 +50,7 @@ A desktop native build produces:
 - **Build failures and UI validation:** Compilation, linking, description or publication failures leave preview unavailable until the next successful publication clears `EditorCache/Preview.building`. Full UI asset validation runs afterwards, so an asset error can fail the build while leaving the newly published preview usable for editing.
 - **Runtime identifiers:** Generic preview services use `PreviewRuntimeService` and `PreviewRuntimeSnapshot`; UI-specific components use `UiPreviewClient`, `UiPreviewSession` and `UiPreview.registry.json`.
 
-Missing, damaged or mismatched **Standalone** preview JSON regenerates from the current `Binaries/PreviewHost` during preview preparation, **Save**, **Export** or `ludork-build preview ensure <project-root>`. Recovery replaces only the two preview JSON files and preserves other cache files.
+Missing, damaged or mismatched **Standalone** preview JSON regenerates from the current `Binaries/PreviewHost` during preview preparation, **Save**, **Export** or `ludork-toolchain build preview ensure <project-root>`. Recovery replaces only the two preview JSON files and preserves other cache files.
 
 Even with `formatVersion` set to `1`, a missing `limits` object or a property default outside its declared type or range invalidates the registry; if the bundled host cannot emit a valid registry, update the matching Standalone runtime before regenerating metadata.
 

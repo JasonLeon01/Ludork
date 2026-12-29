@@ -57,7 +57,7 @@ Scripts/Internal/UI/
 Après avoir déplacé une ressource ou renommé des nœuds, mettez à jour les chemins `require` et les références de nœuds écrits à la main, puis cliquez sur **Exporter**. Pour régénérer les Views UI et les déclarations sans export complet, exécutez :
 
 ```bash
-ludork-assets ui-assets generate <project-root>
+ludork-toolchain assets ui-assets generate <project-root>
 ```
 
 Les actions ordinaires Enregistrer et Compiler ne régénèrent pas le code UI ; exportez avant de lancer ou d’empaqueter depuis la ligne de commande (voir [Exécuter, déboguer et empaqueter](<../../Guide de l’éditeur/Exécution, débogage et empaquetage.md>)).

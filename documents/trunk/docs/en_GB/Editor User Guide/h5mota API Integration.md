@@ -6,14 +6,14 @@ Ludork's WebGL packager and Lua runtime include built-in integration with the [h
 
 - **Project and target:** Requires a **C++ Source** project packaged for [WebGL](<Run Debug and Package.md#webgl>). Integration works independently of Ludork Server.
 - **Registered game name (`APP_NAME`):** The integration submits `APP_NAME` from `Scripts/Entry.lua` as the platform's `name` parameter, so it must match the game's registered name in `/games/<APP_NAME>/` on h5mota. Changing `APP_NAME` also switches the [user data directory](<Project Settings and Asset Layout.md#game-configuration>) without migrating existing saves.
-- **Existing project sources:** Older projects must include the current Web platform host template (`Engine/PlatformHosts/Web/index.html` with the h5mota configuration placeholder and `Engine/PlatformHosts/Web/main.js`). Run `ludork-pack web-pack --check --enable-h5mota-api <project>` to verify support and metadata before building.
+- **Existing project sources:** Older projects must include the current Web platform host template (`Engine/PlatformHosts/Web/index.html` with the h5mota configuration placeholder and `Engine/PlatformHosts/Web/main.js`). Run `ludork-toolchain pack web-pack --check --enable-h5mota-api <project>` to verify support and metadata before building.
 
 ## Enable and package for WebGL
 
 Enable h5mota integration through any of the three WebGL packaging entry points:
 
 - **Editor:** Open **File → Pack Project**, select **WebGL**, and check **Enable h5mota API**. This WebGL-only option resets to unchecked each time **Pack Project** opens.
-- **Command line:** Run editor **Export** first, then run `ludork-pack web-pack --enable-h5mota-api <project> [dist]`. Pass `--check --enable-h5mota-api` to validate prerequisites, project support and metadata without building.
+- **Command line:** Run editor **Export** first, then run `ludork-toolchain pack web-pack --enable-h5mota-api <project> [dist]`. Pass `--check --enable-h5mota-api` to validate prerequisites, project support and metadata without building.
 - **MCP:** With `run` permission on Windows or macOS, call `ludork_project_start` with `{"operation":"web-pack","enableH5motaApi":true}` (see [Connecting AI tools with MCP](<Connecting AI tools with MCP.md#run-a-project>)).
 
 ### Packaged files and local testing

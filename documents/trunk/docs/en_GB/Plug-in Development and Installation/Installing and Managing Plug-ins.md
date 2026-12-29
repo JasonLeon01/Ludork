@@ -89,14 +89,14 @@ The macOS DMG keeps plug-ins outside `Ludork.app`: Finder displays `Ludork.app`,
 Repository checkouts load registered plug-ins directly. To install a separate user copy outside the checkout, build Toolchain, quit Ludork and run:
 
 ```sh
-.tools/Toolchain/ludork-editor editor-official-plugins prepare Plugins obj/official-plugins
-.tools/Toolchain/ludork-editor editor-official-plugins install-current-user obj/official-plugins
+.tools/Toolchain/ludork-toolchain editor editor-official-plugins prepare Plugins obj/official-plugins
+.tools/Toolchain/ludork-toolchain editor editor-official-plugins install-current-user obj/official-plugins
 ```
 
-On Windows, use `.tools\Toolchain\ludork-editor.exe`. To retry a failed installation from an installed Windows release editor directory:
+On Windows, use `.tools\Toolchain\ludork-toolchain.exe`. To retry a failed installation from an installed Windows release editor directory:
 
 ```bat
-BuildTools\Toolchain\ludork-editor.exe editor-official-plugins install-current-user BuildTools\OfficialPlugins
+BuildTools\Toolchain\ludork-toolchain.exe editor editor-official-plugins install-current-user BuildTools\OfficialPlugins
 ```
 
 Run these commands as your normal user without **Run as administrator** or `sudo`; the same full-replacement rules apply. Windows installer operations and `install-current-user` write their latest log to `~/Ludork/Log/OfficialPluginInstall.log` when writable. If an EXE setup reports that plug-in installation failed, the editor itself remains installed — inspect the log and installer output (or installer output alone if identity resolution failed before resolving the user directory) before retrying. The macOS DMG installer displays its own status and recovery details.

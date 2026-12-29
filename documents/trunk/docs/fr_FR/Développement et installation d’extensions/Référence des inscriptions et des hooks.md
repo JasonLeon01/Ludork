@@ -176,7 +176,7 @@ Par exemple, un hook avant empaquetage peut appeler `context.Packaging?.ExcludeD
 
 `RegisterTemplateMergeHook(IProjectTemplateMergeHook)` permet aux extensions globales de fusionner des ressources structurées lorsque **Nouveau projet** applique un modèle de jeu par-dessus la base Vide :
 
-- `GetManagedFiles(ProjectTemplateMergeContext)` retourne les chemins relatifs au projet (avec `/`) que l’extension fusionnera ; `ludork-pack game-template apply` ignore ces chemins au lieu de les écraser intégralement. Plusieurs extensions ne peuvent pas revendiquer le même chemin.
+- `GetManagedFiles(ProjectTemplateMergeContext)` retourne les chemins relatifs au projet (avec `/`) que l’extension fusionnera ; `ludork-toolchain pack game-template apply` ignore ces chemins au lieu de les écraser intégralement. Plusieurs extensions ne peuvent pas revendiquer le même chemin.
 - `MergeAsync(ProjectTemplateMergeContext)` lit les copies du projet de base (`BaseProjectPath`) et du modèle de jeu (`GameTemplatePath`) puis écrit les résultats fusionnés dans `BaseProjectPath`. Tout échec interrompt la création du projet et supprime le répertoire de préparation.
 
 ## Assistants Blueprint

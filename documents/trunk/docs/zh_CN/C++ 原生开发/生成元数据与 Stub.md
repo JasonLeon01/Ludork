@@ -47,7 +47,7 @@ Core bindgen 与 LuaSF 会在 `.d.lua` 中保留多行 `///` 注释，并将已�
 
 ## 生成枚举模块
 
-桌面原生构建通过 `NativeStubDump` 调用 `<Module>_write_enum_catalogue`（不创建 Lua VM），读取实际的 C++ 枚举项整数值以及标记了 `BIND_MODULE_PROPERTY(enum = true)` 的 `const` 映射标量值，并在 `Intermediate` 下写出枚举目录。随后 `ludork-codegen enum-modules` 在 `Enums.Engine`、`Enums.GlobalCore` 或所属模块命名空间下，为每个枚举生成带注解的局部常量表与返回语句，与原生表导出保持一致。
+桌面原生构建通过 `NativeStubDump` 调用 `<Module>_write_enum_catalogue`（不创建 Lua VM），读取实际的 C++ 枚举项整数值以及标记了 `BIND_MODULE_PROPERTY(enum = true)` 的 `const` 映射标量值，并在 `Intermediate` 下写出枚举目录。随后 `ludork-toolchain codegen enum-modules` 在 `Enums.Engine`、`Enums.GlobalCore` 或所属模块命名空间下，为每个枚举生成带注解的局部常量表与返回语句，与原生表导出保持一致。
 
 - **LuaSF 枚举**：`Enums.sf` 下的模块由 `sfml_api.json` 生成。嵌套名称映射为子目录（例如 `Enums/sf/Keyboard/Scan.lua`），`Scancode` 别名解析至 `Enums.sf.Keyboard.Scan`。生成过程不会新增蓝图节点。
 - **注解格式**：枚举模块自带完整类型注解，不生成镜像 Stub 文件。原生枚举通过 `---@class` 声明 `Enums.<Module>.<Name>` 表类型，每个标量常量附带原生 API 类型注解（如 `A = (0 --[[@as sf.Keyboard.Key]])`），而原生枚举定义仍位于 `Engine.d.lua`、`LuaSF.d.lua` 等所属 Stub 中。基础类型常量映射同样使用 `---@class` 表类型，成员标量类型直接由值推导。每个模块仅保存一份常量并返回该局部表，不使用 `---@meta`，也不构造运行时类。
@@ -65,4 +65,4 @@ Core bindgen 与 LuaSF 会在 `.d.lua` 中保留多行 `///` 注释，并将已�
 
 ## 生成 UI View
 
-UI View 与窗口声明由独立生成器 `ludork-assets ui-assets generate <project-root>` 负责生成。文件归属与导出步骤见[声明式 UI 编写工作流](<../Lua 与蓝图脚本/声明式 UI/编写工作流.md>)。
+UI View 与窗口声明由独立生成器 `ludork-toolchain assets ui-assets generate <project-root>` 负责生成。文件归属与导出步骤见[声明式 UI 编写工作流](<../Lua 与蓝图脚本/声明式 UI/编写工作流.md>)。

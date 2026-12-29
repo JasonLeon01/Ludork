@@ -14,12 +14,12 @@ Pour écouter un son, cliquez sur le bouton de lecture de sa vignette à gauche.
 
 ### Exporter des MP4 en local
 
-Enregistrez l’animation avant l’export. Depuis la racine du dépôt, exécutez `.tools\Toolchain\ludork-assets.exe animation-mp4` (Windows) ou `./.tools/Toolchain/ludork-assets animation-mp4` (macOS) pour exporter tous les fichiers JSON de `Game/Data/Animations` vers `Game/EditorCache/AnimationMp4`. Cela requiert une Toolchain recompilée avec Pillow et un binaire FFmpeg autonome prenant en charge `libx264` et AAC ; voir [installation et options de l’outil](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#animation-mp4-export).
+Enregistrez l’animation avant l’export. Depuis la racine du dépôt, exécutez `.tools\Toolchain\ludork-toolchain.exe assets animation-mp4` (Windows) ou `./.tools/Toolchain/ludork-toolchain assets animation-mp4` (macOS) pour exporter tous les fichiers JSON de `Game/Data/Animations` vers `Game/EditorCache/AnimationMp4`. Cela requiert une Toolchain recompilée avec Pillow et un binaire FFmpeg autonome prenant en charge `libx264` et AAC ; voir [installation et options de l’outil](https://github.com/JasonLeon01/Ludork/blob/main/tools/README.md#animation-mp4-export).
 
 Pour exporter une seule animation du projet local Tour magique :
 
 ```bat
-.tools\Toolchain\ludork-assets.exe animation-mp4 .GameTemplatesLocal/MOTA --input .GameTemplatesLocal/MOTA/Data/Animations/watershot.json --output .GameTemplatesLocal/MOTA/EditorCache/watershot.mp4
+.tools\Toolchain\ludork-toolchain.exe assets animation-mp4 .GameTemplatesLocal/MOTA --input .GameTemplatesLocal/MOTA/Data/Animations/watershot.json --output .GameTemplatesLocal/MOTA/EditorCache/watershot.mp4
 ```
 
 | Option | Effet |
