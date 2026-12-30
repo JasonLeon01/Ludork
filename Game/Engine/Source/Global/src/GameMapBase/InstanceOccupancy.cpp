@@ -2,7 +2,7 @@
 #include "InstanceCells.hpp"
 #include <EngineState.hpp>
 #include <Gameplay/ActorMapService.hpp>
-#include <Gameplay/Components/InstancedSpriteComponent.hpp>
+#include <Gameplay/InstanceOccupancyProvider.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -87,8 +87,8 @@ void OccupancyIndexImpl::unregisterInstances(
 
 void OccupancyIndexImpl::updateInstances(
     Actor& actor, const std::optional<sf::Vector2u>& worldSize) {
-    const auto component = actor.getInstancedSpriteComponent();
-    if (!component) {
+    const auto& source = actor.instanceOccupancy();
+    if (!source) {
         if (!instances_.empty()) {
             unregisterInstances(actor, worldSize);
         }
@@ -97,17 +97,17 @@ void OccupancyIndexImpl::updateInstances(
     const auto& transform = actor.getTransform();
     const auto previous = instances_.find(&actor);
     const bool rebuild = previous == instances_.end() ||
-                         previous->second.component.lock() != component ||
+                         previous->second.source.lock() != source ||
                          previous->second.transform != transform ||
-                         component->allInstancesChanged();
-    if (!rebuild && component->changedInstanceIds().empty()) {
+                         source->allInstancesChanged();
+    if (!rebuild && source->changedInstanceIds().empty()) {
         return;
     }
     if (rebuild) {
         unregisterInstances(actor, worldSize);
     }
     InstanceOccupancy& index = instances_[&actor];
-    index.component = component;
+    index.source = source;
     index.transform = transform;
     const auto& body = registeredOccupancyCells_.at(&actor);
     const auto map = actor.getMap();
@@ -115,7 +115,7 @@ void OccupancyIndexImpl::updateInstances(
                       : map     ? map->getSize()
                                 : sf::Vector2u{};
     const auto& changed =
-        rebuild ? component->instanceIds() : component->changedInstanceIds();
+        rebuild ? source->instanceIds() : source->changedInstanceIds();
     if (rebuild) {
         index.entries.reserve(changed.size());
     }
@@ -123,10 +123,10 @@ void OccupancyIndexImpl::updateInstances(
         sf::Vector2f(size) * static_cast<float>(EngineState::CellSize);
     for (std::size_t i = 0; i < changed.size(); ++i) {
         const int id = changed[i];
-        const auto slot = rebuild ? std::optional<std::size_t>(i)
-                                  : component->instanceIndex(id);
-        const auto bounds = slot ? component->instanceBoundsAt(*slot, transform)
-                                 : sf::FloatRect{};
+        const auto slot =
+            rebuild ? std::optional<std::size_t>(i) : source->instanceIndex(id);
+        const auto bounds =
+            slot ? source->instanceBoundsAt(*slot, transform) : sf::FloatRect{};
         const bool visible = bounds.size.x > 0 && bounds.size.y > 0;
         const auto after = instanceFootprint(bounds, size);
         const auto old = rebuild ? index.entries.end() : index.entries.find(id);
@@ -182,19 +182,19 @@ void OccupancyIndexImpl::updateInstances(
                 registerCell(actor, cell, worldSize);
             }
             if (rebuild || ids.empty() ||
-                component->instanceIndex(ids.back()) < slot) {
+                source->instanceIndex(ids.back()) < slot) {
                 ids.push_back(id);
             } else {
                 const auto at = std::lower_bound(
                     ids.begin(), ids.end(), *slot,
-                    [&component](int existing, std::size_t order) {
-                        return component->instanceIndex(existing) < order;
+                    [&source](int existing, std::size_t order) {
+                        return source->instanceIndex(existing) < order;
                     });
                 ids.insert(at, id);
             }
         });
     }
-    component->clearInstanceChanges();
+    source->clearInstanceChanges();
 }
 
 const std::vector<int>& OccupancyIndexImpl::instancesAtCell(

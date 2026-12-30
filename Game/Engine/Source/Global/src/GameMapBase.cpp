@@ -5,7 +5,8 @@
 #include "GameMapBase/SparseWorldImpl.hpp"
 #include "GameMapBase/GridPointHash.hpp"
 #include "GameMapBase/InstanceCells.hpp"
-#include <Gameplay/Components/InstancedSpriteComponent.hpp>
+#include <Gameplay/InstanceCollisionProvider.hpp>
+#include <Gameplay/InstanceOccupancyProvider.hpp>
 #include <Gameplay/InstancedSpriteHit.hpp>
 #include <Gameplay/ActorMapService.hpp>
 #include <Gameplay/TileLayer.hpp>
@@ -17,7 +18,7 @@
 #include <Cast.hpp>
 #include <Graphics.hpp>
 #include <FileWorkers.hpp>
-#include <Gameplay/Components/BillboardComponent.hpp>
+#include <Gameplay/ActorRenderCapabilities.hpp>
 #include <Emitters/Emitter.hpp>
 #include <Emitters/EmitterResource.hpp>
 #include <Emitters/EmitterScheduler.hpp>
@@ -91,8 +92,8 @@ std::vector<sf::Vector2i> interactionCells(
         result = position ? actor.getOccupiedMapCellsAtMapPosition(*position)
                           : actor.getOccupiedMapCells();
     }
-    const auto component = actor.getInstancedSpriteComponent();
-    if (!component) {
+    const auto& occupancy = actor.instanceOccupancy();
+    if (!occupancy) {
         return result;
     }
     std::unordered_set<IntPair, grid::GridPointHash> seen;
@@ -103,11 +104,11 @@ std::vector<sf::Vector2i> interactionCells(
         position ? sf::Vector2f(*position) * cellSize - actor.getPosition()
                  : sf::Vector2f{};
     const auto& transform = actor.getTransform();
-    const auto count = component->instanceIds().size();
+    const auto count = occupancy->instanceIds().size();
     seen.reserve(result.size() + count);
     result.reserve(result.size() + count);
     for (std::size_t index = 0; index < count; ++index) {
-        auto bounds = component->instanceBoundsAt(index, transform);
+        auto bounds = occupancy->instanceBoundsAt(index, transform);
         bounds.position += delta;
         grid::forEachCell(grid::instanceFootprint(bounds),
                           [&](sf::Vector2i cell) {
@@ -119,15 +120,26 @@ std::vector<sf::Vector2i> interactionCells(
     return result;
 }
 
-InstancedSpriteHit contactHit(Actor& actor, int id, sf::Vector2i cell,
-                              bool blocking) {
-    const auto component = actor.getInstancedSpriteComponent();
+void appendContactHit(std::vector<InstancedSpriteHit>& hits, Actor& actor,
+                      int id, sf::Vector2i cell, bool blocking) {
+    const auto& collision = actor.instanceCollision();
+    if (!collision) {
+        return;
+    }
     const sf::FloatRect tile(sf::Vector2f(cell) * cellSize,
                              {cellSize, cellSize});
     const auto intersection =
-        component->getInstanceBounds(id).findIntersection(tile);
-    return {ownerOf(actor), component, id,
-            cell,           blocking,  intersection.value_or(tile).getCenter()};
+        collision->getInstanceBounds(id).findIntersection(tile);
+    hits.push_back({ownerOf(actor), collision, id, cell, blocking,
+                    intersection.value_or(tile).getCenter()});
+}
+
+void appendQueryHit(std::vector<InstancedSpriteHit>& hits, Actor& actor, int id,
+                    sf::Vector2f point, sf::FloatRect bounds) {
+    if (const auto& collision = actor.instanceCollision()) {
+        hits.push_back({ownerOf(actor), collision, id, hitCell(point, bounds),
+                        actor.getCollisionEnabled(), point});
+    }
 }
 
 const AutoTileCell& autoTileCellAt(const AutoTileGrid& grid,
@@ -283,7 +295,10 @@ void GameMapBase::collectEmitters(EmitterScheduler& scheduler) {
     for (const auto& [_, actors] : actorRegistry_->materialActors()) {
         for (const ActorPtr& actor : actors) {
             if (actor != nullptr) {
-                actor->collectEmitter(scheduler);
+                for (const auto& effect :
+                     std::as_const(*actor).renderCapabilities().effects) {
+                    effect->collect(*actor, scheduler);
+                }
             }
         }
     }
@@ -295,7 +310,7 @@ void GameMapBase::releaseRenderResources() noexcept {
 }
 
 void GameMapBase::releaseBillboards() noexcept {
-    actorRegistry_->releaseBillboards();
+    actorRegistry_->releaseBillboards(*this);
 }
 
 void GameMapBase::_updateBillboards(
@@ -307,7 +322,7 @@ void GameMapBase::_updateBillboards(
     std::unordered_map<Actor*, bool> presentationVisible;
     for (const auto& [layerName, actors] : actorRegistry_->materialActors()) {
         for (const ActorPtr& actor : actors) {
-            if (!actor || !actor->getBillboardComponent()) {
+            if (!actor || !std::as_const(*actor).renderCapabilities().overlay) {
                 continue;
             }
             bool& visible = presentationVisible[actor.get()];
@@ -318,15 +333,16 @@ void GameMapBase::_updateBillboards(
         }
     }
     for (const auto& [actor, visible] : presentationVisible) {
-        const float range =
-            std::max(0.0f, actor->getBillboardComponent()->showRange);
+        const auto& overlay =
+            std::as_const(*actor).renderCapabilities().overlay;
+        const float range = std::max(0.0f, overlay->displayRange());
         bool inRange = false;
         if (player && !player->isDestroyed() && isActorLayerVisible(*player)) {
             const sf::Vector2f distance =
                 actor->getPosition() - player->getPosition();
             inRange = distance.lengthSquared() <= range * range;
         }
-        actor->updateBillboard(deltaTime, visible, inRange);
+        overlay->update(*actor, deltaTime, visible, inRange);
     }
 }
 
@@ -393,7 +409,7 @@ void GameMapBase::syncActorsRef(const ActorDict& actors) {
 }
 
 void GameMapBase::syncMaterialActorsRef(const ActorDict& actors) {
-    actorRegistry_->syncMaterialActorsRef(actors);
+    actorRegistry_->syncMaterialActorsRef(actors, *this);
 }
 
 bool GameMapBase::registerLayerActor(ActorPtr actor, const std::string& layer) {
@@ -526,7 +542,9 @@ GameMapBase::PathTransitionQuery GameMapBase::createPathTransitionQuery(
         blockers.emplace(blocker.get(), PathBlocker{blocker, false});
     }
     for (const auto& blocker : instanceBlockers) {
-        blockers.emplace(blocker.get(), PathBlocker{blocker, true});
+        if (blocker && blocker->instanceCollision()) {
+            blockers.emplace(blocker.get(), PathBlocker{blocker, true});
+        }
     }
     return [map = sharedMapOwner(), actor = std::move(actor), start, goal, size,
             layerNames = std::move(layerNames), blockers = std::move(blockers)](
@@ -776,7 +794,8 @@ bool GameMapBase::hasInstancedSprites() {
 
 bool GameMapBase::hasInstanceAtCell(Actor& actor, const sf::Vector2i& cell) {
     ensureActorOccupancyCache();
-    return !occupancy_->instancesAtCell(&actor, cell).empty();
+    return actor.instanceCollision() &&
+           !occupancy_->instancesAtCell(&actor, cell).empty();
 }
 
 std::vector<InstancedSpriteHit> GameMapBase::getInstanceCollisions(
@@ -821,7 +840,7 @@ std::vector<InstancedSpriteHit> GameMapBase::instanceContacts(
             for (std::size_t i = 0; i < ids.size(); ++i) {
                 const int id = ids[blocking ? ids.size() - 1 - i : i];
                 if (seen[other].insert(id).second) {
-                    result.push_back(contactHit(*other, id, cell, blocking));
+                    appendContactHit(result, *other, id, cell, blocking);
                 }
             }
         }
@@ -838,8 +857,7 @@ void GameMapBase::sortInstanceHits(
     std::sort(hits.begin(), hits.end(),
               [&](const InstancedSpriteHit& a, const InstancedSpriteHit& b) {
                   if (a.actor == b.actor) {
-                      return a.component->instanceIndex(a.instanceId) >
-                             b.component->instanceIndex(b.instanceId);
+                      return a.instanceIndex() > b.instanceIndex();
                   }
                   const int left = getActorLayerIndex(a.actor.get(), layers);
                   const int right = getActorLayerIndex(b.actor.get(), layers);
@@ -870,8 +888,8 @@ std::vector<InstancedSpriteHit> GameMapBase::getInstanceHitsAt(
             continue;
         }
         for (int id : occupancy_->instancesAtCell(actor, cell)) {
-            result.push_back(
-                contactHit(*actor, id, cell, actor->getCollisionEnabled()));
+            appendContactHit(result, *actor, id, cell,
+                             actor->getCollisionEnabled());
         }
     }
     sortInstanceHits(result);
@@ -891,10 +909,7 @@ std::vector<InstancedSpriteHit> GameMapBase::queryInstances(
         [&](Actor& actor, int id, const sf::FloatRect& bounds) {
             const auto point = intersect(bounds);
             if (point && isActorVisibleOnMap(actor)) {
-                result.push_back({ownerOf(actor),
-                                  actor.getInstancedSpriteComponent(), id,
-                                  hitCell(*point, bounds),
-                                  actor.getCollisionEnabled(), *point});
+                appendQueryHit(result, actor, id, *point, bounds);
             }
         });
     sortInstanceHits(result);
@@ -978,9 +993,7 @@ std::vector<InstancedSpriteHit> GameMapBase::getInstanceHitsOverlappingActor(
                 return;
             }
             const auto point = contact->getCenter();
-            result.push_back(
-                {ownerOf(target), target.getInstancedSpriteComponent(), id,
-                 hitCell(point, bounds), target.getCollisionEnabled(), point});
+            appendQueryHit(result, target, id, point, bounds);
         };
     const auto intersect = [&](const sf::FloatRect& rect) {
         if (rect.size.x <= 0.f || rect.size.y <= 0.f || rect == source) {
@@ -994,11 +1007,11 @@ std::vector<InstancedSpriteHit> GameMapBase::getInstanceHitsOverlappingActor(
     if (!actor.isInstanceOnly()) {
         intersect(actor.getGlobalBounds());
     }
-    if (const auto component = actor.getInstancedSpriteComponent()) {
+    if (const auto& occupancy = actor.instanceOccupancy()) {
         const auto& transform = actor.getTransform();
-        const auto count = component->instanceIds().size();
+        const auto count = occupancy->instanceIds().size();
         for (std::size_t i = 0; i < count; ++i) {
-            intersect(component->instanceBoundsAt(i, transform));
+            intersect(occupancy->instanceBoundsAt(i, transform));
         }
     }
     sortInstanceHits(result);

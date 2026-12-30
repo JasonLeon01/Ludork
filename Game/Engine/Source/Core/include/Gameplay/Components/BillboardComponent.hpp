@@ -2,6 +2,7 @@
 
 #include <CoreMinimal.hpp>
 #include <EngineRuntimeApi.hpp>
+#include <Gameplay/OverlayRenderSource.hpp>
 #include <Runtime/Components/Component.hpp>
 
 #include <cstdint>
@@ -10,9 +11,10 @@
 class Actor;
 
 BIND_CLASS(table_init = true, meta(UniqueComponent = true))
-class LUDORK_ENGINE_API BillboardComponent : public Component {
+class LUDORK_ENGINE_API BillboardComponent : public Component,
+                                             public OverlayRenderSource {
 public:
-    LUDORK_CAST_DERIVED(BillboardComponent, Component)
+    LUDORK_CAST_DERIVED(BillboardComponent, Component, OverlayRenderSource)
 
     BIND_CLASS(copyable = true, table_init = true)
     struct BillboardItem {
@@ -82,10 +84,14 @@ public:
     BIND_PROPERTY()
     float showRange = 128.0f;
 
+    float displayRange() const override {
+        return showRange;
+    }
     void update(Actor& owner, float deltaTime, bool presentationVisible,
-                bool inRange);
-    void draw(Actor& owner, sf::RenderTarget& target, sf::RenderStates states);
-    void release() noexcept;
+                bool inRange) override;
+    void draw(Actor& owner, sf::RenderTarget& target,
+              sf::RenderStates states) override;
+    void release() noexcept override;
 
 private:
     void markItemsWritten() const;

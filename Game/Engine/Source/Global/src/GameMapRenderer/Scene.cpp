@@ -1,9 +1,9 @@
 #include "GameMapRendererImpl.hpp"
 
 #include <Fog/FogController.hpp>
+#include <Gameplay/ActorRenderCapabilities.hpp>
 #include <Gameplay/Character.hpp>
-#include <Gameplay/Components/EmitterComponent.hpp>
-#include <Gameplay/Components/InstancedSpriteComponent.hpp>
+#include <Gameplay/InstancedSpriteHit.hpp>
 #include <Emitters/Emitter.hpp>
 #include <Panorama/PanoramaController.hpp>
 #include <Graphics.hpp>
@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 
 namespace {
 
@@ -27,10 +28,10 @@ InstanceCovers instanceCovers(GameMapBase& map, const Actor& player,
     }
     for (const auto& hit :
          map.getInstanceHitsInRect(player.getGlobalBounds())) {
-        if (hit.actor.get() == &player || !hit.component) {
+        if (!hit.actor || hit.actor.get() == &player) {
             continue;
         }
-        const auto slot = hit.component->instanceIndex(hit.instanceId);
+        const auto slot = hit.instanceIndex();
         if (!slot) {
             continue;
         }
@@ -57,8 +58,8 @@ MapRenderer::Sprite GameMapRendererImpl::actorSprite(
         reinterpret_cast<std::uintptr_t>(actor.get()));
     sprite.layer = layer;
     sprite.texture = actor->getSpriteTexture();
-    if (const auto component = actor->getInstancedSpriteComponent()) {
-        sprite.instances = component->drawableBatch();
+    if (const auto& instances = actor->renderCapabilities().instances) {
+        sprite.instances = instances->drawableBatch();
     }
     sprite.textureRect = actor->getTextureRect();
     sprite.isCharacter = ludork::Cast<Character>(actor.get()) != nullptr;
@@ -114,9 +115,8 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
             sprite.id = index;
             sprite.layer = entry.data.layer;
             sprite.texture = entry.data.texture;
-            if (entry.data.instancedSpriteComp) {
-                sprite.instances =
-                    entry.data.instancedSpriteComp->drawableBatch();
+            if (entry.instances) {
+                sprite.instances = entry.instances->drawableBatch();
             }
             sprite.textureRect = entry.data.rect;
             sprite.transform = entry.transform;
@@ -187,32 +187,32 @@ void GameMapRendererImpl::buildScene(bool applyCover, int materialRevision) {
                     sprite.colour.a = coverAlpha;
                 }
             }
-            const bool hiddenByEffect =
-                effectHiddenActors.contains(actor.get());
-            if (hiddenByEffect) {
+            const auto& render = std::as_const(*actor).renderCapabilities();
+            if (effectHiddenActors.contains(actor.get())) {
                 sprite.presentationOpacity = 0.0f;
-            } else if (const auto& emitters = actor->getEmitterComponents();
-                       !emitters.empty() || actor->getBillboardComponent()) {
+            } else if (!render.effects.empty() || render.overlay) {
                 spriteHookIds.insert(sprite.id);
                 if (!hasActorDistortion) {
                     hasActorDistortion = std::any_of(
-                        emitters.begin(), emitters.end(),
-                        [&actor](const auto& component) {
+                        render.effects.begin(), render.effects.end(),
+                        [&actor](const auto& effect) {
                             const auto* emitter =
-                                component->drawableEmitter(*actor);
+                                effect->drawableEmitter(*actor);
                             return emitter && emitter->hasDistortion();
                         });
                 }
             }
             actorOwners.emplace(sprite.id, actor);
-            if (const auto& light = actor->getLightComponent();
-                light && light->lightRadius > 0.0f) {
-                const sf::FloatRect bounds = actor->getLocalBounds();
-                const sf::Vector2f local =
-                    bounds.position + bounds.size * 0.5f + light->lightOffset;
-                scene.lights.push_back(
-                    {actor->getTransform().transformPoint(local),
-                     light->lightColour, light->lightRadius, 1.0f, sprite.id});
+            if (render.light) {
+                const auto light = render.light->lightData();
+                if (light.radius > 0.0f) {
+                    const sf::FloatRect bounds = actor->getLocalBounds();
+                    const sf::Vector2f local =
+                        bounds.position + bounds.size * 0.5f + light.offset;
+                    scene.lights.push_back(
+                        {actor->getTransform().transformPoint(local),
+                         light.colour, light.radius, 1.0f, sprite.id});
+                }
             }
             scene.sprites.push_back(std::move(sprite));
         }
@@ -239,23 +239,21 @@ MapRenderer::DrawHooks GameMapRendererImpl::drawHooks(
         hooks.hasSpriteHooks = [this](std::uint64_t id) {
             return spriteHookIds.contains(id);
         };
-        hooks.beforeSprite = [this](std::uint64_t id, sf::RenderTarget& output,
+        const auto spriteHook = [this](bool beforeActor) {
+            return
+                [this, beforeActor](std::uint64_t id, sf::RenderTarget& output,
                                     const sf::RenderStates& drawStates) {
-            const auto found = actorOwners.find(id);
-            if (found != actorOwners.end() &&
-                !effectHiddenActors.contains(found->second.get())) {
-                found->second->drawEmitter(output, drawStates, true);
-            }
+                    const auto found = actorOwners.find(id);
+                    if (found != actorOwners.end() &&
+                        !effectHiddenActors.contains(found->second.get())) {
+                        auto& actor = *found->second;
+                        std::as_const(actor).renderCapabilities().draw(
+                            actor, output, drawStates, beforeActor);
+                    }
+                };
         };
-        hooks.afterSprite = [this](std::uint64_t id, sf::RenderTarget& output,
-                                   const sf::RenderStates& drawStates) {
-            const auto found = actorOwners.find(id);
-            if (found != actorOwners.end() &&
-                !effectHiddenActors.contains(found->second.get())) {
-                found->second->drawEmitter(output, drawStates, false);
-                found->second->drawBillboard(output, drawStates);
-            }
-        };
+        hooks.beforeSprite = spriteHook(true);
+        hooks.afterSprite = spriteHook(false);
     }
     hooks.afterLayer = effects;
     return hooks;
@@ -331,8 +329,8 @@ void GameMapRendererImpl::renderFrame(
                 return;
             }
             const auto& actor = *found->second;
-            for (const auto& component : actor.getEmitterComponents()) {
-                if (auto* emitter = component->drawableEmitter(actor)) {
+            for (const auto& effect : actor.renderCapabilities().effects) {
+                if (auto* emitter = effect->drawableEmitter(actor)) {
                     emitter->drawDistortion(
                         distortion, world,
                         opacity * actor.getColor().a / 255.f);

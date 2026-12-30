@@ -91,6 +91,7 @@ void ComponentOwner::initializeComponents() {
             ludork::runtime::detail::canonicalRuntimeOwner(component));
         references.push_back(std::move(instance));
     }
+    validateComponents(instances);
     if (!references.empty()) {
         componentRuntimeCache().bindInstances(RuntimeValue(owner),
                                               std::move(references));

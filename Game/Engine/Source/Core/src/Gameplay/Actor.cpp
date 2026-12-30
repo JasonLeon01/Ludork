@@ -1,10 +1,14 @@
 #include <Gameplay/Actor.hpp>
 #include <Filters/SoundFilter.hpp>
 #include <Gameplay/ActorMapService.hpp>
+#include <Gameplay/ActorRenderCapabilities.hpp>
+#include <Gameplay/InstanceCollisionProvider.hpp>
+#include <Gameplay/InstanceOccupancyProvider.hpp>
 #include <Gameplay/AutoSoundParams.hpp>
 #include <Utils/EventBus.hpp>
 
 #include "Actor/ActorImpl.hpp"
+#include "ActorComponentSlots.hpp"
 #include "Actor/AudioImpl.hpp"
 #include "Actor/SpatialImpl.hpp"
 #include "Actor/VisualImpl.hpp"
@@ -90,12 +94,11 @@ bool Actor::isDestroyed() const {
 }
 
 Actor::~Actor() {
-    if (instancedSpriteComp_) {
-        instancedSpriteComp_->detach();
+    if (const auto& occupancy = instanceOccupancy()) {
+        occupancy->detach();
     }
     cancelAsyncOperations();
-    releaseEmitter();
-    releaseBillboard();
+    releaseRenderResources();
 }
 
 void Actor::markDestroyed(bool destroyed) {
@@ -124,42 +127,54 @@ void Actor::notifyVisualChange(bool wasMapped) {
     }
 }
 
-const std::shared_ptr<InstancedSpriteComponent>&
-Actor::getInstancedSpriteComponent() {
+const ActorRenderCapabilities& Actor::renderCapabilities() {
     initializeComponents();
-    return instancedSpriteComp_;
+    return impl_.get().rendering;
 }
 
-const std::shared_ptr<InstancedSpriteComponent>&
-Actor::getInstancedSpriteComponent() const {
-    return instancedSpriteComp_;
+const ActorRenderCapabilities& Actor::renderCapabilities() const noexcept {
+    return impl_.get().rendering;
+}
+
+const std::shared_ptr<InstanceOccupancyProvider>& Actor::instanceOccupancy()
+    const noexcept {
+    return impl_.get().occupancy;
+}
+
+const std::shared_ptr<InstanceCollisionProvider>& Actor::instanceCollision()
+    const noexcept {
+    return impl_.get().collision;
 }
 
 bool Actor::isInstanceOnly() const {
-    return instancedSpriteComp_ && !spriteTexture_;
+    return instanceOccupancy() && !spriteTexture_;
 }
 
 void Actor::refreshInstanceOccupancy() {
-    if (instancedSpriteComp_) {
+    if (instanceOccupancy()) {
         if (const auto map = getMap()) {
             map->updateActorOccupancy(*this);
         }
     }
 }
 
+void Actor::validateComponents(
+    const std::vector<std::shared_ptr<Component>>& instances) const {
+    ludork::engine::validateActorComponentSlots(instances);
+}
+
 void Actor::onComponentsInitialized() {
+    auto& state = impl_.get();
     for (const auto& component : components()) {
-        if (auto light = ludork::Cast<LightComponent>(component)) {
-            lightComp_ = std::move(light);
-        } else if (auto emitter = ludork::Cast<EmitterComponent>(component)) {
-            emitters_.push_back(std::move(emitter));
-        } else if (auto billboard =
-                       ludork::Cast<BillboardComponent>(component)) {
-            billboardComp_ = std::move(billboard);
-        } else if (auto instances =
-                       ludork::Cast<InstancedSpriteComponent>(component)) {
-            instances->attach(std::shared_ptr<Actor>(runtimeOwner(), this));
-            instancedSpriteComp_ = std::move(instances);
+        state.rendering.add(component);
+        if (auto occupancy =
+                ludork::Cast<InstanceOccupancyProvider>(component)) {
+            occupancy->attach(std::shared_ptr<Actor>(runtimeOwner(), this));
+            state.occupancy = std::move(occupancy);
+        }
+        if (auto collision =
+                ludork::Cast<InstanceCollisionProvider>(component)) {
+            state.collision = std::move(collision);
         }
     }
     refreshInstanceOccupancy();
@@ -179,35 +194,6 @@ std::shared_ptr<Component> Actor::findComponentByName(const std::string& name) {
     return found == entries.end() ? nullptr : *found;
 }
 
-const std::shared_ptr<LightComponent>& Actor::getLightComponent() {
-    initializeComponents();
-    return lightComp_;
-}
-
-const std::vector<std::shared_ptr<EmitterComponent>>&
-Actor::getEmitterComponents() const {
-    return emitters_;
-}
-
-void Actor::drawEmitter(sf::RenderTarget& target, sf::RenderStates states,
-                        bool beforeActor) {
-    for (const auto& component : emitters_) {
-        component->draw(*this, target, states, beforeActor);
-    }
-}
-
-void Actor::collectEmitter(EmitterScheduler& scheduler) {
-    for (const auto& component : emitters_) {
-        component->collect(*this, scheduler);
-    }
-}
-
-void Actor::releaseEmitter() noexcept {
-    for (const auto& component : emitters_) {
-        component->release();
-    }
-}
-
 void Actor::releaseRenderResources(const ActorMapService* source) noexcept {
     if (source) {
         const auto current = map_.lock();
@@ -215,35 +201,7 @@ void Actor::releaseRenderResources(const ActorMapService* source) noexcept {
             return;
         }
     }
-    if (instancedSpriteComp_) {
-        instancedSpriteComp_->release();
-    }
-    releaseEmitter();
-    releaseBillboard();
-}
-
-const std::shared_ptr<BillboardComponent>& Actor::getBillboardComponent()
-    const {
-    return billboardComp_;
-}
-
-void Actor::updateBillboard(float deltaTime, bool presentationVisible,
-                            bool inRange) {
-    if (billboardComp_ != nullptr) {
-        billboardComp_->update(*this, deltaTime, presentationVisible, inRange);
-    }
-}
-
-void Actor::drawBillboard(sf::RenderTarget& target, sf::RenderStates states) {
-    if (billboardComp_ != nullptr) {
-        billboardComp_->draw(*this, target, states);
-    }
-}
-
-void Actor::releaseBillboard() noexcept {
-    if (billboardComp_ != nullptr) {
-        billboardComp_->release();
-    }
+    impl_.get().rendering.release();
 }
 
 void Actor::lateUpdate(float deltaTime) {

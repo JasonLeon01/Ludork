@@ -26,10 +26,11 @@ public:
     void markViewsDirty();
     void destroyActor(Actor& actor);
     void releaseRenderResources(const ActorMapService& source) noexcept;
-    void releaseBillboards() noexcept;
+    void releaseBillboards(const ActorMapService& source) noexcept;
     void syncActorsRef(const ActorDict& actors, OccupancyIndexImpl& occupancy,
                        const std::optional<sf::Vector2u>& worldSize);
-    void syncMaterialActorsRef(const ActorDict& actors);
+    void syncMaterialActorsRef(const ActorDict& actors,
+                               const ActorMapService& source);
     bool registerLayerActor(ActorPtr actor, const std::string& layer);
     std::optional<std::string> getRegisteredActorLayer(Actor& actor) const;
     void beginActorBatch();

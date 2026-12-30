@@ -2,6 +2,9 @@
 
 #include <CoreMinimal.hpp>
 #include <EngineRuntimeApi.hpp>
+#include <Gameplay/InstanceCollisionProvider.hpp>
+#include <Gameplay/InstanceOccupancyProvider.hpp>
+#include <Gameplay/InstanceRenderSource.hpp>
 #include <Graphics/SpriteInstance.hpp>
 #include <Runtime/Components/Component.hpp>
 #include <Runtime/RuntimeData.hpp>
@@ -12,9 +15,15 @@ class Actor;
 class InstancedSpriteBatch;
 
 BIND_CLASS(table_init = true, meta(UniqueComponent = true))
-class LUDORK_ENGINE_API InstancedSpriteComponent : public Component {
+class LUDORK_ENGINE_API InstancedSpriteComponent
+    : public Component,
+      public InstanceRenderSource,
+      public InstanceOccupancyProvider,
+      public InstanceCollisionProvider {
 public:
-    LUDORK_CAST_DERIVED(InstancedSpriteComponent, Component)
+    LUDORK_CAST_DERIVED(InstancedSpriteComponent, Component,
+                        InstanceRenderSource, InstanceOccupancyProvider,
+                        InstanceCollisionProvider)
 
     BIND_INIT()
     InstancedSpriteComponent();
@@ -68,7 +77,7 @@ public:
     bool moveInstance(int id, int index);
 
     BIND_METHOD(Pure = true)
-    bool isInstanceValid(int id) const;
+    bool isInstanceValid(int id) const override;
 
     BIND_METHOD(Pure = true)
     SpriteInstance getInstance(int id) const;
@@ -117,10 +126,10 @@ public:
     bool setInstanceVisible(int id, bool visible);
 
     BIND_METHOD(Pure = true)
-    bool isInstanceVisible(int id) const;
+    bool isInstanceVisible(int id) const override;
 
     BIND_METHOD(Pure = true)
-    sf::FloatRect getInstanceBounds(int id) const;
+    sf::FloatRect getInstanceBounds(int id) const override;
 
     BIND_METHOD(Pure = true)
     std::vector<int> getInstancesAtCell(sf::Vector2i cell) const;
@@ -142,26 +151,22 @@ public:
     int lineTrace(sf::Vector2f start, sf::Vector2f end) const;
 
     std::shared_ptr<Component> clonePreset() const override;
-    void release() noexcept;
-    const std::vector<int>& instanceIds() const;
-    std::optional<std::size_t> instanceIndex(int id) const;
-    sf::FloatRect instanceBoundsAt(std::size_t index,
-                                   const sf::Transform& transform) const;
-    const std::vector<int>& changedInstanceIds() const;
-    bool allInstancesChanged() const;
-    void clearInstanceChanges();
-    std::shared_ptr<InstancedSpriteBatch> drawableBatch();
+    void release() noexcept override;
+    const std::vector<int>& instanceIds() const override;
+    std::optional<std::size_t> instanceIndex(int id) const override;
+    sf::FloatRect instanceBoundsAt(
+        std::size_t index, const sf::Transform& transform) const override;
+    const std::vector<int>& changedInstanceIds() const override;
+    bool allInstancesChanged() const override;
+    void clearInstanceChanges() override;
+    std::shared_ptr<InstancedSpriteBatch> drawableBatch() override;
 
 private:
-    friend class Actor;
     void markInstancesWritten() const;
-    void attach(const std::shared_ptr<Actor>& actor);
-    void detach() noexcept;
+    void attach(const std::shared_ptr<Actor>& actor) override;
+    void detach() noexcept override;
     template <typename T>
     bool setField(int id, T SpriteInstance::* field, T value);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
-
-LUDORK_ENGINE_API std::optional<float> spriteInstanceSegmentHit(
-    sf::Vector2f start, sf::Vector2f end, sf::FloatRect bounds);

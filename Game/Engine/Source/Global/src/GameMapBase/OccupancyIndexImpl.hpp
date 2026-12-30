@@ -2,7 +2,7 @@
 
 #include "GridPointHash.hpp"
 #include <Gameplay/Actor.hpp>
-#include <Gameplay/Components/InstancedSpriteComponent.hpp>
+#include <SFML/Graphics/Transform.hpp>
 #include <array>
 #include <memory>
 #include <functional>
@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <optional>
 #include <utility>
+
+class InstanceOccupancyProvider;
 
 namespace ludork::global::game_map_base_impl {
 
@@ -56,7 +58,7 @@ private:
         std::size_t occupiedCellCount = 0;
     };
     struct InstanceOccupancy {
-        std::weak_ptr<InstancedSpriteComponent> component;
+        std::weak_ptr<InstanceOccupancyProvider> source;
         sf::Transform transform;
         struct Entry {
             sf::FloatRect bounds;

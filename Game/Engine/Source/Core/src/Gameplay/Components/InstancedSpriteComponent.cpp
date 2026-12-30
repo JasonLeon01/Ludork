@@ -56,7 +56,6 @@ void InstancedSpriteComponent::attach(const std::shared_ptr<Actor>& actor) {
 
 void InstancedSpriteComponent::detach() noexcept {
     impl_->owner.reset();
-    release();
 }
 
 void InstancedSpriteComponent::release() noexcept {

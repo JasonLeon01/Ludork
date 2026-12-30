@@ -1,10 +1,25 @@
 #include "ActorRegistryImpl.hpp"
 #include "ActorRegistryGuards.hpp"
 #include "OccupancyIndexImpl.hpp"
+#include <Gameplay/ActorRenderCapabilities.hpp>
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
 namespace ludork::global::game_map_base_impl {
+
+namespace {
+
+void releaseOverlay(const Actor& actor,
+                    const ActorMapService& source) noexcept {
+    if (const auto& overlay = actor.renderCapabilities().overlay) {
+        const auto current = actor.Actor::getMap();
+        if (!current || current.get() == &source) {
+            overlay->release();
+        }
+    }
+}
+
+}  // namespace
 
 void ActorRegistryImpl::syncActorsRef(
     const ActorDict& actors, OccupancyIndexImpl& occupancy,
@@ -27,7 +42,8 @@ void ActorRegistryImpl::syncActorsRef(
     actorLayerRef_ = std::move(nextActorLayerRef);
 }
 
-void ActorRegistryImpl::syncMaterialActorsRef(const ActorDict& actors) {
+void ActorRegistryImpl::syncMaterialActorsRef(const ActorDict& actors,
+                                              const ActorMapService& source) {
     std::unordered_set<Actor*> nextActors;
     for (const auto& [_, actorList] : actors) {
         for (const ActorPtr& actor : actorList) {
@@ -37,7 +53,7 @@ void ActorRegistryImpl::syncMaterialActorsRef(const ActorDict& actors) {
     for (const auto& [_, actorList] : materialActorsRef_) {
         for (const ActorPtr& actor : actorList) {
             if (actor && !nextActors.contains(actor.get())) {
-                actor->releaseBillboard();
+                releaseOverlay(*actor, source);
             }
         }
     }
@@ -282,7 +298,7 @@ void ActorRegistryImpl::syncActorViews(
     for (auto iterator = entries.begin(); iterator != entries.end();) {
         Actor* actor = iterator->first;
         if (!nextActorLayerRef.contains(actor) && iterator->second.owner) {
-            iterator->second.owner->releaseBillboard();
+            releaseOverlay(*iterator->second.owner, *mapOwner);
         }
         if (actor != playerActor_.get() && !nextActorLayerRef.contains(actor) &&
             iterator->second.owner && iterator->second.owner->isDestroyed()) {
@@ -477,10 +493,11 @@ void ActorRegistryImpl::releaseRenderResources(
     }
 }
 
-void ActorRegistryImpl::releaseBillboards() noexcept {
+void ActorRegistryImpl::releaseBillboards(
+    const ActorMapService& source) noexcept {
     for (const auto& [_, entry] : entries) {
         if (entry.owner != nullptr) {
-            entry.owner->releaseBillboard();
+            releaseOverlay(*entry.owner, source);
         }
     }
 }

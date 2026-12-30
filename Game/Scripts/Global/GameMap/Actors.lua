@@ -279,8 +279,7 @@ function GameMapActors.HasPathBlockingOverlapActor(self, actor, targetPosition)
                 if Actor.HasBlueprintEvent(other, "onOverlap") then
                     return true
                 end
-                if other:getInstancedSpriteComponent() ~= nil and self:_hasInstanceAtCell(other, cell)
-                    and Actor.HasBlueprintEvent(other, "onInstanceOverlap") then
+                if self:_hasInstanceAtCell(other, cell) and Actor.HasBlueprintEvent(other, "onInstanceOverlap") then
                     return true
                 end
             end

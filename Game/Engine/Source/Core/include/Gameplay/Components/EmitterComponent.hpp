@@ -3,15 +3,17 @@
 #include <CoreMinimal.hpp>
 #include <Emitters/Emitter.hpp>
 #include <EngineRuntimeApi.hpp>
+#include <Gameplay/EffectRenderSource.hpp>
 #include <Runtime/Components/Component.hpp>
 
 class Actor;
 class EmitterScheduler;
 
 BIND_CLASS(table_init = true)
-class LUDORK_ENGINE_API EmitterComponent : public Component {
+class LUDORK_ENGINE_API EmitterComponent : public Component,
+                                           public EffectRenderSource {
 public:
-    LUDORK_CAST_DERIVED(EmitterComponent, Component)
+    LUDORK_CAST_DERIVED(EmitterComponent, Component, EffectRenderSource)
 
     BIND_INIT()
     EmitterComponent() = default;
@@ -42,11 +44,11 @@ public:
     BIND_PROPERTY()
     bool beforeActor = false;
 
-    void collect(Actor& owner, EmitterScheduler& scheduler);
-    Emitter* drawableEmitter(const Actor& owner) const;
+    void collect(Actor& owner, EmitterScheduler& scheduler) override;
+    Emitter* drawableEmitter(const Actor& owner) const override;
     void draw(Actor& owner, sf::RenderTarget& target, sf::RenderStates states,
-              bool before);
-    void release() noexcept;
+              bool before) override;
+    void release() noexcept override;
 
 private:
     std::weak_ptr<Actor> owner_;

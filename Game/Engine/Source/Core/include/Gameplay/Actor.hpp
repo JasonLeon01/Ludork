@@ -11,14 +11,14 @@
 #include <Runtime/Blueprint/BPBase.hpp>
 #include <Runtime/Components/ComponentOwner.hpp>
 #include <Runtime/Async/AsyncOperation.hpp>
-#include <Gameplay/Components/LightComponent.hpp>
-#include <Gameplay/Components/EmitterComponent.hpp>
-#include <Gameplay/Components/BillboardComponent.hpp>
-#include <Gameplay/Components/InstancedSpriteComponent.hpp>
 #include <Gameplay/InstancedSpriteHit.hpp>
 #include <Graphics/Materials/MaterialResource.hpp>
 
 #include <SFML/Audio/Sound.hpp>
+
+struct ActorRenderCapabilities;
+class InstanceOccupancyProvider;
+class InstanceCollisionProvider;
 
 namespace ludork::engine::actor_impl {
 struct ActorImpl;
@@ -355,37 +355,15 @@ public:
     BIND_METHOD(Pure = true, returns = "component")
     std::shared_ptr<Component> findComponentByName(const std::string& name);
 
-    BIND_METHOD(metadata = false)
-    const std::shared_ptr<LightComponent>& getLightComponent();
-
-    /// Get the Actor's unique instanced sprite component, or nil if absent.
-    BIND_METHOD(Pure = true, returns = "component")
-    const std::shared_ptr<InstancedSpriteComponent>&
-    getInstancedSpriteComponent();
-    const std::shared_ptr<InstancedSpriteComponent>&
-    getInstancedSpriteComponent() const;
+    const ActorRenderCapabilities& renderCapabilities();
+    const ActorRenderCapabilities& renderCapabilities() const noexcept;
+    const std::shared_ptr<InstanceOccupancyProvider>& instanceOccupancy()
+        const noexcept;
+    const std::shared_ptr<InstanceCollisionProvider>& instanceCollision()
+        const noexcept;
     bool isInstanceOnly() const;
-
-    const std::vector<std::shared_ptr<EmitterComponent>>& getEmitterComponents()
-        const;
-
-    BIND_METHOD(metadata = false)
-    void drawEmitter(sf::RenderTarget& target, sf::RenderStates states,
-                     bool beforeActor);
-
-    void collectEmitter(EmitterScheduler& scheduler);
-    void releaseEmitter() noexcept;
     void releaseRenderResources(
         const ActorMapService* source = nullptr) noexcept;
-
-    const std::shared_ptr<BillboardComponent>& getBillboardComponent() const;
-
-    BIND_METHOD(metadata = false)
-    void drawBillboard(sf::RenderTarget& target, sf::RenderStates states);
-
-    void updateBillboard(float deltaTime, bool presentationVisible,
-                         bool inRange);
-    void releaseBillboard() noexcept;
 
     BIND_METHOD(metadata = false)
     void normaliseAutoSoundParams();
@@ -527,6 +505,8 @@ protected:
 
 private:
     friend class ActorUpdateBatch;
+    void validateComponents(const std::vector<std::shared_ptr<Component>>&
+                                instances) const override;
     void onComponentsInitialized() override;
     bool hierarchyEnabled(bool checkActorVisibility) const;
     void notifyVisualChange(bool wasMapped = false);
@@ -558,10 +538,6 @@ private:
 
     std::weak_ptr<ActorMapService> map_;
     void refreshInstanceOccupancy();
-    std::shared_ptr<InstancedSpriteComponent> instancedSpriteComp_;
-    std::shared_ptr<LightComponent> lightComp_;
-    std::vector<std::shared_ptr<EmitterComponent>> emitters_;
-    std::shared_ptr<BillboardComponent> billboardComp_;
     std::unordered_set<Actor*> descendantActors_;
     std::weak_ptr<Actor> parent_;
     std::vector<std::shared_ptr<Actor>> children_;

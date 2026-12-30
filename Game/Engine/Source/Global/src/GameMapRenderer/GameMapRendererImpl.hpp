@@ -3,6 +3,7 @@
 #include <GameMapBase.hpp>
 #include <Camera.hpp>
 #include <Gameplay/Actor.hpp>
+#include <Gameplay/InstanceRenderSource.hpp>
 #include <Gameplay/TileLayer.hpp>
 #include <Gameplay/Tilemap/Tilemap.hpp>
 #include <Graphics/MapRenderer.hpp>
@@ -13,6 +14,7 @@ class GameMapRendererImpl {
 public:
     struct PreviewState {
         PreviewSprite data;
+        std::shared_ptr<InstanceRenderSource> instances;
         sf::Transform transform;
         sf::FloatRect bounds;
         std::shared_ptr<const ludork::engine::materials::MaterialResource>

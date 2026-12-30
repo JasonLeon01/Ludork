@@ -26,7 +26,7 @@ local function group(hits)
     local groups = {}
     local actors = {}
     for _, hit in ipairs(hits) do
-        if hit.actor ~= nil and hit.component ~= nil then
+        if hit.actor ~= nil then
             local values = groups[hit.actor]
             if values == nil then
                 values = {}
@@ -51,10 +51,8 @@ local function liveHits(actor, map, other, hits, blocking)
         or blocking and (not actor:getCollisionEnabled() or not other:getCollisionEnabled()) then
         return result
     end
-    local hostComponent = other:getInstancedSpriteComponent()
     for _, hit in ipairs(hits) do
-        if hit.component ~= nil and hostComponent == hit.component
-            and hit.component:isInstanceValid(hit.instanceId) and hit.component:isInstanceVisible(hit.instanceId) then
+        if hit:_isCurrentFor(other) then
             result[#result + 1] = hit
         end
     end

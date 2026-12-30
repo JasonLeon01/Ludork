@@ -1,5 +1,7 @@
 #include "GameMapRendererImpl.hpp"
 
+#include <Cast.hpp>
+#include <Gameplay/InstanceRenderSource.hpp>
 #include <Manager/ShaderManager.hpp>
 
 #include <cmath>
@@ -23,6 +25,14 @@ void GameMapRendererImpl::setPreviewSprites(
         sprite.surfaceProperties.validate();
         PreviewState state;
         state.data = sprite;
+        if (sprite.instancedSpriteComp) {
+            state.instances =
+                ludork::Cast<InstanceRenderSource>(sprite.instancedSpriteComp);
+            if (!state.instances) {
+                throw std::invalid_argument(
+                    "Preview sprite component must provide instance rendering");
+            }
+        }
         sf::Transformable transform;
         transform.setPosition(sprite.position + sprite.translation);
         transform.setRotation(sf::degrees(sprite.rotation));

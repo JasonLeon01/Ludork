@@ -16,6 +16,8 @@ public:
 
 protected:
     const std::vector<std::shared_ptr<Component>>& components() const;
+    virtual void validateComponents(
+        const std::vector<std::shared_ptr<Component>>&) const {}
     virtual void onComponentsInitialized() = 0;
 
 private:

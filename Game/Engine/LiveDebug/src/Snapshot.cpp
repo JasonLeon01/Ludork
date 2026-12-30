@@ -74,12 +74,8 @@ LuaValue fog(const LuaValue& settings) {
     return result;
 }
 
-LuaValue light(const LuaValue& actor, const View& view, lua_Integer cellSize,
-               bool visible, const LuaValue& null) {
-    if (!visible) {
-        return null;
-    }
-    const LuaValue component = actor.method("getLightComponent");
+LuaValue light(const LuaValue& actor, const LuaValue& component,
+               const View& view, lua_Integer cellSize, const LuaValue& null) {
     if (component.isNil() || component.get("lightRadius").number() <= 0) {
         return null;
     }
@@ -176,13 +172,10 @@ lua_Integer instanceInteger(lua_State* state, int component,
 int copySpriteInstances(lua_State* state) {
     constexpr int actor = 1;
     constexpr int cache = 2;
+    constexpr int component = 3;
     lua_pushvalue(state, actor);
     lua_rawget(state, cache);
     const int previous = lua_gettop(state);
-    lua_getfield(state, actor, "getInstancedSpriteComponent");
-    lua_pushvalue(state, actor);
-    lua_call(state, 1, 1);
-    const int component = lua_gettop(state);
     if (lua_isnil(state, component) ||
         instanceInteger(state, component, "getInstanceCount") == 0 ||
         lua_getfield(state, component, "texture") != LUA_TSTRING ||
@@ -270,9 +263,25 @@ LuaValue visual(const LuaValue& actor, const View& view, const LuaValue& cell,
                actor.get("surfaceProperties").method("asDict"));
     result.set("material", actor.method("getMaterial"));
     result.set("materialParameters", actor.get("materialParameters"));
-    result.set("light", light(actor, view, cellSize, visible.truthy(), null));
-    const auto group =
-        LuaValue::of(state, &copySpriteInstances).call(actor, snapshots);
+    LuaValue lamp;
+    LuaValue instances;
+    const auto components = actor.get("components").items();
+    if (!components.empty()) {
+        const auto isInstance = classes.get("isInstance");
+        const auto lightType = engine.get("LightComponent");
+        const auto spriteType = engine.get("InstancedSpriteComponent");
+        for (const auto& component : components) {
+            if (visible.truthy() &&
+                isInstance.call(component, lightType).truthy()) {
+                lamp = component;
+            } else if (isInstance.call(component, spriteType).truthy()) {
+                instances = component;
+            }
+        }
+    }
+    result.set("light", light(actor, lamp, view, cellSize, null));
+    const auto group = LuaValue::of(state, &copySpriteInstances)
+                           .call(actor, snapshots, instances);
     if (!group.isNil()) {
         result.set("instancedSpriteComp", group);
     }
