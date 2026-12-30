@@ -130,6 +130,7 @@ public sealed class ProjectStateWorker : IDisposable
         {
             resetProcess();
             cancellation.Token.ThrowIfCancellationRequested();
+            EditorLog.Warning("StateWorker", $"Project state check failed ({operation}) for {projectPath}: {exception.Message}");
             throw new ProjectStateCheckException($"Project state check failed ({operation}): {exception.Message}", exception);
         }
         finally
@@ -185,6 +186,7 @@ public sealed class ProjectStateWorker : IDisposable
             EditorValidationBatch.FileWorkers.ToString(CultureInfo.InvariantCulture);
         process = new Process { StartInfo = startInfo };
         process.Start();
+        EditorLog.Debug("StateWorker", $"Started project state worker (pid={process.Id}, project={projectPath}).");
         errorOutput = process.StandardError.ReadToEndAsync();
         toolPath = path;
         toolIdentity = identity;

@@ -12,7 +12,7 @@ internal sealed class ConsoleLogSession : IDisposable
     private StreamWriter? writer;
     private int unflushedLines;
 
-    public string? Start(string projectPath)
+    public string? Start(string projectPath, string logName = "Ludork")
     {
         lock (syncRoot)
         {
@@ -21,11 +21,12 @@ internal sealed class ConsoleLogSession : IDisposable
                 return stopError;
             try
             {
-                string currentPath = EditorPaths.GetProjectLogFilePath(projectPath);
-                string logDirectory = Path.GetDirectoryName(currentPath)!;
+                string logDirectory = EditorPaths.GetProjectLogDirectory(projectPath);
+                string currentPath = Path.Combine(logDirectory, logName + ".log");
                 Directory.CreateDirectory(logDirectory);
                 if (File.Exists(currentPath))
-                    archiveCurrentLog(currentPath, logDirectory);
+                    archiveCurrentLog(currentPath, logDirectory, logName);
+                EditorLog.PruneArchives(logDirectory, logName);
                 FileStream stream = new(
                     currentPath,
                     FileMode.CreateNew,
@@ -44,6 +45,31 @@ internal sealed class ConsoleLogSession : IDisposable
             {
                 writer = null;
                 return exception.Message;
+            }
+        }
+    }
+
+    public string? Write(string text)
+    {
+        lock (syncRoot)
+        {
+            if (writer is null)
+                return null;
+            try
+            {
+                writer.Write(text);
+                unflushedLines++;
+                if (unflushedLines >= FlushLineCount)
+                {
+                    writer.Flush();
+                    unflushedLines = 0;
+                }
+                return null;
+            }
+            catch (IOException exception)
+            {
+                string? stopError = stopLocked();
+                return stopError ?? exception.Message;
             }
         }
     }
@@ -84,11 +110,11 @@ internal sealed class ConsoleLogSession : IDisposable
         Stop();
     }
 
-    private static void archiveCurrentLog(string currentPath, string logDirectory)
+    private static void archiveCurrentLog(string currentPath, string logDirectory, string logName)
     {
         DateTime modifiedAt = File.GetLastWriteTime(currentPath);
         string timestamp = modifiedAt.ToString("yyyy-MM-dd-HH-mm-ss", CultureInfo.InvariantCulture);
-        string baseName = "Ludork-" + timestamp;
+        string baseName = logName + "-" + timestamp;
         string archivePath = Path.Combine(logDirectory, baseName + ".log");
         int suffix = 2;
         while (File.Exists(archivePath))

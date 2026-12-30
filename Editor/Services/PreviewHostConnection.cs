@@ -152,9 +152,11 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
                 process = Process.Start(startInfo);
                 if (process is null)
                 {
+                    EditorLog.Error("PreviewHost", $"PreviewHost could not be started: {snapshot.HostPath}");
                     setState(PreviewHostConnectionState.Unavailable, "PreviewHost could not be started.");
                     return false;
                 }
+                EditorLog.Info("PreviewHost", $"Started PreviewHost (pid={process.Id}, buildId={snapshot.BuildId}, project={projectPath}).");
                 process.EnableRaisingEvents = true;
                 process.Exited += onProcessExited;
                 process.ErrorDataReceived += onErrorDataReceived;
@@ -165,11 +167,13 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         }
         catch (Win32Exception exception)
         {
+            EditorLog.Error("PreviewHost", $"Failed to start PreviewHost ({snapshot.HostPath}): {exception.Message}", exception);
             setState(PreviewHostConnectionState.Unavailable, exception.Message);
             return false;
         }
         catch (InvalidOperationException exception)
         {
+            EditorLog.Error("PreviewHost", $"Failed to start PreviewHost ({snapshot.HostPath}): {exception.Message}", exception);
             setState(PreviewHostConnectionState.Unavailable, exception.Message);
             return false;
         }
@@ -190,10 +194,12 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
                 || JsonScalar.String(response["adapterFingerprint"]) != snapshot.AdapterFingerprint
                 || JsonScalar.String(response["registryHash"]) != snapshot.RegistryHash)
             {
+                string message = JsonScalar.String(response, "message", "PreviewHost protocol is incompatible.");
+                EditorLog.Error("PreviewHost", $"PreviewHost handshake rejected for {projectPath}: {message}");
                 await stopProcessAsync().ConfigureAwait(false);
                 setState(
                     PreviewHostConnectionState.Faulted,
-                    JsonScalar.String(response, "message", "PreviewHost protocol is incompatible."));
+                    message);
                 return false;
             }
             Capabilities = response["capabilities"] is JsonArray capabilityData
@@ -205,6 +211,7 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
                 : new HashSet<string>(StringComparer.Ordinal);
             if (!Capabilities.Contains("persistentFrames"))
             {
+                EditorLog.Error("PreviewHost", $"PreviewHost missing required persistentFrames capability for {projectPath}.");
                 await stopProcessAsync().ConfigureAwait(false);
                 Capabilities = new HashSet<string>(StringComparer.Ordinal);
                 setState(PreviewHostConnectionState.Faulted, LocaleService.Get("UI_PREVIEW_SNAPSHOT_INVALID"));
@@ -219,6 +226,7 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         }
         catch (Exception exception) when (IsProtocolException(exception))
         {
+            EditorLog.Error("PreviewHost", $"PreviewHost handshake protocol error for {projectPath}: {exception.Message}", exception);
             await stopProcessAsync().ConfigureAwait(false);
             setState(exception is RequestLengthException
                 ? PreviewHostConnectionState.Unavailable
@@ -234,6 +242,7 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
             return false;
         }
         Interlocked.Increment(ref connectionGeneration);
+        EditorLog.Info("PreviewHost", $"PreviewHost ready for {projectPath} (capabilities={string.Join(",", Capabilities.OrderBy(value => value, StringComparer.Ordinal))}).");
         setState(PreviewHostConnectionState.Ready, runtime.StatusMessage);
         return !disposed && IsReady;
     }
@@ -272,6 +281,7 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
         }
         catch (Exception exception) when (exception is not RequestLengthException && IsProtocolException(exception))
         {
+            EditorLog.Error("PreviewHost", $"PreviewHost protocol fault for {projectPath}: {exception.Message}", exception);
             setState(PreviewHostConnectionState.Faulted, exception.Message);
             throw;
         }
@@ -528,9 +538,21 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
 
     private void onProcessExited(object? sender, EventArgs args)
     {
+        int? exitCode = null;
+        if (sender is Process exitedProcess)
+        {
+            try
+            {
+                exitCode = exitedProcess.ExitCode;
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
         string message = string.IsNullOrWhiteSpace(lastStandardError)
             ? "PreviewHost exited."
             : lastStandardError;
+        EditorLog.Error("PreviewHost", $"PreviewHost exited unexpectedly for {projectPath} (exitCode={(exitCode?.ToString() ?? "unknown")}): {message}");
         setState(PreviewHostConnectionState.Faulted, message);
         cleanupSharedMemoryFiles();
     }
@@ -538,7 +560,10 @@ public sealed class PreviewHostConnection : IDisposable, IAsyncDisposable
     private void onErrorDataReceived(object sender, DataReceivedEventArgs args)
     {
         if (!string.IsNullOrWhiteSpace(args.Data))
+        {
             lastStandardError = args.Data;
+            EditorLog.Warning("PreviewHost", $"[stderr] {args.Data}");
+        }
     }
 
     private void setState(PreviewHostConnectionState state, string message)

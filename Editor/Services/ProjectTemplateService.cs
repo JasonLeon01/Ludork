@@ -70,6 +70,8 @@ public sealed class ProjectTemplateService
             throw new IOException(LocaleService.Get("PROJECT_EXISTS"));
         string parentPath = Path.GetDirectoryName(targetPath)!;
         string stagingPath = Path.Combine(parentPath, $".{Path.GetFileName(targetPath)}.{Guid.NewGuid():N}.creating");
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        EditorLog.Info("Project", $"Creating project at {targetPath} (template={gameTemplate}, standalone={standalone}, ffmpeg={ffmpeg}, server={includeServer}, agents={installAgentTemplates}).");
         Directory.CreateDirectory(stagingPath);
         try
         {
@@ -81,8 +83,9 @@ public sealed class ProjectTemplateService
                 {
                     await validateBaseAsync(sourcePath, standalone, ffmpeg, includeServer, cancellationToken);
                 }
-                catch (InvalidDataException)
+                catch (InvalidDataException exception)
                 {
+                    EditorLog.Warning("Project", $"Local template '{templateName}' failed validation; falling back to release archive: {exception.Message}");
                     sourcePath = null;
                 }
             }
@@ -120,7 +123,18 @@ public sealed class ProjectTemplateService
                 stagingPath, targetPath, EditorRuntimePaths.EditorExecutable, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(stagingPath, targetPath);
+            EditorLog.Info("Project", $"Created project at {targetPath} in {stopwatch.ElapsedMilliseconds} ms (agentLinkMissing={agentLinkMissing}).");
             return new ProjectCreationResult(Path.Combine(targetPath, "Main.proj"), agentLinkMissing);
+        }
+        catch (OperationCanceledException)
+        {
+            EditorLog.Info("Project", $"Project creation cancelled for {targetPath} after {stopwatch.ElapsedMilliseconds} ms.");
+            throw;
+        }
+        catch (Exception exception)
+        {
+            EditorLog.Error("Project", $"Project creation failed for {targetPath} after {stopwatch.ElapsedMilliseconds} ms: {exception.Message}", exception);
+            throw;
         }
         finally
         {
@@ -262,6 +276,7 @@ public sealed class ProjectTemplateService
     {
         progress.Report(new(ProjectTemplateStage.Downloading, 0, null));
         Uri uri = new($"https://github.com/JasonLeon01/Ludork/releases/download/v{baseVersion}/{archiveName}");
+        EditorLog.Info("Project", $"Downloading template archive {archiveName} from {uri}.");
         using HttpRequestMessage request = new(HttpMethod.Get, uri);
         request.Headers.UserAgent.ParseAdd($"Ludork/{baseVersion}");
         using HttpResponseMessage response = await client.SendAsync(request,

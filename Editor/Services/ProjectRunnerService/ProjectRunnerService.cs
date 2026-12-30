@@ -190,15 +190,26 @@ public sealed partial class ProjectRunnerService : IDisposable
             int commandPort = reserveCommandPort();
             setState(ProjectRunState.Running);
             writeOutput($"> {executablePath}");
+            EditorLog.Info("Run", $"Launching game: {executablePath} (mode={options.WindowMode}, liveDebug={options.LiveDebug}, localServer={server is not null}, port={commandPort}).");
             ProcessStartInfo gameStartInfo = createGameStartInfo(executablePath, commandPort, options);
             GameProcessResult gameResult = await runGameProcessAsync(gameStartInfo, commandPort, cancellation.Token);
             if (cancellation.IsCancellationRequested)
+            {
+                EditorLog.Info("Run", $"Game session stopped by user: {projectPath}");
                 return ProjectRunResult.CancelledResult();
+            }
             if (gameResult.ProtocolFailure is not null)
+            {
+                EditorLog.Error("Run", $"Game bridge protocol mismatch for {projectPath}: {gameResult.ProtocolFailure}");
                 return ProjectRunResult.Failed(ProjectRunFailure.ProtocolMismatch, gameResult.ProtocolFailure);
-            return gameResult.ExitCode == 0
-                ? ProjectRunResult.Completed()
-                : ProjectRunResult.Failed(ProjectRunFailure.GameFailed, gameResult.ExitCode.ToString());
+            }
+            if (gameResult.ExitCode == 0)
+            {
+                EditorLog.Info("Run", $"Game exited cleanly (code 0): {projectPath}");
+                return ProjectRunResult.Completed();
+            }
+            EditorLog.Warning("Run", $"Game exited with non-zero code {gameResult.ExitCode}: {projectPath}");
+            return ProjectRunResult.Failed(ProjectRunFailure.GameFailed, gameResult.ExitCode.ToString());
         }
         catch (OperationCanceledException)
         {
@@ -206,11 +217,13 @@ public sealed partial class ProjectRunnerService : IDisposable
         }
         catch (Win32Exception exception)
         {
+            EditorLog.Error("Run", $"Failed to launch game for {projectPath}: {exception.Message}", exception);
             return ProjectRunResult.Failed(ProjectRunFailure.LaunchFailed, exception.Message);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ProjectStateCheckException
             or IOException or UnauthorizedAccessException or TimeoutException)
         {
+            EditorLog.Error("Run", $"Game run failed for {projectPath}: {exception.Message}", exception);
             return ProjectRunResult.Failed(ProjectRunFailure.LaunchFailed, exception.Message);
         }
         finally
@@ -246,13 +259,25 @@ public sealed partial class ProjectRunnerService : IDisposable
             ProcessStartInfo startInfo = ToolchainProcess.CreateStartInfo(
                 buildTool, ToolchainTool.Build, ["native-build", projectPath, "Debug"], projectPath);
             writeOutput($"> {buildTool} build native-build \"{projectPath}\" Debug");
+            Stopwatch buildWatch = Stopwatch.StartNew();
+            EditorLog.Info("Build", $"Starting Debug native build for {projectPath}.");
             int exitCode = await runProcessAsync(startInfo, cancellation.Token);
             if (cancellation.IsCancellationRequested)
+            {
+                EditorLog.Info("Build", $"Debug native build cancelled for {projectPath} after {buildWatch.ElapsedMilliseconds} ms.");
                 return ProjectRunResult.CancelledResult();
+            }
             if (exitCode != 0)
+            {
+                EditorLog.Error("Build", $"Debug native build failed for {projectPath} with exit code {exitCode} after {buildWatch.ElapsedMilliseconds} ms.");
                 return ProjectRunResult.Failed(ProjectRunFailure.BuildFailed, exitCode.ToString());
+            }
             if (!await NativeBuildState.CheckAsync(cancellation.Token))
+            {
+                EditorLog.Warning("Build", $"Debug native build state verification failed for {projectPath}: {NativeBuildState.Detail}");
                 return ProjectRunResult.Failed(ProjectRunFailure.BuildRequired, NativeBuildState.Detail);
+            }
+            EditorLog.Info("Build", $"Debug native build succeeded for {projectPath} in {buildWatch.ElapsedMilliseconds} ms.");
             return ProjectRunResult.Completed();
         }
         catch (OperationCanceledException)
@@ -261,6 +286,7 @@ public sealed partial class ProjectRunnerService : IDisposable
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or ProjectStateCheckException)
         {
+            EditorLog.Error("Build", $"Debug native build threw for {projectPath}: {exception.Message}", exception);
             return ProjectRunResult.Failed(ProjectRunFailure.BuildFailed, exception.Message);
         }
         finally

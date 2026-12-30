@@ -109,7 +109,7 @@ internal sealed class MapPreviewClient(PreviewRuntimeService runtime) : IDisposa
         catch (Exception exception) when (PreviewHostConnection.IsProtocolException(exception) || exception is InvalidOperationException)
         {
             materialRevision = -1;
-            Debug.WriteLine(exception);
+            EditorLog.Warning("MapPreview", "Failed to close map preview scene: " + exception.Message, exception);
         }
         finally
         {

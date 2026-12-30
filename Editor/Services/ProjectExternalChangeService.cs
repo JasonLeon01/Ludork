@@ -111,11 +111,15 @@ public sealed class ProjectExternalChangeService : IDisposable
                 }
                 renamedGroups.AddRange(dirty.Where(document => !grouped.Contains(document)
                     && !gameData.FileSystemComparer.Equals(document.Path, document.SavedPath)).Select(document => new[] { document }));
+                EditorLog.Info("ExternalChanges", $"Detected {changes.Length} external change(s) in {gameData.ProjectPath} ({conflicts.Length} conflict(s)).");
                 IReadOnlySet<string>? selected = conflicts.Length == 0
                     ? new HashSet<string>(gameData.FileSystemComparer) : await resolveConflicts(conflicts);
                 token.ThrowIfCancellationRequested();
                 if (selected is null)
+                {
+                    EditorLog.Info("ExternalChanges", $"External change sync cancelled by user for {gameData.ProjectPath}.");
                     return false;
+                }
                 HashSet<string> keep = new(selected, gameData.FileSystemComparer);
                 HashSet<EditorDocument> relatedDocuments = [];
                 foreach (EditorDocument[] group in renamedGroups)
@@ -170,9 +174,11 @@ public sealed class ProjectExternalChangeService : IDisposable
                 }
                 progress?.Report(new("EDIT_OPERATION_APPLYING", Completed: changes.Length, Total: changes.Length));
                 await EditorUiBatch.YieldAsync();
+                EditorLog.Info("ExternalChanges", $"Applied {changes.Length} external change(s) in {gameData.ProjectPath} (keptLocal={keep.Count}).");
                 Synchronized?.Invoke(this, new ExternalFilesSynchronizedEventArgs(changes.Select(change => change.Path).ToArray()));
                 return true;
             }
+            EditorLog.Warning("ExternalChanges", $"External change sync aborted after retries for {gameData.ProjectPath}: files kept changing.");
             throw new IOException(LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED"));
         }
         finally

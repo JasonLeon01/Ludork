@@ -1,6 +1,9 @@
 ﻿using Avalonia;
+using Avalonia.Logging;
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,9 +21,23 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        registerGlobalExceptionHandlers();
         if (args.Length > 0 && args[0] == "--mcp")
         {
-            Environment.ExitCode = McpHost.RunAsync(args).GetAwaiter().GetResult();
+            EditorLog.StartProcess("Mcp", lazy: true);
+            try
+            {
+                Environment.ExitCode = McpHost.RunAsync(args).GetAwaiter().GetResult();
+            }
+            catch (Exception exception)
+            {
+                EditorLog.RecordCrash("McpMain", exception);
+                throw;
+            }
+            finally
+            {
+                EditorLog.Shutdown();
+            }
             return;
         }
         if (args.Length > 0 && args[0] == "--export-project")
@@ -31,7 +48,20 @@ sealed class Program
                 Environment.ExitCode = 1;
                 return;
             }
-            Environment.ExitCode = exportProjectAsync(Path.GetFullPath(args[1])).GetAwaiter().GetResult();
+            EditorLog.StartProcess("Export", lazy: true);
+            try
+            {
+                Environment.ExitCode = exportProjectAsync(Path.GetFullPath(args[1])).GetAwaiter().GetResult();
+            }
+            catch (Exception exception)
+            {
+                EditorLog.RecordCrash("ExportMain", exception);
+                throw;
+            }
+            finally
+            {
+                EditorLog.Shutdown();
+            }
             return;
         }
         if (args.Length > 0 && string.Equals(args[0], "--check-build-info", StringComparison.Ordinal))
@@ -62,20 +92,40 @@ sealed class Program
         }
         string? argument = Array.Find(args, value => value.EndsWith(".proj", StringComparison.OrdinalIgnoreCase));
         string? projectPath = argument is null ? null : Path.GetFullPath(argument);
-        using EditorLaunchService instance = new();
-        if (!instance.AcquireOrForward(projectPath))
-            return;
-        launches = instance;
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(projectPath is null ? [] : [projectPath]);
+        try
+        {
+            using EditorLaunchService instance = new();
+            if (!instance.AcquireOrForward(projectPath))
+                return;
+            EditorLog.StartDesktop();
+            logStartupBanner(projectPath);
+            launches = instance;
+            int exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(projectPath is null ? [] : [projectPath]);
+            EditorLog.Info("App", $"Desktop lifetime exited with code {exitCode}.");
+        }
+        catch (Exception exception)
+        {
+            EditorLog.RecordCrash("Main", exception);
+            throw;
+        }
+        finally
+        {
+            launches = null;
+            EditorLog.Shutdown();
+        }
     }
 
     private static async Task<int> exportProjectAsync(string projectPath)
     {
         if (!Directory.Exists(Path.Combine(projectPath, "Data")) || !Directory.Exists(Path.Combine(projectPath, "Scripts")))
         {
-            Console.Error.WriteLine($"Project Data and Scripts directories are required: {projectPath}");
+            string message = $"Project Data and Scripts directories are required: {projectPath}";
+            EditorLog.Error("Export", message);
+            Console.Error.WriteLine(message);
             return 1;
         }
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        EditorLog.Info("Export", $"CLI export started for {projectPath}.");
         using CancellationTokenSource cancellation = new();
         void cancel(object? sender, ConsoleCancelEventArgs args)
         {
@@ -92,12 +142,21 @@ sealed class Program
             using ProjectExportService export = new(projectPath, worker, plugins);
             ProjectExportResult result = await export.ExportAsync(Console.WriteLine, cancellation.Token);
             if (result.Success)
+            {
+                EditorLog.Info("Export", $"CLI export succeeded for {projectPath} in {stopwatch.ElapsedMilliseconds} ms.");
                 return 0;
-            Console.Error.WriteLine(result.Cancelled ? "Export cancelled." : result.Detail);
+            }
+            string detail = result.Cancelled ? "Export cancelled." : result.Detail;
+            if (result.Cancelled)
+                EditorLog.Warning("Export", $"CLI export cancelled for {projectPath} after {stopwatch.ElapsedMilliseconds} ms.");
+            else
+                EditorLog.Error("Export", $"CLI export failed for {projectPath} after {stopwatch.ElapsedMilliseconds} ms: {detail}");
+            Console.Error.WriteLine(detail);
             return 1;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
+            EditorLog.Warning("Export", $"CLI export cancelled for {projectPath} after {stopwatch.ElapsedMilliseconds} ms.");
             Console.Error.WriteLine("Export cancelled.");
             return 1;
         }
@@ -105,6 +164,40 @@ sealed class Program
         {
             Console.CancelKeyPress -= cancel;
         }
+    }
+
+    private static void registerGlobalExceptionHandlers()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception exception)
+                EditorLog.RecordCrash(args.IsTerminating ? "AppDomain(Terminating)" : "AppDomain", exception);
+            else
+                EditorLog.Fatal("Crash", $"Unhandled non-exception object ({args.IsTerminating}): {args.ExceptionObject}");
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            EditorLog.Error("Crash", "Unobserved task exception.", args.Exception);
+        };
+    }
+
+    private static void logStartupBanner(string? initialProjectPath)
+    {
+        string version = EditorVersionService.BaseVersion;
+        try
+        {
+            version = EditorVersionService.FullVersion;
+        }
+        catch (Exception exception)
+        {
+            EditorLog.Warning("App", "Failed to read full build version.", exception);
+        }
+        EditorLog.Info(
+            "App",
+            $"Ludork Editor started (version={version}, dev={EditorVersionService.IsDevelopment}, "
+            + $"os={RuntimeInformation.OSDescription}, arch={RuntimeInformation.ProcessArchitecture}/{RuntimeInformation.OSArchitecture}, "
+            + $"runtime={RuntimeInformation.FrameworkDescription}, pid={Environment.ProcessId}, "
+            + $"initialProject={(initialProjectPath ?? "(none)")}).");
     }
 
     internal static void ListenForLaunches(Func<string?, bool> activate)
@@ -118,8 +211,10 @@ sealed class Program
     }
 
     public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<App>()
+    {
+        Logger.Sink = new AvaloniaEditorLogSink();
+        return AppBuilder.Configure<App>()
             .UsePlatformDetect()
-            .WithInterFont()
-            .LogToTrace();
+            .WithInterFont();
+    }
 }

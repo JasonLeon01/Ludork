@@ -119,6 +119,8 @@ public partial class App
         await executePluginOperationAsync(
             owner,
             userInterface,
+            registration.PluginId,
+            registration.Command.Id,
             () => registration.Command.Handler(context));
     }
 
@@ -143,17 +145,23 @@ public partial class App
         await executePluginOperationAsync(
             owner,
             userInterface,
+            registration.PluginId,
+            registration.Command.Id,
             () => registration.Command.Handler(context));
     }
 
     private static async Task executePluginOperationAsync(
         Window owner,
         PluginWindowUserInterface userInterface,
+        string pluginId,
+        string commandId,
         Func<Task<PluginResult>> operation)
     {
         try
         {
             PluginResult result = await operation();
+            if (!result.Success)
+                EditorLog.Warning("Plugins", $"Plugin command '{pluginId}/{commandId}' failed: {result.Error}");
             if (!result.Success
                 && !userInterface.MessageShown
                 && !string.IsNullOrWhiteSpace(result.Error))
@@ -169,6 +177,7 @@ public partial class App
         }
         catch (Exception exception)
         {
+            EditorLog.Error("Plugins", $"Plugin command '{pluginId}/{commandId}' threw an unhandled exception.", exception);
             await AlertDialog.ShowAsync(
                 owner,
                 LocaleService.Get("PLUGIN_OPERATION_FAILED"),

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
+using Ludork.Services;
 using Ludork.Views;
 using System.Linq;
 using System.Threading.Tasks;
@@ -23,7 +24,10 @@ public partial class App
     {
         if (quitDecision is null && openingProjects.Count == 0 && desktopLifetime!.Windows.All(window => window.Owner is null)
             && rootWindows.OfType<MainWindow>().All(project => project.CanCloseImmediately()))
+        {
+            EditorLog.Info("App", "Immediate desktop shutdown approved.");
             return;
+        }
         args.Cancel = true;
         if (quitDecision is null)
             Dispatcher.UIThread.Post(requestQuit);
@@ -39,6 +43,7 @@ public partial class App
         try
         {
             MainWindow[] projects = rootWindows.OfType<MainWindow>().ToArray();
+            EditorLog.Info("App", $"Shutdown requested ({projects.Length} open project window(s), {openingProjects.Count} opening).");
             await Task.WhenAll(projects.Select(project => project.PendingEdit));
             windows = desktopLifetime.Windows.Where(window => window.IsEnabled).ToArray();
             foreach (Window window in windows)
@@ -46,9 +51,13 @@ public partial class App
             foreach (MainWindow project in projects)
             {
                 if (!await project.ConfirmQuitAsync())
+                {
+                    EditorLog.Info("App", $"Shutdown cancelled by project window: {project.ProjectPath}.");
                     return;
+                }
             }
             committingQuit = true;
+            EditorLog.Info("App", "Shutdown confirmed; closing project windows.");
             PendingOpen[] pending = openingProjects.Values.ToArray();
             foreach (PendingOpen open in pending)
                 open.Cancellation.Cancel();

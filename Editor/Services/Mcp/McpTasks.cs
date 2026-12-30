@@ -1,6 +1,7 @@
 using Ludork.Composition;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -167,6 +168,8 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
     private async Task<ProjectRunResult> packAsync(ProjectPackOptions options)
     {
         ProjectPackResult? package = null;
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        EditorLog.Info("Pack", $"Starting MCP pack for {session.ProjectPath} (kind={options.Kind}, platform={options.Platform}, version={options.Version}, dev={options.Dev}).");
         await coordinator.PackAsync(async token =>
         {
             if (await session.ProjectConfig.FlushSaveAsync() is string configError)
@@ -176,17 +179,33 @@ internal sealed class McpTasks(EditorProjectSession session, ProjectOperationCoo
             }
             await using IAsyncDisposable? suspension = OperatingSystem.IsWindows()
                 ? await session.PreviewService.Runtime.SuspendAsync() : null;
+            using ConsoleLogSession packLog = new();
+            string? logError = packLog.Start(session.ProjectPath, "Pack");
+            if (logError is not null)
+                EditorLog.Warning("Pack", $"Failed to open Pack.log for {session.ProjectPath}: {logError}");
             ProjectExportService export = session.ProjectRunner.ExportState;
             ProjectPackService service = new(session.ProjectPath, export,
                 (write, exportToken) => export.ExportAsync(write, exportToken, session.ExternalChanges,
                     options.Kind == ProjectPackKind.XcodeProject));
-            service.OutputReceived += (_, text) => output(text);
+            service.OutputReceived += (_, text) =>
+            {
+                output(text);
+                packLog.Write(text);
+            };
             package = await service.PackAsync(options, token);
         });
         if (package is null || package.Failure == ProjectPackFailure.Cancelled)
+        {
+            EditorLog.Info("Pack", $"MCP pack cancelled for {session.ProjectPath} ({options.Kind}/{options.Platform}) after {stopwatch.ElapsedMilliseconds} ms.");
             return ProjectRunResult.CancelledResult();
-        return package.Success ? ProjectRunResult.Completed()
-            : ProjectRunResult.Failed(ProjectRunFailure.PackFailed, $"{package.Failure} {package.Detail}".TrimEnd());
+        }
+        if (package.Success)
+        {
+            EditorLog.Info("Pack", $"MCP pack succeeded for {session.ProjectPath} ({options.Kind}/{options.Platform}) in {stopwatch.ElapsedMilliseconds} ms.");
+            return ProjectRunResult.Completed();
+        }
+        EditorLog.Error("Pack", $"MCP pack failed for {session.ProjectPath} ({options.Kind}/{options.Platform}) after {stopwatch.ElapsedMilliseconds} ms ({package.Failure}): {package.Detail}");
+        return ProjectRunResult.Failed(ProjectRunFailure.PackFailed, $"{package.Failure} {package.Detail}".TrimEnd());
     }
 
     internal void WriteLine(string line)

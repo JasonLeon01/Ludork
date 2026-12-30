@@ -3,7 +3,6 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
@@ -42,7 +41,7 @@ internal sealed class EditorNotificationService : IDisposable
         }
         catch (Exception exception)
         {
-            Trace.WriteLine("System notifications are unavailable: " + exception.Message);
+            EditorLog.Warning("Notifications", "System notifications are unavailable: " + exception.Message);
             return null;
         }
     }
@@ -73,7 +72,7 @@ internal sealed class EditorNotificationService : IDisposable
         {
             if (notificationId is uint id)
                 remove(id);
-            Trace.WriteLine("Could not show system notification: " + exception.Message);
+            EditorLog.Warning("Notifications", "Could not show system notification: " + exception.Message);
         }
     }
 
@@ -105,7 +104,7 @@ internal sealed class EditorNotificationService : IDisposable
                 return;
             remove(args.Id);
             if (args.Status is EditorNotificationStatus.Denied or EditorNotificationStatus.Failed)
-                Trace.WriteLine("System notification was not shown: " + (args.Error ?? args.Status.ToString()));
+                EditorLog.Warning("Notifications", "System notification was not shown: " + (args.Error ?? args.Status.ToString()));
             if (args.Status != EditorNotificationStatus.Activated
                 || !desktop.Windows.Contains(entry.Project) || !desktop.Windows.Contains(entry.Target))
                 return;
@@ -132,7 +131,7 @@ internal sealed class EditorNotificationService : IDisposable
         }
         catch (Exception exception)
         {
-            Trace.WriteLine("Could not close system notification: " + exception.Message);
+            EditorLog.Warning("Notifications", "Could not close system notification: " + exception.Message);
         }
     }
 

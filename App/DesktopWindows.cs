@@ -20,8 +20,16 @@ public partial class App
     private readonly List<Window> rootWindows = [];
     private readonly Dictionary<string, Window> projectWindows = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PendingOpen> openingProjects = new(StringComparer.Ordinal);
+    private readonly object openProjectPathsSync = new();
+    private readonly Dictionary<string, string> openProjectPaths = new(StringComparer.Ordinal);
     private Window? pickerOwner;
     private WeakReference<Window>? lastActiveWindow;
+
+    private IReadOnlyList<string> getOpenProjectPathsSnapshot()
+    {
+        lock (openProjectPathsSync)
+            return openProjectPaths.Values.ToArray();
+    }
 
     private sealed class PendingOpen(Window owner)
     {
@@ -49,7 +57,17 @@ public partial class App
         {
             rootWindows.Remove(window);
             if (projectKey is not null)
+            {
                 projectWindows.Remove(projectKey);
+                string? closedPath = null;
+                lock (openProjectPathsSync)
+                {
+                    if (openProjectPaths.Remove(projectKey, out string? existingPath))
+                        closedPath = existingPath;
+                }
+                if (closedPath is not null)
+                    EditorLog.Info("Project", "Closed project: " + closedPath);
+            }
             if (desktopLifetime!.MainWindow == window)
                 desktopLifetime.MainWindow = rootWindows.FirstOrDefault();
             Dispatcher.UIThread.Post(retentionChanged);
@@ -181,12 +199,14 @@ public partial class App
     {
         if (projectWindows.TryGetValue(key, out Window? existing))
         {
+            EditorLog.Info("Project", "Activated already-open project: " + path);
             editorSettings!.recordOpenedProject(path);
             activateWindow(existing);
             return true;
         }
         if (!openingProjects.TryGetValue(key, out PendingOpen? pending))
             return false;
+        EditorLog.Info("Project", "Activated opening project window: " + path);
         activateWindow(pending.Owner);
         return true;
     }
@@ -226,9 +246,11 @@ public partial class App
         currentWindow.Closed += cancel;
         try
         {
+            EditorLog.Info("Project", $"Opening project: {projectFilePath} (automated={automation is not null}).");
             string? error = ProjectVersionService.GetOpenError(projectFilePath);
             if (error is not null)
             {
+                EditorLog.Warning("Project", $"Cannot open project {projectFilePath}: {error}");
                 if (automation is not null)
                     throw new McpException("invalid_project", error);
                 await showOpenError(currentWindow, error, cancellation.Token);
@@ -238,15 +260,20 @@ public partial class App
             ProjectDataStore? data = await EditorProjectOpenWorkflow.LoadAsync(
                 currentWindow, directory, pluginWorkspace, cancellation.Token, automation);
             if (data is null)
+            {
+                EditorLog.Info("Project", "Project open cancelled or aborted: " + projectFilePath);
                 return;
+            }
             if (quitDecision is not null)
                 await quitDecision.Task;
             if (cancellation.IsCancellationRequested)
             {
                 data.Dispose();
+                EditorLog.Info("Project", "Project open cancelled during shutdown: " + projectFilePath);
                 return;
             }
             showProjectWindow(data, key);
+            EditorLog.Info("Project", "Opened project: " + directory);
             if (automation is null)
                 editorSettings!.recordOpenedProject(projectFilePath);
             currentWindow.Closed -= cancel;
@@ -257,10 +284,12 @@ public partial class App
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
+            EditorLog.Info("Project", "Project open cancelled: " + projectFilePath);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or System.Text.Json.JsonException or ProjectStateCheckException)
         {
+            EditorLog.Error("Project", $"Failed to open project {projectFilePath}: {exception.Message}", exception);
             if (automation is not null)
                 throw new McpException("open_failed", exception.Message);
             if (!cancellation.IsCancellationRequested)
@@ -284,6 +313,8 @@ public partial class App
             window = new MainWindow(editorSettings!, session);
             registerRoot(window, key);
             projectWindows.Add(key, window);
+            lock (openProjectPathsSync)
+                openProjectPaths[key] = data.ProjectPath;
             window.Show();
         }
         catch
@@ -292,6 +323,8 @@ public partial class App
             {
                 rootWindows.Remove(window);
                 projectWindows.Remove(key);
+                lock (openProjectPathsSync)
+                    openProjectPaths.Remove(key);
                 if (desktopLifetime!.MainWindow == window)
                     desktopLifetime.MainWindow = rootWindows.FirstOrDefault();
             }

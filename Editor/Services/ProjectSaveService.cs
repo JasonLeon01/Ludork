@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.IO;
 using System.Threading.Tasks;
@@ -106,15 +107,23 @@ public sealed class ProjectSaveService
     internal async Task<ProjectSaveAttempt> TrySaveAsync(bool allowInvalidBlueprints, bool beforeNativeBuild,
         IProgress<EditorOperationProgress>? progress, bool externalChangesChecked)
     {
+        Stopwatch stopwatch = Stopwatch.StartNew();
         progress?.Report(new EditorOperationProgress("EDIT_OPERATION_PREPARING"));
         FlushPendingChanges();
         if (await projectConfig.FlushSaveAsync() is string configError)
+        {
+            EditorLog.Error("Save", $"Project config save failed for {gameData.ProjectPath}: {configError}");
             return new ProjectSaveAttempt(false, false, [], new SaveResult(false, configError));
+        }
         if (!externalChangesChecked && ExternalChanges is not null && !await Task.Run(ExternalChanges.IsCurrent))
+        {
+            EditorLog.Warning("Save", $"Save aborted for {gameData.ProjectPath}: project files changed externally.");
             return new ProjectSaveAttempt(false, false, [], new SaveResult(false, LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED")));
+        }
         IReadOnlyList<string> inputErrors = PendingInputErrors;
         if (inputErrors.Count != 0)
         {
+            EditorLog.Warning("Save", $"Save blocked for {gameData.ProjectPath}: {inputErrors.Count} pending input error(s).");
             return new ProjectSaveAttempt(false, false, [],
                 new SaveResult(false, LocaleService.Get("BLUEPRINT_TEXT_SAVE_BLOCKED") + Environment.NewLine + string.Join(Environment.NewLine, inputErrors)));
         }
@@ -125,6 +134,7 @@ public sealed class ProjectSaveService
             .Where(document => document.Section != "GameVariables").ToArray();
         Func<GameVariableSaveResult>? saveVariables = gameVariables.CapturePendingSave();
         EditorDocumentState variableState = gameVariables.Document.CaptureState();
+        EditorLog.Info("Save", $"Saving project {gameData.ProjectPath} (modifiedDocuments={modified.Length}, hasGameVariables={saveVariables is not null}, allowInvalidBlueprints={allowInvalidBlueprints}, beforeNativeBuild={beforeNativeBuild}).");
         UiControlDescriptor[] controls = uiControlRegistry.SystemDescriptors.ToArray();
         bool registryReady = uiControlRegistry.IsReady;
         string registryStatus = uiControlRegistry.Runtime.StatusMessage;
@@ -148,13 +158,24 @@ public sealed class ProjectSaveService
             return validateCaptured(captured, validation, uiValidation, structuralOnly, allowInvalidBlueprints, progress);
         });
         if (!attempt.Success)
+        {
+            int invalidBlueprints = attempt.ValidationResults.Count(result => !result.IsValid);
+            int invalidUi = attempt.UiValidationResults.Count(result => !result.IsValid);
+            EditorLog.Warning("Save", $"Save validation failed for {gameData.ProjectPath} in {stopwatch.ElapsedMilliseconds} ms (blocked={attempt.ValidationBlocked}, invalidBlueprints={invalidBlueprints}, invalidUi={invalidUi}, detail={attempt.DataResult.Details}).");
             return attempt;
+        }
         if (gameData.Documents.Revision != snapshot.Revision)
+        {
+            EditorLog.Warning("Save", $"Save aborted for {gameData.ProjectPath}: documents changed during validation.");
             return new ProjectSaveAttempt(false, false, [], new SaveResult(false, LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED")));
+        }
         bool filesCurrent = await Task.Run(files.IsCurrent);
         if (!filesCurrent || gameData.Documents.Revision != snapshot.Revision
             || saveVariables is not null && ExternalChanges is not null && !await Task.Run(ExternalChanges.IsCurrent))
+        {
+            EditorLog.Warning("Save", $"Save aborted for {gameData.ProjectPath}: inputs changed before write.");
             return new ProjectSaveAttempt(false, false, [], new SaveResult(false, LocaleService.Get("EDIT_OPERATION_INPUTS_CHANGED")));
+        }
         GameVariableSaveResult variableResult = await Task.Run(() =>
         {
             progress?.Report(new EditorOperationProgress("EDIT_OPERATION_GENERATING"));
@@ -163,13 +184,23 @@ public sealed class ProjectSaveService
         if (saveVariables is not null && variableResult.Success)
             gameVariables.CompletePendingSave(variableState);
         if (!variableResult.Success)
+        {
+            EditorLog.Error("Save", $"Game variables save failed for {gameData.ProjectPath} in {stopwatch.ElapsedMilliseconds} ms: {variableResult.Detail}");
             return attempt with { Success = false, GameVariableResult = variableResult };
+        }
         SaveResult dataResult = await Task.Run(() => captured.SaveAllModified(true, progress,
             () => ReferenceInputFiles.ReadStamps(dataFiles.Keys).All(pair => dataFiles[pair.Key] == pair.Value)
                 && (ExternalChanges?.IsCurrent() ?? true)));
         attempt = attempt with { Success = dataResult.Success, DataResult = dataResult, GameVariableResult = variableResult };
         if (attempt.Success)
+        {
             await gameData.CompleteOperationSaveAsync(captured, modified, progress);
+            EditorLog.Info("Save", $"Saved project {gameData.ProjectPath} in {stopwatch.ElapsedMilliseconds} ms (modifiedDocuments={modified.Length}).");
+        }
+        else
+        {
+            EditorLog.Error("Save", $"Save failed for {gameData.ProjectPath} in {stopwatch.ElapsedMilliseconds} ms: {dataResult.Details}");
+        }
         if (attempt.Success && structuralOnly && attempt.UiValidationResults.Count != 0)
         {
             attempt = attempt with

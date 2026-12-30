@@ -53,12 +53,17 @@ public static class WindowsCompilerService
 
     public static async Task SwitchAsync(string projectPath, string? compiler, string? expectedCompiler)
     {
+        EditorLog.Info("Compiler", $"Switching Windows native compiler for {projectPath} (target={(compiler ?? "(default)")}).");
         List<string> arguments = compilerArguments("switch", projectPath, compiler);
         if (expectedCompiler is not null)
             arguments.AddRange(["--expected-compiler", expectedCompiler]);
         JsonElement result = await executeAsync(arguments, CancellationToken.None);
         if (result.GetProperty("needsCleanup").GetBoolean())
+        {
+            EditorLog.Error("Compiler", $"Native compiler cleanup did not finish for {projectPath}.");
             throw new IOException("Native compiler cleanup did not finish.");
+        }
+        EditorLog.Info("Compiler", $"Switched Windows native compiler for {projectPath}.");
     }
 
     public static bool SameCompiler(string? first, string? second) =>
@@ -80,6 +85,8 @@ public static class WindowsCompilerService
             Directory.CreateDirectory(parent);
             string staging = Path.Combine(parent, ".winlibs-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            EditorLog.Info("Compiler", $"Installing managed WinLibs compiler to {installationDirectory}.");
             try
             {
                 string archivePath = Path.Combine(staging, "download.7z");
@@ -116,9 +123,11 @@ public static class WindowsCompilerService
                 try
                 {
                     Directory.Move(extracted, installationDirectory);
+                    EditorLog.Info("Compiler", $"Installed managed WinLibs compiler in {stopwatch.ElapsedMilliseconds} ms.");
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
+                    EditorLog.Error("Compiler", $"Failed to install managed WinLibs compiler: {exception.Message}", exception);
                     if (Directory.Exists(retired) && !Directory.Exists(installationDirectory))
                         Directory.Move(retired, installationDirectory);
                     throw;

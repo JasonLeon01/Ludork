@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -72,6 +73,8 @@ public sealed class ProjectOperationCoordinator : IDisposable
         CancellationToken token = operationCancellation.Token;
         ProjectRunResult? result = null;
         bool building = action == EditorProjectOperationKind.Construct;
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        EditorLog.Info("Operation", $"Started project operation {action} (source={sourceProject}, liveDebug={debugging}, automated={automatedExport is not null}).");
         try
         {
             if (action == EditorProjectOperationKind.Play)
@@ -175,6 +178,12 @@ public sealed class ProjectOperationCoordinator : IDisposable
         }
         finally
         {
+            if (result is { Success: true })
+                EditorLog.Info("Operation", $"Project operation {action} completed in {stopwatch.ElapsedMilliseconds} ms.");
+            else if (result is null || result.Cancelled)
+                EditorLog.Info("Operation", $"Project operation {action} cancelled after {stopwatch.ElapsedMilliseconds} ms.");
+            else
+                EditorLog.Warning("Operation", $"Project operation {action} failed after {stopwatch.ElapsedMilliseconds} ms ({result.Failure}): {result.Detail}");
             interaction.EndOutput();
             finish(operationCompletion);
             if (automatedExport is null && result is { Success: false, Cancelled: false } && !interaction.IsClosing)

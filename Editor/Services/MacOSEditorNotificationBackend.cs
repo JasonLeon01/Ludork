@@ -1,6 +1,5 @@
 using Avalonia.Threading;
 using System;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -72,7 +71,7 @@ internal sealed class MacOSEditorNotificationBackend : IEditorNotificationBacken
         }
         catch (Exception exception)
         {
-            Trace.WriteLine("Could not receive system notification result: " + exception.Message);
+            EditorLog.Warning("Notifications", "Could not receive system notification result: " + exception.Message);
         }
     }
 

@@ -125,16 +125,17 @@ internal sealed class EditorLaunchService : IDisposable
                 if (line is null)
                     continue;
                 string? projectPath = JsonSerializer.Deserialize<string?>(line);
+                EditorLog.Info("Launch", $"Received forwarded launch request (project={(projectPath ?? "(none)")}).");
                 bool accepted = await activate(projectPath, token).WaitAsync(token);
                 await pipe.WriteAsync(new byte[] { accepted ? (byte)1 : (byte)0 }, token);
             }
             catch (JsonException exception)
             {
-                Trace.WriteLine(exception);
+                EditorLog.Warning("Launch", "Invalid launch forwarding payload.", exception);
             }
             catch (IOException exception)
             {
-                Trace.WriteLine(exception);
+                EditorLog.Warning("Launch", "Launch forwarding pipe I/O error.", exception);
             }
         }
     }

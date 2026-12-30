@@ -2,6 +2,7 @@ using Ludork.Plugin.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -152,6 +153,8 @@ public sealed class ProjectExportService : IDisposable
     {
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         await operationLock.WaitAsync(cancellation.Token);
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        EditorLog.Info("Export", $"Starting project export for {projectPath} (xcodeProject={xcodeProject}).");
         try
         {
             ExportRecord? previous = readRecord();
@@ -200,18 +203,22 @@ public sealed class ProjectExportService : IDisposable
                 return ProjectExportResult.Failed(generation.Details);
             setResult(true, string.Empty);
             writeOutput(LocaleService.Get("EXPORT_COMPLETE"));
+            EditorLog.Info("Export", $"Project export completed for {projectPath} in {stopwatch.ElapsedMilliseconds} ms.");
             return ProjectExportResult.Completed();
         }
         catch (OperationCanceledException)
         {
+            EditorLog.Info("Export", $"Project export cancelled for {projectPath} after {stopwatch.ElapsedMilliseconds} ms.");
             return ProjectExportResult.CancelledResult();
         }
         catch (AssetCompilationException exception)
         {
+            EditorLog.Warning("Export", $"Project export asset compilation failed for {projectPath} after {stopwatch.ElapsedMilliseconds} ms: {exception.Message}");
             return ProjectExportResult.Failed(exception.Message) with { AssetCompilationError = true };
         }
         catch (Exception exception) when (isExportException(exception) || exception is ProjectStateCheckException)
         {
+            EditorLog.Error("Export", $"Project export failed for {projectPath} after {stopwatch.ElapsedMilliseconds} ms: {exception.Message}", exception);
             return ProjectExportResult.Failed(exception.Message);
         }
         finally

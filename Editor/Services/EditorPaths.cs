@@ -38,6 +38,18 @@ public static class EditorPaths
 
     public static string WebViewDataDirectory => Path.Combine(UserDataDirectory, "WebView2");
 
+    public static string LogDirectory => Path.Combine(UserDataDirectory, "Log");
+
+    public static string EditorLogDirectory => Path.Combine(LogDirectory, "Editor");
+
+    public static string EditorLogFilePath => Path.Combine(EditorLogDirectory, "Editor.log");
+
+    public static string GetProjectLogDirectory(string projectPath) => Path.Combine(
+        LogDirectory, EditorProjectIdentity.GetKey(projectPath));
+
     public static string GetProjectLogFilePath(string projectPath) => Path.Combine(
-        UserDataDirectory, "Log", EditorProjectIdentity.GetKey(projectPath), "Ludork.log");
+        GetProjectLogDirectory(projectPath), "Ludork.log");
+
+    public static string GetProjectPackLogFilePath(string projectPath) => Path.Combine(
+        GetProjectLogDirectory(projectPath), "Pack.log");
 }

@@ -38,6 +38,13 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktopLifetime = desktop;
+            Dispatcher.UIThread.UnhandledException += onUiThreadUnhandledException;
+            EditorLog.SetContextProvider(getOpenProjectPathsSnapshot);
+            desktop.Exit += (_, _) =>
+            {
+                Dispatcher.UIThread.UnhandledException -= onUiThreadUnhandledException;
+                EditorLog.SetContextProvider(null);
+            };
             if (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             desktop.ShutdownRequested += onShutdownRequested;
@@ -48,11 +55,14 @@ public partial class App : Application
             if (activatableLifetime is not null)
                 activatableLifetime.Activated += onActivated;
             editorSettings = EditorSettings.Load();
+            if (editorSettings.LastError is string loadError)
+                EditorLog.Warning("Settings", "Failed to load editor settings: " + loadError);
             EditorLayoutService.Initialize(editorSettings);
             editorSettings.SaveFailed += (_, message) => showSettingsError(message);
             desktop.Exit += (_, _) => EditorLayoutService.Save();
             LocaleService.Initialize(editorSettings.Language);
             editorSettings.Language = LocaleService.CurrentLanguage;
+            EditorLog.Info("App", $"Framework initialized (language={LocaleService.CurrentLanguage}, keepRunning={editorSettings.KeepRunningInBackground}).");
             Notifications = new EditorNotificationService(desktop);
             desktop.Exit += (_, _) => Notifications.Dispose();
             pluginWorkspace = new PluginWorkspace(LocaleService.CurrentLanguage);
@@ -96,8 +106,14 @@ public partial class App : Application
                 Avalonia.Threading.DispatcherPriority.ContextIdle);
     }
 
+    private static void onUiThreadUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs args)
+    {
+        EditorLog.RecordCrash("UIThread", args.Exception);
+    }
+
     private void showSettingsError(string message)
     {
+        EditorLog.Warning("Settings", "Editor settings error: " + message);
         string text = string.Format(LocaleService.Get("EDITOR_SETTINGS_SAVE_FAILED"), message);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
             && (desktop.Windows.FirstOrDefault(window => window.IsActive && window.IsVisible)
@@ -127,6 +143,7 @@ public partial class App : Application
 
     internal void ActivateFromLaunch(string? projectFilePath)
     {
+        EditorLog.Info("App", $"ActivateFromLaunch received (ready={ready}, project={(projectFilePath ?? "(none)")}).");
         if (!ready)
         {
             if (projectFilePath is not null)

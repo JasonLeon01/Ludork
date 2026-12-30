@@ -42,6 +42,7 @@ internal sealed class LocalServerSession(Action<string> writeOutput) : IAsyncDis
         };
         cancellationToken.ThrowIfCancellationRequested();
         writeOutput($"> {info.WorkingDirectory} (Run Local Server)");
+        EditorLog.Info("Server", $"Starting local server for {projectPath} (workingDirectory={info.WorkingDirectory}).");
         if (!process.Start())
             throw new InvalidOperationException(LocaleService.Get("LUDORK_SERVER_START_FAILED"));
         process.BeginOutputReadLine();
@@ -52,10 +53,13 @@ internal sealed class LocalServerSession(Action<string> writeOutput) : IAsyncDis
         if (process.HasExited || !ready.Task.IsCompletedSuccessfully)
         {
             await exited;
-            throw new InvalidOperationException(startupErrors.Count == 0
+            string detail = startupErrors.Count == 0
                 ? LocaleService.Get("LUDORK_SERVER_START_FAILED")
-                : string.Join(Environment.NewLine, startupErrors));
+                : string.Join(Environment.NewLine, startupErrors);
+            EditorLog.Error("Server", $"Local server failed to start for {projectPath} (exitCode={(process.HasExited ? process.ExitCode : -1)}): {detail}");
+            throw new InvalidOperationException(detail);
         }
+        EditorLog.Info("Server", $"Local server ready for {projectPath} (pid={process.Id}).");
     }
 
     public async ValueTask DisposeAsync()
@@ -68,9 +72,11 @@ internal sealed class LocalServerSession(Action<string> writeOutput) : IAsyncDis
             try
             {
                 await exited.WaitAsync(TimeSpan.FromSeconds(15));
+                EditorLog.Info("Server", "Local server stopped cleanly.");
             }
             catch (TimeoutException)
             {
+                EditorLog.Warning("Server", "Local server did not exit within 15s; killing process tree.");
                 if (!process.HasExited)
                     process.Kill(entireProcessTree: true);
                 await exited;

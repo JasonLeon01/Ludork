@@ -1,6 +1,5 @@
 using Avalonia.Threading;
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -31,7 +30,7 @@ internal static class McpDesktop
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Trace.WriteLine(error);
+                EditorLog.Warning("Mcp", "MCP pipe listener error.", error);
                 await Task.Delay(500, stopping);
             }
             finally
@@ -50,6 +49,7 @@ internal static class McpDesktop
                 McpOptions options = (await McpPipe.ReadAsync(pipe, stopping)).Deserialize<McpOptions>()
                     ?? throw new InvalidDataException("Missing project connection settings.");
                 options.Validate();
+                EditorLog.Info("Mcp", $"MCP client connected for project: {options.Project}");
                 McpContext? context = null;
                 async Task<JsonObject> dispatchAsync(McpTool tool, JsonObject arguments, CancellationToken token)
                 {
@@ -116,7 +116,8 @@ internal static class McpDesktop
             catch (Exception error) when (error is IOException or InvalidDataException or JsonException
                 or UnauthorizedAccessException or ArgumentException or OperationCanceledException)
             {
-                Trace.WriteLine(error.Message);
+                if (error is not OperationCanceledException)
+                    EditorLog.Warning("Mcp", "MCP pipe connection closed with error: " + error.Message);
             }
         }
     }

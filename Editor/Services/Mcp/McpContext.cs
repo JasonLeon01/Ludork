@@ -3,6 +3,7 @@ using Ludork.Plugin.Abstractions;
 using Ludork.Views;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -61,6 +62,7 @@ internal sealed partial class McpContext(MainWindow window, McpOptions options)
             throw new McpException("revision_conflict", "Project changed. Inspect the current working copy and retry.");
         if (exclusive && !Session.EditOperations.TryBegin())
             throw new McpException("busy", "An edit is already in progress.");
+        Stopwatch stopwatch = Stopwatch.StartNew();
         try
         {
             if (tool.Writes || start)
@@ -73,11 +75,18 @@ internal sealed partial class McpContext(MainWindow window, McpOptions options)
             object result = await tool.Execute(this, args, token);
             if (tool.Writes)
                 Data.CompleteDocumentChanges();
+            EditorLog.Info("Mcp", $"Tool '{tool.FullName}' succeeded in {stopwatch.ElapsedMilliseconds} ms (project={Data.ProjectPath}).");
             return new JsonObject
             {
                 ["revision"] = Revision,
                 ["data"] = JsonSerializer.SerializeToNode(result, McpRegistry.Json)
             };
+        }
+        catch (Exception error)
+        {
+            string code = error is McpException mcp ? mcp.Code : error.GetType().Name;
+            EditorLog.Warning("Mcp", $"Tool '{tool.FullName}' failed after {stopwatch.ElapsedMilliseconds} ms ({code}): {error.Message}");
+            throw;
         }
         finally
         {

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia;
 using Ludork.Services;
 using Ludork.Views.Utils;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -67,15 +68,31 @@ internal sealed class ProjectPackCoordinator(Window owner, EditorProjectSession 
                 return;
             await using System.IAsyncDisposable? suspension = !packsServer && System.OperatingSystem.IsWindows()
                 ? await session.PreviewService.Runtime.SuspendAsync() : null;
+            using ConsoleLogSession packLog = new();
+            string? logError = packLog.Start(session.ProjectPath, "Pack");
+            if (logError is not null)
+                EditorLog.Warning("Pack", $"Failed to open Pack.log for {session.ProjectPath}: {logError}");
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            EditorLog.Info("Pack", $"Starting pack for {session.ProjectPath} (kind={options.Kind}, platform={options.Platform}, version={options.Version}, dev={options.Dev}).");
             PackLogDialog logDialog = new();
             ProjectPackService packService = new(session.ProjectPath, session.ProjectRunner.ExportState,
                 (writeOutput, exportToken) => EditorExportWorkflow.ExportAsync(
                     logDialog, session.ProjectSave, session.ProjectRunner.ExportState, writeOutput, exportToken,
                     options.Kind == ProjectPackKind.XcodeProject));
             packLogDialog = logDialog;
-            packService.OutputReceived += (_, text) => logDialog.AppendLog(text);
+            packService.OutputReceived += (_, text) =>
+            {
+                logDialog.AppendLog(text);
+                packLog.Write(text);
+            };
             closed = logDialog.ShowDialog(owner);
             ProjectPackResult result = await packService.PackAsync(options, token);
+            if (result.Success)
+                EditorLog.Info("Pack", $"Pack succeeded for {session.ProjectPath} ({options.Kind}/{options.Platform}) in {stopwatch.ElapsedMilliseconds} ms.");
+            else if (result.Failure == ProjectPackFailure.Cancelled)
+                EditorLog.Info("Pack", $"Pack cancelled for {session.ProjectPath} ({options.Kind}/{options.Platform}) after {stopwatch.ElapsedMilliseconds} ms.");
+            else
+                EditorLog.Error("Pack", $"Pack failed for {session.ProjectPath} ({options.Kind}/{options.Platform}) after {stopwatch.ElapsedMilliseconds} ms ({result.Failure}): {result.Detail}");
             logDialog.Finish(result);
             if (!token.IsCancellationRequested && result.Failure != ProjectPackFailure.Cancelled)
                 (Application.Current as App)?.Notifications?.ShowCompleted(

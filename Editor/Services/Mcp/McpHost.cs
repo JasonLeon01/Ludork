@@ -78,6 +78,7 @@ internal static class McpHost
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException
             or InvalidOperationException or JsonException)
         {
+            EditorLog.Error("Mcp", "MCP host failed: " + error.Message, error);
             Console.Error.WriteLine(error.Message);
             return 1;
         }

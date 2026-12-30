@@ -76,6 +76,7 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
             }
             catch (ProjectStateCheckException exception)
             {
+                EditorLog.Warning("PreviewRuntime", $"Preview runtime state check failed for {ProjectPath}: {exception.Message}");
                 applyState(null, LocaleService.Get("UI_PREVIEW_SNAPSHOT_INVALID") + Environment.NewLine + exception.Message);
             }
         }
@@ -159,6 +160,10 @@ public sealed class PreviewRuntimeService : IDisposable, IAsyncDisposable
             || previous?.HostPath != Current?.HostPath
             || previousMessage != StatusMessage)
         {
+            if (Current is not null)
+                EditorLog.Info("PreviewRuntime", $"Preview runtime ready for {ProjectPath} (buildId={Current.BuildId}).");
+            else if (!string.IsNullOrWhiteSpace(StatusMessage))
+                EditorLog.Debug("PreviewRuntime", $"Preview runtime unavailable for {ProjectPath}: {StatusMessage}");
             Changed?.Invoke(this, EventArgs.Empty);
         }
     }

@@ -193,6 +193,17 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
                 runtimePlugins.Add(runtime);
             }
             initialized = true;
+            int loadedCount = runtimePlugins.Count(plugin => plugin.Status == PluginRuntimeStatus.Loaded);
+            int failedCount = runtimePlugins.Count - loadedCount;
+            string scope = GlobalHost is null ? "global" : "project";
+            if (HasStartupFailures)
+            {
+                EditorLog.Warning("Plugins", $"Initialized {scope} plugin host ({Environment.RegistryPath}): loaded={loadedCount}, failed={failedCount}.{System.Environment.NewLine}{StartupFailureSummary}");
+            }
+            else
+            {
+                EditorLog.Info("Plugins", $"Initialized {scope} plugin host ({Environment.RegistryPath}): loaded={loadedCount}.");
+            }
         }
         finally
         {
@@ -217,6 +228,7 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
                 }
                 catch (Exception exception)
                 {
+                    EditorLog.Warning("Plugins", $"Text hint provider failed in plugin '{plugin.RegistryEntry.Id}': {exception.Message}", exception);
                     plugin.AddDiagnostic(
                         $"Text hint provider failed: {formatException(exception)}");
                 }
@@ -242,6 +254,7 @@ public sealed class PluginHost : IEditorPluginRuntime, IDisposable
                 }
                 catch (Exception exception)
                 {
+                    EditorLog.Warning("Plugins", $"Display name provider failed in plugin '{plugin.RegistryEntry.Id}': {exception.Message}", exception);
                     plugin.AddDiagnostic(
                         $"Display name provider failed: {formatException(exception)}");
                 }
